@@ -1,0 +1,37 @@
+docs-site/src/content/docs/protocols/socket-io.mdx
+  s_d1bc53fe60bf05::t_91139386e70f2a 17
+docs-site/src/content/docs/protocols/websocket.mdx
+  s_d1bc53fe60bf05::t_756a228802e7e7 17
+src/features/socketio/lib/__tests__/emitWithVariables.test.ts
+  s_d1bc53fe60bf05::t_ad9992ccfc9d7f 90,93,96-108
+src/features/socketio/lib/emitWithVariables.ts
+  s_d1bc53fe60bf05::t_3953405bd9c3be 45-46
+src/features/socketio/store/useSocketIOStore.ts
+  s_d1bc53fe60bf05::t_dac92fc9c27745 306-316
+src/features/websocket/lib/__tests__/sendComposedMessage.test.ts
+  s_d1bc53fe60bf05::t_35d28a37936347 69-87
+src/features/websocket/lib/sendComposedMessage.ts
+  s_d1bc53fe60bf05::t_f1615163789a00 40,49-51
+src/lib/shared/streaming/__tests__/messageVariables.test.ts
+  s_d1bc53fe60bf05::t_8a7a84ee85b467 96-126
+src/lib/shared/streaming/messageVariables.ts
+  s_d1bc53fe60bf05::t_4ffe38613c600b 53-71,74-75,87-91,99,109-110,117,122
+src/store/__tests__/streamTimelineEmitters.test.ts
+  s_d1bc53fe60bf05::t_b92b1efe6696ff 39-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "173e02a43cb6eea8b6166b126a4aaa5f81287e80",
+  "prompts": {},
+  "sessions": {
+    "s_d1bc53fe60bf05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "207d76bd-3a14-443f-bd8a-983d84cf89e4",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
