@@ -1,0 +1,27 @@
+electron/main/__tests__/websocket-control-frames.test.ts
+  s_6e684bfda3c81b::t_ad7d6f33e33bfd 21-22,157-161,225-237
+electron/main/handlers/websocket-handler.ts
+  s_6e684bfda3c81b::t_bab87f354670e5 461-466,468-472,474-475
+src/features/websocket/lib/__tests__/websocketControlFrames.test.ts
+  s_6e684bfda3c81b::t_04fb918a4bfa76 167-183
+src/features/websocket/lib/websocketManager.ts
+  s_6e684bfda3c81b::t_896ca44ba98de4 10,198,442
+src/features/websocket/lib/wsControlFrames.ts
+  s_6e684bfda3c81b::t_d2ec3365f3ddfc 56-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7e71c2807ca8dce5e0b9a3d6da3dffab75b34afd",
+  "prompts": {},
+  "sessions": {
+    "s_6e684bfda3c81b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab3ba2892fb4d7bf4",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
