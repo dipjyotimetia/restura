@@ -1,0 +1,24 @@
+.agents/skills/tdd/SKILL.md
+  h_70b7304f5619c3 1-38
+.agents/skills/tdd/agents/openai.yaml
+  h_70b7304f5619c3 1-3
+.agents/skills/tdd/mocking.md
+  h_70b7304f5619c3 1-59
+.agents/skills/tdd/tests.md
+  h_70b7304f5619c3 1-77
+.claude/skills/tdd
+  h_70b7304f5619c3 1
+skills-lock.json
+  h_70b7304f5619c3 88-93
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "436d06207fe7b120ae71cc7708e7ddc9abb25da8",
+  "prompts": {},
+  "humans": {
+    "h_70b7304f5619c3": {
+      "author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
