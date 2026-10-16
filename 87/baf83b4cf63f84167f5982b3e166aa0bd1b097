@@ -1,0 +1,31 @@
+docs-site/src/components/DeliveryPlan.astro
+  s_5ffc0201faa0ec::t_ba1483e9347bc0 3-11,142-146,166-170,389
+docs-site/src/data/product-tree.ts
+  s_5ffc0201faa0ec::t_75b3dd4039c6ef 56-57,78-88,114-118,225,281,528,567,1216,1236,1254,1292,1310,1328,1384,1402,1422,1441-1442,1461,1517,1674-1748
+docs-site/src/pages/roadmap.astro
+  s_5ffc0201faa0ec::t_aca0ed54b9e1ba 24,115,125
+docs-site/src/scripts/product-tree.ts
+  s_5ffc0201faa0ec::t_f6be9423643c7a 17,337-353
+docs-site/src/styles/tree.css
+  s_5ffc0201faa0ec::t_f504162311f880 606-620
+docs-site/tests/product-tree-ui.test.ts
+  s_5ffc0201faa0ec::t_2b3e32c19f6bd0 51,159-168
+docs-site/tests/product-tree.test.ts
+  s_5ffc0201faa0ec::t_5d799fe5e312d5 9,12,19,148-189
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "87baf83b4cf63f84167f5982b3e166aa0bd1b097",
+  "prompts": {},
+  "sessions": {
+    "s_5ffc0201faa0ec": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_5ffc0201faa0ec",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
