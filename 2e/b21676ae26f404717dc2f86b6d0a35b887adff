@@ -1,0 +1,21 @@
+cli/src/runner/__tests__/setCookie.test.ts
+  s_4da2a2b502862d::t_b1489f34aefa3e 69-70
+src/features/http/lib/__tests__/requestExecutor.test.ts
+  s_4da2a2b502862d::t_27c6b548c6d4a1 123
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2eb21676ae26f404717dc2f86b6d0a35b887adff",
+  "prompts": {},
+  "sessions": {
+    "s_4da2a2b502862d": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_4da2a2b502862d",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
