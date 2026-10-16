@@ -1,0 +1,37 @@
+docs-site/src/content/docs/guides/streaming-timeline.mdx
+  s_ca7b6c8ac61032::t_d2a507989d3fc4 33,58
+src/features/http/components/NetworkConsole/__tests__/TimelineTab.test.tsx
+  s_ca7b6c8ac61032::t_1894a79c49e6df 1,10-33,104,116-127,209-225
+src/features/http/components/NetworkConsole/useTimelineRegexMatches.ts
+  s_ca7b6c8ac61032::t_94cc0f580df884 1-95
+src/lib/shared/stream-timeline.ts
+  s_ca7b6c8ac61032::t_3921834f937bae 70-83,88-90,93-97,103,110,172,177-179,181-182,207-214
+src/lib/shared/timeline-regex.test.ts
+  s_ca7b6c8ac61032::t_9d49c75e749e7e 1-161
+src/lib/shared/timeline-regex.ts
+  s_ca7b6c8ac61032::t_cc3aff5f0f47f7 1-243
+src/lib/shared/timeline-regex.worker.ts
+  s_ca7b6c8ac61032::t_1332d52ec0a13c 1-16
+src/features/http/components/NetworkConsole/TimelineTab.tsx
+  s_ca7b6c8ac61032::t_71307b37465fe3 36,88-103,250-254
+src/lib/shared/stream-timeline.test.ts
+  s_ca7b6c8ac61032::t_158237652218e4 10,31-40,42-61
+src/lib/shared/timeline-regex-worker-factory.ts
+  s_ca7b6c8ac61032::t_9d74def44e43c2 1-7
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7128062aad473060e2abe8bdf028f59cf2cd352f",
+  "prompts": {},
+  "sessions": {
+    "s_ca7b6c8ac61032": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afe9941c4b18a6764",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
