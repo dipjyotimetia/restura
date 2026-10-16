@@ -1,0 +1,21 @@
+electron/main/__tests__/http-handler-socks-tunnel.test.ts
+  s_3a62a9c98e743b::t_0c5dc5ad6beaa8 117-127
+electron/main/handlers/http-handler.ts
+  s_3a62a9c98e743b::t_66629f670bf45d 286-321,356-374
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "641147b0601bf6345adf0f05e71f93b6eb84394c",
+  "prompts": {},
+  "sessions": {
+    "s_3a62a9c98e743b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_3a62a9c98e743b",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
