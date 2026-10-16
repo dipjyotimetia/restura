@@ -1,0 +1,25 @@
+docs-site/src/data/product-tree.ts
+  s_85b0b4654c5220::t_adacef3f33c191 666,675-677,685,695,697-808,1267,1270,1592-1593,1812-1823,1843
+docs-site/tests/product-tree.test.ts
+  s_85b0b4654c5220::t_2138d61346c5e5 42-44
+docs/ROADMAP.md
+  s_85b0b4654c5220::t_a8a05b9382da82 106-108,132,159-166
+docs/audits/ai-lab-review-2026-10-12.md
+  s_85b0b4654c5220::t_48c5f4a5293bb5 1-132
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf2eb5e056546e906c13dafaffdc3837ef65907c",
+  "prompts": {},
+  "sessions": {
+    "s_85b0b4654c5220": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_85b0b4654c5220",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
