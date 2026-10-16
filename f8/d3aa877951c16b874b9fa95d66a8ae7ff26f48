@@ -1,0 +1,19 @@
+shared/protocol/__tests__/digest-auth.integration.test.ts
+  s_d51b011991b315::t_c2a60f2b5e2273 42,55-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8d3aa877951c16b874b9fa95d66a8ae7ff26f48",
+  "prompts": {},
+  "sessions": {
+    "s_d51b011991b315": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_d51b011991b315",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
