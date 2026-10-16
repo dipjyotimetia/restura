@@ -1,0 +1,37 @@
+docs-site/src/content/docs/protocols/websocket.mdx
+  s_af9854e7f795dd::t_d3d9abc681f89d 19
+src/features/socketio/lib/__tests__/emitWithVariables.test.ts
+  s_af9854e7f795dd::t_03ad9616f7a28d 79-99
+src/features/socketio/lib/emitWithVariables.ts
+  s_af9854e7f795dd::t_28922673b89409 48-55
+src/features/websocket/components/__tests__/FrameAssertionControls.test.tsx
+  s_af9854e7f795dd::t_1026199f6a46ea 48-51
+src/features/websocket/lib/__tests__/frameAssertions.test.ts
+  s_af9854e7f795dd::t_561aac1c5c2236 7,85-86,143-252,280
+src/features/websocket/lib/frameAssertions.ts
+  s_af9854e7f795dd::t_1482a07888e7f6 16-22,36-43,90-91,95-96,99,126,139-150,167-174,200-202,208-209
+src/lib/shared/streaming/__tests__/streamingStoreMigrations.test.ts
+  s_af9854e7f795dd::t_0f45e64990df9b 44-72
+src/lib/shared/streaming/messageTemplates.ts
+  s_af9854e7f795dd::t_814e49fce64be1 77,80-86,95-99,103-105,107-114
+src/lib/shared/streaming/messageVariables.ts
+  s_af9854e7f795dd::t_2598cde76f0f15 49
+src/features/websocket/store/useWebSocketStore.ts
+  s_af9854e7f795dd::t_e2a10978673380 131-145,461
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6efc83718b255e4d2597ce03ae24c21ad010edce",
+  "prompts": {},
+  "sessions": {
+    "s_af9854e7f795dd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1845f4421f52f61",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
