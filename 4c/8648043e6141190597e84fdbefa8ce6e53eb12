@@ -1,0 +1,19 @@
+src/features/websocket/lib/__tests__/websocketManagerBinary.test.ts
+  s_d1bc53fe60bf05::t_0ce4ced2dfd155 60-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4c8648043e6141190597e84fdbefa8ce6e53eb12",
+  "prompts": {},
+  "sessions": {
+    "s_d1bc53fe60bf05": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "207d76bd-3a14-443f-bd8a-983d84cf89e4",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
