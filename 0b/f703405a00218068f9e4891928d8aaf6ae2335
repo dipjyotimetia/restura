@@ -1,0 +1,25 @@
+evals/routing/cases.yaml
+  s_46fde731fb300b::t_381f9c38c00180 1-132
+package.json
+  s_46fde731fb300b::t_4edaf63efe2df7 29
+scripts/__tests__/routing-eval.test.mjs
+  s_46fde731fb300b::t_d2db4551e0c502 1-282
+scripts/routing-eval.mjs
+  s_46fde731fb300b::t_1cab188c2acb45 1-544
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0bf703405a00218068f9e4891928d8aaf6ae2335",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
