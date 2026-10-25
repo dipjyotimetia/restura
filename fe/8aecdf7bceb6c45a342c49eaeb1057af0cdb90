@@ -1,0 +1,24 @@
+scripts/architecture-config-keys.mts
+  h_70b7304f5619c3 1-115
+scripts/architecture-ipc.mts
+  h_70b7304f5619c3 1-336
+scripts/architecture-policy.mts
+  h_70b7304f5619c3 23-26,30-31,61-72,99,115-118,126-129,270,275,278,283
+scripts/architecture.config.mts
+  h_70b7304f5619c3 1-2,31-33,82-104,107-129
+scripts/check-architecture.mts
+  h_70b7304f5619c3 3-9,18-23
+tests/architecture-invariants.test.ts
+  h_70b7304f5619c3 1-313
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe8aecdf7bceb6c45a342c49eaeb1057af0cdb90",
+  "prompts": {},
+  "humans": {
+    "h_70b7304f5619c3": {
+      "author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
