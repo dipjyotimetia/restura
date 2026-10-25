@@ -1,0 +1,37 @@
+evals/build/README.md
+  s_46fde731fb300b::t_23f70bf8189e94 141-156,169-184,188-218
+evals/build/tasks/cli-graphql-get.yaml
+  s_46fde731fb300b::t_10f2315193c0d0 38
+evals/build/tasks/cli-grpc-wire-parity.yaml
+  s_46fde731fb300b::t_fdc86bff85d4fd 42
+evals/build/tasks/graphql-messages-tab-fallback.yaml
+  s_46fde731fb300b::t_18cd8301b19fb4 28
+evals/build/tasks/grpc-no-deadline.yaml
+  s_46fde731fb300b::t_2d957c2a5067e1 36-38
+evals/build/tasks/http-auth-vars-everywhere.yaml
+  s_46fde731fb300b::t_e33c542ecc758f 65-71
+evals/build/tasks/kafka-registry-bearer-preset.yaml
+  s_46fde731fb300b::t_01d09c8003e9ef 35
+evals/build/tasks/mcp-runner-auth-vars.yaml
+  s_46fde731fb300b::t_9ee2fe0b80a257 45
+scripts/__tests__/build-eval.test.mjs
+  s_46fde731fb300b::t_35e07e8eafb358 46,186-191,687,690-691,694-698,700-701,704-705,709,713-714,716,719,734-735,743-783
+scripts/build-eval.mjs
+  s_46fde731fb300b::t_6707df727f2da4 38,71-72,193-197,396-402,406,411-413,416,419,423,425-432,730-733,745-748,750-754,776-777,828,921,933,938,1154-1157,1163
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8b05e48ebe76db76c8b3484347e83d9fda84e859",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
