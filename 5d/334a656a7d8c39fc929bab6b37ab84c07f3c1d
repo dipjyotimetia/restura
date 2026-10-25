@@ -1,0 +1,37 @@
+evals/harness/README.md
+  s_6ac64722ab8554::t_a75e04bd200904 60,220-238
+evals/harness/cases/cli-auth-double-expansion.yaml
+  s_46fde731fb300b::t_309979fc801e3f 7-8
+evals/harness/cases/mcp-panel-collapse.yaml
+  s_46fde731fb300b::t_b669c4e6bc0c44 7-8
+evals/harness/cases/mcp-runner-auth-override.yaml
+  s_46fde731fb300b::t_ac140e5bc20404 7-8
+scripts/__tests__/harness-eval.test.mjs
+  s_6ac64722ab8554::t_4d8dc61c3f9f25 11,19,40,380,395,716,1933-2093
+scripts/harness-eval.mjs
+  s_6ac64722ab8554::t_3f970200b19199 272-283,358,419-501,978,980,997-1001,1021,1023-1032,1046-1050,1074,1136,1204-1227,1243,1251,1306,2027-2037,2053,2108-2114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5d334a656a7d8c39fc929bab6b37ab84c07f3c1d",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
