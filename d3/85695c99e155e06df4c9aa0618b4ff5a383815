@@ -1,0 +1,23 @@
+evals/harness/README.md
+  s_6ac64722ab8554::t_1e18946856b260 98-99,103-104,121-143,234,263-267,274-277
+scripts/__tests__/harness-eval.test.mjs
+  s_6ac64722ab8554::t_9ee25c944f51ff 14,21,25,37,652-656,678-681,690-694,697,700-709,726,802,955-957,967-969,1434-1559
+scripts/harness-eval.mjs
+  s_6ac64722ab8554::t_8f76362aabe350 8-9,31,39,1082-1123,1141-1147,1190,1193-1195,1202,1205-1214,1247-1338,1384-1387,1389-1392,1395-1398,1409-1414,1427,1485,1623-1629,1667-1668,1673,1694
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d385695c99e155e06df4c9aa0618b4ff5a383815",
+  "prompts": {},
+  "sessions": {
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
