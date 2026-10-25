@@ -1,0 +1,19 @@
+scripts/__tests__/build-eval.test.mjs
+  s_dc71f4914ec863::t_7afeb4a6df7b97 2,224-233
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "795cd1cb58963d99b29ae1c6062454c2070b5652",
+  "prompts": {},
+  "sessions": {
+    "s_dc71f4914ec863": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8aa6afd4-b524-4c6f-9ecb-ee4943593641",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
