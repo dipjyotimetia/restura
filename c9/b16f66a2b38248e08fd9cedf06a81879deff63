@@ -1,0 +1,21 @@
+scripts/__tests__/routing-eval.test.mjs
+  s_6ac64722ab8554::t_d086e02ab3af29 16,388-474
+scripts/routing-eval.mjs
+  s_6ac64722ab8554::t_4762705ce1a9ef 31-37,569-578,608,613-619,621,656-658
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c9b16f66a2b38248e08fd9cedf06a81879deff63",
+  "prompts": {},
+  "sessions": {
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
