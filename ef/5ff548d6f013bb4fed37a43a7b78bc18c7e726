@@ -1,0 +1,49 @@
+evals/harness/cases/clean-cli-esm-require.yaml
+  s_6ac64722ab8554::t_aea186c62d216f 4
+evals/harness/cases/clean-set-cookie-cap.yaml
+  s_6ac64722ab8554::t_8cb1356fae9c66 4
+evals/harness/cases/cli-auth-double-expansion.yaml
+  s_6ac64722ab8554::t_fd0c3c19b8d7d8 4
+evals/harness/cases/cli-graphql-get-parity.yaml
+  s_6ac64722ab8554::t_4f13eff4f19bc2 4
+evals/harness/cases/cli-grpc-auth-block-parity.yaml
+  s_6ac64722ab8554::t_58b08e6dbd3dd5 4
+evals/harness/cases/grpc-no-deadline-web-stream.yaml
+  s_6ac64722ab8554::t_04b482e4227cf7 4
+evals/harness/cases/kafka-preset-registry-bearer.yaml
+  s_6ac64722ab8554::t_84a0d55b1e5da3 4
+evals/harness/cases/mcp-panel-collapse.yaml
+  s_6ac64722ab8554::t_e7aa1748d58a1e 4
+evals/harness/cases/mcp-runner-auth-override.yaml
+  s_6ac64722ab8554::t_46b123576e53b5 4
+evals/harness/cases/sigv4-interactive-send-dropped.yaml
+  s_6ac64722ab8554::t_a98b5d8e1176bb 4
+evals/harness/cases/sse-post-body-web-unwired.yaml
+  s_6ac64722ab8554::t_61cd2b41cd9a86 4
+evals/harness/cases/sse-spec-signature-seam.yaml
+  s_6ac64722ab8554::t_c970fa4c33811f 4
+scripts/__tests__/harness-eval.test.mjs
+  s_6ac64722ab8554::t_8bd50e3312db96 2-4,7,17-18,20-22,24,28-29,34,38-39,61,80,295-300,305-308,310-311,330-347,359-363,372-376,378-385,387-389,482-487,518-545,597-629,636,639-640,655,660-661,664-671,691,701,704-720,744,758-759,761-764,768-770,940,974-1376
+scripts/harness-eval.mjs
+  s_6ac64722ab8554::t_c6d4ba841ce4e8 8-11,22-26,29-30,44-81,91,118-123,132,134-136,146,165,167-180,188-189,193-198,263,340,362-382,401,408-411,413-415,419,421,481-485,498-538,551,553,563,620-639,643-703,705-710,720-722,724-727,734,741,744,751-756,767-789,792-801,803-804,824-856,863-883,891-893,903,905-909,912,915-916,927-937,939-941,943-952,1058-1059,1065-1145,1196-1197,1224-1228,1232,1264,1301-1302,1308-1310,1320,1322-1333,1349-1350,1352-1370,1372-1375,1377,1439,1444-1455,1460-1465,1469-1471,1492-1494,1499,1506,1509-1511,1513-1514,1519,1522,1542,1554-1559
+evals/harness/README.md
+  s_6ac64722ab8554::t_863a19ef5396d1 11-13,22,28-41,55,83-119,130-135,137-168,170-196,201-203,207-229,233-235,237-242,250-253,255-257,269-270
+evals/harness/baselines/README.md
+  s_6ac64722ab8554::t_37e682e4730403 1-23
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ef5ff548d6f013bb4fed37a43a7b78bc18c7e726",
+  "prompts": {},
+  "sessions": {
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
