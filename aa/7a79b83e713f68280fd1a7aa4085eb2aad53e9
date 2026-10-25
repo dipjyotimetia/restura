@@ -1,0 +1,23 @@
+evals/build/README.md
+  s_46fde731fb300b::t_2eaaa1e28c4cae 44,47,51-55
+evals/build/tasks/kafka-registry-bearer-preset.yaml
+  s_46fde731fb300b::t_37f577ddc9200c 3
+evals/build/tasks/mcp-runner-auth-vars.yaml
+  s_46fde731fb300b::t_32b290a3ddf549 3
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "aa7a79b83e713f68280fd1a7aa4085eb2aad53e9",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
