@@ -1,0 +1,31 @@
+.claude/skills/batch-ship/SKILL.md
+  s_900e1991bcf7f5::t_63d070ec1885b2 58-61
+.claude/skills/docs-parity-review/SKILL.md
+  s_d32310b097e1b8::t_159fbee0f4e042 1-54
+.claude/skills/ship-check/SKILL.md
+  s_900e1991bcf7f5::t_5cdcb0dba24734 12,26
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e0e6ca39c78489230952341ebbace14e10f342a",
+  "prompts": {},
+  "sessions": {
+    "s_900e1991bcf7f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a03d1de63f1f6da72",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_d32310b097e1b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af8a04daf16d5a91c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
