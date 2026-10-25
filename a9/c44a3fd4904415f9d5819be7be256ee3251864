@@ -1,0 +1,27 @@
+.claude/hooks/stop-checks.mjs
+  s_d32310b097e1b8::t_18247aa1b489a7 11-15,17,19-20,25-58,75,87,103,149,153-155,159-166,175-177,180-184,189-227,234
+.claude/skills/skill-report/SKILL.md
+  s_d32310b097e1b8::t_d48b8f29413317 67-69
+scripts/__tests__/skill-usage-report.test.mjs
+  s_d32310b097e1b8::t_153d256e3a1e5b 82-83,92
+scripts/skill-usage-report.mjs
+  s_d32310b097e1b8::t_58ab7881d0a2cc 170-172,174-177,186,188,192,274
+tests/claude-stop-hook.test.ts
+  s_d32310b097e1b8::t_2cb91e6f2d44a5 40,69-128
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a9c44a3fd4904415f9d5819be7be256ee3251864",
+  "prompts": {},
+  "sessions": {
+    "s_d32310b097e1b8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af8a04daf16d5a91c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
