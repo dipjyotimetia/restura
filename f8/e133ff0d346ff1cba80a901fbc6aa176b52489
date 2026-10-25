@@ -1,0 +1,19 @@
+scripts/build-eval.mjs
+  s_46fde731fb300b::t_e76f10b0d983d7 674
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f8e133ff0d346ff1cba80a901fbc6aa176b52489",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
