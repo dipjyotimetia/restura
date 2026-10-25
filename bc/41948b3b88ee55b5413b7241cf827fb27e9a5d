@@ -1,0 +1,27 @@
+evals/build/README.md
+  s_46fde731fb300b::t_946418677f728b 46,48
+evals/build/tasks/cli-graphql-get.yaml
+  s_46fde731fb300b::t_5aabcac758b384 3-5
+evals/build/tasks/cli-grpc-wire-parity.yaml
+  s_46fde731fb300b::t_119edaaa6139a5 4-5
+evals/build/tasks/grpc-no-deadline.yaml
+  s_46fde731fb300b::t_fbf6bb14a3bbee 3
+evals/build/tasks/http-auth-vars-everywhere.yaml
+  s_46fde731fb300b::t_8fe29629c29ac8 4-5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bc41948b3b88ee55b5413b7241cf827fb27e9a5d",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
