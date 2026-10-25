@@ -1,0 +1,43 @@
+.github/workflows/eval-harness.yml
+  s_55c5b683bf5599::t_dd894acc2288cd 46-47,51-58,113-115,121-123
+scripts/__tests__/eval-new-case.test.mjs
+  s_8c0789d6cea8b6::t_9ff17f2d1bac06 14,180-214
+scripts/__tests__/routing-eval.test.mjs
+  s_8c0789d6cea8b6::t_15c7bafab56078 2-4,9-10,14,16,290-386
+scripts/eval-new-case.mjs
+  s_8c0789d6cea8b6::t_30b405b89b2a68 96-105,111-113,166-171,205
+scripts/routing-eval.mjs
+  s_46fde731fb300b::t_b2935c72b674f6 7-8,23,25,31,218-230,259-265,267-268,430-496,509-525,528,563,576-577,584
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e66bcffcda82ef426dc53f7e6e506354a6abea8",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_55c5b683bf5599": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a19938a136a8d255e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_8c0789d6cea8b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a21a02aac4a7d6fd8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
