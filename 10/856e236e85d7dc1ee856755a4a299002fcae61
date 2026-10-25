@@ -1,0 +1,65 @@
+evals/harness/README.md
+  s_6ac64722ab8554::t_72f628de26b7c7 40-41,44-49
+evals/harness/cases/clean-broker-preset-binding.yaml
+  s_6ac64722ab8554::t_c69af29c33f936 1-26
+evals/harness/cases/clean-electron-store-backup.yaml
+  s_6ac64722ab8554::t_3c508b26fd18d1 1-35
+evals/harness/cases/clean-graphql-tab-fallback.yaml
+  s_6ac64722ab8554::t_0e576c1e0f5ac4 1-26
+evals/harness/cases/clean-kafka-browse-bounds.yaml
+  s_6ac64722ab8554::t_5054c04b6e9983 1-37
+evals/harness/cases/clean-mcp-import-header-handles.yaml
+  s_6ac64722ab8554::t_a7be2f0aeb2931 1-27
+evals/harness/cases/clean-websocket-terminal-close.yaml
+  s_6ac64722ab8554::t_206b691cb24fc5 1-30
+evals/harness/cases/mcp-conformance-anonymous-auth.yaml
+  s_6ac64722ab8554::t_38b381d597df94 1-44
+evals/harness/cases/mcp-stop-cleanup-unreachable.yaml
+  s_6ac64722ab8554::t_de3155e2ef3539 1-39
+evals/harness/fixtures/clean-broker-preset-binding/01-broker-preset-binding.patch
+  s_6ac64722ab8554::t_54fe7086a85418 1-222
+evals/harness/fixtures/clean-electron-store-backup/01-resilient-store.patch
+  s_6ac64722ab8554::t_f33d8e6b581c5f 1-186
+evals/harness/fixtures/clean-electron-store-backup/02-store-callers.patch
+  s_6ac64722ab8554::t_ee74b0ee8fc154 1-249
+evals/harness/fixtures/clean-graphql-tab-fallback/01-graphql-tab-fallback.patch
+  s_6ac64722ab8554::t_4b3039d9bf1acf 1-55
+evals/harness/fixtures/clean-kafka-browse-bounds/01-ordered-delivery.patch
+  s_6ac64722ab8554::t_244d21a4795eb5 1-197
+evals/harness/fixtures/clean-kafka-browse-bounds/02-consumer-session.patch
+  s_6ac64722ab8554::t_a616c355d23219 1-213
+evals/harness/fixtures/clean-kafka-browse-bounds/03-kafka-handler.patch
+  s_6ac64722ab8554::t_f3adebdbd85a5c 1-152
+evals/harness/fixtures/clean-mcp-import-header-handles/01-mcp-import-header-handles.patch
+  s_6ac64722ab8554::t_51f08dcaaa23c9 1-194
+evals/harness/fixtures/clean-websocket-terminal-close/01-electron-websocket-handler.patch
+  s_6ac64722ab8554::t_40043a7e13b1f9 1-105
+evals/harness/fixtures/clean-websocket-terminal-close/02-renderer-websocket-manager.patch
+  s_6ac64722ab8554::t_8778a6a6168b93 1-139
+evals/harness/fixtures/mcp-conformance-anonymous-auth/01-renderer-conformance.patch
+  s_6ac64722ab8554::t_08934d78de41b1 1-234
+evals/harness/fixtures/mcp-conformance-anonymous-auth/02-conformance-dialog.patch
+  s_6ac64722ab8554::t_a633a49ec48756 1-268
+evals/harness/fixtures/mcp-conformance-anonymous-auth/03-desktop-conformance-handler.patch
+  s_6ac64722ab8554::t_daa93d51187a0d 1-222
+evals/harness/fixtures/mcp-stop-cleanup-unreachable/01-mcp-handler-stdio.patch
+  s_6ac64722ab8554::t_f99e430b6621bf 1-174
+evals/harness/fixtures/mcp-stop-cleanup-unreachable/02-stdio-session.patch
+  s_6ac64722ab8554::t_beed3a2785b62f 1-180
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10856e236e85d7dc1ee856755a4a299002fcae61",
+  "prompts": {},
+  "sessions": {
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
