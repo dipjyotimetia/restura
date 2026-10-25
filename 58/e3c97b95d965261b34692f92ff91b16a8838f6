@@ -1,0 +1,33 @@
+evals/build/tasks/graphql-messages-tab-fallback.yaml
+  s_46fde731fb300b::t_698c3f8867ec0a 1-37
+evals/build/tasks/kafka-registry-bearer-preset.yaml
+  s_46fde731fb300b::t_1709ecdc433936 1-44
+evals/build/tasks/mcp-runner-auth-vars.yaml
+  s_46fde731fb300b::t_a820954d384895 1-57
+evals/build/README.md
+  s_46fde731fb300b::t_07ddca6ae74dd1 1-159
+evals/build/tasks/cli-graphql-get.yaml
+  s_46fde731fb300b::t_3f87e7cd5adcc1 1-48
+evals/build/tasks/cli-grpc-wire-parity.yaml
+  s_46fde731fb300b::t_daf52baee44f75 1-50
+evals/build/tasks/grpc-no-deadline.yaml
+  s_46fde731fb300b::t_500b6d077bc97d 1-52
+evals/build/tasks/http-auth-vars-everywhere.yaml
+  s_46fde731fb300b::t_cd79d037071f13 1-73
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "58e3c97b95d965261b34692f92ff91b16a8838f6",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
