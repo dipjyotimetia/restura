@@ -1,0 +1,19 @@
+.claude/skills/triage-maintenance/SKILL.md
+  s_900e1991bcf7f5::t_583593d6f4b521 3-4,8,10,79-97,113
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ccca485ea30640209e5440bc20179d4063eb5051",
+  "prompts": {},
+  "sessions": {
+    "s_900e1991bcf7f5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a03d1de63f1f6da72",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
