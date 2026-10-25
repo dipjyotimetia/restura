@@ -1,0 +1,19 @@
+.github/workflows/eval-harness.yml
+  s_46fde731fb300b::t_51c6c099aaf760 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fb86520fbbd38a7b1ec2cc2b15f088f07db3a3fa",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
