@@ -1,0 +1,61 @@
+tests/agent-docs-parity.test.ts
+  s_6ac64722ab8554::t_1389dc3700bf66 1-33
+tests/claude-metrics-hooks.test.ts
+  s_8c0789d6cea8b6::t_121c85a9a06bd5 69-112
+.claude/hooks/log-subagent.mjs
+  s_8c0789d6cea8b6::t_1c703cef32fcf1 7-14,17-18,24-41,48
+.claude/hooks/stop-checks.mjs
+  s_8c0789d6cea8b6::t_79ea98f71cc6ed 106,148-153
+.claude/skills/batch-ship/SKILL.md
+  s_8c0789d6cea8b6::t_b426093d6b27b7 5,58
+.claude/skills/code-review/SKILL.md
+  s_8c0789d6cea8b6::t_0c1ae15fb20ba2 3,6-8,10-12,16-18,20,26,28,30,36-37,39,43,65-69,71-72,90,92,94,96,98,102
+.claude/skills/docs-sync/SKILL.md
+  s_8c0789d6cea8b6::t_e17550f0188e49 5
+.claude/skills/new-protocol/SKILL.md
+  s_8c0789d6cea8b6::t_6fe376b6035b68 5
+.claude/skills/ship-check/SKILL.md
+  s_8c0789d6cea8b6::t_ffe88bc5958a4d 5,26
+.claude/skills/skill-report/SKILL.md
+  s_8c0789d6cea8b6::t_b6a14d2648cfe9 8-19,26-34,52,58-70,81-84
+.claude/skills/triage-maintenance/SKILL.md
+  s_8c0789d6cea8b6::t_67f3273cae25e6 5
+.github/workflows/claude-code-review.yml
+  s_8c0789d6cea8b6::t_47e21be997a4b9 7,85,118
+AGENTS.md
+  s_8c0789d6cea8b6::t_ae0377edd7979a 97-108
+docs/agents/domain.md
+  s_8c0789d6cea8b6::t_5bac8910bb6fda 11
+scripts/__tests__/skill-usage-report.test.mjs
+  s_8c0789d6cea8b6::t_f83ae047d20311 1-113
+scripts/skill-usage-report.mjs
+  s_8c0789d6cea8b6::t_fdbebfe0deb7fe 3,5-11,13-22,27,36,38-39,43-44,46-48,52-54,58,63-73,75,77,80,82-103,105-146,148-160,163-191,193-195,198,202,204-205,207-210,212-244,246-250,252,254-256,258-270
+tests/claude-skills-lint.test.ts
+  s_8c0789d6cea8b6::t_754eb4d946422c 1-169
+tests/claude-stop-hook.test.ts
+  s_8c0789d6cea8b6::t_2680530cc0f5ae 2,39-70
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7d779633ed5007c38a2d8533807ee9e621959f39",
+  "prompts": {},
+  "sessions": {
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_8c0789d6cea8b6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a21a02aac4a7d6fd8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
