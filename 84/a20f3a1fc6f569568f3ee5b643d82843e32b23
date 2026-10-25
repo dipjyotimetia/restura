@@ -1,0 +1,23 @@
+scripts/__tests__/build-eval.test.mjs
+  s_46fde731fb300b::t_2a7c4fa47b8089 11-12,20,234-236,504-535,545-560,565-601
+scripts/build-eval.mjs
+  s_46fde731fb300b::t_cef3e848fbf9fd 24,30,62-134,356-360,418-444,464,536-561,585-587,617,621-625,647,761,815,831-849,866-867
+evals/build/README.md
+  s_46fde731fb300b::t_a93ecaa73ec76d 118-123,125-134,145-149,162-164
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "84a20f3a1fc6f569568f3ee5b643d82843e32b23",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
