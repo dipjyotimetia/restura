@@ -1,0 +1,45 @@
+.claude/skills/restura-production-checks/references/docs-parity.md
+  s_b1731a5f2b5ad0::t_22134593596317 9,30-31
+CONTRIBUTING.md
+  s_b1731a5f2b5ad0::t_df894f60fa9c9a 219-222
+docs-site/src/content/docs/architecture/adrs.mdx
+  s_b1731a5f2b5ad0::t_4792726097a015 45,209-213
+docs-site/src/content/docs/architecture/adrs/0028-typescript-architecture-boundaries.mdx
+  s_b1731a5f2b5ad0::t_193d09fcd956de 31-39
+docs-site/src/content/docs/architecture/adrs/0032-agent-harness-evals-hooks-progressive-disclosure.mdx
+  s_b1731a5f2b5ad0::t_d6ef8dd59b022a 46-54,57-58
+docs-site/src/content/docs/architecture/adrs/0033-evals-gate-harness-changes.mdx
+  s_b1731a5f2b5ad0::t_2f475c898775ec 1-46
+docs/ARCHITECTURE.md
+  s_b1731a5f2b5ad0::t_558652ad6c65cf 586
+docs/CI_CD.md
+  s_b1731a5f2b5ad0::t_f63b3504fb840d 21-22,348
+docs/DEVELOPMENT_STANDARDS.md
+  s_b1731a5f2b5ad0::t_bb1225f6f20fd2 646-651
+docs/adr/0028-typescript-architecture-boundaries.md
+  s_b1731a5f2b5ad0::t_f8491ec7a49c64 44-52
+docs/adr/0032-agent-harness-evals-hooks-progressive-disclosure.md
+  s_b1731a5f2b5ad0::t_447b338be9ce28 39-47,50-51
+docs/adr/0033-evals-gate-harness-changes.md
+  s_b1731a5f2b5ad0::t_cc6bf20f864557 1-39
+docs/agents/architecture.md
+  s_b1731a5f2b5ad0::t_d6da014dd92859 17,71-79,230
+docs/agents/delivery.md
+  s_b1731a5f2b5ad0::t_c3950d91f66538 14-15,26,28
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d7ea808ca56f6064b07cdc9c57e8343377b27e78",
+  "prompts": {},
+  "sessions": {
+    "s_b1731a5f2b5ad0": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a20b138acb749d61e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
