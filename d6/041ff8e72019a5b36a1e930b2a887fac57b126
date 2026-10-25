@@ -1,0 +1,33 @@
+scripts/architecture-config-keys.mts
+  s_55c5b683bf5599::t_90a30a0f76c6e7 2-6,24-43,45-50,52-76,78,81-84,92-109,112-113,115
+scripts/architecture-ipc.mts
+  s_55c5b683bf5599::t_90d80461a961d2 35-39,54-55,186-345,415,419,435-443,456,469-485,501,522
+scripts/architecture.config.mts
+  s_55c5b683bf5599::t_312787fa137b98 120-123,129
+tests/architecture-invariants.test.ts
+  s_6ac64722ab8554::t_0bdab7762ed90c 16,21,129-195,248-249,278-321,323-329,361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6041ff8e72019a5b36a1e930b2a887fac57b126",
+  "prompts": {},
+  "sessions": {
+    "s_55c5b683bf5599": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a19938a136a8d255e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
