@@ -1,0 +1,27 @@
+scripts/__tests__/build-eval.test.mjs
+  s_46fde731fb300b::t_a91c9bff8589e0 168-179
+scripts/build-eval.mjs
+  s_46fde731fb300b::t_940143add5d598 170-172,215
+evals/build/README.md
+  s_46fde731fb300b::t_86421623a0c509 82-83
+evals/build/tasks/http-auth-vars-everywhere.yaml
+  s_46fde731fb300b::t_b6e9542c4fc05a 29-41,79-82
+evals/build/tasks/mcp-runner-auth-vars.yaml
+  s_46fde731fb300b::t_f3ec7283506913 45,47,56-60
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46a7187a13947f3f8e70c86f19d7bdf8f6dd7dde",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
