@@ -1,0 +1,47 @@
+.claude/agents/restura-parity-checker.md
+  s_46fde731fb300b::t_f615c5c73b895b 34,36
+.claude/agents/restura-security-auditor.md
+  s_46fde731fb300b::t_300358317dbeba 3,20,22,26,28
+.claude/skills/restura-feature-dev/SKILL.md
+  s_46fde731fb300b::t_3051ec6058e05b 20,42,46,56-57,110
+.claude/skills/restura-feature-dev/references/adding-new-protocol.md
+  s_46fde731fb300b::t_1c926d77b63c10 64,86,92,103,151,200,208-209,227
+.claude/skills/restura-feature-dev/references/gotchas.md
+  s_46fde731fb300b::t_1603b30f228fc2 20,28-29,107
+.claude/skills/restura-feature-dev/references/layer-electron.md
+  s_46fde731fb300b::t_127629dd4cacd6 8,10,20,48,80,97,131,135
+.claude/skills/restura-feature-dev/references/layer-worker.md
+  s_46fde731fb300b::t_743d19416799d3 61,67,71
+.claude/skills/roadmap-sync/SKILL.md
+  s_46fde731fb300b::t_8a9d416b09b53c 105
+.claude/skills/roadmap-sync/references/tree-ui.md
+  s_46fde731fb300b::t_fc166d884b2812 25
+.claude/skills/ship-check/SKILL.md
+  s_46fde731fb300b::t_4133e99ae99ea3 23
+tests/claude-skills-lint.test.ts
+  s_6ac64722ab8554::t_f56b45ddf2b2bf 170-200
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4ea6d95f01e19887dacd45fb14f2c8a5d6265033",
+  "prompts": {},
+  "sessions": {
+    "s_46fde731fb300b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a8d9e98c0c56a8518",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_6ac64722ab8554": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab1b3278700ce67c7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
