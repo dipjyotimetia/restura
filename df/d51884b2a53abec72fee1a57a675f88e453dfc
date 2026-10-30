@@ -1,0 +1,41 @@
+src/features/ai-lab/components/EvalBuilder.tsx
+  s_5dacb7396e27be::t_a4b07b8345a2e2 104,168
+src/features/ai-lab/components/EvalDraftEditor.tsx
+  s_5dacb7396e27be::t_0ee6a2592cf1e2 3,203-218
+src/features/ai-lab/hooks/useEvalRun.ts
+  s_5dacb7396e27be::t_b04cf0cd3971ea 144
+src/features/ai-lab/lib/__tests__/evalRunner.test.ts
+  s_5dacb7396e27be::t_09c78b8e729624 95-116
+src/features/ai-lab/lib/__tests__/llmClient.test.ts
+  s_5dacb7396e27be::t_d7093ce77dd3e6 30,32-33,41
+src/features/ai-lab/lib/agentRuntime.ts
+  s_5dacb7396e27be::t_0b2d7c118923a0 3,9,11-13,23-24,131-135,138-139,166,223-227
+src/features/ai-lab/lib/evalRunner.ts
+  s_5dacb7396e27be::t_798c92baad5953 55-56,121-122,138,173,205-208,320-321,385
+src/features/ai-lab/lib/llmClient.ts
+  s_5dacb7396e27be::t_b6d59145169ce6 4-9,42-47,53-58
+src/features/ai-lab/store/useAiLabUiStore.ts
+  s_5dacb7396e27be::t_e84fc74a2189dc 53,82
+src/features/ai-lab/types.ts
+  s_5dacb7396e27be::t_9b2cc8c278252b 258-259
+src/lib/shared/store-validators.ts
+  s_5dacb7396e27be::t_c0d0822d0cfcf4 518
+tests/security/ai-redaction.test.ts
+  s_5dacb7396e27be::t_5807df15a3cd91 3,6,110-154
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dfd51884b2a53abec72fee1a57a675f88e453dfc",
+  "prompts": {},
+  "sessions": {
+    "s_5dacb7396e27be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bedc6540-b962-43c6-80ab-2292b2b3bf67",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
