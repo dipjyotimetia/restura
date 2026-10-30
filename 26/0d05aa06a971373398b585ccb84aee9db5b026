@@ -1,0 +1,25 @@
+cli/package.json
+  s_75c0315c5eae7c::t_38b21d012a670c 55
+docs-site/package-lock.json
+  s_75c0315c5eae7c::t_c513e3e6c1acaf 4308-4310,4620-4622,8144-8146
+package-lock.json
+  s_75c0315c5eae7c::t_7ee32841137ff8 22,114,165,184,863-865,877,961-963,966,974-976,1400-1402,1407,1409-1410,1414,1418-1420,1435-1437,1452-1454,1469-1471,1486-1488,1503-1505,2179-2181,6737-6739,10429-10431,11658-11660,16651-16653,16659-16660,16669-16671,17383-17385,19750-19752,19755-19756,23039-23041,23052-23056,23067-23069,23077,23080,23094
+package.json
+  s_75c0315c5eae7c::t_8489a090f2694f 127,219,270,284-287
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "260d05aa06a971373398b585ccb84aee9db5b026",
+  "prompts": {},
+  "sessions": {
+    "s_75c0315c5eae7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10f9296a-f8d3-42da-b8d4-9a8c13b58489",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
