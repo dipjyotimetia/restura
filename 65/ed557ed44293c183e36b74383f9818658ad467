@@ -1,0 +1,23 @@
+src/features/ai-lab/components/JudgeAnchorsEditor.tsx
+  s_6e4bfe766e6739::t_f3c7599c5e0f32 1-87
+src/features/ai-lab/components/ScorerEditor.tsx
+  s_6e4bfe766e6739::t_1b3468e00bee2d 18,428
+src/features/ai-lab/components/__tests__/JudgeAnchorsEditor.test.tsx
+  s_6e4bfe766e6739::t_797ca4000d0127 1-38
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "65ed557ed44293c183e36b74383f9818658ad467",
+  "prompts": {},
+  "sessions": {
+    "s_6e4bfe766e6739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a29b6f3b72ded5258",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
