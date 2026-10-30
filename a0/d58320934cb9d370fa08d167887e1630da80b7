@@ -1,0 +1,21 @@
+cli/src/runner/agentTelemetry.ts
+  s_a3c7221015da3c::t_d86312f8b0a750 69-72
+electron/main/lifecycle/agent-telemetry.ts
+  s_a3c7221015da3c::t_78f5b31a005616 145-148
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a0d58320934cb9d370fa08d167887e1630da80b7",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
