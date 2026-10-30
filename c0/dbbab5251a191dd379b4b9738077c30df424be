@@ -1,0 +1,21 @@
+src/features/ai-lab/run-engine/__tests__/reportSanitizer.test.ts
+  s_976a2fda37badb::t_c3fc8d443b1b5d 55-89,359-386
+src/features/ai-lab/run-engine/reportSanitizer.ts
+  s_976a2fda37badb::t_b1b1d264cfb8c7 7-8,44-66,71,75-99
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c0dbbab5251a191dd379b4b9738077c30df424be",
+  "prompts": {},
+  "sessions": {
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
