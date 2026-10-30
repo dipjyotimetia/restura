@@ -1,0 +1,37 @@
+cli/src/runner/__tests__/agentTools.test.ts
+  s_b0a6a5dba18520::t_398adaa3a69326 89-119
+cli/src/runner/agentTools.ts
+  s_b0a6a5dba18520::t_3bcd19bb38ad65 52-65,111-114,166-167
+shared/agent-lab/__tests__/runner-duplicate-tools.test.ts
+  s_b0a6a5dba18520::t_907c96dd498e3d 1-67
+shared/agent-lab/runner.ts
+  s_0601b0572beb9e::t_010f9a4158df7c 214-224
+src/features/ai-lab/lib/__tests__/agentTools.test.ts
+  s_0601b0572beb9e::t_f9fa3f707cd2f3 130-157
+src/features/ai-lab/lib/agentTools.ts
+  s_b0a6a5dba18520::t_f11c56160eb958 99,124-167,169-177
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "21f1d3510891368d052b54f65d8fab4933a0f3a9",
+  "prompts": {},
+  "sessions": {
+    "s_0601b0572beb9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aab680957188d85b0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_b0a6a5dba18520": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a5de09bcdb7ca359c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
