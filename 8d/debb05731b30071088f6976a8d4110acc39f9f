@@ -1,0 +1,21 @@
+shared/protocol/secret-patterns.ts
+  s_3457a2f44a2f61::t_5c09ce9d04548a 23-25
+tests/security/secret-patterns-redos.test.ts
+  s_3457a2f44a2f61::t_58d36632fe9988 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ddebb05731b30071088f6976a8d4110acc39f9f",
+  "prompts": {},
+  "sessions": {
+    "s_3457a2f44a2f61": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a7011db3780099fd8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
