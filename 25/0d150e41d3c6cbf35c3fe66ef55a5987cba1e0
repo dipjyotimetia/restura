@@ -1,0 +1,47 @@
+docs/agents/architecture.md
+  s_976a2fda37badb::t_a202900c441781 135
+electron/main/__tests__/ai-lab-handler.test.ts
+  s_2d2ea2f5e49633::t_4d9803503cee79 221,250
+electron/main/handlers/ai-lab-handler.ts
+  s_0601b0572beb9e::t_81c7200fc47974 42,44,168-178
+electron/main/security/dns-guard.ts
+  s_0601b0572beb9e::t_f6ce5f67f86ea2 6-8,10,33-59,67-70,91-94
+electron/main/security/safe-connect.ts
+  s_0601b0572beb9e::t_63dcf8a9b9db14 73-82
+shared/protocol/url-validation.ts
+  s_0601b0572beb9e::t_bfe710063ca878 205-238
+tests/security/ai-lab-localhost-policy.test.ts
+  s_0601b0572beb9e::t_ab6f5b20188a7a 5,8-10,48-51,69-72,93-176
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "250d150e41d3c6cbf35c3fe66ef55a5987cba1e0",
+  "prompts": {},
+  "sessions": {
+    "s_0601b0572beb9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aab680957188d85b0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
