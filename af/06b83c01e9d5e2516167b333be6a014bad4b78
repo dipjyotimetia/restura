@@ -1,0 +1,27 @@
+cli/README.md
+  s_5dacb7396e27be::t_e1a199499e3792 288
+cli/src/commands/__tests__/agent.test.ts
+  s_5dacb7396e27be::t_7ff3bbea929855 23-24,379-410
+cli/src/commands/agent.ts
+  s_5dacb7396e27be::t_f34c5b7fa3f189 11,29,294,316,381-397
+cli/src/runner/__tests__/agentTelemetry.test.ts
+  s_5dacb7396e27be::t_4461bb9d6cd02f 1-45
+cli/src/runner/agentTelemetry.ts
+  s_5dacb7396e27be::t_4811e65bf38108 1-2,9,13-14,17-46,63-66,69-71,82
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "af06b83c01e9d5e2516167b333be6a014bad4b78",
+  "prompts": {},
+  "sessions": {
+    "s_5dacb7396e27be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bedc6540-b962-43c6-80ab-2292b2b3bf67",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
