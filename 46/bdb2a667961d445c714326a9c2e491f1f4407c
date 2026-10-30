@@ -1,0 +1,47 @@
+src/features/ai-lab/components/EvalBuilder.tsx
+  s_5dacb7396e27be::t_4e27d57aec5468 9,106,170
+src/features/ai-lab/components/EvalDraftEditor.tsx
+  s_5dacb7396e27be::t_b3a32354c9b878 184-210
+src/features/ai-lab/components/ReportRunList.tsx
+  s_5dacb7396e27be::t_6670eea82753a2 37-42
+src/features/ai-lab/components/StatusChip.tsx
+  s_5dacb7396e27be::t_532754df43655b 19-20
+src/features/ai-lab/components/__tests__/EvalBuilderParts.test.tsx
+  s_5dacb7396e27be::t_44aa30eb629615 48
+src/features/ai-lab/hooks/useEvalRun.ts
+  s_5dacb7396e27be::t_cca1a0947b98d7 2,82
+src/features/ai-lab/lib/evalPassThreshold.ts
+  s_5dacb7396e27be::t_1edfb4e9744692 1-31
+src/features/ai-lab/run-engine/__tests__/reportEnvelope.test.ts
+  s_5dacb7396e27be::t_409aa0ff01e133 2-3,33-108
+src/features/ai-lab/run-engine/reportEnvelope.ts
+  s_5dacb7396e27be::t_ff9c310e9b16c4 9,19-20,41,209-210,247,254-255,275-282
+src/features/ai-lab/store/__tests__/useAiLabStore.test.ts
+  s_5dacb7396e27be::t_af2a20e5507b5f 664-680
+src/features/ai-lab/store/useAiLabStore.ts
+  s_5dacb7396e27be::t_552f0195d5d81c 439-440
+src/features/ai-lab/store/useAiLabUiStore.ts
+  s_5dacb7396e27be::t_f74d1beeaa6a6a 54-55,85
+src/features/ai-lab/store/useEvalRunStore.ts
+  s_5dacb7396e27be::t_7c0abc1234ee4f 26,65
+src/features/ai-lab/types.ts
+  s_5dacb7396e27be::t_8991b87ab7096e 260-261,332-333
+src/lib/shared/store-validators.ts
+  s_5dacb7396e27be::t_43b5aaf83ab845 519,592
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46bdb2a667961d445c714326a9c2e491f1f4407c",
+  "prompts": {},
+  "sessions": {
+    "s_5dacb7396e27be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bedc6540-b962-43c6-80ab-2292b2b3bf67",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
