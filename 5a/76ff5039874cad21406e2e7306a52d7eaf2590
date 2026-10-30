@@ -1,0 +1,21 @@
+src/features/ai-lab/store/__tests__/quarantine.test.ts
+  s_a3c7221015da3c::t_6d3935d1c5f875 1-60
+src/features/ai-lab/store/quarantine.ts
+  s_a3c7221015da3c::t_da7b8015e08a07 8,43-53,70-80,86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5a76ff5039874cad21406e2e7306a52d7eaf2590",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
