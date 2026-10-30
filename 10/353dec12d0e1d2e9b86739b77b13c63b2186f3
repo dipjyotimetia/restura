@@ -1,0 +1,21 @@
+cli/src/commands/agent.ts
+  s_2d2ea2f5e49633::t_737611be2b45eb 77-81
+cli/src/commands/__tests__/agent.test.ts
+  s_2d2ea2f5e49633::t_36a70b5f07bc4a 290-314
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "10353dec12d0e1d2e9b86739b77b13c63b2186f3",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
