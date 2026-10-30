@@ -1,0 +1,27 @@
+electron/main/handlers/ai-lab-handler.ts
+  s_a3c7221015da3c::t_d342710fd24980 23,440-441,471-472
+shared/protocol/ai/ai-proxy.ts
+  s_a3c7221015da3c::t_842f80f7970715 7,32-36,96-100,145,149,151,156-160
+shared/protocol/ai/model-discovery.ts
+  s_a3c7221015da3c::t_b5fd6fab1bd7eb 3,151-153
+shared/protocol/ai/redaction.ts
+  s_a3c7221015da3c::t_31644058f45616 103-121
+tests/security/ai-redaction.test.ts
+  s_a3c7221015da3c::t_671797e9c4afba 10,250-329
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4bc6f430a00a6074b4c61d1115ff51be16b6c94b",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
