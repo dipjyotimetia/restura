@@ -1,0 +1,21 @@
+shared/protocol/ai/__tests__/judge.test.ts
+  s_a3c7221015da3c::t_0a50f40dcb1227 207-225
+shared/protocol/ai/judge.ts
+  s_a3c7221015da3c::t_c96f758fa8bab1 196-199,201
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31a8d642a5daeb1e7ee11b4463f773b63ef1cc04",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
