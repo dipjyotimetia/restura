@@ -1,0 +1,35 @@
+docs/AGENT_TELEMETRY.md
+  s_0601b0572beb9e::t_50f7219959abbf 7
+electron/main/__tests__/ai-lab-handler.test.ts
+  s_0601b0572beb9e::t_ca3eee8e03254b 279-303
+electron/main/handlers/ai-lab-handler.ts
+  s_0601b0572beb9e::t_2d2784beadf837 58-60,266-268
+electron/main/lifecycle/agent-telemetry.ts
+  s_2d2ea2f5e49633::t_80d9ad1a3b1b4c 1-2,6,11-12,122-134,139-143,145-146,165-171
+tests/security/ai-lab-telemetry-endpoint.test.ts
+  s_2d2ea2f5e49633::t_df7db483bda9f1 1-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "57d0c779c658a6ce87f6f3da295cf644b22f5079",
+  "prompts": {},
+  "sessions": {
+    "s_0601b0572beb9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aab680957188d85b0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
