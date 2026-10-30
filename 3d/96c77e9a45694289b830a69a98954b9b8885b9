@@ -1,0 +1,19 @@
+docs/CI_CD.md
+  s_d9cdadbf3fd239::t_dcedb500cff606 115-116
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d96c77e9a45694289b830a69a98954b9b8885b9",
+  "prompts": {},
+  "sessions": {
+    "s_d9cdadbf3fd239": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ac86a038-db3d-40d1-8877-3c15b13b7869",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
