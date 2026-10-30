@@ -1,0 +1,19 @@
+src/lib/opencollection/__tests__/stream-presets-dir.test.ts
+  s_75c0315c5eae7c::t_342fd257862eea 72-74
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e931d1635221aceb592193dc4e73e83218f4b334",
+  "prompts": {},
+  "sessions": {
+    "s_75c0315c5eae7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10f9296a-f8d3-42da-b8d4-9a8c13b58489",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
