@@ -1,0 +1,25 @@
+docs-site/src/content/docs/architecture/adrs/0020-ai-lab-eval-workbench.mdx
+  s_a3c7221015da3c::t_7486c0c85e824f 62
+docs-site/src/content/docs/guides/ai-lab.mdx
+  s_a3c7221015da3c::t_9e3f2d0a05bc13 149
+docs/adr/0020-ai-lab-eval-workbench.md
+  s_a3c7221015da3c::t_32fd86bc06441f 92
+docs/security.md
+  s_a3c7221015da3c::t_92aa79bf0f97c4 254-259
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d615b1dbf8ca16ff3983b8c51f1ed811323556ad",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
