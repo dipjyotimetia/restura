@@ -1,0 +1,51 @@
+cli/src/commands/__tests__/agent.test.ts
+  s_b0a6a5dba18520::t_bff94e1d358bec 28-29,46,52-56,296-376
+cli/src/commands/agent.ts
+  s_b0a6a5dba18520::t_433297f4d7408c 22,103-118,188-195
+cli/src/commands/agentRuntime.ts
+  s_b0a6a5dba18520::t_d188f786f3beab 38-49,60-61
+shared/agent-lab/providers/__tests__/pricing.test.ts
+  s_976a2fda37badb::t_3567108cf0a44a 1-146
+shared/agent-lab/providers/anthropic-messages.ts
+  s_976a2fda37badb::t_042c91365d9d7f 13,73-77,121-137,145,158-159,233
+shared/agent-lab/providers/index.ts
+  s_2d2ea2f5e49633::t_74184656a0477a 2,4
+shared/agent-lab/providers/openai-responses.ts
+  s_2d2ea2f5e49633::t_df1739c3df8d8e 13,130-134,138-142,180-190,197,212-213,221,227,311
+shared/agent-lab/providers/pricing.ts
+  s_2d2ea2f5e49633::t_fa1a0bd2f3f204 1-50
+cli/README.md
+  s_976a2fda37badb::t_42c8948d06f6cf 312-323
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "db044ac6ff137593d9f39b361b5d7b30a933bf67",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_b0a6a5dba18520": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a5de09bcdb7ca359c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
