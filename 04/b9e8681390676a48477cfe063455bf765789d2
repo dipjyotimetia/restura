@@ -1,0 +1,25 @@
+tests/security/ai-redaction.test.ts
+  s_a3c7221015da3c::t_6398a35e93ddb4 4,200-247
+shared/protocol/ai/ai-proxy.ts
+  s_a3c7221015da3c::t_ffc272b745206e 7,104
+shared/protocol/ai/model-discovery.ts
+  s_a3c7221015da3c::t_6ece394c858686 3,145-147
+shared/protocol/ai/redaction.ts
+  s_a3c7221015da3c::t_ac2cd5c7ad36e9 95-106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "04b9e8681390676a48477cfe063455bf765789d2",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
