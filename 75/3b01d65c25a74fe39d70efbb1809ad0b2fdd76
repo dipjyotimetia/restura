@@ -1,0 +1,21 @@
+src/features/ai-lab/lib/__tests__/arenaRunner.test.ts
+  s_b0a6a5dba18520::t_69c1d8cbe4c97f 296-361
+src/features/ai-lab/lib/arenaRunner.ts
+  s_b0a6a5dba18520::t_1158574a0ead1d 139-144,149-150,162-170,207-208
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "753b01d65c25a74fe39d70efbb1809ad0b2fdd76",
+  "prompts": {},
+  "sessions": {
+    "s_b0a6a5dba18520": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a5de09bcdb7ca359c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
