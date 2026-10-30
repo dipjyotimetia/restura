@@ -1,0 +1,23 @@
+.github/dependabot.yml
+  s_ad60d25cd12944::t_6c40ce0d376b16 61-65
+extension/vscode/package.json
+  s_ad60d25cd12944::t_86f6ee4f62a2e3 114
+package-lock.json
+  s_ad60d25cd12944::t_9f355d4746a21d 238,252-258
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "996ae9c7e93a791be258bfde040e56289fef7670",
+  "prompts": {},
+  "sessions": {
+    "s_ad60d25cd12944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8381e571-9da6-4ad7-ba83-710f7a683b7e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
