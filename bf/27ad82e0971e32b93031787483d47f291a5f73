@@ -1,0 +1,27 @@
+src/features/ai-lab/store/quarantine.ts
+  s_2d2ea2f5e49633::t_c62923f21fda6e 1-81
+src/features/ai-lab/store/useAiLabStore.ts
+  s_2d2ea2f5e49633::t_df22c8709a3675 5,28,181-183,212-244,515-519,524-528
+src/features/ai-lab/store/useArenaStore.ts
+  s_2d2ea2f5e49633::t_a546cf937741c5 8,85-92,95
+src/features/ai-lab/store/useEvalRunStore.ts
+  s_2d2ea2f5e49633::t_663c5934cbeb0c 9,104-112,115
+src/features/ai-lab/store/__tests__/hydration.test.ts
+  s_2d2ea2f5e49633::t_3adce4362a57a0 1-129
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bf27ad82e0971e32b93031787483d47f291a5f73",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
