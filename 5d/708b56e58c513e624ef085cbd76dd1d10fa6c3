@@ -1,0 +1,18 @@
+src/features/ai-lab/components/EvalDraftEditor.tsx
+  h_70b7304f5619c3 206
+src/features/ai-lab/store/useAiLabUiStore.ts
+  h_70b7304f5619c3 53
+tests/security/ai-redaction.test.ts
+  h_70b7304f5619c3 7,114-126
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5d708b56e58c513e624ef085cbd76dd1d10fa6c3",
+  "prompts": {},
+  "humans": {
+    "h_70b7304f5619c3": {
+      "author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
