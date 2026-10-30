@@ -1,0 +1,21 @@
+shared/protocol/ai/__tests__/model-discovery.test.ts
+  s_a3c7221015da3c::t_c5a1e7bc45437c 19-50
+shared/protocol/ai/model-discovery.ts
+  s_a3c7221015da3c::t_3dbadad39ae14e 71-72,75-77,136-152
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d99f2a2df0e4454275103ea94cfd1da8336bf5cb",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
