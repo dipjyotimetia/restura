@@ -1,0 +1,21 @@
+.claude/skills/code-review/SKILL.md
+  s_1e13a6fb3e6aa7::t_d5cff35d6d2a5c 14,73
+.github/workflows/ci.yml
+  s_1e13a6fb3e6aa7::t_0fa58194d06bb5 67,73,108-109,151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ece0079239e2017adc47826e284ad7a33a6c40e5",
+  "prompts": {},
+  "sessions": {
+    "s_1e13a6fb3e6aa7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "273c2a41-8c85-4e2c-aa5e-db2df17ddfe9",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
