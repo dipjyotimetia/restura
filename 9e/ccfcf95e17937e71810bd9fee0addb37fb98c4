@@ -1,0 +1,43 @@
+docs/security.md
+  s_ad60d25cd12944::t_104a2af3eb6dee 11
+electron/main/__tests__/encrypted-key.test.ts
+  s_ad60d25cd12944::t_6b501ebedb754c 10-12,24-30,39-40,44-45,47,50,58,62,64,67,77,79-83,85,93,95,97,104,106-108,110,119-155
+electron/main/__tests__/mcp-stdio-consent-key.test.ts
+  s_ad60d25cd12944::t_6bf36d0281cf41 17,19-21,24,34,59-60,66,71-72,76,81,84,88,90,95-100
+electron/main/__tests__/setup.ts
+  s_ad60d25cd12944::t_9008062ecbbe4c 47-49
+electron/main/main.ts
+  s_ad60d25cd12944::t_039c8981d40f26 50,52,332-341
+electron/main/security/encrypted-key.ts
+  s_ad60d25cd12944::t_8caf3c732d991a 11,92-94,97,100-104,108,128,130,132,146-147,163-203
+electron/main/security/external-secret-profile-store.ts
+  s_ad60d25cd12944::t_b181a9612ecafd 21,40
+electron/main/security/keychain-status-handler.ts
+  s_ad60d25cd12944::t_6e06ed73d8781f 53
+electron/main/security/mcp-stdio-consent.ts
+  s_ad60d25cd12944::t_052aace948e6d8 105,107,119-120,132,140,142,146,156-170,177-178
+electron/main/security/secret-handle-store.ts
+  s_ad60d25cd12944::t_abe247a71c6c7b 41,75
+electron/main/security/store-keys.ts
+  s_ad60d25cd12944::t_e1658777363887 1-39
+electron/main/storage/store-handler.ts
+  s_ad60d25cd12944::t_475f0885d27cf4 16,34-37,51
+electron/main/storage/vault-handler.ts
+  s_ad60d25cd12944::t_1e26cdbaa08f5c 25,48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9eccfcf95e17937e71810bd9fee0addb37fb98c4",
+  "prompts": {},
+  "sessions": {
+    "s_ad60d25cd12944": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8381e571-9da6-4ad7-ba83-710f7a683b7e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
