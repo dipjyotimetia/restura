@@ -1,0 +1,25 @@
+src/features/ai-lab/components/AgentWorkbench.tsx
+  s_6e4bfe766e6739::t_6294557749f5a4 13,17,586-611
+src/features/ai-lab/components/__tests__/AgentWorkbench.test.tsx
+  s_6e4bfe766e6739::t_bd50eac92f845f 18-22,162-176
+src/features/ai-lab/lib/__tests__/agentRuntime.test.ts
+  s_6e4bfe766e6739::t_de33a02c031873 13-14,1184-1202
+src/features/ai-lab/lib/agentRuntime.ts
+  s_6e4bfe766e6739::t_5542e70b7342a6 172-182
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1205d7100687d5dfcaef87fe054a843ad2c45232",
+  "prompts": {},
+  "sessions": {
+    "s_6e4bfe766e6739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a29b6f3b72ded5258",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
