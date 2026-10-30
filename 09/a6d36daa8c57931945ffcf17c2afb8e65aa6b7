@@ -1,0 +1,23 @@
+.claude/skills/dependabot-remediate/SKILL.md
+  s_75c0315c5eae7c::t_de2c347d01f41e 92
+scripts/__tests__/dependabot-remediate.test.mjs
+  s_75c0315c5eae7c::t_939096dd78ac3e 227-235,249-288
+scripts/dependabot-remediate.mjs
+  s_75c0315c5eae7c::t_b0e980a6aaeaca 259-262,264-279,416,439,457,461,471,480-481
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "09a6d36daa8c57931945ffcf17c2afb8e65aa6b7",
+  "prompts": {},
+  "sessions": {
+    "s_75c0315c5eae7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10f9296a-f8d3-42da-b8d4-9a8c13b58489",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
