@@ -1,0 +1,23 @@
+electron/main/lifecycle/agent-telemetry.ts
+  s_a3c7221015da3c::t_d52a48fada26fb 132-138
+electron/main/security/safe-connect.ts
+  s_a3c7221015da3c::t_8e9925bb756d72 60,75-78,81
+tests/security/ai-lab-telemetry-endpoint.test.ts
+  s_a3c7221015da3c::t_9d542062e2c8fc 5,53-63
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6310e47a21ccd64e5ac603750476407774872f5c",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
