@@ -1,0 +1,19 @@
+src/features/ai-lab/components/AgentWorkbench.tsx
+  s_6e4bfe766e6739::t_45909149eeb172 605
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71f04b982ba2efc44a7f72ff8a7d78674f5537e1",
+  "prompts": {},
+  "sessions": {
+    "s_6e4bfe766e6739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a29b6f3b72ded5258",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
