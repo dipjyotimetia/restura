@@ -1,0 +1,29 @@
+cli/README.md
+  s_a3c7221015da3c::t_db7eaa10469999 292
+cli/src/runner/__tests__/agentTools.test.ts
+  s_a3c7221015da3c::t_e81da4ce77d78b 195-218
+cli/src/runner/agentTools.ts
+  s_a3c7221015da3c::t_30b15f0e2e9236 165-168,172-183
+docs/CAPABILITY_MATRIX.md
+  s_a3c7221015da3c::t_e58b9a2ab6803e 68
+shared/agent-lab/tools.ts
+  s_a3c7221015da3c::t_88a77dae35b6ed 19-20,45-55
+src/lib/shared/capabilities/ai-lab.ts
+  s_a3c7221015da3c::t_14947fe4984da5 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "35a5f9a8808c94bdaee698cc9403a02e2b86fe34",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
