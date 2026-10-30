@@ -1,0 +1,21 @@
+src/features/ai-lab/components/EvalDraftEditor.tsx
+  s_a3c7221015da3c::t_2591a197382293 2,37-78,232,234
+src/features/ai-lab/components/__tests__/PassThresholdInput.test.tsx
+  s_a3c7221015da3c::t_e5c01dadaa194d 1-53
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cf5e260e3fa61886f749cc7cac289fffb01202f4",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
