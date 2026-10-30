@@ -1,0 +1,63 @@
+src/features/ai-lab/components/Arena.tsx
+  s_976a2fda37badb::t_372b34a377f892 111-117,304,306-326
+src/features/ai-lab/components/StatusChip.tsx
+  s_5dacb7396e27be::t_7ab022ff255af8 22
+src/features/ai-lab/hooks/useArenaRun.ts
+  s_976a2fda37badb::t_c9778c06dcac7f 2-8,86-96,99-103
+src/features/ai-lab/lib/__tests__/arenaRunner.test.ts
+  s_2d2ea2f5e49633::t_0fcc1203e42f79 24,187,208-210,237-309
+src/features/ai-lab/lib/__tests__/elo.test.ts
+  s_2d2ea2f5e49633::t_c63fa91247ce2e 50-66
+src/features/ai-lab/lib/arenaRunner.ts
+  s_976a2fda37badb::t_4dae7fe74eb2c2 8,37-62,101-120,123-125,129,137,142-145,178-189,195-198,201,208,210
+src/features/ai-lab/lib/elo.ts
+  s_5dacb7396e27be::t_9e006ffc52a992 9-11,56,108
+src/features/ai-lab/store/__tests__/hydration.test.ts
+  s_b0a6a5dba18520::t_ec90a688887013 155-175
+src/features/ai-lab/store/useArenaStore.ts
+  s_5dacb7396e27be::t_65df587728b0a3 7,24
+src/features/ai-lab/types.ts
+  s_5dacb7396e27be::t_b07495622871bd 337-339,342-344,356
+src/lib/shared/store-validators.ts
+  s_5dacb7396e27be::t_bf5026b1339568 603-604,616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b9451f58dd4b8017a8e038bc87ef069334c17df8",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_5dacb7396e27be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bedc6540-b962-43c6-80ab-2292b2b3bf67",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_b0a6a5dba18520": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a5de09bcdb7ca359c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
