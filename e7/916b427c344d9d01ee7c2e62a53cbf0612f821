@@ -1,0 +1,27 @@
+shared/agent-lab/__tests__/tools.test.ts
+  s_a3c7221015da3c::t_06103af04dc41e 34-63
+src/features/ai-lab/lib/__tests__/datasetFromHistory.test.ts
+  s_a3c7221015da3c::t_21ac784cb15705 5,159-206
+src/features/ai-lab/lib/__tests__/evalDraft.test.ts
+  s_a3c7221015da3c::t_0317a0f6e9cca4 26,63-99
+src/features/ai-lab/store/__tests__/quarantine.test.ts
+  s_a3c7221015da3c::t_7b3c978c06babb 3,5,7,10,25,27,44-61
+tests/security/url-validation-ipv6.test.ts
+  s_a3c7221015da3c::t_2fe0a563bfd8bd 3,5,10-55
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e7916b427c344d9d01ee7c2e62a53cbf0612f821",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
