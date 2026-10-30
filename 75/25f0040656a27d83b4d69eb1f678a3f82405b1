@@ -1,0 +1,23 @@
+src/features/ai-lab/components/ImportFromHistoryDialog.tsx
+  s_2d2ea2f5e49633::t_dd83fe11a03f7f 18-19,23-27,54-64,75,106-118,124-127,134,140-146,157-158,161-163,165,168-183,185-210,212-217,219-227
+src/features/ai-lab/lib/__tests__/datasetFromHistory.test.ts
+  s_2d2ea2f5e49633::t_ebd0ad17f07ad8 3-7,69-129
+src/features/ai-lab/lib/datasetFromHistory.ts
+  s_2d2ea2f5e49633::t_09a6c92d3920e6 3-5,17-24,41-103,108-109,111-115,117,123-155
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7525f0040656a27d83b4d69eb1f678a3f82405b1",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
