@@ -1,0 +1,35 @@
+src/features/ai-lab/components/EvalBuilder.tsx
+  s_6e4bfe766e6739::t_843b63b2d43d9d 9,14,17,84-85,138,214-216
+src/features/ai-lab/components/EvalToolsEditor.tsx
+  s_6e4bfe766e6739::t_c4f4dacbc5e95c 1-153
+src/features/ai-lab/components/ScorerEditor.tsx
+  s_6e4bfe766e6739::t_86c0cdede68dc3 261-278
+src/features/ai-lab/components/__tests__/EvalBuilderParts.test.tsx
+  s_6e4bfe766e6739::t_03f7baae9f2e0f 49
+src/features/ai-lab/lib/__tests__/evalDraft.test.ts
+  s_6e4bfe766e6739::t_e9ff0cefb06cfb 1-167
+src/features/ai-lab/lib/__tests__/evalTools.test.ts
+  s_6e4bfe766e6739::t_da57fb7df90dd1 1-41
+src/features/ai-lab/lib/evalDraft.ts
+  s_6e4bfe766e6739::t_4831471bcc98e6 1-57
+src/features/ai-lab/lib/evalTools.ts
+  s_6e4bfe766e6739::t_3e53b4d57eb0ea 1-51
+src/features/ai-lab/store/useAiLabUiStore.ts
+  s_6e4bfe766e6739::t_f929c994c0a6e1 4,56-57,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "008ccd6a94fe0b14b3fbcfba8535939b3992d97c",
+  "prompts": {},
+  "sessions": {
+    "s_6e4bfe766e6739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a29b6f3b72ded5258",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
