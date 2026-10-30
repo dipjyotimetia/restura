@@ -1,0 +1,33 @@
+cli/src/runner/agentPreflightError.ts
+  s_0601b0572beb9e::t_27d03bf9d713a6 1-12
+cli/src/runner/agentTools.ts
+  s_0601b0572beb9e::t_c872808781b59e 11,142-151
+cli/README.md
+  s_0601b0572beb9e::t_50ef76272bcf32 292
+cli/src/commands/__tests__/agent.test.ts
+  s_0601b0572beb9e::t_9ed89210d7f906 6-7,11,15,19,23-24,243-310
+cli/src/commands/agent.ts
+  s_0601b0572beb9e::t_d738add23144f8 5-6,12,14-16,18,24-28,32,41-42,155-191,201-209,226-235,297,301-324
+cli/src/runner/__tests__/agentTools.test.ts
+  s_0601b0572beb9e::t_73f02c11afe38f 2,4-5,8-9,88-153
+docs/CAPABILITY_MATRIX.md
+  s_0601b0572beb9e::t_ca9fd818c57738 68
+src/lib/shared/capabilities/ai-lab.ts
+  s_0601b0572beb9e::t_aaece42db55cab 71
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f532faa5fc06208451b1777737fc5d6842150d87",
+  "prompts": {},
+  "sessions": {
+    "s_0601b0572beb9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aab680957188d85b0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
