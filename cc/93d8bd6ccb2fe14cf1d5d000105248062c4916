@@ -1,0 +1,21 @@
+shared/protocol/ai/__tests__/ai-proxy.test.ts
+  s_6e4bfe766e6739::t_3354df74384965 97-109
+shared/protocol/ai/ai-proxy.ts
+  s_6e4bfe766e6739::t_b3f7ebdfd677ad 46-47
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cc93d8bd6ccb2fe14cf1d5d000105248062c4916",
+  "prompts": {},
+  "sessions": {
+    "s_6e4bfe766e6739": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a29b6f3b72ded5258",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
