@@ -1,0 +1,35 @@
+.claude/skills/dependabot-remediate/SKILL.md
+  s_75c0315c5eae7c::t_fea7da31734ee3 1-96
+.claude/skills/triage-maintenance/SKILL.md
+  s_75c0315c5eae7c::t_e4794c62468733 31-33
+.github/workflows/ci.yml
+  s_75c0315c5eae7c::t_c7ada2833b7b95 83,87,140,168,239,270,309,320,337,397,466,505,525,570,621,639,698,808
+.github/workflows/dependabot-remediate.yml
+  s_75c0315c5eae7c::t_b395b9fd85dbfd 1-278
+docs/CI_CD.md
+  s_75c0315c5eae7c::t_cbe87efc9ddad0 26,203-240
+docs/agents/delivery.md
+  s_75c0315c5eae7c::t_bf1258361001cb 15
+evals/routing/cases.yaml
+  s_75c0315c5eae7c::t_b46aed57cf9458 86-91
+scripts/__tests__/dependabot-remediate.test.mjs
+  s_75c0315c5eae7c::t_2daeb25af0cd70 1-328
+scripts/dependabot-remediate.mjs
+  s_75c0315c5eae7c::t_df08d18f44a71e 1-487
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "43795abe23c3027d3ec63754e48ea8d8693627b4",
+  "prompts": {},
+  "sessions": {
+    "s_75c0315c5eae7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10f9296a-f8d3-42da-b8d4-9a8c13b58489",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
