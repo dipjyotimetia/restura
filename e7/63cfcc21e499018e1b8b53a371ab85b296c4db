@@ -1,0 +1,35 @@
+docs/agents/architecture.md
+  s_0601b0572beb9e::t_be99db09479647 135
+shared/protocol/ai/__tests__/bounded-read.test.ts
+  s_0601b0572beb9e::t_a9b3055beea67d 1-170
+shared/protocol/ai/ai-proxy.ts
+  s_2d2ea2f5e49633::t_32def4fdbdd361 1,4,96,119,125-129
+shared/protocol/ai/bounded-read.ts
+  s_0601b0572beb9e::t_bf905db796a4d7 1-81
+shared/protocol/ai/model-discovery.ts
+  s_0601b0572beb9e::t_af27bdde550ed4 2,140,146
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e763cfcc21e499018e1b8b53a371ab85b296c4db",
+  "prompts": {},
+  "sessions": {
+    "s_0601b0572beb9e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aab680957188d85b0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
