@@ -1,0 +1,39 @@
+src/features/ai-lab/components/Arena.tsx
+  s_976a2fda37badb::t_7a2a1206de7fba 274
+src/features/ai-lab/components/StatusChip.tsx
+  s_976a2fda37badb::t_9db155a4ee8917 21
+src/features/ai-lab/store/__tests__/hydration.test.ts
+  s_2d2ea2f5e49633::t_56c9fba9faeefb 129-154
+src/features/ai-lab/store/useArenaStore.ts
+  s_976a2fda37badb::t_a631b6153fe991 99
+src/features/ai-lab/store/useEvalRunStore.ts
+  s_976a2fda37badb::t_a1e2bf04843f77 119
+src/features/ai-lab/types.ts
+  s_976a2fda37badb::t_91be813024dc43 326-327,352-353
+src/lib/shared/store-validators.ts
+  s_976a2fda37badb::t_1d4b601f3cf64d 589,616
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e236e6c7b25e1853971e22c78517badb303106be",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
