@@ -1,0 +1,37 @@
+electron/main/__tests__/ai-lab-handler.test.ts
+  s_a3c7221015da3c::t_1ba3e8cfb757f4 191-223
+electron/main/handlers/ai-lab-handler.ts
+  s_a3c7221015da3c::t_55127afb5eba1b 23,171-174,183-191,194-207,213,322-325,331,385,387,397,430,456
+shared/protocol/ai/redaction.ts
+  s_a3c7221015da3c::t_9e496fc2c36626 25-26,94-114
+src/features/ai-lab/components/AgentWorkbench.tsx
+  s_a3c7221015da3c::t_2485ce0d2e0c10 622-624
+src/features/ai-lab/components/Arena.tsx
+  s_a3c7221015da3c::t_d43fa3da43a4b1 246-248
+src/features/ai-lab/components/EvalDraftEditor.tsx
+  s_a3c7221015da3c::t_4aa7dfd7f35eed 241-242
+src/features/ai-lab/components/Playground.tsx
+  s_a3c7221015da3c::t_40eb31938402ed 382-384
+src/features/ai-lab/lib/__tests__/llmClient.test.ts
+  s_a3c7221015da3c::t_24733cc7698fa6 41-42
+src/features/ai-lab/lib/llmClient.ts
+  s_a3c7221015da3c::t_2567ea5ff3502f 5,49-55,80,115
+tests/security/ai-redaction.test.ts
+  s_a3c7221015da3c::t_8a20e4176658bb 4-9,156-158,162-192
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5c82d5ab9df739f97c1c4fb32587cf6bd01d2cb3",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
