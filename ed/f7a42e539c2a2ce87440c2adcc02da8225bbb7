@@ -1,0 +1,21 @@
+shared/collections/postman/text-redaction.ts
+  s_75c0315c5eae7c::t_8df49798cb45c5 192-196,201,204,206
+tests/security/postman-sidecar-secret-leak.test.ts
+  s_75c0315c5eae7c::t_2c988e9856b676 805-808
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "edf7a42e539c2a2ce87440c2adcc02da8225bbb7",
+  "prompts": {},
+  "sessions": {
+    "s_75c0315c5eae7c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "10f9296a-f8d3-42da-b8d4-9a8c13b58489",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
