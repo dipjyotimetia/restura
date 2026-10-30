@@ -1,0 +1,35 @@
+shared/agent-lab/__tests__/runner.test.ts
+  s_2d2ea2f5e49633::t_af09956974b360 799-844
+shared/agent-lab/runner.ts
+  s_976a2fda37badb::t_4f97a13d9e24bd 25-38,306-310
+src/features/ai-lab/components/Playground.tsx
+  s_976a2fda37badb::t_f4a6ac606adcf5 1,22,126-128,209-221,362
+src/features/ai-lab/lib/__tests__/llmClient.test.ts
+  s_976a2fda37badb::t_82ec29154cf886 54-62
+src/features/ai-lab/lib/llmClient.ts
+  s_2d2ea2f5e49633::t_880594764f50d4 4,62-65
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a69e8380553fb4f7bd4b9ad85e7bd0c44f743399",
+  "prompts": {},
+  "sessions": {
+    "s_2d2ea2f5e49633": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aade63ce97d9718ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
