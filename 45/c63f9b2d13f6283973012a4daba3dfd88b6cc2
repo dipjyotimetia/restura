@@ -1,0 +1,23 @@
+cli/src/commands/agent.ts
+  s_976a2fda37badb::t_edb2e16f5164a1 18,84-96
+cli/README.md
+  s_976a2fda37badb::t_3e85c402ffb28c 312-313
+cli/src/commands/__tests__/agent.test.ts
+  s_976a2fda37badb::t_e669ec0a5fc38b 253-289
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "45c63f9b2d13f6283973012a4daba3dfd88b6cc2",
+  "prompts": {},
+  "sessions": {
+    "s_976a2fda37badb": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aad2a870025c5e2e8",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
