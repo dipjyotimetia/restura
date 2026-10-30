@@ -1,0 +1,25 @@
+docs-site/src/content/docs/guides/ai-lab.mdx
+  s_168b0a2c1835aa::t_a25d8080174db8 32-33,58,119-122,129-130
+docs-site/src/content/docs/reference/cli.mdx
+  s_168b0a2c1835aa::t_e3cf4db4b2e2ab 248,261,265-278
+docs-site/src/data/product-tree.ts
+  s_168b0a2c1835aa::t_aa823e8c110a0f 1822-1824
+docs/ROADMAP.md
+  s_168b0a2c1835aa::t_1a76cd1237c1ef 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4c016d97c75dce4379e8e0dc65a431b701dc3ac",
+  "prompts": {},
+  "sessions": {
+    "s_168b0a2c1835aa": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0eb1c3ee6990703d",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
