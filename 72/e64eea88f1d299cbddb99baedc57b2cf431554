@@ -1,0 +1,19 @@
+e2e-electron/specs/ai-lab.spec.ts
+  s_a3c7221015da3c::t_15951324d73e19 1,31-33,47-49,60-118
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "72e64eea88f1d299cbddb99baedc57b2cf431554",
+  "prompts": {},
+  "sessions": {
+    "s_a3c7221015da3c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6d7306e8b872627e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
