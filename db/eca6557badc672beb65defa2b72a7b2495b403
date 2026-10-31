@@ -1,0 +1,29 @@
+cli/src/runner/__tests__/flowControl.test.ts
+  s_4bd66a6c234090::t_44b64ca36419b4 34-36,45-47,90-222
+src/features/collections/lib/__tests__/setNextRequest.test.ts
+  s_4bd66a6c234090::t_cd9e360056a616 3,19-20,42-53,99,106-118,212-311
+cli/src/runner/runner.ts
+  s_4bd66a6c234090::t_22a4d18d7b902e 1-8,158-161,190,196,212,299-306,383-422
+shared/collection-run/sequencer.test.ts
+  s_4bd66a6c234090::t_a21a23b220f78b 1-476
+shared/collection-run/sequencer.ts
+  s_4bd66a6c234090::t_08e5d414249a2d 1-195
+src/features/collections/lib/collectionRunner.ts
+  s_4bd66a6c234090::t_13dcb72327d60a 6-12,29-33,202,245,252,255,259-260,268,271-276,280-281,283-284,295,304,317,389,395,433-438,440-468
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dbeca6557badc672beb65defa2b72a7b2495b403",
+  "prompts": {},
+  "sessions": {
+    "s_4bd66a6c234090": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab619727de89a042c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
