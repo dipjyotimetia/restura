@@ -1,0 +1,27 @@
+cli/README.md
+  s_d44329f1a24606::t_09b3d1b39057e4 114
+cli/src/runner/executors/__tests__/external-secrets-sse-grpc.test.ts
+  s_d44329f1a24606::t_49dfb2e7dc49bd 1-169
+cli/src/runner/executors/auth.ts
+  s_d44329f1a24606::t_d166b808b35cd3 44-45
+cli/src/runner/executors/grpc.ts
+  s_d44329f1a24606::t_0ccb0b96e6c961 25,113-117
+cli/src/runner/executors/sse.ts
+  s_d44329f1a24606::t_e526e0c9df97bc 9,84-88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c7bbc5af0ff2c5f94d17ea7c0847eba0391519f7",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
