@@ -1,0 +1,25 @@
+.claude/skills/batch-ship/SKILL.md
+  s_e9e8c2095d3c45::t_8ed1b804984360 43
+.claude/skills/restura-production-checks/SKILL.md
+  s_e9e8c2095d3c45::t_69baaa063bad9c 20
+.claude/skills/roadmap-sync/SKILL.md
+  s_e9e8c2095d3c45::t_3e1ba0a0632d30 49
+.claude/skills/triage-maintenance/SKILL.md
+  s_e9e8c2095d3c45::t_df98dc2f341426 106
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8ae3ef2b427f71f848c31a2d97c4fe50fcfe5574",
+  "prompts": {},
+  "sessions": {
+    "s_e9e8c2095d3c45": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fc396191-8d6d-4506-965e-3585886adaa2",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
