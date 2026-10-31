@@ -1,0 +1,47 @@
+shared/collections/postman/text-redaction.ts
+  s_79c593c35e7e59::t_eae7287ab60ca1 28-40,52-56,59,89
+shared/secrets/__tests__/collection-redaction.characterization.test.ts
+  s_79c593c35e7e59::t_81255e259ca356 765-836,877,960,1385,1418,1432,1459,1561,1584,1678,1693,1702,2463,2474,2496,2501,2513,2516,2532,2763-2778
+shared/secrets/__tests__/request-secret-slots.test.ts
+  s_ac24df5c32775b::t_9f9a57796671a7 52-55,74-83,99-107,109-117,192-216
+shared/secrets/broker-preset-redaction.ts
+  s_79c593c35e7e59::t_886de56d9dc053 1,16-24,27-29,31-37,40-75,77,82,85,136-150,161-191
+shared/secrets/collection-redaction.ts
+  s_79c593c35e7e59::t_302262d7ae8f6e 42-44
+shared/secrets/mcp-credential-redaction.ts
+  s_79c593c35e7e59::t_f97416760ec3eb 18-21,24-26
+shared/secrets/request-secret-slots.ts
+  s_79c593c35e7e59::t_a026cc14c6e3ac 1-4,126-143,169
+shared/secrets/stream-preset-redaction.ts
+  s_79c593c35e7e59::t_be1b728b3df953 1,6,8-10,149,155-156
+src/features/collections/lib/__tests__/brokerPresets.test.ts
+  s_ac24df5c32775b::t_18aec6837564f5 447-474
+shared/secrets/__tests__/broker-preset-redaction.test.ts
+  s_79c593c35e7e59::t_61c71ef154a973 92-108
+tests/security/export-url-credentials.test.ts
+  s_79c593c35e7e59::t_8ce2dfe36c8f5c 1-249
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ee50457145d2d63495fc1551e08b493c63bd4f18",
+  "prompts": {},
+  "sessions": {
+    "s_79c593c35e7e59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae9502d8775a2cea3",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_ac24df5c32775b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afe177ddc53f06736",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
