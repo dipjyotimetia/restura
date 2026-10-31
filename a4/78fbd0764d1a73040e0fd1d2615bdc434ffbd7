@@ -1,0 +1,21 @@
+src/lib/shared/streaming/__tests__/messageVariables.test.ts
+  s_d44329f1a24606::t_216ea255407845 111-118
+src/lib/shared/streaming/messageVariables.ts
+  s_d44329f1a24606::t_c6847d6da6ebf8 99-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a478fbd0764d1a73040e0fd1d2615bdc434ffbd7",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
