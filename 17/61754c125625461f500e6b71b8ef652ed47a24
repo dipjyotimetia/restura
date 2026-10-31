@@ -1,0 +1,49 @@
+docs-site/src/content/docs/architecture/adrs/0007-secret-ref-pattern.mdx
+  s_7290e4ade35e1f::t_ab12aa34ae855f 115
+docs-site/src/content/docs/architecture/adrs/0039-variable-token-grammar.mdx
+  s_7290e4ade35e1f::t_9621b9365f2ce8 39
+docs-site/src/content/docs/guides/scripts.mdx
+  s_7290e4ade35e1f::t_c4751f74e40a87 30
+docs-site/src/content/docs/reference/postman-compat.mdx
+  s_7290e4ade35e1f::t_4a400dde7b72ab 25
+docs/adr/0007-secret-ref-pattern.md
+  s_7290e4ade35e1f::t_c60de037745d87 144
+docs/adr/0039-variable-token-grammar.md
+  s_7290e4ade35e1f::t_9646c8c5e6a947 32
+electron/main/__tests__/mcp-oauth-provider.test.ts
+  s_7290e4ade35e1f::t_4532c85ed95fee 77
+shared/auth/oauth2.ts
+  s_7290e4ade35e1f::t_a290ce0c47a17c 101-102,110
+shared/protocol/request-spec.ts
+  s_7290e4ade35e1f::t_b9f6a1b0b84476 13,16,254-263
+shared/variables/secret-variable-token.ts
+  s_7290e4ade35e1f::t_66e3b3fb95c7ee 18-23,25
+src/features/scripts/lib/__tests__/pmSendRequestHost.test.ts
+  s_7290e4ade35e1f::t_89047cd4f99ff1 100,102,105-137
+src/features/graphql/components/SubscriptionAuthNotice.tsx
+  s_7290e4ade35e1f::t_29efb547473d70 22,35
+src/features/http/lib/requestExecutor.ts
+  s_7290e4ade35e1f::t_e427dc07480351 319-320,450
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_7290e4ade35e1f::t_dc47e8a1818f7a 25,28-29,31,62-67,96-108,119-121,123-127,129-131,133
+tests/security/oauth-token-storage.test.tsx
+  s_7290e4ade35e1f::t_6769ca7e7a1b41 6-11,17,20-21,62-64,135-181
+tests/security/secret-variable-direct-reference.test.ts
+  s_7290e4ade35e1f::t_7cca848316ea50 325,329-372,501-628,797-810
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1761754c125625461f500e6b71b8ef652ed47a24",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
