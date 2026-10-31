@@ -1,0 +1,45 @@
+cli/src/runner/__tests__/collectionLoader.test.ts
+  s_4bd66a6c234090::t_722a7918b16444 1-3,5-8,13-106
+cli/src/runner/collectionLoader.ts
+  s_4bd66a6c234090::t_20fc4bb2e3427c 310,326-342,480
+cli/src/runner/executors/__tests__/auth.test.ts
+  s_7d8a42c9a93d8b::t_f48a7341db86fd 2-50
+cli/src/runner/executors/auth.ts
+  s_4bd66a6c234090::t_20c5af97b1deb2 2,24-28,34,41-48,53-58,60-64,71-73
+cli/src/runner/executors/http.ts
+  s_7d8a42c9a93d8b::t_bcf84dffc15f4f 4-9,11,42,53-68,187,209
+shared/protocol/request-spec.test.ts
+  s_7d8a42c9a93d8b::t_2ab90a5629036a 1-217
+shared/protocol/request-spec.ts
+  s_4bd66a6c234090::t_7ab7b860135a5e 1-258
+src/features/auth/lib/buildAuthCredential.ts
+  s_7d8a42c9a93d8b::t_1b4e1d0016b5ec 1-7,11-12,14-23,27-30,36
+src/features/http/lib/requestExecutor.ts
+  s_7d8a42c9a93d8b::t_4d0063d67cffd6 3-9,60,150-155,269-273,275-279,306,355
+tests/parity/request-spec.parity.test.ts
+  s_4bd66a6c234090::t_1a719058ca2ec6 1-326
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "604f889fb7890efebf3d96669c0cfce70723493b",
+  "prompts": {},
+  "sessions": {
+    "s_4bd66a6c234090": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab619727de89a042c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_7d8a42c9a93d8b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a0571c0613e5ca1ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
