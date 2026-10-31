@@ -1,0 +1,29 @@
+docs-site/src/content/docs/guides/scripts.mdx
+  s_7290e4ade35e1f::t_4b5aa0680c72fe 30
+docs-site/src/content/docs/reference/postman-compat.mdx
+  s_7290e4ade35e1f::t_a484aaa72b43c8 25
+src/features/http/lib/requestExecutor.ts
+  s_7290e4ade35e1f::t_00208d9d49dcf7 485
+src/features/scripts/lib/__tests__/pmSendRequestHost.test.ts
+  s_7290e4ade35e1f::t_223df20b0747e8 77,110,112,124,148
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_7290e4ade35e1f::t_0a2d1d238f8cae 62,144-149
+tests/security/secret-variable-direct-reference.test.ts
+  s_7290e4ade35e1f::t_ad888b24dabfef 633,643-644
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ac63ec53dbc5a0c12cfe57b18fd629c91318f48e",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
