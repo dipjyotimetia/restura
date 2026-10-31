@@ -1,0 +1,47 @@
+shared/variables/resolver.test.ts
+  s_d44329f1a24606::t_cb0238ab3138c1 8-13,49-51,91-103
+shared/variables/tokens.ts
+  s_d44329f1a24606::t_310dd071de6e07 3-5,17-29,44-46
+src/components/shared/CodeEditor.tsx
+  s_d44329f1a24606::t_eab3aacd9dfa72 14,108,110-111,114-128,130
+src/components/shared/ResponseNotices.tsx
+  s_d44329f1a24606::t_86181dfa31871f 5,18
+src/components/shared/__tests__/CodeEditor.test.tsx
+  s_d44329f1a24606::t_7882982778c6b3 22-25,126-172
+src/components/ui/spatial/VariableText.tsx
+  s_d44329f1a24606::t_e7df1db827b1de 3,18-19,49,52-53,55-59,68
+src/components/ui/spatial/__tests__/VariableText.test.tsx
+  s_d44329f1a24606::t_43ca3c25d8ec12 33-61
+src/features/http/components/RequestBuilder/RequestBuilderTabs.tsx
+  s_d44329f1a24606::t_0f8b32dbde4271 27,178-180,187
+src/lib/shared/__tests__/variableTokens.test.ts
+  s_d44329f1a24606::t_06eeb3b2b61ef2 1-35
+src/lib/shared/streaming/__tests__/messageVariables.test.ts
+  s_d44329f1a24606::t_b991b0cf0dcea3 84-138
+src/lib/shared/streaming/messageVariables.ts
+  s_d44329f1a24606::t_6780d85f51262f 15-17,24,98-101,117,138
+src/lib/shared/variableScopes.ts
+  s_d44329f1a24606::t_d7ee3c8e879b5c 101-105,107,109-111
+src/lib/shared/variableTokens.ts
+  s_d44329f1a24606::t_07ea2ce04bd5da 7-8,11,15-29
+tests/parity/variable-resolver.parity.test.ts
+  s_d44329f1a24606::t_c4fc45d3e36b79 257-258
+tests/security/secret-variable-grammar.test.ts
+  s_d44329f1a24606::t_98018a8173ddeb 294-295
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6adcf4ad845127660527142447ad9bec839065d7",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
