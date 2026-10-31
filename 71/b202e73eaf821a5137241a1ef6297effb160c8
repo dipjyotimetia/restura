@@ -1,0 +1,21 @@
+cli/src/runner/executors/__tests__/external-secrets-sse-grpc.test.ts
+  s_d44329f1a24606::t_678b43608a4413 27-32,113-168
+cli/src/runner/executors/sse.ts
+  s_d44329f1a24606::t_5921b3e89eab1f 74-75,94
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "71b202e73eaf821a5137241a1ef6297effb160c8",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
