@@ -1,0 +1,31 @@
+src/features/graphql/lib/__tests__/subscriptionAuth.test.ts
+  s_d44329f1a24606::t_7ee25dcbd9307e 100-133,273-274,278
+src/features/graphql/lib/subscriptionAuth.ts
+  s_d44329f1a24606::t_6e48c5d69ae626 24,153-158
+src/features/http/hooks/__tests__/useHttpRequestPage.test.ts
+  s_d44329f1a24606::t_0d9d7c74acdbf6 90-170,413
+src/features/http/hooks/useHttpRequestPage.ts
+  s_d44329f1a24606::t_1633ec8f9649f7 178-179
+src/features/http/lib/requestExecutor.ts
+  s_d44329f1a24606::t_60b23f63699008 16,46,68-73,233-235,591
+src/lib/shared/__tests__/resolveRequestScope.test.ts
+  s_d44329f1a24606::t_d2ff4f85866ad5 1-34
+src/lib/shared/resolveRequestScope.ts
+  s_d44329f1a24606::t_2b38c937f64008 1-39
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "112953f2c1f9f8caa28982cf26f513ecfbf3910d",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
