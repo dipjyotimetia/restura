@@ -1,0 +1,41 @@
+docs-site/src/content/docs/architecture/adrs/0007-secret-ref-pattern.mdx
+  s_7290e4ade35e1f::t_3d56aa11748f86 115
+docs/adr/0007-secret-ref-pattern.md
+  s_7290e4ade35e1f::t_c7ad3d195e5b46 144
+electron/main/__tests__/mcp-oauth-provider.test.ts
+  s_7290e4ade35e1f::t_c84c047efc4ed1 70-91
+electron/main/security/mcp-oauth-provider.ts
+  s_7290e4ade35e1f::t_30aef3b64bba1f 46,382
+shared/auth/oauth2.ts
+  s_7290e4ade35e1f::t_0f8ef23197c02e 1-2,101-120,153
+src/features/collections/hooks/__tests__/useCollectionRun.test.ts
+  s_7290e4ade35e1f::t_5be5fa76cb0c88 13,28,183-207
+src/features/collections/hooks/useCollectionRun.ts
+  s_7290e4ade35e1f::t_88065ef2e24ba6 4,157-160
+src/features/collections/lib/collectionRunner.ts
+  s_7290e4ade35e1f::t_9123c0580919a7 22,108-109,314-317
+src/features/http/lib/requestExecutor.ts
+  s_7290e4ade35e1f::t_329be5553daf8e 247-248
+tests/security/oauth-token-storage.test.tsx
+  s_7290e4ade35e1f::t_a11731e9658b0c 1-134
+tests/security/secret-variable-collection-run.test.ts
+  s_7290e4ade35e1f::t_b2c3499d22eb07 1-169
+tests/security/secret-variable-direct-reference.test.ts
+  s_7290e4ade35e1f::t_35d31f95a14e6d 331-335,337-351,353
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "e72f7253b0b24a7c520bbc78a9ef08adbdffc30f",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
