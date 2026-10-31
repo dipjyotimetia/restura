@@ -1,0 +1,41 @@
+shared/collection-run/sequencer.ts
+  s_79c593c35e7e59::t_d2988da557fc0d 76,103,174,186
+cli/README.md
+  s_79c593c35e7e59::t_f96eb18566b1fb 134
+docs-site/src/content/docs/reference/_capability-table.md
+  s_79c593c35e7e59::t_563fc9b2db014e 86
+docs-site/src/content/docs/reference/postman-compat.mdx
+  s_79c593c35e7e59::t_8c2e2d70d96577 26
+docs/CAPABILITY_MATRIX.md
+  s_79c593c35e7e59::t_d9533db2be0923 95
+docs/postman-compat.md
+  s_79c593c35e7e59::t_d62bd7465030b6 91
+src/features/collections/lib/collectionRunner.ts
+  s_79c593c35e7e59::t_6a5af13dcd41ed 132-134,262-264,275,278-281,324,407-431
+src/features/http/lib/__tests__/requestExecutor.test.ts
+  s_79c593c35e7e59::t_c6504f254f39e6 231-274
+src/features/http/lib/requestExecutor.ts
+  s_79c593c35e7e59::t_0a9e19e75ad302 96-100,466-490
+src/features/http/protocol.ts
+  s_79c593c35e7e59::t_5ed864a3bc29ec 100
+src/features/scripts/lib/pmRunContextOptions.ts
+  s_79c593c35e7e59::t_d2377a510bec60 16-21,41
+src/lib/shared/capabilities/scripts.ts
+  s_79c593c35e7e59::t_d3ad4d0fde0d37 24
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f613f8a663ac4b6d739ba393dbadb528df36133d",
+  "prompts": {},
+  "sessions": {
+    "s_79c593c35e7e59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae9502d8775a2cea3",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
