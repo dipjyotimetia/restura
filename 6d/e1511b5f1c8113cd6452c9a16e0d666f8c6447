@@ -1,0 +1,25 @@
+cli/src/runner/__tests__/collectionLoader.test.ts
+  s_d44329f1a24606::t_63655ac60bb1d1 163-196
+cli/src/runner/collectionLoader.ts
+  s_d44329f1a24606::t_fb404a6ffe11f7 334
+src/lib/shared/activeRequestScopes.ts
+  s_d44329f1a24606::t_9810a36c40ebfb 86-89,91-93,95-98
+tests/security/secret-variable-grammar.test.ts
+  s_d44329f1a24606::t_8de0aa3890ed91 41,241-281
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6de1511b5f1c8113cd6452c9a16e0d666f8c6447",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
