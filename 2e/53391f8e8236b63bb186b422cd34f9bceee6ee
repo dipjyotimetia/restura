@@ -1,0 +1,21 @@
+src/features/grpc/__tests__/protocol.scripts.test.ts
+  s_79c593c35e7e59::t_f57b28309d03db 125-161
+src/features/mcp/lib/__tests__/mcpRunRequest.test.ts
+  s_79c593c35e7e59::t_fe63858ce9928c 200-227
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2e53391f8e8236b63bb186b422cd34f9bceee6ee",
+  "prompts": {},
+  "sessions": {
+    "s_79c593c35e7e59": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae9502d8775a2cea3",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
