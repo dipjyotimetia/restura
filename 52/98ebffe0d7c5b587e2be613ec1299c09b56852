@@ -1,0 +1,21 @@
+src/features/collections/lib/__tests__/setNextRequest.test.ts
+  s_7290e4ade35e1f::t_2abc6fe82900f8 288,297-300
+src/features/collections/lib/collectionRunner.ts
+  s_7290e4ade35e1f::t_b351fedbc6a5f9 263-265,271,273,280-282
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5298ebffe0d7c5b587e2be613ec1299c09b56852",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
