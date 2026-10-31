@@ -1,0 +1,33 @@
+src/features/kafka/protocol.ts
+  s_4bd66a6c234090::t_deb1b83101518d 2,14-15,29-33
+src/features/mqtt/protocol.ts
+  s_4bd66a6c234090::t_b7b0824568e23a 2,14-15,29-33
+src/features/registry/__tests__/tabConnectionCleanup.test.ts
+  s_4bd66a6c234090::t_729be72f41ad9f 1-132
+src/features/registry/types.ts
+  s_4bd66a6c234090::t_0368c6a4f69c1d 2,129-134
+src/features/socketio/protocol.ts
+  s_4bd66a6c234090::t_50a3ac2378d67a 2,16-17,31-35
+src/features/websocket/protocol.ts
+  s_4bd66a6c234090::t_7281aca918fbb4 25-26,284-288
+src/lib/shared/connection-lifecycle.ts
+  s_4bd66a6c234090::t_b8c4d26581ef3f 1
+src/store/useRequestStore.ts
+  s_4bd66a6c234090::t_c566c59f7294b6 5-6,207-211,216-218
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "63b46497c00b6c7c1ee46c2216688b37a7575565",
+  "prompts": {},
+  "sessions": {
+    "s_4bd66a6c234090": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab619727de89a042c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
