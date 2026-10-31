@@ -1,0 +1,19 @@
+shared/secrets/__tests__/collection-redaction.characterization.test.ts
+  s_f69fae19e2fecd::t_c195fa3ca658f3 1-2710
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8e912fae49137ec508e2d293cae7ce3cfb5361a0",
+  "prompts": {},
+  "sessions": {
+    "s_f69fae19e2fecd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83cc75b4-1736-48f1-a27c-58f7f03d5229",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
