@@ -1,0 +1,61 @@
+cli/src/runner/executors/http.ts
+  s_ac24df5c32775b::t_9d83db04276490 6,121-122
+docs-site/src/content/docs/guides/auth.mdx
+  s_ac24df5c32775b::t_7b702e04eeb187 65
+docs-site/src/content/docs/guides/scripts.mdx
+  s_ac24df5c32775b::t_b075d5d7c64ed4 30
+docs/API.md
+  s_ac24df5c32775b::t_6450332fd2edee 71
+electron/main/__tests__/http-handler-redirects.test.ts
+  s_ac24df5c32775b::t_8d35cf97765827 60-63,77-78,119-143
+electron/main/handlers/http-handler.ts
+  s_ac24df5c32775b::t_3399bde128cf11 156,705,719-721
+electron/main/ipc/validators/core.ts
+  s_ac24df5c32775b::t_b4ffc39c67da01 300
+electron/types/api/protocols/http.ts
+  s_ac24df5c32775b::t_76553ce6bf1b11 60
+shared/protocol/__tests__/http-proxy-redirect.test.ts
+  s_ac24df5c32775b::t_e3016035caa979 48-86
+shared/protocol/http-proxy.ts
+  s_ac24df5c32775b::t_23e0dd872565eb 68-72,158,170,207-210,403,415,452-455
+shared/protocol/proxy-schema.ts
+  s_ac24df5c32775b::t_243cd9a8ba533d 154
+shared/protocol/redirect-follower.ts
+  s_ac24df5c32775b::t_b294a2d995e4a8 1,15-17,28,91-92,130-138,168-170
+shared/protocol/request-spec.ts
+  s_ac24df5c32775b::t_f88b84a66a61c8 209-214
+shared/protocol/types.ts
+  s_ac24df5c32775b::t_6667c12fff4953 104-105
+src/features/http/lib/requestExecutor.ts
+  s_ac24df5c32775b::t_54e976dec8578a 5,356-358
+src/features/scripts/lib/__tests__/pmSendRequestHost.test.ts
+  s_ac24df5c32775b::t_dc4967832c106a 127-147
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_ac24df5c32775b::t_c9995411756e92 157-161,171-173
+src/lib/shared/__tests__/transport.branches.test.ts
+  s_ac24df5c32775b::t_1c56516b93ebf8 134,170
+src/lib/shared/resolveRequestScope.ts
+  s_ac24df5c32775b::t_c077400a41d953 19,78-91
+src/lib/shared/transport.ts
+  s_ac24df5c32775b::t_155ea3ee5912a9 284-286
+tests/security/secret-variable-direct-reference.test.ts
+  s_ac24df5c32775b::t_877c791b10d2b0 553-651
+worker/handlers/__tests__/redirect-credentials.parity.test.ts
+  s_ac24df5c32775b::t_48c15b70159e6b 1-150
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2dd138cf5e0634ead99bcbc6e1bbbb479c45fcc5",
+  "prompts": {},
+  "sessions": {
+    "s_ac24df5c32775b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-afe177ddc53f06736",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
