@@ -1,0 +1,43 @@
+electron/main/__tests__/stream-registry.test.ts
+  s_039efad5e942de::t_cb97e016827f4d 10,282-701
+electron/main/handlers/grpc-handler.ts
+  s_039efad5e942de::t_ec653f13bcc631 15,70-72,80,82,98-105,108,191,193-194,214,224,226,233-235,239,241,486,505,517-518,531,683,708,726,738
+electron/main/handlers/kafka-handler.ts
+  s_360d2d1f53ec79::t_b2625009b308a9 9,21,95-98,100,104,115,253-256,262,281,326,380,621-622
+electron/main/handlers/mcp-handler.ts
+  s_360d2d1f53ec79::t_b04605e0311186 3,120,124-127,129,188,194,221,263,323,364,376,400,516-518,552,555,557,577,596,603,613
+electron/main/handlers/mqtt-handler.ts
+  s_360d2d1f53ec79::t_b464755c06b45f 24,274-277,284,302,351,387,613
+electron/main/handlers/socketio-handler.ts
+  s_360d2d1f53ec79::t_9a8444aa97c51e 7,22,141-144,150,176,185,288,303,400
+electron/main/handlers/sse-handler.ts
+  s_360d2d1f53ec79::t_5554a2d20d3c43 5,16,64,73-80,188,194-198,222,231,258,277,372,381-382,392
+electron/main/handlers/websocket-handler.ts
+  s_360d2d1f53ec79::t_519b7c28603afc 3,16,101,110-114,159,166-170,196,203,234,363,378,451,470
+electron/main/ipc/stream-registry.ts
+  s_039efad5e942de::t_4b36b60aad2963 8-10,19-22,24,30-32,40-53,67-73,81-98,100,103,105,108-208,381-388
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "23f4eb38b42320d82245634109a8371ff001bf9a",
+  "prompts": {},
+  "sessions": {
+    "s_039efad5e942de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a75f9793ccd18cbde",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_360d2d1f53ec79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae8c4f61431ca1014",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
