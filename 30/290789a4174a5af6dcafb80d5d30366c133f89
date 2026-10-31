@@ -1,0 +1,31 @@
+cli/README.md
+  s_d44329f1a24606::t_c4a504fc40cfab 114
+electron/main/__tests__/auth-applier.test.ts
+  s_d44329f1a24606::t_106b47cdbc4d0e 51-58,64-72
+electron/main/handlers/grpc-handler.ts
+  s_d44329f1a24606::t_16de7a7912c58c 276-278
+electron/main/security/auth-applier.ts
+  s_d44329f1a24606::t_ffb4cb215da52a 32-40,46-49,62
+shared/protocol/request-spec.ts
+  s_d44329f1a24606::t_1afd761d7942c9 200-202,231-233
+src/features/auth/lib/__tests__/buildAuthCredential.test.ts
+  s_d44329f1a24606::t_64747e2ad7e122 81,83-103
+tests/parity/request-spec.parity.test.ts
+  s_d44329f1a24606::t_44b2112b33993c 135-144
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "30290789a4174a5af6dcafb80d5d30366c133f89",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
