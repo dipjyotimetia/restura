@@ -1,0 +1,29 @@
+shared/collections/postman/text-redaction.ts
+  s_7290e4ade35e1f::t_cf444a466d3168 28-31,33-34,41-57,59-74
+shared/secrets/__tests__/collection-redaction.characterization.test.ts
+  s_7290e4ade35e1f::t_0040e522eb69fe 833-850,2791-2794
+shared/secrets/broker-preset-redaction.ts
+  s_7290e4ade35e1f::t_b35bd38ac99df9 51,58
+src/features/collections/lib/__tests__/brokerPresets.test.ts
+  s_7290e4ade35e1f::t_ae73d4700f732e 24,465-482
+src/features/collections/lib/brokerPresets.ts
+  s_7290e4ade35e1f::t_8f76ae1500dbcf 215
+tests/security/export-url-credentials.test.ts
+  s_7290e4ade35e1f::t_343d5200dfdb8c 123-204,306-321
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a631118ba2063144c7c5d5f0b63f50d0731fa822",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
