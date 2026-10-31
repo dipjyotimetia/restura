@@ -1,0 +1,21 @@
+cli/src/runner/__tests__/preflightGrammar.test.ts
+  s_d44329f1a24606::t_6e60b3f5040497 1-151
+cli/src/runner/runner.ts
+  s_d44329f1a24606::t_1aa8e8a14bf88f 12-13,18,312-313,333-340,462-481,488-501
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "2f7265e63f29b3305bd2979b15d38daf97f1742d",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
