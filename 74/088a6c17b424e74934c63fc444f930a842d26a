@@ -1,0 +1,43 @@
+.claude/skills/restura-feature-dev/references/adding-new-protocol.md
+  s_d44329f1a24606::t_485198d2f3a25b 60-62,109-110,135,202-203
+.claude/skills/restura-feature-dev/references/layer-electron.md
+  s_d44329f1a24606::t_23077a61a224b2 135,138-139,145-149,154-167,172-178
+docs-site/src/content/docs/architecture/adrs.mdx
+  s_d44329f1a24606::t_677c15e857a168 49-51,245-249
+docs-site/src/content/docs/architecture/adrs/0039-variable-token-grammar.mdx
+  s_d44329f1a24606::t_f5071c3eae459c 1-65
+docs-site/src/content/docs/architecture/shared-protocol.mdx
+  s_d44329f1a24606::t_a4a1da68483e72 50
+docs-site/src/content/docs/guides/auth.mdx
+  s_d44329f1a24606::t_c375396943231c 18
+docs-site/src/content/docs/guides/environments.mdx
+  s_d44329f1a24606::t_95a8dcf97f2360 28-35
+docs-site/src/content/docs/protocols/grpc.mdx
+  s_d44329f1a24606::t_6257e68c644c42 87
+docs-site/src/content/docs/protocols/sse.mdx
+  s_d44329f1a24606::t_952e691038f569 23
+docs-site/src/content/docs/reference/cli.mdx
+  s_d44329f1a24606::t_c1f31f3346a8ad 195-199
+docs/ARCHITECTURE.md
+  s_d44329f1a24606::t_60c6f9105a8fdf 73,90-95,103,131,206,214-216,239,458,550,565
+docs/adr/0039-variable-token-grammar.md
+  s_d44329f1a24606::t_2c25959309faec 1-57
+docs/agents/architecture.md
+  s_d44329f1a24606::t_899116d44dac98 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "74088a6c17b424e74934c63fc444f930a842d26a",
+  "prompts": {},
+  "sessions": {
+    "s_d44329f1a24606": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-adc7977043ab69bc5",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
