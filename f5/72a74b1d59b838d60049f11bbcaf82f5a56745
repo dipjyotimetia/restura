@@ -1,0 +1,65 @@
+README.md
+  s_285d9c1096806c::t_4a9a09ba59b292 115
+SECURITY.md
+  s_285d9c1096806c::t_3df29699d6203e 195
+docs-site/src/content/docs/architecture/adrs.mdx
+  s_285d9c1096806c::t_442e623be9e6d6 52,251-255
+docs-site/src/content/docs/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics.mdx
+  s_285d9c1096806c::t_cb92188a304f2e 12-13
+docs-site/src/content/docs/architecture/adrs/0040-random-install-id-for-release-health.mdx
+  s_285d9c1096806c::t_b46531a5e2c38c 1-39
+docs-site/src/content/docs/architecture/security.mdx
+  s_285d9c1096806c::t_7e5ae6668a604e 123
+docs-site/src/content/docs/overview/what-is-restura.mdx
+  s_285d9c1096806c::t_47d27efe1c913a 28
+docs/DISTRIBUTION.md
+  s_285d9c1096806c::t_90a50eb19e87f4 326
+docs/adr/0027-telemetry-and-privacy-preserving-usage-analytics.md
+  s_285d9c1096806c::t_f5a02e84c0a243 3
+docs/adr/0040-random-install-id-for-release-health.md
+  s_285d9c1096806c::t_4d6e643b588f65 1-37
+docs/agents/architecture.md
+  s_285d9c1096806c::t_e3a1e6ca1abe39 196
+e2e-electron/specs/sentry-sessions.spec.ts
+  s_285d9c1096806c::t_8e992397bd7c6a 1-139
+electron/main/__tests__/sentry.test.ts
+  s_285d9c1096806c::t_d6930c0929b352 6-10,14-22,27-31,34-36,98-99,102,107-115,133,135,142-146,162-165,167-168,172-246
+electron/main/__tests__/telemetry-install-id.test.ts
+  s_285d9c1096806c::t_35f5ace234499c 1-69
+electron/main/lifecycle/sentry.ts
+  s_285d9c1096806c::t_65581429f8b103 19-20,24-26,29,35,92-93,123-127,132-134,149-158,184-211,218-221,225-230
+electron/main/lifecycle/telemetry-install-id.ts
+  s_285d9c1096806c::t_beedcb3538987c 1-66
+electron/main/main.ts
+  s_285d9c1096806c::t_d6713014ed2055 39,366,368,446,449
+public/privacy.html
+  s_285d9c1096806c::t_e40c84d51cf1db 179,240,242-247,278-279
+scripts/sentry-smoke.mjs
+  s_285d9c1096806c::t_667ad2f6ee8a42 56-57
+src/components/shared/WelcomeOnboarding.tsx
+  s_285d9c1096806c::t_111a14aa5706a1 96
+src/features/settings/sections/GeneralSection.tsx
+  s_285d9c1096806c::t_7f10ad666bab4e 73
+src/lib/electron-sentry.test.ts
+  s_285d9c1096806c::t_3a4d06c427a279 14,18-20,40,45-51,84-92,115-154
+src/lib/electron-sentry.ts
+  s_285d9c1096806c::t_876a9f2a4082ad 41-45,50-56,59,61-62
+tests/release-sentry-workflow.test.ts
+  s_285d9c1096806c::t_1e0452f21787b4 72-78
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f572a74b1d59b838d60049f11bbcaf82f5a56745",
+  "prompts": {},
+  "sessions": {
+    "s_285d9c1096806c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "df054c99-d854-408e-b49f-28dd0e8052ac",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
