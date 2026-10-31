@@ -1,0 +1,31 @@
+shared/collections/postman/redaction.ts
+  s_7290e4ade35e1f::t_18589a57d877f2 1,14,84,170-178,181,423
+shared/collections/postman/text-redaction.ts
+  s_7290e4ade35e1f::t_c95b9e19236f77 14-19,23,40-41,44,47,50-53,64,101-108,110,125,137,141,172,178-184,235,238,274-275,283,286,482
+shared/secrets/collection-redaction.ts
+  s_7290e4ade35e1f::t_45749a86bf8326 10,211
+shared/secrets/key-value-redaction.ts
+  s_7290e4ade35e1f::t_5a201152cb680f 121-122,126,128-130,132,135-145,155-167,177
+shared/secrets/mcp-credential-redaction.ts
+  s_7290e4ade35e1f::t_5cbae974834e2b 19,41,73
+tests/security/export-url-credentials.test.ts
+  s_7290e4ade35e1f::t_95c951f12c8633 7,9,18,422-562
+tests/security/export-write-paths.test.ts
+  s_7290e4ade35e1f::t_899130b1bee1d6 152,166,186,240,244
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3123ab5e3a10e6f5fc8f09f1c30ff736745a229e",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
