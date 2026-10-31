@@ -1,0 +1,23 @@
+cli/src/runner/__tests__/flowControl.test.ts
+  s_41cc1093a65ed1::t_aef43517585773 172,181-195,204-216
+shared/collection-run/sequencer.test.ts
+  s_41cc1093a65ed1::t_db6e6ef8a95746 120,127-134,139-149,262-282
+src/features/collections/lib/__tests__/setNextRequest.test.ts
+  s_41cc1093a65ed1::t_5f8907e1774187 21-24,51,54-57,255-256,258,265-278,288,297-307,310-328,331,333-343,345,349-378
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7dd3f033d336cdf80c76b8ee5ba4961346f45b48",
+  "prompts": {},
+  "sessions": {
+    "s_41cc1093a65ed1": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_41cc1093a65ed1",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
