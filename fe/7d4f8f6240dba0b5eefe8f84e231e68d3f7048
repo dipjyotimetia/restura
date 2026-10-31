@@ -1,0 +1,87 @@
+docs-site/src/content/docs/architecture/adrs/0007-secret-ref-pattern.mdx
+  s_7290e4ade35e1f::t_0fe88e3802f07b 115-116
+docs-site/src/content/docs/architecture/adrs/0039-variable-token-grammar.mdx
+  s_7290e4ade35e1f::t_e9fa8da14688f2 37-40
+docs-site/src/content/docs/guides/environments.mdx
+  s_7290e4ade35e1f::t_16dc78f9e159e9 36-37
+docs/adr/0007-secret-ref-pattern.md
+  s_7290e4ade35e1f::t_6bb7846dd8d03a 143-144
+docs/adr/0039-variable-token-grammar.md
+  s_7290e4ade35e1f::t_c154b73c8428ea 30-33
+cli/src/runner/__tests__/varResolver.test.ts
+  s_7290e4ade35e1f::t_15d6effdb256f5 22-28
+shared/variables/resolver.ts
+  s_7290e4ade35e1f::t_4ab74986c999fc 15-18,67-147,160-161,163-171
+shared/variables/secret-variable-token.ts
+  s_7290e4ade35e1f::t_797863a8efd968 11-27
+src/features/ai-lab/lib/agentTools.ts
+  s_7290e4ade35e1f::t_997abeb70557cd 8,129,132,150
+src/features/graphql/components/SubscriptionAuthNotice.tsx
+  s_7290e4ade35e1f::t_e3ea36c152997c 1,4-7,22-39
+src/features/graphql/lib/introspection.ts
+  s_7290e4ade35e1f::t_12477087c58c30 176,181
+src/features/graphql/lib/subscriptionAuth.ts
+  s_7290e4ade35e1f::t_c7122e197bd4fe 66-67,155-165,167,170-173,178,247,255
+src/features/graphql/protocol.ts
+  s_7290e4ade35e1f::t_ddf62a644cf1da 30,67-71,74,181-184,186
+src/features/grpc/protocol.ts
+  s_7290e4ade35e1f::t_916d4b5b36de2c 43,104-108,111,136-143,157-158,169-173,189-190,209-210,213,228,253-254,261-262,265,315,321-322,391-392
+src/features/http/hooks/useHttpRequest.ts
+  s_7290e4ade35e1f::t_0a4813ea2f3f2b 11,171,182
+src/features/http/hooks/useHttpRequestPage.ts
+  s_7290e4ade35e1f::t_db0258182843e6 147-151,176
+src/features/http/lib/requestExecutor.ts
+  s_7290e4ade35e1f::t_0c9aad33aedc34 16-20,103-104,237-238,241-253,255,265-267,270,277,283,287-289,321,451,568
+src/features/http/protocol.ts
+  s_7290e4ade35e1f::t_b5d241714d7e49 6,46-50,53,98-102
+src/features/load-testing/lib/loadTestRunner.ts
+  s_7290e4ade35e1f::t_b0345360e61b3c 14,59
+src/features/mcp/lib/mcpRunRequest.ts
+  s_7290e4ade35e1f::t_e5c965604c4413 173-177,180,196-197,202,308-310,317-318
+src/features/registry/types.ts
+  s_7290e4ade35e1f::t_d02bf30c731cc1 29-33,116-120
+src/features/registry/useRequestRunner.ts
+  s_7290e4ade35e1f::t_3e7deb8f008efc 93-97,127
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_7290e4ade35e1f::t_7682a67ba7672c 58-59,87
+src/features/sse/protocol.ts
+  s_7290e4ade35e1f::t_25ebb7c1342c51 59-63,66
+src/features/workflows/hooks/__tests__/useOwsWorkflowExecution.test.tsx
+  s_7290e4ade35e1f::t_d11730ad96f609 96-97,106-139
+src/features/workflows/hooks/useOwsWorkflowExecution.ts
+  s_7290e4ade35e1f::t_abaacedd8abb7e 9,182-187,189,194
+src/features/workflows/lib/variableHelpers.ts
+  s_7290e4ade35e1f::t_7bad9fd98fa0ee 14-15,18-23,25-27
+src/lib/shared/__tests__/activeRequestScopes.test.ts
+  s_7290e4ade35e1f::t_db88263764a97f 198,207
+src/lib/shared/activeRequestScopes.ts
+  s_7290e4ade35e1f::t_c1eb3fe93e79ef 17,48-53,107-117
+src/lib/shared/resolveRequestScope.ts
+  s_7290e4ade35e1f::t_e0bda870e3e245 7-12,16-23,29-30,35-41,43-73,75-117
+src/lib/shared/variableScopes.ts
+  s_7290e4ade35e1f::t_1f87d4d6e0e94a 55-70
+src/store/useEnvironmentStore.ts
+  s_7290e4ade35e1f::t_1dd32e8a206638 7,124-126,129-130
+tests/parity/variable-resolver.parity.test.ts
+  s_7290e4ade35e1f::t_d299ae7a1f5069 247-256,421-423,520,526,545-551,592,603,609,617-632
+tests/security/secret-variable-direct-reference.test.ts
+  s_7290e4ade35e1f::t_4d0283ebbfc40f 1-635
+tests/security/secret-variable-grammar.test.ts
+  s_7290e4ade35e1f::t_5e050a282cf2b3 197,203-208,210,215,220-222,232,237-242
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fe7d4f8f6240dba0b5eefe8f84e231e68d3f7048",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
