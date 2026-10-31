@@ -1,0 +1,67 @@
+electron/main/__tests__/http-handler-redirects.test.ts
+  s_bb366328cb4b48::t_3df3f1d2554e30 127-130,140-150
+electron/main/__tests__/sse-handler-graphql-auth.test.ts
+  s_bb366328cb4b48::t_ea0b24d36570a1 150-174
+electron/main/handlers/sse-handler.ts
+  s_bb366328cb4b48::t_9e3dd019df20a2 309-313
+electron/main/ipc/validators/core.ts
+  s_bb366328cb4b48::t_e0f5328b61773f 633
+electron/types/api/protocols/sse.ts
+  s_bb366328cb4b48::t_10b845fd72040c 30-31
+extension/vscode/src/offering3_codelens/ocRequestMapper.ts
+  s_bb366328cb4b48::t_5b56a3f0a598c5 96,117,192
+extension/vscode/test/unit/mapper.test.ts
+  s_bb366328cb4b48::t_e1b64274afdfb6 20-45
+shared/protocol/__tests__/http-proxy-redirect.test.ts
+  s_bb366328cb4b48::t_de42d56c7ce502 2,4,89-178
+shared/protocol/__tests__/redirect-credentials.fixture.ts
+  s_bb366328cb4b48::t_7bd4737924e437 20-23,37-40
+shared/protocol/digest-auth.ts
+  s_bb366328cb4b48::t_1cd2b58effa004 18-22,309-317
+shared/protocol/redirect-follower.ts
+  s_bb366328cb4b48::t_f81398f55cd2b2 30-64,168,174
+src/features/graphql/components/GraphQLRequestBuilder.tsx
+  s_bb366328cb4b48::t_db3cffafe2aa90 205
+src/features/graphql/lib/__tests__/subscriptionAuth.sse.test.ts
+  s_bb366328cb4b48::t_7719ff09eb2eda 39,95-134
+src/features/graphql/lib/graphqlSseSubscription.ts
+  s_bb366328cb4b48::t_a3aaba7e4ea302 39-40,64,66-67,74-75,96,142-143,167
+src/features/graphql/lib/subscriptionAuth.ts
+  s_bb366328cb4b48::t_a2f6bc58b9d474 17,57-58,241-248
+src/features/graphql/lib/subscriptionClient.ts
+  s_bb366328cb4b48::t_75bc6c1b73b900 65-66,91,105,152
+src/features/sse/components/SseClient.tsx
+  s_bb366328cb4b48::t_c7ffb3a5969e91 1,141,145
+src/features/sse/components/__tests__/SseClient.behavior.test.tsx
+  s_bb366328cb4b48::t_88a144a9359f20 89-98
+src/features/sse/lib/__tests__/sseManager.branches.test.ts
+  s_bb366328cb4b48::t_5946462fa8df73 113-123
+src/features/sse/lib/__tests__/sseManager.reconnect.test.ts
+  s_bb366328cb4b48::t_1897a2c1387303 243-248
+src/features/sse/lib/__tests__/sseProtocolAuth.test.ts
+  s_bb366328cb4b48::t_85e10a0e3cdb3d 58-72
+src/features/sse/lib/__tests__/sseProtocolElectron.test.ts
+  s_bb366328cb4b48::t_ba95605c1f1218 70-82
+src/features/sse/lib/__tests__/sseStreamSpec.test.ts
+  s_bb366328cb4b48::t_35959fb0262a9b 14-20
+src/features/sse/lib/sseManager.ts
+  s_bb366328cb4b48::t_d6289f532a93a3 22-36,86-87,140-144,163,232-238,241-247,337-338,356,429-430,455-460
+src/features/sse/protocol.ts
+  s_bb366328cb4b48::t_a6127411cd6460 24,134,144,155-158,234,252-257
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "46e0eb3a59fe9229ee73713cb3e69155236ce936",
+  "prompts": {},
+  "sessions": {
+    "s_bb366328cb4b48": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ad8ae07815082b63e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
