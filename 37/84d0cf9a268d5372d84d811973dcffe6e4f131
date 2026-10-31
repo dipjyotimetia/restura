@@ -1,0 +1,35 @@
+electron/main/__tests__/collection-manager-save-notices.test.ts
+  s_7290e4ade35e1f::t_c6f49fb63f7b11 2-7,10,12,16-21,116-192
+electron/main/storage/collection-manager.ts
+  s_7290e4ade35e1f::t_a7e72fbf6050d2 83-87,303,310-311,350-352
+electron/types/api/integrations.ts
+  s_7290e4ade35e1f::t_2cd4dfbb5116de 283-291
+shared/mcp-server/redaction.ts
+  s_7290e4ade35e1f::t_6a4bd495a1b2b2 56-75,101,120-121,173,178,182-183,207-212
+src/features/settings/sections/DataSection.tsx
+  s_7290e4ade35e1f::t_181d85750b2263 2,15,19-30,110-112
+src/features/settings/sections/__tests__/DataSection.test.tsx
+  s_7290e4ade35e1f::t_e6bbfae9dad769 1-66
+src/store/__tests__/fileCollectionSaveNotices.test.ts
+  s_7290e4ade35e1f::t_e6ec8b4d6e5409 1-77
+src/store/useFileCollectionStore.ts
+  s_7290e4ade35e1f::t_1a82950c64c2c2 8,484-512,517,529
+tests/security/export-write-paths.test.ts
+  s_7290e4ade35e1f::t_0ec8460af6e666 1-5,140-179
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3784d0cf9a268d5372d84d811973dcffe6e4f131",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
