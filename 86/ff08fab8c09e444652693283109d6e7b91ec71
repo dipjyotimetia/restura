@@ -1,0 +1,31 @@
+shared/variables/resolver.test.ts
+  s_4bd66a6c234090::t_b1199ebbcb11ff 3,150-152,154-157,160-163,166-170,173-179,182,184-188,191-195,198-202,205-212
+shared/variables/resolver.ts
+  s_4bd66a6c234090::t_cd641db26f18b6 2-4,7-14,64-71,73,75,77-86
+src/features/http/lib/requestExecutor.ts
+  s_4bd66a6c234090::t_6bc8fcb08c8fa6 16,230-232,234
+src/store/__tests__/useEnvironmentStore.test.ts
+  s_4bd66a6c234090::t_75fe003b5f731c 2,35-103
+src/store/useEnvironmentStore.ts
+  s_4bd66a6c234090::t_e32ea4a5b574a8 1,6,116-121,123-129
+tests/parity/variable-resolver.parity.test.ts
+  s_4bd66a6c234090::t_7da83a7048b937 21-23,56-61,114,128,182,184,231,234-240,272-403
+tests/security/secret-variable-grammar.test.ts
+  s_4bd66a6c234090::t_4da6e5b11d8fce 211-212,217-223,226-237
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "86ff08fab8c09e444652693283109d6e7b91ec71",
+  "prompts": {},
+  "sessions": {
+    "s_4bd66a6c234090": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ab619727de89a042c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
