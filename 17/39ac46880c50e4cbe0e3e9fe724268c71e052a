@@ -1,0 +1,23 @@
+src/features/grpc/protocol.ts
+  s_7290e4ade35e1f::t_0f512d808b71b0 143-160,168,250-251,270
+src/features/mcp/lib/mcpRunRequest.ts
+  s_7290e4ade35e1f::t_a3cbb2f6a5a2b1 41,312-313,315-318
+tests/security/secret-variable-collection-run.test.ts
+  s_7290e4ade35e1f::t_6c7a43f3b6d1c5 159-243
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1739ac46880c50e4cbe0e3e9fe724268c71e052a",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
