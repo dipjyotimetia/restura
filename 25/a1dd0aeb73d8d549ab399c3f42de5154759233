@@ -1,0 +1,39 @@
+shared/secrets/__tests__/request-secret-slots.test.ts
+  s_039efad5e942de::t_97c42658213bd5 1-195
+shared/secrets/broker-preset-redaction.ts
+  s_360d2d1f53ec79::t_e9a25e6889256f 7,55-115,118,123
+shared/secrets/collection-redaction.ts
+  s_039efad5e942de::t_541dab793bd688 12-13,15-22,25,27-31,407,466
+shared/secrets/key-value-redaction.ts
+  s_039efad5e942de::t_179198c6961501 14
+shared/secrets/request-secret-slots.ts
+  s_360d2d1f53ec79::t_09d64c8ddd6951 1-165
+shared/secrets/secret-slot.ts
+  s_039efad5e942de::t_24530ea2eb089f 1-42
+shared/secrets/stream-preset-redaction.ts
+  s_039efad5e942de::t_02dcb05c04338f 7,12-13,131-167,170,175,178
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "25a1dd0aeb73d8d549ab399c3f42de5154759233",
+  "prompts": {},
+  "sessions": {
+    "s_039efad5e942de": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a75f9793ccd18cbde",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_360d2d1f53ec79": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae8c4f61431ca1014",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
