@@ -1,0 +1,45 @@
+docs-site/src/content/docs/architecture/adrs/0007-secret-ref-pattern.mdx
+  s_7290e4ade35e1f::t_0662c9315d4c1c 115
+docs-site/src/content/docs/guides/scripts.mdx
+  s_7290e4ade35e1f::t_c869f722e21a43 30-31
+docs-site/src/content/docs/reference/postman-compat.mdx
+  s_7290e4ade35e1f::t_62e62f26156238 25
+docs/adr/0007-secret-ref-pattern.md
+  s_7290e4ade35e1f::t_042aba2583d517 144
+shared/scripts/grpc-script-metadata.ts
+  s_7290e4ade35e1f::t_64b1c1aa5af90d 2,60-86
+src/features/grpc/protocol.ts
+  s_7290e4ade35e1f::t_6a4c40e90b14d7 29-34,229-243
+src/features/http/lib/requestExecutor.ts
+  s_7290e4ade35e1f::t_49c11b1c5d6fd5 18,410-420,462,464,581,583-588
+src/features/mcp/lib/__tests__/mcpAuth.test.ts
+  s_7290e4ade35e1f::t_f48b3645d18e03 23-33
+src/features/mcp/lib/mcpAuth.ts
+  s_7290e4ade35e1f::t_cb45ed177317c8 219-224
+src/features/scripts/lib/__tests__/pmSendRequestHost.test.ts
+  s_7290e4ade35e1f::t_7c9f00ac3b5b5f 77-157,161,173,186,220
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_7290e4ade35e1f::t_11caa805578aa1 28,63-68,83-95,139-164,169,176
+src/features/sse/components/SseClient.tsx
+  s_7290e4ade35e1f::t_b515cb95ccbdf6 106-113
+src/features/sse/components/__tests__/SseClient.behavior.test.tsx
+  s_7290e4ade35e1f::t_3ca667aced4af6 76-88
+tests/security/secret-variable-direct-reference.test.ts
+  s_7290e4ade35e1f::t_129afb43807c7e 604,609,619,623,629-786
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "54301f45aa59a73a6c926600d32903a0f19c9c69",
+  "prompts": {},
+  "sessions": {
+    "s_7290e4ade35e1f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a6ce31b8d636762ea",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
