@@ -1,0 +1,129 @@
+src/components/shared/CapabilityBadge.tsx
+  s_5dacb7396e27be::t_094e75248dd5cb 24
+src/components/shared/CommandPaletteParts.tsx
+  s_5dacb7396e27be::t_b27c1230572320 124
+src/components/shared/ConsoleDrawer.tsx
+  s_5dacb7396e27be::t_3ace8bb006c82b 117
+src/components/shared/GitDialog.tsx
+  s_5dacb7396e27be::t_a6dc32260718d0 196
+src/components/shared/ImportFormatPicker.tsx
+  s_5dacb7396e27be::t_56cffb791e38ee 42
+src/components/shared/ParamHeaderTable.tsx
+  s_5dacb7396e27be::t_6abc1932c5eb23 164
+src/components/shared/ResponseStatus.tsx
+  s_5dacb7396e27be::t_28e5c1718859bc 7
+src/components/shared/RunsPanel.tsx
+  s_5dacb7396e27be::t_76b1fc44e3101f 29
+src/components/shared/WelcomeOnboarding.tsx
+  s_5dacb7396e27be::t_6368b108377139 173,203-204,211,222,238,244
+src/components/ui/alert-dialog.tsx
+  s_5dacb7396e27be::t_9f37fba488679b 20
+src/components/ui/badge.tsx
+  s_5dacb7396e27be::t_6d17b3f9080663 13,17,19-24,26,28,30-32
+src/components/ui/button.tsx
+  s_5dacb7396e27be::t_8b790a05c34d0f 27
+src/components/ui/command.tsx
+  s_5dacb7396e27be::t_3bb6dfcf17613b 125
+src/components/ui/context-menu.tsx
+  s_5dacb7396e27be::t_68ce885db55233 168
+src/components/ui/dialog.tsx
+  s_5dacb7396e27be::t_632dcd66638f3f 24
+src/components/ui/dropdown-menu.tsx
+  s_5dacb7396e27be::t_c042954d724406 168
+src/components/ui/spatial/ConnectionBadge.tsx
+  s_5dacb7396e27be::t_d06a431a5ed40a 47
+src/components/ui/spatial/MethodChip.tsx
+  s_5dacb7396e27be::t_5202f806bba519 76
+src/components/ui/spatial/ProtoChip.tsx
+  s_5dacb7396e27be::t_b295a519d1fdbe 50
+src/components/ui/spatial/SubTabBar.tsx
+  s_5dacb7396e27be::t_740d394bf5d080 106
+src/components/ui/tabs.tsx
+  s_5dacb7396e27be::t_17036250956d63 32
+src/features/ai-lab/components/AiLabWorkspace.tsx
+  s_5dacb7396e27be::t_f2250cb52fc559 151,202
+src/features/ai-lab/components/Arena.tsx
+  s_5dacb7396e27be::t_60d340040493b3 349
+src/features/ai-lab/components/ModelChecklist.tsx
+  s_5dacb7396e27be::t_1a58c3d805d34e 134
+src/features/ai-lab/components/ReportSummary.tsx
+  s_5dacb7396e27be::t_bfa835647b3119 201,261
+src/features/ai/components/ChatPanel.tsx
+  s_5dacb7396e27be::t_2e03d1ba5549a0 444
+src/features/collections/components/CollectionRunDetail.tsx
+  s_5dacb7396e27be::t_6adbfd4c7741c1 219
+src/features/collections/components/DocsViewer.tsx
+  s_5dacb7396e27be::t_75407dff3a4ced 63
+src/features/environments/components/ScopeInspector.tsx
+  s_5dacb7396e27be::t_a4f6cff936c46d 40
+src/features/graphql/components/GraphQLMethodToggle.tsx
+  s_5dacb7396e27be::t_a61aa4bb157f92 29
+src/features/graphql/components/SchemaExplorer.tsx
+  s_5dacb7396e27be::t_d35d4042ae62a0 86
+src/features/grpc/components/GrpcReflectionStatus.tsx
+  s_5dacb7396e27be::t_f958652d1ffffd 45
+src/features/grpc/components/GrpcSchemaDriftBanner.tsx
+  s_5dacb7396e27be::t_82f235a9d47848 66
+src/features/grpc/components/GrpcUrlBar.tsx
+  s_5dacb7396e27be::t_28e9e6d6687bff 116
+src/features/http/components/NetworkConsole/EntryCompareDialog.tsx
+  s_5dacb7396e27be::t_f8005f6f18f3f2 143,178,193,228,276
+src/features/http/components/NetworkConsole/EntryExpandDialog.tsx
+  s_5dacb7396e27be::t_1ff9092a464d38 93,118,122,202,235,267
+src/features/http/components/NetworkConsole/FramesTab.tsx
+  s_5dacb7396e27be::t_7044e0f4722df8 264
+src/features/http/components/NetworkConsole/NetworkEntryDetail.tsx
+  s_5dacb7396e27be::t_66bca90a505025 249,274,301,322,349,398,430,488
+src/features/http/components/NetworkConsole/index.tsx
+  s_5dacb7396e27be::t_80c36496643f1a 275
+src/features/http/components/RequestLine.tsx
+  s_5dacb7396e27be::t_f265a76ab18dda 93
+src/features/mcp/components/McpArgumentField.tsx
+  s_5dacb7396e27be::t_95f1aa8719bb43 39
+src/features/mcp/components/McpConformanceDialog.tsx
+  s_5dacb7396e27be::t_67be05e82312f2 123
+src/features/mcp/components/McpConnectionPanel.tsx
+  s_5dacb7396e27be::t_98b355b72f63e5 362
+src/features/mcp/components/McpDiscoveryPanel.tsx
+  s_5dacb7396e27be::t_62110a9b6552ff 407
+src/features/mcp/components/McpImportDialog.tsx
+  s_5dacb7396e27be::t_bfab8ecec4b11e 76
+src/features/mcp/components/McpInvokeForm.tsx
+  s_5dacb7396e27be::t_10c5cf5f08c275 397
+src/features/mcp/components/McpLogLevelPicker.tsx
+  s_5dacb7396e27be::t_bec22bae3d398b 35
+src/features/mcp/components/McpNotificationsPanel.tsx
+  s_5dacb7396e27be::t_ec20ddf894ec6b 111
+src/features/mcp/components/McpResultPanel.tsx
+  s_5dacb7396e27be::t_d7d9c6e1ee2df4 51
+src/features/mcp/components/McpToolHintBadges.tsx
+  s_5dacb7396e27be::t_0a80872da5d930 6
+src/features/socketio/components/SocketIOClient.tsx
+  s_5dacb7396e27be::t_7f2600eb9d84e6 138,151,164,176,423
+src/features/sse/components/SseEventTimeline.tsx
+  s_5dacb7396e27be::t_e6bcf85c7d8182 257
+src/features/websocket/components/WebSocketClient.tsx
+  s_5dacb7396e27be::t_754113e7230a47 123,136,148,718
+src/features/workflows/components/WorkflowCanvas.css
+  s_5dacb7396e27be::t_7058c71dbd4438 39-40
+src/routes/components/WindowFileDrop.tsx
+  s_5dacb7396e27be::t_268a01e74bce0a 90
+src/styles/globals.css
+  s_5dacb7396e27be::t_cd96a8807ddef7 1-3,101-102,114-135,203,206,211,214,330-333,349,387-388,390,392,445,447,450,462-463,472-473,476,484,488,490,494,496-498,511-512,514,517,519,593-601,622-625
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "953244c862368c7c5937e9737181550a57d03176",
+  "prompts": {},
+  "sessions": {
+    "s_5dacb7396e27be": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "bedc6540-b962-43c6-80ab-2292b2b3bf67",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
