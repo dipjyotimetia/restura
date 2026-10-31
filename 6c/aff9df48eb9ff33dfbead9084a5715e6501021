@@ -1,0 +1,25 @@
+src/lib/shared/__tests__/variableScopes.test.ts
+  s_3dbbe8e5eed77e::t_ac33a1d068ac57 65-106
+src/lib/shared/activeRequestScopes.ts
+  s_3dbbe8e5eed77e::t_9cb4d7c338012d 86
+src/lib/shared/variableScopes.ts
+  s_3dbbe8e5eed77e::t_0626f5fc641919 77-82,138,147-148,150-152,155-156
+tests/parity/variable-resolver.parity.test.ts
+  s_3dbbe8e5eed77e::t_bc376b72f1e0a0 13-14,16,19,409-642
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "6caff9df48eb9ff33dfbead9084a5715e6501021",
+  "prompts": {},
+  "sessions": {
+    "s_3dbbe8e5eed77e": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a2fe88059743b820e",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
