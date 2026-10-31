@@ -1,0 +1,21 @@
+shared/mcp-server/redaction.ts
+  s_f69fae19e2fecd::t_12e542216fad00 17-20,208-226
+tests/security/export-write-paths.test.ts
+  s_f69fae19e2fecd::t_9be05086dcd987 167-185
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "df2d3cc952755d0ee85125dcd5898151d094e063",
+  "prompts": {},
+  "sessions": {
+    "s_f69fae19e2fecd": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "83cc75b4-1736-48f1-a27c-58f7f03d5229",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
