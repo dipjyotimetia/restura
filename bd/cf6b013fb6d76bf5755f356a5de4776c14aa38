@@ -1,0 +1,27 @@
+electron/types/api/protocols/grpc.ts
+  s_3c5757820d54a7::t_9c736495b1c0f4 3-36,50,59,61-63,73,75
+.claude/skills/restura-feature-dev/SKILL.md
+  s_3c5757820d54a7::t_b17b65572d9078 63-70
+.claude/skills/restura-feature-dev/references/layer-electron.md
+  s_3c5757820d54a7::t_ef30db5983a358 95-96
+electron/main/ipc/validators/ipc-payload-parity.ts
+  s_3c5757820d54a7::t_cadc6c4c980379 1-159
+electron/types/api/protocols/http.ts
+  s_3c5757820d54a7::t_dc5ad71f5777d5 56-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bdcf6b013fb6d76bf5755f356a5de4776c14aa38",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
