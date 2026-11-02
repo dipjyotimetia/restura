@@ -1,0 +1,31 @@
+electron/main/__tests__/socketio-handler.test.ts
+  s_af5479f1d2f4ae::t_eda905b77c5fee 209-216
+electron/main/handlers/socketio-handler.ts
+  s_af5479f1d2f4ae::t_af2cbf953d2f00 7,194-195
+shared/socketio-url.test.ts
+  s_af5479f1d2f4ae::t_cc723f56ad0bb2 1-46
+shared/socketio-url.ts
+  s_af5479f1d2f4ae::t_425157727b1b02 1-20
+src/features/socketio/lib/__tests__/socketioManager.test.ts
+  s_af5479f1d2f4ae::t_63744750027142 98
+src/features/socketio/lib/__tests__/url-helpers.test.ts
+  s_af5479f1d2f4ae::t_97f085ebe4b5fe 5-6,9-13
+src/features/socketio/lib/url-helpers.ts
+  s_af5479f1d2f4ae::t_475548e8def73d 2,5-7,11
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f5af1198c3151cfc54005e5dba68f63a081b7af0",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
