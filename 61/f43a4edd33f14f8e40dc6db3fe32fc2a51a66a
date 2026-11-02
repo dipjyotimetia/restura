@@ -1,0 +1,43 @@
+.claude/skills/restura-production-checks/references/verification-gates.md
+  s_2a27d4dc550f2c::t_0c1c6d49e8b5c8 13
+.husky/pre-push
+  s_2a27d4dc550f2c::t_167317df8ff56b 4,22
+CONTRIBUTING.md
+  s_2a27d4dc550f2c::t_09aecceb4a4389 166
+Makefile
+  s_2a27d4dc550f2c::t_7113d21f901e0d 81,84
+biome.json
+  s_2a27d4dc550f2c::t_8fb7244efe4404 3-8,19-34,38-39,42-43,45,51-54,56-65,77-80,82-112,116-132,149-221
+docs-site/src/content/docs/contributing/dev-setup.mdx
+  s_2a27d4dc550f2c::t_3c79e085c3fb6e 22-24
+docs/CI_CD.md
+  s_2a27d4dc550f2c::t_50365aaa74155e 391-392
+docs/agents/architecture.md
+  s_2a27d4dc550f2c::t_190564b9208d19 18-21
+package-lock.json
+  s_2a27d4dc550f2c::t_fe7cdd6c0b4052 113
+package.json
+  s_2a27d4dc550f2c::t_c3bce5b925f8e4 40-43,86,225,309
+scripts/__tests__/biome-ratchet.test.mjs
+  s_2a27d4dc550f2c::t_a172ac0e4e3418 1-29
+scripts/biome-ratchet.json
+  s_2a27d4dc550f2c::t_268d80cec59f34 1-23
+scripts/biome-ratchet.mjs
+  s_2a27d4dc550f2c::t_82aa0861be44fa 1-81
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "61f43a4edd33f14f8e40dc6db3fe32fc2a51a66a",
+  "prompts": {},
+  "sessions": {
+    "s_2a27d4dc550f2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe95a4e5-2744-4d22-92b9-a7d1a6245472",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
