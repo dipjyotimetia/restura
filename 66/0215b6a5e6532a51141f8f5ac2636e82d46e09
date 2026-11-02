@@ -1,0 +1,51 @@
+src/features/kafka/lib/consumedMessageBuffer.ts
+  s_65b1220a7a0733::t_1208468e9f4afb 6
+src/features/kafka/lib/kafkaManager.ts
+  s_3c5757820d54a7::t_dec25796503ed1 4,12,24,27-30,48-68,274-276,278-287,341,349,554,690-745,752-755,760-761
+src/features/mqtt/lib/__tests__/mqttManager.electron.test.ts
+  s_bdd3165ab4af19::t_f6711d2ac9f4b7 5,12,19,27,111-128
+src/features/mqtt/lib/mqttManager.ts
+  s_3c5757820d54a7::t_f893ed036e6239 14-17,235-245,287,306,320,485,501-556,558-579,583,586,588-620,626
+src/lib/shared/streaming/__tests__/channelBinding.test.ts
+  s_65b1220a7a0733::t_d70cc8dd7c3d64 1-69
+src/lib/shared/streaming/__tests__/coalescingBuffer.test.ts
+  s_65b1220a7a0733::t_357f8cb23be679 1-71
+src/lib/shared/streaming/__tests__/fakeEventBridge.ts
+  s_65b1220a7a0733::t_d51ac67275931d 1-29
+src/lib/shared/streaming/channelBinding.ts
+  s_3c5757820d54a7::t_fda86dd626d822 1-56
+src/lib/shared/streaming/coalescingBuffer.ts
+  s_3c5757820d54a7::t_54735bf83c9c7d 1-68
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "660215b6a5e6532a51141f8f5ac2636e82d46e09",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_65b1220a7a0733": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae6a85f2e5c5421b1",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_bdd3165ab4af19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac661094685795130",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
