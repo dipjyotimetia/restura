@@ -1,0 +1,27 @@
+shared/collections/passthrough-bags.ts
+  s_3c5757820d54a7::t_fc848d502240f1 9-11
+shared/collections/tree-edit.ts
+  s_3c5757820d54a7::t_cbc1ed6592bdf1 1-304
+src/features/collections/lib/itemFactory.ts
+  s_3c5757820d54a7::t_14384f8e6aaece 1,60,80,85
+src/store/__tests__/collectionTreeEdit.characterization.test.ts
+  s_3c5757820d54a7::t_92c476fbf37a21 1-392
+src/store/useCollectionStore.ts
+  s_3c5757820d54a7::t_fbac75526c5c58 2-8,158,174-176,181-183,188-190,195-197,247
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c5436202ec16cedc22d590b771ff3e07c3381e15",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
