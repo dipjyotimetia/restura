@@ -1,0 +1,23 @@
+.github/tools/openwiki/package.json
+  s_780f9a4ad0d418::t_d39c5c369533e3 9
+.github/workflows/dependency-review.yml
+  s_780f9a4ad0d418::t_2cee88096e662f 45-73
+docs/SUPPLY_CHAIN_HARDENING.md
+  s_780f9a4ad0d418::t_30375aabed2cd5 49-54
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da78b1a1166ff7acad2a4adb3fde7c325b24469c",
+  "prompts": {},
+  "sessions": {
+    "s_780f9a4ad0d418": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55e7fd6f-2708-4522-b8ef-2fde12772973",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
