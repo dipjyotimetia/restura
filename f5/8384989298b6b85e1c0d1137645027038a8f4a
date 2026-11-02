@@ -1,0 +1,26 @@
+electron/main/__tests__/socketio-handler.test.ts
+  h_70b7304f5619c3 86-89
+electron/main/__tests__/websocket-handler.test.ts
+  h_70b7304f5619c3 624,632
+electron/main/handlers/socketio-handler.ts
+  h_70b7304f5619c3 30,46-64,175-178,202,208,213
+electron/main/handlers/socketio-pinned-polling.ts
+  h_70b7304f5619c3 1-151
+electron/main/handlers/websocket-handler.ts
+  h_70b7304f5619c3 38-48,256-261,342
+tests/security/socketio-dns-pinning.test.ts
+  h_70b7304f5619c3 15-18,20,22-23,27-33,35,44-48,168-351
+tests/security/ws-redirect.test.ts
+  h_70b7304f5619c3 1-122
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f58384989298b6b85e1c0d1137645027038a8f4a",
+  "prompts": {},
+  "humans": {
+    "h_70b7304f5619c3": {
+      "author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
