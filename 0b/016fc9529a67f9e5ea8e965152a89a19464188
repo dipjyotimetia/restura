@@ -1,0 +1,35 @@
+src/components/shared/TabBar.test.tsx
+  s_3c5757820d54a7::t_423dc64f621063 56-74
+src/components/shared/lib/openAs.ts
+  s_3c5757820d54a7::t_88db72263ca330 1,13-14,17
+src/features/registry/modes.ts
+  s_3c5757820d54a7::t_e7d51a96db3492 1-154
+src/routes/components/NoOpenTabs.tsx
+  s_3c5757820d54a7::t_27c9f30339bd23 6,16-19
+src/components/shared/CommandPalette.tsx
+  s_3c5757820d54a7::t_a0372ad8fd8947 43,58,67-69,408-416
+src/components/shared/TabBar.tsx
+  s_3c5757820d54a7::t_b28d2e7f4fb32e 42,61,483,531-549
+src/features/registry/__tests__/modes.test.ts
+  s_3c5757820d54a7::t_80669b7928cf06 1-52
+src/routes/components/RequestWorkspace.tsx
+  s_3c5757820d54a7::t_2226e92c3cade2 85-90,92
+src/store/useRequestStore.ts
+  s_3c5757820d54a7::t_558f8af9082c84 5,168-174,176,476-484
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0b016fc9529a67f9e5ea8e965152a89a19464188",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
