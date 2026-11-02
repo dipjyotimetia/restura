@@ -1,0 +1,35 @@
+cli/README.md
+  s_f03c8bfae5e7c6::t_c1017bc335ef02 185
+cli/src/runner/scriptRunner.ts
+  s_f03c8bfae5e7c6::t_5bc309f1ab542a 2-4,49-51,53-54,56-57,69-89,91,117-120,122,124,130
+shared/scripts/script-phase.test.ts
+  s_f03c8bfae5e7c6::t_72fe410e02b0d9 1-153
+shared/scripts/script-phase.ts
+  s_f03c8bfae5e7c6::t_75eee5f599f2b9 1-112
+src/features/grpc/protocol.ts
+  s_f03c8bfae5e7c6::t_4a18665802ab16 30,39,162-164,166-172,206-208,210-220
+src/features/http/lib/requestExecutor.ts
+  s_f03c8bfae5e7c6::t_daf9dccb2aba0c 16,41,415-417,426-438,440,539-541,559-571,573
+src/features/mcp/lib/__tests__/mcpRunRequest.test.ts
+  s_f03c8bfae5e7c6::t_b5e353a8681adf 2-7,234-263
+src/features/mcp/lib/mcpRunRequest.ts
+  s_f03c8bfae5e7c6::t_7adf3696a75920 24,38,280-282,284-291,293,296,395-397,407-412,414
+src/features/scripts/lib/scriptPhaseHost.renderer.ts
+  s_f03c8bfae5e7c6::t_b9b0cef1320af9 1-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "0a8b4654f796dc5bd3bbffa3ee1778c2a3cb6982",
+  "prompts": {},
+  "sessions": {
+    "s_f03c8bfae5e7c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-acd227bae5563c80f",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
