@@ -1,0 +1,23 @@
+src/features/settings/sections/UpdatesSection.tsx
+  s_af5479f1d2f4ae::t_484aa6aed270fe 8-12,70-86
+src/lib/shared/__tests__/release-notes.test.ts
+  s_af5479f1d2f4ae::t_c003405be02aea 139-167
+src/lib/shared/release-notes.ts
+  s_af5479f1d2f4ae::t_7bdda53b1f4056 4-6,203-219,254,258,265,270
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "da6101e895edc76efe1f65456bb06723ff878760",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
