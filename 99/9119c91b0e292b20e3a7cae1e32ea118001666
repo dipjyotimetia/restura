@@ -1,0 +1,43 @@
+src/features/socketio/lib/__tests__/socketioManager.electron.test.ts
+  s_f03c8bfae5e7c6::t_c2d42578d4462b 202-227
+src/features/socketio/lib/socketioManager.ts
+  s_bdd3165ab4af19::t_0c8f5c7a53a1b8 15,18-32,331,511-523,525-534,536-557,559-565,567-599,642
+src/features/sse/lib/__tests__/sseManager.branches.test.ts
+  s_3c5757820d54a7::t_4a4e1515494843 12
+src/features/sse/lib/sseManager.ts
+  s_3c5757820d54a7::t_7937b97af2053a 6,28-30,32-35,161,163,405
+src/features/websocket/lib/websocketManager.ts
+  s_3c5757820d54a7::t_8dabbcdd50dc12 9-11,23-25,27-30,249-250,371-390,392-402,404,408,437,440
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "999119c91b0e292b20e3a7cae1e32ea118001666",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_bdd3165ab4af19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac661094685795130",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_f03c8bfae5e7c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-acd227bae5563c80f",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
