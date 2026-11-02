@@ -1,0 +1,47 @@
+cli/src/runner/pinnedMcpFetch.ts
+  s_042f4022f37590::t_cd9e2086a6ffcc 170-172
+docs-site/src/content/docs/overview/install.mdx
+  s_042f4022f37590::t_54fa698db97b97 74
+docs-site/src/content/docs/reference/_capability-table.md
+  s_042f4022f37590::t_c717a044923284 51
+docs-site/src/content/docs/self-hosting/docker.mdx
+  s_042f4022f37590::t_129a2e454512cd 21,63
+docs-site/src/content/docs/self-hosting/reverse-proxy.mdx
+  s_042f4022f37590::t_9b540d8e325772 13,97
+docs/CAPABILITY_MATRIX.md
+  s_042f4022f37590::t_1952208769a189 60
+docs/SELF_HOSTING.md
+  s_042f4022f37590::t_df2b4a2917fe63 31,126,138-139,337
+electron/main/handlers/socketio-handler.ts
+  s_042f4022f37590::t_55c43fc0a54c5e 131-140,234-235,270-272
+electron/main/security/safe-connect.ts
+  s_042f4022f37590::t_fffd99a18a83bd 148-150,226-228
+shared/protocol/rate-limiter.ts
+  s_042f4022f37590::t_ad39d6bc7f568e 42
+src/lib/shared/capabilities/socketio.ts
+  s_042f4022f37590::t_facbfd45a2f84b 6-12
+tests/security/socketio-dns-pinning.test.ts
+  s_042f4022f37590::t_cc7602df5ac689 214,233,287-310
+worker/shared/__tests__/cf-access.test.ts
+  s_042f4022f37590::t_c4b410d7279779 18,28,33,134-156,172
+worker/shared/cf-access.ts
+  s_042f4022f37590::t_3e678daf609c97 46-47,52-53,58-59,73-95,103
+worker/shared/redirect.ts
+  s_042f4022f37590::t_d21541d2d3e326 17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e060c96a581b8732739022d8c139efd4ad0c87d",
+  "prompts": {},
+  "sessions": {
+    "s_042f4022f37590": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ae9c2330346cfba8c",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
