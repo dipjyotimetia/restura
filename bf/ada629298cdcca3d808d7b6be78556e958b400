@@ -1,0 +1,19 @@
+electron/main/__tests__/mcp-handler.test.ts
+  s_af5479f1d2f4ae::t_e3af8ed5874722 11-13,25,248-253
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bfada629298cdcca3d808d7b6be78556e958b400",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
