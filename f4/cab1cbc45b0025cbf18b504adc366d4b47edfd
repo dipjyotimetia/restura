@@ -1,0 +1,41 @@
+.github/tools/cyclonedx/package.json
+  s_780f9a4ad0d418::t_cf3934edffcc49 1-11
+.github/tools/openwiki/package.json
+  s_780f9a4ad0d418::t_6500ebdfd584ae 7-9
+.github/tools/publish/package.json
+  s_780f9a4ad0d418::t_a42cc36cfd5f44 1-13
+docs-site/package.json
+  s_780f9a4ad0d418::t_bd4c2435b9c24b 54-56
+package.json
+  s_780f9a4ad0d418::t_f30d22eb21930d 24-25,88
+.github/tools/claude-code/package.json
+  s_780f9a4ad0d418::t_290531b31232e9 7-9
+.github/tools/cyclonedx/package-lock.json
+  s_780f9a4ad0d418::t_837ca5e11554ab 1-2248
+.github/tools/publish/package-lock.json
+  s_780f9a4ad0d418::t_7152623f99ede9 1-2747
+scripts/__tests__/check-lockfile-policy.test.mjs
+  s_780f9a4ad0d418::t_b8c923da9f5d0b 1-150
+scripts/__tests__/check-skills-lock.test.mjs
+  s_780f9a4ad0d418::t_a620e3bb946d6c 1-72
+scripts/check-lockfile-policy.mjs
+  s_780f9a4ad0d418::t_43485cb9dee454 1-141
+scripts/check-skills-lock.mjs
+  s_780f9a4ad0d418::t_e9d67342f9f5ff 1-114
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f4cab1cbc45b0025cbf18b504adc366d4b47edfd",
+  "prompts": {},
+  "sessions": {
+    "s_780f9a4ad0d418": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "55e7fd6f-2708-4522-b8ef-2fde12772973",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
