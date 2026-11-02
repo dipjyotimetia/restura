@@ -1,0 +1,19 @@
+tests/security/ntlm-auth.test.ts
+  s_2a27d4dc550f2c::t_7d1c47442d9174 184
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "cd6b2567a823527148d42d16ab14517361ed9c6e",
+  "prompts": {},
+  "sessions": {
+    "s_2a27d4dc550f2c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fe95a4e5-2744-4d22-92b9-a7d1a6245472",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
