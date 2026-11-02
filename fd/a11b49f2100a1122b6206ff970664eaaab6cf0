@@ -1,0 +1,43 @@
+docs-site/src/content/docs/reference/_capability-table.md
+  s_0c84d86159b674::t_333e1c2fd4b67e 33
+docs/CAPABILITY_MATRIX.md
+  s_0c84d86159b674::t_e8149681cf5063 42
+shared/collection-run/flatten.test.ts
+  s_0c84d86159b674::t_b754b214c1181d 202-217
+shared/collection-run/flatten.ts
+  s_0c84d86159b674::t_d22447851198da 76-77,168-172
+shared/collection-run/scope.test.ts
+  s_0c84d86159b674::t_0483f8ea00c81b 62,66-69,208,215-263
+shared/collection-run/scope.ts
+  s_0c84d86159b674::t_10d82c0d6329f1 42-46,53,60,94,119,131,136-137,147,149-164,180-182,192-194
+src/features/collections/lib/flattenRunnables.ts
+  s_0c84d86159b674::t_329fd4abd6975b 69
+src/features/grpc/hooks/useGrpcReflection.ts
+  s_0c84d86159b674::t_c073169b7d3705 165-167
+src/features/mcp/lib/mcpRunRequest.ts
+  s_0c84d86159b674::t_144ca95ba77a6e 290-294,416-422
+src/features/websocket/components/WebSocketClient.tsx
+  s_0c84d86159b674::t_1816acfb8b998d 286-298
+src/lib/shared/__tests__/connectSpec.test.ts
+  s_0c84d86159b674::t_816a00a7c2e9be 198,221,243-330
+src/lib/shared/capabilities/mcp.ts
+  s_0c84d86159b674::t_e9201b03323c8e 39
+src/lib/shared/connectSpec.ts
+  s_0c84d86159b674::t_3ebf7b1b66ee37 11-15,20-21,26,98,137,139-150,158,241-244,249,258,260-263
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "fda11b49f2100a1122b6206ff970664eaaab6cf0",
+  "prompts": {},
+  "sessions": {
+    "s_0c84d86159b674": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af4134e04fbeafd89",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
