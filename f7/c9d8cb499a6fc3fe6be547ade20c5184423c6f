@@ -1,0 +1,111 @@
+.env.example
+  s_af5479f1d2f4ae::t_a9f90650d73ff7 33-35,37-39
+AGENTS.md
+  s_af5479f1d2f4ae::t_424b8160c7892f 41
+CLAUDE.md
+  s_af5479f1d2f4ae::t_47345dd7e941ca 34
+cli/src/runner/pinnedMcpFetch.ts
+  s_af5479f1d2f4ae::t_f603a95dd5cdfb 170-172
+docs-site/src/content/docs/architecture/security.mdx
+  s_af5479f1d2f4ae::t_36406d99d81929 136
+docs-site/src/content/docs/overview/install.mdx
+  s_af5479f1d2f4ae::t_830289dbde0081 74
+docs-site/src/content/docs/reference/_capability-table.md
+  s_af5479f1d2f4ae::t_d482d1c1e0548f 51
+docs-site/src/content/docs/reference/api.mdx
+  s_af5479f1d2f4ae::t_1130d494d890d9 33
+docs-site/src/content/docs/self-hosting/docker.mdx
+  s_af5479f1d2f4ae::t_9718af6e6af676 21,47-49,63
+docs-site/src/content/docs/self-hosting/reverse-proxy.mdx
+  s_af5479f1d2f4ae::t_edb56059297fa5 13,90,93-94,97,100
+docs/API.md
+  s_af5479f1d2f4ae::t_b840b568cd08de 44
+docs/CAPABILITY_MATRIX.md
+  s_af5479f1d2f4ae::t_e8d84ac920761a 60
+docs/SELF_HOSTING.md
+  s_af5479f1d2f4ae::t_6a9f0e5ed4579d 31,94-96,126,130,132-133,135-139,337
+docs/agents/architecture.md
+  s_af5479f1d2f4ae::t_beb620ad2a96b7 214
+electron/main/__tests__/kafka-ssrf-guard.test.ts
+  s_af5479f1d2f4ae::t_c136f29a2535cc 4,151-180
+electron/main/__tests__/mcp-handler-redaction.test.ts
+  s_af5479f1d2f4ae::t_bd1a30c4566071 39-42
+electron/main/__tests__/mcp-handler.test.ts
+  s_af5479f1d2f4ae::t_54aed3d046eb75 11-13,25,248-253
+electron/main/__tests__/mcp-transport-redirects.test.ts
+  s_af5479f1d2f4ae::t_bae8ba6ff0bbc8 1-61
+electron/main/__tests__/socketio-handler.test.ts
+  s_af5479f1d2f4ae::t_b691d58ddbae7d 86-89
+electron/main/__tests__/websocket-handler.test.ts
+  s_af5479f1d2f4ae::t_de7576dd3678fb 624,632
+electron/main/handlers/mcp-conformance-handler.ts
+  s_af5479f1d2f4ae::t_d15c5ec06adc7b 21,115-117
+electron/main/handlers/mcp-handler.ts
+  s_af5479f1d2f4ae::t_a3d3ac8d50276e 36,214
+electron/main/handlers/socketio-handler.ts
+  s_af5479f1d2f4ae::t_5aa2d145a2afbd 30,46-64,131-140,185-188,212,218,223,234-235,270-272
+electron/main/handlers/socketio-pinned-polling.ts
+  s_af5479f1d2f4ae::t_8e4ffa350d36c8 1-151
+electron/main/handlers/websocket-handler.ts
+  s_af5479f1d2f4ae::t_af0f39a8d6c322 38-48,256-261,342
+electron/main/ipc/validators/fs-paths.ts
+  s_af5479f1d2f4ae::t_b5917bbdec034c 1-12
+electron/main/ipc/validators/index.ts
+  s_af5479f1d2f4ae::t_01328fe5958b7d 5
+electron/main/security/safe-connect.ts
+  s_af5479f1d2f4ae::t_34ead1e2259d3b 148-150,213-232
+electron/main/storage/file-operations.ts
+  s_af5479f1d2f4ae::t_0405b1c8ba564c 1,11,79-101,128-150,202,234-241,247-278,335,337-338,342,350,365-366,377-389
+shared/protocol/rate-limiter.ts
+  s_af5479f1d2f4ae::t_aae6b8c58aa143 42,49
+src/lib/shared/capabilities/socketio.ts
+  s_af5479f1d2f4ae::t_9217f7c4b77001 6-12
+tests/security/fs-write-path-policy.test.ts
+  s_af5479f1d2f4ae::t_ac70c49f6561a8 1-169
+tests/security/socketio-dns-pinning.test.ts
+  s_af5479f1d2f4ae::t_08379b9e1f8a5f 15-18,20,22-23,27-33,35,44-48,168-377
+tests/security/ws-redirect.test.ts
+  s_af5479f1d2f4ae::t_d5bb2e498e6695 1-123
+worker/app.ts
+  s_af5479f1d2f4ae::t_f3aee6fa25e21a 37,123,143-150
+worker/env.ts
+  s_af5479f1d2f4ae::t_a56331963ffc8b 12-15
+worker/handlers/__tests__/upstream-redirects.test.ts
+  s_af5479f1d2f4ae::t_8597b092c4f1c2 1-75
+worker/handlers/grpc-reflection.ts
+  s_af5479f1d2f4ae::t_6c3121876dc1ea 8,39
+worker/handlers/grpc-web.ts
+  s_af5479f1d2f4ae::t_2042616c26e785 15,68
+worker/handlers/grpc.ts
+  s_af5479f1d2f4ae::t_954b32a6258b48 8,27-28,31
+worker/handlers/mcp.ts
+  s_af5479f1d2f4ae::t_7e96ebc97503bd 8,227-228,231-240
+worker/handlers/websocket.ts
+  s_af5479f1d2f4ae::t_a0f7fb6ef8c560 82
+worker/node-entry.ts
+  s_af5479f1d2f4ae::t_03e6ec08150aec 71-72
+worker/shared/__tests__/cf-access.test.ts
+  s_af5479f1d2f4ae::t_07f899104be0f1 1-187
+worker/shared/cf-access.ts
+  s_af5479f1d2f4ae::t_a129fd077a4797 1-158
+worker/shared/redirect.ts
+  s_af5479f1d2f4ae::t_b4fad0128c60bf 1-27
+wrangler.jsonc
+  s_af5479f1d2f4ae::t_9e5a265c27a3ba 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "f7c9d8cb499a6fc3fe6be547ade20c5184423c6f",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
