@@ -1,0 +1,23 @@
+electron/main/ipc/validators/fs-paths.ts
+  s_af5479f1d2f4ae::t_9a30260a3b750a 1-12
+electron/main/ipc/validators/index.ts
+  s_af5479f1d2f4ae::t_57faca365d5468 5
+tests/security/fs-write-path-policy.test.ts
+  s_af5479f1d2f4ae::t_e32c233c988212 1-169
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "890ff3157633825700d9b0f61bda28803bf62dd8",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
