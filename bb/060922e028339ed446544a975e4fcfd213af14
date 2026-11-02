@@ -1,0 +1,69 @@
+.claude/agents/restura-security-auditor.md
+  s_af5479f1d2f4ae::t_e2207cdf300363 341
+.env.example
+  s_af5479f1d2f4ae::t_530e286e1c6bf7 33-35,37-39
+AGENTS.md
+  s_af5479f1d2f4ae::t_b58c071396ef09 41
+CLAUDE.md
+  s_af5479f1d2f4ae::t_d2bafc16797e13 34
+docs-site/src/content/docs/architecture/security.mdx
+  s_af5479f1d2f4ae::t_ab4aef004047eb 136
+docs-site/src/content/docs/reference/api.mdx
+  s_af5479f1d2f4ae::t_f1c26754c0e51a 33
+docs-site/src/content/docs/self-hosting/docker.mdx
+  s_af5479f1d2f4ae::t_1326b2b9fd380d 47-49,63
+docs-site/src/content/docs/self-hosting/reverse-proxy.mdx
+  s_af5479f1d2f4ae::t_424ee393b9ed92 90,93-94,97,100
+docs/API.md
+  s_af5479f1d2f4ae::t_115d74f1a83ba7 44
+docs/SELF_HOSTING.md
+  s_af5479f1d2f4ae::t_dae72370a0d0b2 94-96,130,132-133,135-138
+docs/agents/architecture.md
+  s_af5479f1d2f4ae::t_5a3efd325e12b6 214
+electron/main/__tests__/kafka-ssrf-guard.test.ts
+  s_af5479f1d2f4ae::t_d65432e9e0c30d 4,151-180
+electron/main/__tests__/mcp-handler-redaction.test.ts
+  s_af5479f1d2f4ae::t_b6d4c2fbc26fad 39-42
+electron/main/__tests__/mcp-transport-redirects.test.ts
+  s_af5479f1d2f4ae::t_9e7776350c73fe 1-61
+electron/main/handlers/mcp-conformance-handler.ts
+  s_af5479f1d2f4ae::t_307c3b645e133e 21,115-117
+electron/main/handlers/mcp-handler.ts
+  s_af5479f1d2f4ae::t_e14f2d8f3b8af4 36,214
+electron/main/security/safe-connect.ts
+  s_af5479f1d2f4ae::t_bcf54378c3f7bc 214-231
+shared/protocol/rate-limiter.ts
+  s_af5479f1d2f4ae::t_179f011b3a2466 49
+tests/security/socketio-dns-pinning.test.ts
+  s_af5479f1d2f4ae::t_1e72cc5abcdb39 173,175,246-247,307
+tests/security/ws-redirect.test.ts
+  s_af5479f1d2f4ae::t_ed823977e4a7d5 36,38,83-84
+worker/app.ts
+  s_af5479f1d2f4ae::t_1b250bd25e8c9e 37,123,143-150
+worker/env.ts
+  s_af5479f1d2f4ae::t_139a59afa84cb2 12-15
+worker/node-entry.ts
+  s_af5479f1d2f4ae::t_f0415403a194ba 71-72
+worker/shared/__tests__/cf-access.test.ts
+  s_af5479f1d2f4ae::t_d9a82e1c2faa39 1-164
+worker/shared/cf-access.ts
+  s_af5479f1d2f4ae::t_0fa28ee4bf6dbc 1-132
+wrangler.jsonc
+  s_af5479f1d2f4ae::t_2c9a4beb29deea 12
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "bb060922e028339ed446544a975e4fcfd213af14",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
