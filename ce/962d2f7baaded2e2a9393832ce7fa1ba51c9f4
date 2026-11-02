@@ -1,0 +1,41 @@
+src/features/environments/components/ScopeInspector.tsx
+  s_af5479f1d2f4ae::t_647beb81dfc486 11-12,15-17
+src/features/environments/components/__tests__/ScopeInspector.test.tsx
+  s_af5479f1d2f4ae::t_8c340e01e5e88a 76,79-84
+src/features/grpc/components/GrpcInvocationBar.tsx
+  s_af5479f1d2f4ae::t_178d29163c7b5c 74
+src/features/grpc/components/GrpcRequestBuilder.tsx
+  s_af5479f1d2f4ae::t_34c99c78bf5622 661
+src/features/mcp/components/McpConnectionPanel.tsx
+  s_af5479f1d2f4ae::t_6d3b22cecb2558 111,126,280
+src/features/mcp/components/McpStdioFields.tsx
+  s_af5479f1d2f4ae::t_502299191fd33b 88
+src/features/socketio/components/SocketIOClient.tsx
+  s_af5479f1d2f4ae::t_379ebfadac9e32 395
+src/features/sse/components/SseClient.tsx
+  s_af5479f1d2f4ae::t_73d3733da32491 138,148
+src/features/sse/components/SseUrlBar.tsx
+  s_af5479f1d2f4ae::t_10376b3cd68495 49
+src/features/websocket/components/WebSocketClient.tsx
+  s_af5479f1d2f4ae::t_b4e78d4bd86cbc 373,702
+src/hooks/__tests__/useVariableStatus.test.ts
+  s_af5479f1d2f4ae::t_dd82e101819136 3,91,100-107
+src/hooks/useVariableStatus.ts
+  s_af5479f1d2f4ae::t_28c69bf7d93147 56-59
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ce962d2f7baaded2e2a9393832ce7fa1ba51c9f4",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
