@@ -1,0 +1,25 @@
+cli/README.md
+  s_f03c8bfae5e7c6::t_7166b8204a8427 185
+src/features/collections/lib/collectionRunner.ts
+  s_f03c8bfae5e7c6::t_1133c152a7114e 25,274-275,312,385
+src/features/registry/__tests__/modes.test.ts
+  s_f03c8bfae5e7c6::t_212e3d8b3a606c 2-7,57-69
+src/features/registry/modes.ts
+  s_f03c8bfae5e7c6::t_69aa69eb249a47 155-167
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1937ff61044be411900789c4ff71b8d5ca822803",
+  "prompts": {},
+  "sessions": {
+    "s_f03c8bfae5e7c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-acd227bae5563c80f",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
