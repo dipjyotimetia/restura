@@ -1,0 +1,69 @@
+cli/src/reporters/html.ts
+  s_64e3166e596d4c::t_b36e9a35397efc 33,40-42,47-49,58,79
+cli/src/reporters/junit.ts
+  s_64e3166e596d4c::t_87391c03c28eed 44,49,54-55,59-60,70-71
+e2e/mocks/authRoutes.ts
+  s_64e3166e596d4c::t_7aa3f1d4abc214 376,404
+echo-local/cli.ts
+  s_64e3166e596d4c::t_5a4359bd940dcf 33,47,51
+echo/handlers/graphql.ts
+  s_64e3166e596d4c::t_de0683ac813612 35-36
+electron/main/handlers/kafka/browse-consumer.ts
+  s_64e3166e596d4c::t_cddd68f207b913 316-319,322-325
+extension/vscode/src/offering3_codelens/sendInspect.ts
+  s_64e3166e596d4c::t_d1a4f1f505254a 38
+extension/vscode/src/workspace/collectionScanner.ts
+  s_64e3166e596d4c::t_3568df9429819f 1,57
+scripts/__tests__/build-eval.test.mjs
+  s_64e3166e596d4c::t_417c43cdb25fe2 504
+scripts/biome-ratchet.json
+  s_64e3166e596d4c::t_8d5b5ab5930882 17
+scripts/harness-eval.mjs
+  s_64e3166e596d4c::t_aa4c6ec65ed803 968,973,1189-1194,1209,1221-1222
+shared/protocol/mcp-conformance.security.test.ts
+  s_64e3166e596d4c::t_b86ae16af1f6d4 268
+shared/protocol/ndjson-parser.ts
+  s_64e3166e596d4c::t_6cdddef523cd0e 49-53
+shared/protocol/request-spec.ts
+  s_64e3166e596d4c::t_e9b8f2a241de56 29,33
+shared/protocol/sse-parser.ts
+  s_64e3166e596d4c::t_1b0c91f7d28afc 109-113
+src/features/ai-lab/lib/agentRuntime.ts
+  s_64e3166e596d4c::t_dd8615f8dc498e 446
+src/features/collections/lib/importers/opencollection.ts
+  s_64e3166e596d4c::t_00f5351675cbac 115,118
+src/features/graphql/lib/queryParser.ts
+  s_64e3166e596d4c::t_32c716a49ae43b 34
+src/features/graphql/lib/validation.ts
+  s_64e3166e596d4c::t_737c844812609a 29
+src/features/grpc/lib/grpcStreamingClient.ts
+  s_64e3166e596d4c::t_d6cbad1521325b 172
+src/features/http/lib/requestExecutor.ts
+  s_64e3166e596d4c::t_83dfe1510b14af 418-420,443-445,585-587
+src/features/http/lib/urlValidator.ts
+  s_64e3166e596d4c::t_773df488a290fe 228
+src/features/workflows/hooks/useOwsWorkflowExecution.ts
+  s_64e3166e596d4c::t_bb751c18936b63 74
+src/features/workflows/lib/workflowGraphql.ts
+  s_64e3166e596d4c::t_88e2ab59c678df 43
+src/lib/shared/parseScriptSetKeys.ts
+  s_64e3166e596d4c::t_d55de62f85f9d1 19
+src/store/useConsoleStore.ts
+  s_64e3166e596d4c::t_625913f2f12263 676,680,683,686
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "31b3a803ecac3b42ea5041ae33dde5eba5caee04",
+  "prompts": {},
+  "sessions": {
+    "s_64e3166e596d4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f321dc05-b132-4092-a80b-3deeba828273",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
