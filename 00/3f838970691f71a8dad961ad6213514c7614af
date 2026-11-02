@@ -1,0 +1,23 @@
+src/lib/shared/__tests__/resolveRequestScope.test.ts
+  s_af5479f1d2f4ae::t_f0beb44f530d45 2,35-57
+src/lib/shared/resolveRequestScope.ts
+  s_af5479f1d2f4ae::t_403d7eff603191 121-122
+tests/security/secret-variable-direct-reference.test.ts
+  s_af5479f1d2f4ae::t_7bf1b5efa294da 671
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "003f838970691f71a8dad961ad6213514c7614af",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
