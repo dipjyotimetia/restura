@@ -1,0 +1,243 @@
+cli/src/runner/__tests__/varResolver.test.ts
+  s_af5479f1d2f4ae::t_4adb0be7956cfb 22-28
+cli/src/runner/executors/__tests__/redirect-credentials.parity.test.ts
+  s_af5479f1d2f4ae::t_31d811c8213f8a 1-74
+cli/src/runner/executors/http.ts
+  s_af5479f1d2f4ae::t_d8eb0aa3c95fe3 6,121-122
+docs-site/src/content/docs/architecture/adrs/0007-secret-ref-pattern.mdx
+  s_af5479f1d2f4ae::t_8e3ee4f698ac88 115-116
+docs-site/src/content/docs/architecture/adrs/0039-variable-token-grammar.mdx
+  s_af5479f1d2f4ae::t_8bf2e712c84b23 37-40
+docs-site/src/content/docs/guides/auth.mdx
+  s_af5479f1d2f4ae::t_11dcd343120b5a 65
+docs-site/src/content/docs/guides/environments.mdx
+  s_af5479f1d2f4ae::t_0809fb7601b121 36-37
+docs-site/src/content/docs/guides/scripts.mdx
+  s_af5479f1d2f4ae::t_b77de2de13440d 30-31
+docs-site/src/content/docs/reference/postman-compat.mdx
+  s_af5479f1d2f4ae::t_314174c4b8ca46 25
+docs/API.md
+  s_af5479f1d2f4ae::t_0b1ef1b2333aac 71
+docs/adr/0007-secret-ref-pattern.md
+  s_af5479f1d2f4ae::t_cad8dbcf2517bc 143-144
+docs/adr/0039-variable-token-grammar.md
+  s_af5479f1d2f4ae::t_a15ad2910117dd 30-33
+electron/main/__tests__/collection-manager-save-notices.test.ts
+  s_af5479f1d2f4ae::t_f82dc09deb1cb2 1-204
+electron/main/__tests__/http-handler-redirects.test.ts
+  s_af5479f1d2f4ae::t_73be7a9eed3623 60-63,77-78,119-157
+electron/main/__tests__/mcp-oauth-provider.test.ts
+  s_af5479f1d2f4ae::t_28cbbf620fd9b9 70-92
+electron/main/__tests__/sse-handler-graphql-auth.test.ts
+  s_af5479f1d2f4ae::t_c811a95243e2b8 150-174
+electron/main/handlers/http-handler.ts
+  s_af5479f1d2f4ae::t_5c573af5504b0d 16,157,701,714-716
+electron/main/handlers/sse-handler.ts
+  s_af5479f1d2f4ae::t_abbe3d5296b419 309-313
+electron/main/ipc/validators/core.ts
+  s_af5479f1d2f4ae::t_75e4a41d39b45a 300,633
+electron/main/security/mcp-oauth-provider.ts
+  s_af5479f1d2f4ae::t_8fdc30919460aa 46,382
+electron/main/storage/collection-manager.ts
+  s_af5479f1d2f4ae::t_fd744cfe6d2b25 16-23,32-54,57-68,71-72,74,80-102,138,310,317-318,357-359
+electron/types/api/integrations.ts
+  s_af5479f1d2f4ae::t_48c3a49b3bb4fd 283-291
+electron/types/api/protocols/http.ts
+  s_af5479f1d2f4ae::t_ff1d8bdfd26d9d 60
+electron/types/api/protocols/sse.ts
+  s_af5479f1d2f4ae::t_3f82cc5e5fd11a 30-31
+extension/vscode/src/offering3_codelens/ocRequestMapper.ts
+  s_af5479f1d2f4ae::t_3da1a91e7c39d0 96,117,192
+extension/vscode/test/unit/mapper.test.ts
+  s_af5479f1d2f4ae::t_56a8d036d2acdd 20-45
+shared/auth/oauth2.ts
+  s_af5479f1d2f4ae::t_0a007a150ee781 99-118,151
+shared/collections/postman/redaction.ts
+  s_af5479f1d2f4ae::t_1341542c570cf0 1,13-14,16,84,170-212,215-221,223,229,237-246,248-250,266-280,287,297,423,519-520,538-539
+shared/collections/postman/text-redaction.ts
+  s_af5479f1d2f4ae::t_c4ff9fa57f2da9 1,14-19,23,30-35,37-150,160-193,196-198,201-255,258-265,270-294,482
+shared/mcp-server/redaction.ts
+  s_af5479f1d2f4ae::t_248ed51cc71a13 17,55-77,103,122-123,154-155,159,165-166,176-177,183-188
+shared/protocol/__tests__/http-proxy-redirect.test.ts
+  s_af5479f1d2f4ae::t_c451a06e24645c 2,4,50-178
+shared/protocol/__tests__/redirect-credentials.fixture.ts
+  s_af5479f1d2f4ae::t_79bcd5cfb40a8c 1-51
+shared/protocol/digest-auth.ts
+  s_af5479f1d2f4ae::t_c327b108c2ba32 18-22,309-317
+shared/protocol/http-proxy.ts
+  s_af5479f1d2f4ae::t_d61bf7f59629e8 68-72,158,170,207-210,403,415,452-455
+shared/protocol/proxy-schema.ts
+  s_af5479f1d2f4ae::t_e66028baf0d41d 154
+shared/protocol/redirect-follower.ts
+  s_af5479f1d2f4ae::t_975c714d37b0b9 1,15-17,28-63,126-127,165-174,204-206
+shared/protocol/request-spec.ts
+  s_af5479f1d2f4ae::t_e0b3da3f10297f 13,16,209-214,260-269
+shared/protocol/types.ts
+  s_af5479f1d2f4ae::t_81a34ff986b140 104-105
+shared/scripts/grpc-script-metadata.ts
+  s_af5479f1d2f4ae::t_e8356f1e9d400c 2,60-86
+shared/secrets/__tests__/broker-preset-redaction.test.ts
+  s_af5479f1d2f4ae::t_5e101878d63fb2 92-108
+shared/secrets/__tests__/collection-redaction.characterization.test.ts
+  s_af5479f1d2f4ae::t_3116c4bb2966dc 388,421,765-927,968,1051,1476,1509,1523,1550,1652,1675,1769,1784,1793,1852,1888,1902,1933,2554,2565,2587,2592,2604,2607,2623,2854-2878
+shared/secrets/__tests__/request-secret-slots.test.ts
+  s_af5479f1d2f4ae::t_ed97de4fad32e2 4,53-56,75-84,100-108,110-118,193-217,227-272
+shared/secrets/broker-preset-redaction.ts
+  s_af5479f1d2f4ae::t_c939e6d7be4cfc 1-4,19-27,30-67,69-71,74,76,81,84-95,146-160,171-201
+shared/secrets/collection-redaction.ts
+  s_af5479f1d2f4ae::t_568f3e4be91c82 10,12,14-15,23,46-48,121-161,164-167,211,236,239-246,332-335,366-367,413,419-421,461-530,535,553,568-571,588-589
+shared/secrets/key-value-redaction.ts
+  s_af5479f1d2f4ae::t_00d8277fb5af46 59-62,76-79,121-143,145-146,148,155-185
+shared/secrets/mcp-credential-redaction.ts
+  s_af5479f1d2f4ae::t_a682dbdc5161d0 18-21,24-26,41,73
+shared/secrets/request-secret-slots.ts
+  s_af5479f1d2f4ae::t_d8205138e4ddf5 1-4,38-55,70-76,90,152-169,195
+shared/secrets/stream-preset-redaction.ts
+  s_af5479f1d2f4ae::t_4cb461e93f2c61 1,6,8-10,149,155-156
+shared/variables/resolver.ts
+  s_af5479f1d2f4ae::t_ba620d82e7b07f 15-18,67-147,160-161,163-171
+shared/variables/secret-variable-token.ts
+  s_af5479f1d2f4ae::t_b25c47f7d5f262 11-31
+src/features/ai-lab/lib/agentTools.ts
+  s_af5479f1d2f4ae::t_2e309ce119870c 8,129,132,150
+src/features/collections/hooks/__tests__/useCollectionRun.test.ts
+  s_af5479f1d2f4ae::t_42bf4f290f53a3 13,28,183-207
+src/features/collections/hooks/useCollectionRun.ts
+  s_af5479f1d2f4ae::t_136835980302c2 4,157-160
+src/features/collections/hooks/useCollectionSidebarCommands.ts
+  s_af5479f1d2f4ae::t_70b9b7c3e12ce2 134-138
+src/features/collections/lib/__tests__/brokerPresets.test.ts
+  s_af5479f1d2f4ae::t_abd19f8a4177d3 24,448-493
+src/features/collections/lib/brokerPresets.ts
+  s_af5479f1d2f4ae::t_a952649f8981af 215
+src/features/collections/lib/bruno-exporter.ts
+  s_af5479f1d2f4ae::t_75ccdb1611c728 16-17,55,78-116,164-169,171,197-200,202,507,509,513
+src/features/collections/lib/collectionRunner.ts
+  s_af5479f1d2f4ae::t_1b7a88c44c6809 22,108-109,320-323
+src/features/collections/lib/docGenerator.ts
+  s_af5479f1d2f4ae::t_7460f13097b8eb 10-11,49,61-62
+src/features/collections/lib/exporters.ts
+  s_af5479f1d2f4ae::t_1842073af5abb1 6,29-30,33-45,607
+src/features/graphql/components/GraphQLRequestBuilder.tsx
+  s_af5479f1d2f4ae::t_ee8c27587b7674 205
+src/features/graphql/components/SubscriptionAuthNotice.tsx
+  s_af5479f1d2f4ae::t_42c1da86766f8c 3-6,21-37
+src/features/graphql/lib/__tests__/subscriptionAuth.sse.test.ts
+  s_af5479f1d2f4ae::t_b376972512e4f0 39,95-134
+src/features/graphql/lib/graphqlSseSubscription.ts
+  s_af5479f1d2f4ae::t_0d10df9ac4e4f5 39-40,64,66-67,74-75,96,142-143,167
+src/features/graphql/lib/introspection.ts
+  s_af5479f1d2f4ae::t_2692224d1a2390 176,181
+src/features/graphql/lib/subscriptionAuth.ts
+  s_af5479f1d2f4ae::t_d9ac7e6fae53eb 17,57-58,69-70,158-168,170,173-176,181,241-248,257,265
+src/features/graphql/lib/subscriptionClient.ts
+  s_af5479f1d2f4ae::t_62c93bf7cad31d 65-66,91,105,152
+src/features/graphql/protocol.ts
+  s_af5479f1d2f4ae::t_4a9c4c5a6b05ab 30,67-71,74,181-184,186
+src/features/grpc/protocol.ts
+  s_af5479f1d2f4ae::t_ef3128c64c54c8 29-34,51,112-116,119,143-160,162-169,183-184,195-199,215-216,235-236,239,250-265,270,295-296,303-304,307,357,370-371,440-441
+src/features/http/hooks/useHttpRequest.ts
+  s_af5479f1d2f4ae::t_731aef0c52fce9 11,171,182
+src/features/http/hooks/useHttpRequestPage.ts
+  s_af5479f1d2f4ae::t_ee706161efc023 147-151,176
+src/features/http/lib/requestExecutor.ts
+  s_af5479f1d2f4ae::t_afef0e92f59228 5,17-21,109-110,242-243,246-258,260,270-272,275,282,288,324-325,355-357,457-459,600-601
+src/features/http/protocol.ts
+  s_af5479f1d2f4ae::t_798cf579d70d14 6,46-50,53,98-102
+src/features/load-testing/lib/loadTestRunner.ts
+  s_af5479f1d2f4ae::t_be91e7bd66b717 14,59
+src/features/mcp/lib/__tests__/mcpAuth.test.ts
+  s_af5479f1d2f4ae::t_f55a01f4fc2071 23-33
+src/features/mcp/lib/mcpAuth.ts
+  s_af5479f1d2f4ae::t_883b9d858d9c95 219-224
+src/features/mcp/lib/mcpRunRequest.ts
+  s_af5479f1d2f4ae::t_179204f0650573 41,177-181,184,200-201,206,312-319,332-333
+src/features/registry/types.ts
+  s_af5479f1d2f4ae::t_b3aa84972ce218 29-33,116-120
+src/features/registry/useRequestRunner.ts
+  s_af5479f1d2f4ae::t_c0dfc5f34354ea 93-97,127
+src/features/scripts/lib/__tests__/pmSendRequestHost.test.ts
+  s_af5479f1d2f4ae::t_4cba31846493ab 77-172,176,188,198,200-201,204-237
+src/features/scripts/lib/pmSendRequestHost.ts
+  s_af5479f1d2f4ae::t_264bf35ad56f10 25,28-29,31,62-72,80-90,111-123,134-152,154-155,157-164,166,171-173
+src/features/settings/sections/DataSection.tsx
+  s_af5479f1d2f4ae::t_71bfbf9bf916d2 15,19-30,110-112
+src/features/settings/sections/__tests__/DataSection.test.tsx
+  s_af5479f1d2f4ae::t_56e8369ab6e53c 1-66
+src/features/sse/components/SseClient.tsx
+  s_af5479f1d2f4ae::t_437e6cd3a0b6b0 1,107-114,141,145
+src/features/sse/components/__tests__/SseClient.behavior.test.tsx
+  s_af5479f1d2f4ae::t_82d2b35f57dc48 76-98
+src/features/sse/lib/__tests__/sseManager.branches.test.ts
+  s_af5479f1d2f4ae::t_d4cd45e4e163cc 113-123
+src/features/sse/lib/__tests__/sseManager.reconnect.test.ts
+  s_af5479f1d2f4ae::t_524d6a29ff61f6 243-248
+src/features/sse/lib/__tests__/sseProtocolAuth.test.ts
+  s_af5479f1d2f4ae::t_e400990414e60b 58-72
+src/features/sse/lib/__tests__/sseProtocolElectron.test.ts
+  s_af5479f1d2f4ae::t_6f6c50a142ef72 70-82
+src/features/sse/lib/__tests__/sseStreamSpec.test.ts
+  s_af5479f1d2f4ae::t_01a0151e7659ea 14-20
+src/features/sse/lib/sseManager.ts
+  s_af5479f1d2f4ae::t_60ba0ee2597373 22-36,86-87,140-144,163,232-238,241-247,337-338,356,429-430,455-460
+src/features/sse/protocol.ts
+  s_af5479f1d2f4ae::t_7341df411bde34 24,60-64,67,134,144,155-158,234,252-257
+src/features/workflows/hooks/__tests__/useOwsWorkflowExecution.test.tsx
+  s_af5479f1d2f4ae::t_0abbd227a5a994 96-97,106-139
+src/features/workflows/hooks/useOwsWorkflowExecution.ts
+  s_af5479f1d2f4ae::t_ff8275924f29ea 9,182-187,189,194
+src/features/workflows/lib/variableHelpers.ts
+  s_af5479f1d2f4ae::t_8f04c73b5e5b04 14-15,18-23,25-27
+src/lib/shared/__tests__/activeRequestScopes.test.ts
+  s_af5479f1d2f4ae::t_248fa35d44c173 198,207
+src/lib/shared/__tests__/transport.branches.test.ts
+  s_af5479f1d2f4ae::t_aaafeb68ebdd25 134,170
+src/lib/shared/activeRequestScopes.ts
+  s_af5479f1d2f4ae::t_dad1d5180bc3cc 17,48-53,107-117
+src/lib/shared/console-sanitization.ts
+  s_af5479f1d2f4ae::t_a99cfb20fe5ff6 1,66-69,71,73,77-91,125-129,138
+src/lib/shared/resolveRequestScope.ts
+  s_af5479f1d2f4ae::t_28e1d3f7808721 7-12,16-24,30-31,36-42,44-74,76-124
+src/lib/shared/transport.ts
+  s_af5479f1d2f4ae::t_9d434777b69329 284-286
+src/lib/shared/variableScopes.ts
+  s_af5479f1d2f4ae::t_591d7e89b7b299 55-70
+src/store/__tests__/fileCollectionSaveNotices.test.ts
+  s_af5479f1d2f4ae::t_d8a27e87c49925 1-77
+src/store/useEnvironmentStore.ts
+  s_af5479f1d2f4ae::t_f2fcc6e24cc445 7,124-126,129-130
+src/store/useFileCollectionStore.ts
+  s_af5479f1d2f4ae::t_df353fdf4d8145 8,484-512,517,529
+tests/parity/variable-resolver.parity.test.ts
+  s_af5479f1d2f4ae::t_6ea65872310565 247-256,421-423,520,526,545-551,592,603,609,617-632
+tests/security/export-url-credentials.test.ts
+  s_af5479f1d2f4ae::t_c6415ac9f2b8c9 1-562
+tests/security/export-write-paths.test.ts
+  s_af5479f1d2f4ae::t_aedadaee76ee14 1-648
+tests/security/oauth-token-storage.test.tsx
+  s_af5479f1d2f4ae::t_1a2cf905d7adc2 1-194
+tests/security/secret-variable-collection-run.test.ts
+  s_af5479f1d2f4ae::t_2de29489a64271 1-254
+tests/security/secret-variable-direct-reference.test.ts
+  s_af5479f1d2f4ae::t_249a679cfae941 1-1079
+tests/security/secret-variable-grammar.test.ts
+  s_af5479f1d2f4ae::t_2f7c1ad37b4a15 197,203-208,210,215,220-222,232,237-242
+worker/handlers/__tests__/redirect-credentials.parity.test.ts
+  s_af5479f1d2f4ae::t_7723a18f982f93 1-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1f7f9c865f9290ad6e83e7fdb01514534d5a12c4",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
