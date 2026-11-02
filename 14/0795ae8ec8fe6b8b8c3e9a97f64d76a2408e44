@@ -1,0 +1,19 @@
+scripts/biome-ratchet.json
+  s_0c84d86159b674::t_a7e991a07f235d 15
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "140795ae8ec8fe6b8b8c3e9a97f64d76a2408e44",
+  "prompts": {},
+  "sessions": {
+    "s_0c84d86159b674": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-af4134e04fbeafd89",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
