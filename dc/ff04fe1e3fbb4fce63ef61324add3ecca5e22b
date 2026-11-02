@@ -1,0 +1,29 @@
+docs-site/src/content/docs/guides/environments.mdx
+  s_af5479f1d2f4ae::t_efde12c0bf5877 39
+docs-site/src/content/docs/protocols/grpc.mdx
+  s_af5479f1d2f4ae::t_62a9f72e859645 15,63
+docs-site/src/content/docs/protocols/mcp.mdx
+  s_af5479f1d2f4ae::t_2c449684201290 20,28
+docs-site/src/content/docs/protocols/sse.mdx
+  s_af5479f1d2f4ae::t_2784c0c5c371e1 16,23
+docs-site/src/content/docs/protocols/websocket.mdx
+  s_af5479f1d2f4ae::t_55fef58c2669f6 15
+docs/ARCHITECTURE.md
+  s_af5479f1d2f4ae::t_b97743ed51f323 95-101
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "dcff04fe1e3fbb4fce63ef61324add3ecca5e22b",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
