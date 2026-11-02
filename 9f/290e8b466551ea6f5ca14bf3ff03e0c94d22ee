@@ -1,0 +1,23 @@
+.github/workflows/release.yml
+  s_af5479f1d2f4ae::t_2e23fb9bd9cdac 806-808
+Dockerfile
+  s_af5479f1d2f4ae::t_38efe2ca09351e 9-13,27
+SECURITY.md
+  s_af5479f1d2f4ae::t_a796f3cababad1 184-187
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9f290e8b466551ea6f5ca14bf3ff03e0c94d22ee",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
