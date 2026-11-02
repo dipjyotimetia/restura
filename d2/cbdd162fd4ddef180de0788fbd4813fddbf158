@@ -1,0 +1,65 @@
+src/features/grpc/components/GrpcReflectionPanel.tsx
+  s_bdd3165ab4af19::t_50668f0350f0ae 21,35,95-100,165
+src/features/grpc/hooks/__tests__/useGrpcReflection.test.ts
+  s_bdd3165ab4af19::t_6eac86db6e2f93 22-24,54-113
+src/features/grpc/hooks/useGrpcReflection.ts
+  s_bdd3165ab4af19::t_c221e607c3dc01 3,5,165-177,248
+src/features/mcp/components/McpOAuthEditor.tsx
+  s_3c5757820d54a7::t_3789d833625756 5,38
+src/features/mcp/components/McpRequestBuilder.tsx
+  s_3c5757820d54a7::t_11091ee11a23b6 46,252-253,255-256,258,260-262,267-268,271-274,276,278,546,549
+src/features/mcp/components/__tests__/McpRequestBuilder.test.tsx
+  s_af5479f1d2f4ae::t_13ef7ee2dc8395 4,27,215-216,463-534
+src/features/sse/components/SseClient.tsx
+  s_829634663e5332::t_823af20aafe1f1 13,96-99,102
+src/features/sse/components/__tests__/SseClient.behavior.test.tsx
+  s_bdd3165ab4af19::t_09fd575e07cc4d 28,63,101-160
+src/features/websocket/components/WebSocketClient.tsx
+  s_bdd3165ab4af19::t_c6111060c9707b 51,67,215,230,280-283,285-295
+src/features/websocket/components/__tests__/WebSocketClient.connect.test.tsx
+  s_bdd3165ab4af19::t_3db6af076ad5f4 1-108
+src/lib/shared/__tests__/connectSpec.test.ts
+  s_3c5757820d54a7::t_489b67a4f2da59 1-243
+src/lib/shared/connectSpec.ts
+  s_3c5757820d54a7::t_b09f1b077ae439 1-246
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d2cbdd162fd4ddef180de0788fbd4813fddbf158",
+  "prompts": {},
+  "sessions": {
+    "s_3c5757820d54a7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a052fd1e6b1ee53b6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_829634663e5332": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-aa1e8e39698c29613",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    },
+    "s_bdd3165ab4af19": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-ac661094685795130",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
