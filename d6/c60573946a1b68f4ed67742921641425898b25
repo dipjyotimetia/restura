@@ -1,0 +1,41 @@
+src/features/collections/lib/__tests__/collectionRunner.test.ts
+  s_f03c8bfae5e7c6::t_25b576f0539326 433-498
+cli/src/runner/__tests__/runScope.test.ts
+  s_f03c8bfae5e7c6::t_a122bcb0fbec35 1-177
+cli/src/runner/collectionLoader.ts
+  s_f03c8bfae5e7c6::t_63887632b9dc80 4,20,215-242,247-256,263-264,266-267,269-274,277-280
+cli/src/runner/runner.ts
+  s_f03c8bfae5e7c6::t_f3269f79e57741 1,10,183-191,194,217-220,223-224,242-248,250-251,254,259,263,267-268,318-324,326-327,331-346,351,356,389
+shared/collection-run/flatten.test.ts
+  s_f03c8bfae5e7c6::t_12026eb95331d1 1-201
+shared/collection-run/flatten.ts
+  s_f03c8bfae5e7c6::t_b0373196fa59e1 1-201
+shared/collection-run/scope.test.ts
+  s_f03c8bfae5e7c6::t_6ecf0932a2cabe 1-214
+shared/collection-run/scope.ts
+  s_f03c8bfae5e7c6::t_ccbdf4e3c30c4b 1-191
+shared/collection-run/verdict.test.ts
+  s_f03c8bfae5e7c6::t_c0f1d9f6256e8a 1-135
+shared/collection-run/verdict.ts
+  s_f03c8bfae5e7c6::t_9f5dccdcf6d0cc 1-116
+src/features/collections/lib/collectionRunner.ts
+  s_f03c8bfae5e7c6::t_1eed4ca382810f 6,14-19,156-169,237-240,242-247,250,301-303,351-376,379-383,390,399,410,412-419,451
+src/features/collections/lib/flattenRunnables.ts
+  s_f03c8bfae5e7c6::t_598cfcb63e5a72 2-7,44,46-47,61,63-89
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d6c60573946a1b68f4ed67742921641425898b25",
+  "prompts": {},
+  "sessions": {
+    "s_f03c8bfae5e7c6": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-acd227bae5563c80f",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
