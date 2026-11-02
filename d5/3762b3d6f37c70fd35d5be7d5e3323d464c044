@@ -1,0 +1,23 @@
+docs-site/src/content/docs/protocols/websocket.mdx
+  s_af5479f1d2f4ae::t_fba0bcabd6c490 17
+src/features/sse/lib/__tests__/sseProtocolAuth.test.ts
+  s_af5479f1d2f4ae::t_089b0a4828c0de 58-75
+src/features/sse/protocol.ts
+  s_af5479f1d2f4ae::t_af995e3f106afa 132-137
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "d53762b3d6f37c70fd35d5be7d5e3323d464c044",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
