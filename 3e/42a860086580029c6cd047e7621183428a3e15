@@ -1,0 +1,19 @@
+package.json
+  s_64e3166e596d4c::t_2e46e4812c3f62 121
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3e42a860086580029c6cd047e7621183428a3e15",
+  "prompts": {},
+  "sessions": {
+    "s_64e3166e596d4c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f321dc05-b132-4092-a80b-3deeba828273",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
