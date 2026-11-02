@@ -1,0 +1,21 @@
+src/features/sse/components/SseClient.tsx
+  s_af5479f1d2f4ae::t_d9feace1efaf96 98
+src/lib/shared/connectSpec.ts
+  s_af5479f1d2f4ae::t_c354e64730e857 24,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "ca61758c9e54d5c66e596a132748b94f4e475e4d",
+  "prompts": {},
+  "sessions": {
+    "s_af5479f1d2f4ae": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "41d15ef1-89b6-42a5-a019-fc96202884d0",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
