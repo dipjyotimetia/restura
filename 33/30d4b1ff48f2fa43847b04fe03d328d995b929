@@ -1,0 +1,23 @@
+docs/RELEASE_NOTES_TEMPLATE.md
+  s_97a538f6374bf7::t_091fc34e40656b 33-34
+scripts/__tests__/release-feed.test.mjs
+  s_97a538f6374bf7::t_b74b9e317fd5a0 82,93-111
+scripts/release-feed.mjs
+  s_97a538f6374bf7::t_a3995142574535 20-24,73-80,82,87
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3330d4b1ff48f2fa43847b04fe03d328d995b929",
+  "prompts": {},
+  "sessions": {
+    "s_97a538f6374bf7": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "s_97a538f6374bf7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
