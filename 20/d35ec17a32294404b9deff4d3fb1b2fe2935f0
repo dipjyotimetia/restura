@@ -1,0 +1,37 @@
+.github/workflows/release-feed.yml
+  s_f6a92024e63c66::t_df028695d31916 1-121
+.github/workflows/release.yml
+  s_f6a92024e63c66::t_98c4fb52e0b7fc 47-48,1266-1281
+docs/DISTRIBUTION.md
+  s_f6a92024e63c66::t_92096efa88c442 164-171
+docs/RELEASE_NOTES_TEMPLATE.md
+  s_f6a92024e63c66::t_71f7508430ffe3 25-35
+docs/SUPPLY_CHAIN_HARDENING.md
+  s_f6a92024e63c66::t_96650c4468f436 94-97
+scripts/__tests__/release-feed.test.mjs
+  s_f6a92024e63c66::t_694790c07db5a6 1-114
+scripts/release-feed.mjs
+  s_f6a92024e63c66::t_c8f940ec59ce68 1-101
+src/components/shared/__tests__/SettingsDrawer.test.tsx
+  s_f6a92024e63c66::t_bacbc83a04e65c 139-147,159-164
+src/lib/shared/__tests__/release-notes.test.ts
+  s_f6a92024e63c66::t_0dfaec583586e3 6,42-70,77-196,204,231,270,280,291,310
+src/lib/shared/release-notes.ts
+  s_f6a92024e63c66::t_b2bd53afac2c6a 4-11,30-48,106-107,266-307,382-389,396
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "20d35ec17a32294404b9deff4d3fb1b2fe2935f0",
+  "prompts": {},
+  "sessions": {
+    "s_f6a92024e63c66": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "11892013-9cd3-4485-a89a-3ee338d1a8f4",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
