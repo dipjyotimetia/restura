@@ -1,0 +1,21 @@
+package.json
+  s_1d83781a80a0ab::t_1e60f169df4026 152
+package-lock.json
+  s_1d83781a80a0ab::t_dc999631505b38 37
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "5f237aa903dc8cc33e5d30b53388ec3f122b4338",
+  "prompts": {},
+  "sessions": {
+    "s_1d83781a80a0ab": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1b9b2-33b4-7df0-b126-5b2f38aeaeb5",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
