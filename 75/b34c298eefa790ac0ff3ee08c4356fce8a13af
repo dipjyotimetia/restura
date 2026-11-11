@@ -1,0 +1,79 @@
+.gitignore
+  s_77457b16edbea8::t_1154e29e7e0723 82
+  s_77457b16edbea8::t_8d1d644a5b1930 80
+.claude/hooks/guard-bash.mjs
+  s_77457b16edbea8::t_4b7ee529bb738f 256
+scripts/codex-hook.mjs
+  s_77457b16edbea8::t_c6413046a85d9e 5
+  s_77457b16edbea8::t_e81c6f8b2bec70 1-4,6-92
+scripts/harness-eval.mjs
+  s_77457b16edbea8::t_10f0de68482db0 59,71,75-78
+scripts/check-skills-lock.mjs
+  s_77457b16edbea8::t_dbc6b029337267 6-7
+  s_77457b16edbea8::t_db8577a505e5c0 64,67-81,103-107,120-123,132-134
+.agents/skills/restura-docs-steward/SKILL.md
+  s_77457b16edbea8::t_3697e57c903f2c 1-12
+scripts/first-party-skills.json
+  s_77457b16edbea8::t_23581f3897d7e4 1-10,14-21
+  s_77457b16edbea8::t_ab049c08571071 11-13
+AGENTS.md
+  s_77457b16edbea8::t_5add0b8a45b6c9 5-7,51,53,55-57,102-113
+  s_77457b16edbea8::t_347914dae2568a 54,114-118
+CLAUDE.md
+  s_77457b16edbea8::t_8415857d0c9295 3
+.agents/skills/restura-security-auditor/SKILL.md
+  s_77457b16edbea8::t_627e69ed2ab5cb 1-12
+docs/agents/delivery.md
+  s_77457b16edbea8::t_86359376bb2839 4-8
+  s_77457b16edbea8::t_ae1974e3c47606 30
+.claude/hooks/_shared.mjs
+  s_77457b16edbea8::t_332e4b6ff2ae4e 119-120
+.codex/config.toml
+  s_77457b16edbea8::t_68ac7606ecf437 1-6,9-62
+.agents/skills/restura-parity-checker/SKILL.md
+  s_77457b16edbea8::t_f66ad28b9846a0 1-12
+.claude/skills/babysit-prs
+  s_77457b16edbea8::t_c7d49f29db3d1d 1
+.claude/skills/batch-ship
+  s_77457b16edbea8::t_254c826b9b955f 1
+.claude/skills/code-review
+  s_77457b16edbea8::t_d2e9d34bb20c50 1
+.claude/skills/dependabot-remediate
+  s_77457b16edbea8::t_2bd8b1877be917 1
+.claude/skills/docs-sync
+  s_77457b16edbea8::t_870091a1375cef 1
+.claude/skills/fix-until-green
+  s_77457b16edbea8::t_febb124f248b7b 1
+.claude/skills/new-protocol
+  s_77457b16edbea8::t_3e3395af93ae73 1
+.claude/skills/restura-feature-dev
+  s_77457b16edbea8::t_123eece8ee9797 1
+.claude/skills/restura-production-checks
+  s_77457b16edbea8::t_bdd17b2fba3d78 1
+.claude/skills/roadmap-sync
+  s_77457b16edbea8::t_655b8ae432dce5 1
+.claude/skills/ship-check
+  s_77457b16edbea8::t_5d8f2e233086e9 1
+.claude/skills/skill-report
+  s_77457b16edbea8::t_cdb8607307e271 1
+.claude/skills/triage-maintenance
+  s_77457b16edbea8::t_f89f61bc822960 1
+.claude/skills/verify-ui-change
+  s_77457b16edbea8::t_2bb77560e9b943 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "75b34c298eefa790ac0ff3ee08c4356fce8a13af",
+  "prompts": {},
+  "sessions": {
+    "s_77457b16edbea8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1cab4-d3e3-77a2-9ebe-daa70eb979dd",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
