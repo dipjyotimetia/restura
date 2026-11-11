@@ -1,0 +1,27 @@
+.github/workflows/claude.yml
+  s_77457b16edbea8::t_b61dc2b2fecc8b 70
+shared/scripts/script-executor-sandbox-io.ts
+  s_77457b16edbea8::t_9586daae5455ec 99-100
+.github/workflows/claude-code-review.yml
+  s_77457b16edbea8::t_b61dc2b2fecc8b 65,110
+.github/workflows/dependabot-remediate.yml
+  s_77457b16edbea8::t_b61dc2b2fecc8b 150
+.github/workflows/claude-security-review.yml
+  s_77457b16edbea8::t_b61dc2b2fecc8b 67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "64a884025d46d9d768ad0218d33c2eab67b3426a",
+  "prompts": {},
+  "sessions": {
+    "s_77457b16edbea8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a1cab4-d3e3-77a2-9ebe-daa70eb979dd",
+        "model": "gpt-6-luna"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
