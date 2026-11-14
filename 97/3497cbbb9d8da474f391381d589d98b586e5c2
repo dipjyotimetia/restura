@@ -1,0 +1,21 @@
+e2e/environment-manager.spec.ts
+  s_fd528823e8d35d::t_a468506a973356 49
+  s_fd528823e8d35d::t_beebccf22a0f26 40-44,46-48
+  s_fd528823e8d35d::t_70dd9557ed0dfc 167-171
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "973497cbbb9d8da474f391381d589d98b586e5c2",
+  "prompts": {},
+  "sessions": {
+    "s_fd528823e8d35d": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
