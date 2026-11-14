@@ -1,0 +1,36 @@
+.github/workflows/claude-security-review.yml
+  s_78d2895ce4192f::t_db95d458c6e9b4 67
+.github/tools/publish/package.json
+  s_78d2895ce4192f::t_8400444fec9433 6,10-11
+  s_78d2895ce4192f::t_1c4c030a60a777 12
+.github/tools/cyclonedx/package.json
+  s_78d2895ce4192f::t_60e1aa174d087e 6
+.github/workflows/dependabot-remediate.yml
+  s_78d2895ce4192f::t_9b7ebdb42c4712 150
+.github/workflows/claude-code-review.yml
+  s_78d2895ce4192f::t_f4375aad3c4c71 65,110
+.github/workflows/claude.yml
+  s_78d2895ce4192f::t_14eeef2810b75c 70
+.github/tools/openwiki/package-lock.json
+  s_78d2895ce4192f::t_61e181b46ef99d 656-658,2403-2405
+.github/tools/cyclonedx/package-lock.json
+  s_78d2895ce4192f::t_f435b4535114aa 9,13-15,60-62,71,75,85-88,91,94-97,100-101,103,106-110,112,115-119,121-123,126,129-141,144
+.github/tools/publish/package-lock.json
+  s_78d2895ce4192f::t_38d0b9914a1afa 9,515-520,1082-1084,1094,1122-1124,1128-1136,1140-1142,1153-1155,1166-1168,1179-1181,1192-1194,1205-1207,1218-1220,1231-1233,1244-1246,1330-1332,2177-2179,2182-2183,2186
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4769f9d8f0f8706c2ae35b9f9b5e396ef6efc772",
+  "prompts": {},
+  "sessions": {
+    "s_78d2895ce4192f": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "0f22eda7-6376-4d22-a7ae-75d6bd0c63fa",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
