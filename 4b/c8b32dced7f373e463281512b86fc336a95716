@@ -1,0 +1,112 @@
+src/components/shared/ImportDialog.tsx
+  s_661e2b274a26fd::t_65b116b6ef977a 554-570
+src/components/shared/__tests__/accessibility.smoke.test.tsx
+  s_661e2b274a26fd::t_5d461a39a21f91 21-22
+  s_661e2b274a26fd::t_51875ce24decb3 6,11,23,54-56,58,78-81,89,122-124,126,149-155,157
+  s_661e2b274a26fd::t_436daccdb8adaa 125
+  s_661e2b274a26fd::t_e13950eee9a0e3 156
+  s_661e2b274a26fd::t_258fa301cd4594 19-20
+  s_661e2b274a26fd::t_9eda2e30cc0bf4 57
+  s_661e2b274a26fd::t_ed44110bebf736 82-88
+src/components/shared/responsePaneState.ts
+  s_661e2b274a26fd::t_7f29551cc3f072 1-10,12-14,21-23
+  s_661e2b274a26fd::t_d78eee3b74a624 11,15-20
+src/features/http/components/NetworkConsole/FramesTab.tsx
+  s_661e2b274a26fd::t_6d808d7eb8dc20 139
+  s_661e2b274a26fd::t_87c36628cb72c0 110,112,114-115,117
+src/features/http/components/NetworkConsole/RequestEntryItem.tsx
+  s_661e2b274a26fd::t_a26063b2455947 152,157-180,182-183,185-198,202-213,215-217,219-268
+src/features/mqtt/components/MqttMessagesPanel.tsx
+  s_661e2b274a26fd::t_6f88cff153dea0 47-50,52-60,62-89,91
+src/components/shared/ImportStatusBanner.tsx
+  s_661e2b274a26fd::t_b15ad11955336a 8-21,23,25,27,32-33,35-39,44-46,51-52,54-61,70-71,73-110,112-131
+src/components/shared/__tests__/responsePaneState.test.ts
+  s_661e2b274a26fd::t_91c6df584606bf 1-29
+src/components/shared/__tests__/ImportStatusBanner.test.tsx
+  s_661e2b274a26fd::t_bc2d6cc8558787 4
+  s_661e2b274a26fd::t_bef3c2d0710629 107
+  s_661e2b274a26fd::t_9ac32463270398 9,189
+src/features/http/components/NetworkConsole/TimelineTab.tsx
+  s_661e2b274a26fd::t_5634b4622b5168 189
+  s_661e2b274a26fd::t_590e2637e4a6a9 152,154,157-158,160
+src/features/environments/components/__tests__/EnvironmentManager.flows.test.tsx
+  s_661e2b274a26fd::t_78bfd3eec4f43f 122-124
+  s_661e2b274a26fd::t_6dfb16784096b5 121,125
+  s_661e2b274a26fd::t_1dcd1d3b1638b5 146,149
+  s_661e2b274a26fd::t_04dc37a80aff93 147,150
+  s_661e2b274a26fd::t_5b2939ea473767 44
+src/components/ui/__tests__/button.test.tsx
+  s_661e2b274a26fd::t_5e58b564275b9b 45,62-65
+  s_661e2b274a26fd::t_9b756325459ff3 66
+src/components/ui/button.tsx
+  s_661e2b274a26fd::t_5300157537db7b 85
+  s_661e2b274a26fd::t_199cf8e57774d3 86
+src/features/mqtt/components/__tests__/MqttMessagesPanel.test.tsx
+  s_661e2b274a26fd::t_339edbf817380a 122-126
+src/features/http/components/NetworkConsole/__tests__/TimelineTab.test.tsx
+  s_661e2b274a26fd::t_e6c6c098433b4a 205
+  s_661e2b274a26fd::t_6b72e33e90ed1e 150
+src/components/shared/TabBar.tsx
+  s_661e2b274a26fd::t_2623898d771b88 444-452,455,458-459,463-465,468-474
+  s_661e2b274a26fd::t_dd7aae2cca8978 570
+  s_661e2b274a26fd::t_b24213286fd6e6 270,272,276-277,279-317
+  s_661e2b274a26fd::t_c1a32d2e60ef16 273-275
+  s_661e2b274a26fd::t_65580ec24cea99 278
+  s_661e2b274a26fd::t_55f701db84e1cb 318-331,333-393,395-403,405-406,408-420,422,425-432,434-443,466-467,476,478-485,487,489-517,521-528,530-569
+src/features/kafka/components/KafkaMessagesPanel.tsx
+  s_661e2b274a26fd::t_5d1b763133a189 294,297,300,310
+  s_661e2b274a26fd::t_31a7d8be4be95a 240-275,278,283
+  s_661e2b274a26fd::t_72affd60c8d6f7 291-293
+  s_661e2b274a26fd::t_81d0ccf69ed00b 295
+  s_661e2b274a26fd::t_11884354db5b20 298-299
+  s_661e2b274a26fd::t_9ef4b1bbd10dce 301-303,307-309
+  s_661e2b274a26fd::t_088dabf974c82a 311-313
+  s_661e2b274a26fd::t_1636c2ebd4b87f 285-290,304-306,314
+src/components/shared/ResponseViewer.tsx
+  s_661e2b274a26fd::t_747cf543cbe85a 742,775
+  s_661e2b274a26fd::t_48cf7e95fab761 15
+  s_661e2b274a26fd::t_970872089d50ba 167
+  s_661e2b274a26fd::t_bda463ef147632 437,451
+  s_661e2b274a26fd::t_d6a534f708005c 473-474
+  s_661e2b274a26fd::t_287909097ca896 475-477
+  s_661e2b274a26fd::t_f67b4a2029d897 739-741
+  s_661e2b274a26fd::t_c89f688e4db551 743-745
+  s_661e2b274a26fd::t_254966774dae07 772-774
+  s_661e2b274a26fd::t_d896bf9ff5b8ce 776-778
+  s_661e2b274a26fd::t_7b1a2524299666 478-481,483-488,492-493,495-503,505,507-510,512-514,516-537,539-564,566-567,572-573,575,578-579,581-584,586-590,592-600,602-625,627-663,665-677,679-718,720-723,725,727,729-730,732-733,735-736,738,746-747,750,753,755-771,779-791,793-808
+src/features/collections/components/SidebarWorkflowsPanel.tsx
+  s_661e2b274a26fd::t_22c2bf0a8405ab 39-40,42,44,47,49,55
+src/features/workflows/components/WorkflowManager.tsx
+  s_661e2b274a26fd::t_9de6280400db41 124,127,134,137
+package.json
+  s_661e2b274a26fd::t_b2cf3d4303d0b1 251,277
+src/components/shared/CodeEditor.tsx
+  s_661e2b274a26fd::t_2a2590727161f6 67
+  s_661e2b274a26fd::t_3d40962088ba06 308,310-314
+  s_661e2b274a26fd::t_e20b6216a9e24e 345
+  s_661e2b274a26fd::t_85dbef610ead17 73
+src/features/environments/components/EnvironmentManager.tsx
+  s_661e2b274a26fd::t_eb40b16fff1c9a 90,102-110,112-115,117,119-135,137,141,143,149
+src/features/http/components/NetworkConsole/DiskTab.tsx
+  s_661e2b274a26fd::t_6d21a5dbffb311 179,181,183-184,186
+  s_661e2b274a26fd::t_cd3358351f168f 157,159,167,169
+  s_661e2b274a26fd::t_0618ffdf4bb329 216
+package-lock.json
+  s_661e2b274a26fd::t_4bdf4f9bcc2226 136,162,10015-10024,15340-15346,21171-21188
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "4bc8b32dced7f373e463281512b86fc336a95716",
+  "prompts": {},
+  "sessions": {
+    "s_661e2b274a26fd": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "88cc7b61-4d28-4d46-9deb-33071475150c",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
