@@ -1,0 +1,29 @@
+src/components/shared/ResponseViewer.tsx
+  s_661e2b274a26fd::t_51e482014c0115 12,20
+  s_661e2b274a26fd::t_dd62636cadef4c 437
+  s_661e2b274a26fd::t_805624ed23b775 762-763
+  s_661e2b274a26fd::t_0da8be9c530d1f 438-440
+  s_661e2b274a26fd::t_4471086d323c46 759-761
+  s_661e2b274a26fd::t_def1ede7372e6c 441-449,451,455-456,458-466,468,470-472,475-511,513-516,520,523-524,526,529-530,532-536,538,540-604,606-640,642-676,678-681,683-714,716-722,724,726,728-729,731-732,734-739,743,746-747,749-751,753-758
+src/components/shared/ResponseSkeleton.tsx
+  s_661e2b274a26fd::t_5675fe3144c789 1-39
+src/components/shared/ImportDialog.tsx
+  s_661e2b274a26fd::t_dcf17c2cb1b11c 565
+  s_661e2b274a26fd::t_98a16c0b470266 551,564,566
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "1cfb8c7972bda2511297a80352d197c739ec47e5",
+  "prompts": {},
+  "sessions": {
+    "s_661e2b274a26fd": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "88cc7b61-4d28-4d46-9deb-33071475150c",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
