@@ -1,0 +1,23 @@
+.github/tools/cyclonedx/package.json
+  s_4f9b10d21f07ae::t_c376a71e3f187f 4,6-7
+tests/release-sentry-workflow.test.ts
+  s_4f9b10d21f07ae::t_393ec930415fff 225-228
+.github/tools/cyclonedx/package-lock.json
+  s_4f9b10d21f07ae::t_bd4b49fda476ac 9-10,86-139,170-191,285-299
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "a09775898f0f2015fc2a272cf18fef73e26dacd8",
+  "prompts": {},
+  "sessions": {
+    "s_4f9b10d21f07ae": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "ce63ad4c-30a6-4e41-bd42-e6712d0044da",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
