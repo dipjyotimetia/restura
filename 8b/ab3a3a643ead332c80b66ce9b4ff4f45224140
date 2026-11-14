@@ -1,0 +1,21 @@
+electron/main/__tests__/collection-select-directory-grant.test.ts
+  s_8d5c9784292ef2::t_89d9e4de21e8c6 34-35
+electron/main/__tests__/collection-watcher-ownership.test.ts
+  s_8d5c9784292ef2::t_b10a86527e8ff8 85-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "8bab3a3a643ead332c80b66ce9b4ff4f45224140",
+  "prompts": {},
+  "sessions": {
+    "s_8d5c9784292ef2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "27cabf65-3bbc-4bfb-a384-787b150d9d5a",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
