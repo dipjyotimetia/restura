@@ -1,0 +1,38 @@
+src/lib/shared/utils.ts
+  s_8d5c9784292ef2::t_dc319d962fb330 54-64
+src/features/http/lib/streamingRequest.ts
+  s_8d5c9784292ef2::t_34747bb128cb05 88
+src/features/websocket/components/WebSocketClient.tsx
+  s_8d5c9784292ef2::t_93327e3dc7480d 147
+  s_8d5c9784292ef2::t_f606e74e5aadea 73,83
+  s_8d5c9784292ef2::t_6fb61160129398 57
+  s_8d5c9784292ef2::t_daa123623ad55e 526
+  s_8d5c9784292ef2::t_4a3760cafa9e7b 551-552
+src/features/socketio/components/SocketIOClient.tsx
+  s_8d5c9784292ef2::t_6fb61160129398 59
+  s_8d5c9784292ef2::t_ad5fb988c167ba 594
+  s_8d5c9784292ef2::t_bdb0630b844bb5 630
+  s_8d5c9784292ef2::t_b4974395c83e7d 180
+  s_8d5c9784292ef2::t_6be20bf3464672 77
+src/store/useFileCollectionStore.ts
+  s_8d5c9784292ef2::t_2ba0fdfea65990 607
+src/lib/shared/__tests__/utils.test.ts
+  s_8d5c9784292ef2::t_058a04993438d1 2-9
+  s_8d5c9784292ef2::t_e173bfb595cefc 35-46
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "3d48fdd04af095132d0da8d0062a3b5e7a846854",
+  "prompts": {},
+  "sessions": {
+    "s_8d5c9784292ef2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "27cabf65-3bbc-4bfb-a384-787b150d9d5a",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
