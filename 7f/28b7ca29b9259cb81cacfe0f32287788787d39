@@ -1,0 +1,22 @@
+electron/main/storage/file-operations.ts
+  s_8d5c9784292ef2::t_e10c3db8cdf0df 173-175,180
+electron/main/__tests__/file-operations-roots.test.ts
+  s_8d5c9784292ef2::t_0b8128c6ebd0de 116-117,120
+  s_8d5c9784292ef2::t_2bbe067a70ee0b 84-86
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "7f28b7ca29b9259cb81cacfe0f32287788787d39",
+  "prompts": {},
+  "sessions": {
+    "s_8d5c9784292ef2": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "27cabf65-3bbc-4bfb-a384-787b150d9d5a",
+        "model": "default"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
