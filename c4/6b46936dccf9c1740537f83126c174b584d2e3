@@ -1,0 +1,21 @@
+extension/chrome/src/styles.css
+  s_9809257646aa80::t_35f73c133a851d 194-199
+src/features/workflows/components/WorkflowCanvas.css
+  s_9809257646aa80::t_dc95cedd0a4106 63-69
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "c46b46936dccf9c1740537f83126c174b584d2e3",
+  "prompts": {},
+  "sessions": {
+    "s_9809257646aa80": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "528e4977-055e-4c73-b1da-68dbe2761074",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
