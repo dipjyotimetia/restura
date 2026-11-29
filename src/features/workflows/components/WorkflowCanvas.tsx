@@ -6,7 +6,7 @@ import {
   type Edge,
   MiniMap,
   type Node,
-  type NodeChange,
+  type NodeChangeset,
   ReactFlow,
   ReactFlowProvider,
 } from '@xyflow/react';
@@ -229,7 +229,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     }));
   }, [model.blocks]);
 
-  const onNodesChange = (changes: NodeChange[]) => {
+  const onNodesChange = (changes: NodeChangeset) => {
     const moved = new Map<string, { x: number; y: number }>();
     const sized: Record<string, { width: number; height: number }> = {};
     for (const change of changes) {
@@ -482,7 +482,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
           }}
           nodesDraggable
           fitView
-          fitViewOptions={{ padding: 0.2, maxZoom: 1.15 }}
+          fitViewOptions={{ padding: '8%', maxZoom: 1.15 }}
           proOptions={{ hideAttribution: true }}
           defaultEdgeOptions={{ animated: false }}
         >

@@ -54,7 +54,7 @@ describe('McpResultPanel', () => {
     });
     render(<McpResultPanel />);
     const badge = screen.getByText('TOOL ERROR · isError: true');
-    expect(badge).toHaveStyle({ color: 'var(--color-danger)' });
+    expect(badge.style.color).toBe('var(--color-danger)');
     expect(screen.queryByText('isError: false')).not.toBeInTheDocument();
     expect(screen.queryByText('PROTOCOL ERROR')).not.toBeInTheDocument();
     expect(await screen.findByTestId('editor')).toHaveTextContent('disk full');
