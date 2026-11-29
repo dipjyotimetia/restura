@@ -321,7 +321,7 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
 ## K. CI, release and supply chain (`.github/workflows/`, build config)
 
 - **Triggers and secrets:**
-  - `pull_request_target` is only for jobs that never check out or run PR code (`merge-lane.yml` checks out only `scripts/merge-lane.mjs` from the default branch). Dependabot auto-merge requires actor and author to be `dependabot[bot]`.
+  - `pull_request_target` is only for jobs that never check out or run PR code (`merge-lane.yml` checks out only `scripts/merge-lane.mjs` from the default branch). `renovate-auto-approve.yml` requires actor, author and `auto_merge.enabled_by` to be `renovate[bot]`, every commit to be a verified `renovate[bot]` commit, and never merges or checks out code. Renovate PRs are same-repo PRs that receive secrets (unlike Dependabot): secret-bearing PR jobs must exclude them by PR author (`deploy-preview` does).
   - Secret-bearing jobs (`CLAUDE_CODE_OAUTH_TOKEN`, signing) run only when `head.repo.full_name == github.repository`.
   - Workflows start with `permissions: {}` and grant per job.
 - **Injection and pinning:**
@@ -383,7 +383,7 @@ Never report:
 - Denial of service, resource exhaustion, rate limiting, memory or CPU use, ReDoS, resource leaks. Exceptions: removing an existing cap from sections B, C or E (archive, import, body, response or regex caps), or making a main-process regex non-linear.
 - Missing hardening, missing audit logs, or input validation on fields with no proven security impact.
 - Theoretical races or timing attacks.
-- Outdated dependencies (Dependabot and `security-audit.yml` cover them).
+- Outdated dependencies (Renovate and `security-audit.yml` cover them).
 - Anything in tests, fixtures, docs or markdown.
 - Log spoofing, regex injection, or user content inside AI prompts by itself.
 - SSRF that only controls the path. SSRF matters when it controls host or protocol.

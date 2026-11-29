@@ -1,0 +1,124 @@
+name: Renovate auto-approve
+
+# Approves the Renovate PRs that Renovate itself queued for auto-merge. Those
+# are the patch/minor groups marked `automerge: true` in .github/renovate.json5.
+# Renovate turns on GitHub auto-merge itself (platformAutomerge). GitHub merges
+# once the required status checks pass (see docs/CI_CD.md). Majors, and every
+# other update, get no auto-merge, so this workflow never approves them.
+#
+# Approval: the `main` ruleset requires one approving review. Renovate can't
+# approve its own PRs, and GITHUB_TOKEN (github-actions[bot]) isn't allowed to
+# approve PRs. So the approval comes from the restura-bot GitHub App
+# (RELEASE_PR_APP_ID / RELEASE_PR_APP_PRIVATE_KEY, the same Actions secrets the
+# release flow uses). Without them the job warns and the PR waits for a person
+# to approve it.
+#
+# Eligibility signal: `pull_request.auto_merge.enabled_by` must be
+# renovate[bot]. Renovate reads its config from `main`, so only an update that
+# main's renovate.json5 says to auto-merge can pass. If a person turns on
+# auto-merge for a major, `enabled_by` is that person, and this job skips the PR.
+#
+# Trigger: `pull_request_target`, NOT `pull_request`. With `pull_request` the
+# workflow file comes from the PR head. A Renovate PR that bumps an action used
+# here (such as create-github-app-token) would then run that unreviewed version
+# with the App key. restura-bot is the ruleset bypass actor.
+# `pull_request_target` always runs this file as it is on `main`.
+#
+# Safety rules for this file (pull_request_target runs with secrets):
+#   - NEVER check out or run PR code here (no actions/checkout, no npm).
+#   - The App token is minted only after the gate passes. It is scoped to
+#     `pull-requests: write`: it can approve, but it can't push or bypass.
+#   - Every commit on the PR must be authored by renovate[bot] and committed
+#     and signed by GitHub (web-flow) or renovate[bot]. The head branch must be
+#     in Renovate's `renovate/` namespace. The approval is pinned to the head
+#     SHA that was checked.
+#   - Never run `gh pr merge` here, and never pass `--admin`. Renovate already
+#     queued the auto-merge, and the required checks still apply.
+
+on:
+  pull_request_target: # zizmor: ignore[dangerous-triggers] -- no checkout or PR code; see safety rules above
+    types: [auto_merge_enabled, synchronize]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: renovate-auto-approve-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  approve:
+    name: Approve Renovate PR
+    runs-on: ubuntu-latest
+    permissions:
+      pull-requests: read
+    # Only act on Renovate's own PRs, in runs Renovate triggered, after
+    # Renovate turned on auto-merge itself. actor stops a person's push onto a
+    # Renovate branch from being approved.
+    if: ${{ github.repository == 'dipjyotimetia/restura' && github.actor == 'renovate[bot]' && github.event.pull_request.user.login == 'renovate[bot]' && github.event.pull_request.head.repo.full_name == github.repository && startsWith(github.event.pull_request.head.ref, 'renovate/') && github.event.pull_request.auto_merge.enabled_by.login == 'renovate[bot]' }} # zizmor: ignore[bot-conditions] -- paired with PR author, auto_merge.enabled_by and the commit check below
+    timeout-minutes: 5
+    steps:
+      - name: Verify commits and credentials
+        id: gate
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HAS_APP: ${{ secrets.RELEASE_PR_APP_ID != '' && secrets.RELEASE_PR_APP_PRIVATE_KEY != '' }}
+        run: |
+          set -euo pipefail
+          deny() {
+            echo "::notice::PR #${PR_NUMBER}: $1; it needs a manual review."
+            echo "approve=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          }
+          # One line per commit: "<sha> <author> <committer> <verification reason>".
+          # The author is only an email, and "verified" only means signed by the
+          # committer's key. So the committer must also be GitHub's own signer
+          # (web-flow, used for API-created commits) or renovate[bot]. Then a
+          # write user's self-signed commit with a spoofed Renovate author fails.
+          commits="$(gh api --paginate "repos/${REPO}/pulls/${PR_NUMBER}/commits" \
+            --jq '.[] | "\(.sha) \(.author.login // "none") \(.committer.login // "none") \(.commit.verification.reason)"')"
+          [ -n "$commits" ] || deny "no commits"
+          foreign="$(printf '%s\n' "$commits" | grep -Ev '^[0-9a-f]{40} renovate\[bot\] (web-flow|renovate\[bot\]) valid$' || true)"
+          if [ -n "$foreign" ]; then
+            printf '%s\n' "$foreign"
+            deny "commits that aren't GitHub-signed renovate[bot] commits"
+          fi
+          # Approve exactly the commit inspected above, never a later push.
+          last="$(printf '%s\n' "$commits" | tail -n 1 | cut -d' ' -f1)"
+          [ "$last" = "$HEAD_SHA" ] || deny "head moved (${HEAD_SHA} -> ${last})"
+          if [ "$HAS_APP" != true ]; then
+            echo "::warning::RELEASE_PR_APP_ID / RELEASE_PR_APP_PRIVATE_KEY are not set; this PR needs a manual approval."
+            echo "approve=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "approve=true" >> "$GITHUB_OUTPUT"
+
+      - name: Mint restura-bot token
+        if: ${{ steps.gate.outputs.approve == 'true' }}
+        id: app-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.RELEASE_PR_APP_ID }}
+          private-key: ${{ secrets.RELEASE_PR_APP_PRIVATE_KEY }}
+          # Approve-only: no contents/admin scope even though the App has it.
+          permission-pull-requests: write
+
+      - name: Approve
+        if: ${{ steps.gate.outputs.approve == 'true' }}
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+          # commit_id pins the approval to the verified head. If a newer commit
+          # lands, this review is for an older commit (GitHub dismisses it when
+          # the ruleset dismisses stale approvals).
+          gh api -X POST "repos/${REPO}/pulls/${PR_NUMBER}/reviews" \
+            -f event=APPROVE -f commit_id="$HEAD_SHA" \
+            -f body="Auto-approved Renovate update (auto-merge queued by renovate[bot] per .github/renovate.json5); merges only when required checks pass." \
+            --silent

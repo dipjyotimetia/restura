@@ -22,7 +22,7 @@ or the credential that publishes it.
 
 | # | Attack path | Example | Defences in place |
 |---|---|---|---|
-| A1 | Malicious dependency version | A compromised upstream release adds an install script that steals CI secrets | Dependabot cooldowns; `--ignore-scripts` on every CI/release install; `allowScripts` decisions enforced by `lockfile:check`; `npm audit signatures`; registry-only lockfile sources; dependency intake checklist |
+| A1 | Malicious dependency version | A compromised upstream release adds an install script that steals CI secrets | Renovate `minimumReleaseAge` cooldowns; `--ignore-scripts` on every CI/release install; `allowScripts` decisions enforced by `lockfile:check`; `npm audit signatures`; registry-only lockfile sources; dependency intake checklist |
 | A2 | Stolen publish credential | `NPM_TOKEN` used from a laptop to publish `restura-cli` | npm trusted publishing (no npm token exists); marketplace tokens only in the `extensions` environment, never next to dependency code |
 | A3 | Maintainer account takeover | A phished session pushes to `main` or edits a workflow | Phishing-resistant 2FA, rulesets, signed commits (account settings, §3) |
 | A4 | Workflow abuse | Script injection via a PR title, a moved tag, cache poisoning | SHA-pinned actions; zizmor + CodeQL; `persist-credentials: false`; job-scoped write permissions; no dependency caches in release jobs |
@@ -117,8 +117,8 @@ review like any other code.
 - **zizmor** (`.github/workflows/workflow-lint.yml`) lints `.github/` on every
   change and weekly. Findings at medium severity and above fail the check, and
   every suppression is inline with a reason.
-- **All third-party actions are pinned to a commit SHA.** Dependabot bumps them
-  after a 7-day cooldown.
+- **All third-party actions are pinned to a commit SHA.** Renovate bumps them
+  (SHA + version comment) after a 7-day `minimumReleaseAge`.
 
 ### AI agents
 

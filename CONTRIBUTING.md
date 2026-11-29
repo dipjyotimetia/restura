@@ -536,8 +536,9 @@ Rules enforced in CI:
 - Dependency Review blocks high-severity advisories (runtime and development)
   and disallowed licences, and warns on packages with an OpenSSF Scorecard
   below 3.
-- Dependabot only auto-merges patch/minor updates after a cooldown; majors are
-  always reviewed by hand.
+- Renovate only auto-merges patch/minor updates after a cooldown
+  (`minimumReleaseAge`, `.github/renovate.json5`); majors are always reviewed
+  by hand.
 
 Vendored code under `vendor/` is a dependency too. Each folder records its
 upstream source, pinned commit or SHA-256 and licence in `SOURCE.md` + `LICENSE`.

@@ -1,6 +1,6 @@
 ---
 name: triage-maintenance
-description: "Proactive maintenance loop body: dependabot PRs, security-audit findings, skill metrics, ratchet tightening, flake review, stale worktree pruning, eval upkeep (escaped defects to eval cases, saturation). Use for a scheduled/weekly sweep or 'do maintenance / triage the repo'."
+description: "Proactive maintenance loop body: Renovate dependency PRs, security-audit findings, skill metrics, ratchet tightening, flake review, stale worktree pruning, eval upkeep (escaped defects to eval cases, saturation). Use for a scheduled/weekly sweep or 'do maintenance / triage the repo'."
 argument-hint: '[--deps | --security | --skills | --ratchets | --worktrees | --eval-upkeep | --evals] (default: all six streams; --evals is opt-in)'
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, Skill
 ---
@@ -12,14 +12,17 @@ streams with nothing actionable.
 
 ## Stream 1 — Dependency PRs (`--deps`)
 
-1. List open dependabot PRs (`gh pr list --author "app/dependabot"` locally,
-   GitHub MCP remotely).
-2. Green + patch/minor: leave for `dependabot-auto-merge`; do nothing.
-3. Red CI: diagnose. If the branch is merely stale, comment `@dependabot
-rebase` instead of pushing. If the repo needs a mechanical adaptation
-   (renamed import, changed type), apply it on the dependabot branch and push
-   — knowing that dependabot stops updating a branch once a foreign commit
-   lands on it, so from that point the PR is yours to land. If the bump
+1. List open Renovate PRs (`gh pr list --author "app/renovate"` locally,
+   GitHub MCP remotely), and check the Renovate Dependency Dashboard issue for
+   updates held by `minimumReleaseAge` or awaiting approval.
+2. Green + patch/minor: leave for Renovate auto-merge
+   (`renovate-auto-approve.yml` approves; the merge lane lands it); do nothing.
+3. Red CI: diagnose. If the branch is merely stale or conflicted, tick the
+   rebase checkbox in the PR body instead of pushing. If the repo needs a
+   mechanical adaptation (renamed import, changed type), apply it on the
+   Renovate branch and push. Renovate stops updating a branch once someone
+   else commits to it, and auto-approve skips PRs with non-Renovate commits,
+   so from that point the PR is yours to land. If the bump
    itself is breaking, comment with the diagnosis and label it for a human.
 4. Major bumps: never merge; summarize the changelog delta and the migration
    surface in a PR comment.

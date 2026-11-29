@@ -21,9 +21,9 @@ secret scanning, required reviewers, secrets).
 | **Claude Code Review**    | `.github/workflows/claude-code-review.yml`       | `pull_request_target`: PR opened / ready / reopened; `claude-review` label | Sonnet review of the PR. The workflow file, `REVIEW.md`, and `.agents/skills/code-review/` are taken from the default branch, so a PR cannot loosen the rules it is judged by. The plugin job never checks out PR code (it reads the diff through `gh`). The skill job checks out the merge ref only to diff and read, then overwrites those rule files from the default branch before the model starts. No PR package scripts run. The plugin job skips drafts, bots, forks, and docs/lockfile-only PRs. A `REVIEW.md`, code-review skill, or `.github/workflows/claude-code-review.yml` edit is still reviewed. The skill job runs only on the `claude-review` label, and only when the scope check is true and the PR is same-repo. It does not also skip drafts or bots, so a same-repo draft or bot PR with that label still runs the skill job. PRs whose body carries a `/ship-check` READY marker for the exact head sha (`<!-- restura:ship-check verdict=READY sha=<sha> -->`, the local review already ran) are skipped by the plugin job. The label forces the plugin job when the scope check is already true (a docs-only or lockfile-only PR stays skipped). It is the only way the Correctness/Standards/Spec `code-review` skill job starts. Both jobs follow `REVIEW.md` (evidence rule, Important / Nit / Pre-existing tags, nit cap, skip paths). The plugin prompt treats the fourth round as a rethink; `REVIEW.md` and the skill cap findings after three rounds. |
 | **Eval harness**          | `.github/workflows/eval-harness.yml`             | manual dispatch (harness or routing); `eval-harness` label runs the harness test split only; observe mode on a same-repo, non-draft, non-bot PR that touches `REVIEW.md`, `.github/workflows/eval-harness.yml`, or the `code-review` skill | **Costs money** (real model calls). The label path is suite `harness`, split `test`, 3 runs. Routing is `workflow_dispatch` input `suite: routing` only. Observe mode is not a gate: one harness test-split run, $4 cap, judge once, compared with the latest `evals/harness/baselines/*.json`, `continue-on-error`, and it skips the model call when no baseline JSON is committed (ADR 0033). Events are `opened`, `synchronize`, `reopened`, and `labeled` — marking a draft ready does not start it until the next push. Forks never get the secret. The reviewer's Bash runs in the Claude Code sandbox with egress limited to the Claude API hosts and the npm registry (`sandbox: off` only to diagnose the sandbox). `save-baseline` also uploads a summary-only baseline to commit under `evals/harness/baselines/`. Uploads `.claude/metrics/evals/`. Never runs on push; not a required check. |
 | **Dependency Review**     | `.github/workflows/dependency-review.yml`        | PR                                       | Blocks PRs that add high-severity-vulnerable or disallowed-license deps; warns on new deps with an OpenSSF Scorecard below 3.                                            |
-| **Workflow lint**         | `.github/workflows/workflow-lint.yml`            | PR / push touching `.github/**`, weekly, manual | [zizmor](https://docs.zizmor.sh) static analysis of every workflow, action and `dependabot.yml`; SARIF to code scanning (category `zizmor`); fails on medium+ findings. |
-| **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Dependabot is the fix path).                                                                           |
-| **Dependabot auto-merge** | `.github/workflows/dependabot-auto-merge.yml`    | PR (Dependabot only)                     | Approves (as restura-bot) and auto-merges patch/minor dependency updates once required checks pass (see §4).                                                            |
+| **Workflow lint**         | `.github/workflows/workflow-lint.yml`            | PR / push touching `.github/**`, weekly, manual | [zizmor](https://docs.zizmor.sh) static analysis of every workflow and action; SARIF to code scanning (category `zizmor`); fails on medium+ findings. |
+| **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Renovate and alert remediation are the fix path).                                                                           |
+| **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
 | **OpenWiki update**       | `.github/workflows/openwiki-update.yml`          | weekly, manual                           | Runs [OpenWiki](https://github.com/langchain-ai/openwiki) against OpenRouter to diff recent commits and open a PR updating `openwiki/`, the agent-facing docs (see §8). |
 | **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). A stable publish also runs when the `release/prepare` PR from `restura-bot[bot]` is merged to `main` | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
@@ -50,7 +50,7 @@ verification steps are in [`SECURITY.md`](../SECURITY.md#verifying-downloads).
 | **SAST**                       | CodeQL (default setup)                 | Code-scanning alerts on the app source.                                              |
 | **Workflow lint**              | zizmor (`workflow-lint.yml`)           | Template injection, excessive permissions, credential persistence, cache poisoning, unpinned/impostor actions. |
 | **Supply-chain scoring**       | OpenSSF Scorecard                      | Public score + SARIF; backs the README badge.                                        |
-| **Dependency gate**            | `dependency-review-action`, Dependabot | High-severity / disallowed-license deps blocked at PR; weekly update + security PRs. |
+| **Dependency gate**            | `dependency-review-action`, Renovate   | High-severity / disallowed-license deps blocked at PR; weekly update + vulnerability PRs. |
 | **No install scripts in CI**   | `npm ci --ignore-scripts` for repo deps | A dependency's install script never runs in CI or release jobs; jobs `npm rebuild` only the approved packages they need. Pinned tools under `.github/tools/` follow their own `allowScripts`. |
 | **Install-script review**      | `allowScripts` + `npm run lockfile:check` | Every lockfile entry with an install script needs a reviewed `true`/`false` decision in `package.json`. |
 | **Lockfile sources**           | `npm run lockfile:check`               | Every committed lockfile resolves only from `registry.npmjs.org` with an `integrity` hash. |
@@ -104,7 +104,7 @@ rules_) for `main`:
   | `Electron pack smoke`                                | CI / `electron-smoke-gate`   |
 
   `validate` alone is **not** enough: type-check, lint, format, codegen and the
-  production builds run in `validate-static-build`, and Dependabot auto-merge
+  production builds run in `validate-static-build`, and Renovate auto-merge
   waits only on required checks.
 
   **Skipped jobs count as passing** only when GitHub still publishes the check
@@ -229,50 +229,88 @@ default setup is enabled`), which is why there is no `codeql.yml` here.
 - ✅ **Push protection** — on (blocks commits that contain a recognized secret).
 - ✅ **Validity checks** (where available).
 
-### 4. Dependabot auto-merge
+### 4. Renovate auto-merge
 
-Dependabot updates are **grouped** (`.github/dependabot.yml`): each weekly npm run
-opens one PR for all root patch/minor bumps and one for `docs-site`. GitHub Actions
-updates are monthly (`interval: monthly`, `default-days: 7`), not part of that weekly run.
-Majors arrive separately (families such as React, Vite/
-Vitest, Radix, protobuf and Astro are grouped) and always need manual review.
+Version updates come from [Renovate](https://docs.renovatebot.com/) (the hosted
+Mend Renovate GitHub App), configured in `.github/renovate.json5`. Updates are
+**grouped**. Each weekly npm run (Tuesday, Melbourne time) opens one PR for all
+patch/minor bumps to the root and workspaces, and one for `docs-site`. GitHub
+Actions, the root Dockerfile and the CI tools under `.github/tools/*` are
+checked monthly. Majors come in separate PRs and always need a manual review.
+Families that move together (React, Vite/Vitest, Radix, protobuf, Astro) share
+one PR each. The **Dependency Dashboard** issue lists every pending, held, or
+rate-limited update.
 
-`dependabot-auto-merge.yml` approves patch/minor PRs as **restura-bot** and
-queues auto-merge; GitHub merges once the required status checks (step 1) go
-green. Major bumps and non-semver updates are left for manual review.
+For patch/minor groups only, Renovate turns on GitHub auto-merge itself
+(`automerge: true`, `platformAutomerge`). `renovate-auto-approve.yml` then
+approves as **restura-bot**. The merge lane keeps the PR up to date, and GitHub
+merges once the required status checks (step 1) go green. The approval
+requires all of these:
+
+- the actor and PR author are `renovate[bot]`
+- the head branch is in `renovate/`
+- `auto_merge.enabled_by` is `renovate[bot]`
+- every commit is authored by `renovate[bot]` and committed and signed by
+  GitHub (`web-flow`) or `renovate[bot]`
+
+The review is pinned to the head SHA that was checked (`commit_id`). If a person
+turns on auto-merge for a major, or pushes a commit, the PR is not approved.
+Turn on "Dismiss stale pull request approvals when new commits are pushed" in
+the `main` ruleset, so that a commit pushed after approval doesn't inherit it.
+The trade-off: a merge-lane `update-branch` then dismisses the approval too, and
+that PR needs a manual approval.
 
 To make it work:
 
-- ✅ **Settings → General → Pull Requests → "Allow auto-merge"** — on. Without
-  this, `gh pr merge --auto` errors and nothing merges.
-- ✅ **Branch protection with required status checks** (step 1). `--auto` waits
-  on _required_ checks only; a red required check holds the merge.
-- ✅ **Actions secrets `RELEASE_PR_APP_ID` + `RELEASE_PR_APP_PRIVATE_KEY`** — the
-  restura-bot App the release flow already uses. `GITHUB_TOKEN` cannot approve
-  PRs; without the App the workflow warns and the PR waits for a human approval.
-  The workflow runs on `pull_request_target` (always `main`'s copy of the file,
-  never PR code) and scopes the minted token to `pull-requests: write`, so a
-  Dependabot PR bumping an action cannot hand the App key to unreviewed code.
+- ✅ **Install the Mend Renovate App** on the repository
+  (github.com/apps/renovate). Renovate reads its config from `main`.
+- ✅ **Settings → Advanced Security → "Dependabot security updates"**: off.
+  Renovate opens the vulnerability PRs now (`vulnerabilityAlerts`).
+  **Dependabot alerts** stay on, because `dependabot-remediate.yml` reads them.
+- ✅ **Settings → General → Pull Requests → "Allow auto-merge"**: on. Without
+  it, Renovate can't queue the merge.
+- ✅ **Branch protection with required status checks** (step 1). Auto-merge
+  waits on _required_ checks only. A red required check holds the merge.
+- ✅ **Actions secrets `RELEASE_PR_APP_ID` + `RELEASE_PR_APP_PRIVATE_KEY`**: the
+  restura-bot App the release flow already uses. Renovate can't approve its own
+  PRs, and `GITHUB_TOKEN` can't approve PRs at all. Without the App, the
+  workflow warns and the PR waits for a person to approve it. The workflow runs
+  on `pull_request_target`, which always uses `main`'s copy of the file and
+  never PR code. It scopes the minted token to `pull-requests: write`, so a
+  Renovate PR that bumps an action can't hand the App key to unreviewed code.
 
-How Dependabot runs are hardened (in `ci.yml`):
+How dependency-bot runs are hardened:
 
-- **`--ignore-scripts`** on every `npm ci` — for every CI run, not only
-  Dependabot's, so an updated package's lifecycle scripts never execute in the
-  merge-gating jobs. A bump that introduces a new install script fails
+- **`--ignore-scripts`** on every `npm ci`. This covers every CI run, not just
+  the bots', so an updated package's lifecycle scripts never run in the jobs
+  that gate merges. A bump that adds a new install script fails
   `npm run lockfile:check` until someone records an `allowScripts` decision.
-  (Dependabot runs also get a read-only token and no secrets by default.)
-- **Cooldowns** (`.github/dependabot.yml`): routine bumps wait until a release
-  has been public for 3–7 days (7 by default, and for every GitHub Actions
-  bump), long enough for most malicious releases to be yanked. Security updates
-  bypass the cooldown.
-- **Majors are never auto-merged** — only semver patch/minor updates qualify.
-- **`deploy-preview` is skipped** — Dependabot has no Cloudflare secrets and a
-  preview of a dep bump has no value.
-- **PR test-result / coverage comments are skipped** — the read-only Dependabot
-  token can't post them (would 403 and fail the job).
+  Renovate also generates lockfiles with scripts disabled.
+- **Cooldowns** (`minimumReleaseAge` + `internalChecksFilter: strict`): routine
+  bumps wait until a release has been public for 3–7 days. npm patches wait 3,
+  minors 5, and majors 7. Every GitHub Actions, Docker and CI-tool bump waits 7.
+  That is long enough for most malicious releases to be yanked. Vulnerability
+  fixes skip the cooldown. Any update without a release timestamp stays held
+  (`timestamp-required`) and shows on the dashboard.
+- **Majors are never auto-merged.** Only patch/minor groups (plus first-time
+  action digest pins) qualify. Two kinds of update are always left for a person
+  to review. One is a same-version action `digest` change, which is what a
+  repointed tag looks like. The other is a vulnerability PR, which skips the
+  cooldown and so also skips auto-merge.
+- **Secrets:** Renovate PRs are ordinary same-repo PRs, so unlike Dependabot's
+  they **do** get repository secrets. `deploy-preview` skips them by PR author:
+  it would build the bumped code with the Cloudflare token. A new PR job that
+  uses secrets must skip `renovate[bot]` too. Every Claude review job skips
+  bot authors, including the label-only `claude-skill-review`. Renovate PR
+  bodies embed upstream release notes, so they are a prompt-injection channel.
+- **Toolchain stays manual.** Node/npm (`engines`, `packageManager`, `.nvmrc`,
+  and Node majors in the Dockerfile) are excluded. They move together with
+  `scripts/verify-toolchain.mjs` and `.github/actions/setup-node-npm`.
 
-Tune the auto-merge scope (e.g. patch-only) by editing the `case` in the
-`Classify update` step of `dependabot-auto-merge.yml`.
+To change the auto-merge scope (for example, patch only), edit the
+`automerge: true` package rules in `.github/renovate.json5`. Check a config
+change with
+`npx -p renovate renovate-config-validator --strict .github/renovate.json5`.
 
 #### Dependabot alert remediation
 
@@ -303,7 +341,7 @@ It never uses `--admin`. CI skips the deploy preview and the VS Code extension
 integration job for `dependabot[bot]` and for `head_ref == deps/dependabot-remediate`
 (every CI install already uses `--ignore-scripts`). Electron pack smoke is not
 skipped: a root `package.json` or lockfile change sets `pack=true`, and
-`Electron critical-path coverage` always runs. Security fixes skip the Dependabot
+`Electron critical-path coverage` always runs. Security fixes skip the Renovate
 cooldown by design, so this branch can bring in a release that has not aged.
 
 Prerequisites:
@@ -400,8 +438,8 @@ transitive package is integrity-checked (OpenSSF Scorecard
 *Pinned-Dependencies*) and covered by `npm run lockfile:check`. Each tool's
 `package.json` carries its own `allowScripts` decisions. To bump one, edit its
 `package.json` and run `npm install --package-lock-only --ignore-scripts` in
-that folder. Dependabot proposes monthly, cooled-down bumps for every
-`.github/tools/*` folder.
+that folder. Renovate proposes monthly, cooled-down bumps for every
+`.github/tools/*` folder (`ci-tools` group).
 
 - ✅ Set **`OPENROUTER_API_KEY`** in **Settings → Secrets and variables →
   Actions**. This is the only required secret; the workflow defaults
