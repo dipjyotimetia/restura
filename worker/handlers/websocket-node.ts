@@ -238,6 +238,12 @@ export function createNodeWebsocketHandler(
       onMessage(ev, _ws) {
         if (closed) return;
         const data = ev.data;
+        // hono's WSMessageReceive includes Blob, but @hono/node-ws only ever
+        // delivers string | ArrayBuffer. Fail closed rather than cast.
+        if (data instanceof Blob) {
+          closeBoth(1003, 'Unsupported frame type');
+          return;
+        }
         if (sizeOf(data) > MAX_FRAME_BYTES) {
           closeBoth(1009, 'Frame too large');
           return;

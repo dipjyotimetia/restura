@@ -106,7 +106,11 @@ it('pans to a node that receives focus off screen', () => {
   node.focus();
   const graphQL = features.find((feature) => feature.id === 'graphql')!;
   const expectedY = 300 - featurePosition(graphQL).y * fitScale(1000, 600);
-  expect(document.getElementById('tree-canvas')!.style.transform).toContain(`${expectedY}px`);
+  // jsdom 31 serialises transform lengths to 3 d.p., so compare numerically.
+  const match = /translate\(\s*-?[\d.]+px,\s*(-?[\d.]+)px\)/.exec(
+    document.getElementById('tree-canvas')!.style.transform
+  );
+  expect(Number(match?.[1])).toBeCloseTo(expectedY, 2);
 });
 
 afterAll(() => {

@@ -63,6 +63,13 @@ updates:
       # package` refuses to build otherwise. Raise both together, deliberately.
       - dependency-name: '@types/vscode'
         update-types: ['version-update:semver-major', 'version-update:semver-minor']
+      # @langfuse/otel@6.1.1 peers exporter-trace-otlp-http <0.300 and (via
+      # @opentelemetry/core) api <1.10; newer versions fail `npm ci` with
+      # ERESOLVE. Drop both entries once @langfuse/otel widens those ranges.
+      - dependency-name: '@opentelemetry/exporter-trace-otlp-http'
+        versions: ['>=0.300.0']
+      - dependency-name: '@opentelemetry/api'
+        versions: ['>=1.10.0']
     # Grouping keeps the weekly run to ~2 PRs instead of one per package.
     # Groups are matched in order, first match wins:
     #   1. every patch/minor bump → ONE PR, auto-approved + auto-merged on
