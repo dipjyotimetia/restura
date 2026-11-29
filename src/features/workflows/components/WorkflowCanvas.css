@@ -60,6 +60,13 @@
   text-align: left;
 }
 
+.workflow-canvas__request-button {
+  min-height: 38px;
+  align-items: center;
+  padding: 6px 8px;
+  font-size: 11px;
+}
+
 .workflow-canvas__palette-button:hover,
 .workflow-canvas__request-button:hover {
   border-color: var(--sp-line-strong);
@@ -102,13 +109,6 @@
   border-radius: 6px;
   background: var(--sp-surface-lo);
   color: var(--sp-accent);
-}
-
-.workflow-canvas__request-button {
-  min-height: 38px;
-  align-items: center;
-  padding: 6px 8px;
-  font-size: 11px;
 }
 
 .workflow-canvas__request-method {

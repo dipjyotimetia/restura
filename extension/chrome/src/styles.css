@@ -181,12 +181,6 @@ body {
   color: var(--rc-fg-faint);
 }
 
-.rc-input:focus-visible,
-.rc-select:focus-visible {
-  border-color: var(--rc-accent);
-  box-shadow: 0 0 0 3px var(--rc-accent-ring);
-}
-
 .rc-select {
   cursor: pointer;
   appearance: none;
@@ -195,6 +189,12 @@ body {
   background-repeat: no-repeat;
   background-position: right 8px center;
   text-transform: capitalize;
+}
+
+.rc-input:focus-visible,
+.rc-select:focus-visible {
+  border-color: var(--rc-accent);
+  box-shadow: 0 0 0 3px var(--rc-accent-ring);
 }
 
 .rc-search {
