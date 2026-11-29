@@ -1,0 +1,23 @@
+.github/workflows/claude-code-review.yml
+  s_4307228c4ac189::t_f95176e4fe4aec 8,31-35,173-180,187-190,193-198,207-211,219
+docs/CI_CD.md
+  s_4307228c4ac189::t_da52bd11d016a2 21,479
+tests/pull-request-target-workflows.test.ts
+  s_4307228c4ac189::t_e965d3c728baa1 1-44
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "9814f7be86b3386245fd40b8419bff910b57560a",
+  "prompts": {},
+  "sessions": {
+    "s_4307228c4ac189": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0ae4d80f-3f93-47af-ad2e-81e0f47d09d7",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
