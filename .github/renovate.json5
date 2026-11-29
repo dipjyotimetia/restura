@@ -1,0 +1,242 @@
+// Renovate — dependency version updates for Restura.
+// Docs: https://docs.renovatebot.com/configuration-options/
+// Runbook: docs/CI_CD.md §4 "Renovate auto-merge".
+//
+// Replaces the former .github/dependabot.yml version updates. Dependabot *alerts* stay on
+// (the dependabot-remediate workflow reads them); turn off "Dependabot
+// security updates" in repo settings so vulnerability PRs come only from here.
+//
+// Supply-chain note: `minimumReleaseAge` is the cooldown. Renovate won't open
+// a routine-update PR until a release has been public for N days, so a
+// compromised-then-yanked release gets skipped. With
+// `internalChecksFilter: strict` no branch exists before the age passes. Fixes
+// for vulnerabilities bypass it (see `vulnerabilityAlerts`).
+//
+// Auto-merge: Renovate turns on GitHub auto-merge only for the groups below
+// marked `automerge: true` (patch/minor). renovate-auto-approve.yml then
+// approves as restura-bot, *only* when renovate[bot] itself turned on
+// auto-merge. The merge lane keeps the PR up to date, and GitHub merges it once
+// the required checks pass. Never set `automergeType: 'branch'`: that pushes
+// straight to main.
+{
+  $schema: 'https://docs.renovatebot.com/renovate-schema.json',
+  extends: ['config:recommended', 'helpers:pinGitHubActionDigests'],
+
+  timezone: 'Australia/Melbourne',
+  labels: ['dependencies'],
+  semanticCommits: 'enabled',
+  semanticCommitType: 'build',
+  semanticCommitScope: 'deps',
+
+  // Same manifests Dependabot covered: npm (root + workspaces, docs-site,
+  // .github/tools/*), GitHub Actions (workflows + composite actions), and the
+  // root Dockerfile. Compose files and .nvmrc are left out on purpose.
+  enabledManagers: ['npm', 'github-actions', 'dockerfile'],
+
+  // Install with the repo's pinned toolchain (scripts/verify-toolchain.mjs).
+  constraints: {
+    node: '24.18.0',
+    npm: '12.1.0',
+  },
+
+  rangeStrategy: 'bump',
+  minimumReleaseAge: '7 days',
+  internalChecksFilter: 'strict',
+  // An update with no release timestamp (e.g. some digests) stays held
+  // instead of skipping the cooldown. It shows on the Dependency Dashboard.
+  minimumReleaseAgeBehaviour: 'timestamp-required',
+
+  platformAutomerge: true,
+  automergeType: 'pr',
+  automergeStrategy: 'squash',
+  // The merge lane (merge-lane.yml) keeps auto-merge PRs up to date with main.
+  // Renovate rebasing as well would make the two fight over the same branch.
+  rebaseWhen: 'conflicted',
+
+  prConcurrentLimit: 20,
+
+  vulnerabilityAlerts: {
+    // Advisory fixes skip the cooldown and the schedule.
+    minimumReleaseAge: null,
+    schedule: ['at any time'],
+    addLabels: ['security'],
+    // No age gate, so no auto-merge either: a "fix" release published minutes
+    // ago is the compromised-maintainer pattern. A person reviews it.
+    automerge: false,
+  },
+
+  packageRules: [
+    // Keep the repo's commit convention, e.g. "build(deps): bump …".
+    // This overrides the fix/chore prefixes from config:recommended.
+    {
+      matchPackageNames: ['*'],
+      semanticCommitType: 'build',
+      semanticCommitScope: 'deps',
+    },
+
+    // ── npm ───────────────────────────────────────────────────────────────
+    {
+      matchManagers: ['npm'],
+      addLabels: ['npm'],
+      schedule: ['* 11-16 * * 2'], // Tuesdays from 11:00 Melbourne time
+    },
+    // Majors wait longest. Patches have the smallest blast radius and are the
+    // most likely to be real fixes, so they clear soonest.
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['minor'],
+      minimumReleaseAge: '5 days',
+    },
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['patch'],
+      minimumReleaseAge: '3 days',
+    },
+    // The Node/npm toolchain moves deliberately, all at once: .nvmrc, engines,
+    // packageManager, setup-node-npm and verify-toolchain.mjs. Not via bot.
+    {
+      matchManagers: ['npm'],
+      matchDepTypes: ['engines', 'packageManager'],
+      enabled: false,
+    },
+
+    // Root + workspaces (cli, extension/*): every patch/minor goes in ONE
+    // auto-merged PR.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['package.json', 'cli/**', 'extension/**'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'npm minor/patch',
+      groupSlug: 'npm-minor-patch',
+      automerge: true,
+    },
+    // Majors that have to move together: one PR per family, reviewed by hand.
+    // Any other major gets its own PR, also reviewed by hand.
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['/^react/', '/^@types/react/'],
+      groupName: 'react major',
+    },
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['/^@radix-ui//'],
+      groupName: 'radix-ui major',
+    },
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['vite', 'vitest', '/^@vitest//', '/^@vitejs//', '/^@testing-library//'],
+      groupName: 'vite/vitest major',
+    },
+    {
+      matchManagers: ['npm'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['/^@bufbuild//', '/^@connectrpc//', '/^@protobuf-ts//'],
+      groupName: 'protobuf major',
+    },
+
+    // Can't go past engines.vscode in extension/vscode/package.json, or
+    // `vsce package` won't build. Raise both together, on purpose.
+    {
+      matchPackageNames: ['@types/vscode'],
+      matchUpdateTypes: ['major', 'minor'],
+      enabled: false,
+    },
+    // @langfuse/otel@6.1.1 peers exporter-trace-otlp-http <0.300 and (through
+    // @opentelemetry/core) api <1.10. Newer versions make `npm ci` fail with
+    // ERESOLVE. Drop both rules once @langfuse/otel widens those ranges.
+    {
+      matchPackageNames: ['@opentelemetry/exporter-trace-otlp-http'],
+      allowedVersions: '<0.300.0',
+    },
+    {
+      matchPackageNames: ['@opentelemetry/api'],
+      allowedVersions: '<1.10.0',
+    },
+
+    // docs-site has its own package-lock.json and is not a workspace.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['docs-site/**'],
+      addLabels: ['documentation'],
+    },
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['docs-site/**'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'docs-site minor/patch',
+      groupSlug: 'docs-site-minor-patch',
+      automerge: true,
+    },
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['docs-site/**'],
+      matchUpdateTypes: ['major'],
+      matchPackageNames: ['astro', '/^@astrojs//'],
+      groupName: 'astro major',
+    },
+
+    // CI tools pinned by lockfile (.github/tools/*): Claude Code for evals,
+    // OpenWiki, CycloneDX, the marketplace publishers. Checked monthly. A bump
+    // that adds an install script fails `npm run lockfile:check` until
+    // someone reviews it.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/**'],
+      schedule: ['* 0-3 1 * *'],
+      minimumReleaseAge: '7 days',
+    },
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/**'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'ci-tools',
+      groupSlug: 'ci-tools',
+      automerge: true,
+    },
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/**'],
+      matchUpdateTypes: ['major'],
+      groupName: 'ci-tools major',
+      groupSlug: 'ci-tools-major',
+    },
+
+    // ── GitHub Actions ────────────────────────────────────────────────────
+    // Actions are referenced by mutable tags, so a tag that gets repointed to
+    // poisoned code shows up as a "new version". The 7-day cooldown gives it
+    // the same window to age out. helpers:pinGitHubActionDigests keeps the SHA
+    // pins and their `# vX.Y.Z` comments. A same-version `digest` change IS
+    // that repointed tag, so it is never auto-merged; a person reviews it.
+    {
+      matchManagers: ['github-actions'],
+      addLabels: ['github-actions'],
+      schedule: ['* 0-3 1 * *'],
+      minimumReleaseAge: '7 days',
+    },
+    {
+      matchManagers: ['github-actions'],
+      matchUpdateTypes: ['minor', 'patch', 'pinDigest'],
+      groupName: 'github-actions minor/patch',
+      groupSlug: 'github-actions-minor-patch',
+      automerge: true,
+    },
+
+    // ── Docker (root Dockerfile, self-host image on GHCR) ─────────────────
+    {
+      matchManagers: ['dockerfile'],
+      addLabels: ['docker'],
+      schedule: ['* 0-3 1 * *'],
+      minimumReleaseAge: '7 days',
+    },
+    // Node majors move with .nvmrc / engines, never on their own.
+    {
+      matchManagers: ['dockerfile'],
+      matchPackageNames: ['node'],
+      matchUpdateTypes: ['major'],
+      enabled: false,
+    },
+  ],
+}

@@ -2,12 +2,13 @@ name: Security Audit
 
 # Non-blocking dependency audit. Runs on a schedule (and on demand) instead of in
 # CI's `validate` job so a newly-disclosed transitive critical advisory reports
-# here rather than failing every unrelated PR and blocking all merges. Dependabot
-# security PRs remain the remediation path; this is the visibility net.
+# here rather than failing every unrelated PR and blocking all merges. Renovate
+# vulnerability PRs and dependabot-remediate.yml remain the remediation path;
+# this is the visibility net.
 
 on:
   schedule:
-    # Mondays 00:00 UTC — weekly, ahead of the Tuesday dependabot npm run.
+    # Mondays 00:00 UTC — weekly, ahead of the Tuesday Renovate npm run.
     - cron: '0 0 * * 1'
   workflow_dispatch:
 

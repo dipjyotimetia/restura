@@ -24,7 +24,7 @@ permissions:
 # package.json (enforced by `npm run lockfile:check`); none of them is needed by
 # these jobs (prebuilt binaries arrive as optional dependencies, Electron
 # downloads its binary lazily on first launch, and electron-builder rebuilds
-# native modules itself). Dependabot PRs install exactly like everyone else.
+# native modules itself). Dependency-bot PRs install exactly like everyone else.
 
 jobs:
   # Gate for the heavy browser/desktop jobs (web e2e, Electron e2e, pack smoke).
@@ -753,9 +753,13 @@ jobs:
     # e2e is skipped when no app paths changed; that must not block the preview.
     # Same-repo PRs only. Forked PRs receive neither the Cloudflare secrets nor a
     # writable token, so every step here would fail — skip the job for forks.
-    # Dependabot is also excluded: its runs get no secrets (deploy would fail)
-    # and a preview deploy of a dep bump has no value.
-    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate-static-build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor != 'dependabot[bot]' && github.head_ref != 'deps/dependabot-remediate') }}
+    # Dependency-bot PRs are also excluded. A preview deploy of a dep bump has
+    # no value. Dependabot runs get no secrets, so a deploy would fail. Renovate
+    # PRs are ordinary same-repo PRs that DO get secrets, and this job builds
+    # the bumped code with the Cloudflare token in env. Keyed on the PR author,
+    # not the actor, so a merge-lane update-branch (actor restura-bot) on a
+    # Renovate PR still skips.
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate-static-build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' && github.head_ref != 'deps/dependabot-remediate') }}
     runs-on: ubuntu-latest
     concurrency:
       group: deploy-preview-${{ github.event.pull_request.number }}

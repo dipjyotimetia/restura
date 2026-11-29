@@ -39,7 +39,7 @@ interval polling — events push, polls burn tokens.
    fixes and surface the PR, because the approach needs a rethink, not a
    fourth patch (`REVIEW.md`, "Rounds"). Answer every finding: fix it or
    resolve the thread with a one-line reason.
-5. **Dependabot PRs**: leave them to `dependabot-auto-merge` unless CI is red;
+5. **Renovate PRs**: leave them to Renovate auto-merge (`renovate-auto-approve.yml`) unless CI is red;
    if red on a dep bump, diagnose whether the bump or the repo is at fault and
    say which.
 

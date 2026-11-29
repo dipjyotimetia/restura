@@ -233,7 +233,7 @@ We regularly monitor and update our dependencies for known vulnerabilities:
 
 We perform regular security reviews:
 
-- **Automated**: Dependabot version updates, dependency review on every pull request, a scheduled `npm audit` workflow (`security-audit.yml`), and OpenSSF Scorecard
+- **Automated**: Renovate version updates (with release-age cooldowns), Dependabot alerts, dependency review on every pull request, a scheduled `npm audit` workflow (`security-audit.yml`), and OpenSSF Scorecard
 - **Manual**: Periodic code reviews focusing on security
 - **External**: Open to responsible security researchers
 

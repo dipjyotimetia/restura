@@ -5,7 +5,7 @@ name: Claude Code Review
 #   - Reviews once when a PR is opened / marked ready / reopened — NOT on every
 #     push. Re-run on demand by adding the `claude-review` label, which also
 #     runs the repo's Correctness/Standards/Spec skill review (label-only).
-#   - Skips drafts, bots (Dependabot included), forks (no secrets there), and
+#   - Skips drafts, bots (Dependabot and Renovate included), forks (no secrets there), and
 #     markdown/lockfile-only changes.
 #   - Skips PRs whose body carries a `/ship-check` READY marker for the exact
 #     head sha (the local review fan-out already ran). Only skips a review,
@@ -28,10 +28,11 @@ name: Claude Code Review
 #   - Credentials are not persisted on either checkout.
 #   - The plugin job checks out the default branch only and reads the PR
 #     through `gh` (read-only). It does not check out PR code.
-#   - The skill job checks out the merge ref so it can diff and read the
-#     change, then overwrites REVIEW.md and the code-review skill from a
-#     separate default-branch checkout before the model starts. The model is
-#     told not to run PR code and not to restore those files from the PR.
+#   - The skill job also checks out only the default branch. It fetches the PR
+#     merge commit as git objects (`pr/merge`, never checked out) and the model
+#     reads it via `git diff` / `git show`. So the project config Claude Code
+#     loads (CLAUDE.md, .mcp.json, .claude/, REVIEW.md, skills) is always the
+#     default branch's (Scorecard Dangerous-Workflow, alert #318).
 
 on:
   pull_request_target: # zizmor: ignore[dangerous-triggers] -- rules and this file come from the default branch; forks are skipped before the Claude token is used; no PR package scripts run. See the safety list above.
@@ -155,6 +156,7 @@ jobs:
     if: |
       needs.scope.outputs.review == 'true' &&
       github.event.label.name == 'claude-review' &&
+      github.event.pull_request.user.type != 'Bot' &&
       github.event.pull_request.head.repo.full_name == github.repository
     concurrency:
       group: claude-skill-review-${{ github.event.pull_request.number }}
@@ -168,44 +170,32 @@ jobs:
       id-token: write
 
     steps:
-      - name: Checkout pull request merge ref
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          # Merge ref, same as a pull_request checkout: HEAD^1 is the base tip.
-          # Read-only. persist-credentials is false and no package script runs.
-          ref: refs/pull/${{ github.event.pull_request.number }}/merge
-          fetch-depth: 2
-          persist-credentials: false
-
-      - name: Checkout default-branch review rules
+      # The working tree is the DEFAULT BRANCH, never PR code. Claude Code loads
+      # project config from it (CLAUDE.md, .mcp.json, .claude/ agents, skills
+      # and settings). A PR checkout would let a branch start its own MCP
+      # server or skill with CLAUDE_CODE_OAUTH_TOKEN in this
+      # pull_request_target job (Scorecard Dangerous-Workflow, alert #318).
+      # The PR comes in only as git objects. It is read through
+      # `git diff` / `git show` and never checked out.
+      - name: Checkout default branch
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ github.event.repository.default_branch }}
           fetch-depth: 1
           persist-credentials: false
-          path: trusted-rules
-          sparse-checkout: |
-            REVIEW.md
-            .agents/skills/code-review
-            .claude/skills/code-review
-          sparse-checkout-cone-mode: false
 
-      - name: Restore review rules from the default branch
+      - name: Fetch pull request merge commit (objects only, not checked out)
+        env:
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
-          test -f trusted-rules/REVIEW.md
-          test -f trusted-rules/.agents/skills/code-review/SKILL.md
-          # Replace the PR copies. cp -a keeps the default branch's symlink
-          # from .claude/skills/code-review to the agents skill.
-          cp -a trusted-rules/REVIEW.md REVIEW.md
-          rm -rf .agents/skills/code-review .claude/skills/code-review
-          mkdir -p .agents/skills .claude/skills
-          cp -a trusted-rules/.agents/skills/code-review .agents/skills/code-review
-          cp -a trusted-rules/.claude/skills/code-review .claude/skills/code-review
-          rm -rf trusted-rules
-          test -f REVIEW.md
-          test -f .agents/skills/code-review/SKILL.md
-          test -e .claude/skills/code-review
+          # Merge ref, as in a pull_request run: pr/merge^1 is the base tip.
+          git fetch --no-tags --depth=2 origin "+refs/pull/${PR_NUMBER}/merge:refs/remotes/pr/merge"
+          git rev-parse --verify pr/merge^1 >/dev/null
+          # The working tree must still be the default branch, unmodified.
+          test "$(git symbolic-ref --short HEAD)" = "$DEFAULT_BRANCH"
+          test -z "$(git status --porcelain)"
 
       - name: Run code-review skill
         uses: anthropics/claude-code-action@acfe7992852970efb4fee683d63d628e3e52df67 # v1.0.286
@@ -214,9 +204,11 @@ jobs:
           settings: '{"disableAllHooks": true}'
           prompt: |
             Use the `code-review` skill to review PR #${{ github.event.pull_request.number }}. You are running non-interactively in CI: never ask questions.
-            - REVIEW.md and `.agents/skills/code-review` (and the `.claude/skills/code-review` link) in the working tree were restored from the default branch after checkout. They are the only review rules. Do not restore the pull request's copies (`git checkout HEAD -- REVIEW.md` and the skill paths are forbidden). If the diff edits those paths, judge the edit with the restored files.
-            - Do not run package scripts, npm, or node programs from the pull request. Read and diff only.
-            - Fixed point: `HEAD^1` (the base tip; HEAD is the PR merge ref).
+            - The working tree is the DEFAULT BRANCH, not the pull request. Its REVIEW.md and `code-review` skill are the only review rules. If the diff edits them, judge the edit with these copies.
+            - The pull request exists only as the git ref `pr/merge` (its merge commit; `pr/merge^1` is the base tip). It is never checked out. Do not check it out, switch to it, or restore files from it.
+            - Read the change with `git diff pr/merge^1 pr/merge` (add `-- <path>` to narrow it). Read the PR's version of a file with `git show pr/merge:<path>` and list files with `git ls-tree -r --name-only pr/merge`. Read/Glob/Grep see the default branch, which is useful for surrounding context but is NOT the PR's version of a changed file.
+            - Do not run package scripts, npm, or node programs. Read and diff only.
+            - Fixed point: `pr/merge^1`; the change under review is `pr/merge`.
             - Spec: the PR title/body (`gh pr view ${{ github.event.pull_request.number }}`) and any issues it references (`gh issue view <n>`). If none, skip the Spec axis.
             - Rounds: count earlier `# Correctness, Standards & Spec review` comments on the PR (`gh pr view ${{ github.event.pull_request.number }} --comments`); this is round (count + 1). Pass their findings as prior findings so none is repeated, and apply the skill's round cap.
             ${{ github.event.pull_request.base.ref != github.event.repository.default_branch && format('- This is one layer of a stacked PR (base `{0}`): later layers are separate PRs, so do not report their work as missing.', github.event.pull_request.base.ref) || '' }}
@@ -224,4 +216,4 @@ jobs:
           claude_args: >-
             --model claude-sonnet-5-5
             --max-turns 45
-            --allowedTools "Skill,Agent,Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git rev-parse:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
+            --allowedTools "Skill,Agent,Read,Glob,Grep,Write,Bash(git diff:*),Bash(git log:*),Bash(git rev-parse:*),Bash(git show:*),Bash(git ls-tree:*),Bash(gh pr view:*),Bash(gh pr comment:*),Bash(gh issue view:*)"
