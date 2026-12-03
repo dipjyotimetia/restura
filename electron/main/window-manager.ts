@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createLogger } from '@shared/runtime/logger';
-import { app, BrowserWindow, dialog, ipcMain, Menu, shell } from 'electron';
+import { app, BrowserWindow, dialog, ipcMain, Menu, screen, shell } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../shared/channels';
 import type { KeyedRateLimiter } from './ipc/ipc-rate-limiter';
@@ -9,7 +9,7 @@ import { createValidatedHandler, NoInputSchema, SAFE_OPEN_PROTOCOLS } from './ip
 import { bindLimiterToWebContents } from './ipc/rate-limiter-cleanup';
 import { createApplicationMenu } from './lifecycle/menu';
 import { watchSmokeWindow } from './lifecycle/process-guard';
-import { rendererGoneAction } from './lifecycle/renderer-recovery';
+import { createReloadTracker, rendererGoneAction } from './lifecycle/renderer-recovery';
 
 const log = createLogger('window-manager');
 
@@ -38,6 +38,57 @@ export function getActiveWindow(): BrowserWindow | null {
   if (focused && !focused.isDestroyed()) return focused;
   if (lastFocusedWindow && !lastFocusedWindow.isDestroyed()) return lastFocusedWindow;
   return BrowserWindow.getAllWindows().find((w) => !w.isDestroyed()) ?? null;
+}
+
+/**
+ * The active window, or a new one when none exists (macOS keeps the app alive
+ * after the last window closes). Only valid after `app` is ready.
+ */
+export function getOrCreateWindow(isDev: boolean): BrowserWindow {
+  return getActiveWindow() ?? createMainWindow(isDev);
+}
+
+/** Run `fn` once the window's renderer has finished loading (immediately if it has). */
+export function runWhenWindowLoaded(win: BrowserWindow, fn: (w: BrowserWindow) => void): void {
+  if (win.isDestroyed()) return;
+  if (win.webContents.isLoading()) {
+    win.webContents.once('did-finish-load', () => {
+      if (!win.isDestroyed()) fn(win);
+    });
+    return;
+  }
+  fn(win);
+}
+
+interface Rect {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+}
+
+const MIN_VISIBLE_PX = 100;
+
+/** True when `bounds` overlaps some work area enough for the title bar to be reachable. */
+export function boundsIntersectAnyDisplay(bounds: Rect, workAreas: Rect[]): boolean {
+  return workAreas.some((area) => {
+    const w = Math.min(bounds.x + bounds.width, area.x + area.width) - Math.max(bounds.x, area.x);
+    const h = Math.min(bounds.y + bounds.height, area.y + area.height) - Math.max(bounds.y, area.y);
+    return w >= MIN_VISIBLE_PX && h >= MIN_VISIBLE_PX;
+  });
+}
+
+/**
+ * Drop a saved position that no connected display shows (e.g. a monitor was
+ * unplugged) so the OS places the window on a visible screen instead.
+ */
+export function sanitizeWindowState(state: WindowState, workAreas: Rect[]): WindowState {
+  if (state.x === undefined || state.y === undefined) return state;
+  if (workAreas.length === 0) return state;
+  const bounds = { x: state.x, y: state.y, width: state.width, height: state.height };
+  if (boundsIntersectAnyDisplay(bounds, workAreas)) return state;
+  const { x: _x, y: _y, ...rest } = state;
+  return rest;
 }
 
 /**
@@ -83,7 +134,10 @@ export function loadWindowState(): WindowState {
         log.error('window-state schema validation failed', { issues: result.error.issues });
         return defaultWindowState;
       }
-      return { ...defaultWindowState, ...result.data };
+      return sanitizeWindowState(
+        { ...defaultWindowState, ...result.data },
+        app.isReady() ? screen.getAllDisplays().map((d) => d.workArea) : []
+      );
     }
   } catch {
     log.error('failed to load window state');
@@ -93,7 +147,9 @@ export function loadWindowState(): WindowState {
 
 export function saveWindowState(win: BrowserWindow): void {
   try {
-    const bounds = win.getBounds();
+    // Normal (restored) bounds, so a maximised window does not persist the
+    // screen-filling size as its restore size.
+    const bounds = win.getNormalBounds();
     const state: WindowState = {
       width: bounds.width,
       height: bounds.height,
@@ -157,8 +213,6 @@ export function shouldPersistWindowState(otherLiveWindows: number): boolean {
   return otherLiveWindows === 0;
 }
 
-const rendererReloads = new WeakMap<BrowserWindow, number>();
-
 /** A handler that fails to load must not stop the window from opening. */
 function optionalLimiters(feature: string, load: () => KeyedRateLimiter[]): KeyedRateLimiter[] {
   try {
@@ -206,13 +260,17 @@ function windowLimiters(): KeyedRateLimiter[] {
 }
 
 function attachRendererRecovery(win: BrowserWindow): void {
+  const tracker = createReloadTracker();
+  win.webContents.on('did-finish-load', () => tracker.markLoaded());
+  win.on('closed', () => tracker.reset());
   win.webContents.on('render-process-gone', (_event, details) => {
-    const previous = rendererReloads.get(win) ?? 0;
+    tracker.markCrashed();
+    const previous = tracker.count();
     const action = rendererGoneAction(previous, details.reason);
     log.error('renderer gone', { reason: details.reason, exitCode: details.exitCode, action });
     if (action === 'ignore' || win.isDestroyed()) return;
     if (action === 'reload') {
-      rendererReloads.set(win, previous + 1);
+      tracker.recordReload();
       win.webContents.reload();
       return;
     }
@@ -228,7 +286,7 @@ function attachRendererRecovery(win: BrowserWindow): void {
       })
       .then(({ response }) => {
         if (response !== 0 || win.isDestroyed()) return;
-        rendererReloads.set(win, 0);
+        tracker.reset();
         win.webContents.reload();
       });
   });
@@ -331,7 +389,7 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
   });
 
   // Create application menu
-  const menu = createApplicationMenu(mainWindow);
+  const menu = createApplicationMenu(mainWindow, () => getOrCreateWindow(isDev));
   Menu.setApplicationMenu(menu);
 
   // Drop per-webContents rate-limit buckets when the renderer is destroyed.

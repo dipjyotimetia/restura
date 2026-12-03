@@ -24,7 +24,7 @@ import type { Collection, CollectionRequest } from '@shared/types';
 import type { FSWatcher } from 'chokidar';
 import chokidar from 'chokidar';
 import type { BrowserWindow, WebContents } from 'electron';
-import { dialog, ipcMain, shell } from 'electron';
+import { BrowserWindow as BrowserWindowCtor, dialog, ipcMain, shell } from 'electron';
 import { z } from 'zod';
 
 const log = createLogger('collections');
@@ -653,24 +653,28 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
   // enforces the trust check.
   ipcMain.handle(
     IPC.collection.selectDirectory,
-    createValidatedHandler(IPC.collection.selectDirectory, NoInputSchema, async () => {
-      const mainWindow = getMainWindow();
-      if (!mainWindow) return { canceled: true };
+    createValidatedEventHandler(
+      IPC.collection.selectDirectory,
+      NoInputSchema,
+      async (_input, event) => {
+        const mainWindow = BrowserWindowCtor.fromWebContents(event.sender) ?? getMainWindow();
+        if (!mainWindow) return { canceled: true };
 
-      const result = await dialog.showOpenDialog(mainWindow, {
-        properties: ['openDirectory', 'createDirectory'],
-        title: 'Select Collection Directory',
-      });
+        const result = await dialog.showOpenDialog(mainWindow, {
+          properties: ['openDirectory', 'createDirectory'],
+          title: 'Select Collection Directory',
+        });
 
-      // A folder the user explicitly picks here becomes an allowed root (kept
-      // across restarts). This is the only path that adds one; system roots and
-      // credential folders are still refused by grantCollectionRoot.
-      if (!result.canceled) {
-        for (const picked of result.filePaths) await grantCollectionRoot(picked);
+        // A folder the user explicitly picks here becomes an allowed root (kept
+        // across restarts). This is the only path that adds one; system roots and
+        // credential folders are still refused by grantCollectionRoot.
+        if (!result.canceled) {
+          for (const picked of result.filePaths) await grantCollectionRoot(picked);
+        }
+
+        return result;
       }
-
-      return result;
-    })
+    )
   );
 
   // Get file info for conflict detection

@@ -11,7 +11,7 @@ import { endSentrySessionForQuit, initSentry } from './lifecycle/sentry';
 import { hasRecordedConsentSync, readConsentSync } from './lifecycle/telemetry-consent';
 import { primeStdioConsentMacKey } from './security/mcp-stdio-consent';
 import { primeStoreKeys } from './security/store-keys';
-import { createMainWindow, getActiveWindow } from './window-manager';
+import { createMainWindow, getActiveWindow, getOrCreateWindow } from './window-manager';
 
 // Dev mode requires an unpackaged app: a packaged build launched with
 // NODE_ENV=development must not load the dev server or open DevTools.
@@ -99,7 +99,7 @@ if (!isMcpServerMode) {
     // Register deep-link handler before app.whenReady() so open-url / second-instance
     // events can fire even before the window is created
     // (requires single-instance lock to be requested before calling this)
-    registerDeepLinkHandler(getMainWindow);
+    registerDeepLinkHandler(getMainWindow, () => getOrCreateWindow(isDev));
   }
 }
 
@@ -335,7 +335,7 @@ app.whenReady().then(async () => {
   // dock icon is clicked and there are no other windows open.
   app.on('activate', () => {
     if (BrowserWindow.getAllWindows().length === 0) {
-      createMainWindow(isDev);
+      getOrCreateWindow(isDev);
     }
   });
 });
