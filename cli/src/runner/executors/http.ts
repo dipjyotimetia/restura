@@ -6,6 +6,7 @@ import {
   type GraphQLEnvelope,
   graphqlEnvelopeFromBody,
 } from '@shared/graphql/wire';
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { executeHttpProxy } from '@shared/protocol/http-proxy';
 import { applyPathVariables } from '@shared/protocol/path-variables';
 import {
@@ -82,10 +83,13 @@ export async function executeHttp(
   // `:name` path segments take their resolved path-variable values (the shared
   // rule the app and the code generators use).
   const encodeUrl = { encode: req.settings?.encodeUrlAutomatically !== false };
-  const baseUrl = applyPathVariables(resolveVarsDeep(req.url, opts.vars), req.pathVariables, {
-    resolve: (row) => resolve(row.value),
-    ...encodeUrl,
-  });
+  // Same scheme default as the app's send path (shared/protocol/default-scheme).
+  const baseUrl = withDefaultScheme(
+    applyPathVariables(resolveVarsDeep(req.url, opts.vars), req.pathVariables, {
+      resolve: (row) => resolve(row.value),
+      ...encodeUrl,
+    })
+  );
   // Param names resolve `{{vars}}` as well; GraphQL-built rows are already final.
   const queryPairs = collectQueryPairs(
     req.params.map((p) => ({

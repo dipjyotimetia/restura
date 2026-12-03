@@ -393,3 +393,23 @@ describe('H-7 {{vars}} in header and query-param names', () => {
     expect(get('X-Dynamic') ?? get('x-dynamic')).toBe('v1');
   });
 });
+
+describe('H-1 scheme-less URLs default like the app', () => {
+  it('sends https:// for a public host and http:// for localhost', async () => {
+    const seen: FetcherRequest[] = [];
+    const pub = await executeHttp(httpItem({ url: 'api.example.test/x' }), {
+      ...baseOpts,
+      fetcher: okFetcher(seen),
+    });
+    expect(pub.status).toBe(200);
+    expect(seen[0]?.url).toBe('https://api.example.test/x');
+
+    const local = await executeHttp(httpItem({ url: 'localhost:3000/health' }), {
+      ...baseOpts,
+      allowLocalhost: true,
+      fetcher: okFetcher(seen),
+    });
+    expect(local.status).toBe(200);
+    expect(seen[1]?.url).toBe('http://localhost:3000/health');
+  });
+});

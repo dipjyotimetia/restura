@@ -1,4 +1,5 @@
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import {
   appendQueryPairs,
@@ -41,7 +42,7 @@ export async function executeSse(
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
   const req = item.request as SseRequest;
-  const url = resolveVarsDeep(req.url, opts.vars);
+  const url = withDefaultScheme(resolveVarsDeep(req.url, opts.vars));
   const validation = validateURL(url, {
     allowPrivateIPs: opts.allowPrivateIps === true,
     allowLocalhost: opts.allowLocalhost,
