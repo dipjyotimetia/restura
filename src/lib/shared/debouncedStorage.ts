@@ -35,6 +35,12 @@ export function debouncedStorage<T>(
   if (typeof window !== 'undefined') {
     window.addEventListener('pagehide', flush);
     window.addEventListener('beforeunload', flush);
+    // pagehide/beforeunload are not guaranteed on desktop quit or mobile
+    // backgrounding; a hidden document is the last reliable chance to start the
+    // write (the inner adapter serializes it per name, so it cannot be overtaken).
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'hidden') flush();
+    });
   }
 
   return {
@@ -49,6 +55,8 @@ export function debouncedStorage<T>(
       return inner.removeItem(name);
     },
     setItem: (name, value) => {
+      // A different name must not silently replace another name's pending snapshot.
+      if (pending && pending.name !== name) flush();
       pending = { name, value };
       const now = Date.now();
       if (firstPendingAt === 0) firstPendingAt = now;

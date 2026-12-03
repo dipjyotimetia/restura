@@ -57,6 +57,25 @@ describe('debouncedStorage', () => {
     expect(removeItem).toHaveBeenCalledWith('k');
   });
 
+  it('flushes the pending write when the document becomes hidden', () => {
+    const { inner, setItem } = makeInner();
+    const s = debouncedStorage(inner, 400, 2000);
+    s.setItem('k', val(8));
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('hidden');
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(setItem).toHaveBeenCalledWith('k', val(8));
+  });
+
+  it('does not drop a pending write for another name', () => {
+    const { inner, setItem } = makeInner();
+    const s = debouncedStorage(inner, 400, 2000);
+    s.setItem('a', val(1));
+    s.setItem('b', val(2));
+    expect(setItem).toHaveBeenCalledWith('a', val(1));
+    vi.advanceTimersByTime(400);
+    expect(setItem).toHaveBeenCalledWith('b', val(2));
+  });
+
   it('flushes the pending write on pagehide', () => {
     const { inner, setItem } = makeInner();
     const s = debouncedStorage(inner, 400, 2000);

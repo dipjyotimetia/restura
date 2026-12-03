@@ -6,6 +6,7 @@
  */
 
 import Dexie, { type Table } from 'dexie';
+import { signalDbClosed } from '@/lib/shared/persistence/storageEvents';
 import type { AppSettings, Collection, Environment, Request, Response } from '@/types';
 
 // Database record types with encryption support
@@ -236,6 +237,15 @@ export class ResturaDB extends Dexie {
       // The legacy Flow execution history was not an OWS artifact and has no
       // clean-slate compatibility path.
       workflowExecutions: null,
+    });
+
+    // Another tab is upgrading the schema (or deleting the DB). Dexie would
+    // close this connection silently and every later write would fail with
+    // only a console error. Close explicitly and tell the user to reload.
+    this.on('versionchange', () => {
+      this.close();
+      signalDbClosed();
+      return false;
     });
   }
 
