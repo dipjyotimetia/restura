@@ -14,6 +14,7 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { isElectron } from '@/lib/shared/platform';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
+import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -445,38 +446,12 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     return { success: false, error: 'File collections only available in Electron' };
   }
 
-  const isUnsaved = (info: FileCollectionInfo | undefined): boolean =>
-    info !== undefined && (UNSAVED_STATES.has(info.syncState) || info.hasUnsavedChanges === true);
-  const findInfo = () =>
-    Object.values(useFileCollectionStore.getState().fileCollections).find(
-      (info) => info.directoryPath === directoryPath
-    );
-  // Was the collection clean when this load started? A load that began clean must
-  // not overwrite an edit made while it was in flight; an explicit "Load external"
-  // (started while already unsaved) is the user choosing to discard local edits.
-  const startedClean = findInfo() !== undefined && !isUnsaved(findInfo());
+  // Started clean: an edit made during the load raises a conflict, not an overwrite.
+  const startedClean = isDirClean(useFileCollectionStore.getState().fileCollections, directoryPath);
 
   const result = await electron.loadFromDirectory(directoryPath);
   if (result.success && result.collection) {
     const collection = result.collection as Collection;
-
-    const editedDuringLoad = startedClean ? findInfo() : undefined;
-    if (editedDuringLoad && isUnsaved(editedDuringLoad)) {
-      const fileStoreNow = useFileCollectionStore.getState();
-      fileStoreNow.addConflict({
-        collectionId: editedDuringLoad.collectionId,
-        itemName: directoryPath.split('/').pop() || 'Unknown',
-        filePath: directoryPath,
-        localModified: editedDuringLoad.lastSynced,
-        externalModified: Date.now(),
-        message: 'Files changed externally while this collection has unsaved local changes',
-      });
-      fileStoreNow.updateSyncState(editedDuringLoad.collectionId, 'conflict');
-      return {
-        success: false,
-        error: 'Collection was edited while reloading; resolve the conflict to continue',
-      };
-    }
 
     // The main process mints a fresh collection id on every load, so the upsert
     // below can't match an already-open collection by id alone — it would always
@@ -489,6 +464,8 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     const existing = Object.values(fileStore.fileCollections).find(
       (info) => info.directoryPath === directoryPath
     );
+    if (startedClean && existing && !isCleanFileCollection(existing))
+      return raiseReloadConflict(fileStore, existing, directoryPath);
     if (existing) collection.id = existing.collectionId;
 
     // Upsert into the collection store. This is also the reload primitive
@@ -725,9 +702,6 @@ function markLocalEdit(info: FileCollectionInfo): void {
   else if (info.syncState === 'error') fileStore.markUnsavedChanges(info.collectionId);
 }
 
-/** States whose in-memory collection holds edits not on disk (never reloaded over). */
-const UNSAVED_STATES: ReadonlySet<FileSyncUiState> = new Set(['modified', 'loading', 'conflict']);
-
 export function initFileCollectionWatcher(): void {
   const electron = getElectronCollections();
   if (!electron) return;
@@ -767,7 +741,7 @@ export function initFileCollectionWatcher(): void {
 
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
-    if (UNSAVED_STATES.has(fileInfo.syncState) || fileInfo.hasUnsavedChanges) {
+    if (!isCleanFileCollection(fileInfo)) {
       fileStore.addConflict({
         collectionId: fileInfo.collectionId,
         itemName: event.filePath.split('/').pop() || 'Unknown',

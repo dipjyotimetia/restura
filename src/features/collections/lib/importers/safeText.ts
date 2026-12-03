@@ -48,3 +48,22 @@ export function parseJsonBounded(text: string): unknown {
   assertImportTextSize(text);
   return JSON.parse(text);
 }
+
+/** Parse a picked import file by extension (YAML / text formats / JSON). */
+export function parseImportFileContent(text: string, fileName: string): unknown {
+  assertImportTextSize(text);
+  if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) return loadYamlBounded(text);
+  if (/\.(bru|http|rest|har)$/.test(fileName)) return text;
+  return parseJsonBounded(text);
+}
+
+/** Pasted text has no filename to sniff — try JSON first, then YAML. */
+export function parseImportPastedContent(text: string, type: string): unknown {
+  assertImportTextSize(text);
+  if (type === 'bruno' || type === 'http' || type === 'curl' || type === 'har') return text;
+  try {
+    return JSON.parse(text);
+  } catch {
+    return loadYamlBounded(text);
+  }
+}

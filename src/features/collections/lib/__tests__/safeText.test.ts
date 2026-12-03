@@ -3,6 +3,8 @@ import {
   assertImportTextSize,
   loadYamlBounded,
   MAX_IMPORT_TEXT_BYTES,
+  parseImportFileContent,
+  parseImportPastedContent,
   parseJsonBounded,
 } from '../importers/safeText';
 
@@ -18,6 +20,17 @@ describe('import text guards (C-14)', () => {
   it('counts bytes, not UTF-16 units', () => {
     const multibyte = '€'.repeat(Math.ceil(MAX_IMPORT_TEXT_BYTES / 3) + 1);
     expect(() => assertImportTextSize(multibyte)).toThrow(/too large/);
+  });
+
+  it('parseImportFileContent / parseImportPastedContent apply the guards', () => {
+    const big = 'a'.repeat(MAX_IMPORT_TEXT_BYTES + 1);
+    expect(() => parseImportFileContent(big, 'x.bru')).toThrow(/too large/);
+    expect(() => parseImportPastedContent(big, 'curl')).toThrow(/too large/);
+    expect(parseImportFileContent('a: 1', 'x.yaml')).toEqual({ a: 1 });
+    expect(parseImportFileContent('{"a":1}', 'x.json')).toEqual({ a: 1 });
+    expect(parseImportFileContent('GET /', 'x.http')).toBe('GET /');
+    expect(parseImportPastedContent('a: 1', 'postman')).toEqual({ a: 1 });
+    expect(parseImportPastedContent('curl x', 'curl')).toBe('curl x');
   });
 
   it('parses ordinary YAML including a small alias', () => {

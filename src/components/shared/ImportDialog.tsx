@@ -27,9 +27,8 @@ import {
 } from '@/features/collections/lib/importers';
 import { importPostmanV3Files } from '@/features/collections/lib/importers/postman';
 import {
-  assertImportTextSize,
-  loadYamlBounded,
-  parseJsonBounded,
+  parseImportFileContent,
+  parseImportPastedContent,
 } from '@/features/collections/lib/importers/safeText';
 import { uniqueName } from '@/features/collections/lib/names';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
@@ -107,32 +106,8 @@ export default function ImportDialog({
   const format = FORMATS.find((f) => f.id === activeFormat) ?? FORMATS[0]!;
   const features = FEATURE_LISTS[activeFormat];
 
-  const parseFileContent = (text: string, fileName: string): unknown => {
-    assertImportTextSize(text);
-    if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) {
-      return loadYamlBounded(text);
-    }
-    if (
-      fileName.endsWith('.bru') ||
-      fileName.endsWith('.http') ||
-      fileName.endsWith('.rest') ||
-      fileName.endsWith('.har')
-    ) {
-      return text;
-    }
-    return parseJsonBounded(text);
-  };
-
-  /** Pasted text has no filename to sniff — try JSON first, then YAML. */
-  const parsePastedContent = (text: string, type: ParsedImportType | 'har'): unknown => {
-    assertImportTextSize(text);
-    if (type === 'bruno' || type === 'http' || type === 'curl' || type === 'har') return text;
-    try {
-      return JSON.parse(text);
-    } catch {
-      return loadYamlBounded(text);
-    }
-  };
+  const parseFileContent = parseImportFileContent;
+  const parsePastedContent = parseImportPastedContent;
 
   type EnvironmentOnlyOutcome = { kind: 'environment-only' } & EnvironmentImportResult;
   type ProcessOutcome =
