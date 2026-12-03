@@ -86,7 +86,7 @@ export interface PqHybridDiagnostics {
 export function describePqHybridSupport(curve?: string | null): PqHybridDiagnostics {
   const ecdhCurve = curve === undefined ? getPreferredEcdhCurve() : (curve ?? undefined);
   return {
-    available: ecdhCurve !== undefined && ecdhCurve.split(':').includes(HYBRID_GROUP),
+    available: ecdhCurve?.split(':').includes(HYBRID_GROUP) === true,
     ecdhCurve,
   };
 }
