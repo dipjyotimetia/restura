@@ -396,6 +396,35 @@ describe('sequenceCollectionRun: abort', () => {
   });
 });
 
+describe('sequenceCollectionRun: abort during the before-step delay', () => {
+  it('does not run the next step and reports aborted', async () => {
+    const controller = new AbortController();
+    const steps: string[] = [];
+    const result = await sequenceCollectionRun<string>(
+      {
+        items: ['A', 'B'],
+        nameOf: (item) => item,
+        rows: [{}],
+        stopOnFailure: false,
+        delayMs: 100,
+        delayPlacement: 'before-step-once-sent',
+        signal: controller.signal,
+        sleep: async () => controller.abort(),
+      },
+      () => ({
+        onStart: () => undefined,
+        step: async (item) => {
+          steps.push(item);
+          return OK;
+        },
+        onFlowError: () => undefined,
+      })
+    );
+    expect(steps).toEqual(['A']);
+    expect(result).toEqual({ bailed: false, aborted: true });
+  });
+});
+
 describe('sequenceCollectionRun: delay placement', () => {
   it('after-sent waits after each sent item, including the last', async () => {
     const { trace } = await run({ items: ['A', 'B'], delayMs: 5 });
