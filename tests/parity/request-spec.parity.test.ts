@@ -332,12 +332,12 @@ describe('deliberate host differences, pinned', () => {
     useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
   });
 
-  it('the CLI resolves a form field name; the app sends it as written', async () => {
+  it('the CLI and the app both resolve a form field name (H-7)', async () => {
     const req = request({
       body: { type: 'x-www-form-urlencoded', formData: [row('{{who}}', 'v', true)] },
     });
     expect((await viaCli(req))?.body).toBe('ada=v');
-    expect((await viaRenderer(req))?.body).toBe('%7B%7Bwho%7D%7D=v');
+    expect((await viaRenderer(req))?.body).toBe('ada=v');
   });
 
   it('the CLI resolves a {{var}} binary body; the app treats it as bytes', async () => {

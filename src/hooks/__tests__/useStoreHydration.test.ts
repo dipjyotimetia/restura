@@ -1,110 +1,109 @@
 import { act, renderHook } from '@testing-library/react';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({
-  requestRehydrate: vi.fn(),
-  environmentRehydrate: vi.fn(),
-  settingsRehydrate: vi.fn(),
-  collectionRehydrate: vi.fn(),
-  historyRehydrate: vi.fn(),
-}));
-
-function persistedStore(rehydrate: () => Promise<void>) {
-  return Object.assign(vi.fn(), { persist: { rehydrate } });
+/** A persisted-store double whose hydration the test finishes by hand. */
+function fakePersistedStore() {
+  let hydrated = false;
+  const listeners = new Set<() => void>();
+  const persist = {
+    hasHydrated: () => hydrated,
+    onFinishHydration: vi.fn((listener: () => void) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    }),
+    rehydrate: vi.fn(),
+  };
+  return {
+    store: Object.assign(vi.fn(), { persist }),
+    persist,
+    listenerCount: () => listeners.size,
+    finish() {
+      hydrated = true;
+      for (const listener of [...listeners]) listener();
+    },
+    reset() {
+      hydrated = false;
+      listeners.clear();
+      persist.onFinishHydration.mockClear();
+      persist.rehydrate.mockClear();
+    },
+  };
 }
 
-vi.mock('@/store/useRequestStore', () => ({
-  useRequestStore: persistedStore(mocks.requestRehydrate),
-}));
-vi.mock('@/store/useEnvironmentStore', () => ({
-  useEnvironmentStore: persistedStore(mocks.environmentRehydrate),
-}));
-vi.mock('@/store/useSettingsStore', () => ({
-  useSettingsStore: persistedStore(mocks.settingsRehydrate),
-}));
-vi.mock('@/store/useCollectionStore', () => ({
-  useCollectionStore: persistedStore(mocks.collectionRehydrate),
-}));
-vi.mock('@/store/useHistoryStore', () => ({
-  useHistoryStore: persistedStore(mocks.historyRehydrate),
-}));
+const fakes = vi.hoisted(() => ({}) as Record<string, ReturnType<typeof fakePersistedStore>>);
+
+vi.mock('@/store/useRequestStore', () => {
+  fakes.request = fakePersistedStore();
+  return { useRequestStore: fakes.request.store };
+});
+vi.mock('@/store/useEnvironmentStore', () => {
+  fakes.environment = fakePersistedStore();
+  return { useEnvironmentStore: fakes.environment.store };
+});
+vi.mock('@/store/useSettingsStore', () => {
+  fakes.settings = fakePersistedStore();
+  return { useSettingsStore: fakes.settings.store };
+});
+vi.mock('@/store/useCollectionStore', () => {
+  fakes.collection = fakePersistedStore();
+  return { useCollectionStore: fakes.collection.store };
+});
+vi.mock('@/store/useHistoryStore', () => {
+  fakes.history = fakePersistedStore();
+  return { useHistoryStore: fakes.history.store };
+});
 
 import { useStoreHydration } from '../useStoreHydration';
 
-function deferred() {
-  let resolve!: () => void;
-  const promise = new Promise<void>((res) => {
-    resolve = res;
-  });
-  return { promise, resolve };
-}
-
-const rehydrateMocks = [
-  mocks.requestRehydrate,
-  mocks.environmentRehydrate,
-  mocks.settingsRehydrate,
-  mocks.collectionRehydrate,
-  mocks.historyRehydrate,
-];
+const all = () => Object.values(fakes);
 
 beforeEach(() => {
-  for (const rehydrate of rehydrateMocks) {
-    rehydrate.mockReset();
-  }
+  for (const fake of all()) fake.reset();
+});
+
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 describe('useStoreHydration', () => {
-  it('reports hydration only after every selected store resolves', async () => {
-    const hydrations = rehydrateMocks.map(() => deferred());
-    rehydrateMocks.forEach((rehydrate, index) => {
-      rehydrate.mockReturnValue(hydrations[index]?.promise);
-    });
-
+  it('reports hydration only after every store finishes, without re-reading any', () => {
     const { result } = renderHook(() => useStoreHydration());
-
     expect(result.current).toBe(false);
-    expect(rehydrateMocks.every((rehydrate) => rehydrate.mock.calls.length === 1)).toBe(true);
 
-    await act(async () => {
-      for (const hydration of hydrations.slice(0, -1)) {
-        hydration.resolve();
-      }
-      await Promise.all(hydrations.slice(0, -1).map(({ promise }) => promise));
+    const stores = all();
+    act(() => {
+      for (const fake of stores.slice(0, -1)) fake.finish();
     });
     expect(result.current).toBe(false);
 
-    await act(async () => {
-      hydrations.at(-1)?.resolve();
-      await hydrations.at(-1)?.promise;
-    });
+    act(() => stores.at(-1)?.finish());
+    expect(result.current).toBe(true);
+    // Observe only: a second rehydrate() would overwrite edits made meanwhile.
+    expect(stores.every((fake) => fake.persist.rehydrate.mock.calls.length === 0)).toBe(true);
+  });
+
+  it('is hydrated at once when every store already finished', () => {
+    for (const fake of all()) fake.finish();
+    const { result } = renderHook(() => useStoreHydration());
     expect(result.current).toBe(true);
   });
 
-  it('ignores a completed hydration batch after its effect is cleaned up', async () => {
-    const discardedHydrations = rehydrateMocks.map(() => deferred());
-    const activeHydrations = rehydrateMocks.map(() => deferred());
-    rehydrateMocks.forEach((rehydrate, index) => {
-      rehydrate
-        .mockReturnValueOnce(discardedHydrations[index]?.promise)
-        .mockReturnValueOnce(activeHydrations[index]?.promise);
-    });
+  it('unsubscribes on unmount', () => {
+    const { unmount } = renderHook(() => useStoreHydration(), { reactStrictMode: true });
+    expect(all().every((fake) => fake.listenerCount() === 1)).toBe(true);
+    unmount();
+    expect(all().every((fake) => fake.listenerCount() === 0)).toBe(true);
+  });
 
-    const { result } = renderHook(() => useStoreHydration(), { reactStrictMode: true });
-    expect(rehydrateMocks.every((rehydrate) => rehydrate.mock.calls.length === 2)).toBe(true);
-
-    await act(async () => {
-      for (const hydration of discardedHydrations) {
-        hydration.resolve();
-      }
-      await Promise.all(discardedHydrations.map(({ promise }) => promise));
+  it('stops gating after the timeout when a store never finishes', () => {
+    vi.useFakeTimers();
+    const { result } = renderHook(() => useStoreHydration());
+    act(() => {
+      for (const fake of all().slice(1)) fake.finish();
     });
     expect(result.current).toBe(false);
-
-    await act(async () => {
-      for (const hydration of activeHydrations) {
-        hydration.resolve();
-      }
-      await Promise.all(activeHydrations.map(({ promise }) => promise));
+    act(() => {
+      vi.advanceTimersByTime(10_000);
     });
     expect(result.current).toBe(true);
   });

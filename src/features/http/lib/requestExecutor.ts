@@ -1,3 +1,4 @@
+import { OAuth2TokenError } from '@shared/auth/oauth2';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { applyPathVariables } from '@shared/protocol/path-variables';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
@@ -297,6 +298,15 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     effectiveAuth = await refreshOAuth2Auth(resolvedAuth, Date.now(), options.signal, tokenFetch);
   } catch (err) {
     options.signal?.throwIfAborted();
+    // A token endpoint that returned a `{{…}}` value, or a refused secret
+    // reference, is a policy refusal, not a network failure: nothing may be
+    // sent, so it must not degrade to a warning.
+    if (
+      err instanceof SecretVariableReferenceError ||
+      (err instanceof OAuth2TokenError && err.errorCode === 'invalid_token_value')
+    ) {
+      throw err;
+    }
     warnings.push(
       `OAuth2 token refresh failed (${err instanceof Error ? err.message : 'unknown error'}); sending with the existing token.`
     );
