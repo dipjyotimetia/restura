@@ -259,3 +259,23 @@ export function prepareSubscriptionHandshake(request: HttpRequest): Subscription
     desktop: isElectron(),
   });
 }
+
+/**
+ * `{{vars}}` resolver for a subscription's query / variables, with the same
+ * scope rules (secret tokens refused) as the handshake's URL and headers. Pair
+ * with `injectJsonText` for the variables JSON so values stay JSON-safe.
+ */
+export function createSubscriptionTextResolver(): (text: string) => string {
+  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  return (text) =>
+    resolveRequestScopeText(
+      text,
+      {
+        values,
+        secretVariables,
+        secretNames: sendSecretNames,
+        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+      },
+      'subscription'
+    );
+}

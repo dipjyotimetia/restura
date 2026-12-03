@@ -12,12 +12,14 @@
  */
 
 import type { HttpRequest } from '../types';
+import { isRawJson, parseJsonLossless } from './lossless-json';
 
 export type InjectText = (text: string) => string;
 
 /** Substitute inside every string (keys are left as written) of a JSON value. */
 export function injectJsonStrings(value: unknown, inject: InjectText): unknown {
   if (typeof value === 'string') return inject(value);
+  if (isRawJson(value)) return value;
   if (Array.isArray(value)) return value.map((v) => injectJsonStrings(v, inject));
   if (value && typeof value === 'object') {
     const out: Record<string, unknown> = {};
@@ -31,7 +33,7 @@ export function injectJsonStrings(value: unknown, inject: InjectText): unknown {
 export function injectJsonText(text: string, inject: InjectText): string {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseJsonLossless(text);
   } catch {
     return inject(text);
   }
@@ -47,7 +49,7 @@ export function injectJsonText(text: string, inject: InjectText): string {
 function injectRaw(raw: string, inject: InjectText): string {
   let parsed: unknown;
   try {
-    parsed = JSON.parse(raw);
+    parsed = parseJsonLossless(raw);
   } catch {
     return inject(raw);
   }
