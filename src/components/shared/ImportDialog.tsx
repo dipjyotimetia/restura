@@ -1,6 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { load } from 'js-yaml';
 import { Check, Download, Link, Lock, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -27,6 +26,11 @@ import {
   validateImportedCollection,
 } from '@/features/collections/lib/importers';
 import { importPostmanV3Files } from '@/features/collections/lib/importers/postman';
+import {
+  assertImportTextSize,
+  loadYamlBounded,
+  parseJsonBounded,
+} from '@/features/collections/lib/importers/safeText';
 import { uniqueName } from '@/features/collections/lib/names';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
@@ -104,8 +108,9 @@ export default function ImportDialog({
   const features = FEATURE_LISTS[activeFormat];
 
   const parseFileContent = (text: string, fileName: string): unknown => {
+    assertImportTextSize(text);
     if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) {
-      return load(text);
+      return loadYamlBounded(text);
     }
     if (
       fileName.endsWith('.bru') ||
@@ -115,16 +120,17 @@ export default function ImportDialog({
     ) {
       return text;
     }
-    return JSON.parse(text);
+    return parseJsonBounded(text);
   };
 
   /** Pasted text has no filename to sniff — try JSON first, then YAML. */
   const parsePastedContent = (text: string, type: ParsedImportType | 'har'): unknown => {
+    assertImportTextSize(text);
     if (type === 'bruno' || type === 'http' || type === 'curl' || type === 'har') return text;
     try {
       return JSON.parse(text);
     } catch {
-      return load(text);
+      return loadYamlBounded(text);
     }
   };
 
