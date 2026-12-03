@@ -31,6 +31,7 @@ vi.mock('@/features/auth/lib/oauth2', () => ({
 
 import * as oauth2 from '@/features/auth/lib/oauth2';
 import * as platform from '@/lib/shared/platform';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import AuthConfiguration from '../AuthConfig';
 
@@ -243,6 +244,49 @@ describe('AuthConfiguration — new auth variants', () => {
       finishPoll({ access_token: 'late' });
       await Promise.resolve();
       expect(onChange).not.toHaveBeenCalled();
+    });
+
+    it('resolves {{vars}} in the token request fields but saves the template (H-2)', async () => {
+      const user = userEvent.setup();
+      useGlobalsStore.getState().replace({
+        host: 'auth.example.com',
+        cid: 'resolved-id',
+        sec: 'resolved-secret',
+        scp: 'read',
+      });
+      vi.mocked(oauth2.fetchClientCredentialsToken).mockClear();
+      vi.mocked(oauth2.fetchClientCredentialsToken).mockResolvedValueOnce({ access_token: 'at' });
+      const onChange = vi.fn();
+      const templated = {
+        type: 'oauth2',
+        oauth2: {
+          grantType: 'client_credentials',
+          clientId: '{{cid}}',
+          clientSecret: '{{sec}}',
+          tokenUrl: 'https://{{host}}/token',
+          scope: '{{scp}}',
+          accessToken: '',
+        },
+      } as AuthConfigType;
+      render(<AuthConfiguration auth={templated} onChange={onChange} />);
+
+      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+
+      await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+      expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalledWith(
+        expect.objectContaining({
+          clientId: 'resolved-id',
+          clientSecret: 'resolved-secret',
+          tokenUrl: 'https://auth.example.com/token',
+          scope: 'read',
+        }),
+        expect.anything()
+      );
+      expect(onChange.mock.calls[0]?.[0].oauth2).toMatchObject({
+        clientId: '{{cid}}',
+        tokenUrl: 'https://{{host}}/token',
+      });
+      useGlobalsStore.getState().replace({});
     });
 
     it('sends the token request through the app HTTP transport', async () => {

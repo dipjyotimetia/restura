@@ -17,7 +17,7 @@ vi.mock('@/features/scripts/lib/pmSendRequestHost', () => ({
   makeRendererSendRequest: () => vi.fn(),
 }));
 
-import { executeRequest } from '../requestExecutor';
+import { executeRequest, scriptOutcomeOf } from '../requestExecutor';
 
 function makeRequest(overrides: Partial<HttpRequest> = {}): HttpRequest {
   return {
@@ -184,5 +184,121 @@ describe('executeRequest — test-phase rs.request is what was sent (CLI parity)
       seenUrl: 'https://api.example.com/users',
       seenTok: 't-1',
     });
+  });
+});
+
+describe('executeRequest — default scheme (H-1)', () => {
+  const send = (url: string) =>
+    executeRequest({
+      request: makeRequest({ method: 'GET', url }),
+      envVars: {},
+      globalSettings: settings,
+      resolveVariables,
+    });
+
+  it('sends a scheme-less host over https', async () => {
+    const result = await send('echo.restura.dev/anything');
+    expect(sentSpec().url).toBe('https://echo.restura.dev/anything');
+    expect(result.transportOk).toBe(true);
+  });
+
+  it('sends host:port loopback URLs over http, not as an unknown scheme', async () => {
+    await send('localhost:3000/x');
+    expect(sentSpec().url).toBe('http://localhost:3000/x');
+  });
+
+  it('defaults after variable resolution', async () => {
+    await executeRequest({
+      request: makeRequest({ method: 'GET', url: '{{host}}/x' }),
+      envVars: { host: 'api.example.com' },
+      globalSettings: settings,
+      resolveVariables,
+    });
+    expect(sentSpec().url).toBe('https://api.example.com/x');
+  });
+});
+
+describe('executeRequest — variables in row names (H-7)', () => {
+  it('resolves {{vars}} in header, query and form-field names', async () => {
+    await executeRequest({
+      request: makeRequest({
+        method: 'POST',
+        url: 'https://api.example.com/x',
+        headers: [{ id: 'h', key: 'X-{{h}}', value: 'v', enabled: true }],
+        params: [{ id: 'p', key: '{{p}}', value: '1', enabled: true }],
+        body: {
+          type: 'form-data',
+          formData: [{ id: 'f', key: '{{f}}', value: 'fv', type: 'text', enabled: true }],
+        },
+      }),
+      envVars: { h: 'Trace', p: 'page', f: 'field' },
+      globalSettings: settings,
+      resolveVariables,
+    });
+    const spec = sentSpec() as SentSpec & { formData?: Array<{ name: string; value: string }> };
+    expect(spec.headers['X-Trace']).toBe('v');
+    expect(spec.url).toBe('https://api.example.com/x?page=1');
+    expect(spec.formData).toEqual([{ name: 'field', value: 'fv' }]);
+  });
+});
+
+describe('executeRequest — response time (H-11)', () => {
+  it('measures from the transport call, not from the start of the send', async () => {
+    let now = 1_000;
+    const spy = vi.spyOn(Date, 'now').mockImplementation(() => now);
+    try {
+      executeProxiedRequestMock.mockImplementation(async () => {
+        now += 40; // wire time
+        return { status: 200, statusText: 'OK', headers: {}, data: '', size: 0 };
+      });
+      const result = await executeRequest({
+        request: makeRequest({ method: 'GET', url: 'https://api.example.com/{{p}}' }),
+        envVars: { p: 'x' },
+        globalSettings: settings,
+        // Runs while the spec is built, i.e. before the transport call.
+        resolveVariables: (text) => {
+          now += 500;
+          return resolveVariables(text, { p: 'x' });
+        },
+      });
+      expect(result.response.time).toBe(40);
+    } finally {
+      spy.mockRestore();
+    }
+  });
+});
+
+describe('executeRequest — pre-request outcome on a send that fails before the wire (H-8)', () => {
+  it('attaches the script logs and variable writes to the thrown error', async () => {
+    const error = await executeRequest({
+      request: makeRequest({
+        method: 'GET',
+        url: 'ftp://nope.example.com',
+        preRequestScript: `console.log('hello'); pm.environment.set('k', 'v');`,
+      }),
+      envVars: {},
+      globalSettings: settings,
+      resolveVariables,
+    }).then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    expect(error).toBeInstanceOf(Error);
+    const outcome = scriptOutcomeOf(error);
+    expect(outcome?.environmentMutations).toEqual({ k: 'v' });
+    expect(JSON.stringify(outcome?.scriptResult?.preRequest?.logs)).toContain('hello');
+  });
+
+  it('attaches nothing when no script ran', async () => {
+    const error = await executeRequest({
+      request: makeRequest({ method: 'GET', url: 'ftp://nope.example.com' }),
+      envVars: {},
+      globalSettings: settings,
+      resolveVariables,
+    }).then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    expect(scriptOutcomeOf(error)).toBeUndefined();
   });
 });

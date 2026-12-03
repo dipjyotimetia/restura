@@ -236,17 +236,23 @@ export async function buildAuthorizationUrl(
   const codeVerifier = generateCodeVerifier();
   const codeChallenge = await generateCodeChallenge(codeVerifier);
 
-  const params = new URLSearchParams({
-    response_type: 'code',
-    client_id: config.clientId,
-    redirect_uri: config.redirectUri,
-    state,
-    code_challenge: codeChallenge,
-    code_challenge_method: 'S256',
-  });
-  if (config.scope) params.set('scope', config.scope);
+  // `new URL` + searchParams keeps a query the authorization URL already carries
+  // (Azure AD B2C `?p=policy`) and appends ours with `&`.
+  let url: URL;
+  try {
+    url = new URL(config.authorizationUrl);
+  } catch {
+    throw new Error('Authorization URL is not a valid URL');
+  }
+  url.searchParams.set('response_type', 'code');
+  url.searchParams.set('client_id', config.clientId);
+  url.searchParams.set('redirect_uri', config.redirectUri);
+  url.searchParams.set('state', state);
+  url.searchParams.set('code_challenge', codeChallenge);
+  url.searchParams.set('code_challenge_method', 'S256');
+  if (config.scope) url.searchParams.set('scope', config.scope);
 
-  return { url: `${config.authorizationUrl}?${params}`, codeVerifier, state };
+  return { url: url.toString(), codeVerifier, state };
 }
 
 export async function exchangeCodeForToken(

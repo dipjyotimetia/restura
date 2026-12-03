@@ -64,6 +64,61 @@ describe('authorizeWithPopup', () => {
     await expect(result).resolves.toBeNull();
   });
 
+  const popupAt = (href: string) => {
+    const close = vi.fn();
+    vi.spyOn(window, 'open').mockReturnValue({
+      closed: false,
+      close,
+      location: { href },
+    } as unknown as Window);
+    return close;
+  };
+
+  it('rejects with a state mismatch instead of polling until the timeout', async () => {
+    vi.useFakeTimers();
+    const close = popupAt('https://app.example/callback?code=code-1&state=forged');
+
+    const result = authorizeWithPopup('https://auth.example', 'expected');
+    const assertion = expect(result).rejects.toThrow(/state mismatch/);
+    await vi.advanceTimersByTimeAsync(500);
+
+    await assertion;
+    expect(close).toHaveBeenCalledOnce();
+  });
+
+  it('rejects with the IdP error when the redirect carries error=', async () => {
+    vi.useFakeTimers();
+    popupAt(
+      'https://app.example/callback?error=access_denied&error_description=nope&state=expected'
+    );
+
+    const result = authorizeWithPopup('https://auth.example', 'expected');
+    const assertion = expect(result).rejects.toThrow(/access_denied.*nope/);
+    await vi.advanceTimersByTimeAsync(500);
+
+    await assertion;
+  });
+
+  it('reads the code from a hash-routed callback', async () => {
+    vi.useFakeTimers();
+    popupAt('https://app.example/#/callback?code=code-2&state=expected');
+
+    const result = authorizeWithPopup('https://auth.example', 'expected');
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(result).resolves.toEqual({ code: 'code-2' });
+  });
+
+  it('reads the code from a fragment response', async () => {
+    vi.useFakeTimers();
+    popupAt('https://app.example/callback#code=code-3&state=expected');
+
+    const result = authorizeWithPopup('https://auth.example', 'expected');
+    await vi.advanceTimersByTimeAsync(500);
+
+    await expect(result).resolves.toEqual({ code: 'code-3' });
+  });
+
   it('tolerates cross-origin access and times out safely', async () => {
     vi.useFakeTimers();
     const close = vi.fn();
@@ -88,6 +143,18 @@ describe('authorizeWithPopup', () => {
 });
 
 describe('buildAuthorizationUrl', () => {
+  it('keeps a query the authorization URL already has', async () => {
+    const result = await buildAuthorizationUrl({
+      ...baseConfig,
+      authorizationUrl: 'https://b2c.example/oauth2/authorize?p=B2C_1_signin',
+    });
+
+    const url = new URL(result.url);
+    expect(url.searchParams.get('p')).toBe('B2C_1_signin');
+    expect(url.searchParams.get('client_id')).toBe('client');
+    expect(result.url.match(/\?/g)).toHaveLength(1);
+  });
+
   it('builds authorization URL with PKCE challenge and state', async () => {
     const result = await buildAuthorizationUrl(baseConfig);
 

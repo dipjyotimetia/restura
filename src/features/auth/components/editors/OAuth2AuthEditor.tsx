@@ -1,3 +1,4 @@
+import { scanVariableTokens } from '@shared/variables/tokens';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
@@ -22,11 +23,15 @@ import {
 } from '@/features/auth/lib/oauth2';
 import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { isRendererReadableSecret } from '@/features/auth/lib/readableSecret';
+import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { buildDesktopTransportConfig } from '@/features/http/lib/requestExecutor';
+import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron } from '@/lib/shared/platform';
+import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { unwrapSecret } from '@/lib/shared/secretRef';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig } from '@/types';
@@ -39,6 +44,38 @@ const AUTH_CODE_DESKTOP_MESSAGE =
   'Authorization Code sign-in is not available in the desktop app yet. Use another grant type or paste an access token below.';
 
 type OAuth2Settings = NonNullable<AuthConfig['oauth2']>;
+
+/**
+ * The flow's settings with `{{vars}}` resolved in the active request scope (token
+ * URL, client id / secret, scope, username, password, audience-like fields), as
+ * the send resolves them. A secret that exists only as a desktop keychain handle
+ * cannot be read here, so a reference to one is reported instead of being sent
+ * to the token endpoint as literal `{{name}}` text.
+ */
+function resolveFlowSettings(auth: AuthConfig): OAuth2Settings | undefined {
+  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const resolved = resolveAuthVariables(auth, (text) =>
+    resolveRequestScopeText(
+      text,
+      {
+        values,
+        secretNames: sendSecretNames,
+        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+      },
+      'OAuth 2.0 token request'
+    )
+  );
+  const leftover = Object.values(resolved.oauth2 ?? {})
+    .filter((value): value is string => typeof value === 'string')
+    .flatMap((value) => scanVariableTokens(value))
+    .find(({ name }) => Object.hasOwn(secretVariables, name));
+  if (leftover) {
+    throw new Error(
+      `The variable "${leftover.name}" is stored in the keychain, so it can't be read here to get a token. Enter the value directly, or paste an access token below.`
+    );
+  }
+  return resolved.oauth2;
+}
 
 /**
  * Apply a fresh token response. The refresh token and expiry always come from
@@ -136,19 +173,25 @@ export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
     };
 
     try {
+      // The template `oauth` is what gets saved; only the request uses the resolved copy.
+      const flowOauth = resolveFlowSettings(auth) ?? oauth;
       const config = {
-        grantType: oauth.grantType,
-        clientId: oauth.clientId,
-        tokenUrl: oauth.tokenUrl,
-        ...(oauth.clientSecret !== undefined && { clientSecret: unwrapSecret(oauth.clientSecret) }),
-        ...(oauth.authorizationUrl !== undefined && { authorizationUrl: oauth.authorizationUrl }),
-        ...(oauth.deviceAuthorizationUrl !== undefined && {
-          deviceAuthorizationUrl: oauth.deviceAuthorizationUrl,
+        grantType: flowOauth.grantType ?? oauth.grantType,
+        clientId: flowOauth.clientId ?? oauth.clientId,
+        tokenUrl: flowOauth.tokenUrl ?? oauth.tokenUrl,
+        ...(flowOauth.clientSecret !== undefined && {
+          clientSecret: unwrapSecret(flowOauth.clientSecret),
         }),
-        ...(oauth.redirectUri !== undefined && { redirectUri: oauth.redirectUri }),
-        ...(oauth.scope !== undefined && { scope: oauth.scope }),
-        ...(oauth.username !== undefined && { username: oauth.username }),
-        ...(oauth.password !== undefined && { password: unwrapSecret(oauth.password) }),
+        ...(flowOauth.authorizationUrl !== undefined && {
+          authorizationUrl: flowOauth.authorizationUrl,
+        }),
+        ...(flowOauth.deviceAuthorizationUrl !== undefined && {
+          deviceAuthorizationUrl: flowOauth.deviceAuthorizationUrl,
+        }),
+        ...(flowOauth.redirectUri !== undefined && { redirectUri: flowOauth.redirectUri }),
+        ...(flowOauth.scope !== undefined && { scope: flowOauth.scope }),
+        ...(flowOauth.username !== undefined && { username: flowOauth.username }),
+        ...(flowOauth.password !== undefined && { password: unwrapSecret(flowOauth.password) }),
       };
 
       let response: OAuth2TokenResponse;
