@@ -13,6 +13,8 @@ export interface McpArgumentField {
   sensitive?: boolean;
   /** Allowed values (JSON Schema `enum`), rendered as a select. */
   enumValues?: string[];
+  /** The original typed enum values, parallel to `enumValues`. */
+  enumValueTypes?: Array<string | number | boolean>;
   /** Number bounds (JSON Schema `minimum` / `maximum`). */
   minimum?: number;
   maximum?: number;
@@ -111,7 +113,7 @@ export function McpArgumentField({
             onChange={(event) => onChange(event.target.value)}
             spellCheck={false}
             className="w-full h-full min-h-[80px] bg-transparent outline-none resize-y font-mono text-sp-12 text-sp-text placeholder:text-sp-dim"
-            placeholder={field.type === 'array' ? '[]' : '{}'}
+            placeholder={field.type === 'array' ? '[]' : field.type === 'json' ? 'JSON' : '{}'}
           />
         </CodeEditorFrame>
       ) : (

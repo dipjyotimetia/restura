@@ -40,6 +40,51 @@ describe('McpInvokeForm', () => {
     ]);
   });
 
+  it('derives the effective type: drops null, infers from enum/properties/items, anyOf is raw JSON', () => {
+    const fields = flattenMcpArgumentFields({
+      type: 'object',
+      properties: {
+        n: { type: ['integer', 'null'] },
+        e: { enum: [1, 2] },
+        o: { properties: { a: { type: 'string' } } },
+        l: { items: { type: 'string' } },
+        u: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+      },
+    } as never);
+    expect(fields.map((f) => [f.name, f.type, f.isComplex])).toEqual([
+      ['n', 'integer', false],
+      ['e', 'number', false],
+      ['o', 'object', true],
+      ['l', 'array', true],
+      ['u', 'json', true],
+    ]);
+  });
+
+  it('sends a nullable integer as a number and keeps enum value types', () => {
+    const onCall = vi.fn();
+    const nullableTool = {
+      name: 'nullable',
+      inputSchema: {
+        type: 'object',
+        properties: { n: { type: ['integer', 'null'] }, e: { enum: [1, 2] } },
+      },
+    } as never;
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={nullableTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByPlaceholderText('integer'), { target: { value: '7' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).toHaveBeenCalled();
+    expect(onCall.mock.calls[0]![1]).toEqual({ n: 7, e: 2 });
+  });
+
   it('uses canonical argument parsing before delegating an invocation', () => {
     const onCall = vi.fn();
 
