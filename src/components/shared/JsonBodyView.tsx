@@ -7,6 +7,7 @@ import { Skeleton } from '@/components/ui/skeleton';
 import { Segmented } from '@/components/ui/spatial';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import { downloadFileName } from '@/lib/shared/responseFiles';
 
 // Above this size pretty-printing and the tree are skipped (main-thread cost).
@@ -53,7 +54,7 @@ export function JsonBodyView({ text, downloadName, editorPath }: JsonBodyViewPro
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
 
   const parsed = useMemo(() => parseJsonBody(text), [text]);
-  const shown = format === 'pretty' && parsed ? JSON.stringify(parsed.value, null, 2) : text;
+  const shown = format === 'pretty' && parsed ? formatJsonLossless(text) : text;
 
   const copy = async () => {
     try {

@@ -43,6 +43,7 @@ import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
 import { isCsvResponse } from '@/lib/shared/csvParser';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import { isElectron, isMac } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
@@ -87,11 +88,8 @@ const JsonPathQuery = lazyComponent(
 
 const formatJson = (body: string, force = false): string => {
   if (!force && body.length > PRETTY_PRINT_MAX_BYTES) return body;
-  try {
-    return JSON.stringify(JSON.parse(body), null, 2);
-  } catch {
-    return body;
-  }
+  // Lossless: keeps >2^53 integers, `1.0` and key order verbatim (H-5).
+  return formatJsonLossless(body);
 };
 
 function alpnLabel(alpn?: 'h1.1' | 'h2' | 'h3'): string {
