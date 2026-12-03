@@ -50,7 +50,9 @@ export function openSocksSocket(
     const socket = net.createConnection({
       host: proxy.host,
       port: proxy.port,
-      lookup: createSecureLookup(proxy.host, true, false),
+      // The proxy host is user-configured (Settings): private/loopback is legitimate
+      // (matches the HTTP ProxyAgent path); cloud metadata stays blocked.
+      lookup: createSecureLookup(proxy.host, true, true),
     });
     let settled = false;
     let dataListener: ((data: Buffer) => void) | undefined;

@@ -63,12 +63,15 @@ export function transportBaseUrl(url: string, dial: PinnedDial): string {
   return `${useTls ? 'https' : 'http'}://${parsed.hostname}:${dial.port}${prefix}`;
 }
 
+/** Close a call's idle HTTP/2 session shortly after its last stream ends. */
+export const IDLE_CONNECTION_TIMEOUT_MS = 5_000;
+
 // Shared baseUrl + Node http2/tls options + size caps for every transport flavour. The
 // request's trust material (custom CA / mTLS / verify toggle) maps onto Node's options, with
 // SNI + cert hostname check kept on the real hostname. readMaxBytes (SEC-G1, #929) replaces
 // connect's ~4 GiB default: checked per message on the envelope length prefix BEFORE
 // buffering, and handed to gzip/brotli as maxOutputLength (bombs) → RESOURCE_EXHAUSTED.
-function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: GrpcTlsConfig) {
+export function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: GrpcTlsConfig) {
   const host = new URL(url).hostname;
   const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
   const baseUrl = transportBaseUrl(url, dial);
@@ -91,6 +94,10 @@ function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: GrpcTlsConf
     nodeOptions,
     readMaxBytes: MAX_RESPONSE_SIZE,
     writeMaxBytes: MAX_RESPONSE_SIZE,
+    // Every call builds its own transport (and HTTP/2 session manager); connect's
+    // default keeps an idle session open for 15 minutes. The timer only runs while
+    // no stream is open, so in-flight streaming calls are unaffected.
+    idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS,
   };
 }
 

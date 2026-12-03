@@ -30,7 +30,7 @@ export interface PolicyTransportConfig {
   cipherSuites?: string;
 }
 
-function proxyForUrl(url: URL): PolicyTransportProxy | undefined {
+export function proxyForUrl(url: URL): PolicyTransportProxy | undefined {
   const proxy = getExecutionPolicy().proxy;
   const bypassed = isProxyBypassed(url.hostname, proxy.bypassList);
   if (!proxy.enabled || proxy.type === 'none' || !proxy.host || bypassed) return undefined;

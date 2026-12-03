@@ -1,5 +1,6 @@
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { assertExecutionPolicyReady, getExecutionPolicy } from '../security/execution-policy';
+import { assertPinnedFetchCanHonorPolicy, proxyForUrl } from '../security/policy-transport';
 
 /**
  * TLS material for a gRPC dial over `https://` / `grpcs://`. Mirrors the HTTP
@@ -29,6 +30,16 @@ type GrpcPolicyTransportConfig = {
 };
 
 /**
+ * gRPC dials the DNS-pinned address directly (http2 connect), so a Settings
+ * proxy that applies to the target cannot be honored: fail closed instead of
+ * quietly dialing direct (same contract as the other pinned transports).
+ */
+function assertNoApplicableProxy(url: URL): void {
+  const proxy = proxyForUrl(url);
+  assertPinnedFetchCanHonorPolicy({ url: url.href, ...(proxy ? { proxy } : {}) });
+}
+
+/**
  * Fold the acknowledged policy into an outbound unary or streaming gRPC call.
  * Request values remain deliberate overrides; absent fields inherit the
  * URL-scoped certificate choice and global timeout/TLS defaults.
@@ -39,6 +50,7 @@ export function resolveGrpcExecutionPolicy<
   assertExecutionPolicyReady();
   const policy = getExecutionPolicy();
   const url = new URL(config.url);
+  assertNoApplicableProxy(url);
   const hostClientCert = selectCertForUrl(url, policy.certificates.clientCertificates);
   const hostCaCert = selectCertForUrl(url, policy.certificates.caCertificates);
 
@@ -58,6 +70,7 @@ export function resolveGrpcReflectionExecutionPolicy<
   assertExecutionPolicyReady();
   const policy = getExecutionPolicy();
   const url = new URL(config.url);
+  assertNoApplicableProxy(url);
   const hostClientCert = selectCertForUrl(url, policy.certificates.clientCertificates);
   const hostCaCert = selectCertForUrl(url, policy.certificates.caCertificates);
 

@@ -103,12 +103,31 @@ function delay(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
-export async function startMockServer(opts: {
+// Start/stop mutate the single `active` slot across awaits (close, listen), so
+// overlapping calls must run one at a time — otherwise two starts both pass the
+// stop step and the second overwrites `active`, orphaning the first listener.
+let lifecycle: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = lifecycle.then(task, task);
+  lifecycle = run.catch(() => undefined);
+  return run;
+}
+
+export function startMockServer(opts: {
   collectionId: string;
   port?: number;
   routes: MockRoute[];
 }): Promise<MockServerStatus> {
-  await stopMockServer();
+  return serialize(() => startMockServerNow(opts));
+}
+
+async function startMockServerNow(opts: {
+  collectionId: string;
+  port?: number;
+  routes: MockRoute[];
+}): Promise<MockServerStatus> {
+  await stopMockServerNow();
 
   const routes = opts.routes;
   let boundPort = -1; // set once listening; requests cannot arrive earlier
@@ -184,7 +203,11 @@ export async function startMockServer(opts: {
   });
 }
 
-export async function stopMockServer(): Promise<MockServerStatus> {
+export function stopMockServer(): Promise<MockServerStatus> {
+  return serialize(stopMockServerNow);
+}
+
+async function stopMockServerNow(): Promise<MockServerStatus> {
   if (!active) return { running: false };
   const { server } = active;
   active = null;

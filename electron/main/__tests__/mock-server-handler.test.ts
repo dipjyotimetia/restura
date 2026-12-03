@@ -132,3 +132,29 @@ describe('mock server Host check', () => {
     expect(bad.body).not.toContain('pong');
   });
 });
+
+describe('mock server lifecycle serialization', () => {
+  afterEach(async () => {
+    await stopMockServer();
+  });
+
+  const canConnect = (port: number): Promise<boolean> =>
+    new Promise((resolve) => {
+      const req = http.get({ host: '127.0.0.1', port, path: '/' }, (res) => {
+        res.resume();
+        resolve(true);
+      });
+      req.on('error', () => resolve(false));
+    });
+
+  it('overlapping starts leave exactly one listener that Stop closes', async () => {
+    const [a, b] = await Promise.all([
+      startMockServer({ collectionId: 'a', routes: [] }),
+      startMockServer({ collectionId: 'b', routes: [] }),
+    ]);
+    expect(await canConnect(a.port as number)).toBe(false);
+    expect(await canConnect(b.port as number)).toBe(true);
+    await stopMockServer();
+    expect(await canConnect(b.port as number)).toBe(false);
+  });
+});
