@@ -28,8 +28,10 @@ Two things make that a code-execution path:
   - `core.hooksPath=<null device>` (`/dev/null`, `NUL` on Windows) — no repo hook runs;
   - `diff.external=` — no external diff program;
   - `core.fsmonitor=` and `core.sshCommand=` — kept from before;
-  - `safe.bareRepository=explicit` — Git ignores a bare repository it discovers in the tree.
-- **No renderer access to Git metadata.** `isPathSafe` and `isPathRealSafe` refuse any path with a `.git` component, for reads and writes (`hasGitMetadataSegment`). NTFS aliases (trailing dots/spaces, 8.3 names such as `GIT~1`) and symlinks that resolve into a `.git` directory are refused too. Reads are refused because `.git/config` can embed remote credentials. This covers the drivers that `-c` cannot blanket-disable (their names are arbitrary).
+  - `safe.bareRepository=explicit` — Git ignores a bare repository it discovers in the tree;
+  - `credential.helper=` (an empty value resets the helper list) and `core.askPass=` — no repo-configured credential helper or askpass program runs. `SSH_ASKPASS` is stripped from the child environment alongside `GIT_*`.
+- **Absolute git path.** `runGit` no longer spawns a bare `git`: on Windows libuv searches the child's cwd before `PATH`, so a cloned repo containing `git.exe`/`git.com` would run. `electron/main/security/git-resolve.ts` resolves git once through `resolveStdioCommand` (absolute `PATH` entries only, never the cwd; `.exe`/`.com` only, no `.cmd`/`.bat`), caches it, and spawns the absolute path. If git is not found, `runGit` fails with the `git-missing` error.
+- **No renderer access to Git metadata.** `isPathSafe` and `isPathRealSafe` refuse any path with a `.git` component, for reads and writes (`hasGitMetadataSegment`). NTFS aliases (trailing dots/spaces, 8.3 names such as `GIT~1`) and symlinks that resolve into a `.git` directory are refused too. Reads are refused because `.git/config` can embed remote credentials. This narrows the drivers that `-c` cannot blanket-disable (their names are arbitrary) but does not remove the risk; see Consequences.
 - Signing configuration (`commit.gpgSign`, `gpg.program`) is not overridden; signed commits keep working.
 
 ## Alternatives considered
@@ -42,13 +44,13 @@ Two things make that a code-execution path:
 
 **Positive**
 
-- A cloned repo or a compromised renderer can no longer get main to run a hook or external diff through Restura's Git dialog.
+- A cloned repo or a compromised renderer can no longer get main to run a hook, external diff, credential helper or askpass program, or a planted `git.exe`, through Restura's Git dialog.
 - The renderer cannot read `.git/config` credentials or plant config.
 
 **Negative**
 
 - User hooks (husky, commitlint, lint-staged, `post-merge` installers) do not run for commits, merges or pulls made in Restura. Users who rely on them commit from a terminal. [Collections](/guides/collections/) says so.
-- Filter / merge / textconv drivers configured by the user in the repo still run (they cannot be blanket-disabled); the protection is that the renderer cannot write them.
+- Filter / merge / textconv / gpg drivers configured in the repo still run (they cannot be blanket-disabled). The renderer cannot write them, but they remain a residual risk when the user opens a folder whose `.git/` came from elsewhere (a cloned or downloaded repo, an archive).
 - A collection that the user intentionally keeps inside a bare repository needs an explicit `--git-dir`, which Restura does not pass.
 
 ## References

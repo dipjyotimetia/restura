@@ -2,6 +2,7 @@ import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import { promisify } from 'node:util';
+import { getGitExecutable } from '../security/git-resolve';
 
 const execFileAsync = promisify(execFile);
 
@@ -97,7 +98,10 @@ export function withGitLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
 // name programs git would execute on our behalf; command-line `-c` wins over
 // every config file. Filter/merge/textconv drivers have arbitrary names and
 // cannot be blanket-disabled here — writes under `.git/` are refused by the fs
-// guard (`isPathSafe` in storage/file-operations.ts) for that reason.
+// guard (`isPathSafe` in storage/file-operations.ts) for that reason; they remain
+// a residual risk when the user opens a folder whose .git/ came from elsewhere.
+// `credential.helper=` (empty) resets the helper list so repo-configured helpers
+// never run; `core.askPass=` disables a repo-configured askpass program.
 const GIT_NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 export const GIT_HARDENING_ARGS: readonly string[] = [
   '-c',
@@ -110,14 +114,27 @@ export const GIT_HARDENING_ARGS: readonly string[] = [
   'diff.external=',
   '-c',
   'safe.bareRepository=explicit',
+  '-c',
+  'credential.helper=',
+  '-c',
+  'core.askPass=',
 ];
 
 export async function runGit(cwd: string, args: string[]): Promise<string> {
+  const gitPath = await getGitExecutable();
+  if (!gitPath) {
+    throw new GitError(
+      'git is not installed or not on PATH. Install git to use git-native collections.',
+      'git-missing'
+    );
+  }
   try {
     const safeEnv = Object.fromEntries(
-      Object.entries(process.env).filter(([key]) => !key.startsWith('GIT_'))
+      Object.entries(process.env).filter(
+        ([key]) => !key.startsWith('GIT_') && key.toUpperCase() !== 'SSH_ASKPASS'
+      )
     );
-    const { stdout } = await execFileAsync('git', [...GIT_HARDENING_ARGS, ...args], {
+    const { stdout } = await execFileAsync(gitPath, [...GIT_HARDENING_ARGS, ...args], {
       cwd,
       maxBuffer: MAX_GIT_OUTPUT_BYTES,
       timeout: ['clone', 'fetch', 'push'].includes(args[0] ?? '')
