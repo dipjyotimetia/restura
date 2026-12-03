@@ -21,6 +21,7 @@ import { formatLongTimestamp } from '@/lib/shared/console-format';
 import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { capabilitiesForDesktopModel } from '../lib/agentModelCapabilities';
+import { finalCellStatus } from '../lib/cellStatus';
 import { type StreamHandle, specFor, streamLlm } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
 import { plural } from '../lib/plural';
@@ -257,7 +258,13 @@ export function Playground() {
                 if (!cell) return prev;
                 return {
                   ...prev,
-                  [m.key]: { ...cell, status: reason === 'error' ? 'error' : 'done' },
+                  [m.key]: {
+                    ...cell,
+                    status: finalCellStatus(cell.status, reason),
+                    ...(reason === 'cancelled' && cell.status !== 'error'
+                      ? { error: 'Stopped before completion' }
+                      : {}),
+                  },
                 };
               });
             },
