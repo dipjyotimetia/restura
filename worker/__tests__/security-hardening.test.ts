@@ -133,6 +133,18 @@ describe('dev bypass on Node also requires a loopback socket peer', () => {
   it('keeps the loopback check under TRUST_PROXY', async () => {
     expect((await post(nodeApp('203.0.113.9', true))).status).toBe(403);
   });
+
+  it('accepts a container bridge peer only with DEV_BYPASS_ALLOW_REMOTE_PEER=true', async () => {
+    const a = nodeApp('172.17.0.1');
+    const req = (env: Env) =>
+      a.request(
+        'http://localhost/api/ws-ticket',
+        { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' },
+        env
+      );
+    expect((await req(DEV)).status).toBe(403);
+    expect((await req({ ...DEV, DEV_BYPASS_ALLOW_REMOTE_PEER: 'true' })).status).not.toBe(403);
+  });
 });
 
 describe('self-host security headers', () => {

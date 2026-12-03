@@ -18,6 +18,9 @@ services:
       HOST: 0.0.0.0
       ENVIRONMENT: development
       DEV_BYPASS_AUTH: 'true'
+      # Inside the container the TCP peer is the bridge gateway, not loopback;
+      # the 127.0.0.1-only port binding above is what keeps this stack local.
+      DEV_BYPASS_ALLOW_REMOTE_PEER: 'true'
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
       interval: 10s

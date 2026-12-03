@@ -216,9 +216,16 @@ export async function proxyAuthMiddleware(
     }
     // Node only (the self-host entry records the TCP peer): Host is
     // client-chosen, so also require the socket peer to be loopback. Unset on
-    // Workers/Miniflare, where the path is unchanged.
+    // Workers/Miniflare, where the path is unchanged. A containerised dev
+    // stack sees the bridge gateway as its peer; it opts out explicitly with
+    // DEV_BYPASS_ALLOW_REMOTE_PEER=true and relies on a 127.0.0.1-only port
+    // binding instead (docker-compose.local.yml).
     const peer = c.get('peerAddress');
-    if (peer !== undefined && !isLoopbackAddress(peer)) {
+    if (
+      peer !== undefined &&
+      !isLoopbackAddress(peer) &&
+      c.env.DEV_BYPASS_ALLOW_REMOTE_PEER !== 'true'
+    ) {
       return c.json(
         { error: 'Peer not allowed: the auth bypass accepts only loopback connections' },
         403
