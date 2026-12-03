@@ -16,6 +16,7 @@ function installHint(platform: ReturnType<typeof getPlatform>): string {
 export function KeychainStatusBanner(): ReactElement | null {
   const [status, setStatus] = useState<KeychainStatus | null>(null);
   const [rotating, setRotating] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const refresh = useCallback(async (): Promise<void> => {
     const api = getElectronAPI();
@@ -41,6 +42,9 @@ export function KeychainStatusBanner(): ReactElement | null {
     try {
       const result = await api.keychain.rotate();
       setStatus(result.status);
+      setNotice(result.reason ?? null);
+    } catch {
+      setNotice('Could not re-check the keychain status. Restart the app and try again.');
     } finally {
       setRotating(false);
     }
@@ -49,10 +53,10 @@ export function KeychainStatusBanner(): ReactElement | null {
   if (!isElectron() || !status || status.mode !== 'plaintext') return null;
 
   const platform = getPlatform();
-  const reasonText =
-    status.reason === 'decrypt-failed'
-      ? 'A previously-encrypted key failed to decrypt — your keychain may have been reset.'
-      : 'Your OS does not expose a keychain backend to Electron.';
+  const keyUnavailable = status.reason === 'decrypt-failed';
+  const reasonText = keyUnavailable
+    ? 'A stored encryption key could not be unlocked by the OS keychain (it may be locked, unavailable or reset). The affected storage stays closed and its key file is untouched.'
+    : 'Your OS does not expose a keychain backend to Electron.';
 
   return (
     <div
@@ -65,11 +69,18 @@ export function KeychainStatusBanner(): ReactElement | null {
         <div className="flex-1">
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
-            Secrets are stored without OS-keychain protection
+            {keyUnavailable
+              ? 'Encrypted storage is unavailable: the keychain could not unlock its key'
+              : 'Secrets are stored without OS-keychain protection'}
           </div>
           <p className="mt-1 text-xs text-amber-200/90">
             {reasonText} {installHint(platform)}
           </p>
+          {notice && (
+            <p className="mt-1 text-xs text-amber-100" role="status">
+              {notice}
+            </p>
+          )}
           {status.plaintextStores.length > 0 && (
             <p className="mt-1 text-xs text-amber-200/70">
               Affected: {status.plaintextStores.join(', ')}
