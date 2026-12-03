@@ -154,7 +154,7 @@ const unknownDynamicVarCounts = new Map<string, number>();
 
 export function applyDynamicVariables(text: string): string {
   return text.replace(PATTERN, (match, name: string) => {
-    const generator = HELPERS[name];
+    const generator = Object.hasOwn(HELPERS, name) ? HELPERS[name] : undefined;
     if (generator) return generator();
     unknownDynamicVarCounts.set(name, (unknownDynamicVarCounts.get(name) ?? 0) + 1);
     return match;

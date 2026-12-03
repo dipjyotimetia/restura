@@ -73,13 +73,16 @@ export async function websocketHandler(c: Context<{ Bindings: Env }>): Promise<R
   // Open the upstream via fetch() with Upgrade header — documented Workers
   // pattern for outbound WS-client connections.
   const upstreamUrl = spec.target.replace(/^ws/, 'http');
-  const sanitisedHeaders = sanitizeRequestHeaders({
+  // Sanitize only the user-supplied headers, then add the handshake headers:
+  // REQUEST_DENY strips `Upgrade`, so setting it before sanitizing made the
+  // upstream fetch a plain GET that never upgrades.
+  const sanitisedHeaders: Record<string, string> = {
+    ...sanitizeRequestHeaders(spec.headers ?? {}),
     Upgrade: 'websocket',
     ...(spec.protocols && spec.protocols.length > 0
       ? { 'Sec-WebSocket-Protocol': spec.protocols.join(',') }
       : {}),
-    ...(spec.headers ?? {}),
-  });
+  };
   let upstreamRes: Response;
   try {
     upstreamRes = await fetch(upstreamUrl, { headers: sanitisedHeaders, redirect: 'manual' });
