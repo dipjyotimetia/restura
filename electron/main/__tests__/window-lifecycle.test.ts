@@ -6,7 +6,11 @@ import { createReloadTracker, rendererGoneAction } from '../lifecycle/renderer-r
 
 vi.mock('electron', () => ({
   app: { getPath: () => '/tmp', isReady: () => true },
-  BrowserWindow: { fromWebContents: vi.fn() },
+  BrowserWindow: {
+    fromWebContents: vi.fn(),
+    getFocusedWindow: vi.fn(),
+    getAllWindows: vi.fn(() => []),
+  },
   dialog: {},
   ipcMain: { handle: vi.fn(), on: vi.fn() },
   Menu: {},
@@ -14,7 +18,13 @@ vi.mock('electron', () => ({
   shell: {},
 }));
 
-import { boundsIntersectAnyDisplay, sanitizeWindowState } from '../window-manager';
+import { BrowserWindow } from 'electron';
+import {
+  boundsIntersectAnyDisplay,
+  getOrCreateWindow,
+  runWhenWindowLoaded,
+  sanitizeWindowState,
+} from '../window-manager';
 
 function sender(id: number, focused = false) {
   let destroyed = false;
@@ -124,5 +134,80 @@ describe('renderer reload tracker (K-11)', () => {
     t.markCrashed();
     vi.advanceTimersByTime(5000);
     expect(rendererGoneAction(t.count(), 'crashed')).toBe('give-up');
+  });
+});
+
+describe('renderer reload tracker reset (K-11)', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  it('clears the count and cancels a pending stability refund', () => {
+    const t = createReloadTracker(1000);
+    t.recordReload();
+    t.markLoaded();
+    t.reset();
+    expect(t.count()).toBe(0);
+    t.recordReload();
+    vi.advanceTimersByTime(5000);
+    // The cancelled timer must not refund the reload recorded after the reset.
+    expect(t.count()).toBe(1);
+  });
+});
+
+type FakeWindow = {
+  isDestroyed: () => boolean;
+  webContents: { isLoading: () => boolean; once: ReturnType<typeof vi.fn> };
+  destroy: () => void;
+};
+
+function fakeWindow(loading: boolean): FakeWindow {
+  let destroyed = false;
+  return {
+    isDestroyed: () => destroyed,
+    webContents: { isLoading: () => loading, once: vi.fn() },
+    destroy: () => {
+      destroyed = true;
+    },
+  };
+}
+
+describe('deep-link target window (K-2, K-3)', () => {
+  it('reuses the focused window instead of opening another', () => {
+    const win = fakeWindow(false);
+    vi.mocked(BrowserWindow.getFocusedWindow).mockReturnValueOnce(win as never);
+    expect(getOrCreateWindow(false)).toBe(win);
+  });
+
+  it('runs at once on a loaded window', () => {
+    const win = fakeWindow(false);
+    const fn = vi.fn();
+    runWhenWindowLoaded(win as never, fn);
+    expect(fn).toHaveBeenCalledWith(win);
+  });
+
+  it('waits for did-finish-load, and skips a window destroyed meanwhile', () => {
+    const win = fakeWindow(true);
+    const fn = vi.fn();
+    runWhenWindowLoaded(win as never, fn);
+    expect(fn).not.toHaveBeenCalled();
+    const [event, onLoad] = win.webContents.once.mock.calls[0] as [string, () => void];
+    expect(event).toBe('did-finish-load');
+    onLoad();
+    expect(fn).toHaveBeenCalledTimes(1);
+
+    const gone = fakeWindow(true);
+    const late = vi.fn();
+    runWhenWindowLoaded(gone as never, late);
+    gone.destroy();
+    (gone.webContents.once.mock.calls[0]?.[1] as () => void)();
+    expect(late).not.toHaveBeenCalled();
+  });
+
+  it('does nothing for a destroyed window', () => {
+    const win = fakeWindow(false);
+    win.destroy();
+    const fn = vi.fn();
+    runWhenWindowLoaded(win as never, fn);
+    expect(fn).not.toHaveBeenCalled();
   });
 });
