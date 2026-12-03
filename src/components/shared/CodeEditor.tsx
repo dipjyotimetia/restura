@@ -71,7 +71,7 @@ export default function CodeEditor({
   getVariableStatus,
 }: CodeEditorProps) {
   const ariaLabel = ariaLabelProp ?? (readOnly ? 'Code viewer' : 'Code editor');
-  const { theme } = useTheme();
+  const { resolvedTheme } = useTheme();
   const editorRef = useRef<Monaco.editor.IStandaloneCodeEditor | null>(null);
   const monacoRef = useRef<typeof Monaco | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
@@ -323,7 +323,7 @@ export default function CodeEditor({
             <span className="text-sp-12 font-mono text-sp-dim animate-pulse">Loading editor…</span>
           </div>
         }
-        theme={theme === 'dark' ? 'restura-dark' : 'restura-light'}
+        theme={resolvedTheme === 'dark' ? 'restura-dark' : 'restura-light'}
         beforeMount={handleBeforeEditorMount}
         onChange={handleChange}
         onMount={handleEditorDidMount}

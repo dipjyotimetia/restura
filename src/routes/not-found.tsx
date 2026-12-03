@@ -13,9 +13,9 @@ export default function NotFound() {
             style={{
               textShadow: '0 0 40px var(--sp-accent), 0 0 80px var(--sp-accent)',
             }}
-            aria-label="Error 404"
           >
-            404
+            <span aria-hidden="true">404</span>
+            <span className="sr-only">Error 404</span>
           </span>
         </div>
 

@@ -126,9 +126,10 @@ describe('KeyValueEditor', () => {
     const keepLocal = screen.getByRole('button', { name: 'Keep local (exclude from export)' });
     expect(keepLocal).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(keepLocal);
-    const include = screen.getByRole('button', { name: 'Include in export' });
-    expect(include).toHaveAttribute('aria-pressed', 'true');
-    await userEvent.click(include);
+    // The label is constant; only aria-pressed carries the state.
+    const pressed = screen.getByRole('button', { name: 'Keep local (exclude from export)' });
+    expect(pressed).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(pressed);
     expect(
       screen.getByRole('button', { name: 'Keep local (exclude from export)' })
     ).toHaveAttribute('aria-pressed', 'false');
@@ -136,7 +137,7 @@ describe('KeyValueEditor', () => {
 
   it('explains a local-only row in its tooltip', async () => {
     render(<Harness initial={[row({ private: true })]} enablePrivate />);
-    await userEvent.hover(screen.getByRole('button', { name: 'Include in export' }));
+    await userEvent.hover(screen.getByRole('button', { name: 'Keep local (exclude from export)' }));
     expect(await screen.findByRole('tooltip')).toHaveTextContent(
       'Local only — excluded from export and Git sync'
     );

@@ -132,7 +132,8 @@ export function WindowChrome({
           style={{ background: 'currentColor' }}
           aria-hidden="true"
         />
-        {envName}
+        {/* Truncated at phone width so the centred pill can't overlap Search. */}
+        <span className="truncate max-[640px]:max-w-[8ch]">{envName}</span>
       </span>
     </button>
   );
@@ -233,7 +234,9 @@ export function WindowChrome({
           )}
         >
           <span>Search</span>
-          <Kbd size="xs">{modLabel('K')}</Kbd>
+          <Kbd size="xs" className="max-[640px]:hidden">
+            {modLabel('K')}
+          </Kbd>
         </button>
 
         {onToggleAi && (
@@ -258,6 +261,7 @@ export function WindowChrome({
         )}
         <ChromeIconButton
           label="Report a bug"
+          className="max-[640px]:hidden"
           onClick={onOpenBugReport}
           icon={<Bug className="h-3.5 w-3.5" aria-hidden="true" />}
         />
@@ -275,12 +279,13 @@ interface ChromeIconButtonProps {
   label: string;
   icon: React.ReactNode;
   onClick?: () => void;
+  className?: string;
 }
 
 /**
  * Small icon-only chrome button (30×30) used in the right cluster.
  */
-function ChromeIconButton({ label, icon, onClick }: ChromeIconButtonProps) {
+function ChromeIconButton({ label, icon, onClick, className }: ChromeIconButtonProps) {
   return (
     <button
       type="button"
@@ -290,7 +295,8 @@ function ChromeIconButton({ label, icon, onClick }: ChromeIconButtonProps) {
       className={cn(
         'inline-flex items-center justify-center size-[30px] rounded-sp-btn',
         'text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+        className
       )}
     >
       {icon}
