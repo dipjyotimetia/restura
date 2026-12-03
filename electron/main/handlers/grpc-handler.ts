@@ -24,6 +24,7 @@ import {
   runConnectStream,
 } from './grpc-connect';
 import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
+import { estimateSize, sanitizeErrorMessage } from './grpc-response-utils';
 import type { PinnedDial } from './grpc-transport';
 import {
   disposeAllUnaryCalls,
@@ -31,6 +32,8 @@ import {
   runTrackedUnaryCall,
   unaryResult,
 } from './grpc-unary-calls';
+
+export { sanitizeErrorMessage } from './grpc-response-utils';
 
 const log = createLogger('grpc');
 
@@ -148,36 +151,6 @@ export const STREAM_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
  * "No deadline" (timeoutMs 0 / omitted) is honoured only for live streams.
  */
 export const DEFAULT_SYNC_DEADLINE_MS = 30_000;
-
-// Helper to estimate object size in bytes
-function estimateSize(obj: unknown): number {
-  try {
-    return Buffer.byteLength(JSON.stringify(obj), 'utf8');
-  } catch {
-    return 0;
-  }
-}
-
-// Sanitize error messages to remove internal details
-export function sanitizeErrorMessage(message: string | undefined): string {
-  if (!message) return 'Unknown error';
-
-  // Remove file paths
-  let sanitized = message.replace(/\/[^\s]+\.(ts|js|proto)/g, '[file]');
-
-  // Remove stack traces
-  sanitized = sanitized.replace(/\s+at\s+.+/g, '');
-
-  // Remove internal error codes/references
-  sanitized = sanitized.replace(/\[internal:[^\]]+\]/gi, '');
-
-  // Truncate very long messages
-  if (sanitized.length > 500) {
-    sanitized = `${sanitized.substring(0, 500)}...`;
-  }
-
-  return sanitized || 'Unknown error';
-}
 
 /**
  * Reap idle streams (no traffic for {@link STREAM_IDLE_TIMEOUT_MS}) and stale

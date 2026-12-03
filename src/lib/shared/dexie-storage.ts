@@ -13,7 +13,15 @@ import {
   resetKeyProviderCache,
   StorageKeyUnavailableError,
 } from './keyProvider';
-import { signalPeerChanged, signalQuarantine } from './persistence/storageEvents';
+import { signalQuarantine } from './persistence/storageEvents';
+import {
+  broadcastWrite,
+  clearPeerStale,
+  isPeerStale,
+  isPersistenceFrozen,
+  resetWriteCoordinationForTests,
+  serializedWrite,
+} from './persistence/writeCoordination';
 import { getElectronAPI, isElectron } from './platform';
 
 // Singleton encryption key cache, plus the in-flight load so concurrent first
@@ -138,182 +146,22 @@ export interface DexieStorageConfig {
   encrypt?: boolean;
 }
 
-/**
- * Persistence freeze (S-11). Clear / Secure delete / Import rewrite Dexie out
- * from under live Zustand stores, which would otherwise re-persist their stale
- * state over the new rows before the page reloads. While frozen, every adapter
- * write is dropped. Module-level on purpose: it must outlive any component.
- */
-let persistenceFrozen = false;
-
-export function freezePersistence(): void {
-  persistenceFrozen = true;
-}
-
-/** Lift the freeze (only needed when the destructive action failed and the app keeps running). */
-export function unfreezePersistence(): void {
-  persistenceFrozen = false;
-}
-
-export function isPersistenceFrozen(): boolean {
-  return persistenceFrozen;
-}
-
-/**
- * Per-(table,name) write serialization (S-8). Each write encrypts then puts, so
- * two concurrent writes could land out of order and an older snapshot could
- * overwrite a newer one. At most one write per name is in flight; while it runs,
- * only the NEWEST pending snapshot is kept (superseded ones are dropped, their
- * callers resolve when the newest lands). `doWrite` must not throw.
- */
-interface QueuedWrite<V> {
-  value: V;
-  waiters: Array<() => void>;
-}
-const writeQueues = new Map<string, { running: boolean; queued: QueuedWrite<never> | null }>();
-
-async function serializedWrite<V>(
-  key: string,
-  value: V,
-  doWrite: (v: V) => Promise<void>
-): Promise<void> {
-  let st = writeQueues.get(key);
-  if (!st) {
-    st = { running: false, queued: null };
-    writeQueues.set(key, st);
-  }
-  const state = st;
-  if (state.running) {
-    return new Promise<void>((resolve) => {
-      const waiters = state.queued?.waiters ?? [];
-      waiters.push(resolve);
-      state.queued = { value: value as never, waiters };
-    });
-  }
-  state.running = true;
-  let waiting: Array<() => void> = [];
-  try {
-    await doWrite(value);
-    for (let next = state.queued; next; next = state.queued) {
-      state.queued = null;
-      waiting = next.waiters;
-      await doWrite(next.value as V);
-      for (const w of waiting) w();
-      waiting = [];
-    }
-  } finally {
-    state.running = false;
-    const stranded = state.queued;
-    state.queued = null;
-    writeQueues.delete(key);
-    for (const w of waiting) w();
-    for (const w of stranded?.waiters ?? []) w();
-  }
-}
-
-/**
- * Cross-context coordination (S-3). Every persisted store is ONE row written
- * whole, so two tabs overwrite each other. After each write we tell peers via
- * BroadcastChannel. A peer either rehydrates the store (if it registered a
- * rehydrator) or marks the row stale: it stops writing that row — so it can
- * never clobber the newer data — and raises a notice asking for a reload.
- */
-const SYNC_CHANNEL = 'restura-dexie-sync';
-interface SyncMessage {
-  table: string;
-  name: string;
-}
-const peerStale = new Set<string>();
-const peerRehydrators = new Map<string, () => unknown>();
-/** Keys whose next completed write is a rehydrate echo and must not re-broadcast. */
-const suppressBroadcastUntil = new Map<string, number>();
-let syncChannel: BroadcastChannel | null | undefined;
-
-function getSyncChannel(): BroadcastChannel | null {
-  if (syncChannel !== undefined) return syncChannel;
-  if (typeof window === 'undefined' || typeof BroadcastChannel === 'undefined') {
-    syncChannel = null;
-    return null;
-  }
-  try {
-    const channel = new BroadcastChannel(SYNC_CHANNEL);
-    channel.onmessage = (event: MessageEvent<SyncMessage>) => {
-      const msg = event.data;
-      if (!msg || typeof msg.table !== 'string' || typeof msg.name !== 'string') return;
-      handlePeerWrite(`${msg.table}/${msg.name}`);
-    };
-    syncChannel = channel;
-  } catch {
-    syncChannel = null;
-  }
-  return syncChannel;
-}
-
-function handlePeerWrite(key: string): void {
-  if (typeof window === 'undefined') return;
-  const rehydrate = peerRehydrators.get(key);
-  if (rehydrate) {
-    suppressBroadcastUntil.set(key, Date.now() + 2000);
-    try {
-      void Promise.resolve(rehydrate()).catch((error: unknown) => {
-        console.error(`[dexie-storage] peer rehydrate failed for ${key}:`, error);
-      });
-    } catch (error) {
-      console.error(`[dexie-storage] peer rehydrate failed for ${key}:`, error);
-    }
-    return;
-  }
-  peerStale.add(key);
-  signalPeerChanged(key);
-}
-
-function broadcastWrite(tableName: string, name: string): void {
-  const key = `${tableName}/${name}`;
-  const until = suppressBroadcastUntil.get(key);
-  if (until !== undefined) {
-    suppressBroadcastUntil.delete(key);
-    if (Date.now() < until) return;
-  }
-  try {
-    getSyncChannel()?.postMessage({ table: tableName, name } satisfies SyncMessage);
-  } catch {
-    /* best-effort */
-  }
-}
-
-/**
- * Opt a store into live cross-tab sync: `rehydrate` (typically
- * `() => useStore.persist.rehydrate()`) runs when another tab writes this row.
- * Stores that do not register are marked stale instead (see above).
- */
-export function registerPeerRehydrator(
-  tableName: string,
-  name: string,
-  rehydrate: () => unknown
-): () => void {
-  getSyncChannel();
-  const key = `${tableName}/${name}`;
-  peerRehydrators.set(key, rehydrate);
-  return () => {
-    if (peerRehydrators.get(key) === rehydrate) peerRehydrators.delete(key);
-  };
-}
-
 /** Test-only: forget all coordination state. */
 export function __resetDexieStorageStateForTests(): void {
-  persistenceFrozen = false;
   cachedEncryptionKey = null;
   encryptionKeyLoading = null;
   resetEncryptionCaches();
-  peerStale.clear();
-  peerRehydrators.clear();
-  suppressBroadcastUntil.clear();
+  resetWriteCoordinationForTests();
   readFailed.clear();
   hydration.clear();
-  writeQueues.clear();
-  syncChannel?.close();
-  syncChannel = undefined;
 }
+
+export {
+  freezePersistence,
+  isPersistenceFrozen,
+  registerPeerRehydrator,
+  unfreezePersistence,
+} from './persistence/writeCoordination';
 
 /**
  * Get table by name with proper typing
@@ -355,7 +203,7 @@ export async function setDexieStorageItemStrict(
   value: unknown,
   encrypt = true
 ): Promise<void> {
-  if (persistenceFrozen) {
+  if (isPersistenceFrozen()) {
     throw new Error('Storage is being reset or restored; this write was not saved.');
   }
   const jsonString = JSON.stringify(value);
@@ -414,7 +262,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       // The read itself succeeded: a missing row is genuinely "no data".
       readFailed.delete(failKey(name));
       // We now hold what is on disk, so a prior peer-stale mark is resolved.
-      peerStale.delete(failKey(name));
+      clearPeerStale(failKey(name));
 
       if (!record?.encryptedData) return null;
 
@@ -495,7 +343,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       }
 
       // A freeze or peer change can land while we were encrypting.
-      if (persistenceFrozen || peerStale.has(failKey(name))) return;
+      if (isPersistenceFrozen() || isPeerStale(failKey(name))) return;
       const table = getTable(tableName);
       const record = createStorageRecord(name, dataToStore);
       await table.put(record);
@@ -537,9 +385,9 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       const hydrating = hydration.get(failKey(name));
       if (hydrating) await hydrating;
 
-      if (persistenceFrozen) return;
+      if (isPersistenceFrozen()) return;
 
-      if (peerStale.has(failKey(name))) {
+      if (isPeerStale(failKey(name))) {
         console.warn(
           `[dexie-storage] not writing "${name}": another tab changed it, so this tab's ` +
             `copy is stale and would overwrite the newer data. Reload to continue.`

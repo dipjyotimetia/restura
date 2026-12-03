@@ -9,11 +9,9 @@ import {
   buildProxyFormFields,
   collectEnabledHeaders,
   collectQueryPairs,
-  isSendableRow,
   mapProxyBodyType,
   type QueryPair,
 } from '@shared/protocol/request-spec';
-import { type CookieHop, responseSetCookies } from '@shared/protocol/set-cookie';
 import {
   basicAuthReferencesSecretVariable,
   SecretVariableReferenceError,
@@ -29,7 +27,7 @@ import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { assertPostmanSendable } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { persistableRefreshedAuth, refreshOAuth2Auth } from '@/features/auth/lib/tokenRefresh';
-import { responseCookieHops, withJarCookies } from '@/features/http/lib/cookieJar';
+import { withJarCookies } from '@/features/http/lib/cookieJar';
 import { buildDesktopTransportConfig } from '@/features/http/lib/desktopTransportConfig';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import {
@@ -37,13 +35,9 @@ import {
   type ResponseProgressHandler,
   readStreamSideChannels,
 } from '@/features/http/lib/progressTransport';
-import {
-  type HttpStreamEvent,
-  readStreamingResponse,
-} from '@/features/http/lib/streamingResponseReader';
+import { readStreamingResponse } from '@/features/http/lib/streamingResponseReader';
 import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
-import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import type { SecretValue } from '@/lib/shared/secretRef';
@@ -62,59 +56,28 @@ import type {
 } from '@/types';
 import { shapeGraphQLBody } from './graphqlBody';
 import {
+  attachScriptOutcome,
+  normalizeBody,
+  persistResponseCookies,
+  withResolvedNames,
+} from './requestExecutorHelpers';
+import type { RequestExecutionResult, StreamingExecutionResult } from './requestExecutorTypes';
+import {
   mutationFields,
   newScriptMutations,
   runPreRequestStep,
   runTestStep,
-  type ScriptMutations,
   scriptInfo,
 } from './requestScriptPhases';
 import { ignoreProgress, isStreamingAccept, proxyStreamsAccept } from './streamingAccept';
 import { createStreamCapture, streamedResponse } from './streamingCapture';
 
-export interface RequestExecutionResult {
-  response: ApiResponse;
-  /** True only when the parent proxy transport returned a response. */
-  transportOk: boolean;
-  scriptResult?: {
-    preRequest?: ScriptResult;
-    test?: ScriptResult;
-  };
-  envVars?: Record<string, string>;
-  /**
-   * The URL handed to the transport, after `{{var}}` substitution (desktop secret
-   * tokens stay opaque, and a dynamic is the value actually generated). Query
-   * params are carried separately in `sentParams`.
-   */
-  sentUrl: string;
-  sentHeaders: Record<string, string>;
-  /**
-   * The raw-text body as sent, after `{{var}}` substitution (desktop secret
-   * tokens stay opaque). Lets callers map server coordinates — e.g. GraphQL
-   * error locations — back onto the unsubstituted editor text.
-   */
-  sentBody?: string;
-  /** Query params as sent, after `{{var}}` substitution (e.g. a GraphQL GET's `query`). */
-  sentParams?: Record<string, string>;
-  refreshedAuth?: HttpRequest['auth'];
-  /** Non-fatal problems the caller should surface (e.g. a failed OAuth2 token refresh). */
-  warnings?: string[];
-  /**
-   * `pm.collectionVariables.set/unset` mutations from either script phase,
-   * merged (test phase wins on conflict). Callers persist these back to the
-   * owning collection's `variables` — see `useCollectionStore.
-   * applyCollectionVarMutations`. Undefined when neither script touched
-   * `pm.collectionVariables`.
-   */
-  collectionVarsMutations?: Record<string, string | null>;
-  /**
-   * `pm.environment.set/unset` mutations from either script phase, merged (test
-   * phase wins on conflict). Callers persist these to the active environment —
-   * see `persistScriptEnvironmentMutations`. Undefined when neither script wrote
-   * to `pm.environment`.
-   */
-  environmentMutations?: Record<string, string | null>;
-}
+export { type FailedSendScriptOutcome, scriptOutcomeOf } from './requestExecutorHelpers';
+export type {
+  RequestExecutionResult,
+  StreamingCompletion,
+  StreamingExecutionResult,
+} from './requestExecutorTypes';
 
 export interface RequestExecutorOptions {
   request: HttpRequest;
@@ -200,27 +163,6 @@ export {
   mapProxyBodyType as mapBodyType,
   resolveEffectiveSettings,
 };
-
-/**
- * Sendable rows with `{{vars}}` resolved in their names. Rows that need no
- * resolution (disabled, unkeyed, no token, or `skip`) are returned as they are, so
- * identity-keyed lookups on the originals keep working; `original` maps a resolved
- * view back to its source row.
- */
-function withResolvedNames<T extends { enabled?: boolean; key: string }>(
-  rows: readonly T[],
-  skip: (row: T) => boolean,
-  resolveName: (key: string) => string
-): { views: T[]; original: (view: T) => T } {
-  const origin = new Map<T, T>();
-  const views = rows.map((row) => {
-    if (!isSendableRow(row) || skip(row) || !row.key.includes('{{')) return row;
-    const view = { ...row, key: resolveName(row.key) };
-    origin.set(view, row);
-    return view;
-  });
-  return { views, original: (view) => origin.get(view) ?? view };
-}
 
 // Sign-at-wire auth (SigV4 / OAuth1 / WSSE) is intentionally NOT applied
 // here — the descriptor flows through `spec.auth` so the proxy signs
@@ -479,79 +421,6 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   };
 }
 
-/**
- * Store a response's cookies. Each redirect hop's cookies go against the URL
- * that set them and the final response's against the final URL (the proxy
- * reports both as `cookieHops` / `finalUrl`); see cookieJar.ts for the rules.
- */
-function persistResponseCookies(
-  response: {
-    headers: Record<string, string | string[]>;
-    setCookies?: string[] | undefined;
-    cookieHops?: CookieHop[] | undefined;
-    finalUrl?: string | undefined;
-  },
-  requestedUrl: string
-): void {
-  const setCookies = responseSetCookies(response);
-  const hops = responseCookieHops(
-    {
-      setCookies,
-      ...(response.cookieHops ? { cookieHops: response.cookieHops } : {}),
-      ...(response.finalUrl ? { finalUrl: response.finalUrl } : {}),
-    },
-    requestedUrl
-  );
-  useCookieStore.getState().storeResponseCookies(hops);
-}
-
-function normalizeBody(data: unknown): string {
-  if (typeof data === 'string') return data;
-  if (data === undefined || data === null) return '';
-  try {
-    return JSON.stringify(data, null, 2);
-  } catch {
-    return String(data);
-  }
-}
-
-/** What a pre-request script produced before the send failed (see `scriptOutcomeOf`). */
-export interface FailedSendScriptOutcome {
-  scriptResult?: { preRequest?: ScriptResult };
-  collectionVarsMutations?: Record<string, string | null>;
-  environmentMutations?: Record<string, string | null>;
-}
-
-const SCRIPT_OUTCOME = Symbol.for('restura.failedSendScriptOutcome');
-
-/**
- * The pre-request script's logs, errors and variable writes ride on the error
- * thrown when the send fails before the wire (URL validation, refused secret…),
- * so the caller can still surface and persist them.
- */
-export function scriptOutcomeOf(error: unknown): FailedSendScriptOutcome | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  return (error as Record<symbol, FailedSendScriptOutcome | undefined>)[SCRIPT_OUTCOME];
-}
-
-function attachScriptOutcome(
-  error: unknown,
-  preRequest: ScriptResult | undefined,
-  mutations: ScriptMutations
-): void {
-  if (typeof error !== 'object' || error === null) return;
-  const outcome: FailedSendScriptOutcome = {
-    ...(preRequest ? { scriptResult: { preRequest } } : {}),
-    ...mutationFields(mutations),
-  };
-  if (Object.keys(outcome).length === 0) return;
-  try {
-    Object.defineProperty(error, SCRIPT_OUTCOME, { value: outcome, configurable: true });
-  } catch {
-    // A frozen error cannot carry it; the send still fails with its own message.
-  }
-}
-
 export async function executeRequest(
   options: RequestExecutorOptions
 ): Promise<RequestExecutionResult> {
@@ -715,51 +584,6 @@ export async function executeRequest(
 // ============================================================================
 // Streaming HTTP requests (SSE / NDJSON / raw byte streams)
 // ============================================================================
-
-export interface StreamingExecutionResult {
-  /** Async iterable of stream events, drained by `StreamingResponseViewer`. */
-  events: AsyncIterable<HttpStreamEvent>;
-  /** Status + headers, available as soon as the upstream response begins. */
-  responseMeta: {
-    status: number;
-    statusText: string;
-    headers: Record<string, string>;
-    /** Every upstream Set-Cookie, one entry each (from the Worker side channel). */
-    setCookies?: string[];
-  };
-  /**
-   * True when the pre-request script called `pm.execution.skipRequest()`:
-   * nothing was sent, `events` is empty and `finish` runs no test script.
-   */
-  skipped?: boolean;
-  scriptResult?: { preRequest?: ScriptResult };
-  /** The URL / headers handed to the transport (as on `RequestExecutionResult`). */
-  sentUrl: string;
-  sentHeaders: Record<string, string>;
-  refreshedAuth?: HttpRequest['auth'];
-  /** Non-fatal problems to surface (e.g. a failed OAuth2 token refresh). */
-  warnings?: string[];
-  /**
-   * Call once the stream has ended (its terminal `end` / `error` event, after
-   * every event was read): builds the response from the captured stream text
-   * and runs the test script, as `executeRequest` does after a buffered body.
-   * Throws if the signal was aborted (no test script runs after a cancel).
-   */
-  finish: (terminal: HttpStreamEvent | undefined) => Promise<StreamingCompletion>;
-}
-
-export interface StreamingCompletion
-  extends Pick<
-    RequestExecutionResult,
-    | 'response'
-    | 'envVars'
-    | 'sentUrl'
-    | 'sentHeaders'
-    | 'collectionVarsMutations'
-    | 'environmentMutations'
-  > {
-  scriptResult: { preRequest?: ScriptResult; test?: ScriptResult };
-}
 
 // Web only — Electron HTTP streaming has no IPC channel yet; SSE-shaped
 // requests in Electron go through sseManager. Scripts run as on the buffered
