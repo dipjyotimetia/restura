@@ -2,6 +2,7 @@ import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
 import { requireSecretValueMain } from './required-secret';
+import { tlsGroupOptions } from './tls-groups';
 import { buildTlsClientMaterial } from './tls-material';
 
 export interface BrokerTlsOptions {
@@ -13,6 +14,7 @@ export interface BrokerTlsOptions {
   rejectUnauthorized?: boolean;
   minVersion?: 'TLSv1' | 'TLSv1.1' | 'TLSv1.2' | 'TLSv1.3';
   ciphers?: string;
+  ecdhCurve?: string;
   honorCipherOrder?: boolean;
 }
 
@@ -48,6 +50,7 @@ function selectedTls(url: URL, explicit?: BrokerTlsOptions): BrokerTlsOptions {
   const tls: BrokerTlsOptions = {
     ...material,
     rejectUnauthorized: policy.tls.verifySsl,
+    ...tlsGroupOptions(),
     ...(policy.tls.serverCipherOrder ? { honorCipherOrder: true } : {}),
     ...(policy.tls.minTlsVersion ? { minVersion: policy.tls.minTlsVersion } : {}),
     ...(policy.tls.cipherSuites ? { ciphers: policy.tls.cipherSuites } : {}),

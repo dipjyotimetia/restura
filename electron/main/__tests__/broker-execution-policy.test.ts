@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { tlsGroupOptions } from '../security/tls-groups';
 import {
   resolveKafkaExecutionPolicy,
   resolveMqttExecutionPolicy,
@@ -241,6 +242,7 @@ describe('broker execution policy', () => {
         key: 'GLOBAL-KEY',
         ca: 'GLOBAL-CA',
         rejectUnauthorized: true,
+        ...tlsGroupOptions(),
       });
     });
 

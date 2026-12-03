@@ -21,6 +21,7 @@ import {
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import { tlsGroupOptions } from '../security/tls-groups';
 import {
   materializeWsHandshakeAuth,
   needsWsHandshakeMaterialization,
@@ -253,6 +254,7 @@ export function registerWebSocketHandlerIPC(): void {
           headers: config.headers ?? {},
           maxPayload: MAX_MESSAGE_SIZE,
           rejectUnauthorized: policyConfig.verifySsl,
+          ...tlsGroupOptions(),
           // Handshake redirects are never followed. The pinned `lookup` only
           // guards hostnames — Node skips `lookup` for IP-literal hosts, so a
           // `Location: ws://<ip>/` would be dialed unvalidated, and a followed

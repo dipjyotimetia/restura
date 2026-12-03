@@ -28,6 +28,7 @@ import {
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import { tlsGroupOptions } from '../security/tls-groups';
 import { createPinnedPollingTransport } from './socketio-pinned-polling';
 
 const log = createLogger('socketio');
@@ -199,7 +200,9 @@ export function registerSocketIoHandlerIPC(): void {
         if (!activeConnections.isClaimLive(claim)) {
           return { success: false, error: 'Not connected' };
         }
-        const agent = secure ? new HttpsAgent({ lookup }) : new HttpAgent({ lookup });
+        const agent = secure
+          ? new HttpsAgent({ lookup, ...tlsGroupOptions() })
+          : new HttpAgent({ lookup });
 
         const socket = sio.io(connectUrl, {
           path: config.path ?? '/socket.io',

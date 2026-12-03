@@ -24,6 +24,7 @@ rather than discover it experimentally.
 | DNS-pinning SSRF guard | ❌ | ✅ | Browser fetch resolves DNS opaquely |
 | TLS cipher suite + server-order control | ❌ | ✅ | No per-request TLS handshake control in Cloudflare Workers / browsers |
 | TLS minimum protocol version | ❌ | ✅ | Web client uses the runtime's default TLS floor |
+| Post-quantum hybrid TLS key exchange (X25519MLKEM768) | ✅ | ✅ | Web: negotiated by the browser / Cloudflare edge, not configurable. Desktop: Electron main prefers X25519MLKEM768 on HTTP, gRPC, WebSocket, Socket.IO, Kafka and MQTT when the embedded runtime accepts the group (feature-detected, falls back to runtime defaults). CLI and self-host Node outbound rely on the OpenSSL 3.5 default (Node 24), which already prefers it. Self-host inbound TLS depends on the operator reverse proxy |
 | HTTP version control (force HTTP/1.1, HTTP/2, h2c prior knowledge) | ❌ | ✅ | Web always negotiates via the runtime (Auto). h2c prior knowledge works direct and through SOCKS, not through an HTTP proxy |
 | Incremental HTTP response streaming | ✅ | ❌ | Web streams via the Worker proxy; Electron IPC buffers the full response (renderer falls back to the buffered path) |
 | Request body on GET | ❌ | ✅ | The Worker and self-host proxies send through fetch(), which forbids a GET body: they refuse it with an explicit 400 (an empty body editor sends no body and is allowed). Desktop sends it; the CLI sends it too |

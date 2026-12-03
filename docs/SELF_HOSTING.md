@@ -205,6 +205,24 @@ restura.corp.example {
 With Traefik / nginx / a K8s ingress, the same idea applies — terminate TLS,
 forward to `restura:3000`.
 
+### Post-quantum TLS
+
+Restura's own listener is plain HTTP, so inbound key exchange is whatever your
+reverse proxy negotiates. To protect traffic against harvest-now-decrypt-later
+capture, require TLS 1.3 and enable the hybrid ML-KEM group
+(`X25519MLKEM768`) alongside the classical ones so older clients still connect:
+
+```nginx
+# nginx built against OpenSSL >= 3.5
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+```
+
+Recent Caddy and Traefik releases (current Go toolchains) offer the hybrid
+group by default; no config is needed. Outbound connections made by Restura
+itself (desktop app, CLI, self-host proxy) prefer the hybrid group
+automatically when the runtime supports it.
+
 ---
 
 ## Internal-network access (`ALLOW_PRIVATE_IPS`)

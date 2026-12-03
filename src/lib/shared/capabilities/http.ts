@@ -77,6 +77,13 @@ export const HTTP_CAPABILITIES = {
     desktop: true,
     notes: "Web client uses the runtime's default TLS floor",
   },
+  'http.tls.pqHybridKeyExchange': {
+    label: 'Post-quantum hybrid TLS key exchange (X25519MLKEM768)',
+    web: true,
+    desktop: true,
+    notes:
+      'Web: negotiated by the browser / Cloudflare edge, not configurable. Desktop: Electron main prefers X25519MLKEM768 on HTTP, gRPC, WebSocket, Socket.IO, Kafka and MQTT when the embedded runtime accepts the group (feature-detected, falls back to runtime defaults). CLI and self-host Node outbound rely on the OpenSSL 3.5 default (Node 24), which already prefers it. Self-host inbound TLS depends on the operator reverse proxy',
+  },
   'http.version': {
     label: 'HTTP version control (force HTTP/1.1, HTTP/2, h2c prior knowledge)',
     web: false,
