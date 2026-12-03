@@ -62,6 +62,17 @@ describe('failed proxy auth is throttled per client IP', () => {
     expect(ok.status).not.toBe(429);
   });
 
+  it('a valid token still passes from an IP that is over the failure budget (shared NAT / proxy)', async () => {
+    for (let i = 0; i < 12; i++) await bad('203.0.113.5');
+    expect((await bad('203.0.113.5')).status).toBe(429);
+    const ok = await call(
+      { 'CF-Connecting-IP': '203.0.113.5', 'x-restura-proxy-token': TOKEN },
+      PROD
+    );
+    expect(ok.status).not.toBe(401);
+    expect(ok.status).not.toBe(429);
+  });
+
   it('successful requests never count against the failure budget', async () => {
     for (let i = 0; i < 15; i++) {
       const ok = await call(

@@ -81,7 +81,9 @@ export function expandTemplate(body: string): string {
 export function isAllowedMockHost(hostHeader: string | undefined, port: number): boolean {
   if (!hostHeader) return false;
   const h = hostHeader.toLowerCase();
-  return h === `127.0.0.1:${port}` || h === `localhost:${port}` || h === `[::1]:${port}`;
+  const names = ['127.0.0.1', 'localhost', '[::1]'];
+  // Clients omit the default port from Host (RFC 9110 §7.2).
+  return names.some((n) => h === `${n}:${port}` || (port === 80 && h === n));
 }
 
 // ---------------------------------------------------------------------------

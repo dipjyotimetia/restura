@@ -85,6 +85,16 @@ describe('isAllowedMockHost', () => {
   ])('%s -> %s', (host, ok) => {
     expect(isAllowedMockHost(host, 8080)).toBe(ok);
   });
+
+  it.each([
+    ['localhost', true],
+    ['127.0.0.1', true],
+    ['[::1]', true],
+    ['localhost:80', true],
+    ['evil.example', false],
+  ])('port 80 accepts a port-less Host: %s -> %s', (host, ok) => {
+    expect(isAllowedMockHost(host, 80)).toBe(ok);
+  });
 });
 
 describe('mock server Host check', () => {

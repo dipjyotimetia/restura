@@ -1,5 +1,9 @@
+import { spawnSync } from 'node:child_process';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { GIT_HARDENING_ARGS } from '../handlers/git-runtime';
+import { GIT_HARDENING_ARGS, repoScopedCredentialPrograms, runGit } from '../handlers/git-runtime';
 import { resolveGitExecutable } from '../security/git-resolve';
 
 const probeFor = (files: string[]) => async (file: string) => files.includes(file);
@@ -57,12 +61,63 @@ describe('resolveGitExecutable', () => {
   });
 });
 
-describe('GIT_HARDENING_ARGS credential overrides', () => {
-  it('resets credential.helper and core.askPass', () => {
-    const args = [...GIT_HARDENING_ARGS];
-    expect(args).toContain('credential.helper=');
-    expect(args).toContain('core.askPass=');
-    expect(args[args.indexOf('credential.helper=') - 1]).toBe('-c');
-    expect(args[args.indexOf('core.askPass=') - 1]).toBe('-c');
+describe('repo-configured credential programs', () => {
+  it('parses only local/worktree scopes from --show-scope output', () => {
+    const out = [
+      'system\tcredential.helper manager',
+      'global\tcredential.helper osxkeychain',
+      'local\tcredential.https://example.com.helper !evil',
+      'worktree\tcore.askpass /tmp/pwn',
+      '',
+    ].join('\n');
+    expect(repoScopedCredentialPrograms(out)).toEqual([
+      'credential.https://example.com.helper',
+      'core.askpass',
+    ]);
+  });
+
+  it('does not reset the user credential helper with -c', () => {
+    expect(GIT_HARDENING_ARGS).not.toContain('credential.helper=');
+    expect(GIT_HARDENING_ARGS).not.toContain('core.askPass=');
+  });
+
+  const hasGit = spawnSync('git', ['--version']).status === 0;
+  describe.skipIf(!hasGit)('runGit network commands (real git)', () => {
+    function repo(configure: (dir: string) => void): string {
+      const dir = mkdtempSync(path.join(tmpdir(), 'restura-git-cred-'));
+      spawnSync('git', ['init', '-q', dir]);
+      configure(dir);
+      return dir;
+    }
+    const setLocal = (dir: string, key: string, value: string) =>
+      spawnSync('git', ['-C', dir, 'config', '--local', key, value]);
+
+    it.each([
+      ['credential.helper', '!touch pwned'],
+      ['credential.https://example.com.helper', '!touch pwned'],
+      ['core.askpass', '/tmp/pwn'],
+    ])('refuses fetch when the repo sets %s', async (key, value) => {
+      const dir = repo((d) => setLocal(d, key, value));
+      await expect(runGit(dir, ['fetch', 'origin'])).rejects.toMatchObject({
+        code: 'repo-credential-program',
+      });
+    });
+
+    it('refuses a helper pulled in through a repo-local [include]', async () => {
+      const dir = repo((d) => {
+        const inc = path.join(d, '.git', 'extra.cfg');
+        writeFileSync(inc, '[credential]\n\thelper = !touch pwned\n');
+        setLocal(d, 'include.path', inc);
+      });
+      await expect(runGit(dir, ['fetch', 'origin'])).rejects.toMatchObject({
+        code: 'repo-credential-program',
+      });
+    });
+
+    it('lets a clean repo reach the real fetch (which then fails for lack of a remote)', async () => {
+      const dir = repo(() => {});
+      const err = await runGit(dir, ['fetch', 'origin']).catch((e: unknown) => e);
+      expect(err).toMatchObject({ code: expect.not.stringMatching('repo-credential-program') });
+    });
   });
 });

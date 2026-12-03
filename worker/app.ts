@@ -198,6 +198,22 @@ function isLoopbackHost(requestUrl: string): boolean {
   }
 }
 
+/**
+ * Failed-auth throttle. Applied only AFTER a credential has failed, so a valid
+ * token / Access assertion is never refused because others behind the same IP
+ * (NAT, a reverse proxy without TRUST_PROXY) failed; brute force gains nothing,
+ * since an over-budget failing attempt gets 429 instead of a verdict.
+ */
+function rejectAuth(c: Context<{ Bindings: Env }>, error: string): Response {
+  if (isAuthFailureBlocked(c)) {
+    return c.json({ error: 'Too many failed authentication attempts' }, 429, {
+      'Retry-After': String(Math.ceil(AUTH_FAILURE_WINDOW_MS / 1000)),
+    });
+  }
+  recordAuthFailure(c);
+  return c.json({ error }, 401);
+}
+
 export async function proxyAuthMiddleware(
   c: Context<{ Bindings: Env }>,
   next: Next
@@ -253,14 +269,6 @@ export async function proxyAuthMiddleware(
       503
     );
   }
-  if (configuredToken || c.env.REQUIRE_CF_ACCESS === 'true') {
-    // Failed-auth throttle (checked before the credential is compared).
-    if (isAuthFailureBlocked(c)) {
-      return c.json({ error: 'Too many failed authentication attempts' }, 429, {
-        'Retry-After': String(Math.ceil(AUTH_FAILURE_WINDOW_MS / 1000)),
-      });
-    }
-  }
   if (configuredToken) {
     const providedToken =
       c.req.header('X-Restura-Proxy-Token') ??
@@ -270,8 +278,7 @@ export async function proxyAuthMiddleware(
       c.set('authPrincipal', 'proxy-token');
       return next();
     }
-    recordAuthFailure(c);
-    return c.json({ error: 'Unauthorized' }, 401);
+    return rejectAuth(c, 'Unauthorized');
   }
 
   if (c.env.REQUIRE_CF_ACCESS === 'true') {
@@ -287,8 +294,7 @@ export async function proxyAuthMiddleware(
       c.set('authPrincipal', cfAccessPrincipal(assertion));
       return next();
     }
-    recordAuthFailure(c);
-    return c.json({ error: 'Cloudflare Access authentication required' }, 401);
+    return rejectAuth(c, 'Cloudflare Access authentication required');
   }
 
   return c.json({ error: 'Worker proxy authentication is not configured' }, 503);

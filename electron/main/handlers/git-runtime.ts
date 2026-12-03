@@ -100,8 +100,11 @@ export function withGitLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
 // cannot be blanket-disabled here — writes under `.git/` are refused by the fs
 // guard (`isPathSafe` in storage/file-operations.ts) for that reason; they remain
 // a residual risk when the user opens a folder whose .git/ came from elsewhere.
-// `credential.helper=` (empty) resets the helper list so repo-configured helpers
-// never run; `core.askPass=` disables a repo-configured askpass program.
+// Credential programs (`credential.helper`, `credential.<url>.helper`,
+// `core.askPass`) are NOT reset here: an empty `-c credential.helper=` would also
+// drop the user's own system/global helper (osxkeychain, Git Credential
+// Manager). Instead `assertNoRepoCredentialPrograms` refuses network commands
+// when any of those keys comes from repo-local config.
 const GIT_NULL_DEVICE = process.platform === 'win32' ? 'NUL' : '/dev/null';
 export const GIT_HARDENING_ARGS: readonly string[] = [
   '-c',
@@ -114,11 +117,69 @@ export const GIT_HARDENING_ARGS: readonly string[] = [
   'diff.external=',
   '-c',
   'safe.bareRepository=explicit',
-  '-c',
-  'credential.helper=',
-  '-c',
-  'core.askPass=',
 ];
+
+/** Commands that may contact a remote and so run credential programs. */
+const NETWORK_COMMANDS = new Set(['clone', 'fetch', 'pull', 'push', 'ls-remote']);
+
+const CREDENTIAL_PROGRAM_KEY_REGEX = '^(credential\\..*helper|core\\.askpass)$';
+
+/**
+ * Parse `git config --show-scope --get-regexp` output and return the keys that
+ * come from repo-controlled scopes (`local`, `worktree`). Pure, for tests.
+ */
+export function repoScopedCredentialPrograms(showScopeOutput: string): string[] {
+  const keys: string[] = [];
+  for (const line of showScopeOutput.split('\n')) {
+    const match = /^(\S+)\t(\S+)/.exec(line);
+    if (!match) continue;
+    const [, scope, key] = match;
+    if ((scope === 'local' || scope === 'worktree') && key) keys.push(key);
+  }
+  return keys;
+}
+
+function exitCodeOf(error: unknown): unknown {
+  return (error as { code?: unknown } | null)?.code;
+}
+
+async function assertNoRepoCredentialPrograms(
+  gitPath: string,
+  cwd: string,
+  env: NodeJS.ProcessEnv
+): Promise<void> {
+  const run = (scopeArgs: string[]) =>
+    execFileAsync(
+      gitPath,
+      [...GIT_HARDENING_ARGS, 'config', ...scopeArgs, '--get-regexp', CREDENTIAL_PROGRAM_KEY_REGEX],
+      { cwd, env, timeout: COMMAND_TIMEOUT_MS, maxBuffer: MAX_GIT_OUTPUT_BYTES }
+    ).then((r) => r.stdout);
+  let repoKeys: string[];
+  try {
+    repoKeys = repoScopedCredentialPrograms(await run(['--show-scope']));
+  } catch (error) {
+    const code = exitCodeOf(error);
+    if (code === 1) return; // no matching key in any scope
+    if (code !== 129) throw error;
+    // git < 2.26 has no --show-scope: fall back to the repo-local file only.
+    try {
+      const out = await run(['--local']);
+      repoKeys = out
+        .split('\n')
+        .map((l) => l.split(/\s/, 1)[0] ?? '')
+        .filter(Boolean);
+    } catch (fallbackError) {
+      if (exitCodeOf(fallbackError) === 1) return;
+      throw fallbackError;
+    }
+  }
+  if (repoKeys.length > 0) {
+    throw new GitError(
+      `Refusing to contact the remote: this repository's own git config sets ${repoKeys.join(', ')}, which would run a program chosen by the repository. Remove it from .git/config (or configure it globally) and try again.`,
+      'repo-credential-program'
+    );
+  }
+}
 
 export async function runGit(cwd: string, args: string[]): Promise<string> {
   const gitPath = await getGitExecutable();
@@ -134,20 +195,24 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
         ([key]) => !key.startsWith('GIT_') && key.toUpperCase() !== 'SSH_ASKPASS'
       )
     );
+    const env = {
+      ...safeEnv,
+      LANG: 'C.UTF-8',
+      GIT_PAGER: 'cat',
+      PAGER: 'cat',
+      GIT_ALLOW_PROTOCOL: 'https:ssh',
+      GIT_LITERAL_PATHSPECS: '1',
+    };
+    if (NETWORK_COMMANDS.has(args[0] ?? '')) {
+      await assertNoRepoCredentialPrograms(gitPath, cwd, env);
+    }
     const { stdout } = await execFileAsync(gitPath, [...GIT_HARDENING_ARGS, ...args], {
       cwd,
       maxBuffer: MAX_GIT_OUTPUT_BYTES,
       timeout: ['clone', 'fetch', 'push'].includes(args[0] ?? '')
         ? REMOTE_COMMAND_TIMEOUT_MS
         : COMMAND_TIMEOUT_MS,
-      env: {
-        ...safeEnv,
-        LANG: 'C.UTF-8',
-        GIT_PAGER: 'cat',
-        PAGER: 'cat',
-        GIT_ALLOW_PROTOCOL: 'https:ssh',
-        GIT_LITERAL_PATHSPECS: '1',
-      },
+      env,
     });
     return stdout;
   } catch (error) {
@@ -164,6 +229,7 @@ export function resolveWithin(dir: string, filePath: string): string {
 }
 
 function normaliseGitError(error: unknown, cwd: string): GitError {
+  if (error instanceof GitError) return error;
   if (error && typeof error === 'object') {
     const candidate = error as { code?: string; stderr?: string; message?: string };
     if (candidate.code === 'ENOENT') {
