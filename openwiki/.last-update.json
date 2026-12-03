@@ -1,7 +1,7 @@
 {
-  "updatedAt": "2026-09-30T14:44:15.594Z",
+  "updatedAt": "2026-11-30T20:47:26.472Z",
   "command": "update",
-  "gitHead": "024ad2d4850a2cf279636e9ec11dcab584ca8091",
+  "gitHead": "da99d5cf396b5e54725d03d338024706c44d1714",
   "model": "deepseek/deepseek-v4-pro",
   "status": "complete",
   "language": "en"
