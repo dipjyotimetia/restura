@@ -289,6 +289,24 @@ describe('executeRequest — pre-request outcome on a send that fails before the
     expect(JSON.stringify(outcome?.scriptResult?.preRequest?.logs)).toContain('hello');
   });
 
+  it('keeps the outcome when a script header writes a secret-variable token', async () => {
+    const error = await executeRequest({
+      request: makeRequest({
+        method: 'GET',
+        preRequestScript: `pm.environment.set('k', 'v'); pm.request.headers.add({ key: 'X-Leak', value: '{{apiSecret}}' });`,
+      }),
+      envVars: {},
+      secretNames: ['apiSecret'],
+      globalSettings: settings,
+      resolveVariables,
+    }).then(
+      () => undefined,
+      (e: unknown) => e
+    );
+    expect(String(error)).toContain('secret variable');
+    expect(scriptOutcomeOf(error)?.environmentMutations).toEqual({ k: 'v' });
+  });
+
   it('attaches nothing when no script ran', async () => {
     const error = await executeRequest({
       request: makeRequest({ method: 'GET', url: 'ftp://nope.example.com' }),

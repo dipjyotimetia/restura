@@ -146,12 +146,15 @@ export async function runPreRequestStep(
       (name) => options.secretNames?.includes(name) === true
     );
     if (written) {
-      throw new SecretVariableReferenceError(
+      const refused = new SecretVariableReferenceError(
         'rs.request.headers',
         written.name,
         `"${written.key}"`,
         'A script cannot add a secret variable to a request field.'
       );
+      // The script ran: keep its logs and variable writes on the error (H-8).
+      attachScriptOutcome(refused, result, mutations);
+      throw refused;
     }
     requestToSend = {
       ...request,
@@ -229,4 +232,41 @@ export async function runTestStep(
   });
   absorbMutations(mutations, test.result);
   return test.result;
+}
+
+/** What a pre-request script produced before the send failed (see `scriptOutcomeOf`). */
+export interface FailedSendScriptOutcome {
+  scriptResult?: { preRequest?: ScriptResult };
+  collectionVarsMutations?: Record<string, string | null>;
+  environmentMutations?: Record<string, string | null>;
+}
+
+const SCRIPT_OUTCOME = Symbol.for('restura.failedSendScriptOutcome');
+
+/**
+ * The pre-request script's logs, errors and variable writes ride on the error
+ * thrown when the send fails before the wire (URL validation, refused secret…),
+ * so the caller can still surface and persist them.
+ */
+export function scriptOutcomeOf(error: unknown): FailedSendScriptOutcome | undefined {
+  if (typeof error !== 'object' || error === null) return undefined;
+  return (error as Record<symbol, FailedSendScriptOutcome | undefined>)[SCRIPT_OUTCOME];
+}
+
+export function attachScriptOutcome(
+  error: unknown,
+  preRequest: ScriptResult | undefined,
+  mutations: ScriptMutations
+): void {
+  if (typeof error !== 'object' || error === null) return;
+  const outcome: FailedSendScriptOutcome = {
+    ...(preRequest ? { scriptResult: { preRequest } } : {}),
+    ...mutationFields(mutations),
+  };
+  if (Object.keys(outcome).length === 0) return;
+  try {
+    Object.defineProperty(error, SCRIPT_OUTCOME, { value: outcome, configurable: true });
+  } catch {
+    // A frozen error cannot carry it; the send still fails with its own message.
+  }
 }

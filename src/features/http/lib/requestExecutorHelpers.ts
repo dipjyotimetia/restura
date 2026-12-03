@@ -4,8 +4,6 @@ import { isSendableRow } from '@shared/protocol/request-spec';
 import { type CookieHop, responseSetCookies } from '@shared/protocol/set-cookie';
 import { responseCookieHops } from '@/features/http/lib/cookieJar';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
-import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
-import { mutationFields, type ScriptMutations } from './requestScriptPhases';
 
 /**
  * Sendable rows with `{{vars}}` resolved in their names. Rows that need no
@@ -64,39 +62,8 @@ export function normalizeBody(data: unknown): string {
   }
 }
 
-/** What a pre-request script produced before the send failed (see `scriptOutcomeOf`). */
-export interface FailedSendScriptOutcome {
-  scriptResult?: { preRequest?: ScriptResult };
-  collectionVarsMutations?: Record<string, string | null>;
-  environmentMutations?: Record<string, string | null>;
-}
-
-const SCRIPT_OUTCOME = Symbol.for('restura.failedSendScriptOutcome');
-
-/**
- * The pre-request script's logs, errors and variable writes ride on the error
- * thrown when the send fails before the wire (URL validation, refused secret…),
- * so the caller can still surface and persist them.
- */
-export function scriptOutcomeOf(error: unknown): FailedSendScriptOutcome | undefined {
-  if (typeof error !== 'object' || error === null) return undefined;
-  return (error as Record<symbol, FailedSendScriptOutcome | undefined>)[SCRIPT_OUTCOME];
-}
-
-export function attachScriptOutcome(
-  error: unknown,
-  preRequest: ScriptResult | undefined,
-  mutations: ScriptMutations
-): void {
-  if (typeof error !== 'object' || error === null) return;
-  const outcome: FailedSendScriptOutcome = {
-    ...(preRequest ? { scriptResult: { preRequest } } : {}),
-    ...mutationFields(mutations),
-  };
-  if (Object.keys(outcome).length === 0) return;
-  try {
-    Object.defineProperty(error, SCRIPT_OUTCOME, { value: outcome, configurable: true });
-  } catch {
-    // A frozen error cannot carry it; the send still fails with its own message.
-  }
-}
+export {
+  attachScriptOutcome,
+  type FailedSendScriptOutcome,
+  scriptOutcomeOf,
+} from './requestScriptPhases';
