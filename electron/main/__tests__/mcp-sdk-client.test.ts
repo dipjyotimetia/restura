@@ -132,7 +132,7 @@ describe('connectMcpSdkClient', () => {
     expect(sdk.listTools).toHaveBeenCalledWith({ cursor: 'tools' }, { timeout: 5000 });
     expect(sdk.callTool).toHaveBeenCalledWith(
       { name: 'echo', arguments: { text: 'hello' } },
-      { timeout: 5000, onprogress: expect.any(Function) }
+      { timeout: 5000, resetTimeoutOnProgress: true, onprogress: expect.any(Function) }
     );
     expect(sdk.listResources).toHaveBeenCalledWith({ cursor: 'resources' }, { timeout: 5000 });
     expect(sdk.listResourceTemplates).toHaveBeenCalledWith(
