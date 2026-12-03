@@ -88,7 +88,7 @@ export default function StatusBar({
       aria-label="Application status bar"
       className={cn(
         'flex items-center justify-between shrink-0 select-none',
-        'h-7 border-t border-sp-line',
+        'h-7 border-t border-sp-line overflow-hidden whitespace-nowrap',
         'sp-chrome text-sp-muted text-sp-11'
       )}
       style={{ padding: '0 16px' }}
@@ -127,17 +127,17 @@ export default function StatusBar({
           </span>
         </div>
 
-        <span className="text-sp-dim" aria-hidden="true">
+        <span className="text-sp-dim max-[640px]:hidden" aria-hidden="true">
           ·
         </span>
 
-        <span>Auto-save</span>
+        <span className="max-[640px]:hidden">Auto-save</span>
       </div>
 
       {/* Right cluster */}
       <div className="flex items-center gap-3">
-        <span>{version}</span>
-        <span className="text-sp-dim" aria-hidden="true">
+        <span className="max-[640px]:hidden">{version}</span>
+        <span className="text-sp-dim max-[640px]:hidden" aria-hidden="true">
           ·
         </span>
         <button

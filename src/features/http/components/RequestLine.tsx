@@ -12,6 +12,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
+import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { HttpMethod } from '@/types';
 
@@ -139,7 +140,7 @@ export default function RequestLine({
               <Send className="h-3 w-3 mr-1.5" />
               <span>Send</span>
               <Kbd className="ml-1.5 h-4 text-[9px] bg-primary/15 text-primary/90 border-primary/30">
-                ⌘↵
+                {modLabel('↵')}
               </Kbd>
             </>
           )}

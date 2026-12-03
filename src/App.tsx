@@ -124,6 +124,13 @@ export default function App() {
       enableSystem
       enableColorScheme
       disableTransitionOnChange
+      // This app is client-rendered and index.html already applies the stored
+      // theme before React mounts, so next-themes' own no-flash <script> is
+      // redundant. Rendering an executable <script> from a component makes
+      // React 19 log "Encountered a script tag while rendering React
+      // component"; a non-executable type silences it (the script never ran
+      // anyway on client render).
+      scriptProps={{ type: 'application/json' }}
     >
       <ErrorBoundary>
         <MotionProvider>

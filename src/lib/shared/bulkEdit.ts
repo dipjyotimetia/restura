@@ -24,7 +24,10 @@ export function fromBulkText(
     if (!line) continue;
     const enabled = !line.startsWith('//');
     if (!enabled) line = line.slice(2).trim();
-    const colon = line.indexOf(':');
+    // Prefer the ': ' separator (what toBulkText emits) so keys containing a
+    // bare ':' round-trip; fall back to the first ':' for `key:value` input.
+    const sep = line.indexOf(': ');
+    const colon = sep !== -1 ? sep : line.indexOf(':');
     const key = (colon === -1 ? line : line.slice(0, colon)).trim();
     const value = colon === -1 ? '' : line.slice(colon + 1).trim();
     if (!key) continue;

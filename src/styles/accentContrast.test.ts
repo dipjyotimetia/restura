@@ -136,7 +136,8 @@ describe('light-theme accent contrast (WCAG 1.4.3)', () => {
   it('text, primary and CTA fills use the text-safe ink, not the raw accent', () => {
     expect(css).toMatch(/--color-sp-accent:\s*var\(--sp-accent-ink\)/);
     expect(css).toMatch(/--color-primary:\s*var\(--sp-accent-ink\)/);
-    expect(css).toMatch(/\.sp-cta\s*\{\s*background:\s*var\(--sp-accent-ink\)/);
+    // The CTA fill is `--sp-accent-fill`: the ink in light mode, clamped in dark too.
+    expect(css).toMatch(/\.sp-cta\s*\{\s*background:\s*var\(--sp-accent-fill\)/);
   });
 
   it('the raw default light accent alone would fail (guards the regression)', () => {

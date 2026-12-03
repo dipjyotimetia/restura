@@ -58,45 +58,52 @@
   --color-sp-line: var(--sp-line);
   --color-sp-line-strong: var(--sp-line-strong);
   --color-sp-accent: var(--sp-accent-ink);
+  /* Fill behind white labels (>=4.5:1 in both themes). Text uses sp-accent. */
+  --color-sp-accent-fill: var(--sp-accent-fill);
   --color-sp-code: var(--sp-code);
   --color-sp-hover: var(--sp-hover-bg);
   --color-sp-active: var(--sp-active-bg);
 
+  /* Contrast: every method/proto/status colour below is a light-dark() pair; the
+     light shade is >=4.5:1 on white and on its own 15% tint (text use), the dark
+     shade is >=4.5:1 on --sp-surface. */
   /* Method colors — harmonized custom palette (OKLCH-tuned: L 62–72%, C
      0.11–0.16, semantic hues kept) instead of stock framework hexes, so badges
      sit at one perceived intensity instead of shouting at different volumes. */
-  --color-method-get: #39b26f;
-  --color-method-post: #d8953d;
-  --color-method-put: #468de5;
-  --color-method-patch: #a878db;
-  --color-method-delete: #d55753;
-  --color-method-head: #2ba9c2;
-  --color-method-options: #95a0ab;
-  --color-method-ws: #988bdd;
-  --color-method-sse: #2ba9c2;
-  --color-method-mcp: #d8953d;
-  --color-method-gql: #dd7aa2;
+  --color-method-get: light-dark(#087240, #39b26f);
+  --color-method-post: light-dark(#8b5804, #d8953d);
+  --color-method-put: light-dark(#1963b8, #468de5);
+  --color-method-patch: light-dark(#7c4cab, #a878db);
+  --color-method-delete: light-dark(#b23737, #de5f5a);
+  --color-method-head: light-dark(#016c7e, #2ba9c2);
+  --color-method-options: light-dark(#5c6670, #95a0ab);
+  --color-method-ws: light-dark(#6758a5, #988bdd);
+  --color-method-sse: light-dark(#016c7e, #2ba9c2);
+  --color-method-mcp: light-dark(#8b5804, #d8953d);
+  --color-method-gql: light-dark(#9f426b, #dd7aa2);
 
   /* Protocol chip colors — same harmonized ramp as the method palette */
-  --color-proto-http: #3d8fe4;
-  --color-proto-grpc: #39b26f;
-  --color-proto-ws: #988bdd;
-  --color-proto-gql: #dd7aa2;
-  --color-proto-mcp: #d8953d;
-  --color-proto-sse: #2ba9c2;
-  --color-proto-kafka: #dc7095;
-  --color-proto-socketio: #988bdd;
-  --color-proto-mqtt: #29a987;
+  --color-proto-http: light-dark(#0864b3, #3d8fe4);
+  --color-proto-grpc: light-dark(#087240, #39b26f);
+  --color-proto-ws: light-dark(#6758a5, #988bdd);
+  --color-proto-gql: light-dark(#9f426b, #dd7aa2);
+  --color-proto-mcp: light-dark(#8b5804, #d8953d);
+  --color-proto-sse: light-dark(#016c7e, #2ba9c2);
+  --color-proto-kafka: light-dark(#a63f66, #dc7095);
+  --color-proto-socketio: light-dark(#6758a5, #988bdd);
+  --color-proto-mqtt: light-dark(#007158, #29a987);
 
   /* Semantic status colors — connection/health states across the protocol
      clients (connected/connecting/error/idle) and the HTTP status pill.
-     Single hex (theme-independent), like the method/protocol palettes above.
+     light-dark() pairs like the method/protocol palettes above: the light value
+     is the text-safe (>=4.5:1 on white / --sp-surface-hi) shade, the dark value
+     the original tint.
      Generates text-success/bg-warning/border-danger/… utilities. */
-  --color-success: #39b26f;
-  --color-warning: #d8953d;
-  --color-danger: #d55753;
-  --color-info: #2ba9c2;
-  --color-neutral: #95a0ab;
+  --color-success: light-dark(#087240, #39b26f);
+  --color-warning: light-dark(#8b5804, #d8953d);
+  --color-danger: light-dark(#b23737, #de5f5a);
+  --color-info: light-dark(#016c7e, #2ba9c2);
+  --color-neutral: light-dark(#5c6670, #95a0ab);
 
   /* slate-blue (custom) neutrals, then violet/indigo as tuned OKLCH ramps
      (chroma capped, shared lightness steps) instead of the stock Tailwind swatches. */
@@ -326,6 +333,7 @@
        mode keeps the accent as-is. Browsers without relative colours fall back
        to the raw accent. */
     --sp-accent-ink: var(--sp-accent);
+    --sp-accent-fill: var(--sp-accent);
 
     /* accent glow ladder — derived so a runtime --sp-accent override cascades.
        AccentProvider still writes tuned per-theme alphas over these at runtime. */
@@ -349,6 +357,13 @@
   @supports (color: oklch(from red l c h)) {
     :root {
       --sp-accent-ink: light-dark(oklch(from var(--sp-accent) min(l, 0.5) c h), var(--sp-accent));
+      /* Fill under white labels: clamped in BOTH themes (white on the dark-mode
+         accent tint is only ~3:1). L 0.55 gives >=4.9:1 on white for the
+         default cobalt; light mode reuses the ink clamp (0.5). */
+      --sp-accent-fill: light-dark(
+        oklch(from var(--sp-accent) min(l, 0.5) c h),
+        oklch(from var(--sp-accent) min(l, 0.55) c h)
+      );
     }
   }
 }
@@ -467,7 +482,7 @@
   /* Primary action CTA fill — the canonical Send/Invoke/Connect/Stream button.
      Used by the Button `cta` variant so every protocol's primary action matches. */
   .sp-cta {
-    background: var(--sp-accent-ink);
+    background: var(--sp-accent-fill);
     box-shadow: none;
   }
 

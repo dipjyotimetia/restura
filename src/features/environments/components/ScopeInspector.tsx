@@ -57,7 +57,10 @@ export function ScopeInspector() {
                 <td className="truncate py-1.5 pr-2 text-sp-text">{row.name}</td>
                 <td className="truncate py-1.5 pr-2 text-sp-muted">
                   {row.secret ? (
-                    <span aria-label="secret value">••••••</span>
+                    <>
+                      <span aria-hidden="true">••••••</span>
+                      <span className="sr-only">secret value</span>
+                    </>
                   ) : row.value === undefined ? (
                     <span className="italic text-sp-dim">set by a script at run time</span>
                   ) : (
