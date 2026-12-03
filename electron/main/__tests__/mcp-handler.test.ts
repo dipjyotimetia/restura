@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { tlsGroupOptions } from '../security/tls-groups';
 import type * as IpcUtils from '../ipc/ipc-utils';
+import { tlsGroupOptions } from '../security/tls-groups';
 
 const mockHandle = vi.hoisted(() => vi.fn());
 const mockEmitTo = vi.hoisted(() => vi.fn());

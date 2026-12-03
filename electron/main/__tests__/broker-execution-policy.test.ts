@@ -1,5 +1,4 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { tlsGroupOptions } from '../security/tls-groups';
 import {
   resolveKafkaExecutionPolicy,
   resolveMqttExecutionPolicy,
@@ -7,6 +6,7 @@ import {
 } from '../security/broker-execution-policy';
 import { setExecutionPolicy } from '../security/execution-policy';
 import { __setSecretStoreForTests } from '../security/secret-handle-store';
+import { tlsGroupOptions } from '../security/tls-groups';
 
 const globalClientCert = { format: 'pem' as const, cert: 'GLOBAL-CERT', key: 'GLOBAL-KEY' };
 const hostClientCert = { format: 'pfx' as const, pfx: 'aG9zdC1wZng=' };
