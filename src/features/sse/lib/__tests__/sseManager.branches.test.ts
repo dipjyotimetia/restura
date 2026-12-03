@@ -8,7 +8,7 @@ vi.mock('@/lib/shared/platform', () => ({
   getElectronAPI: () => platform.api,
 }));
 
-import { useSseStore } from '@/features/sse/store/useSseStore';
+import { flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { buildSseStreamSpec, sseManager } from '../sseManager';
 
 const URL_ = 'https://example.com/stream';
@@ -347,6 +347,7 @@ describe('sseManager (Electron)', () => {
     sseManager.connect(id, URL_);
     emit('sse:open');
     emit('sse:event', { event: 'm', data: 'x', lastEventId: '3', retry: 40 });
+    flushSseEvents(id); // inbound events are coalesced into the store
     expect(conn(id).lastEventId).toBe('3');
     emit('sse:close', {});
     expect(messages(id).some((m) => m.startsWith('Reconnecting in 40 ms'))).toBe(true);

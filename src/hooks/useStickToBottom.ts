@@ -11,16 +11,23 @@ const DEFAULT_THRESHOLD = 48;
  * `showJump` turns on so the log can render a "Jump to latest" pill — the
  * same behaviour as the HTTP StreamingResponseViewer.
  *
- * Attach `ref` and `onScroll` to the scrolling element; `count` is the number
- * of rendered rows (the trigger for a new-row check).
+ * Attach `ref` and `onScroll` to the scrolling element; `version` is a
+ * monotonically increasing "rows appended so far" number (see
+ * `appendedVersion`) and is the trigger for a new-row check. It must NOT be the
+ * rendered row count: capped logs hold a constant length once full, so a count
+ * would never show that rows keep arriving. `0` means the log was cleared.
  */
+export function appendedVersion(rowCount: number, droppedCount: number | undefined): number {
+  return rowCount + (droppedCount ?? 0);
+}
+
 export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
-  count: number,
+  version: number,
   threshold: number = DEFAULT_THRESHOLD
 ) {
   const ref = useRef<T | null>(null);
   const atBottomRef = useRef(true);
-  const prevCountRef = useRef(count);
+  const prevVersionRef = useRef(version);
   const [showJump, setShowJump] = useState(false);
 
   const onScroll = useCallback(() => {
@@ -32,8 +39,8 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
   }, [threshold]);
 
   useLayoutEffect(() => {
-    const grew = count > prevCountRef.current;
-    prevCountRef.current = count;
+    const grew = version > prevVersionRef.current;
+    prevVersionRef.current = version;
     const el = ref.current;
     if (!el) return;
     if (atBottomRef.current) {
@@ -41,12 +48,12 @@ export function useStickToBottom<T extends HTMLElement = HTMLDivElement>(
       setShowJump(false);
     } else if (grew) {
       setShowJump(true);
-    } else if (count === 0) {
+    } else if (version === 0) {
       // Log cleared: nothing to jump to, and the next rows should follow.
       atBottomRef.current = true;
       setShowJump(false);
     }
-  }, [count]);
+  }, [version]);
 
   const jumpToLatest = useCallback(() => {
     const el = ref.current;

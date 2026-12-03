@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
   migrateConnectionTemplates,
@@ -114,6 +115,8 @@ interface WebSocketState {
     dataType?: WebSocketDataType,
     binaryData?: ArrayBuffer
   ) => void;
+  /** Batch append: one store update for many inbound frames (see `bufferReceivedMessage`). */
+  addMessages: (connectionId: string, items: WebSocketMessageInput[]) => void;
   clearMessages: (connectionId: string) => void;
 
   // Headers
@@ -164,6 +167,35 @@ function coerceFrameAssertion(conn: Record<string, unknown>): Record<string, unk
 const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;
 const DEFAULT_RECONNECT_DELAY = 1000; // 1 second, will use exponential backoff
 const MAX_MESSAGES_PER_CONNECTION = 1000;
+
+export interface WebSocketMessageInput {
+  type: WebSocketMessageType;
+  content: string;
+  dataType?: WebSocketDataType;
+  binaryData?: ArrayBuffer;
+}
+
+/** Inbound frames are batched into one store update per tick (a flood must not re-render per frame). */
+const INBOUND_FLUSH_INTERVAL_MS = 100;
+
+const inbound = new CoalescingBuffer<WebSocketMessageInput>(
+  (connectionId, batch) => useWebSocketStore.getState().addMessages(connectionId, batch),
+  { intervalMs: INBOUND_FLUSH_INTERVAL_MS }
+);
+
+/**
+ * Queue a received frame. Frames land in the store within one flush interval,
+ * in arrival order; any other `addMessage` flushes the queue first, so system
+ * and sent rows never overtake frames that arrived before them.
+ */
+export function bufferReceivedMessage(connectionId: string, item: WebSocketMessageInput): void {
+  inbound.push(connectionId, item);
+}
+
+/** Deliver buffered received frames now (connection teardown). */
+export function flushReceivedMessages(connectionId: string): void {
+  inbound.flush(connectionId);
+}
 
 export const useWebSocketStore = create<WebSocketState>()(
   persist(
@@ -313,21 +345,29 @@ export const useWebSocketStore = create<WebSocketState>()(
           };
         }),
 
-      addMessage: (connectionId, type, content, dataType = 'text', binaryData) =>
+      addMessage: (connectionId, type, content, dataType = 'text', binaryData) => {
+        // Anything buffered by `bufferReceivedMessage` arrived earlier: land it first.
+        inbound.flush(connectionId);
+        get().addMessages(connectionId, [
+          { type, content, dataType, ...(binaryData !== undefined ? { binaryData } : {}) },
+        ]);
+      },
+
+      addMessages: (connectionId, items) =>
         set((state) => {
           const connection = state.connections[connectionId];
-          if (!connection) return state;
+          if (!connection || items.length === 0) return state;
 
-          const newMessage: WebSocketMessage = {
+          const built: WebSocketMessage[] = items.map((item) => ({
             id: uuidv4(),
-            type,
-            dataType,
-            content,
-            ...(binaryData !== undefined ? { binaryData } : {}),
+            type: item.type,
+            dataType: item.dataType ?? 'text',
+            content: item.content,
+            ...(item.binaryData !== undefined ? { binaryData: item.binaryData } : {}),
             timestamp: Date.now(),
-          };
+          }));
 
-          let messages = [...connection.messages, newMessage];
+          let messages = connection.messages.concat(built);
           let droppedCount = connection.droppedCount ?? 0;
 
           // Keep only the latest MAX_MESSAGES_PER_CONNECTION
@@ -336,26 +376,30 @@ export const useWebSocketStore = create<WebSocketState>()(
             messages = messages.slice(-MAX_MESSAGES_PER_CONNECTION);
           }
 
-          // Mirror to the unified console so WS frames show up alongside
-          // HTTP entries in the same UI.
-          useConsoleStore.getState().addFrame({
-            timestamp: newMessage.timestamp,
-            protocol: 'websocket',
-            direction: type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system',
-            connectionId,
-            ...(dataType === 'binary' ? { label: 'binary' } : {}),
-            payload: content,
-            ...(binaryData ? { bytes: binaryData.byteLength } : {}),
-          });
-          emitStreamEvent({
-            ts: newMessage.timestamp,
-            protocol: 'websocket',
-            connectionId,
-            direction: type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system',
-            label: dataType,
-            payload: content,
-            ...(binaryData ? { size: binaryData.byteLength } : {}),
-          });
+          for (const newMessage of built) {
+            const { type, dataType, content, binaryData } = newMessage;
+            const direction = type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system';
+            // Mirror to the unified console so WS frames show up alongside
+            // HTTP entries in the same UI.
+            useConsoleStore.getState().addFrame({
+              timestamp: newMessage.timestamp,
+              protocol: 'websocket',
+              direction,
+              connectionId,
+              ...(dataType === 'binary' ? { label: 'binary' } : {}),
+              payload: content,
+              ...(binaryData ? { bytes: binaryData.byteLength } : {}),
+            });
+            emitStreamEvent({
+              ts: newMessage.timestamp,
+              protocol: 'websocket',
+              connectionId,
+              direction,
+              label: dataType,
+              payload: content,
+              ...(binaryData ? { size: binaryData.byteLength } : {}),
+            });
+          }
 
           return {
             connections: {
@@ -367,6 +411,8 @@ export const useWebSocketStore = create<WebSocketState>()(
 
       clearMessages: (connectionId) =>
         set((state) => {
+          // Drop frames still buffered for the next flush, or they'd reappear.
+          inbound.discard(connectionId);
           const connection = state.connections[connectionId];
           if (!connection) return state;
 

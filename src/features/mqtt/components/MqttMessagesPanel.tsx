@@ -1,3 +1,4 @@
+import { jsonLosesPrecision } from '@shared/text/lossless-json';
 import { Search, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import {
@@ -17,12 +18,14 @@ import type {
   MqttMessage,
   MqttMessageDirection,
 } from '@/features/mqtt/store/useMqttStore';
-import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
 import { MQTT_GREEN, QosPill } from './mqttUi';
 
 function formatJson(value: string): string {
+  // Re-serialising would round big integers / rewrite `1.0`: show the raw text.
+  if (jsonLosesPrecision(value)) return value;
   try {
     return JSON.stringify(JSON.parse(value), null, 2);
   } catch {
@@ -132,7 +135,9 @@ export function MqttMessagesPanel({
   filteredMessages,
   visibleMessages,
 }: MqttMessagesPanelProps) {
-  const stick = useStickToBottom<HTMLDivElement>(visibleMessages.length);
+  const stick = useStickToBottom<HTMLDivElement>(
+    appendedVersion(visibleMessages.length, connection.droppedCount)
+  );
   return (
     <TabsContent value="messages" className="flex-1 flex flex-col min-h-0 gap-3 m-0">
       <Floater

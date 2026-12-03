@@ -11,7 +11,10 @@ vi.mock('@/lib/shared/platform', () => ({
   getElectronAPI: vi.fn(),
 }));
 
-import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import {
+  flushReceivedMessages,
+  useWebSocketStore,
+} from '@/features/websocket/store/useWebSocketStore';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { websocketManager } from '../websocketManager';
 
@@ -137,6 +140,7 @@ describe('WebSocketManager desktop binary frames over IPC (#897)', () => {
       type: 'binary',
       data: encodeWsBinaryFrame(ALL_BYTES),
     });
+    flushReceivedMessages(connectionId); // inbound frames are coalesced
     const last = useWebSocketStore.getState().connections[connectionId]!.messages.at(-1)!;
     expect(last.type).toBe('received');
     expect(last.dataType).toBe('binary');

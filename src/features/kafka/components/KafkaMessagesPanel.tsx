@@ -17,7 +17,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { isKafkaBrowse } from '@/features/kafka/lib/kafkaBrowse';
 import { kafkaToLogEntries } from '@/features/kafka/lib/kafkaLogExport';
 import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
-import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
@@ -131,7 +131,9 @@ export function KafkaMessagesPanel({
   }, [connection.id]);
   // Shared freeze: a time cutoff, so search/filter still apply and "N new" shows.
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, paused);
-  const stick = useStickToBottom<HTMLDivElement>(visibleMessages.length);
+  const stick = useStickToBottom<HTMLDivElement>(
+    appendedVersion(visibleMessages.length, connection.droppedCount)
+  );
 
   return (
     <TabsContent value="messages" className="flex-1 flex flex-col min-h-0 gap-3 m-0">

@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { reapMqttConnectionSecrets } from '@/features/mqtt/lib/mqttSecretReaper';
 import { capMessages, droppedByCap, MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
@@ -292,6 +293,7 @@ export const useMqttStore = create<MqttState>()(
         const connectionId = get().connectionByTabId[tabId];
         if (!connectionId) return;
         clearComposerDrafts(connectionId);
+        reapMqttConnectionSecrets(connectionId);
         set((state) => {
           const { [connectionId]: _drop, ...restConns } = state.connections;
           const { [tabId]: _dropTab, ...restMap } = state.connectionByTabId;
@@ -307,6 +309,7 @@ export const useMqttStore = create<MqttState>()(
       removeConnection: (id) =>
         set((state) => {
           clearComposerDrafts(id);
+          reapMqttConnectionSecrets(id);
           const { [id]: _removed, ...rest } = state.connections;
           const nextMap = Object.fromEntries(
             Object.entries(state.connectionByTabId).filter(([, cid]) => cid !== id)
