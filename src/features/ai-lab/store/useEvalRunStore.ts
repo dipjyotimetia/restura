@@ -75,7 +75,9 @@ export const useEvalRunStore = create<EvalRunState>()(
       addCells: (runId, cells) =>
         set((s) => {
           const run = s.runs[runId];
-          if (!run || cells.length === 0) return {};
+          // A finished run is sealed: late cells from in-flight workers must not
+          // land after the report was saved.
+          if (!run || run.status !== 'running' || cells.length === 0) return {};
           return { runs: { ...s.runs, [runId]: { ...run, cells: [...run.cells, ...cells] } } };
         }),
       finishRun: (runId, status) =>

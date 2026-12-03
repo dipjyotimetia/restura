@@ -70,6 +70,8 @@ export const mcpRequestRateLimiter = createKeyedRateLimiter(600, 60_000);
 export const mcpCancelRateLimiter = createKeyedRateLimiter(600, 60_000);
 const MAX_CONCURRENT_MCP = 20;
 const DEFAULT_REQUEST_TIMEOUT_MS = 60_000;
+/** Outlasts the 5-minute elicitation/sampling window plus margin. */
+const TOOL_CALL_REQUEST_TIMEOUT_MS = 330_000;
 
 /** Apply acknowledged desktop defaults before establishing an MCP session. */
 export function resolveMcpExecutionPolicy<T extends PolicyTransportConfig>(config: T) {
@@ -410,7 +412,13 @@ export function registerMcpHandlerIPC(): void {
         if (!session?.client) {
           return { success: false, error: 'Not connected' };
         }
-        const timeoutMs = config.timeout ?? DEFAULT_REQUEST_TIMEOUT_MS;
+        // A tool call can park on a user-answered elicitation/sampling request
+        // (5-minute window), so its default deadline must outlast that window.
+        const timeoutMs =
+          config.timeout ??
+          (config.method === 'tools/call'
+            ? TOOL_CALL_REQUEST_TIMEOUT_MS
+            : DEFAULT_REQUEST_TIMEOUT_MS);
         const controller = new AbortController();
 
         try {

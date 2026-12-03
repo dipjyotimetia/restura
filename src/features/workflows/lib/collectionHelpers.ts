@@ -40,15 +40,30 @@ export function findRequestByReference(
   reference: string,
   parentPath = ''
 ): Request | undefined {
+  return findItemByReference(items, reference, parentPath)?.request;
+}
+
+/**
+ * Like {@link findRequestByReference} but returns the owning CollectionItem, so
+ * callers can use `item.id` (which folder-scope lookups key on) rather than the
+ * logical-path reference.
+ */
+export function findItemByReference(
+  items: CollectionItem[],
+  reference: string,
+  parentPath = ''
+): (CollectionItem & { request: Request }) | undefined {
   for (const item of items) {
     const segment = encodeURIComponent(item.name);
     const logicalPath = parentPath ? `${parentPath}/${segment}` : segment;
     if (item.type === 'request' && item.request && logicalPath === reference) {
       // Connection presets (Kafka / MQTT / WebSocket / Socket.IO) are not requests.
-      return isConnectionPresetRequest(item.request) ? undefined : item.request;
+      return isConnectionPresetRequest(item.request)
+        ? undefined
+        : (item as CollectionItem & { request: Request });
     }
     if (item.items) {
-      const found = findRequestByReference(item.items, reference, logicalPath);
+      const found = findItemByReference(item.items, reference, logicalPath);
       if (found) return found;
     }
   }
@@ -66,14 +81,16 @@ export interface RequestSummary {
   kind: CollectionRequest['type'];
   /** Execution adapter selected by a workflow binding for HTTP-shaped requests. */
   workflowProtocol: 'http' | 'graphql' | null;
-  /** Slash-joined breadcrumb of folder names. */
+  /** Slash-joined breadcrumb of folder names (display only — names may contain " / "). */
   path: string;
+  /** Folder names then the request name, unjoined; the source for binding resource ids. */
+  segments: string[];
 }
 
 /** Flatten the tree into a list of request summaries, with folder paths. */
 export function flattenRequests(items: CollectionItem[]): RequestSummary[] {
   const out: RequestSummary[] = [];
-  const walk = (curr: CollectionItem[], path: string) => {
+  const walk = (curr: CollectionItem[], path: string, segments: string[]) => {
     for (const item of curr) {
       if (item.type === 'request' && item.request) {
         const r = item.request;
@@ -89,11 +106,14 @@ export function flattenRequests(items: CollectionItem[]): RequestSummary[] {
                 ? 'http'
                 : null,
           path: path ? `${path} / ${item.name}` : item.name,
+          segments: [...segments, item.name],
         });
       }
-      if (item.items) walk(item.items, path ? `${path} / ${item.name}` : item.name);
+      if (item.items) {
+        walk(item.items, path ? `${path} / ${item.name}` : item.name, [...segments, item.name]);
+      }
     }
   };
-  walk(items, '');
+  walk(items, '', []);
   return out;
 }

@@ -231,6 +231,9 @@ class ResturaMcpSdkClient implements McpSdkClient {
       case 'tools/call':
         return this.client.callTool(params as Parameters<Client['callTool']>[0], {
           ...options,
+          // A long-running tool that reports progress is alive: restart the
+          // request deadline on each progress notification.
+          resetTimeoutOnProgress: true,
           onprogress: this.progressForwarder(method, params),
         });
       case 'resources/list':

@@ -363,6 +363,23 @@ describe('mcp-handler (SDK-backed)', () => {
     expect(client.request).not.toHaveBeenCalled();
   });
 
+  it('gives tools/call a deadline past the 5-minute elicitation window and resets it on progress', async () => {
+    await connect();
+    const client = sdkState.clients[0]!;
+    client.callTool.mockResolvedValueOnce({ content: [] });
+
+    await handlerFor('mcp:request')(trustedEvent(), {
+      connectionId: 'conn-1',
+      method: 'tools/call',
+      params: { name: 'echo', arguments: {} },
+    });
+
+    expect(client.callTool).toHaveBeenCalledWith(
+      { name: 'echo', arguments: {} },
+      expect.objectContaining({ timeout: 330_000, resetTimeoutOnProgress: true })
+    );
+  });
+
   describe('mcp:cancel', () => {
     /** callTool that stays pending until aborted, like the SDK's signal handling. */
     function hangUntilAborted(client: MockClientShape) {

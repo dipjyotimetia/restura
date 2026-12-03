@@ -356,6 +356,10 @@ describe('useOwsWorkflowExecution', () => {
               id: 'folder-1',
               name: 'Users',
               type: 'folder',
+              variables: [
+                { id: 'fv', key: 'folderSecret', value: 'fs', secret: true, enabled: true },
+                { id: 'fp', key: 'folderVar', value: 'fv-value', enabled: true },
+              ],
               items: [
                 {
                   id: 'item-1',
@@ -400,7 +404,10 @@ describe('useOwsWorkflowExecution', () => {
 
     expect(runRequest).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'https://example.test/saved' }),
-      expect.anything()
+      expect.objectContaining({
+        secretNames: expect.arrayContaining(['folderSecret']),
+        variables: expect.objectContaining({ folderVar: 'fv-value' }),
+      })
     );
   });
 

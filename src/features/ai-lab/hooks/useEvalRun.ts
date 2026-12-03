@@ -87,14 +87,16 @@ function start(config: EvalConfig): void {
   let lastEmit = 0;
   let pendingCells: EvalCellResult[] = [];
 
+  let finished = false;
   const flushCells = () => {
-    if (pendingCells.length === 0) return;
+    if (finished || pendingCells.length === 0) return;
     useEvalRunStore.getState().addCells(runId, pendingCells);
     pendingCells = [];
   };
 
   let reportEngineProgress: ((progress: number) => void) | null = null;
   const onProgress = (p: EvalProgress) => {
+    if (finished) return; // late callback from an in-flight cell after the run ended
     // Accumulate newly-completed cells (progress.cells is cumulative) and
     // persist them on the same ~10 fps throttle as the UI emit — onProgress
     // fires per cell, and an unthrottled store write per cell re-rendered any
@@ -156,11 +158,13 @@ function start(config: EvalConfig): void {
     try {
       await execution.result;
       flushCells(); // defensive — the done-flagged progress event normally flushed already
+      finished = true;
       useEvalRunStore.getState().finishRun(runId, 'done');
       runEngine.release(execution.jobId);
       await persistReport();
     } catch (e: unknown) {
       flushCells(); // keep cells completed before a mid-run failure
+      finished = true;
       const snapshot = runEngine.get(execution.jobId);
       if (snapshot?.status === 'cancelled') {
         useEvalRunStore.getState().finishRun(runId, 'cancelled');

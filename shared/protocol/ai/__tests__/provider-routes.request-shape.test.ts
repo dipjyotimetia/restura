@@ -19,6 +19,27 @@ function spec(provider: ChatRequestSpec['provider'], extra?: Partial<ChatRequest
 const body = (provider: ChatRequestSpec['provider'], extra?: Partial<ChatRequestSpec>) =>
   JSON.parse(PROVIDER_ROUTES[provider].buildRequest(spec(provider, extra), 'key').body);
 
+describe('empty assistant turns', () => {
+  const messages = [
+    { role: 'user', content: 'a' },
+    { role: 'assistant', content: '' },
+    { role: 'user', content: 'b' },
+  ] satisfies ChatRequestSpec['messages'];
+
+  it('Anthropic skips them', () => {
+    const b = body('anthropic', { messages });
+    expect(b.messages.some((m: { role: string }) => m.role === 'assistant')).toBe(false);
+  });
+  it('Gemini skips them', () => {
+    const b = body('gemini', { messages });
+    expect(b.contents.some((m: { role: string }) => m.role === 'model')).toBe(false);
+  });
+  it('Bedrock skips them', () => {
+    const b = body('bedrock', { messages });
+    expect(b.messages.some((m: { role: string }) => m.role === 'assistant')).toBe(false);
+  });
+});
+
 describe('provider request shape', () => {
   it('Anthropic caches the stable system prefix and the growing tail', () => {
     const b = body('anthropic');

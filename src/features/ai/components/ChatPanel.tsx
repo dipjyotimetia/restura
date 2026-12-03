@@ -14,6 +14,7 @@ import {
 import { applyAgentToolWithUndo, describeProposal } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
+import { conversationCost, replayablePriorTurns } from '@/features/ai/lib/priorTurns';
 import { buildMessages, SYSTEM_AGENT_PROMPT } from '@/features/ai/lib/promptBuilder';
 import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
@@ -169,11 +170,9 @@ export function ChatPanel({ onClose }: Props) {
     // a stale snapshot that omits the previous turn.
     const stateBefore = useAiChatStore.getState();
     const convIdBefore = stateBefore.activeConversationId;
-    const priorTurns = (
+    const priorTurns = replayablePriorTurns(
       convIdBefore ? (stateBefore.conversations[convIdBefore]?.messages ?? []) : []
-    )
-      .slice(-20)
-      .map((m) => ({ role: m.role, content: m.text }));
+    );
 
     const userMsgId = useAiChatStore
       .getState()
@@ -468,10 +467,11 @@ export function ChatPanel({ onClose }: Props) {
           <span className="text-xs font-medium">AI chat</span>
           {messages.length > 0 &&
             (() => {
-              const total = messages.reduce((sum, m) => sum + (m.usage?.estimatedCostUSD ?? 0), 0);
-              return total > 0 ? (
+              const { total, unknown } = conversationCost(messages);
+              return total > 0 || unknown ? (
                 <span className="text-sp-11 text-muted-foreground">
-                  Conversation cost: ${total.toFixed(4)}
+                  Conversation cost: {unknown ? '≥ ' : ''}${total.toFixed(4)}
+                  {unknown ? ' (some unknown)' : ''}
                 </span>
               ) : null;
             })()}

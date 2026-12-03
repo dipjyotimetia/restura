@@ -101,7 +101,7 @@ function toPersistedArguments(
   for (const field of fields) {
     const raw = values[field.name];
     if (raw === undefined || raw === '') continue;
-    const parsed = parseMcpArgument(raw, field.type);
+    const parsed = parseFieldArgument(field, raw);
     args[field.name] = parsed.ok ? parsed.value : raw;
   }
   return args;
@@ -127,7 +127,7 @@ function mergeEditedArguments(
       delete args[field.name];
       continue;
     }
-    const parsed = parseMcpArgument(raw, field.type);
+    const parsed = parseFieldArgument(field, raw);
     args[field.name] = parsed.ok ? parsed.value : raw;
   }
   return args;
@@ -148,7 +148,7 @@ export function flattenMcpArgumentFields(
       name,
       type,
       required: required.has(name),
-      isComplex: type === 'object' || type === 'array',
+      isComplex: type === 'object' || type === 'array' || type === 'json',
     };
     if (sub.description !== undefined) field.description = sub.description;
     const enumValues = sub.enum?.filter(
@@ -157,6 +157,7 @@ export function flattenMcpArgumentFields(
     );
     if (enumValues && enumValues.length > 0 && !field.isComplex) {
       field.enumValues = enumValues.map(String);
+      field.enumValueTypes = enumValues;
     }
     // `minimum`/`maximum` are standard JSON Schema but not on McpJsonSchema.
     const bounds = sub as { minimum?: unknown; maximum?: unknown };
@@ -190,9 +191,39 @@ function parseRawArguments(
   }
 }
 
+/**
+ * Effective single type of a property: `"null"` is dropped from union types,
+ * a missing `type` is inferred from enum/properties/items, and anything that
+ * can't be reduced to one scalar/object/array type (anyOf/oneOf, multi-type
+ * unions) is `json` — entered as raw JSON so values keep their type.
+ */
 function describeMcpSchemaType(schema: McpJsonSchema | undefined): string {
-  if (!schema?.type) return 'any';
-  return Array.isArray(schema.type) ? schema.type.join('|') : schema.type;
+  if (!schema) return 'any';
+  if (schema.anyOf?.length || schema.oneOf?.length) return 'json';
+  if (schema.type) {
+    const types = (Array.isArray(schema.type) ? schema.type : [schema.type]).filter(
+      (t) => t !== 'null'
+    );
+    if (types.length === 1) return types[0] as string;
+    return types.length === 0 ? 'any' : 'json';
+  }
+  const first = schema.enum?.[0];
+  if (typeof first === 'number') return 'number';
+  if (typeof first === 'boolean') return 'boolean';
+  if (typeof first === 'string') return 'string';
+  if (schema.properties) return 'object';
+  if (schema.items) return 'array';
+  return 'any';
+}
+
+/** Parse a form value; enum selections map back to the schema's original typed value. */
+function parseFieldArgument(field: McpArgumentFieldType, raw: string) {
+  if (field.enumValues && field.enumValueTypes) {
+    const index = field.enumValues.indexOf(raw);
+    const original = index >= 0 ? field.enumValueTypes[index] : undefined;
+    if (original !== undefined) return { ok: true as const, value: original };
+  }
+  return parseMcpArgument(raw, field.type);
 }
 
 function valueToString(value: unknown): string {
@@ -313,7 +344,7 @@ function InvokeToolForm({
         if (field.required) nextErrors[field.name] = 'This field is required.';
         continue;
       }
-      const parsed = parseMcpArgument(raw, field.type);
+      const parsed = parseFieldArgument(field, raw);
       if (!parsed.ok) {
         nextErrors[field.name] = parsed.error;
         continue;
