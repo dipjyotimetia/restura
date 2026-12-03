@@ -55,7 +55,7 @@ import {
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
-import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -260,7 +260,10 @@ function SocketIOClient() {
   const { visible: visibleEvents, newCount } = useFrozenView(filteredEvents, frozen);
 
   // Follow new events only while at the bottom; otherwise show "Jump to latest".
-  const stick = useStickToBottom<HTMLDivElement>(visibleEvents.length, 80);
+  const stick = useStickToBottom<HTMLDivElement>(
+    appendedVersion(visibleEvents.length, connection?.droppedCount),
+    80
+  );
   useConnectionStatusAnnouncements('Socket.IO', connection?.status);
 
   if (!connection || !activeConnectionId) {

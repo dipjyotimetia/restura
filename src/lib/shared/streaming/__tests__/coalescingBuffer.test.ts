@@ -68,4 +68,14 @@ describe('CoalescingBuffer', () => {
     buffer.flush('c');
     expect(sink.mock.calls[0]![1]).toHaveLength(5000);
   });
+
+  it('reports items evicted by maxBuffered through onDrop', () => {
+    const sink = vi.fn();
+    const onDrop = vi.fn();
+    const buffer = new CoalescingBuffer<number>(sink, { intervalMs: 100, maxBuffered: 2, onDrop });
+    for (const n of [1, 2, 3, 4, 5]) buffer.push('a', n);
+    vi.advanceTimersByTime(100);
+    expect(sink).toHaveBeenCalledWith('a', [4, 5]);
+    expect(onDrop.mock.calls.reduce((sum, [, count]) => sum + count, 0)).toBe(3);
+  });
 });

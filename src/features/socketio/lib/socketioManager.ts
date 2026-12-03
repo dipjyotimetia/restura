@@ -5,14 +5,17 @@ import { v4 as uuidv4 } from 'uuid';
 import { buildSocketIOConnectUrl, validateSocketIOUrl } from '@/features/socketio/lib/url-helpers';
 import {
   DEFAULT_ACK_TIMEOUT_MS,
+  onSocketIOEventsCleared,
   SOCKETIO_CONNECTION_OPTION_DEFAULTS,
   type SocketIOEmitOptions,
+  type SocketIOEvent,
   type SocketIOTransport,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
+import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
 
 /** Every `socketio:*` channel of a connection, bound and cleared by connection id. */
@@ -28,7 +31,14 @@ const socketioEvents = createChannelBinder({
     reconnect: socketioChannels.reconnect(id),
     reconnectFailed: socketioChannels.reconnectFailed(id),
   }),
+  // Drain buffered inbound events before detaching, or the last interval is lost.
+  drain: (id) => socketioManager.flushBuffer(id),
 });
+
+/** Inbound events are batched into one store update per tick (a flood must not re-render per frame). */
+const FLUSH_INTERVAL_MS = 100;
+
+type InboundEvent = Omit<SocketIOEvent, 'id' | 'timestamp'>;
 
 interface ConnectConfig {
   url: string;
@@ -94,6 +104,43 @@ class SocketIOManager {
   private browserServerAcks = new Map<string, Map<string, (...args: unknown[]) => void>>();
   // serverAckIds with a desktop reply-ack IPC in flight — a double click must not send twice.
   private inFlightServerAckReplies = new Set<string>();
+  /** Per-connection attempt token: a stale connect result must not touch the newer attempt. */
+  private attempts = new Map<string, number>();
+  private inbound = new CoalescingBuffer<InboundEvent>(
+    (connectionId, batch) => useSocketIOStore.getState().addEvents(connectionId, batch),
+    { intervalMs: FLUSH_INTERVAL_MS }
+  );
+
+  constructor() {
+    // Clearing the log must also drop events still waiting for the next flush.
+    onSocketIOEventsCleared((id) => this.inbound.discard(id));
+  }
+
+  /** Drain buffered inbound events into the store now. */
+  flushBuffer(connectionId: string): void {
+    this.inbound.flush(connectionId);
+  }
+
+  /** Log a non-inbound event, after the inbound events that arrived before it. */
+  private logEvent(connectionId: string, event: InboundEvent): void {
+    this.inbound.flush(connectionId);
+    useSocketIOStore.getState().addEvent(connectionId, event);
+  }
+
+  private nextAttempt(connectionId: string): number {
+    const n = (this.attempts.get(connectionId) ?? 0) + 1;
+    this.attempts.set(connectionId, n);
+    return n;
+  }
+
+  /** Settle acks still waiting when the connection goes away; nothing will answer them. */
+  private settlePendingAcks(connectionId: string): void {
+    const events = useSocketIOStore.getState().connections[connectionId]?.events ?? [];
+    const pending = events.filter((e) => e.direction === 'sent' && e.ackId && !e.ackStatus);
+    for (const e of pending) {
+      useSocketIOStore.getState().resolveAck(connectionId, e.ackId as string, [], 'timeout');
+    }
+  }
 
   /**
    * `overrides` carries the `{{var}}`-resolved URL / auth for this live
@@ -108,7 +155,7 @@ class SocketIOManager {
     this.disconnect(connectionId);
 
     const fail = (message: string) => {
-      store.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: [`Connection failed: ${message}`],
@@ -177,7 +224,7 @@ class SocketIOManager {
         Object.keys(config.extraHeaders).length > 0 &&
         !config.transports.every((t) => t === 'polling')
       ) {
-        store.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: '<system>',
           args: [
@@ -201,7 +248,6 @@ class SocketIOManager {
     display?: { eventName: string; args: unknown[] },
     options: Partial<SocketIOEmitOptions> = {}
   ): void {
-    const store = useSocketIOStore.getState();
     // Binary args (Uint8Array) are logged as `{ $binary }` markers.
     const logged = display ?? { eventName, args: encodeBinaryArgs(args) };
     const ackTimeoutMs = options.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
@@ -210,7 +256,7 @@ class SocketIOManager {
       const api = getElectronAPI();
       if (!api?.socketio) return;
       const ackId = withAck ? uuidv4() : undefined;
-      store.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'sent',
         ...logged,
         ...(ackId ? { ackId } : {}),
@@ -219,7 +265,7 @@ class SocketIOManager {
       // settle the ack, which main never registered and so never answers.
       const failEmit = (reason: string) => {
         const state = useSocketIOStore.getState();
-        state.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: '<system>',
           args: [`Emit failed: ${reason}`],
@@ -244,7 +290,7 @@ class SocketIOManager {
 
     const socket = this.browserSockets.get(connectionId);
     if (!socket?.connected) {
-      store.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: ['Cannot emit: socket is not connected'],
@@ -259,7 +305,7 @@ class SocketIOManager {
 
     if (withAck) {
       const ackId = uuidv4();
-      store.addEvent(connectionId, { direction: 'sent', ...logged, ackId });
+      this.logEvent(connectionId, { direction: 'sent', ...logged, ackId });
 
       const pending = this.browserAcks.get(connectionId) ?? new Map<string, PendingAck>();
       const timer = setTimeout(() => {
@@ -286,7 +332,7 @@ class SocketIOManager {
         p.resolve(prepareIncomingArgs(ackArgs).args);
       });
     } else {
-      store.addEvent(connectionId, { direction: 'sent', ...logged });
+      this.logEvent(connectionId, { direction: 'sent', ...logged });
       emitter.emit(eventName, ...args);
     }
   }
@@ -304,14 +350,14 @@ class SocketIOManager {
     const logReply = () => {
       const s = useSocketIOStore.getState();
       s.markServerAckReplied(connectionId, serverAckId);
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'sent',
         eventName: '<ack reply>',
         args: display?.args ?? encodeBinaryArgs(args),
       });
     };
     const logFailure = (message: string) =>
-      useSocketIOStore.getState().addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: [`Ack reply failed: ${message}`],
@@ -353,6 +399,9 @@ class SocketIOManager {
 
   disconnect(connectionId: string): void {
     const store = useSocketIOStore.getState();
+    // Invalidate any in-flight connect so its late result is ignored (T-1).
+    this.nextAttempt(connectionId);
+    this.inbound.flush(connectionId);
 
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
@@ -360,6 +409,7 @@ class SocketIOManager {
       this.electronConnections.delete(connectionId);
       socketioEvents.unbind(connectionId);
       this.subscriptions.delete(connectionId);
+      this.settlePendingAcks(connectionId);
       store.updateConnectionStatus(connectionId, 'disconnected');
       return;
     }
@@ -385,6 +435,7 @@ class SocketIOManager {
     }
     this.browserServerAcks.delete(connectionId);
     this.subscriptions.delete(connectionId);
+    this.settlePendingAcks(connectionId);
     store.updateConnectionStatus(connectionId, 'disconnected');
   }
 
@@ -407,7 +458,7 @@ class SocketIOManager {
     // Browser-direct: the Worker's SSRF guard never sees this socket (#898).
     const target = checkBrowserSocketTargetFromSettings(url);
     if (!target.ok) {
-      store.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: [`Connection refused: ${target.error}`],
@@ -440,7 +491,7 @@ class SocketIOManager {
       });
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Failed to construct socket';
-      store.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: [`Connection failed: ${msg}`],
@@ -454,7 +505,7 @@ class SocketIOManager {
       s.updateConnectionStatus(connectionId, 'connected');
       s.setReconnectAttemptCount(connectionId, 0);
       s.setLastConnectedAt(connectionId, Date.now());
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: 'connect',
         args: [{ socketId: socket.id }],
@@ -469,12 +520,12 @@ class SocketIOManager {
         connectionId,
         socketWillRetry(socket) ? 'reconnecting' : 'disconnected'
       );
-      s.addEvent(connectionId, { direction: 'system', eventName: 'disconnect', args: [reason] });
+      this.logEvent(connectionId, { direction: 'system', eventName: 'disconnect', args: [reason] });
     });
 
     socket.on('connect_error', (err: Error) => {
       const s = useSocketIOStore.getState();
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: 'connect_error',
         args: [err.message],
@@ -486,7 +537,7 @@ class SocketIOManager {
       const s = useSocketIOStore.getState();
       s.updateConnectionStatus(connectionId, 'reconnecting');
       s.setReconnectAttemptCount(connectionId, attempt);
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: 'reconnect_attempt',
         args: [{ attempt }],
@@ -494,7 +545,7 @@ class SocketIOManager {
     });
 
     socket.io.on('reconnect', (attempt: number) => {
-      useSocketIOStore.getState().addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: 'reconnect',
         args: [{ attempt }],
@@ -503,7 +554,7 @@ class SocketIOManager {
 
     socket.io.on('reconnect_failed', () => {
       const s = useSocketIOStore.getState();
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: 'reconnect_failed',
         args: [],
@@ -528,7 +579,7 @@ class SocketIOManager {
         }
         this.browserServerAcks.set(connectionId, acks);
       }
-      useSocketIOStore.getState().addEvent(connectionId, {
+      this.inbound.push(connectionId, {
         direction: 'received',
         eventName,
         args,
@@ -543,7 +594,7 @@ class SocketIOManager {
     const api = getElectronAPI();
     if (!api?.socketio) {
       const s = useSocketIOStore.getState();
-      s.addEvent(connectionId, {
+      this.logEvent(connectionId, {
         direction: 'system',
         eventName: '<system>',
         args: ['Electron Socket.IO API is unavailable.'],
@@ -559,7 +610,7 @@ class SocketIOManager {
         s.updateConnectionStatus(connectionId, 'connected');
         s.setReconnectAttemptCount(connectionId, 0);
         s.setLastConnectedAt(connectionId, Date.now());
-        s.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'connect',
           args: [{ socketId: data?.socketId }],
@@ -573,7 +624,7 @@ class SocketIOManager {
           connectionId,
           data?.willReconnect === true ? 'reconnecting' : 'disconnected'
         );
-        s.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'disconnect',
           args: [data?.reason ?? 'unknown'],
@@ -583,7 +634,7 @@ class SocketIOManager {
       error: (payload) => {
         const data = payload as { message?: string; willRetry?: boolean } | undefined;
         const s = useSocketIOStore.getState();
-        s.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'connect_error',
           args: [data?.message ?? 'unknown error'],
@@ -599,7 +650,7 @@ class SocketIOManager {
         if (typeof data?.attempt === 'number') {
           s.setReconnectAttemptCount(connectionId, data.attempt);
         }
-        s.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'reconnect_attempt',
           args: [{ attempt: data?.attempt }],
@@ -607,7 +658,7 @@ class SocketIOManager {
       },
 
       reconnect: (payload) => {
-        useSocketIOStore.getState().addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'reconnect',
           args: [payload ?? {}],
@@ -616,7 +667,7 @@ class SocketIOManager {
 
       reconnectFailed: () => {
         const s = useSocketIOStore.getState();
-        s.addEvent(connectionId, {
+        this.logEvent(connectionId, {
           direction: 'system',
           eventName: 'reconnect_failed',
           args: [],
@@ -629,7 +680,7 @@ class SocketIOManager {
           | { eventName?: string; args?: unknown[]; serverAckId?: string }
           | undefined;
         if (!data?.eventName) return;
-        useSocketIOStore.getState().addEvent(connectionId, {
+        this.inbound.push(connectionId, {
           direction: 'received',
           eventName: data.eventName,
           args: data.args ?? [],
@@ -652,6 +703,18 @@ class SocketIOManager {
     });
 
     this.electronConnections.add(connectionId);
+    const attempt = this.nextAttempt(connectionId);
+    // A result from an older attempt (Connect, Disconnect, Connect during
+    // DNS) must not unbind the newer attempt's listeners or drop it from
+    // `electronConnections`. If nothing newer exists, a stale success is a
+    // live socket nobody tracks any more: close it in main.
+    const stale = (res?: { success?: boolean }): boolean => {
+      if (this.attempts.get(connectionId) === attempt) return false;
+      if (res?.success && !this.electronConnections.has(connectionId)) {
+        void api.socketio.disconnect({ connectionId })?.catch?.(() => undefined);
+      }
+      return true;
+    };
 
     void api.socketio
       .connect({
@@ -672,11 +735,13 @@ class SocketIOManager {
         forceNew: config.forceNew,
       })
       .then((res) => {
+        if (stale(res)) return;
         if (!res?.success) {
           this.handleElectronConnectFailure(connectionId, res?.error ?? 'Connection failed');
         }
       })
       .catch((err: unknown) => {
+        if (stale()) return;
         const msg = err instanceof Error ? err.message : 'Connection failed';
         this.handleElectronConnectFailure(connectionId, msg);
       });
@@ -684,7 +749,7 @@ class SocketIOManager {
 
   private handleElectronConnectFailure(connectionId: string, message: string): void {
     const s = useSocketIOStore.getState();
-    s.addEvent(connectionId, {
+    this.logEvent(connectionId, {
       direction: 'system',
       eventName: '<system>',
       args: [`Failed to connect: ${message}`],

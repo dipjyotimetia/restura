@@ -1,7 +1,7 @@
 import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
-import { useSseStore } from '@/features/sse/store/useSseStore';
+import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import {
@@ -173,6 +173,8 @@ class SseManager {
   }
 
   disconnect(connectionId: string): void {
+    // Land events that arrived before the teardown.
+    flushSseEvents(connectionId);
     const session = this.sessions.get(connectionId);
     if (session) {
       // Cancels a pending reconnect and orphans the in-flight attempt.
@@ -269,7 +271,7 @@ class SseManager {
       session.failures = 0;
       if (e.retry !== undefined) session.retryMs = e.retry;
     }
-    useSseStore.getState().appendEvent(connectionId, {
+    bufferSseEvent(connectionId, {
       event: e.event,
       data: e.data,
       ...(e.lastEventId !== undefined ? { lastEventId: e.lastEventId } : {}),

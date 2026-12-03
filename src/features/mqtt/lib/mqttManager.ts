@@ -1,3 +1,4 @@
+import { validatePublishTopic, validateTopicFilter } from '@/features/mqtt/lib/mqttTopic';
 import type {
   MqttConnection,
   MqttMessage,
@@ -244,6 +245,19 @@ class MqttManager {
     drain: (id) => this.flushBuffer(id),
   });
 
+  /** Per-connection attempt token: a result from an older connect/disconnect must not touch the current one. */
+  private attempts = new Map<string, number>();
+
+  private nextAttempt(connectionId: string): number {
+    const n = (this.attempts.get(connectionId) ?? 0) + 1;
+    this.attempts.set(connectionId, n);
+    return n;
+  }
+
+  private isCurrent(connectionId: string, attempt: number): boolean {
+    return this.attempts.get(connectionId) === attempt;
+  }
+
   async connect(connection: MqttConnection): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!isElectron()) {
       return { ok: false, error: 'MQTT is only available in the Restura desktop app.' };
@@ -252,12 +266,18 @@ class MqttManager {
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
     const store = useMqttStore.getState();
+    const attempt = this.nextAttempt(connection.id);
+    const superseded = (): { ok: false; error: string } => ({
+      ok: false,
+      error: 'Connection attempt was superseded.',
+    });
     store.updateStatus(connection.id, 'connecting');
 
     let ipc: MqttConnectIpc | null;
     try {
       ipc = await resolveConnect(connection);
     } catch (err) {
+      if (!this.isCurrent(connection.id, attempt)) return superseded();
       const msg = err instanceof Error ? err.message : 'Failed to resolve MQTT credentials';
       store.updateStatus(connection.id, 'disconnected');
       store.addMessage(connection.id, {
@@ -270,6 +290,7 @@ class MqttManager {
       });
       return { ok: false, error: msg };
     }
+    if (!this.isCurrent(connection.id, attempt)) return superseded();
     if (!ipc) {
       store.updateStatus(connection.id, 'disconnected');
       const msg = 'Missing password or TLS material — re-enter credentials.';
@@ -293,6 +314,7 @@ class MqttManager {
     try {
       result = await api.mqtt.connect(ipc);
     } catch (err) {
+      if (!this.isCurrent(connection.id, attempt)) return superseded();
       const msg = err instanceof Error ? err.message : 'MQTT connect failed';
       store.updateStatus(connection.id, 'disconnected');
       store.addMessage(connection.id, {
@@ -306,6 +328,7 @@ class MqttManager {
       this.channels.unbind(connection.id);
       return { ok: false, error: msg };
     }
+    if (!this.isCurrent(connection.id, attempt)) return superseded();
     if (!result.success) {
       store.updateStatus(connection.id, 'disconnected');
       const msg = result.error ?? 'MQTT connect failed';
@@ -347,7 +370,14 @@ class MqttManager {
 
     const store = useMqttStore.getState();
     const { display: _display, ...wire } = params;
-    const result = await api.mqtt.publish(defined(wire) as typeof wire);
+    const topicError = validatePublishTopic(params.topic);
+    if (topicError) return this.refuse(params.connectionId, params.topic, params.qos, topicError);
+    let result: Awaited<ReturnType<typeof api.mqtt.publish>>;
+    try {
+      result = await api.mqtt.publish(defined(wire) as typeof wire);
+    } catch (err) {
+      result = { success: false, error: err instanceof Error ? err.message : 'Publish failed' };
+    }
 
     if (!result.success) {
       const msg = result.error ?? 'Publish failed';
@@ -388,6 +418,10 @@ class MqttManager {
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
     const store = useMqttStore.getState();
+    const filterError = validateTopicFilter(params.topicFilter);
+    if (filterError) {
+      return this.refuse(params.connectionId, params.topicFilter, params.qos, filterError);
+    }
     store.upsertSubscription(params.connectionId, {
       topicFilter: params.topicFilter,
       requestedQos: params.qos,
@@ -398,7 +432,12 @@ class MqttManager {
         : {}),
     });
 
-    const result = await api.mqtt.subscribe(params);
+    let result: Awaited<ReturnType<typeof api.mqtt.subscribe>>;
+    try {
+      result = await api.mqtt.subscribe(params);
+    } catch (err) {
+      result = { success: false, error: err instanceof Error ? err.message : 'Subscribe failed' };
+    }
     if (!result.success) {
       store.patchSubscription(params.connectionId, params.topicFilter, { status: 'error' });
       const msg = result.error ?? 'Subscribe failed';
@@ -439,6 +478,11 @@ class MqttManager {
 
     const store = useMqttStore.getState();
     const { display, ...wire } = params;
+    const topicError = validatePublishTopic(params.topic);
+    if (topicError) {
+      this.refuse(params.connectionId, params.topic, params.qos, topicError);
+      return { success: false, error: topicError };
+    }
     store.addMessage(params.connectionId, {
       direction: 'sent',
       topic: display?.topic ?? params.topic,
@@ -448,7 +492,12 @@ class MqttManager {
       retain: params.retain,
       ...(params.responseTopic ? { responseTopic: params.responseTopic } : {}),
     });
-    const result = await api.mqtt.request(defined(wire) as typeof wire);
+    let result: MqttRequestResult;
+    try {
+      result = await api.mqtt.request(defined(wire) as typeof wire);
+    } catch (err) {
+      result = { success: false, error: err instanceof Error ? err.message : 'Request failed' };
+    }
     if (result.success && result.response) {
       // The reply is also delivered through the MESSAGE channel; flush first so
       // the log reads request → reply → summary.
@@ -501,9 +550,29 @@ class MqttManager {
     return { ok: true };
   }
 
+  /** Log a client-side refusal (invalid topic) the way a broker/IPC failure is logged. */
+  private refuse(
+    connectionId: string,
+    topic: string,
+    qos: MqttQoS,
+    msg: string
+  ): { ok: false; error: string } {
+    useMqttStore.getState().addMessage(connectionId, {
+      direction: 'system',
+      topic,
+      payload: msg,
+      qos,
+      retain: false,
+      error: msg,
+    });
+    return { ok: false, error: msg };
+  }
+
   async disconnect(connectionId: string): Promise<void> {
     const api = getElectronAPI();
     if (!api) return;
+    // Invalidate any in-flight connect so its late result is ignored.
+    this.nextAttempt(connectionId);
     try {
       await api.mqtt.disconnect({ connectionId });
     } finally {

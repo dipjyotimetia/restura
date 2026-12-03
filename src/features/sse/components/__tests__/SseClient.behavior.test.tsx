@@ -301,6 +301,24 @@ describe('SseClient behaviour', () => {
     expect(screen.queryByText('table:header')).not.toBeInTheDocument();
   });
 
+  it('re-filters the log as soon as the search query changes, without a new event (T-3)', async () => {
+    openSse();
+    render(<SseClient />);
+    await ready();
+    act(() => {
+      useSseStore.getState().appendEvent(activeId(), { event: 'message', data: 'alpha-payload' });
+      useSseStore.getState().appendEvent(activeId(), { event: 'message', data: 'beta-payload' });
+      useSseStore.getState().appendEvent(activeId(), { event: 'message', data: 'gamma-payload' });
+    });
+    expect(await screen.findByText(/alpha-payload/)).toBeInTheDocument();
+    expect(screen.getByText(/beta-payload/)).toBeInTheDocument();
+
+    fireEvent.change(screen.getByLabelText('Search events'), { target: { value: 'alpha' } });
+
+    expect(screen.getByText(/alpha-payload/)).toBeInTheDocument();
+    expect(screen.queryByText(/beta-payload/)).not.toBeInTheDocument();
+  });
+
   it('counts every configured option on the Options toggle (S12)', async () => {
     openSse({ auth: { type: 'bearer', bearer: { token: 't' } }, autoReconnect: false });
     render(<SseClient />);

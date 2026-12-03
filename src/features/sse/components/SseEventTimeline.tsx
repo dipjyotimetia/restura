@@ -10,7 +10,7 @@ import {
 import { Floater } from '@/components/ui/spatial';
 import { sseToLogEntries } from '@/features/sse/lib/sseLogExport';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
-import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn } from '@/lib/shared/utils';
 
@@ -113,7 +113,7 @@ export function SseEventTimeline({
 
   // Follow new entries only while the user is at the bottom; otherwise offer
   // a "Jump to latest" pill instead of yanking the scroll position.
-  const stick = useStickToBottom<HTMLDivElement>(visible.length);
+  const stick = useStickToBottom<HTMLDivElement>(appendedVersion(visible.length, droppedCount));
 
   return (
     <Floater

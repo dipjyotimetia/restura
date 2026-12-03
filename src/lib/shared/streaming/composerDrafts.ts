@@ -53,6 +53,26 @@ export interface SocketIoComposerDraft {
   ack: boolean;
 }
 
+/** Typed-but-unstored Kafka connection-form credentials, kept across tab switches. */
+export interface KafkaFormDraft {
+  saslPassword: string;
+  tlsPassphrase: string;
+  registryPassword: string;
+  registryToken: string;
+  broker: string;
+  secrets: Partial<Record<'oauthClientSecret' | 'awsSecretAccessKey' | 'awsSessionToken', string>>;
+}
+
+const kafkaFormDrafts = new Map<string, KafkaFormDraft>();
+
+export function getKafkaFormDraft(connectionId: string | null): KafkaFormDraft | undefined {
+  return connectionId ? kafkaFormDrafts.get(connectionId) : undefined;
+}
+
+export function setKafkaFormDraft(connectionId: string, draft: KafkaFormDraft): void {
+  kafkaFormDrafts.set(connectionId, draft);
+}
+
 const kafkaDrafts = new Map<string, KafkaProduceDraft>();
 const mqttDrafts = new Map<string, MqttComposerDraft>();
 const webSocketDrafts = new Map<string, WebSocketComposerDraft>();
@@ -125,6 +145,7 @@ export function clearPendingSecrets(connectionId: string): void {
 /** Drop every draft and pending credential of a removed connection. */
 export function clearComposerDrafts(connectionId: string): void {
   kafkaDrafts.delete(connectionId);
+  kafkaFormDrafts.delete(connectionId);
   mqttDrafts.delete(connectionId);
   webSocketDrafts.delete(connectionId);
   socketIoDrafts.delete(connectionId);

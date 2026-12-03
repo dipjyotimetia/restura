@@ -40,6 +40,7 @@ import { WebSocketCodeButton } from '@/features/websocket/components/WebSocketCo
 import { WsDisconnectControl } from '@/features/websocket/components/WsDisconnectControl';
 import { WsPingControl } from '@/features/websocket/components/WsPingControl';
 import { startFrameAssertionWatcher } from '@/features/websocket/lib/frameAssertions';
+import { tryPrettyJson } from '@/features/websocket/lib/prettyJson';
 import {
   sendComposedWebSocketMessage,
   sendFormatToTemplateFormat,
@@ -52,7 +53,7 @@ import { wsExportName, wsToLogEntries } from '@/features/websocket/lib/wsLogExpo
 import type { WebSocketMessageType } from '@/features/websocket/store/useWebSocketStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
-import { useStickToBottom } from '@/hooks/useStickToBottom';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { resolveWebSocketConnect } from '@/lib/shared/connectSpec';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
@@ -85,15 +86,6 @@ const formatSize = (content: string): string => formatBytes(new Blob([content]).
 function previewContent(content: string): string {
   const collapsed = content.replace(/\s+/g, ' ').trim();
   return collapsed.length > 240 ? `${collapsed.slice(0, 240)}…` : collapsed;
-}
-
-function tryPrettyJson(content: string): string {
-  try {
-    const parsed = JSON.parse(content);
-    return JSON.stringify(parsed, null, 2);
-  } catch {
-    return content;
-  }
 }
 
 function DirTag({ type }: { type: WebSocketMessageType }) {
@@ -238,7 +230,9 @@ function WebSocketClient() {
   const rapidStream = useRapidAppendFlag(connection?.messages.length ?? 0);
   const filteredMessages = activeConnectionId ? getFilteredMessages(activeConnectionId) : [];
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, frozen);
-  const stick = useStickToBottom<HTMLDivElement>(visibleMessages.length);
+  const stick = useStickToBottom<HTMLDivElement>(
+    appendedVersion(visibleMessages.length, connection?.droppedCount)
+  );
   useConnectionStatusAnnouncements('WebSocket', connection?.status);
 
   if (!connection || !activeConnectionId) {

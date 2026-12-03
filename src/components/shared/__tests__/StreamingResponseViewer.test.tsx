@@ -146,4 +146,81 @@ describe('StreamingResponseViewer', () => {
     // Most recent should be visible
     expect(screen.getByText('e49')).toBeInTheDocument();
   });
+
+  it('resets rows, counters, status and error when the events iterable changes (T-4)', async () => {
+    const first: HttpStreamEvent[] = [
+      { type: 'sse', payload: { data: 'old-row' } },
+      { type: 'error', error: 'old failure', bytesRead: 77 },
+    ];
+    const { rerender } = render(<StreamingResponseViewer events={makeIterable(first)} />);
+    await waitFor(() => {
+      expect(screen.getByText('old-row')).toBeInTheDocument();
+      expect(screen.getByRole('alert')).toHaveTextContent('old failure');
+    });
+
+    // Second stream never produces anything: the old stream must not linger.
+    async function* pending(): AsyncIterable<HttpStreamEvent> {
+      await new Promise(() => {});
+    }
+    rerender(<StreamingResponseViewer events={pending()} />);
+
+    await waitFor(() => {
+      expect(screen.queryByText('old-row')).toBeNull();
+      expect(screen.queryByRole('alert')).toBeNull();
+      expect(screen.getByText(/0 events/i)).toBeInTheDocument();
+      expect(screen.getByText(/0 bytes/i)).toBeInTheDocument();
+      expect(screen.getByText('Streaming')).toBeInTheDocument();
+    });
+  });
+
+  it('holds the end marker behind buffered data while paused (T-4)', async () => {
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    async function* gated(): AsyncIterable<HttpStreamEvent> {
+      yield { type: 'sse', payload: { data: 'before-pause' } };
+      await gate;
+      yield { type: 'sse', payload: { data: 'while-paused' } };
+      yield { type: 'end', bytesRead: 5, durationMs: 1 };
+    }
+    render(<StreamingResponseViewer events={gated()} />);
+    await screen.findByText('before-pause');
+
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    release();
+    await waitFor(() => expect(screen.getByText('Ended')).toBeInTheDocument());
+
+    // Nothing rendered yet: the data and the end marker are both held back.
+    expect(screen.queryByText('while-paused')).toBeNull();
+    expect(screen.queryByText(/stream ended/i)).toBeNull();
+
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    const rows = await screen.findAllByText(/while-paused|stream ended/i);
+    expect(rows.map((r) => r.textContent?.includes('ended'))).toEqual([false, true]);
+  });
+
+  it('caps the paused buffer at maxRetained (T-4)', async () => {
+    const user = userEvent.setup();
+    let release: () => void = () => {};
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    async function* gated(): AsyncIterable<HttpStreamEvent> {
+      yield { type: 'sse', payload: { data: 'first' } };
+      await gate;
+      for (let i = 0; i < 30; i++) yield { type: 'sse', payload: { data: `p${i}` } };
+    }
+    render(<StreamingResponseViewer events={gated()} maxRetained={5} />);
+    await screen.findByText('first');
+    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    release();
+    await waitFor(() => expect(screen.getByText(/31 events/i)).toBeInTheDocument());
+
+    await user.click(screen.getByRole('button', { name: 'Resume' }));
+
+    await waitFor(() => expect(screen.getByText('p29')).toBeInTheDocument());
+    expect(screen.queryByText('p0')).toBeNull();
+  });
 });

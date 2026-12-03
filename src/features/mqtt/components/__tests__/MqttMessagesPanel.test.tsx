@@ -191,6 +191,18 @@ describe('MqttMessagesPanel detail', () => {
     expect(screen.getByText('not json {')).toBeTruthy();
   });
 
+  it('shows the raw payload when pretty-printing would round a 64-bit id (T-5)', () => {
+    const raw = '{"id":9007199254740993,"v":1.0}';
+    setup({ selected: msg({ payload: raw }) });
+    expect(document.body.textContent).toContain(raw);
+    expect(document.body.textContent).not.toContain('9007199254740992');
+  });
+
+  it('still pretty-prints JSON that survives the round trip (T-5)', () => {
+    setup({ selected: msg({ payload: '{"a":1}' }) });
+    expect(document.body.textContent).toContain('"a": 1');
+  });
+
   it('omits metadata for a plain message', () => {
     setup({ selected: msg() });
     expect(screen.queryByText('MQTT 5 metadata')).toBeNull();
