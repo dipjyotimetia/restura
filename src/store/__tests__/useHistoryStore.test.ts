@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Response as ApiResponse, HttpRequest } from '@/types';
-import { useHistoryStore } from '../useHistoryStore';
+import { HISTORY_BODY_LIMIT, useHistoryStore } from '../useHistoryStore';
 import { useSettingsStore } from '../useSettingsStore';
 
 const makeHttp = (overrides: Partial<HttpRequest> = {}): HttpRequest => ({
@@ -101,6 +101,46 @@ describe('useHistoryStore — addHistoryItem', () => {
     // Newest first
     expect(history[0]?.request.name).toBe('req-4');
     expect(history[2]?.request.name).toBe('req-2');
+  });
+
+  it('never evicts a favorite by the count cap and prunes dangling favorite ids', () => {
+    useSettingsStore.setState({
+      settings: { ...defaultSettings, maxHistoryItems: 2 },
+    });
+    const store = useHistoryStore.getState();
+    store.addHistoryItem(makeHttp({ name: 'keep' }));
+    const keepId = useHistoryStore.getState().history[0]!.id;
+    useHistoryStore.getState().toggleFavorite(keepId);
+    for (let i = 0; i < 4; i++) {
+      useHistoryStore.getState().addHistoryItem(makeHttp({ name: `req-${i}` }));
+    }
+    const { history, favorites } = useHistoryStore.getState();
+    expect(history.map((h) => h.request.name)).toEqual(['req-3', 'req-2', 'keep']);
+    expect(favorites).toEqual([keepId]);
+
+    useHistoryStore.setState({ favorites: [keepId, 'history-gone'] });
+    const partialize = useHistoryStore.persist.getOptions().partialize!;
+    expect((partialize(useHistoryStore.getState()) as { favorites: string[] }).favorites).toEqual([
+      keepId,
+    ]);
+  });
+
+  it('caps the persisted response body per entry', () => {
+    const req = makeHttp();
+    const big = 'x'.repeat(HISTORY_BODY_LIMIT + 500);
+    useHistoryStore.getState().addHistoryItem(req, { ...makeResponse(req.id), body: big });
+    const body = useHistoryStore.getState().history[0]!.response!.body;
+    expect(body.length).toBeLessThan(big.length);
+    expect(body).toContain('[truncated 500 chars]');
+
+    useHistoryStore.getState().addHistoryItem(req, {
+      ...makeResponse(req.id),
+      body: big,
+      bodyEncoding: 'base64',
+    });
+    const binary = useHistoryStore.getState().history[0]!.response!;
+    expect(binary.body).toBe('');
+    expect(binary.bodyNotice).toMatch(/omitted/);
   });
 
   it('skips when settings.autoSaveHistory is false', () => {
