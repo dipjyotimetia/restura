@@ -25,6 +25,7 @@ import {
   generateRequestTemplate,
   validateRequestAgainstSchema,
 } from '@/features/grpc/lib/grpcReflection';
+import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
 import {
   type GrpcValidationState,
   INITIAL_VALIDATION_STATE,
@@ -111,10 +112,6 @@ function GrpcRequestBuilder() {
   const { run: runViaRegistry, abort: abortRun } = useRequestRunner();
   const schemaDrift = useGrpcSchemaDrift();
   const [activeTab, setActiveTab] = useSubTabWithViolationJump<GrpcSubTab>('message', activeTabId);
-  const [resolvedProto, setResolvedProto] = useState<{
-    content: string;
-    fileName: string;
-  } | null>(null);
   const [validation, setValidation] = useState<GrpcValidationState>(INITIAL_VALIDATION_STATE);
   const streamLog = useStreamMessageLog();
   const streamingMessages = streamLog.messages;
@@ -289,6 +286,9 @@ function GrpcRequestBuilder() {
   const timeoutMs = grpcDeadlineMs(grpcRequest);
   const protoSnapshot = grpcRequest.schema?.kind === 'proto' ? grpcRequest.schema : null;
   const uploaded = uploadedDescriptors(grpcRequest.schema);
+  // Web Stream panel schema derives from the request's own snapshot (per tab),
+  // not from component state set by Send.
+  const streamSchema = grpcRunOptionsFromRequest(grpcRequest);
   const reflectionResult = reflection.result;
   const reflectionServices: ReflectionServiceInfo[] = reflectionResult?.success
     ? reflectionResult.services
@@ -427,8 +427,6 @@ function GrpcRequestBuilder() {
         setLoading(false, originTabId);
         return;
       }
-
-      setResolvedProto({ content: protoContent, fileName: protoFileName });
 
       // Every call type runs through the registry runner. The gRPC protocol
       // module handles transport selection (Electron vs proxy / Connect),
@@ -779,9 +777,15 @@ function GrpcRequestBuilder() {
             {activeTab === 'web-stream' && grpcRequest.methodType !== 'unary' && (
               <GrpcStreamingPanel
                 request={grpcRequest}
-                {...(resolvedProto?.content ? { protoContent: resolvedProto.content } : {})}
-                {...(resolvedProto?.fileName ? { protoFileName: resolvedProto.fileName } : {})}
-                descriptors={uploaded?.descriptors ?? reflection.selectedService?.descriptors}
+                {...(streamSchema.protoContent ? { protoContent: streamSchema.protoContent } : {})}
+                {...(streamSchema.protoFileName
+                  ? { protoFileName: streamSchema.protoFileName }
+                  : {})}
+                descriptors={
+                  streamSchema.descriptors ??
+                  uploaded?.descriptors ??
+                  reflection.selectedService?.descriptors
+                }
               />
             )}
           </SubTabPanel>

@@ -41,13 +41,57 @@ describe('useGrpcReflection credentials (#887)', () => {
       })
     );
     await act(async () => {
-      await result.current.discover(true);
+      await result.current.discover(false);
     });
     expect(vi.mocked(GrpcReflectionClient)).toHaveBeenLastCalledWith(
       'https://api.example.com',
       undefined,
       { metadata: { 'x-req': 'req-1' } }
     );
+  });
+
+  it('G-15e: silent auto-discovery never attaches the request credentials', async () => {
+    discoverMock.mockResolvedValueOnce({
+      success: true,
+      services: [],
+      serverUrl: 'https://api.example.com',
+      timestamp: 1,
+    });
+    vi.mocked(GrpcReflectionClient).mockClear();
+    const { result } = renderHook(() =>
+      useGrpcReflection({
+        url: 'https://api.example.com',
+        autoDiscover: false,
+        request: { id: 'req-1', metadata: [], auth: { type: 'none' } } as unknown as GrpcRequest,
+      })
+    );
+    await act(async () => {
+      await result.current.discover(true);
+    });
+    expect(vi.mocked(GrpcReflectionClient)).toHaveBeenLastCalledWith(
+      'https://api.example.com',
+      undefined,
+      undefined
+    );
+  });
+
+  it('G-15e: silent auto-discovery is skipped when the request carries credentials', async () => {
+    vi.mocked(GrpcReflectionClient).mockClear();
+    const { result } = renderHook(() =>
+      useGrpcReflection({
+        url: 'https://api.example.com',
+        autoDiscover: false,
+        request: {
+          id: 'req-1',
+          metadata: [{ id: 'm', key: 'authorization', value: 'Bearer s3cret', enabled: true }],
+          auth: { type: 'none' },
+        } as unknown as GrpcRequest,
+      })
+    );
+    await act(async () => {
+      await result.current.discover(true);
+    });
+    expect(vi.mocked(GrpcReflectionClient)).not.toHaveBeenCalled();
   });
 });
 

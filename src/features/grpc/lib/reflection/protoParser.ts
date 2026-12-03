@@ -17,6 +17,47 @@ export const fileDescriptorCache = new Map<string, FileDescriptorProto>();
 export const messageSchemaCache = new Map<string, MessageSchema>();
 export const enumSchemaCache = new Map<string, EnumSchema>();
 
+/**
+ * Per-descriptor-set registry. The global caches above are keyed by type name
+ * and evict, so two servers exposing the same type name collide and a big
+ * schema loses nested types. A scope is unbounded, owned by one discovery /
+ * upload, and found again from any schema built in it via `scopeOfSchema`.
+ */
+export interface SchemaScope {
+  messages: Map<string, MessageSchema>;
+  enums: Map<string, EnumSchema>;
+}
+
+export function createSchemaScope(): SchemaScope {
+  return { messages: new Map(), enums: new Map() };
+}
+
+const schemaScopes = new WeakMap<object, SchemaScope>();
+
+export function scopeOfSchema(schema: MessageSchema): SchemaScope | undefined {
+  return schemaScopes.get(schema);
+}
+
+export function bindSchemaToScope(schema: MessageSchema, scope: SchemaScope | undefined): void {
+  if (scope) schemaScopes.set(schema, scope);
+}
+
+export function lookupMessageSchema(
+  typeName: string,
+  scope: SchemaScope | undefined
+): MessageSchema | undefined {
+  const found = scope?.messages.get(typeName) ?? messageSchemaCache.get(typeName);
+  if (found) bindSchemaToScope(found, scope);
+  return found;
+}
+
+export function lookupEnumSchema(
+  typeName: string,
+  scope: SchemaScope | undefined
+): EnumSchema | undefined {
+  return scope?.enums.get(typeName) ?? enumSchemaCache.get(typeName);
+}
+
 export function addToCache<T>(cache: Map<string, T>, key: string, value: T, maxSize: number): void {
   if (cache.size >= maxSize) {
     const keysToDelete = Array.from(cache.keys()).slice(0, Math.ceil(maxSize * 0.1));
@@ -49,12 +90,12 @@ export function parseFileDescriptor(encodedProto: string): FileDescriptorProto {
   return descriptor;
 }
 
-export function cacheMessageTypes(fd: FileDescriptorProto): void {
+export function cacheMessageTypes(fd: FileDescriptorProto, scope?: SchemaScope): void {
   const packageName = fd.package || '';
 
   if (fd.messageType) {
     for (const msgType of fd.messageType) {
-      cacheMessageType(msgType, packageName);
+      cacheMessageType(msgType, packageName, scope);
     }
   }
 
@@ -72,6 +113,8 @@ export function cacheMessageTypes(fd: FileDescriptorProto): void {
       };
       addToCache(enumSchemaCache, fullName, enumSchema, MAX_ENUM_SCHEMA_CACHE);
       addToCache(enumSchemaCache, `.${fullName}`, enumSchema, MAX_ENUM_SCHEMA_CACHE);
+      scope?.enums.set(fullName, enumSchema);
+      scope?.enums.set(`.${fullName}`, enumSchema);
     }
   }
 }
@@ -92,7 +135,7 @@ function buildFieldSchema(f: FieldDescriptorProto): FieldSchema {
   };
 }
 
-function cacheMessageType(msgType: DescriptorProto, parentName: string): void {
+function cacheMessageType(msgType: DescriptorProto, parentName: string, scope?: SchemaScope): void {
   const fullName = parentName ? `${parentName}.${msgType.name}` : msgType.name || '';
 
   // Build map of nested map-entry types keyed by their short name (e.g. "LabelsEntry")
@@ -132,10 +175,15 @@ function cacheMessageType(msgType: DescriptorProto, parentName: string): void {
 
   addToCache(messageSchemaCache, fullName, schema, MAX_MESSAGE_SCHEMA_CACHE);
   addToCache(messageSchemaCache, `.${fullName}`, schema, MAX_MESSAGE_SCHEMA_CACHE);
+  if (scope) {
+    scope.messages.set(fullName, schema);
+    scope.messages.set(`.${fullName}`, schema);
+    schemaScopes.set(schema, scope);
+  }
 
   if (msgType.nestedType) {
     for (const nested of msgType.nestedType) {
-      cacheMessageType(nested, fullName);
+      cacheMessageType(nested, fullName, scope);
     }
   }
 
@@ -153,6 +201,8 @@ function cacheMessageType(msgType: DescriptorProto, parentName: string): void {
       };
       addToCache(enumSchemaCache, enumFullName, enumSchema, MAX_ENUM_SCHEMA_CACHE);
       addToCache(enumSchemaCache, `.${enumFullName}`, enumSchema, MAX_ENUM_SCHEMA_CACHE);
+      scope?.enums.set(enumFullName, enumSchema);
+      scope?.enums.set(`.${enumFullName}`, enumSchema);
     }
   }
 }

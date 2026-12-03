@@ -7,7 +7,11 @@
 import { descriptorsFromProtoFiles } from '@shared/protocol/grpc-registry';
 import type { GrpcSchemaSnapshot, ReflectionMethodInfo, ReflectionServiceInfo } from '@/types';
 import { uploadedDescriptors } from './protoUpload';
-import { cacheMessageTypes, parseFileDescriptor } from './reflection/protoParser';
+import {
+  cacheMessageTypes,
+  createSchemaScope,
+  parseFileDescriptor,
+} from './reflection/protoParser';
 import { buildServiceInfo } from './reflection/serviceDiscovery';
 
 /** Descriptors of an *uploaded* schema; reflection snapshots (no label) are not uploads. */
@@ -64,11 +68,12 @@ export function servicesFromUploadedSchema(
     // Cache every file's message types first: a service's input type may live
     // in an imported file that comes later in the set.
     const parsed = descriptors.map(parseFileDescriptor);
-    for (const fd of parsed) cacheMessageTypes(fd);
+    const scope = createSchemaScope();
+    for (const fd of parsed) cacheMessageTypes(fd, scope);
     const services: ReflectionServiceInfo[] = [];
     for (const fd of parsed) {
       for (const svc of fd.service ?? []) {
-        services.push({ ...buildServiceInfo(svc, fd.package || ''), descriptors });
+        services.push({ ...buildServiceInfo(svc, fd.package || '', scope), descriptors });
       }
     }
     return services;

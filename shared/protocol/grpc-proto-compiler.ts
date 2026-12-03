@@ -552,8 +552,21 @@ interface ParsedFile {
   deps: string[];
 }
 
+/** Remove line and block comments, leaving string literals intact. */
+function stripProtoComments(content: string): string {
+  return content.replace(
+    /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*')|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (_m, str: string | undefined) => str ?? ' '
+  );
+}
+
+/**
+ * The file's declared syntax. protoc treats a file with no `syntax` statement
+ * as proto2, and a commented-out `syntax = "proto3"` must not count.
+ */
 function detectSyntax(content: string): 'proto2' | 'proto3' {
-  return /^\s*syntax\s*=\s*["']proto2["']/m.test(content) ? 'proto2' : 'proto3';
+  const m = /(?:^|[;{}\s])syntax\s*=\s*["'](proto[23])["']/.exec(stripProtoComments(content));
+  return m?.[1] === 'proto3' ? 'proto3' : 'proto2';
 }
 
 function withFile<T>(path: string, fn: () => T): T {

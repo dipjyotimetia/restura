@@ -39,6 +39,7 @@ import type {
   ProtoServiceDefinition,
 } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
+import { substituteJsonMessage } from './grpcMessageVars';
 import { resolveGrpcTls } from './grpcTls';
 
 export { MAX_GRPC_METADATA_BYTES };
@@ -365,14 +366,15 @@ export function prepareGrpcRequest(
   if (request.message) {
     try {
       parsedMessage = parseGrpcMessageJson(
-        resolveVariables(request.message),
+        substituteJsonMessage(request.message, resolveVariables),
         typeof inputSchema === 'function' || isDescMessage(inputSchema)
           ? inputSchema
           : lazyGrpcInputSchema(request, inputSchema)
       );
-    } catch {
+    } catch (err) {
+      const detail = err instanceof Error && err.message ? `: ${err.message}` : '';
       throw new GrpcClientError(
-        'Invalid JSON message',
+        `Invalid JSON message${detail}`,
         GrpcStatusCode.INVALID_ARGUMENT,
         'The request message must be valid JSON'
       );

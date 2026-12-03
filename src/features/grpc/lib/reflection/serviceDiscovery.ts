@@ -5,12 +5,19 @@ import type {
   ReflectionMethodInfo,
   ReflectionServiceInfo,
 } from '@/types';
-import { enumSchemaCache, messageSchemaCache } from './protoParser';
+import {
+  bindSchemaToScope,
+  lookupEnumSchema,
+  lookupMessageSchema,
+  type SchemaScope,
+  scopeOfSchema,
+} from './protoParser';
 import type { ServiceDescriptorProto } from './types';
 
 export function buildServiceInfo(
   svc: ServiceDescriptorProto,
-  packageName: string
+  packageName: string,
+  scope?: SchemaScope
 ): ReflectionServiceInfo {
   const fullName = packageName ? `${packageName}.${svc.name}` : svc.name || '';
 
@@ -22,21 +29,21 @@ export function buildServiceInfo(
       outputType: method.outputType || '',
       clientStreaming: method.clientStreaming || false,
       serverStreaming: method.serverStreaming || false,
-      inputMessageSchema: getMessageSchema(method.inputType || ''),
-      outputMessageSchema: getMessageSchema(method.outputType || ''),
+      inputMessageSchema: getMessageSchema(method.inputType || '', scope),
+      outputMessageSchema: getMessageSchema(method.outputType || '', scope),
     })) || [];
 
   return { name: svc.name || '', fullName, methods };
 }
 
-export function getMessageSchema(typeName: string): MessageSchema {
-  return (
-    messageSchemaCache.get(typeName) ?? {
-      name: typeName.split('.').pop() || typeName,
-      fullName: typeName,
-      fields: [],
-    }
-  );
+export function getMessageSchema(typeName: string, scope?: SchemaScope): MessageSchema {
+  const schema = lookupMessageSchema(typeName, scope) ?? {
+    name: typeName.split('.').pop() || typeName,
+    fullName: typeName,
+    fields: [],
+  };
+  bindSchemaToScope(schema, scope);
+  return schema;
 }
 
 export function generateRequestTemplate(schema: MessageSchema, maxDepth = 5): string {
@@ -53,6 +60,7 @@ function generateTemplateObject(
 
   visited.add(schema.fullName);
   const result: Record<string, unknown> = {};
+  const scope = scopeOfSchema(schema);
 
   // Proto3 JSON rejects a message that sets more than one member of a oneof,
   // so only the first member of each oneof (incl. synthetic proto3 `optional`
@@ -63,7 +71,13 @@ function generateTemplateObject(
       if (seededOneofs.has(field.oneofIndex)) continue;
       seededOneofs.add(field.oneofIndex);
     }
-    const fieldValue = generateFieldValue(field, maxDepth, currentDepth + 1, new Set(visited));
+    const fieldValue = generateFieldValue(
+      field,
+      maxDepth,
+      currentDepth + 1,
+      new Set(visited),
+      scope
+    );
     // Map fields are LABEL_REPEATED entries on the wire but a JSON object in
     // proto3 JSON — generateFieldValue already returns `{key: value}`.
     const isMap = field.mapKey !== undefined && field.mapValue !== undefined;
@@ -77,11 +91,12 @@ function generateFieldValue(
   field: FieldSchema,
   maxDepth: number,
   currentDepth: number,
-  visited: Set<string>
+  visited: Set<string>,
+  scope?: SchemaScope
 ): unknown {
   if (field.mapKey && field.mapValue) {
-    const keyValue = generateFieldValue(field.mapKey, maxDepth, currentDepth, visited);
-    const valueValue = generateFieldValue(field.mapValue, maxDepth, currentDepth, visited);
+    const keyValue = generateFieldValue(field.mapKey, maxDepth, currentDepth, visited, scope);
+    const valueValue = generateFieldValue(field.mapValue, maxDepth, currentDepth, visited, scope);
     return { [String(keyValue)]: valueValue };
   }
 
@@ -116,7 +131,7 @@ function generateFieldValue(
       return '';
 
     case 'TYPE_ENUM': {
-      const enumSchema = enumSchemaCache.get(field.typeName || '');
+      const enumSchema = lookupEnumSchema(field.typeName || '', scope);
       return enumSchema?.values.length ? enumSchema.values[0]!.name : 0;
     }
 
@@ -146,8 +161,25 @@ function generateFieldValue(
             return [];
           case 'Empty':
             return {};
+          // Wrapper types are bare scalars in proto3 JSON (64-bit as strings).
+          case 'StringValue':
+            return `<${field.name}>`;
+          case 'BoolValue':
+            return false;
+          case 'Int32Value':
+          case 'UInt32Value':
+          case 'FloatValue':
+          case 'DoubleValue':
+            return 0;
+          case 'Int64Value':
+          case 'UInt64Value':
+            return '0';
+          case 'BytesValue':
+            return '';
+          case 'FieldMask':
+            return '';
         }
-        const nestedSchema = messageSchemaCache.get(field.typeName);
+        const nestedSchema = lookupMessageSchema(field.typeName, scope);
         if (nestedSchema)
           return generateTemplateObject(nestedSchema, maxDepth, currentDepth, visited);
       }
@@ -372,7 +404,7 @@ export function generateProtoFromReflection(
   }
 
   for (const typeName of messageTypes) {
-    const schema = messageSchemaCache.get(typeName);
+    const schema = lookupMessageSchema(typeName, scopeOfAnyMethod(serviceInfo));
     if (schema) {
       lines.push(generateMessageDefinition(schema), '');
     }
@@ -393,13 +425,23 @@ export function generateProtoFromReflection(
   return lines.join('\n');
 }
 
+function scopeOfAnyMethod(serviceInfo: ReflectionServiceInfo): SchemaScope | undefined {
+  for (const m of serviceInfo.methods) {
+    const sc =
+      (m.inputMessageSchema && scopeOfSchema(m.inputMessageSchema)) ||
+      (m.outputMessageSchema && scopeOfSchema(m.outputMessageSchema));
+    if (sc) return sc;
+  }
+  return undefined;
+}
+
 function collectMessageTypes(schema: MessageSchema, types: Set<string>): void {
   if (types.has(schema.fullName)) return;
   types.add(schema.fullName);
 
   for (const field of schema.fields) {
     if (field.type === 'TYPE_MESSAGE' && field.typeName) {
-      const nestedSchema = messageSchemaCache.get(field.typeName);
+      const nestedSchema = lookupMessageSchema(field.typeName, scopeOfSchema(schema));
       if (nestedSchema) collectMessageTypes(nestedSchema, types);
     }
   }
