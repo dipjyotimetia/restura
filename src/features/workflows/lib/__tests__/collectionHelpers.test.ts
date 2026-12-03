@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { CollectionItem, HttpRequest } from '@/types';
-import { findRequestByReference, findRequestInItems, flattenRequests } from '../collectionHelpers';
+import {
+  findItemByReference,
+  findRequestByReference,
+  findRequestInItems,
+  flattenRequests,
+} from '../collectionHelpers';
 
 function httpRequest(id: string, name: string, bodyType: HttpRequest['body']['type'] = 'none') {
   return {
@@ -65,6 +70,7 @@ describe('workflow collection helpers', () => {
         kind: 'http',
         workflowProtocol: 'http',
         path: 'Users & teams / Get user',
+        segments: ['Users & teams', 'Get user'],
       },
       {
         id: 'graphql-1',
@@ -73,6 +79,7 @@ describe('workflow collection helpers', () => {
         kind: 'http',
         workflowProtocol: 'graphql',
         path: 'Users & teams / Lookup',
+        segments: ['Users & teams', 'Lookup'],
       },
       {
         id: 'mcp-1',
@@ -81,7 +88,37 @@ describe('workflow collection helpers', () => {
         kind: 'mcp',
         workflowProtocol: null,
         path: 'Tool call',
+        segments: ['Tool call'],
       },
     ]);
+  });
+
+  it('keeps names containing " / " as single segments and resolvable references', () => {
+    const slashItems = [
+      {
+        id: 'f',
+        name: 'A / B',
+        type: 'folder',
+        items: [
+          {
+            id: 'r',
+            name: 'Get / one',
+            type: 'request',
+            request: {
+              id: 'http-9',
+              name: 'Get / one',
+              type: 'http',
+              method: 'GET',
+              body: { type: 'none' },
+            },
+          },
+        ],
+      },
+    ] as never;
+    const [summary] = flattenRequests(slashItems);
+    expect(summary?.segments).toEqual(['A / B', 'Get / one']);
+    const reference = summary!.segments.map(encodeURIComponent).join('/');
+    expect(findRequestByReference(slashItems, reference)).toMatchObject({ id: 'http-9' });
+    expect(findItemByReference(slashItems, reference)?.id).toBe('r');
   });
 });

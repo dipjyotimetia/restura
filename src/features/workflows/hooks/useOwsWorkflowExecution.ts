@@ -12,7 +12,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { OwsStoredWorkflow } from '@/store/useWorkflowStore';
-import { findRequestByReference } from '../lib/collectionHelpers';
+import { findItemByReference } from '../lib/collectionHelpers';
 import { findWorkflowGraphqlMutations } from '../lib/workflowGraphql';
 
 function stringVariables(values: Record<string, unknown>): Record<string, string> {
@@ -134,8 +134,9 @@ export function useOwsWorkflowExecution() {
               if (binding.kind !== 'saved-request' || binding.call !== 'http' || call !== 'http') {
                 throw new Error('Workflow calls require an approved saved HTTP request binding.');
               }
-              const request = findRequestByReference(collection.items, binding.resourceId);
-              if (request?.type !== 'http') {
+              const requestItem = findItemByReference(collection.items, binding.resourceId);
+              const request = requestItem?.request;
+              if (!requestItem || request?.type !== 'http') {
                 throw new Error(
                   `Workflow binding ${binding.resourceId} does not resolve to a saved HTTP request.`
                 );
@@ -168,9 +169,12 @@ export function useOwsWorkflowExecution() {
               const inheritedAuth = findInheritedAuth(collection, request.id);
               const authed = runAuth.authed(request, inheritedAuth);
               const incomingVariables = stringVariables(variables);
-              const folderVariables = buildValueMap({
-                folders: findAncestorFolderVariables(collection.items, binding.resourceId),
-              });
+              // Folder scope is keyed by the collection ITEM id, not the logical path.
+              const ancestorFolderVariables = findAncestorFolderVariables(
+                collection.items,
+                requestItem.id
+              );
+              const folderVariables = buildValueMap({ folders: ancestorFolderVariables });
               // Workflow state begins with `initialVariables`; only values
               // changed by prior workflow/script steps are allowed to override
               // the request's folder scope.
@@ -188,7 +192,7 @@ export function useOwsWorkflowExecution() {
                 baseEnvironment?.variables,
                 subEnvironment?.variables,
                 collection.variables,
-                ...(findAncestorFolderVariables(collection.items, binding.resourceId) ?? [])
+                ...(ancestorFolderVariables ?? [])
               );
               const injected = protocol.injectVariables
                 ? protocol.injectVariables(authed, resolvedVariables, secretNames)

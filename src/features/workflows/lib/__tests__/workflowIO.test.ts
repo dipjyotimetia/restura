@@ -35,6 +35,37 @@ describe('workflowIO', () => {
     expect(JSON.parse(json)).toEqual(workflow.document);
   });
 
+  it('round-trips a workflow with a call step through a bundle that carries bindings and layout', () => {
+    const withCall: OwsStoredWorkflow = {
+      ...workflow,
+      document: {
+        ...workflow.document,
+        do: [
+          {
+            request: {
+              call: 'http',
+              with: { method: 'GET', endpoint: { uri: 'restura://saved-request' } },
+            },
+          },
+        ],
+      },
+      bindings: {
+        version: 1,
+        tasks: {
+          '/do/0/request': { kind: 'saved-request', call: 'http', resourceId: 'Users/Get%20user' },
+        },
+      },
+      layout: { version: 1, nodes: { '/do/0/request': { x: 1, y: 2 } } },
+    };
+    const result = parseWorkflowImport(exportWorkflow(withCall), 'col-b');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.workflow.collectionId).toBe('col-b');
+    expect(result.workflow.bindings).toEqual(withCall.bindings);
+    expect(result.workflow.layout).toEqual(withCall.layout);
+    expect(result.workflow.document).toEqual(withCall.document);
+  });
+
   it('rejects legacy workflow envelopes and YAML at the JSON-only parser boundary', () => {
     expect(
       parseWorkflowImport(JSON.stringify({ format: 'restura-workflow', workflow: {} }), 'col-c')
