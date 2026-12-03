@@ -812,25 +812,44 @@ describe('useRequestStore — tabs', () => {
       expect(migrated.tabs[1]?.request).toEqual({ id: 'opaque' });
     });
 
-    it('repairs an invalid active tab and reseeds an empty rehydrated store', () => {
-      const onRehydrateStorage = useRequestStore.persist.getOptions().onRehydrateStorage as (
-        state?: unknown
-      ) => (state?: unknown, error?: unknown) => void;
-      const afterRehydrate = onRehydrateStorage(undefined);
+    it('repairs an invalid active tab and reseeds an empty rehydrated store via merge', () => {
+      const merge = useRequestStore.persist.getOptions().merge as (
+        persisted: unknown,
+        current: unknown
+      ) => { activeTabId: string | null; tabs: Array<{ id: string }> };
+      const current = useRequestStore.getState();
       const first = {
         id: 'first',
         request: makeHttp({ id: 'first-request' }),
         isDirty: false,
       };
       const invalidActive = { activeTabId: 'missing', tabs: [first] };
-      afterRehydrate(invalidActive as never, undefined);
-      expect(invalidActive.activeTabId).toBe('first');
+      const repaired = merge(invalidActive, current);
+      expect(repaired.activeTabId).toBe('first');
+      // Input is not mutated in place.
+      expect(invalidActive.activeTabId).toBe('missing');
 
       const empty = { activeTabId: 'missing', tabs: [] as typeof invalidActive.tabs };
-      afterRehydrate(empty as never, undefined);
-      expect(empty.tabs).toHaveLength(1);
-      expect(empty.activeTabId).toBe(empty.tabs[0]?.id);
-      afterRehydrate(undefined, undefined);
+      const reseeded = merge(empty, current);
+      expect(reseeded.tabs).toHaveLength(1);
+      expect(reseeded.activeTabId).toBe(reseeded.tabs[0]?.id);
+      expect(empty.tabs).toHaveLength(0);
+    });
+
+    it('detaches closed tabs from deleted saved requests so reopening does not relink', () => {
+      const id = useRequestStore.getState().openTab(makeHttp());
+      useRequestStore.getState().linkTabToSavedRequest(id, 'saved-9');
+      useRequestStore.getState().closeTab(id);
+      expect(
+        useRequestStore.getState().closedTabs.some((t) => t.savedRequestId === 'saved-9')
+      ).toBe(true);
+      useRequestStore.getState().detachTabsFromSavedRequests(new Set(['saved-9']));
+      expect(
+        useRequestStore.getState().closedTabs.some((t) => t.savedRequestId === 'saved-9')
+      ).toBe(false);
+      useRequestStore.getState().reopenClosedTab();
+      const reopened = useRequestStore.getState().getActiveTab();
+      expect(reopened?.savedRequestId).toBeUndefined();
     });
   });
 

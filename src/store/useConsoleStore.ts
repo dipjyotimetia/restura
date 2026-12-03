@@ -1,6 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
-import { persist } from 'zustand/middleware';
+import { type PersistOptions, persist } from 'zustand/middleware';
 import { escapeShell, shellMethodWord } from '@/lib/shared/codeGenerators/types';
 import {
   isConsoleCredentialHeader,
@@ -8,6 +8,7 @@ import {
   sanitizeConsoleFrame,
   sanitizeConsoleUrl,
 } from '@/lib/shared/console-sanitization';
+import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { ConsoleEntrySchema } from '@/lib/shared/store-validators';
 import { truncateForPersist as truncate } from '@/lib/shared/utils';
@@ -301,6 +302,42 @@ function trimForPersist(entry: ConsoleEntry): ConsoleEntry {
   };
 }
 
+/**
+ * Debounce writes (every streamed frame is a `set`, and each persist write
+ * re-serializes and on desktop re-encrypts the whole blob) and repair the
+ * hydrated slice inside `merge` so invalid entries are dropped via a proper set.
+ */
+function withConsolePersistence(opts: PersistOptions<ConsoleState>): PersistOptions<ConsoleState> {
+  const baseMerge = opts.merge;
+  const baseStorage = opts.storage;
+  return {
+    ...opts,
+    ...(baseStorage ? { storage: debouncedStorage(baseStorage, 400, 2000) } : {}),
+    merge: (persistedState, currentState) => {
+      const merged = baseMerge
+        ? baseMerge(persistedState, currentState)
+        : ({ ...currentState, ...(persistedState as object) } as ConsoleState);
+      if (merged === currentState || !Array.isArray(merged.entries)) return merged;
+      // Drop entries that fail schema validation rather than throwing —
+      // a single corrupt record shouldn't poison the whole console.
+      const valid: ConsoleEntry[] = [];
+      for (const candidate of merged.entries) {
+        const parsed = ConsoleEntrySchema.safeParse(candidate);
+        if (parsed.success)
+          valid.push({
+            ...sanitizeConsoleEntry(parsed.data as ConsoleEntry),
+            id: parsed.data.id,
+          });
+      }
+      const selectedEntryId =
+        merged.selectedEntryId && !valid.some((e) => e.id === merged.selectedEntryId)
+          ? null
+          : merged.selectedEntryId;
+      return { ...merged, entries: valid, selectedEntryId };
+    },
+  };
+}
+
 export const useConsoleStore = create<ConsoleState>()(
   persist(
     (set) => ({
@@ -413,42 +450,26 @@ export const useConsoleStore = create<ConsoleState>()(
 
       setCaptureEnabled: (enabled) => set({ captureEnabled: enabled }),
     }),
-    createPersistedStore<ConsoleState>({
-      store: 'console',
-      persistName: 'console-storage',
-      version: 1,
-      steps: [],
-      partialize: (state) => ({
-        isExpanded: state.isExpanded,
-        panelHeight: state.panelHeight,
-        activeTab: state.activeTab,
-        searchFilter: state.searchFilter,
-        statusFilter: state.statusFilter,
-        protocolFilter: state.protocolFilter,
-        // runFilter intentionally not persisted — run IDs are session-scoped.
-        preserveOnSend: state.preserveOnSend,
-        captureEnabled: state.captureEnabled,
-        entries: state.entries.slice(0, PERSIST_ENTRY_LIMIT).map(trimForPersist),
-      }),
-      onRehydrate: (state) => {
-        if (!state || !Array.isArray(state.entries)) return;
-        // Drop entries that fail schema validation rather than throwing —
-        // a single corrupt record shouldn't poison the whole console.
-        const valid: ConsoleEntry[] = [];
-        for (const candidate of state.entries) {
-          const parsed = ConsoleEntrySchema.safeParse(candidate);
-          if (parsed.success)
-            valid.push({
-              ...sanitizeConsoleEntry(parsed.data as ConsoleEntry),
-              id: parsed.data.id,
-            });
-        }
-        state.entries = valid;
-        if (state.selectedEntryId && !valid.some((e) => e.id === state.selectedEntryId)) {
-          state.selectedEntryId = null;
-        }
-      },
-    })
+    withConsolePersistence(
+      createPersistedStore<ConsoleState>({
+        store: 'console',
+        persistName: 'console-storage',
+        version: 1,
+        steps: [],
+        partialize: (state) => ({
+          isExpanded: state.isExpanded,
+          panelHeight: state.panelHeight,
+          activeTab: state.activeTab,
+          searchFilter: state.searchFilter,
+          statusFilter: state.statusFilter,
+          protocolFilter: state.protocolFilter,
+          // runFilter intentionally not persisted — run IDs are session-scoped.
+          preserveOnSend: state.preserveOnSend,
+          captureEnabled: state.captureEnabled,
+          entries: state.entries.slice(0, PERSIST_ENTRY_LIMIT).map(trimForPersist),
+        }),
+      })
+    )
   )
 );
 
