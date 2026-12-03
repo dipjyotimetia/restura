@@ -15,7 +15,6 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { isElectronEnvironment, useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
-import { useRequestStore } from '@/store/useRequestStore';
 import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
 import type { ActivePanel, CollectionItem } from '@/types';
 import { useCollectionSidebarCommands } from '../hooks/useCollectionSidebarCommands';
@@ -33,6 +32,7 @@ import {
   visibleItemIds,
 } from '../lib/names';
 import { openCollectionItem } from '../lib/openCollectionItem';
+import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
 import { CollectionDirectoryPicker } from './CollectionDirectoryPicker';
 import { selectionKey, type TreeActions, type TreeState } from './CollectionTree';
@@ -103,8 +103,6 @@ function Sidebar({ activePanel }: SidebarProps) {
 
   // Tabs are read at event time via getState() (see handleOpenCollectionItem)
   // — subscribing here would re-render the whole sidebar on every tab change.
-  const openTab = useRequestStore((s) => s.openTab);
-  const switchTab = useRequestStore((s) => s.switchTab);
   const [activeTab, setActiveTab] = useState<string>(activePanel ?? 'collections');
 
   // Sync when activePanel prop changes
@@ -235,18 +233,10 @@ function Sidebar({ activePanel }: SidebarProps) {
     (itemId: string) => {
       const item = getHistoryById(itemId);
       if (!item) return;
-      // Focus an existing tab linked to this saved request, otherwise open a new tab.
-      // History items aren't saved requests themselves, so we always open a fresh tab.
-      const existing = useRequestStore
-        .getState()
-        .tabs.find((t) => t.savedRequestId === item.request.id);
-      if (existing) {
-        switchTab(existing.id);
-        return;
-      }
-      openTab(item.request, { savedRequestId: item.request.id });
+      // History entries aren't saved requests: always an unlinked, fresh tab.
+      openHistoryEntry(item);
     },
-    [getHistoryById, openTab, switchTab]
+    [getHistoryById]
   );
 
   const handleOpenCollectionItem = useCallback((item: CollectionItem) => {
