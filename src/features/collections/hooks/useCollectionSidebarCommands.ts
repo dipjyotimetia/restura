@@ -21,8 +21,9 @@ import {
 } from '@/store/useFileCollectionStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useMockStore } from '@/store/useMockStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, OpenAPIDocument } from '@/types';
+import type { Collection, CollectionItem, OpenAPIDocument } from '@/types';
 import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
@@ -31,6 +32,15 @@ import { duplicateCollection } from '../lib/itemFactory';
 import { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } from '../lib/mockRoutes';
 import { isNameTaken, siblingNamesOfItem, uniqueName } from '../lib/names';
 import { savePostmanV3Export, savePostmanV21Export } from '../lib/postmanV3Export';
+
+function findItemById(items: CollectionItem[], id: string): CollectionItem | undefined {
+  for (const item of items) {
+    if (item.id === id) return item;
+    const nested = item.items ? findItemById(item.items, id) : undefined;
+    if (nested) return nested;
+  }
+  return undefined;
+}
 
 export interface ExportPrompt {
   collection: Collection;
@@ -112,7 +122,26 @@ export function useCollectionSidebarCommands() {
     if (name) {
       if (collection && isNameTaken(name, siblingNamesOfItem(collection, itemId)))
         toast.error(`An item named "${name}" already exists at this level`);
-      else store.updateCollectionItem(collectionId, itemId, { name });
+      else {
+        // Save-back writes `request.name` over `item.name`, so a rename that only
+        // touched `item.name` would be reverted by the next save of a bound tab.
+        const item = collection ? findItemById(collection.items, itemId) : undefined;
+        store.updateCollectionItem(collectionId, itemId, {
+          name,
+          ...(item?.request ? { request: { ...item.request, name } } : {}),
+        });
+        useRequestStore.setState((state) =>
+          state.tabs.some((tab) => tab.savedRequestId === itemId)
+            ? {
+                tabs: state.tabs.map((tab) =>
+                  tab.savedRequestId === itemId
+                    ? { ...tab, request: { ...tab.request, name } }
+                    : tab
+                ),
+              }
+            : state
+        );
+      }
     }
     setRenamingItemId(null);
   }, []);
