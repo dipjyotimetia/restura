@@ -50,6 +50,13 @@ import { RequestWorkspace } from './components/RequestWorkspace';
 import { WindowFileDrop } from './components/WindowFileDrop';
 import { useFirstRunWelcome } from './useFirstRunWelcome';
 
+const PALETTE_NO_SEND_MODES: ReadonlySet<RequestMode> = new Set([
+  'websocket',
+  'socketio',
+  'kafka',
+  'mqtt',
+]);
+
 const ChatPanel = lazyComponent(() => import('@/features/ai/components/ChatPanel'));
 const CommandPalette = lazyComponent(
   () => import('@/components/shared/CommandPalette'),
@@ -93,7 +100,7 @@ export default function Home() {
   // the blank tab; the tour is opt-in from there, Help or the palette.
   const { showWelcome, finishWelcome } = useFirstRunWelcome();
 
-  useStoreHydration();
+  const isHydrated = useStoreHydration();
   const activeTab = useActiveTab();
   const scriptResult = activeTab?.scriptResult ?? null;
   const setScriptResult = useRequestStore((s) => s.setScriptResult);
@@ -109,6 +116,8 @@ export default function Home() {
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
+        // Monaco owns its ⌘K chords (e.g. ⌘K ⌘C); don't hijack them.
+        if (event.target instanceof Element && event.target.closest('.monaco-editor')) return;
         event.preventDefault();
         setPaletteOpen((open) => !open);
       }
@@ -391,6 +400,10 @@ export default function Home() {
     window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT));
   }, [finishWelcome]);
 
+  // The palette's Send dispatches the global send shortcut; these connection
+  // modes have their own Connect/Publish controls and ignore it.
+  const canSendFromPalette = !PALETTE_NO_SEND_MODES.has(requestMode);
+
   const handleSendRequest = useCallback(() => {
     const event = new KeyboardEvent('keydown', {
       key: 'Enter',
@@ -399,6 +412,12 @@ export default function Home() {
     });
     window.dispatchEvent(event);
   }, []);
+
+  // Edits before hydration are lost and their write can replace the persisted
+  // tabs, so keep the workspace (and file drop) out of reach until it settles.
+  if (!isHydrated) {
+    return <div className="flex h-full min-h-0 flex-1 animate-pulse" aria-busy="true" />;
+  }
 
   return (
     <div className="flex flex-col h-full min-h-0 flex-1 overflow-hidden">
@@ -500,7 +519,7 @@ export default function Home() {
           onOpenSettings={() => openSettings('general')}
           onOpenShortcuts={() => openSettings('shortcuts')}
           onOpenImport={openImportDialog}
-          onSendRequest={handleSendRequest}
+          onSendRequest={canSendFromPalette ? handleSendRequest : undefined}
           onChangeMode={handleRequestModeChange}
         />
       )}

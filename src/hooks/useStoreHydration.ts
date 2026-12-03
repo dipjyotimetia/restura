@@ -7,12 +7,17 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
+// Hydration normally settles in well under a second; if a store's read fails
+// zustand never fires onFinishHydration, so don't gate the workspace forever.
+const HYDRATION_TIMEOUT_MS = 10_000;
+
 /**
- * Rehydrate the persisted Zustand stores from their async backing store
- * (Dexie/IndexedDB on web, encrypted electron-store on desktop) after mount,
- * and report when hydration has settled. Because the persist storage is async,
- * components gate on the returned `isHydrated` flag to avoid rendering against
- * empty pre-hydration state.
+ * Report when the persisted Zustand stores have finished hydrating from their
+ * async backing store (Dexie/IndexedDB on web, encrypted electron-store on
+ * desktop). The stores hydrate themselves on creation; this hook only observes
+ * that. It must NOT call `rehydrate()` again: a second read would overwrite any
+ * edit made in between and race the write path. Components gate on the returned
+ * flag to avoid rendering (and editing) against empty pre-hydration state.
  */
 export function useStoreHydration() {
   const [isHydrated, setIsHydrated] = useState(false);
@@ -27,15 +32,21 @@ export function useStoreHydration() {
     ];
 
     let cancelled = false;
-
-    void Promise.all(stores.map((store) => store.persist.rehydrate())).then(() => {
-      if (!cancelled) {
+    const check = () => {
+      if (!cancelled && stores.every((store) => store.persist.hasHydrated())) {
         setIsHydrated(true);
       }
-    });
+    };
+    const unsubs = stores.map((store) => store.persist.onFinishHydration(check));
+    const timer = setTimeout(() => {
+      if (!cancelled) setIsHydrated(true);
+    }, HYDRATION_TIMEOUT_MS);
+    check();
 
     return () => {
       cancelled = true;
+      clearTimeout(timer);
+      for (const unsub of unsubs) unsub();
     };
   }, []);
 

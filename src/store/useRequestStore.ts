@@ -583,16 +583,18 @@ export const useRequestStore = create<RequestState>()(
         },
 
         detachTabsFromSavedRequests: (savedRequestIds) => {
-          if (
-            !get().tabs.some((tab) => tab.savedRequestId && savedRequestIds.has(tab.savedRequestId))
-          )
-            return;
+          const linked = (tab: RequestTab) =>
+            Boolean(tab.savedRequestId && savedRequestIds.has(tab.savedRequestId));
+          const current = get();
+          if (!current.tabs.some(linked) && !current.closedTabs.some(linked)) return;
+          const detach = (tab: RequestTab): RequestTab => {
+            if (!linked(tab)) return tab;
+            const { savedRequestId: _savedRequestId, ...detached } = tab;
+            return { ...detached, isDirty: true };
+          };
           set((state) => ({
-            tabs: state.tabs.map((tab) => {
-              if (!tab.savedRequestId || !savedRequestIds.has(tab.savedRequestId)) return tab;
-              const { savedRequestId: _savedRequestId, ...detached } = tab;
-              return { ...detached, isDirty: true };
-            }),
+            tabs: state.tabs.map(detach),
+            closedTabs: state.closedTabs.map(detach),
           }));
         },
 
@@ -672,19 +674,25 @@ export const useRequestStore = create<RequestState>()(
         }
         return state;
       },
-      onRehydrateStorage: () => (state) => {
-        if (!state) return;
-        // Ensure activeTabId points to a real tab; fallback to first tab.
-        if (!state.activeTabId || !state.tabs.some((t) => t.id === state.activeTabId)) {
-          const first = state.tabs[0];
-          state.activeTabId = first ? first.id : null;
-        }
-        // Ensure at least one tab exists so the page never renders empty.
-        if (state.tabs.length === 0) {
+      // Fix-ups run inside `merge` so the repaired slice is part of the
+      // hydrated state itself (a proper set), not an in-place mutation that
+      // subscribers never see.
+      merge: (persistedState, currentState) => {
+        const merged = {
+          ...currentState,
+          ...((persistedState ?? {}) as Partial<RequestState>),
+        } as RequestState;
+        const tabs = Array.isArray(merged.tabs) ? merged.tabs : [];
+        if (tabs.length === 0) {
+          // Ensure at least one tab exists so the page never renders empty.
           const blank = createTabFromRequest(createDefaultHttpRequest());
-          state.tabs = [blank];
-          state.activeTabId = blank.id;
+          return { ...merged, tabs: [blank], activeTabId: blank.id };
         }
+        // Ensure activeTabId points to a real tab; fallback to first tab.
+        if (!merged.activeTabId || !tabs.some((t) => t.id === merged.activeTabId)) {
+          return { ...merged, tabs, activeTabId: tabs[0]?.id ?? null };
+        }
+        return merged;
       },
     }
   )
