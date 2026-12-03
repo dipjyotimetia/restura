@@ -100,7 +100,10 @@ describe('REQUIRE_CF_ACCESS', () => {
     ['a token not valid yet', () => jwt({ nbf: now() + 3600 })],
     ['a signature from another key', async () => jwt({}, { key: other.privateKey })],
     ['an unknown key id', () => jwt({}, { header: { kid: 'nope' } })],
-    ['a non-RS256 algorithm', () => jwt({}, { header: { alg: 'none' } })],
+    ['alg none', () => jwt({}, { header: { alg: 'none' } })],
+    ['alg HS256', () => jwt({}, { header: { alg: 'HS256' } })],
+    ['alg ES256', () => jwt({}, { header: { alg: 'ES256' } })],
+    ['a non-string alg', () => jwt({}, { header: { alg: ['RS256'] } })],
     [
       'a tampered payload',
       async () => {
@@ -129,6 +132,17 @@ describe('REQUIRE_CF_ACCESS', () => {
     certs.mockResolvedValueOnce(new Response('nope', { status: 500 }));
     resetCfAccessKeyCache();
     expect((await call(assertion(await jwt()))).status).toBe(401);
+  });
+
+  it('refuses a key whose own alg differs from the header alg', async () => {
+    certs.mockResolvedValue(Response.json({ keys: [{ ...jwk, kid: 'k1', alg: 'RS384' }] }));
+    expect((await call(assertion(await jwt()))).status).toBe(401);
+  });
+
+  it('accepts a key with no alg member', async () => {
+    const { alg: _alg, ...bare } = jwk;
+    certs.mockResolvedValue(Response.json({ keys: [{ ...bare, kid: 'k1' }] }));
+    expect((await call(assertion(await jwt()))).status).toBe(200);
   });
 
   it('asks for manual redirects, the only non-follow mode workerd supports', async () => {

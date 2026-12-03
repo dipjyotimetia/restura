@@ -81,16 +81,27 @@ export async function assertNodeHostnameSafe(
   }
 
   for (const r of records) {
-    if (isCloudMetadataHost(r.address)) {
-      throw new Error(
-        `DNS resolution for ${hostname} returned hard-blocked address ${r.address} (cloud-metadata endpoint)`
+    try {
+      if (isCloudMetadataHost(r.address)) {
+        throw new Error(
+          `DNS resolution for ${hostname} returned hard-blocked address ${r.address} (cloud-metadata endpoint)`
+        );
+      }
+      assertResolvedAddressAllowed(hostname, r.address, {
+        allowLocalhost,
+        allowPrivateLiteralHost,
+        loopbackNeedsLocalhost: true,
+      });
+    } catch (err) {
+      // This guard runs in the Worker/Node proxy, where the message reaches a
+      // remote caller via the proxy error body. The resolved address would let
+      // that caller map internal DNS, so log it here and surface only the
+      // hostname the caller supplied. Blocking logic is unchanged.
+      console.warn(
+        `[dns-guard] blocked ${hostname} -> ${r.address}: ${err instanceof Error ? err.message : String(err)}`
       );
+      throw new Error(`Blocked: ${hostname} resolves to a private or reserved address`);
     }
-    assertResolvedAddressAllowed(hostname, r.address, {
-      allowLocalhost,
-      allowPrivateLiteralHost,
-      loopbackNeedsLocalhost: true,
-    });
   }
   return records;
 }

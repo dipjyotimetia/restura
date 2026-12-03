@@ -21,7 +21,31 @@ const KEY_TTL_MS = 10 * 60 * 1000;
 const MIN_REFRESH_MS = 60 * 1000;
 const CERTS_TIMEOUT_MS = 5000;
 
-const ALGORITHM = { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' };
+interface AccessAlgorithm {
+  /** The JWK `kty` a key must have to be imported for this algorithm. */
+  kty: string;
+  importParams: { name: string; hash: string };
+  verifyParams: { name: string };
+}
+
+/**
+ * Explicit allowlist of JWS algorithms Access assertions may use: anything not
+ * listed here is rejected (`none`, HS*, ES*, ...). Only RS256 is enabled today.
+ * Crypto-agility: ML-DSA (FIPS 204) entries can be added here once Cloudflare
+ * issues PQ-signed Access tokens and the Workers runtime supports them.
+ */
+const ALGORITHMS: ReadonlyMap<string, AccessAlgorithm> = new Map([
+  [
+    'RS256',
+    {
+      kty: 'RSA',
+      importParams: { name: 'RSASSA-PKCS1-v1_5', hash: 'SHA-256' },
+      verifyParams: { name: 'RSASSA-PKCS1-v1_5' },
+    },
+  ],
+]);
+
+const keyId = (kid: string, alg: string) => `${alg}:${kid}`;
 
 /** The team's issuer and audience, or null when either is missing or unusable. */
 export function readCfAccessConfig(
@@ -63,9 +87,17 @@ async function fetchKeySet(issuer: string): Promise<KeySet> {
   const body = (await response.json()) as { keys?: Array<JsonWebKey & { kid?: string }> };
   const keys = new Map<string, CryptoKey>();
   for (const jwk of body.keys ?? []) {
-    if (!jwk.kid || jwk.kty !== 'RSA') continue;
+    if (!jwk.kid) continue;
     const { kid, ...material } = jwk;
-    keys.set(kid, await crypto.subtle.importKey('jwk', material, ALGORITHM, false, ['verify']));
+    for (const [alg, spec] of ALGORITHMS) {
+      if (jwk.kty !== spec.kty) continue;
+      // A JWK that names its own algorithm is only usable for that one.
+      if (jwk.alg !== undefined && jwk.alg !== alg) continue;
+      keys.set(
+        keyId(kid, alg),
+        await crypto.subtle.importKey('jwk', material, spec.importParams, false, ['verify'])
+      );
+    }
   }
   return { keys, fetchedAt: Date.now() };
 }
@@ -93,14 +125,15 @@ function refreshKeySet(issuer: string): Promise<KeySet> {
   return fetching;
 }
 
-async function findKey(issuer: string, kid: string): Promise<CryptoKey | undefined> {
+async function findKey(issuer: string, kid: string, alg: string): Promise<CryptoKey | undefined> {
   const cached = keySets.get(issuer);
   const age = cached ? Date.now() - cached.fetchedAt : Number.POSITIVE_INFINITY;
-  const key = cached?.keys.get(kid);
+  const id = keyId(kid, alg);
+  const key = cached?.keys.get(id);
   if (key && age < KEY_TTL_MS) return key;
   // A known key past its TTL refreshes; so does an unknown one, but rate-limited.
   if (!cached || age >= (key ? KEY_TTL_MS : MIN_REFRESH_MS)) {
-    return (await refreshKeySet(issuer)).keys.get(kid);
+    return (await refreshKeySet(issuer)).keys.get(id);
   }
   return key;
 }
@@ -140,13 +173,16 @@ export async function verifyCfAccessAssertion(
   if (!header || !payload || !signature || extra !== undefined) return false;
   try {
     const head = decodeJson(header);
-    if (head?.alg !== 'RS256' || typeof head.kid !== 'string') return false;
+    const spec = typeof head?.alg === 'string' ? ALGORITHMS.get(head.alg) : undefined;
+    if (!head || !spec || typeof head.alg !== 'string' || typeof head.kid !== 'string') {
+      return false;
+    }
     const claims = decodeJson(payload);
     if (!claims || !claimsAreValid(claims, config)) return false;
-    const key = await findKey(config.issuer, head.kid);
+    const key = await findKey(config.issuer, head.kid, head.alg);
     if (!key) return false;
     return await crypto.subtle.verify(
-      ALGORITHM,
+      spec.verifyParams,
       key,
       decodeBytes(signature),
       new TextEncoder().encode(`${header}.${payload}`)
