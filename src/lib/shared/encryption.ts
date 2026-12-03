@@ -39,6 +39,47 @@ function generateIV(): Uint8Array {
 }
 
 /**
+ * Derived-key cache. PBKDF2 (100k iterations) per write made every persist
+ * flush pay a key derivation. One password is active per session, so keep the
+ * AES key per (password, salt) and encrypt new values under a per-session salt:
+ * one derivation per session for writes, one per distinct salt for reads. The
+ * on-disk format is unchanged (salt + iv + ciphertext), so existing rows still
+ * decrypt.
+ */
+const MAX_CACHED_KEYS = 64;
+let cachedPassword: string | null = null;
+let sessionSalt: Uint8Array | null = null;
+const derivedKeys = new Map<string, Promise<CryptoKey>>();
+
+/** Forget every cached derived key and the session salt. */
+export function resetEncryptionCaches(): void {
+  cachedPassword = null;
+  sessionSalt = null;
+  derivedKeys.clear();
+}
+
+function saltHex(salt: Uint8Array): string {
+  return Array.from(salt, (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+function getDerivedKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
+  if (cachedPassword !== password) {
+    resetEncryptionCaches();
+    cachedPassword = password;
+  }
+  const id = saltHex(salt);
+  const hit = derivedKeys.get(id);
+  if (hit) return hit;
+  if (derivedKeys.size >= MAX_CACHED_KEYS) derivedKeys.clear();
+  const pending = deriveKey(password, salt);
+  derivedKeys.set(id, pending);
+  pending.catch(() => {
+    if (derivedKeys.get(id) === pending) derivedKeys.delete(id);
+  });
+  return pending;
+}
+
+/**
  * Derive an encryption key from a password using PBKDF2
  */
 async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey> {
@@ -97,9 +138,14 @@ export async function encryptValue(value: string, password: string): Promise<str
     const encoder = new TextEncoder();
     const data = encoder.encode(value);
 
-    const salt = generateSalt();
+    if (cachedPassword !== password || !sessionSalt) {
+      resetEncryptionCaches();
+      cachedPassword = password;
+      sessionSalt = generateSalt();
+    }
+    const salt = sessionSalt;
     const iv = generateIV();
-    const key = await deriveKey(password, salt);
+    const key = await getDerivedKey(password, salt);
 
     const encryptedData = await crypto.subtle.encrypt(
       { name: 'AES-GCM', iv: iv as BufferSource },
@@ -142,7 +188,7 @@ export async function decryptValue(encryptedValue: string, password: string): Pr
     const iv = combined.slice(SALT_LENGTH, SALT_LENGTH + IV_LENGTH);
     const encryptedData = combined.slice(SALT_LENGTH + IV_LENGTH);
 
-    const key = await deriveKey(password, salt);
+    const key = await getDerivedKey(password, salt);
 
     const decryptedData = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, encryptedData);
 

@@ -5,6 +5,12 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const toastMock = vi.hoisted(() => ({ warning: vi.fn(), error: vi.fn(), success: vi.fn() }));
 const provider = vi.hoisted(() => ({ encrypted: false, throws: false }));
 const downloadBlob = vi.hoisted(() => vi.fn());
+const storage = vi.hoisted(() => ({
+  freeze: vi.fn(),
+  unfreeze: vi.fn(),
+  clear: vi.fn(async () => undefined),
+  importData: vi.fn(async () => undefined),
+}));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('@/hooks/useStorageMonitor', () => ({
@@ -18,6 +24,10 @@ vi.mock('@/hooks/useStorageMonitor', () => ({
 vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/dexie-storage')>()),
   exportDexieData: vi.fn(async () => '{}'),
+  freezePersistence: storage.freeze,
+  unfreezePersistence: storage.unfreeze,
+  clearDexieStorage: storage.clear,
+  importDexieData: storage.importData,
 }));
 vi.mock('@/lib/shared/file-utils', () => ({ downloadBlob }));
 vi.mock('@/lib/shared/keyProvider', () => ({
@@ -52,15 +62,46 @@ describe('data backup export', () => {
     expect(message).toMatch(/credentials/i);
   });
 
-  it('keeps the plain message when records are encrypted', async () => {
+  it('still warns when records are encrypted at rest, because the export is decrypted', async () => {
     provider.encrypted = true;
     await exportData();
-    expect(toastMock.warning).not.toHaveBeenCalled();
+    expect(toastMock.warning).toHaveBeenCalledTimes(1);
   });
 
   it('warns when the storage mode cannot be determined', async () => {
     provider.throws = true;
     await exportData();
     expect(toastMock.warning).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('persistence freeze around destructive actions (S-11)', () => {
+  beforeEach(() => {
+    storage.freeze.mockClear();
+    storage.unfreeze.mockClear();
+    storage.clear.mockClear();
+    storage.importData.mockClear();
+    toastMock.error.mockClear();
+  });
+
+  it('freezes live stores before Clear all data runs and keeps them frozen for the reload', async () => {
+    render(<DataSection />);
+    await userEvent.click(screen.getByRole('button', { name: /clear all data/i }));
+    await userEvent.click(screen.getByRole('button', { name: /^clear all$/i }));
+    await waitFor(() => expect(storage.clear).toHaveBeenCalled());
+    expect(storage.freeze.mock.invocationCallOrder[0]).toBeLessThan(
+      storage.clear.mock.invocationCallOrder[0] as number
+    );
+    expect(storage.unfreeze).not.toHaveBeenCalled();
+  });
+
+  it('freezes before Import and lifts the freeze when the import is refused', async () => {
+    storage.importData.mockRejectedValueOnce(new Error('cannot be restored'));
+    render(<DataSection />);
+    const input = screen.getByLabelText('Import data file');
+    await userEvent.upload(input, new File(['{}'], 'backup.json', { type: 'application/json' }));
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(storage.freeze).toHaveBeenCalled();
+    expect(storage.unfreeze).toHaveBeenCalled();
   });
 });

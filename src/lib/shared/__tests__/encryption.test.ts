@@ -1,5 +1,33 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { decryptValue, encryptValue, generateLocalEncryptionKey, isEncrypted } from '../encryption';
+import {
+  decryptValue,
+  encryptValue,
+  generateLocalEncryptionKey,
+  isEncrypted,
+  resetEncryptionCaches,
+} from '../encryption';
+
+describe('derived key cache', () => {
+  it('runs PBKDF2 once per session for many writes, and still round-trips', async () => {
+    resetEncryptionCaches();
+    const derive = vi.spyOn(crypto.subtle, 'deriveKey');
+    const values = await Promise.all(
+      ['a', 'b', 'c', 'd'].map((v) => encryptValue(v, 'cache-password'))
+    );
+    expect(derive).toHaveBeenCalledTimes(1);
+    expect(new Set(values).size).toBe(4); // fresh IV per value
+    const decrypted = await Promise.all(values.map((v) => decryptValue(v, 'cache-password')));
+    expect(decrypted).toEqual(['a', 'b', 'c', 'd']);
+    expect(derive).toHaveBeenCalledTimes(1);
+    derive.mockRestore();
+  });
+
+  it('does not reuse a cached key for a different password', async () => {
+    const enc = await encryptValue('secret', 'pw-one');
+    await expect(decryptValue(enc, 'pw-two')).rejects.toThrow(/Failed to decrypt/);
+    await expect(decryptValue(enc, 'pw-one')).resolves.toBe('secret');
+  });
+});
 
 describe('Encryption Utilities', () => {
   const testPassword = 'test-password-123';
