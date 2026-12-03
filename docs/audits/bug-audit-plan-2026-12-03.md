@@ -31,7 +31,7 @@ Security-sensitive findings are listed by title and status only (same convention
 | `type-check:all` | ✅ |
 | `lint` | ✅ |
 | `architecture:check` | ✅ |
-| `test:run` | Not completed — the run was still in progress when this document was committed |
+| `test:run` | ✅ 1206 files passed, 2 skipped; 15418 tests passed, 2 expected-fail, 10 skipped, 1 todo |
 | Web app smoke (welcome, send, palette, new tab, settings, reload; 4 viewports, light + dark) | No page errors. One console error on every load (U-10). |
 
 Not run: `npm run validate` in full, web Playwright e2e, desktop e2e, any Electron
