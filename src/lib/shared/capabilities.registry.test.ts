@@ -51,6 +51,7 @@ describe('capability registry shape', () => {
         "http.dnsPinning",
         "http.tls.cipherSuite",
         "http.tls.minVersion",
+        "http.tls.pqHybridKeyExchange",
         "http.version",
         "http.streamingResponse",
         "http.getBody",
