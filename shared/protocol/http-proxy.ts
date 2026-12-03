@@ -136,6 +136,35 @@ function bodyArgs(spec: RequestSpec): BuildRequestBodyArgs {
   };
 }
 
+/** Codings every fetcher decodes before handing the body to us. */
+const DECODED_CODINGS = new Set(['gzip', 'x-gzip', 'deflate', 'br', 'identity']);
+
+/**
+ * Fetch-based fetchers (Worker, self-host) decode the body but keep the
+ * upstream `content-encoding` / `content-length`, which then no longer describe
+ * the bytes we return. Drop them (Electron and the CLI already do) so every
+ * harness reports the same headers. HEAD/204/304 carry no content, so their
+ * headers describe the representation and are left alone.
+ */
+function dropDecodedBodyHeaders(
+  headers: Record<string, string>,
+  method: string,
+  status: number
+): void {
+  if (method === 'HEAD' || status === 204 || status === 304) return;
+  const encoding = getHeaderCI(headers, 'content-encoding');
+  if (!encoding) return;
+  const tokens = encoding
+    .split(',')
+    .map((t) => t.trim().toLowerCase())
+    .filter(Boolean);
+  if (!tokens.every((t) => DECODED_CODINGS.has(t))) return;
+  for (const key of Object.keys(headers)) {
+    const k = key.toLowerCase();
+    if (k === 'content-encoding' || k === 'content-length') delete headers[key];
+  }
+}
+
 const BODY_HEADER_NAMES = new Set(['content-type', 'content-length', 'content-encoding']);
 
 /**
@@ -311,6 +340,7 @@ export async function executeHttpProxy(
     }
 
     const responseHeaders = sanitizeResponseHeaders(response.headers);
+    if (!response.bodyNotice) dropDecodedBodyHeaders(responseHeaders, method, response.status);
     const setCookies = extractSetCookies(response.headers);
 
     // Binary content types are base64-encoded so the raw bytes survive the
@@ -392,6 +422,10 @@ export async function executeHttpProxy(
     const isAbort =
       controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
     if (isAbort) {
+      // A caller abort (Ctrl-C / cancel) is not a timeout: mirror the streaming path.
+      if (options.signal?.aborted) {
+        return { ok: false, status: 499, payload: { error: 'Request aborted' } };
+      }
       return {
         ok: false,
         status: 504,

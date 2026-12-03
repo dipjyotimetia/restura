@@ -66,9 +66,13 @@ export async function executeHttp(
 
   const resolve = (text: string) => resolveVarsDeep(text, opts.vars);
   // Repeated header rows combine (`, `; Cookie `; `), as in the app.
+  // `{{vars}}` in header names resolve too (as in the app).
   const headers = applyBodyDefaultHeaders(
     req.body.type,
-    collectEnabledHeaders(req.headers, (h) => resolve(h.value))
+    collectEnabledHeaders(
+      req.headers.map((h) => ({ ...h, key: resolve(h.key) })),
+      (h) => resolve(h.value)
+    )
   );
   // GraphQL GET params were built from already-resolved values; resolving
   // them again would re-expand `{{…}}` text inside the resolved document.
@@ -82,8 +86,14 @@ export async function executeHttp(
     resolve: (row) => resolve(row.value),
     ...encodeUrl,
   });
-  const queryPairs = collectQueryPairs(req.params, (p) =>
-    preResolvedParams.has(p) ? p.value : resolve(p.value)
+  // Param names resolve `{{vars}}` as well; GraphQL-built rows are already final.
+  const queryPairs = collectQueryPairs(
+    req.params.map((p) => ({
+      ...p,
+      key: preResolvedParams.has(p) ? p.key : resolve(p.key),
+      source: p,
+    })),
+    (p) => (preResolvedParams.has(p.source) ? p.value : resolve(p.value))
   );
   const url = appendQueryPairs(baseUrl, queryPairs, encodeUrl);
   const params: Record<string, string> = {};
@@ -117,7 +127,7 @@ export async function executeHttp(
         ? createUndiciFetcher(requestOwnDispatcher)
         : opts.dispatcher
           ? createUndiciFetcher(opts.dispatcher)
-          : guardedUndiciFetcher(opts.allowLocalhost));
+          : guardedUndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true));
     // Auth that the renderer normally applies before hitting the proxy. Bearer
     // / Basic / API-key / OAuth2 are header-only; AWS SigV4 / OAuth1 / WSSE are
     // signed at the wire by executeHttpProxy. Resolved here (inside the try) so
@@ -137,7 +147,7 @@ export async function executeHttp(
     const resolvedAuth = await resolveOAuth2Token(
       externalMaterializedAuth,
       opts.vars,
-      oauth2TokenOptions(opts)
+      oauth2TokenOptions(opts, requestOwnDispatcher)
     );
     // NTLM needs the desktop fetcher's pinned-connection handshake (#1069);
     // refuse rather than send the request unauthenticated.
@@ -199,6 +209,7 @@ export async function executeHttp(
       fetcher,
       {
         allowLocalhost: opts.allowLocalhost,
+        allowPrivateIPs: opts.allowPrivateIps === true,
         ...(opts.signal ? { signal: opts.signal } : {}),
       }
     );

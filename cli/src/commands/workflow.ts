@@ -6,6 +6,7 @@ export interface OwsWorkflowCommandOpts {
   env?: string;
   timeout: string;
   allowLocalhost: boolean;
+  allowPrivateIps?: boolean;
   allowMutations?: boolean;
 }
 
@@ -51,6 +52,7 @@ export async function executeOwsWorkflowCommand(
       variables,
       timeoutMs,
       allowLocalhost: Boolean(opts.allowLocalhost),
+      ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
       allowMutations: Boolean(opts.allowMutations),
       signal: interrupt.signal,
     });
@@ -73,6 +75,11 @@ export function registerWorkflowCommand(program: Command): void {
     .option('--env <file>', 'Path to env file (json or yaml)')
     .option('--timeout <ms>', 'Workflow timeout cap', '30000')
     .option('--allow-localhost', 'Permit localhost / 127.0.0.1 targets (off by default)', false)
+    .option(
+      '--allow-private-ips',
+      'Permit private-network targets (RFC1918, CGNAT, link-local). Cloud metadata is always blocked',
+      false
+    )
     .option('--allow-mutations', 'Permit saved GraphQL mutation calls (off by default)', false)
     .action(async (workspace: string, workflowId: string, opts: OwsWorkflowCommandOpts) => {
       try {

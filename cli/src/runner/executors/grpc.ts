@@ -151,7 +151,7 @@ export async function executeGrpc(
 
     const fetcher = opts.dispatcher
       ? createUndiciFetcher(opts.dispatcher)
-      : guardedUndiciFetcher(opts.allowLocalhost);
+      : guardedUndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true);
     if (req.wireProtocol === 'grpc-web' || req.wireProtocol === 'grpc-web-text') {
       return await executeGrpcWeb(req, url, metadata, parsedMessage, fetcher, opts, start);
     }
@@ -168,7 +168,11 @@ export async function executeGrpc(
         timeout: req.timeout && req.timeout > 0 ? req.timeout : opts.timeoutMs,
       },
       fetcher,
-      { allowLocalhost: opts.allowLocalhost, ...(opts.signal ? { signal: opts.signal } : {}) }
+      {
+        allowLocalhost: opts.allowLocalhost,
+        allowPrivateIPs: opts.allowPrivateIps === true,
+        ...(opts.signal ? { signal: opts.signal } : {}),
+      }
     );
     const durationMs = Date.now() - start;
 
@@ -356,7 +360,7 @@ async function executeGrpcWeb(
       format: req.wireProtocol === 'grpc-web-text' ? 'text' : 'binary',
     },
     fetcher,
-    { allowLocalhost: opts.allowLocalhost }
+    { allowLocalhost: opts.allowLocalhost, allowPrivateIPs: opts.allowPrivateIps === true }
   );
   if (!result.ok) {
     return {

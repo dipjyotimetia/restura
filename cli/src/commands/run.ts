@@ -29,6 +29,7 @@ export interface RunOpts {
   bail: boolean;
   timeout: string;
   allowLocalhost: boolean;
+  allowPrivateIps?: boolean;
   folder?: string;
   include?: string[];
   exclude?: string[];
@@ -109,6 +110,11 @@ export function registerRunCommand(program: Command): void {
     .option('--bail', 'Stop on first failure', false)
     .option('--timeout <ms>', 'Per-request timeout', '30000')
     .option('--allow-localhost', 'Permit localhost / 127.0.0.1 targets (off by default)', false)
+    .option(
+      '--allow-private-ips',
+      'Permit private-network targets (RFC1918, CGNAT, link-local; e.g. docker-compose service hosts). Loopback still needs --allow-localhost; cloud metadata is always blocked',
+      false
+    )
     .option('--folder <path>', 'Only run requests under this folder path')
     .option('--include <pattern...>', 'Include requests matching pattern (repeatable)')
     .option('--exclude <pattern...>', 'Exclude requests matching pattern (repeatable)')
@@ -214,6 +220,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         bail: Boolean(opts.bail),
         timeoutMs: numericFlag('--timeout', opts.timeout, { min: 1 }),
         allowLocalhost: Boolean(opts.allowLocalhost),
+        ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
         filter: {
           ...(opts.folder ? { folder: opts.folder } : {}),
           ...(opts.include ? { include: opts.include } : {}),

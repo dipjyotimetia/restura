@@ -1,3 +1,4 @@
+import { redactDiagnosticText } from '@shared/collection-run/evidence';
 import { stripControl, stripControlKeepLayout } from '@shared/protocol/mcp-conformance-text';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
 import { color } from '../ui/colors.js';
@@ -26,7 +27,7 @@ export function formatRequestLine(r: RequestRunResult): string {
   // own SGR codes may reach the terminal.
   const line = `  ${icon} ${stripControl(methodOf(r.request))} ${stripControl(r.request.request.name)} — ${status} ${color.dim(`(${r.durationMs}ms)`)}`;
   return r.errorMessage
-    ? `${line}\n    ${color.yellow(stripControlKeepLayout(r.errorMessage))}`
+    ? `${line}\n    ${color.yellow(stripControlKeepLayout(redactDiagnosticText(r.errorMessage)))}`
     : line;
 }
 

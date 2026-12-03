@@ -1,5 +1,5 @@
 import { readdir, readFile, stat } from 'node:fs/promises';
-import { join, relative } from 'node:path';
+import { join, relative, sep } from 'node:path';
 import { isConfiguredAuth, resolveEffectiveAuth } from '@shared/auth/inheritance';
 import { flattenCollection } from '@shared/collection-run/flatten';
 import {
@@ -462,7 +462,7 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
     const folderPath = segments.slice(0, -1);
     requests.push({
       filePath: fullPath,
-      relativePath: rel,
+      relativePath: rel.split(sep).join('/'),
       folderPath,
       type,
       request,
