@@ -14,6 +14,7 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { isElectron } from '@/lib/shared/platform';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
+import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -445,6 +446,9 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     return { success: false, error: 'File collections only available in Electron' };
   }
 
+  // Started clean: an edit made during the load raises a conflict, not an overwrite.
+  const startedClean = isDirClean(useFileCollectionStore.getState().fileCollections, directoryPath);
+
   const result = await electron.loadFromDirectory(directoryPath);
   if (result.success && result.collection) {
     const collection = result.collection as Collection;
@@ -460,6 +464,8 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     const existing = Object.values(fileStore.fileCollections).find(
       (info) => info.directoryPath === directoryPath
     );
+    if (startedClean && existing && !isCleanFileCollection(existing))
+      return raiseReloadConflict(fileStore, existing, directoryPath);
     if (existing) collection.id = existing.collectionId;
 
     // Upsert into the collection store. This is also the reload primitive
@@ -696,9 +702,6 @@ function markLocalEdit(info: FileCollectionInfo): void {
   else if (info.syncState === 'error') fileStore.markUnsavedChanges(info.collectionId);
 }
 
-/** States whose in-memory collection holds edits not on disk (never reloaded over). */
-const UNSAVED_STATES: ReadonlySet<FileSyncUiState> = new Set(['modified', 'loading', 'conflict']);
-
 export function initFileCollectionWatcher(): void {
   const electron = getElectronCollections();
   if (!electron) return;
@@ -738,7 +741,7 @@ export function initFileCollectionWatcher(): void {
 
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
-    if (UNSAVED_STATES.has(fileInfo.syncState) || fileInfo.hasUnsavedChanges) {
+    if (!isCleanFileCollection(fileInfo)) {
       fileStore.addConflict({
         collectionId: fileInfo.collectionId,
         itemName: event.filePath.split('/').pop() || 'Unknown',

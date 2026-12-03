@@ -55,14 +55,12 @@ export function exportToPostmanV3(collection: Collection): {
 }
 
 export interface SavePostmanV3Options {
-  /** Asked when `<picked>/<name>/` already exists and is non-empty (default: native confirm). */
+  /**
+   * Asked when `<picked>/<name>/` already exists and is non-empty. The sidebar
+   * answers with the app's ConfirmDialog; without one nothing is replaced.
+   */
   confirmReplace?: (folderName: string, directory: string) => Promise<boolean>;
 }
-
-const nativeConfirm = async (folderName: string, directory: string) =>
-  window.confirm(
-    `A folder "${folderName}" already exists in ${directory} and is not empty.\n\nReplace its Postman request, example and definition files with this export? Other files are left untouched.`
-  );
 
 /** Failure toast that still surfaces what the export would have left out. */
 function failed(reason: string, report: PostmanExportReport): false {
@@ -95,7 +93,7 @@ export async function savePostmanV3Export(
       const existing = await api.collections.inspectExportTarget(target, root);
       let replace = false;
       if (existing.nonEmpty) {
-        replace = await (options.confirmReplace ?? nativeConfirm)(root, target);
+        replace = options.confirmReplace ? await options.confirmReplace(root, target) : false;
         if (!replace) return false;
       }
       const saved = replace

@@ -210,6 +210,20 @@ function StructuredConflictEditor({
               );
             })}
           </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => choose(conflict.path, 'delete')}
+            aria-label={`Remove ${conflict.path || '/'}`}
+            className={cn(
+              'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40',
+              choices[conflict.path] === 'delete'
+                ? 'border-sp-accent bg-sp-accent/10'
+                : 'border-sp-line hover:bg-sp-hover'
+            )}
+          >
+            Remove
+          </button>
         </div>
       ))}
       <textarea

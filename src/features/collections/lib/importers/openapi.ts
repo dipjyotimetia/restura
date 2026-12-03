@@ -14,20 +14,8 @@ import type {
   OpenAPISchema,
   OpenAPISecurityScheme,
 } from '@/types';
+import { loadSwaggerParser } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
-
-/**
- * `swagger-parser` references the Node `Buffer` global while dereferencing
- * `$ref`s. The renderer has no native Buffer, so the npm `buffer` polyfill
- * is aliased into place by `vite.config.mts`. We attach it to `globalThis`
- * here — dynamically — so the polyfill chunk never lands in the main bundle
- * for users who don't import OpenAPI specs (~12 KB saved).
- */
-async function ensureBufferPolyfill(): Promise<void> {
-  if (typeof globalThis !== 'undefined' && 'Buffer' in globalThis) return;
-  const mod = (await import('buffer')) as { Buffer: unknown };
-  (globalThis as unknown as { Buffer: unknown }).Buffer = mod.Buffer;
-}
 
 /** Where an unresolvable relative server points until the user sets `baseUrl`. */
 const PLACEHOLDER_ORIGIN = 'http://localhost';
@@ -112,8 +100,7 @@ export async function importOpenAPICollection(
     throw new Error('Invalid OpenAPI document: missing paths object');
   }
 
-  await ensureBufferPolyfill();
-  const { default: SwaggerParser } = await import('@apidevtools/swagger-parser');
+  const SwaggerParser = await loadSwaggerParser();
 
   let api: OpenAPIDocument;
   try {

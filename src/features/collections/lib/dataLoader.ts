@@ -29,7 +29,12 @@ function parseJson(text: string): IterationRow[] {
   if (!Array.isArray(parsed)) {
     throw new Error('JSON data file must be an array of objects');
   }
-  return parsed.map((row) => coerceRow(row as Record<string, unknown>));
+  return parsed.map((row, idx) => {
+    if (!row || typeof row !== 'object' || Array.isArray(row)) {
+      throw new Error(`Data row ${idx} must be an object`);
+    }
+    return coerceRow(row as Record<string, unknown>);
+  });
 }
 
 /** Parse CSV (first row = headers) into iteration rows via papaparse. */
@@ -62,5 +67,11 @@ export function parseDataFile(text: string, format?: 'csv' | 'json'): IterationR
 export async function loadDataFile(file: File): Promise<IterationRow[]> {
   const text = await file.text();
   const ext = file.name.toLowerCase().endsWith('.json') ? 'json' : 'csv';
-  return parseDataFile(text, ext);
+  // Same contract as the CLI's `loadIterationData`: a picked file that holds no
+  // rows (blank, `[]`, header-only CSV) is an error, not a silent single iteration.
+  const rows = parseDataFile(text.replace(/^﻿/, ''), ext);
+  if (rows.length === 0) {
+    throw new Error(`Data file has no rows: ${file.name}`);
+  }
+  return rows;
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseDataFile } from '../dataLoader';
+import { loadDataFile, parseDataFile } from '../dataLoader';
 
 describe('parseDataFile', () => {
   it('parses a CSV with a header row into string rows', () => {
@@ -34,5 +34,18 @@ describe('parseDataFile', () => {
 
   it('throws on non-array JSON', () => {
     expect(() => parseDataFile('{"a":1}', 'json')).toThrow(/array of objects/);
+  });
+
+  it('rejects non-object JSON rows like the CLI', () => {
+    expect(() => parseDataFile('[1,2]', 'json')).toThrow('Data row 0 must be an object');
+    expect(() => parseDataFile('[{"a":1},null]', 'json')).toThrow('Data row 1 must be an object');
+    expect(() => parseDataFile('[[1]]', 'json')).toThrow('Data row 0 must be an object');
+  });
+
+  it('rejects empty files in loadDataFile like the CLI', async () => {
+    await expect(loadDataFile(new File([''], 'a.csv'))).rejects.toThrow(/no rows/);
+    await expect(loadDataFile(new File(['[]'], 'a.json'))).rejects.toThrow(/no rows/);
+    await expect(loadDataFile(new File(['a,b\n'], 'a.csv'))).rejects.toThrow(/no rows/);
+    await expect(loadDataFile(new File(['a\n1'], 'a.csv'))).resolves.toEqual([{ a: '1' }]);
   });
 });
