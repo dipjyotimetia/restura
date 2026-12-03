@@ -445,9 +445,38 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     return { success: false, error: 'File collections only available in Electron' };
   }
 
+  const isUnsaved = (info: FileCollectionInfo | undefined): boolean =>
+    info !== undefined && (UNSAVED_STATES.has(info.syncState) || info.hasUnsavedChanges === true);
+  const findInfo = () =>
+    Object.values(useFileCollectionStore.getState().fileCollections).find(
+      (info) => info.directoryPath === directoryPath
+    );
+  // Was the collection clean when this load started? A load that began clean must
+  // not overwrite an edit made while it was in flight; an explicit "Load external"
+  // (started while already unsaved) is the user choosing to discard local edits.
+  const startedClean = findInfo() !== undefined && !isUnsaved(findInfo());
+
   const result = await electron.loadFromDirectory(directoryPath);
   if (result.success && result.collection) {
     const collection = result.collection as Collection;
+
+    const editedDuringLoad = startedClean ? findInfo() : undefined;
+    if (editedDuringLoad && isUnsaved(editedDuringLoad)) {
+      const fileStoreNow = useFileCollectionStore.getState();
+      fileStoreNow.addConflict({
+        collectionId: editedDuringLoad.collectionId,
+        itemName: directoryPath.split('/').pop() || 'Unknown',
+        filePath: directoryPath,
+        localModified: editedDuringLoad.lastSynced,
+        externalModified: Date.now(),
+        message: 'Files changed externally while this collection has unsaved local changes',
+      });
+      fileStoreNow.updateSyncState(editedDuringLoad.collectionId, 'conflict');
+      return {
+        success: false,
+        error: 'Collection was edited while reloading; resolve the conflict to continue',
+      };
+    }
 
     // The main process mints a fresh collection id on every load, so the upsert
     // below can't match an already-open collection by id alone — it would always
