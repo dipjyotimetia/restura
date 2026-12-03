@@ -14,6 +14,7 @@ import {
 import { generateVariablesTemplate, parseVariables } from '@/features/graphql/lib/queryParser';
 import { useEffectiveGraphQLSchema } from '@/features/graphql/lib/useEffectiveGraphQLSchema';
 import { validateQuery } from '@/features/graphql/lib/validation';
+import { areVariablesEdited, markVariablesEdited } from '@/features/graphql/lib/variablesEdited';
 import { useGraphQLErrorStore } from '@/features/graphql/store/useGraphQLErrorStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useActiveTab } from '@/store/selectors';
@@ -26,6 +27,11 @@ const CodeEditor = lazyComponent(
 );
 
 let completionProviderRegistered = false;
+type SchemaGetter = Parameters<typeof registerGraphQLCompletionProvider>[1];
+// The completion provider is registered once for the whole app, so it reads the
+// schema of whichever editor instance is mounted now (set on mount/model change,
+// cleared on unmount) instead of freezing the first instance's ref.
+let currentSchemaGetter: SchemaGetter | null = null;
 // Editors that already carry the run-operation-at-cursor action.
 const runActionEditors = new WeakSet<Monaco.editor.IStandaloneCodeEditor>();
 
@@ -98,6 +104,8 @@ export default function GraphQLBodyEditor({
     executableSchemaRef.current = executableSchema;
   }, [executableSchema]);
 
+  const schemaGetter = useCallback<SchemaGetter>(() => schemaRef.current?.schema ?? null, []);
+
   const onRunAtCursorRef = useRef(onRunAtCursor);
   useEffect(() => {
     onRunAtCursorRef.current = onRunAtCursor;
@@ -113,11 +121,20 @@ export default function GraphQLBodyEditor({
   );
 
   useEffect(() => {
-    if (extractedVariables.length > 0 && (!variables || variables === '{}')) {
+    const touched = areVariablesEdited(activeTabId);
+    if (!touched && extractedVariables.length > 0 && (!variables || variables === '{}')) {
       const template = generateVariablesTemplate(extractedVariables);
       onVariablesChange(template);
     }
-  }, [query, extractedVariables, variables, onVariablesChange]);
+  }, [activeTabId, extractedVariables, variables, onVariablesChange]);
+
+  const handleUserVariablesChange = useCallback(
+    (value: string) => {
+      markVariablesEdited(activeTabId);
+      onVariablesChange(value);
+    },
+    [activeTabId, onVariablesChange]
+  );
 
   // Validation is synchronous and purely derived from the query + schema, so
   // compute it during render rather than mirroring it into state via an effect
@@ -152,8 +169,9 @@ export default function GraphQLBodyEditor({
           },
         });
       }
+      currentSchemaGetter = schemaGetter;
       if (!completionProviderRegistered) {
-        registerGraphQLCompletionProvider(monaco, () => schemaRef.current?.schema ?? null);
+        registerGraphQLCompletionProvider(monaco, () => currentSchemaGetter?.() ?? null);
         completionProviderRegistered = true;
       }
       diagnosticsRef.current?.dispose();
@@ -163,8 +181,15 @@ export default function GraphQLBodyEditor({
         () => executableSchemaRef.current
       );
     },
-    []
+    [schemaGetter]
   );
+
+  useEffect(() => {
+    currentSchemaGetter = schemaGetter;
+    return () => {
+      if (currentSchemaGetter === schemaGetter) currentSchemaGetter = null;
+    };
+  }, [schemaGetter]);
 
   useEffect(
     () => () => {
@@ -308,7 +333,7 @@ export default function GraphQLBodyEditor({
             >
               <CodeEditor
                 value={variables || '{}'}
-                onChange={onVariablesChange}
+                onChange={handleUserVariablesChange}
                 language="json"
                 height="140px"
                 ariaLabel="GraphQL variables"
