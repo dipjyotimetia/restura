@@ -120,7 +120,10 @@ set. The Worker fails-closed with HTTP 503 otherwise.
 
 ### Mode A — Bearer token (default)
 
-Set `WORKER_PROXY_TOKEN` to a 32-byte hex string. Callers send it in
+Set `WORKER_PROXY_TOKEN` to a 32-byte hex string. **It must be at least 32
+characters**: a shorter token fails closed (every `/api/*` request answers `503`
+and the server logs why). Repeated failed authentications from one client
+address are throttled with `429` (10 failures per minute). Callers send it in
 `X-Restura-Proxy-Token` (or `Authorization: Bearer <token>`); the server
 compares with a constant-time check.
 
@@ -152,6 +155,10 @@ send this assertion: set `WORKER_PROXY_TOKEN` and have the gateway add
 `ENVIRONMENT=development` + `DEV_BYPASS_AUTH=true`. Auth is skipped, localhost
 upstreams are permitted. **Never** set this in a deployed environment.
 
+The bypass also requires the TCP peer address to be loopback (checked on the
+Node server only), so a port-mapped container or a LAN client cannot use it
+even with a forged `Host` header.
+
 Three checks still guard the bypass against cross-site requests from other pages
 open in your browser:
 
@@ -165,6 +172,15 @@ open in your browser:
   separately served UI's origin to `ALLOWED_ORIGIN` to let it through.
 - Every `POST /api/*` must be `Content-Type: application/json`; anything else
   gets `415` (this applies in every mode, before auth).
+
+### SPA security headers
+
+The server adds the same headers Cloudflare Pages applies to the hosted SPA
+(CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy`) to every non-`/api` response. They are read at startup
+from the `_headers` file bundled with the SPA (`public/_headers`), so the policy
+has one source. `Strict-Transport-Security` is sent only when the request is
+HTTPS, or `TRUST_PROXY=true` and the proxy sets `X-Forwarded-Proto: https`.
 
 ---
 

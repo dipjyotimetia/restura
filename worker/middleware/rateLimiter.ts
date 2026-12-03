@@ -9,12 +9,24 @@
  */
 
 import {
+  buildBucketKey,
   createBindingRateLimiter,
   createIsolateRateLimiter,
   type RateLimitBinding,
 } from '@shared/protocol/rate-limiter';
 import type { Context, MiddlewareHandler, Next } from 'hono';
 import type { Env } from '../env';
+
+declare module 'hono' {
+  interface ContextVariableMap {
+    /**
+     * Raw TCP peer address, set only by the self-host Node entry (always, even
+     * with TRUST_PROXY). Unset on Workers/Miniflare. Used by the dev-bypass
+     * loopback check, which must not trust Host or forwarding headers.
+     */
+    peerAddress: string;
+  }
+}
 
 /**
  * Self-host (Node) only: pin the rate-limit client address to the socket peer
@@ -27,6 +39,8 @@ export function socketClientIpMiddleware(
   trustProxy: boolean
 ): MiddlewareHandler {
   return async (c, next) => {
+    // 'no-peer-address' is never loopback, so the dev bypass fails closed.
+    c.set('peerAddress', remoteAddress(c) ?? 'no-peer-address');
     if (!trustProxy) {
       // Fail closed: with no peer address (socket already gone) a forgeable
       // header must still not pick the bucket, so pin a fixed sentinel.
@@ -79,7 +93,23 @@ export async function rateLimitMiddleware(
   }
 
   if (mode === 'binding' && binding) {
-    return getBindingLimiter(binding, false).middleware(c, next);
+    // Enforce the colo-distributed verdict, but never let a binding outage
+    // take /api down or unmetered: on error fall back to the isolate limiter.
+    let allowed: boolean;
+    try {
+      allowed = (await binding.limit({ key: buildBucketKey(c) })).success;
+    } catch (err) {
+      console.warn(
+        `[ratelimit] RATE_LIMITER_BINDING.limit() failed (${err instanceof Error ? err.message : 'unknown'}) — falling back to isolate limiter`
+      );
+      return isolateLimiter.middleware(c, next);
+    }
+    if (!allowed) {
+      return c.json({ error: 'Rate limit exceeded. Maximum 100 requests per minute.' }, 429, {
+        'Retry-After': '60',
+      });
+    }
+    return next();
   }
   if (mode === 'binding-shadow' && binding) {
     await getBindingLimiter(binding, true).middleware(c, async () => undefined);

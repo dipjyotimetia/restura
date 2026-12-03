@@ -180,8 +180,11 @@ describe('REQUIRE_CF_ACCESS', () => {
   });
 
   it('still prefers a configured proxy token over Access', async () => {
-    const env = { ...ENV, WORKER_PROXY_TOKEN: 'tok' };
-    expect((await call({ 'X-Restura-Proxy-Token': 'tok' }, env)).status).toBe(200);
+    const env = { ...ENV, WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' };
+    expect(
+      (await call({ 'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij' }, env))
+        .status
+    ).toBe(200);
     expect((await call(assertion(await jwt()), env)).status).toBe(401);
   });
 });

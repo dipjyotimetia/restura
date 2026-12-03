@@ -33,10 +33,15 @@ import { createProxyHandler } from './handlers/proxy';
 import { createRemoteImportHandler } from './handlers/remote-import';
 import { telemetryError } from './handlers/telemetry';
 import { wsTicket } from './handlers/ws-ticket';
+import {
+  AUTH_FAILURE_WINDOW_MS,
+  isAuthFailureBlocked,
+  recordAuthFailure,
+} from './middleware/authFailureLimiter';
 import { rateLimitMiddleware } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId';
 import { readCfAccessConfig, verifyCfAccessAssertion } from './shared/cf-access';
-import { isLocalDevBypass } from './shared/env';
+import { isLocalDevBypass, isLoopbackAddress, MIN_PROXY_TOKEN_LENGTH } from './shared/env';
 import { isJsonContentType } from './shared/validate-body';
 
 // Build-time substituted by:
@@ -209,6 +214,16 @@ export async function proxyAuthMiddleware(
         403
       );
     }
+    // Node only (the self-host entry records the TCP peer): Host is
+    // client-chosen, so also require the socket peer to be loopback. Unset on
+    // Workers/Miniflare, where the path is unchanged.
+    const peer = c.get('peerAddress');
+    if (peer !== undefined && !isLoopbackAddress(peer)) {
+      return c.json(
+        { error: 'Peer not allowed: the auth bypass accepts only loopback connections' },
+        403
+      );
+    }
     // No credential stands between a browser and the proxy in bypass mode,
     // so CORS alone (which only hides the reply) is not enough: refuse any
     // browser request whose Origin is neither the server's own nor allowed.
@@ -220,6 +235,25 @@ export async function proxyAuthMiddleware(
   }
 
   const configuredToken = c.env.WORKER_PROXY_TOKEN;
+  if (configuredToken && configuredToken.length < MIN_PROXY_TOKEN_LENGTH) {
+    // Fail closed like missing auth config: a short token is guessable.
+    console.error(
+      `[restura] WORKER_PROXY_TOKEN must be at least ${MIN_PROXY_TOKEN_LENGTH} characters ` +
+        `(got ${configuredToken.length}); refusing all /api requests. Generate one with: openssl rand -hex 32`
+    );
+    return c.json(
+      { error: `WORKER_PROXY_TOKEN must be at least ${MIN_PROXY_TOKEN_LENGTH} characters` },
+      503
+    );
+  }
+  if (configuredToken || c.env.REQUIRE_CF_ACCESS === 'true') {
+    // Failed-auth throttle (checked before the credential is compared).
+    if (isAuthFailureBlocked(c)) {
+      return c.json({ error: 'Too many failed authentication attempts' }, 429, {
+        'Retry-After': String(Math.ceil(AUTH_FAILURE_WINDOW_MS / 1000)),
+      });
+    }
+  }
   if (configuredToken) {
     const providedToken =
       c.req.header('X-Restura-Proxy-Token') ??
@@ -229,6 +263,7 @@ export async function proxyAuthMiddleware(
       c.set('authPrincipal', 'proxy-token');
       return next();
     }
+    recordAuthFailure(c);
     return c.json({ error: 'Unauthorized' }, 401);
   }
 
@@ -245,6 +280,7 @@ export async function proxyAuthMiddleware(
       c.set('authPrincipal', cfAccessPrincipal(assertion));
       return next();
     }
+    recordAuthFailure(c);
     return c.json({ error: 'Cloudflare Access authentication required' }, 401);
   }
 
