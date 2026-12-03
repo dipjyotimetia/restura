@@ -1,5 +1,6 @@
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
+import { shapeGraphQLBody } from '@/features/http/lib/graphqlBody';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';
 import {
   FORM_DATA_LANGUAGES,
@@ -32,6 +33,7 @@ export function generateRequestCode(
     values,
     secretNames,
     maskSecrets: options.maskSecrets,
+    shapeGraphQL: shapeGraphQLBody,
     ...(options.settings ? { settings: options.settings } : {}),
   });
   const notes = [...prepared.notes];

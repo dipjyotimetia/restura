@@ -32,8 +32,9 @@ const input = (over: Partial<CodegenInput> = {}): CodegenInput => ({
 describe('prepareCodegen', () => {
   it('resolves variables from all scopes and keeps masked secrets as references', () => {
     const out = prepareCodegen(input());
-    expect(out.resolvedUrl).toBe('https://api.dev/items');
-    expect(out.resolvedParams).toEqual({ q: 'shoes' });
+    // Query rows are folded into the URL (ordered, as typed), not a params map.
+    expect(out.resolvedUrl).toBe('https://api.dev/items?q=shoes');
+    expect(out.resolvedParams).toEqual({});
     expect(out.resolvedHeaders).toEqual({
       'X-Token': '{{token}}',
       // The JSON body's Content-Type, as the app sends it.
@@ -53,7 +54,7 @@ describe('prepareCodegen', () => {
       ],
     };
     const out = prepareCodegen(input({ request }));
-    expect(out.resolvedUrl).toBe('https://api.dev/users/shoes%201/{{token}}/:unknown');
+    expect(out.resolvedUrl).toBe('https://api.dev/users/shoes%201/{{token}}/:unknown?q=shoes');
     expect(generateCurl(out)).toContain(
       'https://api.dev/users/shoes%201/{{token}}/:unknown?q=shoes'
     );
@@ -93,7 +94,7 @@ describe('prepareCodegen', () => {
     const header = auth({ type: 'api-key', apiKey: { key: 'X-Key', value: 'k', in: 'header' } });
     expect(header.resolvedHeaders['X-Key']).toBe('k');
     const query = auth({ type: 'api-key', apiKey: { key: 'key', value: 'k', in: 'query' } }, true);
-    expect(query.resolvedParams.key).toBe('<api-key>');
+    expect(query.resolvedUrl).toBe('https://api.dev/items?q=shoes&key=<api-key>');
     const userAuth = prepareCodegen(
       input({
         request: {
@@ -159,7 +160,7 @@ describe('prepareCodegen variable and secret edge cases', () => {
     const out = prepareCodegen(
       input({ request: { ...base, url: 'https://x.dev/{{constructor}}/{{toString}}' } })
     );
-    expect(out.resolvedUrl).toBe('https://x.dev/{{constructor}}/{{toString}}');
+    expect(out.resolvedUrl).toBe('https://x.dev/{{constructor}}/{{toString}}?q=shoes');
   });
 
   it('prints a placeholder for an external SecretRef even when unmasked', () => {
