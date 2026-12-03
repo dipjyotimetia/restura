@@ -3,10 +3,11 @@ import * as tls from 'node:tls';
 /**
  * Post-quantum hybrid key exchange for every Electron-main outbound TLS path.
  *
- * Electron's embedded Node is built on BoringSSL, whose library default
- * supported-groups list may omit the hybrid ML-KEM group even though Chromium
- * enables it for its own stack. Node on OpenSSL >= 3.5 (the CLI) already
- * prefers X25519MLKEM768 by default, so only Electron main needs this.
+ * Electron 45's embedded Node (BoringSSL) and Node 24 on OpenSSL >= 3.5 (the
+ * CLI) both already offer X25519MLKEM768 by default (verified 2026-12 with a
+ * server restricted to that group). Electron main pins the list explicitly
+ * anyway, so a future runtime whose defaults drop or reorder the hybrid group
+ * cannot silently downgrade desktop traffic to classical-only key exchange.
  *
  * `ecdhCurve` on `tls.connect` / `createSecureContext` maps to the TLS
  * supported-groups list. We put the hybrid first and keep the classical
