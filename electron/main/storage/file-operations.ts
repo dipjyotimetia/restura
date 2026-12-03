@@ -190,6 +190,18 @@ export function hasCodeExecutionSegment(resolved: string): boolean {
 }
 
 /**
+ * Startup-code location check shared by the lexical (`isPathSafe`) and the
+ * symlink-resolved (`isPathRealSafe`) passes: `hasCodeExecutionSegment` plus
+ * the PowerShell profile folders under the (possibly redirected) Documents dir.
+ */
+function isCodeExecutionPath(target: string, documentsPath: string): boolean {
+  if (hasCodeExecutionSegment(target)) return true;
+  return ['WindowsPowerShell', 'PowerShell'].some((sub) =>
+    isWithin(foldSegment(target), foldSegment(path.join(documentsPath, sub)))
+  );
+}
+
+/**
  * True when any path component is a `.git` directory/file. Repo-local git
  * config can name programs (filter/merge/textconv drivers, hooks, credential
  * helpers) that main later executes via runGit, so a renderer-reachable write
@@ -352,15 +364,7 @@ export function isPathSafe(filePath: string): boolean {
 
     // Never reach interpreter/shell startup-code locations (site-packages,
     // *.pth, PowerShell profiles), wherever they sit under an allowed root.
-    if (hasCodeExecutionSegment(resolved)) return false;
-    try {
-      const docs = path.resolve(app.getPath('documents'));
-      for (const sub of ['WindowsPowerShell', 'PowerShell']) {
-        if (isWithin(foldSegment(resolved), foldSegment(path.join(docs, sub)))) return false;
-      }
-    } catch {
-      // documents path unavailable — segment check above still applies
-    }
+    if (isCodeExecutionPath(resolved, path.resolve(app.getPath('documents')))) return false;
 
     // Must sit under an allowed root, with path-sep guard against prefix-collision
     if (!allowedRoots().some((root) => isWithin(resolved, root))) return false;
@@ -417,6 +421,16 @@ export async function isPathRealSafe(filePath: string): Promise<boolean> {
     const userDataPath = path.resolve(app.getPath('userData'));
     const realUserData = await fsp.realpath(userDataPath).catch(() => userDataPath);
     if (!isWithin(realTarget, realUserData) && isUnderHomeBlocked(realTarget, realHome)) {
+      return false;
+    }
+    // Same for startup-code locations: a symlink may land in site-packages, a
+    // *.pth file or a PowerShell profile folder (against the real Documents).
+    const documentsPath = path.resolve(app.getPath('documents'));
+    const realDocuments = await fsp.realpath(documentsPath).catch(() => documentsPath);
+    if (
+      isCodeExecutionPath(realTarget, realDocuments) ||
+      isCodeExecutionPath(realTarget, documentsPath)
+    ) {
       return false;
     }
     return true;
