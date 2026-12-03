@@ -1,8 +1,9 @@
 import { Paperclip, X } from 'lucide-react';
 import { useRef, useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { base64ByteLength, formatBytes } from '@/features/http/lib/fileEncoding';
-import { readFileAsBase64 } from '@/lib/shared/file-utils';
+import { MAX_BODY_FILE_BYTES, readFileAsBase64 } from '@/lib/shared/file-utils';
 
 interface BinaryBodyPickerProps {
   /** base64-encoded body bytes (lives in request.body.raw). */
@@ -23,8 +24,19 @@ export default function BinaryBodyPicker({ base64, onChange }: BinaryBodyPickerP
 
   const pick = async (file: File | undefined): Promise<void> => {
     if (!file) return;
-    setFileName(file.name);
-    onChange(await readFileAsBase64(file));
+    if (file.size > MAX_BODY_FILE_BYTES) {
+      toast.error(
+        `File too large (${formatBytes(file.size)}); the limit is ${formatBytes(MAX_BODY_FILE_BYTES)}`
+      );
+      return;
+    }
+    try {
+      const encoded = await readFileAsBase64(file);
+      setFileName(file.name);
+      onChange(encoded);
+    } catch {
+      toast.error(`Could not read ${file.name}`);
+    }
   };
 
   const clear = (): void => {
