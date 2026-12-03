@@ -85,6 +85,15 @@ describe('importCurlCommand', () => {
     expect(() => importCurlCommand('curl "https://api.example.com" `\n')).toThrow(/POSIX/i);
   });
 
+  it('rejects Windows cmd caret-escaped cURL with a POSIX-only error', () => {
+    const cmd =
+      'curl ^"https://api.example.com/x^" ^\r\n  -H ^"accept: */*^" ^\r\n  --data-raw ^"{^\\^"a^\\^":1}^"';
+    expect(() => importCurlCommand(cmd)).toThrow(/POSIX/i);
+    expect(() => importCurlCommand('curl "https://api.example.com" ^\n -X POST')).toThrow(/POSIX/i);
+    // A caret inside a word is still ordinary text.
+    expect(() => importCurlCommand("curl 'https://api.example.com/a^b'")).not.toThrow();
+  });
+
   it('normalizes form, binary, and repeated option variants while retaining unresolved paths', () => {
     const form = importCurlCommand(
       "curl --url https://api.example.com/upload -F title=hello -F empty -F 'asset=@./asset.png;type=image/png'"
