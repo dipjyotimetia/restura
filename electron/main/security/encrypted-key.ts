@@ -57,7 +57,10 @@ export function getKeyStoreStatus(): KeyStoreStatus {
   if (plaintextEntries.length === 0) {
     return { mode: 'safeStorage', plaintextStores: [], lastChecked: new Date().toISOString() };
   }
-  const firstReason = plaintextEntries[0]?.[1]?.reason;
+  // A key that could not be unlocked is more severe than a missing keyring.
+  const firstReason =
+    plaintextEntries.find(([, s]) => s.reason === 'decrypt-failed')?.[1]?.reason ??
+    plaintextEntries[0]?.[1]?.reason;
   return {
     mode: 'plaintext',
     ...(firstReason !== undefined ? { reason: firstReason } : {}),
@@ -141,17 +144,23 @@ export async function deriveEncryptedKey(opts: EncryptedKeyOptions): Promise<str
         const { result } = await safeStorage.decryptStringAsync(encryptedKey);
         recordSealedState(opts.storeLabel);
         return result;
-      } catch {
-        // Not a plaintext fallback: the keychain works, so the fresh key below
-        // is safeStorage-protected again. What is lost is data encrypted with
-        // the old key — say so, rather than the "unprotected" warning.
-        log.warn('SECURITY WARNING: existing store key failed to decrypt; generating a new key', {
+      } catch (err) {
+        // Fail closed: a sealed key that will not decrypt may only be a locked
+        // or momentarily broken keychain. Regenerating (and overwriting) it
+        // would destroy the only copy of the key and make every store reset.
+        // The key file is left byte-for-byte untouched and the store stays
+        // unopened this session; see ADR 0044.
+        recordKeyStoreState(opts.storeLabel, 'plaintext', 'decrypt-failed');
+        log.error('SECURITY: existing store key failed to decrypt; refusing to open the store', {
           storeLabel: opts.storeLabel,
           reason: 'decrypt-failed',
-          detail:
-            'Data encrypted with the previous key can no longer be read; the store will be backed up as corrupt and reset.',
+          error: err instanceof Error ? err.message : String(err),
+          remediation:
+            'Unlock the OS keychain and use Re-check or restart. The key file was not modified.',
         });
-        recordKeyStoreState(opts.storeLabel, 'plaintext', 'decrypt-failed');
+        throw new Error(
+          `${opts.storeLabel}: the encryption key could not be decrypted by the OS keychain; refusing to open the store (the key file was left untouched)`
+        );
       }
     } else {
       // A safeStorage-sealed key while the keychain is unavailable (locked or
@@ -159,7 +168,9 @@ export async function deriveEncryptedKey(opts: EncryptedKeyOptions): Promise<str
       // generating a replacement, would make every store fail to decrypt and
       // reset. Fail closed — the store stays unopened this session and its
       // data is readable again once the keychain is back.
-      recordKeyStoreState(opts.storeLabel, 'plaintext', 'no-keyring');
+      // Reported as `decrypt-failed` ("could not be unlocked"), not `no-keyring`:
+      // the keychain may exist but be locked, and the remedy differs.
+      recordKeyStoreState(opts.storeLabel, 'plaintext', 'decrypt-failed');
       log.error('store key is sealed by the OS keychain, which is unavailable', {
         storeLabel: opts.storeLabel,
         remediation:
@@ -187,6 +198,11 @@ export async function deriveEncryptedKey(opts: EncryptedKeyOptions): Promise<str
       storeLabel: opts.storeLabel,
       error: err instanceof Error ? err.message : String(err),
     });
+    // Never hand back a key that was not persisted: stores written with it
+    // would be undecryptable after the next launch.
+    throw new Error(
+      `${opts.storeLabel}: could not persist a newly generated encryption key; refusing to open the store`
+    );
   }
   return newKey;
 }
@@ -263,6 +279,7 @@ async function resealPlaintextKey(
 
 /** Keys whose derivation failed (fail-closed), keyed by key file name. */
 const keyFailures = new Map<string, Error>();
+const failedSpecs = new Map<string, EncryptedKeyOptions>();
 
 /**
  * Derive every store key once, after `app` is ready and before any IPC handler
@@ -280,14 +297,33 @@ export async function primeEncryptedKeys(specs: readonly EncryptedKeyOptions[]):
     if (result?.status === 'fulfilled') {
       primedKeys.set(spec.fileName, result.value);
       keyFailures.delete(spec.fileName);
+      failedSpecs.delete(spec.fileName);
     } else if (result) {
       const error =
         result.reason instanceof Error ? result.reason : new Error(String(result.reason));
       keyFailures.set(spec.fileName, error);
+      failedSpecs.set(spec.fileName, spec);
       firstError ??= error;
     }
   });
   if (firstError !== undefined) throw firstError;
+}
+
+/**
+ * Re-derive only the keys whose derivation failed closed (e.g. the keychain was
+ * locked at startup). Backs the banner's Re-check button. Returns how many keys
+ * recovered and how many are still failing.
+ */
+export async function recheckFailedKeys(): Promise<{ recovered: number; stillFailing: number }> {
+  const specs = Array.from(failedSpecs.values());
+  if (specs.length === 0) return { recovered: 0, stillFailing: 0 };
+  try {
+    await primeEncryptedKeys(specs);
+  } catch {
+    // Per-key outcomes are read back from keyFailures below.
+  }
+  const stillFailing = specs.filter((s) => keyFailures.has(s.fileName)).length;
+  return { recovered: specs.length - stillFailing, stillFailing };
 }
 
 /**
@@ -311,4 +347,5 @@ export function getOrCreateEncryptedKey(opts: EncryptedKeyOptions): string {
 export function __resetPrimedKeysForTests(): void {
   primedKeys.clear();
   keyFailures.clear();
+  failedSpecs.clear();
 }

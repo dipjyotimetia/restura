@@ -71,7 +71,8 @@ export function registerStoreHandlerIPC(): void {
             key,
             error: error instanceof Error ? error.message : String(error),
           });
-          return undefined;
+          // Rethrow so an unopenable store is not mistaken for a missing key.
+          throw error;
         }
       }
     )
@@ -129,11 +130,13 @@ export function registerStoreHandlerIPC(): void {
       try {
         return getStoreInstance().has(key);
       } catch (error) {
+        // Rethrow: a store that cannot be opened must not read as "key absent".
+        // The renderer treats any rejection as StorageKeyUnavailableError.
         log.error('store has-check failed', {
           key,
           error: error instanceof Error ? error.message : String(error),
         });
-        return false;
+        throw error;
       }
     })
   );

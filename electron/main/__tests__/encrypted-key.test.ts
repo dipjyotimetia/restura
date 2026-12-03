@@ -29,6 +29,7 @@ import {
   getKeyStoreStatus,
   getOrCreateEncryptedKey,
   primeEncryptedKeys,
+  recheckFailedKeys,
 } from '../security/encrypted-key';
 
 const enoent = (): NodeJS.ErrnoException => Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -174,19 +175,53 @@ describe('deriveEncryptedKey', () => {
     expect(fs.writeFileSync).not.toHaveBeenCalled();
   });
 
-  it('regenerates a fresh key when an existing safeStorage blob fails to decrypt', async () => {
+  it('fails closed when a sealed key fails to decrypt: key file untouched, no regeneration', async () => {
     vi.mocked(fs.readFileSync).mockReturnValue(Buffer.from('corrupt-cipher'));
     vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValue(true);
     vi.mocked(safeStorage.decryptStringAsync).mockRejectedValue(new Error('bad'));
-    vi.mocked(safeStorage.encryptStringAsync).mockResolvedValue(Buffer.from('cipher2'));
 
-    const key = await deriveEncryptedKey({ fileName: 'k5.bin', storeLabel: 'store-5' });
-
-    expect(key).toMatch(HEX64);
-    expect(fs.writeFileSync).toHaveBeenCalledWith(
-      '/tmp/test-userData/k5.bin',
-      Buffer.from('cipher2')
+    await expect(deriveEncryptedKey({ fileName: 'k5.bin', storeLabel: 'store-5' })).rejects.toThrow(
+      /could not be decrypted/
     );
+
+    expect(fs.writeFileSync).not.toHaveBeenCalled();
+    expect(fs.renameSync).not.toHaveBeenCalled();
+    expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled();
+    expect(getKeyStoreStatus().reason).toBe('decrypt-failed');
+    expect(getKeyStoreStatus().plaintextStores).toContain('store-5');
+  });
+
+  it('throws instead of returning an unsaved key when writing the new key fails', async () => {
+    vi.mocked(fs.readFileSync).mockImplementation(() => {
+      throw enoent();
+    });
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValue(true);
+    vi.mocked(safeStorage.encryptStringAsync).mockResolvedValue(Buffer.from('cipher'));
+    vi.mocked(fs.writeFileSync).mockImplementationOnce(() => {
+      throw new Error('EACCES');
+    });
+
+    await expect(deriveEncryptedKey({ fileName: 'k9.bin', storeLabel: 'store-9' })).rejects.toThrow(
+      /could not persist/
+    );
+  });
+
+  it('recheckFailedKeys re-derives a key that failed closed once the keychain recovers', async () => {
+    __resetPrimedKeysForTests();
+    vi.mocked(fs.readFileSync).mockReturnValue(Buffer.from('cipher-r'));
+    vi.mocked(safeStorage.isAsyncEncryptionAvailable).mockResolvedValue(true);
+    vi.mocked(safeStorage.decryptStringAsync).mockRejectedValueOnce(new Error('locked'));
+    const spec = { fileName: 'r1.bin', storeLabel: 'store-r1' };
+    await expect(primeEncryptedKeys([spec])).rejects.toThrow();
+    expect(() => getOrCreateEncryptedKey(spec)).toThrow(/decrypted/);
+
+    vi.mocked(safeStorage.decryptStringAsync).mockResolvedValue({
+      result: 'unlocked-key',
+      shouldReEncrypt: false,
+    });
+    await expect(recheckFailedKeys()).resolves.toEqual({ recovered: 1, stillFailing: 0 });
+    expect(getOrCreateEncryptedKey(spec)).toBe('unlocked-key');
+    expect(getKeyStoreStatus().plaintextStores).not.toContain('store-r1');
   });
 });
 
