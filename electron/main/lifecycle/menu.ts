@@ -18,10 +18,29 @@ function resolveTarget(
   return null;
 }
 
-export function createApplicationMenu(mainWindow: BrowserWindow): Menu {
+/**
+ * `openWindow` creates (or returns) a window when a click arrives with none
+ * open (macOS keeps the menu bar after the last window closes); the action is
+ * delivered once its renderer has loaded.
+ */
+export function createApplicationMenu(
+  mainWindow: BrowserWindow,
+  openWindow?: () => BrowserWindow
+): Menu {
   const isMac = process.platform === 'darwin';
   const sendTo = (channel: string) => (_item: unknown, win: BaseWindow | undefined) => {
-    resolveTarget(mainWindow, win)?.webContents.send(channel);
+    const target = resolveTarget(mainWindow, win);
+    if (target) {
+      target.webContents.send(channel);
+      return;
+    }
+    const created = openWindow?.();
+    if (!created) return;
+    const send = () => {
+      if (!created.isDestroyed()) created.webContents.send(channel);
+    };
+    if (created.webContents.isLoading()) created.webContents.once('did-finish-load', send);
+    else send();
   };
 
   // Reuses the same `app:check-updates` event the system tray emits; the

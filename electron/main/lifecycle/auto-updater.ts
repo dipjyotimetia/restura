@@ -1,7 +1,6 @@
 import { createLogger } from '@shared/runtime/logger';
 import type { BrowserWindow } from 'electron';
 import {
-  app,
   BrowserWindow as BrowserWindowCtor,
   ipcMain,
   autoUpdater as nativeAutoUpdater,
@@ -41,6 +40,14 @@ let updateReadyToInstall = false;
 let updaterListenersCleanup: (() => void) | null = null;
 /** A download call is in flight (status may still read `available` until progress arrives). */
 let downloadInFlight = false;
+/**
+ * The user's auto-download preference. Main owns the download (electron-updater's
+ * own `autoDownload` stays off) so every download has a CancellationToken the
+ * renderer's Cancel button can abort.
+ */
+let autoDownloadEnabled = true;
+/** Version the user cancelled; not auto-downloaded again until a newer one appears. */
+let cancelledVersion: string | null = null;
 
 /** States in which a fresh check must not run: it would flip the status back to `checking`. */
 function updatePipelineBusy(): boolean {
@@ -125,13 +132,62 @@ export function getUpdaterStatus(): UpdaterStatus {
  * renderer via `updater:setConfig`.
  */
 export function applyUpdaterConfig(config: UpdaterConfig): void {
-  autoUpdater.autoDownload = config.autoDownload;
+  autoDownloadEnabled = config.autoDownload;
+  autoUpdater.autoDownload = false;
   autoUpdater.allowPrerelease = config.channel === 'beta';
   // Setting `channel` implicitly enables downgrades in electron-updater. A
   // stable-channel choice must return to the provider default (latest), and
   // neither setting should silently install an older signed build.
   autoUpdater.channel = config.channel === 'beta' ? 'beta' : null;
   autoUpdater.allowDowngrade = false;
+}
+
+/**
+ * Download the available update under a fresh CancellationToken. Shared by the
+ * renderer-driven `updater:download` and the automatic download so both can be
+ * cancelled.
+ */
+async function startDownload(): Promise<{ ok: boolean; error?: string }> {
+  // A second download would replace the cancellation token, leaving the
+  // first download impossible to cancel.
+  if (updatePipelineBusy())
+    return { ok: false, error: 'An update download is already in progress' };
+  const token = new CancellationToken();
+  cancellationToken = token;
+  downloadInFlight = true;
+  try {
+    await autoUpdater.downloadUpdate(token);
+    return { ok: true };
+  } catch (error) {
+    // A user-initiated cancel rejects this promise — surface the
+    // "available" state again rather than an error. Anything else is a
+    // genuine failure.
+    if (token.cancelled) {
+      cancelledVersion = lastUpdateInfo?.version ?? null;
+      broadcast(
+        lastUpdateInfo
+          ? { state: 'available', version: lastUpdateInfo.version }
+          : // Never leave the UI stuck in `downloading` after a cancel.
+            { state: 'idle' }
+      );
+      return { ok: false, error: 'cancelled' };
+    }
+    log.error('renderer update download failed', {
+      error: error instanceof Error ? error.message : String(error),
+    });
+    return { ok: false, error: safeErrorMessage('download') };
+  } finally {
+    downloadInFlight = false;
+    if (cancellationToken === token) cancellationToken = null;
+  }
+}
+
+/** Scheduled checks must not reset a download / downloaded update back to `checking`. */
+function runScheduledCheck(label: string): void {
+  if (updatePipelineBusy()) return;
+  autoUpdater.checkForUpdates().catch((err) => {
+    log.error(label, { error: err instanceof Error ? err.message : String(err) });
+  });
 }
 
 export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: boolean): void {
@@ -147,7 +203,7 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: b
     return;
   }
 
-  autoUpdater.autoDownload = true;
+  autoUpdater.autoDownload = false;
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.allowDowngrade = false;
 
@@ -166,6 +222,9 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: b
       state: 'available',
       version: info.version,
     });
+    if (autoDownloadEnabled && cancelledVersion !== info.version && !updatePipelineBusy()) {
+      void startDownload();
+    }
     // If the window is backgrounded the user won't see the in-app banner, so
     // also fire a native OS notification (wires the previously-dead
     // notification:updateAvailable path).
@@ -245,20 +304,13 @@ export function setupAutoUpdater(getWindow: () => BrowserWindow | null, isDev: b
 
   // First check shortly after launch, then poll every 6h so a long-running
   // desktop session still discovers releases without a restart.
-  setTimeout(() => {
-    autoUpdater.checkForUpdates().catch((err) => {
-      log.error('update check failed', { error: err instanceof Error ? err.message : String(err) });
-    });
-  }, 3000);
+  setTimeout(() => runScheduledCheck('update check failed'), 3000);
 
   if (!recheckInterval) {
-    recheckInterval = setInterval(() => {
-      autoUpdater.checkForUpdates().catch((err) => {
-        log.error('periodic update check failed', {
-          error: err instanceof Error ? err.message : String(err),
-        });
-      });
-    }, SIX_HOURS_MS);
+    recheckInterval = setInterval(
+      () => runScheduledCheck('periodic update check failed'),
+      SIX_HOURS_MS
+    );
   }
 }
 
@@ -280,7 +332,9 @@ export function registerAutoUpdaterIPC(isDev: boolean): void {
     try {
       const result: UpdateCheckResult | null = await autoUpdater.checkForUpdates();
       const latestVersion = result?.updateInfo?.version;
-      const updateAvailable = latestVersion != null && latestVersion !== app.getVersion();
+      // electron-updater already applied the channel / downgrade rules; a plain
+      // version inequality would report an older release as an update.
+      const updateAvailable = result?.isUpdateAvailable === true;
       return {
         updateAvailable,
         version: latestVersion,
@@ -322,37 +376,7 @@ export function registerAutoUpdaterIPC(isDev: boolean): void {
       NoInputSchema,
       async (): Promise<{ ok: boolean; error?: string }> => {
         if (updatesDisabled(isDev)) return { ok: false, error: 'Updates disabled' };
-        // A second download would replace the cancellation token, leaving the
-        // first download impossible to cancel.
-        if (updatePipelineBusy())
-          return { ok: false, error: 'An update download is already in progress' };
-        const token = new CancellationToken();
-        cancellationToken = token;
-        downloadInFlight = true;
-        try {
-          await autoUpdater.downloadUpdate(token);
-          return { ok: true };
-        } catch (error) {
-          // A user-initiated cancel rejects this promise — surface the
-          // "available" state again rather than an error. Anything else is a
-          // genuine failure.
-          if (token.cancelled) {
-            broadcast(
-              lastUpdateInfo
-                ? { state: 'available', version: lastUpdateInfo.version }
-                : // Never leave the UI stuck in `downloading` after a cancel.
-                  { state: 'idle' }
-            );
-            return { ok: false, error: 'cancelled' };
-          }
-          log.error('renderer update download failed', {
-            error: error instanceof Error ? error.message : String(error),
-          });
-          return { ok: false, error: safeErrorMessage('download') };
-        } finally {
-          downloadInFlight = false;
-          if (cancellationToken === token) cancellationToken = null;
-        }
+        return startDownload();
       }
     )
   );

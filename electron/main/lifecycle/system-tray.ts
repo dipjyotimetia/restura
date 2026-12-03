@@ -2,7 +2,7 @@ import * as fs from 'node:fs';
 import { createLogger } from '@shared/runtime/logger';
 import type { BrowserWindow } from 'electron';
 import { Menu, nativeImage, Tray } from 'electron';
-import { getResourcePath } from '../window-manager';
+import { getOrCreateWindow, getResourcePath, runWhenWindowLoaded } from '../window-manager';
 
 const log = createLogger('tray');
 
@@ -49,9 +49,15 @@ export function createSystemTray(
 
   tray = new Tray(trayIcon);
 
+  // With no window open (macOS after the last one closes) a tray action opens
+  // one and runs once its renderer has loaded, instead of silently doing nothing.
   const withWindow = (fn: (w: BrowserWindow) => void): void => {
-    const w = getMainWindow();
-    if (w && !w.isDestroyed()) fn(w);
+    const existing = getMainWindow();
+    if (existing && !existing.isDestroyed()) {
+      fn(existing);
+      return;
+    }
+    runWhenWindowLoaded(getOrCreateWindow(isDev), fn);
   };
 
   const contextMenu = Menu.buildFromTemplate([

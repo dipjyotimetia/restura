@@ -2,10 +2,11 @@ import { constants as fsConstants, mkdirSync, readFileSync, writeFileSync } from
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
-import { app, dialog, ipcMain, shell } from 'electron';
+import { app, BrowserWindow as BrowserWindowCtor, dialog, ipcMain, shell } from 'electron';
 import { IPC } from '../../shared/channels';
 import {
   AppPathNameSchema,
+  createValidatedEventHandler,
   createValidatedHandler,
   DialogOptionsSchema,
   FsPathSchema,
@@ -492,35 +493,43 @@ export function registerFileOperationsIPC(getMainWindow: () => BrowserWindow | n
   // Dialog handlers
   ipcMain.handle(
     IPC.dialog.openFile,
-    createValidatedHandler(IPC.dialog.openFile, DialogOptionsSchema.optional(), async (options) => {
-      const mainWindow = getMainWindow();
-      if (!mainWindow) return null;
-      const result = await dialog.showOpenDialog(mainWindow, {
-        properties: ['openFile'],
-        filters: options?.filters || [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] },
-        ],
-        ...options,
-      });
-      return result;
-    })
+    createValidatedEventHandler(
+      IPC.dialog.openFile,
+      DialogOptionsSchema.optional(),
+      async (options, event) => {
+        const mainWindow = BrowserWindowCtor.fromWebContents(event.sender) ?? getMainWindow();
+        if (!mainWindow) return null;
+        const result = await dialog.showOpenDialog(mainWindow, {
+          properties: ['openFile'],
+          filters: options?.filters || [
+            { name: 'JSON Files', extensions: ['json'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+          ...options,
+        });
+        return result;
+      }
+    )
   );
 
   ipcMain.handle(
     IPC.dialog.saveFile,
-    createValidatedHandler(IPC.dialog.saveFile, DialogOptionsSchema.optional(), async (options) => {
-      const mainWindow = getMainWindow();
-      if (!mainWindow) return null;
-      const result = await dialog.showSaveDialog(mainWindow, {
-        filters: options?.filters || [
-          { name: 'JSON Files', extensions: ['json'] },
-          { name: 'All Files', extensions: ['*'] },
-        ],
-        ...options,
-      });
-      return result;
-    })
+    createValidatedEventHandler(
+      IPC.dialog.saveFile,
+      DialogOptionsSchema.optional(),
+      async (options, event) => {
+        const mainWindow = BrowserWindowCtor.fromWebContents(event.sender) ?? getMainWindow();
+        if (!mainWindow) return null;
+        const result = await dialog.showSaveDialog(mainWindow, {
+          filters: options?.filters || [
+            { name: 'JSON Files', extensions: ['json'] },
+            { name: 'All Files', extensions: ['*'] },
+          ],
+          ...options,
+        });
+        return result;
+      }
+    )
   );
 
   // File system handlers (async fs so the main thread stays responsive when

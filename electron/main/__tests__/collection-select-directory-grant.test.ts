@@ -18,6 +18,7 @@ vi.mock('electron', () => ({
     showOpenDialog: vi.fn(async () => ({ canceled: false, filePaths: h.picked })),
   },
   ipcMain: { handle: h.handle },
+  BrowserWindow: { fromWebContents: vi.fn((sender: { win?: unknown }) => sender?.win ?? null) },
   shell: {},
 }));
 
@@ -56,5 +57,17 @@ describe('collection:select-directory grants the picked folder', () => {
 
     expect(result.filePaths).toEqual([picked]);
     expect(await isPathRealSafe(picked)).toBe(true);
+  });
+
+  it('parents the dialog to the requesting window, not the focused one', async () => {
+    const { dialog } = await import('electron');
+    h.picked = [];
+    const senderWin = { id: 'sender-window' };
+    const call = h.handle.mock.calls.find(([c]) => c === IPC.collection.selectDirectory);
+    const handler = call?.[1] as (e: unknown, p: unknown) => Promise<unknown>;
+
+    await handler({ ...trustedEvent, sender: { win: senderWin } }, undefined);
+
+    expect(vi.mocked(dialog.showOpenDialog).mock.calls.at(-1)?.[0]).toBe(senderWin);
   });
 });
