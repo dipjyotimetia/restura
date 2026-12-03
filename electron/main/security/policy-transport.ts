@@ -90,7 +90,8 @@ export function createPolicyPinnedFetch(
   return createPinnedFetch(pinned.host, pinned.ip, policyConnectOptions(config));
 }
 
-function policyConnectOptions(config: PolicyTransportConfig): Record<string, unknown> {
+/** TLS connect options derived from the resolved policy (CA, client cert, min TLS, ciphers). */
+export function policyConnectOptions(config: PolicyTransportConfig): Record<string, unknown> {
   return {
     rejectUnauthorized: config.verifySsl,
     ...tlsGroupOptions(),
