@@ -77,6 +77,18 @@ export interface UseGrpcReflectionResult {
   discover: (silent?: boolean) => Promise<void>;
 }
 
+/**
+ * Whether the request would attach its own credentials to a reflection call:
+ * a configured auth, or any enabled metadata (which may carry a token). Used
+ * to keep the typing-pause auto-discovery from sending them to a half-typed
+ * host (G-15e) — those requests need an explicit Discover click.
+ */
+export function requestCarriesCredentials(request: GrpcRequest | undefined): boolean {
+  if (!request) return false;
+  if (request.auth && request.auth.type !== 'none') return true;
+  return (request.metadata ?? []).some((m) => m.enabled !== false && m.key.trim() !== '');
+}
+
 /** Identity of one discovery attempt: the tab scope plus the raw URL. */
 function attemptKey(scope: string | undefined, rawUrl: string): string {
   return `${scope ?? ''}\u0000${rawUrl}`;
@@ -175,6 +187,10 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
         return;
       }
 
+      // Silent (auto) discovery never carries the request's credentials: a URL
+      // still being typed would receive them. Require an explicit Discover.
+      if (silent && requestCarriesCredentials(requestRef.current)) return;
+
       const scope = scopeKeyRef.current;
       lastAttemptedKeyRef.current = attemptKey(scope, rawUrl);
       const seq = ++discoverSeqRef.current;
@@ -187,9 +203,13 @@ export function useGrpcReflection(options: UseGrpcReflectionOptions): UseGrpcRef
       }
 
       try {
-        const spec = resolveGrpcReflectionConnect(rawUrl, requestRef.current, {
-          inheritAuth: !silent,
-        });
+        const spec = resolveGrpcReflectionConnect(
+          rawUrl,
+          // Auto-discovery is a bare URL probe; only an explicit Discover
+          // attaches the request's metadata / auth.
+          silent ? undefined : requestRef.current,
+          { inheritAuth: !silent }
+        );
         if (!spec.ok) {
           setResult({
             success: false,

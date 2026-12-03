@@ -145,11 +145,11 @@ export const INITIAL_VALIDATION_STATE: GrpcValidationState = {
 export const MAX_MESSAGE_SIZE_BYTES = 10 * 1024 * 1024;
 
 /**
- * Maximum allowed JSON nesting depth for a gRPC request payload.
- * Guards against pathological inputs that could blow the stack in downstream
- * serializers without being a meaningful real-world request.
+ * Maximum allowed JSON nesting depth for a gRPC request payload. Matches
+ * protobuf's own default recursion limit (100), so legitimately recursive
+ * messages (trees, ASTs) pass while pathological inputs are still refused.
  */
-export const MAX_MESSAGE_JSON_DEPTH = 20;
+export const MAX_MESSAGE_JSON_DEPTH = 100;
 
 /**
  * Recursively compute the depth of a parsed JSON value. Empty objects/arrays
@@ -158,9 +158,24 @@ export const MAX_MESSAGE_JSON_DEPTH = 20;
  */
 export function calculateJsonDepth(obj: unknown, currentDepth = 0): number {
   if (obj === null || typeof obj !== 'object') return currentDepth;
-  const values = Array.isArray(obj) ? obj : Object.values(obj as Record<string, unknown>);
-  if (values.length === 0) return currentDepth + 1;
-  return Math.max(...values.map((value) => calculateJsonDepth(value, currentDepth + 1)));
+  // Iterative (no recursion, no argument spreading): a large array must not
+  // overflow `Math.max(...)`'s argument limit nor deep input the call stack.
+  let max = currentDepth;
+  const stack: Array<[unknown, number]> = [[obj, currentDepth]];
+  while (stack.length > 0) {
+    const [node, depth] = stack.pop() as [unknown, number];
+    if (node === null || typeof node !== 'object') {
+      if (depth > max) max = depth;
+      continue;
+    }
+    const values = Array.isArray(node) ? node : Object.values(node as Record<string, unknown>);
+    if (values.length === 0) {
+      if (depth + 1 > max) max = depth + 1;
+      continue;
+    }
+    for (const value of values) stack.push([value, depth + 1]);
+  }
+  return max;
 }
 
 /**

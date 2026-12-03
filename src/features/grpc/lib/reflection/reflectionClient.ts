@@ -8,7 +8,12 @@ import {
   relayErrorStatus,
 } from '../grpcClient';
 import { type GrpcTlsOptions, resolveGrpcTls } from '../grpcTls';
-import { cacheMessageTypes, parseFileDescriptor } from './protoParser';
+import {
+  cacheMessageTypes,
+  createSchemaScope,
+  parseFileDescriptor,
+  type SchemaScope,
+} from './protoParser';
 import { buildServiceInfo } from './serviceDiscovery';
 import {
   type RawReflectionResponse,
@@ -48,6 +53,20 @@ export function reflectionCredentialsFor(
   };
 }
 
+/** v1 reflection is missing on the server (UNIMPLEMENTED / NOT_FOUND), as opposed to failing. */
+function isReflectionUnavailable(error: unknown): boolean {
+  if (error instanceof GrpcClientError) {
+    if (
+      error.statusCode === GrpcStatusCode.UNIMPLEMENTED ||
+      error.statusCode === GrpcStatusCode.NOT_FOUND
+    ) {
+      return true;
+    }
+  }
+  const message = error instanceof Error ? error.message : String(error);
+  return /unimplemented|not[ _]?found|\b(404|501)\b/i.test(message);
+}
+
 export class GrpcReflectionClient {
   private baseUrl: string;
   private reflectionVersion: 'v1' | 'v1alpha' = 'v1';
@@ -71,20 +90,34 @@ export class GrpcReflectionClient {
       try {
         services = await this.listServices(REFLECTION_SERVICE_V1);
         this.reflectionVersion = 'v1';
-      } catch {
+      } catch (v1Error) {
+        // Only an absent v1 service justifies trying v1alpha; auth, network or
+        // deadline failures would just repeat, and the v1 error is the real one.
+        if (!isReflectionUnavailable(v1Error)) throw v1Error;
         services = await this.listServices(REFLECTION_SERVICE_V1_ALPHA);
         this.reflectionVersion = 'v1alpha';
       }
 
       const userServices = services.filter((s) => !s.startsWith('grpc.reflection.'));
       const serviceInfos: ReflectionServiceInfo[] = [];
+      let firstFailure: unknown;
 
       for (const serviceName of userServices) {
         try {
           serviceInfos.push(await this.getServiceInfo(serviceName));
         } catch (error) {
+          firstFailure ??= error;
           console.warn(`Failed to get info for service ${serviceName}:`, error);
         }
+      }
+
+      if (userServices.length > 0 && serviceInfos.length === 0) {
+        throw new GrpcClientError(
+          `Reflection listed ${userServices.length} service(s) but could not load any of them: ${
+            firstFailure instanceof Error ? firstFailure.message : String(firstFailure)
+          }`,
+          firstFailure instanceof GrpcClientError ? firstFailure.statusCode : GrpcStatusCode.UNKNOWN
+        );
       }
 
       return {
@@ -149,7 +182,7 @@ export class GrpcReflectionClient {
     // the saved snapshot the CLI replays — gets the complete FileDescriptorSet,
     // losslessly. Parsing also populates the schema caches the request-template
     // UI reads.
-    const { descriptors, parsed } = await this.fetchDescriptorClosure(
+    const { descriptors, parsed, scope } = await this.fetchDescriptorClosure(
       response.fileDescriptorResponse.fileDescriptorProto,
       reflectionServiceName
     );
@@ -159,7 +192,7 @@ export class GrpcReflectionClient {
         for (const svc of fd.service) {
           const fullName = fd.package ? `${fd.package}.${svc.name}` : svc.name || '';
           if (fullName === serviceName || svc.name === serviceName) {
-            const info = buildServiceInfo(svc, fd.package || '');
+            const info = buildServiceInfo(svc, fd.package || '', scope);
             if (descriptors.length > 0) info.descriptors = descriptors;
             return info;
           }
@@ -184,7 +217,12 @@ export class GrpcReflectionClient {
   private async fetchDescriptorClosure(
     initialEncoded: string[],
     reflectionServiceName: string
-  ): Promise<{ descriptors: string[]; parsed: ReturnType<typeof parseFileDescriptor>[] }> {
+  ): Promise<{
+    descriptors: string[];
+    parsed: ReturnType<typeof parseFileDescriptor>[];
+    scope: SchemaScope;
+  }> {
+    const scope = createSchemaScope();
     const rawByName = new Map<string, string>();
     const parsed: ReturnType<typeof parseFileDescriptor>[] = [];
     const have = new Set<string>();
@@ -192,7 +230,7 @@ export class GrpcReflectionClient {
 
     const ingest = (encoded: string): void => {
       const descriptor = parseFileDescriptor(encoded);
-      cacheMessageTypes(descriptor);
+      cacheMessageTypes(descriptor, scope);
       parsed.push(descriptor);
       const name = descriptor.name || `anon-${rawByName.size}`;
       rawByName.set(name, encoded);
@@ -223,7 +261,7 @@ export class GrpcReflectionClient {
       have.add(filename);
     }
 
-    return { descriptors: Array.from(rawByName.values()), parsed };
+    return { descriptors: Array.from(rawByName.values()), parsed, scope };
   }
 
   private async sendReflectionRequest(

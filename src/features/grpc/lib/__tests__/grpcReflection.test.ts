@@ -21,6 +21,7 @@ describe('GrpcReflectionClient', () => {
 
   beforeEach(() => {
     vi.clearAllMocks();
+    mockFetch.mockReset();
     clearReflectionCache();
     client = new GrpcReflectionClient('https://api.example.com');
   });
@@ -154,7 +155,7 @@ describe('GrpcReflectionClient', () => {
     });
 
     it('should return error result when discovery fails', async () => {
-      mockFetch.mockRejectedValueOnce(new Error('Connection refused'));
+      // A connection failure is not "v1 missing": no v1alpha retry (G-12).
       mockFetch.mockRejectedValueOnce(new Error('Connection refused'));
 
       const result = await client.discoverServices();
@@ -230,12 +231,6 @@ describe('GrpcReflectionClient', () => {
     });
 
     it('should handle timeout', async () => {
-      mockFetch.mockImplementationOnce(() => {
-        const error = new Error('AbortError');
-        error.name = 'AbortError';
-        return Promise.reject(error);
-      });
-
       mockFetch.mockImplementationOnce(() => {
         const error = new Error('AbortError');
         error.name = 'AbortError';

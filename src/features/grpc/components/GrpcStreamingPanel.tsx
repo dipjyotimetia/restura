@@ -53,6 +53,8 @@ export function describeGrpcFinalStatus(status: number, statusMessage?: string):
   return statusMessage ? `${name} (${status}): ${statusMessage}` : `${name} (${status})`;
 }
 
+const GrpcStatusCode_CANCELLED = 1;
+
 const isClientStream = (methodType: GrpcRequest['methodType']) => methodType === 'client-streaming';
 
 export function GrpcStreamingPanel({
@@ -72,6 +74,7 @@ export function GrpcStreamingPanel({
   const [sendEnded, setSendEnded] = useState(false);
   /** Frames evicted by the MAX_MESSAGES cap since Start. */
   const handleRef = useRef<GrpcStreamingHandle | null>(null);
+  const userCancelledRef = useRef(false);
   // Stream connection id for the unified console — one per Start so a single
   // invocation's frames group together in the Frames tab. Lives in a ref
   // because send()/the inbound loop run after start() returns.
@@ -133,6 +136,7 @@ export function GrpcStreamingPanel({
     setDraftError(null);
     setSendEnded(false);
     setStatus('streaming');
+    userCancelledRef.current = false;
     streamConnIdRef.current = `grpc-${uuidv4().slice(0, 8)}`;
     try {
       const handle = await startGrpcStream({
@@ -163,6 +167,10 @@ export function GrpcStreamingPanel({
           if (final.status === 0) {
             streamFrame('system', 'stream completed — OK');
             setStatus((cur) => (cur === 'error' ? cur : 'closed'));
+          } else if (userCancelledRef.current && final.status === GrpcStatusCode_CANCELLED) {
+            // The user pressed Cancel: CANCELLED is the expected clean close.
+            streamFrame('system', 'stream cancelled');
+            setStatus('closed');
           } else {
             // A non-OK trailer is a failed call, not a clean close.
             const description = describeGrpcFinalStatus(final.status, final.statusMessage);
@@ -210,6 +218,7 @@ export function GrpcStreamingPanel({
   };
 
   const cancel = () => {
+    userCancelledRef.current = true;
     handleRef.current?.cancel();
     setStatus('closed');
   };
