@@ -591,6 +591,111 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
     expect(useRequestStore.getState().loadingTabIds).toEqual([]);
   });
 
+  it("aborts a tab's in-flight send when the tab is closed (H-15)", async () => {
+    const signals: AbortSignal[] = [];
+    const executeRequest = vi.fn(
+      (opts: { signal?: AbortSignal }) =>
+        new Promise<requestExecutorModule.RequestExecutionResult>((_resolve, reject) => {
+          if (opts.signal) signals.push(opts.signal);
+          opts.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+    vi.doMock('@/features/http/lib/requestExecutor', async (importOriginal) => ({
+      ...(await importOriginal<typeof requestExecutorModule>()),
+      executeRequest,
+    }));
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const base = {
+      name: 'r',
+      type: 'http' as const,
+      method: 'GET' as const,
+      headers: [],
+      params: [],
+      body: { type: 'none' as const },
+      auth: { type: 'none' as const },
+    };
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-a',
+          request: { ...base, id: 'req-a', url: 'https://a.example' },
+          isDirty: false,
+        },
+        {
+          id: 'tab-b',
+          request: { ...base, id: 'req-b', url: 'https://b.example' },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-a',
+      isLoading: false,
+      loadingTabIds: [],
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result } = renderHook(() => useHttpRequestPage());
+
+    let send: Promise<void> | undefined;
+    act(() => {
+      send = result.current.handlers.sendRequest();
+    });
+    await vi.waitFor(() => expect(executeRequest).toHaveBeenCalledTimes(1));
+
+    await act(async () => {
+      useRequestStore.getState().closeTab('tab-a');
+      await send;
+    });
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it('applies the pre-request outcome carried by a send that failed before the wire (H-8)', async () => {
+    const error = new Error('Invalid URL: nope');
+    Object.defineProperty(error, Symbol.for('restura.failedSendScriptOutcome'), {
+      value: {
+        scriptResult: {
+          preRequest: { logs: [{ level: 'log', message: 'ran' }], tests: [], variables: {} },
+        },
+      },
+    });
+    vi.doMock('@/features/http/lib/requestExecutor', async (importOriginal) => ({
+      ...(await importOriginal<typeof requestExecutorModule>()),
+      executeRequest: vi.fn(() => Promise.reject(error)),
+    }));
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-h8',
+          request: {
+            id: 'req-h8',
+            name: 'r',
+            type: 'http' as const,
+            method: 'GET' as const,
+            url: 'https://a.example',
+            headers: [],
+            params: [],
+            body: { type: 'none' as const },
+            auth: { type: 'none' as const },
+          },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-h8',
+      isLoading: false,
+      loadingTabIds: [],
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result } = renderHook(() => useHttpRequestPage());
+
+    await act(async () => {
+      await result.current.handlers.sendRequest();
+    });
+
+    const tab = useRequestStore.getState().tabs[0];
+    expect(tab?.scriptResult?.preRequest).toBeDefined();
+    expect(tab?.response?.body).toBe('Invalid URL: nope');
+  });
+
   it('writes a delayed thrown error only to the tab that sent the request', async () => {
     let rejectExecution: ((reason: Error) => void) | undefined;
     const execution = new Promise<requestExecutorModule.RequestExecutionResult>(

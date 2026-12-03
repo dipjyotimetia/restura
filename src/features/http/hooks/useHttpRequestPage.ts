@@ -1,8 +1,9 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
+import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
 import {
@@ -16,6 +17,7 @@ import {
   isStreamingAccept,
   type RequestExecutionResult,
   resolveEffectiveSettings,
+  scriptOutcomeOf,
 } from '@/features/http/lib/requestExecutor';
 import { applySettingsPatch, type RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
@@ -280,6 +282,18 @@ export function useHttpRequestPage() {
 
   // Cancels the active tab's send in flight, or else its running stream. The
   // executor honours the abort signal end to end.
+  // Closing a tab aborts its in-flight send: otherwise its scripts, cookie writes
+  // and history entry would still run for a tab the user already dismissed.
+  useEffect(
+    () =>
+      useRequestStore.subscribe((state) => {
+        for (const [tabId, controller] of inFlightSends) {
+          if (!state.tabs.some((tab) => tab.id === tabId)) controller.abort();
+        }
+      }),
+    []
+  );
+
   const cancelRequest = useCallback(() => {
     const tabId = useRequestStore.getState().activeTabId;
     if (!tabId) return;
@@ -338,6 +352,12 @@ export function useHttpRequestPage() {
     // handler can log a resolved URL even if resolution itself throws before
     // reassigning it below.
     let resolvedUrl: string = httpRequest.url;
+    // Hoisted for the catch handler: a send that fails before the wire still applies
+    // its pre-request script's variable writes.
+    let scriptTarget: { collectionId: string | undefined; environmentId: string | undefined } = {
+      collectionId: undefined,
+      environmentId: undefined,
+    };
 
     try {
       // Active environment + workspace globals + collection vars (precedence
@@ -371,7 +391,7 @@ export function useHttpRequestPage() {
       const requestForExec =
         effectiveAuth === httpRequest.auth ? httpRequest : { ...httpRequest, auth: effectiveAuth };
 
-      const scriptTarget = { collectionId: collection?.id, environmentId: scriptEnvironmentId };
+      scriptTarget = { collectionId: collection?.id, environmentId: scriptEnvironmentId };
 
       // Web: an SSE / NDJSON / JSON Lines Accept streams into the response
       // panel (the proxy answers it with a raw pass-through). Desktop's HTTP
@@ -399,6 +419,9 @@ export function useHttpRequestPage() {
           signal: controller.signal,
         });
         resolvedUrl = streaming.sentUrl;
+        for (const warning of streaming.warnings ?? []) {
+          toast.warning(warning, { id: 'oauth2-refresh', duration: 6000 });
+        }
         if (streaming.skipped) {
           // `pm.execution.skipRequest()`: nothing was sent, so no stream and
           // no history entry; the pre-request output and writes still count.
@@ -439,6 +462,8 @@ export function useHttpRequestPage() {
           controller.signal.throwIfAborted();
           if (streaming.refreshedAuth && httpRequest.auth?.type === 'oauth2') {
             updateRequestForTab(originTabId, { auth: streaming.refreshedAuth });
+          } else if (streaming.refreshedAuth && inherited) {
+            persistRefreshedInheritedAuth(httpRequest.id, streaming.refreshedAuth);
           }
           applyScriptOutcome(originTabId, done, scriptTarget);
           recordSend(httpRequest, done.response, done.sentHeaders, done.scriptResult, resolvedUrl);
@@ -464,6 +489,9 @@ export function useHttpRequestPage() {
 
       // History, console and HAR record what the executor sent.
       resolvedUrl = result.sentUrl;
+      for (const warning of result.warnings ?? []) {
+        toast.warning(warning, { id: 'oauth2-refresh', duration: 6000 });
+      }
 
       const { scriptResult } = result;
       applyScriptOutcome(originTabId, result, scriptTarget);
@@ -476,11 +504,14 @@ export function useHttpRequestPage() {
         return;
       }
 
-      // Persist a refreshed OAuth2 token — but only when the auth belongs to
-      // this request; a refreshed *inherited* auth must not be materialised
-      // onto the request.
+      // Persist a refreshed OAuth2 token. Auth the request owns goes back onto the
+      // request; a refreshed *inherited* auth must not be materialised onto the
+      // request, so it is written to the folder/collection that owns it (a rotating
+      // refresh token would otherwise be lost and the next refresh fail).
       if (result.refreshedAuth && httpRequest.auth?.type === 'oauth2') {
         updateRequestForTab(originTabId, { auth: result.refreshedAuth });
+      } else if (result.refreshedAuth && inherited) {
+        persistRefreshedInheritedAuth(httpRequest.id, result.refreshedAuth);
       }
 
       const responseData = result.response;
@@ -501,7 +532,8 @@ export function useHttpRequestPage() {
       if (controller.signal.aborted) {
         // A stream replaced by a newer send: that send owns the toast now.
         const owner = inFlightSends.get(originTabId);
-        if (owner === undefined || owner === controller) {
+        const tabClosed = !useRequestStore.getState().tabs.some((tab) => tab.id === originTabId);
+        if (!tabClosed && (owner === undefined || owner === controller)) {
           toast.info('Request cancelled', { id: 'request', duration: 2000 });
         }
         return;
@@ -510,6 +542,10 @@ export function useHttpRequestPage() {
       // SecretRef handle unsupported on this platform, …).
       const endTime = Date.now();
       const errorMessage = error instanceof Error ? error.message : 'Request failed';
+      // The pre-request script ran before the failure: keep its logs, errors and
+      // variable writes (Tests tab, environment, collection variables).
+      const failedOutcome = scriptOutcomeOf(error);
+      if (failedOutcome) applyScriptOutcome(originTabId, failedOutcome, scriptTarget);
       const errorResponse = {
         id: uuidv4(),
         requestId: httpRequest.id,
@@ -530,7 +566,7 @@ export function useHttpRequestPage() {
           httpRequest,
           errorResponse,
           captureSentHeaders({}, resolvedUrl),
-          [],
+          failedOutcome?.scriptResult?.preRequest?.logs ?? [],
           undefined,
           'http',
           { resolvedUrl }
