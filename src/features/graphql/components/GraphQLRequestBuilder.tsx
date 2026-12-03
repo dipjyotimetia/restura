@@ -1,6 +1,5 @@
 'use client';
 
-import { injectJsonText } from '@shared/graphql/inject';
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { CheckCircle, Loader2, PanelLeft, Plug, PlugZap, Send } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
@@ -14,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import AuthConfiguration from '@/features/auth/components/AuthConfig';
 import { InheritedAuthHint } from '@/features/auth/components/InheritedAuthHint';
-import { formatQuery, hasComments } from '@/features/graphql/lib/formatter';
 import {
   GRAPHQL_SENT_BODY_OPTION,
   parseGraphQLErrors,
@@ -29,7 +27,6 @@ import {
 } from '@/features/graphql/lib/graphqlHttp';
 import { createIncrementalSend } from '@/features/graphql/lib/incrementalSend';
 import { insertFieldIntoSelection } from '@/features/graphql/lib/insertField';
-import { exportSchemaToSDL } from '@/features/graphql/lib/introspection';
 import {
   applyOperationSelection,
   type GraphQLOperationInfo,
@@ -40,10 +37,7 @@ import {
 } from '@/features/graphql/lib/operationSelection';
 import { buildGraphQLRequestBody } from '@/features/graphql/lib/queryParser';
 import { describeSchemaProvenance } from '@/features/graphql/lib/schemaImport';
-import {
-  createSubscriptionTextResolver,
-  prepareSubscriptionHandshake,
-} from '@/features/graphql/lib/subscriptionAuth';
+import { prepareSubscriptionHandshake } from '@/features/graphql/lib/subscriptionAuth';
 import { GraphQLSubscriptionClient } from '@/features/graphql/lib/subscriptionClient';
 import {
   appendSubscriptionLog,
@@ -70,6 +64,11 @@ import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaS
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { AuthConfig as AuthConfigType, GraphQLImportedSchema, HttpRequest } from '@/types';
+import {
+  downloadSchemaSDL,
+  prettifyQuery,
+  resolveSubscriptionPayload,
+} from '../lib/builderActions';
 import { GraphQLCodeDialog } from './GraphQLCodeDialog';
 import { GraphQLMethodToggle } from './GraphQLMethodToggle';
 import { GraphQLQueryToolbar } from './GraphQLQueryToolbar';
@@ -202,18 +201,14 @@ function GraphQLRequestBuilder() {
 
     // {{vars}} in the query and variables resolve like the HTTP path does
     // (variables JSON-safely, so a quote in a value can't break the document).
-    let resolvedQuery = query;
-    let variables: Record<string, unknown> = {};
+    let resolved: ReturnType<typeof resolveSubscriptionPayload>;
     try {
-      const resolveText = createSubscriptionTextResolver();
-      resolvedQuery = resolveText(query);
-      variables = parseJsonLossless(
-        injectJsonText(variablesText || '{}', resolveText) || '{}'
-      ) as Record<string, unknown>;
+      resolved = resolveSubscriptionPayload(query, variablesText);
     } catch (err) {
       toast.error('Invalid JSON in variables', { description: errorDetail(err) });
       return;
     }
+    const { query: resolvedQuery, variables } = resolved;
 
     // ws:// / http:// sends auth in cleartext (#898): confirm first. Bail if
     // declined, or if another subscribe started while the dialog was open.
@@ -406,15 +401,8 @@ function GraphQLRequestBuilder() {
   };
 
   const handlePrettify = () => {
-    if (!query.trim()) return;
-    if (hasComments(query)) {
-      toast.info('Prettify skipped', {
-        description: 'The query has # comments, which formatting would delete.',
-      });
-      return;
-    }
-    const formatted = formatQuery(query);
-    updateRequest({ body: { ...httpRequest.body, raw: formatted } });
+    const formatted = prettifyQuery(query);
+    if (formatted !== null) updateRequest({ body: { ...httpRequest.body, raw: formatted } });
   };
 
   // Persist the picked operation and scope the variables to it; a live
@@ -443,19 +431,7 @@ function GraphQLRequestBuilder() {
     updateRequest({ body: { ...httpRequest.body, graphqlVariables: value } });
   };
 
-  const handleDownloadSDL = () => {
-    if (!executableSchema) {
-      toast.error('No schema loaded');
-      return;
-    }
-    const sdl = exportSchemaToSDL(executableSchema);
-    const blob = new Blob([sdl], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'schema.graphql';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const handleDownloadSDL = () => downloadSchemaSDL(executableSchema);
 
   const handleFieldSelect = (field: string) => {
     const next = insertFieldIntoSelection(query, field);
