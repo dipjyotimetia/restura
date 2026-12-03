@@ -1,6 +1,10 @@
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
-import { authHeaderNames } from '@shared/protocol/request-spec';
+import {
+  appendQueryPairs,
+  authHeaderNames,
+  collectQueryPairs,
+} from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import { SseParser } from '@shared/protocol/sse-parser';
 import { validateURL } from '@shared/protocol/url-validation';
@@ -39,7 +43,7 @@ export async function executeSse(
   const req = item.request as SseRequest;
   const url = resolveVarsDeep(req.url, opts.vars);
   const validation = validateURL(url, {
-    allowPrivateIPs: false,
+    allowPrivateIPs: opts.allowPrivateIps === true,
     allowLocalhost: opts.allowLocalhost,
   });
   if (!validation.valid) {
@@ -48,13 +52,18 @@ export async function executeSse(
 
   const headers: Record<string, string> = { Accept: 'text/event-stream' };
   for (const h of req.headers ?? []) {
-    if (h.enabled && h.key) headers[h.key] = resolveVarsDeep(h.value, opts.vars);
+    // `{{vars}}` in header names resolve too (as in the app).
+    const key = h.enabled ? resolveVarsDeep(h.key, opts.vars) : '';
+    if (key) headers[key] = resolveVarsDeep(h.value, opts.vars);
   }
 
+  // Query rows keep their order, repeats and typed bytes (as the HTTP executor
+  // does); `params` carries only what auth adds.
+  const queryPairs = collectQueryPairs(
+    (req.params ?? []).map((p) => ({ ...p, key: resolveVarsDeep(p.key, opts.vars) })),
+    (p) => resolveVarsDeep(p.value, opts.vars)
+  );
   const params: Record<string, string> = {};
-  for (const p of req.params ?? []) {
-    if (p.enabled && p.key) params[p.key] = resolveVarsDeep(p.value, opts.vars);
-  }
 
   const durationMs = opts.sseDurationMs ?? DEFAULT_DURATION_MS;
   const maxEvents = opts.sseMaxEvents;
@@ -113,27 +122,36 @@ export async function executeSse(
       );
     }
     applyAuthHeaders(resolvedAuth, headers, params);
-    const finalUrl = appendQuery(url, params);
+    // An API key sent in the query replaces same-named query rows.
+    const finalUrl = appendQueryPairs(
+      url,
+      queryPairs.filter(([key]) => !Object.hasOwn(params, key))
+    );
     timer = setTimeout(() => controller.abort(), durationMs);
     sent = true;
     const fetcher =
       opts.fetcher ??
       (opts.dispatcher
         ? createUndiciFetcher(opts.dispatcher)
-        : guardedUndiciFetcher(opts.allowLocalhost));
+        : guardedUndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true));
     const authHeaders = authHeaderNames(resolvedAuth);
     const result = await executeHttpProxyStreaming(
       {
         method: 'GET',
         url: finalUrl,
         headers,
+        params,
         // The duration timer bounds the whole stream, connect included (no
         // separate headers timeout, as before).
         timeout: 0,
         ...(authHeaders.length > 0 ? { redirectPolicy: { stripOnOriginChange: authHeaders } } : {}),
       },
       fetcher,
-      { allowLocalhost: opts.allowLocalhost, signal: controller.signal }
+      {
+        allowLocalhost: opts.allowLocalhost,
+        allowPrivateIPs: opts.allowPrivateIps === true,
+        signal: controller.signal,
+      }
     );
     if (!result.ok) {
       // Our own duration timer fired before any response headers.
@@ -217,12 +235,4 @@ export async function executeSse(
   // No status: the upstream never answered (connect failure, no headers in time).
   if (errorMessage && status === 0) outcome.transportError = true;
   return outcome;
-}
-
-function appendQuery(url: string, params: Record<string, string>): string {
-  const keys = Object.keys(params);
-  if (keys.length === 0) return url;
-  const u = new URL(url);
-  for (const k of keys) u.searchParams.append(k, params[k]!);
-  return u.toString();
 }

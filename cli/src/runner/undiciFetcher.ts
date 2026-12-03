@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { Readable } from 'node:stream';
+import { text as streamText } from 'node:stream/consumers';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
@@ -12,6 +13,7 @@ import {
   ProxyAgent,
   request as undiciRequest,
 } from 'undici';
+import { decodeResponseBody } from './responseDecode';
 
 type LookupCallback = (
   err: NodeJS.ErrnoException | Error | null,
@@ -28,7 +30,7 @@ type LookupCallback = (
  * `169.254.169.254.nip.io` cannot slip past the string-level `validateURL`.
  * (Literal IPs never reach a lookup; `validateURL` already checked them.)
  */
-export function guardedLookup(allowLocalhost: boolean, label = 'Host') {
+export function guardedLookup(allowLocalhost: boolean, label = 'Host', allowPrivateIps = false) {
   return (hostname: string, options: unknown, maybeCallback?: LookupCallback): void => {
     const callback = (typeof options === 'function' ? options : maybeCallback) as LookupCallback;
     const wantsAll = (options as { all?: boolean } | undefined)?.all === true;
@@ -39,6 +41,10 @@ export function guardedLookup(allowLocalhost: boolean, label = 'Host') {
         for (const record of records) {
           assertResolvedAddressAllowed(hostname, record.address, {
             allowLocalhost,
+            // `--allow-private-ips` opens RFC1918 / CGNAT / link-local answers
+            // only: loopback stays behind `--allow-localhost`, cloud metadata
+            // is refused unconditionally by the shared guard.
+            allowPrivateLiteralHost: allowPrivateIps,
             loopbackNeedsLocalhost: true,
           });
         }
@@ -150,7 +156,8 @@ export function tlsConnectOptions(tls?: TlsOptions): Record<string, unknown> {
 export function buildDispatcher(
   tls?: TlsOptions,
   proxy?: string,
-  allowLocalhost = false
+  allowLocalhost = false,
+  allowPrivateIps = false
 ): Dispatcher | undefined {
   const connect = tlsConnectOptions(tls);
   const hasTls = Object.keys(connect).length > 0;
@@ -158,12 +165,18 @@ export function buildDispatcher(
   if (proxy) {
     return new ProxyAgent({ uri: proxy, ...(hasTls ? { requestTls: connect } : {}) });
   }
-  if (hasTls) return new Agent({ connect: { ...connect, lookup: guardedLookup(allowLocalhost) } });
+  if (hasTls) {
+    return new Agent({
+      connect: { ...connect, lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps) },
+    });
+  }
   return undefined;
 }
 
-const guardedDispatchers = new Map<boolean, Dispatcher>();
-const guardedFetchers = new Map<boolean, Fetcher>();
+const guardedDispatchers = new Map<string, Dispatcher>();
+const guardedFetchers = new Map<string, Fetcher>();
+const guardKey = (allowLocalhost: boolean, allowPrivateIps: boolean) =>
+  `${allowLocalhost}:${allowPrivateIps}`;
 
 /**
  * The run-default dispatcher (no `--proxy` / TLS flags) with the SSRF-guarded
@@ -172,22 +185,27 @@ const guardedFetchers = new Map<boolean, Fetcher>();
  * destinations are resolved by the proxy, and direct (NO_PROXY or no env
  * proxy) destinations dial through the guarded lookup.
  */
-export function guardedDefaultDispatcher(allowLocalhost: boolean): Dispatcher {
-  let dispatcher = guardedDispatchers.get(allowLocalhost);
+export function guardedDefaultDispatcher(
+  allowLocalhost: boolean,
+  allowPrivateIps = false
+): Dispatcher {
+  const key = guardKey(allowLocalhost, allowPrivateIps);
+  let dispatcher = guardedDispatchers.get(key);
   if (!dispatcher) {
-    const connect = { lookup: guardedLookup(allowLocalhost) };
+    const connect = { lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps) };
     dispatcher = envProxyConfigured() ? new EnvHttpProxyAgent({ connect }) : new Agent({ connect });
-    guardedDispatchers.set(allowLocalhost, dispatcher);
+    guardedDispatchers.set(key, dispatcher);
   }
   return dispatcher;
 }
 
 /** `createUndiciFetcher` over `guardedDefaultDispatcher` (the executors' default). */
-export function guardedUndiciFetcher(allowLocalhost: boolean): Fetcher {
-  let fetcher = guardedFetchers.get(allowLocalhost);
+export function guardedUndiciFetcher(allowLocalhost: boolean, allowPrivateIps = false): Fetcher {
+  const key = guardKey(allowLocalhost, allowPrivateIps);
+  let fetcher = guardedFetchers.get(key);
   if (!fetcher) {
-    fetcher = createUndiciFetcher(guardedDefaultDispatcher(allowLocalhost));
-    guardedFetchers.set(allowLocalhost, fetcher);
+    fetcher = createUndiciFetcher(guardedDefaultDispatcher(allowLocalhost, allowPrivateIps));
+    guardedFetchers.set(key, fetcher);
   }
   return fetcher;
 }
@@ -251,13 +269,29 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
       ...(dispatcher ? { dispatcher } : {}),
     });
 
+    // Decode Content-Encoding (ordered list) like the Electron fetcher; once
+    // decoded, content-encoding / content-length no longer describe the body.
+    const responseHeaders = { ...(response.headers as Record<string, string | string[]>) };
+    const { body: decodedBody, decoded } = decodeResponseBody(
+      response.body,
+      responseHeaders['content-encoding'],
+      method,
+      response.statusCode,
+      typeof responseHeaders['content-length'] === 'string'
+        ? responseHeaders['content-length']
+        : undefined
+    );
+    if (decoded) {
+      delete responseHeaders['content-encoding'];
+      delete responseHeaders['content-length'];
+    }
     return {
       status: response.statusCode,
       statusText: '',
-      headers: response.headers as Record<string, string | string[]>,
-      text: () => response.body.text(),
-      contentLengthHeader: (response.headers['content-length'] as string | undefined) ?? null,
-      body: Readable.toWeb(response.body) as ReadableStream<Uint8Array>,
+      headers: responseHeaders,
+      text: () => streamText(decodedBody),
+      contentLengthHeader: (responseHeaders['content-length'] as string | undefined) ?? null,
+      body: Readable.toWeb(decodedBody) as ReadableStream<Uint8Array>,
     };
   };
 }

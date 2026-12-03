@@ -28,7 +28,7 @@ export async function executeWebSocket(
   opts: ExecuteOptions
 ): Promise<ExecuteOutcome> {
   const validation = validateURL(spec.url.replace(/^ws/, 'http'), {
-    allowPrivateIPs: false,
+    allowPrivateIPs: opts.allowPrivateIps === true,
     allowLocalhost: opts.allowLocalhost,
   });
   if (!validation.valid) {
@@ -70,7 +70,7 @@ export async function executeWebSocket(
       handshakeTimeout: opts.timeoutMs,
       // Validate every address the handshake actually dials (the string-level
       // validateURL above cannot see what a name resolves to).
-      lookup: guardedLookup(opts.allowLocalhost) as never,
+      lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true) as never,
     });
     const timer = setTimeout(() => {
       try {

@@ -51,6 +51,13 @@ export const HTTP_CAPABILITIES = {
     notes: 'Web build inherits browser cert store; no per-request control',
   },
   'http.customCa': { label: 'Custom CA bundle', web: false, desktop: true },
+  'http.privateNetwork': {
+    label: 'Private-network targets (RFC 1918 / CGNAT / link-local)',
+    web: false,
+    desktop: true,
+    notes:
+      'Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop "Allow private IPs" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost)',
+  },
   'http.manualRedirect': { label: 'Manual redirect handling', web: true, desktop: true },
   'http.connectionTimings': {
     label: 'DNS / connect timing breakdown',

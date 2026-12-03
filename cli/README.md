@@ -37,6 +37,7 @@ restura workflow run ./my-workspace billing --env ./ci.env
 | `--env <file>`      |         | JSON or YAML env file: a flat `{ "key": "value" }` object (string values only) or a Postman environment export. Hoppscotch environment exports are not read; import those in the app. |
 | `--timeout <ms>`    | `30000` | Workflow timeout cap.                                          |
 | `--allow-localhost` | `false` | Permit `localhost` / `127.0.0.1` targets (SSRF guard).         |
+| `--allow-private-ips` | `false` | Permit private-network targets (RFC 1918 / CGNAT / link-local); cloud metadata stays blocked. |
 | `--allow-mutations` | `false` | Permit saved GraphQL mutation calls.                           |
 
 Ctrl-C / SIGTERM stops the workflow cooperatively (status `stopped`, exit `1`).
@@ -143,6 +144,7 @@ restura run [collection] [options]
 | `--bail`                    | `false`       | Stop on first failure (a blocked request or unknown `setNextRequest` name counts).                                                                                                            |
 | `--timeout <ms>`            | `30000`       | Per-request timeout.                                                                                                              |
 | `--allow-localhost`         | `false`       | Permit requests to `localhost` / `127.0.0.1`. Off by default (SSRF guard). The guard also checks every address a host name resolves to when the CLI dials it directly (no proxy): a name resolving to cloud metadata (`169.254.169.254`, e.g. `169.254.169.254.nip.io`) or a private range is refused, and one resolving to loopback only with this flag. Through `--proxy` / `HTTP(S)_PROXY` the proxy resolves the target. |
+| `--allow-private-ips`       | `false`       | Permit private-network targets (RFC 1918, CGNAT `100.64/10`, link-local) such as docker-compose or CI service host names that resolve to `10.x` / `172.16-31.x` / `192.168.x`. Applies to HTTP, GraphQL, SSE and OAuth2 token fetches, both to URL checks and to the addresses a host name resolves to. Loopback still needs `--allow-localhost`; cloud-metadata endpoints (`169.254.169.254`, ECS, Alibaba, ...) stay blocked either way. |
 | `--folder <path>`           |               | Only run requests under this folder path (slash-joined).                                                                          |
 | `--include <pattern...>`    |               | Substring or glob (e.g. `users/*`). Repeatable.                                                                                   |
 | `--exclude <pattern...>`    |               | Same syntax as `--include`. Applied after.                                                                                        |
