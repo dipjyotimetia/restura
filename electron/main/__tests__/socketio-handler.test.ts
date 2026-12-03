@@ -178,6 +178,66 @@ describe('socketio-handler', () => {
     expect(channels).toEqual(Object.values(IPC.socketio).sort());
   });
 
+  it('applies the policy TLS material (custom CA, min TLS, ciphers) to the pinned agent', async () => {
+    setExecutionPolicy({
+      security: { allowLocalhost: true, allowPrivateIPs: false },
+      proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+      timeout: 30_000,
+      tls: {
+        verifySsl: true,
+        serverCipherOrder: false,
+        minTlsVersion: 'TLSv1.3',
+        cipherSuites: 'TLS_AES_256_GCM_SHA384',
+      },
+      certificates: {
+        caCert: { pem: 'CUSTOM-CA-PEM' },
+        clientCertificates: [],
+        caCertificates: [],
+      },
+    });
+    const { event } = makeEvent();
+    await handlerFor(IPC.socketio.connect)(event, validConnect('tls'));
+    const agent = (sioMock.FakeSocket.instances[0]!.opts as { agent: { options: unknown } }).agent;
+    expect(agent.options).toMatchObject({
+      ca: 'CUSTOM-CA-PEM',
+      minVersion: 'TLSv1.3',
+      ciphers: 'TLS_AES_256_GCM_SHA384',
+    });
+  });
+
+  it('drops the registry entry on terminal events so it stops counting against the cap', async () => {
+    const { event } = makeEvent();
+    const connect = async (id: string) => {
+      await handlerFor(IPC.socketio.connect)(event, validConnect(id));
+      return sioMock.FakeSocket.instances.at(-1)!;
+    };
+    const active = async (s: { disconnect: unknown }) =>
+      (s.disconnect as ReturnType<typeof vi.fn>).mock.calls.length;
+
+    const failed = await connect('rf');
+    failed.io.fire('reconnect_failed');
+    expect(await active(failed)).toBe(1);
+
+    const refused = await connect('refused');
+    refused.active = false;
+    mockEmitTo.mockClear();
+    refused.fire('connect_error', new Error('unauthorized'));
+    expect(mockEmitTo).toHaveBeenCalledWith(expect.any(Number), socketioChannels.error('refused'), {
+      message: 'unauthorized',
+      willRetry: false,
+    });
+    expect(await active(refused)).toBe(1);
+
+    const kicked = await connect('kicked');
+    kicked.active = false;
+    kicked.fire('disconnect', 'io server disconnect');
+    expect(await active(kicked)).toBe(1);
+
+    const transient = await connect('transient');
+    transient.fire('disconnect', 'transport close');
+    expect(await active(transient)).toBe(0);
+  });
+
   it('rejects socketio:connect from an untrusted frame before doing any work', async () => {
     const { event } = makeEvent('https://attacker.example/');
     await expect(handlerFor(IPC.socketio.connect)(event, validConnect('c1'))).rejects.toThrow(
@@ -252,14 +312,8 @@ describe('socketio-handler', () => {
       willRetry: true,
     });
 
-    // A middleware refusal deactivates the socket; reconnection off never retries.
-    socket.active = false;
-    socket.fire('connect_error', new Error('unauthorized'));
-    expect(mockEmitTo).toHaveBeenLastCalledWith(senderId, socketioChannels.error('c1'), {
-      message: 'unauthorized',
-      willRetry: false,
-    });
-    socket.active = true;
+    // Reconnection off never retries (a deactivated socket is terminal — see the
+    // registry-removal test).
     socket.io.reconnecting = false;
     socket.fire('connect_error', new Error('xhr poll error'));
     expect(mockEmitTo).toHaveBeenLastCalledWith(senderId, socketioChannels.error('c1'), {

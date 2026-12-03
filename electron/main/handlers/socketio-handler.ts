@@ -25,10 +25,10 @@ import { getExecutionPolicy } from '../security/execution-policy';
 import {
   assertPinnedFetchCanHonorPolicy,
   type PolicyTransportConfig,
+  policyConnectOptions,
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
-import { tlsGroupOptions } from '../security/tls-groups';
 import { createPinnedPollingTransport } from './socketio-pinned-polling';
 
 const log = createLogger('socketio');
@@ -201,7 +201,7 @@ export function registerSocketIoHandlerIPC(): void {
           return { success: false, error: 'Not connected' };
         }
         const agent = secure
-          ? new HttpsAgent({ lookup, ...tlsGroupOptions() })
+          ? new HttpsAgent({ lookup, ...policyConnectOptions(policyConfig) })
           : new HttpAgent({ lookup });
 
         const socket = sio.io(connectUrl, {
@@ -261,6 +261,9 @@ export function registerSocketIoHandlerIPC(): void {
               reason,
               willReconnect: socket.active && socket.io.reconnection(),
             });
+            // Terminal (server-initiated disconnect, no automatic reconnect):
+            // release the entry so it stops counting against the connection cap.
+            if (!socket.active) activeConnections.cancel(connectionId, webContentsId);
           }
         });
 
@@ -273,6 +276,8 @@ export function registerSocketIoHandlerIPC(): void {
             // reconnection off: the renderer must stop showing "connecting".
             willRetry: socket.active && socket.io.reconnection(),
           });
+          // A middleware refusal deactivates the socket: nothing will retry.
+          if (!socket.active) activeConnections.cancel(connectionId, webContentsId);
         });
 
         const manager = socket.io;
@@ -287,6 +292,7 @@ export function registerSocketIoHandlerIPC(): void {
         manager.on('reconnect_failed', () => {
           if (activeConnections.get(connectionId, webContentsId) !== entry) return;
           emitTo(webContentsId, socketioChannels.reconnectFailed(connectionId));
+          activeConnections.cancel(connectionId, webContentsId);
         });
 
         // Forwards application events; lifecycle events above already cover

@@ -250,11 +250,15 @@ function abortPendingRequests(entry: ActiveMqtt, error: string): void {
   }
 }
 
-function endClient(entry: ActiveMqtt, force = true): Promise<void> {
+export function endClient(entry: ActiveMqtt, force = true): Promise<void> {
   abortPendingRequests(entry, 'Connection closed');
   return new Promise<void>((resolve) => {
     try {
       entry.client.removeAllListeners();
+      // removeAllListeners also strips mqtt.js's own close listener that clears
+      // the connack timer; if it later fires, an 'error' with no listener would
+      // surface as an uncaught exception. Keep a no-op sink attached.
+      entry.client.on('error', () => {});
       entry.client.end(force, undefined, () => resolve());
     } catch {
       resolve();

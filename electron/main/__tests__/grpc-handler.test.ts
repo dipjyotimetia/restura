@@ -14,6 +14,12 @@ vi.mock('../handlers/grpc-connect', () => ({
   runConnectStream: mockRunConnectStream,
 }));
 
+const mockMaterializeAuth = vi.hoisted(() => vi.fn(async (auth: unknown) => auth));
+
+vi.mock('../security/external-secret-materializer', () => ({
+  materializeExternalProtocolAuth: mockMaterializeAuth,
+}));
+
 vi.mock('../handlers/grpc-credentials', () => ({
   resolveGrpcExecutionPolicy: (config: unknown) => config,
 }));
@@ -285,6 +291,21 @@ describe('grpc stream ownership', () => {
 
     expect(mockRunConnectStream).toHaveBeenCalledTimes(1);
     expect(successorControls.cancel).not.toHaveBeenCalled();
+  });
+
+  it('settles quietly when the stream is cancelled while auth is materialising', async () => {
+    const owner = makeEvent();
+    const auth = deferred<unknown>();
+    mockMaterializeAuth.mockImplementationOnce(() => auth.promise as Promise<never>);
+
+    listenerFor(IPC.grpc.startStream)(owner.event, validStream('auth-cancel'));
+    await vi.waitFor(() => expect(mockMaterializeAuth).toHaveBeenCalled());
+    listenerFor(IPC.grpc.cancelStream)(owner.event, 'auth-cancel');
+    auth.resolve(undefined);
+    await new Promise((r) => setTimeout(r, 0));
+
+    expect(mockRunConnectStream).not.toHaveBeenCalled();
+    expect(owner.send).not.toHaveBeenCalled();
   });
 
   it('cancels an active stream when its owner renderer is destroyed', async () => {

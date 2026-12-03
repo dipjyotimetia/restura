@@ -583,6 +583,8 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             auth: await materializeExternalProtocolAuth(policyConfig.auth),
           };
         } catch (err) {
+          // A cancel/teardown while auth was resolving already settled the stream.
+          if (!activeCalls.isClaimLive(claim)) return;
           activeCalls.releaseClaim(claim);
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
             status: 2,
@@ -590,6 +592,14 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
               err instanceof Error ? err.message : String(err)
             )}`,
           });
+          return;
+        }
+
+        // The claim may have been cancelled or the renderer destroyed while auth
+        // was materialising: bail quietly (no transport, no spurious "already
+        // exists" from the registry once a successor owns the id).
+        if (event.sender.isDestroyed() || !activeCalls.isClaimLive(claim)) {
+          activeCalls.releaseClaim(claim);
           return;
         }
 
