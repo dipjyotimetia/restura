@@ -41,12 +41,61 @@ export interface DocModel {
   operations: DocOperation[];
 }
 
+const REDACTED = '••••••';
+
+function redactJsonValue(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(redactJsonValue);
+  if (value && typeof value === 'object') {
+    const out: Record<string, unknown> = {};
+    for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+      out[k] = isSecretFieldName(k) ? REDACTED : redactJsonValue(v);
+    }
+    return out;
+  }
+  return value;
+}
+
+/**
+ * Redact secret-named fields in an exported body. JSON bodies are redacted
+ * recursively; urlencoded bodies by field name; anything else is left as-is.
+ * `{{var}}` references are not resolved here, so they pass through untouched.
+ */
+function redactBody(raw: string, bodyType: string): string {
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    const redacted = redactJsonValue(parsed);
+    // Untouched bodies keep their original formatting.
+    return JSON.stringify(redacted) === JSON.stringify(parsed)
+      ? raw
+      : JSON.stringify(redacted, null, 2);
+  } catch {
+    // not JSON
+  }
+  if (bodyType === 'x-www-form-urlencoded' || bodyType === 'form-urlencoded') {
+    return raw
+      .split('&')
+      .map((pair) => {
+        const eq = pair.indexOf('=');
+        if (eq < 0) return pair;
+        let name = pair.slice(0, eq);
+        try {
+          name = decodeURIComponent(name.replace(/\+/g, ' '));
+        } catch {
+          // keep raw name
+        }
+        return isSecretFieldName(name) ? `${pair.slice(0, eq)}=${REDACTED}` : pair;
+      })
+      .join('&');
+  }
+  return raw;
+}
+
 function enabledKeyValues(list: KeyValue[] | undefined): DocParam[] {
   return (list ?? [])
     .filter((kv) => kv.enabled && kv.key)
     .map((kv) => ({
       name: kv.key,
-      value: kv.secret || isSecretFieldName(kv.key) ? '••••••' : kv.value,
+      value: kv.secret || isSecretFieldName(kv.key) ? REDACTED : kv.value,
       ...(kv.description ? { description: kv.description } : {}),
     }));
 }
@@ -73,7 +122,7 @@ function operationFromRequest(req: Request, path: string): DocOperation {
     };
     if (req.body && req.body.type !== 'none') {
       op.bodyType = req.body.type;
-      if (req.body.raw) op.body = req.body.raw;
+      if (req.body.raw) op.body = redactBody(req.body.raw, req.body.type);
     }
     return op;
   }

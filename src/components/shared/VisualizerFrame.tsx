@@ -47,13 +47,23 @@ const CSP =
  * hands the template back the original value (a string stays a string,
  * not a quoted-string).
  */
-function composeSrcDoc(template: string, data: unknown): string {
+export function composeSrcDoc(template: string, data: unknown): string {
   let dataJson: string;
   try {
-    dataJson = JSON.stringify(data);
+    // JSON.stringify(undefined) is undefined; keep the literal `undefined`.
+    dataJson = JSON.stringify(data) ?? 'undefined';
   } catch {
     dataJson = 'null';
   }
+  // Inline <script>: stop `</script>`, `<!--` and friends in the data from
+  // ending the block. The escapes are valid JS string/JSON escapes, so the
+  // literal still evaluates to the original value.
+  dataJson = dataJson
+    .replace(/</g, '\\u003c')
+    .replace(/>/g, '\\u003e')
+    .replace(/&/g, '\\u0026')
+    .replace(/\u2028/g, '\\u2028')
+    .replace(/\u2029/g, '\\u2029');
   return `<!doctype html>
 <html><head>
 <meta charset="utf-8">
