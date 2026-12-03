@@ -222,3 +222,76 @@ describe('isPathSafe — tighter allowlist', () => {
     expect(isPathSafe(path.join(home, 'Downloads', 'foo.json'))).toBe(true);
   });
 });
+
+describe('isPathSafe — code-execution and credential denylist', () => {
+  const home = '/tmp/test-home';
+  const docs = '/tmp/test-documents';
+  const denied: string[] = [
+    // PowerShell profiles
+    `${docs}/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`,
+    `${docs}/PowerShell/profile.ps1`,
+    `${docs}/powershell/x.txt`,
+    `${home}/Documents/WindowsPowerShell/profile.ps1`,
+    `${home}/OneDrive/Documents/PowerShell/anything.txt`,
+    `${home}/projects/CurrentUserAllHosts_profile.ps1`,
+    `${home}/.config/powershell/profile.ps1`,
+    // Python startup hooks
+    `${home}/.venv/lib/python3.12/site-packages/evil.pth`,
+    `${home}/.local/lib/python3.12/site-packages/sitecustomize.py`,
+    `${home}/x/dist-packages/foo.py`,
+    `${home}/projects/anywhere/evil.pth`,
+    `${home}/projects/anywhere/EVIL.PTH`,
+    // editors
+    `${home}/.vimrc`,
+    `${home}/.gvimrc`,
+    `${home}/.vim/plugin/x.vim`,
+    `${home}/.config/nvim/init.lua`,
+    `${home}/.emacs`,
+    `${home}/.emacs.d/init.el`,
+    // PATH dirs
+    `${home}/.local/bin/tool`,
+    `${home}/bin/tool`,
+    // shell rc
+    `${home}/.bashrc`,
+    `${home}/.zshrc`,
+    `${home}/.profile`,
+    `${home}/.bash_profile`,
+    `${home}/.zprofile`,
+    `${home}/.zshenv`,
+    `${home}/.config/fish/config.fish`,
+    // autostart
+    `${home}/.config/autostart/x.desktop`,
+    `${home}/Library/LaunchAgents/x.plist`,
+    `${home}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/x.bat`,
+    // credentials
+    `${home}/.npmrc`,
+    `${home}/.pypirc`,
+    `${home}/.netrc`,
+    `${home}/.docker/config.json`,
+    `${home}/.kube/config`,
+    `${home}/.git-credentials`,
+    `${home}/.gitconfig`,
+    // case-insensitive volumes
+    `${home}/.VIMRC`,
+    `${home}/.Config/NVIM/init.lua`,
+  ];
+
+  it.each(denied)('refuses %s', (p) => {
+    expect(isPathSafe(p)).toBe(false);
+  });
+
+  const allowed: string[] = [
+    `${home}/projects/a.json`,
+    `${home}/.vimrc-notes/a.txt`,
+    `${home}/binaries/a.json`,
+    `${home}/projects/profile.json`,
+    `${home}/projects/pth.txt`,
+    `${home}/projects/site-packages-notes/a.json`,
+    `${docs}/PowerShellNotes/a.md`,
+    `${docs}/restura/a.json`,
+  ];
+
+  it.each(allowed)('still allows %s', (p) => {
+    expect(isPathSafe(p)).toBe(true);
+  });
+});

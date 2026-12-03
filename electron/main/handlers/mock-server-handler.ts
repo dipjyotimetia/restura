@@ -72,6 +72,18 @@ export function expandTemplate(body: string): string {
     .replace(/\{\{\$randomInt\}\}/g, () => String(Math.floor(Math.random() * 1000)));
 }
 
+/**
+ * DNS-rebinding guard: the listener only answers requests whose `Host` is
+ * exactly a loopback literal/name with the bound port. A rebound hostname
+ * (evil.example resolving to 127.0.0.1) arrives with its own name in `Host`
+ * and is refused, so a web page cannot read mock responses cross-origin.
+ */
+export function isAllowedMockHost(hostHeader: string | undefined, port: number): boolean {
+  if (!hostHeader) return false;
+  const h = hostHeader.toLowerCase();
+  return h === `127.0.0.1:${port}` || h === `localhost:${port}` || h === `[::1]:${port}`;
+}
+
 // ---------------------------------------------------------------------------
 // Server lifecycle
 // ---------------------------------------------------------------------------
@@ -97,7 +109,13 @@ export async function startMockServer(opts: {
   await stopMockServer();
 
   const routes = opts.routes;
+  let boundPort = -1; // set once listening; requests cannot arrive earlier
   const server = http.createServer((req, res) => {
+    if (!isAllowedMockHost(req.headers.host, boundPort)) {
+      res.writeHead(421, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({ error: 'Misdirected request: unexpected Host header' }));
+      return;
+    }
     void (async () => {
       const method = req.method ?? 'GET';
       const pathname = (() => {
@@ -151,6 +169,7 @@ export async function startMockServer(opts: {
     server.listen(opts.port ?? 0, '127.0.0.1', () => {
       const addr = server.address();
       const port = typeof addr === 'object' && addr ? addr.port : (opts.port ?? 0);
+      boundPort = port;
       active = { server, port, collectionId: opts.collectionId, routes };
       resolve({
         running: true,

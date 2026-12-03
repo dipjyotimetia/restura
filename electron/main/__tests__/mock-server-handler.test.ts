@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { expandTemplate, type MockRoute, matchRoute } from '../handlers/mock-server-handler';
+import http from 'node:http';
+import { afterEach, describe, expect, it } from 'vitest';
+import {
+  expandTemplate,
+  isAllowedMockHost,
+  type MockRoute,
+  matchRoute,
+  startMockServer,
+  stopMockServer,
+} from '../handlers/mock-server-handler';
 
 const route = (over: Partial<MockRoute> & Pick<MockRoute, 'method' | 'path'>): MockRoute => ({
   status: 200,
@@ -58,5 +66,59 @@ describe('expandTemplate', () => {
 
   it('leaves untemplated bodies unchanged', () => {
     expect(expandTemplate('{"static":true}')).toBe('{"static":true}');
+  });
+});
+
+describe('isAllowedMockHost', () => {
+  it.each([
+    ['127.0.0.1:8080', true],
+    ['localhost:8080', true],
+    ['LocalHost:8080', true],
+    ['[::1]:8080', true],
+    ['evil.example:8080', false],
+    ['127.0.0.1.evil.example:8080', false],
+    ['127.0.0.1', false],
+    ['127.0.0.1:9999', false],
+    ['localhost', false],
+    ['', false],
+    [undefined, false],
+  ])('%s -> %s', (host, ok) => {
+    expect(isAllowedMockHost(host, 8080)).toBe(ok);
+  });
+});
+
+describe('mock server Host check', () => {
+  afterEach(async () => {
+    await stopMockServer();
+  });
+
+  function get(port: number, host: string): Promise<{ status: number; body: string }> {
+    return new Promise((resolve, reject) => {
+      const req = http.request(
+        { host: '127.0.0.1', port, path: '/ping', headers: { host } },
+        (res) => {
+          let body = '';
+          res.on('data', (c) => {
+            body += c;
+          });
+          res.on('end', () => resolve({ status: res.statusCode ?? 0, body }));
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    });
+  }
+
+  it('serves loopback Host headers and refuses rebound hostnames with 421', async () => {
+    const status = await startMockServer({
+      collectionId: 'c',
+      routes: [route({ method: 'GET', path: '/ping', body: 'pong' })],
+    });
+    const port = status.port as number;
+    expect(await get(port, `127.0.0.1:${port}`)).toEqual({ status: 200, body: 'pong' });
+    expect(await get(port, `localhost:${port}`)).toEqual({ status: 200, body: 'pong' });
+    const bad = await get(port, `rebind.evil.example:${port}`);
+    expect(bad.status).toBe(421);
+    expect(bad.body).not.toContain('pong');
   });
 });

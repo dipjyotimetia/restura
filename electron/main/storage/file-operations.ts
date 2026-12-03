@@ -90,6 +90,22 @@ const HOME_BLOCKED_SUBDIRS = [
   '.xsession',
   '.xinitrc',
   '.config/fish',
+  // PowerShell profiles (run on every pwsh/powershell start; on Windows they
+  // live under Documents, which is also a renderer root — see the segment
+  // check in hasCodeExecutionSegment for non-$HOME Documents locations)
+  'Documents/WindowsPowerShell',
+  'Documents/PowerShell',
+  '.config/powershell',
+  // Editor init files / plugin dirs (vim/emacs/nvim run these at startup)
+  '.vimrc',
+  '.gvimrc',
+  '.vim',
+  '.config/nvim',
+  '.emacs',
+  '.emacs.d',
+  // User bin dirs commonly on PATH: a dropped binary/script runs on next use
+  '.local/bin',
+  'bin',
   // Login-time launchers / autostart (a write here is code execution at next login)
   'Library/LaunchAgents',
   'Library/LaunchDaemons',
@@ -146,6 +162,30 @@ function isUnderHomeBlocked(resolved: string, homePath: string): boolean {
   return HOME_BLOCKED_SUBDIR_PARTS.some(
     (blockedParts) =>
       blockedParts.length <= parts.length && blockedParts.every((p, i) => parts[i] === p)
+  );
+}
+
+/**
+ * True when `resolved` is a code-execution location that can sit anywhere in
+ * the tree (so the $HOME-relative denylist cannot name it): Python
+ * `site-packages`/`dist-packages` and `*.pth` files (executed by `site` at
+ * interpreter startup), PowerShell `*profile.ps1`, and a `WindowsPowerShell` /
+ * `PowerShell` folder directly under a `Documents` folder (the roaming Windows
+ * profile location, possibly OneDrive-redirected or outside $HOME).
+ */
+export function hasCodeExecutionSegment(resolved: string): boolean {
+  const parts = resolved
+    .split(/[\\/]/)
+    .map((raw) => foldSegment(raw).replace(/[. ]+$/, ''))
+    .filter((seg) => seg !== '');
+  const last = parts[parts.length - 1] ?? '';
+  if (last.endsWith('.pth') || last.endsWith('profile.ps1')) return true;
+  return parts.some(
+    (seg, i) =>
+      seg === 'site-packages' ||
+      seg === 'dist-packages' ||
+      (seg === 'documents' &&
+        (parts[i + 1] === 'windowspowershell' || parts[i + 1] === 'powershell'))
   );
 }
 
@@ -309,6 +349,18 @@ export function isPathSafe(filePath: string): boolean {
 
     // Never reach into a git dir (see hasGitMetadataSegment).
     if (hasGitMetadataSegment(resolved)) return false;
+
+    // Never reach interpreter/shell startup-code locations (site-packages,
+    // *.pth, PowerShell profiles), wherever they sit under an allowed root.
+    if (hasCodeExecutionSegment(resolved)) return false;
+    try {
+      const docs = path.resolve(app.getPath('documents'));
+      for (const sub of ['WindowsPowerShell', 'PowerShell']) {
+        if (isWithin(foldSegment(resolved), foldSegment(path.join(docs, sub)))) return false;
+      }
+    } catch {
+      // documents path unavailable — segment check above still applies
+    }
 
     // Must sit under an allowed root, with path-sep guard against prefix-collision
     if (!allowedRoots().some((root) => isWithin(resolved, root))) return false;
