@@ -18,9 +18,9 @@
  * stateless.
  */
 
-import SwaggerParser from '@apidevtools/swagger-parser';
 import { load as loadYaml } from 'js-yaml';
 import type { OpenAPIV3, OpenAPIV3_1 } from 'openapi-types';
+import { loadSwaggerParser } from '@/features/collections/lib/importers/swaggerParser';
 import { isElectron } from '@/lib/shared/platform';
 import { executeProxiedRequest } from '@/lib/shared/transport';
 import type { ContractSpecSource } from '@/types';
@@ -75,6 +75,7 @@ export async function loadContractSpec(source: ContractSpecSource): Promise<Load
     // dereference resolves $refs in-place but only follows internal refs
     // unless `resolve.external` is true. The SwaggerParser.dereference
     // overload expects a `Document` shape, so we cast through unknown.
+    const SwaggerParser = await loadSwaggerParser();
     const deref = (await SwaggerParser.dereference(parsed as never, {
       resolve: { external: false },
     })) as unknown as ParsedSpec;
