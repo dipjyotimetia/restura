@@ -77,6 +77,26 @@ export function useCollectionSidebarCommands() {
   const itemRenameValueRef = useRef(itemRenameValue);
   itemRenameValueRef.current = itemRenameValue;
   const [runnerScope, setRunnerScope] = useState<RunnerScope | null>(null);
+  // Postman v3 export overwrite prompt: the export awaits the dialog's answer.
+  const [replacePrompt, setReplacePrompt] = useState<{
+    folderName: string;
+    directory: string;
+  } | null>(null);
+  const replaceResolverRef = useRef<((replace: boolean) => void) | null>(null);
+  const confirmReplace = useCallback(
+    (folderName: string, directory: string) =>
+      new Promise<boolean>((resolve) => {
+        replaceResolverRef.current?.(false);
+        replaceResolverRef.current = resolve;
+        setReplacePrompt({ folderName, directory });
+      }),
+    []
+  );
+  const answerReplace = useCallback((replace: boolean) => {
+    replaceResolverRef.current?.(replace);
+    replaceResolverRef.current = null;
+    setReplacePrompt(null);
+  }, []);
 
   const startCollectionRename = useCallback((id: string, name: string) => {
     setRenamingCollectionId(id);
@@ -173,7 +193,7 @@ export function useCollectionSidebarCommands() {
       if (format === 'postman-v21') {
         if (!savePostmanV21Export(collection)) return;
       } else if (format === 'postman-v3') {
-        if (!(await savePostmanV3Export(collection))) return;
+        if (!(await savePostmanV3Export(collection, { confirmReplace }))) return;
       } else if (format === 'insomnia') {
         downloadJSON(exportToInsomnia(collection), `${collection.name}.insomnia.json`);
       } else if (format === 'opencollection') {
@@ -358,6 +378,8 @@ export function useCollectionSidebarCommands() {
     directoryPickerOpen,
     docsCollection,
     exportPrompt,
+    replacePrompt,
+    answerReplace,
     gitTarget,
     handleConfirmDelete,
     handleDuplicateCollection,

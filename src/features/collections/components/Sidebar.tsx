@@ -749,6 +749,18 @@ function Sidebar({ activePanel }: SidebarProps) {
         />
       )}
 
+      <ConfirmDialog
+        open={commands.replacePrompt !== null}
+        onOpenChange={(open) => {
+          if (!open) commands.answerReplace(false);
+        }}
+        title="Replace existing export?"
+        description={`A folder "${commands.replacePrompt?.folderName ?? ''}" already exists in ${commands.replacePrompt?.directory ?? ''} and is not empty. Replace its Postman request, example and definition files with this export? Other files are left untouched.`}
+        confirmText="Replace"
+        variant="destructive"
+        onConfirm={() => commands.answerReplace(true)}
+      />
+
       {commands.docsCollection && (
         <DocsViewer
           collection={commands.docsCollection}
