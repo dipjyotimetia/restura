@@ -153,6 +153,7 @@ restura run [collection] [options]
 | `--sse-duration <ms>`       | `5000`        | How long to keep SSE streams open.                                                                                                |
 | `--sse-events <n>`          |               | Stop SSE early after N events.                                                                                                    |
 | `--insecure`                | `false`       | Skip TLS certificate verification (self-signed / staging). Insecure — use only when you trust the target.                         |
+| `--no-collection-tls-overrides` | | Ignore a collection's own `verifySsl: false`, `caCert`, `cipherSuites` and `minTlsVersion` request settings. Without it, the CLI applies them and prints one stderr warning naming the first request that disables verification or replaces the CA. |
 | `--ca <file>`               |               | PEM CA bundle to trust (private CA) without disabling verification.                                                               |
 | `--client-cert <file>`      |               | PEM client certificate for mutual TLS (mTLS).                                                                                     |
 | `--client-key <file>`       |               | PEM client private key for mutual TLS.                                                                                            |

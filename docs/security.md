@@ -292,6 +292,21 @@ to the renderer.
 > token (env refs stay CLI-only). See
 > `docs/adr/0020-ai-lab-eval-workbench.md` (Amendments 2026-10-31).
 
+## Post-quantum TLS key exchange (Electron)
+
+Every Electron-main outbound TLS path (HTTP incl. proxy/SOCKS, gRPC,
+WebSocket, Socket.IO, Kafka, MQTT) sets `ecdhCurve` from
+`electron/main/security/tls-groups.ts`, preferring the hybrid
+`X25519MLKEM768` group with `X25519:P-256:P-384` after it. Electron 45's
+BoringSSL already offers the hybrid by default; pinning it guards against a
+runtime default change. The list is feature-detected once
+via `tls.createSecureContext`; if the runtime rejects it, no `ecdhCurve` is
+set and runtime defaults apply (a handshake is never broken by this). It is
+independent of `verifySsl`, cipher suites and `minTlsVersion` (TLS 1.2 simply
+negotiates a classical group). The CLI relies on OpenSSL 3.5 defaults and is
+guarded by `tests/cli/pq-tls-default.test.ts`. Certificate signatures remain
+classical.
+
 ## Renderer lockdown (Electron)
 
 The desktop renderer is sandboxed (`sandbox: true`, `contextIsolation: true`,

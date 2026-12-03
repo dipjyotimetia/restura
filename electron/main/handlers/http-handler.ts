@@ -50,6 +50,7 @@ import {
 import { materializeHttpAuth, requiredSecretResolver } from '../security/http-auth-materializer';
 import { proxyBasicToken } from '../security/required-secret';
 import { materializeSecretVariables } from '../security/secret-variable-materializer';
+import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
 import {
   withTimedLookup,
@@ -271,11 +272,10 @@ function buildConnectOptions(
   };
 
   if (isHttps) {
-    connectOpts.rejectUnauthorized = verifySsl;
+    Object.assign(connectOpts, { rejectUnauthorized: verifySsl, ...tlsGroupOptions() });
     Object.assign(connectOpts, certMaterial);
-    // Per-request TLS knobs (Insomnia parity). Honour cipher order, custom
-    // cipher list, and a minimum protocol floor. Forwarded by undici's
-    // connector to `tls.connect`, where these are first-class options.
+    // Per-request TLS knobs (Insomnia parity) + hybrid PQ ecdhCurve (tls-groups.ts),
+    // forwarded by undici's connector to `tls.connect`.
     if (electronConfig.serverCipherOrder) {
       connectOpts.honorCipherOrder = true;
     }

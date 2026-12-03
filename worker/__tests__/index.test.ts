@@ -44,8 +44,8 @@ describe('worker api middleware', () => {
     );
 
     const res = await makeApiRequest(
-      { 'X-Restura-Proxy-Token': 'secret-token' },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { 'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij' },
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
 
     expect(res.status).toBe(200);
@@ -54,7 +54,7 @@ describe('worker api middleware', () => {
   it('rejects mismatched proxy token outside development', async () => {
     const res = await makeApiRequest(
       { 'X-Restura-Proxy-Token': 'wrong-token' },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
 
     expect(res.status).toBe(401);
@@ -70,10 +70,13 @@ describe('worker api middleware', () => {
     expect((await post({}, { ENVIRONMENT: 'production' })).status).toBe(503);
     const bad = await post(
       { 'X-Restura-Proxy-Token': 'nope' },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(bad.status).toBe(401);
-    const none = await post({}, { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' });
+    const none = await post(
+      {},
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
+    );
     expect(none.status).toBe(401);
   });
 
@@ -91,11 +94,14 @@ describe('worker api middleware', () => {
       '/api/grpc-web',
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Restura-Proxy-Token': 'secret-token' },
+        headers: {
+          'content-type': 'application/json',
+          'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij',
+        },
         body,
         duplex: 'half',
       } as RequestInit,
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(res.status).toBe(413);
   });
@@ -116,11 +122,14 @@ describe('worker api middleware', () => {
       path,
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'X-Restura-Proxy-Token': 'secret-token' },
+        headers: {
+          'content-type': 'application/json',
+          'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij',
+        },
         body,
         duplex: 'half',
       } as RequestInit,
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(res.status).toBe(413);
   });
@@ -192,7 +201,10 @@ describe('proxyAuthMiddleware', () => {
   // MUST still require the configured proxy token. If isLocalDevBypass were
   // ever loosened to "ENVIRONMENT === 'development'" alone, this test fails.
   it('still requires the proxy token in ENVIRONMENT=development without Miniflare or DEV_BYPASS_AUTH', async () => {
-    const env: Env = { ENVIRONMENT: 'development', WORKER_PROXY_TOKEN: 'secret-token' };
+    const env: Env = {
+      ENVIRONMENT: 'development',
+      WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij',
+    };
     const res = await app.request(
       '/api/proxy',
       {
@@ -236,7 +248,7 @@ describe('CORS closed-by-default when ALLOWED_ORIGIN is unset', () => {
     const res = await app.request(
       '/api/proxy',
       { method: 'OPTIONS', headers: { Origin: 'https://evil.example' } },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(res.headers.get('access-control-allow-origin')).toBeNull();
   });
@@ -288,7 +300,7 @@ describe('proxy capability header (#885)', () => {
     const unauth = await app.request(
       '/api/proxy',
       { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret' }
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(unauth.status).toBe(401);
     expect(unauth.headers.get('x-restura-proxy')).toBe('1');

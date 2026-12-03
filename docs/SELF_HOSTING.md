@@ -120,7 +120,10 @@ set. The Worker fails-closed with HTTP 503 otherwise.
 
 ### Mode A — Bearer token (default)
 
-Set `WORKER_PROXY_TOKEN` to a 32-byte hex string. Callers send it in
+Set `WORKER_PROXY_TOKEN` to a 32-byte hex string. **It must be at least 32
+characters**: a shorter token fails closed (every `/api/*` request answers `503`
+and the server logs why). Repeated failed authentications from one client
+address are throttled with `429` (10 failures per minute). Callers send it in
 `X-Restura-Proxy-Token` (or `Authorization: Bearer <token>`); the server
 compares with a constant-time check.
 
@@ -152,6 +155,10 @@ send this assertion: set `WORKER_PROXY_TOKEN` and have the gateway add
 `ENVIRONMENT=development` + `DEV_BYPASS_AUTH=true`. Auth is skipped, localhost
 upstreams are permitted. **Never** set this in a deployed environment.
 
+The bypass also requires the TCP peer address to be loopback (checked on the
+Node server only), so a port-mapped container or a LAN client cannot use it
+even with a forged `Host` header.
+
 Three checks still guard the bypass against cross-site requests from other pages
 open in your browser:
 
@@ -165,6 +172,15 @@ open in your browser:
   separately served UI's origin to `ALLOWED_ORIGIN` to let it through.
 - Every `POST /api/*` must be `Content-Type: application/json`; anything else
   gets `415` (this applies in every mode, before auth).
+
+### SPA security headers
+
+The server adds the same headers Cloudflare Pages applies to the hosted SPA
+(CSP, `X-Frame-Options`, `X-Content-Type-Options`, `Referrer-Policy`,
+`Permissions-Policy`) to every non-`/api` response. They are read at startup
+from the `_headers` file bundled with the SPA (`public/_headers`), so the policy
+has one source. `Strict-Transport-Security` is sent only when the request is
+HTTPS, or `TRUST_PROXY=true` and the proxy sets `X-Forwarded-Proto: https`.
 
 ---
 
@@ -188,6 +204,24 @@ restura.corp.example {
 
 With Traefik / nginx / a K8s ingress, the same idea applies — terminate TLS,
 forward to `restura:3000`.
+
+### Post-quantum TLS
+
+Restura's own listener is plain HTTP, so inbound key exchange is whatever your
+reverse proxy negotiates. To protect traffic against harvest-now-decrypt-later
+capture, require TLS 1.3 and enable the hybrid ML-KEM group
+(`X25519MLKEM768`) alongside the classical ones so older clients still connect:
+
+```nginx
+# nginx built against OpenSSL >= 3.5
+ssl_protocols TLSv1.2 TLSv1.3;
+ssl_ecdh_curve X25519MLKEM768:X25519:prime256v1;
+```
+
+Recent Caddy and Traefik releases (current Go toolchains) offer the hybrid
+group by default; no config is needed. Outbound connections made by Restura
+itself (desktop app, CLI, self-host proxy) prefer the hybrid group
+automatically when the runtime supports it.
 
 ---
 

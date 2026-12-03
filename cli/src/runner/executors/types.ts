@@ -92,6 +92,8 @@ export interface ExecuteOptions {
   dispatcher?: Dispatcher;
   /** TLS options, re-applied by executors that build a DNS-pinned connection (MCP). */
   tls?: TlsOptions;
+  /** `--no-collection-tls-overrides`: ignore a request's verifySsl:false / caCert / cipherSuites / minTlsVersion. */
+  ignoreCollectionTlsOverrides?: boolean;
   /** Explicit `--proxy` URL (MCP cannot pin DNS through a proxy). */
   proxy?: string;
   /** Per-run fetcher for security-sensitive agent request tools. */

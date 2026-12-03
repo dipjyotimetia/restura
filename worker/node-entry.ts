@@ -4,6 +4,7 @@
  * factory the Cloudflare entry uses, but supplies Node-native adapters for
  * the two Cloudflare-only features (CONNECT proxy, native WebSocket).
  */
+import { readFileSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,8 @@ import { createApp } from './app';
 import type { Env } from './env';
 import { createNodeWebsocketHandler } from './handlers/websocket-node';
 import { socketClientIpMiddleware } from './middleware/rateLimiter';
-import { nodeDnsGuardOptions } from './shared/env';
+import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
+import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
 import { createNodeGuardedFetch } from './shared/guarded-fetch-node';
 import { createHttpsViaConnectProxy, createHttpViaProxy } from './shared/tcp-proxy-node';
 
@@ -69,6 +71,7 @@ app.use('*', async (c, next) => {
     CF_ACCESS_TEAM_DOMAIN: process.env.CF_ACCESS_TEAM_DOMAIN,
     CF_ACCESS_AUD: process.env.CF_ACCESS_AUD,
     DEV_BYPASS_AUTH: process.env.DEV_BYPASS_AUTH,
+    DEV_BYPASS_ALLOW_REMOTE_PEER: process.env.DEV_BYPASS_ALLOW_REMOTE_PEER,
     ALLOW_PRIVATE_IPS: process.env.ALLOW_PRIVATE_IPS,
     RATE_LIMITER: process.env.RATE_LIMITER as 'binding' | 'binding-shadow' | 'map' | undefined,
   };
@@ -88,6 +91,18 @@ app.use(
   socketClientIpMiddleware((c) => getConnInfo(c).remote.address, process.env.TRUST_PROXY === 'true')
 );
 
+// SPA security headers, parsed from the `_headers` file shipped with the SPA
+// (public/_headers) so the policy lives in one place. Skips /api/*.
+let spaHeaders: Record<string, string> = {};
+try {
+  spaHeaders = parseHeadersFile(readFileSync(path.join(STATIC_ROOT, '_headers'), 'utf-8'));
+} catch {
+  console.warn(
+    `[restura] ${path.join(STATIC_ROOT, '_headers')} not found — SPA served without security headers`
+  );
+}
+app.use('*', securityHeadersMiddleware(spaHeaders, process.env.TRUST_PROXY === 'true'));
+
 const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
 
 // DNS-guard configuration is a process-level concern (operator sets it via
@@ -101,6 +116,15 @@ const dnsGuardOpts = nodeDnsGuardOptions(process.env as unknown as Env);
 // shadow' both require the Cloudflare Rate-Limiting binding object, which
 // Node cannot supply. Silently falling back to the isolate limiter (the
 // previous behaviour) hides the misconfiguration permanently.
+if (
+  process.env.WORKER_PROXY_TOKEN &&
+  process.env.WORKER_PROXY_TOKEN.length < MIN_PROXY_TOKEN_LENGTH
+) {
+  console.error(
+    `[restura] WORKER_PROXY_TOKEN is shorter than ${MIN_PROXY_TOKEN_LENGTH} characters — every /api request will be refused with 503. Use: openssl rand -hex 32`
+  );
+}
+
 const rateLimiterMode = process.env.RATE_LIMITER;
 if (rateLimiterMode === 'binding' || rateLimiterMode === 'binding-shadow') {
   console.error(

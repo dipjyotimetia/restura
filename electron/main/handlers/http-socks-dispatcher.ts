@@ -1,6 +1,7 @@
 import type * as net from 'node:net';
 import * as tls from 'node:tls';
 import { Agent, type buildConnector } from 'undici';
+import { tlsGroupOptions } from '../security/tls-groups';
 import { type HttpVersionPlan, h2NotNegotiatedError } from './http-version';
 
 /**
@@ -48,6 +49,7 @@ export function createSocksDispatcher(
             socket: socksSocket,
             servername: targetUrl.hostname,
             rejectUnauthorized: verifySsl,
+            ...tlsGroupOptions(),
             ALPNProtocols: allowH2 ? ['h2', 'http/1.1'] : ['http/1.1'],
             ...(tlsKnobs?.serverCipherOrder && { honorCipherOrder: true }),
             ...(tlsKnobs?.cipherSuites && { ciphers: tlsKnobs.cipherSuites }),

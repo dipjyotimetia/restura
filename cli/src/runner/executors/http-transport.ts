@@ -69,12 +69,17 @@ function isRefusal(value: unknown): value is Refusal {
  * run's `--insecure` still applies — only an explicit `false` relaxes checks.
  */
 export function requestConnectOptions(
-  settings: RequestSettingsOverride | undefined
+  settings: RequestSettingsOverride | undefined,
+  ignoreWeakeningOverrides = false
 ): { ok: true; connect: Record<string, unknown> } | Refusal {
   const connect: Record<string, unknown> = {};
   if (!settings) return { ok: true, connect };
-  if (settings.verifySsl === false) connect.rejectUnauthorized = false;
-  if (settings.caCert?.pem) connect.ca = settings.caCert.pem;
+  // `--no-collection-tls-overrides`: the collection cannot relax verification,
+  // replace the CA or change the cipher / minimum-version policy.
+  if (!ignoreWeakeningOverrides) {
+    if (settings.verifySsl === false) connect.rejectUnauthorized = false;
+    if (settings.caCert?.pem) connect.ca = settings.caCert.pem;
+  }
   const cc = settings.clientCert;
   if (cc && (cc.pfx || (cc.cert && cc.key))) {
     const passphrase = readSecret(cc.passphrase, 'client certificate passphrase');
@@ -88,9 +93,36 @@ export function requestConnectOptions(
     if (passphrase) connect.passphrase = passphrase;
   }
   if (settings.serverCipherOrder) connect.honorCipherOrder = true;
-  if (settings.cipherSuites) connect.ciphers = settings.cipherSuites;
-  if (settings.minTlsVersion) connect.minVersion = settings.minTlsVersion;
+  if (!ignoreWeakeningOverrides) {
+    if (settings.cipherSuites) connect.ciphers = settings.cipherSuites;
+    if (settings.minTlsVersion) connect.minVersion = settings.minTlsVersion;
+  }
   return { ok: true, connect };
+}
+
+/**
+ * The one stderr warning for a run when a collection turns certificate
+ * verification off or replaces the trusted CA without the operator passing
+ * `--insecure` / `--ca`. Names the first offending request. Undefined when
+ * nothing applies (or the operator opted out with `--no-collection-tls-overrides`).
+ */
+export function collectionTlsOverrideWarning(
+  requests: ReadonlyArray<{ name: string; settings: RequestSettingsOverride | undefined }>,
+  ignoreOverrides: boolean
+): string | undefined {
+  if (ignoreOverrides) return undefined;
+  const hits = requests.filter((r) => r.settings?.verifySsl === false || !!r.settings?.caCert?.pem);
+  const first = hits[0];
+  if (!first) return undefined;
+  const what =
+    first.settings?.verifySsl === false
+      ? 'disables TLS certificate verification'
+      : 'replaces the trusted CA';
+  const more = hits.length > 1 ? ` (and ${hits.length - 1} more)` : '';
+  return (
+    `[restura] WARNING: the collection's request "${first.name}"${more} ${what}. ` +
+    'Pass --no-collection-tls-overrides to ignore collection-level TLS overrides.\n'
+  );
 }
 
 type ProxyChoice =
@@ -142,9 +174,9 @@ function requestProxy(
 export function requestDispatcher(
   settings: RequestSettingsOverride | undefined,
   url: string,
-  opts: Pick<ExecuteOptions, 'tls' | 'proxy' | 'allowLocalhost'>
+  opts: Pick<ExecuteOptions, 'tls' | 'proxy' | 'allowLocalhost' | 'ignoreCollectionTlsOverrides'>
 ): { ok: true; dispatcher?: Dispatcher } | Refusal {
-  const tls = requestConnectOptions(settings);
+  const tls = requestConnectOptions(settings, opts.ignoreCollectionTlsOverrides === true);
   if (!tls.ok) return tls;
   const proxy = requestProxy(settings, url, opts.allowLocalhost);
   if (!proxy.ok) return proxy;

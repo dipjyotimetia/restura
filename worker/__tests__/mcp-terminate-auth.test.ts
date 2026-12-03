@@ -38,7 +38,10 @@ describe('/api/mcp/terminate auth gate', () => {
   it('rejects a missing or wrong token (401)', async () => {
     const fetchMock = vi.fn();
     vi.stubGlobal('fetch', fetchMock);
-    const env = { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' };
+    const env = {
+      ENVIRONMENT: 'production',
+      WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij',
+    };
     expect((await terminate({}, env)).status).toBe(401);
     expect((await terminate({ 'X-Restura-Proxy-Token': 'wrong' }, env)).status).toBe(401);
     expect(fetchMock).not.toHaveBeenCalled();
@@ -48,8 +51,8 @@ describe('/api/mcp/terminate auth gate', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(null, { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     const res = await terminate(
-      { 'X-Restura-Proxy-Token': 'secret-token' },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' }
+      { 'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij' },
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(res.status).toBe(200);
     expect((fetchMock.mock.calls[0]?.[1] as RequestInit).method).toBe('DELETE');
@@ -63,8 +66,11 @@ describe('/api/mcp/terminate auth gate', () => {
       headers: { 'X-Pad': 'a'.repeat(70 * 1024) },
     });
     const res = await terminate(
-      { 'X-Restura-Proxy-Token': 'secret-token', 'Content-Length': String(big.length) },
-      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' },
+      {
+        'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij',
+        'Content-Length': String(big.length),
+      },
+      { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' },
       big
     );
     expect(res.status).toBe(413);

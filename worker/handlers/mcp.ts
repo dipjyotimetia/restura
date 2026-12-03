@@ -197,9 +197,14 @@ async function readSseForReply(
   }
 }
 
+/** Request cap: a JSON-RPC call plus headers is small (replies have their own cap). */
+const MAX_MCP_REQUEST_BYTES = 1024 * 1024;
+
 export function createMcpHandler(nodeFetch?: NodeGuardedFetch) {
   return async function mcpHandler(c: Context<{ Bindings: Env }>) {
-    const parsed = await parseJsonBody(c.req.raw, McpRequestBodySchema);
+    const parsed = await parseJsonBody(c.req.raw, McpRequestBodySchema, {
+      maxBytes: MAX_MCP_REQUEST_BYTES,
+    });
     if (!parsed.ok) {
       return c.json({ error: parsed.error }, parsed.status);
     }

@@ -20,6 +20,7 @@ import type {
 import { type LoadedRequest, loadCollection } from './collectionLoader.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
+import { collectionTlsOverrideWarning } from './executors/http-transport.js';
 import type { ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
@@ -122,6 +123,8 @@ export interface RunOptions {
    * report has any entry — something was dropped, approximated or skipped.
    */
   strictImport?: boolean;
+  /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
+  ignoreCollectionTlsOverrides?: boolean;
   /**
    * Cooperative cancel (Ctrl-C / SIGTERM from `restura run`): in-flight sends
    * are aborted, no further item or retry starts, and the partial result is
@@ -245,6 +248,15 @@ async function runCollectionWithSessions(
   if (versionWarning) process.stderr.write(versionWarning);
   const transportWarning = requestTransportWarning(filtered, process.env, options.proxy);
   if (transportWarning) process.stderr.write(transportWarning);
+  const tlsOverrideWarning = collectionTlsOverrideWarning(
+    filtered.flatMap((r) =>
+      r.type === 'http'
+        ? [{ name: r.request.name, settings: (r.request as HttpRequest).settings }]
+        : []
+    ),
+    options.ignoreCollectionTlsOverrides === true
+  );
+  if (tlsOverrideWarning) process.stderr.write(tlsOverrideWarning);
 
   // One iteration (with empty row vars) by default; multiple when --data is set.
   const iterations = resolveIterationRows({
@@ -414,6 +426,7 @@ async function runCollectionWithSessions(
             ...(dispatcher ? { dispatcher } : {}),
             ...(options.tls ? { tls: options.tls } : {}),
             ...(options.proxy ? { proxy: options.proxy } : {}),
+            ...(options.ignoreCollectionTlsOverrides ? { ignoreCollectionTlsOverrides: true } : {}),
             mcpSessions,
             oauth2TokenCache,
             ...(options.externalSecretResolver

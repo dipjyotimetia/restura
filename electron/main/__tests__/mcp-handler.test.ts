@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as IpcUtils from '../ipc/ipc-utils';
+import { tlsGroupOptions } from '../security/tls-groups';
 
 const mockHandle = vi.hoisted(() => vi.fn());
 const mockEmitTo = vi.hoisted(() => vi.fn());
@@ -243,6 +244,7 @@ describe('mcp-handler (SDK-backed)', () => {
     });
     expect(mockCreatePinnedFetch).toHaveBeenCalledWith('mcp.example.com', '93.184.216.34', {
       rejectUnauthorized: true,
+      ...tlsGroupOptions(),
     });
 
     // The SDK transport only ever gets the fetch that refuses redirects.

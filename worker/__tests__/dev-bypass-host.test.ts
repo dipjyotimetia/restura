@@ -64,10 +64,13 @@ describe('dev-bypass Host allowlist (DNS rebinding)', () => {
       'http://restura.corp.example/api/ws-ticket',
       {
         method: 'POST',
-        headers: { 'content-type': 'application/json', 'x-restura-proxy-token': 't' },
+        headers: {
+          'content-type': 'application/json',
+          'x-restura-proxy-token': 'test-proxy-token-0123456789-abcdefghij',
+        },
         body: JSON.stringify({ url: 'wss://echo.example/' }),
       },
-      { WORKER_PROXY_TOKEN: 't' }
+      { WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' }
     );
     expect(res.status).not.toBe(403);
   });

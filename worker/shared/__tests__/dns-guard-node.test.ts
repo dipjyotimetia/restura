@@ -167,7 +167,7 @@ describe('assertNodeHostnameSafe — metadata / credential endpoints and loopbac
       mockedLookup.mockResolvedValue([{ address, family: address.includes(':') ? 6 : 4 }]);
       await expect(
         assertNodeHostnameSafe('rebind.example', { allowPrivateIPs: true })
-      ).rejects.toThrow(/loopback/i);
+      ).rejects.toThrow(/^Blocked: rebind\.example resolves to a private or reserved address$/);
     }
   );
 
@@ -177,4 +177,27 @@ describe('assertNodeHostnameSafe — metadata / credential endpoints and loopbac
       assertNodeHostnameSafe('jenkins.corp.example', { allowPrivateIPs: true })
     ).resolves.toEqual([{ address: '10.1.2.3', family: 4 }]);
   });
+});
+
+describe('assertNodeHostnameSafe — resolved addresses are not disclosed to the caller', () => {
+  it.each(['10.1.2.3', '127.0.0.1', '169.254.169.254', 'fd00::1'])(
+    'omits %s from the error and logs it server-side',
+    async (address) => {
+      mockedLookup.mockResolvedValue([{ address, family: address.includes(':') ? 6 : 4 }]);
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+      try {
+        const err = await assertNodeHostnameSafe('internal.example', {}).then(
+          () => null,
+          (e: Error) => e
+        );
+        expect(err?.message).toBe(
+          'Blocked: internal.example resolves to a private or reserved address'
+        );
+        expect(err?.message).not.toContain(address);
+        expect(warn.mock.calls.flat().join(' ')).toContain(address);
+      } finally {
+        warn.mockRestore();
+      }
+    }
+  );
 });

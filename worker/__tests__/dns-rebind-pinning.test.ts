@@ -79,14 +79,17 @@ afterEach(() => {
 });
 
 const app = createApp(NODE_DEPS_FOR_TEST);
-const ENV = { WORKER_PROXY_TOKEN: 'tok' };
+const ENV = { WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' };
 
 async function post(path: string, body: unknown): Promise<Response> {
   return app.request(
     `http://localhost${path}`,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-restura-proxy-token': 'tok' },
+      headers: {
+        'content-type': 'application/json',
+        'x-restura-proxy-token': 'test-proxy-token-0123456789-abcdefghij',
+      },
       body: JSON.stringify(body),
     },
     { ...ENV }

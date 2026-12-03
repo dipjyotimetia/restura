@@ -7,6 +7,7 @@ import {
   createPinnedFetch,
   type SafeAddress,
 } from './safe-connect';
+import { tlsGroupOptions } from './tls-groups';
 import { buildTlsClientMaterial } from './tls-material';
 
 export interface PolicyTransportProxy {
@@ -92,6 +93,7 @@ export function createPolicyPinnedFetch(
 function policyConnectOptions(config: PolicyTransportConfig): Record<string, unknown> {
   return {
     rejectUnauthorized: config.verifySsl,
+    ...tlsGroupOptions(),
     ...buildTlsClientMaterial(config),
     ...(config.serverCipherOrder ? { honorCipherOrder: true } : {}),
     ...(config.minTlsVersion ? { minVersion: config.minTlsVersion } : {}),

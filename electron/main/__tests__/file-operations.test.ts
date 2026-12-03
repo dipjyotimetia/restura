@@ -45,7 +45,7 @@ vi.mock('electron', () => {
   };
 });
 
-import { mkdir, rm, symlink } from 'node:fs/promises';
+import { mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { app, ipcMain } from 'electron';
 import { IPC } from '../../shared/channels';
 import { isPathRealSafe, isPathSafe, registerFileOperationsIPC } from '../storage/file-operations';
@@ -159,6 +159,34 @@ describe('isPathRealSafe', () => {
     expect(isPathSafe(path.join(root, 'innocent', 'config'))).toBe(true);
     await expect(isPathRealSafe(path.join(root, 'innocent', 'config'))).resolves.toBe(false);
   });
+
+  it.each([
+    ['a site-packages directory', ['lib', 'python3.12', 'site-packages'], 'evil.py'],
+    ['a PowerShell profile folder under Documents', ['WindowsPowerShell'], 'Modules.psm1'],
+  ])('rejects a symlink whose real target is %s', async (_label, targetSegments, file) => {
+    const root = '/tmp/test-documents';
+    const target = path.join(root, ...targetSegments);
+    await mkdir(target, { recursive: true });
+    const link = path.join(root, `innocent-${targetSegments.join('-')}`);
+    await rm(link, { force: true, recursive: true });
+    await symlink(target, link);
+
+    expect(isPathSafe(path.join(link, file))).toBe(true);
+    await expect(isPathRealSafe(path.join(link, file))).resolves.toBe(false);
+  });
+
+  it('rejects a symlinked file whose real target is a *.pth file', async () => {
+    const root = '/tmp/test-documents';
+    const real = path.join(root, 'pth-target', 'distutils-precedence.pth');
+    await mkdir(path.dirname(real), { recursive: true });
+    await writeFile(real, '');
+    const link = path.join(root, 'harmless.txt');
+    await rm(link, { force: true });
+    await symlink(real, link);
+
+    expect(isPathSafe(link)).toBe(true);
+    await expect(isPathRealSafe(link)).resolves.toBe(false);
+  });
 });
 
 describe('isPathSafe — tighter allowlist', () => {
@@ -220,5 +248,78 @@ describe('isPathSafe — tighter allowlist', () => {
     // Documents is usually a separate allowed root; this path may exist under
     // home anyway. The point: not every subdir under $HOME is blocked.
     expect(isPathSafe(path.join(home, 'Downloads', 'foo.json'))).toBe(true);
+  });
+});
+
+describe('isPathSafe — code-execution and credential denylist', () => {
+  const home = '/tmp/test-home';
+  const docs = '/tmp/test-documents';
+  const denied: string[] = [
+    // PowerShell profiles
+    `${docs}/WindowsPowerShell/Microsoft.PowerShell_profile.ps1`,
+    `${docs}/PowerShell/profile.ps1`,
+    `${docs}/powershell/x.txt`,
+    `${home}/Documents/WindowsPowerShell/profile.ps1`,
+    `${home}/OneDrive/Documents/PowerShell/anything.txt`,
+    `${home}/projects/CurrentUserAllHosts_profile.ps1`,
+    `${home}/.config/powershell/profile.ps1`,
+    // Python startup hooks
+    `${home}/.venv/lib/python3.12/site-packages/evil.pth`,
+    `${home}/.local/lib/python3.12/site-packages/sitecustomize.py`,
+    `${home}/x/dist-packages/foo.py`,
+    `${home}/projects/anywhere/evil.pth`,
+    `${home}/projects/anywhere/EVIL.PTH`,
+    // editors
+    `${home}/.vimrc`,
+    `${home}/.gvimrc`,
+    `${home}/.vim/plugin/x.vim`,
+    `${home}/.config/nvim/init.lua`,
+    `${home}/.emacs`,
+    `${home}/.emacs.d/init.el`,
+    // PATH dirs
+    `${home}/.local/bin/tool`,
+    `${home}/bin/tool`,
+    // shell rc
+    `${home}/.bashrc`,
+    `${home}/.zshrc`,
+    `${home}/.profile`,
+    `${home}/.bash_profile`,
+    `${home}/.zprofile`,
+    `${home}/.zshenv`,
+    `${home}/.config/fish/config.fish`,
+    // autostart
+    `${home}/.config/autostart/x.desktop`,
+    `${home}/Library/LaunchAgents/x.plist`,
+    `${home}/AppData/Roaming/Microsoft/Windows/Start Menu/Programs/Startup/x.bat`,
+    // credentials
+    `${home}/.npmrc`,
+    `${home}/.pypirc`,
+    `${home}/.netrc`,
+    `${home}/.docker/config.json`,
+    `${home}/.kube/config`,
+    `${home}/.git-credentials`,
+    `${home}/.gitconfig`,
+    // case-insensitive volumes
+    `${home}/.VIMRC`,
+    `${home}/.Config/NVIM/init.lua`,
+  ];
+
+  it.each(denied)('refuses %s', (p) => {
+    expect(isPathSafe(p)).toBe(false);
+  });
+
+  const allowed: string[] = [
+    `${home}/projects/a.json`,
+    `${home}/.vimrc-notes/a.txt`,
+    `${home}/binaries/a.json`,
+    `${home}/projects/profile.json`,
+    `${home}/projects/pth.txt`,
+    `${home}/projects/site-packages-notes/a.json`,
+    `${docs}/PowerShellNotes/a.md`,
+    `${docs}/restura/a.json`,
+  ];
+
+  it.each(allowed)('still allows %s', (p) => {
+    expect(isPathSafe(p)).toBe(true);
   });
 });

@@ -13,7 +13,9 @@ import { primeStdioConsentMacKey } from './security/mcp-stdio-consent';
 import { primeStoreKeys } from './security/store-keys';
 import { createMainWindow, getActiveWindow } from './window-manager';
 
-const isDev = process.env.NODE_ENV === 'development';
+// Dev mode requires an unpackaged app: a packaged build launched with
+// NODE_ENV=development must not load the dev server or open DevTools.
+const isDev = process.env.NODE_ENV === 'development' && !app.isPackaged;
 
 // IPC sender trust: the Vite dev-server origin (http://localhost:5173) is only
 // trusted for an unpackaged dev run — a packaged build trusts nothing but its

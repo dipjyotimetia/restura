@@ -12,7 +12,10 @@ import app from '../index';
  */
 
 const DEV_BYPASS: Partial<Env> = { ENVIRONMENT: 'development', DEV_BYPASS_AUTH: 'true' };
-const TOKEN_ENV: Partial<Env> = { ENVIRONMENT: 'production', WORKER_PROXY_TOKEN: 'secret-token' };
+const TOKEN_ENV: Partial<Env> = {
+  ENVIRONMENT: 'production',
+  WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij',
+};
 
 const proxyBody = JSON.stringify({ method: 'GET', url: 'http://127.0.0.1:9/' });
 
@@ -72,7 +75,10 @@ describe('/api/* JSON POST routes require application/json', () => {
   it('rejects a cross-site text/plain POST even with a valid token', async () => {
     const res = await post(
       '/api/proxy',
-      { 'Content-Type': 'text/plain', 'X-Restura-Proxy-Token': 'secret-token' },
+      {
+        'Content-Type': 'text/plain',
+        'X-Restura-Proxy-Token': 'test-proxy-token-0123456789-abcdefghij',
+      },
       TOKEN_ENV
     );
     expect(res.status).toBe(415);

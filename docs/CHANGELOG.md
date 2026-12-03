@@ -12,7 +12,26 @@ Older tags are not copied here. `main` is v1.19.0, so there is nothing unrelease
 
 ## [Unreleased]
 
-No changes since 1.19.0.
+### Security
+
+- **Breaking for self-host:** `WORKER_PROXY_TOKEN` must be at least 32
+  characters; a shorter token makes every `/api` request return 503. Generate
+  one with `openssl rand -hex 32`. Failed proxy auth is now throttled per
+  client IP (10/min, then 429 for failing attempts only).
+- The Node dev auth bypass also requires a loopback socket peer; the
+  loopback-bound `docker-compose.local.yml` opts out with
+  `DEV_BYPASS_ALLOW_REMOTE_PEER=true`.
+- Production Worker enforces the shared Cloudflare rate-limit binding.
+- Self-host serves the SPA with the same security headers as `public/_headers`.
+- Desktop: git is resolved to an absolute path (never the repo folder on
+  Windows), and network git commands refuse repo-configured credential helpers
+  or askpass programs; renderer file access denies more code-execution paths;
+  the mock server checks `Host`.
+- Desktop outbound TLS prefers hybrid post-quantum key exchange
+  (`X25519MLKEM768`), feature-detected.
+- CLI warns when a collection disables TLS verification or replaces the CA;
+  `--no-collection-tls-overrides` ignores those settings.
+- Patched `cross-spawn`, nested `ws`, `glob`, `minimatch` and `engine.io`.
 
 ## [1.19.0] - 2026-11-17
 

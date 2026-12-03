@@ -12,7 +12,24 @@
   // Preview/prod deploys MUST set WORKER_PROXY_TOKEN, or REQUIRE_CF_ACCESS=true with CF_ACCESS_TEAM_DOMAIN and CF_ACCESS_AUD, via secrets.
   "vars": {
     "ENVIRONMENT": "production",
-    "ALLOWED_ORIGIN": "https://restura.dev,https://restura.pages.dev,https://*.restura.pages.dev"
+    "ALLOWED_ORIGIN": "https://restura.dev,https://restura.pages.dev,https://*.restura.pages.dev",
+    // Enforce the colo-distributed Cloudflare Rate Limiting binding. If the
+    // binding is absent or its limit() call throws, the middleware falls back
+    // to the per-isolate limiter (worker/middleware/rateLimiter.ts).
+    "RATE_LIMITER": "binding"
+  },
+  // Production rate-limit namespace — distinct from preview (1001) so the two
+  // environments never share counters. 100 requests per 60s per client key;
+  // period must be one of {10, 60} per the binding contract.
+  "unsafe": {
+    "bindings": [
+      {
+        "name": "RATE_LIMITER_BINDING",
+        "type": "ratelimit",
+        "namespace_id": "1002",
+        "simple": { "limit": 100, "period": 60 }
+      }
+    ]
   },
   "observability": {
     "enabled": true

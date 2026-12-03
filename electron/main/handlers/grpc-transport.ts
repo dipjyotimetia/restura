@@ -11,6 +11,7 @@ import {
   createGrpcTransport,
 } from '@connectrpc/connect-node';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
@@ -79,6 +80,8 @@ function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: GrpcTlsConf
     const bareHost = host.replace(/^\[|\]$/g, '');
     if (isIP(bareHost) === 0) nodeOptions.servername = host;
     if (tls?.verifySsl === false) nodeOptions.rejectUnauthorized = false;
+    // Hybrid PQ key exchange first; connect-node hands these to Node http2/tls.
+    Object.assign(nodeOptions, tlsGroupOptions());
     // mTLS client cert (PKCS#12 or cert+key, with a main-resolved passphrase) +
     // custom CA. Shared with the HTTP handler so cert/CA handling can't drift.
     if (tls) Object.assign(nodeOptions, buildTlsClientMaterial(tls));

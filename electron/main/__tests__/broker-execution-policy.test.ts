@@ -6,6 +6,7 @@ import {
 } from '../security/broker-execution-policy';
 import { setExecutionPolicy } from '../security/execution-policy';
 import { __setSecretStoreForTests } from '../security/secret-handle-store';
+import { tlsGroupOptions } from '../security/tls-groups';
 
 const globalClientCert = { format: 'pem' as const, cert: 'GLOBAL-CERT', key: 'GLOBAL-KEY' };
 const hostClientCert = { format: 'pfx' as const, pfx: 'aG9zdC1wZng=' };
@@ -241,6 +242,7 @@ describe('broker execution policy', () => {
         key: 'GLOBAL-KEY',
         ca: 'GLOBAL-CA',
         rejectUnauthorized: true,
+        ...tlsGroupOptions(),
       });
     });
 

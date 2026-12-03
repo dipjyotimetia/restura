@@ -18,6 +18,8 @@ export type Env = {
    * Set only in .dev.vars / .env for self-hosted dev; never in production.
    */
   DEV_BYPASS_AUTH?: string;
+  /** Node dev bypass only: accept a non-loopback socket peer (container port mapping). */
+  DEV_BYPASS_ALLOW_REMOTE_PEER?: string;
   /**
    * Relax the SSRF guard to allow RFC 1918 / link-local / CGNAT upstreams.
    * For self-hosted enterprise deployments that need to reach internal

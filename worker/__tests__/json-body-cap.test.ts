@@ -13,7 +13,7 @@ const app = createApp({
   websocketHandler: async (c) => c.text('x'),
 });
 
-const PROD_ENV = { WORKER_PROXY_TOKEN: 'tok' };
+const PROD_ENV = { WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' };
 
 /**
  * A chunked JSON-whitespace body of `totalChunks` chunks (finite, so a red run
@@ -41,7 +41,10 @@ async function postChunked(path: string, chunkBytes: number, totalChunks: number
     path,
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-restura-proxy-token': 'tok' },
+      headers: {
+        'content-type': 'application/json',
+        'x-restura-proxy-token': 'test-proxy-token-0123456789-abcdefghij',
+      },
       body: stream,
       duplex: 'half',
     } as RequestInit,
