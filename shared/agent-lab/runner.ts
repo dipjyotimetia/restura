@@ -1,3 +1,4 @@
+import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '../protocol/ai/untrusted';
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
 import { type ContextPacket, type GroundingSelection, renderContextPacket } from './grounding';
 import { evaluateToolPolicy, type PermissionClass } from './policy';
@@ -70,6 +71,22 @@ export function truncateToolOutputForModel(
     },
     ...kept,
   ];
+}
+
+/**
+ * Wrap tool output in an untrusted-data fence before it re-enters the model
+ * context. Text/JSON blocks are fenced individually; non-text blocks (images,
+ * documents) pass through unchanged.
+ */
+export function fenceToolOutput(toolName: string, blocks: ContentBlock[]): ContentBlock[] {
+  const kind = `tool-output:${toolName}`;
+  return blocks.map((block): ContentBlock => {
+    if (block.type === 'text') return { ...block, text: fenceUntrusted(kind, block.text) };
+    if (block.type === 'json') {
+      return { type: 'text', text: fenceUntrusted(kind, JSON.stringify(block.value) ?? '') };
+    }
+    return block;
+  });
 }
 
 export interface AgentTool {
@@ -323,6 +340,7 @@ export class AgentRunner {
           role: 'system',
           content: [
             { type: 'text', text: agent.instructions },
+            { type: 'text' as const, text: UNTRUSTED_DATA_NOTICE },
             ...(evidence ? [{ type: 'text' as const, text: evidence }] : []),
           ],
         },
@@ -566,7 +584,7 @@ export class AgentRunner {
             messages.push({
               role: 'tool',
               toolCallId: toolCall.id,
-              content: truncateToolOutputForModel(toolOutput),
+              content: fenceToolOutput(toolCall.name, truncateToolOutputForModel(toolOutput)),
             });
           } catch (cause) {
             const toolError = cause instanceof Error ? cause.message : String(cause);

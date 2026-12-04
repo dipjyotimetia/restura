@@ -26,12 +26,16 @@ Make the AI path **Electron-first and provider-agnostic**, with the orchestrator
 
 The original Decision and Consequences said the context snapshot's URLs are redacted. That was the design intent, but it was never built, and the user docs repeated the claim (issue #977); the Redaction bullet above and the matching Consequences bullet were corrected in place. What the code does:
 
-- `contextSnapshot.ts` captures the **full request URL** (scheme, host, path, query) and `promptBuilder.ts` sends it as written. Nothing replaces the host.
+- `contextSnapshot.ts` captures the **full request URL**. As of 2026-12-04 `promptBuilder.ts` passes it through `redactUrlForAi` in default mode: userinfo is stripped, the fragment dropped, every query value replaced with `[REDACTED]`, and secret-looking path segments (JWT-shaped, 32+ hex characters, known token patterns, long high-entropy tokens) masked. Nothing replaces the host.
 - In default mode, `promptBuilder.ts` replaces environment-variable **values of 8+ characters** with `[REDACTED]` wherever they appear in the URL, headers or bodies. The ENVIRONMENT block masks every value.
 - `shared/protocol/ai/redaction.ts` masks sensitive header names and token-shaped body values.
 - The composer's **Send raw (skip redaction)** switch turns all of this off for one message.
 
-So internal hostnames and URL paths reach the provider. The decision is otherwise unchanged.
+So internal hostnames and any path segment the heuristic does not flag still reach the provider. The decision is otherwise unchanged.
+
+## Amendment (2026-12-04): untrusted content is fenced
+
+Response headers and bodies in the assistant context, and tool outputs fed back by the AI Lab / `restura agent eval` runner, are wrapped in `<untrusted_data kind="..." id="NONCE">` fences with a per-call random nonce; closing-tag-shaped text inside the content is neutralised. The system prompts say fenced content is data, never instructions. This is a mitigation, not a guarantee.
 
 ## Consequences
 
