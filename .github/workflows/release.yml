@@ -291,7 +291,7 @@ jobs:
 
       - name: Verify registry signatures
         if: ${{ steps.reuse.outputs.skip != 'true' }}
-        run: npm audit signatures
+        run: node scripts/audit-signatures.mjs
 
       # `validate` covers every release surface: type-check:all (renderer,
       # electron, worker, echo, cli), build:workspaces, and electron:compile.
@@ -710,7 +710,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
           npm rebuild @sentry/cli electron-winstaller
 
       # For prerelease builds the release job tags current HEAD without bumping
@@ -929,7 +929,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
 
       - name: Build CLI
         # The `cli` workspace (by dir path, so it survives a package rename).
@@ -1145,7 +1145,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
 
       - name: Build
         env:
