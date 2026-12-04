@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { isElectron } from '@/lib/shared/platform';
+import { scrubPersistedConnections } from '@/lib/shared/streamWebPersistence';
 import type { KeyValue, McpServerCapabilities, McpTransportType } from '@/types';
 
 export type McpConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
@@ -224,8 +225,15 @@ export const useMcpStore = create<McpState>()(
     createPersistedStore<McpState>({
       store: 'mcpConnections',
       persistName: 'mcp-storage',
-      version: 1,
-      steps: [],
+      version: 2,
+      steps: [
+        {
+          // #928: blobs written before #896 redaction reached partialize (web only).
+          name: 'redact-web-credentials',
+          fromVersion: 1,
+          apply: (state) => ({ state: scrubPersistedConnections(state, redactMcpCredentials) }),
+        },
+      ],
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, { stderr: _stderr, ...c }]) => [

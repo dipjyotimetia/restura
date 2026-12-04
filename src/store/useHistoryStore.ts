@@ -1,4 +1,5 @@
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
+import { MIN_SECRET_LITERAL_LENGTH } from '@shared/protocol/ai/redaction';
 import { redactSecretKeyValues } from '@shared/secrets/key-value-redaction';
 import { REQUEST_SECRET_SLOTS } from '@shared/secrets/request-secret-slots';
 import { blankSecretSlots } from '@shared/secrets/secret-slot';
@@ -10,6 +11,7 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
+import { useEnvironmentStore } from './useEnvironmentStore';
 import { useSettingsStore } from './useSettingsStore';
 
 interface HistoryState {
@@ -70,7 +72,90 @@ export function toHistoryRequest(request: Request): Request {
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
       : request;
-  return blankSecretSlots(HISTORY_SECRET_SLOTS, { ...slim }) as Request;
+  const blanked = blankSecretSlots(HISTORY_SECRET_SLOTS, { ...slim }) as Record<string, unknown>;
+  return restoreTemplateRows(slim as Record<string, unknown>, blanked) as unknown as Request;
+}
+
+/**
+ * A credential row whose value is only `{{var}}` references (optionally behind an
+ * auth scheme word: `Bearer {{token}}`) holds no secret, and blanking it would
+ * make "re-send from history" send an empty credential. The template is kept so
+ * a re-send re-resolves it from whichever environment is active.
+ */
+const TEMPLATE_ONLY_VALUE =
+  /^\s*(?:(?:Bearer|Basic|Token|Digest|ApiKey)\s+)?(?:\{\{(?!\s*\}\})[^{}\r\n]+\}\}\s*)+$/i;
+
+const ROW_LIST_FIELDS = ['headers', 'params', 'pathVariables', 'metadata'] as const;
+
+function restoreTemplateRows(
+  original: Record<string, unknown>,
+  blanked: Record<string, unknown>
+): Record<string, unknown> {
+  const out = blanked;
+  for (const field of ROW_LIST_FIELDS) {
+    const before = original[field];
+    const after = blanked[field];
+    if (!Array.isArray(before) || !Array.isArray(after) || before.length !== after.length) continue;
+    out[field] = after.map((row, index) => {
+      const orig = before[index] as { value?: unknown } | undefined;
+      const cur = row as { value?: unknown };
+      return cur.value === '' &&
+        typeof orig?.value === 'string' &&
+        TEMPLATE_ONLY_VALUE.test(orig.value)
+        ? { ...(row as object), value: orig.value }
+        : row;
+    });
+  }
+  return out;
+}
+
+/** Plaintext values of the active environment's secret variables (never SecretRef handles). */
+function activeSecretValues(): string[] {
+  const variables = useEnvironmentStore.getState().getActiveEnvironment()?.variables ?? [];
+  return variables
+    .filter(
+      (v) =>
+        v.enabled &&
+        v.secret === true &&
+        typeof v.value === 'string' &&
+        v.value.length >= MIN_SECRET_LITERAL_LENGTH
+    )
+    .map((v) => v.value);
+}
+
+/**
+ * The URL a send resolved to, as stored: userinfo and credential-named query
+ * values are blanked, and any resolved secret-variable value is masked even
+ * under a harmless-looking key (`?sig=` is caught by name, `?x=<secret>` by value).
+ */
+export function toHistoryResolvedUrl(
+  resolvedUrl: string,
+  secretValues: readonly string[] = []
+): string {
+  let out = redactUrlCredentialsForStorage(resolvedUrl);
+  for (const value of secretValues) {
+    for (const form of new Set([value, encodeURIComponent(value)])) {
+      if (form) out = out.split(form).join('[REDACTED]');
+    }
+  }
+  return out;
+}
+
+/** Scrub one persisted entry (migration). Never throws: a bad entry is dropped to its safe parts. */
+export function scrubHistoryItem(entry: HistoryItem): HistoryItem {
+  try {
+    return {
+      ...entry,
+      request: toHistoryRequest(entry.request),
+      ...(entry.response && { response: toHistoryResponse(entry.response) }),
+      ...(typeof entry.resolvedUrl === 'string' && {
+        resolvedUrl: toHistoryResolvedUrl(entry.resolvedUrl),
+      }),
+    };
+  } catch {
+    const { response: _r, resolvedUrl: _u, ...rest } = entry;
+    return rest as HistoryItem;
+  }
 }
 
 /** Response headers and cookies carry session credentials (`Set-Cookie`, tokens). */
@@ -119,7 +204,7 @@ export const useHistoryStore = create<HistoryState>()(
             request: toHistoryRequest(request),
             ...(response !== undefined && { response: toHistoryResponse(response) }),
             ...(resolvedUrl !== undefined && {
-              resolvedUrl: redactUrlCredentialsForStorage(resolvedUrl),
+              resolvedUrl: toHistoryResolvedUrl(resolvedUrl, activeSecretValues()),
             }),
             timestamp: Date.now(),
           };
@@ -203,7 +288,7 @@ export const useHistoryStore = create<HistoryState>()(
     }),
     {
       name: 'history-storage',
-      version: 3, // v3: SecretValue widening (ADR-0007)
+      version: 4, // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time redaction (#924)
       storage: dexieStorageAdapters.history(),
       migrate: (persistedState, version) => {
         let state = persistedState as HistoryState | null;
@@ -218,6 +303,9 @@ export const useHistoryStore = create<HistoryState>()(
               return { ...entry, request: { ...request, auth } } as HistoryItem;
             }),
           };
+        }
+        if (state && version < 4 && Array.isArray(state.history)) {
+          state = { ...state, history: state.history.map(scrubHistoryItem) };
         }
         return state as HistoryState;
       },
