@@ -9,6 +9,7 @@
 // the supply-chain check is not weakened.
 
 import { spawnSync } from 'node:child_process';
+import { pathToFileURL } from 'node:url';
 
 const MAX_ATTEMPTS = Number(process.env.AUDIT_SIGNATURES_ATTEMPTS ?? 4);
 const BASE_DELAY_MS = Number(process.env.AUDIT_SIGNATURES_DELAY_MS ?? 5000);
@@ -58,6 +59,8 @@ function main() {
   return 1;
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL, not a `file://` template: on Windows argv[1] has backslashes
+// and a drive letter, so the template never matched and the check was skipped.
+if (import.meta.url === pathToFileURL(process.argv[1] ?? '').href) {
   process.exit(main());
 }
