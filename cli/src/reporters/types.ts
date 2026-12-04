@@ -1,3 +1,4 @@
+import type { ContractCheck } from '@shared/contracts/check';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
 import type { CliPostmanImportReport } from '../runner/postmanImport.js';
 
@@ -57,6 +58,12 @@ export interface RequestRunResult {
   skipped?: boolean;
   /** `console.*` output of this request's scripts, pre-request first; absent when none. */
   consoleLogs?: ScriptConsoleLine[];
+  /**
+   * OpenAPI contract validation of the HTTP response (spec attached to the
+   * collection, not `--no-contract`). A `fail` also adds a failed `Contract`
+   * assertion and fails the request; absent when no spec applies.
+   */
+  contract?: ContractCheck;
 }
 
 /**

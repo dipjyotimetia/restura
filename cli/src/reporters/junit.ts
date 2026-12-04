@@ -63,7 +63,14 @@ export function renderJUnitXml(result: RunResult): string {
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><error message="${escapeXml(r.errorMessage)}">${detail}</error></testcase>`;
       }
       if (!r.passed) {
-        const msg = failed.length > 0 ? `${failed.length} assertion(s) failed` : `HTTP ${r.status}`;
+        const violations = r.contract?.status === 'fail' ? r.contract.violations.length : 0;
+        const msg =
+          violations > 0
+            ? `${violations} contract violation(s)` +
+              (failed.length > 1 ? `, ${failed.length - 1} assertion(s) failed` : '')
+            : failed.length > 0
+              ? `${failed.length} assertion(s) failed`
+              : `HTTP ${r.status}`;
         const detail = escapeXml(failureDetail(r));
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><failure message="${escapeXml(msg)}">${detail}</failure></testcase>`;
       }

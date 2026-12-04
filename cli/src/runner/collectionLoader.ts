@@ -20,6 +20,7 @@ import { resolveMcpEffectiveAuth } from '@shared/protocol/mcp-auth';
 import type {
   AuthConfig,
   Collection,
+  ContractSpecSource,
   GrpcRequest,
   HttpRequest,
   McpRequest,
@@ -123,6 +124,8 @@ export interface LoadedCollection {
      * sent with no value for one fails, the rest of the run carries on.
      */
     secretVariableNames?: string[];
+    /** OpenAPI spec attached to the collection (`x-restura-contract`); validated against by `restura run`. */
+    contractSpec?: ContractSpecSource;
   };
   requests: LoadedRequest[];
   /** Items the CLI cannot run, in tree order (see `SkippedItem`). */
@@ -292,6 +295,7 @@ function splitCollectionVariables(
 function extractMeta(c: Collection): LoadedCollection['meta'] {
   const out: LoadedCollection['meta'] = { name: c.name };
   if (c.description) out.description = c.description;
+  if (c.contractSpec) out.contractSpec = c.contractSpec;
   const split = splitCollectionVariables(c.variables);
   if (split.variables.length > 0) out.variables = split.variables;
   if (split.secretNames.length > 0) out.secretVariableNames = split.secretNames;

@@ -51,6 +51,8 @@ export interface RunOpts {
   strictImport?: boolean;
   /** Exit 1 when any item was skipped (a preset, placeholder or unknown kind the CLI cannot run). */
   failOnSkip?: boolean;
+  /** commander's negated flag: false when `--no-contract` is passed. */
+  contract?: boolean;
   /** commander's negated flag: false when `--no-collection-tls-overrides` is passed. */
   collectionTlsOverrides?: boolean;
 }
@@ -143,6 +145,10 @@ export function registerRunCommand(program: Command): void {
     .option('--ws-duration <ms>', 'How long to keep WebSocket connections open', '5000')
     .option('--ws-messages <n>', 'Stop a WebSocket after N messages received')
     .option('--insecure', 'Skip TLS certificate verification (self-signed / staging)')
+    .option(
+      '--no-contract',
+      'Do not validate responses against the OpenAPI spec the collection attaches (on by default)'
+    )
     .option(
       '--no-collection-tls-overrides',
       "Ignore a collection's verifySsl:false, caCert, cipherSuites and minTlsVersion overrides"
@@ -264,6 +270,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(opts.proxy ? { proxy: opts.proxy } : {}),
         ...(externalSecretResolver ? { externalSecretResolver } : {}),
         ...(opts.strictImport ? { strictImport: true } : {}),
+        ...(opts.contract === false ? { contract: false } : {}),
         ...(opts.collectionTlsOverrides === false ? { ignoreCollectionTlsOverrides: true } : {}),
         signal: interrupt.signal,
       },
