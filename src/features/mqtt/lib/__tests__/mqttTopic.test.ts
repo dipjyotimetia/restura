@@ -33,3 +33,20 @@ describe('validateTopicFilter', () => {
     expect(validateTopicFilter('')).toMatch(/empty/i);
   });
 });
+
+describe('NUL handling and wildcard placement', () => {
+  it('rejects a NUL character in publish topics and filters', () => {
+    expect(validatePublishTopic('a\u0000b')).toMatch(/NUL/);
+    expect(validateTopicFilter('a/\u0000')).toMatch(/NUL/);
+  });
+
+  it('accepts a leading + level with a trailing # and rejects a trailing mixed + level', () => {
+    expect(validateTopicFilter('+/a/#')).toBeNull();
+    expect(validateTopicFilter('a/b+')).toMatch(/whole/);
+  });
+
+  it('rejects wildcards in publish topics even inside a level', () => {
+    expect(validatePublishTopic('a+b')).toMatch(/wildcard/i);
+    expect(validatePublishTopic('a#')).toMatch(/wildcard/i);
+  });
+});
