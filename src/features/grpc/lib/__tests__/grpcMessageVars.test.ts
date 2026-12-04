@@ -1,9 +1,17 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { GrpcClientError, prepareGrpcRequest } from '../grpcClient';
 import { substituteJsonMessage } from '../grpcMessageVars';
 
 const resolver = (vars: Record<string, string>) => (text: string) =>
   text.replace(/\{\{([^{}]+)\}\}/g, (t, k: string) => vars[k] ?? t);
+
+describe('substituteJsonMessage empty input', () => {
+  it('returns an empty message untouched without calling the resolver', () => {
+    const resolve = vi.fn((t: string) => t);
+    expect(substituteJsonMessage('', resolve)).toBe('');
+    expect(resolve).not.toHaveBeenCalled();
+  });
+});
 
 describe('G-14: JSON-safe variable substitution', () => {
   it('escapes quotes, backslashes and newlines inside string literals', () => {
