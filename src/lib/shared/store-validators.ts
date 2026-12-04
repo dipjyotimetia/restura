@@ -6,7 +6,6 @@ import {
   AiLabReportEnvelopeSchema,
   ArenaRunReportSchema,
 } from '@/features/ai-lab/run-engine/reportEnvelope';
-import { ConsoleNativeDraftSchema } from '@/lib/shared/console-store-schemas';
 import type { Collection, Environment, Request } from '@/types';
 import { SPATIAL_ACCENT_PRESETS } from '@/types';
 import {
@@ -20,121 +19,7 @@ import {
   sseRequestSchema,
 } from './validations';
 
-/**
- * Schema for a single persisted console entry. Validated on rehydrate so a
- * single corrupt record (e.g. from a partial write or older app version)
- * doesn't poison the whole console.
- */
-const ConsoleLogSchema = z.object({
-  type: z.enum(['log', 'error', 'warn', 'info']),
-  message: z.string(),
-  timestamp: z.number(),
-});
-
-const ConsoleTestSchema = z.object({
-  name: z.string(),
-  passed: z.boolean(),
-  error: z.string().optional(),
-});
-
-export const ConsoleFrameSchema = z.object({
-  id: z.string(),
-  timestamp: z.number(),
-  // Keep in sync with FrameProtocol in useConsoleStore.ts.
-  protocol: z.enum(['websocket', 'socketio', 'kafka', 'mqtt', 'sse', 'grpc']),
-  direction: z.enum(['in', 'out', 'system']),
-  connectionId: z.string().optional(),
-  label: z.string().optional(),
-  payload: z.string(),
-  bytes: z.number().optional(),
-});
-
-const ConsoleProtocolSchema = z.enum([
-  'http',
-  'grpc',
-  'graphql',
-  'mcp',
-  'sse',
-  'websocket',
-  'kafka',
-  'mqtt',
-  'socketio',
-]);
-
-const ms = z.number(); // a duration in milliseconds
-
-export const ConsoleEntrySchema = z.object({
-  id: z.string(),
-  timestamp: z.number(),
-  protocol: ConsoleProtocolSchema.optional(),
-  request: z.object({
-    method: z.string(),
-    url: z.string(),
-    headers: z.record(z.string(), z.string()),
-    body: z.string().optional(),
-  }),
-  // Request URL with `{{variables}}` substituted — see ConsoleEntry.resolvedUrl.
-  resolvedUrl: z.string().optional(),
-  response: z.object({
-    id: z.string(),
-    requestId: z.string(),
-    status: z.number(),
-    statusText: z.string(),
-    headers: z.record(z.string(), z.union([z.string(), z.array(z.string())])),
-    setCookies: z.array(z.string()).optional(),
-    body: z.string(),
-    size: z.number(),
-    time: z.number(),
-    timestamp: z.number(),
-    // Mirrors `Response`'s optional fields: the store keeps the parsed copy, so a
-    // missing one is stripped on reload (drift check: console-entry-schema.test.ts).
-    bodyEncoding: z.literal('base64').optional().catch(undefined),
-    negotiatedAlpn: z.enum(['h1.1', 'h2', 'h3']).optional().catch(undefined),
-    bodyNotice: z.string().optional().catch(undefined),
-    partial: z.boolean().optional().catch(undefined),
-    timings: z
-      .object({ dns: ms.optional(), connect: ms.optional(), ttfb: ms, download: ms })
-      .optional()
-      .catch(undefined),
-    mcpOutcome: z.enum(['result', 'tool-error', 'jsonrpc-error']).optional().catch(undefined),
-    contract: z
-      .object({
-        status: z.enum(['pass', 'fail', 'skipped']),
-        operationId: z.string().optional(),
-        pathTemplate: z.string().optional(),
-        matchedResponseKey: z.string().nullable().optional(),
-        violations: z.array(
-          z.object({
-            path: z.string(),
-            message: z.string(),
-            keyword: z.string().optional(),
-          })
-        ),
-        reason: z.string().optional(),
-      })
-      .optional()
-      .catch(undefined),
-  }),
-  scriptLogs: z.array(ConsoleLogSchema).optional(),
-  tests: z.array(ConsoleTestSchema).optional(),
-  // Bytes sent on the wire (body + headers), when measurable.
-  requestSize: z.number().optional(),
-  // Pinned entries survive preserve-on-send clears and trimming.
-  pinned: z.boolean().optional(),
-  // Body exceeded the live capture cap and was cut at capture time.
-  bodyTruncated: z.boolean().optional(),
-  // Collection-run provenance (set when an entry comes from the runner).
-  runId: z.string().optional(),
-  runLabel: z.string().optional(),
-  iteration: z.number().optional(),
-  source: z
-    .object({
-      protocol: ConsoleProtocolSchema,
-      connectionId: z.string().optional(),
-    })
-    .optional(),
-  nativeDraft: ConsoleNativeDraftSchema.optional(),
-});
+export { ConsoleEntrySchema, ConsoleFrameSchema } from './console-store-schemas';
 
 /**
  * Validates a request object and returns validated data or throws
