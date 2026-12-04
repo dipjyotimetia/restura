@@ -79,7 +79,7 @@ Web app (Cloudflare Pages + Worker), desktop app (Electron — macOS, Windows, L
 
 - **Test coverage** — currently patchy in places, working toward meaningful coverage on the protocol core and IPC layer.
 - **Accessibility** — keyboard navigation and screen reader support needs work, particularly in the workflow builder and response viewer.
-- **Contract testing** — the response validator exists and is tested but nothing calls it yet; next is validating on send, then in collection runs and CLI reports.
+- **Contract testing** — shipped: a collection's attached OpenAPI spec validates HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). Remaining: fetch URL-sourced specs in the CLI and honour folder-level spec overrides there.
 - **Secret handle management** — migrate the remaining credential fields to desktop secret handles, offer conversion on import, and list handles in Settings ([ADR 0007](adr/0007-secret-ref-pattern.md)).
 
 ---

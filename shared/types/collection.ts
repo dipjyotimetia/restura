@@ -83,10 +83,10 @@ export interface Collection {
   auth?: AuthConfig;
   variables?: ScopedVariable[];
   /**
-   * Optional OpenAPI spec attached at collection scope. Consumed today by
-   * mock-route generation; the contracts validator (`src/features/contracts`)
-   * exists but is NOT yet wired into request execution — `contractRef`
-   * validation at execution time is a planned follow-up. Folders can
+   * Optional OpenAPI spec attached at collection scope. Consumed by mock-route
+   * generation and by contract validation: HTTP responses are checked against
+   * it on send, in app collection runs and in the CLI (`--no-contract` opts
+   * out). A `contractRef` on a request pins its operation. Folders can
    * override via their own `contractSpec` on `CollectionItem`.
    */
   contractSpec?: ContractSpecSource;

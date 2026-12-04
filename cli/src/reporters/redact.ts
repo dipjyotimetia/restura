@@ -71,6 +71,17 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
             ),
           }
         : {}),
+      ...(r.contract
+        ? {
+            contract: {
+              ...r.contract,
+              violations: r.contract.violations.map((v) => ({
+                ...v,
+                message: redactDiagnosticText(v.message),
+              })),
+            },
+          }
+        : {}),
       ...(r.consoleLogs
         ? {
             consoleLogs: r.consoleLogs.map((l) => ({

@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { AnyOpenAPISpec, OperationMatch } from '../operationMatcher';
+import type { AnyOpenAPISpec, OperationMatch } from './operationMatcher';
 import {
   normalizeOpenApi30Schema,
   pickMediaType,
   pickResponseKey,
   validateResponse,
-} from '../validator';
+} from './validator';
 
 // ---------------------------------------------------------------------------
 // Pure helpers

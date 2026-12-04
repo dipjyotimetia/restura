@@ -8,6 +8,7 @@ import {
   sequenceCollectionRun,
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
+import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import type { HttpRequest } from '@shared/types';
 import type {
@@ -18,6 +19,7 @@ import type {
   ScriptConsoleLine,
 } from '../reporters/types.js';
 import { type LoadedRequest, loadCollection } from './collectionLoader.js';
+import { checkOutcomeContract, loadCliContract } from './contract.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
 import { collectionTlsOverrideWarning } from './executors/http-transport.js';
@@ -125,6 +127,11 @@ export interface RunOptions {
    * report has any entry — something was dropped, approximated or skipped.
    */
   strictImport?: boolean;
+  /**
+   * Validate HTTP responses against the OpenAPI spec the collection attaches.
+   * Default on; `--no-contract` sets it false. No spec attached: nothing happens.
+   */
+  contract?: boolean;
   /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
   ignoreCollectionTlsOverrides?: boolean;
   /**
@@ -246,6 +253,13 @@ async function runCollectionWithSessions(
     const refusal = unavailableVariableRefusal(item, baseVars, 'private');
     if (refusal !== undefined) throw new Error(refusal);
   }
+  // Loaded once; an attached spec that cannot be read refuses the run (exit 2).
+  const contract =
+    options.contract === false
+      ? undefined
+      : await loadCliContract(loaded.meta.contractSpec, collectionDir, (m) =>
+          process.stderr.write(m)
+        );
   const versionWarning = httpVersionWarning(filtered);
   if (versionWarning) process.stderr.write(versionWarning);
   const transportWarning = requestTransportWarning(filtered, process.env, options.proxy);
@@ -486,12 +500,33 @@ async function runCollectionWithSessions(
         fold,
         errorStyle: 'append',
       });
-      const allAssertions = fold.assertions;
+      let allAssertions = fold.assertions;
+      // Validation only ever adds a failure: a pass never rescues a failed verdict.
+      const contractCheck = contract
+        ? await checkOutcomeContract(contract, item, outcome).catch(
+            (err: unknown): RequestRunResult['contract'] => ({
+              status: 'skipped',
+              violations: [],
+              reason: `Contract check failed: ${err instanceof Error ? err.message : String(err)}`,
+            })
+          )
+        : undefined;
+      const contractFailed = contractCheck?.status === 'fail';
+      if (contractCheck && contractFailed) {
+        allAssertions = [
+          ...allAssertions,
+          {
+            name: `Contract: ${contractCheck.operationId ?? 'response'}`,
+            passed: false,
+            error: formatViolations(contractCheck.violations),
+          },
+        ];
+      }
 
       const result: RequestRunResult = {
         request: item,
         status: outcome.status,
-        passed: verdict.passed,
+        passed: verdict.passed && !contractFailed,
         durationMs: outcome.durationMs,
         bodyBytes: outcome.bodyBytes,
         ...(outcome.responseHeaders ? { responseHeaders: outcome.responseHeaders } : {}),
@@ -500,6 +535,7 @@ async function runCollectionWithSessions(
         ...(outcome.grpcStatus ? { grpcStatus: outcome.grpcStatus } : {}),
         ...(outcome.streamEvents ? { streamEvents: outcome.streamEvents } : {}),
         ...(allAssertions.length > 0 ? { assertions: allAssertions } : {}),
+        ...(contractCheck ? { contract: contractCheck } : {}),
         ...consoleLogsField(preResult, testResult),
         ...(isDataDriven ? { iteration: iter } : {}),
       };

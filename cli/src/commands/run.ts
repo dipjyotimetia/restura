@@ -47,6 +47,8 @@ export interface RunOpts {
   proxy?: string;
   externalSecretsConfig?: string;
   strictImport?: boolean;
+  /** commander's negated flag: false when `--no-contract` is passed. */
+  contract?: boolean;
   /** commander's negated flag: false when `--no-collection-tls-overrides` is passed. */
   collectionTlsOverrides?: boolean;
 }
@@ -137,6 +139,10 @@ export function registerRunCommand(program: Command): void {
     .option('--sse-duration <ms>', 'How long to keep SSE streams open', '5000')
     .option('--sse-events <n>', 'Stop SSE after N events received')
     .option('--insecure', 'Skip TLS certificate verification (self-signed / staging)')
+    .option(
+      '--no-contract',
+      'Do not validate responses against the OpenAPI spec the collection attaches (on by default)'
+    )
     .option(
       '--no-collection-tls-overrides',
       "Ignore a collection's verifySsl:false, caCert, cipherSuites and minTlsVersion overrides"
@@ -247,6 +253,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(opts.proxy ? { proxy: opts.proxy } : {}),
         ...(externalSecretResolver ? { externalSecretResolver } : {}),
         ...(opts.strictImport ? { strictImport: true } : {}),
+        ...(opts.contract === false ? { contract: false } : {}),
         ...(opts.collectionTlsOverrides === false ? { ignoreCollectionTlsOverrides: true } : {}),
         signal: interrupt.signal,
       },

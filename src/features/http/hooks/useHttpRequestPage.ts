@@ -6,6 +6,7 @@ import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
+import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
@@ -517,6 +518,22 @@ export function useHttpRequestPage() {
       const responseData = result.response;
       setCurrentResponseForTab(originTabId, responseData);
       recordSend(httpRequest, responseData, result.sentHeaders, scriptResult, resolvedUrl);
+      // Contract: validate against the spec attached to the owning collection or
+      // folder (nothing when none is attached) and add the result to the shown
+      // response once ready, so a slow spec fetch never delays the response. A
+      // newer send that already replaced this response is left alone.
+      void checkResponseContract({
+        collection,
+        itemId: savedRequestId,
+        request: httpRequest,
+        sentUrl: result.sentUrl,
+        response: responseData,
+      }).then((contract) => {
+        if (!contract) return;
+        const tab = useRequestStore.getState().tabs.find((t) => t.id === originTabId);
+        if (tab?.response?.id !== responseData.id) return;
+        setCurrentResponseForTab(originTabId, { ...tab.response, contract });
+      });
       // Transport-level failures surface as a status-0 response from the
       // executor rather than a throw. For real responses the panel already
       // shows the outcome, so just clear the in-flight toast rather than
