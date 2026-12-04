@@ -60,6 +60,53 @@ describe('McpInvokeForm', () => {
     ]);
   });
 
+  it('infers any/string/boolean types and handles null-only and multi-type unions', () => {
+    const fields = flattenMcpArgumentFields({
+      type: 'object',
+      properties: {
+        none: {},
+        s: { enum: ['a', 'b'] },
+        b: { enum: [true, false] },
+        nullOnly: { type: 'null' },
+        multi: { type: ['string', 'number'] },
+        one: { oneOf: [{ type: 'string' }] },
+        arrNull: { type: ['array', 'null'] },
+        objEnum: { type: 'object', enum: ['x'] },
+        odd: { enum: [{ a: 1 }, 'z'] },
+      },
+    } as never);
+    expect(fields.map((f) => [f.name, f.type])).toEqual([
+      ['none', 'any'],
+      ['s', 'string'],
+      ['b', 'boolean'],
+      ['nullOnly', 'any'],
+      ['multi', 'json'],
+      ['one', 'json'],
+      ['arrNull', 'array'],
+      ['objEnum', 'object'],
+      ['odd', 'any'],
+    ]);
+    // Complex types never get a select; scalar enums keep their typed values.
+    expect(fields.find((f) => f.name === 'objEnum')?.enumValues).toBeUndefined();
+    expect(fields.find((f) => f.name === 's')?.enumValues).toEqual(['a', 'b']);
+    expect(fields.find((f) => f.name === 'odd')?.enumValueTypes).toEqual(['z']);
+  });
+
+  it('copies min/max/default and ignores non-numeric bounds', () => {
+    const [f, g] = flattenMcpArgumentFields({
+      type: 'object',
+      required: ['n'],
+      properties: {
+        n: { type: 'number', minimum: 1, maximum: 5, default: 3 },
+        m: { type: 'number', minimum: '1', maximum: null },
+      },
+    } as never);
+    expect(f).toMatchObject({ minimum: 1, maximum: 5, defaultValue: 3, required: true });
+    expect(g?.minimum).toBeUndefined();
+    expect(g?.maximum).toBeUndefined();
+    expect(flattenMcpArgumentFields(undefined)).toEqual([]);
+  });
+
   it('sends a nullable integer as a number and keeps enum value types', () => {
     const onCall = vi.fn();
     const nullableTool = {

@@ -32,6 +32,24 @@ describe('parseMcpArgument', () => {
     expect(parseMcpArgument('restura', 'string')).toEqual({ ok: true, value: 'restura' });
   });
 
+  it('parses json-typed values of any shape and rejects invalid JSON', () => {
+    expect(parseMcpArgument('null', 'json')).toEqual({ ok: true, value: null });
+    expect(parseMcpArgument('[1,"a"]', 'json')).toEqual({ ok: true, value: [1, 'a'] });
+    expect(parseMcpArgument('{', 'json')).toEqual({
+      ok: false,
+      error: 'Enter valid JSON for this value.',
+    });
+  });
+
+  it('rejects non-finite numbers and null/scalar JSON for objects', () => {
+    expect(parseMcpArgument('Infinity', 'number')).toEqual({
+      ok: false,
+      error: 'Enter a valid number.',
+    });
+    expect(parseMcpArgument('null', 'object').ok).toBe(false);
+    expect(parseMcpArgument('3', 'object').ok).toBe(false);
+  });
+
   it('validates boolean and structured argument types', () => {
     expect(parseMcpArgument('yes', 'boolean')).toEqual({
       ok: false,

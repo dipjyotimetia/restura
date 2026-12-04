@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const introspectSchema = vi.hoisted(() => vi.fn());
 vi.mock('@/features/graphql/lib/introspection', () => ({ introspectSchema }));
 
-import { useGraphQLSchemaStore } from '../useGraphQLSchemaStore';
+import { schemaCacheKey, useGraphQLSchemaStore } from '../useGraphQLSchemaStore';
 
 const URL = 'https://api.example.com/graphql';
 const ok = (n: number) => ({
@@ -77,5 +77,126 @@ describe('useGraphQLSchemaStore failure handling (G-5) and keying (G-15d)', () =
     await useGraphQLSchemaStore.getState().fetchSchema(raw);
     expect(introspectSchema).toHaveBeenCalledTimes(2);
     spy.mockRestore();
+  });
+});
+
+describe('schemaCacheKey', () => {
+  it('keeps plain URLs and dynamic {{$…}} URLs as their own key', async () => {
+    expect(schemaCacheKey('https://a.example/graphql')).toBe('https://a.example/graphql');
+    expect(schemaCacheKey('https://a/{{$guid}}')).toBe('https://a/{{$guid}}');
+  });
+
+  it('falls back to the raw URL when variable resolution throws or changes nothing', async () => {
+    const { useEnvironmentStore } = await import('@/store/useEnvironmentStore');
+    const spy = vi.spyOn(useEnvironmentStore.getState(), 'resolveVariables');
+    spy.mockImplementation(() => {
+      throw new Error('bad');
+    });
+    expect(schemaCacheKey('{{h}}/g')).toBe('{{h}}/g');
+    spy.mockImplementation((t: string) => t);
+    expect(schemaCacheKey('{{h}}/g')).toBe('{{h}}/g');
+    spy.mockRestore();
+  });
+
+  it('appends a stable hash of the resolved URL and never the resolved text', async () => {
+    const { useEnvironmentStore } = await import('@/store/useEnvironmentStore');
+    const spy = vi.spyOn(useEnvironmentStore.getState(), 'resolveVariables');
+    spy.mockImplementation((t: string) => t.replace('{{h}}', 'secret-host'));
+    const a = schemaCacheKey('{{h}}/g');
+    expect(a).toMatch(/^\{\{h\}\}\/g#env:[0-9a-f]+$/);
+    expect(a).not.toContain('secret-host');
+    expect(schemaCacheKey('{{h}}/g')).toBe(a);
+    spy.mockImplementation((t: string) => t.replace('{{h}}', 'other'));
+    expect(schemaCacheKey('{{h}}/g')).not.toBe(a);
+    spy.mockRestore();
+  });
+});
+
+describe('useGraphQLSchemaStore cache semantics and accessors', () => {
+  it('returns a cached failure inside the error window without re-introspecting', async () => {
+    introspectSchema.mockResolvedValueOnce({
+      success: false,
+      schema: null,
+      error: 'nope',
+      endpoint: URL,
+      timestamp: Date.now(),
+    });
+    await useGraphQLSchemaStore.getState().fetchSchema(URL);
+    const again = await useGraphQLSchemaStore.getState().fetchSchema(URL);
+    expect(again.error).toBe('nope');
+    expect(introspectSchema).toHaveBeenCalledTimes(1);
+  });
+
+  it('re-introspects when a cached schema is older than an hour', async () => {
+    useGraphQLSchemaStore.setState({
+      schemas: { [URL]: { ...ok(1), timestamp: Date.now() - 61 * 60 * 1000 } as never },
+    });
+    introspectSchema.mockResolvedValueOnce(ok(2));
+    const r = await useGraphQLSchemaStore.getState().fetchSchema(URL);
+    expect(r.schema).toEqual({ n: 2 });
+  });
+
+  it('re-introspects when a cached failure is older than five minutes', async () => {
+    useGraphQLSchemaStore.setState({
+      errors: {
+        [URL]: {
+          success: false,
+          schema: null,
+          error: 'old',
+          endpoint: URL,
+          timestamp: Date.now() - 6 * 60 * 1000,
+        },
+      },
+    });
+    introspectSchema.mockResolvedValueOnce(ok(5));
+    expect((await useGraphQLSchemaStore.getState().fetchSchema(URL)).success).toBe(true);
+  });
+
+  it('reports "Unknown error" when introspection throws a non-Error', async () => {
+    introspectSchema.mockRejectedValueOnce('str');
+    const r = await useGraphQLSchemaStore.getState().fetchSchema(URL);
+    expect(r).toMatchObject({ success: false, error: 'Unknown error' });
+  });
+
+  it('tracks loading while introspection is in flight', async () => {
+    let resolve: (v: unknown) => void = () => {};
+    introspectSchema.mockReturnValueOnce(new Promise((r) => (resolve = r)));
+    const p = useGraphQLSchemaStore.getState().fetchSchema(URL);
+    expect(useGraphQLSchemaStore.getState().isLoading(URL)).toBe(true);
+    resolve(ok(1));
+    await p;
+    expect(useGraphQLSchemaStore.getState().isLoading(URL)).toBe(false);
+    expect(useGraphQLSchemaStore.getState().isLoading('https://never.example')).toBe(false);
+  });
+
+  it('getSchema prefers the good schema, falls back to the error, else null', () => {
+    const err = { success: false, schema: null, error: 'e', endpoint: URL, timestamp: 1 };
+    const s = useGraphQLSchemaStore.getState();
+    expect(s.getSchema(URL)).toBeNull();
+    useGraphQLSchemaStore.setState({ errors: { [URL]: err } });
+    expect(useGraphQLSchemaStore.getState().getSchema(URL)).toEqual(err);
+    useGraphQLSchemaStore.setState({ schemas: { [URL]: ok(1) as never } });
+    expect(useGraphQLSchemaStore.getState().getSchema(URL)?.success).toBe(true);
+  });
+
+  it('clearSchema drops both schema and error for one endpoint; clearAllSchemas drops all', () => {
+    const err = { success: false, schema: null, error: 'e', endpoint: URL, timestamp: 1 };
+    useGraphQLSchemaStore.setState({
+      schemas: { [URL]: ok(1) as never, other: ok(2) as never },
+      errors: { [URL]: err },
+    });
+    useGraphQLSchemaStore.getState().clearSchema(URL);
+    expect(useGraphQLSchemaStore.getState().schemas).not.toHaveProperty(URL);
+    expect(useGraphQLSchemaStore.getState().errors).toEqual({});
+    expect(useGraphQLSchemaStore.getState().schemas).toHaveProperty('other');
+    useGraphQLSchemaStore.getState().clearAllSchemas();
+    expect(useGraphQLSchemaStore.getState().schemas).toEqual({});
+  });
+
+  it('setActiveEndpoint stores and clears the active endpoint', () => {
+    useGraphQLSchemaStore.getState().setActiveEndpoint(URL);
+    expect(useGraphQLSchemaStore.getState().activeEndpoint).toBe(URL);
+    useGraphQLSchemaStore.getState().setActiveEndpoint(null);
+    expect(useGraphQLSchemaStore.getState().activeEndpoint).toBeNull();
   });
 });
