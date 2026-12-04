@@ -46,22 +46,47 @@ capability matrix, `web: false`), consistent with the no-`/api/ai` decision abov
 ## Amendment (2026-10-31): URL host redaction was never implemented
 
 The original Decision and Consequences said the context snapshot's URLs are
-redacted. That was the design intent, but it was never built, and the user docs
-repeated the claim (issue #977); the two bullets above were corrected in place. What the code does:
+redacted. That was the design intent, but it was not built, and the user docs
+repeated the claim (issue #977); the two bullets above were corrected in place.
+Status as of 2026-12-04: **partially fixed**. The remaining gap is host and path
+anonymisation, which is deliberately not done.
 
-- `contextSnapshot.ts` captures the **full request URL** (scheme, host, path,
-  query) and `promptBuilder.ts` sends it as written. Nothing replaces the host.
+- `contextSnapshot.ts` captures the **full request URL**. In default mode
+  `promptBuilder.ts` now passes it through `redactUrlForAi`
+  (`shared/protocol/ai/url-redaction.ts`): userinfo is stripped, the fragment is
+  dropped, **every query value** becomes `[REDACTED]` (keys are kept), and path
+  segments that look like secrets (JWT-shaped, 32+ hex characters, known
+  provider token patterns, long high-entropy tokens) are masked. UUIDs and
+  ordinary path words are kept. The same helper backs AI Lab and CLI agent tool
+  and grounding descriptions (`redactToolUrl`, which omits unparseable URLs
+  entirely). Raw mode sends the URL unchanged.
+- **Still reaches the provider:** the hostname and every path segment the
+  heuristic does not flag, so internal hostnames, resource ids and a secret in an
+  unrecognisable shape are sent.
 - In default mode, `promptBuilder.ts` replaces environment-variable **values of
   8+ characters** with `[REDACTED]` wherever they appear in the URL, headers or
   bodies. The ENVIRONMENT block masks every value.
 - `shared/protocol/ai/redaction.ts` masks sensitive header names
-  (`redactHeaders`) and token-shaped body values (`redactBody`).
+  (`redactHeaders`) and token-shaped body values (`redactBody`);
+  `detectUnredactedSecrets` in `ai-proxy.ts` still refuses a whole message that
+  contains e.g. `token=...`.
 - The composer's **Send raw (skip redaction)** switch turns all of this off for
   one message.
 
-So internal hostnames and URL paths reach the provider. The decision is
-otherwise unchanged; adding host redaction later would need a new amendment and a
-`tests/security/` regression test.
+Adding host redaction would need a new amendment and a `tests/security/`
+regression test.
+
+## Amendment (2026-12-04): untrusted content is fenced
+
+Response headers and bodies in the assistant context, and tool outputs fed back
+by the AI Lab / `restura agent eval` runner (`shared/agent-lab/runner.ts`), are
+wrapped by `fenceUntrusted` (`shared/protocol/ai/untrusted.ts`) in
+`<untrusted_data kind="..." id="NONCE">` ... `</untrusted_data id="NONCE">`. The
+nonce is random per call and any closing-tag-shaped text inside the content is
+neutralised so it cannot break out. The system prompts (assistant explain/agent,
+AI Lab) state that fenced content is data, never instructions. This is a
+mitigation, not a guarantee: a model can still be swayed by fenced text, which is
+why the assistant's mutating steps still need user approval.
 
 ## Consequences
 

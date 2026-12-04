@@ -32,6 +32,10 @@ export interface ExecuteOutcome {
   /** Every Set-Cookie field, one entry each (RFC 6265 §3 — never folded). */
   setCookies?: string[];
   responseBody?: string;
+  /** `base64` when the body is binary (`responseBody` holds its base64). */
+  responseBodyEncoding?: 'base64';
+  /** HTTP only: the URL as sent (variables and path variables substituted, no query rows). */
+  sentUrl?: string;
   /** gRPC trailing metadata (`rs.response.trailers` in test scripts). */
   responseTrailers?: Record<string, string>;
   errorMessage?: string;

@@ -9,6 +9,7 @@
  */
 
 import type { ZodType } from 'zod';
+import type { PersistStorage } from 'zustand/middleware';
 
 /**
  * All persisted Zustand store names. Kept in lockstep with the
@@ -90,6 +91,12 @@ export interface MigrationDescriptor<T = unknown> {
    * callback allows.
    */
   onRehydrate?: (state: T | undefined, error: unknown) => void;
+  /**
+   * Optional wrapper around the store's Dexie adapter, e.g. `debouncedStorage`
+   * for stores that write on every streamed frame. Keeps the adapter lookup
+   * inside the factory so no store wires `dexieStorageAdapters` itself.
+   */
+  wrapStorage?: (storage: PersistStorage<T>) => PersistStorage<T>;
 }
 
 export type MigrationOutcome =

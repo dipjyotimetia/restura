@@ -194,7 +194,7 @@ restura/
 │   │   ├── collections/          # Sidebar, CollectionRunner, importers, exporters
 │   │   ├── environments/         # EnvironmentManager
 │   │   ├── registry/             # Service/schema registry
-│   │   ├── contracts/            # OpenAPI contract testing (eval-free JSON Schema check, not Ajv; OpenAPI 3.0 nullable + boolean exclusive bounds normalised)
+│   │   ├── contracts/            # OpenAPI contract testing glue: spec loading, per-request spec lookup (cores live in shared/contracts/)
 │   │   ├── auth/                 # AuthConfig (shared across protocols)
 │   │   └── scripts/              # ScriptsEditor, scriptExecutor (QuickJS sandbox)
 │   │
@@ -218,6 +218,7 @@ restura/
 │   │   ├── sse-parser.ts         # SSE / ndjson stream parsers
 │   │   ├── auth-signer.ts        # wire-level auth (SigV4, OAuth1, WSSE)
 │   │   └── ai/                   # provider-agnostic AI chat orchestrator
+│   ├── contracts/                # OpenAPI contract check (check/spec/validator/operationMatcher): eval-free JSON Schema check, not Ajv; OpenAPI 3.0 nullable + boolean exclusive bounds normalised. Used by the renderer and the CLI
 │   ├── variables/                # tokens.ts ({{name}} grammar) + resolver.ts (ADR 0039)
 │   ├── secrets/                  # secret-slot.ts + request-secret-slots.ts (export blank/count)
 │   ├── collection-run/           # sequencer.ts: run ordering + setNextRequest
@@ -306,7 +307,7 @@ restura/
 
 ### State Management
 
-All global state lives in Zustand stores with `persist` middleware. Stores are validated with Zod schemas in `src/lib/shared/store-validators.ts`. Persistence goes through `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie) on both targets; on desktop the Dexie data is encrypted with a `safeStorage`-wrapped key, and `src/lib/shared/secure-storage.ts` (electron-store via IPC) holds only secret material. The legacy `src/lib/shared/storage.ts` localStorage adapter has been removed.
+All global state lives in Zustand stores with `persist` middleware, wired through `createPersistedStore` (`src/lib/shared/persistence/`); the "hand-wired persist storage" architecture ratchet fails a store that sets up persist storage by hand. Stores are validated with Zod schemas in `src/lib/shared/store-validators.ts`; console entry schemas live in `src/lib/shared/console-store-schemas.ts`. Persistence goes through `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie) on both targets; on desktop the Dexie data is encrypted with a `safeStorage`-wrapped key, and `src/lib/shared/secure-storage.ts` (electron-store via IPC) holds only secret material. The legacy `src/lib/shared/storage.ts` localStorage adapter has been removed.
 
 ```
 ┌───────────────────────────────────────────────────────────────┐

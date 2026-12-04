@@ -62,6 +62,19 @@ export function renderHtml(result: RunResult): string {
     })
     .join('');
 
+  const skippedRows = (reported.skippedItems ?? [])
+    .map(
+      (i) => `
+    <tr class="skip">
+      <td>${escapeHtml(i.name)}</td>
+      <td>${escapeHtml(i.type.toUpperCase())}</td>
+      <td><code>${escapeHtml(i.path)}</code></td>
+      <td class="status">SKIPPED</td>
+      <td>${escapeHtml(i.reason)}</td>
+    </tr>`
+    )
+    .join('');
+
   return `<!DOCTYPE html>
 <html><head><meta charset="utf-8"/><title>${escapeHtml(result.meta.collectionName)} — Restura CLI Report</title>
 <style>
@@ -79,6 +92,7 @@ th { font-weight: 600; font-size: 0.85rem; text-transform: uppercase; color: #88
 tr.pass .status { color: #22c55e; }
 tr.fail .status { color: #ef4444; }
 tr.err .status { color: #f59e0b; }
+tr.skip .status { color: #888; }
 .err-msg { background: #ef44441a; padding: 0.5rem; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
 code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem; }
 </style></head>
@@ -89,6 +103,7 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
     <span class="pass">${result.summary.passed} passed</span> ·
     <span class="fail">${result.summary.failed} failed</span> ·
     <span class="err">${result.summary.errored} errored</span>
+    ${result.skippedItems?.length ? `· <span>${result.skippedItems.length} skipped</span>` : ''}
     · ${(result.durationMs / 1000).toFixed(2)}s total
   </div>
 </header>
@@ -96,7 +111,7 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
   <thead>
     <tr><th>Name</th><th>Method</th><th>Path</th><th>Status</th><th>Time</th></tr>
   </thead>
-  <tbody>${rows}</tbody>
+  <tbody>${rows}${skippedRows}</tbody>
 </table>
 <script type="application/json" id="results">${escapeJsonForHtml(JSON.stringify(reported))}</script>
 </body></html>`;

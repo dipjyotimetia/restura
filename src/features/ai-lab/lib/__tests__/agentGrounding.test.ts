@@ -50,7 +50,7 @@ describe('resolveDesktopGrounding', () => {
       expect.objectContaining({ sourceId: 'orders', kind: 'collection', label: 'Orders' }),
     ]);
     const text = packets[0]!.content;
-    expect(text).toContain('GET https://example.test/orders?token=REDACTED');
+    expect(text).toContain('GET https://example.test/orders?token=[REDACTED]');
     expect(text).not.toMatch(
       /alice|secret|signed|Authorization|private|collection-description-secret/
     );
@@ -80,7 +80,7 @@ describe('resolveDesktopGrounding', () => {
     });
 
     const [packet] = await resolveDesktopGrounding({ sourceIds: ['catalog'], maxBytes: 10_000 });
-    expect(packet).toMatchObject({ label: 'MCP: https://mcp.example.test/mcp?api_key=REDACTED' });
+    expect(packet).toMatchObject({ label: 'MCP: https://mcp.example.test/mcp?api_key=[REDACTED]' });
     expect(JSON.stringify(packet)).not.toMatch(/alice|secret|signed|fragment/);
   });
 

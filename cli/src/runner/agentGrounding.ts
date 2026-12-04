@@ -3,6 +3,7 @@ import {
   type ContextPacket,
   type GroundingSelection,
 } from '@shared/agent-lab';
+import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
 import type { HttpRequest } from '@shared/types';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
@@ -19,26 +20,13 @@ export interface CliGroundingOptions {
   signal?: AbortSignal;
 }
 
-function redactUrl(raw: string): string {
-  try {
-    const url = new URL(raw);
-    url.username = '';
-    url.password = '';
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()]) url.searchParams.set(key, 'REDACTED');
-    return url.toString();
-  } catch {
-    return '[REDACTED URL]';
-  }
-}
-
 function collectionSummary(collection: LoadedCollection): string {
   return [
     `Collection: ${collection.meta.name}`,
     ...collection.requests.map((item) => {
       if (item.type !== 'http') return `${item.relativePath}: ${item.type.toUpperCase()} request`;
       const request = item.request as HttpRequest;
-      return `${item.relativePath}: ${request.method} ${redactUrl(request.url)}`;
+      return `${item.relativePath}: ${request.method} ${redactToolUrl(request.url)}`;
     }),
   ].join('\n');
 }
@@ -83,10 +71,10 @@ export async function resolveCliGrounding(
       sources.push({
         id: source.id,
         kind: 'mcp-catalog',
-        label: `MCP: ${redactUrl(source.url)}`,
+        label: `MCP: ${redactToolUrl(source.url)}`,
         version: 'current',
         content: [
-          `MCP catalog: ${redactUrl(source.url)}`,
+          `MCP catalog: ${redactToolUrl(source.url)}`,
           ...tools.map((tool) => `${tool.name}${tool.description ? `: ${tool.description}` : ''}`),
         ].join('\n'),
       });

@@ -22,7 +22,9 @@
  * no match.
  */
 
-import type { OpenAPIV3, OpenAPIV3_1 } from './specLoader';
+import type { OpenAPIV3, OpenAPIV3_1 } from 'openapi-types';
+
+export type { OpenAPIV3, OpenAPIV3_1 };
 
 export type AnyOpenAPISpec = OpenAPIV3.Document | OpenAPIV3_1.Document;
 

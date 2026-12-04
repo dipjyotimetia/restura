@@ -4,7 +4,7 @@ import { executeHttp } from './http';
 import { executeMcp } from './mcp';
 import { executeSse } from './sse';
 import type { ExecuteOptions, ExecuteOutcome } from './types';
-import { executeWebSocket } from './websocket';
+import { executeWebSocket, executeWebSocketItem } from './websocket';
 
 /**
  * Route a loaded request to the executor for its protocol. Each executor
@@ -27,6 +27,8 @@ export async function executeRequest(
       return executeSse(item, opts);
     case 'mcp':
       return executeMcp(item, opts);
+    case 'websocket':
+      return executeWebSocketItem(item, opts);
   }
 }
 

@@ -1,7 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { ArenaStateSchema } from '@/lib/shared/store-validators';
 import { newestFirst } from '../lib/newestFirst';
 import type { ArenaMatch, ArenaRun, ArenaRunStatus } from '../types';
@@ -75,12 +75,13 @@ export const useArenaStore = create<ArenaState>()(
         }),
       listRuns: () => newestFirst(get().runs),
     }),
-    {
-      name: 'arena-runs-store',
-      storage: dexieStorageAdapters.arenaRuns(),
+    createPersistedStore<ArenaState>({
+      store: 'arenaRuns',
+      persistName: 'arena-runs-store',
       version: 1,
+      steps: [],
       partialize: (state) => ({ runs: state.runs }),
-      onRehydrateStorage: () => (state) => {
+      onRehydrate: (state) => {
         if (!state) return;
         // Validate per run: one corrupt run must not wipe the whole history.
         const { valid, invalid } = partitionRecords(
@@ -102,6 +103,6 @@ export const useArenaStore = create<ArenaState>()(
         }
         if (touched) useArenaStore.setState({ runs });
       },
-    }
+    })
   )
 );

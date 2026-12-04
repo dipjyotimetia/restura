@@ -562,3 +562,39 @@ describe('Bruno exporter — zip packaging round trip', () => {
     expect(stripIds(reimported.collection.items)).toEqual(stripIds(source.items));
   });
 });
+
+describe('Bruno exporter — secret redaction (#1065)', () => {
+  it('never writes secret env / collection variable values into any exported file', async () => {
+    const source: Collection = {
+      ...makeCollection([]),
+      variables: [
+        { id: 'cv-1', key: 'colSecret', value: 'COLSECRET-VALUE', enabled: true, secret: true },
+        { id: 'cv-2', key: 'client_secret', value: 'NAMED-SECRET-VALUE', enabled: true },
+      ],
+    };
+    const environments: Environment[] = [
+      {
+        id: 'e-dev',
+        name: 'dev',
+        variables: [
+          { id: 'v-1', key: 'baseUrl', value: 'https://dev.example.com', enabled: true },
+          { id: 'v-2', key: 'apiKey', value: 'ENVSECRET-VALUE', enabled: true, secret: true },
+          { id: 'v-3', key: 'password', value: 'ENVPASSWORD-VALUE', enabled: true },
+        ],
+      },
+    ];
+    const exported = await exportBrunoCollection(source, { environments });
+    if (exported.kind !== 'directory') throw new Error('expected directory output');
+    const all = exported.entries.map((e) => e.content).join('\n');
+    for (const leak of [
+      'COLSECRET-VALUE',
+      'NAMED-SECRET-VALUE',
+      'ENVSECRET-VALUE',
+      'ENVPASSWORD-VALUE',
+    ]) {
+      expect(all).not.toContain(leak);
+    }
+    expect(all).toContain('https://dev.example.com');
+    expect(exported.warnings.some((w) => w.kind === 'secret-value-omitted')).toBe(true);
+  });
+});

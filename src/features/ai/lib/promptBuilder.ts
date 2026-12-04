@@ -5,6 +5,8 @@ import {
   redactHeaders,
 } from '@shared/protocol/ai/redaction';
 import type { ChatMessageWire } from '@shared/protocol/ai/types';
+import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '@shared/protocol/ai/untrusted';
+import { redactUrlForAi } from '@shared/protocol/ai/url-redaction';
 import type { RawSnapshot } from './contextSnapshot';
 
 export const SYSTEM_EXPLAIN_PROMPT =
@@ -17,7 +19,9 @@ The user is looking at a request and (usually) its response in the app. Your job
 - Never invent endpoints, headers, or fields you didn't see in the supplied context.
 - Be concise. Aim for under 200 words unless the user asks for more detail.
 
-When the user refers to "this request" or "this response", they mean the one in <CONTEXT> below.`.trim();
+When the user refers to "this request" or "this response", they mean the one in <CONTEXT> below.
+
+${UNTRUSTED_DATA_NOTICE}`.trim();
 
 export const SYSTEM_AGENT_PROMPT =
   `You are an autonomous API agent inside Restura, a multi-protocol API client.
@@ -33,7 +37,9 @@ step by step using the available tools:
 - If the goal cannot be progressed, say so plainly with no tool call.
 
 The user must approve every action, so be deliberate: each proposed step should be a
-clear, correct improvement toward the goal.`.trim();
+clear, correct improvement toward the goal.
+
+${UNTRUSTED_DATA_NOTICE}`.trim();
 
 interface BuildArgs {
   snapshot: RawSnapshot;
@@ -75,9 +81,12 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
   }
   const lines: string[] = ['<CONTEXT>'];
 
+  // Default mode strips userinfo/fragment, masks every query value and
+  // secret-looking path segments (shared/protocol/ai/url-redaction.ts). Raw mode
+  // sends the URL untouched.
   const url =
     mode === 'default'
-      ? redactEnvValues(snapshot.request.url, snapshot.environment)
+      ? redactUrlForAi(redactEnvValues(snapshot.request.url, snapshot.environment))
       : snapshot.request.url;
 
   lines.push(`REQUEST: ${snapshot.request.method} ${url}`);
@@ -93,15 +102,25 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
   }
   if (snapshot.response) {
     lines.push(`RESPONSE: ${snapshot.response.status}`);
+    // Response headers and body come from the remote server: fence them so the
+    // model treats them as data, not instructions.
     const resHeaders = redactHeaders(snapshot.response.headers, mode);
-    for (const [k, v] of Object.entries(resHeaders)) {
+    const headerLines = Object.entries(resHeaders).map(([k, v]) => {
       const vv = mode === 'default' ? redactEnvValues(v, snapshot.environment) : v;
-      lines.push(`  ${k}: ${vv}`);
+      return `  ${k}: ${vv}`;
+    });
+    if (headerLines.length > 0) {
+      lines.push(fenceUntrusted('response-headers', headerLines.join('\n')));
     }
     if (snapshot.response.body) {
       lines.push('RESPONSE BODY:');
       const rawBody = redactBody(snapshot.response.body, mode);
-      lines.push(mode === 'default' ? redactEnvValues(rawBody, snapshot.environment) : rawBody);
+      lines.push(
+        fenceUntrusted(
+          'response-body',
+          mode === 'default' ? redactEnvValues(rawBody, snapshot.environment) : rawBody
+        )
+      );
     }
   }
   if (snapshot.environment) {

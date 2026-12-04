@@ -50,6 +50,7 @@ vi.mock('@/lib/shared/dexie-storage', () => {
     }),
     exportDexieData: async () => '{}',
     importDexieData: async () => undefined,
+    inspectDexieBackup: async () => ({ source: 'v2', verified: true, stores: [], blocker: null }),
     secureDeleteRecord: async () => undefined,
   };
 });

@@ -35,7 +35,7 @@ describe('resolveCliGrounding', () => {
 
     expect(loadCollection).toHaveBeenCalledWith('./orders');
     expect(packets[0]).toMatchObject({ sourceId: 'orders', kind: 'collection' });
-    expect(packets[0]?.content).toContain('https://example.test/orders?token=REDACTED');
+    expect(packets[0]?.content).toContain('https://example.test/orders?token=[REDACTED]');
     expect(packets[0]?.content).not.toMatch(/alice|secret|signed|collection-description-secret/);
   });
 
@@ -76,7 +76,7 @@ describe('resolveCliGrounding', () => {
       { environment: {}, allowLocalhost: false, timeoutMs: 5_000 },
       { loadCollection: vi.fn() }
     );
-    expect(packet).toMatchObject({ label: 'MCP: https://mcp.example.test/mcp?api_key=REDACTED' });
+    expect(packet).toMatchObject({ label: 'MCP: https://mcp.example.test/mcp?api_key=[REDACTED]' });
     expect(JSON.stringify(packet)).not.toMatch(/alice|secret|signed|fragment/);
   });
 });

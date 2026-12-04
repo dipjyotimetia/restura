@@ -8,6 +8,10 @@ import {
   type SocketIOEmitTemplate,
   socketIOTemplateSchema,
 } from '@/lib/shared/streaming/messageTemplates';
+import {
+  redactSocketIoForWebPersistence,
+  scrubPersistedConnections,
+} from '@/lib/shared/streamWebPersistence';
 import { type FrameDirection, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
@@ -507,7 +511,7 @@ export const useSocketIOStore = create<SocketIOState>()(
     createPersistedStore<SocketIOState>({
       store: 'socketioConnections',
       persistName: 'socketio-storage',
-      version: 3,
+      version: 4,
       steps: [
         {
           name: 'add-emit-templates',
@@ -521,13 +525,22 @@ export const useSocketIOStore = create<SocketIOState>()(
           fromVersion: 2,
           apply: (state) => ({ state: migrateConnectionOptions(state) }),
         },
+        {
+          // #928: blobs written before credential redaction (web only).
+          name: 'redact-web-credentials',
+          fromVersion: 3,
+          apply: (state) => ({
+            state: scrubPersistedConnections(state, redactSocketIoForWebPersistence),
+          }),
+        },
       ],
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, c]) => [
             id,
             {
-              ...c,
+              // #928: the browser's IndexedDB is unencrypted; desktop passes through.
+              ...redactSocketIoForWebPersistence(c),
               status: 'disconnected' as const,
               reconnectAttemptCount: 0,
               events: [], // Don't persist the event log

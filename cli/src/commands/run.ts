@@ -8,7 +8,7 @@ import { JUnitReporter } from '../reporters/junit.js';
 import { LiveReporter } from '../reporters/live.js';
 import { StatsReporter } from '../reporters/stats.js';
 import { TuiReporter } from '../reporters/tui.js';
-import type { Reporter } from '../reporters/types.js';
+import type { Reporter, RunResult } from '../reporters/types.js';
 import { loadIterationData } from '../runner/dataLoader.js';
 import { loadEnv } from '../runner/envLoader.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
@@ -39,6 +39,8 @@ export interface RunOpts {
   retryOn: string;
   sseDuration?: string;
   sseEvents?: string;
+  wsDuration?: string;
+  wsMessages?: string;
   insecure?: boolean;
   ca?: string;
   clientCert?: string;
@@ -47,6 +49,10 @@ export interface RunOpts {
   proxy?: string;
   externalSecretsConfig?: string;
   strictImport?: boolean;
+  /** Exit 1 when any item was skipped (a preset, placeholder or unknown kind the CLI cannot run). */
+  failOnSkip?: boolean;
+  /** commander's negated flag: false when `--no-contract` is passed. */
+  contract?: boolean;
   /** commander's negated flag: false when `--no-collection-tls-overrides` is passed. */
   collectionTlsOverrides?: boolean;
 }
@@ -73,7 +79,7 @@ function buildTls(opts: RunOpts): RunOptions['tls'] | undefined {
  * Exit codes:
  *   0 — every request passed AND at least one request was run
  *   1 — one or more requests failed or errored (or the collection was empty, or the
- *       run was interrupted by SIGINT / SIGTERM)
+ *       run was interrupted by SIGINT / SIGTERM, or `--fail-on-skip` and an item was skipped)
  *   2 — internal error (missing collection in CI, bad reporter name, IO failure, …)
  */
 export function registerRunCommand(program: Command): void {
@@ -136,7 +142,13 @@ export function registerRunCommand(program: Command): void {
     )
     .option('--sse-duration <ms>', 'How long to keep SSE streams open', '5000')
     .option('--sse-events <n>', 'Stop SSE after N events received')
+    .option('--ws-duration <ms>', 'How long to keep WebSocket connections open', '5000')
+    .option('--ws-messages <n>', 'Stop a WebSocket after N messages received')
     .option('--insecure', 'Skip TLS certificate verification (self-signed / staging)')
+    .option(
+      '--no-contract',
+      'Do not validate responses against the OpenAPI spec the collection attaches (on by default)'
+    )
     .option(
       '--no-collection-tls-overrides',
       "Ignore a collection's verifySsl:false, caCert, cipherSuites and minTlsVersion overrides"
@@ -153,6 +165,11 @@ export function registerRunCommand(program: Command): void {
     .option(
       '--strict-import',
       'Postman input: exit 2 without running anything if the import report has any entry',
+      false
+    )
+    .option(
+      '--fail-on-skip',
+      'Exit 1 if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds)',
       false
     )
     .action(async (collectionPath: string | undefined, opts: RunOpts) => {
@@ -243,10 +260,17 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(opts.sseEvents !== undefined
           ? { sseMaxEvents: numericFlag('--sse-events', opts.sseEvents, { min: 1 }) }
           : {}),
+        ...(opts.wsDuration !== undefined
+          ? { wsDurationMs: numericFlag('--ws-duration', opts.wsDuration, { min: 1 }) }
+          : {}),
+        ...(opts.wsMessages !== undefined
+          ? { wsMaxMessages: numericFlag('--ws-messages', opts.wsMessages, { min: 1 }) }
+          : {}),
         ...(tls ? { tls } : {}),
         ...(opts.proxy ? { proxy: opts.proxy } : {}),
         ...(externalSecretResolver ? { externalSecretResolver } : {}),
         ...(opts.strictImport ? { strictImport: true } : {}),
+        ...(opts.contract === false ? { contract: false } : {}),
         ...(opts.collectionTlsOverrides === false ? { ignoreCollectionTlsOverrides: true } : {}),
         signal: interrupt.signal,
       },
@@ -255,17 +279,27 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     process.removeListener('SIGINT', onSignal);
     process.removeListener('SIGTERM', onSignal);
 
-    const ok =
-      !result.interrupted &&
-      result.summary.passed === result.summary.total &&
-      result.summary.errored === 0 &&
-      result.summary.total > 0;
-    process.exit(ok ? 0 : 1);
+    process.exit(runExitCode(result, opts));
   } catch (err) {
     showCursor(); // the live dashboard hides the cursor — restore it before bailing
     console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
     process.exit(2);
   }
+}
+
+/**
+ * The exit code for a finished run (see the table in `docs/cli/README.md`).
+ * `summary.total` counts executed requests only, so skipped items never satisfy
+ * "at least one request ran"; with `--fail-on-skip` they fail the run.
+ */
+export function runExitCode(result: RunResult, opts: Pick<RunOpts, 'failOnSkip'>): 0 | 1 {
+  const ok =
+    !result.interrupted &&
+    result.summary.passed === result.summary.total &&
+    result.summary.errored === 0 &&
+    result.summary.total > 0 &&
+    !(opts.failOnSkip && (result.skippedItems?.length ?? 0) > 0);
+  return ok ? 0 : 1;
 }
 
 /**

@@ -1,3 +1,4 @@
+import type { ContractCheck } from '@shared/contracts/check';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
 import type { CliPostmanImportReport } from '../runner/postmanImport.js';
 
@@ -57,7 +58,35 @@ export interface RequestRunResult {
   skipped?: boolean;
   /** `console.*` output of this request's scripts, pre-request first; absent when none. */
   consoleLogs?: ScriptConsoleLine[];
+  /**
+   * OpenAPI contract validation of the HTTP response (spec attached to the
+   * collection, not `--no-contract`). A `fail` also adds a failed `Contract`
+   * assertion and fails the request; absent when no spec applies.
+   */
+  contract?: ContractCheck;
 }
+
+/**
+ * An item the CLI did not run because it cannot (a Kafka / MQTT / Socket.IO
+ * preset, a Postman placeholder, an unknown item type). Not a request result:
+ * it never counts toward `summary.total` or "at least one request ran".
+ */
+export interface SkippedRunItem {
+  name: string;
+  /** Slash-joined folder path plus name. */
+  path: string;
+  /** `kafka`, `mqtt`, `socketio`, `placeholder`, or the unknown item type. */
+  type: string;
+  status: 'skipped';
+  reason: string;
+}
+
+/**
+ * Version of the JSON reporter's output (`schemaVersion`). Bump it on a
+ * breaking change to the shape; adding optional fields is not breaking.
+ * Contract: docs/cli/run-result.schema.json.
+ */
+export const RUN_RESULT_SCHEMA_VERSION = 1;
 
 export interface RunResult {
   meta: RunMeta;
@@ -72,7 +101,11 @@ export interface RunResult {
     notSent?: number;
     /** Requests skipped by `pm.execution.skipRequest()` (subset of `passed`); absent when 0. */
     skipped?: number;
+    /** Items the CLI cannot run (`skippedItems`); absent when 0. Not part of `total`. */
+    skippedItems?: number;
   };
+  /** Items the CLI cannot run, each with its reason; absent when none. */
+  skippedItems?: SkippedRunItem[];
   /** Postman inputs only: the shared import report (warnings, skipped symlinks). */
   importReport?: CliPostmanImportReport;
   /** The run was cancelled (SIGINT / SIGTERM) before every planned request ran. */

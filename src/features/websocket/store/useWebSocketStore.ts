@@ -10,6 +10,10 @@ import {
   type WebSocketMessageTemplate,
   webSocketTemplateSchema,
 } from '@/lib/shared/streaming/messageTemplates';
+import {
+  redactWebSocketForWebPersistence,
+  scrubPersistedConnections,
+} from '@/lib/shared/streamWebPersistence';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
@@ -539,13 +543,21 @@ export const useWebSocketStore = create<WebSocketState>()(
     createPersistedStore<WebSocketState>({
       store: 'websocketConnections',
       persistName: 'websocket-storage',
-      version: 2,
+      version: 3,
       steps: [
         {
           name: 'add-message-templates',
           fromVersion: 1,
           apply: (state) => ({
             state: migrateConnectionTemplates(state, webSocketTemplateSchema, coerceFrameAssertion),
+          }),
+        },
+        {
+          // #928: blobs written before credential redaction (web only).
+          name: 'redact-web-credentials',
+          fromVersion: 2,
+          apply: (state) => ({
+            state: scrubPersistedConnections(state, redactWebSocketForWebPersistence),
           }),
         },
       ],
@@ -555,7 +567,8 @@ export const useWebSocketStore = create<WebSocketState>()(
           Object.entries(state.connections).map(([id, conn]) => [
             id,
             {
-              ...conn,
+              // #928: the browser's IndexedDB is unencrypted; desktop passes through.
+              ...redactWebSocketForWebPersistence(conn),
               status: 'disconnected' as const,
               messages: [], // Don't persist messages
               droppedCount: undefined,

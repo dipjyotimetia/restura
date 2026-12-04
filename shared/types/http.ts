@@ -1,3 +1,4 @@
+import type { ContractCheck } from '../contracts/check';
 import type { KnownHttpMethod } from '../protocol/http-method';
 import type { AuthConfig } from './auth';
 import type { KeyValue, MultipartPart } from './common';
@@ -129,10 +130,11 @@ export interface HttpRequest {
   /**
    * Optional link from this request to an OpenAPI operation. The
    * `operationId` matches an `operationId` in the spec attached at
-   * collection/folder level via `Collection.contractSpec`. NOTE: nothing
-   * reads this at execution time yet — the contracts validator
-   * (`src/features/contracts/lib/validator.ts`) is built and tested but not
-   * wired into the request executor.
+   * collection/folder level via `Collection.contractSpec`. When set, the
+   * response is validated against that operation (instead of matching by
+   * method + URL) on send and in app collection runs. The CLI does not see
+   * `contractRef` yet (OpenCollection does not carry it), so it matches by
+   * method + URL.
    */
   contractRef?: {
     operationId: string;
@@ -153,6 +155,12 @@ export interface HttpRequest {
 
 // Response
 export interface Response {
+  /**
+   * Result of validating this response against the OpenAPI spec attached to
+   * the owning collection or folder (`contractSpec`). Absent when no spec is
+   * attached or the send has not been checked.
+   */
+  contract?: ContractCheck;
   id: string;
   requestId: string;
   status: number;

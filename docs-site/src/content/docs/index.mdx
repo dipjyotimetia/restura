@@ -58,7 +58,7 @@ I got tired of opening a different tool for every protocol. Postman for HTTP, a 
     Sequence saved HTTP and GraphQL requests as portable OWS workflows with typed bindings, guards, loops, `try`/`catch` recovery, and cancellation. Run them in the app or in CI with `restura workflow run`.
   </Card>
   <Card title="Ask an AI about your request" icon="seti:notebook">
-    In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. Secrets in headers and bodies are redacted before anything reaches the model; the request URL is sent as written. [Web support is planned](/overview/delivery-plan/#plan-ai-web).
+    In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. Secrets in headers and bodies are redacted before anything reaches the model; the request URL has userinfo, fragment, query values and secret-looking path segments masked, but the hostname and other path segments are still sent. [Web support is planned](/overview/delivery-plan/#plan-ai-web).
   </Card>
   <Card title="Debug MCP servers" icon="puzzle">
     Connect to any MCP server as a client to inspect what's being sent and returned. Restura can also run as a local [MCP server](/guides/mcp-server-mode/) that agents like Claude Code and Codex use to build and run your collections — only what you share, with your approval.
