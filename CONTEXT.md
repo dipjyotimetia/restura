@@ -46,6 +46,40 @@ _Avoid_: Pipeline, chain
 Repeating a single HTTP Request at a set iteration count and concurrency to measure performance, not correctness.
 _Avoid_: Stress test, benchmark
 
+**Execution**:
+Any one thing Restura carries out and reports on as a whole: a single send, a Collection run, a Workflow run, an Agent run, an Eval run or a Load test. Each is one trace of Execution events (ADR 0045).
+_Avoid_: Run (unqualified), job
+
+**Step**:
+One unit inside an Execution with its own start, finish and outcome: a request send, a workflow task, a model call or a tool call. A retry is a new Step.
+_Avoid_: Item (when meaning the executed unit), span (the telemetry term)
+
+**Execution event**:
+One versioned, metadata-only fact about an Execution or one of its Steps (started, exchange, message, assertion, contract, policy decision, finished), ordered within the Execution.
+_Avoid_: Trace event (the agent-only subset), log line
+
+**Outcome**:
+How an Execution or Step ended: passed, failed, error, cancelled or skipped. Stopping, aborting and interrupting are all cancelled.
+_Avoid_: Status (for the end result), aborted, stopped, interrupted
+
+### Policy
+
+**Actor**:
+Who initiated an action: a person (in the UI, or running the CLI), the AI assistant, an agent in an Agent run, or an external MCP client. A name an actor reports about itself never changes what it may do.
+_Avoid_: User (for non-humans), client, caller, CI (CI is where a person's command or an agent runs, not an Actor)
+
+**Policy decision**:
+The answer (allow, deny or require approval) that the policy layer gives a non-human Actor's action before it is prepared. A guard rail against a misbehaving agent, not a security boundary: it never loosens a guard, and the guards in the sending Backend still apply (ADR 0046).
+_Avoid_: Permission check, guard (that is enforcement)
+
+**Approval**:
+A person's yes to one exact pending action, bound to its arguments and the target as they were shown, used once and expiring. MCP approval is one kind.
+_Avoid_: Consent (standing permission), confirmation
+
+**Protected environment**:
+An Environment the user has explicitly marked so that Actors other than a person need Approval to send with it or change it. Not inferred from the Environment's name or colour. Planned (ADR 0046); only a person can clear the mark.
+_Avoid_: Production environment (as a rule), locked environment
+
 ### Variables and secrets
 
 **Environment**:
