@@ -1,0 +1,122 @@
+import { fireEvent, render, screen } from '@testing-library/react';
+import { describe, expect, it, vi } from 'vitest';
+import {
+  type McpArgumentField as Field,
+  McpArgumentField,
+  mcpNumberRangeError,
+} from '../McpArgumentField';
+
+const base: Field = { name: 'arg', type: 'string', required: false, isComplex: false };
+
+function setup(field: Partial<Field>, props: { value?: string; error?: string } = {}) {
+  const onChange = vi.fn();
+  render(
+    <McpArgumentField
+      field={{ ...base, ...field }}
+      value={props.value ?? ''}
+      {...(props.error ? { error: props.error } : {})}
+      onChange={onChange}
+    />
+  );
+  return onChange;
+}
+
+describe('mcpNumberRangeError', () => {
+  const f: Field = { ...base, type: 'number', minimum: 2, maximum: 5 };
+  it('reports below-min and above-max, and accepts in-range or non-number values', () => {
+    expect(mcpNumberRangeError(f, 1)).toBe('Must be at least 2.');
+    expect(mcpNumberRangeError(f, 6)).toBe('Must be at most 5.');
+    expect(mcpNumberRangeError(f, 3)).toBeNull();
+    expect(mcpNumberRangeError(f, '9')).toBeNull();
+    expect(mcpNumberRangeError(base, 100)).toBeNull();
+  });
+});
+
+describe('McpArgumentField', () => {
+  it('shows the required badge and description', () => {
+    setup({ required: true, description: 'Pick one' });
+    expect(screen.getByText('REQUIRED')).toBeInTheDocument();
+    expect(screen.getByText('Pick one')).toBeInTheDocument();
+  });
+
+  it('renders a required enum with a Choose prompt and reports the selection', () => {
+    const onChange = setup({ required: true, enumValues: ['a', 'b'] });
+    expect(screen.getByRole('option', { name: 'Choose…' })).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('arg'), { target: { value: 'b' } });
+    expect(onChange).toHaveBeenCalledWith('b');
+  });
+
+  it('offers "(not set)" for an optional enum but no blank option once a required value is chosen', () => {
+    setup({ enumValues: ['a'] });
+    expect(screen.getByRole('option', { name: '(not set)' })).toBeInTheDocument();
+  });
+
+  it('omits the blank option for a required enum with a valid selection', () => {
+    setup({ required: true, enumValues: ['a', 'b'] }, { value: 'a' });
+    expect(screen.queryByRole('option', { name: 'Choose…' })).toBeNull();
+  });
+
+  it('renders booleans as a switch that emits true/false and shows state text', () => {
+    const onChange = setup({ type: 'boolean' }, { value: 'false' });
+    expect(screen.getByText('false')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('switch', { name: 'arg' }));
+    expect(onChange).toHaveBeenCalledWith('true');
+  });
+
+  it('says "not set" for a boolean with no value', () => {
+    setup({ type: 'boolean' });
+    expect(screen.getByText('not set')).toBeInTheDocument();
+  });
+
+  it.each([
+    ['array', '[]'],
+    ['json', 'JSON'],
+    ['object', '{}'],
+  ])('uses a textarea with the right placeholder for complex %s fields', (type, placeholder) => {
+    const onChange = setup({ type, isComplex: true });
+    const area = screen.getByLabelText('arg');
+    expect(area).toHaveAttribute('placeholder', placeholder);
+    fireEvent.change(area, { target: { value: '[1]' } });
+    expect(onChange).toHaveBeenCalledWith('[1]');
+  });
+
+  it('configures number inputs with step and bounds', () => {
+    setup({ type: 'integer', minimum: 1, maximum: 9 });
+    const input = screen.getByLabelText('arg');
+    expect(input).toHaveAttribute('type', 'number');
+    expect(input).toHaveAttribute('step', '1');
+    expect(input).toHaveAttribute('min', '1');
+    expect(input).toHaveAttribute('max', '9');
+    expect(screen.getByText('Between 1 and 9')).toBeInTheDocument();
+  });
+
+  it('uses step "any" for number fields and describes one-sided bounds', () => {
+    setup({ type: 'number', minimum: 0 });
+    expect(screen.getByLabelText('arg')).toHaveAttribute('step', 'any');
+    expect(screen.getByText('At least 0')).toBeInTheDocument();
+  });
+
+  it('describes a maximum-only bound', () => {
+    setup({ type: 'number', maximum: 4 });
+    expect(screen.getByText('At most 4')).toBeInTheDocument();
+  });
+
+  it('masks sensitive fields and warns', () => {
+    setup({ sensitive: true });
+    expect(screen.getByLabelText('arg')).toHaveAttribute('type', 'password');
+    expect(screen.getByRole('note')).toHaveTextContent('looks like a secret');
+  });
+
+  it('links an error message to the control via aria-describedby', () => {
+    setup({}, { error: 'bad value' });
+    expect(screen.getByRole('alert')).toHaveTextContent('bad value');
+    expect(screen.getByLabelText('arg')).toHaveAttribute('aria-describedby', 'arg-error');
+    expect(screen.getByLabelText('arg')).toHaveAttribute('aria-invalid', 'true');
+  });
+
+  it('reports typing in a plain text field', () => {
+    const onChange = setup({});
+    fireEvent.change(screen.getByLabelText('arg'), { target: { value: 'hi' } });
+    expect(onChange).toHaveBeenCalledWith('hi');
+  });
+});

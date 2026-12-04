@@ -93,6 +93,64 @@ describe('workflow collection helpers', () => {
     ]);
   });
 
+  it('never resolves connection presets (Kafka / WebSocket) as workflow requests', () => {
+    const presets = [
+      {
+        id: 'k',
+        name: 'Topic',
+        type: 'request',
+        request: { id: 'kafka-1', name: 'Topic', type: 'kafka' },
+      },
+      {
+        id: 'w',
+        name: 'Socket',
+        type: 'request',
+        request: { id: 'ws-1', name: 'Socket', type: 'websocket' },
+      },
+    ] as never;
+    expect(findRequestInItems(presets, 'kafka-1')).toBeUndefined();
+    expect(findRequestInItems(presets, 'ws-1')).toBeUndefined();
+    expect(findRequestByReference(presets, 'Topic')).toBeUndefined();
+    expect(findItemByReference(presets, 'Socket')).toBeUndefined();
+  });
+
+  it('resolves references and ids through nested folders and ignores folders without a match', () => {
+    const nested = [
+      { id: 'a', name: 'A', type: 'folder', items: [{ id: 'x', name: 'X', type: 'folder' }] },
+      {
+        id: 'b',
+        name: 'B',
+        type: 'folder',
+        items: [
+          {
+            id: 'c',
+            name: 'C',
+            type: 'folder',
+            items: [
+              {
+                id: 'r',
+                name: 'Deep',
+                type: 'request',
+                request: httpRequest('deep-1', 'Deep'),
+              },
+            ],
+          },
+        ],
+      },
+    ] as CollectionItem[];
+    expect(findRequestInItems(nested, 'deep-1')).toMatchObject({ id: 'deep-1' });
+    expect(findRequestByReference(nested, 'B/C/Deep')).toMatchObject({ id: 'deep-1' });
+    expect(findRequestByReference(nested, 'C/Deep')).toBeUndefined();
+    expect(findItemByReference(nested, 'B/C/Deep', '')?.id).toBe('r');
+    // A non-empty parentPath prefixes every logical path (used when walking subtrees).
+    expect(findItemByReference(nested[1]?.items ?? [], 'B/C/Deep', 'B')?.id).toBe('r');
+  });
+
+  it('classifies a request-typed item without a request payload as not a summary', () => {
+    expect(flattenRequests([{ id: 'n', name: 'N', type: 'request' }])).toEqual([]);
+    expect(flattenRequests([])).toEqual([]);
+  });
+
   it('keeps names containing " / " as single segments and resolvable references', () => {
     const slashItems = [
       {
