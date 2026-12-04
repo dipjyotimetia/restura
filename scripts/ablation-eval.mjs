@@ -429,7 +429,7 @@ async function main() {
         base,
         depsFrom: path.resolve(o['deps-from']),
         probe: {
-          file: path.join(ROOT, 'evals/ablation/probes/grpc-no-deadline-cli.probe.test.ts'),
+          file: path.join(ROOT, 'evals/ablation/probes/grpc-no-deadline-cli.probe.ts.fixture'),
           dest: 'cli/src/runner/__tests__/zzNoDeadlineProbe.test.ts',
           command: 'cd cli && npx vitest run src/runner/__tests__/zzNoDeadlineProbe.test.ts',
         },
