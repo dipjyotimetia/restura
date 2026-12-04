@@ -53,6 +53,8 @@ timeline
   2026-11-03 : 0041 — Desktop MCP control server
              : 0042 — Rate-limit principal and trusted proxy
   2026-11-07 : 0043 — Electron Git runtime hardening
+  2026-12-04 : 0045 — Execution event schema
+             : 0046 — Policy decision layer
 ```
 
 <CardGrid>
@@ -270,6 +272,16 @@ timeline
     title="0043 — Electron Git runtime hardening"
     description="Desktop Git runs with repo hooks and diff.external disabled and safe.bareRepository=explicit, and the renderer file API refuses paths inside .git/, so an untrusted collection repo or a compromised renderer cannot make main execute a program."
     href="/architecture/adrs/0043-electron-git-runtime-hardening/"
+  />
+  <LinkCard
+    title="0045 — Execution event schema"
+    description="One versioned, Zod-validated ExecutionEvent stream (shared envelope, outcome vocabulary, export projection) that the CLI, app runner, OWS and agent runs emit, replacing per-producer result shapes."
+    href="/architecture/adrs/0045-execution-event-schema/"
+  />
+  <LinkCard
+    title="0046 — Policy decision layer"
+    description="A pure decide() function, a single-use Approval ledger and rule builders give agents, MCP and the assistant one testable policy decision above the unchanged SSRF and broker enforcers."
+    href="/architecture/adrs/0046-policy-decision-layer/"
   />
 </CardGrid>
 
