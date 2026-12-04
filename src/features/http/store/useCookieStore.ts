@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { applySetCookies, type CookieItem, cookiesForUrl } from '@/features/http/lib/cookieJar';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 
 export type { CookieItem };
 
@@ -70,14 +70,13 @@ export const useCookieStore = create<CookieStore>()(
           }),
         })),
     }),
-    {
-      name: 'restura-cookies',
+    createPersistedStore<CookieStore>({
+      store: 'cookies',
+      persistName: 'restura-cookies',
       version: 2,
-      storage: dexieStorageAdapters.cookies(),
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('Cookie store rehydration failed:', error);
-        }
+      steps: [],
+      partialize: (state) => ({ cookies: state.cookies }),
+      onRehydrate: (state) => {
         if (state) {
           state.purgeExpired();
           // Schedule periodic purge for long-running sessions — once: this
@@ -91,6 +90,6 @@ export const useCookieStore = create<CookieStore>()(
           }
         }
       },
-    }
+    })
   )
 );

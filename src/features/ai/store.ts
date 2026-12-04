@@ -4,7 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { AgentSession } from '@/features/ai/agent/agentSession';
 import { debouncedStorage } from '@/lib/shared/debouncedStorage';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { quarantineState } from '@/lib/shared/persistence/quarantine';
 import {
   AiChatStateSchema,
@@ -385,12 +385,14 @@ export const useAiChatStore = create<AiChatState>()(
       setRedactionMode: (m) => set({ redactionMode: m }),
       setAgentToolsEnabled: (enabled) => set({ agentToolsEnabled: enabled }),
     }),
-    {
-      name: 'ai-chat-store',
+    createPersistedStore<AiChatState>({
+      store: 'aiChat',
+      persistName: 'ai-chat-store',
+      version: 1,
+      steps: [],
       // Debounced so streamed deltas don't trigger a full-history re-encrypt per
       // frame (see debouncedStorage). 400ms trailing, 2s max between writes.
-      storage: debouncedStorage(dexieStorageAdapters.aiChat(), 400, 2000),
-      version: 1,
+      wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
       partialize: (state) => ({
         conversations: capPersistedConversations(state.conversations, state.activeConversationId),
         activeConversationId: state.activeConversationId,
@@ -401,7 +403,7 @@ export const useAiChatStore = create<AiChatState>()(
         redactionMode: state.redactionMode,
         agentToolsEnabled: state.agentToolsEnabled,
       }),
-      onRehydrateStorage: () => (state) => {
+      onRehydrate: (state) => {
         if (!state) return;
         // Field-wise: one invalid conversation (or field) must not wipe the
         // rest. Dropped conversations are quarantined for recovery.
@@ -435,6 +437,6 @@ export const useAiChatStore = create<AiChatState>()(
           conversations: conversations as Record<string, Conversation>,
         });
       },
-    }
+    })
   )
 );

@@ -79,6 +79,21 @@ export const architecturePolicy: ArchitecturePolicy = {
       pattern: String.raw`\btext-sp-(?:9|10)(?:-5)?\b`,
       max: 93,
     },
+    // RS-05: a persisted store gets its Dexie adapter, versioned migrate,
+    // quarantine and merge gate from createPersistedStore
+    // (src/lib/shared/persistence/). Looking up `dexieStorageAdapters.<table>()`
+    // outside the factory means a hand-written zustand persist() block. The cap
+    // grandfathers the six multi-version stores whose monolithic migrate has not
+    // been split into steps yet (collections, history, settings, requestTabs,
+    // environments, aiLab); it may only go down.
+    {
+      name: 'hand-wired persist storage (dexieStorageAdapters.<table>() outside createPersistedStore)',
+      pathPrefix: 'src/',
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bdexieStorageAdapters\.[A-Za-z]+\(`,
+      max: 6,
+      hint: 'persist(..., createPersistedStore<State>({ store, persistName, version, steps })) from src/lib/shared/persistence/createPersistedStore.ts',
+    },
     // CLAUDE.md "Secrets": no new persistence through window.localStorage —
     // stores persist via Dexie (web) / encrypted electron-store (desktop).
     // Counts direct member/index access and `window.`/`globalThis.` value

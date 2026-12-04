@@ -10,7 +10,7 @@ import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { isElectron } from '@/lib/shared/platform';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
@@ -188,20 +188,16 @@ export const useFileCollectionStore = create<FileCollectionState>()(
 
       getFileInfo: (collectionId) => get().fileCollections[collectionId],
     }),
-    {
-      name: 'file-collection-storage',
+    createPersistedStore<FileCollectionState>({
+      store: 'fileCollections',
+      persistName: 'file-collection-storage',
       version: 1,
-      storage: dexieStorageAdapters.fileCollections(),
+      steps: [],
       partialize: (state) => ({
         fileCollections: state.fileCollections,
         defaultDirectory: state.defaultDirectory,
       }),
-      onRehydrateStorage: () => (_state, error) => {
-        if (error) {
-          console.error('File-collection store rehydration failed:', error);
-        }
-      },
-    }
+    })
   )
 );
 

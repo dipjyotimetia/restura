@@ -13,7 +13,16 @@ import {
   resetKeyProviderCache,
   StorageKeyUnavailableError,
 } from './keyProvider';
+import {
+  type BackupPreview,
+  type BackupRow,
+  buildBackupV2,
+  openBackup,
+  previewBackup,
+  serializeBackup,
+} from './persistence/backup';
 import { signalQuarantine } from './persistence/storageEvents';
+import { getPersistedStoreVersions } from './persistence/versionRegistry';
 import {
   broadcastWrite,
   clearPeerStale,
@@ -608,24 +617,23 @@ export async function getDexieStorageStats(): Promise<{
 }
 
 /**
- * Backup format 7 stores each row's payload as DECRYPTED JSON. Format 6 and
- * older exported ciphertext under the per-install key, which "Clear all data",
- * a reinstall or another machine no longer has, so such a backup was
- * unrestorable. Secret material is not in these rows: stores persist
- * `SecretRef` handles (ADR-0007) and real secrets live in the separate
- * safeStorage/electron-store vaults, which a backup never touches.
+ * Backup rows carry each store's payload as DECRYPTED JSON (older backups held
+ * ciphertext under a per-install key and were unrestorable after a reset).
+ * Secrets are not in these rows: stores persist `SecretRef` handles (ADR-0007)
+ * and real secrets live in the safeStorage/electron-store vaults, which a
+ * backup never touches. On Electron the stores are the same Dexie tables as on
+ * the web (rows encrypted under the safeStorage key), so this export covers
+ * desktop too. File layout, manifest and encryption: ./persistence/backup.
  */
-const PLAINTEXT_BACKUP_VERSION = 7;
 const isQuarantineRow = (id: unknown): boolean =>
   typeof id === 'string' && id.includes(QUARANTINE_SUFFIX);
 
-type BackupRow = { id?: string; encryptedData?: unknown } & Record<string, unknown>;
-
 /**
  * Export all data for backup. Encrypted rows are decrypted with the current
- * key so the file is portable; the caller should warn that it is plaintext.
+ * key so the file is portable. Without a passphrase the file is plaintext (the
+ * caller must warn); with one the whole file is AES-GCM encrypted.
  */
-export async function exportDexieData(): Promise<string> {
+export async function exportDexieData(options: { passphrase?: string } = {}): Promise<string> {
   const raw = await db.exportAllData();
   const data: Record<string, BackupRow[]> = {};
   let key: string | null = null;
@@ -650,36 +658,47 @@ export async function exportDexieData(): Promise<string> {
     }
     data[table] = out;
   }
-  return JSON.stringify({
-    version: PLAINTEXT_BACKUP_VERSION,
-    format: 'plaintext',
-    exportedAt: raw.exportedAt,
-    data,
+  const doc = await buildBackupV2(data, {
+    appVersion: import.meta.env?.VITE_APP_VERSION || '0.0.0',
+    now: new Date(raw.exportedAt),
   });
+  return serializeBackup(doc, options.passphrase);
 }
 
 /**
- * Import data from backup. Accepts the plaintext format (7+) and legacy
- * encrypted backups. Every legacy encrypted row is decrypt-checked BEFORE
- * anything is written: a backup made under a different key is refused with a
- * clear error instead of being imported, quarantined and reloaded empty.
- * Rows are re-encrypted under this installation's key where it encrypts.
+ * Read a backup and describe what restoring it would do, without writing.
+ * Throws `BackupError` for a wrong passphrase, a tampered or truncated file.
  */
-export async function importDexieData(backupJson: string): Promise<void> {
-  let backup: { version?: number; format?: string; data?: Record<string, BackupRow[]> };
-  try {
-    backup = JSON.parse(backupJson);
-  } catch {
-    throw new Error('This file is not a valid Restura backup (not JSON).');
-  }
-  if (!backup || typeof backup !== 'object' || typeof backup.data !== 'object' || !backup.data) {
-    throw new Error('This file is not a valid Restura backup (no data section).');
-  }
+export async function inspectDexieBackup(
+  backupJson: string,
+  options: { passphrase?: string } = {}
+): Promise<BackupPreview> {
+  return previewBackup(
+    await openBackup(backupJson, options.passphrase),
+    getPersistedStoreVersions()
+  );
+}
+
+/**
+ * Import data from backup. Accepts v2 (plain or encrypted) and the older v1
+ * formats. The file is parsed, decrypted and integrity-checked first; every
+ * v1 encrypted row is decrypt-checked BEFORE anything is written: a backup
+ * made under a different key is refused with a clear error instead of being
+ * imported, quarantined and reloaded empty. Rows are re-encrypted under this
+ * installation's key where it encrypts.
+ */
+export async function importDexieData(
+  backupJson: string,
+  options: { passphrase?: string } = {}
+): Promise<void> {
+  const opened = await openBackup(backupJson, options.passphrase);
+  const preview = previewBackup(opened, getPersistedStoreVersions());
+  if (preview.blocker) throw new Error(`${preview.blocker} Nothing was imported.`);
 
   const provider = activeKeyProvider();
   const encryptOnWrite = provider?.isEncrypted() !== false;
-  const rows = Object.entries(backup.data).flatMap(([table, list]) =>
-    (Array.isArray(list) ? list : []).map((row) => ({ table, row }))
+  const rows = Object.entries(opened.stores).flatMap(([table, list]) =>
+    list.map((row) => ({ table, row }))
   );
 
   // Phase 1: prove every legacy ciphertext row is readable. No writes yet.
@@ -726,12 +745,12 @@ export async function importDexieData(backupJson: string): Promise<void> {
       }
       stored = { ...row, encryptedData };
     }
-    const rows = data[table] ?? [];
-    rows.push(stored);
-    data[table] = rows;
+    const tableRows = data[table] ?? [];
+    tableRows.push(stored);
+    data[table] = tableRows;
   }
 
-  await db.importAllData({ version: backup.version ?? 0, data: data as never });
+  await db.importAllData({ version: 0, data: data as never });
 }
 
 /**
