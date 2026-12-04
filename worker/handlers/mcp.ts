@@ -157,9 +157,8 @@ async function readSseForReply(
       return null; /* non-JSON event — skip */
     }
     if (typeof parsed !== 'object' || parsed === null) return null;
+    if (isReplyTo(parsed, expectedId)) return parsed;
     const msg = parsed as JsonRpcReply & { method?: unknown };
-    const isResponse = msg.method === undefined && ('result' in msg || 'error' in msg);
-    if (isResponse && msg.id === expectedId) return msg;
     if (
       typeof msg.method === 'string' &&
       serverMessages.length < MAX_SERVER_MESSAGES &&

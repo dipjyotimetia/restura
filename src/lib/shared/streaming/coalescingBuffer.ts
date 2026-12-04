@@ -12,6 +12,8 @@ export interface CoalescingBufferOptions {
   intervalMs: number;
   /** Keep only the newest N items between flushes (the consumer would drop the rest anyway). */
   maxBuffered?: number | undefined;
+  /** Called with the number of items evicted by `maxBuffered`, so callers can count them as dropped. */
+  onDrop?: ((connectionId: string, count: number) => void) | undefined;
 }
 
 export class CoalescingBuffer<T> {
@@ -19,13 +21,15 @@ export class CoalescingBuffer<T> {
   private readonly timers = new Map<string, ReturnType<typeof setTimeout>>();
   private readonly intervalMs: number;
   private readonly maxBuffered: number | undefined;
+  private readonly onDrop: ((connectionId: string, count: number) => void) | undefined;
 
   private readonly sink: (connectionId: string, batch: T[]) => void;
 
   constructor(
     sink: (connectionId: string, batch: T[]) => void,
-    { intervalMs, maxBuffered }: CoalescingBufferOptions
+    { intervalMs, maxBuffered, onDrop }: CoalescingBufferOptions
   ) {
+    this.onDrop = onDrop;
     this.sink = sink;
     this.intervalMs = intervalMs;
     this.maxBuffered = maxBuffered;
@@ -36,7 +40,9 @@ export class CoalescingBuffer<T> {
     if (buf) {
       buf.push(item);
       if (this.maxBuffered !== undefined && buf.length > this.maxBuffered) {
-        buf.splice(0, buf.length - this.maxBuffered);
+        const dropped = buf.length - this.maxBuffered;
+        buf.splice(0, dropped);
+        this.onDrop?.(connectionId, dropped);
       }
     } else this.buffers.set(connectionId, [item]);
     if (!this.timers.has(connectionId)) {

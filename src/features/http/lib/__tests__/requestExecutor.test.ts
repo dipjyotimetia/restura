@@ -806,6 +806,25 @@ describe('executeRequest — auth {{vars}} resolution', () => {
     expect(result.refreshedAuth?.oauth2?.expiresAt).toBeGreaterThan(Date.now());
   });
 
+  it('sends with the existing token and reports a warning when the refresh fails (H-6)', async () => {
+    fetchRefreshTokenMock.mockRejectedValue(new Error('invalid_grant'));
+    const result = await send({
+      type: 'oauth2',
+      oauth2: {
+        accessToken: 'stale',
+        refreshToken: '{{pw}}',
+        clientId: '{{user}}',
+        tokenUrl: 'https://auth.example.com/token',
+        tokenType: 'Bearer',
+        expiresAt: Date.now() - 1_000,
+      },
+    });
+    expect(sentSpec().headers['Authorization']).toBe('Bearer stale');
+    expect(result.transportOk).toBe(true);
+    expect(result.refreshedAuth).toBeUndefined();
+    expect(result.warnings?.[0]).toMatch(/refresh failed.*invalid_grant/i);
+  });
+
   it('persists a rotated refresh token and server token_type from the refresh response', async () => {
     fetchRefreshTokenMock.mockResolvedValue({
       access_token: 'fresh',

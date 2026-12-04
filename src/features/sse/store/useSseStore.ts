@@ -9,6 +9,7 @@ import {
   type SseStreamSummary,
 } from '@/features/sse/lib/streamSummary';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 
@@ -80,6 +81,11 @@ interface SseState {
   setLastConnectedAt: (id: string, ts: number) => void;
 
   appendEvent: (connectionId: string, event: Omit<SseEventRecord, 'id' | 'timestamp'>) => void;
+  /** Batch append: one store update for many inbound events (see `bufferSseEvent`). */
+  appendEvents: (
+    connectionId: string,
+    events: Array<Omit<SseEventRecord, 'id' | 'timestamp'>>
+  ) => void;
   appendSystem: (connectionId: string, message: string) => void;
   clearLog: (connectionId: string) => void;
 
@@ -87,12 +93,40 @@ interface SseState {
 
   getActiveConnection: () => SseConnection | null;
   /** `eventNameFilter` comes from the tab's request (`eventFilter[0]`); 'all' = no filter. */
-  getFilteredLog: (connectionId: string, eventNameFilter?: string) => SseLogEntry[];
+  getFilteredLog: (
+    connectionId: string,
+    eventNameFilter?: string,
+    searchQueryOverride?: string
+  ) => SseLogEntry[];
 }
 
 const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;
 const DEFAULT_RECONNECT_DELAY = 1000;
 const MAX_LOG_PER_CONNECTION = 1000;
+
+type InboundSseEvent = Omit<SseEventRecord, 'id' | 'timestamp'>;
+
+/** Inbound events are batched into one store update per tick (a token flood must not re-render per chunk). */
+const INBOUND_FLUSH_INTERVAL_MS = 100;
+
+const inbound = new CoalescingBuffer<InboundSseEvent>(
+  (connectionId, batch) => useSseStore.getState().appendEvents(connectionId, batch),
+  { intervalMs: INBOUND_FLUSH_INTERVAL_MS }
+);
+
+/**
+ * Queue a received event. It lands in the store within one flush interval, in
+ * arrival order; `appendSystem` / `appendEvent` flush the queue first, so
+ * system rows never overtake events that arrived before them.
+ */
+export function bufferSseEvent(connectionId: string, event: InboundSseEvent): void {
+  inbound.push(connectionId, event);
+}
+
+/** Deliver buffered events now (stream teardown). */
+export function flushSseEvents(connectionId: string): void {
+  inbound.flush(connectionId);
+}
 
 function capLog(
   log: SseLogEntry[],
@@ -196,12 +230,15 @@ export const useSseStore = create<SseState>()(
           return { connections: { ...s.connections, [id]: { ...c, reconnectAttempts: attempts } } };
         }),
 
-      setLastEventId: (id, lastEventId) =>
+      setLastEventId: (id, lastEventId) => {
+        // Buffered events carry older ids: land them first so they cannot overwrite this one.
+        inbound.flush(id);
         set((s) => {
           const c = s.connections[id];
           if (!c) return s;
           return { connections: { ...s.connections, [id]: { ...c, lastEventId } } };
-        }),
+        });
+      },
 
       setLastConnectedAt: (id, ts) =>
         set((s) => {
@@ -210,64 +247,78 @@ export const useSseStore = create<SseState>()(
           return { connections: { ...s.connections, [id]: { ...c, lastConnectedAt: ts } } };
         }),
 
-      appendEvent: (connectionId, event) =>
+      appendEvent: (connectionId, event) => {
+        // Anything buffered by `bufferSseEvent` arrived earlier: land it first.
+        inbound.flush(connectionId);
+        get().appendEvents(connectionId, [event]);
+      },
+
+      appendEvents: (connectionId, events) =>
         set((s) => {
           const c = s.connections[connectionId];
-          if (!c) return s;
-          const record: SseLogEntry = {
-            kind: 'event',
+          if (!c || events.length === 0) return s;
+          const records: Array<Extract<SseLogEntry, { kind: 'event' }>> = events.map((event) => ({
+            kind: 'event' as const,
             id: uuidv4(),
             event: event.event,
             data: event.data,
             ...(event.lastEventId !== undefined ? { lastEventId: event.lastEventId } : {}),
             ...(event.retry !== undefined ? { retry: event.retry } : {}),
             timestamp: Date.now(),
-          };
+          }));
           const {
             log,
             droppedCount,
             trimmed: logWasTrimmed,
-          } = capLog([...c.log, record], c.droppedCount);
-          // Mirror to the unified console so SSE events show up alongside
-          // WS/Kafka frames in the Frames tab (same pattern as useWebSocketStore).
-          useConsoleStore.getState().addFrame({
-            timestamp: record.timestamp,
-            protocol: 'sse',
-            direction: 'in',
-            connectionId,
-            ...(event.event ? { label: event.event } : {}),
-            payload: event.data,
-            bytes: new TextEncoder().encode(event.data).length,
-          });
-          emitStreamEvent({
-            ts: record.timestamp,
-            protocol: 'sse',
-            connectionId,
-            direction: 'in',
-            label: event.event,
-            payload: event.data,
-            meta: { lastEventId: event.lastEventId, retry: event.retry },
-          });
+          } = capLog(c.log.concat(records), c.droppedCount);
+          for (const [index, record] of records.entries()) {
+            const event = events[index] as (typeof events)[number];
+            // Mirror to the unified console so SSE events show up alongside
+            // WS/Kafka frames in the Frames tab (same pattern as useWebSocketStore).
+            useConsoleStore.getState().addFrame({
+              timestamp: record.timestamp,
+              protocol: 'sse',
+              direction: 'in',
+              connectionId,
+              ...(event.event ? { label: event.event } : {}),
+              payload: event.data,
+              bytes: new TextEncoder().encode(event.data).length,
+            });
+            emitStreamEvent({
+              ts: record.timestamp,
+              protocol: 'sse',
+              connectionId,
+              direction: 'in',
+              label: event.event,
+              payload: event.data,
+              meta: { lastEventId: event.lastEventId, retry: event.retry },
+            });
+          }
           // Persist most-recent lastEventId for resume
+          const lastWithId = [...events].reverse().find((e) => e.lastEventId !== undefined);
           const next: SseConnection = {
             ...c,
             log,
             droppedCount,
-            ...(event.lastEventId !== undefined ? { lastEventId: event.lastEventId } : {}),
+            ...(lastWithId?.lastEventId !== undefined
+              ? { lastEventId: lastWithId.lastEventId }
+              : {}),
           };
-          const summary = logWasTrimmed
-            ? rebuildSseStreamSummary(log)
-            : appendSseEventToSummary(
-                s.summaries[connectionId] ?? createSseStreamSummary(),
-                record
-              );
+          let summary = s.summaries[connectionId] ?? createSseStreamSummary();
+          if (logWasTrimmed) summary = rebuildSseStreamSummary(log);
+          else {
+            for (const record of records) {
+              summary = appendSseEventToSummary(summary, record);
+            }
+          }
           return {
             connections: { ...s.connections, [connectionId]: next },
             summaries: { ...s.summaries, [connectionId]: summary },
           };
         }),
 
-      appendSystem: (connectionId, message) =>
+      appendSystem: (connectionId, message) => {
+        inbound.flush(connectionId);
         set((s) => {
           const c = s.connections[connectionId];
           if (!c) return s;
@@ -293,10 +344,13 @@ export const useSseStore = create<SseState>()(
             payload: message,
           });
           return { connections: { ...s.connections, [connectionId]: { ...c, log, droppedCount } } };
-        }),
+        });
+      },
 
       clearLog: (connectionId) =>
         set((s) => {
+          // Drop events still buffered for the next flush, or they'd reappear.
+          inbound.discard(connectionId);
           const c = s.connections[connectionId];
           if (!c) return s;
           return {
@@ -312,8 +366,9 @@ export const useSseStore = create<SseState>()(
         return activeConnectionId ? (connections[activeConnectionId] ?? null) : null;
       },
 
-      getFilteredLog: (connectionId, eventNameFilter = 'all') => {
-        const { connections, searchQuery } = get();
+      getFilteredLog: (connectionId, eventNameFilter = 'all', searchQueryOverride) => {
+        const { connections } = get();
+        const searchQuery = searchQueryOverride ?? get().searchQuery;
         const c = connections[connectionId];
         if (!c) return [];
         let log = c.log;

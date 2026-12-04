@@ -90,7 +90,11 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-async function relay(): Promise<{ server: FakeCfSocket; upstream: FakeCfSocket }> {
+async function relay(): Promise<{
+  server: FakeCfSocket;
+  upstream: FakeCfSocket;
+  fetchMock: ReturnType<typeof vi.fn>;
+}> {
   const client = new FakeCfSocket();
   const server = new FakeCfSocket();
   const upstream = new FakeCfSocket();
@@ -101,10 +105,8 @@ async function relay(): Promise<{ server: FakeCfSocket; upstream: FakeCfSocket }
       1 = server;
     }
   );
-  vi.stubGlobal(
-    'fetch',
-    vi.fn(async () => ({ webSocket: upstream }))
-  );
+  const fetchMock = vi.fn(async (_url: string, _init?: RequestInit) => ({ webSocket: upstream }));
+  vi.stubGlobal('fetch', fetchMock);
   const env: Env = { ENVIRONMENT: 'development', DEV_BYPASS_AUTH: 'true' };
   const app = new Hono<{ Bindings: Env }>();
   app.post('/api/ws-ticket', wsTicket);
@@ -114,7 +116,11 @@ async function relay(): Promise<{ server: FakeCfSocket; upstream: FakeCfSocket }
     {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ target: 'wss://echo.example/ws' }),
+      body: JSON.stringify({
+        target: 'wss://echo.example/ws',
+        protocols: ['chat'],
+        headers: { Host: 'evil.example', 'X-Test': '1' },
+      }),
     },
     env
   );
@@ -122,7 +128,7 @@ async function relay(): Promise<{ server: FakeCfSocket; upstream: FakeCfSocket }
   // Node's Response rejects status 101 (workerd allows it), so the request
   // itself errors after the relay is wired; the pipes are what we exercise.
   await app.request(`/api/ws?ticket=${ticket}`, { headers: { Upgrade: 'websocket' } }, env);
-  return { server, upstream };
+  return { server, upstream, fetchMock };
 }
 
 describe('Cloudflare WebSocket relay — close forwarding', () => {
@@ -136,5 +142,16 @@ describe('Cloudflare WebSocket relay — close forwarding', () => {
     const { server, upstream } = await relay();
     server.fire('close', { code: 1005, reason: '' });
     expect(upstream.closes).toEqual([{ code: 1000, reason: '' }]);
+  });
+});
+
+describe('Cloudflare WebSocket relay — upstream handshake headers', () => {
+  it('keeps Upgrade and the subprotocol header while still stripping denied user headers', async () => {
+    const { fetchMock } = await relay();
+    const init = fetchMock.mock.calls[0]?.[1] as { headers: Record<string, string> };
+    expect(init.headers.Upgrade).toBe('websocket');
+    expect(init.headers['Sec-WebSocket-Protocol']).toBe('chat');
+    expect(init.headers['X-Test']).toBe('1');
+    expect(init.headers.Host).toBeUndefined();
   });
 });

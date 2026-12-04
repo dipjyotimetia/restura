@@ -9,6 +9,12 @@ vi.mock('@/lib/shared/platform', () => ({
   isElectron: () => true,
   getElectronAPI: vi.fn(),
 }));
+// The console store's debounced persistence (S-12) arms its own write timer;
+// pass writes straight through so the timer-count checks below see only
+// this manager's timers.
+vi.mock('@/lib/shared/debouncedStorage', () => ({
+  debouncedStorage: <T>(inner: T) => inner,
+}));
 
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { getElectronAPI } from '@/lib/shared/platform';

@@ -6,6 +6,7 @@ import {
   getKeyProvider,
   PlaintextKeyProvider,
   resetKeyProviderCache,
+  StorageKeyUnavailableError,
   setKeyProvider,
   WebSessionPassphraseProvider,
 } from './keyProvider';
@@ -177,9 +178,22 @@ describe('ElectronSafeStorageKeyProvider', () => {
     const has = vi.fn().mockRejectedValueOnce(new Error('ipc down')).mockResolvedValue(true);
     const set = vi.fn();
     const p = new ElectronSafeStorageKeyProvider({ get, set, has });
-    await expect(p.getKey()).rejects.toThrow('ipc down');
+    await expect(p.getKey()).rejects.toBeInstanceOf(StorageKeyUnavailableError);
     await expect(p.getKey()).resolves.toBe('persisted');
   });
+
+  it.each(['has', 'get', 'set'] as const)(
+    'maps a rejected %s() to StorageKeyUnavailableError and never replaces the key',
+    async (failing) => {
+      const boom = vi.fn().mockRejectedValue(new Error('store cannot be opened'));
+      const has = failing === 'has' ? boom : vi.fn().mockResolvedValue(failing === 'get');
+      const get = failing === 'get' ? boom : vi.fn().mockResolvedValue('k');
+      const set = failing === 'set' ? boom : vi.fn();
+      const p = new ElectronSafeStorageKeyProvider({ get, set, has });
+      await expect(p.getKey()).rejects.toBeInstanceOf(StorageKeyUnavailableError);
+      if (failing !== 'set') expect(set).not.toHaveBeenCalled();
+    }
+  );
 
   it('resetCache() forces the next getKey() to re-read the store', async () => {
     const get = vi.fn().mockResolvedValueOnce('old').mockResolvedValue('new');

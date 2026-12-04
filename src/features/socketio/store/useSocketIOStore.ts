@@ -113,6 +113,8 @@ interface SocketIOState {
 
   // Events
   addEvent: (connectionId: string, event: Omit<SocketIOEvent, 'id' | 'timestamp'>) => void;
+  /** Batch append: one store update for many inbound events (see the manager's coalescing buffer). */
+  addEvents: (connectionId: string, events: Array<Omit<SocketIOEvent, 'id' | 'timestamp'>>) => void;
   resolveAck: (
     connectionId: string,
     ackId: string,
@@ -150,6 +152,14 @@ const DEFAULT_RANDOMIZATION_FACTOR = 0.5;
 const DEFAULT_HANDSHAKE_TIMEOUT = 20_000;
 export const DEFAULT_ACK_TIMEOUT_MS = 15_000;
 const MAX_EVENTS_PER_CONNECTION = 1000;
+
+const clearListeners = new Set<(connectionId: string) => void>();
+
+/** Notified when a connection's event log is cleared (the inbound buffer drops pending events). */
+export function onSocketIOEventsCleared(listener: (connectionId: string) => void): () => void {
+  clearListeners.add(listener);
+  return () => clearListeners.delete(listener);
+}
 
 /** Defaults for fields added after v2 — applied to new and migrated connections. */
 export const SOCKETIO_CONNECTION_OPTION_DEFAULTS = {
@@ -327,46 +337,50 @@ export const useSocketIOStore = create<SocketIOState>()(
           };
         }),
 
-      addEvent: (connectionId, event) =>
+      addEvent: (connectionId, event) => get().addEvents(connectionId, [event]),
+
+      addEvents: (connectionId, incoming) =>
         set((state) => {
           const c = state.connections[connectionId];
-          if (!c) return state;
-          const newEvent: SocketIOEvent = {
+          if (!c || incoming.length === 0) return state;
+          const built: SocketIOEvent[] = incoming.map((event) => ({
             id: uuidv4(),
             timestamp: Date.now(),
             ...event,
-          };
-          let events = [...c.events, newEvent];
+          }));
+          let events = c.events.concat(built);
           let droppedCount = c.droppedCount ?? 0;
           if (events.length > MAX_EVENTS_PER_CONNECTION) {
             droppedCount += events.length - MAX_EVENTS_PER_CONNECTION;
             events = events.slice(-MAX_EVENTS_PER_CONNECTION);
           }
 
-          const frameDirection: FrameDirection =
-            newEvent.direction === 'sent'
-              ? 'out'
-              : newEvent.direction === 'received' || newEvent.direction === 'ack'
-                ? 'in'
-                : 'system';
-          useConsoleStore.getState().addFrame({
-            timestamp: newEvent.timestamp,
-            protocol: 'socketio',
-            direction: frameDirection,
-            connectionId,
-            label: newEvent.eventName,
-            payload: JSON.stringify(newEvent.args),
-          });
-          emitStreamEvent({
-            ts: newEvent.timestamp,
-            protocol: 'socketio',
-            connectionId,
-            direction: frameDirection,
-            kind: newEvent.direction === 'ack' ? 'ack' : undefined,
-            label: newEvent.eventName,
-            payload: JSON.stringify(newEvent.args),
-            meta: { ackId: newEvent.ackId, namespace: c.namespace },
-          });
+          for (const newEvent of built) {
+            const frameDirection: FrameDirection =
+              newEvent.direction === 'sent'
+                ? 'out'
+                : newEvent.direction === 'received' || newEvent.direction === 'ack'
+                  ? 'in'
+                  : 'system';
+            useConsoleStore.getState().addFrame({
+              timestamp: newEvent.timestamp,
+              protocol: 'socketio',
+              direction: frameDirection,
+              connectionId,
+              label: newEvent.eventName,
+              payload: JSON.stringify(newEvent.args),
+            });
+            emitStreamEvent({
+              ts: newEvent.timestamp,
+              protocol: 'socketio',
+              connectionId,
+              direction: frameDirection,
+              kind: newEvent.direction === 'ack' ? 'ack' : undefined,
+              label: newEvent.eventName,
+              payload: JSON.stringify(newEvent.args),
+              meta: { ackId: newEvent.ackId, namespace: c.namespace },
+            });
+          }
 
           return {
             connections: { ...state.connections, [connectionId]: { ...c, events, droppedCount } },
@@ -426,6 +440,8 @@ export const useSocketIOStore = create<SocketIOState>()(
 
       clearEvents: (connectionId) =>
         set((state) => {
+          // Drop events still buffered for the next flush, or they'd reappear.
+          for (const listener of clearListeners) listener(connectionId);
           const c = state.connections[connectionId];
           if (!c) return state;
           return {

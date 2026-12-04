@@ -356,6 +356,10 @@ describe('useOwsWorkflowExecution', () => {
               id: 'folder-1',
               name: 'Users',
               type: 'folder',
+              variables: [
+                { id: 'fv', key: 'folderSecret', value: 'fs', secret: true, enabled: true },
+                { id: 'fp', key: 'folderVar', value: 'fv-value', enabled: true },
+              ],
               items: [
                 {
                   id: 'item-1',
@@ -400,7 +404,10 @@ describe('useOwsWorkflowExecution', () => {
 
     expect(runRequest).toHaveBeenCalledWith(
       expect.objectContaining({ url: 'https://example.test/saved' }),
-      expect.anything()
+      expect.objectContaining({
+        secretNames: expect.arrayContaining(['folderSecret']),
+        variables: expect.objectContaining({ folderVar: 'fv-value' }),
+      })
     );
   });
 
@@ -519,5 +526,243 @@ describe('useOwsWorkflowExecution', () => {
     expect(signal?.aborted).toBe(false);
     unmount();
     expect(signal?.aborted).toBe(true);
+  });
+
+  describe('preflight and dispatch guards', () => {
+    const okResponse = { status: 200, headers: {}, body: 'ok', size: 2, time: 1 };
+
+    function withRequest(request: Record<string, unknown>) {
+      useCollectionStore.setState({
+        collections: [
+          {
+            id: 'collection-1',
+            name: 'Collection',
+            auth: { type: 'none' },
+            variables: [],
+            items: [
+              {
+                id: 'item-1',
+                name: 'Saved request',
+                type: 'request',
+                request: {
+                  id: 'request-1',
+                  name: 'Saved request',
+                  type: 'http',
+                  method: 'GET',
+                  url: 'https://example.test/saved',
+                  headers: [],
+                  params: [],
+                  body: { type: 'none' },
+                  auth: { type: 'none' },
+                  ...request,
+                },
+              },
+            ],
+          },
+        ],
+      } as never);
+    }
+
+    async function runExpectingStepError(wf: OwsStoredWorkflow) {
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      await act(async () => {
+        await result.current.run(wf).catch(() => undefined);
+      });
+      return result.current;
+    }
+
+    it('rejects a workflow whose collection no longer exists', async () => {
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      await expect(result.current.run({ ...workflow, collectionId: 'gone' })).rejects.toThrow(
+        'collection is unavailable'
+      );
+      expect(result.current.isRunning).toBe(false);
+    });
+
+    it('fails the step when the binding does not resolve to a saved request', async () => {
+      const wf: OwsStoredWorkflow = {
+        ...workflow,
+        bindings: {
+          version: 1,
+          tasks: {
+            '/do/0/request': { kind: 'saved-request', call: 'http', resourceId: 'Nope' },
+          },
+        },
+      };
+      const state = await runExpectingStepError(wf);
+      expect(state.result?.status).toBe('failed');
+      expect(state.result?.steps[0]?.error).toContain('does not resolve to a saved HTTP request');
+      expect(runRequest).not.toHaveBeenCalled();
+    });
+
+    it('fails the step when the saved request is not HTTP', async () => {
+      withRequest({ type: 'sse' });
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.steps[0]?.error).toContain('does not resolve to a saved HTTP request');
+    });
+
+    it('fails the step when the call method differs from the saved request method', async () => {
+      withRequest({ method: 'DELETE' });
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.steps[0]?.error).toContain(
+        'method GET does not match saved request method DELETE'
+      );
+      expect(runRequest).not.toHaveBeenCalled();
+    });
+
+    it('refuses to run a plain HTTP binding against a saved GraphQL request', async () => {
+      withRequest({
+        method: 'GET',
+        body: { type: 'graphql', raw: JSON.stringify({ query: 'query Q { me { id } }' }) },
+      });
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.status ?? 'rejected').not.toBe('success');
+      expect(runRequest).not.toHaveBeenCalled();
+    });
+
+    it('fails the step when the protocol adapter is unavailable', async () => {
+      vi.spyOn(protocolRegistry, 'get').mockReturnValue(undefined);
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.steps[0]?.error).toContain('HTTP protocol adapter is unavailable');
+    });
+
+    it('skips variable injection when the adapter has none', async () => {
+      runRequest.mockResolvedValue(okResponse);
+      vi.spyOn(protocolRegistry, 'get').mockReturnValue({
+        id: 'http',
+        label: 'HTTP',
+        tabType: 'http',
+        defaultRequest: vi.fn(),
+        runRequest,
+      });
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.status).toBe('success');
+      expect(runRequest).toHaveBeenCalledTimes(1);
+    });
+
+    it('layers the base and sub environment variables into the request scope', async () => {
+      runRequest.mockResolvedValue(okResponse);
+      useEnvironmentStore.setState({
+        activeEnvironmentId: 'sub',
+        environments: [
+          {
+            id: 'base',
+            name: 'Base',
+            collectionId: 'collection-1',
+            variables: [{ key: 'tier', value: 'base', enabled: true }],
+          },
+          {
+            id: 'sub',
+            name: 'Sub',
+            parentId: 'base',
+            collectionId: 'collection-1',
+            variables: [{ key: 'sub', value: 'yes', enabled: true }],
+          },
+        ],
+      } as never);
+      const state = await runExpectingStepError(workflow);
+      expect(state.result?.status).toBe('success');
+      expect(injectVariables).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.objectContaining({ tier: 'base', sub: 'yes' }),
+        []
+      );
+    });
+
+    it('ignores an active environment that belongs to another collection', async () => {
+      runRequest.mockResolvedValue(okResponse);
+      useEnvironmentStore.setState({
+        activeEnvironmentId: 'other',
+        environments: [
+          {
+            id: 'other',
+            name: 'Other',
+            collectionId: 'collection-2',
+            variables: [{ key: 'leak', value: 'x', enabled: true }],
+          },
+        ],
+      } as never);
+      await runExpectingStepError(workflow);
+      expect((injectVariables.mock.calls as unknown[][])[0]?.[1]).not.toHaveProperty('leak');
+    });
+
+    it('stop() aborts the in-flight call and leaves the hook idle with an error', async () => {
+      let signal: AbortSignal | undefined;
+      runRequest.mockImplementation(
+        (_request, options: { signal: AbortSignal }) =>
+          new Promise((_resolve, reject) => {
+            signal = options.signal;
+            options.signal.addEventListener('abort', () =>
+              reject(new DOMException('Aborted', 'AbortError'))
+            );
+          })
+      );
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      let pending: Promise<unknown> | undefined;
+      await act(async () => {
+        pending = result.current.run(workflow).catch(() => undefined);
+      });
+      act(() => result.current.stop());
+      await act(async () => {
+        await pending;
+      });
+      expect(signal?.aborted).toBe(true);
+      expect(result.current.isRunning).toBe(false);
+    });
+
+    it('stop() is a no-op when nothing is running', () => {
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      expect(() => result.current.stop()).not.toThrow();
+    });
+
+    it('getMutationSteps is empty for an unknown collection and for non-mutating workflows', () => {
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      expect(result.current.getMutationSteps({ ...workflow, collectionId: 'gone' })).toEqual([]);
+      expect(result.current.getMutationSteps(workflow)).toEqual([]);
+    });
+
+    it('requires confirmation before running a GraphQL mutation step', async () => {
+      withRequest({
+        method: 'POST',
+        body: {
+          type: 'graphql',
+          raw: JSON.stringify({ query: 'mutation Drop { dropAll }' }),
+        },
+      });
+      const wf: OwsStoredWorkflow = {
+        ...workflow,
+        document: {
+          ...workflow.document,
+          do: [
+            {
+              request: {
+                call: 'http',
+                with: { method: 'POST', endpoint: { uri: 'restura://saved-request' } },
+              },
+            },
+          ],
+        },
+        bindings: {
+          version: 1,
+          tasks: {
+            '/do/0/request': {
+              kind: 'saved-request',
+              call: 'http',
+              protocol: 'graphql',
+              resourceId: 'Saved%20request',
+            },
+          },
+        },
+      };
+      const { result } = renderHook(() => useOwsWorkflowExecution());
+      expect(result.current.getMutationSteps(wf).map((m) => m.name)).toContain('Drop');
+      await expect(result.current.run(wf)).rejects.toThrow('GraphQL mutation steps');
+      expect(runRequest).not.toHaveBeenCalled();
+      runRequest.mockResolvedValue(okResponse);
+      await act(async () => {
+        await result.current.run(wf, { allowGraphqlMutations: true });
+      });
+      expect(runRequest).toHaveBeenCalledTimes(1);
+    });
   });
 });

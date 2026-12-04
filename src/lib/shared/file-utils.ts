@@ -1,3 +1,6 @@
+/** Max size of a file embedded (base64) into a request body picker. */
+export const MAX_BODY_FILE_BYTES = 25 * 1024 * 1024;
+
 export function readFileAsBase64(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();

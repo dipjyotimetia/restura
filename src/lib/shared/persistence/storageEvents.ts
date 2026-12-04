@@ -1,0 +1,48 @@
+/**
+ * Window events + latched flags for persistence problems the user must be told
+ * about. Kept dependency-free so database.ts, dexie-storage.ts and the notice
+ * component can all import it without cycles. Stores hydrate at module load,
+ * before any listener mounts, so each signal is also latched and readable on mount.
+ */
+
+/** A row could not be decrypted and was reset to defaults (original kept as a backup). */
+export const STORAGE_QUARANTINE_EVENT = 'restura:storage-data-reset';
+/** Another tab/window wrote a persisted store this tab has loaded; this tab must reload. */
+export const STORAGE_PEER_CHANGED_EVENT = 'restura:storage-peer-changed';
+/** The IndexedDB connection was closed (schema upgrade in another tab); writes would fail. */
+export const STORAGE_DB_CLOSED_EVENT = 'restura:storage-db-closed';
+
+const quarantined = new Set<string>();
+const peerChanged = new Set<string>();
+let dbClosed = false;
+
+function emit(type: string, detail?: unknown): void {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent(type, { bubbles: true, detail }));
+}
+
+export function signalQuarantine(name: string): void {
+  quarantined.add(name);
+  emit(STORAGE_QUARANTINE_EVENT, { name });
+}
+
+export function signalPeerChanged(key: string): void {
+  peerChanged.add(key);
+  emit(STORAGE_PEER_CHANGED_EVENT, { key });
+}
+
+export function signalDbClosed(): void {
+  dbClosed = true;
+  emit(STORAGE_DB_CLOSED_EVENT);
+}
+
+export const getQuarantinedStores = (): string[] => [...quarantined];
+export const hasPeerChanged = (): boolean => peerChanged.size > 0;
+export const isDbClosed = (): boolean => dbClosed;
+
+/** Test-only. */
+export function __resetStorageEventsForTests(): void {
+  quarantined.clear();
+  peerChanged.clear();
+  dbClosed = false;
+}

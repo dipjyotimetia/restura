@@ -252,6 +252,25 @@ describe('GrpcStreamingPanel', () => {
     expect(cancel).toHaveBeenCalled();
   });
 
+  it('G-7: CANCELLED reached after user cancel (messages end) stays Closed', async () => {
+    const { handle, endMessages } = makeControlledHandle();
+    let resolveDone!: (v: { headers: object; trailers: object; status: number }) => void;
+    handle.done = new Promise((r) => {
+      resolveDone = r as never;
+    });
+    handle.cancel = vi.fn(() => {
+      endMessages();
+      resolveDone({ headers: {}, trailers: {}, status: 1 });
+    });
+    vi.mocked(streamingModule.startGrpcStream).mockResolvedValue(handle as never);
+    render(<GrpcStreamingPanel request={mockRequest} />);
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /cancel stream/i }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(screen.getByText('Closed')).toBeInTheDocument();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
   it('bidi: sends record into outbound history and renders received frames with direction', async () => {
     const { handle, pushMsg, sent } = makeControlledHandle();
     vi.mocked(streamingModule.startGrpcStream).mockResolvedValue(handle as never);

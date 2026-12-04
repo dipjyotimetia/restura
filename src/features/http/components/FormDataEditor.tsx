@@ -1,12 +1,13 @@
 import { ListPlus, Paperclip, Plus, Trash2 } from 'lucide-react';
 import { useRef } from 'react';
+import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { Button } from '@/components/ui/button';
 import { Segmented } from '@/components/ui/spatial';
 import { Switch } from '@/components/ui/switch';
 import { base64ByteLength, formatBytes } from '@/features/http/lib/fileEncoding';
-import { readFileAsBase64 } from '@/lib/shared/file-utils';
+import { MAX_BODY_FILE_BYTES, readFileAsBase64 } from '@/lib/shared/file-utils';
 import type { FormDataItem } from '@/types';
 
 interface FormDataEditorProps {
@@ -25,8 +26,12 @@ const ROW_TYPES = [
  * so the wire body is well-formed and the field survives persistence + IPC.
  */
 export default function FormDataEditor({ items, onChange }: FormDataEditorProps) {
+  // Latest items, so an async file read applies its patch to fresh state rather
+  // than the rows captured when the picker opened.
+  const itemsRef = useRef(items);
+  itemsRef.current = items;
   const update = (id: string, patch: Partial<FormDataItem>): void =>
-    onChange(items.map((it) => (it.id === id ? { ...it, ...patch } : it)));
+    onChange(itemsRef.current.map((it) => (it.id === id ? { ...it, ...patch } : it)));
   const remove = (id: string): void => onChange(items.filter((it) => it.id !== id));
   const add = (): void =>
     onChange([...items, { id: uuidv4(), key: '', value: '', enabled: true, type: 'text' }]);
@@ -41,8 +46,21 @@ export default function FormDataEditor({ items, onChange }: FormDataEditorProps)
 
   const pickFile = async (id: string, file: File | undefined): Promise<void> => {
     if (!file) return;
+    if (file.size > MAX_BODY_FILE_BYTES) {
+      toast.error(
+        `File too large (${formatBytes(file.size)}); the limit is ${formatBytes(MAX_BODY_FILE_BYTES)}`
+      );
+      return;
+    }
+    let value: string;
+    try {
+      value = await readFileAsBase64(file);
+    } catch {
+      toast.error(`Could not read ${file.name}`);
+      return;
+    }
     update(id, {
-      value: await readFileAsBase64(file),
+      value,
       fileName: file.name,
       contentType: file.type || 'application/octet-stream',
     });

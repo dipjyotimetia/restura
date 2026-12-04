@@ -127,9 +127,17 @@ function openaiMessages(spec: ChatRequestSpec) {
   });
 }
 
+/** An assistant turn with neither text nor tool calls; providers reject these. */
+function isEmptyAssistant(message: ChatRequestSpec['messages'][number]): boolean {
+  return (
+    message.role === 'assistant' && !message.content?.trim() && !(message.toolCalls?.length ?? 0)
+  );
+}
+
 function anthropicMessages(spec: ChatRequestSpec) {
   return spec.messages
     .filter((message) => message.role !== 'system')
+    .filter((message) => !isEmptyAssistant(message))
     .map((message) => {
       if (message.role === 'assistant' && message.toolCalls?.length) {
         return {
@@ -324,6 +332,7 @@ function geminiContents(spec: ChatRequestSpec) {
   const names = toolNamesById(spec);
   const turns = spec.messages
     .filter((message) => message.role !== 'system')
+    .filter((message) => !isEmptyAssistant(message))
     .map((message) => {
       if (message.role === 'tool') {
         return {
@@ -393,6 +402,7 @@ const geminiRoute: ProviderRoute = {
 function bedrockMessages(spec: ChatRequestSpec) {
   const turns = spec.messages
     .filter((message) => message.role !== 'system')
+    .filter((message) => !isEmptyAssistant(message))
     .map((message) => {
       if (message.role === 'tool') {
         return {

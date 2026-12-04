@@ -27,7 +27,13 @@ import {
 } from '@/features/kafka/store/useKafkaStore';
 import { putBrokerSecret } from '@/lib/shared/broker-secrets';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import { clearPendingSecrets, setPendingSecret } from '@/lib/shared/streaming/composerDrafts';
+import {
+  clearPendingSecrets,
+  getKafkaFormDraft,
+  type KafkaFormDraft,
+  setKafkaFormDraft,
+  setPendingSecret,
+} from '@/lib/shared/streaming/composerDrafts';
 import { useActiveTabId } from '@/store/selectors';
 
 /**
@@ -67,13 +73,40 @@ export function useKafkaConnection() {
   const setSecretDraft = (field: KafkaHandleSecretField, value: string): void =>
     setSecretDrafts((current) => ({ ...current, [field]: value }));
 
+  // Typed-but-unstored drafts survive tab switches: they are parked in memory
+  // per connection when the form switches away and restored on return. They
+  // are dropped with the connection (`clearComposerDrafts`).
+  const latestDrafts = useRef<KafkaFormDraft>({
+    saslPassword: '',
+    tlsPassphrase: '',
+    registryPassword: '',
+    registryToken: '',
+    broker: '',
+    secrets: {},
+  });
+  latestDrafts.current = {
+    saslPassword: saslPasswordDraft,
+    tlsPassphrase: tlsPassphraseDraft,
+    registryPassword: registryPasswordDraft,
+    registryToken: registryTokenDraft,
+    broker: brokerDraft,
+    secrets: secretDrafts,
+  };
   useEffect(() => {
-    setSaslPasswordDraft('');
-    setTlsPassphraseDraft('');
-    setRegistryPasswordDraft('');
-    setRegistryTokenDraft('');
-    setBrokerDraft('');
-    setSecretDrafts({});
+    const restored = getKafkaFormDraft(activeConnectionId);
+    setSaslPasswordDraft(restored?.saslPassword ?? '');
+    setTlsPassphraseDraft(restored?.tlsPassphrase ?? '');
+    setRegistryPasswordDraft(restored?.registryPassword ?? '');
+    setRegistryTokenDraft(restored?.registryToken ?? '');
+    setBrokerDraft(restored?.broker ?? '');
+    setSecretDrafts(restored?.secrets ?? {});
+    const leaving = activeConnectionId;
+    return () => {
+      // Never park drafts for a connection that was removed meanwhile.
+      if (leaving && useKafkaStore.getState().connections[leaving]) {
+        setKafkaFormDraft(leaving, latestDrafts.current);
+      }
+    };
   }, [activeConnectionId]);
 
   // Typed-but-not-yet-stored credentials, so Save to Collection before

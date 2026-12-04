@@ -67,13 +67,15 @@ const SPECIAL_USE_IPV4_RANGES: Array<RegExp> = [
 const DOTTED_QUAD = /^(?:25[0-5]|2[0-4]\d|1?\d?\d)(?:\.(?:25[0-5]|2[0-4]\d|1?\d?\d)){3}$/;
 
 function isPrivateIPv4(addr: string): boolean {
+  // Only a strict dotted-quad is an IPv4 literal; a DNS name such as
+  // `10.api.example.com` merely starts like one (DNS guards cover names that
+  // resolve privately).
+  if (!DOTTED_QUAD.test(addr)) return false;
   for (const re of PRIVATE_IPV4_RANGES) {
     if (re.test(addr)) return true;
   }
-  if (DOTTED_QUAD.test(addr)) {
-    for (const re of SPECIAL_USE_IPV4_RANGES) {
-      if (re.test(addr)) return true;
-    }
+  for (const re of SPECIAL_USE_IPV4_RANGES) {
+    if (re.test(addr)) return true;
   }
   return false;
 }

@@ -49,6 +49,20 @@ describe('useEffectiveGraphQLSchema', () => {
     expect(fields.cached).toBeUndefined();
   });
 
+  it('surfaces a cached introspection failure when no good schema exists', () => {
+    const failure: IntrospectionResult = {
+      success: false,
+      schema: null,
+      error: 'down',
+      endpoint: URL,
+      timestamp: 1,
+    };
+    useGraphQLSchemaStore.setState({ schemas: {}, errors: { [URL]: failure } });
+    const { result } = renderHook(() => useEffectiveGraphQLSchema(URL, undefined));
+    expect(result.current.result).toEqual(failure);
+    expect(result.current.executable).toBeNull();
+  });
+
   it('exposes the parse failure and no executable schema for a broken imported SDL', () => {
     const { result } = renderHook(() =>
       useEffectiveGraphQLSchema(URL, { ...imported, sdl: 'type Query {' })

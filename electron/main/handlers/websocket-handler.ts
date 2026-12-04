@@ -18,10 +18,10 @@ import { getExecutionPolicy } from '../security/execution-policy';
 import {
   assertPinnedFetchCanHonorPolicy,
   type PolicyTransportConfig,
+  policyConnectOptions,
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
-import { tlsGroupOptions } from '../security/tls-groups';
 import {
   materializeWsHandshakeAuth,
   needsWsHandshakeMaterialization,
@@ -253,8 +253,7 @@ export function registerWebSocketHandlerIPC(): void {
         const ws = new WebSocket(config.url, config.protocols ?? [], {
           headers: config.headers ?? {},
           maxPayload: MAX_MESSAGE_SIZE,
-          rejectUnauthorized: policyConfig.verifySsl,
-          ...tlsGroupOptions(),
+          ...policyConnectOptions(policyConfig),
           // Handshake redirects are never followed. The pinned `lookup` only
           // guards hostnames — Node skips `lookup` for IP-literal hosts, so a
           // `Location: ws://<ip>/` would be dialed unvalidated, and a followed
@@ -344,6 +343,9 @@ export function registerWebSocketHandlerIPC(): void {
           const message = redact(handshakeErrorMessage(err));
           log.warn('socket error', { connectionId, error: message });
           if (connections.get(connectionId, webContentsId) !== entry) return;
+          // ws reports a close during CONNECTING as an 'error'; a user-initiated
+          // disconnect is not a failure to surface.
+          if (explicitlyClosed) return;
           connections.emit(connectionId, webContentsId, 'error', { message });
         });
 

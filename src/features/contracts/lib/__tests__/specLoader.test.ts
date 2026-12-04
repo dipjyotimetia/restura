@@ -5,6 +5,28 @@ vi.mock('@/lib/shared/transport', () => ({ executeProxiedRequest }));
 
 import { loadContractSpec } from '../specLoader';
 
+describe('loadContractSpec Buffer polyfill (C-4)', () => {
+  it('installs the Buffer polyfill before dereferencing in a fresh session', async () => {
+    const original = globalThis.Buffer;
+    // biome-ignore lint/suspicious/noExplicitAny: simulate a browser without Buffer
+    delete (globalThis as any).Buffer;
+    try {
+      const result = await loadContractSpec({
+        source: 'inline',
+        inline: JSON.stringify({
+          openapi: '3.0.0',
+          info: { title: 'Demo', version: '1' },
+          paths: {},
+        }),
+      });
+      expect(result.ok).toBe(true);
+      expect(typeof globalThis.Buffer).toBe('function');
+    } finally {
+      globalThis.Buffer = original;
+    }
+  });
+});
+
 describe('loadContractSpec URL transport', () => {
   beforeEach(() => executeProxiedRequest.mockReset());
 

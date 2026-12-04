@@ -1,10 +1,12 @@
 import type { DeepLinkPayload } from '@shared/deep-link';
 import type { CollectionItem } from '@shared/types/collection';
 import { useEffect, useRef } from 'react';
+import { toast } from 'sonner';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useRequestStore } from '@/store/useRequestStore';
 
 function findRequest(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {
@@ -64,26 +66,31 @@ export function DeepLinkCoordinator() {
       }
       seen.current.add(payload.id);
       // The root is mounted after Router initialization. Persisted state may
-      // still hydrate, so retry once it completes rather than accepting IDs
-      // against an incomplete in-memory store.
+      // still hydrate, so wait until EVERY store a link resolves against
+      // (collections, environments, request tabs) has hydrated rather than
+      // accepting IDs against an incomplete in-memory store.
+      const stores = [useCollectionStore, useEnvironmentStore, useRequestStore];
       let delivered = false;
+      const unsubs: Array<() => void> = [];
       const deliver = () => {
-        if (delivered) return;
+        if (delivered || !stores.every((store) => store.persist.hasHydrated())) return;
         delivered = true;
-        applyDeepLink(payload);
+        for (const unsub of unsubs) unsub();
+        let applied = false;
+        try {
+          applied = applyDeepLink(payload);
+        } catch (error) {
+          console.error('[deep-link] failed to apply link', error);
+        }
+        if (!applied) {
+          toast.error('Could not open link', {
+            description: 'The target no longer exists or has not been imported on this device.',
+          });
+        }
         void api.deepLinks.acknowledge(payload.id);
       };
-      if (useCollectionStore.persist.hasHydrated() && useEnvironmentStore.persist.hasHydrated()) {
-        deliver();
-        return;
-      }
-      const unsubs = [
-        useCollectionStore.persist.onFinishHydration(deliver),
-        useEnvironmentStore.persist.onFinishHydration(deliver),
-      ];
-      // The preload subscription owns cleanup; hydration callbacks are one-shot
-      // after `delivered`, so no listener can mutate state twice.
-      void unsubs;
+      for (const store of stores) unsubs.push(store.persist.onFinishHydration(deliver));
+      deliver();
     });
   }, []);
   return null;

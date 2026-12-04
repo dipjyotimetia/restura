@@ -663,6 +663,13 @@ function lexPosix(source: string): string[] {
     }
     if (char === '`')
       throw new Error('PowerShell/cmd syntax is not supported; paste POSIX shell cURL syntax.');
+    // Windows cmd "Copy as cURL": ` ^` line continuations and `^"` quote escapes.
+    if (char === '^' && (current === '' || /\s/.test(source.charAt(i - 1)))) {
+      const next = source.charAt(i + 1);
+      if (next === '' || next === '"' || /\s/.test(next)) {
+        throw new Error('PowerShell/cmd syntax is not supported; paste POSIX shell cURL syntax.');
+      }
+    }
     if (char === '\\') {
       // Line continuation, LF or Windows CRLF.
       if (source[i + 1] === '\n') {

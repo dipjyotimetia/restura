@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isMac } from '@/lib/shared/platform';
 
 /**
  * Central keyboard-shortcut registry. Replaces ad-hoc `window.addEventListener`
@@ -33,6 +34,12 @@ function isEditableTarget(target: EventTarget | null): boolean {
   );
 }
 
+/** macOS in Electron, or a Mac browser (where `isMac()` is false on web). */
+function onMac(): boolean {
+  if (isMac()) return true;
+  return typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform ?? '');
+}
+
 function comboMatches(combo: string, e: KeyboardEvent): boolean {
   const parts = combo.toLowerCase().split('+');
   const key = parts[parts.length - 1] ?? '';
@@ -40,7 +47,9 @@ function comboMatches(combo: string, e: KeyboardEvent): boolean {
   const needMod = parts.includes('mod') || needCtrl;
   const needShift = parts.includes('shift');
   const needAlt = parts.includes('alt');
-  const hasMod = e.metaKey || e.ctrlKey;
+  // `mod` is Cmd on macOS (Ctrl+B/K there are text-editing keys and Monaco
+  // chords) and Ctrl elsewhere. `ctrl` is always the literal Control key.
+  const hasMod = needCtrl ? e.ctrlKey : onMac() ? e.metaKey : e.ctrlKey || e.metaKey;
   if (needMod !== hasMod) return false;
   // `ctrl` means the literal Control key on every OS (e.g. Ctrl+Tab on macOS,
   // where Cmd+Tab is the app switcher).

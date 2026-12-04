@@ -7,6 +7,7 @@ import {
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
 import { capMessages, droppedByCap, MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
@@ -307,6 +308,8 @@ interface KafkaState {
    * Used by the consumer path, which buffers inbound records and flushes ~10 Hz.
    */
   addMessages: (connectionId: string, messages: KafkaMessageInput[]) => void;
+  /** Count records evicted before they reached the log (inbound buffer overflow). */
+  addDropped: (connectionId: string, count: number) => void;
   clearMessages: (connectionId: string) => void;
 
   // Filter
@@ -488,6 +491,7 @@ export const useKafkaStore = create<KafkaState>()(
         const connectionId = get().connectionByTabId[tabId];
         if (!connectionId) return;
         clearComposerDrafts(connectionId);
+        reapKafkaConnectionSecrets(connectionId, get().connections[connectionId]?.auth.sasl);
         set((state) => {
           const { [connectionId]: _drop, ...restConns } = state.connections;
           const { [tabId]: _dropTab, ...restMap } = state.connectionByTabId;
@@ -503,6 +507,7 @@ export const useKafkaStore = create<KafkaState>()(
       removeConnection: (id) =>
         set((state) => {
           clearComposerDrafts(id);
+          reapKafkaConnectionSecrets(id, state.connections[id]?.auth.sasl);
           const { [id]: _removed, ...rest } = state.connections;
           const nextMap = Object.fromEntries(
             Object.entries(state.connectionByTabId).filter(([, cid]) => cid !== id)
@@ -594,6 +599,18 @@ export const useKafkaStore = create<KafkaState>()(
                 messages: capped,
                 droppedCount: (conn.droppedCount ?? 0) + (merged.length - capped.length),
               },
+            },
+          };
+        }),
+
+      addDropped: (connectionId, count) =>
+        set((state) => {
+          const conn = state.connections[connectionId];
+          if (!conn || count <= 0) return state;
+          return {
+            connections: {
+              ...state.connections,
+              [connectionId]: { ...conn, droppedCount: (conn.droppedCount ?? 0) + count },
             },
           };
         }),

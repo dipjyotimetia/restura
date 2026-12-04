@@ -75,4 +75,30 @@ describe('gRPC execution policy', () => {
       caCert: { pem: 'REFLECTION-CA' },
     });
   });
+
+  describe('Settings proxy', () => {
+    const withProxy = (bypassList: string[] = []) =>
+      setExecutionPolicy({
+        security: { allowLocalhost: true, allowPrivateIPs: false },
+        proxy: { enabled: true, type: 'socks5', host: 'proxy.test', port: 1080, bypassList },
+        timeout: 45_000,
+        tls: { verifySsl: true, serverCipherOrder: false },
+        certificates: { clientCertificates: [], caCertificates: [] },
+      });
+
+    it('fails closed for unary/streaming and reflection when a proxy applies', () => {
+      withProxy();
+      expect(() => resolveGrpcExecutionPolicy({ url: 'grpcs://api.example.test' })).toThrow(
+        /Configured SOCKS5 proxy cannot be honored/
+      );
+      expect(() =>
+        resolveGrpcReflectionExecutionPolicy({ url: 'grpcs://api.example.test' })
+      ).toThrow(/Configured SOCKS5 proxy cannot be honored/);
+    });
+
+    it('still dials hosts on the proxy bypass list', () => {
+      withProxy(['api.example.test']);
+      expect(() => resolveGrpcExecutionPolicy({ url: 'grpcs://api.example.test' })).not.toThrow();
+    });
+  });
 });

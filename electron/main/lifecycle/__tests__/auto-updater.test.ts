@@ -89,6 +89,11 @@ describe('auto-updater configuration', () => {
     updaterMock.autoUpdater.allowPrerelease = false;
     updaterMock.autoUpdater.allowDowngrade = true;
     updaterMock.autoUpdater.channel = 'beta';
+    updaterMock.autoUpdater.checkForUpdates.mockReset();
+    updaterMock.autoUpdater.downloadUpdate.mockReset();
+    // Most tests drive downloads by hand; opt in to auto-download where needed.
+    applyUpdaterConfig({ autoDownload: false, channel: 'stable' });
+    updaterMock.listeners.get('update-not-available');
   });
 
   afterEach(() => {
@@ -211,5 +216,84 @@ describe('auto-updater configuration', () => {
     updaterMock.listeners.get('update-downloaded')?.({ version: '1.1.0' });
 
     expect(getUpdaterStatus()).toEqual({ state: 'downloaded', version: '1.1.0' });
+  });
+
+  it('skips scheduled update checks while a downloaded update awaits restart', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    setupAutoUpdater(() => null, false);
+    updaterMock.listeners.get('update-downloaded')?.({ version: '1.3.0' });
+    expect(getUpdaterStatus().state).toBe('downloaded');
+
+    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(6 * 60 * 60 * 1000);
+
+    expect(updaterMock.autoUpdater.checkForUpdates).not.toHaveBeenCalled();
+    expect(getUpdaterStatus()).toEqual({ state: 'downloaded', version: '1.3.0' });
+  });
+
+  it('runs the scheduled check when the pipeline is idle', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    updaterMock.autoUpdater.checkForUpdates.mockResolvedValue(null);
+    setupAutoUpdater(() => null, false);
+    updaterMock.listeners.get('update-not-available')?.();
+
+    await vi.advanceTimersByTimeAsync(3000);
+
+    expect(updaterMock.autoUpdater.checkForUpdates).toHaveBeenCalledOnce();
+  });
+
+  it('owns the automatic download so Cancel can abort it', async () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    setupAutoUpdater(() => null, false);
+    registerAutoUpdaterIPC(false);
+    applyUpdaterConfig({ autoDownload: true, channel: 'stable' });
+    // electron-updater's own auto-download stays off; main downloads with a token.
+    expect(updaterMock.autoUpdater.autoDownload).toBe(false);
+    let token: { cancelled: boolean } | undefined;
+    updaterMock.autoUpdater.downloadUpdate.mockImplementationOnce(
+      (t: { cancelled: boolean }) =>
+        new Promise<void>((_resolve, reject) => {
+          token = t;
+          setTimeout(() => reject(new Error('cancelled')), 10);
+        })
+    );
+
+    updaterMock.listeners.get('update-available')?.({ version: '1.4.0' });
+    expect(updaterMock.autoUpdater.downloadUpdate).toHaveBeenCalledOnce();
+    expect(token).toBeDefined();
+
+    await electronMock.ipcHandlers.get('updater:cancel')?.();
+    expect(token?.cancelled).toBe(true);
+    await vi.advanceTimersByTimeAsync(10);
+    expect(getUpdaterStatus()).toEqual({ state: 'available', version: '1.4.0' });
+  });
+
+  it('does not auto-download when the user turned auto-download off', () => {
+    vi.spyOn(process, 'platform', 'get').mockReturnValue('linux');
+    setupAutoUpdater(() => null, false);
+
+    updaterMock.listeners.get('update-available')?.({ version: '1.4.0' });
+
+    expect(updaterMock.autoUpdater.downloadUpdate).not.toHaveBeenCalled();
+  });
+
+  it('reports an update only when electron-updater says one is available', async () => {
+    setupAutoUpdater(() => null, false);
+    registerAutoUpdaterIPC(false);
+    updaterMock.listeners.get('update-not-available')?.();
+    const check = electronMock.ipcHandlers.get('updater:check');
+
+    // An older release on the feed differs from the running 1.0.0 but is not an update.
+    updaterMock.autoUpdater.checkForUpdates.mockResolvedValueOnce({
+      isUpdateAvailable: false,
+      updateInfo: { version: '0.9.0' },
+    });
+    await expect(check?.()).resolves.toEqual({ updateAvailable: false, version: '0.9.0' });
+
+    updaterMock.autoUpdater.checkForUpdates.mockResolvedValueOnce({
+      isUpdateAvailable: true,
+      updateInfo: { version: '1.5.0' },
+    });
+    await expect(check?.()).resolves.toEqual({ updateAvailable: true, version: '1.5.0' });
   });
 });

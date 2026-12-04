@@ -1,6 +1,5 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { load } from 'js-yaml';
 import { Check, Download, Link, Lock, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -27,6 +26,10 @@ import {
   validateImportedCollection,
 } from '@/features/collections/lib/importers';
 import { importPostmanV3Files } from '@/features/collections/lib/importers/postman';
+import {
+  parseImportFileContent,
+  parseImportPastedContent,
+} from '@/features/collections/lib/importers/safeText';
 import { uniqueName } from '@/features/collections/lib/names';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
@@ -103,30 +106,8 @@ export default function ImportDialog({
   const format = FORMATS.find((f) => f.id === activeFormat) ?? FORMATS[0]!;
   const features = FEATURE_LISTS[activeFormat];
 
-  const parseFileContent = (text: string, fileName: string): unknown => {
-    if (fileName.endsWith('.yaml') || fileName.endsWith('.yml')) {
-      return load(text);
-    }
-    if (
-      fileName.endsWith('.bru') ||
-      fileName.endsWith('.http') ||
-      fileName.endsWith('.rest') ||
-      fileName.endsWith('.har')
-    ) {
-      return text;
-    }
-    return JSON.parse(text);
-  };
-
-  /** Pasted text has no filename to sniff — try JSON first, then YAML. */
-  const parsePastedContent = (text: string, type: ParsedImportType | 'har'): unknown => {
-    if (type === 'bruno' || type === 'http' || type === 'curl' || type === 'har') return text;
-    try {
-      return JSON.parse(text);
-    } catch {
-      return load(text);
-    }
-  };
+  const parseFileContent = parseImportFileContent;
+  const parsePastedContent = parseImportPastedContent;
 
   type EnvironmentOnlyOutcome = { kind: 'environment-only' } & EnvironmentImportResult;
   type ProcessOutcome =

@@ -25,6 +25,11 @@ export interface PairwiseVerdict {
   reasoning: string;
 }
 
+/** A cancelled run is not a scoring failure: aborts must propagate to the run loop. */
+function isAbortError(e: unknown): boolean {
+  return typeof e === 'object' && e !== null && (e as { name?: unknown }).name === 'AbortError';
+}
+
 export interface ScorerContext {
   output: string;
   testCase: DatasetCase;
@@ -144,6 +149,7 @@ export async function runScorer(scorer: ScorerConfig, ctx: ScorerContext): Promi
         const detail = `${v.winner === 'A' ? 'output wins' : v.winner === 'B' ? 'baseline wins' : 'tie'}${v.reasoning ? ` — ${v.reasoning}` : ''}`;
         return pass(scorer, v.score >= scorer.passThreshold, detail, v.score);
       } catch (e) {
+        if (isAbortError(e)) throw e;
         return pass(
           scorer,
           false,
@@ -175,6 +181,7 @@ export async function runScorer(scorer: ScorerConfig, ctx: ScorerContext): Promi
           ...(v.variance !== undefined ? { variance: v.variance } : {}),
         };
       } catch (e) {
+        if (isAbortError(e)) throw e;
         return pass(scorer, false, `judge failed: ${e instanceof Error ? e.message : String(e)}`);
       }
     }

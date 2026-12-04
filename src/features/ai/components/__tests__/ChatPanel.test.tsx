@@ -167,3 +167,44 @@ describe('ChatPanel proposal card (A2)', () => {
     expect(screen.getByTestId('ai-proposal-card')).toHaveTextContent('// [REDACTED]');
   });
 });
+
+describe('ChatPanel conversation cost header', () => {
+  function seedWithUsage(usages: Array<ChatMessage['usage']>) {
+    const { tabA } = openTabs();
+    seedConversation(tabA, false);
+    const conv = useAiChatStore.getState().conversations.c1;
+    if (!conv) throw new Error('missing conversation');
+    useAiChatStore.setState({
+      conversations: {
+        c1: {
+          ...conv,
+          messages: conv.messages.map((m, i) => {
+            const usage = usages[i];
+            return usage ? { ...m, usage } : m;
+          }),
+        },
+      },
+    } as never);
+  }
+
+  it('shows an at-least marker and unknown note when a model was unpriced', () => {
+    seedWithUsage([
+      { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.5 },
+      { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0, costUnknown: true },
+    ]);
+    render(<ChatPanel onClose={() => {}} />);
+    expect(screen.getByText(/Conversation cost: ≥ \$0\.5000 \(some unknown\)/)).toBeInTheDocument();
+  });
+
+  it('shows a plain total when every message is priced', () => {
+    seedWithUsage([{ promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.25 }]);
+    render(<ChatPanel onClose={() => {}} />);
+    expect(screen.getByText('Conversation cost: $0.2500')).toBeInTheDocument();
+  });
+
+  it('hides the cost line when nothing has a cost', () => {
+    seedWithUsage([]);
+    render(<ChatPanel onClose={() => {}} />);
+    expect(screen.queryByText(/Conversation cost/)).not.toBeInTheDocument();
+  });
+});

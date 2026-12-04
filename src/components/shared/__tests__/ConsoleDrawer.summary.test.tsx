@@ -48,9 +48,9 @@ afterEach(() => {
 describe('ConsoleDrawer collapsed summary', () => {
   it('shows a zero total and no status classes when empty', () => {
     render(<ConsoleDrawer />);
-    expect(screen.getByLabelText('0 total entries')).toHaveTextContent('0');
+    expect(screen.getByText('0 total entries')).toBeInTheDocument();
     expect(screen.queryByText(/last:/)).toBeNull();
-    expect(screen.queryByLabelText(/ok$/)).toBeNull();
+    expect(screen.queryByText(/ ok$/)).toBeNull();
   });
 
   it('counts ok / redirect / errored entries and shows the newest status', () => {
@@ -58,10 +58,11 @@ describe('ConsoleDrawer collapsed summary', () => {
       entries: [entry(201, 2_000), entry(200, 10_000), entry(302, 0), entry(404, 0), entry(0, 0)],
     });
     render(<ConsoleDrawer />);
-    expect(screen.getByLabelText('5 total entries')).toBeInTheDocument();
-    expect(screen.getByLabelText('2 ok')).toHaveTextContent('2 ok');
-    expect(screen.getByLabelText('1 redirect')).toBeInTheDocument();
-    expect(screen.getByLabelText('2 errored')).toHaveTextContent('2 err');
+    expect(screen.getByText('5 total entries')).toBeInTheDocument();
+    expect(screen.getByText('2 ok')).toBeInTheDocument();
+    expect(screen.getByText('1 redirect')).toBeInTheDocument();
+    expect(screen.getByText('2 errored')).toBeInTheDocument();
+    expect(screen.getByText('2 err')).toBeInTheDocument();
     expect(screen.getByText(/last:/)).toHaveTextContent('last: 201 · just now');
   });
 
@@ -69,8 +70,8 @@ describe('ConsoleDrawer collapsed summary', () => {
     useConsoleStore.setState({ entries: [entry(0, 30_000)] });
     render(<ConsoleDrawer />);
     expect(screen.getByText(/last:/)).toHaveTextContent('last: ERR · 30s ago');
-    expect(screen.queryByLabelText('0 ok')).toBeNull();
-    expect(screen.queryByLabelText('0 redirect')).toBeNull();
+    expect(screen.queryByText('0 ok')).toBeNull();
+    expect(screen.queryByText('0 redirect')).toBeNull();
   });
 
   it.each([
@@ -86,7 +87,7 @@ describe('ConsoleDrawer collapsed summary', () => {
   it('maps gRPC status codes to HTTP-like classes', () => {
     useConsoleStore.setState({ entries: [entry(0, 0, 'grpc')] });
     render(<ConsoleDrawer />);
-    expect(screen.getByLabelText('1 ok')).toBeInTheDocument();
+    expect(screen.getByText('1 ok')).toBeInTheDocument();
   });
 
   it('expands on click into the NetworkConsole, forwarding only provided props', () => {

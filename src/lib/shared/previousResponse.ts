@@ -1,4 +1,5 @@
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
+import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
 import type { HistoryItem, Response } from '@/types';
 
@@ -65,9 +66,5 @@ export function prettyForDiff(body: string): string {
   if (body.length > DIFF_FORMAT_MAX) return body;
   const trimmed = body.trimStart();
   if (!trimmed.startsWith('{') && !trimmed.startsWith('[')) return body;
-  try {
-    return JSON.stringify(JSON.parse(body), null, 2);
-  } catch {
-    return body;
-  }
+  return formatJsonLossless(body);
 }

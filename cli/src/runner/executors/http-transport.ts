@@ -174,7 +174,10 @@ function requestProxy(
 export function requestDispatcher(
   settings: RequestSettingsOverride | undefined,
   url: string,
-  opts: Pick<ExecuteOptions, 'tls' | 'proxy' | 'allowLocalhost' | 'ignoreCollectionTlsOverrides'>
+  opts: Pick<
+    ExecuteOptions,
+    'tls' | 'proxy' | 'allowLocalhost' | 'allowPrivateIps' | 'ignoreCollectionTlsOverrides'
+  >
 ): { ok: true; dispatcher?: Dispatcher } | Refusal {
   const tls = requestConnectOptions(settings, opts.ignoreCollectionTlsOverrides === true);
   if (!tls.ok) return tls;
@@ -203,6 +206,11 @@ export function requestDispatcher(
   // Direct: the target dials through the SSRF-guarded lookup.
   return {
     ok: true,
-    dispatcher: new Agent({ connect: { ...connect, lookup: guardedLookup(opts.allowLocalhost) } }),
+    dispatcher: new Agent({
+      connect: {
+        ...connect,
+        lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true),
+      },
+    }),
   };
 }

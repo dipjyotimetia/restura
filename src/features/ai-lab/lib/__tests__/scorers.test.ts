@@ -326,6 +326,35 @@ describe('scorer edge cases', () => {
     ).resolves.toEqual({ scorerId: 'judge', kind: 'judge', passed: false, score: 0 });
   });
 
+  it('rethrows aborts from judge and pairwise runners instead of recording a failure', async () => {
+    const abort = new DOMException('cancelled', 'AbortError');
+    const judgeScorer: ScorerConfig = {
+      id: 'judge',
+      kind: 'judge',
+      judgeModel: { providerConfigId: 'judge', model: 'm' },
+      passThreshold: 0.5,
+    };
+    await expect(
+      runScorer(judgeScorer, ctx({ judge: async () => Promise.reject(abort) }))
+    ).rejects.toBe(abort);
+    const pairwiseScorer: ScorerConfig = {
+      id: 'pw',
+      kind: 'pairwise',
+      baseline: 'reference',
+      judgeModel: { providerConfigId: 'judge', model: 'm' },
+      passThreshold: 0.5,
+    };
+    await expect(
+      runScorer(
+        pairwiseScorer,
+        ctx({
+          pairwise: async () => Promise.reject(abort),
+          testCase: { id: 'c', vars: {}, reference: 'ref' },
+        })
+      )
+    ).rejects.toBe(abort);
+  });
+
   it('fails tool-call parsing, schema, and expected-argument boundaries', async () => {
     const invalidArgs: ScorerConfig = { id: 'tool', kind: 'tool-call' };
     await expect(

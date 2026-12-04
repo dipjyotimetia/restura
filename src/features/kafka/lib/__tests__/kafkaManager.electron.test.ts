@@ -1,4 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// The console store's debounced persistence (S-12) arms its own write timer;
+// pass writes straight through so the timer-count checks below see only
+// this manager's timers.
+vi.mock('@/lib/shared/debouncedStorage', () => ({
+  debouncedStorage: <T>(inner: T) => inner,
+}));
+
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import {

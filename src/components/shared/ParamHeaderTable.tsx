@@ -150,7 +150,7 @@ export function ParamHeaderTable({
   }
 
   const ghostInput =
-    'bg-transparent outline-none placeholder:text-sp-dim/50 font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 transition-colors';
+    'bg-transparent outline-none placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 transition-colors';
 
   return (
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
@@ -203,7 +203,7 @@ export function ParamHeaderTable({
         */}
         {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- container delegates blur/keydown from the nested ghost-row inputs */}
         <div
-          className="grid items-stretch border-b border-sp-line/50 opacity-40 focus-within:opacity-75 transition-opacity"
+          className="grid items-stretch border-b border-sp-line/50 opacity-70 focus-within:opacity-100 transition-opacity"
           style={{ gridTemplateColumns: PARAM_GRID }}
           onBlur={handleGhostBlur}
           onKeyDown={handleGhostKeyDown}

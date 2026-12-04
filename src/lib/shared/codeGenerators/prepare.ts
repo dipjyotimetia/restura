@@ -1,6 +1,12 @@
 import { buildRequestBody } from '@shared/protocol/body-builder';
 import { applyPathVariables } from '@shared/protocol/path-variables';
-import { applyBodyDefaultHeaders, mapProxyBodyType } from '@shared/protocol/request-spec';
+import {
+  appendQueryPairs,
+  applyBodyDefaultHeaders,
+  collectQueryPairs,
+  mapProxyBodyType,
+  type QueryPair,
+} from '@shared/protocol/request-spec';
 import type { AuthConfig, HttpRequest, RequestSettings } from '@/types';
 import { isExternalSecretRef, isSecretHandle, type SecretValue } from '../secretRef';
 import { serializeUrlEncoded } from '../urlEncodedBody';
@@ -22,6 +28,21 @@ export interface CodegenInput {
   maskSecrets: boolean;
   /** Transport settings; the proxy password is masked here like any other secret. */
   settings?: RequestSettings;
+  /**
+   * Shapes a `graphql` body into the wire request (JSON envelope, or URL params
+   * for GET) with the app's own builders. Injected so `src/lib/shared` does not
+   * import the HTTP feature; `generateRequestCode` passes `shapeGraphQLBody`.
+   * Its text is already resolved and is never resolved again.
+   */
+  shapeGraphQL?: (
+    request: HttpRequest,
+    resolve: (text: string) => string
+  ) =>
+    | {
+        request: HttpRequest;
+        builtParams: ReadonlySet<HttpRequest['params'][number]>;
+      }
+    | undefined;
 }
 
 /**
@@ -31,7 +52,7 @@ export interface CodegenInput {
  * desktop handles (the renderer never has them) and are masked on request.
  */
 export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: string[] } {
-  const { request, auth, values, secretNames, maskSecrets } = input;
+  const { auth, values, secretNames, maskSecrets } = input;
   // Own-property lookup: `name in values` would resolve `{{constructor}}` to
   // Object.prototype's function source.
   const hasValue = (name: string): boolean => Object.hasOwn(values, name);
@@ -43,11 +64,28 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       return hasValue(name) ? (values[name] ?? token) : token;
     });
 
+  // A GraphQL body is sent as a JSON envelope (or URL params for GET), never as
+  // the raw query text: shape it first, exactly like the app's send path.
+  let shaped: ReturnType<NonNullable<CodegenInput['shapeGraphQL']>>;
+  try {
+    shaped = input.shapeGraphQL?.(input.request, resolve);
+  } catch (err) {
+    notes.push(
+      `The GraphQL request could not be shaped (${err instanceof Error ? err.message : String(err)}); the body shown is the raw operation.`
+    );
+  }
+  const request = shaped?.request ?? input.request;
+  const builtParams = shaped?.builtParams;
+
   const resolvedHeaders: Record<string, string> = {};
   for (const h of request.headers)
     if (h.enabled && h.key) resolvedHeaders[h.key] = resolve(h.value);
-  const resolvedParams: Record<string, string> = {};
-  for (const p of request.params) if (p.enabled && p.key) resolvedParams[p.key] = resolve(p.value);
+  // Ordered pairs: repeated keys survive, and values go out as typed (rows the
+  // app built itself, e.g. GraphQL GET params, are already resolved and are
+  // fully percent-encoded, like the real send).
+  const queryPairs: QueryPair[] = collectQueryPairs(request.params, (p) =>
+    builtParams?.has(p) ? p.value : resolve(p.value)
+  );
 
   const secret = (value: SecretValue | undefined, placeholder: string): string => {
     if (value === undefined) return '';
@@ -87,7 +125,7 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       const key = auth.apiKey?.key;
       if (key) {
         const value = secret(auth.apiKey?.value, '<api-key>');
-        if (auth.apiKey?.in === 'query') resolvedParams[key] = value;
+        if (auth.apiKey?.in === 'query') queryPairs.push([key, value]);
         else if (!hasHeader(key)) resolvedHeaders[key] = value;
       }
       break;
@@ -126,11 +164,15 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
       ? (body.formData ?? []).filter((f) => f.enabled && f.key && f.type !== 'file')
       : [];
   const raw =
-    urlEncodedFields.length > 0
-      ? serializeUrlEncoded(urlEncodedFields.map((f) => ({ key: f.key, value: resolve(f.value) })))
-      : body.raw !== undefined
-        ? resolve(body.raw)
-        : undefined;
+    shaped && body.type !== 'binary'
+      ? body.raw
+      : urlEncodedFields.length > 0
+        ? serializeUrlEncoded(
+            urlEncodedFields.map((f) => ({ key: f.key, value: resolve(f.value) }))
+          )
+        : body.raw !== undefined
+          ? resolve(body.raw)
+          : undefined;
   const resolvedRequest: HttpRequest =
     raw !== undefined && body.type !== 'binary' ? { ...request, body: { ...body, raw } } : request;
 
@@ -156,18 +198,38 @@ export function prepareCodegen(input: CodegenInput): GenerateOptions & { notes: 
     request: resolvedRequest,
     // `:name` segments as the app sends them (shared rule); a masked or
     // unavailable secret stays a readable `{{name}}` reference.
-    resolvedUrl: applyPathVariables(resolve(request.url), request.pathVariables, {
-      resolve: (row) => resolve(row.value),
-      encode: request.settings?.encodeUrlAutomatically !== false,
-      keepToken: (name) => secretNames.has(name),
-    }),
+    //
+    // The query rows are folded into the URL, in order and as typed (the same
+    // `appendQueryPairs` the send path uses), so repeated keys and values typed
+    // as-is are not re-encoded by a generator's own params helper.
+    resolvedUrl: unbraceVariables(
+      appendQueryPairs(
+        applyPathVariables(resolve(request.url), request.pathVariables, {
+          resolve: (row) => resolve(row.value),
+          encode: request.settings?.encodeUrlAutomatically !== false,
+          keepToken: (name) => secretNames.has(name),
+        }),
+        queryPairs,
+        { encode: (input.settings ?? request.settings)?.encodeUrlAutomatically !== false }
+      )
+    ),
     resolvedHeaders,
-    resolvedParams,
+    resolvedParams: {},
     ...(formData ? { formData } : {}),
     ...(settings ? { settings } : {}),
     notes,
   };
 }
+
+/** Keep `{{var}}` references readable: query escaping turns the braces into %7B%7B…%7D%7D. */
+const unbraceVariables = (url: string): string =>
+  url.replace(/%7B%7B(.*?)%7D%7D/gi, (match, name: string) => {
+    try {
+      return `{{${decodeURIComponent(name)}}}`;
+    } catch {
+      return match;
+    }
+  });
 
 /**
  * Settings with the proxy password run through the same secret policy as

@@ -1,5 +1,9 @@
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
-import { fetchClientCredentialsToken, tokenExpiresAt } from '@shared/auth/oauth2';
+import {
+  fetchClientCredentialsToken,
+  fetchRefreshToken,
+  tokenExpiresAt,
+} from '@shared/auth/oauth2';
 import {
   buildAuthCredential,
   type CredentialHost,
@@ -86,6 +90,7 @@ export function applyAuthHeaders(
 /** How the CLI fetches an OAuth2 token: built from the run by `oauth2TokenOptions`. */
 export interface OAuth2TokenOptions {
   allowLocalhost?: boolean;
+  allowPrivateIps?: boolean;
   fetch?: typeof globalThis.fetch;
   signal?: AbortSignal;
   /** Run-scoped cache; absent = fetch a token for this call only. */
@@ -103,15 +108,28 @@ export interface OAuth2TokenOptions {
 export function oauth2TokenOptions(
   opts: Pick<
     ExecuteOptions,
-    'allowLocalhost' | 'timeoutMs' | 'signal' | 'dispatcher' | 'oauthFetch' | 'oauth2TokenCache'
-  >
+    | 'allowLocalhost'
+    | 'allowPrivateIps'
+    | 'timeoutMs'
+    | 'signal'
+    | 'dispatcher'
+    | 'oauthFetch'
+    | 'oauth2TokenCache'
+  >,
+  /** The request's own dispatcher (its TLS / proxy settings), preferred over the run's. */
+  requestDispatcher?: Dispatcher
 ): OAuth2TokenOptions {
   const timeout = AbortSignal.timeout(opts.timeoutMs);
   return {
     allowLocalhost: opts.allowLocalhost,
+    allowPrivateIps: opts.allowPrivateIps === true,
     fetch:
       opts.oauthFetch ??
-      createTokenFetch(opts.dispatcher ?? guardedDefaultDispatcher(opts.allowLocalhost)),
+      createTokenFetch(
+        requestDispatcher ??
+          opts.dispatcher ??
+          guardedDefaultDispatcher(opts.allowLocalhost, opts.allowPrivateIps === true)
+      ),
     signal: opts.signal ? AbortSignal.any([timeout, opts.signal]) : timeout,
     ...(opts.oauth2TokenCache ? { cache: opts.oauth2TokenCache } : {}),
   };
@@ -228,8 +246,22 @@ export async function resolveOAuth2Token(
 ): Promise<AuthConfig | undefined> {
   if (auth?.type !== 'oauth2' || !auth.oauth2) return auth;
   const o = auth.oauth2;
-  if (secretString(o.accessToken)) return auth; // already authenticated
-  if (o.grantType && o.grantType !== 'client_credentials') return auth;
+  const now = Date.now();
+  const hasToken = Boolean(secretString(o.accessToken));
+  if (hasToken) {
+    // A stored token is used as is until it is (nearly) expired.
+    if (o.expiresAt === undefined || o.expiresAt - now > REFRESH_SKEW_MS) return auth;
+    // Expired: refresh it (the app's `refreshOAuth2Auth` semantics) …
+    if (o.refreshToken && o.tokenUrl && o.clientId) {
+      return (await refreshStoredToken(auth, o, now, opts)) ?? auth;
+    }
+    // … or, for a client_credentials grant, fetch a fresh token below.
+    if ((o.grantType && o.grantType !== 'client_credentials') || !o.tokenUrl || !o.clientId) {
+      return auth;
+    }
+  } else if (o.grantType && o.grantType !== 'client_credentials') {
+    return auth;
+  }
 
   // Callers resolve `{{vars}}` once with the shared `resolveAuthVariables`
   // BEFORE external secrets are materialized. Re-resolving here would expand
@@ -243,7 +275,6 @@ export async function resolveOAuth2Token(
 
   const cache = opts.cache;
   const cacheKey = tokenCacheKey(tokenUrl, clientId, scope);
-  const now = Date.now();
   const cached = cache?.get(cacheKey);
   if (
     cached &&
@@ -253,14 +284,7 @@ export async function resolveOAuth2Token(
     return withAccessToken(auth, o, cached.accessToken, cached.tokenType);
   }
 
-  // SSRF guard on the token endpoint, mirroring the request path.
-  const validation = validateURL(tokenUrl, {
-    allowPrivateIPs: false,
-    allowLocalhost: opts.allowLocalhost ?? false,
-  });
-  if (!validation.valid) {
-    throw new CliRefusalError(`OAuth2 token URL blocked: ${validation.error}`);
-  }
+  assertTokenUrlAllowed(tokenUrl, opts);
 
   const token = await fetchClientCredentialsToken(
     {
@@ -272,7 +296,10 @@ export async function resolveOAuth2Token(
     },
     {
       fetch: refusingTokenRedirects(
-        opts.fetch ?? createTokenFetch(guardedDefaultDispatcher(opts.allowLocalhost ?? false))
+        opts.fetch ??
+          createTokenFetch(
+            guardedDefaultDispatcher(opts.allowLocalhost ?? false, opts.allowPrivateIps === true)
+          )
       ),
       maxResponseBytes: MAX_TOKEN_RESPONSE_BYTES,
       ...(opts.signal ? { signal: opts.signal } : {}),
@@ -287,6 +314,115 @@ export async function resolveOAuth2Token(
     ...(clientSecret !== undefined ? { clientSecret } : {}),
   });
   return withAccessToken(auth, o, token.access_token, tokenType);
+}
+
+/** Refresh an expiring token this much early, as the app does. */
+const REFRESH_SKEW_MS = 60_000;
+
+/** SSRF guard on the token endpoint, mirroring the request path. */
+function assertTokenUrlAllowed(tokenUrl: string, opts: OAuth2TokenOptions): void {
+  const validation = validateURL(tokenUrl, {
+    allowPrivateIPs: opts.allowPrivateIps === true,
+    allowLocalhost: opts.allowLocalhost ?? false,
+  });
+  if (!validation.valid) {
+    throw new CliRefusalError(`OAuth2 token URL blocked: ${validation.error}`);
+  }
+}
+
+/** A refresh token the CLI can read; a keychain handle / vault ref is treated as absent. */
+function readableRefreshToken(value: unknown): string | undefined {
+  try {
+    return secretString(value) || undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * `refresh_token` grant for an expired stored token (the semantics of the app's
+ * `refreshOAuth2Auth`, `src/features/auth/lib/tokenRefresh.ts`). A server-
+ * rotated refresh token is kept in the run cache so the run's later requests
+ * do not replay the spent one. Returns undefined when the refresh token cannot
+ * be read in the CLI (the stale token is then sent unchanged, as before).
+ */
+async function refreshStoredToken(
+  auth: AuthConfig,
+  o: NonNullable<AuthConfig['oauth2']>,
+  now: number,
+  opts: OAuth2TokenOptions
+): Promise<AuthConfig | undefined> {
+  const storedRefresh = readableRefreshToken(o.refreshToken);
+  if (!storedRefresh) return undefined;
+  const tokenUrl = o.tokenUrl ?? '';
+  const clientId = o.clientId ?? '';
+  const clientSecret = secretString(o.clientSecret) || undefined;
+  const scope = o.scope || undefined;
+
+  const cache = opts.cache;
+  const cacheKey = `${tokenCacheKey(tokenUrl, clientId, scope)}|refresh`;
+  const cached = cache?.get(cacheKey);
+  if (
+    cached &&
+    cached.clientSecret === clientSecret &&
+    cached.sourceRefreshToken === storedRefresh &&
+    (cached.expiresAt === undefined || cached.expiresAt - now > REFRESH_SKEW_MS)
+  ) {
+    return withRefreshed(auth, o, cached.accessToken, cached.tokenType, cached);
+  }
+  const refreshToken =
+    cached && cached.sourceRefreshToken === storedRefresh && cached.refreshToken
+      ? cached.refreshToken
+      : storedRefresh;
+
+  assertTokenUrlAllowed(tokenUrl, opts);
+  const res = await fetchRefreshToken(
+    {
+      clientId,
+      tokenUrl,
+      refreshToken,
+      ...(clientSecret !== undefined ? { clientSecret } : {}),
+      ...(scope !== undefined ? { scope } : {}),
+      fetch: refusingTokenRedirects(
+        opts.fetch ??
+          createTokenFetch(
+            guardedDefaultDispatcher(opts.allowLocalhost ?? false, opts.allowPrivateIps === true)
+          )
+      ),
+    },
+    opts.signal
+  );
+  const tokenType = res.token_type ?? o.tokenType ?? 'Bearer';
+  const expiresAt = tokenExpiresAt(now, res.expires_in) ?? o.expiresAt;
+  const entry = {
+    accessToken: res.access_token,
+    tokenType,
+    ...(expiresAt !== undefined ? { expiresAt } : {}),
+    ...(clientSecret !== undefined ? { clientSecret } : {}),
+    sourceRefreshToken: storedRefresh,
+    refreshToken: res.refresh_token ?? refreshToken,
+  };
+  cache?.set(cacheKey, entry);
+  return withRefreshed(auth, o, res.access_token, tokenType, entry);
+}
+
+function withRefreshed(
+  auth: AuthConfig,
+  o: NonNullable<AuthConfig['oauth2']>,
+  accessToken: string,
+  tokenType: string,
+  entry: { expiresAt?: number; refreshToken?: string }
+): AuthConfig {
+  return {
+    ...auth,
+    oauth2: {
+      ...o,
+      accessToken,
+      tokenType,
+      ...(entry.refreshToken !== undefined ? { refreshToken: entry.refreshToken } : {}),
+      ...(entry.expiresAt !== undefined ? { expiresAt: entry.expiresAt } : {}),
+    },
+  };
 }
 
 function withAccessToken(

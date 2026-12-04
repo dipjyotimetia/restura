@@ -99,6 +99,8 @@ export interface RunOptions {
   bail: boolean;
   timeoutMs: number;
   allowLocalhost: boolean;
+  /** `--allow-private-ips`: permit RFC1918 / CGNAT / link-local targets (see ExecuteOptions). */
+  allowPrivateIps?: boolean;
   /** Subset filters applied before execution. */
   filter?: FilterOptions;
   /** Data-driven iterations. Empty array (or undefined) = single iteration with no row vars. */
@@ -279,7 +281,12 @@ async function runCollectionWithSessions(
   };
 
   // Dispatcher (TLS + explicit proxy) built once and reused for every request.
-  const dispatcher = buildDispatcher(options.tls, options.proxy, options.allowLocalhost);
+  const dispatcher = buildDispatcher(
+    options.tls,
+    options.proxy,
+    options.allowLocalhost,
+    options.allowPrivateIps === true
+  );
   // client_credentials tokens are reused within this run only.
   const oauth2TokenCache: OAuth2TokenCache = new Map();
 
@@ -419,6 +426,7 @@ async function runCollectionWithSessions(
             vars: perRequestVars,
             timeoutMs: options.timeoutMs,
             allowLocalhost: options.allowLocalhost,
+            ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
             ...(options.sseDurationMs !== undefined
               ? { sseDurationMs: options.sseDurationMs }
               : {}),

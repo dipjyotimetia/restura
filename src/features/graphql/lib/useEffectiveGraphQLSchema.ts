@@ -1,6 +1,7 @@
 import type { GraphQLSchema as GQLSchema } from 'graphql';
 import { useMemo } from 'react';
-import { useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
 import type { GraphQLImportedSchema } from '@/types';
 import type { IntrospectionResult } from '../types';
 import { buildSchemaFromIntrospection } from './introspection';
@@ -21,7 +22,11 @@ export function useEffectiveGraphQLSchema(
   url: string,
   imported: GraphQLImportedSchema | undefined
 ): EffectiveGraphQLSchema {
-  const introspected = useGraphQLSchemaStore((s) => (url ? (s.schemas[url] ?? null) : null));
+  // Re-renders when the active environment changes what `{{vars}}` resolve to.
+  const cacheKey = useEnvironmentStore(() => (url ? schemaCacheKey(url) : ''));
+  const introspected = useGraphQLSchemaStore((s) =>
+    cacheKey ? (s.schemas[cacheKey] ?? s.errors[cacheKey] ?? null) : null
+  );
   const importedSchema = useMemo(() => {
     if (!imported) return null;
     // Shared, SDL-keyed: the builder and body editor reuse one built schema.

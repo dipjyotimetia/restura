@@ -1,7 +1,8 @@
 'use client';
 
+import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { CheckCircle, Loader2, PanelLeft, Plug, PlugZap, Send } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -12,7 +13,6 @@ import { Button } from '@/components/ui/button';
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import AuthConfiguration from '@/features/auth/components/AuthConfig';
 import { InheritedAuthHint } from '@/features/auth/components/InheritedAuthHint';
-import { formatQuery } from '@/features/graphql/lib/formatter';
 import {
   GRAPHQL_SENT_BODY_OPTION,
   parseGraphQLErrors,
@@ -26,7 +26,7 @@ import {
   hasIncrementalDirective,
 } from '@/features/graphql/lib/graphqlHttp';
 import { createIncrementalSend } from '@/features/graphql/lib/incrementalSend';
-import { exportSchemaToSDL } from '@/features/graphql/lib/introspection';
+import { insertFieldIntoSelection } from '@/features/graphql/lib/insertField';
 import {
   applyOperationSelection,
   type GraphQLOperationInfo,
@@ -45,6 +45,7 @@ import {
   type SubscriptionLogState,
 } from '@/features/graphql/lib/subscriptionLog';
 import { useEffectiveGraphQLSchema } from '@/features/graphql/lib/useEffectiveGraphQLSchema';
+import { markVariablesEdited } from '@/features/graphql/lib/variablesEdited';
 import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
@@ -58,10 +59,16 @@ import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
-import { useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
 import type { AuthConfig as AuthConfigType, GraphQLImportedSchema, HttpRequest } from '@/types';
+import {
+  downloadSchemaSDL,
+  prettifyQuery,
+  resolveSubscriptionPayload,
+} from '../lib/builderActions';
 import { GraphQLCodeDialog } from './GraphQLCodeDialog';
 import { GraphQLMethodToggle } from './GraphQLMethodToggle';
 import { GraphQLQueryToolbar } from './GraphQLQueryToolbar';
@@ -110,20 +117,34 @@ function GraphQLRequestBuilder() {
     url,
     importedSchema
   );
-  const schemaLoading = useGraphQLSchemaStore((s) => (url ? (s.loading[url] ?? false) : false));
+  const cacheKey = useEnvironmentStore(() => (url ? schemaCacheKey(url) : ''));
+  const schemaLoading = useGraphQLSchemaStore((s) =>
+    cacheKey ? (s.loading[cacheKey] ?? false) : false
+  );
   const { run: runViaRegistry, abort: abortRun } = useRequestRunner();
   const [selectedTab, setActiveTab] = useState<TabValue>('query');
   // Schema explorer is hidden by default so the query editor gets the full
   // builder width (side-by-side leaves the pane narrow); the URL-bar toggle
   // reveals it on demand, matching the gRPC/MCP catalog pattern.
   const [showSchema, setShowSchema] = useState(false);
-  const [graphqlVariables, setGraphqlVariables] = useState(
-    () => currentRequest?.body.graphqlVariables ?? '{}'
-  );
+  // Variables live on the active request (never in component state): the
+  // builder is shared by every GraphQL tab, so local state would leak across them.
+  const graphqlVariables = currentRequest?.body.graphqlVariables ?? '{}';
   const [subscriptionLog, setSubscriptionLog] =
     useState<SubscriptionLogState>(emptySubscriptionLog);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const subscriptionClientRef = useRef<GraphQLSubscriptionClient | null>(null);
+  // The subscription belongs to the tab that opened it: tear it down (and drop
+  // its log) when the active tab changes and when the builder unmounts.
+  useLayoutEffect(
+    () => () => {
+      subscriptionClientRef.current?.disconnect();
+      subscriptionClientRef.current = null;
+      setIsSubscribed(false);
+      setSubscriptionLog(emptySubscriptionLog);
+    },
+    [activeTabId]
+  );
   const [loadSchemaOpen, setLoadSchemaOpen] = useState(false);
   const { confirm: confirmReplaceImported, DialogComponent: ReplaceImportedDialog } =
     useConfirmDialog(REPLACE_IMPORTED_CONFIRM);
@@ -178,13 +199,16 @@ function GraphQLRequestBuilder() {
       return;
     }
 
-    let variables: Record<string, unknown> = {};
+    // {{vars}} in the query and variables resolve like the HTTP path does
+    // (variables JSON-safely, so a quote in a value can't break the document).
+    let resolved: ReturnType<typeof resolveSubscriptionPayload>;
     try {
-      variables = JSON.parse(variablesText || '{}');
+      resolved = resolveSubscriptionPayload(query, variablesText);
     } catch (err) {
       toast.error('Invalid JSON in variables', { description: errorDetail(err) });
       return;
     }
+    const { query: resolvedQuery, variables } = resolved;
 
     // ws:// / http:// sends auth in cleartext (#898): confirm first. Bail if
     // declined, or if another subscribe started while the dialog was open.
@@ -209,7 +233,7 @@ function GraphQLRequestBuilder() {
 
     client.connect({
       url: resolvedUrl,
-      query,
+      query: resolvedQuery,
       operationName,
       variables,
       headers,
@@ -261,7 +285,7 @@ function GraphQLRequestBuilder() {
 
     let parsedVariables: Record<string, unknown>;
     try {
-      parsedVariables = JSON.parse(variablesText || '{}');
+      parsedVariables = parseJsonLossless(variablesText || '{}') as Record<string, unknown>;
     } catch (err) {
       toast.error('Invalid JSON in variables', { description: errorDetail(err) });
       return;
@@ -377,9 +401,8 @@ function GraphQLRequestBuilder() {
   };
 
   const handlePrettify = () => {
-    if (!query.trim()) return;
-    const formatted = formatQuery(query);
-    updateRequest({ body: { ...httpRequest.body, raw: formatted } });
+    const formatted = prettifyQuery(query);
+    if (formatted !== null) updateRequest({ body: { ...httpRequest.body, raw: formatted } });
   };
 
   // Persist the picked operation and scope the variables to it; a live
@@ -388,7 +411,6 @@ function GraphQLRequestBuilder() {
     if (isSameOperation(operation, operationState.selected)) return graphqlVariables;
     if (subscriptionClientRef.current) handleUnsubscribe();
     const next = applyOperationSelection(httpRequest.body, operation, graphqlVariables);
-    setGraphqlVariables(next.variables);
     updateRequest({ body: next.body });
     return next.variables;
   };
@@ -406,28 +428,20 @@ function GraphQLRequestBuilder() {
   };
 
   const handleVariablesChange = (value: string) => {
-    setGraphqlVariables(value);
     updateRequest({ body: { ...httpRequest.body, graphqlVariables: value } });
   };
 
-  const handleDownloadSDL = () => {
-    if (!executableSchema) {
-      toast.error('No schema loaded');
-      return;
-    }
-    const sdl = exportSchemaToSDL(executableSchema);
-    const blob = new Blob([sdl], { type: 'text/plain' });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = 'schema.graphql';
-    a.click();
-    URL.revokeObjectURL(a.href);
-  };
+  const handleDownloadSDL = () => downloadSchemaSDL(executableSchema);
 
   const handleFieldSelect = (field: string) => {
-    updateRequest({
-      body: { ...httpRequest.body, raw: `${query}\n  ${field}` },
-    });
+    const next = insertFieldIntoSelection(query, field);
+    if (next === null) {
+      toast.info('Cannot add field', {
+        description: 'Add a selection set ({ … }) to the query first.',
+      });
+      return;
+    }
+    updateRequest({ body: { ...httpRequest.body, raw: next } });
     setActiveTab('query');
   };
 
@@ -454,7 +468,10 @@ function GraphQLRequestBuilder() {
     // An explicit Refresh always re-introspects — the cache TTL is for
     // passive reads, not for the user asking again.
     if (!importedSchema) {
-      void fetchSchema(url, { request: httpRequest, force: true });
+      const result = await fetchSchema(url, { request: httpRequest, force: true });
+      if (!result.success) {
+        toast.error('Introspection failed', { description: result.error ?? 'Unknown error' });
+      }
       return;
     }
     // An imported schema exists because introspection may be unavailable —
@@ -679,7 +696,10 @@ function GraphQLRequestBuilder() {
                 >
                   <CodeEditor
                     value={graphqlVariables || '{}'}
-                    onChange={handleVariablesChange}
+                    onChange={(value) => {
+                      markVariablesEdited(activeTabId);
+                      handleVariablesChange(value);
+                    }}
                     language="json"
                     height="100%"
                     ariaLabel="GraphQL variables"

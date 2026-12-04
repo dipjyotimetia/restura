@@ -6,13 +6,22 @@
 
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
 import { db } from './database';
-import { decryptValue, encryptValue, isEncrypted } from './encryption';
+import { decryptValue, encryptValue, isEncrypted, resetEncryptionCaches } from './encryption';
 import {
   getKeyProvider,
   type KeyProvider,
   resetKeyProviderCache,
   StorageKeyUnavailableError,
 } from './keyProvider';
+import { signalQuarantine } from './persistence/storageEvents';
+import {
+  broadcastWrite,
+  clearPeerStale,
+  isPeerStale,
+  isPersistenceFrozen,
+  resetWriteCoordinationForTests,
+  serializedWrite,
+} from './persistence/writeCoordination';
 import { getElectronAPI, isElectron } from './platform';
 
 // Singleton encryption key cache, plus the in-flight load so concurrent first
@@ -137,6 +146,23 @@ export interface DexieStorageConfig {
   encrypt?: boolean;
 }
 
+/** Test-only: forget all coordination state. */
+export function __resetDexieStorageStateForTests(): void {
+  cachedEncryptionKey = null;
+  encryptionKeyLoading = null;
+  resetEncryptionCaches();
+  resetWriteCoordinationForTests();
+  readFailed.clear();
+  hydration.clear();
+}
+
+export {
+  freezePersistence,
+  isPersistenceFrozen,
+  registerPeerRehydrator,
+  unfreezePersistence,
+} from './persistence/writeCoordination';
+
 /**
  * Get table by name with proper typing
  */
@@ -177,6 +203,9 @@ export async function setDexieStorageItemStrict(
   value: unknown,
   encrypt = true
 ): Promise<void> {
+  if (isPersistenceFrozen()) {
+    throw new Error('Storage is being reset or restored; this write was not saved.');
+  }
   const jsonString = JSON.stringify(value);
   let dataToStore = jsonString;
   const provider = activeKeyProvider();
@@ -213,6 +242,9 @@ export async function getDexieStorageItemStrict<T>(
  */
 const readFailed = new Set<string>();
 
+/** Latest hydration read per `table/name`; setItem awaits it before writing. */
+const hydration = new Map<string, Promise<void>>();
+
 /**
  * Create a Dexie storage adapter for Zustand persist middleware
  * Stores data in IndexedDB, encrypting only when the active KeyProvider does.
@@ -221,73 +253,147 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
   const { tableName, encrypt = true } = config;
   const failKey = (name: string) => `${tableName}/${name}`;
 
-  return {
-    getItem: async (name: string): Promise<StorageValue<T> | null> => {
-      if (typeof window === 'undefined') return null;
+  const read = async (name: string): Promise<StorageValue<T> | null> => {
+    if (typeof window === 'undefined') return null;
 
-      try {
-        const table = getTable(tableName);
-        const record = (await table.get(name)) as { encryptedData?: string } | undefined;
-        // The read itself succeeded: a missing row is genuinely "no data".
-        readFailed.delete(failKey(name));
+    try {
+      const table = getTable(tableName);
+      const record = (await table.get(name)) as { encryptedData?: string } | undefined;
+      // The read itself succeeded: a missing row is genuinely "no data".
+      readFailed.delete(failKey(name));
+      // We now hold what is on disk, so a prior peer-stale mark is resolved.
+      clearPeerStale(failKey(name));
 
-        if (!record?.encryptedData) return null;
+      if (!record?.encryptedData) return null;
 
-        let jsonString = record.encryptedData;
+      let jsonString = record.encryptedData;
 
-        // Decrypt if necessary
-        if (encrypt && isEncrypted(jsonString)) {
-          const encryptionKey = await getEncryptionKey();
-          try {
-            jsonString = await decryptValue(jsonString, encryptionKey);
-          } catch {
-            // The ciphertext can't be decrypted with the current key. This is
-            // usually data written under an old/rotated key, but a transient or
-            // partial-write corruption is INDISTINGUISHABLE here — so do NOT
-            // hard-delete (that would irreversibly destroy recoverable data on a
-            // one-off bad read). Instead QUARANTINE: move the ciphertext to a
-            // backup key and free the live row so the store hydrates to defaults
-            // and re-persists under the current key (stops the per-reload error
-            // loop) while keeping the original recoverable if the key is fixed.
-            console.warn(
-              `[dexie-storage] "${name}" could not be decrypted with the current key; ` +
-                `quarantining to "${name}${QUARANTINE_SUFFIX}" and resetting to defaults. ` +
-                `If this is unexpected, the original ciphertext is preserved for recovery.`
-            );
-            try {
-              const table = getTable(tableName);
-              // `jsonString` still holds the original ciphertext (the failed
-              // assignment above never completed). Overwrite any prior backup.
-              await table.put(createStorageRecord(`${name}${QUARANTINE_SUFFIX}`, jsonString));
-              await table.delete(name);
-            } catch {
-              /* best-effort quarantine */
-            }
-            return null;
-          }
-        }
-
-        // Parse and return — guard against corrupted/partial writes that would
-        // otherwise throw and surface as an unhandled rejection in the
-        // persist middleware. Treat parse failure as "no record".
-        let parsed: unknown;
+      // Decrypt if necessary
+      if (encrypt && isEncrypted(jsonString)) {
+        const encryptionKey = await getEncryptionKey();
         try {
-          parsed = JSON.parse(jsonString);
-        } catch (err) {
-          console.error(`[dexie-storage] rehydration JSON parse failed for ${name}:`, err);
+          jsonString = await decryptValue(jsonString, encryptionKey);
+        } catch {
+          // The ciphertext can't be decrypted with the current key. This is
+          // usually data written under an old/rotated key, but a transient or
+          // partial-write corruption is INDISTINGUISHABLE here — so do NOT
+          // hard-delete (that would irreversibly destroy recoverable data on a
+          // one-off bad read). Instead QUARANTINE: move the ciphertext to a
+          // backup key and free the live row so the store hydrates to defaults
+          // and re-persists under the current key (stops the per-reload error
+          // loop) while keeping the original recoverable if the key is fixed.
+          console.warn(
+            `[dexie-storage] "${name}" could not be decrypted with the current key; ` +
+              `quarantining to "${name}${QUARANTINE_SUFFIX}" and resetting to defaults. ` +
+              `If this is unexpected, the original ciphertext is preserved for recovery.`
+          );
+          try {
+            const table = getTable(tableName);
+            // `jsonString` still holds the original ciphertext (the failed
+            // assignment above never completed). Never overwrite an existing
+            // backup: a second key loss would otherwise destroy the only
+            // recoverable copy. Keep the first under the plain name and
+            // timestamp later ones.
+            const baseKey = `${name}${QUARANTINE_SUFFIX}`;
+            const backupKey = (await table.get(baseKey)) ? `${baseKey}.${Date.now()}` : baseKey;
+            await table.put(createStorageRecord(backupKey, jsonString));
+            await table.delete(name);
+          } catch {
+            /* best-effort quarantine */
+          }
+          // The store is about to hydrate empty: tell the user why.
+          signalQuarantine(name);
           return null;
         }
-        return parsed as StorageValue<T>;
-      } catch (error) {
-        readFailed.add(failKey(name));
-        signalKeyUnavailable(error);
-        console.error(`Failed to get item ${name} from Dexie:`, error);
+      }
+
+      // Parse and return — guard against corrupted/partial writes that would
+      // otherwise throw and surface as an unhandled rejection in the
+      // persist middleware. Treat parse failure as "no record".
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(jsonString);
+      } catch (err) {
+        console.error(`[dexie-storage] rehydration JSON parse failed for ${name}:`, err);
         return null;
       }
+      return parsed as StorageValue<T>;
+    } catch (error) {
+      readFailed.add(failKey(name));
+      signalKeyUnavailable(error);
+      console.error(`Failed to get item ${name} from Dexie:`, error);
+      return null;
+    }
+  };
+
+  const write = async (name: string, value: StorageValue<T>): Promise<void> => {
+    try {
+      const jsonString = JSON.stringify(value);
+      let dataToStore = jsonString;
+
+      // Encrypt if configured AND the active provider actually encrypts.
+      // PlaintextKeyProvider returns isEncrypted() === false so we skip
+      // the round-trip and store JSON as-is. The getItem path already
+      // tolerates this because it gates decryption on the "ENC:" prefix
+      // (see encryption.ts isEncrypted()) — plaintext flows through.
+      const provider = activeKeyProvider();
+      if (encrypt && provider?.isEncrypted() !== false) {
+        const encryptionKey = await getEncryptionKey();
+        dataToStore = await encryptValue(jsonString, encryptionKey);
+      }
+
+      // A freeze or peer change can land while we were encrypting.
+      if (isPersistenceFrozen() || isPeerStale(failKey(name))) return;
+      const table = getTable(tableName);
+      const record = createStorageRecord(name, dataToStore);
+      await table.put(record);
+      broadcastWrite(tableName, name);
+    } catch (error) {
+      // Log and swallow — persistence is best-effort. Re-throwing escapes
+      // zustand's persist middleware as an unhandled rejection in test
+      // environments without IndexedDB (jsdom + fake-indexeddb races on
+      // module-load cookie hydration). Mirrors getItem/removeItem above.
+      if (
+        error instanceof Error &&
+        (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
+      ) {
+        window.dispatchEvent(new CustomEvent('restura:storage-quota-exceeded', { bubbles: true }));
+      }
+      signalKeyUnavailable(error);
+      console.error(`Failed to set item ${name} in Dexie:`, error);
+    }
+  };
+
+  return {
+    getItem: (name: string): Promise<StorageValue<T> | null> => {
+      const pending = read(name);
+      // S-9: a write for this name must wait for this hydration read, or the
+      // store's pre-hydration defaults could land on disk before the real row
+      // is loaded. Never rejects (read() swallows its own failures).
+      hydration.set(
+        failKey(name),
+        pending.then(
+          () => undefined,
+          () => undefined
+        )
+      );
+      return pending;
     },
 
     setItem: async (name: string, value: StorageValue<T>): Promise<void> => {
       if (typeof window === 'undefined') return;
+      const hydrating = hydration.get(failKey(name));
+      if (hydrating) await hydrating;
+
+      if (isPersistenceFrozen()) return;
+
+      if (isPeerStale(failKey(name))) {
+        console.warn(
+          `[dexie-storage] not writing "${name}": another tab changed it, so this tab's ` +
+            `copy is stale and would overwrite the newer data. Reload to continue.`
+        );
+        return;
+      }
 
       if (readFailed.has(failKey(name))) {
         console.error(
@@ -297,40 +403,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         return;
       }
 
-      try {
-        const jsonString = JSON.stringify(value);
-        let dataToStore = jsonString;
-
-        // Encrypt if configured AND the active provider actually encrypts.
-        // PlaintextKeyProvider returns isEncrypted() === false so we skip
-        // the round-trip and store JSON as-is. The getItem path already
-        // tolerates this because it gates decryption on the "ENC:" prefix
-        // (see encryption.ts isEncrypted()) — plaintext flows through.
-        const provider = activeKeyProvider();
-        if (encrypt && provider?.isEncrypted() !== false) {
-          const encryptionKey = await getEncryptionKey();
-          dataToStore = await encryptValue(jsonString, encryptionKey);
-        }
-
-        const table = getTable(tableName);
-        const record = createStorageRecord(name, dataToStore);
-        await table.put(record);
-      } catch (error) {
-        // Log and swallow — persistence is best-effort. Re-throwing escapes
-        // zustand's persist middleware as an unhandled rejection in test
-        // environments without IndexedDB (jsdom + fake-indexeddb races on
-        // module-load cookie hydration). Mirrors getItem/removeItem above.
-        if (
-          error instanceof Error &&
-          (error.name === 'QuotaExceededError' || error.name === 'NS_ERROR_DOM_QUOTA_REACHED')
-        ) {
-          window.dispatchEvent(
-            new CustomEvent('restura:storage-quota-exceeded', { bubbles: true })
-          );
-        }
-        signalKeyUnavailable(error);
-        console.error(`Failed to set item ${name} in Dexie:`, error);
-      }
+      await serializedWrite(failKey(name), value, (v) => write(name, v));
     },
 
     removeItem: async (name: string): Promise<void> => {
@@ -505,6 +578,7 @@ function resetEncryptionKeyCaches(): void {
   cachedEncryptionKey = null;
   encryptionKeyLoading = null;
   resetKeyProviderCache();
+  resetEncryptionCaches();
 }
 
 /**
@@ -534,19 +608,130 @@ export async function getDexieStorageStats(): Promise<{
 }
 
 /**
- * Export all data for backup
+ * Backup format 7 stores each row's payload as DECRYPTED JSON. Format 6 and
+ * older exported ciphertext under the per-install key, which "Clear all data",
+ * a reinstall or another machine no longer has, so such a backup was
+ * unrestorable. Secret material is not in these rows: stores persist
+ * `SecretRef` handles (ADR-0007) and real secrets live in the separate
+ * safeStorage/electron-store vaults, which a backup never touches.
+ */
+const PLAINTEXT_BACKUP_VERSION = 7;
+const isQuarantineRow = (id: unknown): boolean =>
+  typeof id === 'string' && id.includes(QUARANTINE_SUFFIX);
+
+type BackupRow = { id?: string; encryptedData?: unknown } & Record<string, unknown>;
+
+/**
+ * Export all data for backup. Encrypted rows are decrypted with the current
+ * key so the file is portable; the caller should warn that it is plaintext.
  */
 export async function exportDexieData(): Promise<string> {
-  const data = await db.exportAllData();
-  return JSON.stringify(data);
+  const raw = await db.exportAllData();
+  const data: Record<string, BackupRow[]> = {};
+  let key: string | null = null;
+  for (const [table, rows] of Object.entries(raw.data)) {
+    const out: BackupRow[] = [];
+    for (const row of rows as unknown as BackupRow[]) {
+      // Quarantined ciphertext is unreadable by definition and not user data.
+      if (isQuarantineRow(row.id)) continue;
+      if (typeof row.encryptedData === 'string' && isEncrypted(row.encryptedData)) {
+        try {
+          key ??= await getEncryptionKey();
+          out.push({ ...row, encryptedData: await decryptValue(row.encryptedData, key) });
+        } catch {
+          throw new Error(
+            `Export aborted: "${table}/${row.id}" could not be decrypted with this ` +
+              `installation's key, so the backup would not be restorable. Nothing was exported.`
+          );
+        }
+      } else {
+        out.push(row);
+      }
+    }
+    data[table] = out;
+  }
+  return JSON.stringify({
+    version: PLAINTEXT_BACKUP_VERSION,
+    format: 'plaintext',
+    exportedAt: raw.exportedAt,
+    data,
+  });
 }
 
 /**
- * Import data from backup
+ * Import data from backup. Accepts the plaintext format (7+) and legacy
+ * encrypted backups. Every legacy encrypted row is decrypt-checked BEFORE
+ * anything is written: a backup made under a different key is refused with a
+ * clear error instead of being imported, quarantined and reloaded empty.
+ * Rows are re-encrypted under this installation's key where it encrypts.
  */
 export async function importDexieData(backupJson: string): Promise<void> {
-  const backup = JSON.parse(backupJson);
-  await db.importAllData(backup);
+  let backup: { version?: number; format?: string; data?: Record<string, BackupRow[]> };
+  try {
+    backup = JSON.parse(backupJson);
+  } catch {
+    throw new Error('This file is not a valid Restura backup (not JSON).');
+  }
+  if (!backup || typeof backup !== 'object' || typeof backup.data !== 'object' || !backup.data) {
+    throw new Error('This file is not a valid Restura backup (no data section).');
+  }
+
+  const provider = activeKeyProvider();
+  const encryptOnWrite = provider?.isEncrypted() !== false;
+  const rows = Object.entries(backup.data).flatMap(([table, list]) =>
+    (Array.isArray(list) ? list : []).map((row) => ({ table, row }))
+  );
+
+  // Phase 1: prove every legacy ciphertext row is readable. No writes yet.
+  const plain = new Map<BackupRow, string>();
+  let key: string | null = null;
+  const undecryptable: string[] = [];
+  for (const { table, row } of rows) {
+    if (typeof row.encryptedData !== 'string' || isQuarantineRow(row.id)) continue;
+    if (isEncrypted(row.encryptedData)) {
+      try {
+        key ??= await getEncryptionKey();
+        plain.set(row, await decryptValue(row.encryptedData, key));
+      } catch (error) {
+        if (error instanceof StorageKeyUnavailableError) {
+          throw new Error(
+            'Saved data is locked (the OS keychain is unavailable). Nothing was imported.'
+          );
+        }
+        undecryptable.push(`${table}/${row.id}`);
+      }
+    } else {
+      plain.set(row, row.encryptedData);
+    }
+  }
+  if (undecryptable.length > 0) {
+    throw new Error(
+      `This backup is encrypted with a key that is not available here (${undecryptable.length} ` +
+        `row${undecryptable.length === 1 ? '' : 's'}, e.g. ${undecryptable[0]}). It was made by an ` +
+        `older version on a different installation or before data was cleared, so it cannot be ` +
+        `restored. Nothing was imported and your current data is unchanged.`
+    );
+  }
+
+  // Phase 2: build the rows to write, re-encrypting where this install encrypts.
+  const data: Record<string, BackupRow[]> = {};
+  for (const { table, row } of rows) {
+    const text = plain.get(row);
+    let stored: BackupRow = row;
+    if (text !== undefined) {
+      let encryptedData = text;
+      if (encryptOnWrite) {
+        key ??= await getEncryptionKey();
+        encryptedData = await encryptValue(text, key);
+      }
+      stored = { ...row, encryptedData };
+    }
+    const rows = data[table] ?? [];
+    rows.push(stored);
+    data[table] = rows;
+  }
+
+  await db.importAllData({ version: backup.version ?? 0, data: data as never });
 }
 
 /**

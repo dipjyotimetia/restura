@@ -40,6 +40,98 @@ describe('McpInvokeForm', () => {
     ]);
   });
 
+  it('derives the effective type: drops null, infers from enum/properties/items, anyOf is raw JSON', () => {
+    const fields = flattenMcpArgumentFields({
+      type: 'object',
+      properties: {
+        n: { type: ['integer', 'null'] },
+        e: { enum: [1, 2] },
+        o: { properties: { a: { type: 'string' } } },
+        l: { items: { type: 'string' } },
+        u: { anyOf: [{ type: 'string' }, { type: 'number' }] },
+      },
+    } as never);
+    expect(fields.map((f) => [f.name, f.type, f.isComplex])).toEqual([
+      ['n', 'integer', false],
+      ['e', 'number', false],
+      ['o', 'object', true],
+      ['l', 'array', true],
+      ['u', 'json', true],
+    ]);
+  });
+
+  it('infers any/string/boolean types and handles null-only and multi-type unions', () => {
+    const fields = flattenMcpArgumentFields({
+      type: 'object',
+      properties: {
+        none: {},
+        s: { enum: ['a', 'b'] },
+        b: { enum: [true, false] },
+        nullOnly: { type: 'null' },
+        multi: { type: ['string', 'number'] },
+        one: { oneOf: [{ type: 'string' }] },
+        arrNull: { type: ['array', 'null'] },
+        objEnum: { type: 'object', enum: ['x'] },
+        odd: { enum: [{ a: 1 }, 'z'] },
+      },
+    } as never);
+    expect(fields.map((f) => [f.name, f.type])).toEqual([
+      ['none', 'any'],
+      ['s', 'string'],
+      ['b', 'boolean'],
+      ['nullOnly', 'any'],
+      ['multi', 'json'],
+      ['one', 'json'],
+      ['arrNull', 'array'],
+      ['objEnum', 'object'],
+      ['odd', 'any'],
+    ]);
+    // Complex types never get a select; scalar enums keep their typed values.
+    expect(fields.find((f) => f.name === 'objEnum')?.enumValues).toBeUndefined();
+    expect(fields.find((f) => f.name === 's')?.enumValues).toEqual(['a', 'b']);
+    expect(fields.find((f) => f.name === 'odd')?.enumValueTypes).toEqual(['z']);
+  });
+
+  it('copies min/max/default and ignores non-numeric bounds', () => {
+    const [f, g] = flattenMcpArgumentFields({
+      type: 'object',
+      required: ['n'],
+      properties: {
+        n: { type: 'number', minimum: 1, maximum: 5, default: 3 },
+        m: { type: 'number', minimum: '1', maximum: null },
+      },
+    } as never);
+    expect(f).toMatchObject({ minimum: 1, maximum: 5, defaultValue: 3, required: true });
+    expect(g?.minimum).toBeUndefined();
+    expect(g?.maximum).toBeUndefined();
+    expect(flattenMcpArgumentFields(undefined)).toEqual([]);
+  });
+
+  it('sends a nullable integer as a number and keeps enum value types', () => {
+    const onCall = vi.fn();
+    const nullableTool = {
+      name: 'nullable',
+      inputSchema: {
+        type: 'object',
+        properties: { n: { type: ['integer', 'null'] }, e: { enum: [1, 2] } },
+      },
+    } as never;
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={nullableTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+      />
+    );
+    fireEvent.change(screen.getByPlaceholderText('integer'), { target: { value: '7' } });
+    fireEvent.change(screen.getByRole('combobox'), { target: { value: '2' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).toHaveBeenCalled();
+    expect(onCall.mock.calls[0]![1]).toEqual({ n: 7, e: 2 });
+  });
+
   it('uses canonical argument parsing before delegating an invocation', () => {
     const onCall = vi.fn();
 

@@ -283,7 +283,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
     });
 
   const addRequest = (request: (typeof requests)[number]) => {
-    const resourceId = request.path.split(' / ').map(encodeURIComponent).join('/');
+    const resourceId = request.segments.map(encodeURIComponent).join('/');
     const next = appendBlock(model, 'call');
     const block = next.blocks.at(-1);
     if (!block) return;

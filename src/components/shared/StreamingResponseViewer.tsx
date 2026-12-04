@@ -33,24 +33,45 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
   const [bufferedCount, setBufferedCount] = useState(0);
 
   pausedRef.current = paused;
+  const maxRetainedRef = useRef(maxRetained);
+  maxRetainedRef.current = maxRetained;
 
-  const append = useCallback(
-    (event: HttpStreamEvent) => {
-      if (
-        pausedRef.current &&
-        (event.type === 'sse' || event.type === 'ndjson' || event.type === 'raw')
-      ) {
-        bufferedRef.current.push(event);
-        setBufferedCount(bufferedRef.current.length);
-        return;
+  const append = useCallback((event: HttpStreamEvent) => {
+    // While paused everything is held back, the end marker included, so it
+    // lands after the data that arrived before it on resume.
+    if (pausedRef.current) {
+      const buffered = bufferedRef.current;
+      buffered.push(event);
+      // Bound the paused buffer like the rendered window: older events would be
+      // dropped on resume anyway.
+      if (buffered.length > maxRetainedRef.current) {
+        buffered.splice(0, buffered.length - maxRetainedRef.current);
       }
-      setRendered((prev) => {
-        const next = prev.concat(event);
-        return next.length > maxRetained ? next.slice(next.length - maxRetained) : next;
-      });
-    },
-    [maxRetained]
-  );
+      setBufferedCount(buffered.length);
+      return;
+    }
+    setRendered((prev) => {
+      const next = prev.concat(event);
+      const max = maxRetainedRef.current;
+      return next.length > max ? next.slice(next.length - max) : next;
+    });
+  }, []);
+
+  // A new `events` iterable is a new stream (new request, or another tab's
+  // response): start from a clean slate instead of showing the old rows,
+  // counters, status and error under it.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `events` identity is the trigger
+  useEffect(() => {
+    bufferedRef.current = [];
+    setRendered([]);
+    setTotalCount(0);
+    setTotalBytes(0);
+    setStatus('streaming');
+    setErrorMessage(null);
+    setPaused(false);
+    setBufferedCount(0);
+    setShowJumpPill(false);
+  }, [events]);
 
   useEffect(() => {
     let cancelled = false;

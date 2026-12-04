@@ -149,6 +149,8 @@ export async function sequenceCollectionRun<Item>(
       await host.onStart(item);
       if (delayPlacement === 'before-step-once-sent' && sentAny && delayMs > 0) {
         await sleep(delayMs, signal);
+        // A stop during the delay must not run the next step.
+        if (signal?.aborted) return { bailed: false, aborted: true };
       }
 
       const outcome = await host.step(item);

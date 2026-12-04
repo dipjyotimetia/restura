@@ -117,9 +117,7 @@ export default function KeyValueEditor({
                         aria-pressed={Boolean(item.private)}
                         className={`h-6 w-6 transition-colors ${item.private ? 'text-sp-accent' : 'text-sp-dim hover:text-muted-foreground'}`}
                         onClick={() => onUpdate(item.id, { private: !item.private })}
-                        aria-label={
-                          item.private ? 'Include in export' : 'Keep local (exclude from export)'
-                        }
+                        aria-label="Keep local (exclude from export)"
                       >
                         <CloudOff className="h-3.5 w-3.5" />
                       </Button>

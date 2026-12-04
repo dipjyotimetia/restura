@@ -193,17 +193,26 @@ export class ElectronSafeStorageKeyProvider implements KeyProvider {
   }
 
   private async load(): Promise<string> {
-    if (await this.ipc.has(this.storeKey)) {
-      const existing = await this.ipc.get(this.storeKey);
-      if (existing) return existing;
-      // The key exists but could not be read (main's store.get swallows
-      // errors). Regenerating would overwrite the real key and orphan every
-      // encrypted row, so fail closed instead.
+    // Any rejection from the store IPC (sealed/locked keychain, store cannot be
+    // opened, main unreachable) means we cannot know whether a key exists, so
+    // it must surface as the locked-data notice rather than a generic error —
+    // and must never fall through to generating a replacement key.
+    try {
+      if (await this.ipc.has(this.storeKey)) {
+        const existing = await this.ipc.get(this.storeKey);
+        if (existing) return existing;
+        // The key exists but could not be read (main's store.get swallows
+        // errors). Regenerating would overwrite the real key and orphan every
+        // encrypted row, so fail closed instead.
+        throw new StorageKeyUnavailableError();
+      }
+      const fresh = generateLocalEncryptionKey();
+      await this.ipc.set(this.storeKey, fresh);
+      return fresh;
+    } catch (error) {
+      if (error instanceof StorageKeyUnavailableError) throw error;
       throw new StorageKeyUnavailableError();
     }
-    const fresh = generateLocalEncryptionKey();
-    await this.ipc.set(this.storeKey, fresh);
-    return fresh;
   }
 }
 

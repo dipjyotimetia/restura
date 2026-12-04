@@ -35,3 +35,16 @@ describe('bulk edit', () => {
     expect(fromBulkText(toBulkText(kept), kept, makeId)).toEqual(kept);
   });
 });
+
+describe('bulk edit keys containing a colon', () => {
+  it('round-trips a key with a bare colon', () => {
+    const kv: KeyValue[] = [{ id: 'k', key: 'ns:name', value: 'v:1', enabled: true }];
+    const out = fromBulkText(toBulkText(kv), kv, () => 'x');
+    expect(out).toEqual([{ id: 'k', key: 'ns:name', value: 'v:1', enabled: true }]);
+  });
+
+  it('still accepts key:value without a space', () => {
+    const out = fromBulkText('a:b', [], () => 'x');
+    expect(out[0]).toMatchObject({ key: 'a', value: 'b' });
+  });
+});

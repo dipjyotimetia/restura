@@ -1,3 +1,4 @@
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { hasVariableToken } from '@/lib/shared/variableTokens';
 
 const SCHEME_RE = /^([a-z][a-z0-9+.-]*):\/\//i;
@@ -6,8 +7,8 @@ const AUTHORITY_RE = /^[a-z][a-z0-9+.-]*:\/\/([^/?#]*)/i;
 
 /**
  * Why the URL bar's text can't be sent, as a specific, fixable message — or
- * `null` when it looks fine. A missing scheme is fine (the send defaults to
- * https://), as is anything templated with `{{var}}` (resolved at send time)
+ * `null` when it looks fine. A missing scheme is fine (the send defaults it:
+ * http:// for loopback, else https://), as is anything templated with `{{var}}` (resolved at send time)
  * and spaces in the path / query (percent-encoded on send). Not a security
  * check: the shared SSRF guard still validates the resolved URL on send.
  */
@@ -19,7 +20,8 @@ export function describeUrlProblem(input: string): string | null {
   if (scheme && scheme !== 'http' && scheme !== 'https') {
     return `Unsupported scheme "${scheme}:" — use http:// or https://`;
   }
-  const candidate = scheme ? url : `https://${url}`;
+  // The same default the send applies (http:// for loopback, https:// otherwise).
+  const candidate = scheme ? url : withDefaultScheme(url);
 
   const authority = AUTHORITY_RE.exec(candidate)?.[1] ?? '';
   const hostPort = authority.slice(authority.lastIndexOf('@') + 1);

@@ -24,6 +24,7 @@ import {
   runConnectStream,
 } from './grpc-connect';
 import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
+import { estimateSize, sanitizeErrorMessage } from './grpc-response-utils';
 import type { PinnedDial } from './grpc-transport';
 import {
   disposeAllUnaryCalls,
@@ -31,6 +32,8 @@ import {
   runTrackedUnaryCall,
   unaryResult,
 } from './grpc-unary-calls';
+
+export { sanitizeErrorMessage } from './grpc-response-utils';
 
 const log = createLogger('grpc');
 
@@ -148,36 +151,6 @@ export const STREAM_IDLE_TIMEOUT_MS = 15 * 60 * 1000;
  * "No deadline" (timeoutMs 0 / omitted) is honoured only for live streams.
  */
 export const DEFAULT_SYNC_DEADLINE_MS = 30_000;
-
-// Helper to estimate object size in bytes
-function estimateSize(obj: unknown): number {
-  try {
-    return Buffer.byteLength(JSON.stringify(obj), 'utf8');
-  } catch {
-    return 0;
-  }
-}
-
-// Sanitize error messages to remove internal details
-export function sanitizeErrorMessage(message: string | undefined): string {
-  if (!message) return 'Unknown error';
-
-  // Remove file paths
-  let sanitized = message.replace(/\/[^\s]+\.(ts|js|proto)/g, '[file]');
-
-  // Remove stack traces
-  sanitized = sanitized.replace(/\s+at\s+.+/g, '');
-
-  // Remove internal error codes/references
-  sanitized = sanitized.replace(/\[internal:[^\]]+\]/gi, '');
-
-  // Truncate very long messages
-  if (sanitized.length > 500) {
-    sanitized = `${sanitized.substring(0, 500)}...`;
-  }
-
-  return sanitized || 'Unknown error';
-}
 
 /**
  * Reap idle streams (no traffic for {@link STREAM_IDLE_TIMEOUT_MS}) and stale
@@ -583,6 +556,8 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             auth: await materializeExternalProtocolAuth(policyConfig.auth),
           };
         } catch (err) {
+          // A cancel/teardown while auth was resolving already settled the stream.
+          if (!activeCalls.isClaimLive(claim)) return;
           activeCalls.releaseClaim(claim);
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
             status: 2,
@@ -590,6 +565,14 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
               err instanceof Error ? err.message : String(err)
             )}`,
           });
+          return;
+        }
+
+        // The claim may have been cancelled or the renderer destroyed while auth
+        // was materialising: bail quietly (no transport, no spurious "already
+        // exists" from the registry once a successor owns the id).
+        if (event.sender.isDestroyed() || !activeCalls.isClaimLive(claim)) {
+          activeCalls.releaseClaim(claim);
           return;
         }
 

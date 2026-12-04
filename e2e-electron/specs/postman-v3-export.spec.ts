@@ -79,13 +79,11 @@ test.describe('Desktop Postman v3 export', () => {
       // Second export: the folder is non-empty → confirm Replace.
       writeFileSync(join(written, 'Stale.request.yaml'), '$kind: http-request\n');
       writeFileSync(join(written, 'README.md'), 'keep me');
-      let confirmed = '';
-      page.once('dialog', (d) => {
-        confirmed = d.message();
-        void d.accept();
-      });
+      // The replace prompt is the app's own dialog (U-5), not a native confirm().
       await exportV3(page);
-      await expect.poll(() => confirmed).toMatch(/"Kitchen Sink" already exists/);
+      const replaceDialog = page.getByRole('alertdialog', { name: 'Replace existing export?' });
+      await expect(replaceDialog).toContainText('"Kitchen Sink" already exists');
+      await replaceDialog.getByRole('button', { name: 'Replace' }).click();
       await expect.poll(() => existsSync(join(written, 'Stale.request.yaml'))).toBe(false);
       expect(readFileSync(join(written, 'README.md'), 'utf8')).toBe('keep me');
       expect(existsSync(join(written, 'Users', 'List users.request.yaml'))).toBe(true);

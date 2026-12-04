@@ -128,27 +128,22 @@ export default function ConsoleDrawer({
                 'rounded-sp-chip font-mono text-sp-11 tabular-nums',
                 'bg-sp-surface-lo border border-sp-line text-sp-muted'
               )}
-              aria-label={`${total} total entries`}
             >
-              {total}
+              <span aria-hidden="true">{total}</span>
+              <span className="sr-only">{`${total} total entries`}</span>
             </span>
 
             {/* Status-class summary — only non-zero classes render. */}
             {total > 0 && (
               <div className="flex items-center gap-2 font-mono text-sp-11 tabular-nums">
-                {counts.ok > 0 && (
-                  <span className="text-emerald-500" aria-label={`${counts.ok} ok`}>
-                    {counts.ok} ok
-                  </span>
-                )}
+                {counts.ok > 0 && <span className="text-emerald-500">{counts.ok} ok</span>}
                 {counts.redirect > 0 && (
-                  <span className="text-amber-500" aria-label={`${counts.redirect} redirect`}>
-                    {counts.redirect} redirect
-                  </span>
+                  <span className="text-amber-500">{counts.redirect} redirect</span>
                 )}
                 {counts.err > 0 && (
-                  <span className="text-red-500" aria-label={`${counts.err} errored`}>
-                    {counts.err} err
+                  <span className="text-red-500">
+                    <span aria-hidden="true">{counts.err} err</span>
+                    <span className="sr-only">{`${counts.err} errored`}</span>
                   </span>
                 )}
               </div>

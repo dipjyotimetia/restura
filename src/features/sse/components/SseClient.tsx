@@ -88,9 +88,11 @@ export default function SseClient() {
     if (activeTabId) ensureConnectionForTab(activeTabId);
   }, [activeTabId, ensureConnectionForTab]);
 
+  // `getFilteredLog` reads the search query from the store, so the query must
+  // be a dependency or typing in the search box would not re-filter.
   const filtered = useMemo(
-    () => (active ? getFilteredLog(active.id, eventNameFilter) : []),
-    [active, getFilteredLog, eventNameFilter]
+    () => (active ? getFilteredLog(active.id, eventNameFilter, searchQuery) : []),
+    [active, getFilteredLog, eventNameFilter, searchQuery]
   );
 
   // Streams keep running while their tab is in the background; closing the

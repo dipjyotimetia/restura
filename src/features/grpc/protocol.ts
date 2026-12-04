@@ -50,6 +50,7 @@ import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
 import type { Response as ApiResponse, GrpcRequest, GrpcResponse, Request } from '@/types';
 import { makeElectronGrpcRequest, makeProxyGrpcRequest } from './lib/grpcClient';
+import { substituteJsonMessage } from './lib/grpcMessageVars';
 import { reflectionCredentialsFor } from './lib/grpcReflection';
 import { discoverDescriptorsForRequest } from './lib/grpcSchemaSnapshot';
 import { runGrpcStreamCall } from './lib/grpcStreamRun';
@@ -123,11 +124,10 @@ function injectGrpcVariables(
       key: inject(m.key),
       value: inject(m.value),
     })),
-    // `message` is a JSON string the user authored — substitute into it as
-    // a string. We don't try to parse / pretty-print / re-serialise it
-    // because that would round-trip-break things like trailing commas or
-    // comments the user may have typed (and which the gRPC client tolerates).
-    message: inject(grpc.message),
+    // `message` is a JSON string the user authored. Substitute into the raw
+    // text (no re-serialise, so big ints keep their digits), JSON-escaping
+    // values that land inside string literals (G-14).
+    message: substituteJsonMessage(grpc.message, inject),
   };
 }
 

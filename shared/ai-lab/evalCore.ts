@@ -300,6 +300,7 @@ async function runCell(
       signal
     );
   } catch (e) {
+    if (signal.aborted) throw signal.reason ?? e;
     return {
       caseId: c.id,
       modelRef,

@@ -19,6 +19,14 @@ export function parseMcpArgument(raw: string, type: string): McpArgumentParseRes
     return { ok: true, value: raw === 'true' };
   }
 
+  if (type === 'json') {
+    try {
+      return { ok: true, value: JSON.parse(raw) as unknown };
+    } catch {
+      return { ok: false, error: 'Enter valid JSON for this value.' };
+    }
+  }
+
   if (type === 'object' || type === 'array') {
     try {
       const value: unknown = JSON.parse(raw);

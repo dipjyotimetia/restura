@@ -15,6 +15,7 @@
 
 import type { BuiltQueryRow } from '../protocol/request-spec';
 import type { HttpRequest, KeyValue } from '../types';
+import { parseJsonLossless } from './lossless-json';
 import {
   buildGraphQLRequestBody,
   listGraphQLOperations,
@@ -117,7 +118,7 @@ export function parseGraphQLVariables(
   if (text === undefined || text.trim() === '') return undefined;
   let parsed: unknown;
   try {
-    parsed = JSON.parse(text);
+    parsed = parseJsonLossless(text);
   } catch (err) {
     throw new GraphQLVariablesError(err instanceof Error ? err.message : String(err));
   }
@@ -147,7 +148,7 @@ export function graphqlEnvelopeFromBody(body: HttpRequest['body']): GraphQLEnvel
   const raw = body.raw ?? '';
   let envelope: Record<string, unknown> | undefined;
   try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>;
+    const parsed = parseJsonLossless(raw) as Record<string, unknown>;
     if (typeof parsed.query === 'string') envelope = parsed;
   } catch {
     // Not JSON: a plain query document.

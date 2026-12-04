@@ -3,7 +3,11 @@ import {
   encodeWsBinaryFrame,
   WS_IPC_MAX_MESSAGE_LENGTH,
 } from '@shared/protocol/ws-binary-codec';
-import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
+import {
+  bufferReceivedMessage,
+  flushReceivedMessages,
+  useWebSocketStore,
+} from '@/features/websocket/store/useWebSocketStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
@@ -205,15 +209,22 @@ class WebSocketManager {
       };
 
       ws.onmessage = (event) => {
-        const state = useWebSocketStore.getState();
-
         if (event.data instanceof ArrayBuffer) {
           // Binary message
           const hexString = this.arrayBufferToHex(event.data);
-          state.addMessage(connectionId, 'received', hexString, 'binary', event.data);
+          bufferReceivedMessage(connectionId, {
+            type: 'received',
+            content: hexString,
+            dataType: 'binary',
+            binaryData: event.data,
+          });
         } else {
           // Text message
-          state.addMessage(connectionId, 'received', event.data, 'text');
+          bufferReceivedMessage(connectionId, {
+            type: 'received',
+            content: event.data,
+            dataType: 'text',
+          });
         }
       };
 
@@ -252,6 +263,8 @@ class WebSocketManager {
   disconnect(connectionId: string, clearReconnect = true, close?: WsCloseOptions): void {
     clearPingRtt(connectionId);
     this.clearStabilityTimer(connectionId);
+    // Land frames that arrived before the teardown.
+    flushReceivedMessages(connectionId);
     // Clear any pending reconnect
     if (clearReconnect) {
       // Drop the resolved url/headers (may hold credentials) — nothing will replay them.
@@ -430,9 +443,18 @@ class WebSocketManager {
             s.addMessage(connectionId, 'system', 'Received a malformed binary frame payload');
             return;
           }
-          s.addMessage(connectionId, 'received', this.arrayBufferToHex(buf), 'binary', buf);
+          bufferReceivedMessage(connectionId, {
+            type: 'received',
+            content: this.arrayBufferToHex(buf),
+            dataType: 'binary',
+            binaryData: buf,
+          });
         } else {
-          s.addMessage(connectionId, 'received', msg.data, 'text');
+          bufferReceivedMessage(connectionId, {
+            type: 'received',
+            content: msg.data,
+            dataType: 'text',
+          });
         }
       },
       error: (payload) => {
@@ -480,6 +502,7 @@ class WebSocketManager {
   }
 
   private releaseElectron(connectionId: string): void {
+    flushReceivedMessages(connectionId);
     this.electronConnections.delete(connectionId);
     this.electronAttempts.delete(connectionId);
     wsChannels.unbind(connectionId);

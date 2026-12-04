@@ -43,7 +43,11 @@ const fire = (channel: string, payload?: unknown) => {
 
 describe('socketioManager (desktop IPC path)', () => {
   let id: string;
-  const conn = () => useSocketIOStore.getState().connections[id]!;
+  // Inbound events are coalesced; settle the buffer before reading the store.
+  const conn = () => {
+    socketioManager.flushBuffer(id);
+    return useSocketIOStore.getState().connections[id]!;
+  };
   const lastEvent = () => conn().events.at(-1);
 
   beforeEach(() => {

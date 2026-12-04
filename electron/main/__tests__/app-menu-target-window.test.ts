@@ -39,6 +39,32 @@ function click(label: string, win: unknown): void {
   (found.click as (...a: unknown[]) => void)({}, win, {});
 }
 
+describe('application menu with no window open (K-3)', () => {
+  it('creates a window and delivers the action once it has loaded', () => {
+    const destroyed = makeWin(true);
+    let onLoad: () => void = () => {};
+    const created = {
+      isDestroyed: () => false,
+      webContents: {
+        send: vi.fn(),
+        isLoading: () => true,
+        once: vi.fn((_e: string, cb: () => void) => {
+          onLoad = cb;
+        }),
+      },
+    };
+    const openWindow = vi.fn(() => created);
+    createApplicationMenu(destroyed as never, openWindow as never);
+
+    click('New Request', undefined);
+
+    expect(openWindow).toHaveBeenCalledOnce();
+    expect(created.webContents.send).not.toHaveBeenCalled();
+    onLoad();
+    expect(created.webContents.send).toHaveBeenCalledWith('menu:new-request');
+  });
+});
+
 describe('application menu target window', () => {
   beforeEach(() => {
     focused.current = null;

@@ -208,6 +208,7 @@ export async function runOwsWorkspaceWorkflow(
           vars: callVariables(initialVariables, item.folderVariables, call.variables),
           timeoutMs: call.timeoutMs ?? options.timeoutMs,
           allowLocalhost: options.allowLocalhost,
+          ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
           signal: call.signal,
           oauth2TokenCache,
           ...(options.dispatcher ? { dispatcher: options.dispatcher } : {}),

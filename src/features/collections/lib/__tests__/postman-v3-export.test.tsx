@@ -202,14 +202,15 @@ describe('Postman v3 export — renderer', () => {
     expect(h.toast.error).toHaveBeenCalledWith('Postman v3 export failed: blocked', {});
   });
 
-  it('the default Replace prompt is a native confirm', async () => {
+  it('without a confirmReplace handler an existing folder is never replaced and window.confirm is not used', async () => {
     const saveBrunoToDirectory = vi.fn().mockResolvedValue({ success: true });
     const selectDirectory = vi.fn().mockResolvedValue({ canceled: false, filePaths: ['/tmp/out'] });
     const inspectExportTarget = vi.fn().mockResolvedValue({ exists: true, nonEmpty: true });
     h.electron = { collections: { selectDirectory, saveBrunoToDirectory, inspectExportTarget } };
     const confirm = vi.spyOn(window, 'confirm').mockReturnValue(false);
     expect(await savePostmanV3Export(collection(false))).toBe(false);
-    expect(confirm.mock.calls[0]?.[0]).toMatch(/"Shop API" already exists/);
+    expect(confirm).not.toHaveBeenCalled();
+    expect(saveBrunoToDirectory).not.toHaveBeenCalled();
     confirm.mockRestore();
   });
 

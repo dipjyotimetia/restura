@@ -1,3 +1,5 @@
+import { OAuth2TokenError } from '@shared/auth/oauth2';
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { applyPathVariables } from '@shared/protocol/path-variables';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
@@ -11,7 +13,6 @@ import {
   mapProxyBodyType,
   type QueryPair,
 } from '@shared/protocol/request-spec';
-import { type CookieHop, responseSetCookies } from '@shared/protocol/set-cookie';
 import {
   basicAuthReferencesSecretVariable,
   SecretVariableReferenceError,
@@ -27,7 +28,7 @@ import { createProxiedTokenFetch } from '@/features/auth/lib/oauth2-transport';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { assertPostmanSendable } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { persistableRefreshedAuth, refreshOAuth2Auth } from '@/features/auth/lib/tokenRefresh';
-import { responseCookieHops, withJarCookies } from '@/features/http/lib/cookieJar';
+import { withJarCookies } from '@/features/http/lib/cookieJar';
 import { buildDesktopTransportConfig } from '@/features/http/lib/desktopTransportConfig';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import {
@@ -35,13 +36,9 @@ import {
   type ResponseProgressHandler,
   readStreamSideChannels,
 } from '@/features/http/lib/progressTransport';
-import {
-  type HttpStreamEvent,
-  readStreamingResponse,
-} from '@/features/http/lib/streamingResponseReader';
+import { readStreamingResponse } from '@/features/http/lib/streamingResponseReader';
 import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
-import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import type { SecretValue } from '@/lib/shared/secretRef';
@@ -51,8 +48,21 @@ import {
   executeProxiedStreamingRequest,
   ProxyTransportError,
 } from '@/lib/shared/transport';
-import type { Response as ApiResponse, AppSettings, HttpRequest, RequestSettings } from '@/types';
+import type {
+  Response as ApiResponse,
+  AppSettings,
+  AuthConfig,
+  HttpRequest,
+  RequestSettings,
+} from '@/types';
 import { shapeGraphQLBody } from './graphqlBody';
+import {
+  attachScriptOutcome,
+  normalizeBody,
+  persistResponseCookies,
+  withResolvedNames,
+} from './requestExecutorHelpers';
+import type { RequestExecutionResult, StreamingExecutionResult } from './requestExecutorTypes';
 import {
   mutationFields,
   newScriptMutations,
@@ -63,47 +73,12 @@ import {
 import { ignoreProgress, isStreamingAccept, proxyStreamsAccept } from './streamingAccept';
 import { createStreamCapture, streamedResponse } from './streamingCapture';
 
-export interface RequestExecutionResult {
-  response: ApiResponse;
-  /** True only when the parent proxy transport returned a response. */
-  transportOk: boolean;
-  scriptResult?: {
-    preRequest?: ScriptResult;
-    test?: ScriptResult;
-  };
-  envVars?: Record<string, string>;
-  /**
-   * The URL handed to the transport, after `{{var}}` substitution (desktop secret
-   * tokens stay opaque, and a dynamic is the value actually generated). Query
-   * params are carried separately in `sentParams`.
-   */
-  sentUrl: string;
-  sentHeaders: Record<string, string>;
-  /**
-   * The raw-text body as sent, after `{{var}}` substitution (desktop secret
-   * tokens stay opaque). Lets callers map server coordinates — e.g. GraphQL
-   * error locations — back onto the unsubstituted editor text.
-   */
-  sentBody?: string;
-  /** Query params as sent, after `{{var}}` substitution (e.g. a GraphQL GET's `query`). */
-  sentParams?: Record<string, string>;
-  refreshedAuth?: HttpRequest['auth'];
-  /**
-   * `pm.collectionVariables.set/unset` mutations from either script phase,
-   * merged (test phase wins on conflict). Callers persist these back to the
-   * owning collection's `variables` — see `useCollectionStore.
-   * applyCollectionVarMutations`. Undefined when neither script touched
-   * `pm.collectionVariables`.
-   */
-  collectionVarsMutations?: Record<string, string | null>;
-  /**
-   * `pm.environment.set/unset` mutations from either script phase, merged (test
-   * phase wins on conflict). Callers persist these to the active environment —
-   * see `persistScriptEnvironmentMutations`. Undefined when neither script wrote
-   * to `pm.environment`.
-   */
-  environmentMutations?: Record<string, string | null>;
-}
+export { type FailedSendScriptOutcome, scriptOutcomeOf } from './requestExecutorHelpers';
+export type {
+  RequestExecutionResult,
+  StreamingCompletion,
+  StreamingExecutionResult,
+} from './requestExecutorTypes';
 
 export interface RequestExecutorOptions {
   request: HttpRequest;
@@ -166,6 +141,8 @@ interface BuiltSpec {
    * auth with the issued token folded in (never resolved `{{var}}` values).
    */
   refreshedAuth?: HttpRequest['auth'];
+  /** Set when the OAuth2 refresh failed and the send went out with the existing token. */
+  warnings?: string[];
   /**
    * Desktop-only transport config (proxy / mTLS client cert / custom CA /
    * verifySsl / TLS knobs). Carried alongside the spec — NOT inside it —
@@ -220,11 +197,15 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   // `:name` path segments take their (resolved) path-variable values here, the
   // shared rule the CLI and code generators use. A desktop secret token in a
   // value stays verbatim for Electron main to substitute.
-  const resolvedUrl = applyPathVariables(resolveLocal(request.url, 'URL'), request.pathVariables, {
-    resolve: (row) => resolveLocal(row.value, `path variable "${row.key}"`),
-    encode: request.settings?.encodeUrlAutomatically !== false,
-    keepToken: (name) => secretVariables !== undefined && Object.hasOwn(secretVariables, name),
-  });
+  // A scheme-less URL (`api.example.com/x`, `localhost:3000/x`) gets the scheme the
+  // URL bar promises: http:// for loopback, https:// otherwise.
+  const resolvedUrl = withDefaultScheme(
+    applyPathVariables(resolveLocal(request.url, 'URL'), request.pathVariables, {
+      resolve: (row) => resolveLocal(row.value, `path variable "${row.key}"`),
+      encode: request.settings?.encodeUrlAutomatically !== false,
+      keepToken: (name) => secretVariables !== undefined && Object.hasOwn(secretVariables, name),
+    })
+  );
 
   const urlValidation = validateURL(resolvedUrl, {
     allowPrivateIPs: globalSettings.allowPrivateIPs === true,
@@ -244,9 +225,19 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   // folded ones and a repeated name keeps its last row only.
   // GraphQL GET params were built from already-resolved text: resolving them
   // again would re-expand `{{…}}` inside the resolved document.
-  const queryPairs = collectQueryPairs(request.params, (p) =>
-    graphql?.builtParams.has(p) ? p.value : resolveLocal(p.value, `query parameter "${p.key}"`)
+  // {{vars}} in a row's NAME resolve like its value (Postman; the editor highlights
+  // them as resolved). Restura-built GraphQL GET rows are opaque data: left as built.
+  const keyed = withResolvedNames(
+    request.params,
+    (p) => graphql?.builtParams.has(p) === true,
+    (key) => resolveLocal(key, 'query parameter name')
   );
+  const queryPairs = collectQueryPairs(keyed.views, (view) => {
+    const p = keyed.original(view);
+    return graphql?.builtParams.has(p)
+      ? p.value
+      : resolveLocal(p.value, `query parameter "${view.key}"`);
+  });
   const holdsSecretToken = (text: string) =>
     secretVariables !== undefined &&
     scanVariableTokens(text).some(({ name }) => Object.hasOwn(secretVariables, name));
@@ -260,19 +251,22 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   // Repeated header rows combine (`, `; Cookie `; `) instead of the last one winning.
   // Each row's resolved value is kept for the test script (resolved once, so a
   // dynamic like `{{$uuid}}` reads back the value that was sent).
+  const headerRows = withResolvedNames(
+    request.headers,
+    () => false,
+    (key) => resolveLocal(key, 'header name')
+  );
   const resolvedRows = new Map<HttpRequest['headers'][number], string>();
   const headers = applyBodyDefaultHeaders(
     request.body.type,
-    collectEnabledHeaders(request.headers, (h) => {
-      const value = resolveLocal(h.value, `header "${h.key}"`);
+    collectEnabledHeaders(headerRows.views, (h) => {
+      const value = resolveLocal(headerRows.original(h).value, `header "${h.key}"`);
       resolvedRows.set(h, value);
       return value;
     })
   );
   const scriptHeaders: Record<string, string> = Object.fromEntries(
-    options.request.headers
-      .filter((h) => h.enabled)
-      .map((h) => [h.key, resolvedRows.get(h) ?? h.value])
+    headerRows.views.filter((h) => h.enabled).map((h) => [h.key, resolvedRows.get(h) ?? h.value])
   );
 
   // {{vars}} in the body resolve like the URL/params/headers do. Binary bodies
@@ -281,7 +275,10 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   // the same value here and on the wire.
   const builtBody =
     graphql?.body ??
-    buildProxyBody(request.body, { resolve: (text) => resolveLocal(text, 'body') });
+    buildProxyBody(request.body, {
+      resolve: (text) => resolveLocal(text, 'body'),
+      resolveFieldName: (text) => resolveLocal(text, 'form field name'),
+    });
 
   // Resolve {{vars}} in every auth type with the same scope as the URL/headers/
   // body (secret-variable tokens and handle SecretRefs stay opaque for main).
@@ -293,12 +290,27 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   const tokenFetch = createProxiedTokenFetch((tokenUrl) =>
     buildDesktopTransportConfig(effectiveSettings, globalSettings, tokenUrl)
   );
-  const effectiveAuth = await refreshOAuth2Auth(
-    resolvedAuth,
-    Date.now(),
-    options.signal,
-    tokenFetch
-  );
+  // A failed refresh must not block the send: go out with the existing token and
+  // let the caller warn (the server then answers 401 if it really expired).
+  let effectiveAuth: AuthConfig = resolvedAuth;
+  const warnings: string[] = [];
+  try {
+    effectiveAuth = await refreshOAuth2Auth(resolvedAuth, Date.now(), options.signal, tokenFetch);
+  } catch (err) {
+    options.signal?.throwIfAborted();
+    // A token endpoint that returned a `{{…}}` value, or a refused secret
+    // reference, is a policy refusal, not a network failure: nothing may be
+    // sent, so it must not degrade to a warning.
+    if (
+      err instanceof SecretVariableReferenceError ||
+      (err instanceof OAuth2TokenError && err.errorCode === 'invalid_token_value')
+    ) {
+      throw err;
+    }
+    warnings.push(
+      `OAuth2 token refresh failed (${err instanceof Error ? err.message : 'unknown error'}); sending with the existing token.`
+    );
+  }
   // Only a real token refresh is reported for persistence — and it's folded
   // back onto the template so resolved variable values never get saved.
   const refreshedAuth =
@@ -414,44 +426,9 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     sentParams,
     scriptHeaders,
     ...(refreshedAuth ? { refreshedAuth } : {}),
+    ...(warnings.length > 0 ? { warnings } : {}),
     ...(desktop ? { desktop } : {}),
   };
-}
-
-/**
- * Store a response's cookies. Each redirect hop's cookies go against the URL
- * that set them and the final response's against the final URL (the proxy
- * reports both as `cookieHops` / `finalUrl`); see cookieJar.ts for the rules.
- */
-function persistResponseCookies(
-  response: {
-    headers: Record<string, string | string[]>;
-    setCookies?: string[] | undefined;
-    cookieHops?: CookieHop[] | undefined;
-    finalUrl?: string | undefined;
-  },
-  requestedUrl: string
-): void {
-  const setCookies = responseSetCookies(response);
-  const hops = responseCookieHops(
-    {
-      setCookies,
-      ...(response.cookieHops ? { cookieHops: response.cookieHops } : {}),
-      ...(response.finalUrl ? { finalUrl: response.finalUrl } : {}),
-    },
-    requestedUrl
-  );
-  useCookieStore.getState().storeResponseCookies(hops);
-}
-
-function normalizeBody(data: unknown): string {
-  if (typeof data === 'string') return data;
-  if (data === undefined || data === null) return '';
-  try {
-    return JSON.stringify(data, null, 2);
-  } catch {
-    return String(data);
-  }
 }
 
 export async function executeRequest(
@@ -462,7 +439,6 @@ export async function executeRequest(
   // Pre-send refusal (#1232): a Postman `noauth` / unsupported-auth request
   // would otherwise go out with an ancestor's credential. Nothing runs.
   assertPostmanSendable(request);
-  const startTime = Date.now();
   const baseInfo = scriptInfo(options);
   const mutations = newScriptMutations();
   // A pre-request script's `rs.request.headers` edits apply to what is sent.
@@ -495,6 +471,15 @@ export async function executeRequest(
     };
   }
 
+  let built: BuiltSpec;
+  try {
+    built = await buildProxyRequestSpec(
+      requestToSend === request ? options : { ...options, request: requestToSend }
+    );
+  } catch (err) {
+    attachScriptOutcome(err, preRequestResult, mutations);
+    throw err;
+  }
   const {
     spec,
     effectiveSettings,
@@ -503,15 +488,18 @@ export async function executeRequest(
     sentParams,
     scriptHeaders,
     refreshedAuth,
+    warnings,
     desktop,
-  } = await buildProxyRequestSpec(
-    requestToSend === request ? options : { ...options, request: requestToSend }
-  );
+  } = built;
 
   let responseData: ApiResponse;
   let transportOk = false;
+  // The response time measures the wire, not the pre-request script, pm.sendRequest
+  // or token refresh that ran before it.
+  let transportStart = Date.now();
   try {
     signal?.throwIfAborted();
+    transportStart = Date.now();
     // The web proxy answers a streaming Accept with a raw pass-through, not the
     // buffered JSON envelope; read that stream to completion so the caller
     // still gets the whole body (the interactive page streams it live instead).
@@ -537,7 +525,7 @@ export async function executeRequest(
       ...(proxyResponse.setCookies !== undefined ? { setCookies: proxyResponse.setCookies } : {}),
       body: bodyString,
       size: proxyResponse.size ?? new Blob([bodyString]).size,
-      time: endTime - startTime,
+      time: endTime - transportStart,
       timestamp: Date.now(),
       ...(proxyResponse.bodyEncoding !== undefined
         ? { bodyEncoding: proxyResponse.bodyEncoding }
@@ -561,7 +549,7 @@ export async function executeRequest(
       headers: {},
       body: err instanceof Error ? err.message : 'Request failed',
       size: 0,
-      time: endTime - startTime,
+      time: endTime - transportStart,
       timestamp: Date.now(),
     };
   }
@@ -599,55 +587,13 @@ export async function executeRequest(
   if (refreshedAuth) {
     result.refreshedAuth = refreshedAuth;
   }
+  if (warnings) result.warnings = warnings;
   return result;
 }
 
 // ============================================================================
 // Streaming HTTP requests (SSE / NDJSON / raw byte streams)
 // ============================================================================
-
-export interface StreamingExecutionResult {
-  /** Async iterable of stream events, drained by `StreamingResponseViewer`. */
-  events: AsyncIterable<HttpStreamEvent>;
-  /** Status + headers, available as soon as the upstream response begins. */
-  responseMeta: {
-    status: number;
-    statusText: string;
-    headers: Record<string, string>;
-    /** Every upstream Set-Cookie, one entry each (from the Worker side channel). */
-    setCookies?: string[];
-  };
-  /**
-   * True when the pre-request script called `pm.execution.skipRequest()`:
-   * nothing was sent, `events` is empty and `finish` runs no test script.
-   */
-  skipped?: boolean;
-  scriptResult?: { preRequest?: ScriptResult };
-  /** The URL / headers handed to the transport (as on `RequestExecutionResult`). */
-  sentUrl: string;
-  sentHeaders: Record<string, string>;
-  refreshedAuth?: HttpRequest['auth'];
-  /**
-   * Call once the stream has ended (its terminal `end` / `error` event, after
-   * every event was read): builds the response from the captured stream text
-   * and runs the test script, as `executeRequest` does after a buffered body.
-   * Throws if the signal was aborted (no test script runs after a cancel).
-   */
-  finish: (terminal: HttpStreamEvent | undefined) => Promise<StreamingCompletion>;
-}
-
-export interface StreamingCompletion
-  extends Pick<
-    RequestExecutionResult,
-    | 'response'
-    | 'envVars'
-    | 'sentUrl'
-    | 'sentHeaders'
-    | 'collectionVarsMutations'
-    | 'environmentMutations'
-  > {
-  scriptResult: { preRequest?: ScriptResult; test?: ScriptResult };
-}
 
 // Web only — Electron HTTP streaming has no IPC channel yet; SSE-shaped
 // requests in Electron go through sseManager. Scripts run as on the buffered
@@ -695,10 +641,17 @@ export async function executeStreamingRequest(
     };
   }
 
-  const { spec, effectiveSettings, sentHeaders, sentUrl, scriptHeaders, refreshedAuth } =
-    await buildProxyRequestSpec(
+  let built: BuiltSpec;
+  try {
+    built = await buildProxyRequestSpec(
       pre.requestToSend === request ? options : { ...options, request: pre.requestToSend }
     );
+  } catch (err) {
+    attachScriptOutcome(err, pre.result, mutations);
+    throw err;
+  }
+  const { spec, effectiveSettings, sentHeaders, sentUrl, scriptHeaders, refreshedAuth, warnings } =
+    built;
 
   const streamingSpec: ProxyRequestBody = {
     ...spec,
@@ -708,6 +661,8 @@ export async function executeStreamingRequest(
   };
 
   signal?.throwIfAborted();
+  // Time the wire only, not the scripts / token refresh that ran before it.
+  const transportStart = Date.now();
   const response = await executeProxiedStreamingRequest(streamingSpec, signal ? { signal } : {});
 
   // Cookies (and a followed chain's hop cookies) arrive in side channels;
@@ -734,13 +689,14 @@ export async function executeStreamingRequest(
     sentUrl,
     sentHeaders,
     ...(refreshedAuth ? { refreshedAuth } : {}),
+    ...(warnings ? { warnings } : {}),
     finish: async (terminal) => {
       signal?.throwIfAborted();
       const streamed = streamedResponse({
         requestId: request.id,
         meta: responseMeta,
         capture,
-        startTime,
+        startTime: transportStart,
         terminal,
       });
       const finalResponse = options.transformResponse

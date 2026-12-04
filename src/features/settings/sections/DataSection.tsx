@@ -7,25 +7,19 @@ import { useStorageMonitor } from '@/hooks/useStorageMonitor';
 import {
   clearDexieStorage,
   exportDexieData,
+  freezePersistence,
   importDexieData,
   secureDeleteAllDexieData,
+  unfreezePersistence,
 } from '@/lib/shared/dexie-storage';
 import { downloadBlob } from '@/lib/shared/file-utils';
-import { getKeyProvider } from '@/lib/shared/keyProvider';
 import { cn } from '@/lib/shared/utils';
 import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
 
+// Backups are exported decrypted so they can be restored after a reset,
+// reinstall or on another machine, on desktop as well as web.
 const UNENCRYPTED_BACKUP_WARNING =
   'This backup is not encrypted and can contain saved credentials such as tokens and passwords. Store it securely and do not share it.';
-
-/** Records are only encrypted at rest with a real key provider; otherwise assume plaintext. */
-function backupIsEncrypted(): boolean {
-  try {
-    return getKeyProvider().isEncrypted();
-  } catch {
-    return false;
-  }
-}
 
 function DataButton({
   onClick,
@@ -95,6 +89,15 @@ export function DataSection() {
   // freshly persisted data is what boots.
   const reloadAfter = (ok: boolean) => {
     if (ok) setTimeout(() => window.location.reload(), 900);
+    // Failed before the reload: the app keeps running, so let it persist again.
+    else unfreezePersistence();
+  };
+
+  // Stop live stores re-persisting stale state before the action starts and
+  // until the page reloads (S-11); the freeze is only lifted on failure.
+  const frozen = (action: () => Promise<void>) => async () => {
+    freezePersistence();
+    await action();
   };
 
   const handleExport = () =>
@@ -107,7 +110,7 @@ export function DataSection() {
       'Data exported',
       'Export failed'
     ).then((ok) => {
-      if (ok && !backupIsEncrypted()) toast.warning(UNENCRYPTED_BACKUP_WARNING);
+      if (ok) toast.warning(UNENCRYPTED_BACKUP_WARNING);
     });
 
   const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
@@ -115,7 +118,7 @@ export function DataSection() {
     e.target.value = '';
     if (!file) return;
     void run(
-      async () => importDexieData(await file.text()),
+      frozen(async () => importDexieData(await file.text())),
       'Data imported — reloading…',
       'Import failed'
     ).then(reloadAfter);
@@ -125,12 +128,12 @@ export function DataSection() {
     const which = confirm;
     setConfirm(null);
     if (which === 'clear') {
-      void run(clearDexieStorage, 'All data cleared — reloading…', 'Clear failed').then(
+      void run(frozen(clearDexieStorage), 'All data cleared — reloading…', 'Clear failed').then(
         reloadAfter
       );
     } else if (which === 'secure') {
       void run(
-        secureDeleteAllDexieData,
+        frozen(secureDeleteAllDexieData),
         'All data securely deleted — reloading…',
         'Secure delete failed'
       ).then(reloadAfter);

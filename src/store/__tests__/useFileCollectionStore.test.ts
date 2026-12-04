@@ -136,6 +136,41 @@ describe('restoreFileCollectionWatchers', () => {
     expect(forDir).toHaveLength(1);
   });
 
+  it('a reload that started clean raises a conflict instead of overwriting an edit made during the load', async () => {
+    const { useFileCollectionStore, loadCollectionFromDirectory } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    useCollectionStore.setState({ collections: [{ id: 'c9', name: 'Local', items: [] }] });
+    useFileCollectionStore.getState().registerFileCollection('c9', '/tmp/race');
+    useFileCollectionStore.getState().updateSyncState('c9', 'synced');
+
+    let release: (value: unknown) => void = () => undefined;
+    const loadFromDirectory = vi.fn().mockReturnValue(
+      new Promise((resolve) => {
+        release = resolve;
+      })
+    );
+    (window as unknown as WindowWithElectron).electron = {
+      collections: {
+        watchDirectory: vi.fn().mockResolvedValue({ success: true }),
+        loadFromDirectory,
+      },
+    };
+
+    const pending = loadCollectionFromDirectory('/tmp/race');
+    // The user edits while the load is in flight.
+    useFileCollectionStore.getState().updateSyncState('c9', 'modified');
+    release({ success: true, collection: { id: 'disk', name: 'Disk', items: [] } });
+
+    await expect(pending).resolves.toMatchObject({ success: false });
+    expect(useCollectionStore.getState().collections[0]?.name).toBe('Local');
+    expect(useFileCollectionStore.getState().fileCollections.c9?.syncState).toBe('conflict');
+    expect(useFileCollectionStore.getState().conflicts.some((c) => c.collectionId === 'c9')).toBe(
+      true
+    );
+  });
+
   it('loads complete OWS artifacts with a file collection and replaces stale workspace records', async () => {
     const { loadCollectionFromDirectory } = await import('../useFileCollectionStore');
     const { useCollectionStore } = await import('../useCollectionStore');

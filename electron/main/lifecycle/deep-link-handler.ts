@@ -17,7 +17,10 @@ const MAX_PENDING_DEEP_LINKS = 32;
 export class DeepLinkController {
   private pending: DeepLinkPayload[] = [];
   private fingerprints = new Set<string>();
-  private readySender: WebContents | null = null;
+  /** Every window whose renderer has installed its deep-link listener. */
+  private readySenders = new Map<number, WebContents>();
+  /** Window that received the head of the queue; only it may acknowledge. */
+  private deliveredTo: number | null = null;
   private boundSenderIds = new Set<number>();
   private nextId = 1;
 
@@ -33,30 +36,52 @@ export class DeepLinkController {
   }
 
   ready(sender: WebContents): void {
-    this.readySender = sender;
+    // Re-insert so iteration order is least- to most-recently ready.
+    this.readySenders.delete(sender.id);
+    this.readySenders.set(sender.id, sender);
     // `ready` fires on every renderer reload of the same webContents; bind the
     // destroyed listener once per webContents so listeners do not pile up.
     if (!this.boundSenderIds.has(sender.id)) {
       this.boundSenderIds.add(sender.id);
       sender.once('destroyed', () => {
         this.boundSenderIds.delete(sender.id);
-        if (this.readySender?.id === sender.id) this.readySender = null;
+        this.readySenders.delete(sender.id);
+        if (this.deliveredTo === sender.id) this.deliveredTo = null;
+        // The link it was holding goes to a surviving window.
+        this.flush();
       });
     }
-    this.flush();
+    // The renderer that just became ready (first load or reload) gets the head
+    // of the queue again, so an unacknowledged link is never lost.
+    this.flush(sender);
   }
 
   acknowledge(sender: WebContents, id: string): void {
-    if (this.readySender?.id !== sender.id || this.pending[0]?.id !== id) return;
+    if (this.deliveredTo !== sender.id || this.pending[0]?.id !== id) return;
     const delivered = this.pending.shift();
     if (delivered) this.fingerprints.delete(JSON.stringify(withoutId(delivered)));
+    this.deliveredTo = null;
     this.flush();
   }
 
-  private flush(): void {
+  /** Focused ready window when there is one, else the most recently ready live one. */
+  private pickTarget(): WebContents | null {
+    let fallback: WebContents | null = null;
+    for (const contents of this.readySenders.values()) {
+      if (contents.isDestroyed()) continue;
+      if (contents.isFocused?.()) return contents;
+      fallback = contents;
+    }
+    return fallback;
+  }
+
+  private flush(preferred?: WebContents): void {
     const next = this.pending[0];
-    if (!next || !this.readySender || this.readySender.isDestroyed()) return;
-    this.readySender.send(EVENT.deepLink, next);
+    if (!next) return;
+    const target = preferred && !preferred.isDestroyed() ? preferred : this.pickTarget();
+    if (!target) return;
+    this.deliveredTo = target.id;
+    target.send(EVENT.deepLink, next);
   }
 }
 
@@ -65,7 +90,10 @@ function withoutId(payload: DeepLinkPayload) {
   return action;
 }
 
-export function registerDeepLinkHandler(getWindow: () => BrowserWindow | null): DeepLinkController {
+export function registerDeepLinkHandler(
+  getWindow: () => BrowserWindow | null,
+  openWindow?: () => BrowserWindow | null
+): DeepLinkController {
   const controller = new DeepLinkController();
   if (process.defaultApp && process.argv.length >= 2) {
     app.setAsDefaultProtocolClient('restura', process.execPath, [path.resolve(process.argv[1]!)]);
@@ -73,13 +101,22 @@ export function registerDeepLinkHandler(getWindow: () => BrowserWindow | null): 
     app.setAsDefaultProtocolClient('restura');
   }
 
-  const receiveAndFocus = (url: string) => {
-    controller.receive(url);
-    const win = getWindow();
-    if (win) {
+  // With no window (macOS keeps the app alive after the last one closes) the
+  // link would otherwise sit in the queue forever: open one, but only once the
+  // app is ready (a window cannot be created earlier; whenReady opens one).
+  const restoreAndFocus = () => {
+    let win = getWindow();
+    if (!win && app.isReady()) win = openWindow?.() ?? null;
+    if (win && !win.isDestroyed()) {
       if (win.isMinimized()) win.restore();
+      win.show();
       win.focus();
     }
+  };
+
+  const receiveAndFocus = (url: string) => {
+    controller.receive(url);
+    restoreAndFocus();
   };
 
   // Windows/Linux cold starts receive the protocol URL as an argv entry before
@@ -91,7 +128,10 @@ export function registerDeepLinkHandler(getWindow: () => BrowserWindow | null): 
     receiveAndFocus(url);
   });
   app.on('second-instance', (_event, argv) => {
-    for (const arg of argv) if (arg.startsWith('restura://')) receiveAndFocus(arg);
+    // A plain relaunch carries no restura:// argument but must still surface
+    // the running app.
+    for (const arg of argv) if (arg.startsWith('restura://')) controller.receive(arg);
+    restoreAndFocus();
   });
 
   ipcMain.handle(

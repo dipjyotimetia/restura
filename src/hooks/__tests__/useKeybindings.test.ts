@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { __test } from '../useKeybindings';
 
 const { comboMatches, isEditableTarget } = __test;
@@ -79,5 +79,21 @@ describe('isEditableTarget', () => {
     // attribute path indirectly via a spy-free manual flag.
     Object.defineProperty(el, 'isContentEditable', { value: true });
     expect(isEditableTarget(el)).toBe(true);
+  });
+});
+
+describe('comboMatches on macOS', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('requires Cmd for mod and ignores Ctrl', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    expect(comboMatches('mod+b', key({ key: 'b', metaKey: true }))).toBe(true);
+    expect(comboMatches('mod+b', key({ key: 'b', ctrlKey: true }))).toBe(false);
+  });
+
+  it('keeps literal ctrl combos on Control', () => {
+    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    expect(comboMatches('ctrl+tab', key({ key: 'Tab', ctrlKey: true }))).toBe(true);
+    expect(comboMatches('ctrl+tab', key({ key: 'Tab', metaKey: true }))).toBe(false);
   });
 });

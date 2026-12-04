@@ -70,6 +70,14 @@ export interface CachedOAuth2Token {
    * when this matches, so a rotated secret never gets the old token.
    */
   clientSecret?: string;
+  /**
+   * Refresh-token entries only: the refresh token the entry was obtained from
+   * (a rotated one is in `refreshToken`), so a different stored token never
+   * reuses it.
+   */
+  sourceRefreshToken?: string;
+  /** A refresh token the server rotated; used for the next refresh in this run. */
+  refreshToken?: string;
 }
 
 export type OAuth2TokenCache = Map<string, CachedOAuth2Token>;
@@ -78,6 +86,12 @@ export interface ExecuteOptions {
   vars: Record<string, string>;
   timeoutMs: number;
   allowLocalhost: boolean;
+  /**
+   * `--allow-private-ips`: permit RFC1918 / CGNAT / link-local targets (a
+   * docker-compose or CI service host name). Loopback still needs
+   * `allowLocalhost`; cloud-metadata addresses are always refused.
+   */
+  allowPrivateIps?: boolean;
   /** Propagates agent cancellation to the shared HTTP fetch controller. */
   signal?: AbortSignal;
   /** SSE: max time to keep the stream open (ms). Default 5000. */

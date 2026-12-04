@@ -159,6 +159,43 @@ describe('websocket-handler', () => {
     expect(channels).toEqual(Object.values(IPC.ws).sort());
   });
 
+  it('applies the policy TLS material (custom CA, min TLS, ciphers) to the handshake', async () => {
+    setExecutionPolicy({
+      security: { allowLocalhost: true, allowPrivateIPs: false },
+      proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+      timeout: 30_000,
+      tls: {
+        verifySsl: true,
+        serverCipherOrder: false,
+        minTlsVersion: 'TLSv1.3',
+        cipherSuites: 'TLS_AES_256_GCM_SHA384',
+      },
+      certificates: {
+        caCert: { pem: 'CUSTOM-CA-PEM' },
+        clientCertificates: [],
+        caCertificates: [],
+      },
+    });
+    const { event } = makeEvent();
+    await handlerFor(IPC.ws.connect)(event, validConnect('tls'));
+    const opts = wsMock.FakeWebSocket.instances[0]?.options as Record<string, unknown>;
+    expect(opts).toMatchObject({
+      ca: 'CUSTOM-CA-PEM',
+      minVersion: 'TLSv1.3',
+      ciphers: 'TLS_AES_256_GCM_SHA384',
+    });
+  });
+
+  it('does not forward the error ws raises for a user-initiated close while connecting', async () => {
+    const { event, senderId } = makeEvent();
+    await handlerFor(IPC.ws.connect)(event, validConnect('closing'));
+    const ws = wsMock.FakeWebSocket.instances[0]!;
+    ws.readyState = 0; // CONNECTING
+    await handlerFor(IPC.ws.disconnect)(event, { connectionId: 'closing' });
+    ws.fire('error', new Error('WebSocket was closed before the connection was established'));
+    expect(mockEmitTo).not.toHaveBeenCalledWith(senderId, 'ws:error:closing', expect.anything());
+  });
+
   it('rejects ws:connect from an untrusted frame before doing any work', async () => {
     const { event } = makeEvent('https://attacker.example/');
     await expect(handlerFor(IPC.ws.connect)(event, validConnect('c1'))).rejects.toThrow(

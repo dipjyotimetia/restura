@@ -8,6 +8,7 @@ import { persist } from 'zustand/middleware';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
+import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
 import { useSettingsStore } from './useSettingsStore';
 
@@ -40,6 +41,13 @@ interface HistoryState {
 // state). Live cap is read from useSettingsStore.settings.maxHistoryItems.
 const DEFAULT_MAX_HISTORY_ITEMS = 100;
 const DEFAULT_PAGE_SIZE = 20;
+/**
+ * Per-entry cap on the persisted response body (same as the console's
+ * `PERSIST_BODY_LIMIT`). The whole history is one blob rewritten on every send,
+ * so unbounded bodies times the entry cap would make each send rewrite
+ * hundreds of MB.
+ */
+export const HISTORY_BODY_LIMIT = 64 * 1024;
 
 /**
  * History is a log of what was sent, not an editing surface: an imported
@@ -74,8 +82,14 @@ export function toHistoryResponse(response: Response): Response {
     ]);
     headers[key] = redacted?.[0]?.value === '' && value !== '' ? '' : value;
   }
+  // Truncating base64 would corrupt it: drop an oversized binary body instead.
+  const oversizedBinary =
+    response.bodyEncoding === 'base64' && response.body.length > HISTORY_BODY_LIMIT;
+  const body = oversizedBinary ? '' : truncateForPersist(response.body ?? '', HISTORY_BODY_LIMIT);
   return {
     ...response,
+    body,
+    ...(oversizedBinary && { bodyNotice: 'Binary body omitted from history (too large).' }),
     headers,
     ...(response.setCookies && { setCookies: response.setCookies.map(redactSetCookie) }),
   };
@@ -110,8 +124,15 @@ export const useHistoryStore = create<HistoryState>()(
             timestamp: Date.now(),
           };
 
+          // The cap evicts the oldest entries, but never a favorite.
+          const favorites = new Set(state.favorites);
+          const history = [newItem, ...state.history].filter(
+            (item, index) => index < cap || favorites.has(item.id)
+          );
+          const kept = new Set(history.map((item) => item.id));
           return {
-            history: [newItem, ...state.history].slice(0, cap),
+            history,
+            favorites: state.favorites.filter((id) => kept.has(id)),
           };
         }),
 
@@ -210,7 +231,8 @@ export const useHistoryStore = create<HistoryState>()(
       },
       partialize: (state) => ({
         history: state.history,
-        favorites: state.favorites,
+        // A favorite whose entry is gone (removed, evicted by an older build) is dangling.
+        favorites: state.favorites.filter((id) => state.history.some((item) => item.id === id)),
         pageSize: state.pageSize,
       }),
     }

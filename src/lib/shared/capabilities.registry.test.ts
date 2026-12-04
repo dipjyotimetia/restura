@@ -46,6 +46,7 @@ describe('capability registry shape', () => {
         "http.proxy.pac",
         "http.mtls",
         "http.customCa",
+        "http.privateNetwork",
         "http.manualRedirect",
         "http.connectionTimings",
         "http.dnsPinning",

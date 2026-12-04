@@ -26,6 +26,7 @@ export default defineConfig({
       'electron/main/__tests__/startup-resilience.test.ts',
       'electron/main/__tests__/startup-missing-native.test.ts',
       'electron/main/__tests__/window-manager-cascade.test.ts',
+      'electron/main/__tests__/window-lifecycle.test.ts',
       'electron/main/lifecycle/__tests__/process-guard.test.ts',
     ],
     coverage: {

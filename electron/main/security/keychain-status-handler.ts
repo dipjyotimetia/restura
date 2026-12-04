@@ -18,7 +18,7 @@
 import { ipcMain, safeStorage } from 'electron';
 import { IPC } from '../../shared/channels';
 import { assertTrustedSender } from '../ipc/ipc-validators';
-import { getKeyStoreStatus, type KeyStoreStatus } from './encrypted-key';
+import { getKeyStoreStatus, type KeyStoreStatus, recheckFailedKeys } from './encrypted-key';
 
 export interface RotateResult {
   rotated: boolean;
@@ -49,7 +49,25 @@ export function registerKeychainStatusIPC(): void {
     // We return `rotated: false` with an honest reason so the UI doesn't
     // imply work happened that didn't, and the user knows whether they
     // need to manually clear-and-reinitialise.
+    // Re-check first: keys that failed closed at startup (locked keychain) are
+    // re-derived, so the returned status reflects the keychain as it is now.
+    const recheck = await recheckFailedKeys();
     const status = getKeyStoreStatus();
+    if (recheck.stillFailing > 0) {
+      return {
+        rotated: false,
+        status,
+        reason:
+          'The OS keychain still cannot unlock the stored encryption key. Unlock it (or restore the keyring) and try again; no data was modified.',
+      };
+    }
+    if (recheck.recovered > 0) {
+      return {
+        rotated: false,
+        status,
+        reason: 'The keychain unlocked the stored key. Encrypted storage is available again.',
+      };
+    }
     if (!(await safeStorage.isAsyncEncryptionAvailable())) {
       return {
         rotated: false,
