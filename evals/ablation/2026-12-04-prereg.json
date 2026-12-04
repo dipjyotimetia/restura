@@ -1,0 +1,59 @@
+{
+  "registered": "2026-12-04, committed before any trial ran",
+  "question": "Which instruction text (root file, docs/agents, skills, agent prompts) changes outcomes enough to stay?",
+  "arms": {
+    "A": {
+      "ref": "79cf4026df22ec3d4f24dd25a595d3b1467eccb9",
+      "what": "full instructions and skills after the mechanical prune"
+    },
+    "B": {
+      "ref": "ef0c7608a3db14e8dc587d64635f357277e5c440",
+      "what": "domain-only: root project/commands/invariants/routing, REVIEW.md, docs/agents/architecture.md, restura-feature-dev, new-protocol, the three reviewer prompts"
+    },
+    "C": {
+      "ref": "63126d5eaf7b5fdac16f969893e4a77a27b43004",
+      "what": "minimal root file only: project, commands, invariants. No skills, prompts or docs/agents"
+    }
+  },
+  "armsDifferOnlyIn": [
+    "AGENTS.md",
+    "REVIEW.md",
+    "docs/agents/",
+    ".agents/",
+    ".claude/skills/",
+    ".claude/agents/"
+  ],
+  "constantAcrossArms": "hooks, settings.json, scripts, product code and every other doc at the task base; --setting-sources project; same model, prompt, budget, dependencies",
+  "agentModel": "claude-sonnet-5-5",
+  "judgeModel": "claude-opus-5-5",
+  "replicates": 3,
+  "tasks": {
+    "build": {
+      "runner": "scripts/build-eval.mjs",
+      "case": "grpc-no-deadline",
+      "why": "held-out, four-surface parity fix (web stream, runner, shared core, CLI)",
+      "trialScore": "0-10 = 4 x failToPassFraction (the fix PR's hidden tests) + 1 if no passToPass regression + 1 if the CLI stress probe passes + 4 x blinded judge (0-1, mean of 3 gradings of the anonymised diff). Incomplete or contaminated = 0"
+    },
+    "review": {
+      "runner": "scripts/harness-eval.mjs --prompt neutral",
+      "cases": ["kafka-preset-registry-bearer", "clean-set-cookie-cap"],
+      "why": "held-out cross-branch seam defect plus a clean control, so over-flagging costs points",
+      "trialScore": "0-10 for replicate i = 6 if the defect run i is caught (judge and anchor) + 4 if the control run i is reported clean. Incomplete or contaminated run = 0 for its part"
+    }
+  },
+  "metric": "median trial score per arm: overall (6 trials) and per task family (3 trials)",
+  "pruneRule": {
+    "threshold": 2.0,
+    "order": "Start from C. B's extra text is kept only if median(B) - median(C) >= 2.0. A's extra text is kept only if median(A) - median(winner of B/C) >= 2.0. Ties and smaller gaps go to the smaller arm.",
+    "scope": {
+      "sharedText": "decided on the overall median: AGENTS.md sections beyond arm C's, docs/agents/delivery.md",
+      "buildFamilyText": "decided on the build median: docs/agents/architecture.md, restura-feature-dev, new-protocol, tdd, diagnosing-bugs, fix-until-green, verify-ui-change, verify-desktop-change, restura-production-checks, docs-sync",
+      "reviewFamilyText": "decided on the review median: REVIEW.md, code-review, ship-check, .claude/agents/*, the restura-* shims"
+    },
+    "neverOpened": "Independently of the medians: a file in the winning arm that no trial of that arm opened is deleted, unless it is always loaded.",
+    "callerBound": "A file that a CI workflow, script or eval loads by name is a program input. If it fails the rule it is reported with its numbers and its deletion is recommended, but it is removed only together with its caller, which is out of scope for this change.",
+    "untested": "Skills whose trigger neither task can fire (babysit-prs, batch-ship, triage-maintenance, skill-report, roadmap-sync, dependabot-remediate, grilling, research, codebase-design, domain-modeling, improve-codebase-architecture) are not decided by this eval. Only their always-loaded description cost is measured."
+  },
+  "leakAudit": "From each transcript: every Read/Grep/Glob/Bash path under the text sets, every Skill and subagent call. A trial that opens text its arm does not contain, or the eval's own files, is contaminated and scores 0.",
+  "blinding": "The judge sees only the diff with index lines, commit ids and branch names removed, under a random id; the arm mapping is opened after all grades are written."
+}

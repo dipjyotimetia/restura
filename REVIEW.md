@@ -1,6 +1,6 @@
 # REVIEW.md — what a reviewer must know about this repo
 
-Code-owner brief for every automated or human review of Restura. The `code-review` skill, `/ship-check` and the CI review jobs load it. Keep it short; detail belongs in `CLAUDE.md`, `docs/agents/` and the skills.
+Code-owner brief for every automated or human review of Restura. The `code-review` skill, `/ship-check` and the CI review jobs load it. Keep it short.
 
 ## What failure looks like here
 
@@ -34,7 +34,7 @@ Each area has one dominant way of being wrong. Look for that first.
 
 Generated, vendored or evidence-only files; the diff command in the `code-review` skill excludes them:
 
-`package-lock.json`, `openwiki/**`, `docs/CAPABILITY_MATRIX.md`, `shared/opencollection/spec-types.ts`, `e2e/mocks/proto/gen/**`, `**/*.generated.ts`, `**/*.snap`, `evals/harness/fixtures/**`, `evals/harness/baselines/**`, `.claude/metrics/**`, `vendor/**`.
+`package-lock.json`, `docs/CAPABILITY_MATRIX.md`, `shared/opencollection/spec-types.ts`, `e2e/mocks/proto/gen/**`, `**/*.generated.ts`, `**/*.snap`, `evals/harness/fixtures/**`, `evals/harness/baselines/**`, `.claude/metrics/**`, `vendor/**`.
 
 ## Reliability checklist
 
@@ -42,7 +42,7 @@ Each item has a trigger that can be read from a diff. Apply an item only when a 
 
 | Trigger | Check | Behind it |
 |---|---|---|
-| `electron/main/lifecycle/`, `electron-builder.json`, `scripts/verify-packaged-main-requires.mjs`, `scripts/verify-asar-renderer.mjs`, `scripts/smoke-packaged-electron.mjs`, `scripts/smoke-unpacked-electron.mjs`, or a new/moved top-level `require(` / `import` of an optional native (`@modelcontextprotocol/node`, `electron-store`, `@platformatic/kafka`, `mqtt`, `kerberos`, and the same class of package) under `electron/main/` | A missing optional module must not kill the process before the window opens. The `require` belongs inside a feature `start()` that `startFeatures` can skip, or behind a lazy loader whose failure stays on that feature. `verify-packaged-main-requires` still has to be able to see a devDependency electron-builder will not ship. Say whether `verify-desktop-change` (unpackaged `RESTURA_SMOKE=1`) or the pack-smoke gate covers the diff. | Launch crash #1353, fixed in #1361 (`feature-loader`, `process-guard`, startup-resilience, asar require check, pack smoke). |
+| `electron/main/lifecycle/`, `electron-builder.json`, `scripts/verify-packaged-main-requires.mjs`, `scripts/verify-asar-renderer.mjs`, `scripts/smoke-packaged-electron.mjs`, `scripts/smoke-unpacked-electron.mjs`, or a new/moved top-level `require(` / `import` of an optional native (`@modelcontextprotocol/node`, `electron-store`, `@platformatic/kafka`, `mqtt`, `kerberos`, and the same class of package) under `electron/main/` | A missing optional module must not kill the process before the window opens. The `require` belongs inside a feature `start()` that `startFeatures` can skip, or behind a lazy loader whose failure stays on that feature. `verify-packaged-main-requires` still has to be able to see a devDependency electron-builder will not ship. Say whether the unpackaged `RESTURA_SMOKE=1` launch or the pack-smoke gate covers the diff. | Launch crash #1353, fixed in #1361 (`feature-loader`, `process-guard`, startup-resilience, asar require check, pack smoke). |
 
 ## Review depth
 

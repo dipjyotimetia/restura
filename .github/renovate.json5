@@ -179,7 +179,7 @@
     },
 
     // CI tools pinned by lockfile (.github/tools/*): Claude Code for evals,
-    // OpenWiki, CycloneDX, the marketplace publishers. Checked monthly. A bump
+    // CycloneDX, the marketplace publishers. Checked monthly. A bump
     // that adds an install script fails `npm run lockfile:check` until
     // someone reviews it.
     {

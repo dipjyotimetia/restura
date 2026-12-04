@@ -52,8 +52,6 @@ Build via `tsup` (single 40 KB esm bundle in `dist/index.js`). `tsc` was the ini
 
 ## References
 
-- Plan: `docs/superpowers/plans/2026-05-09-cli-runner.md`
-- Roadmap: `docs/superpowers/plans/2026-05-08-roadmap.md`
 - Architecture: `docs/ARCHITECTURE.md` § CLI runner
 - ADR-0001 (shared protocol layer): `docs/adr/0001-shared-protocol-layer.md`
 - ADR-0003 (streaming + HTTP/2): `docs/adr/0003-streaming-and-http2.md` (introduces undici)

@@ -40,7 +40,6 @@ export const GENERATED_PATTERNS = [
   /^shared\/collections\/postman\/v21-types\.ts$/,
   /\.generated\.[cm]?[jt]sx?$/,
   /(?:^|\/)gen\//,
-  /^openwiki\//,
 ];
 
 /** Shared registries every feature PR tends to touch: the usual conflict hot-spots. */

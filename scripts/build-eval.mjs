@@ -120,6 +120,8 @@ export function parseBuildArgs(argv) {
     '--config',
     '--model',
     '--max-budget-usd',
+    '--setting-sources',
+    '--deps-from',
     '--out',
   ];
   for (let index = 0; index < argv.length; index += 1) {
@@ -155,6 +157,11 @@ export function parseBuildArgs(argv) {
       if (!CONFIG_RE.test(value)) throw new Error('--config must match [A-Za-z0-9._-]+');
       options.config = value;
     } else if (name === '--model') options.model = value;
+    else if (name === '--setting-sources') {
+      if (!/^(user|project|local)(,(user|project|local))*$/.test(value))
+        throw new Error('--setting-sources must be a comma list of user, project, local');
+      options.settingSources = value;
+    } else if (name === '--deps-from') options.depsFrom = value;
     else if (name === '--out') options.out = value;
     else {
       const budget = Number(value);
@@ -305,8 +312,8 @@ export function buildAgentPrompt(task) {
   return `${task.issue.trim()}\n\n${PROMPT_SUFFIX}`;
 }
 
-/** @param {{ model?: string; maxBudgetUsd?: number }} options */
-export function buildAgentArgs({ model, maxBudgetUsd = 15 }) {
+/** @param {{ model?: string; maxBudgetUsd?: number; settingSources?: string }} options */
+export function buildAgentArgs({ model, maxBudgetUsd = 15, settingSources }) {
   const args = [
     '-p',
     '--output-format',
@@ -319,6 +326,9 @@ export function buildAgentArgs({ model, maxBudgetUsd = 15 }) {
     String(maxBudgetUsd),
   ];
   if (model) args.push('--model', model);
+  // `project` keeps the operator's user-level plugins, skills and MCP servers out of the
+  // session, so an ablation's arms differ only in the repo text under test.
+  if (settingSources) args.push('--setting-sources', settingSources);
   args.push(
     '--allowedTools',
     'Bash',
@@ -672,6 +682,7 @@ async function stripAnswerKeys(exec, dir, effectiveBase) {
  * @param {{ exec: { run: Function; pipe: Function }; repo: string; tempDir: string; harnessSha: string;
  *   dryRun?: boolean; mainCheckout?: string; forbiddenRoots?: string[]; model?: string; maxBudgetUsd?: number;
  *   transcriptFile?: string; transcriptLink?: string; setup?: (dir: string) => void;
+ *   settingSources?: string; diffFile?: string;
  *   createRepo?: typeof createIsolatedRepo; fingerprint?: (dir: string) => string }} ctx
  */
 export async function runTask(task, ctx) {
@@ -791,6 +802,14 @@ export async function runTask(task, ctx) {
     const status = await exec.run('git', ['-C', dir, 'status', '--porcelain']);
     outcome.uncommittedChanges = status.status === 0 ? status.stdout.trim() !== '' : null;
 
+    if (ctx.diffFile) {
+      fs.mkdirSync(path.dirname(ctx.diffFile), { recursive: true });
+      fs.writeFileSync(
+        ctx.diffFile,
+        redactSecrets(await captureAgentDiff(exec, dir, outcome.effectiveBase))
+      );
+      outcome.diff = path.relative(path.dirname(path.dirname(ctx.diffFile)), ctx.diffFile);
+    }
     outcome.graderFilesTouched = await restoreGraderFiles(exec, dir, outcome.effectiveBase);
     await applyHiddenTests(exec, hidden);
     outcome.commands = await runGraders(exec, task, dir);
@@ -801,6 +820,29 @@ export async function runTask(task, ctx) {
     outcome.reason = error instanceof Error ? error.message : String(error);
     outcome.outcome = null;
     return outcome;
+  }
+}
+
+/**
+ * The agent's whole change (committed, staged, unstaged and untracked) as one patch against
+ * `effectiveBase`, taken through a scratch index so the repo's own index is left alone.
+ * This is what a blinded judge grades: it carries no branch name, commit id or message.
+ */
+export async function captureAgentDiff(exec, dir, effectiveBase) {
+  const index = path.join(dir, '.git', 'eval-diff-index');
+  const env = { ...process.env, GIT_INDEX_FILE: index };
+  const git = async (args, what) => {
+    const r = await exec.run('git', ['-C', dir, ...args], { env });
+    if (r.status !== 0)
+      throw new Error(`capture diff: ${what}: ${(r.stderr || r.stdout || '').trim()}`);
+    return r.stdout ?? '';
+  };
+  try {
+    await git(['read-tree', effectiveBase], 'read-tree');
+    await git(['add', '-A', '--', '.', ':(exclude,glob)**/node_modules'], 'add');
+    return await git(['diff', '--cached', '--no-color', effectiveBase], 'diff');
+  } finally {
+    fs.rmSync(index, { force: true });
   }
 }
 
@@ -1068,9 +1110,14 @@ export async function runBuildEval(options, { exec = evalExec, log = console.log
     })
   ).stdout.trim();
   const mainCheckout = commonDir ? path.dirname(commonDir) : repo;
+  // --deps-from: link node_modules from an install that matches the case bases' lockfile
+  // (the main checkout's dependencies drift away from old bases, and their gates then fail).
+  const depsRoot = options.depsFrom ? path.resolve(options.depsFrom) : mainCheckout;
+  if (options.depsFrom && !fs.existsSync(path.join(depsRoot, 'node_modules')))
+    throw new Error(`--deps-from ${depsRoot} has no node_modules (run npm ci there)`);
   const forbiddenRoots = [
     ...new Set(
-      [mainCheckout, repo].flatMap((p) => {
+      [mainCheckout, repo, depsRoot].flatMap((p) => {
         try {
           return [p, fs.realpathSync(p)];
         } catch {
@@ -1157,10 +1204,14 @@ export async function runBuildEval(options, { exec = evalExec, log = console.log
             tempDir,
             harnessSha,
             dryRun: options.dryRun,
-            mainCheckout,
+            mainCheckout: depsRoot,
             forbiddenRoots,
             model: options.model,
             maxBudgetUsd: options.maxBudgetUsd,
+            settingSources: options.settingSources,
+            diffFile: options.dryRun
+              ? undefined
+              : path.join(base, 'diffs', `${task.id}-run${run}.patch`),
             transcriptFile: options.dryRun ? undefined : path.join(base, 'transcripts', name),
             transcriptLink: `${path.basename(base)}/transcripts/${name}`,
           });

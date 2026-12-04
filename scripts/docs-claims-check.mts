@@ -2,7 +2,8 @@
 // scripts in backticks. Nothing else gates those, so a rename or deletion
 // leaves the docs pointing at something that no longer exists.
 //
-// Checks every .mdx under docs-site/src/content/docs:
+// Checks every .mdx under docs-site/src/content/docs, and the agent instruction files
+// (AGENTS.md, CLAUDE.md, REVIEW.md, CONTEXT.md, docs/agents/, skills and agent prompts):
 //   1. a backticked token that looks like a repo path (known top-level
 //      directory, or a known root file) must exist;
 //   2. every `npm run <script>` must be a script in the root package.json.
@@ -34,7 +35,11 @@ const REPO_DIRS = [
   'echo',
   'echo-local',
   'electron',
-  'extensions',
+  'extension',
+  '.agents',
+  '.claude',
+  '.github',
+  'evals',
   'scripts',
   'shared',
   'src',
@@ -42,6 +47,7 @@ const REPO_DIRS = [
   'worker',
 ];
 const ROOT_FILES = [
+  'AGENTS.md',
   'CLAUDE.md',
   'CONTEXT.md',
   'REVIEW.md',
@@ -56,7 +62,25 @@ const ALLOWED_MISSING = new Set<string>([
   'echo-local/manifest.json',
   'echo-local/restura-echo-local.collection.json',
   'echo-local/certs/',
+  // Gitignored, created at runtime by hooks, worktree setup and builds.
+  '.claude/worktrees/',
+  '.claude/metrics/',
+  '.claude/metrics/skill-usage.log',
+  'evals/metrics/',
+  'extension/chrome/dist',
 ]);
+
+/** Instruction files agents load: a stale path here sends every session to a dead end. */
+function agentDocs(): string[] {
+  const out = ['AGENTS.md', 'CLAUDE.md', 'REVIEW.md', 'CONTEXT.md']
+    .map((f) => join(root, f))
+    .filter((f) => existsSync(f));
+  for (const dir of ['docs/agents', '.agents/skills', '.claude/agents']) {
+    const full = join(root, dir);
+    if (existsSync(full)) out.push(...walk(full));
+  }
+  return out;
+}
 
 /** Point-in-time records, relative to the docs root. */
 const SKIPPED_DIRS = ['architecture/adrs'];
@@ -75,6 +99,8 @@ function stripFencedBlocks(source: string): string {
 
 function looksLikePath(token: string): boolean {
   if (/[\s<>*{}$|()[\]=:"']/.test(token)) return false;
+  // `docs-site/.../x.mdx` and `src/features/X/` are elided or placeholder paths.
+  if (token.includes('...') || /(?:^|\/)[A-Z](?:\/|$)/.test(token)) return false;
   const first = token.split('/')[0] ?? '';
   if (token.includes('/')) return REPO_DIRS.includes(first);
   return ROOT_FILES.includes(token);
@@ -93,12 +119,21 @@ const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as {
   scripts?: Record<string, string>;
 };
 const scripts = new Set(Object.keys(pkg.scripts ?? {}));
+const lockPath = join(root, 'skills-lock.json');
+const VENDORED_SKILLS = existsSync(lockPath)
+  ? Object.keys(
+      (JSON.parse(readFileSync(lockPath, 'utf8')) as { skills?: Record<string, unknown> }).skills ??
+        {}
+    )
+  : [];
 
 const problems: string[] = [];
 
-for (const file of walk(docsDir)) {
+for (const file of [...walk(docsDir), ...agentDocs()]) {
   const rel = relative(root, file);
   if (SKIPPED_DIRS.some((dir) => relative(docsDir, file).startsWith(`${dir}/`))) continue;
+  // Vendored skills are hash-locked upstream text about other repos' layouts.
+  if (VENDORED_SKILLS.some((name) => rel.startsWith(`.agents/skills/${name}/`))) continue;
   const text = stripFencedBlocks(readFileSync(file, 'utf8'));
   const lines = text.split('\n');
   lines.forEach((line, index) => {

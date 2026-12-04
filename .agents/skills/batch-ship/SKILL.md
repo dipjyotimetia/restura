@@ -6,7 +6,7 @@ allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, Task, SendMessage, Sk
 ---
 
 You are the orchestrator for a batch delivery. Scope: `$ARGUMENTS`. Read the
-"Shipping multi-PR work" section of `docs/agents/delivery.md` first; this skill is its recipe.
+This skill is the recipe for shipping multi-PR work.
 
 Workers are tools with a fixed contract, not collaborators: you keep the plan
 and the conversation, they return a structured report, and a script — not

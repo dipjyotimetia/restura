@@ -78,7 +78,7 @@ jobs:
                 review=true ;;
               .claude/skills/code-review|.claude/skills/code-review/*)
                 review=true ;;
-              *.md|openwiki/*|*/package-lock.json|package-lock.json)
+              *.md|*/package-lock.json|package-lock.json)
                 ;;
               *)
                 review=true ;;

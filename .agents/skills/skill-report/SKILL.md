@@ -45,8 +45,7 @@ edits after presenting the report.
      `total` relative to peers, especially when the `description` uses broad
      trigger phrases ("any work in src/...", "even small changes"). Recommend
      TIGHTENING: narrow the trigger phrases and add an explicit "do NOT use for
-     trivial X" scope (see how `restura-feature-dev`'s "When NOT to use this
-     skill" section already does this).
+     trivial X" scope.
    - **Under-triggering** — appears in `neverFired`, or low `total` despite work
      you'd expect to match. Recommend BROADENING: add concrete trigger phrases /
      synonyms a user would actually type.
@@ -63,7 +62,7 @@ edits after presenting the report.
      `sessions`, `meanPerSession`, anonymised `perSession` counts. A
      `(unknown)` type means the SubagentStop payload carried no agent type.
      Flag a `.claude/agents/*` agent that never appears while the skills that
-     dispatch it (`ship-check`, `batch-ship`, `docs-sync`) did fire — the
+     dispatch it (`ship-check`, `batch-ship`) did fire — the
      dispatch may be silently skipped. Note very high per-session counts as a
      fan-out cost, not automatically a bug.
    - **`stopOutcomes`** — `total`, `blocked`, `allowed`, `blockRate`, and

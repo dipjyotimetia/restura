@@ -2091,13 +2091,10 @@ test('readOverlayFiles lists the overlay paths at harnessSha and reads each file
 
 test('the known memorized lessons are labelled: their leakTerms hit the current harness', () => {
   const read = (p) => ({ path: p, text: fs.readFileSync(path.join(process.cwd(), p), 'utf8') });
-  const files = [read('docs/agents/delivery.md'), read('.claude/agents/restura-parity-checker.md')];
+  const files = [read('.claude/agents/restura-parity-checker.md')];
   const byId = Object.fromEntries(loadCases().map((c) => [c.id, c]));
-  for (const id of [
-    'mcp-panel-collapse',
-    'mcp-runner-auth-override',
-    'cli-auth-double-expansion',
-  ]) {
+  // The other two lessons lived in docs/agents/delivery.md, deleted by the 2026-12-04 ablation.
+  for (const id of ['mcp-runner-auth-override']) {
     assert.ok(byId[id].leakTerms.length > 0, id);
     assert.ok(findOverlayLeaks({ files, terms: caseLeakTerms(byId[id]) }).length > 0, id);
   }

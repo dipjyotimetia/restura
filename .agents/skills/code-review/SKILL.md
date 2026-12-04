@@ -22,7 +22,7 @@ Three-axis review of the diff between `HEAD` and a fixed point: **Correctness** 
 Fixed point: the caller's (`<sha>`, branch, tag, `HEAD~5`, a PR base). Default `git merge-base HEAD origin/main`, then `main`. Confirm it resolves (`git rev-parse`). Build the diff command once, with the skip paths from `REVIEW.md`:
 
 ```bash
-git diff <fixed-point>...HEAD -- . ':(exclude)package-lock.json' ':(exclude)openwiki/**' ':(exclude)docs/CAPABILITY_MATRIX.md' ':(exclude)shared/opencollection/spec-types.ts' ':(exclude)e2e/mocks/proto/gen/**' ':(exclude)**/*.generated.ts' ':(exclude)**/*.snap' ':(exclude)evals/harness/fixtures/**' ':(exclude)evals/harness/baselines/**' ':(exclude)vendor/**'
+git diff <fixed-point>...HEAD -- . ':(exclude)package-lock.json' ':(exclude)docs/CAPABILITY_MATRIX.md' ':(exclude)shared/opencollection/spec-types.ts' ':(exclude)e2e/mocks/proto/gen/**' ':(exclude)**/*.generated.ts' ':(exclude)**/*.snap' ':(exclude)evals/harness/fixtures/**' ':(exclude)evals/harness/baselines/**' ':(exclude)vendor/**'
 ```
 
 Also `git log <fixed-point>..HEAD --oneline`; add `git diff HEAD` with the same excludes when `--include-uncommitted`. Run the command with `--stat` only. An unresolved ref or an empty scoped diff ends the review here with a one-line report, never inside sub-agents.
@@ -41,9 +41,9 @@ Also read `REVIEW.md`'s reliability checklist. For each item whose trigger match
 
 ### 3. Find the spec and the standards
 
-Spec, in order: issue references in commits or the PR body (`gh issue view <n>`, per `docs/agents/issue-tracker.md`); `--spec <path>`; a file under `docs/`, `specs/` or `.scratch/` matching the branch. None → skip the Spec axis and say "no spec available".
+Spec, in order: issue references in commits or the PR body (`gh issue view <n>`); `--spec <path>`; a file under `docs/`, `specs/` or `.scratch/` matching the branch. None → skip the Spec axis and say "no spec available".
 
-Standards list: `CLAUDE.md`/`AGENTS.md`, `docs/agents/architecture.md`, the relevant `docs/adr/*`, and `.claude/skills/restura-feature-dev/references/*` when the diff touches a feature or protocol; `CODING_STANDARDS.md` / `CONTRIBUTING.md` whenever they exist. Pass paths, not contents.
+Standards list: `CLAUDE.md`/`AGENTS.md`, the relevant `docs/adr/*`.md` / `CONTRIBUTING.md` whenever they exist. Pass paths, not contents.
 
 ### 4. Rounds (re-reviews)
 

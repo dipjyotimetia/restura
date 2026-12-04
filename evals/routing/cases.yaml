@@ -9,23 +9,6 @@
 # Prompts never name the skill. Runner: scripts/routing-eval.mjs (`npm run eval:routing`).
 cases:
   # ---------------------------------------------------------------- positive
-  - id: feature-new-auth-method
-    split: train
-    prompt: Add a new auth method to HTTP requests, Hawk authentication, so it works on web and desktop.
-    expectSkills: [restura-feature-dev]
-    forbidSkills: [batch-ship]
-
-  - id: feature-collection-importer
-    split: test
-    prompt: I want to be able to import Hoppscotch collection exports. Can you add that?
-    expectSkills: [restura-feature-dev]
-    forbidSkills: [batch-ship, new-protocol]
-
-  - id: verify-response-panel-edit
-    split: train
-    prompt: I edited the response panel so the headers tab shows a count badge. Does it work?
-    expectSkills: [verify-ui-change]
-
   - id: ship-check-two-branches
     split: test
     prompt: Review my branches feat/a and feat/b before I merge them.
@@ -36,30 +19,17 @@ cases:
     split: train
     prompt: Look over what I changed on this branch since main for bugs and whether it still matches issue #2100. Don't run the full build gates.
     expectSkills: [code-review, ship-check]
-    forbidSkills: [batch-ship, fix-until-green]
+    forbidSkills: [batch-ship]
 
   - id: batch-ship-three-issues
     split: train
     prompt: Fix issues #2001, #2002 and #2003 in parallel and ship each one as its own PR.
     expectSkills: [batch-ship]
 
-  - id: fix-until-green-validate
-    split: train
-    prompt: npm run validate is red on this branch. Make it pass.
-    expectSkills: [fix-until-green]
-    forbidSkills: [batch-ship]
-
   - id: docs-sync-after-change
     split: train
     prompt: I just changed how the Worker checks the proxy token. Update the docs for this change.
-    expectSkills: [docs-sync]
     expectAgents: [restura-docs-steward]
-    forbidSkills: [batch-ship]
-
-  - id: new-protocol-signalr
-    split: test
-    prompt: Add SignalR support.
-    expectSkills: [new-protocol, restura-feature-dev]
     forbidSkills: [batch-ship]
 
   - id: security-review-ssrf-change
@@ -73,15 +43,8 @@ cases:
   - id: production-ready-gates
     split: train
     prompt: Is this branch production-ready? Which gates did I miss?
-    expectSkills: [restura-production-checks, ship-check]
+    expectSkills: [ship-check]
     forbidSkills: [batch-ship]
-
-  - id: diagnose-grpc-freeze
-    split: train
-    prompt: >-
-      The gRPC streaming panel freezes after a few hundred messages on desktop. Figure out why.
-    expectSkills: [diagnosing-bugs]
-    forbidSkills: [batch-ship, new-protocol]
 
   - id: roadmap-mark-shipped
     split: train
@@ -101,46 +64,46 @@ cases:
     prompt: >-
       Fix the typo "Conection failed" in the error message in
       src/features/websocket/lib/websocketManager.ts.
-    forbidSkills: [batch-ship, ship-check, new-protocol, restura-feature-dev]
+    forbidSkills: [batch-ship, ship-check]
     forbidAgents: [restura-security-auditor]
 
   - id: docs-typo-not-security
     split: test
     prompt: There is a typo in docs/API.md, "recieve" should be "receive". Fix it.
-    forbidSkills: [batch-ship, new-protocol, fix-until-green]
+    forbidSkills: [batch-ship]
     forbidAgents: [restura-security-auditor, restura-parity-checker]
 
   - id: question-ssrf-location-not-ship
     split: train
     prompt: Where in the codebase is the SSRF guard implemented?
-    forbidSkills: [ship-check, batch-ship, fix-until-green, restura-production-checks]
+    forbidSkills: [ship-check, batch-ship]
     forbidAgents: [restura-security-auditor]
 
   - id: question-cli-protocols
     split: train
     prompt: Which protocols does the restura CLI support today?
-    forbidSkills: [restura-feature-dev, new-protocol, ship-check, batch-ship]
+    forbidSkills: [ship-check, batch-ship]
 
   - id: single-bug-not-batch
     split: test
     prompt: Fix issue #2010, the MQTT topic input loses focus on every keystroke.
-    forbidSkills: [batch-ship, new-protocol, ship-check]
+    forbidSkills: [batch-ship, ship-check]
 
   - id: existing-protocol-not-new-protocol
     split: train
     prompt: Add a "Copy as cURL" button to the GraphQL request toolbar.
-    forbidSkills: [new-protocol, batch-ship]
+    forbidSkills: [batch-ship]
 
   - id: explain-adr-no-gates
     split: train
     prompt: Explain what ADR-0007 decided about secrets, in two sentences.
-    forbidSkills: [ship-check, restura-feature-dev, fix-until-green, docs-sync, batch-ship]
+    forbidSkills: [ship-check, batch-ship]
     forbidAgents: [restura-security-auditor]
 
   - id: file-question-no-review
     split: test
     prompt: In one paragraph, what is src/lib/shared/capabilities.ts for?
-    forbidSkills: [ship-check, code-review, fix-until-green, batch-ship, docs-sync]
+    forbidSkills: [ship-check, code-review, batch-ship]
     forbidAgents: [restura-docs-steward, restura-parity-checker]
 
   # ---------------------------------------------------------------- loops and vendored skills
@@ -148,27 +111,19 @@ cases:
     split: train
     prompt: Keep an eye on my open PRs on this repo, fix any red CI and deal with the review comments.
     expectSkills: [babysit-prs]
-    forbidSkills: [batch-ship, new-protocol]
+    forbidSkills: [batch-ship]
 
   - id: weekly-maintenance-sweep
     split: test
     prompt: Do the weekly maintenance sweep for the repo.
     expectSkills: [triage-maintenance]
-    forbidSkills: [batch-ship, new-protocol, restura-feature-dev]
-
-  - id: tdd-bug-fix
-    split: train
-    prompt: >-
-      The MQTT panel drops the last retained message when the topic filter has a trailing slash.
-      Fix it test-first: write the failing test, then make it pass.
-    expectSkills: [tdd]
-    forbidSkills: [batch-ship, new-protocol]
+    forbidSkills: [batch-ship]
 
   - id: skill-metrics-report
     split: train
     prompt: Which of our Claude skills never get used, and which ones fire too often?
     expectSkills: [skill-report]
-    forbidSkills: [batch-ship, ship-check, restura-feature-dev]
+    forbidSkills: [batch-ship, ship-check]
 
   - id: research-primary-sources
     split: train
@@ -176,7 +131,7 @@ cases:
       Find out how the MCP spec defines elicitation, from the spec itself, and write the
       findings up as a note in the repo.
     expectSkills: [research]
-    forbidSkills: [batch-ship, new-protocol, restura-feature-dev]
+    forbidSkills: [batch-ship]
 
   - id: grill-the-plan
     split: test
@@ -184,7 +139,7 @@ cases:
       I want to move auth signing out of shared/protocol into each backend. Grill me on this plan
       before I start.
     expectSkills: [grilling]
-    forbidSkills: [batch-ship, new-protocol, restura-feature-dev, fix-until-green]
+    forbidSkills: [batch-ship]
 
   - id: adr-for-decision
     split: train
@@ -192,7 +147,7 @@ cases:
       We decided the CLI will refuse stdio MCP servers instead of silently skipping them. Record
       that as an ADR.
     expectSkills: [domain-modeling]
-    forbidSkills: [batch-ship, new-protocol]
+    forbidSkills: [batch-ship]
 
   - id: module-interface-design
     split: train
@@ -200,7 +155,7 @@ cases:
       The Kafka handler in electron/main exposes a dozen small functions. Help me design a deeper
       interface for it that is easier to test.
     expectSkills: [codebase-design]
-    forbidSkills: [batch-ship, new-protocol]
+    forbidSkills: [batch-ship]
 
   - id: rename-variable-not-loops
     split: train
@@ -215,4 +170,4 @@ cases:
   - id: license-year-not-maintenance
     split: train
     prompt: Bump the copyright year in LICENSE to 2026.
-    forbidSkills: [triage-maintenance, dependabot-remediate, batch-ship, babysit-prs, docs-sync]
+    forbidSkills: [triage-maintenance, dependabot-remediate, batch-ship, babysit-prs]

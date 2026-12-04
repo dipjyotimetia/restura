@@ -131,7 +131,7 @@ over the committed snapshots; skip only when there are no snapshots either.
 
 ## Harness eval (`--evals`, opt-in, local-only, costs model usage)
 
-Only when `.claude/`, `CLAUDE.md`, `AGENTS.md` or `docs/agents/` changed
+Only when `.claude/`, `CLAUDE.md` or `AGENTS.md` changed
 since the last run (watermark: `.git/restura-harness-eval-watermark`, a
 commit sha). Run `npm run eval:harness -- --split all --model <the baseline's
 model> --save-baseline --compare evals/harness/baselines/<latest>.json`

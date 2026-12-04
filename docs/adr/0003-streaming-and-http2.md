@@ -43,8 +43,6 @@ Three coordinated changes:
 
 ## References
 
-- Plan: `docs/superpowers/plans/2026-05-09-streaming-and-h2.md`
-- Roadmap: `docs/superpowers/plans/2026-05-08-roadmap.md`
 - Architecture: `docs/ARCHITECTURE.md` § Streaming and HTTP/2
 - ADR-0001 (foundation): `docs/adr/0001-shared-protocol-layer.md`
 - ADR-0002 (multi-tab): `docs/adr/0002-multi-tab-store.md`

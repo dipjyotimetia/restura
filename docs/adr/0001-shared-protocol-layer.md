@@ -43,6 +43,4 @@ Promote protocol logic to `shared/protocol/`. Each protocol is implemented once 
 
 ## References
 
-- Plan: `docs/superpowers/plans/2026-05-08-foundation-shared-protocol.md`
-- Roadmap: `docs/superpowers/plans/2026-05-08-roadmap.md`
 - Architecture overview: `docs/ARCHITECTURE.md` § Shared Protocol Layer

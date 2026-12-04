@@ -125,6 +125,80 @@ export const architecturePolicy: ArchitecturePolicy = {
       max: 0,
       hint: 'use checkJsonSchema from shared/protocol/json-schema-check.ts (eval-free)',
     },
+    // Security review rules that are plain source patterns. All are at zero; a new
+    // occurrence needs a design change, not a higher cap.
+    {
+      name: "fetch redirect: 'follow' (SSRF guard is bypassed on the hop)",
+      pathPrefix: ['src/', 'shared/', 'electron/main/', 'worker/', 'cli/src/'],
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bredirect:\s*['"]follow['"]`,
+      max: 0,
+      hint: "use redirect: 'manual' and re-validate every hop with validateURL (shared/protocol/url-validation.ts)",
+    },
+    {
+      name: 'dangerouslySetInnerHTML',
+      pathPrefix: 'src/',
+      extension: '.tsx',
+      pattern: String.raw`\bdangerouslySetInnerHTML\b`,
+      max: 0,
+      hint: 'render untrusted HTML in the sandboxed response viewer iframe, never in the app DOM',
+    },
+    {
+      name: 'shell execution (shell: true / execSync)',
+      pathPrefix: ['src/', 'shared/', 'electron/main/', 'worker/', 'cli/src/'],
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bshell:\s*true\b|\bexecSync\s*\(`,
+      max: 0,
+      hint: 'spawn with an argv array and no shell',
+    },
+    {
+      name: 'dynamic code evaluation (new Function / node:vm)',
+      pathPrefix: ['src/', 'shared/', 'electron/main/', 'worker/', 'cli/src/'],
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bnew\s+Function\s*\(|['"](?:node:)?vm['"]`,
+      max: 0,
+      hint: 'user scripts run only in the QuickJS sandbox (ADR-0015); the packaged CSP has no unsafe-eval',
+    },
+    {
+      name: 'secret handles resolved in the preload bridge or channel registry',
+      pathPrefix: ['electron/main/preload', 'electron/shared/'],
+      extension: '.ts',
+      pattern: String.raw`\bresolveSecretHandle\b`,
+      max: 0,
+      hint: 'resolve a SecretRef in the main-process handler that sends the request (ADR-0007)',
+    },
+    // electron-builder and tsc keep electron/main/'s layout, so a `__dirname`-relative
+    // path only resolves in dev AND packaged builds from a file at the electron/main/ root.
+    {
+      name: '__dirname in electron/main/ subfolders',
+      pathPrefix: 'electron/main/',
+      pathPattern: '^electron/main/[^/]+/',
+      extension: '.ts',
+      pattern: String.raw`\b__dirname\b`,
+      max: 0,
+      hint: 'compute the path in a file at the electron/main/ root (see window-manager.ts) and pass it down',
+    },
+    // shared/ is the runtime-neutral floor: it runs in the browser, the Worker, Electron and
+    // the CLI. Backend-only transports (sockets, TLS, undici, Electron) are injected by each
+    // backend through its Fetcher, never imported here.
+    {
+      name: 'backend-only modules imported in shared/',
+      pathPrefix: 'shared/',
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)['"](?:electron|undici|node:net|node:tls|net|tls)['"]`,
+      max: 0,
+      hint: 'keep the capability inside the backend fetcher closure (electron/main, worker, cli) and pass it into shared/ as a Fetcher',
+    },
+    // ipc-features.ts lists every startup feature; each start() require()s its handler so a
+    // feature that is not started never loads. A value import at the top would load it anyway.
+    {
+      name: 'value imports in electron/main/lifecycle/ipc-features.ts',
+      pathPrefix: 'electron/main/lifecycle/ipc-features.ts',
+      extension: '.ts',
+      pattern: String.raw`(?:^|\n)import\s+(?!type\b)`,
+      max: 0,
+      hint: "use `import type`, and require() the handler inside the feature's start()",
+    },
   ],
 };
 
@@ -147,6 +221,12 @@ export const ipcTriplePolicy: IpcTriplePolicy = {
 };
 
 export const forbiddenConfigKeys: ForbiddenConfigKey[] = [
+  {
+    key: 'ALLOW_PRIVATE_IPS',
+    filePattern: String.raw`(?:^|/)wrangler[^/]*\.(?:jsonc?|json5|toml)$`,
+    reason:
+      "it turns the SSRF guard off for every deployed request. Remove it — private targets are a self-host opt-in set in that deployment's own environment",
+  },
   {
     key: 'DEV_BYPASS_AUTH',
     filePattern: String.raw`(?:^|/)wrangler[^/]*\.(?:jsonc?|json5|toml)$`,

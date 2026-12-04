@@ -77,7 +77,7 @@ function docsSiteMessage(all) {
   return (
     `📝 docs-site reminder: this branch changed a major surface (${sample}) ` +
     `but nothing under docs-site/. User-facing docs aren't gated by CI — ` +
-    `run /docs-sync to update the guide/ADR/capability pages, or confirm none are stale.`
+    `update the guide/ADR/capability pages, or confirm none are stale.`
   );
 }
 
@@ -118,7 +118,7 @@ function desktopVerifyMessage(all) {
   const sample = hit.slice(0, 4).join(', ') + (hit.length > 4 ? ', …' : '');
   return (
     `🖥️ desktop verify reminder: this branch changed Electron main, packaging, or launch smoke ` +
-    `(${sample}). Type-check does not launch the app. Use the verify-desktop-change skill: ` +
+    `(${sample}). Type-check does not launch the app. Run ` +
     `\`npm run electron:compile\`, then \`npm run electron:smoke:unpacked\` (RESTURA_SMOKE=1). ` +
     `Compile already runs \`verify-packaged-main-requires.mjs --check-dev-dependencies\`.`
   );
