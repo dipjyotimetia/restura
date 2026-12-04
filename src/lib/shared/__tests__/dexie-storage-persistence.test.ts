@@ -7,6 +7,7 @@ import {
   exportDexieData,
   freezePersistence,
   importDexieData,
+  inspectDexieBackup,
   isPersistenceFrozen,
   registerPeerRehydrator,
   unfreezePersistence,
@@ -255,7 +256,8 @@ describe('dexie storage persistence layer', () => {
       );
 
       const backup = await exportDexieData();
-      expect(JSON.parse(backup).version).toBe(7);
+      expect(JSON.parse(backup)).toMatchObject({ format: 'restura-backup', version: 2 });
+      expect(JSON.parse(backup).manifest.collections.count).toBeGreaterThanOrEqual(0);
       expect(backup).not.toContain('ENC:');
 
       await db.clearAllData();
@@ -267,6 +269,64 @@ describe('dexie storage persistence layer', () => {
       expect((await rawRow('collections', 'portable'))?.encryptedData.startsWith('ENC:')).toBe(
         true
       );
+    });
+
+    it('round-trips an encrypted export and refuses a wrong passphrase, writing nothing', async () => {
+      useKey('key-A');
+      const a = createDexieStorage<{ n: number }>({ tableName: 'collections' });
+      await a.getItem('sealed');
+      await a.setItem('sealed', value(8));
+
+      const backup = await exportDexieData({ passphrase: 'pw-12345678' });
+      expect(JSON.parse(backup).format).toBe('restura-backup-encrypted');
+      expect(backup).not.toContain('sealed');
+
+      await db.clearAllData();
+      __resetDexieStorageStateForTests();
+      useKey('key-B');
+      await expect(importDexieData(backup, { passphrase: 'wrong-pass-1' })).rejects.toThrow(
+        /passphrase is wrong/
+      );
+      await expect(importDexieData(backup)).rejects.toThrow(/encrypted/);
+      expect(await rawRow('collections', 'sealed')).toBeUndefined();
+
+      await importDexieData(backup, { passphrase: 'pw-12345678' });
+      const b = createDexieStorage<{ n: number }>({ tableName: 'collections' });
+      expect((await b.getItem('sealed'))?.state).toEqual({ n: 8 });
+    });
+
+    it('refuses a tampered v2 backup without writing anything', async () => {
+      useKey('key-A');
+      const a = createDexieStorage<{ n: number }>({ tableName: 'collections' });
+      await a.getItem('victim');
+      await a.setItem('victim', value(1));
+      const doc = JSON.parse(await exportDexieData());
+      await db.clearAllData();
+      const row = doc.stores.collections.find((r: { id: string }) => r.id === 'victim');
+      row.encryptedData = JSON.stringify(value(666));
+      await expect(importDexieData(JSON.stringify(doc))).rejects.toThrow(/Integrity check failed/);
+      expect(await rawRow('collections', 'victim')).toBeUndefined();
+    });
+
+    it('rejects a truncated backup file without writing anything', async () => {
+      useKey('key-A');
+      const text = await exportDexieData();
+      await expect(importDexieData(text.slice(0, text.length - 25))).rejects.toThrow(
+        /not a valid Restura backup/
+      );
+    });
+
+    it('inspects a backup (counts, versions) without importing it', async () => {
+      useKey('key-A');
+      const a = createDexieStorage<{ n: number }>({ tableName: 'collections' });
+      await a.getItem('peek');
+      await a.setItem('peek', value(1));
+      const text = await exportDexieData();
+      await db.clearAllData();
+      const preview = await inspectDexieBackup(text);
+      expect(preview.verified).toBe(true);
+      expect(preview.stores.map((s) => s.store)).toContain('collections');
+      expect(await rawRow('collections', 'peek')).toBeUndefined();
     });
 
     it('refuses a legacy encrypted backup made under another key, writing nothing', async () => {

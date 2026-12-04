@@ -10,6 +10,8 @@ const storage = vi.hoisted(() => ({
   unfreeze: vi.fn(),
   clear: vi.fn(async () => undefined),
   importData: vi.fn(async () => undefined),
+  inspect: vi.fn(),
+  exportData: vi.fn(async (_opts?: { passphrase?: string }) => '{}'),
 }));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
@@ -23,7 +25,8 @@ vi.mock('@/hooks/useStorageMonitor', () => ({
 }));
 vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/dexie-storage')>()),
-  exportDexieData: vi.fn(async () => '{}'),
+  exportDexieData: storage.exportData,
+  inspectDexieBackup: storage.inspect,
   freezePersistence: storage.freeze,
   unfreezePersistence: storage.unfreeze,
   clearDexieStorage: storage.clear,
@@ -39,9 +42,16 @@ vi.mock('@/lib/shared/keyProvider', () => ({
 
 import { DataSection } from '../DataSection';
 
-async function exportData(): Promise<void> {
+async function exportData(passphrase?: string): Promise<void> {
   render(<DataSection />);
   await userEvent.click(screen.getByRole('button', { name: /export data/i }));
+  if (passphrase) {
+    await userEvent.type(screen.getByLabelText('Backup passphrase'), passphrase);
+    await userEvent.type(screen.getByLabelText('Confirm backup passphrase'), passphrase);
+    await userEvent.click(screen.getByRole('button', { name: /export encrypted/i }));
+  } else {
+    await userEvent.click(screen.getByRole('button', { name: /export unencrypted/i }));
+  }
   await waitFor(() => expect(toastMock.success).toHaveBeenCalledWith('Data exported'));
 }
 
@@ -73,6 +83,31 @@ describe('data backup export', () => {
     await exportData();
     expect(toastMock.warning).toHaveBeenCalledTimes(1);
   });
+
+  it('passes the passphrase to the export and skips the plaintext warning', async () => {
+    storage.exportData.mockClear();
+    render(<DataSection />);
+    await userEvent.click(screen.getByRole('button', { name: /export data/i }));
+    await userEvent.type(screen.getByLabelText('Backup passphrase'), 'pw-12345678');
+    await userEvent.type(screen.getByLabelText('Confirm backup passphrase'), 'pw-12345678');
+    await userEvent.click(screen.getByRole('button', { name: /export encrypted/i }));
+    await waitFor(() =>
+      expect(toastMock.success).toHaveBeenCalledWith('Encrypted backup exported')
+    );
+    expect(storage.exportData).toHaveBeenCalledWith({ passphrase: 'pw-12345678' });
+    expect(toastMock.warning).not.toHaveBeenCalled();
+  });
+
+  it('will not export with mismatched passphrases', async () => {
+    render(<DataSection />);
+    await userEvent.click(screen.getByRole('button', { name: /export data/i }));
+    await userEvent.type(screen.getByLabelText('Backup passphrase'), 'pw-12345678');
+    await userEvent.type(screen.getByLabelText('Confirm backup passphrase'), 'pw-different');
+    expect(screen.getByText(/do not match/i)).toBeTruthy();
+    expect(
+      (screen.getByRole('button', { name: /export encrypted/i }) as HTMLButtonElement).disabled
+    ).toBe(true);
+  });
 });
 
 describe('persistence freeze around destructive actions (S-11)', () => {
@@ -95,13 +130,72 @@ describe('persistence freeze around destructive actions (S-11)', () => {
     expect(storage.unfreeze).not.toHaveBeenCalled();
   });
 
-  it('freezes before Import and lifts the freeze when the import is refused', async () => {
-    storage.importData.mockRejectedValueOnce(new Error('cannot be restored'));
+  const preview = {
+    source: 'v2',
+    verified: true,
+    stores: [
+      {
+        store: 'collections',
+        items: 3,
+        persistVersion: 3,
+        currentVersion: 4,
+        migration: 'will-run',
+      },
+    ],
+    blocker: null,
+  };
+  const upload = async () => {
     render(<DataSection />);
-    const input = screen.getByLabelText('Import data file');
-    await userEvent.upload(input, new File(['{}'], 'backup.json', { type: 'application/json' }));
+    await userEvent.upload(
+      screen.getByLabelText('Import data file'),
+      new File(['{"format":"restura-backup"}'], 'backup.json', { type: 'application/json' })
+    );
+  };
+
+  it('shows a preview and writes nothing until the restore is confirmed', async () => {
+    storage.inspect.mockResolvedValueOnce(preview);
+    await upload();
+    expect(await screen.findByText('Restore this backup?')).toBeTruthy();
+    expect(screen.getByText('collections')).toBeTruthy();
+    expect(screen.getByText('migration will run')).toBeTruthy();
+    expect(storage.importData).not.toHaveBeenCalled();
+    expect(storage.freeze).not.toHaveBeenCalled();
+  });
+
+  it('cancelling the preview imports nothing', async () => {
+    storage.inspect.mockResolvedValueOnce(preview);
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: /^cancel$/i }));
+    expect(storage.importData).not.toHaveBeenCalled();
+    expect(storage.freeze).not.toHaveBeenCalled();
+  });
+
+  it('freezes before Import and lifts the freeze when the import is refused', async () => {
+    storage.inspect.mockResolvedValueOnce(preview);
+    storage.importData.mockRejectedValueOnce(new Error('cannot be restored'));
+    await upload();
+    await userEvent.click(await screen.findByRole('button', { name: /^restore$/i }));
     await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
     expect(storage.freeze).toHaveBeenCalled();
     expect(storage.unfreeze).toHaveBeenCalled();
+  });
+
+  it('reports a tampered or truncated file and never freezes or imports', async () => {
+    storage.inspect.mockRejectedValueOnce(new Error('Integrity check failed for "cookies"'));
+    await upload();
+    await waitFor(() => expect(toastMock.error).toHaveBeenCalled());
+    expect(storage.freeze).not.toHaveBeenCalled();
+    expect(storage.importData).not.toHaveBeenCalled();
+  });
+
+  it('disables Restore when the backup is from a newer app', async () => {
+    storage.inspect.mockResolvedValueOnce({
+      ...preview,
+      blocker: 'This backup was made by a newer Restura.',
+    });
+    await upload();
+    expect(
+      ((await screen.findByRole('button', { name: /^restore$/i })) as HTMLButtonElement).disabled
+    ).toBe(true);
   });
 });

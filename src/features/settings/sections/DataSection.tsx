@@ -9,15 +9,28 @@ import {
   exportDexieData,
   freezePersistence,
   importDexieData,
+  inspectDexieBackup,
   secureDeleteAllDexieData,
   unfreezePersistence,
 } from '@/lib/shared/dexie-storage';
 import { downloadBlob } from '@/lib/shared/file-utils';
+import {
+  BackupError,
+  type BackupPreview,
+  isEncryptedBackup,
+} from '@/lib/shared/persistence/backup';
 import { cn } from '@/lib/shared/utils';
 import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
+import {
+  BACKUP_SCOPE_NOTE,
+  ExportBackupDialog,
+  RestorePassphraseDialog,
+  RestorePreviewDialog,
+} from './BackupDialogs';
 
 // Backups are exported decrypted so they can be restored after a reset,
-// reinstall or on another machine, on desktop as well as web.
+// reinstall or on another machine, on desktop as well as web. A passphrase
+// encrypts the whole file; without one it is plaintext.
 const UNENCRYPTED_BACKUP_WARNING =
   'This backup is not encrypted and can contain saved credentials such as tokens and passwords. Store it securely and do not share it.';
 
@@ -64,6 +77,13 @@ export function DataSection() {
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState<null | 'clear' | 'secure'>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [exportOpen, setExportOpen] = useState(false);
+  // Restore flow: file text -> (passphrase) -> verified preview -> confirm. Nothing is
+  // written, and persistence is not frozen, until the user confirms the preview.
+  const [pending, setPending] = useState<{ text: string; passphrase?: string } | null>(null);
+  const [needsPassphrase, setNeedsPassphrase] = useState(false);
+  const [passphraseError, setPassphraseError] = useState<string | null>(null);
+  const [preview, setPreview] = useState<BackupPreview | null>(null);
 
   const run = useCallback(
     async (action: () => Promise<void>, success: string, failPrefix: string): Promise<boolean> => {
@@ -100,25 +120,82 @@ export function DataSection() {
     await action();
   };
 
-  const handleExport = () =>
-    run(
+  const handleExport = (passphrase: string) => {
+    setExportOpen(false);
+    void run(
       async () =>
         downloadBlob(
-          await exportDexieData(),
+          await exportDexieData(passphrase ? { passphrase } : {}),
           `restura-backup-${new Date().toISOString().split('T')[0]}.json`
         ),
-      'Data exported',
+      passphrase ? 'Encrypted backup exported' : 'Data exported',
       'Export failed'
     ).then((ok) => {
-      if (ok) toast.warning(UNENCRYPTED_BACKUP_WARNING);
+      if (ok && !passphrase) toast.warning(UNENCRYPTED_BACKUP_WARNING);
     });
+  };
+
+  const resetRestore = () => {
+    setPending(null);
+    setNeedsPassphrase(false);
+    setPassphraseError(null);
+    setPreview(null);
+  };
+
+  // Read + verify only. Wrong passphrase, tampered or truncated files stop here.
+  const inspect = async (text: string, passphrase?: string) => {
+    setBusy(true);
+    try {
+      const result = await inspectDexieBackup(text, passphrase ? { passphrase } : {});
+      setPending({ text, ...(passphrase ? { passphrase } : {}) });
+      setNeedsPassphrase(false);
+      setPassphraseError(null);
+      setPreview(result);
+    } catch (e) {
+      const message = e instanceof Error ? e.message : 'Unknown error';
+      if (e instanceof BackupError && e.code === 'decrypt-failed' && passphrase) {
+        setPassphraseError(message);
+      } else if (e instanceof BackupError && e.code === 'passphrase-required') {
+        setPending({ text });
+        setNeedsPassphrase(true);
+      } else {
+        resetRestore();
+        toast.error(`Import failed: ${message}`);
+      }
+    } finally {
+      setBusy(false);
+    }
+  };
 
   const handleImport = (e: ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     e.target.value = '';
     if (!file) return;
+    resetRestore();
+    void (async () => {
+      const text = await file.text();
+      try {
+        if (isEncryptedBackup(text)) {
+          setPending({ text });
+          setNeedsPassphrase(true);
+          return;
+        }
+      } catch (err) {
+        toast.error(`Import failed: ${err instanceof Error ? err.message : 'Unknown error'}`);
+        return;
+      }
+      await inspect(text);
+    })();
+  };
+
+  const confirmRestore = () => {
+    const job = pending;
+    resetRestore();
+    if (!job) return;
     void run(
-      frozen(async () => importDexieData(await file.text())),
+      frozen(async () =>
+        importDexieData(job.text, job.passphrase ? { passphrase: job.passphrase } : {})
+      ),
       'Data imported — reloading…',
       'Import failed'
     ).then(reloadAfter);
@@ -186,7 +263,7 @@ export function DataSection() {
       <section className="mt-5">
         <SectionLabel>Backup</SectionLabel>
         <Floater radius="panel" elevation="inset" className="p-4 flex flex-wrap gap-2">
-          <DataButton onClick={() => void handleExport()} disabled={busy} icon={Download}>
+          <DataButton onClick={() => setExportOpen(true)} disabled={busy} icon={Download}>
             Export data
           </DataButton>
           <DataButton onClick={() => fileInputRef.current?.click()} disabled={busy} icon={Upload}>
@@ -201,6 +278,7 @@ export function DataSection() {
             aria-label="Import data file"
           />
         </Floater>
+        <p className="mt-2 text-sp-11 text-sp-muted">{BACKUP_SCOPE_NOTE}</p>
       </section>
 
       <section className="mt-5">
@@ -214,6 +292,28 @@ export function DataSection() {
           </DataButton>
         </Floater>
       </section>
+
+      <ExportBackupDialog
+        open={exportOpen}
+        busy={busy}
+        onOpenChange={setExportOpen}
+        onExport={handleExport}
+      />
+      <RestorePassphraseDialog
+        open={needsPassphrase}
+        busy={busy}
+        error={passphraseError}
+        onOpenChange={(open) => {
+          if (!open) resetRestore();
+        }}
+        onSubmit={(passphrase) => pending && void inspect(pending.text, passphrase)}
+      />
+      <RestorePreviewDialog
+        preview={preview}
+        busy={busy}
+        onCancel={resetRestore}
+        onConfirm={confirmRestore}
+      />
 
       <ConfirmDialog
         open={confirm !== null}

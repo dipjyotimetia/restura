@@ -12,6 +12,17 @@ Older tags are not copied here. `main` is v1.19.0, so there is nothing unrelease
 
 ## [Unreleased]
 
+### Changed
+
+- **Backups are verifiable and can be encrypted.** Settings → Data now exports
+  backup format v2: a SHA-256 manifest per store and an optional passphrase
+  (AES-256-GCM, PBKDF2-SHA256). Restore shows a preview (items per store,
+  persisted vs current version, pending migrations) and writes nothing if the
+  passphrase is wrong or the file is tampered with or truncated. Older
+  plaintext backups still import.
+- The workflow, cookie, AI chat, eval-run, arena and file-collection stores
+  persist through the shared migration factory.
+
 ### Security
 
 - **Breaking for self-host:** `WORKER_PROXY_TOKEN` must be at least 32
