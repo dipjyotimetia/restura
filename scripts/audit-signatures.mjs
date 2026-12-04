@@ -4,15 +4,20 @@
 // The npm attestations endpoint intermittently answers with a bare `OK` body
 // instead of JSON, which npm reports as FETCH_ERROR / "invalid json response
 // body" and fails the job (seen on main for workerd and @smithy/core, Dec
-// 2026). Those faults are retried with backoff; anything else — including a
+// 2026). The bad body is sticky for a given URL from the runners for a minute
+// or more (likely a cached edge response): on PR #1400 four attempts over
+// ~50s all failed for @smithy/core while the same URL served valid JSON
+// elsewhere. So the backoff spans several minutes (15s doubling, 5 attempts,
+// ~4 min worst case; release and extension jobs have 15 min timeouts). Those faults are
+// retried; anything else — including a
 // missing or invalid signature/attestation — fails on the first attempt, so
 // the supply-chain check is not weakened.
 
 import { spawnSync } from 'node:child_process';
 import { pathToFileURL } from 'node:url';
 
-const MAX_ATTEMPTS = Number(process.env.AUDIT_SIGNATURES_ATTEMPTS ?? 4);
-const BASE_DELAY_MS = Number(process.env.AUDIT_SIGNATURES_DELAY_MS ?? 5000);
+const MAX_ATTEMPTS = Number(process.env.AUDIT_SIGNATURES_ATTEMPTS ?? 5);
+const BASE_DELAY_MS = Number(process.env.AUDIT_SIGNATURES_DELAY_MS ?? 15000);
 
 // Network/registry-side failures. A real verification failure prints
 // "invalid"/"missing" signature or attestation counts and exits 1 without
