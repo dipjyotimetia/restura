@@ -49,7 +49,7 @@ Save the collection to disk from the Restura desktop app (collection menu → **
 restura run ./my-collection --reporter junit --reporter-output junit=results.xml
 ```
 
-Exit code is `0` when every request passed, `1` if any failed, `2` on internal errors (missing collection, bad flags).
+Exit code is `0` when every request passed, `1` if any failed (or, with `--fail-on-skip`, any item was skipped), `2` on internal errors (missing collection, bad flags).
 
 ## Interactive mode
 
@@ -89,8 +89,9 @@ The legacy format prints a stderr deprecation warning the first time it's loaded
 | **gRPC** | Unary only. Honours the request's wire protocol: auto / Connect uses the **Connect protocol** (JSON, no proto compilation needed); gRPC-Web (binary or text) encodes protobuf with the request's saved schema (reflection descriptors or uploaded `.proto`) and fails with `FAILED_PRECONDITION` if there is none; native gRPC (HTTP/2) fails with `UNIMPLEMENTED` |
 | **SSE** | Captures events for `--sse-duration` ms, or until `--sse-events N`. An event without an `event:` field is a `message` event, as in the app. Sign-at-wire and challenge auth (AWS SigV4, OAuth 1.0a, WSSE, Digest, NTLM) is refused, not sent anonymously |
 | **MCP** | Runs the saved operation (`defaultMethod` + `defaultParams`, e.g. `tools/call` with `{"name":"…","arguments":{…}}`, `{{var}}`s resolved) over one initialized session per server per run, over `streamable-http` or `http-sse`. Test scripts get the JSON-RPC reply: `rs.response.json().result` (incl. `isError`) or `rs.response.json().error`. Without assertions, a tool error or JSON-RPC error fails the item; with assertions, the assertions decide. An MCP item with no method **fails** with an actionable error instead of sending a `ping`. See [MCP](/protocols/mcp/#testing-mcp-servers-in-collections-and-ci). |
-| **Kafka / MQTT presets** | Skipped with a notice on stderr — connection presets open in the desktop app; the CLI has no broker transport |
-| **WebSocket / Socket.IO collection items** | Skipped with a `[restura] skipping WebSocket preset "…"` (or `Socket.IO preset`) notice on stderr, like Kafka / MQTT — they open in the app |
+| **WebSocket** | runs the saved connection: `{{vars}}` resolve in the URL, handshake headers, subprotocols and the opening message (text, JSON or hex), the SSRF guard (string check plus DNS-pinned dial) applies as for SSE, and the CLI holds the socket open for `--ws-duration` ms (default 5000) or until `--ws-messages N` frames arrive. Frames are captured as `streamEvents` (`open` / `message` / `close`); collection-level test scripts run against the `101` upgrade status. Only the item's own handshake headers are sent: collection / folder auth is not applied, and saved message templates, heartbeat, auto-reconnect and `frameAssertion` are not used. |
+| **Kafka / MQTT presets** | Skipped with a notice on stderr and a `skippedItems` report entry — connection presets open in the desktop app; the CLI has no broker transport |
+| **Socket.IO collection items** | Skipped with a `[restura] skipping Socket.IO preset "…"` notice on stderr and a `skippedItems` report entry, like Kafka / MQTT — they open in the app. `restura run` lists every skipped item in the report: a `skippedItems` entry (`status: "skipped"` plus a reason) in the `json` reporter, a `<skipped message="…"/>` testcase in `junit`, a row in `html`, and the stderr notice. Skipped items never count as requests, so a run of only skipped items still exits `1`; `--fail-on-skip` exits `1` when anything was skipped. |
 
 ### CLI vs the app's collection runner
 
@@ -102,7 +103,8 @@ The CLI and the in-app collection runner don't run the same protocols:
 | gRPC streaming | Unary only | Server streams run; client and bidi streams on desktop only |
 | SSE | Runs (captures a window of events) | Skipped |
 | MCP | Runs | Runs |
-| WebSocket / Socket.IO / Kafka / MQTT | Skipped | Skipped |
+| WebSocket | Runs (captures a window of frames) | Skipped |
+| Socket.IO / Kafka / MQTT | Skipped | Skipped |
 
 <Aside type="caution" title="gRPC wire format">
 The CLI has no HTTP/2 gRPC transport. Requests on auto / Connect use **Connect-over-HTTP**, so a server that only speaks classic gRPC answers with an error (often `UNKNOWN`). Requests pinned to native gRPC fail with `UNIMPLEMENTED` before anything is sent. Pin the request to Connect or gRPC-Web, or run it from the desktop app.
@@ -140,6 +142,8 @@ restura run [collection] [options]
 | `--retry-on <list>` | `network,5xx` | Comma-separated triggers: `network`, `5xx`, `4xx`, or specific status codes (`429,503`). `network` means the upstream never answered: the connection was refused or reset, DNS failed, or the call timed out before any response (HTTP / GraphQL, gRPC Connect and gRPC-Web, SSE, MCP, and the OAuth2 token request). Any answer is not a network failure, whatever its status: an HTTP `503`, an SSE `404` or a gRPC status the server sent. `5xx` means an HTTP 5xx, or for gRPC only the transient statuses `UNAVAILABLE`, `DEADLINE_EXCEEDED` and `RESOURCE_EXHAUSTED`; other gRPC statuses (`INVALID_ARGUMENT`, `NOT_FOUND`, `PERMISSION_DENIED`, `INTERNAL`, …) are attempted once. A refusal is never retried, whatever the triggers: an unresolvable variable or secret (a desktop secret handle, an external secret reference with no resolver), a blocked or unsupported request, NTLM, a URL or redirect the SSRF guard rejects (reported as `400`), a wire-signing failure (`500` `Auth signing failed`), and the CLI's own response-size cap (HTTP `413`, gRPC `RESOURCE_EXHAUSTED` with `Response too large`). |
 | `--sse-duration <ms>` | `5000` | How long to keep SSE streams open. |
 | `--sse-events <n>` | | Stop SSE early after N events. |
+| `--ws-duration <ms>` | `5000` | How long to keep WebSocket connections open. |
+| `--ws-messages <n>` | | Stop a WebSocket early after N messages received. |
 | `--insecure` | `false` | Skip TLS certificate verification (self-signed / staging). |
 | `--ca <file>` | | PEM CA bundle to trust (private CA) without disabling verification. |
 | `--client-cert <file>` | | PEM client certificate for mutual TLS (mTLS). |
@@ -245,10 +249,10 @@ Live, in-place dashboard with a progress bar and a spinner on the in-flight requ
 Plain one-line-per-request progress — the default when output is piped or in CI (no ANSI cursor control). Force it with `--reporter live` if the dashboard misbehaves. It also prints each script `console.*` line (pre-request, then test) to stderr under its request, as `[test log] …`, with control characters stripped; `pm.test` results are shown as assertions, not repeated as console lines. The `tui` dashboard does not print them.
 </TabItem>
 <TabItem label="json">
-The `RunResult` dumped as JSON. Path required (`--output` or `--reporter-output json=...`). Each request is reported as `{ relativePath, folderPath, type, request: { name, type, method, url, auth } }` with every auth secret field shown as `[redacted]`; request headers, bodies, scripts and variables are not written. The `url` is written as saved in the collection, query string included and `{{variables}}` unresolved, so a credential typed literally into a URL does reach the artifact. Response bodies are not written. From the response, each `setCookies` entry keeps only its cookie name (`sid=[redacted]`), and credential headers are shown as `[redacted]`: `Set-Cookie`, `Set-Cookie2`, `Authorization`, `Proxy-Authorization`, the app's shared credential-header list and `api-key` / `x-*-key` / `x-*-token` / `x-*-secret` names. Script `console.*` output is written per request as `consoleLogs: [{ phase, type, message }]`. Secrets in error and assertion messages and in console lines are redacted by the same token scrubber, but a script that logs a credential in a shape the scrubber does not recognise does put it in the artifact. Still written as received: status, timings, other response headers, and SSE / WebSocket stream events (so a credential an upstream puts in an event or an unrecognised custom header does reach the artifact). The HTML and JUnit reports use the same redacted data.
+The `RunResult` dumped as JSON with a top-level `schemaVersion` (currently `1`; the contract is `docs/cli/run-result.schema.json` in the repository). Items the CLI cannot run (Kafka / MQTT / Socket.IO presets, placeholders) are listed under `skippedItems` as `{ name, path, type, status: "skipped", reason }` and are not part of `summary.total`. Path required (`--output` or `--reporter-output json=...`). Each request is reported as `{ relativePath, folderPath, type, request: { name, type, method, url, auth } }` with every auth secret field shown as `[redacted]`; request headers, bodies, scripts and variables are not written. The `url` is written as saved in the collection, query string included and `{{variables}}` unresolved, so a credential typed literally into a URL does reach the artifact. Response bodies are not written. From the response, each `setCookies` entry keeps only its cookie name (`sid=[redacted]`), and credential headers are shown as `[redacted]`: `Set-Cookie`, `Set-Cookie2`, `Authorization`, `Proxy-Authorization`, the app's shared credential-header list and `api-key` / `x-*-key` / `x-*-token` / `x-*-secret` names. Script `console.*` output is written per request as `consoleLogs: [{ phase, type, message }]`. Secrets in error and assertion messages and in console lines are redacted by the same token scrubber, but a script that logs a credential in a shape the scrubber does not recognise does put it in the artifact. Still written as received: status, timings, other response headers, and SSE / WebSocket stream events (so a credential an upstream puts in an event or an unrecognised custom header does reach the artifact). The HTML and JUnit reports use the same redacted data.
 </TabItem>
 <TabItem label="junit">
-JUnit XML for CI dashboards (GitLab, Azure DevOps, Jenkins, GitHub Actions test reporters). One `<testcase>` per request; a request skipped by `pm.execution.skipRequest()` carries `<skipped/>` and is counted in the suite's `skipped` attribute.
+JUnit XML for CI dashboards (GitLab, Azure DevOps, Jenkins, GitHub Actions test reporters). One `<testcase>` per request; a request skipped by `pm.execution.skipRequest()` carries `<skipped/>`, an item the CLI cannot run carries `<skipped message="reason"/>`, and both are counted in the suite's `skipped` attribute.
 </TabItem>
 <TabItem label="html">
 Self-contained HTML page with embedded data + summary table. The embedded data is redacted like the `json` report.
@@ -269,7 +273,7 @@ Combine with a comma: `--reporter live,junit --reporter-output junit=results.xml
 | Code | Meaning |
 |---|---|
 | `0` | Every request passed AND at least one request ran |
-| `1` | One or more requests failed or errored (or no requests matched after filtering), or the run was interrupted: the first SIGINT / SIGTERM (Ctrl-C) cancels cooperatively — in-flight requests are aborted, no further request or retry starts, and reporters still write the partial result (`interrupted: true` in JSON; the interactive dashboard only restores the terminal and prints the partial summary); a second signal force-quits with `130` |
+| `1` | One or more requests failed or errored (or no requests matched after filtering), `--fail-on-skip` was set and an item was skipped, or the run was interrupted: the first SIGINT / SIGTERM (Ctrl-C) cancels cooperatively — in-flight requests are aborted, no further request or retry starts, and reporters still write the partial result (`interrupted: true` in JSON; the interactive dashboard only restores the terminal and prints the partial summary); a second signal force-quits with `130` |
 | `2` | Internal error: missing collection, bad reporter name, IO failure, … |
 
 ## Agent eval

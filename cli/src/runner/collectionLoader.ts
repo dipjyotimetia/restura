@@ -24,6 +24,7 @@ import type {
   HttpRequest,
   McpRequest,
   SseRequest,
+  WebSocketRequest,
 } from '@shared/types';
 import * as yaml from 'js-yaml';
 import { v4 as uuidv4 } from 'uuid';
@@ -34,6 +35,18 @@ import {
   type PostmanLimits,
 } from './postmanImport.js';
 
+/**
+ * A saved WebSocket connection as the CLI runs it. The preset shape has no auth
+ * or script fields of its own; scripts inherited from the collection / folders
+ * are baked in like any request, and inherited auth is carried but not applied
+ * (a WebSocket sends only its own handshake headers).
+ */
+export type LoadedWebSocketRequest = WebSocketRequest & {
+  auth?: AuthConfig;
+  preRequestScript?: string;
+  testScript?: string;
+};
+
 export interface LoadedRequest {
   /** Absolute path to the source file when loaded from a directory layout. */
   filePath?: string;
@@ -41,8 +54,8 @@ export interface LoadedRequest {
   relativePath: string;
   /** Names of the folders this request lives under, top-down. Empty array = root. */
   folderPath: string[];
-  type: 'http' | 'grpc' | 'sse' | 'mcp';
-  request: HttpRequest | GrpcRequest | SseRequest | McpRequest;
+  type: 'http' | 'grpc' | 'sse' | 'mcp' | 'websocket';
+  request: HttpRequest | GrpcRequest | SseRequest | McpRequest | LoadedWebSocketRequest;
   /**
    * Set when the request must NOT be sent; the runner reports it as a failed
    * ("not sent") result with this reason instead of executing it. Used for
@@ -67,6 +80,24 @@ export interface LoadedRequest {
    * value for one fails it, before any I/O.
    */
   secretVariableNames?: readonly string[];
+}
+
+/**
+ * An item the CLI cannot run (Kafka / MQTT / Socket.IO presets, Postman
+ * placeholders, unknown kinds). It never executes, so it is not a request
+ * result: the runner reports it as a `skippedItems` entry with its reason
+ * (`--fail-on-skip` turns any of them into exit 1).
+ */
+export interface SkippedItem {
+  /** Item name, as shown in the collection. */
+  name: string;
+  /** Slash-joined folder path plus name. */
+  path: string;
+  /** Item kind: `kafka`, `mqtt`, `socketio`, `placeholder` or the unknown type. */
+  type: string;
+  reason: string;
+  /** Folder path above the item, for `--folder` filtering. */
+  folderPath: string[];
 }
 
 export type CollectionFormat =
@@ -94,6 +125,8 @@ export interface LoadedCollection {
     secretVariableNames?: string[];
   };
   requests: LoadedRequest[];
+  /** Items the CLI cannot run, in tree order (see `SkippedItem`). */
+  skipped?: SkippedItem[];
   /** Format detected at load time — used for deprecation warnings and reporters. */
   format: CollectionFormat;
   /** Postman inputs only: the shared import report (what was dropped / approximated). */
@@ -200,7 +233,7 @@ function fromPostman(c: Collection, report: CliPostmanImportReport): LoadedColle
   const meta = extractMeta(c);
   return {
     meta,
-    requests: flattenInternal(c),
+    ...flattenInternal(c),
     format: report.sourceVersion === '3.0' ? 'postman-v3' : 'postman-v2',
     importReport: report,
   };
@@ -215,7 +248,7 @@ async function loadOpenCollectionFile(path: string): Promise<LoadedCollection> {
   const internal = ocToInternal(oc);
   return {
     meta: extractMeta(internal),
-    requests: flattenInternal(internal),
+    ...flattenInternal(internal),
     format: 'opencollection-file',
   };
 }
@@ -225,7 +258,7 @@ async function loadOpenCollectionDir(dir: string): Promise<LoadedCollection> {
   const internal = ocToInternal(oc);
   return {
     meta: extractMeta(internal),
-    requests: flattenInternal(internal),
+    ...flattenInternal(internal),
     format: 'opencollection-dir',
   };
 }
@@ -275,7 +308,8 @@ function extractMeta(c: Collection): LoadedCollection['meta'] {
   return out;
 }
 
-function flattenInternal(c: Collection): LoadedRequest[] {
+function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: SkippedItem[] } {
+  const skipped: SkippedItem[] = [];
   // Inheritance (scripts, nearest-ancestor auth, the Postman guard, folder
   // variables) is the shared Collection run flatten, the same walk the app's
   // runner uses. Here each leaf also gets its effective auth and scripts baked
@@ -294,6 +328,13 @@ function flattenInternal(c: Collection): LoadedRequest[] {
       // Socket.IO import as native items since #1209 (skipped below);
       // only collections saved before that may still hold placeholders.
       reportSkippedPlaceholder(path);
+      skipped.push({
+        name: folder.name,
+        path,
+        type: 'placeholder',
+        reason: PLACEHOLDER_REASON,
+        folderPath: path.split('/').slice(0, -1),
+      });
       return true;
     },
     leafAction: (item, path) => {
@@ -302,20 +343,46 @@ function flattenInternal(c: Collection): LoadedRequest[] {
         // Connection presets — Kafka / MQTT (#984), WebSocket / Socket.IO (#1209) —
         // hold no runnable request; the app's runner skips them too. Report the
         // skip instead of failing.
-        reportSkippedPreset(t, path);
-        return 'skip';
+        if (t !== 'websocket') {
+          reportSkippedPreset(t, path);
+          skipped.push({
+            name: item.name,
+            path,
+            type: t,
+            reason: presetSkipReason(t),
+            folderPath: path.split('/').slice(0, -1),
+          });
+          return 'skip';
+        }
+        return 'run';
       }
       // GraphQL is not in the internal Request union (ocToInternal converts
       // it to http with a graphql body) and the connection presets were
       // handled above, so anything else here is genuinely unrunnable.
-      return t === 'http' || t === 'grpc' || t === 'sse' || t === 'mcp' ? 'run' : 'skip';
+      if (t === 'http' || t === 'grpc' || t === 'sse' || t === 'mcp') return 'run';
+      const reason = `unsupported item type "${String(t)}"; the CLI cannot run it.`;
+      process.stderr.write(`[restura] skipping "${path}": ${reason}\n`);
+      skipped.push({
+        name: item.name,
+        path,
+        type: String(t),
+        reason,
+        folderPath: path.split('/').slice(0, -1),
+      });
+      return 'skip';
     },
   });
 
-  return leaves.map((leaf): LoadedRequest => {
+  const requests = leaves.map((leaf): LoadedRequest => {
     const { item } = leaf;
-    const req = item.request as HttpRequest | GrpcRequest | SseRequest | McpRequest;
+    const req = item.request as
+      | HttpRequest
+      | GrpcRequest
+      | SseRequest
+      | McpRequest
+      | LoadedWebSocketRequest;
     const t = req.type;
+    const ownAuth: AuthConfig = req.auth ?? { type: 'none' };
     // The request's own auth/scripts win, with collection/folder defaults
     // filled in behind them.
     const effective = {
@@ -324,11 +391,11 @@ function flattenInternal(c: Collection): LoadedRequest[] {
       // the same rule the app applies at connect time.
       auth:
         t === 'mcp'
-          ? (resolveMcpEffectiveAuth(req.auth, leaf.inheritedAuth).auth ?? req.auth)
-          : resolveEffectiveAuth(req.auth, leaf.inheritedAuth),
+          ? (resolveMcpEffectiveAuth(ownAuth, leaf.inheritedAuth).auth ?? ownAuth)
+          : resolveEffectiveAuth(ownAuth, leaf.inheritedAuth),
       ...(leaf.preRequestScript !== undefined ? { preRequestScript: leaf.preRequestScript } : {}),
       ...(leaf.testScript !== undefined ? { testScript: leaf.testScript } : {}),
-    } as HttpRequest | GrpcRequest | SseRequest | McpRequest;
+    } as LoadedRequest['request'];
     // Folder variables, outer → inner (inner wins), as the app's runner
     // layers them (`flattenRunnables` + `buildValueMap({ folders })`).
     const folderVars = Object.assign({}, ...leaf.folderVariables.map(folderVariableValues));
@@ -343,6 +410,7 @@ function flattenInternal(c: Collection): LoadedRequest[] {
       ...(folderSecrets.length > 0 ? { secretVariableNames: folderSecrets } : {}),
     };
   });
+  return { requests, skipped };
 }
 
 /**
@@ -396,11 +464,17 @@ function isValueLessVariable(v: object): boolean {
   return flags.secret === true || flags.private === true || flags.secretRef !== undefined;
 }
 
+const PLACEHOLDER_REASON =
+  'this Postman item kind has no Restura equivalent yet (imported as an empty placeholder); it is not run by the CLI.';
+
+function presetSkipReason(type: 'kafka' | 'mqtt' | 'socketio'): string {
+  return type === 'socketio'
+    ? 'Socket.IO connections open in the Restura app and are not run by the CLI.'
+    : 'Kafka and MQTT connection presets open in the Restura desktop app and are not run by the CLI (no broker transport).';
+}
+
 function reportSkippedPlaceholder(path: string): void {
-  process.stderr.write(
-    `[restura] skipping "${path}": this Postman item kind has no Restura equivalent yet ` +
-      '(imported as an empty placeholder); it is not run by the CLI.\n'
-  );
+  process.stderr.write(`[restura] skipping "${path}": ${PLACEHOLDER_REASON}\n`);
 }
 
 const PRESET_LABEL = {

@@ -55,6 +55,11 @@ describe('loadCollection with Kafka / MQTT presets', () => {
     try {
       const result = await loadCollection(file);
       expect(result.requests.map((r) => r.request.name)).toEqual(['Health']);
+      expect(result.skipped?.map((i) => [i.type, i.path])).toEqual([
+        ['kafka', 'Events/Orders'],
+        ['mqtt', 'Sensors'],
+      ]);
+      expect(result.skipped?.every((i) => i.reason.length > 0)).toBe(true);
       const notices = stderr.mock.calls.map((call) => String(call[0]));
       expect(notices).toEqual(
         expect.arrayContaining([

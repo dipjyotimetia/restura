@@ -3,7 +3,13 @@
 import type { CapabilityRow } from './types';
 
 export const WEBSOCKET_CAPABILITIES = {
-  'websocket.basic': { label: 'WebSocket connect', web: true, desktop: true },
+  'websocket.basic': {
+    label: 'WebSocket connect',
+    web: true,
+    desktop: true,
+    notes:
+      "The CLI (`restura run`) runs saved WebSocket items too (#881): variables, handshake headers, subprotocols and the opening message resolve, the SSRF guard and DNS-pinned dial apply, and it captures frames for --ws-duration / --ws-messages. CLI gaps: collection/folder auth is not applied (only the item's own handshake headers), no saved-message templates, heartbeat or auto-reconnect. Socket.IO items are skipped and reported",
+  },
   'websocket.customHeaders': {
     label: 'WebSocket custom request headers',
     web: false,
