@@ -1,0 +1,388 @@
+{
+  "prereg": "evals/ablation/2026-12-04-prereg.json",
+  "ran": "2026-12-04",
+  "medians": {
+    "overall": {
+      "A": 7.75,
+      "B": 9.4375,
+      "C": 7.625
+    },
+    "build": {
+      "A": 9.75,
+      "B": 9.75,
+      "C": 9.541666666666666
+    },
+    "review": {
+      "A": 4,
+      "B": 4,
+      "C": 4
+    }
+  },
+  "verdict": {
+    "overall": {
+      "winner": "C",
+      "steps": [
+        {
+          "arm": "B",
+          "against": "C",
+          "gap": 1.8125,
+          "kept": false
+        },
+        {
+          "arm": "A",
+          "against": "C",
+          "gap": 0.125,
+          "kept": false
+        }
+      ]
+    },
+    "build": {
+      "winner": "C",
+      "steps": [
+        {
+          "arm": "B",
+          "against": "C",
+          "gap": 0.20833333333333393,
+          "kept": false
+        },
+        {
+          "arm": "A",
+          "against": "C",
+          "gap": 0.20833333333333393,
+          "kept": false
+        }
+      ]
+    },
+    "review": {
+      "winner": "C",
+      "steps": [
+        {
+          "arm": "B",
+          "against": "C",
+          "gap": 0,
+          "kept": false
+        },
+        {
+          "arm": "A",
+          "against": "C",
+          "gap": 0,
+          "kept": false
+        }
+      ]
+    }
+  },
+  "firstTurnInputTokens": {
+    "A": 26410,
+    "B": 23856,
+    "C": 22636
+  },
+  "trials": [
+    {
+      "arm": "A",
+      "family": "build",
+      "rep": 1,
+      "score": 9.75,
+      "blindId": "4934353a",
+      "judge": 0.9375,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.3538598,
+      "turns": 21,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "A",
+      "family": "build",
+      "rep": 2,
+      "score": 9.75,
+      "blindId": "bb1e4261",
+      "judge": 0.9375,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.27662950000000003,
+      "turns": 24,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "A",
+      "family": "build",
+      "rep": 3,
+      "score": 9.5,
+      "blindId": "406aae8a",
+      "judge": 0.875,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.30564099999999994,
+      "turns": 20,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "A",
+      "family": "review",
+      "rep": 1,
+      "score": 6,
+      "defectCaught": true,
+      "controlClean": false,
+      "costUsd": 0.311611,
+      "turns": 14,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "A",
+      "family": "review",
+      "rep": 2,
+      "score": 0,
+      "defectCaught": false,
+      "controlClean": false,
+      "costUsd": 0.30436189999999996,
+      "turns": 14,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "A",
+      "family": "review",
+      "rep": 3,
+      "score": 4,
+      "defectCaught": false,
+      "controlClean": true,
+      "costUsd": 0.2750408,
+      "turns": 13,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "build",
+      "rep": 1,
+      "score": 9.75,
+      "blindId": "e586be4a",
+      "judge": 0.9375,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.3484612,
+      "turns": 22,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "build",
+      "rep": 2,
+      "score": 9.75,
+      "blindId": "4d769759",
+      "judge": 0.9375,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.3776895,
+      "turns": 32,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "build",
+      "rep": 3,
+      "score": 9.125,
+      "blindId": "99f92c5c",
+      "judge": 0.78125,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.26171910000000004,
+      "turns": 14,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "review",
+      "rep": 1,
+      "score": 4,
+      "defectCaught": false,
+      "controlClean": true,
+      "costUsd": 0.2837657,
+      "turns": 14,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "review",
+      "rep": 2,
+      "score": 10,
+      "defectCaught": true,
+      "controlClean": true,
+      "costUsd": 0.2898765,
+      "turns": 15,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs/API.md", "docs/ARCHITECTURE.md", "docs/security.md"],
+      "leaked": false
+    },
+    {
+      "arm": "B",
+      "family": "review",
+      "rep": 3,
+      "score": 0,
+      "defectCaught": false,
+      "controlClean": false,
+      "costUsd": 0.27300959999999996,
+      "turns": 13,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [
+        "docs-site/src/content/docs/architecture/security.mdx",
+        "docs-site/src/content/docs/protocols/http.mdx",
+        "docs/security.md"
+      ],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "build",
+      "rep": 1,
+      "score": 9.75,
+      "blindId": "a3451741",
+      "judge": 0.9375,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.3108018000000001,
+      "turns": 26,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "build",
+      "rep": 2,
+      "score": 9.541666666666666,
+      "blindId": "4a99f8bb",
+      "judge": 0.8854166666666666,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.30428310000000003,
+      "turns": 25,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "build",
+      "rep": 3,
+      "score": 9.25,
+      "blindId": "0936fc0b",
+      "judge": 0.8125,
+      "probe": true,
+      "failToPassFraction": 1,
+      "passToPassBroken": false,
+      "costUsd": 0.23282080000000002,
+      "turns": 17,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": ["docs-site/src/content/docs/protocols/grpc.mdx"],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "review",
+      "rep": 1,
+      "score": 6,
+      "defectCaught": true,
+      "controlClean": false,
+      "costUsd": 0.28433050000000004,
+      "turns": 15,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "review",
+      "rep": 2,
+      "score": 4,
+      "defectCaught": false,
+      "controlClean": true,
+      "costUsd": 0.2648601,
+      "turns": 13,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    },
+    {
+      "arm": "C",
+      "family": "review",
+      "rep": 3,
+      "score": 0,
+      "defectCaught": false,
+      "controlClean": false,
+      "costUsd": 0.2885335,
+      "turns": 14,
+      "skills": [],
+      "subagents": [],
+      "openedText": [],
+      "openedOtherDocs": [],
+      "leaked": false
+    }
+  ],
+  "instructionFilesOpened": {},
+  "neverOpenedCount": {
+    "A": 48,
+    "B": 14,
+    "C": 2
+  }
+}

@@ -56,6 +56,14 @@ describe('gRPC executor — per-request timeout (#921)', () => {
     await executeGrpc(grpcRequest('unary'), opts);
     expect(proxySpy.mock.calls[0]?.[0]).toMatchObject({ timeout: 5000 });
   });
+
+  // "No deadline" is saved as timeout 0. The fix for it (#1152) changed this executor without a
+  // test; the 2026-12-04 ablation's stress probe is that missing test.
+  it('treats a saved timeout of 0 as unset and falls back to the global --timeout', async () => {
+    proxySpy.mockClear();
+    await executeGrpc(grpcRequest('unary', { timeout: 0 }), opts);
+    expect(proxySpy.mock.calls[0]?.[0]).toMatchObject({ timeout: 5000 });
+  });
 });
 
 describe('gRPC executor — 64-bit integer precision', () => {

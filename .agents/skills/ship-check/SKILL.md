@@ -5,7 +5,7 @@ argument-hint: '[--quick | --full] (default: scope to the current diff)'
 allowed-tools: Bash, Read, Grep, Glob, Agent, Task, Skill
 ---
 
-You are running the Restura ship-readiness gate. First invoke the `restura-production-checks` skill so its gotchas are loaded. Then execute the gates below, collect results, and produce ONE consolidated checklist. Do not stop at the first failure — run everything, then report.
+You are running the Restura ship-readiness gate. Then execute the gates below, collect results, and produce ONE consolidated checklist. Do not stop at the first failure — run everything, then report.
 
 Scope: `$ARGUMENTS`. If `--quick`, skip builds, e2e, and bundle size. If `--full`, include them. Default: run the core gate + builds, skip e2e unless the diff touches protocol/transport code.
 
@@ -25,7 +25,7 @@ Determine the diff under review: `git diff --stat main...HEAD` and `git status -
    - `restura-docs-steward` — always (CI has no content-parity gate). Run `npm run docs:check` alongside it.
    - **Fresh-context code review** — for any non-trivial diff, also invoke the repo's `code-review` skill (`.claude/skills/code-review`, three parallel axes: Correctness, Standards, Spec) against the same base. A reviewer that did not write the code is not influenced by the authoring session's reasoning; the agents above check domain properties, its Correctness axis checks bugs, edge cases, error paths and cross-harness seams, picks Quick/Standard/Deep from the diff (`REVIEW.md`) and verifies Important findings before posting them. Treat its **Important (blocking)** Correctness findings as ship blockers; `Nit` and `Pre-existing` never block.
 6. **Builds** (unless `--quick`) — `npm run build` and `npm run electron:compile`. Start these as **background Bash** in the same message as the agent dispatch so they overlap the fan-out — running them afterwards serializes the two slowest gates. `electron:compile` includes `verify-packaged-main-requires.mjs --check-dev-dependencies`.
-7. **Desktop launch** (unless `--quick`, and only when the diff touches `electron/`, `electron-builder.json`, or `scripts/smoke-packaged-electron.mjs` / `scripts/smoke-unpacked-electron.mjs` / `scripts/verify-packaged-main-requires.mjs` / `scripts/verify-asar-renderer.mjs`) — follow `verify-desktop-change`: `npm run electron:build:web` if `dist/web/index.html` is missing, then `npm run electron:smoke:unpacked`. That is the unpackaged `RESTURA_SMOKE=1` launch. If `dist/installers` already contains an `app.asar`, run the two asar verifiers and `node scripts/smoke-packaged-electron.mjs` as well. On `--quick`, say the launch was not run.
+7. **Desktop launch** (unless `--quick`, and only when the diff touches `electron/`, `electron-builder.json`, or `scripts/smoke-packaged-electron.mjs` / `scripts/smoke-unpacked-electron.mjs` / `scripts/verify-packaged-main-requires.mjs` / `scripts/verify-asar-renderer.mjs`): `npm run electron:build:web` if `dist/web/index.html` is missing, then `npm run electron:smoke:unpacked`. That is the unpackaged `RESTURA_SMOKE=1` launch. If `dist/installers` already contains an `app.asar`, run the two asar verifiers and `node scripts/smoke-packaged-electron.mjs` as well. On `--quick`, say the launch was not run.
 8. **Bundle size** (only `--full`) — `npm run size`.
 9. **e2e** (only `--full`, or if protocol/transport changed) — `npm run test:e2e`.
 

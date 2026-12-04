@@ -27,7 +27,7 @@
  * (or a cloud session's) usage. `--snapshot` writes this machine's cumulative
  * summary (counts only, no ids) to evals/metrics/<date>--<label>.json, which IS
  * committed; `--merged` adds the latest snapshot of every other label to the
- * local report. See docs/agents/delivery.md "Measurement".
+ * local report.
  *
  * Usage:
  *   node scripts/skill-usage-report.mjs                      # human-readable tables

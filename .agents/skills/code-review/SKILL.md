@@ -43,7 +43,7 @@ Also read `REVIEW.md`'s reliability checklist. For each item whose trigger match
 
 Spec, in order: issue references in commits or the PR body (`gh issue view <n>`); `--spec <path>`; a file under `docs/`, `specs/` or `.scratch/` matching the branch. None → skip the Spec axis and say "no spec available".
 
-Standards list: `CLAUDE.md`/`AGENTS.md`, `docs/agents/architecture.md`, the relevant `docs/adr/*`, and `.claude/skills/restura-feature-dev/references/*` when the diff touches a feature or protocol; `CODING_STANDARDS.md` / `CONTRIBUTING.md` whenever they exist. Pass paths, not contents.
+Standards list: `CLAUDE.md`/`AGENTS.md`, the relevant `docs/adr/*`.md` / `CONTRIBUTING.md` whenever they exist. Pass paths, not contents.
 
 ### 4. Rounds (re-reviews)
 

@@ -66,7 +66,7 @@ describe('Claude Stop hook', () => {
 
     const parsed = JSON.parse(output) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('verify-desktop-change');
+    expect(parsed.reason).toContain('electron:smoke:unpacked');
     expect(parsed.reason).toContain('electron:smoke:unpacked');
   });
 

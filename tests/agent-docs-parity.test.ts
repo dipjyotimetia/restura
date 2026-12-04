@@ -14,6 +14,6 @@ describe('agent instruction files', () => {
   // Always-loaded text is paid for on every turn of every session. Raising this cap
   // needs an eval run that shows the extra text earns it (ADR-0033).
   it('AGENTS.md stays within its always-loaded budget', () => {
-    expect(statSync(join(process.cwd(), 'AGENTS.md')).size).toBeLessThanOrEqual(5200);
+    expect(statSync(join(process.cwd(), 'AGENTS.md')).size).toBeLessThanOrEqual(2200);
   });
 });

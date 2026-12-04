@@ -4,7 +4,7 @@
 // Two CI gates diff generated artifacts and fail on any drift
 // (`verify:opencollection-types`, `capabilities:check`). Hand-editing the
 // output instead of the source is a recurring trap (see the
-// restura-production-checks skill). This hook denies the edit and tells Claude
+// capabilities:check gate). This hook denies the edit and tells Claude
 // which source to edit + how to regenerate, turning a future CI failure into an
 // immediate course-correction.
 //

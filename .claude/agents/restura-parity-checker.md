@@ -1,6 +1,6 @@
 ---
 name: restura-parity-checker
-description: Use to review a feature change for web/desktop wiring parity — the #1 bug class in Restura's shared-renderer architecture. Trigger after adding or modifying a protocol, transport, auth method, or any networked feature, before merging. Verifies the renderer, Worker, and Electron-main layers are all wired consistently and the capability matrix reflects reality. Complements restura-feature-dev (which guides authoring); this is the after-the-fact reviewer.
+description: Use to review a feature change for web/desktop wiring parity — the #1 bug class in Restura's shared-renderer architecture. Trigger after adding or modifying a protocol, transport, auth method, or any networked feature, before merging. Verifies the renderer, Worker, and Electron-main layers are all wired consistently and the capability matrix reflects reality. Complements This is the after-the-fact reviewer.
 tools: Read, Grep, Glob, Bash
 model: inherit
 effort: high
@@ -83,4 +83,4 @@ The CLI re-implements execution for headless runs and drifts silently. For any p
 - npm run type-check:all; npm run capabilities:check
 ```
 
-Point to `references/gotchas.md` and `references/layer-electron.md` in the `restura-feature-dev` skill for the authoring detail. If parity is complete, say so.
+If parity is complete, say so.
