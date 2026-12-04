@@ -1,5 +1,6 @@
 import type { AgentTool, AgentToolSourceAdapter, ToolSource } from '@shared/agent-lab';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
+import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
 import {
   findInheritedAuthWithSource,
   resolveEffectiveAuth,
@@ -14,23 +15,7 @@ import type { Collection, CollectionItem, HttpRequest, Response } from '@/types'
 
 type ExecuteHttp = (request: HttpRequest, signal?: AbortSignal) => Promise<Response>;
 
-export function redactToolUrl(raw: string): string {
-  try {
-    const url = new URL(raw);
-    url.username = '';
-    url.password = '';
-    url.hash = '';
-    for (const key of [...url.searchParams.keys()]) {
-      url.searchParams.set(key, 'REDACTED');
-    }
-    return url.toString();
-  } catch {
-    // A malformed/templated URL has no trustworthy authority/query boundary.
-    // Omitting it entirely is safer than regex-redacting only the substrings we
-    // happened to recognise (whitespace and malformed userinfo can evade that).
-    return '[REDACTED INVALID URL]';
-  }
-}
+export { redactToolUrl };
 
 export function createResturaRequestTool(
   request: HttpRequest,

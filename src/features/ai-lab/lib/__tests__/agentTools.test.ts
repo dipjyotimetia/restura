@@ -100,8 +100,8 @@ describe('Restura request agent tools', () => {
       vi.fn()
     );
 
-    expect(tool.definition.description).toContain('token=REDACTED');
-    expect(tool.definition.description).toContain('view=REDACTED');
+    expect(tool.definition.description).toContain('token=[REDACTED]');
+    expect(tool.definition.description).toContain('view=[REDACTED]');
     expect(tool.definition.description).not.toMatch(/alice|secret|signed|full|frag/);
   });
 
