@@ -97,6 +97,23 @@ export const ConsoleEntrySchema = z.object({
       .optional()
       .catch(undefined),
     mcpOutcome: z.enum(['result', 'tool-error', 'jsonrpc-error']).optional().catch(undefined),
+    contract: z
+      .object({
+        status: z.enum(['pass', 'fail', 'skipped']),
+        operationId: z.string().optional(),
+        pathTemplate: z.string().optional(),
+        matchedResponseKey: z.string().nullable().optional(),
+        violations: z.array(
+          z.object({
+            path: z.string(),
+            message: z.string(),
+            keyword: z.string().optional(),
+          })
+        ),
+        reason: z.string().optional(),
+      })
+      .optional()
+      .catch(undefined),
   }),
   scriptLogs: z.array(ConsoleLogSchema).optional(),
   tests: z.array(ConsoleTestSchema).optional(),
