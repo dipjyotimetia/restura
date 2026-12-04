@@ -726,7 +726,9 @@ export async function importDexieData(backupJson: string): Promise<void> {
       }
       stored = { ...row, encryptedData };
     }
-    (data[table] ??= []).push(stored);
+    const rows = data[table] ?? [];
+    rows.push(stored);
+    data[table] = rows;
   }
 
   await db.importAllData({ version: backup.version ?? 0, data: data as never });

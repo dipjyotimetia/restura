@@ -77,7 +77,7 @@ export const useEvalRunStore = create<EvalRunState>()(
           const run = s.runs[runId];
           // A finished run is sealed: late cells from in-flight workers must not
           // land after the report was saved.
-          if (!run || run.status !== 'running' || cells.length === 0) return {};
+          if (run?.status !== 'running' || cells.length === 0) return {};
           return { runs: { ...s.runs, [runId]: { ...run, cells: [...run.cells, ...cells] } } };
         }),
       finishRun: (runId, status) =>
