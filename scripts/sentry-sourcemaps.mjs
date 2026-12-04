@@ -11,6 +11,11 @@
  * project is provisioned). Each release runs this on every desktop OS leg;
  * debug IDs are content-derived, so re-uploading the identical renderer/main
  * maps is idempotent (Sentry dedups by debug ID + release).
+ *
+ * @sentry/cli 4 ships a pure-JS `sentry` bin (no native binary, no install
+ * script) whose `sourcemaps inject|upload` take ONE directory each, so we
+ * run the package's bin with this Node once per directory. Org/project still
+ * come from SENTRY_ORG / SENTRY_PROJECT.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -27,14 +32,23 @@ const { version } = JSON.parse(readFileSync(path.join(repoRoot, 'package.json'),
 const release = `restura@${version}`;
 const paths = ['dist/web', 'dist/electron'];
 
+// Read the bin from the package manifest (its `exports` hides package.json
+// from require.resolve) so a renamed or moved bin is picked up, not guessed.
+const cliDir = path.join(repoRoot, 'node_modules', '@sentry', 'cli');
+const cliPkg = JSON.parse(readFileSync(path.join(cliDir, 'package.json'), 'utf8'));
+const cliBin = typeof cliPkg.bin === 'string' ? cliPkg.bin : Object.values(cliPkg.bin ?? {})[0];
+if (!cliBin) {
+  console.error(`@sentry/cli@${cliPkg.version} declares no bin.`);
+  process.exit(1);
+}
+
 function sentryCli(...args) {
-  const result = spawnSync('npx', ['@sentry/cli', ...args], {
+  const result = spawnSync(process.execPath, [path.join(cliDir, cliBin), ...args], {
     stdio: 'inherit',
     cwd: repoRoot,
-    shell: process.platform === 'win32',
   });
   if (result.status !== 0) process.exit(result.status ?? 1);
 }
 
-sentryCli('sourcemaps', 'inject', ...paths);
-sentryCli('sourcemaps', 'upload', '--release', release, ...paths);
+for (const dir of paths) sentryCli('sourcemaps', 'inject', dir);
+for (const dir of paths) sentryCli('sourcemaps', 'upload', '--release', release, dir);

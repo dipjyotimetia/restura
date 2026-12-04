@@ -291,7 +291,7 @@ jobs:
 
       - name: Verify registry signatures
         if: ${{ steps.reuse.outputs.skip != 'true' }}
-        run: npm audit signatures
+        run: node scripts/audit-signatures.mjs
 
       # `validate` covers every release surface: type-check:all (renderer,
       # electron, worker, echo, cli), build:workspaces, and electron:compile.
@@ -701,17 +701,17 @@ jobs:
           # No dependency cache in release jobs (cache poisoning, #1291).
           cache: ""
 
-      # Install scripts off (#1292); then rebuild only the two approved
-      # packages this job needs: @sentry/cli (source-map upload) and
-      # electron-winstaller (Windows Squirrel 7-Zip). Electron downloads its
+      # Install scripts off (#1292); then rebuild only the approved package
+      # this job needs: electron-winstaller (Windows Squirrel 7-Zip).
+      # @sentry/cli 4 is pure JS with no install script. Electron downloads its
       # binary lazily, and electron-builder rebuilds native deps itself.
       - name: Install dependencies
         shell: bash
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
-          npm rebuild @sentry/cli electron-winstaller
+          node scripts/audit-signatures.mjs
+          npm rebuild electron-winstaller
 
       # For prerelease builds the release job tags current HEAD without bumping
       # package.json on main. Set the version locally here so the packaged app
@@ -929,7 +929,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
 
       - name: Build CLI
         # The `cli` workspace (by dir path, so it survives a package rename).
@@ -1145,7 +1145,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
 
       - name: Build
         env:
