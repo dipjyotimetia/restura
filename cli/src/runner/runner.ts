@@ -16,8 +16,9 @@ import type {
   RunMeta,
   RunResult,
   ScriptConsoleLine,
+  SkippedRunItem,
 } from '../reporters/types.js';
-import { type LoadedRequest, loadCollection } from './collectionLoader.js';
+import { type LoadedRequest, loadCollection, type SkippedItem } from './collectionLoader.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
 import { collectionTlsOverrideWarning } from './executors/http-transport.js';
@@ -115,6 +116,10 @@ export interface RunOptions {
   sseDurationMs?: number;
   /** SSE: stop after this many events. */
   sseMaxEvents?: number;
+  /** WebSocket: how long to hold a socket open (ms). */
+  wsDurationMs?: number;
+  /** WebSocket: stop after this many incoming messages. */
+  wsMaxMessages?: number;
   /** TLS options for outbound HTTPS (custom CA / client cert / insecure). */
   tls?: TlsOptions;
   /** Explicit HTTP(S) proxy URL. Overrides the HTTP_PROXY env var and composes with `tls`. */
@@ -431,6 +436,10 @@ async function runCollectionWithSessions(
               ? { sseDurationMs: options.sseDurationMs }
               : {}),
             ...(options.sseMaxEvents !== undefined ? { sseMaxEvents: options.sseMaxEvents } : {}),
+            ...(options.wsDurationMs !== undefined ? { wsDurationMs: options.wsDurationMs } : {}),
+            ...(options.wsMaxMessages !== undefined
+              ? { wsMaxMessages: options.wsMaxMessages }
+              : {}),
             ...(dispatcher ? { dispatcher } : {}),
             ...(options.tls ? { tls: options.tls } : {}),
             ...(options.proxy ? { proxy: options.proxy } : {}),
@@ -553,6 +562,7 @@ async function runCollectionWithSessions(
   );
   const interrupted = options.signal?.aborted === true;
 
+  const skippedItems = skippedRunItems(loaded.skipped ?? [], options.filter);
   const notSent = results.filter((r) => r.notSent).length;
   const skipped = results.filter((r) => r.skipped).length;
   const summary: RunResult['summary'] = {
@@ -562,6 +572,7 @@ async function runCollectionWithSessions(
     errored: results.filter((r) => r.errorMessage !== undefined).length,
     ...(notSent > 0 ? { notSent } : {}),
     ...(skipped > 0 ? { skipped } : {}),
+    ...(skippedItems.length > 0 ? { skippedItems: skippedItems.length } : {}),
   };
 
   const final: RunResult = {
@@ -572,9 +583,42 @@ async function runCollectionWithSessions(
     durationMs: Date.now() - meta.startedAt,
     requests: results,
     summary,
+    ...(skippedItems.length > 0 ? { skippedItems } : {}),
     ...(interrupted ? { interrupted: true } : {}),
     ...(loaded.importReport ? { importReport: loaded.importReport } : {}),
   };
   await reporter.onEnd(final);
   return final;
+}
+
+/**
+ * The loader's unrunnable items as report entries, narrowed by the same
+ * `--folder` / `--include` / `--exclude` rules as requests (a filtered-out
+ * item was not asked for, so it is not reported as skipped).
+ */
+function skippedRunItems(
+  skipped: SkippedItem[],
+  filter: FilterOptions | undefined
+): SkippedRunItem[] {
+  const kept = filter
+    ? applyFilters(
+        skipped.map((s) => ({
+          relativePath: s.path,
+          folderPath: s.folderPath,
+          type: 'http' as const,
+          request: { name: s.name } as LoadedRequest['request'],
+        })),
+        filter
+      )
+    : null;
+  const keptPaths = kept ? new Set(kept.map((k) => k.relativePath)) : null;
+  return skipped
+    .filter((s) => keptPaths === null || keptPaths.has(s.path))
+    .map((s) => ({
+      name: s.name,
+      path: s.path,
+      type: s.type,
+      status: 'skipped',
+      reason: s.reason,
+    }));
 }

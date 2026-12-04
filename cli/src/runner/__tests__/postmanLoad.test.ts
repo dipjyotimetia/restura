@@ -111,7 +111,7 @@ describe('loadCollection — Postman', () => {
     expect(deep?.folderPath.slice(0, 2)).toEqual(['Outer', 'Inner']);
   });
 
-  it('loads a v3 single JSON file; skips placeholders and broker presets with a reason', async () => {
+  it('loads a v3 single JSON file; runs WebSocket, skips placeholders and other presets with a reason', async () => {
     const stderr = quietStderr();
     const loaded = await loadCollection(ALL_KINDS);
     expect(loaded.format).toBe('postman-v3');
@@ -120,10 +120,14 @@ describe('loadCollection — Postman', () => {
     const names = loaded.requests.map((r) => r.request.name);
     // MCP stdio imports as a disabled placeholder folder (#1210), never a runnable request.
     expect(names.some((n) => n.includes('Local MCP'))).toBe(false);
-    expect(names.some((n) => n.includes('Echo socket'))).toBe(false);
+    // WebSocket is runnable in the CLI (#881): it loads as a websocket request.
+    expect(loaded.requests.find((r) => r.request.name === 'Echo socket')?.type).toBe('websocket');
+    expect(loaded.skipped?.map((i) => i.type)).toEqual(
+      expect.arrayContaining(['placeholder', 'socketio', 'kafka'])
+    );
+    expect(loaded.skipped?.every((i) => i.reason.length > 0)).toBe(true);
     const out = stderr.mock.calls.map((c) => String(c[0])).join('');
     expect(out).toMatch(/Local MCP/);
-    expect(out).toMatch(/skipping WebSocket preset "Echo socket"/);
     expect(out).toMatch(/skipping Socket.IO preset "Chat"/);
     expect(out).toMatch(/skipping Kafka preset/);
     // Secret variable: value-less, never folded in as an empty value.
