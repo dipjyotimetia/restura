@@ -1,0 +1,31 @@
+---
+title: Backup & restore
+description: Export everything Restura stores locally to one file, optionally encrypted, and restore it with a preview.
+---
+
+**Settings → Data → Backup** exports the data Restura keeps on this device — collections, environments, history, settings and the AI and protocol stores — to one JSON file, and restores it later. It works the same on web, self-hosted and desktop.
+
+## What is and isn't in a backup
+
+- Included: everything held in the local database.
+- **Not included: the secret vault.** Tokens, passwords and key passphrases kept in the secure vault are never exported. Re-enter them after restoring on another device.
+- A backup without a passphrase is plaintext and can contain credentials saved in your data. Store it securely and don't share it.
+
+## Format
+
+Backups are format **v2**: the stores plus a manifest holding a SHA-256 hash, item count and persisted version per store. Restore recomputes the hashes, so a modified or truncated file is detected.
+
+You can set an optional **passphrase** (at least 8 characters). The file is then encrypted with AES-256-GCM using a key derived with PBKDF2-SHA256 at 600,000 iterations (files asking for fewer are refused). If you lose the passphrase the backup cannot be recovered.
+
+## Restoring
+
+1. Choose the file. For an encrypted backup you are asked for the passphrase.
+2. A **preview** lists each store with its item count, the backup's version against this app's, and whether a migration will run. Older plaintext backups show that they could not be verified.
+3. Confirm to restore. This replaces matching records on this device, then reloads the app.
+
+Nothing is written if the passphrase is wrong or the file is tampered with or truncated. A backup made by a newer version of Restura than the one you are running is blocked in the preview; update the app first. Older **v1** plaintext backups still import, but have no manifest, so they cannot be integrity-checked.
+
+## Related
+
+- [Secrets & vaults](/guides/secrets/)
+- [Security model](/architecture/security/)

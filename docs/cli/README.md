@@ -36,6 +36,10 @@ Supported protocols in collection runs: HTTP, GraphQL, gRPC (unary), SSE, WebSoc
 | `skippedItems[]` | Items the CLI cannot run: `{ name, path, type, status: "skipped", reason }`. Present only when non-empty; also shown as `<skipped message="…"/>` in JUnit, a row in HTML and a stderr notice |
 | `importReport`, `interrupted` | Postman import loss report; `true` when the run was cancelled |
 
+### Contract validation
+
+If the collection attaches an OpenAPI spec, `restura run` validates each HTTP response against it and adds a per-request `contract` object (`status` `pass` / `fail` / `skipped`, `operationId`, `violations[]`, `reason`) to the JSON report. A `fail` adds a failed `Contract: …` assertion, fails the request, and appears as a `<failure>` in JUnit. Pass `--no-contract` to turn it off. Limits: URL-sourced specs are not fetched (a warning is printed and nothing is validated; embed the spec or reference a file), and folder-level spec overrides are ignored.
+
 ## CI examples
 
 Copy-paste-ready pipelines:

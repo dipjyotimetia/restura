@@ -157,6 +157,7 @@ export default defineConfig({
             { label: 'Desktop updates', slug: 'guides/electron-updates' },
             { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
             { label: 'Import & export', slug: 'guides/import-export' },
+            { label: 'Backup & restore', slug: 'guides/backup' },
           ],
         },
         {

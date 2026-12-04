@@ -8,9 +8,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 [GitHub Releases](https://github.com/dipjyotimetia/restura/releases) are the
 canonical notes (`docs/RELEASE_NOTES_TEMPLATE.md`). The sections from 1.16.0
 through 1.19.0 below are those published bodies, with the SBOM footer omitted.
-Older tags are not copied here. `main` is v1.19.0, so there is nothing unreleased.
+Older tags are not copied here. `main` is v1.19.0; changes since then are listed under Unreleased.
 
 ## [Unreleased]
+
+### Added
+
+- **Contract validation.** An OpenAPI spec attached to a collection now
+  validates HTTP responses on send (a **Contract** tab in the response pane), in
+  app collection runs (a violation fails the row) and in `restura run`
+  (`--no-contract` opts out). The CLI reads inline and file specs only; it does
+  not fetch URL-sourced specs or read folder-level overrides.
+- **CLI runs WebSocket items** (#881), with `--ws-duration` and `--ws-messages`.
+- **CLI reports list items it cannot run.** Kafka / MQTT / Socket.IO presets and
+  placeholders appear as `skippedItems` in the JSON, JUnit and HTML reports;
+  `--fail-on-skip` exits 1 if any item was skipped.
+- The JSON report carries a `schemaVersion` (currently `1`); the contract is
+  `docs/cli/run-result.schema.json`.
 
 ### Changed
 
@@ -25,6 +39,18 @@ Older tags are not copied here. `main` is v1.19.0, so there is nothing unrelease
 
 ### Security
 
+- **AI context is sanitised further** (#977). The request URL sent to a provider
+  loses userinfo and fragment, query values become `[REDACTED]` and secret-shaped
+  path segments (JWT, long hex, known token formats) are masked; hosts and other
+  path segments are still sent. Response bodies, headers and tool outputs are
+  fenced as untrusted data.
+- **History is redacted at write time** (#924): literal credentials in headers,
+  auth and the resolved URL are blanked when an entry is saved, keeping
+  `{{var}}`-only templates. A v4 store migration scrubs entries saved earlier.
+- **Web builds no longer persist WebSocket / Socket.IO / MCP credentials**
+  (#928): handshake headers, Socket.IO `auth` / query / extra headers and MCP
+  connection headers are blanked in browser storage and re-entered after a reload.
+  Desktop keeps them in its encrypted store.
 - **Breaking for self-host:** `WORKER_PROXY_TOKEN` must be at least 32
   characters; a shorter token makes every `/api` request return 503. Generate
   one with `openssl rand -hex 32`. Failed proxy auth is now throttled per
