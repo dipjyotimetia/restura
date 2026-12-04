@@ -26,7 +26,6 @@ export const DEFAULT_LOCKFILES = [
   'docs-site/package-lock.json',
   '.github/tools/claude-code/package-lock.json',
   '.github/tools/cyclonedx/package-lock.json',
-  '.github/tools/openwiki/package-lock.json',
   '.github/tools/publish/package-lock.json',
 ];
 

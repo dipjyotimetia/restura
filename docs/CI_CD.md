@@ -25,7 +25,6 @@ secret scanning, required reviewers, secrets).
 | **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Renovate and alert remediation are the fix path).                                                                           |
 | **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
-| **OpenWiki update**       | `.github/workflows/openwiki-update.yml`          | weekly, manual                           | Runs [OpenWiki](https://github.com/langchain-ai/openwiki) against OpenRouter to diff recent commits and open a PR updating `openwiki/`, the agent-facing docs (see §8). |
 | **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). A stable publish also runs when the `release/prepare` PR from `restura-bot[bot]` is merged to `main` | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
 | **Release signing check** | `.github/workflows/release-signing-check.yml`    | weekly, manual, signing config on `main` | Signs the macOS app with the real Developer ID cert (no notarize, no publish) so signing regressions surface before release day.                                        |
 | **VS Code extension**     | `.github/workflows/extension-vscode-release.yml` | tag `vscode-v*.*.*` + manual dry-run     | Package + publish `restura-vscode` to the VS Code Marketplace + Open VSX; attach `.vsix` to a GitHub release.                                                           |
@@ -424,13 +423,9 @@ release:
   to a `push`/dispatch trigger is the prerequisite; see
   [`SUPPLY_CHAIN_HARDENING.md` §4](./SUPPLY_CHAIN_HARDENING.md#4-deliberately-not-done-yet).
 
-### 8. OpenWiki documentation updates
+### 8. CI-only tools
 
-`openwiki-update.yml` runs [OpenWiki](https://github.com/langchain-ai/openwiki)
-weekly to keep `openwiki/` — the machine-readable docs coding agents reference —
-in sync with recent commits. It opens a PR rather than pushing directly.
-
-CI-only tools installed outside the root lockfile (OpenWiki here, the Claude Code
+CI-only tools installed outside the root lockfile (the Claude Code
 CLI in `eval-harness.yml`, the CycloneDX SBOM generator in `release.yml`, and the
 marketplace publishers in the extension workflows) are pinned by lockfile under
 `.github/tools/<tool>/` and installed with `npm ci --prefix`, so every
@@ -440,27 +435,6 @@ transitive package is integrity-checked (OpenSSF Scorecard
 `package.json` and run `npm install --package-lock-only --ignore-scripts` in
 that folder. Renovate proposes monthly, cooled-down bumps for every
 `.github/tools/*` folder (`ci-tools` group).
-
-- ✅ Set **`OPENROUTER_API_KEY`** in **Settings → Secrets and variables →
-  Actions**. This is the only required secret; the workflow defaults
-  `OPENWIKI_MODEL_ID` to `deepseek/deepseek-v4-pro` (1M context, cheaper on
-  both input and output than OpenWiki's own `z-ai/glm-5.2` default — chosen
-  for price; edit the `env:` block in the workflow to point at a different
-  model or provider, e.g. `deepseek/deepseek-v4-flash` for an even cheaper,
-  lower-fidelity run).
-- ✅ **Settings → Actions → General → Workflow permissions → "Allow GitHub
-  Actions to create and approve pull requests"** — on. `peter-evans/create-pull-request`
-  uses the default `GITHUB_TOKEN` to open the PR; without this setting the step
-  fails with a `GitHub Actions is not permitted to create or approve pull
-requests` error.
-- The workflow only ever touches `openwiki/` (`add-paths: openwiki`) and opens
-  against a stable `openwiki/update` branch, so repeated runs update the same
-  PR instead of piling up new ones.
-- First run must be a manual **Actions → OpenWiki Update → Run workflow**
-  dispatch (or `openwiki --init` run locally and committed) to seed the
-  `openwiki/` directory — the scheduled job only handles incremental `--update`
-  diffs.
-
 
 ### AI-agent workflows
 
@@ -480,7 +454,6 @@ run no agent.
 | `claude-security-review.yml` | PR diff | `pull_request` (checks out the merge ref; not `pull_request_target`). Same-repo, non-draft, non-bot; label to re-run | `GITHUB_TOKEN` read-only; Claude App token via OIDC | `Agent`, `Read`, `Glob`, `Grep`, `Write`, `git diff/log/show`, `gh pr view/diff/comment`; no general `Bash` |
 | `dependabot-remediate.yml` | Dependabot alert and advisory text | Schedule / dispatch, `main` only | Remediate job: `contents: read`; the restura-bot token exists only in the later `publish` job, after a policy gate checks the patch | `Read/Glob/Grep`, `Edit` of `package.json` files only, `npm install/update --package-lock-only --ignore-scripts`, `npm ls/explain/view/audit` |
 | `eval-harness.yml` | Eval cases (repo content) and a same-repo PR | Dispatch (harness or routing), `eval-harness` label (harness test split only), or observe mode on a same-repo non-draft non-bot PR that touches `REVIEW.md`, `eval-harness.yml`, or the `code-review` skill | `contents: read`; Claude OAuth token | `Bash` inside the Claude Code sandbox, egress limited to the Claude API and the npm registry |
-| `openwiki-update.yml` | Commit history | Schedule / dispatch | Job `contents`/`pull-requests: write`, but the checkout token is not persisted; the PR is opened by `create-pull-request`, not by the agent | OpenWiki CLI (OpenRouter) |
 
 Agent configuration (`.claude/`, `.agents/`, `AGENTS.md`, `CLAUDE.md`,
 `skills-lock.json`) is a sensitive path in `.github/CODEOWNERS`. Review hook and

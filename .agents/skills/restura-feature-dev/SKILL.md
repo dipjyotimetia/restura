@@ -19,7 +19,7 @@ This multi-backend design is the central thing to understand. **Most feature bug
 Before writing any code, identify which category the work falls into. Wiring requirements differ.
 
 **A. New protocol or new request type** — e.g. SSE, MQTT, SignalR, GraphQL subscriptions.
-The heaviest case. Touches: a new `src/features/<name>/` folder, an executor with `isElectron()` branching, a Worker handler in `worker/handlers/`, an Electron IPC handler in `electron/main/`, a Zod schema in `electron/main/ipc/validators/<area>.ts`, the preload bridge, and `electron/types/electron-api.ts` (plus a module under `electron/types/api/`). Read **`references/adding-new-protocol.md`** for the end-to-end walkthrough.
+The heaviest case. Touches: a new `src/features/<name>/` folder, an executor with `isElectron()` branching, a Worker handler in `worker/handlers/`, an Electron IPC handler in `electron/main/`, a Zod schema in `electron/main/ipc/validators/<area>.ts`, the preload bridge, and `electron/types/electron-api.ts` (plus a module under `electron/types/api/`). Use the `new-protocol` skill for the end-to-end checklist.
 
 **B. Extension on an existing protocol** — e.g. new auth method, new gRPC streaming mode, new HTTP option.
 Touches the existing executor in `src/features/<protocol>/lib/`, possibly the Worker handler and the Electron IPC handler. UI updates land in the existing `RequestBuilder`. **Most likely failure mode: forgetting the IPC handler — desktop silently uses the old code path with no compile error.**
@@ -76,10 +76,7 @@ Several legacy files have `'use client'` at the top. **It's a no-op in Vite.** D
 
 Read the focused reference for each layer your category touches:
 
-- `references/layer-renderer.md` — feature folder layout, executor pattern, Zustand stores, hooks, UI composition
-- `references/layer-worker.md` — Hono handler signature, SSRF guards, error shape, response size limits
 - `references/layer-electron.md` — IPC channel naming, Zod validation, preload bridge, rate limiting, type declarations
-- `references/adding-new-protocol.md` — end-to-end checklist for category A
 - `references/gotchas.md` — non-obvious traps; **read once before any non-trivial change**
 
 Load only the references your category needs.

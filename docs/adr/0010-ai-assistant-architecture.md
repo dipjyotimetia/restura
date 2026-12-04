@@ -81,5 +81,4 @@ otherwise unchanged; adding host redaction later would need a new amendment and 
 
 - Code: `src/features/ai/` (`lib/promptBuilder.ts`, `lib/contextSnapshot.ts`, `lib/streamConsumer.ts`, `store.ts`), `electron/main/ai-handler.ts`, `shared/protocol/ai/`
 - User guide: docs-site `/guides/ai-assistant/`
-- Design: `docs/superpowers/specs/2026-05-24-ai-chat-foundation-design.md`
 - Related: [ADR 0007 (SecretRef)](./0007-secret-ref-pattern.md), [ADR 0012 (capability matrix)](./0012-capability-matrix-source-of-truth.md)

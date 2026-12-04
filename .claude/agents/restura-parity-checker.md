@@ -29,7 +29,7 @@ You review Restura changes for cross-harness wiring parity. The renderer is ONE 
 
 **Electron (main)**
 
-- A handler exists in `electron/main/<p>-handler.ts`.
+- A handler exists in `electron/main/handlers/<p>-handler.ts`.
 - IPC channel name declared in its area module under `electron/shared/channels/` (composed by `electron/shared/channels.ts`).
 - Args validated by a Zod schema in an area module under `electron/main/ipc/validators/` (via `createValidatedHandler`), rate-limited (`electron/main/ipc/ipc-rate-limiter.ts`), sender-checked (`assertTrustedSender`).
 - Preload bridge in `electron/main/preload.ts` exposes the channel; the surface type-checks against `electron/types/electron-api.ts` (`satisfies ElectronAPI`).
@@ -60,7 +60,7 @@ The CLI re-implements execution for headless runs and drifts silently. For any p
 
 - IPC handler missing → desktop silently uses the old/HTTP path with no compile error.
 - Preload not updated → `window.electron.<x>` is undefined at runtime only.
-- Capability entry missing → `capabilities:check` fails in CI, not locally.
+- Capability entry missing → `capabilities:check` only checks the generated matrix is fresh; it does not notice a missing entry.
 - Worker handler added but Node entry adapter not → works on Cloudflare, breaks self-host.
 - CLI executor untouched → `restura run` behaves differently from the app, or ignores the new option with no error.
 - Registry entries added to a shared hot file instead of the per-area module (`electron/types/api/protocols/`, `src/lib/shared/capabilities/`, `electron/shared/channels/`) → merge conflicts across batches.
@@ -83,4 +83,4 @@ The CLI re-implements execution for headless runs and drifts silently. For any p
 - npm run type-check:all; npm run capabilities:check
 ```
 
-Point to `references/adding-new-protocol.md`, `gotchas.md`, and `layer-*.md` in the `restura-feature-dev` skill for the authoring detail. If parity is complete, say so.
+Point to `references/gotchas.md` and `references/layer-electron.md` in the `restura-feature-dev` skill for the authoring detail. If parity is complete, say so.

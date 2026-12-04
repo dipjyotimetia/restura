@@ -34,7 +34,7 @@ Each area has one dominant way of being wrong. Look for that first.
 
 Generated, vendored or evidence-only files; the diff command in the `code-review` skill excludes them:
 
-`package-lock.json`, `openwiki/**`, `docs/CAPABILITY_MATRIX.md`, `shared/opencollection/spec-types.ts`, `e2e/mocks/proto/gen/**`, `**/*.generated.ts`, `**/*.snap`, `evals/harness/fixtures/**`, `evals/harness/baselines/**`, `.claude/metrics/**`, `vendor/**`.
+`package-lock.json`, `docs/CAPABILITY_MATRIX.md`, `shared/opencollection/spec-types.ts`, `e2e/mocks/proto/gen/**`, `**/*.generated.ts`, `**/*.snap`, `evals/harness/fixtures/**`, `evals/harness/baselines/**`, `.claude/metrics/**`, `vendor/**`.
 
 ## Reliability checklist
 

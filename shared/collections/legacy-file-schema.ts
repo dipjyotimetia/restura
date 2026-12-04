@@ -5,7 +5,7 @@
  * `@/lib/opencollection`. This module is kept because the CLI runner
  * (`cli/src/runner/collectionLoader.ts`) and the Electron file watcher
  * still read the legacy layout. Removal is tracked in the Phase 1/3
- * roadmap (see `docs/superpowers/plans/2026-05-10-restura-roadmap.md`).
+ * roadmap.
  *
  * Legacy on-disk layout:
  *

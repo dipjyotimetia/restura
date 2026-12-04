@@ -43,7 +43,5 @@ Legacy `src/lib/shared/storage.ts` (localStorage adapter) is removed — all sto
 
 ## References
 
-- Plan: `docs/superpowers/plans/2026-05-08-multi-tab-store.md`
-- Roadmap: `docs/superpowers/plans/2026-05-08-roadmap.md`
 - Architecture: `docs/ARCHITECTURE.md` § Multi-tab request model
 - ADR-0001 (foundational shared protocol layer): `docs/adr/0001-shared-protocol-layer.md`

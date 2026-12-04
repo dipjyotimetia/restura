@@ -22,6 +22,8 @@ export interface SourcePatternRatchet {
   name: string;
   /** Path prefix(es) the count covers, e.g. 'src/' or ['src/', 'shared/']. */
   pathPrefix: string | readonly string[];
+  /** Optional regular-expression source the path must also match (prefixes cannot say "any subfolder"). */
+  pathPattern?: string;
   /** File extension(s) the count covers, e.g. '.tsx' or ['.ts', '.tsx']. */
   extension: string | readonly string[];
   /** Regular-expression source, matched globally. */
@@ -126,6 +128,7 @@ export function countSourcePatterns(
     (r) =>
       asList(r.pathPrefix).some((prefix) => path.startsWith(prefix)) &&
       asList(r.extension).some((extension) => path.endsWith(extension)) &&
+      (r.pathPattern === undefined || new RegExp(r.pathPattern).test(path)) &&
       isProductionSource(path)
   );
   if (ratchets.length === 0) return undefined;

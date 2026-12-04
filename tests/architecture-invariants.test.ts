@@ -442,12 +442,14 @@ describe('forbidden config keys', () => {
       [{ path: 'package.json', text: '{}' }],
       forbiddenConfigKeys
     );
-    expect(violations).toEqual([
-      expect.objectContaining({
-        rule: 'forbidden-config-key',
-        file: 'scripts/architecture.config.mts',
-      }),
-    ]);
+    expect(violations).toEqual(
+      forbiddenConfigKeys.map(() =>
+        expect.objectContaining({
+          rule: 'forbidden-config-key',
+          file: 'scripts/architecture.config.mts',
+        })
+      )
+    );
     expect(violations[0]!.message).toContain('update forbiddenConfigKeys.filePattern');
   });
 
@@ -502,7 +504,7 @@ describe('source pattern ratchets for invariants', () => {
     expect(countSourcePatterns('src/a.tsx', source, architecturePolicy)?.[name]).toBe(4);
     expect(countSourcePatterns('shared/b.ts', source, architecturePolicy)?.[name]).toBe(4);
     expect(countSourcePatterns('src/a.test.ts', source, architecturePolicy)).toBeUndefined();
-    expect(countSourcePatterns('worker/a.ts', source, architecturePolicy)).toBeUndefined();
+    expect(countSourcePatterns('worker/a.ts', source, architecturePolicy)?.[name]).toBeUndefined();
   });
 
   it('counts inline ipcMain handlers but not createValidated* registrations', () => {
@@ -518,6 +520,63 @@ describe('source pattern ratchets for invariants', () => {
       ipcMain.handle(channel, rateLimited(limiter, createValidatedEventHandler(channel, s, h)));
     `;
     expect(countSourcePatterns('electron/main/x.ts', source, architecturePolicy)?.[name]).toBe(3);
+  });
+});
+
+describe('invariant ratchets that replaced instruction prose', () => {
+  const count = (path: string, source: string, name: string) =>
+    countSourcePatterns(path, source, architecturePolicy)?.[name];
+
+  it('flags __dirname only below the electron/main/ root', () => {
+    const name = '__dirname in electron/main/ subfolders';
+    const source = "const p = path.join(__dirname, 'preload.js');";
+    expect(count('electron/main/handlers/x.ts', source, name)).toBe(1);
+    expect(count('electron/main/window-manager.ts', source, name)).toBeUndefined();
+  });
+
+  it('flags backend-only modules imported in shared/', () => {
+    const name = 'backend-only modules imported in shared/';
+    const source = [
+      "import { Agent } from 'undici';",
+      "import tls from 'node:tls';",
+      "const net = require('net');",
+      "import type { Fetcher } from './types';",
+    ].join('\n');
+    expect(count('shared/protocol/x.ts', source, name)).toBe(3);
+    expect(count('electron/main/handlers/x.ts', source, name)).toBeUndefined();
+  });
+
+  it('flags value imports in ipc-features.ts but not type imports', () => {
+    const name = 'value imports in electron/main/lifecycle/ipc-features.ts';
+    const source = "import type { A } from './a';\nimport { b } from './b';\nimport c from './c';";
+    expect(count('electron/main/lifecycle/ipc-features.ts', source, name)).toBe(2);
+  });
+
+  it('flags redirect-follow, shell execution and dynamic evaluation in every runtime', () => {
+    for (const path of [
+      'src/a.ts',
+      'shared/a.ts',
+      'electron/main/a.ts',
+      'worker/a.ts',
+      'cli/src/a.ts',
+    ]) {
+      const counts = countSourcePatterns(
+        path,
+        "fetch(u, { redirect: 'follow' }); spawn(c, { shell: true }); new Function('x'); import('node:vm');",
+        architecturePolicy
+      );
+      expect(counts?.["fetch redirect: 'follow' (SSRF guard is bypassed on the hop)"]).toBe(1);
+      expect(counts?.['shell execution (shell: true / execSync)']).toBe(1);
+      expect(counts?.['dynamic code evaluation (new Function / node:vm)']).toBe(2);
+    }
+  });
+
+  it('forbids ALLOW_PRIVATE_IPS in a wrangler config', () => {
+    const violations = evaluateForbiddenConfigKeys(
+      [{ path: 'wrangler.jsonc', text: '{ "vars": { "ALLOW_PRIVATE_IPS": "true" } }' }],
+      forbiddenConfigKeys
+    );
+    expect(violations.map((v) => v.message).join(' ')).toContain('ALLOW_PRIVATE_IPS');
   });
 });
 

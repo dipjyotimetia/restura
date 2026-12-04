@@ -30,7 +30,6 @@ on:
     types: [opened, ready_for_review, reopened, labeled]
     paths-ignore:
       - '**/*.md'
-      - 'openwiki/**'
       - '**/package-lock.json'
 
 permissions: {}

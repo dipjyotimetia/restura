@@ -8,7 +8,7 @@ effort: high
 
 Add a new protocol to Restura: **$ARGUMENTS**.
 
-First invoke the `restura-feature-dev` skill and read its `references/adding-new-protocol.md` — that is the authoritative walkthrough; this command is the execution checklist that drives it. Do NOT restate the skill; follow it.
+First invoke the `restura-feature-dev` skill (its `references/layer-electron.md` and `references/gotchas.md` hold the non-obvious parts); this command is the execution checklist. Do NOT restate the skill; follow it.
 
 Before writing code: confirm the protocol category with the user (new protocol = the heavy case touching all layers) and pick an existing protocol with the closest shape (e.g. SSE for streaming-over-HTTP, gRPC for binary RPC, Kafka/MQTT for broker transports) to mirror.
 

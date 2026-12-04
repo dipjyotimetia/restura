@@ -162,5 +162,3 @@ The `verify:opencollection-types` step (part of `npm run validate`) ensures the 
 
 - Vendored schema: [`vendor/opencollection/v1.0.0/`](../vendor/opencollection/v1.0.0/)
 - Implementation: [`shared/opencollection/`](../shared/opencollection/)
-- Phase 0 plan: [`docs/superpowers/plans/2026-05-10-phase-0-opencollection-foundation.md`](./superpowers/plans/2026-05-10-phase-0-opencollection-foundation.md)
-- Roadmap: [`docs/superpowers/plans/2026-05-10-restura-roadmap.md`](./superpowers/plans/2026-05-10-restura-roadmap.md)

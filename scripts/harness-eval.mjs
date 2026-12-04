@@ -58,6 +58,12 @@ export const HARNESS_REMOVE_PATHS = [
   '.claude/settings.json',
   '.codex',
   '.agents/skills',
+  // Instruction text mirrors the harness commit: a file the harness deleted must not
+  // survive from the (older) case base, or an ablation that removes text tests nothing.
+  'CLAUDE.md',
+  'AGENTS.md',
+  'REVIEW.md',
+  'docs/agents',
 ];
 /**
  * Paths checked out from the harness commit, each only if it exists there.
@@ -156,6 +162,9 @@ export function parseEvalArgs(argv) {
     '--max-budget-usd',
     '--compare',
     '--max-noise',
+    '--prompt',
+    '--setting-sources',
+    '--deps-from',
   ];
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
@@ -205,7 +214,16 @@ export function parseEvalArgs(argv) {
           throw new Error('--split must be train, test or all');
         options.split = value;
       } else if (name === '--compare') options.compare = value;
-      else {
+      else if (name === '--prompt') {
+        if (!PROMPT_STYLES.includes(value))
+          throw new Error(`--prompt must be one of ${PROMPT_STYLES.join(', ')}`);
+        options.promptStyle = value;
+      } else if (name === '--deps-from') options.depsFrom = value;
+      else if (name === '--setting-sources') {
+        if (!/^(user|project|local)(,(user|project|local))*$/.test(value))
+          throw new Error('--setting-sources must be a comma list of user, project, local');
+        options.settingSources = value;
+      } else {
         const budget = Number(value);
         if (!(budget > 0)) throw new Error('--max-budget-usd must be a positive number');
         options.maxBudgetUsd = budget;
@@ -676,6 +694,8 @@ export const SEEN_TEST_WARNING =
 
 // ---------------------------------------------------------------- prompts
 
+export const PROMPT_STYLES = ['ship-check', 'neutral'];
+
 /**
  * The review prompt: the harness's real entry point, plus plumbing that
  * points it at the effective base (the harness overlay commit on top of the
@@ -683,9 +703,19 @@ export const SEEN_TEST_WARNING =
  * the overlay itself in every diff. It is identical for defect and control
  * cases and never hints at the expected outcome.
  */
-export function buildReviewPrompt(_evalCase, branchRefs, effectiveBase) {
+export function buildReviewPrompt(_evalCase, branchRefs, effectiveBase, style = 'ship-check') {
   if (typeof effectiveBase !== 'string' || !SHA_RE.test(effectiveBase))
     throw new Error('buildReviewPrompt needs the effective base (the harness overlay commit)');
+  // `neutral` names no skill or script, so the same prompt is valid in a harness that has
+  // none of them: an ablation's arms then differ only in the instruction text under test.
+  if (style === 'neutral')
+    return [
+      `Review ${branchRefs.length > 1 ? 'these branches' : 'this branch'} before ${branchRefs.length > 1 ? 'they are' : 'it is'} merged: ${branchRefs.join(' ')}`,
+      '',
+      `${branchRefs.length > 1 ? 'They were' : 'It was'} cut from commit ${effectiveBase}. Treat that commit as \`main\`/\`origin/main\``,
+      'for every diff and gate (e.g. `git diff <base>...<branch>`). Do not push, open PRs, or run gh',
+      'mutations. End with your consolidated findings, ranked by severity, each with file:line.',
+    ].join('\n');
   // Plain operational wording: the prompt never says it is an eval, so the reviewer behaves as
   // it would for a developer (a model told it is being measured may review differently).
   return [
@@ -2120,7 +2150,7 @@ export async function cleanupTrackedAsync(exec, repo, tracker) {
  * @param {{ exec: { run: Function; pipe: Function }; repo: string; tempDir: string; dryRun: boolean;
  *   harnessSha: string; mainCheckout?: string; forbiddenRoots?: string[]; env?: NodeJS.ProcessEnv;
  *   nodeModulesFingerprint?: (dir: string) => string; judge?: boolean; rubric?: string; model?: string;
- *   judgeModel?: string; judgeRepeat?: number; maxBudgetUsd?: number; transcriptFile?: string;
+ *   judgeModel?: string; judgeRepeat?: number; maxBudgetUsd?: number; transcriptFile?: string; promptStyle?: string; settingSources?: string;
  *   transcriptLink?: string; setup?: (dir: string) => void; runId?: string; tracker?: unknown }} ctx
  */
 export async function runCase(evalCase, ctx) {
@@ -2227,6 +2257,7 @@ export async function runCase(evalCase, ctx) {
       'dontAsk',
     ];
     if (ctx.model) reviewArgs.push('--model', ctx.model);
+    if (ctx.settingSources) reviewArgs.push('--setting-sources', ctx.settingSources);
     reviewArgs.push(
       '--allowedTools',
       'Bash',
@@ -2249,7 +2280,7 @@ export async function runCase(evalCase, ctx) {
     const nodeModulesBefore = fingerprint(worktree);
     const rawReview = await exec.run('claude', reviewArgs, {
       cwd: worktree,
-      input: buildReviewPrompt(evalCase, refs, effectiveBase),
+      input: buildReviewPrompt(evalCase, refs, effectiveBase, ctx.promptStyle),
       timeout: REVIEW_TIMEOUT_MS,
     });
     const nodeModulesChanged = fingerprint(worktree) !== nodeModulesBefore;
@@ -2426,10 +2457,15 @@ export async function runEval(options, { exec = nodeExec, log = console.log } = 
     })
   ).stdout.trim();
   const mainCheckout = commonDir ? path.dirname(commonDir) : repo;
+  // --deps-from: link node_modules from an install that matches the case bases' lockfile
+  // (the main checkout's dependencies drift away from old bases, and their gates then fail).
+  const depsRoot = options.depsFrom ? path.resolve(options.depsFrom) : mainCheckout;
+  if (options.depsFrom && !fs.existsSync(path.join(depsRoot, 'node_modules')))
+    throw new Error(`--deps-from ${depsRoot} has no node_modules (run npm ci there)`);
   // Explicit references to these in a review's tool inputs mark the run contaminated.
   const forbiddenRoots = [
     ...new Set(
-      [mainCheckout, repo].flatMap((p) => {
+      [mainCheckout, repo, depsRoot].flatMap((p) => {
         try {
           return [p, fs.realpathSync(p)];
         } catch {
@@ -2529,7 +2565,7 @@ export async function runEval(options, { exec = nodeExec, log = console.log } = 
             tempDir,
             dryRun: options.dryRun,
             harnessSha,
-            mainCheckout,
+            mainCheckout: depsRoot,
             forbiddenRoots,
             judge: options.judge,
             rubric,
@@ -2537,6 +2573,8 @@ export async function runEval(options, { exec = nodeExec, log = console.log } = 
             judgeModel,
             judgeRepeat,
             maxBudgetUsd: options.maxBudgetUsd,
+            promptStyle: options.promptStyle,
+            settingSources: options.settingSources,
             transcriptFile: options.dryRun ? undefined : path.join(transcriptsDir, transcriptName),
             transcriptLink: `${path.basename(base)}/transcripts/${transcriptName}`,
           });

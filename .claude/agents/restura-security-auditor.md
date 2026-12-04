@@ -36,7 +36,7 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
 ## Core invariants
 
 1. **The SSRF guard has one source of truth.** `shared/protocol/url-validation.ts` alone decides whether an address is allowed. It once drifted between backends, and that must not come back. Any new transport must validate through it.
-   - Electron pre-flights via `electron/main/security/dns-guard.ts` (`assertHostnameSafe` / `assertUrlHostnameSafe` → `assertResolvedAddressAllowed`). Self-host Node uses `worker/shared/dns-guard-node.ts` through `nodeHostnameGuard`.
+   - Electron pre-flights via `electron/main/security/dns-guard.ts` (`assertHostnameSafe` / `assertUrlHostnameSafe` → `assertResolvedAddressAllowed`). Self-host Node uses `worker/shared/dns-guard-node.ts` through `assertNodeHostnameSafe`.
    - Flag IP/host allow/deny logic written outside `url-validation.ts`. That includes new lists like `HARD_BLOCKED_ADDRESSES`.
    - `validateURL` must keep:
      - length ≤ 2048, a scheme allowlist, trailing-dot normalisation and userinfo refused;
@@ -139,13 +139,13 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
   - Errors never carry stacks, and never more internal detail than today.
   - CONNECT, TRACE and TRACK are denied in any casing (`shared/protocol/http-method.ts`).
   - Desktop-only TLS knobs are rejected on the Worker.
-- **Routes.** Every upstream route validates the target URL and, on Node, runs `nodeHostnameGuard` on every hop.
+- **Routes.** Every upstream route validates the target URL and, on Node, runs `assertNodeHostnameSafe` on every hop.
   - `/api/import/fetch` stays narrow: HTTPS only, no caller headers, auth or proxy, private and localhost hard-coded off.
   - `/api/ws` is gated by a single-use 30 s ticket from authenticated `/api/ws-ticket`. The target is validated at issue and again at use, and ticket headers pass `sanitizeRequestHeaders`.
   - On web, WebSocket, Socket.IO and GraphQL-subscription sockets go browser-direct and must pass `checkBrowserSocketTarget` first.
   - SSE on web goes through `/api/proxy` streaming, never browser-direct.
 - **Self-host Node.** `node-entry.ts` mutates `c.env` with `Object.assign`; it never reassigns it. Every new env var is added to its `additions` map.
-  - Node must pass `nodeHostnameGuard` to every upstream route. The Worker gets private-IP blocking from the platform; Node does not.
+  - Node must pass `nodeDnsGuardOptions` to every upstream route. The Worker gets private-IP blocking from the platform; Node does not.
   - Self-host can't rely on Cloudflare: headers like `CF-Connecting-IP` and `Cf-Access-Authenticated-User-Email` can be forged by any client there. A diff that trusts them for auth or limits on Node is a finding.
   - The Dockerfile runs as `USER node` with `npm ci --omit=dev --ignore-scripts`, digest-pinned bases and only port 3000. `docker-compose.local.yml` (dev bypass, every interface) must never become the production compose file.
 - **Pages headers** (`public/_headers`) keep:
@@ -339,28 +339,24 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
 - MCP stdio approval covers argv, not file contents (`npx @latest`). Child processes are egress outside url-validation (ADR-0030).
 - MCP OAuth opens the browser without first showing the authorisation server's origin. The global `verifySsl` / mTLS policy applies to attacker-picked authorisation servers (ADR-0031).
 - Capture bridge: any `chrome-extension://` origin passes, so the token is the only gate.
-- `assertTrustedSender` trusts the `:5173` dev origin even in packaged builds. It is reachable only because navigation is blocked.
 - Git repo-local hooks still run on commit, merge and checkout.
 - AWS `credential_process` and `az` CLI run the user's own config.
 - Scripts in imported or git-pulled collections run on send with no trust prompt. They can read `pm.vault`, use cookies for any URL and send to any public host, and parent auth is merged into `pm.sendRequest` by default. Widening any of this, or auto-running scripts on import, is a finding.
 - History (Dexie) keeps full requests, including inline auth, and responses unredacted. Any history export or sync must redact.
 - CSP `connect-src https: wss:` is deliberately broad (web adds `ws:`); `style-src 'unsafe-inline'` on web.
 - Every `*.restura.pages.dev` preview is a trusted CORS origin.
-- The self-host static server sends no CSP, XFO or HSTS. `HOST` defaults to `0.0.0.0`.
 - The CLI's HTTP/gRPC have no DNS pre-flight or pinning. The VS Code `restura.allowLocalhost` defaults to true.
 - Postman `none` round-trips as "inherit" through formats without the sidecar (ADR-0034).
 - Digest MD5 over http (ADR-0029). NTLM sends without auth on web and self-host (ADR-0036).
 - AI Lab: model-chosen public URLs can beacon, and prompt injection can steer auto-approved GET tools (ADR-0023).
 - Web secure-storage is plaintext `localStorage`, and its key patterns are case-sensitive.
-- The mac entitlements allow JIT and unsigned executable memory, and no Electron fuses are configured.
+- The mac entitlements allow JIT and unsigned executable memory.
 
 ## Known open gaps (pre-existing, not accepted — flag any diff that widens or copies them)
 
-- `parseJsonBody` doesn't require `Content-Type: application/json`, so a cross-site `text/plain` POST skips preflight. That is a CSRF risk with cookie-based CF Access.
 - `/api/proxy`, `/api/grpc`, `/api/grpc/reflection` and `/api/mcp` have no `maxBytes` or `bodyLimit`.
-- The Node DNS-guard options use `allowLocalhost = ENVIRONMENT==='development'` instead of `isLocalDevBypass()` (`node-entry.ts`).
 - Codegen prints an inline proxy password regardless of `maskSecrets` (`codeGenerators/{curl,nodejs,python}.ts`).
-- Response cookies are stored with their `Domain=` unchecked against the responding host (cookie tossing), host-only cookies aren't modelled, and the jar has no size cap (`requestExecutor.ts` `persistResponseCookies`, `useCookieStore.ts`).
+- The cookie jar has no size cap (`useCookieStore.ts`).
 - In the OAuth2 editor, the token and device-auth URLs are fetched by the renderer outside url-validation. The fetched access token is stored inline, not as a handle.
 - The mock-server and `deepLink:fetchImport` IPC handlers aren't rate-limited.
 
