@@ -1,4 +1,4 @@
-import { type FormEvent, useState } from 'react';
+import { type FormEvent, useId, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -9,6 +9,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
 import type { BackupPreview, MigrationStatus } from '@/lib/shared/persistence/backup';
 
 export const MIN_BACKUP_PASSPHRASE_LENGTH = 8;
@@ -35,6 +36,8 @@ export function ExportBackupDialog({
 }: ExportBackupDialogProps) {
   const [passphrase, setPassphrase] = useState('');
   const [confirm, setConfirm] = useState('');
+  const passphraseId = useId();
+  const confirmId = useId();
   const encrypting = passphrase.length > 0;
   const tooShort = encrypting && passphrase.length < MIN_BACKUP_PASSPHRASE_LENGTH;
   const mismatch = encrypting && passphrase !== confirm;
@@ -69,27 +72,33 @@ export function ExportBackupDialog({
             <DialogTitle>Export backup</DialogTitle>
             <DialogDescription>{BACKUP_SCOPE_NOTE}</DialogDescription>
           </DialogHeader>
-          <label className="block space-y-1 text-sp-12">
-            <span className="text-sp-muted">Passphrase (optional)</span>
+          <div className="space-y-1 text-sp-12">
+            <Label htmlFor={passphraseId} className="text-sp-12 font-normal text-sp-muted">
+              Passphrase (optional)
+            </Label>
             <Input
+              id={passphraseId}
               type="password"
               autoComplete="new-password"
               value={passphrase}
               onChange={(e) => setPassphrase(e.target.value)}
               aria-label="Backup passphrase"
             />
-          </label>
+          </div>
           {encrypting && (
-            <label className="block space-y-1 text-sp-12">
-              <span className="text-sp-muted">Confirm passphrase</span>
+            <div className="space-y-1 text-sp-12">
+              <Label htmlFor={confirmId} className="text-sp-12 font-normal text-sp-muted">
+                Confirm passphrase
+              </Label>
               <Input
+                id={confirmId}
                 type="password"
                 autoComplete="new-password"
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
                 aria-label="Confirm backup passphrase"
               />
-            </label>
+            </div>
           )}
           <p className="text-sp-11 text-sp-muted">
             {encrypting

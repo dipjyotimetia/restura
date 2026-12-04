@@ -43,9 +43,9 @@ export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
         {operation}
       </p>
       <ul className="space-y-1">
-        {check.violations.map((v, i) => (
+        {check.violations.map((v) => (
           <li
-            key={`${v.path}:${i}`}
+            key={`${v.path}|${v.keyword ?? ''}|${v.message}`}
             className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-[var(--sp-hover-bg)]"
           >
             <XCircle
