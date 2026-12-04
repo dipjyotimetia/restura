@@ -106,11 +106,26 @@ function redactPath(path: string, options: UrlRedactionOptions): string {
 }
 
 /**
+ * Remove userinfo before the URL is split on `#`/`?`, so a password holding an
+ * unencoded `#` or `?` cannot cut the authority short. The authority runs from
+ * after an optional `scheme://` (or `{{var}}://`, `{{var}}//`) to the first
+ * `/`; everything up to its last `@` is userinfo. Scheme-less `user:pw@host`
+ * is covered too.
+ */
+function stripUserinfo(url: string): string {
+  const lead = /^(?:[A-Za-z][A-Za-z0-9+.-]*:|\{\{[^}]*\}\}:?)?\/\//.exec(url)?.[0] ?? '';
+  const slash = url.indexOf('/', lead.length);
+  const end = slash === -1 ? url.length : slash;
+  const at = url.lastIndexOf('@', end - 1);
+  return at >= lead.length ? lead + url.slice(at + 1) : url;
+}
+
+/**
  * Tolerant redactor: works on absolute, relative and `{{templated}}` URLs and
  * never throws. Use for the assistant's context block.
  */
 export function redactUrlForAi(raw: string, options: UrlRedactionOptions = {}): string {
-  let rest = raw;
+  let rest = stripUserinfo(raw.trim());
   const hashAt = rest.indexOf('#');
   if (hashAt !== -1) rest = rest.slice(0, hashAt); // drop fragment
 
@@ -123,7 +138,7 @@ export function redactUrlForAi(raw: string, options: UrlRedactionOptions = {}): 
 
   // Optional scheme + `//` authority; strip userinfo (everything up to the LAST '@').
   let prefix = '';
-  const authority = /^((?:[A-Za-z][A-Za-z0-9+.-]*:|\{\{[^}]*\}\})?\/\/)([^/]*)/.exec(rest);
+  const authority = /^((?:[A-Za-z][A-Za-z0-9+.-]*:|\{\{[^}]*\}\}:?)?\/\/)([^/]*)/.exec(rest);
   if (authority) {
     const whole = authority[0];
     const lead = authority[1] ?? '';

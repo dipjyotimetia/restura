@@ -40,6 +40,25 @@ export interface CheckExchangeArgs {
   bodyEncoding?: 'base64' | undefined;
 }
 
+/**
+ * The path of a sent URL for a human-readable reason: no scheme, host,
+ * userinfo, query or fragment. `args.url` has variables substituted, and
+ * reasons land in reports and persisted run results, so resolved values in
+ * the authority or query must not travel with them.
+ */
+export function pathForReason(url: string): string {
+  let rest = url.trim();
+  const scheme = /^[a-z][a-z0-9+.-]*:\/\//i.exec(rest);
+  if (scheme) {
+    rest = rest.slice(scheme[0].length);
+    const slash = rest.indexOf('/');
+    rest = slash === -1 ? '/' : rest.slice(slash);
+  }
+  const cut = rest.search(/[?#]/);
+  if (cut !== -1) rest = rest.slice(0, cut);
+  return rest === '' ? '/' : rest;
+}
+
 function flattenHeaders(headers: CheckExchangeArgs['headers']): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [name, value] of Object.entries(headers)) {
@@ -76,7 +95,7 @@ export async function checkExchange(args: CheckExchangeArgs): Promise<ContractCh
       return {
         status: 'skipped',
         violations: [],
-        reason: `No operation in the spec matches ${args.method.toUpperCase()} ${args.url}`,
+        reason: `No operation in the spec matches ${args.method.toUpperCase()} ${pathForReason(args.url)}`,
       };
     }
   }

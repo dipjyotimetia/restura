@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checkExchange, formatViolations } from './check';
+import { checkExchange, formatViolations, pathForReason } from './check';
 import {
   CONTRACT_FIXTURE_CONFORMING,
   CONTRACT_FIXTURE_PATH,
@@ -114,5 +114,15 @@ describe('checkExchange', () => {
       body: '',
     });
     expect(check.violations[0]?.keyword).toBe('status');
+  });
+});
+
+describe('pathForReason', () => {
+  it('keeps only the path of a resolved URL', () => {
+    expect(pathForReason('https://alice:pw@api.test/users/42?api_key=SECRET#frag')).toBe(
+      '/users/42'
+    );
+    expect(pathForReason('http://host.test')).toBe('/');
+    expect(pathForReason('/v1/x?token=abc')).toBe('/v1/x');
   });
 });

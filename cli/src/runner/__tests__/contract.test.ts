@@ -13,6 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { JsonReporter } from '../../reporters/json';
 import { renderJUnitXml } from '../../reporters/junit';
 import type { Reporter, RunResult } from '../../reporters/types';
+import { loadCliContract } from '../contract';
 import { runCollection } from '../runner';
 
 let server: Server;
@@ -129,5 +130,55 @@ describe('runCollection — contract validation', () => {
     await expect(runCollection(file, RUN_OPTS, new NoopReporter())).rejects.toThrow(
       /contract spec: cannot read/
     );
+  });
+});
+
+describe('loadCliContract — spec path containment', () => {
+  const warn = () => {};
+
+  it('refuses an absolute spec path', async () => {
+    const file = makeCollection(undefined);
+    await expect(
+      loadCliContract({ source: 'file', filePath: '/etc/hostname' } as never, file, warn)
+    ).rejects.toThrow(/must be relative/);
+  });
+
+  it('refuses a path that escapes the collection directory', async () => {
+    const file = makeCollection(undefined);
+    const outside = mkdtempSync(join(tmpdir(), 'restura-outside-'));
+    writeFileSync(join(outside, 'spec.yaml'), CONTRACT_FIXTURE_SPEC);
+    await expect(
+      loadCliContract(
+        { source: 'file', filePath: `../${outside.split('/').pop()}/spec.yaml` } as never,
+        file,
+        warn
+      )
+    ).rejects.toThrow(/stay inside/);
+  });
+
+  it('loads a spec inside the collection directory', async () => {
+    const file = makeCollection(undefined);
+    writeFileSync(join(file, '..', 'openapi.yaml'), CONTRACT_FIXTURE_SPEC);
+    const loaded = await loadCliContract(
+      { source: 'file', filePath: 'openapi.yaml' } as never,
+      file,
+      warn
+    );
+    expect(loaded?.contract.spec).toBeDefined();
+  });
+
+  it('does not echo file content when the file is not a spec', async () => {
+    const file = makeCollection(undefined);
+    writeFileSync(
+      join(file, '..', 'creds.yaml'),
+      '[default]\naws_access_key_id = AKIAFAKEFAKEFAKEFAKE\naws_secret_access_key = s3cr3tvalue: x: y\n'
+    );
+    const err = await loadCliContract(
+      { source: 'file', filePath: 'creds.yaml' } as never,
+      file,
+      warn
+    ).catch((e: Error) => e);
+    expect(err).toBeInstanceOf(Error);
+    expect(String((err as Error).message)).not.toMatch(/AKIAFAKE|s3cr3t/);
   });
 });

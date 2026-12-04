@@ -18,6 +18,7 @@ import {
   skipVerdict,
 } from '@shared/collection-run/verdict';
 import { type ContractCheck, formatViolations } from '@shared/contracts/check';
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
@@ -474,7 +475,9 @@ async function runCollectionWithPool(
             itemId: runnable.itemId,
             request: authed as HttpRequest,
             // Variables as the script phases left them (the executor mutates this map).
-            sentUrl: resolveVariableText((authed as HttpRequest).url, [requestVars]),
+            sentUrl: withDefaultScheme(
+              resolveVariableText((authed as HttpRequest).url, [requestVars])
+            ),
             response,
           });
           if (contract) {

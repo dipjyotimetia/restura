@@ -1,5 +1,5 @@
-import { readFile, stat } from 'node:fs/promises';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { readFile, realpath, stat } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { type ContractCheck, checkExchange } from '@shared/contracts/check';
 import { type LoadedContract, loadContractFromText } from '@shared/contracts/spec';
 import type { ContractSpecSource, HttpRequest } from '@shared/types';
@@ -13,6 +13,11 @@ export interface CliContract {
   contract: LoadedContract;
   /** Where the spec came from, for messages. */
   label: string;
+}
+
+function isInside(base: string, target: string): boolean {
+  const rel = relative(base, target);
+  return rel === '' ? false : !rel.startsWith('..') && !isAbsolute(rel);
 }
 
 /**
@@ -43,7 +48,19 @@ export async function loadCliContract(
     if (!source.filePath) throw new Error('contract spec: file source has no path');
     const info = await stat(collectionPath).catch(() => undefined);
     const base = info?.isFile() ? dirname(collectionPath) : collectionPath;
-    const path = isAbsolute(source.filePath) ? source.filePath : resolve(base, source.filePath);
+    // The path comes from the collection (imported, pulled or PR content), so it
+    // must stay inside the collection's directory: no absolute paths, no `..`
+    // escape, including through a symlink.
+    if (isAbsolute(source.filePath)) {
+      throw new Error('contract spec: the spec path must be relative to the collection');
+    }
+    const realBase = await realpath(base).catch(() => base);
+    const path = await realpath(resolve(base, source.filePath)).catch(() =>
+      resolve(base, source.filePath as string)
+    );
+    if (!isInside(realBase, path)) {
+      throw new Error("contract spec: the spec path must stay inside the collection's directory");
+    }
     const size = (await stat(path).catch(() => undefined))?.size;
     if (size === undefined) throw new Error(`contract spec: cannot read ${path}`);
     if (size > MAX_SPEC_BYTES) throw new Error(`contract spec: ${path} is larger than 20 MB`);

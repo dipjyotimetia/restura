@@ -261,7 +261,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
           ? { sseMaxEvents: numericFlag('--sse-events', opts.sseEvents, { min: 1 }) }
           : {}),
         ...(opts.wsDuration !== undefined
-          ? { wsDurationMs: numericFlag('--ws-duration', opts.wsDuration, { min: 0 }) }
+          ? { wsDurationMs: numericFlag('--ws-duration', opts.wsDuration, { min: 1 }) }
           : {}),
         ...(opts.wsMessages !== undefined
           ? { wsMaxMessages: numericFlag('--ws-messages', opts.wsMessages, { min: 1 }) }

@@ -75,6 +75,9 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
         ? {
             contract: {
               ...r.contract,
+              ...(r.contract.reason !== undefined
+                ? { reason: redactDiagnosticText(r.contract.reason) }
+                : {}),
               violations: r.contract.violations.map((v) => ({
                 ...v,
                 message: redactDiagnosticText(v.message),

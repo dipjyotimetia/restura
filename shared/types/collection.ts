@@ -87,7 +87,8 @@ export interface Collection {
    * generation and by contract validation: HTTP responses are checked against
    * it on send, in app collection runs and in the CLI (`--no-contract` opts
    * out). A `contractRef` on a request pins its operation. Folders can
-   * override via their own `contractSpec` on `CollectionItem`.
+   * override via their own `contractSpec` on `CollectionItem` (app only: the
+   * CLI validates every request against the collection-level spec).
    */
   contractSpec?: ContractSpecSource;
   /**

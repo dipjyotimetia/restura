@@ -70,3 +70,22 @@ describe('redactToolUrl', () => {
     );
   });
 });
+
+describe('redactUrlForAi — userinfo edge cases', () => {
+  it('strips userinfo after a templated scheme, leading space or no scheme', () => {
+    expect(redactUrlForAi('{{scheme}}://alice:pw@host.test/a')).not.toMatch(/alice|pw@/);
+    expect(redactUrlForAi('  https://alice:pw@host.test/a')).toBe('https://host.test/a');
+    expect(redactUrlForAi('alice:pw@{{host}}/v1')).toBe('{{host}}/v1');
+  });
+
+  it('strips a password that holds an unencoded # or ?', () => {
+    const out = redactUrlForAi('https://alice:p#ss?w@host.test/a');
+    expect(out).toBe('https://host.test/a');
+  });
+
+  it('leaves an @ in the path alone', () => {
+    expect(redactUrlForAi('https://host.test/users/a@b.test')).toBe(
+      'https://host.test/users/a@b.test'
+    );
+  });
+});

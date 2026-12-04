@@ -14,9 +14,16 @@
       "type": "object",
       "required": ["collectionName", "collectionDir", "startedAt"],
       "properties": {
-        "collectionName": { "type": "string" },
-        "collectionDir": { "type": "string" },
-        "startedAt": { "type": "integer", "description": "Unix ms." },
+        "collectionName": {
+          "type": "string"
+        },
+        "collectionDir": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "integer",
+          "description": "Unix ms."
+        },
         "total": {
           "type": "integer",
           "minimum": 0,
@@ -30,11 +37,16 @@
       },
       "additionalProperties": true
     },
-    "durationMs": { "type": "number", "minimum": 0 },
+    "durationMs": {
+      "type": "number",
+      "minimum": 0
+    },
     "requests": {
       "type": "array",
       "description": "One entry per executed (or refused / script-skipped) request, per iteration. Items the CLI cannot run are in `skippedItems`, never here.",
-      "items": { "$ref": "#/$defs/requestResult" }
+      "items": {
+        "$ref": "#/$defs/requestResult"
+      }
     },
     "summary": {
       "type": "object",
@@ -45,9 +57,18 @@
           "minimum": 0,
           "description": "Requests reported in `requests`. Excludes `skippedItems`."
         },
-        "passed": { "type": "integer", "minimum": 0 },
-        "failed": { "type": "integer", "minimum": 0 },
-        "errored": { "type": "integer", "minimum": 0 },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errored": {
+          "type": "integer",
+          "minimum": 0
+        },
         "notSent": {
           "type": "integer",
           "minimum": 1,
@@ -74,14 +95,23 @@
         "type": "object",
         "required": ["name", "path", "type", "status", "reason"],
         "properties": {
-          "name": { "type": "string" },
-          "path": { "type": "string", "description": "Slash-joined folder path plus name." },
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Slash-joined folder path plus name."
+          },
           "type": {
             "type": "string",
             "description": "kafka, mqtt, socketio, placeholder, or the unknown item type."
           },
-          "status": { "const": "skipped" },
-          "reason": { "type": "string" }
+          "status": {
+            "const": "skipped"
+          },
+          "reason": {
+            "type": "string"
+          }
         },
         "additionalProperties": true
       }
@@ -91,9 +121,21 @@
       "description": "Postman inputs only: what the importer dropped or approximated.",
       "required": ["sourceVersion", "warnings"],
       "properties": {
-        "sourceVersion": { "type": "string" },
-        "warnings": { "type": "array", "items": { "type": "object" } },
-        "skippedSymlinks": { "type": "array", "items": { "type": "string" } }
+        "sourceVersion": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "skippedSymlinks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
       },
       "additionalProperties": true
     },
@@ -113,18 +155,38 @@
           "description": "Redacted projection of the request: identity, method, URL and auth with every secret field set to [redacted]. Headers, bodies, scripts and variables are never written.",
           "required": ["relativePath", "folderPath", "type", "request"],
           "properties": {
-            "relativePath": { "type": "string" },
-            "folderPath": { "type": "array", "items": { "type": "string" } },
-            "type": { "enum": ["http", "grpc", "sse", "mcp", "websocket"] },
+            "relativePath": {
+              "type": "string"
+            },
+            "folderPath": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "enum": ["http", "grpc", "sse", "mcp", "websocket"]
+            },
             "request": {
               "type": "object",
               "required": ["name", "type"],
               "properties": {
-                "name": { "type": "string" },
-                "type": { "enum": ["http", "grpc", "sse", "mcp", "websocket"] },
-                "method": { "type": "string" },
-                "url": { "type": "string", "description": "As saved: {{variables}} unresolved." },
-                "auth": { "type": "object" }
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": ["http", "grpc", "sse", "mcp", "websocket"]
+                },
+                "method": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "As saved: {{variables}} unresolved."
+                },
+                "auth": {
+                  "type": "object"
+                }
               },
               "additionalProperties": true
             }
@@ -135,21 +197,47 @@
           "type": "integer",
           "description": "HTTP status; 101 for a WebSocket upgrade; 0 for stream protocols without a status, errors and unsent requests."
         },
-        "passed": { "type": "boolean" },
-        "durationMs": { "type": "number", "minimum": 0 },
-        "bodyBytes": { "type": "integer", "minimum": 0 },
-        "errorMessage": { "type": "string" },
-        "responseHeaders": { "type": "object", "additionalProperties": { "type": "string" } },
-        "setCookies": { "type": "array", "items": { "type": "string" } },
+        "passed": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bodyBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errorMessage": {
+          "type": "string"
+        },
+        "responseHeaders": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "setCookies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
         "assertions": {
           "type": "array",
           "items": {
             "type": "object",
             "required": ["name", "passed"],
             "properties": {
-              "name": { "type": "string" },
-              "passed": { "type": "boolean" },
-              "error": { "type": "string" }
+              "name": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string"
+              }
             },
             "additionalProperties": true
           }
@@ -161,9 +249,15 @@
             "type": "object",
             "required": ["data", "timestamp"],
             "properties": {
-              "event": { "type": "string" },
-              "data": { "type": "string" },
-              "timestamp": { "type": "number" }
+              "event": {
+                "type": "string"
+              },
+              "data": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "number"
+              }
             },
             "additionalProperties": true
           }
@@ -171,11 +265,24 @@
         "grpcStatus": {
           "type": "object",
           "required": ["code", "message"],
-          "properties": { "code": { "type": "integer" }, "message": { "type": "string" } },
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
           "additionalProperties": true
         },
-        "iteration": { "type": "integer", "minimum": 0, "description": "0-based, with --data." },
-        "notSent": { "const": true },
+        "iteration": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based, with --data."
+        },
+        "notSent": {
+          "const": true
+        },
         "skipped": {
           "const": true,
           "description": "A pre-request script called pm.execution.skipRequest()."
@@ -186,11 +293,57 @@
             "type": "object",
             "required": ["phase", "type", "message"],
             "properties": {
-              "phase": { "enum": ["pre-request", "test"] },
-              "type": { "enum": ["log", "error", "warn", "info"] },
-              "message": { "type": "string" }
+              "phase": {
+                "enum": ["pre-request", "test"]
+              },
+              "type": {
+                "enum": ["log", "error", "warn", "info"]
+              },
+              "message": {
+                "type": "string"
+              }
             },
             "additionalProperties": true
+          }
+        },
+        "contract": {
+          "type": "object",
+          "description": "OpenAPI contract check for an HTTP response (present when the collection attaches a spec and --no-contract is not passed). Messages and reason are redacted; the reason names only the URL path.",
+          "required": ["status", "violations"],
+          "properties": {
+            "status": {
+              "enum": ["pass", "fail", "skipped"]
+            },
+            "operationId": {
+              "type": "string"
+            },
+            "pathTemplate": {
+              "type": "string"
+            },
+            "matchedResponseKey": {
+              "type": ["string", "null"]
+            },
+            "violations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "message"],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "keyword": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "reason": {
+              "type": "string"
+            }
           }
         }
       },

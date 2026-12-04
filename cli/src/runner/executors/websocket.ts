@@ -28,6 +28,8 @@ export interface WebSocketSpec {
 }
 
 const DEFAULT_DURATION_MS = 5000;
+/** How long a closing socket may wait for the peer's close frame before it is terminated. */
+const CLOSE_GRACE_MS = 1000;
 
 /** Run a saved WebSocket item: resolve its variables, then drive `executeWebSocket`. */
 export async function executeWebSocketItem(
@@ -135,21 +137,27 @@ export async function executeWebSocket(
       // validateURL above cannot see what a name resolves to).
       lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true) as never,
     });
+    // `ws.close()` waits up to 30 s for the peer's close frame; a server that
+    // never answers would stall the run, so force the socket down after a
+    // short grace period (and at once on a run-level cancel).
+    let killTimer: ReturnType<typeof setTimeout> | undefined;
+    const terminate = () => {
+      try {
+        ws.terminate();
+      } catch {
+        // ignore
+      }
+    };
     const timer = setTimeout(() => {
       try {
         ws.close();
       } catch {
         // ignore
       }
+      killTimer = setTimeout(terminate, CLOSE_GRACE_MS);
     }, durationMs);
-    // A run-level cancel (Ctrl-C) ends the capture like the duration timer does.
-    const onRunAbort = () => {
-      try {
-        ws.close();
-      } catch {
-        // ignore
-      }
-    };
+    // A run-level cancel (Ctrl-C) ends the capture at once.
+    const onRunAbort = terminate;
     if (opts.signal?.aborted) onRunAbort();
     else opts.signal?.addEventListener('abort', onRunAbort, { once: true });
 
@@ -185,6 +193,7 @@ export async function executeWebSocket(
     ws.on('close', () => {
       events.push({ event: 'close', data: '', timestamp: Date.now() });
       clearTimeout(timer);
+      if (killTimer !== undefined) clearTimeout(killTimer);
       opts.signal?.removeEventListener('abort', onRunAbort);
       resolve();
     });

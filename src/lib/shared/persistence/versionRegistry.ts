@@ -19,7 +19,7 @@ const registry = new Map<StoreName, PersistedStoreVersion>();
 export const HAND_WRITTEN_STORE_VERSIONS: Partial<Record<StoreName, PersistedStoreVersion>> = {
   collections: { persistName: 'collection-storage', version: 4 },
   environments: { persistName: 'environment-storage', version: 3 },
-  history: { persistName: 'history-storage', version: 3 },
+  history: { persistName: 'history-storage', version: 4 },
   settings: { persistName: 'app-settings-storage', version: 4 },
   requestTabs: { persistName: 'request-storage', version: 4 },
   aiLab: { persistName: 'ai-lab-store', version: 4 },

@@ -68,13 +68,34 @@ export function dereferenceLocalRefs<T>(root: T): T {
   return walk(root) as T;
 }
 
+/**
+ * A parse failure without the parser's message: js-yaml and V8's JSON errors
+ * quote the surrounding source, and a spec path can point at a file that is
+ * not a spec at all (a credentials file), so only the reason and position
+ * are reported.
+ */
+function describeParseError(err: unknown): string {
+  const yaml = err as {
+    name?: unknown;
+    reason?: unknown;
+    mark?: { line?: unknown; column?: unknown };
+  };
+  if (yaml?.name === 'YAMLException') {
+    const reason = typeof yaml.reason === 'string' ? yaml.reason : 'invalid YAML';
+    const line = typeof yaml.mark?.line === 'number' ? yaml.mark.line + 1 : undefined;
+    const column = typeof yaml.mark?.column === 'number' ? yaml.mark.column + 1 : undefined;
+    return line === undefined ? reason : `${reason} (line ${line}, column ${column ?? 1})`;
+  }
+  return err instanceof SyntaxError ? 'invalid JSON' : 'unreadable document';
+}
+
 /** Parse JSON or YAML OpenAPI text into a dereferenced document. Throws a readable error. */
 export function loadContractFromText(raw: string): LoadedContract {
   let parsed: unknown;
   try {
     parsed = raw.trimStart().startsWith('{') ? JSON.parse(raw) : loadYaml(raw);
   } catch (err) {
-    throw new Error(`Failed to parse spec: ${err instanceof Error ? err.message : String(err)}`);
+    throw new Error(`Failed to parse spec: ${describeParseError(err)}`);
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
     throw new Error('Failed to parse spec: not an OpenAPI document');

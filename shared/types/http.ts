@@ -132,7 +132,9 @@ export interface HttpRequest {
    * `operationId` matches an `operationId` in the spec attached at
    * collection/folder level via `Collection.contractSpec`. When set, the
    * response is validated against that operation (instead of matching by
-   * method + URL) on send, in app collection runs and in the CLI.
+   * method + URL) on send and in app collection runs. The CLI does not see
+   * `contractRef` yet (OpenCollection does not carry it), so it matches by
+   * method + URL.
    */
   contractRef?: {
     operationId: string;

@@ -81,7 +81,8 @@ describe('public product tree', () => {
       'Desktop',
     ]);
     expect(features.find((feature) => feature.id === 'ai-web')?.status).toBe('planned');
-    // validateResponse has no runtime consumer yet; only mock generation ships.
+    // Validation runs on send, in app runs and in the CLI; folder specs and
+    // contractRef in the CLI, and non-HTTP protocols, remain open.
     expect(features.find((feature) => feature.id === 'contracts')?.status).toBe('in-progress');
   });
 
