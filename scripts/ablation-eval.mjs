@@ -371,7 +371,8 @@ async function main() {
     const review = latestResult(path.join(o.runs, `review-${arm}`));
     const byRep = {};
     for (const run of review?.data.runs ?? []) {
-      const rep = (byRep[run.run] ??= {});
+      byRep[run.run] ??= {};
+      const rep = byRep[run.run];
       const isControl = run.expectClean === true || /^clean-/.test(run.caseId ?? run.id ?? '');
       rep[isControl ? 'control' : 'defect'] = run;
     }
@@ -463,8 +464,11 @@ async function main() {
 
   const openedBy = {};
   for (const t of trials)
-    for (const p of t.audit?.openedText ?? [])
-      ((openedBy[t.arm] ??= {})[p] ??= []).push(`${t.family}#${t.rep}`);
+    for (const p of t.audit?.openedText ?? []) {
+      openedBy[t.arm] ??= {};
+      openedBy[t.arm][p] ??= [];
+      openedBy[t.arm][p].push(`${t.family}#${t.rep}`);
+    }
   const neverOpened = {};
   for (const arm of arms)
     neverOpened[arm] = [...armFileSet(prereg.arms[arm].ref)]

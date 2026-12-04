@@ -64,6 +64,7 @@ const ALLOWED_MISSING = new Set<string>([
   'echo-local/certs/',
   // Gitignored, created at runtime by hooks, worktree setup and builds.
   '.claude/worktrees/',
+  '.claude/metrics/',
   '.claude/metrics/skill-usage.log',
   'evals/metrics/',
   'extension/chrome/dist',

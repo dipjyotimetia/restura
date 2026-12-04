@@ -172,7 +172,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     {
       name: '__dirname in electron/main/ subfolders',
       pathPrefix: 'electron/main/',
-      pathPattern: String.raw`^electron/main/[^/]+/`,
+      pathPattern: '^electron/main/[^/]+/',
       extension: '.ts',
       pattern: String.raw`\b__dirname\b`,
       max: 0,
