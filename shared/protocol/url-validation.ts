@@ -21,6 +21,38 @@ const BLOCKED_HOSTNAMES = [
   'kubernetes.default.svc',
 ];
 
+/**
+ * Private-namespace suffixes (mDNS, Docker/cluster-internal DNS). These name
+ * private infrastructure, so they follow `allowPrivateIPs` exactly like the
+ * RFC1918 ranges do. Cloud-metadata names are NOT here: `isCloudMetadataHost`
+ * blocks those unconditionally.
+ */
+const PRIVATE_NAMESPACE_HOSTNAMES = new Set([
+  'local',
+  'internal',
+  'instance-data',
+  'kubernetes',
+  'kubernetes.default',
+  'kubernetes.default.svc',
+]);
+
+/**
+ * A path segment that is itself a `javascript:` URI or a `data:<type>/<subtype>`
+ * URI. Matched per segment so AIP-136 custom methods
+ * (`/v1/users/42/metadata:batchUpdate`, `/v1/data:query`) are not caught.
+ */
+const MALICIOUS_PATH_SEGMENT_RE = /(?:^|\/)\s*(?:javascript:|data:[\w.+-]+\/[\w.+-]+)/i;
+
+function hasMaliciousPathSegment(pathname: string): boolean {
+  let decoded = pathname;
+  try {
+    decoded = decodeURIComponent(pathname);
+  } catch {
+    // malformed escapes: check the raw path
+  }
+  return MALICIOUS_PATH_SEGMENT_RE.test(pathname) || MALICIOUS_PATH_SEGMENT_RE.test(decoded);
+}
+
 const ALLOWED_SCHEMES = ['http:', 'https:'];
 
 export interface URLValidationResult {
@@ -463,6 +495,7 @@ export function validateURL(
   for (const blocked of blockedHostnames) {
     const b = canonicalizeNumericIPv4(normalizeHostForCompare(blocked));
     if (allowLocalhost && (b === 'localhost' || b === '127.0.0.1')) continue;
+    if (allowPrivateIPs && PRIVATE_NAMESPACE_HOSTNAMES.has(b)) continue;
     if (hostname === b || hostname.endsWith(`.${b}`)) {
       return { valid: false, error: `Hostname "${hostname}" is blocked for security reasons` };
     }
@@ -479,7 +512,7 @@ export function validateURL(
     warnings.push('URL contains credentials which may be logged or exposed');
   }
 
-  if (url.pathname.includes('data:') || url.pathname.includes('javascript:')) {
+  if (hasMaliciousPathSegment(url.pathname)) {
     return { valid: false, error: 'URL path contains potentially malicious content' };
   }
 
