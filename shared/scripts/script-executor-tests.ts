@@ -1,6 +1,11 @@
 import type { QuickJSContext } from 'quickjs-emscripten';
 
-type TestEntry = { name: string; passed: boolean; error?: string };
+/**
+ * `skipped`: `pm.test(name)` with no callback (Postman reports it as
+ * skipped). It carries `passed: true` so it never counts as a failure for
+ * consumers that don't know about skips.
+ */
+type TestEntry = { name: string; passed: boolean; error?: string; skipped?: boolean };
 /**
  * Writes a console line only. A failed test is reported on its test entry, so
  * its `✗ name: reason` line must not also land in the script's `errors` (it
@@ -56,6 +61,12 @@ export class PmTestRecorder {
     }
   }
 
+  /** Record `pm.test(name)` with no callback: skipped, never failed. */
+  skip(name: string): void {
+    this.tests().push({ name, passed: true, skipped: true });
+    this.log('info', `○ ${name} (skipped)`);
+  }
+
   /**
    * An assertion failed outside a synchronous test body (in a `.then` or a
    * sub-request callback): a `done`-style test that never completes reports it.
@@ -93,14 +104,19 @@ export class PmTestRecorder {
         errorHandle && vm.typeof(errorHandle) === 'string' ? vm.getString(errorHandle) : undefined;
       this.settle(vm.getNumber(slotHandle), vm.dump(passedHandle) === true, error);
     });
+    const skipFn = vm.newFunction('skipTest', (nameHandle) => {
+      this.skip(vm.getString(nameHandle));
+    });
     const escapedFn = vm.newFunction('noteEscapedFailure', (messageHandle) => {
       this.noteEscapedFailure(vm.getString(messageHandle));
     });
     vm.setProp(vm.global, '__pm_reserveTest', reserveFn);
     vm.setProp(vm.global, '__pm_settleTest', settleFn);
+    vm.setProp(vm.global, '__pm_skipTest', skipFn);
     vm.setProp(vm.global, '__pm_noteEscapedFailure', escapedFn);
     reserveFn.dispose();
     settleFn.dispose();
+    skipFn.dispose();
     escapedFn.dispose();
   }
 }
@@ -116,9 +132,11 @@ export function installPmTest(vm: QuickJSContext): void {
     var reserve = globalThis.__pm_reserveTest;
     var settle = globalThis.__pm_settleTest;
     var noteEscaped = globalThis.__pm_noteEscapedFailure;
+    var skip = globalThis.__pm_skipTest;
     delete globalThis.__pm_reserveTest;
     delete globalThis.__pm_settleTest;
     delete globalThis.__pm_noteEscapedFailure;
+    delete globalThis.__pm_skipTest;
     function message(e) {
       if (e && typeof e === 'object' && 'message' in e) return String(e.message);
       return String(e);
@@ -144,6 +162,11 @@ export function installPmTest(vm: QuickJSContext): void {
       // No chai bundle: done() tests still fail, with a generic message.
     }
     pm.test = function (name, fn) {
+      // Postman: a test without a callback is skipped, not failed.
+      if (typeof fn !== 'function') {
+        skip(String(name));
+        return;
+      }
       var wantsDone = typeof fn === 'function' && fn.length > 0;
       var slot = reserve(String(name), wantsDone);
       var returned;

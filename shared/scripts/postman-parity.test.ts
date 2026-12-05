@@ -227,6 +227,26 @@ describe('pm.request.headers mutation', () => {
   });
 });
 
+describe('pm.test without a callback', () => {
+  it('is reported as skipped, not failed', async () => {
+    const result = await run(`pm.test('todo'); pm.test('real', function () {});`);
+    expect(result.tests).toMatchInlineSnapshot(`
+      [
+        {
+          "name": "todo",
+          "passed": true,
+          "skipped": true,
+        },
+        {
+          "name": "real",
+          "passed": true,
+        },
+      ]
+    `);
+    expect(result.errors ?? []).toEqual([]);
+  });
+});
+
 describe('pm.response status shorthands and size (chai-postman parity)', () => {
   it('`to.be.ok` is exactly 200, not any 2xx', async () => {
     const script = `pm.test('ok', function () { pm.response.to.be.ok; });`;
