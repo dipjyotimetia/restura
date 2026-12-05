@@ -99,6 +99,21 @@ describe.skipIf(!gitAvailable)('git write operations (temp repo)', () => {
     });
   });
 
+  it('reports non-ASCII and renamed paths verbatim (not C-quoted)', async () => {
+    writeFileSync(path.join(dir, 'café.yml'), 'a: 1\n');
+    writeFileSync(path.join(dir, 'tab\there.yml'), 'b: 1\n');
+    expect(
+      (await gitStatus(dir)).files.filter((f) => f.path !== 'workflows/').map((f) => f.path)
+    ).toEqual(expect.arrayContaining(['café.yml', 'tab\there.yml']));
+    await gitAddFiles(dir, ['café.yml', 'tab\there.yml']);
+    await gitCommit(dir, 'add non-ascii');
+    execFileSync('git', ['mv', 'café.yml', 'naïve renamed.yml'], { cwd: dir });
+    expect((await gitStatus(dir)).files).toEqual([
+      { path: 'naïve renamed.yml', staged: 'R', unstaged: '.' },
+    ]);
+    await gitCommit(dir, 'rename non-ascii');
+  });
+
   it('creates and switches branches', async () => {
     const status = await gitStatus(dir);
     const original = status.branch!;
