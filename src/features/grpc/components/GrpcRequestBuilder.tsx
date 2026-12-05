@@ -626,7 +626,9 @@ function GrpcRequestBuilder() {
           {/* Inline service/method picker — kept available so users can edit
                 service/method names directly. Reflection drives the dropdown,
                 free-text takes over when reflection is unavailable. */}
-          <div className="flex gap-2 px-3 py-2 border-b border-sp-line">
+          {/* flex-wrap: in a narrow request pane Discover / Upload drop to a second
+              line instead of being clipped at the pane edge. */}
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-sp-line">
             <GrpcMethodSelector
               services={picker.services}
               selectedService={picker.selectedService}
