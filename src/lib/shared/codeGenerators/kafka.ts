@@ -23,6 +23,13 @@ export interface KafkaGenerateOptions {
   compression?: string;
 }
 
+/**
+ * Enum-typed fields are still emitted defensively (quoted / escaped): the
+ * generator must stay inert even if a future caller passes unvalidated text.
+ * Comments get a single line of `[A-Za-z0-9_-]` only.
+ */
+const commentSafe = (s: string) => s.replace(/[^A-Za-z0-9_-]/g, '');
+
 const PASSWORD_MECHANISMS = new Set(['PLAIN', 'SCRAM-SHA-256', 'SCRAM-SHA-512']);
 const TOPIC_PLACEHOLDER = 'my-topic';
 
@@ -46,14 +53,14 @@ export const generateKafkaJavaScript = (o: KafkaGenerateOptions): string => {
     const mech = o.sasl.mechanism;
     if (PASSWORD_MECHANISMS.has(mech)) {
       lines.push(
-        `  sasl: {\n    mechanism: "${mech.toLowerCase()}",\n    username: "${escapeJson(o.sasl.username ?? '')}",\n    password: process.env.KAFKA_PASSWORD,\n  }`
+        `  sasl: {\n    mechanism: ${JSON.stringify(mech.toLowerCase())},\n    username: "${escapeJson(o.sasl.username ?? '')}",\n    password: process.env.KAFKA_PASSWORD,\n  }`
       );
     } else if (mech === 'OAUTHBEARER') {
       lines.push(
         `  sasl: {\n    mechanism: "oauthbearer",\n    oauthBearerProvider: async () => ({ value: process.env.KAFKA_OAUTH_TOKEN }),\n  }`
       );
     } else {
-      lines.push(`  // sasl: configure ${mech} for your environment`);
+      lines.push(`  // sasl: configure ${commentSafe(mech)} for your environment`);
     }
   }
 
@@ -104,7 +111,7 @@ export const generateKafkaPython = (o: KafkaGenerateOptions): string => {
   conf.push(`"bootstrap.servers": ${JSON.stringify(o.brokers.join(','))}`);
   if (o.clientId) conf.push(`"client.id": ${JSON.stringify(o.clientId)}`);
   if (o.securityProtocol && o.securityProtocol !== 'PLAINTEXT') {
-    conf.push(`"security.protocol": "${o.securityProtocol}"`);
+    conf.push(`"security.protocol": ${JSON.stringify(o.securityProtocol)}`);
   }
   let needsOs = false;
   let note = '';
@@ -112,19 +119,19 @@ export const generateKafkaPython = (o: KafkaGenerateOptions): string => {
     const mech = o.sasl.mechanism;
     if (PASSWORD_MECHANISMS.has(mech)) {
       needsOs = true;
-      conf.push(`"sasl.mechanisms": "${mech}"`);
+      conf.push(`"sasl.mechanisms": ${JSON.stringify(mech)}`);
       conf.push(`"sasl.username": ${JSON.stringify(o.sasl.username ?? '')}`);
       conf.push(`"sasl.password": os.environ["KAFKA_PASSWORD"]`);
     } else if (mech === 'OAUTHBEARER') {
       conf.push(`"sasl.mechanisms": "OAUTHBEARER"`);
       note = '# Supply a token with the "oauth_cb" config callback.\n';
     } else {
-      note = `# Configure ${mech} SASL for your environment.\n`;
+      note = `# Configure ${commentSafe(mech)} SASL for your environment.\n`;
     }
   }
   if (o.acks !== undefined)
     conf.push(`"acks": ${JSON.stringify(o.acks === -1 ? 'all' : String(o.acks))}`);
-  if (compression) conf.push(`"compression.type": "${compression}"`);
+  if (compression) conf.push(`"compression.type": ${JSON.stringify(compression)}`);
 
   let code = `# pip install confluent-kafka\n`;
   code += needsOs ? `import os\n\n` : '';
@@ -151,21 +158,21 @@ export const generateKafkaKcat = (o: KafkaGenerateOptions): string => {
   parts.push(`-t ${escapeShell(o.topic || TOPIC_PLACEHOLDER)}`);
   if (o.clientId) parts.push(`-X ${escapeShell(`client.id=${o.clientId}`)}`);
   if (o.securityProtocol && o.securityProtocol !== 'PLAINTEXT') {
-    parts.push(`-X security.protocol=${o.securityProtocol}`);
+    parts.push(`-X ${escapeShell(`security.protocol=${o.securityProtocol}`)}`);
   }
   if (usesSasl(o) && o.sasl) {
     const mech = o.sasl.mechanism;
     if (PASSWORD_MECHANISMS.has(mech)) {
-      parts.push(`-X sasl.mechanisms=${mech}`);
+      parts.push(`-X ${escapeShell(`sasl.mechanisms=${mech}`)}`);
       parts.push(`-X ${escapeShell(`sasl.username=${o.sasl.username ?? ''}`)}`);
       parts.push(`-X "sasl.password=$KAFKA_PASSWORD"`);
     } else {
-      parts.push(`-X sasl.mechanisms=${mech}`);
+      parts.push(`-X ${escapeShell(`sasl.mechanisms=${mech}`)}`);
     }
   }
   if (o.acks !== undefined) parts.push(`-X acks=${o.acks === -1 ? 'all' : o.acks}`);
   const compression = compressionOf(o);
-  if (compression) parts.push(`-z ${compression}`);
+  if (compression) parts.push(`-z ${escapeShell(compression)}`);
   if (o.key) parts.push(`-k ${escapeShell(o.key)}`);
   if (hasHeaders(o)) {
     for (const [k, v] of Object.entries(o.headers)) parts.push(`-H ${escapeShell(`${k}=${v}`)}`);

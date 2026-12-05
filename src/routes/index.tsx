@@ -34,6 +34,7 @@ import {
   collectBugReportDiagnostics,
   copyBugReportScreenshot,
 } from '@/lib/shared/bug-report-client';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
@@ -110,7 +111,8 @@ export default function Home() {
 
   const aiPanelOpen = useAiChatStore((s) => s.panelOpen);
   const setAiPanelOpen = useAiChatStore((s) => s.setPanelOpen);
-  const enableAi = isElectron();
+  // Same gate as the TopBar's AI button, so button and panel can never disagree.
+  const enableAi = isCapableHere('ai.basic', isElectron());
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {

@@ -189,12 +189,12 @@ describe('Kafka code generators', () => {
         -b '{{broker}}:9092,b2:9092' \\
         -t 'orders' \\
         -X 'client.id=restura' \\
-        -X security.protocol=SASL_SSL \\
-        -X sasl.mechanisms=SCRAM-SHA-256 \\
+        -X 'security.protocol=SASL_SSL' \\
+        -X 'sasl.mechanisms=SCRAM-SHA-256' \\
         -X 'sasl.username=alice' \\
         -X "sasl.password=$KAFKA_PASSWORD" \\
         -X acks=all \\
-        -z gzip \\
+        -z 'gzip' \\
         -k 'order-1' \\
         -H 'source=restura'
       "

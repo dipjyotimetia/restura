@@ -58,14 +58,20 @@ export function parseBrokerUrl(url: string): BrokerParts {
 
 const TOPIC_PLACEHOLDER = 'test/topic';
 
+/** Numbers are interpolated raw, so coerce defensively to a non-negative integer. */
+const safeInt = (n: unknown): number => {
+  const v = Math.trunc(Number(n));
+  return Number.isFinite(v) && v >= 0 ? v : 0;
+};
+
 export const generateMqttJavaScript = (o: MqttGenerateOptions): string => {
   const opts: string[] = [];
   if (o.clientId) opts.push(`  clientId: "${escapeJson(o.clientId)}"`);
   if (o.protocolVersion) opts.push(`  protocolVersion: ${o.protocolVersion}`);
   if (o.username) opts.push(`  username: "${escapeJson(o.username)}"`);
   if (o.hasPassword) opts.push(`  password: process.env.MQTT_PASSWORD`);
-  if (o.keepalive !== undefined) opts.push(`  keepalive: ${o.keepalive}`);
-  if (o.cleanStart !== undefined) opts.push(`  clean: ${o.cleanStart}`);
+  if (o.keepalive !== undefined) opts.push(`  keepalive: ${safeInt(o.keepalive)}`);
+  if (o.cleanStart !== undefined) opts.push(`  clean: ${o.cleanStart === true}`);
   const qos = o.qos ?? 0;
 
   let code = `// npm i mqtt\nimport mqtt from 'mqtt';\n\n`;
@@ -122,7 +128,7 @@ export const generateMqttPython = (o: MqttGenerateOptions): string => {
   code += `    print("Received:", msg.topic, msg.payload.decode())\n\n\n`;
   code += `client.on_connect = on_connect\n`;
   code += `client.on_message = on_message\n`;
-  const connectArgs = [JSON.stringify(b.host), String(b.port), String(o.keepalive ?? 60)];
+  const connectArgs = [JSON.stringify(b.host), String(b.port), String(safeInt(o.keepalive ?? 60))];
   if (v5 && o.cleanStart !== undefined) {
     connectArgs.push(`clean_start=${o.cleanStart ? 'True' : 'False'}`);
   }
@@ -138,7 +144,7 @@ export const generateMqttMosquitto = (o: MqttGenerateOptions): string => {
   if (o.clientId) parts.push(`-i ${escapeShell(o.clientId)}`);
   if (o.username) parts.push(`-u ${escapeShell(o.username)}`);
   if (o.hasPassword) parts.push(`-P "$MQTT_PASSWORD"`);
-  if (o.keepalive !== undefined) parts.push(`-k ${o.keepalive}`);
+  if (o.keepalive !== undefined) parts.push(`-k ${safeInt(o.keepalive)}`);
   if (b.tls) parts.push('--capath /etc/ssl/certs');
   parts.push(`-t ${escapeShell(o.topic || TOPIC_PLACEHOLDER)}`);
   parts.push(`-m ${escapeShell(o.payload ?? '')}`);
