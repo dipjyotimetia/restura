@@ -27,9 +27,11 @@
 import { Buffer } from 'node:buffer';
 import net from 'node:net';
 import tls from 'node:tls';
+import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
 import {
+  absoluteFormTarget,
   assertCompleteAtEof,
   encodeRequest,
   type FinalHead,
@@ -47,12 +49,9 @@ import type { UpstreamProxy } from './tcp-proxy';
 
 const ENCODER = new TextEncoder();
 
+// UTF-8 Basic (RFC 7617), as the Cloudflare twin, Electron and the CLI send.
 function proxyAuthValue(auth: { username: string; password: string }): string {
-  const safe = (s: string) => s.replace(/[Ā-￿]/g, (c) => encodeURIComponent(c));
-  const credentials = Buffer.from(`${safe(auth.username)}:${safe(auth.password)}`).toString(
-    'base64'
-  );
-  return `Basic ${credentials}`;
+  return `Basic ${encodeBasicCredentials(`${auth.username}:${auth.password}`)}`;
 }
 
 function buildProxyAuthHeader(auth?: { username: string; password: string }): string {
@@ -384,7 +383,13 @@ export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {
       const bodyBytes = await frameBody(requestInit.body, headers);
 
       // An HTTP proxy takes the absolute-form request target.
-      const wire = encodeRequest(method, targetUrl.toString(), targetUrl.host, headers, bodyBytes);
+      const wire = encodeRequest(
+        method,
+        absoluteFormTarget(targetUrl),
+        targetUrl.host,
+        headers,
+        bodyBytes
+      );
       socket.write(asBuffer(wire));
 
       const response = await readHttpResponseBody(socket, signal, method);

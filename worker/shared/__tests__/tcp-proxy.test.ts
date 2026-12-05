@@ -278,6 +278,23 @@ describe('proxy credentials are UTF-8 Basic (RFC 7617), as on every other host',
   });
 });
 
+describe('absolute-form request target', () => {
+  it('leaves the #fragment out of the request line', async () => {
+    const sock = fakeSocket();
+    state.next = sock;
+    sock.onWrite = (s) => s.push('HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n');
+    await httpViaProxy(
+      new URL('http://example.com/x?q=1#section'),
+      PROXY,
+      { method: 'GET' },
+      new AbortController().signal
+    );
+    expect(wire(sock).split('\r\n', 1)[0]).toMatchInlineSnapshot(
+      `"GET http://example.com/x?q=1 HTTP/1.1"`
+    );
+  });
+});
+
 describe('socket cleanup on every failure path (Node twin parity)', () => {
   const signal = () => new AbortController().signal;
   const https = () =>

@@ -2,6 +2,7 @@ import { connect } from 'cloudflare:sockets';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import {
+  absoluteFormTarget,
   assertCompleteAtEof,
   encodeRequest,
   type FinalHead,
@@ -225,7 +226,7 @@ export async function httpViaProxy(
     // An HTTP proxy takes the absolute-form request target.
     const writer = socket.writable.getWriter();
     await writer.write(
-      encodeRequest(method, targetUrl.toString(), targetUrl.host, headers, bodyBytes)
+      encodeRequest(method, absoluteFormTarget(targetUrl), targetUrl.host, headers, bodyBytes)
     );
     writer.releaseLock();
 

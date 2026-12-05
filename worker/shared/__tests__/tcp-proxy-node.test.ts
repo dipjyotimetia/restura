@@ -405,3 +405,32 @@ describe('response framing parity with the Cloudflare twin', () => {
     expect(sock.destroyed).toBe(true);
   });
 });
+
+describe('httpViaProxy request line and credentials (parity with the Cloudflare twin)', () => {
+  function sendVia(url: string, auth?: { username: string; password: string }) {
+    const sock = new FakeSocket();
+    state.nextNetSocket = sock;
+    sock.onWrite = (s) => {
+      s.emit('data', Buffer.from('HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n'));
+    };
+    return createHttpViaProxy({ allowPrivateIPs: false })(
+      new URL(url),
+      { host: 'proxy.example', port: 8080, ...(auth ? { auth } : {}) },
+      { method: 'GET' },
+      new AbortController().signal
+    ).then(() => Buffer.concat(sock.written).toString('utf-8'));
+  }
+
+  it('leaves the #fragment out of the absolute-form request target', async () => {
+    const wire = await sendVia('http://example.com/x?q=1#section');
+    expect(wire.split('\r\n', 1)[0]).toMatchInlineSnapshot(
+      `"GET http://example.com/x?q=1 HTTP/1.1"`
+    );
+  });
+
+  it('sends credentials above Latin-1 as base64 of their raw UTF-8 bytes', async () => {
+    const wire = await sendVia('http://example.com/', { username: 'user€', password: '密码' });
+    const expected = Buffer.from('user€:密码', 'utf8').toString('base64');
+    expect(wire).toContain(`\r\nProxy-Authorization: Basic ${expected}\r\n`);
+  });
+});

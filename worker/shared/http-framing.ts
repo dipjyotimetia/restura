@@ -214,6 +214,16 @@ export async function frameBody(
 }
 
 /**
+ * The absolute-form request target an HTTP proxy takes (RFC 9112 3.2.2):
+ * the URL without its `#fragment`, which is client-side only and never sent.
+ */
+export function absoluteFormTarget(url: URL): string {
+  const copy = new URL(url.href);
+  copy.hash = '';
+  return copy.href;
+}
+
+/**
  * Frame `METHOD target HTTP/1.1`, headers and body. `target` is origin-form
  * (`/path?q`) through a tunnel or absolute-form through an HTTP proxy. `Host`
  * is always `authority`, written first; any caller Host (any case) is skipped
