@@ -18,6 +18,8 @@ import type { Response as ApiResponse, HttpRequest } from '@/types';
 export interface ScriptStepOptions {
   request: HttpRequest;
   envVars: Record<string, string>;
+  /** The active environment's own values: `pm.environment` reads only these (Postman). */
+  environmentVars?: Record<string, string>;
   secretNames?: readonly string[];
   signal?: AbortSignal;
   collectionVars?: Record<string, string>;
@@ -96,7 +98,8 @@ export async function runPreRequestStep(
   info: ScriptInfo,
   mutations: ScriptMutations
 ): Promise<PreRequestStep> {
-  const { request, envVars, collectionVars, iterationData, location, signal } = options;
+  const { request, envVars, environmentVars, collectionVars, iterationData, location, signal } =
+    options;
   if (!request.preRequestScript) return { requestToSend: request, skipRequested: false };
   signal?.throwIfAborted();
   // Pre-request runs before buildProxyRequestSpec has resolved auth, so
@@ -117,6 +120,7 @@ export async function runPreRequestStep(
       body: request.body.raw,
     },
     envVars,
+    environmentVars,
     collectionVars,
     iterationData,
     info,
@@ -186,7 +190,8 @@ export async function runTestStep(
   input: TestStepInput,
   mutations: ScriptMutations
 ): Promise<ScriptResult | undefined> {
-  const { request, envVars, collectionVars, iterationData, location, signal } = options;
+  const { request, envVars, environmentVars, collectionVars, iterationData, location, signal } =
+    options;
   if (!request.testScript) return undefined;
   signal?.throwIfAborted();
   const { response } = input;
@@ -212,6 +217,7 @@ export async function runTestStep(
       size: response.size,
     },
     envVars,
+    environmentVars,
     collectionVars,
     iterationData,
     info: input.info,
