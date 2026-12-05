@@ -93,7 +93,7 @@ interface ResturaResponseAssertions {
     jsonBody(path?: string | object, value?: unknown): void;
   };
   be: {
-    /** Assert a 2xx status. */
+    /** Assert status 200 exactly (use \`success\` for any 2xx). */
     readonly ok: ResturaPropertyAssertion;
     /** Assert the body parses as JSON. */
     readonly json: ResturaPropertyAssertion;
@@ -113,12 +113,14 @@ interface ResturaResponseAssertions {
     readonly serverError: ResturaPropertyAssertion;
     /** Assert a 4xx or 5xx status. */
     readonly error: ResturaPropertyAssertion;
-    /** Assert 202 / 400 / 401 / 403 / 404 / 429. */
+    /** Assert 202 / 204 / 400 / 401 / 403 / 404 / 406 / 429. */
     readonly accepted: ResturaPropertyAssertion;
+    readonly withoutContent: ResturaPropertyAssertion;
     readonly badRequest: ResturaPropertyAssertion;
     readonly unauthorized: ResturaPropertyAssertion;
     readonly forbidden: ResturaPropertyAssertion;
     readonly notFound: ResturaPropertyAssertion;
+    readonly notAcceptable: ResturaPropertyAssertion;
     readonly rateLimited: ResturaPropertyAssertion;
   };
 }
@@ -143,6 +145,10 @@ interface ResturaPmResponse {
   readonly status: string;
   /** Response time in milliseconds. */
   readonly responseTime: number;
+  /** Response body size in bytes. */
+  readonly responseSize: number;
+  /** Body, header-block and total sizes in bytes. */
+  size(): { body: number; header: number; total: number };
   /**
    * gRPC only: decoded google.rpc.Status error details (BadRequest, ErrorInfo,
    * RetryInfo, …). Unknown types carry \`raw\` base64. Empty when none.
