@@ -134,7 +134,11 @@ export function registerRunCommand(program: Command): void {
       '--max-iterations <n>',
       'Cap the number of iterations (safety against large data files)'
     )
-    .option('--retry <n>', 'Number of retry attempts on failure', '0')
+    .option(
+      '--retry <n>',
+      'Number of retry attempts on failure (POST/PATCH are only retried when the connection failed before sending)',
+      '0'
+    )
     .option(
       '--retry-on <list>',
       'Comma-separated retry triggers: network,5xx,4xx,<status>',

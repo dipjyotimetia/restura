@@ -29,7 +29,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
-import { DEFAULT_RETRY, type RetryOptions, withRetry } from './retry.js';
+import { DEFAULT_RETRY, isIdempotentMethod, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
   type RunScriptResult,
@@ -466,7 +466,11 @@ async function runCollectionWithSessions(
             ...(options.signal ? { signal: options.signal } : {}),
           }),
         retry,
-        options.signal
+        options.signal,
+        {
+          idempotent:
+            sendItem.request.type !== 'http' || isIdempotentMethod(sendItem.request.method),
+        }
       ).catch(
         (err: unknown): ExecuteOutcome => ({
           status: 0,

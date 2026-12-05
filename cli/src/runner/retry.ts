@@ -50,19 +50,32 @@ export const MAX_RETRY_AFTER_MS = 60_000;
  * except that a 429 / 503 carrying `Retry-After` waits what the server asked
  * (capped at `MAX_RETRY_AFTER_MS`).
  *
+ * Numeric and `'4xx'` rules match HTTP answers only: a gRPC outcome's HTTP
+ * status is synthetic (every non-OK code maps to 500), so a gRPC status is
+ * retried only when it is transient (`'5xx'`) or no answer came (`'network'`).
+ *
+ * Non-idempotent requests (`request.idempotent === false`: an HTTP POST,
+ * PATCH, or any method outside GET/HEAD/OPTIONS/PUT/DELETE/TRACE) are never
+ * resent once they may have reached the server: they retry only on a
+ * connection failure before anything was sent (connection refused, DNS
+ * failure, unreachable host), never on a timeout or an HTTP status.
+ *
  * Returns the LAST attempt's outcome with `durationMs` accumulated across
  * attempts so reporters see the total time spent.
  */
 export async function withRetry(
   attempt: () => Promise<ExecuteOutcome>,
   opts: RetryOptions,
-  signal?: AbortSignal
+  signal?: AbortSignal,
+  request: { idempotent?: boolean } = {}
 ): Promise<ExecuteOutcome> {
+  const idempotent = request.idempotent !== false;
   let lastOutcome: ExecuteOutcome = await attempt();
   let totalDuration = lastOutcome.durationMs;
   for (let i = 0; i < opts.retries; i++) {
     // A cancelled run neither waits out the backoff nor sends another attempt.
     if (signal?.aborted || !shouldRetry(lastOutcome, opts.retryOn)) break;
+    if (!idempotent && !failedBeforeSend(lastOutcome)) break;
     await sleep(retryDelayMs(lastOutcome, i, opts.baseDelayMs), signal);
     if (signal?.aborted) break;
     lastOutcome = await attempt();
@@ -110,11 +123,44 @@ function isServerTransient(outcome: ExecuteOutcome): boolean {
   return outcome.status >= 500 && outcome.status < 600;
 }
 
+/** HTTP methods safe to resend (RFC 9110 §9.2.2). */
+const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set([
+  'GET',
+  'HEAD',
+  'OPTIONS',
+  'PUT',
+  'DELETE',
+  'TRACE',
+]);
+
+/** False for an HTTP method that is not idempotent (POST, PATCH, …). */
+export function isIdempotentMethod(method: string | undefined): boolean {
+  return method === undefined || IDEMPOTENT_METHODS.has(method.toUpperCase());
+}
+
+/**
+ * A connection failure that happened before any request byte was sent:
+ * refused, unresolvable or unreachable. A reset or a timeout may follow a
+ * delivered request, so it does not count.
+ */
+const PRE_SEND_FAILURE_RE =
+  /ECONNREFUSED|ENOTFOUND|EAI_AGAIN|getaddrinfo|EHOSTUNREACH|ENETUNREACH/i;
+
+function failedBeforeSend(outcome: ExecuteOutcome): boolean {
+  return (
+    outcome.transportError === true &&
+    outcome.errorMessage !== undefined &&
+    PRE_SEND_FAILURE_RE.test(outcome.errorMessage)
+  );
+}
+
 function shouldRetry(outcome: ExecuteOutcome, rules: RetryOptions['retryOn']): boolean {
   if (outcome.refused) return false;
   for (const rule of rules) {
     if (rule === 'network' && outcome.transportError) return true;
     if (rule === '5xx' && isServerTransient(outcome)) return true;
+    // A gRPC outcome's HTTP status is synthetic: status rules never match it.
+    if (outcome.grpcStatus) continue;
     if (rule === '4xx' && outcome.status >= 400 && outcome.status < 500) return true;
     if (typeof rule === 'number' && outcome.status === rule) return true;
   }
