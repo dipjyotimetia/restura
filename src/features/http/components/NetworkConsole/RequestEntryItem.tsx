@@ -29,7 +29,6 @@ import {
   httpLikeStatus,
 } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
-import { useActiveTab } from '@/store/selectors';
 import {
   type ConsoleEntry,
   entryToCurl,
@@ -80,7 +79,6 @@ export default function RequestEntryItem({
   const passedTests = entry.tests?.filter((t) => t.passed).length ?? 0;
   const totalTests = entry.tests?.length ?? 0;
   const updateRequest = useRequestStore((s) => s.updateRequest);
-  const activeTab = useActiveTab();
   const actions = getConsoleEntryActions(entry);
   const canOpenHttpDraft = actions.openNativeDraft && entry.nativeDraft?.kind === 'http';
 
@@ -127,6 +125,10 @@ export default function RequestEntryItem({
 
   const handleOpenSafeDraftInActiveTab = () => {
     // Only safe for HTTP tabs — other protocols have different request shapes.
+    // Read at click time: subscribing to the active tab would re-render every
+    // console row (up to 100) on each keystroke in the request editor.
+    const { tabs, activeTabId } = useRequestStore.getState();
+    const activeTab = tabs.find((t) => t.id === activeTabId);
     if (activeTab?.request.type !== 'http') {
       handleOpenSafeDraftInNewTab();
       return;

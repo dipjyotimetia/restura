@@ -62,7 +62,9 @@ export async function executeMcp(
   const url = resolveVarsDeep(req.url, opts.vars);
   const headers: Record<string, string> = {};
   for (const h of req.headers ?? []) {
-    if (h.enabled && h.key) headers[h.key] = resolveVarsDeep(h.value, opts.vars);
+    // Header names are templated too, as in the app (mcpRunRequest injects keys).
+    const key = h.enabled && h.key ? resolveVarsDeep(h.key, opts.vars) : '';
+    if (key) headers[key] = resolveVarsDeep(h.value, opts.vars);
   }
   // Header-based auth (Bearer / Basic / API-key / OAuth2) under the shared MCP
   // policy (#896): an unsupported scheme or an `in: query` API key fails the

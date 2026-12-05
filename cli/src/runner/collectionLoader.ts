@@ -527,10 +527,8 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
     if (!entry.isFile()) continue;
     const type = getRequestTypeFromFilename(entry.name);
     if (!type) continue;
-    const parent =
-      (entry as unknown as { parentPath?: string; path?: string }).parentPath ??
-      (entry as unknown as { path?: string }).path ??
-      directoryPath;
+    // Node >=24 (engines) always sets Dirent.parentPath; the deprecated `path` alias is not needed.
+    const parent = entry.parentPath ?? directoryPath;
     const fullPath = join(parent, entry.name);
     const text = await readFile(fullPath, 'utf-8');
     const raw = yaml.load(text) as unknown;

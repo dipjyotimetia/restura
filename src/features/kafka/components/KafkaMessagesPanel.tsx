@@ -176,7 +176,7 @@ export function KafkaMessagesPanel({
                 setMessageFilter(event.target.value as 'sent' | 'received' | 'system' | 'all')
               }
               aria-label="Filter messages"
-              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-xs text-sp-text outline-none"
+              className="h-7 w-28 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-xs text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
             >
               <option value="all">All</option>
               <option value="sent">Sent</option>

@@ -238,6 +238,26 @@ describe('validateMcpSpec', () => {
     }
   });
 
+  it('lets a differently-cased user Content-Type / Accept replace the defaults', () => {
+    const r = validateMcpSpec(
+      {
+        url: 'https://example.com',
+        transport: 'streamable-http',
+        jsonRpc: { method: 'tools/list', id: 1 },
+        headers: { 'content-type': 'application/json; charset=utf-8', accept: 'text/event-stream' },
+      },
+      false
+    );
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      const names = Object.keys(r.headers).map((k) => k.toLowerCase());
+      expect(names.filter((n) => n === 'content-type')).toHaveLength(1);
+      expect(names.filter((n) => n === 'accept')).toHaveLength(1);
+      expect(r.headers['content-type']).toBe('application/json; charset=utf-8');
+      expect(r.headers.accept).toBe('text/event-stream');
+    }
+  });
+
   it('localhost rejected when allowLocalhost=false', () => {
     const r = validateMcpSpec(
       {

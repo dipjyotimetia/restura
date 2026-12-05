@@ -139,6 +139,11 @@ export function KafkaClient() {
     setProducePartition(seed?.partition ?? '');
     setProduceValueSubject(null);
     setProduceKeySubject(null);
+    // Schema ids belong to one cluster's registry; never carry them to another tab.
+    setProduceSchemaId('');
+    setProduceKeySchemaId('');
+    setOffsetPartition('0');
+    setOffsetValue('0');
     setProduceError(null);
   }, [activeConnectionId]);
 

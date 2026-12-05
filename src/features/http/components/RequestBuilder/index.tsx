@@ -70,7 +70,8 @@ function RequestBuilder() {
   const { cancelRequest } = handlers;
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') {
+      // Skip keystrokes another handler (AI composer, modal) already consumed.
+      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.defaultPrevented) {
         e.preventDefault();
         if (isLoading) cancelRequest();
         else sendRequest();

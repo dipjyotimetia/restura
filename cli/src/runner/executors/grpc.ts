@@ -104,7 +104,10 @@ export async function executeGrpc(
   }
   const metadata: Record<string, string> = {};
   for (const m of req.metadata ?? []) {
-    if (m.enabled && m.key) metadata[m.key] = resolveVarsDeep(m.value, opts.vars);
+    // Keys are templated too (`{{tenantHeader}}`), as in the app; a key that
+    // resolves to empty is skipped like the SSE / WebSocket executors do.
+    const key = m.enabled && m.key ? resolveVarsDeep(m.key, opts.vars) : '';
+    if (key) metadata[key] = resolveVarsDeep(m.value, opts.vars);
   }
   const message = req.message ? resolveVarsDeep(req.message, opts.vars) : '';
   let parsedMessage: unknown = {};

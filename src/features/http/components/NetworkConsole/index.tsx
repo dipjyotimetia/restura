@@ -129,10 +129,15 @@ export default function NetworkConsole({
   );
 
   const containerRef = useRef<HTMLDivElement>(null);
+  // Ends an in-progress drag; also run on unmount so window listeners and the
+  // body cursor never outlive the console (layout switch mid-drag).
+  const endDragRef = useRef<(() => void) | null>(null);
+  useEffect(() => () => endDragRef.current?.(), []);
 
   const handleResizeStart = useCallback(
     (e: React.MouseEvent) => {
       e.preventDefault();
+      endDragRef.current?.();
       document.body.style.cursor = 'row-resize';
       document.body.style.userSelect = 'none';
 
@@ -149,7 +154,9 @@ export default function NetworkConsole({
         document.body.style.userSelect = '';
         window.removeEventListener('mousemove', handleMove);
         window.removeEventListener('mouseup', handleEnd);
+        endDragRef.current = null;
       };
+      endDragRef.current = handleEnd;
 
       window.addEventListener('mousemove', handleMove);
       window.addEventListener('mouseup', handleEnd);

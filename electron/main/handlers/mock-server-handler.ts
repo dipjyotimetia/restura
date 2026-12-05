@@ -207,11 +207,24 @@ export function stopMockServer(): Promise<MockServerStatus> {
   return serialize(stopMockServerNow);
 }
 
+// How long in-flight responses get to flush on stop before sockets are forced
+// shut. Without the cap a parked `delayMs` route (up to 60s) would block stop and
+// every serialized start queued behind it.
+const STOP_DRAIN_MS = 500;
+
 async function stopMockServerNow(): Promise<MockServerStatus> {
   if (!active) return { running: false };
   const { server } = active;
   active = null;
-  await new Promise<void>((resolve) => server.close(() => resolve()));
+  await new Promise<void>((resolve) => {
+    const force = setTimeout(() => server.closeAllConnections(), STOP_DRAIN_MS);
+    force.unref?.();
+    server.close(() => {
+      clearTimeout(force);
+      resolve();
+    });
+    server.closeIdleConnections();
+  });
   return { running: false };
 }
 

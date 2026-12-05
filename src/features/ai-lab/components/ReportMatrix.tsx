@@ -92,7 +92,18 @@ export function ReportMatrix({
                 onClick={() => onDrillCaseChange(drillCaseId === caseId ? null : caseId)}
               >
                 <td className="max-w-[18rem] truncate py-1.5 pr-3 text-sp-text">
-                  {caseLabel(caseId, index)}
+                  {/* Row click stays for mouse users; the button gives keyboard access. */}
+                  <button
+                    type="button"
+                    aria-pressed={drillCaseId === caseId}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onDrillCaseChange(drillCaseId === caseId ? null : caseId);
+                    }}
+                    className="max-w-full truncate text-left"
+                  >
+                    {caseLabel(caseId, index)}
+                  </button>
                 </td>
                 {modelKeys.map((key) => {
                   const cell = cellByCaseAndModel.get(`${caseId}|${key}`);

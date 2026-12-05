@@ -10,6 +10,7 @@ import { executeSse } from '../sse';
 let server: Server;
 let baseUrl: string;
 const seenAuth: string[] = [];
+const seenHeaders: Array<Record<string, unknown>> = [];
 let tokenFetches: URLSearchParams[] = [];
 
 beforeAll(async () => {
@@ -24,6 +25,7 @@ beforeAll(async () => {
         return;
       }
       seenAuth.push(req.headers.authorization ?? '');
+      seenHeaders.push({ ...req.headers });
       if ((req.url ?? '').startsWith('/held')) {
         // One event, then the stream stays open until the client's duration ends.
         res.setHeader('content-type', 'text/event-stream');
@@ -49,6 +51,7 @@ afterAll(async () => {
 
 beforeEach(() => {
   seenAuth.length = 0;
+  seenHeaders.length = 0;
   tokenFetches = [];
 });
 
@@ -227,5 +230,22 @@ describe.each(RUNS)('%s resolves external secrets like HTTP', (label, item, exec
     expect(outcome.passed).toBe(false);
     expect(outcome.errorMessage).toContain('external');
     expect(seenAuth).toEqual([]);
+  });
+});
+
+describe('gRPC metadata keys resolve {{variables}} (app parity)', () => {
+  it('sends a templated metadata key under its resolved name', async () => {
+    const item = grpc({ type: 'none' } as AuthConfig);
+    (item.request as GrpcRequest).metadata = [
+      { id: 'm1', key: '{{tenantHeader}}', value: '{{tenant}}', enabled: true },
+      { id: 'm2', key: '{{missing}}', value: 'dropped', enabled: true },
+    ] as GrpcRequest['metadata'];
+    await executeGrpc(item, {
+      ...opts,
+      vars: { tenantHeader: 'x-tenant', tenant: 'acme', missing: '' },
+    });
+    expect(seenHeaders).toHaveLength(1);
+    expect(seenHeaders[0]?.['x-tenant']).toBe('acme');
+    expect(Object.keys(seenHeaders[0] ?? {}).some((k) => k.includes('{{'))).toBe(false);
   });
 });

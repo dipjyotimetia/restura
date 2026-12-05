@@ -330,7 +330,14 @@ export async function executeHttpProxy(
     );
 
     const headersAt = performance.now();
-    if (response.contentLengthHeader && Number(response.contentLengthHeader) > MAX_RESPONSE_SIZE) {
+    // HEAD / 204 / 304 carry no body: their Content-Length describes the
+    // resource, so a large file must not be refused as "too large".
+    const bodyless = method === 'HEAD' || response.status === 204 || response.status === 304;
+    if (
+      !bodyless &&
+      response.contentLengthHeader &&
+      Number(response.contentLengthHeader) > MAX_RESPONSE_SIZE
+    ) {
       await discardBody(response);
       return {
         ok: false,

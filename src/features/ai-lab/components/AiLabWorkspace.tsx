@@ -45,13 +45,13 @@ const NAV_ITEMS: Array<{
 ];
 
 const TAB_KEYS: Record<string, AiLabTab> = {
-  '1': 'playground',
-  '2': 'agents',
-  '3': 'datasets',
-  '4': 'evals',
-  '5': 'arena',
-  '6': 'reports',
-  '7': 'providers',
+  Digit1: 'playground',
+  Digit2: 'agents',
+  Digit3: 'datasets',
+  Digit4: 'evals',
+  Digit5: 'arena',
+  Digit6: 'reports',
+  Digit7: 'providers',
 };
 
 export default function AiLabWorkspace() {
@@ -75,10 +75,16 @@ export default function AiLabWorkspace() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement)
+      const target = event.target;
+      if (
+        target instanceof HTMLInputElement ||
+        target instanceof HTMLTextAreaElement ||
+        (target instanceof HTMLElement && target.isContentEditable)
+      )
         return;
       if (event.altKey && !event.metaKey && !event.ctrlKey) {
-        const next = TAB_KEYS[event.key];
+        // Match on the physical key: macOS Option+digit yields '¡', '™', … in event.key.
+        const next = TAB_KEYS[event.code];
         if (next) {
           event.preventDefault();
           setTab(next);

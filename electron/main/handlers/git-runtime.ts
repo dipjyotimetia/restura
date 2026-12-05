@@ -202,6 +202,10 @@ export async function runGit(cwd: string, args: string[]): Promise<string> {
       PAGER: 'cat',
       GIT_ALLOW_PROTOCOL: 'https:ssh',
       GIT_LITERAL_PATHSPECS: '1',
+      // Never block on a tty credential prompt (app launched from a shell): fail
+      // fast so the IPC call returns an auth error instead of hanging to timeout.
+      // GUI credential helpers (Git Credential Manager sign-in) stay allowed.
+      GIT_TERMINAL_PROMPT: '0',
     };
     if (NETWORK_COMMANDS.has(args[0] ?? '')) {
       await assertNoRepoCredentialPrograms(gitPath, cwd, env);

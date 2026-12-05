@@ -268,7 +268,15 @@ export async function startControlHttpServer(
   const nodeHandler = toNodeHandler(handler, { maxRequestBodySize: MAX_CONTROL_REQUEST_BYTES });
 
   const server = http.createServer((req, res) => {
-    const pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    // A malformed absolute-form target (e.g. `http://a:99999/`) makes URL throw;
+    // inside this sync listener that would be an uncaught main-process exception.
+    let pathname: string;
+    try {
+      pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+    } catch {
+      reply(res, 400, { error: 'bad request' });
+      return;
+    }
     if (pathname !== CONTROL_SERVER_PATH) {
       reply(res, 404, { error: 'not found' });
       return;
