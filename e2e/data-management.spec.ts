@@ -72,6 +72,8 @@ test.describe('Theme toggle', () => {
     const initial = await html.getAttribute('class');
 
     await page.getByRole('button', { name: 'Open settings' }).click();
+    // Theme lives only in Settings › Appearance (it was de-duplicated out of General).
+    await page.getByRole('button', { name: 'Appearance', exact: true }).click();
     await page.getByRole('radio', { name: initial?.includes('dark') ? 'Light' : 'Dark' }).click();
 
     await expect.poll(async () => await html.getAttribute('class')).not.toBe(initial);
