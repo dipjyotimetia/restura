@@ -281,6 +281,60 @@ describe('pm.cookies — jar adapter', () => {
     expect(calls.find((c) => c.op === 'clear')?.args).toEqual(['https://api/x']);
   });
 
+  it('pm.cookies.jar() supports the Postman callback signatures and cookie objects', async () => {
+    const adapter = buildMockAdapter([]);
+    const ex = new ScriptExecutor({ host: { cookies: () => adapter } });
+    const r = await ex.executeScript(
+      `
+      var j = pm.cookies.jar();
+      var seen = [];
+      j.set('https://api/x', 'a', '1', function (err, cookie) { seen.push(['set', err, cookie && cookie.name]); });
+      j.set('https://api/x', { name: 'b', value: '2', path: '/x' }, function (err) { seen.push(['setObj', err]); });
+      j.set('https://api/x', { key: 'c', value: '3' });
+      j.get('https://api/x', 'b', function (err, value) { seen.push(['get', err, value]); });
+      j.getAll('https://api/x', function (err, cookies) {
+        seen.push(['getAll', err, cookies.map(function (c) { return c.name + '=' + c.value; }).join(';')]);
+      });
+      j.unset('https://api/x', 'a', function (err) { seen.push(['unset', err]); });
+      j.clear('https://api/x', function (err) { seen.push(['clear', err]); });
+      pm.variables.set('seen', JSON.stringify(seen));
+    `,
+      { request: { url: 'https://api/x', method: 'GET', headers: {} } }
+    );
+    expect(r.errors ?? []).toEqual([]);
+    expect(JSON.parse(r.variables.seen as string)).toMatchInlineSnapshot(`
+      [
+        [
+          "set",
+          null,
+          "a",
+        ],
+        [
+          "setObj",
+          null,
+        ],
+        [
+          "get",
+          null,
+          "2",
+        ],
+        [
+          "getAll",
+          null,
+          "a=1;b=2;c=3",
+        ],
+        [
+          "unset",
+          null,
+        ],
+        [
+          "clear",
+          null,
+        ],
+      ]
+    `);
+  });
+
   it('serializes current cookies and jar.getAll through the active adapter', async () => {
     const adapter = buildMockAdapter([{ name: 'sid', value: 'abc' }]);
     const ex = new ScriptExecutor({ host: { cookies: () => adapter } });

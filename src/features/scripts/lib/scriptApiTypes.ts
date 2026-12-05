@@ -284,13 +284,29 @@ interface ResturaSendResponse {
   responseSize: number;
 }
 
-/** A single cookie's value accessors. */
+/** Callback form used by Postman scripts: \`(err, value)\`, called once the operation ran. */
+type ResturaCookieCallback<T> = (err: Error | null, value?: T) => void;
+
+/** A cookie written through the jar (\`key\` is accepted as an alias of \`name\`). */
+interface ResturaCookieInput {
+  name?: string;
+  key?: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  expires?: string | Date;
+}
+
+/** Cookie jar (rs.cookies.jar()). Runs synchronously; the optional callback is Postman's form. */
 interface ResturaCookieJar {
-  get(url: string, name: string): Promise<string | undefined>;
-  getAll(url: string): Promise<Record<string, string>>;
-  set(url: string, name: string, value: string): Promise<void>;
-  unset(url: string, name: string): Promise<void>;
-  clear(url: string): Promise<void>;
+  get(url: string, name: string, callback?: ResturaCookieCallback<string | undefined>): string | undefined;
+  getAll(url: string, callback?: ResturaCookieCallback<ResturaResponseCookie[]>): ResturaResponseCookie[];
+  set(url: string, name: string, value: string, callback?: ResturaCookieCallback<ResturaCookieInput>): void;
+  set(url: string, cookie: ResturaCookieInput, callback?: ResturaCookieCallback<ResturaCookieInput>): void;
+  unset(url: string, name: string, callback?: ResturaCookieCallback<void>): void;
+  clear(url: string, callback?: ResturaCookieCallback<void>): void;
 }
 
 /** Cookie access (rs.cookies). */
