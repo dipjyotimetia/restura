@@ -35,7 +35,6 @@ const BLOCKED_HOSTNAMES = [
   'kubernetes.default.svc',
 ];
 
-// Allowed URL schemes
 const ALLOWED_SCHEMES = ['http:', 'https:'];
 
 export type { URLValidationOptions, URLValidationResult };

@@ -477,7 +477,6 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
       collectionStore.addCollection(collection);
     }
 
-    // Register as file collection
     fileStore.registerFileCollection(collection.id, directoryPath);
 
     // Start watching (the active-watcher set is the git allowlist).
@@ -619,7 +618,6 @@ export async function exportCollectionToFiles(
 
   const result = await saveCollectionToDirectory(collection, directoryPath);
   if (result.success) {
-    // Register as file collection
     useFileCollectionStore.getState().registerFileCollection(collectionId, directoryPath);
 
     // Start watching (the active-watcher set is the git allowlist).
@@ -783,7 +781,6 @@ export function initFileCollectionWatcher(): void {
   });
 }
 
-// Cleanup file watcher
 export function cleanupFileCollectionWatcher(): void {
   unsubscribeCollectionChanges?.();
   unsubscribeCollectionChanges = null;

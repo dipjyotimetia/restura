@@ -9,7 +9,6 @@ import {
 } from './stream-preset';
 import type { McpRequest, SseRequest, StreamEventLike } from './streaming';
 
-// Request Types
 export type RequestType = 'http' | 'grpc' | 'sse' | 'mcp';
 
 // Request Mode (used for UI mode switching)

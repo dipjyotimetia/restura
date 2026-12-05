@@ -151,7 +151,6 @@ export function useStorageMonitor(options: UseStorageMonitorOptions = {}) {
     return () => clearInterval(interval);
   }, [checkStorage, handleAutoPrune, pollInterval]);
 
-  // Format bytes to human readable
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
     const k = 1024;

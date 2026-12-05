@@ -10,7 +10,6 @@ export interface KeyValue {
   secret?: boolean;
 }
 
-// Multipart Mixed Part
 export interface MultipartPart {
   id: string;
   contentType: string;

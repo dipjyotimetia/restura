@@ -530,7 +530,6 @@ export async function checkDexieStorageHealth(): Promise<{
   }
 
   try {
-    // Check if IndexedDB is available
     if (!('indexedDB' in window)) {
       return { available: false, healthy: false, error: 'IndexedDB not available' };
     }
@@ -601,7 +600,6 @@ export async function getDexieStorageStats(): Promise<{
 }> {
   const stats = await db.getStorageStats();
 
-  // Format size
   const formatBytes = (bytes: number): string => {
     if (bytes === 0) return '0 B';
     const k = 1024;
@@ -769,7 +767,6 @@ export async function secureDeleteRecord(tableName: StorageTableName, id: string
     const record = createStorageRecord(id, overwriteData);
     await table.put(record);
 
-    // Now delete
     await table.delete(id);
   } catch (error) {
     console.error(`Failed to secure delete ${id} from ${tableName}:`, error);

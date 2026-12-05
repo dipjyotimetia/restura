@@ -3,7 +3,6 @@ import type { GraphQLField, GraphQLSchema } from '../types';
 import { formatTypeRef } from '../types';
 import { getTypeFields } from './introspection';
 
-// Register completion provider for GraphQL
 export function registerGraphQLCompletionProvider(
   monaco: typeof Monaco,
   getSchema: () => GraphQLSchema | null

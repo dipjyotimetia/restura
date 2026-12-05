@@ -73,7 +73,6 @@ export function registerNotificationIPC(
   getMainWindow: () => BrowserWindow | null,
   isDev: boolean
 ): void {
-  // Check if notifications are supported
   ipcMain.handle(
     IPC.notification.isSupported,
     createValidatedHandler(IPC.notification.isSupported, NoInputSchema, () =>
@@ -81,7 +80,6 @@ export function registerNotificationIPC(
     )
   );
 
-  // Show a native notification
   ipcMain.handle(
     IPC.notification.show,
     rateLimited(
@@ -98,7 +96,6 @@ export function registerNotificationIPC(
     )
   );
 
-  // Show request completed notification
   ipcMain.handle(
     IPC.notification.requestComplete,
     createValidatedHandler(
@@ -121,7 +118,6 @@ export function registerNotificationIPC(
     )
   );
 
-  // Show update available notification
   ipcMain.handle(
     IPC.notification.updateAvailable,
     createValidatedHandler(
@@ -143,7 +139,6 @@ export function registerNotificationIPC(
     )
   );
 
-  // Show error notification
   ipcMain.handle(
     IPC.notification.error,
     createValidatedHandler(

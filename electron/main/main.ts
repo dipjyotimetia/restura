@@ -186,7 +186,6 @@ function setupPermissionHandlers(): void {
   });
 }
 
-// Setup security measures
 function setupSecurityMeasures(): void {
   app.on('web-contents-created', (_event, contents) => {
     contents.on('will-navigate', (event, navigationUrl) => {

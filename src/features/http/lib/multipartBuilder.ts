@@ -1,6 +1,5 @@
 import type { MultipartPart } from '@/types';
 
-// Generate a random boundary string
 export function generateBoundary(): string {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
   let boundary = '----Boundary';

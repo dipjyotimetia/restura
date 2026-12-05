@@ -52,7 +52,6 @@ export class ErrorBoundary extends Component<Props, State> {
     });
     this.setState({ errorInfo });
 
-    // Call custom error handler if provided
     this.props.onError?.(error, errorInfo);
 
     // Opt-out telemetry (on by default, gated on settings.telemetry.errorsEnabled).
