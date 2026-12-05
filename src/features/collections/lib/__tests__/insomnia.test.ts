@@ -834,3 +834,127 @@ describe('importInsomniaCollection — request bodies and auth details', () => {
     expect(request.testScript).toBeUndefined();
   });
 });
+
+describe('importInsomniaCollection — folder auth and scripts', () => {
+  const stripIds = (items: unknown): unknown =>
+    JSON.parse(JSON.stringify(items, (key, value) => (key === 'id' ? undefined : value)));
+
+  it('v4 request_group keeps its auth and scripts; disabled auth imports as none', () => {
+    const result = importInsomniaCollection(
+      makeFixture([
+        { _id: 'wrk_1', _type: 'workspace', name: 'WS' },
+        {
+          _id: 'fld_1',
+          _type: 'request_group',
+          name: 'Authed',
+          parentId: 'wrk_1',
+          authentication: { type: 'bearer', token: '{{ _.token }}' },
+          preRequestScript: 'pm.environment.set("a", "1");',
+          afterResponseScript: 'pm.test("ok", () => {});',
+        },
+        {
+          _id: 'fld_2',
+          _type: 'request_group',
+          name: 'Disabled',
+          parentId: 'wrk_1',
+          authentication: { type: 'basic', username: 'u', password: 'p', disabled: true },
+        },
+        {
+          _id: 'req_1',
+          _type: 'request',
+          name: 'Off',
+          method: 'GET',
+          url: 'https://example.com',
+          parentId: 'wrk_1',
+          authentication: { type: 'bearer', token: 't', disabled: true },
+        },
+      ])
+    );
+    expect(stripIds(result.collection.items)).toMatchInlineSnapshot(`
+      [
+        {
+          "name": "Off",
+          "request": {
+            "auth": {
+              "type": "none",
+            },
+            "body": {
+              "type": "none",
+            },
+            "headers": [],
+            "method": "GET",
+            "name": "Off",
+            "params": [],
+            "type": "http",
+            "url": "https://example.com",
+          },
+          "type": "request",
+        },
+        {
+          "auth": {
+            "bearer": {
+              "token": "{{token}}",
+            },
+            "type": "bearer",
+          },
+          "items": [],
+          "name": "Authed",
+          "preRequestScript": "rs.environment.set("a", "1");",
+          "testScript": "rs.test("ok", () => {});",
+          "type": "folder",
+        },
+        {
+          "items": [],
+          "name": "Disabled",
+          "type": "folder",
+        },
+      ]
+    `);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it('v5 folders keep their auth and scripts', () => {
+    const result = importInsomniaCollection({
+      type: 'collection.insomnia.rest/5.0',
+      name: 'v5',
+      collection: [
+        {
+          name: 'Folder',
+          authentication: { type: 'apikey', key: 'X-Key', value: 'secret', addTo: 'header' },
+          scripts: { preRequest: 'pm.variables.set("x", 1);', afterResponse: '' },
+          children: [
+            {
+              name: 'Disabled',
+              authentication: { type: 'bearer', token: 't', disabled: true },
+              children: [],
+            },
+          ],
+        },
+      ],
+    } satisfies InsomniaV5Document);
+    expect(stripIds(result.collection.items)).toMatchInlineSnapshot(`
+      [
+        {
+          "auth": {
+            "apiKey": {
+              "in": "header",
+              "key": "X-Key",
+              "value": "secret",
+            },
+            "type": "api-key",
+          },
+          "items": [
+            {
+              "items": [],
+              "name": "Disabled",
+              "type": "folder",
+            },
+          ],
+          "name": "Folder",
+          "preRequestScript": "rs.variables.set("x", 1);",
+          "type": "folder",
+        },
+      ]
+    `);
+  });
+});

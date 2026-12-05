@@ -115,6 +115,7 @@ function importInsomniaV4(
       name: folder.name || 'Unnamed Folder',
       type: 'folder',
       items: [],
+      ...convertFolderDefaults(folder, warnings),
     };
     folderMap.set(folder._id, item);
     folderParent.set(folder._id, folder.parentId);
@@ -215,6 +216,7 @@ function mapV5Item(node: InsomniaV5Item, warnings: ImportWarning[]): CollectionI
       name: node.name || 'Unnamed Folder',
       type: 'folder',
       items: node.children.map((child) => mapV5Item(child, warnings)),
+      ...convertFolderDefaults(node, warnings),
     };
   }
   return {
@@ -244,6 +246,54 @@ interface InsomniaRequestLike {
   afterResponseScript?: string;
   // v5 scripts
   scripts?: { preRequest?: string; afterResponse?: string };
+}
+
+/**
+ * Folder-level defaults (v4 `request_group`, v5 folder node): auth and the
+ * pre-request / after-response scripts that run for every descendant request.
+ * Only configured auth lands on the folder, so `none` / disabled auth leaves
+ * descendants inheriting from further up, as an absent folder auth does.
+ */
+function convertFolderDefaults(
+  source: Pick<
+    InsomniaRequestLike,
+    'name' | 'authentication' | 'scripts' | 'preRequestScript' | 'afterResponseScript'
+  >,
+  warnings: ImportWarning[]
+): Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> {
+  const name = source.name || 'Unnamed Folder';
+  const defaults: Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> = {};
+  const auth = convertInsomniaAuth(
+    translateDeep(source.authentication, () => {}),
+    name,
+    warnings
+  );
+  if (auth.type !== 'none') defaults.auth = auth;
+  const { preRequest, afterResponse } = insomniaScripts(source);
+  if (preRequest) defaults.preRequestScript = preRequest;
+  if (afterResponse) defaults.testScript = afterResponse;
+  return defaults;
+}
+
+/**
+ * Pre-request / after-response scripts migrated from Postman's `pm.*` to the
+ * native `rs.*` namespace. v4 stores `preRequestScript`/`afterResponseScript`;
+ * v5 uses `scripts.{preRequest,afterResponse}`. Blank scripts are dropped —
+ * empty strings would otherwise round-trip into the editor as "empty file".
+ */
+function insomniaScripts(
+  source: Pick<InsomniaRequestLike, 'scripts' | 'preRequestScript' | 'afterResponseScript'>
+): { preRequest?: string; afterResponse?: string } {
+  const preRequest = source.scripts?.preRequest ?? source.preRequestScript;
+  const afterResponse = source.scripts?.afterResponse ?? source.afterResponseScript;
+  return {
+    ...(preRequest && preRequest.trim() !== ''
+      ? { preRequest: migrateScriptPmToRs(preRequest) }
+      : {}),
+    ...(afterResponse && afterResponse.trim() !== ''
+      ? { afterResponse: migrateScriptPmToRs(afterResponse) }
+      : {}),
+  };
 }
 
 /**
@@ -344,17 +394,9 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
   };
 
   // Scripts: Insomnia uses Postman's pm.* namespace; normalize to native rs.*.
-  // v4 stores `preRequestScript`/`afterResponseScript`; v5 uses
-  // `scripts.{preRequest,afterResponse}`. Only attach non-empty scripts —
-  // empty strings would otherwise round-trip into the editor as "empty file".
-  const preRequest = raw.scripts?.preRequest ?? raw.preRequestScript;
-  const afterResponse = raw.scripts?.afterResponse ?? raw.afterResponseScript;
-  if (preRequest && preRequest.trim() !== '') {
-    httpRequest.preRequestScript = migrateScriptPmToRs(preRequest);
-  }
-  if (afterResponse && afterResponse.trim() !== '') {
-    httpRequest.testScript = migrateScriptPmToRs(afterResponse);
-  }
+  const { preRequest, afterResponse } = insomniaScripts(raw);
+  if (preRequest) httpRequest.preRequestScript = preRequest;
+  if (afterResponse) httpRequest.testScript = afterResponse;
 
   return httpRequest;
 }
@@ -492,7 +534,8 @@ function convertInsomniaAuth(
   requestName: string,
   warnings: ImportWarning[]
 ): AuthConfig {
-  if (!auth?.type) return { type: 'none' };
+  // Insomnia's "Enabled" toggle off: the scheme is configured but not sent.
+  if (!auth?.type || auth.disabled === true) return { type: 'none' };
 
   switch (auth.type) {
     case 'none':
