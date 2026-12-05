@@ -122,7 +122,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
         {connection.status !== 'connected' && (
           <p className="text-xs text-sp-muted">Connect to manage topics and groups.</p>
         )}
-        {error && <div className="font-mono text-sp-12 text-red-400 break-all">{error}</div>}
+        {error && <div className="font-mono text-sp-12 text-danger break-all">{error}</div>}
         <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
           <h3 className="text-xs font-medium">Create topic</h3>
           <div className="grid grid-cols-1 gap-2 md:grid-cols-[minmax(0,1fr)_8rem_10rem]">
@@ -176,7 +176,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Label className="text-xs sp-label">Topics</Label>
+              <p className="text-xs sp-label">Topics</p>
               {topics !== null && (
                 <Badge variant="outline">
                   {normalizedTopicFilter
@@ -275,7 +275,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
         <div className="space-y-2">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Label className="text-xs sp-label">Consumer groups</Label>
+              <p className="text-xs sp-label">Consumer groups</p>
               {groups !== null && (
                 <Badge variant="outline">
                   {groups.length} {groups.length === 1 ? 'group' : 'groups'}
@@ -347,7 +347,7 @@ export function KafkaAdminPanel({ connection }: { connection: KafkaConnection })
           )}
         </div>
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Advanced administration</Label>
+          <p className="text-xs sp-label">Advanced administration</p>
           <KafkaAdvancedAdmin connectionId={connection.id} />
         </div>
       </Floater>

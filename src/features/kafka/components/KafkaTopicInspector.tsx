@@ -47,7 +47,7 @@ export function KafkaTopicInspector({
   return (
     <div className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
       <div className="flex items-center gap-2">
-        <Label className="text-xs sp-label">Topic</Label>
+        <p className="text-xs sp-label">Topic</p>
         <span className="font-mono text-sp-12 truncate" style={{ color: KAFKA_PINK }} title={topic}>
           {topic}
         </span>
@@ -72,12 +72,12 @@ export function KafkaTopicInspector({
         </Button>
       </div>
 
-      {error && <div className="font-mono text-sp-12 text-red-400 break-all">{error}</div>}
+      {error && <div className="font-mono text-sp-12 text-danger break-all">{error}</div>}
 
       {/* Partition watermarks */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <Label className="text-xs sp-label">Partitions</Label>
+          <p className="text-xs sp-label">Partitions</p>
           <span className="text-sp-11 text-sp-dim tabular-nums">
             ~{totalMessages.toLocaleString()} messages
           </span>
@@ -119,10 +119,16 @@ export function KafkaTopicInspector({
       {/* Topic config */}
       <div className="space-y-1.5">
         <div className="flex items-center justify-between">
-          <Label className="text-xs sp-label">Config</Label>
+          <p className="text-xs sp-label">Config</p>
           <div className="flex items-center gap-2">
-            <Switch checked={showDefaults} onCheckedChange={setShowDefaults} />
-            <Label className="text-sp-11 text-sp-dim">Show defaults</Label>
+            <Switch
+              id="kafka-topic-show-defaults"
+              checked={showDefaults}
+              onCheckedChange={setShowDefaults}
+            />
+            <Label htmlFor="kafka-topic-show-defaults" className="text-sp-11 text-sp-dim">
+              Show defaults
+            </Label>
           </div>
         </div>
         {config === null ? (

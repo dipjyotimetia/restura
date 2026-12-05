@@ -8,6 +8,7 @@ import { ChevronDown } from 'lucide-react';
 import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { PrimaryAction } from '@/components/ui/spatial';
 import type { WsCloseOptions } from '@/features/websocket/lib/wsControlFrames';
 
 interface WsDisconnectControlProps {
@@ -15,12 +16,16 @@ interface WsDisconnectControlProps {
   onDisconnect: (close?: WsCloseOptions) => void;
 }
 
-const SEGMENT =
-  'inline-flex items-center h-7 font-medium text-sp-12 border border-danger/35 text-danger bg-transparent transition-colors hover:bg-danger/10';
+const MENU_BUTTON =
+  'inline-flex h-8 w-7 items-center justify-center rounded-sp-btn border border-danger/35 text-danger bg-transparent transition-colors hover:bg-danger/10 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent';
+
+const SUBMIT_BUTTON =
+  'inline-flex items-center justify-center h-7 rounded-sp-btn font-medium text-sp-12 border border-danger/35 text-danger bg-transparent transition-colors hover:bg-danger/10 disabled:opacity-50';
 
 /**
- * Split "Disconnect" button (#915): the main segment closes with the default
- * 1000; the chevron opens a form for a custom RFC 6455 close code + reason.
+ * The shared live-state "Disconnect" action (#915) closes with the default
+ * 1000; the small adjacent menu button opens a form for a custom RFC 6455
+ * close code + reason.
  */
 export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) {
   const [open, setOpen] = useState(false);
@@ -38,23 +43,22 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
   };
 
   return (
-    <div className="inline-flex">
-      <button
-        type="button"
-        onClick={() => onDisconnect()}
-        className={`${SEGMENT} px-3 rounded-l-sp-btn`}
-      >
-        Disconnect
-      </button>
+    <div className="inline-flex items-center gap-1">
+      <PrimaryAction
+        state="live"
+        label="Connect"
+        onAction={() => undefined}
+        onDisconnect={() => onDisconnect()}
+      />
       <Popover open={open} onOpenChange={setOpen}>
         <PopoverTrigger asChild>
           <button
             type="button"
             aria-label="Disconnect with close code"
             title="Disconnect with a custom close code and reason"
-            className={`${SEGMENT} px-1.5 -ml-px rounded-r-sp-btn`}
+            className={MENU_BUTTON}
           >
-            <ChevronDown className="h-3.5 w-3.5" />
+            <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         </PopoverTrigger>
         <PopoverContent align="end" className="w-72 p-3">
@@ -98,11 +102,7 @@ export function WsDisconnectControl({ onDisconnect }: WsDisconnectControlProps) 
                 {reasonBytes}/{WS_MAX_CLOSE_REASON_BYTES} B
               </span>
             </div>
-            <button
-              type="submit"
-              disabled={error !== null}
-              className={`${SEGMENT} justify-center rounded-sp-btn disabled:opacity-50`}
-            >
+            <button type="submit" disabled={error !== null} className={SUBMIT_BUTTON}>
               Close with code
             </button>
           </form>

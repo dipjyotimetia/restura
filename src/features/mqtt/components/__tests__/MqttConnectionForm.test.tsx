@@ -358,3 +358,33 @@ describe('MqttConnectionForm (MQTT 5)', () => {
     );
   });
 });
+
+describe('MqttConnectionForm label associations', () => {
+  it('names the key fields by their visible labels', () => {
+    setup({
+      brokerUrl: 'mqtts://{{host}}:8883',
+      protocolVersion: 5,
+      lwt: { topic: 'w', payload: '', qos: 0, retain: false },
+    });
+    expect(screen.getByLabelText('Broker URL')).toHaveValue('mqtts://{{host}}:8883');
+    for (const name of [
+      'Connection name',
+      'Client ID',
+      'Keepalive (seconds)',
+      'Connect timeout (ms)',
+      'Session expiry (s, v5)',
+      'Username',
+      'Password',
+      'Auth data',
+      'Key passphrase',
+      'Will topic',
+      'Receive maximum',
+      'Content type',
+    ]) {
+      expect(screen.getByLabelText(name)).toBeTruthy();
+    }
+    expect(screen.getByRole('switch', { name: 'Clean start' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Auto-reconnect' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Verify server certificate' })).toBeTruthy();
+  });
+});

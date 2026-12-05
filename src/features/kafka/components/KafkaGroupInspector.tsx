@@ -2,7 +2,6 @@ import { RefreshCw, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import type {
@@ -69,7 +68,7 @@ export function KafkaGroupInspector({
   return (
     <div className="space-y-3 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
       <div className="flex items-center gap-2">
-        <Label className="text-xs sp-label">Group</Label>
+        <p className="text-xs sp-label">Group</p>
         <span className="font-mono text-sp-12 text-sp-text truncate" title={groupId}>
           {groupId}
         </span>
@@ -106,11 +105,11 @@ export function KafkaGroupInspector({
         </Button>
       </div>
 
-      {error && <div className="font-mono text-sp-12 text-red-400 break-all">{error}</div>}
+      {error && <div className="font-mono text-sp-12 text-danger break-all">{error}</div>}
 
       {/* Members */}
       <div className="space-y-1.5">
-        <Label className="text-xs sp-label">Members ({group?.members.length ?? 0})</Label>
+        <p className="text-xs sp-label">Members ({group?.members.length ?? 0})</p>
         {group && group.members.length > 0 ? (
           <ul className="space-y-1">
             {group.members.map((m) => (
@@ -145,7 +144,7 @@ export function KafkaGroupInspector({
 
       {/* Committed offsets + lag */}
       <div className="space-y-1.5">
-        <Label className="text-xs sp-label">Offsets &amp; lag</Label>
+        <p className="text-xs sp-label">Offsets &amp; lag</p>
         {offsets === null ? (
           <p className="text-xs text-sp-dim">Loading…</p>
         ) : offsets.length === 0 ? (
@@ -226,7 +225,7 @@ export function KafkaGroupInspector({
             variant="ghost"
             onClick={() => setDeleteConfirm(true)}
             disabled={busy}
-            className="text-red-400 hover:text-red-300"
+            className="text-danger hover:text-danger/80"
           >
             <Trash2 className="h-3.5 w-3.5 mr-1.5" /> Delete group
           </Button>

@@ -139,7 +139,7 @@ describe('MqttClient UX', () => {
     render(<MqttClient />);
     expect(screen.getByRole('log', { name: 'MQTT messages' })).toBeTruthy();
     expect(screen.getByRole('combobox', { name: 'Filter messages' })).toBeTruthy();
-    expect(screen.getByRole('status', { name: /MQTT connection status: Connected/ })).toBeTruthy();
+    expect(screen.getByTestId('mqtt-status')).toHaveTextContent('Connected');
     fireEvent.click(screen.getByRole('button', { name: 'Clear messages' }));
     expect(useMqttStore.getState().connections[id]?.messages).toEqual([]);
   });

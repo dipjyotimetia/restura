@@ -1,4 +1,4 @@
-import { Filter, Search, Send, Trash2, X } from 'lucide-react';
+import { Filter, Plug, Search, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
@@ -14,9 +14,9 @@ import {
 } from '@/components/shared/messageLog/MessageLogControls';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
 import { StreamSplit } from '@/components/shared/StreamSplit';
+import { VariableInput } from '@/components/shared/VariableInput';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -26,9 +26,11 @@ import {
 } from '@/components/ui/select';
 import {
   CodeEditorFrame,
+  ConnectionStatusBadge,
   CountToggle,
   Floater,
   Kbd,
+  PrimaryAction,
   ProtoChip,
   Segmented,
   Stat,
@@ -333,35 +335,27 @@ function WebSocketClient() {
   const byteCount = new Blob([message]).size;
   const sendDisabled = !isConnected || !message.trim();
 
-  const statusLabel = isConnected
-    ? 'CONNECTED'
-    : connection.status === 'connecting'
-      ? 'CONNECTING'
-      : connection.status === 'reconnecting'
-        ? `RECONNECTING (${connection.reconnectAttempts}/${connection.maxReconnectAttempts})`
-        : 'DISCONNECTED';
-
   const configPanel = (
     <Floater radius="panel" className="flex h-full flex-col gap-3 overflow-auto px-3 py-3">
       <div>
         <label htmlFor="ws-subprotocols" className="text-sp-11 font-medium text-sp-muted">
           Subprotocols
         </label>
-        <Input
+        <VariableInput
           id="ws-subprotocols"
           value={connection.protocols.join(', ')}
-          onChange={(e) =>
+          onValueChange={(value) =>
             setProtocols(
               activeConnectionId,
-              e.target.value
+              value
                 .split(',')
                 .map((s) => s.trim())
                 .filter(Boolean)
             )
           }
+          variableScope="request"
           placeholder="comma-separated, e.g. graphql-transport-ws"
           className="h-7 mt-1 font-mono text-sp-12"
-          aria-label="WebSocket subprotocols"
         />
       </div>
       <div>
@@ -395,9 +389,9 @@ function WebSocketClient() {
   );
 
   const logPanel = (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5 h-full">
+    <div className="@container flex min-h-0 flex-1 flex-col gap-2.5 h-full">
       {/* Stats row */}
-      <div className="flex items-center gap-6 px-1 shrink-0">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-1 shrink-0">
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
           label="↑ Messages"
@@ -435,8 +429,10 @@ function WebSocketClient() {
         </div>
       </div>
 
-      {/* Two columns */}
-      <div className="flex flex-1 min-h-0 gap-2.5">
+      {/* Two columns; below ~1100px of available width (the sidebar takes
+          space, so a container query, not the viewport) the log stacks above
+          the detail + compose column. */}
+      <div className="flex flex-1 min-h-0 flex-col gap-2.5 @min-[1100px]:flex-row">
         {/* Event log (flex: 1.4) */}
         <Floater
           radius="panel"
@@ -444,7 +440,7 @@ function WebSocketClient() {
           style={{ flex: 1.4 }}
         >
           {/* Header */}
-          <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
             <span className="text-sp-13 font-medium text-sp-text">Messages</span>
             <span className="text-sp-11 text-sp-dim font-mono">({connection.messages.length})</span>
             <div className="flex-1" />
@@ -455,7 +451,7 @@ function WebSocketClient() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search…"
               leadingIcon={<Search className="h-3.5 w-3.5" />}
-              className="w-44"
+              className="w-44 min-w-28 shrink"
               aria-label="Search messages"
             />
             <Select
@@ -516,6 +512,9 @@ function WebSocketClient() {
             ref={stick.ref}
             onScroll={stick.onScroll}
             role="log"
+            // Fast streams would flood screen readers; status changes are
+            // announced once by useConnectionStatusAnnouncements instead.
+            aria-live="off"
             aria-label="WebSocket messages"
             className="flex-1 min-h-0 overflow-auto font-mono"
             data-stream-rapid={rapidStream || undefined}
@@ -523,7 +522,7 @@ function WebSocketClient() {
             {visibleMessages.length === 0 ? (
               <div className="py-10 text-center text-sp-dim text-sp-12">
                 {connection.messages.length === 0
-                  ? 'No messages yet. Connect and start sending.'
+                  ? 'No messages yet. Connect to start sending and receiving messages.'
                   : filteredEmptyText('message', newCount)}
               </div>
             ) : (
@@ -561,7 +560,7 @@ function WebSocketClient() {
         </Floater>
 
         {/* Right column */}
-        <div className="flex flex-col gap-2.5 min-h-0" style={{ flex: 1 }}>
+        <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected message */}
           <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
             <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
@@ -602,7 +601,7 @@ function WebSocketClient() {
 
           {/* Compose */}
           <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
-            <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle
                 label="Saved"
@@ -730,50 +729,30 @@ function WebSocketClient() {
           headers={connection.headers}
           sampleMessage={message}
         />
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 h-6 px-2.5 rounded-sp-pill font-mono font-bold text-sp-10',
-            isConnected && 'sp-accent-ring'
-          )}
-          style={{
-            color: isConnected
-              ? 'var(--color-success)'
-              : isConnecting
-                ? 'var(--color-warning)'
-                : 'var(--color-neutral)',
-            background: isConnected
-              ? 'color-mix(in srgb, var(--color-success) 16%, transparent)'
-              : isConnecting
-                ? 'color-mix(in srgb, var(--color-warning) 16%, transparent)'
-                : 'color-mix(in srgb, var(--color-neutral) 14%, transparent)',
-            boxShadow: isConnected
-              ? '0 0 0 1px color-mix(in srgb, var(--color-success) 40%, transparent), 0 0 12px color-mix(in srgb, var(--color-success) 35%, transparent)'
-              : undefined,
-          }}
-          aria-live="polite"
+        <ConnectionStatusBadge
+          status={connection.status}
+          attempt={connection.reconnectAttempts}
+          maxAttempts={connection.maxReconnectAttempts}
           data-testid="websocket-status"
-        >
-          <span aria-hidden="true">●</span>
-          {statusLabel}
-        </span>
-        {isConnected || isConnecting ? (
+        />
+        {isConnected ? (
           <>
             <WsPingControl
-              disabled={!isConnected}
+              disabled={false}
               onPing={(payload) => websocketManager.ping(activeConnectionId, payload)}
             />
             <WsDisconnectControl onDisconnect={handleDisconnect} />
           </>
         ) : (
-          <Button
-            variant="cta"
-            size="cta"
-            onClick={() => void handleConnect()}
+          <PrimaryAction
+            state={isConnecting ? 'busy' : 'idle'}
+            label="Connect"
+            icon={<Plug aria-hidden="true" />}
+            onAction={() => void handleConnect()}
+            onCancel={() => handleDisconnect()}
+            busyLabel="Connecting…"
             disabled={!connection.url}
-            className="min-w-[80px]"
-          >
-            Connect
-          </Button>
+          />
         )}
       </Floater>
 
