@@ -42,7 +42,7 @@ export function unavailableVariableRefusal(
 ): string | undefined {
   const privateNames = item.privateVariableNames ?? [];
   const secretNames = scope === 'all' ? (item.secretVariableNames ?? []) : [];
-  for (const text of stringLeaves(item.request)) {
+  for (const text of stringLeaves(item.request, true)) {
     if (!text.includes('{{')) continue;
     for (const { name } of scanVariableTokens(text)) {
       if (name.startsWith('$')) continue;
@@ -80,16 +80,64 @@ export function preflightRefusal(
   return message === undefined ? undefined : refusedOutcome(message);
 }
 
-/** Every string in a request, object keys included: a header map can hold a token as a key. */
-function* stringLeaves(value: unknown): Generator<string> {
+/**
+ * Request-level fields that never go on the wire: identity, documentation and
+ * script source (a script runs locally; what it sets is checked when used).
+ */
+const UNSENT_REQUEST_KEYS: ReadonlySet<string> = new Set([
+  'id',
+  'name',
+  'description',
+  'docs',
+  'examples',
+  'preRequestScript',
+  'testScript',
+]);
+
+/** The `AuthConfig` property that holds the settings for each auth type. */
+const AUTH_CONFIG_KEY: Readonly<Record<string, string | null>> = {
+  none: null,
+  basic: 'basic',
+  bearer: 'bearer',
+  'api-key': 'apiKey',
+  oauth2: 'oauth2',
+  digest: 'digest',
+  'aws-signature': 'awsSignature',
+  oauth1: 'oauth1',
+  ntlm: 'ntlm',
+  wsse: 'wsse',
+};
+
+/** Only the active auth scheme's settings are sent; an unknown type is scanned whole. */
+function* authLeaves(auth: unknown): Generator<string> {
+  const type = auth && typeof auth === 'object' ? (auth as { type?: unknown }).type : undefined;
+  if (typeof type !== 'string' || !(type in AUTH_CONFIG_KEY)) {
+    yield* stringLeaves(auth);
+    return;
+  }
+  const key = AUTH_CONFIG_KEY[type];
+  if (key) yield* stringLeaves((auth as Record<string, unknown>)[key]);
+}
+
+/**
+ * Every string the request actually sends, object keys included (a header map
+ * can hold a token as a key). Disabled rows (`enabled: false`), documentation,
+ * script source and inactive auth configs are skipped: a disabled
+ * `Authorization: Bearer {{token}}` row must not block the request.
+ */
+function* stringLeaves(value: unknown, top = false): Generator<string> {
   if (typeof value === 'string') {
     yield value;
   } else if (Array.isArray(value)) {
     for (const entry of value) yield* stringLeaves(entry);
   } else if (value && typeof value === 'object') {
+    if ((value as { enabled?: unknown }).enabled === false) return;
     for (const [key, entry] of Object.entries(value)) {
+      // A row's `description` is documentation at any depth.
+      if (key === 'description' || (top && UNSENT_REQUEST_KEYS.has(key))) continue;
       yield key;
-      yield* stringLeaves(entry);
+      if (key === 'auth') yield* authLeaves(entry);
+      else yield* stringLeaves(entry);
     }
   }
 }
