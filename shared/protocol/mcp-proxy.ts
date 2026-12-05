@@ -147,11 +147,13 @@ export function validateMcpSpec(
     return { ok: false, status: 400, error: 'Invalid URL: credentials in URL are not allowed' };
   }
 
-  const headers: Record<string, string> = {
-    'Content-Type': 'application/json',
-    Accept: 'application/json, text/event-stream',
-    ...sanitizeRequestHeaders(spec.headers, 'mcp'),
-  };
+  // User headers keep precedence over the protocol defaults, matched
+  // case-insensitively: a user `content-type` must replace `Content-Type`, not
+  // be joined with it into `application/json, application/json` by `Headers`.
+  const headers: Record<string, string> = sanitizeRequestHeaders(spec.headers, 'mcp');
+  const userHas = (name: string) => Object.keys(headers).some((k) => k.toLowerCase() === name);
+  if (!userHas('content-type')) headers['Content-Type'] = 'application/json';
+  if (!userHas('accept')) headers.Accept = 'application/json, text/event-stream';
   if (spec.sessionId) setHeader(headers, MCP_SESSION_ID_HEADER, spec.sessionId);
   // The version header is negotiated BY initialize, so it is never sent on it.
   if (spec.protocolVersion && spec.jsonRpc.method !== 'initialize') {

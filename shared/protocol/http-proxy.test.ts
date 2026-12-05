@@ -19,6 +19,27 @@ function makeFetcher(
 }
 
 describe('executeHttpProxy', () => {
+  it('does not refuse a HEAD whose Content-Length exceeds the body cap', async () => {
+    const fetcher = makeFetcher('', 200, {}, String(MAX_RESPONSE_SIZE * 2));
+    const r = await executeHttpProxy(
+      { method: 'HEAD', url: 'https://example.com/big.iso', timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(true);
+  });
+
+  it('still refuses a GET whose Content-Length exceeds the body cap', async () => {
+    const fetcher = makeFetcher('', 200, {}, String(MAX_RESPONSE_SIZE * 2));
+    const r = await executeHttpProxy(
+      { method: 'GET', url: 'https://example.com/big.iso', timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.status).toBe(413);
+  });
+
   it('rejects disallowed methods', async () => {
     const fetcher = makeFetcher('');
     const r = await executeHttpProxy(

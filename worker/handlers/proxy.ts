@@ -1,3 +1,4 @@
+import { getHeaderCI } from '@shared/protocol/binary';
 import { splitStreamForwardHeaders } from '@shared/protocol/header-policy';
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import { executeHttpProxy, executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
@@ -66,7 +67,8 @@ function parseAcceptMediaTypes(accept: string): string[] {
  */
 function isStreamingRequest(body: ProxyRequestBody): boolean {
   if (body.streamingMode === true) return true;
-  const accept = body.headers?.['Accept'] ?? body.headers?.['accept'] ?? '';
+  // Header names are case-insensitive: `ACCEPT: text/event-stream` must stream too.
+  const accept = (body.headers && getHeaderCI(body.headers, 'accept')) ?? '';
   return parseAcceptMediaTypes(accept).some((mt) => STREAMING_MEDIA_TYPES.has(mt));
 }
 
