@@ -4,6 +4,8 @@ import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vite
 import { type KafkaConnection, type KafkaMessage, useKafkaStore } from '../../store/useKafkaStore';
 import { KafkaPartitionControls } from '../KafkaPartitionControls';
 
+vi.mock('@/components/ui/select', () => import('./nativeSelectMock'));
+
 function makeConnection(
   overrides: Partial<KafkaConnection['consumer']> = {},
   messages: KafkaMessage[] = []

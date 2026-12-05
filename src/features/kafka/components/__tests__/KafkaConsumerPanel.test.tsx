@@ -6,6 +6,8 @@ import { Tabs } from '@/components/ui/tabs';
 import type { KafkaConnection } from '../../store/useKafkaStore';
 import { type ConsumeMode, KafkaConsumerPanel } from '../KafkaConsumerPanel';
 
+vi.mock('@/components/ui/select', () => import('./nativeSelectMock'));
+
 const connection: KafkaConnection = {
   id: 'connection-1',
   name: 'Kafka connection',

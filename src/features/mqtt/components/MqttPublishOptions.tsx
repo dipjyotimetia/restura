@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -47,15 +48,19 @@ export function MqttPublishOptions({
   serverTopicAliasMaximum,
 }: MqttPublishOptionsProps) {
   const patch = (next: Partial<MqttPublishSettings>): void => onChange({ ...settings, ...next });
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <Label className="text-xs sp-label">Payload format</Label>
+        <Label htmlFor={fid('format')} className="text-xs sp-label">
+          Payload format
+        </Label>
         <Select
           value={settings.format}
           onValueChange={(value) => patch({ format: value as MqttPayloadFormat })}
         >
-          <SelectTrigger className="h-8 text-xs w-40" aria-label="Payload format">
+          <SelectTrigger id={fid('format')} className="h-8 text-xs w-40">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -69,11 +74,14 @@ export function MqttPublishOptions({
       </div>
       {isV5 && (
         <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-          <Label className="text-xs sp-label">MQTT 5 properties</Label>
+          <p className="text-xs sp-label">MQTT 5 properties</p>
           <div className="grid grid-cols-3 gap-2">
             <div className="space-y-1">
-              <Label className="text-xs">Content type</Label>
+              <Label htmlFor={fid('content-type')} className="text-xs">
+                Content type
+              </Label>
               <Input
+                id={fid('content-type')}
                 value={settings.contentType ?? ''}
                 onChange={(e) => patch({ contentType: e.target.value || undefined })}
                 placeholder="application/json"
@@ -81,8 +89,11 @@ export function MqttPublishOptions({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Message expiry (s)</Label>
+              <Label htmlFor={fid('expiry')} className="text-xs">
+                Message expiry (s)
+              </Label>
               <Input
+                id={fid('expiry')}
                 type="number"
                 min={0}
                 value={settings.messageExpiryInterval ?? ''}
@@ -92,10 +103,11 @@ export function MqttPublishOptions({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">
+              <Label htmlFor={fid('topic-alias')} className="text-xs">
                 Topic alias{serverTopicAliasMaximum ? ` (1–${serverTopicAliasMaximum})` : ''}
               </Label>
               <Input
+                id={fid('topic-alias')}
                 type="number"
                 min={1}
                 value={settings.topicAlias ?? ''}
@@ -105,8 +117,11 @@ export function MqttPublishOptions({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Response topic</Label>
+              <Label htmlFor={fid('response-topic')} className="text-xs">
+                Response topic
+              </Label>
               <Input
+                id={fid('response-topic')}
                 value={settings.responseTopic ?? ''}
                 onChange={(e) => patch({ responseTopic: e.target.value || undefined })}
                 placeholder="auto for Request"
@@ -114,8 +129,11 @@ export function MqttPublishOptions({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Correlation data</Label>
+              <Label htmlFor={fid('correlation')} className="text-xs">
+                Correlation data
+              </Label>
               <Input
+                id={fid('correlation')}
                 value={settings.correlationData ?? ''}
                 onChange={(e) => patch({ correlationData: e.target.value || undefined })}
                 placeholder="auto for Request"
@@ -123,8 +141,11 @@ export function MqttPublishOptions({
               />
             </div>
             <div className="space-y-1">
-              <Label className="text-xs">Request timeout (ms)</Label>
+              <Label htmlFor={fid('request-timeout')} className="text-xs">
+                Request timeout (ms)
+              </Label>
               <Input
+                id={fid('request-timeout')}
                 type="number"
                 min={100}
                 value={settings.requestTimeoutMs}
@@ -135,11 +156,14 @@ export function MqttPublishOptions({
           </div>
           <div className="flex items-center gap-2">
             <Switch
+              id={fid('pfi')}
               checked={settings.payloadFormatIndicator === true}
               onCheckedChange={(checked) => patch({ payloadFormatIndicator: checked || undefined })}
               aria-label="Payload format indicator"
             />
-            <Label className="text-xs">Payload format indicator (UTF-8 text)</Label>
+            <Label htmlFor={fid('pfi')} className="text-xs">
+              Payload format indicator (UTF-8 text)
+            </Label>
           </div>
         </div>
       )}

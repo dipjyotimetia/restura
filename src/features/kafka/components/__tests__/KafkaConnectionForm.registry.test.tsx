@@ -286,3 +286,25 @@ describe('KafkaConnectionForm — broker auth', () => {
     expect(screen.getByText(/reconnect after rotating a stored token/)).toBeVisible();
   });
 });
+
+describe('KafkaConnectionForm — label associations', () => {
+  it('names the key fields by their visible labels', () => {
+    renderForm({ url: 'https://registry.example.test' }, '', {
+      auth: { securityProtocol: 'SSL' },
+    });
+    expect(screen.getByLabelText('Connection name')).toHaveValue('Orders cluster');
+    expect(screen.getByLabelText('Client ID')).toHaveValue('restura-test');
+    expect(screen.getByLabelText('Bootstrap brokers')).toHaveAttribute('placeholder', 'host:port');
+    for (const name of [
+      'CA certificate file',
+      'Key passphrase',
+      'Schema Registry URL',
+      'Schema Registry username',
+      'Schema Registry password',
+    ]) {
+      expect(screen.getByLabelText(name)).toBeTruthy();
+    }
+    expect(screen.getByRole('switch', { name: 'Verify server certificate' })).toBeTruthy();
+    expect(screen.getByRole('switch', { name: 'Schema Registry' })).toBeChecked();
+  });
+});

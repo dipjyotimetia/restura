@@ -190,7 +190,7 @@ export function SchemaRegistryFieldPicker({
   return (
     <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
       <div className="flex items-center justify-between gap-2">
-        <Label className="text-xs sp-label">{label} schema (optional)</Label>
+        <p className="text-xs sp-label">{label} schema (optional)</p>
         <Select value={source} onValueChange={(value) => changeSource(value as SchemaSource)}>
           <SelectTrigger aria-label={`${label} schema source`} className="h-7 w-40 text-xs">
             <SelectValue />
@@ -353,7 +353,7 @@ export function SchemaRegistryFieldPicker({
                 {formatSchemaText(schema.schemaType, schema.schema)}
               </pre>
               {exampleError && (
-                <p role="alert" className="text-xs text-red-400">
+                <p role="alert" className="text-xs text-danger">
                   {exampleError}
                 </p>
               )}
@@ -371,7 +371,7 @@ export function SchemaRegistryFieldPicker({
       {[error, versionsError, schemaError].map(
         (message) =>
           message && (
-            <p key={message} role="alert" className="text-xs text-red-400">
+            <p key={message} role="alert" className="text-xs text-danger">
               {message}
             </p>
           )

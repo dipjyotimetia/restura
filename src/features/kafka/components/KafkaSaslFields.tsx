@@ -98,7 +98,7 @@ export function KafkaSaslFields({ connection, sasl, controller }: KafkaSaslField
 
   return (
     <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-      <Label className="text-xs sp-label">SASL</Label>
+      <p className="text-xs sp-label">SASL</p>
       <Select
         value={sasl.mechanism}
         onValueChange={(value) => replaceSasl(defaultKafkaSasl(value as KafkaSaslMechanism))}
@@ -275,7 +275,7 @@ export function KafkaSaslFields({ connection, sasl, controller }: KafkaSaslField
       )}
 
       {preflight && (
-        <p className="text-sp-11 text-destructive" role="alert">
+        <p className="text-sp-11 text-danger" role="alert">
           {preflight}
         </p>
       )}

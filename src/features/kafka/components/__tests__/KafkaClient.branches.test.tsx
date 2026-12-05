@@ -125,7 +125,7 @@ describe('KafkaClient branches', () => {
       mocks.connection = null;
       mocks.activeConnectionId = null;
       render(<KafkaClient />);
-      expect(screen.getByText(/No connection/)).toBeInTheDocument();
+      expect(screen.getByText(/No Kafka connection/)).toBeInTheDocument();
       expect(screen.queryByRole('button', { name: /Connect/ })).not.toBeInTheDocument();
     });
 
@@ -133,7 +133,7 @@ describe('KafkaClient branches', () => {
       setConn({ status: 'connecting' });
       const user = userEvent.setup();
       const { rerender } = render(<KafkaClient />);
-      expect(screen.getByLabelText('Kafka connection status: Connecting')).toBeInTheDocument();
+      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Connecting');
       expect(screen.getByRole('button', { name: /Connecting/ })).toBeDisabled();
       setConn({ status: 'disconnected' });
       rerender(<KafkaClient />);
@@ -147,16 +147,42 @@ describe('KafkaClient branches', () => {
     it('shows Disconnected, a placeholder for no brokers and no topic chip', () => {
       setConn({ status: 'disconnected', bootstrapBrokers: [], defaultTopic: '' });
       render(<KafkaClient />);
-      expect(screen.getByLabelText('Kafka connection status: Disconnected')).toBeInTheDocument();
+      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Disconnected');
       expect(screen.getByText('no broker')).toBeInTheDocument();
     });
 
     it('disconnects from the header when connected', async () => {
       const user = userEvent.setup();
       render(<KafkaClient />);
-      expect(screen.getByLabelText('Kafka connection status: Connected')).toBeInTheDocument();
+      expect(screen.getByTestId('kafka-status')).toHaveTextContent('Connected');
       await user.click(screen.getByRole('button', { name: /Disconnect/ }));
       expect(mocks.disconnect).toHaveBeenCalled();
+    });
+
+    it('opens generated producer code that reads the SASL password from the environment', async () => {
+      setConn({
+        auth: {
+          securityProtocol: 'SASL_SSL',
+          sasl: { mechanism: 'PLAIN', username: 'svc', password: 'plain-secret' },
+        },
+      });
+      const user = userEvent.setup();
+      render(<KafkaClient />);
+      await user.click(screen.getByRole('button', { name: 'Generate code' }));
+      const dialog = await screen.findByRole('dialog');
+      expect(dialog).toHaveTextContent("require('kafkajs')");
+      expect(dialog).toHaveTextContent('process.env.KAFKA_PASSWORD');
+      expect(dialog).not.toHaveTextContent('plain-secret');
+    });
+
+    it('opens the Connection tab from the read-only broker target', async () => {
+      const user = userEvent.setup();
+      render(<KafkaClient />);
+      await user.click(screen.getByRole('button', { name: /^Edit brokers/ }));
+      expect(screen.getByRole('tab', { name: 'Connection' })).toHaveAttribute(
+        'aria-selected',
+        'true'
+      );
     });
   });
 

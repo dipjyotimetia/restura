@@ -1,4 +1,4 @@
-import { Filter, Search, Send, Trash2, X } from 'lucide-react';
+import { Filter, Plug, Search, Send, Trash2, X } from 'lucide-react';
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
@@ -23,9 +23,11 @@ import {
 } from '@/components/ui/select';
 import {
   CodeEditorFrame,
+  ConnectionStatusBadge,
   CountToggle,
   Floater,
   Kbd,
+  PrimaryAction,
   ProtoChip,
   Stat,
   TextField,
@@ -36,6 +38,7 @@ import {
   SocketIOAckReply,
   SocketIOEmitOptionsMenu,
 } from '@/features/socketio/components/SocketIOAckControls';
+import { SocketIOCodeButton } from '@/features/socketio/components/SocketIOCodeDialog';
 import {
   countConfiguredOptions,
   SocketIOConnectionOptions,
@@ -344,21 +347,17 @@ function SocketIOClient() {
   const byteCount = new Blob([emitArgsText]).size;
   const emitDisabled = !isConnected || !emitEventName.trim();
 
-  const statusLabel = isConnected
-    ? 'CONNECTED'
-    : connection.status === 'connecting'
-      ? 'CONNECTING'
-      : connection.status === 'reconnecting'
-        ? connection.reconnectionAttempts > 0 && Number.isFinite(connection.reconnectionAttempts)
-          ? `RECONNECTING (${connection.reconnectAttemptCount}/${connection.reconnectionAttempts})`
-          : `RECONNECTING (${connection.reconnectAttemptCount})`
-        : 'DISCONNECTED';
+  // Unlimited reconnection (Infinity / 0) shows the attempt alone.
+  const maxReconnectAttempts =
+    connection.reconnectionAttempts > 0 && Number.isFinite(connection.reconnectionAttempts)
+      ? connection.reconnectionAttempts
+      : undefined;
 
   const transportLabel =
     connection.transports.length > 0 ? connection.transports.join('+') : 'auto';
 
   return (
-    <div className="flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden">
+    <div className="@container flex flex-1 flex-col gap-2.5 bg-transparent p-3 overflow-hidden">
       <cleartextGuard.Dialog />
       {/* Connection bar */}
       <Floater radius="pill" className="flex items-center gap-2 px-3 h-12 shrink-0">
@@ -402,51 +401,23 @@ function SocketIOClient() {
             onToggle={() => setConfigOpenOverride(!configOpen)}
           />
         )}
-        <span
-          className={cn(
-            'inline-flex items-center gap-1.5 h-6 px-2.5 rounded-sp-pill font-mono font-bold text-sp-10',
-            isConnected && 'sp-accent-ring'
-          )}
-          style={{
-            color: isConnected
-              ? 'var(--color-success)'
-              : isConnecting
-                ? 'var(--color-warning)'
-                : 'var(--color-neutral)',
-            background: isConnected
-              ? 'color-mix(in srgb, var(--color-success) 16%, transparent)'
-              : isConnecting
-                ? 'color-mix(in srgb, var(--color-warning) 16%, transparent)'
-                : 'color-mix(in srgb, var(--color-neutral) 14%, transparent)',
-            boxShadow: isConnected
-              ? '0 0 0 1px color-mix(in srgb, var(--color-success) 40%, transparent), 0 0 12px color-mix(in srgb, var(--color-success) 35%, transparent)'
-              : undefined,
-          }}
-          aria-live="polite"
+        <SocketIOCodeButton connection={connection} eventName={emitEventName} args={emitArgsText} />
+        <ConnectionStatusBadge
+          status={connection.status}
+          attempt={connection.reconnectAttemptCount}
+          {...(maxReconnectAttempts !== undefined ? { maxAttempts: maxReconnectAttempts } : {})}
           data-testid="socketio-status"
-        >
-          <span aria-hidden="true">●</span>
-          {statusLabel}
-        </span>
-        {isConnected || isConnecting ? (
-          <button
-            type="button"
-            onClick={handleDisconnect}
-            className="inline-flex items-center h-7 px-3 rounded-sp-btn font-medium text-sp-12 border border-danger/35 text-danger bg-transparent transition-colors hover:bg-danger/10"
-          >
-            Disconnect
-          </button>
-        ) : (
-          <Button
-            variant="cta"
-            size="cta"
-            onClick={() => void handleConnect()}
-            disabled={!connection.url}
-            className="min-w-[80px]"
-          >
-            Connect
-          </Button>
-        )}
+        />
+        <PrimaryAction
+          state={isConnected ? 'live' : isConnecting ? 'busy' : 'idle'}
+          label="Connect"
+          icon={<Plug aria-hidden="true" />}
+          onAction={() => void handleConnect()}
+          onCancel={handleDisconnect}
+          onDisconnect={handleDisconnect}
+          busyLabel="Connecting…"
+          disabled={!connection.url}
+        />
       </Floater>
 
       {/* Connection options (handshake auth, query, headers, path, transports,
@@ -463,7 +434,7 @@ function SocketIOClient() {
       )}
 
       {/* Stats row */}
-      <div className="flex items-center gap-6 px-1 shrink-0">
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-1 px-1 shrink-0">
         <UptimeStat connectedAt={connection.lastConnectedAt} isConnected={isConnected} />
         <Stat
           label="↑ Events"
@@ -488,15 +459,16 @@ function SocketIOClient() {
         </div>
       </div>
 
-      {/* Two columns */}
-      <div className="flex flex-1 min-h-0 gap-2.5">
+      {/* Two columns; below ~1100px of available width (a container query,
+          since the sidebar takes space) the log stacks above detail + compose. */}
+      <div className="flex flex-1 min-h-0 flex-col gap-2.5 @min-[1100px]:flex-row">
         {/* Event log */}
         <Floater
           radius="panel"
           className="relative flex flex-col min-h-0 overflow-hidden"
           style={{ flex: 1.4 }}
         >
-          <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+          <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
             <span className="text-sp-13 font-medium text-sp-text">Events</span>
             <span className="text-sp-11 text-sp-dim font-mono">({connection.events.length})</span>
             <div className="flex-1" />
@@ -507,7 +479,7 @@ function SocketIOClient() {
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search…"
               leadingIcon={<Search className="h-3.5 w-3.5" />}
-              className="w-44"
+              className="w-44 min-w-28 shrink"
               aria-label="Search events"
             />
             <Select
@@ -565,6 +537,9 @@ function SocketIOClient() {
             ref={stick.ref}
             onScroll={stick.onScroll}
             role="log"
+            // Fast streams would flood screen readers; status changes are
+            // announced once by useConnectionStatusAnnouncements instead.
+            aria-live="off"
             aria-label="Socket.IO events"
             className="flex-1 min-h-0 overflow-auto font-mono"
             data-stream-rapid={rapidStream || undefined}
@@ -572,7 +547,7 @@ function SocketIOClient() {
             {visibleEvents.length === 0 ? (
               <div className="py-10 text-center text-sp-dim text-sp-12">
                 {connection.events.length === 0
-                  ? 'No events yet. Connect and emit to see them here.'
+                  ? 'No events yet. Connect to start sending and receiving events.'
                   : filteredEmptyText('event', newCount)}
               </div>
             ) : (
@@ -623,7 +598,7 @@ function SocketIOClient() {
         </Floater>
 
         {/* Right column */}
-        <div className="flex flex-col gap-2.5 min-h-0" style={{ flex: 1 }}>
+        <div className="flex flex-col gap-2.5 min-h-0 @max-[1099px]:flex-row" style={{ flex: 1 }}>
           {/* Selected event */}
           <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
             <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
@@ -670,7 +645,7 @@ function SocketIOClient() {
 
           {/* Compose */}
           <Floater radius="panel" className="flex flex-1 flex-col min-h-0 overflow-hidden">
-            <div className="flex items-center gap-2 px-3 h-10 border-b border-sp-line shrink-0">
+            <div className="flex flex-wrap items-center gap-2 px-3 py-1.5 min-h-10 border-b border-sp-line shrink-0">
               <span className="text-sp-13 font-medium text-sp-text">Compose</span>
               <CountToggle
                 label="Saved"

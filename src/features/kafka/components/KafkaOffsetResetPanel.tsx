@@ -2,7 +2,6 @@ import { Eraser } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import {
   Select,
@@ -205,7 +204,7 @@ export function KafkaOffsetResetPanel({
 
   return (
     <div className="space-y-2 rounded-sp-btn border border-sp-line p-2">
-      <Label className="text-xs sp-label">Reset offsets</Label>
+      <p className="text-xs sp-label">Reset offsets</p>
       <div className="flex flex-wrap items-center gap-2">
         <Select value={scope} onValueChange={changeScope}>
           <SelectTrigger className="h-8 w-44 text-xs font-mono" aria-label="Reset scope">
@@ -325,7 +324,7 @@ export function KafkaOffsetResetPanel({
             variant="ghost"
             onClick={() => setConfirm('delete')}
             disabled={busy || !scope}
-            className="text-red-400 hover:text-red-300"
+            className="text-danger hover:text-danger/80"
           >
             <Eraser className="h-3.5 w-3.5 mr-1.5" /> Delete offsets
           </Button>

@@ -1,5 +1,7 @@
 import { isExternalSecretRef, isSecretHandle } from '@shared/secrets/secret-ref';
 import { Trash2 } from 'lucide-react';
+import { useId } from 'react';
+import { VariableInput } from '@/components/shared/VariableInput';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -20,6 +22,13 @@ import { registryTransportWarning } from '../lib/registryTransport';
 import type { KafkaConnection, KafkaSecurityProtocol } from '../store/useKafkaStore';
 import { KAFKA_SECRET_SENTINEL } from '../store/useKafkaStore';
 import { KafkaSaslFields } from './KafkaSaslFields';
+import { KAFKA_BROKER_FIELD_ID } from './shared';
+
+const TLS_FILE_LABELS = {
+  caPath: 'CA certificate file',
+  certPath: 'Client certificate file',
+  keyPath: 'Client key file',
+} as const;
 
 const SECURITY_PROTOCOLS: KafkaSecurityProtocol[] = [
   'PLAINTEXT',
@@ -52,6 +61,8 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
     pickTlsFile,
     setSecurityProtocol,
   } = controller;
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
   const registryWarning = connection.registry
     ? registryTransportWarning(connection.registry)
     : null;
@@ -60,16 +71,22 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
     <TabsContent value="connection" className="flex-1 overflow-auto m-0">
       <Floater radius="panel" className="p-3 space-y-4">
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Connection name</Label>
+          <Label htmlFor={fid('name')} className="text-xs sp-label">
+            Connection name
+          </Label>
           <Input
+            id={fid('name')}
             value={connection.name}
             onChange={(event) => updateConnection(connection.id, { name: event.target.value })}
             className="h-8 text-xs"
           />
         </div>
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Client ID</Label>
+          <Label htmlFor={fid('client-id')} className="text-xs sp-label">
+            Client ID
+          </Label>
           <Input
+            id={fid('client-id')}
             value={connection.clientId}
             onChange={(event) => updateConnection(connection.id, { clientId: event.target.value })}
             className="h-8 text-xs"
@@ -77,7 +94,9 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
         </div>
 
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Bootstrap brokers</Label>
+          <Label htmlFor={KAFKA_BROKER_FIELD_ID} className="text-xs sp-label">
+            Bootstrap brokers
+          </Label>
           <div className="flex flex-wrap gap-1">
             {connection.bootstrapBrokers.map((broker, index) => (
               <Badge key={`${broker}-${index}`} variant="secondary" className="gap-1 font-mono">
@@ -93,9 +112,11 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
             ))}
           </div>
           <div className="flex gap-2">
-            <Input
+            <VariableInput
+              id={KAFKA_BROKER_FIELD_ID}
               value={brokerDraft}
-              onChange={(event) => setBrokerDraft(event.target.value)}
+              onValueChange={setBrokerDraft}
+              variableScope="request"
               placeholder="host:port"
               className="h-8 text-xs font-mono"
             />
@@ -106,12 +127,14 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
         </div>
 
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Security protocol</Label>
+          <Label htmlFor={fid('security')} className="text-xs sp-label">
+            Security protocol
+          </Label>
           <Select
             value={connection.auth.securityProtocol}
             onValueChange={(value) => setSecurityProtocol(value as KafkaSecurityProtocol)}
           >
-            <SelectTrigger className="h-8 text-xs">
+            <SelectTrigger id={fid('security')} className="h-8 text-xs">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -136,11 +159,12 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
 
         {(connection.auth.securityProtocol === 'SASL_SSL' ||
           connection.auth.securityProtocol === 'SSL') && (
-          <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <Label className="text-xs sp-label">TLS</Label>
+          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+            <legend className="text-xs sp-label">TLS</legend>
             {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
               <div key={field} className="flex gap-2">
                 <Input
+                  aria-label={TLS_FILE_LABELS[field]}
                   value={connection.auth.tls?.[field] ?? ''}
                   readOnly
                   placeholder={field}
@@ -153,6 +177,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
             ))}
             <Input
               type="password"
+              aria-label="Key passphrase"
               value={tlsPassphraseDraft}
               onChange={(event) => setTlsPassphraseDraft(event.target.value)}
               placeholder={
@@ -164,6 +189,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
             />
             <div className="flex items-center gap-2">
               <Switch
+                id={fid('verify-cert')}
                 checked={connection.auth.tls?.rejectUnauthorized !== false}
                 onCheckedChange={(checked) =>
                   updateAuth(connection.id, {
@@ -172,15 +198,20 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
                   })
                 }
               />
-              <Label className="text-xs">Verify server certificate</Label>
+              <Label htmlFor={fid('verify-cert')} className="text-xs">
+                Verify server certificate
+              </Label>
             </div>
-          </div>
+          </fieldset>
         )}
 
         <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
           <div className="flex items-center justify-between">
-            <Label className="text-xs sp-label">Schema Registry</Label>
+            <Label htmlFor={fid('registry')} className="text-xs sp-label">
+              Schema Registry
+            </Label>
             <Switch
+              id={fid('registry')}
               checked={!!connection.registry}
               onCheckedChange={(checked) =>
                 updateConnection(connection.id, {
@@ -192,6 +223,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
           {connection.registry && (
             <>
               <Input
+                aria-label="Schema Registry URL"
                 value={connection.registry.url}
                 onChange={(event) => patchRegistry({ url: event.target.value })}
                 placeholder="https://schema-registry:8081"
@@ -242,6 +274,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
               ) : (
                 <>
                   <Input
+                    aria-label="Schema Registry username"
                     value={connection.registry.auth?.username ?? ''}
                     onChange={(event) =>
                       patchRegistry({
@@ -256,6 +289,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
                   />
                   <Input
                     type="password"
+                    aria-label="Schema Registry password"
                     value={registryPasswordDraft}
                     onChange={(event) => setRegistryPasswordDraft(event.target.value)}
                     placeholder={
@@ -268,7 +302,7 @@ export function KafkaConnectionForm({ connection, controller }: KafkaConnectionF
                 </>
               )}
               {registryWarning && (
-                <p role="alert" className="text-xs text-[var(--color-warning)]">
+                <p role="alert" className="text-xs text-warning">
                   {registryWarning}
                 </p>
               )}

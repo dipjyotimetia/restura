@@ -1,5 +1,5 @@
 import { Send } from 'lucide-react';
-import { type Dispatch, type ReactNode, type SetStateAction, useState } from 'react';
+import { type Dispatch, type ReactNode, type SetStateAction, useId, useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { Button } from '@/components/ui/button';
@@ -109,7 +109,7 @@ function TypedRecordBatchEditor({
 }) {
   return (
     <div className="space-y-2">
-      <Label className="text-xs sp-label">Typed record array</Label>
+      <p className="text-xs sp-label">Typed record array</p>
       <CodeEditor
         ariaLabel="Kafka typed record batch"
         value={value}
@@ -157,6 +157,8 @@ export function KafkaProducerPanel({
   templatesSlot,
 }: KafkaProducerPanelProps) {
   const [mode, setMode] = useState<ProducerMode>('single');
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
   const [batchJson, setBatchJson] = useState('[]');
   const [sessionMessage, setSessionMessage] = useState<string | null>(null);
   const [streamOpen, setStreamOpen] = useState(false);
@@ -196,8 +198,11 @@ export function KafkaProducerPanel({
       )}
       <Floater radius="panel" className="p-3 space-y-3">
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Topic</Label>
+          <Label htmlFor={fid('topic')} className="text-xs sp-label">
+            Topic
+          </Label>
           <Input
+            id={fid('topic')}
             value={connection.defaultTopic}
             onChange={(e) => updateConnection(connection.id, { defaultTopic: e.target.value })}
             placeholder="my-topic"
@@ -207,7 +212,9 @@ export function KafkaProducerPanel({
         </div>
         <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Acks</Label>
+            <Label htmlFor={fid('acks')} className="text-xs sp-label">
+              Acks
+            </Label>
             <Select
               value={connection.idempotent ? '-1' : String(connection.acks)}
               onValueChange={(value) =>
@@ -215,7 +222,7 @@ export function KafkaProducerPanel({
               }
               disabled={connection.idempotent}
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger id={fid('acks')} className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -229,14 +236,16 @@ export function KafkaProducerPanel({
             )}
           </div>
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Compression</Label>
+            <Label htmlFor={fid('compression')} className="text-xs sp-label">
+              Compression
+            </Label>
             <Select
               value={connection.compression}
               onValueChange={(value) =>
                 updateConnection(connection.id, { compression: value as KafkaCompression })
               }
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger id={fid('compression')} className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -251,11 +260,14 @@ export function KafkaProducerPanel({
         </div>
         <div className="flex items-start gap-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
           <Switch
+            id={fid('idempotent')}
             checked={connection.idempotent}
             onCheckedChange={(checked) => updateConnection(connection.id, { idempotent: checked })}
           />
           <div className="space-y-0.5">
-            <Label className="text-xs">Idempotent producer</Label>
+            <Label htmlFor={fid('idempotent')} className="text-xs">
+              Idempotent producer
+            </Label>
             <p className="text-sp-11 text-sp-dim">
               Exactly-once-per-partition dedup; forces acks=-1. Reconnect to apply.
             </p>
@@ -271,7 +283,9 @@ export function KafkaProducerPanel({
           <TabsContent value="single" className="mt-3 space-y-3">
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs sp-label">Key (optional)</Label>
+                <Label htmlFor={fid('key')} className="text-xs sp-label">
+                  Key (optional)
+                </Label>
                 <PayloadModeSelect
                   ariaLabel="Key payload format"
                   value={produceKeyEncoding}
@@ -279,6 +293,7 @@ export function KafkaProducerPanel({
                 />
               </div>
               <Input
+                id={fid('key')}
                 aria-label="Kafka message key"
                 value={produceKey}
                 onChange={(e) => setProduceKey(e.target.value)}
@@ -287,8 +302,11 @@ export function KafkaProducerPanel({
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs sp-label">Partition (optional)</Label>
+              <Label htmlFor={fid('partition')} className="text-xs sp-label">
+                Partition (optional)
+              </Label>
               <Input
+                id={fid('partition')}
                 aria-label="Kafka partition"
                 value={producePartition}
                 onChange={(e) => setProducePartition(e.target.value)}
@@ -298,7 +316,7 @@ export function KafkaProducerPanel({
               />
             </div>
             <div className="space-y-2">
-              <Label className="text-xs sp-label">Headers</Label>
+              <p className="text-xs sp-label">Headers</p>
               {/* Record headers are produced as typed — no {{var}} resolution. */}
               <KeyValueTable
                 items={produceHeaders}
@@ -309,7 +327,9 @@ export function KafkaProducerPanel({
             </div>
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <Label className="text-xs sp-label">Value</Label>
+                <Label htmlFor={fid('value')} className="text-xs sp-label">
+                  Value
+                </Label>
                 <PayloadModeSelect
                   ariaLabel="Value payload format"
                   value={produceValueEncoding}
@@ -328,6 +348,7 @@ export function KafkaProducerPanel({
                 />
               ) : (
                 <Textarea
+                  id={fid('value')}
                   aria-label="Kafka message value"
                   value={produceValue}
                   onChange={(e) => setProduceValue(e.target.value)}
@@ -408,7 +429,7 @@ export function KafkaProducerPanel({
                 />
               </>
             )}
-            {produceError && <p className="text-xs text-red-400">{produceError}</p>}
+            {produceError && <p className="text-xs text-danger">{produceError}</p>}
             <Button
               onClick={onPublish}
               disabled={connection.status !== 'connected' || !connection.defaultTopic}
@@ -499,8 +520,11 @@ export function KafkaProducerPanel({
           </TabsContent>
           <TabsContent value="transaction" className="mt-3 space-y-3">
             <div className="space-y-2">
-              <Label className="text-xs sp-label">Transactional ID</Label>
+              <Label htmlFor={fid('transactional-id')} className="text-xs sp-label">
+                Transactional ID
+              </Label>
               <Input
+                id={fid('transactional-id')}
                 value={connection.transactionalId ?? ''}
                 onChange={(event) =>
                   updateConnection(connection.id, {

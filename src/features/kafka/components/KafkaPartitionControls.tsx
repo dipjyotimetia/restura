@@ -10,6 +10,7 @@ import {
   seekKafkaPartition,
 } from '@/features/kafka/lib/partitionControl';
 import { type KafkaConnection, useKafkaStore } from '@/features/kafka/store/useKafkaStore';
+import { OptionSelect } from './OptionSelect';
 import { partitionColor } from './shared';
 
 interface PartitionRow extends KafkaTopicPartition {
@@ -185,35 +186,33 @@ export function KafkaPartitionControls({ connection }: { connection: KafkaConnec
             <Label htmlFor={`${ids}-seek-partition`} className="text-xs sp-label">
               Seek partition
             </Label>
-            <select
+            <OptionSelect
               id={`${ids}-seek-partition`}
-              className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs font-mono"
+              className="font-mono"
               value={selected?.key ?? ''}
-              onChange={(event) => setSeekKey(event.target.value)}
-            >
-              {rows.map((row) => (
-                <option key={row.key} value={row.key}>
-                  {row.topic} / P{row.partition}
-                </option>
-              ))}
-            </select>
+              onValueChange={setSeekKey}
+              options={rows.map((row) => ({
+                value: row.key,
+                label: `${row.topic} / P${row.partition}`,
+              }))}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${ids}-seek-kind`} className="text-xs sp-label">
               To
             </Label>
-            <select
+            <OptionSelect<SeekKind>
               id={`${ids}-seek-kind`}
-              className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
               value={seekKind}
-              onChange={(event) => {
-                setSeekKind(event.target.value as SeekKind);
+              onValueChange={(kind) => {
+                setSeekKind(kind);
                 setSeekDraft('');
               }}
-            >
-              <option value="offset">Offset</option>
-              <option value="timestamp">Timestamp</option>
-            </select>
+              options={[
+                { value: 'offset', label: 'Offset' },
+                { value: 'timestamp', label: 'Timestamp' },
+              ]}
+            />
           </div>
           <div className="space-y-1">
             <Label htmlFor={`${ids}-seek-value`} className="text-xs sp-label">
@@ -235,10 +234,7 @@ export function KafkaPartitionControls({ connection }: { connection: KafkaConnec
         </div>
       )}
       {/* Always mounted so screen readers announce each update. */}
-      <p
-        role="status"
-        className={`text-sp-11 ${status?.error ? 'text-destructive' : 'text-sp-dim'}`}
-      >
+      <p role="status" className={`text-sp-11 ${status?.error ? 'text-danger' : 'text-sp-dim'}`}>
         {status?.text}
       </p>
     </section>
