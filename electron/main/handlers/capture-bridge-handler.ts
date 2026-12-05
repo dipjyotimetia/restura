@@ -35,6 +35,17 @@ interface ActiveBridge {
 
 let active: ActiveBridge | null = null;
 
+// Start/stop mutate `active` across awaits (close, listen); overlapping calls
+// (double-click, StrictMode effects) must run one at a time or the second
+// start orphans the first listener. Same pattern as mock-server-handler.
+let lifecycle: Promise<unknown> = Promise.resolve();
+
+function serialize<T>(task: () => Promise<T>): Promise<T> {
+  const run = lifecycle.then(task, task);
+  lifecycle = run.catch(() => undefined);
+  return run;
+}
+
 function readBody(req: http.IncomingMessage): Promise<string> {
   return new Promise((resolve, reject) => {
     let size = 0;
@@ -53,10 +64,16 @@ function readBody(req: http.IncomingMessage): Promise<string> {
   });
 }
 
-export async function startCaptureBridge(
+export function startCaptureBridge(
   getMainWindow: () => BrowserWindow | null
-): Promise<BridgeStatus> {
-  await stopCaptureBridge();
+): Promise<{ status: BridgeStatus; token: string }> {
+  return serialize(() => startCaptureBridgeNow(getMainWindow));
+}
+
+async function startCaptureBridgeNow(
+  getMainWindow: () => BrowserWindow | null
+): Promise<{ status: BridgeStatus; token: string }> {
+  await stopCaptureBridgeNow();
   const token = randomBytes(32).toString('base64url');
 
   const server = http.createServer((req, res) => {
@@ -66,10 +83,14 @@ export async function startCaptureBridge(
         res.end(JSON.stringify(body));
       };
 
-      if (
-        req.method !== 'POST' ||
-        new URL(req.url ?? '/', 'http://127.0.0.1').pathname !== '/ingest'
-      ) {
+      let pathname: string;
+      try {
+        pathname = new URL(req.url ?? '/', 'http://127.0.0.1').pathname;
+      } catch {
+        reply(400, { error: 'bad request' });
+        return;
+      }
+      if (req.method !== 'POST' || pathname !== '/ingest') {
         reply(404, { error: 'not found' });
         return;
       }
@@ -113,7 +134,7 @@ export async function startCaptureBridge(
   server.requestTimeout = 30_000;
   server.headersTimeout = 10_000;
 
-  return new Promise<BridgeStatus>((resolve, reject) => {
+  return new Promise<{ status: BridgeStatus; token: string }>((resolve, reject) => {
     server.once('error', reject);
     server.listen(0, '127.0.0.1', () => {
       const addr = server.address();
@@ -122,12 +143,16 @@ export async function startCaptureBridge(
       // Pairing is via the renderer: `start` returns { port, token } over IPC and
       // the settings UI shows a `<port>:<token>` code the user pastes into the
       // extension. (No handshake file — a sandboxed extension can't read it.)
-      resolve({ running: true, port });
+      resolve({ status: { running: true, port }, token });
     });
   });
 }
 
-export async function stopCaptureBridge(): Promise<BridgeStatus> {
+export function stopCaptureBridge(): Promise<BridgeStatus> {
+  return serialize(stopCaptureBridgeNow);
+}
+
+async function stopCaptureBridgeNow(): Promise<BridgeStatus> {
   if (!active) return { running: false };
   const { server } = active;
   active = null;
@@ -152,10 +177,10 @@ export function registerCaptureBridgeIPC(getMainWindow: () => BrowserWindow | nu
       bridgeRateLimiter,
       createValidatedHandler(IPC.captureBridge.start, NoInputSchema, async () => {
         try {
-          const status = await startCaptureBridge(getMainWindow);
+          const { status, token } = await startCaptureBridge(getMainWindow);
           // The token is returned only to the trusted renderer so it can show the
           // pairing code; it is never exposed over the HTTP surface.
-          return { ok: true, status, token: active?.token };
+          return { ok: true, status, token };
         } catch (err) {
           return {
             ok: false,
