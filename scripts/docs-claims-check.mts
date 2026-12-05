@@ -3,7 +3,7 @@
 // leaves the docs pointing at something that no longer exists.
 //
 // Checks every .mdx under docs-site/src/content/docs, and the agent instruction files
-// (AGENTS.md, CLAUDE.md, REVIEW.md, CONTEXT.md, docs/agents/, skills and agent prompts):
+// (AGENTS.md and folder-level AGENTS.md, CLAUDE.md, REVIEW.md, CONTEXT.md, docs/agents/, skills and agent prompts):
 //   1. a backticked token that looks like a repo path (known top-level
 //      directory, or a known root file) must exist;
 //   2. every `npm run <script>` must be a script in the root package.json.
@@ -78,6 +78,12 @@ function agentDocs(): string[] {
   for (const dir of ['docs/agents', '.agents/skills', '.claude/agents']) {
     const full = join(root, dir);
     if (existsSync(full)) out.push(...walk(full));
+  }
+  // Folder-scoped AGENTS.md files (one level down) load whenever an agent works there.
+  for (const entry of readdirSync(root, { withFileTypes: true })) {
+    const nested = join(root, entry.name, 'AGENTS.md');
+    if (entry.isDirectory() && entry.name !== 'node_modules' && existsSync(nested))
+      out.push(nested);
   }
   return out;
 }

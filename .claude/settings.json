@@ -37,8 +37,23 @@
       "Read(~/.config/gh/**)",
       "Read(~/.claude/.credentials.json)",
       "Read(~/.netrc)",
-      "Read(~/.npmrc)"
+      "Read(~/.npmrc)",
+      "Read(./dist/**)",
+      "Read(./dist-electron/**)",
+      "Read(./build/**)",
+      "Read(./coverage/**)",
+      "Read(./test-results/**)",
+      "Read(./playwright-report/**)",
+      "Read(./.vitest-reports/**)",
+      "Read(./.wrangler/**)",
+      "Read(./cli/dist/**)",
+      "Read(./extension/chrome/dist/**)",
+      "Read(./extension/vscode/out/**)",
+      "Read(./docs-site/dist/**)"
     ]
+  },
+  "enabledPlugins": {
+    "typescript-lsp@claude-plugins-official": true
   },
   "hooks": {
     "SessionStart": [

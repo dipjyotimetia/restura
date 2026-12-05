@@ -19,6 +19,8 @@ npm run electron:dev
 npm run worktree:setup      # first command in any linked worktree
 ```
 
+Folder map: `docs/agents/codebase-map.md`. The main folders have their own `AGENTS.md` with scoped commands.
+
 ## Invariants no gate checks
 
 - **Parity is the #1 bug class.** A behaviour change must land in every backend that runs it — web Worker, self-host Node, Electron IPC **and the CLI** (`cli/src/runner/executors/`) — or fail explicitly there. Check each one before calling a fix done. Deliberate platform differences are declared in `src/lib/shared/capabilities.ts`.
