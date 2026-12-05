@@ -111,7 +111,12 @@ const DESKTOP_FILES = new Set([
 
 function desktopVerifyMessage(all) {
   const hit = [...all]
-    .filter((p) => DESKTOP_PREFIXES.some((prefix) => p.startsWith(prefix)) || DESKTOP_FILES.has(p))
+    .filter(
+      (p) =>
+        // Folder instructions (electron/AGENTS.md, CLAUDE.md) are docs: no launch risk.
+        (DESKTOP_PREFIXES.some((prefix) => p.startsWith(prefix)) && !p.endsWith('.md')) ||
+        DESKTOP_FILES.has(p)
+    )
     .sort();
   if (hit.length === 0) return null;
   if (!unseen('restura-desktop-verify-reminder', hit.join('\n'))) return null;
