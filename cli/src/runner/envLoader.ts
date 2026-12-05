@@ -46,7 +46,10 @@ export async function loadEnv(
     : Object.entries(parsed as Record<string, unknown>);
   const out: Record<string, string> = {};
   const unset = new Set<string>();
-  for (const [k, v] of entries) {
+  for (const [k, raw] of entries) {
+    // Numbers and booleans become their string form (as in the Postman path);
+    // objects, arrays and null have no single value and are skipped.
+    const v = typeof raw === 'number' || typeof raw === 'boolean' ? String(raw) : raw;
     if (typeof v !== 'string') continue;
     out[k] = options.expandEnvVars ? expandEnvVars(v, unset) : v;
   }

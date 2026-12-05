@@ -60,7 +60,12 @@ export function validateMcpTerminateSpec(
       // Placeholder envelope: only the target URL / headers are used. The
       // method is not `initialize`, so the negotiated version header is kept.
       jsonRpc: { method: 'session/terminate', id: 0 },
-      timeout: Math.min(spec.timeout ?? MAX_TERMINATE_TIMEOUT_MS, MAX_TERMINATE_TIMEOUT_MS),
+      // Unset / 0 / negative mean "no explicit deadline", which for DELETE is
+      // the 10s cap — never `validateMcpSpec`'s 60s default.
+      timeout:
+        spec.timeout !== undefined && spec.timeout > 0
+          ? Math.min(spec.timeout, MAX_TERMINATE_TIMEOUT_MS)
+          : MAX_TERMINATE_TIMEOUT_MS,
     },
     options
   );

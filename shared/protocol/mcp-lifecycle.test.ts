@@ -186,6 +186,17 @@ describe('validateMcpTerminateSpec (#888)', () => {
     );
   });
 
+  it('maps a zero / negative timeout to the 10s terminate cap, not the 60s default', () => {
+    for (const timeout of [0, -5]) {
+      const r = validateMcpTerminateSpec(
+        { ...base, sessionId: 's', timeout },
+        { allowLocalhost: false }
+      );
+      if (!r.ok) throw new Error(r.error);
+      expect(r.timeoutMs).toMatchInlineSnapshot(`10000`);
+    }
+  });
+
   it('propagates protocolVersion validation errors', () => {
     const r = validateMcpTerminateSpec(
       { ...base, sessionId: 's', protocolVersion: 'bad version' },
