@@ -5,6 +5,7 @@ import { cn } from '@/lib/shared/utils';
 export interface SubTab<T extends string> {
   value: T;
   label: string;
+  /** Shown as a pill only when greater than 0. */
   count?: number;
   badge?: string;
   /** Native tooltip, e.g. a keyboard-shortcut hint ("Alt+1"). */
@@ -88,7 +89,7 @@ export function SubTabBar<T extends string>({
               )}
             >
               <span>{t.label}</span>
-              {typeof t.count === 'number' && (
+              {typeof t.count === 'number' && t.count > 0 && (
                 <span
                   className={cn(
                     'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-[5px] text-sp-9 font-mono font-bold tabular-nums transition-colors',

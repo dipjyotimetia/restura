@@ -433,7 +433,7 @@ function InvokeToolForm({
                 />
               </CodeEditorFrame>
               {rawError && (
-                <p className="text-sp-11-5 text-rose-400" role="alert">
+                <p className="text-sp-11-5 text-danger" role="alert">
                   {rawError}
                 </p>
               )}

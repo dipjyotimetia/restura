@@ -114,7 +114,7 @@ export function McpRootsPanel({ roots, onSave }: McpRootsPanelProps) {
               </div>
             ))}
             {error && (
-              <p className="text-sp-12 text-rose-400" role="alert">
+              <p className="text-sp-12 text-danger" role="alert">
                 {error}
               </p>
             )}

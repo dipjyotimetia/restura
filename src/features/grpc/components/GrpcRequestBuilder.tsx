@@ -252,7 +252,7 @@ function GrpcRequestBuilder() {
       tabs.push({ value: 'streaming', label: 'Stream', count: streamingMessages.length });
     }
     if (currentRequest?.methodType && currentRequest.methodType !== 'unary') {
-      tabs.push({ value: 'web-stream', label: 'Web Stream' });
+      tabs.push({ value: 'web-stream', label: 'Web stream' });
     }
     return tabs;
   }, [
@@ -703,7 +703,7 @@ function GrpcRequestBuilder() {
                 />
                 {grpcRequest.auth.type !== 'none' && (
                   <div className="p-3 rounded-sp-btn border border-sp-line bg-sp-surface-lo">
-                    <div className="sp-label mb-1">Auth Metadata (auto-injected)</div>
+                    <div className="sp-label mb-1">Auth metadata (auto-injected)</div>
                     <pre className="text-sp-11 text-sp-muted whitespace-pre-wrap font-mono">
                       {describeGrpcAuthMetadata(grpcRequest.auth)}
                     </pre>

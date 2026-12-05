@@ -178,10 +178,7 @@ export function GrpcInvocationBar({
       )}
 
       {web && GRPC_DESKTOP_ONLY_TYPES.has(methodType) && (
-        <div
-          role="note"
-          className="flex items-center gap-1.5 text-sp-11 font-mono text-warning"
-        >
+        <div role="note" className="flex items-center gap-1.5 text-sp-11 font-mono text-warning">
           <Laptop className="h-3 w-3 shrink-0" />
           {GRPC_DESKTOP_ONLY_HINT}
         </div>

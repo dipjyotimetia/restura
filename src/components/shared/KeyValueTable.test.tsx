@@ -43,7 +43,7 @@ describe('KeyValueTable', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Add header' }));
     expect(latest).toHaveLength(1);
     expect(latest[0]).toMatchObject({ key: '', value: '', enabled: true });
-    expect(screen.getByRole('textbox', { name: 'Kafka header key' })).toBeInTheDocument();
+    expect(screen.getByRole('textbox', { name: 'Kafka header key, row 1' })).toBeInTheDocument();
   });
 
   it('commits the ghost row with its values on Enter', () => {
@@ -62,7 +62,7 @@ describe('KeyValueTable', () => {
 
   it('edits and removes a row, keeping the others', () => {
     render(<Harness initial={[row(), row({ id: 'h2', key: 'keep' })]} />);
-    fireEvent.change(screen.getAllByRole('textbox', { name: 'Kafka header value' })[0]!, {
+    fireEvent.change(screen.getByRole('textbox', { name: 'Kafka header value, row 1' }), {
       target: { value: 'changed' },
     });
     expect(latest[0]).toMatchObject({ id: 'h1', value: 'changed' });

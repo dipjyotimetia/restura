@@ -6,7 +6,7 @@ const TLS_ERROR = /certificate|self.?signed|unable to (get|verify)|\btls\b|\bssl
 /** Reflection failed: the reason plus the most likely fix (CA, desktop app, or upload). */
 export function GrpcReflectionErrorBanner({ error }: { error: string | undefined }) {
   return (
-    <div className="mx-3 mt-2 p-2 rounded-sp-btn bg-red-500/10 text-destructive text-sp-11 font-mono flex items-start gap-1.5">
+    <div className="mx-3 mt-2 p-2 rounded-sp-btn bg-danger/10 text-destructive text-sp-11 font-mono flex items-start gap-1.5">
       <AlertCircle className="h-3.5 w-3.5 mt-0.5 shrink-0" />
       <span className="break-words">
         Reflection failed: {error || 'Could not reach the gRPC server.'}

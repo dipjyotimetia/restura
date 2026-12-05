@@ -31,7 +31,7 @@ export function GrpcSchemaDriftBanner({ drift: state }: { drift: UseGrpcSchemaDr
       aria-label="gRPC schema drift"
       className={cn(
         'mx-3 mt-2 rounded-sp-btn text-sp-11',
-        breaking ? 'bg-red-500/10 text-destructive' : 'bg-amber-500/10 text-sp-text'
+        breaking ? 'bg-danger/10 text-destructive' : 'bg-warning/10 text-sp-text'
       )}
     >
       <div className="flex items-center gap-1.5 p-2">
