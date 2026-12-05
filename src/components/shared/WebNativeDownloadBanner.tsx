@@ -1,5 +1,5 @@
 import { Apple, ChevronDown, Download, Monitor, Terminal, X } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useState, useSyncExternalStore } from 'react';
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -19,7 +19,15 @@ const platforms = [
   { label: 'Linux', icon: Terminal },
 ] as const;
 
+const subscribeSettingsHydration = (onChange: () => void) =>
+  useSettingsStore.persist.onFinishHydration(onChange);
+const settingsHydrated = () => useSettingsStore.persist.hasHydrated();
+
 export function WebNativeDownloadBanner(): ReactElement | null {
+  // The dismissal lives in the persisted settings store, which hydrates
+  // asynchronously (Dexie). Rendering before it lands showed the banner again
+  // after a reload even though it had been dismissed, so wait for hydration.
+  const hydrated = useSyncExternalStore(subscribeSettingsHydration, settingsHydrated, () => false);
   const dismissedUntil = useSettingsStore(
     (state) => state.settings.nativeAppDownloadBannerDismissedUntil
   );
@@ -34,25 +42,26 @@ export function WebNativeDownloadBanner(): ReactElement | null {
     return () => window.clearTimeout(timeout);
   }, [dismissedUntil, now]);
 
-  if (isElectron() || (dismissedUntil !== undefined && dismissedUntil > now)) return null;
+  if (!hydrated || isElectron() || (dismissedUntil !== undefined && dismissedUntil > now)) {
+    return null;
+  }
 
   return (
     <aside
       aria-label="Native app download"
-      className="shrink-0 border-b border-sky-500/20 bg-sky-500/5 px-4 py-2 text-sp-12 text-sp-muted dark:bg-sky-950/20"
+      className="shrink-0 border-b border-info/20 bg-info/5 px-4 py-2 text-sp-12 text-sp-muted"
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-        <Download className="size-3.5 shrink-0 text-sky-500 dark:text-sky-300" aria-hidden="true" />
+        <Download className="size-3.5 shrink-0 text-info" aria-hidden="true" />
         <span>
           Prefer native? Get desktop-only networking, certificates, and local integrations.
         </span>
         <details className="group relative">
           <summary
             className={cn(
-              'flex cursor-pointer list-none items-center gap-1 rounded-sp-btn border border-sky-500/25',
-              'bg-sky-500/10 px-2 py-1 font-medium text-sky-700 transition hover:bg-sky-500/15',
-              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-              'dark:text-sky-200'
+              'flex cursor-pointer list-none items-center gap-1 rounded-sp-btn border border-info/25',
+              'bg-info/10 px-2 py-1 font-medium text-info transition hover:bg-info/15',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
             Download native app

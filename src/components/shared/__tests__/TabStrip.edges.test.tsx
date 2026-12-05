@@ -170,7 +170,7 @@ describe('TabStrip context menu', () => {
     liveTabs.add(live);
     render(<TabStrip />);
     fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Close All' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Close all' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Discard unsaved changes in 2 tabs?');
     expect(dialog).toHaveTextContent('1 live connection will be disconnected.');
@@ -192,7 +192,7 @@ describe('TabStrip context menu', () => {
     liveTabs.add(b);
     render(<TabStrip />);
     fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-    await user.click(await screen.findByRole('menuitem', { name: 'Close All' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Close all' }));
     const dialog = await screen.findByRole('alertdialog');
     expect(dialog).toHaveTextContent('Close 2 tabs?');
     expect(dialog).toHaveTextContent('2 live connections will be disconnected.');
@@ -206,9 +206,9 @@ describe('TabStrip context menu', () => {
     render(<TabStrip />);
     fireEvent.contextMenu(screen.getByRole('tab'));
     await user.click(await screen.findByRole('menuitem', { name: /save to collection/i }));
-    expect(await screen.findByRole('dialog', { name: 'Save to Collection' })).toBeInTheDocument();
+    expect(await screen.findByRole('dialog', { name: 'Save to collection' })).toBeInTheDocument();
     await user.keyboard('{Escape}');
-    expect(screen.queryByRole('dialog', { name: 'Save to Collection' })).toBeNull();
+    expect(screen.queryByRole('dialog', { name: 'Save to collection' })).toBeNull();
   });
 });
 

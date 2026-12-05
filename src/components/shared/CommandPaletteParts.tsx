@@ -1,7 +1,21 @@
-import { Check, Code2, Keyboard, type LucideIcon, Server, Wifi } from 'lucide-react';
+import {
+  Bug,
+  Check,
+  Code2,
+  Download,
+  FlaskConical,
+  Keyboard,
+  type LucideIcon,
+  Server,
+  Sparkles,
+  Wifi,
+} from 'lucide-react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { isCapableHere } from '@/lib/shared/capabilities';
+import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
+import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 /** Row model, grouping and rendering for the command palette. */
 
@@ -48,6 +62,66 @@ export const GROUP_ORDER: ReadonlyArray<PaletteItem['group']> = [
 ];
 
 export const LISTBOX_ID = 'command-palette-listbox';
+
+/**
+ * App-shell actions (AI chat, AI Lab, bug report, desktop download). AI
+ * surfaces run in the desktop app; on web they stay listed (disabled) so the
+ * palette says where they went instead of hiding them.
+ */
+export function shellActionItems({
+  onToggleAi,
+  onOpenBugReport,
+}: {
+  onToggleAi?: (() => void) | undefined;
+  onOpenBugReport?: (() => void) | undefined;
+}): PaletteItem[] {
+  const desktopOnly = (capability: 'ai.basic' | 'aiLab.basic') =>
+    isCapableHere(capability, isElectron()) ? {} : { disabledReason: 'Desktop only' };
+  const items: PaletteItem[] = [
+    {
+      id: 'toggle-ai',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Toggle AI chat',
+      icon: Sparkles,
+      ...desktopOnly('ai.basic'),
+      onSelect: () => onToggleAi?.(),
+    },
+    {
+      id: 'open-ai-lab',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Open AI Lab',
+      icon: FlaskConical,
+      ...desktopOnly('aiLab.basic'),
+      onSelect: () => {
+        window.location.hash = '#/ai-lab';
+      },
+    },
+  ];
+  if (onOpenBugReport) {
+    items.push({
+      id: 'report-bug',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Report a bug',
+      icon: Bug,
+      onSelect: onOpenBugReport,
+    });
+  }
+  if (!isElectron()) {
+    // Permanent route to the download once the web banner is dismissed.
+    items.push({
+      id: 'get-desktop-app',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Get the desktop app',
+      icon: Download,
+      onSelect: () => void openExternalUrl(DESKTOP_RELEASES_URL),
+    });
+  }
+  return items;
+}
 export const optionId = (itemId: string) => `cmd-option-${itemId}`;
 
 /** Shortcut label for a palette row, from the shared registry for this platform. */

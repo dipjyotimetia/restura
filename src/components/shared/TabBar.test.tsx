@@ -40,34 +40,33 @@ describe('TabBar', () => {
   it('renders the new-tab button when no tabs are open', () => {
     render(<TabBar />);
     expect(screen.queryAllByRole('tab')).toHaveLength(0);
-    expect(screen.getByRole('button', { name: /new request/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Choose request protocol' })).toBeInTheDocument();
   });
 
-  it('describes the desktop Kafka surface as a client', async () => {
+  it('lists Kafka by its full name', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
 
-    await user.click(screen.getByRole('button', { name: /new request/i }));
+    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
 
-    expect(screen.getByRole('menuitem', { name: /Kafka client/i })).toBeInTheDocument();
-    expect(screen.queryByRole('menuitem', { name: /Kafka consumer/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('menuitem', { name: 'Kafka' })).toBeInTheDocument();
   });
 
   it('lists the new-request menu in a fixed order with fixed labels', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
-    await user.click(screen.getByRole('button', { name: /new request/i }));
+    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toMatchInlineSnapshot(`
       [
-        "HTTPHTTP request",
-        "GQLGraphQL request",
-        "gRPCgRPC request",
+        "HTTPHTTP",
+        "GQLGraphQL",
+        "gRPCgRPC",
         "WSWebSocket",
         "IOSocket.IO",
-        "SSESSE stream",
-        "MCPMCP request",
-        "KafkaKafka client",
-        "MQTTMQTT client",
+        "SSESSE",
+        "MCPMCP",
+        "KafkaKafka",
+        "MQTTMQTT",
       ]
     `);
   });
@@ -77,9 +76,9 @@ describe('TabBar', () => {
     const user = userEvent.setup();
     render(<TabBar />);
 
-    await user.click(screen.getByRole('button', { name: /new request/i }));
+    await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
 
-    for (const name of [/Kafka client/i, /MQTT client/i]) {
+    for (const name of ['Kafka', 'MQTT']) {
       const item = screen.getByRole('menuitem', { name });
       expect(item).toHaveAttribute('aria-disabled', 'true');
       expect(item).toHaveTextContent('Desktop only');
@@ -87,11 +86,9 @@ describe('TabBar', () => {
       // tooltip) — focusable but inert.
       expect(item).not.toHaveAttribute('data-disabled');
     }
-    await user.click(screen.getByRole('menuitem', { name: /Kafka client/i }));
+    await user.click(screen.getByRole('menuitem', { name: 'Kafka' }));
     expect(useRequestStore.getState().tabs.some((t) => t.modeOverride === 'kafka')).toBe(false);
-    expect(screen.getByRole('menuitem', { name: /HTTP request/i })).not.toHaveAttribute(
-      'aria-disabled'
-    );
+    expect(screen.getByRole('menuitem', { name: 'HTTP' })).not.toHaveAttribute('aria-disabled');
   });
 
   it('renders one button per open tab with the request name', () => {
@@ -318,7 +315,7 @@ describe('TabBar', () => {
       render(<TabBar />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Keep/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Close Others' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
 
       const dialog = screen.getByRole('alertdialog');
       expect(dialog).toHaveTextContent('Edited');
@@ -328,7 +325,7 @@ describe('TabBar', () => {
       expect(useRequestStore.getState().tabs).toHaveLength(2);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Keep/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Close Others' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
       await user.click(screen.getByRole('button', { name: 'Discard & close' }));
       expect(useRequestStore.getState().tabs.map((t) => t.request.name)).toEqual(['Keep']);
     });
@@ -342,7 +339,7 @@ describe('TabBar', () => {
       render(<TabBar />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Mid/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Close Tabs to the Right' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Close tabs to the right' }));
       expect(screen.getByRole('alertdialog')).toHaveTextContent('Right');
       await user.click(screen.getByRole('button', { name: 'Discard & close' }));
       expect(useRequestStore.getState().tabs.map((t) => t.request.name)).toEqual(['Left', 'Mid']);
@@ -353,7 +350,7 @@ describe('TabBar', () => {
       render(<TabBar />);
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Only/ }));
       expect(
-        await screen.findByRole('menuitem', { name: 'Close Tabs to the Right' })
+        await screen.findByRole('menuitem', { name: 'Close tabs to the right' })
       ).toHaveAttribute('data-disabled');
     });
 
@@ -382,7 +379,7 @@ describe('TabBar', () => {
       render(<TabBar />);
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /^A/ }));
-      await user.click(await screen.findByRole('menuitem', { name: 'Close All' }));
+      await user.click(await screen.findByRole('menuitem', { name: 'Close all' }));
 
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
       expect(useRequestStore.getState().tabs).toHaveLength(0);
@@ -401,7 +398,7 @@ describe('TabBar', () => {
           render(<TabBar onSaveToCollection={onSaveToCollection} />);
 
           fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-          const item = await screen.findByRole('menuitem', { name: /Save to Collection/ });
+          const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
           expect(item).not.toHaveAttribute('data-disabled');
           await user.click(item);
           expect(onSaveToCollection).toHaveBeenCalledWith(id);
@@ -420,7 +417,7 @@ describe('TabBar', () => {
         render(<TabBar onSaveToCollection={onSaveToCollection} />);
 
         fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-        const item = await screen.findByRole('menuitem', { name: /Save to Collection/ });
+        const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
         expect(item).not.toHaveAttribute('data-disabled');
         await user.click(item);
         expect(onSaveToCollection).toHaveBeenCalledWith(id);
@@ -436,7 +433,7 @@ describe('TabBar', () => {
         useRequestStore.getState().openTabWithMode(mode);
         render(<TabBar onSaveToCollection={vi.fn()} />);
         fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-        const item = await screen.findByRole('menuitem', { name: /Save to Collection/ });
+        const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
         expect(item).toHaveAttribute('data-disabled');
         expect(item).toHaveAttribute(
           'aria-description',
@@ -454,7 +451,7 @@ describe('TabBar', () => {
       render(<TabBar onSaveToCollection={onSaveToCollection} />);
 
       fireEvent.contextMenu(screen.getAllByRole('tab')[0]!);
-      const item = await screen.findByRole('menuitem', { name: /Save to Collection/ });
+      const item = await screen.findByRole('menuitem', { name: /Save to collection/ });
       expect(item).not.toHaveAttribute('data-disabled');
       await user.click(item);
       expect(onSaveToCollection).toHaveBeenCalledWith(id);
@@ -483,11 +480,9 @@ describe('TabBar', () => {
 
       fireEvent.contextMenu(screen.getByRole('tab', { name: /Src/ }));
       await user.click(await screen.findByRole('menuitem', { name: 'Open as…' }));
-      expect(screen.queryByRole('menuitem', { name: /HTTP request/ })).toBeNull();
-      expect(screen.getByRole('menuitem', { name: /Kafka client/ })).toHaveTextContent(
-        'URL not carried'
-      );
-      fireEvent.click(screen.getByRole('menuitem', { name: /gRPC request/ }));
+      expect(screen.queryByRole('menuitem', { name: 'HTTP' })).toBeNull();
+      expect(screen.getByRole('menuitem', { name: 'Kafka' })).toHaveTextContent('URL not carried');
+      fireEvent.click(screen.getByRole('menuitem', { name: 'gRPC' }));
 
       const { tabs } = useRequestStore.getState();
       expect(tabs).toHaveLength(2);

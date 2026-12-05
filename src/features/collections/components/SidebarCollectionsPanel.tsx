@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
 import { TabsContent } from '@/components/ui/tabs';
+import { getPlatform } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
@@ -51,6 +52,8 @@ import { SidebarEmptyState } from './SidebarEmptyState';
 export type { ExportFormat } from './exportMenuItems';
 
 interface SidebarCollectionsPanelProps {
+  /** Offer "Try sample collection" in the empty state (default true). */
+  offerSample?: boolean;
   collections: Collection[];
   collapsedCollections: Set<string>;
   collapsedFolders: Set<string>;
@@ -99,6 +102,7 @@ function makeCollectionTabStop(row: HTMLElement): void {
 }
 
 export function SidebarCollectionsPanel({
+  offerSample = true,
   collections,
   collapsedCollections,
   collapsedFolders,
@@ -175,9 +179,10 @@ export function SidebarCollectionsPanel({
                 ? 'Try a different search term'
                 : 'Create one, import one, or start from a ready-to-run sample'
             }
-            {...(!searchQuery && {
-              action: { label: 'Try sample collection', onClick: addSampleCollection },
-            })}
+            {...(!searchQuery &&
+              offerSample && {
+                action: { label: 'Try sample collection', onClick: addSampleCollection },
+              })}
           />
         ) : (
           <Stagger
@@ -486,17 +491,17 @@ function CollectionMenu({
                   className="text-xs"
                 >
                   <FolderOpen className="mr-2 h-3.5 w-3.5" />
-                  Open in Finder
+                  {revealInFileManagerLabel()}
                 </DropdownMenuItem>
                 <DropdownMenuItem onClick={() => onSync(collection.id)} className="text-xs">
                   <HardDrive className="mr-2 h-3.5 w-3.5" />
-                  Sync to Disk
+                  Sync to disk
                 </DropdownMenuItem>
               </>
             ) : (
               <DropdownMenuItem onClick={() => onSaveToFiles(collection.id)} className="text-xs">
                 <HardDrive className="mr-2 h-3.5 w-3.5" />
-                Save to Files
+                Save as files
               </DropdownMenuItem>
             )}
           </>
@@ -517,4 +522,12 @@ function CollectionMenu({
       </DropdownMenuContent>
     </DropdownMenu>
   );
+}
+
+/** The OS file manager's own wording for "reveal this folder". */
+function revealInFileManagerLabel(): string {
+  const platform = getPlatform();
+  if (platform === 'darwin') return 'Show in Finder';
+  if (platform === 'win32') return 'Show in Explorer';
+  return 'Open containing folder';
 }

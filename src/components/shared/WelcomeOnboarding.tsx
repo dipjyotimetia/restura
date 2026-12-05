@@ -43,55 +43,55 @@ const MOD = isMac() ? '⌘' : 'Ctrl';
 const onboardingSteps: OnboardingStep[] = [
   {
     icon: <Send className="h-7 w-7 text-primary" />,
-    title: 'Send Your First Request',
+    title: 'Send your first request',
     description: 'Enter a URL in the request builder and click Send to make your first API call.',
     tip: `Press ${MOD}+↵ to quickly send a request`,
   },
   {
-    icon: <Network className="h-7 w-7 text-violet-400" />,
-    title: 'One Client, Every Protocol',
+    icon: <Network className="h-7 w-7 text-info" />,
+    title: 'One client, every protocol',
     description:
       'Restura is more than REST — test gRPC, GraphQL, WebSocket, Socket.IO, SSE, and MCP, plus Kafka and MQTT on desktop.',
-    tip: `Open ${MOD}+K → "New …" to start a request in any protocol`,
+    tip: 'Click "+" at the end of the tab bar for HTTP, or its ▾ caret to pick any protocol',
   },
   {
     desktopOnly: true,
     icon: <Sparkles className="h-7 w-7 text-fuchsia-400" />,
-    title: 'Ask the AI Assistant',
+    title: 'Ask the AI assistant',
     description:
       'Chat with an AI that can read your current request and response to help debug failures, explain errors, and draft payloads.',
     tip: 'Your context is redacted — secrets and credentials are scrubbed before anything is sent',
   },
   {
-    icon: <Globe className="h-7 w-7 text-emerald-400" />,
-    title: 'Manage Environments',
+    icon: <Globe className="h-7 w-7 text-success" />,
+    title: 'Manage environments',
     description:
       'Create different environments (dev, staging, prod) and switch between them easily.',
     tip: 'Use {{variableName}} syntax in URLs to reference environment variables',
   },
   {
-    icon: <FolderOpen className="h-7 w-7 text-amber-400" />,
-    title: 'Organize with Collections',
+    icon: <FolderOpen className="h-7 w-7 text-warning" />,
+    title: 'Organize with collections',
     description: 'Save your requests into collections for easy access and sharing with your team.',
-    tip: `Import from Postman, Insomnia, OpenAPI or Bruno via ${MOD}+K → "Import collection"`,
+    tip: 'Import from Postman, Insomnia, OpenAPI or Bruno with the import button at the top of the sidebar',
   },
   {
     icon: <Code2 className="h-7 w-7 text-primary" />,
-    title: 'Generate Code Snippets',
+    title: 'Generate code snippets',
     description:
       'Convert any request into code in multiple languages (cURL, Python, JavaScript, Go, and more).',
     tip: `Click the </> icon next to Send, or run "Generate code" from ${MOD}+K`,
   },
   {
     icon: <Keyboard className="h-7 w-7 text-cyan-400" />,
-    title: 'Master Keyboard Shortcuts',
+    title: 'Master keyboard shortcuts',
     description: `Work faster with keyboard shortcuts. Press ${MOD}+/ to see all available shortcuts.`,
     tip: `Use ${MOD}+K to open the command palette for quick actions`,
   },
   {
     kind: 'privacy',
-    icon: <ShieldCheck className="h-7 w-7 text-emerald-400" />,
-    title: 'Help Improve Restura',
+    icon: <ShieldCheck className="h-7 w-7 text-success" />,
+    title: 'Help improve Restura',
     description:
       'Crash & error reports help us fix bugs. Only the error message, stack, app version, and browser/OS info are sent — never your requests, URLs, headers, or response bodies. On desktop this also sends session health with a random install ID, so we can count active installs.',
     tip: 'Change this anytime in Settings → Privacy.',

@@ -197,7 +197,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm">
         <DialogHeader icon={FolderPlus}>
-          <DialogTitle>Save to Collection</DialogTitle>
+          <DialogTitle>Save to collection</DialogTitle>
         </DialogHeader>
 
         <div className="space-y-4 py-2">

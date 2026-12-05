@@ -345,3 +345,27 @@ export function isDirectoryDrop(dataTransfer: DataTransfer): boolean {
 
 export const DIRECTORY_DROP_MESSAGE =
   'Folders cannot be dropped here: drop a .zip of the collection folder, or use "Import folder".';
+
+/** A picked file whose sniffed format differs from the selected card. */
+export interface FormatMismatch {
+  file: File;
+  detected: Exclude<ImportType, 'url'>;
+}
+
+/** Display name of a format card, without a trailing "File" (".http File" → ".http"). */
+export function importFormatName(id: ImportType): string {
+  const name = FORMATS.find((f) => f.id === id)?.name ?? id;
+  return name.replace(/\s+file$/i, '');
+}
+
+/** Best-effort format sniff for a picked/dropped file; undefined when unsure. */
+export async function sniffImportFormat(
+  file: File
+): Promise<Exclude<ImportType, 'url'> | undefined> {
+  try {
+    if (file.name.toLowerCase().endsWith('.zip')) return await detectDroppedZip(file);
+    return detectImportFormat(await file.text(), file.name);
+  } catch {
+    return undefined;
+  }
+}

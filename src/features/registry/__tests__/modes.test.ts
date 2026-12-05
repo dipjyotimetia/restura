@@ -21,17 +21,18 @@ describe('MODE_DESCRIPTORS', () => {
     ]);
   });
 
-  it('keeps the command-palette order and labels', () => {
+  it('uses the menu order and "New … request" labels in the palette', () => {
+    expect(MODES_IN_COMMAND_ORDER).toEqual(MODES_IN_MENU_ORDER);
     expect(MODES_IN_COMMAND_ORDER.map((m) => MODE_DESCRIPTORS[m].commandLabel)).toEqual([
       'New HTTP request',
-      'New gRPC request',
       'New GraphQL request',
-      'New WS',
-      'New Socket.IO',
-      'New SSE stream',
+      'New gRPC request',
+      'New WebSocket request',
+      'New Socket.IO request',
+      'New SSE request',
       'New MCP request',
-      'New Kafka client',
-      'New MQTT client',
+      'New Kafka request',
+      'New MQTT request',
     ]);
   });
 

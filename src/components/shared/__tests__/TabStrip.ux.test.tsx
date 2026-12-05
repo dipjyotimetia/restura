@@ -70,7 +70,7 @@ describe('TabStrip — live connections (A2)', () => {
     render(<TabStrip />);
 
     fireEvent.contextMenu(screen.getByRole('tab', { name: /^A/ }));
-    await user.click(await screen.findByRole('menuitem', { name: 'Close Others' }));
+    await user.click(await screen.findByRole('menuitem', { name: 'Close others' }));
     const dialog = screen.getByRole('alertdialog');
     expect(dialog).toHaveTextContent(/2 live connections/i);
     expect(useRequestStore.getState().tabs).toHaveLength(3);

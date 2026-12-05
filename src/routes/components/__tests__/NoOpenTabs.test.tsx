@@ -10,11 +10,8 @@ vi.mock('sonner', () => ({ toast: { success: vi.fn() } }));
 describe('sample collection entry points', () => {
   beforeEach(() => useCollectionStore.setState({ collections: [] }));
 
-  it('NoOpenTabs offers the sample only while there are no collections', () => {
-    const { rerender } = render(<NoOpenTabs onNewRequest={vi.fn()} onOpenImport={vi.fn()} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Try sample collection' }));
-    expect(useCollectionStore.getState().collections).toHaveLength(1);
-    rerender(<NoOpenTabs onNewRequest={vi.fn()} onOpenImport={vi.fn()} />);
+  it('NoOpenTabs leaves the sample to the sidebar so it is offered once', () => {
+    render(<NoOpenTabs onNewRequest={vi.fn()} onOpenImport={vi.fn()} />);
     expect(screen.queryByRole('button', { name: 'Try sample collection' })).toBeNull();
   });
 
@@ -24,7 +21,7 @@ describe('sample collection entry points', () => {
     const kafka = screen.getByRole('button', { name: /kafka/i });
     expect(kafka).toHaveAttribute('aria-disabled', 'true');
     expect(kafka).not.toBeDisabled();
-    expect(kafka.getAttribute('title')).toMatch(/desktop/i);
+    expect(kafka.getAttribute('aria-description')).toMatch(/desktop/i);
     fireEvent.click(kafka);
     expect(onNewRequest).not.toHaveBeenCalled();
   });

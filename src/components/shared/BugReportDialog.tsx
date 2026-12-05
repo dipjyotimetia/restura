@@ -104,9 +104,9 @@ export function BugReportDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="rounded-sp-btn border border-amber-500/30 bg-amber-500/8 px-3 py-2.5 text-xs text-sp-muted">
+          <div className="rounded-sp-btn border border-warning/30 bg-warning/10 px-3 py-2.5 text-xs text-sp-muted">
             <div className="flex gap-2">
-              <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-amber-500" aria-hidden="true" />
+              <ShieldAlert className="mt-0.5 size-3.5 shrink-0 text-warning" aria-hidden="true" />
               <p>
                 Do not include credentials, private data, or security vulnerabilities. Report
                 security issues privately through GitHub Security Advisories.
@@ -222,7 +222,7 @@ export function BugReportDialog({
                 <summary className="cursor-pointer text-xs font-medium text-sp-text">
                   Preview diagnostics
                 </summary>
-                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-[11px] leading-relaxed text-sp-muted">
+                <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap break-words text-sp-11 leading-relaxed text-sp-muted">
                   {buildBugReportMarkdown({ title: '', description: '', diagnostics })
                     .split('## 🚨 Error Logs')[1]
                     ?.split('## 📝 Additional Context')[0]

@@ -1,4 +1,4 @@
-import { Plus, X } from 'lucide-react';
+import { ChevronDown, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -20,12 +20,6 @@ import {
   ContextMenuSubTrigger,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from '@/components/ui/dropdown-menu';
 import { Floater, ProtoChip } from '@/components/ui/spatial';
 import {
   Tooltip,
@@ -40,9 +34,8 @@ import {
   saveTabBackToCollection,
 } from '@/features/collections/lib/saveBack';
 import { liveTabIds, useLiveTabIds } from '@/features/registry/liveConnections';
-import { MODE_DESCRIPTORS, MODES_IN_MENU_ORDER } from '@/features/registry/modes';
-import { CAPABILITIES } from '@/lib/shared/capabilities';
-import { isElectron } from '@/lib/shared/platform';
+import { MODE_DESCRIPTORS } from '@/features/registry/modes';
+import { shortcutHint } from '@/lib/shared/shortcuts';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
 import {
@@ -52,15 +45,28 @@ import {
 } from '@/store/useRequestStore';
 import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
-import { ARIA_DISABLED_CLASSES, DesktopOnlyBadge, desktopOnlyGateProps } from './DesktopOnlyBadge';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
+import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
 import { SaveToCollectionDialog } from './SaveToCollectionDialog';
 import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
+import { ShortcutTooltip } from './TopBar';
 
 type NewRequestMode = RequestMode;
 
-/** "Open as" targets, in the new-request menu's order. */
-const OPEN_AS = MODES_IN_MENU_ORDER.map((mode) => ({ mode, ...MODE_DESCRIPTORS[mode] }));
+/**
+ * Move a tab one place left (-1) or right (+1); a no-op at either edge. The
+ * keyboard alternative to dragging (context menu + the move-tab shortcuts).
+ */
+export function moveTab(tabId: string, step: 1 | -1): void {
+  const { tabs, reorderTabs } = useRequestStore.getState();
+  const ids = tabs.map((t) => t.id);
+  const from = ids.indexOf(tabId);
+  const to = from + step;
+  if (from === -1 || to < 0 || to >= ids.length) return;
+  ids.splice(from, 1);
+  ids.splice(to, 0, tabId);
+  reorderTabs(ids);
+}
 
 // When a tab still carries a default auto-assigned name ("New Request",
 // "New gRPC Request", …), several open tabs become indistinguishable — fall
@@ -170,8 +176,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const [localSaveDialogTabId, setLocalSaveDialogTabId] = useState<string | null>(null);
   // Tab awaiting a discard/save decision (only ever set for tabs with unsaved edits).
   const [pendingCloseId, setPendingCloseId] = useState<string | null>(null);
-  // Close Others / Close All awaiting confirmation because a tab being closed
-  // has unsaved edits. `keepId` is the tab kept by Close Others (null = all).
+  // Close others / Close All awaiting confirmation because a tab being closed
+  // has unsaved edits. `keepId` is the tab kept by Close others (null = all).
   const [pendingBulkClose, setPendingBulkClose] = useState<BulkClose | null>(null);
   const renameInputRef = useRef<HTMLInputElement>(null);
   const activeTabRef = useRef<HTMLButtonElement>(null);
@@ -315,7 +321,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               }
             }}
           >
-            {tabs.map((tab) => {
+            {tabs.map((tab, tabIndex) => {
               const isActive = tab.id === activeTabId;
               const isRenaming = tab.id === renamingTabId;
               const displayName = tabDisplayName(tab);
@@ -405,7 +411,9 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           onDragEnd={() => setDraggingId(null)}
                           className="inline-flex min-w-0 items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                         >
-                          <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
+                          {!isActive && (
+                            <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
+                          )}
                           <span
                             className="truncate font-sans text-sp-12"
                             style={{ maxWidth: 130 }}
@@ -441,6 +449,26 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         </button>
                       )}
 
+                      {isActive && !isRenaming && (
+                        // The active tab's chip is a visible "Open as…" control,
+                        // so changing protocol isn't hidden in the context menu. It
+                        // follows the tab in the DOM (focus lands on the tab first) but
+                        // renders before the name via `order-first`.
+                        <ProtocolPicker
+                          exclude={[tabMode(tab)]}
+                          onSelect={(mode) => handleOpenAs(tab, mode)}
+                          trigger={
+                            <button
+                              type="button"
+                              aria-label={`Open as another protocol (current: ${MODE_DESCRIPTORS[tabMode(tab)].label})`}
+                              className="order-first -ml-1 inline-flex items-center gap-0.5 rounded-sp-chip pr-0.5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                            >
+                              <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
+                              <ChevronDown className="size-3 text-sp-muted" aria-hidden="true" />
+                            </button>
+                          }
+                        />
+                      )}
                       {tab.isDirty && tab.savedRequestId && (
                         <button
                           type="button"
@@ -494,7 +522,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           <TooltipTrigger asChild>
                             <span className="block" tabIndex={-1}>
                               <ContextMenuItem disabled aria-description={saveBlockedReason}>
-                                Save to Collection…
+                                Save to collection…
                                 <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
                                   Not supported yet
                                 </span>
@@ -511,7 +539,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       </TooltipProvider>
                     ) : (
                       <ContextMenuItem onClick={() => openSaveDialog(tab.id)}>
-                        Save to Collection…
+                        Save to collection…
                       </ContextMenuItem>
                     )}
                     {/* Connection-preset edits (Kafka / MQTT / WebSocket /
@@ -530,38 +558,47 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     <ContextMenuSub>
                       <ContextMenuSubTrigger>Open as…</ContextMenuSubTrigger>
                       <ContextMenuSubContent>
-                        {OPEN_AS.filter((t) => t.mode !== tabMode(tab)).map((t) => (
-                          <ContextMenuItem
-                            key={t.mode}
-                            className="gap-2"
-                            disabled={t.desktopOnly && !isElectron()}
-                            onClick={() => handleOpenAs(tab, t.mode)}
-                          >
-                            <ProtoChip protocol={t.chip} className="w-12 justify-center" />
-                            {t.menuLabel}
-                            {carriesUrl(t.mode) ? null : (
+                        <ProtocolMenuItems
+                          item={ContextMenuItem}
+                          exclude={[tabMode(tab)]}
+                          onSelect={(mode) => handleOpenAs(tab, mode)}
+                          hint={(mode) =>
+                            carriesUrl(mode) ? null : (
                               <span className="ml-auto pl-3 text-sp-11 text-sp-dim">
                                 URL not carried
                               </span>
-                            )}
-                          </ContextMenuItem>
-                        ))}
+                            )
+                          }
+                        />
                       </ContextMenuSubContent>
                     </ContextMenuSub>
+                    <ContextMenuSeparator />
+                    <ContextMenuItem disabled={tabIndex === 0} onClick={() => moveTab(tab.id, -1)}>
+                      Move left
+                      <MenuShortcut id="move-tab-left" />
+                    </ContextMenuItem>
+                    <ContextMenuItem
+                      disabled={tabIndex === tabs.length - 1}
+                      onClick={() => moveTab(tab.id, 1)}
+                    >
+                      Move right
+                      <MenuShortcut id="move-tab-right" />
+                    </ContextMenuItem>
+                    <ContextMenuSeparator />
                     <ContextMenuItem onClick={() => requestClose(tab.id)}>Close</ContextMenuItem>
                     <ContextMenuItem
                       onClick={() => requestBulkClose({ kind: 'others', id: tab.id })}
                     >
-                      Close Others
+                      Close others
                     </ContextMenuItem>
                     <ContextMenuItem
                       disabled={tabs[tabs.length - 1]?.id === tab.id}
                       onClick={() => requestBulkClose({ kind: 'right', id: tab.id })}
                     >
-                      Close Tabs to the Right
+                      Close tabs to the right
                     </ContextMenuItem>
                     <ContextMenuItem onClick={() => requestBulkClose({ kind: 'all' })}>
-                      Close All
+                      Close all
                     </ContextMenuItem>
                   </ContextMenuContent>
                 </ContextMenu>
@@ -569,61 +606,44 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
             })}
           </div>
 
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
+          {/* Split button: the main part opens HTTP at once (like the
+              shortcut); the caret opens the protocol picker. */}
+          <div className="ml-0.5 inline-flex shrink-0 items-center rounded-sp-btn">
+            <ShortcutTooltip label="New HTTP request" shortcutId="new-tab">
               <button
                 type="button"
-                aria-label="new request"
-                title="New request"
+                aria-label="New HTTP request"
+                onClick={() => handleNewTab('http')}
                 className={cn(
-                  'inline-flex items-center justify-center size-7 shrink-0 ml-0.5',
-                  'rounded-sp-btn text-sp-muted',
-                  'hover:bg-sp-hover hover:text-sp-text transition-colors',
+                  'inline-flex h-7 items-center justify-center gap-1 rounded-l-sp-btn pl-2 pr-1.5',
+                  'text-sp-muted hover:bg-sp-hover hover:text-sp-text transition-colors',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                 )}
               >
                 <Plus className="size-3.5" aria-hidden="true" />
               </button>
-            </DropdownMenuTrigger>
-            {/* align="start" drops the menu away from the method/URL row;
-                sideOffset clears the floater's bottom edge (trigger sits 8px
-                above it) so the menu never overlaps the strip. */}
-            <DropdownMenuContent align="start" sideOffset={10}>
-              {/* Desktop-only (raw-TCP) modes are shown on web too (disabled + badge)
-                  so users can discover them instead of wondering where they went. */}
-              {OPEN_AS.map((t) => {
-                const gated = t.desktopOnly === true && !isElectron();
-                return (
-                  <DropdownMenuItem
-                    key={t.mode}
-                    className={cn('gap-2', ARIA_DISABLED_CLASSES)}
-                    // aria-disabled (not Radix `disabled`, which sets
-                    // pointer-events: none) keeps the item hoverable so the
-                    // Desktop-only tooltip shows; selecting it is a no-op.
-                    {...desktopOnlyGateProps(
-                      gated,
-                      t.capability ? CAPABILITIES[t.capability].notes : undefined
-                    )}
-                    onSelect={(e) => {
-                      if (gated) e.preventDefault();
-                    }}
-                    onClick={() => {
-                      if (!gated) handleNewTab(t.mode);
-                    }}
-                  >
-                    <ProtoChip protocol={t.chip} className="w-12 justify-center" />
-                    {t.menuLabel}
-                    {t.capability && (
-                      <DesktopOnlyBadge
-                        title={CAPABILITIES[t.capability].notes}
-                        className="ml-auto"
-                      />
-                    )}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
+            </ShortcutTooltip>
+            {/* sideOffset clears the floater's bottom edge so the menu never
+                overlaps the strip. */}
+            <ProtocolPicker
+              onSelect={handleNewTab}
+              sideOffset={10}
+              trigger={
+                <button
+                  type="button"
+                  aria-label="Choose request protocol"
+                  className={cn(
+                    'inline-flex h-7 items-center justify-center rounded-r-sp-btn px-1',
+                    'border-l border-sp-line text-sp-muted',
+                    'hover:bg-sp-hover hover:text-sp-text transition-colors',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+                  )}
+                >
+                  <ChevronDown className="size-3" aria-hidden="true" />
+                </button>
+              }
+            />
+          </div>
         </Floater>
 
         {isOverflowing && tabs.length > 1 && (
@@ -757,6 +777,16 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
       )}
     </>
   );
+}
+
+/** Trailing key caps for a context-menu item (empty when not offered here). */
+function MenuShortcut({ id }: { id: string }) {
+  const hint = shortcutHint(id);
+  return hint ? (
+    <span aria-hidden="true" className="ml-auto pl-4 text-sp-11 text-sp-dim">
+      {hint}
+    </span>
+  ) : null;
 }
 
 // Keep the previous symbol so existing import sites (Home + tests) compile

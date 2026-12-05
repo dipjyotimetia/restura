@@ -62,7 +62,7 @@ export function CollectionDirectoryPicker({
 
   const handleConfirm = async () => {
     if (!directoryPath) {
-      setError('Please select a directory');
+      setError('Select a folder');
       return;
     }
 
@@ -119,12 +119,12 @@ export function CollectionDirectoryPicker({
 
   const handleCreateNew = async () => {
     if (!directoryPath) {
-      setError('Please select a directory');
+      setError('Select a folder');
       return;
     }
 
     if (!collectionName.trim()) {
-      setError('Please enter a collection name');
+      setError('Enter a collection name');
       return;
     }
 
@@ -162,7 +162,7 @@ export function CollectionDirectoryPicker({
       <Dialog open={open} onOpenChange={onOpenChange}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>File Collections</DialogTitle>
+            <DialogTitle>File collections</DialogTitle>
             <DialogDescription>
               File-based collections are only available in the desktop app.
             </DialogDescription>
@@ -189,7 +189,7 @@ export function CollectionDirectoryPicker({
             {mode === 'open' ? (
               <>
                 <FolderOpen className="h-5 w-5" />
-                Open Collection from Folder
+                Open collection from folder
               </>
             ) : mode === 'clone' ? (
               <>
@@ -198,7 +198,7 @@ export function CollectionDirectoryPicker({
             ) : (
               <>
                 <FolderPlus className="h-5 w-5" />
-                Save Collection to Folder
+                Save collection to folder
               </>
             )}
           </DialogTitle>
@@ -213,9 +213,10 @@ export function CollectionDirectoryPicker({
 
         <div className="space-y-4 py-4">
           <div className="space-y-2">
-            <Label>Directory</Label>
+            <Label htmlFor="collection-folder-path">Folder</Label>
             <div className="flex gap-2">
               <Input
+                id="collection-folder-path"
                 value={directoryPath}
                 onChange={(e) => setDirectoryPath(e.target.value)}
                 placeholder="/path/to/collection"
@@ -229,14 +230,16 @@ export function CollectionDirectoryPicker({
 
           {mode === 'clone' && (
             <div className="space-y-2">
-              <Label>Remote URL</Label>
+              <Label htmlFor="collection-remote-url">Remote URL</Label>
               <Input
+                id="collection-remote-url"
                 value={remoteUrl}
                 onChange={(e) => setRemoteUrl(e.target.value)}
                 placeholder="https://github.com/org/workspace.git"
               />
-              <Label>New folder name</Label>
+              <Label htmlFor="collection-new-folder-name">New folder name</Label>
               <Input
+                id="collection-new-folder-name"
                 value={collectionName}
                 onChange={(e) => setCollectionName(e.target.value)}
                 placeholder="workspace"
@@ -246,8 +249,9 @@ export function CollectionDirectoryPicker({
 
           {mode === 'open' && (
             <div className="space-y-2">
-              <Label>Collection Name (optional)</Label>
+              <Label htmlFor="collection-open-name">Collection name (optional)</Label>
               <Input
+                id="collection-open-name"
                 value={collectionName}
                 onChange={(e) => setCollectionName(e.target.value)}
                 placeholder="Will use folder name if empty"
@@ -261,7 +265,11 @@ export function CollectionDirectoryPicker({
             </div>
           )}
 
-          {error && <div className="text-sm text-red-500">{error}</div>}
+          {error && (
+            <div role="alert" className="text-sm text-danger">
+              {error}
+            </div>
+          )}
         </div>
 
         <DialogFooter className="gap-2 sm:gap-0">
@@ -271,7 +279,7 @@ export function CollectionDirectoryPicker({
           {mode === 'open' && !directoryPath && (
             <Button onClick={handleCreateNew} disabled={isLoading || !collectionName.trim()}>
               <FolderPlus className="h-4 w-4 mr-2" />
-              Create New
+              Create new
             </Button>
           )}
           <Button
@@ -283,7 +291,7 @@ export function CollectionDirectoryPicker({
             }
           >
             {isLoading
-              ? 'Loading...'
+              ? 'Loading…'
               : mode === 'open'
                 ? 'Open'
                 : mode === 'clone'
