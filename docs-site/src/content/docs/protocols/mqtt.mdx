@@ -12,6 +12,7 @@ import TryIt from '../../../components/TryIt.astro';
 
 ## What works
 
+- **Code generation** — the **Code** button in the connection bar copies the connection as JavaScript (`mqtt.js`), Python (`paho-mqtt`) or a `mosquitto_pub` command. The password is never embedded; snippets read `MQTT_PASSWORD`.
 - **Connect** — pick **MQTT 3.1.1** or **MQTT 5.0** per connection, over any of four transports:
 
   | URL | Transport |

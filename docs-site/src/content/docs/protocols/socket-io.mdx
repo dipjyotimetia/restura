@@ -12,6 +12,7 @@ Socket.IO isn't plain WebSocket — it has its own framing, namespacing, ack cal
 
 ## What works
 
+- **Code generation** — the **Code** button in the connection bar copies the connection as JavaScript (`socket.io-client`) or Python (`python-socketio`). Handshake auth values are never embedded: each auth key is read from an environment variable (`SOCKETIO_AUTH_<KEY>`). Headers and query params are copied as typed.
 - **Connect** to any Socket.IO server, with or without namespacing (`/admin`, etc.) — the namespace is joined onto the URL's origin, matching what `io('http://host/admin')` would do.
 - **Connection options** — click **Options** while disconnected to edit everything the client sends at connect time: handshake auth, query params, `extraHeaders`, the engine.io **path** (default `/socket.io`, for servers mounted elsewhere), **transports**, **reconnection** (on/off, attempts, delay, max delay, randomization factor), the handshake **timeout** and **force new**. All of it is saved with the connection.
 - **Auth payload** — two modes. **Key/value** sends a flat string map, edited in a key/value table with bulk edit (one `key: value` per line, `//` to disable a row); values are sent exactly as typed (no `{{variable}}` resolution). **JSON** sends any JSON object — nested objects, numbers and booleans included — with `{{variables}}` resolved at connect time (JSON-escaped inside strings, like emits). Invalid JSON, or anything that isn't an object, blocks the connect with an error in the transcript.

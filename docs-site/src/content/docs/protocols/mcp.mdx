@@ -62,7 +62,7 @@ Pick **OAuth 2.1** for servers that use the MCP authorization spec. Click **Conn
 3. Opens your **system browser** to sign in, using PKCE (S256) and a `resource` indicator (RFC 8707). The browser redirects back to a one-time listener on `http://127.0.0.1:<random port>`. Restura accepts only the callback carrying the exact `state` it sent, then closes the listener. Sign-in times out after 5 minutes. If your authorization server requires a fixed redirect URI, enter one such as `http://127.0.0.1:8765/callback` (`localhost` isn't accepted) under **Redirect URI**.
 4. Exchanges the code for tokens and connects.
 
-The desktop app stores tokens in the OS-keychain-encrypted secret store and refreshes them before they expire. The UI, saved collections, exports, the console, and history never see them. The Auth panel only shows whether you're signed in, with a **Sign out** button (also listed in Settings → Secrets). Your next connect reuses the stored sign-in without opening the browser. If a refresh fails mid-session, the connection asks you to **click Connect to sign in again**; Restura never opens a browser window on its own.
+The desktop app stores tokens in the OS-keychain-encrypted secret store and refreshes them before they expire. The UI, saved collections, exports, the console, and history never see them. The Auth panel only shows whether you're signed in, with a **Sign out** button (also listed in Settings → Keychain secrets). Your next connect reuses the stored sign-in without opening the browser. If a refresh fails mid-session, the connection asks you to **click Connect to sign in again**; Restura never opens a browser window on its own.
 
 OAuth requires an `https` MCP server URL; plain `http` works only for a loopback development server. A remote server's authorization endpoints can't point at `localhost` or private addresses. Every discovery, registration, and token request goes through the desktop SSRF guard. Each request must use `https`; plain `http` is allowed only for a loopback development server, and only while localhost is allowed in Settings → Security. Cloud-metadata and private addresses are blocked, every DNS lookup is checked and pinned, redirects are re-checked on each hop and never replay a POST, and responses are size-capped. Design notes: [ADR 0031](https://github.com/dipjyotimetia/restura/blob/main/docs/adr/0031-mcp-oauth-in-electron-main.md).
 
@@ -275,7 +275,7 @@ The local echo stack's generated collection (`npm run echo:local`, see `echo-loc
 
 ## As an MCP server
 
-Restura can also _be_ an MCP server. In the desktop app, turn on **Settings → MCP Server** and connect Claude Code, Codex or Claude Desktop with `Restura --mcp-server`. The agent can then read, build and send your collections, folders, requests and environments, with:
+Restura can also _be_ an MCP server. In the desktop app, turn on **Settings → MCP server** and connect Claude Code, Codex or Claude Desktop with `Restura --mcp-server`. The agent can then read, build and send your collections, folders, requests and environments, with:
 
 - **Consent** per collection (hidden / read / read & edit / full) and per environment, with a separate opt-in for sending with each environment.
 - **Approval** in Restura for edits (unless you auto-approve them), and always for deletes and sends.

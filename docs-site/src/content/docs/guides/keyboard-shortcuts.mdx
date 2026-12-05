@@ -19,11 +19,13 @@ Press `Cmd+/` (`Ctrl+/` on Linux / Windows) anywhere in the app to open the keyb
 | Toggle console | `Cmd+Shift+C` (web: `Alt+Shift+C`) | `Ctrl+Shift+C` (web: `Alt+Shift+C`) |
 | Toggle sidebar | `Cmd+B` | `Ctrl+B` |
 
+Below 1100 px of window width the sidebar becomes an overlay: it is hidden by default and slides over the workspace when you press `Cmd/Ctrl+B` or use the sidebar toggle (Escape or a click outside closes it). Your saved collapsed/expanded preference is not changed. Below 1280 px the request and response panes stack.
+
 `Cmd/Ctrl+Enter` works in every protocol: it sends HTTP and GraphQL requests, invokes gRPC methods, and connects MCP servers and SSE streams. In the HTTP URL bar, plain `Enter` sends too.
 
 ## Tabs
 
-Browsers reserve `Cmd/Ctrl+W`, `Cmd/Ctrl+T`, `Ctrl+Tab` and `Cmd/Ctrl+1–9`, so the web app uses `Alt`-based equivalents. On macOS, `Alt` is the `Option` key.
+Browsers reserve `Cmd/Ctrl+W`, `Cmd/Ctrl+T`, `Ctrl+Tab` and `Cmd/Ctrl+1–9`, so the web app uses `Alt`-based equivalents. Browsers also reserve `Ctrl+Shift+PageUp/PageDown` (move tab), so the web app moves tabs with `Alt+Shift`. On macOS, `Alt` is the `Option` key.
 
 | Action | Desktop app | Web app |
 |---|---|---|
@@ -32,13 +34,17 @@ Browsers reserve `Cmd/Ctrl+W`, `Cmd/Ctrl+T`, `Ctrl+Tab` and `Cmd/Ctrl+1–9`, so
 | Reopen closed tab | `Cmd/Ctrl+Shift+T` | `Alt+Shift+T` |
 | Next tab | `Ctrl+Tab` | `Alt+]` |
 | Previous tab | `Ctrl+Shift+Tab` | `Alt+[` |
+| Move tab left | `Cmd/Ctrl+Shift+PageUp` | `Alt+Shift+PageUp` |
+| Move tab right | `Cmd/Ctrl+Shift+PageDown` | `Alt+Shift+PageDown` |
 | Go to tab 1–8 (9 = last tab) | `Cmd/Ctrl+1`–`9` | — |
 
 In the desktop app, closing the window moves to `Cmd/Ctrl+Shift+W`. Middle-clicking a tab closes it. Closing a tab with unsaved changes or a live connection (an open stream, socket or broker session — such tabs show a dot) always asks first, whichever way you close it; Close Others / All say how many live connections will disconnect.
 
 When tabs overflow the strip, scroll it with the mouse wheel, or open the **All tabs** menu at its end to jump to any tab.
 
-Right-click a tab for Rename, Duplicate, Close Others / to the Right / All, and **Open as…**, which opens the same target in a new tab of another protocol (for example an HTTP URL as a WebSocket). The URL comes along for HTTP, GraphQL, gRPC, WebSocket and Socket.IO, with `http(s)` and `ws(s)` swapped as needed; SSE, MCP, Kafka and MQTT open with their own connection settings. The original tab is left as it was.
+The **+** at the end of the tab strip is a split button: the main part opens a new HTTP request, and the chevron opens the protocol picker (HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, MCP, Kafka, MQTT). The picker uses the same full names and order everywhere: the **+** menu, **Open as…**, the empty workspace, the welcome screen and the command palette (`New <protocol> request`). Kafka and MQTT are marked **Desktop only** on the web.
+
+Right-click a tab for Rename, Duplicate, Move left / right, Close others / tabs to the right / all, and **Open as…**, which opens the same target in a new tab of another protocol (for example an HTTP URL as a WebSocket). The URL comes along for HTTP, GraphQL, gRPC, WebSocket and Socket.IO, with `http(s)` and `ws(s)` swapped as needed; SSE, MCP, Kafka and MQTT open with their own connection settings. The original tab is left as it was. The active tab's protocol chip opens the same **Open as…** picker.
 
 ## Request builder
 
