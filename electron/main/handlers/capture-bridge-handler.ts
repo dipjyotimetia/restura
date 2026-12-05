@@ -124,7 +124,20 @@ async function startCaptureBridgeNow(
       const doc = sessionToOpenCollection(parsed.data.session, {
         name: parsed.data.name ?? 'Captured Session',
       });
-      getMainWindow()?.webContents.send(EVENT.captureReceived, doc);
+      // Only acknowledge a capture something will actually import; otherwise
+      // the extension would report success for a dropped session.
+      const win = getMainWindow();
+      const target = win && !win.isDestroyed() ? win.webContents : undefined;
+      if (!target || target.isDestroyed()) {
+        reply(503, { error: 'no window available to receive the capture' });
+        return;
+      }
+      try {
+        target.send(EVENT.captureReceived, doc);
+      } catch {
+        reply(503, { error: 'no window available to receive the capture' });
+        return;
+      }
       reply(200, { ok: true, items: doc.items.length });
     })();
   });

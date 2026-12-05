@@ -88,6 +88,24 @@ describe('resolveEnvProxy', () => {
     ).toMatchObject({ type: 'https', port: 443 });
   });
 
+  it('rejects a non-HTTP(S) proxy scheme instead of using it as HTTP CONNECT', () => {
+    const run = (env: NodeJS.ProcessEnv, url = 'https://example.com') => {
+      try {
+        return resolveEnvProxy(target(url), env);
+      } catch (err) {
+        return (err as Error).message;
+      }
+    };
+    expect(run({ HTTPS_PROXY: 'socks5://user:secret@proxy:1080' })).toMatchInlineSnapshot(
+      `"Unsupported proxy scheme "socks5:" in HTTPS_PROXY: only http:// and https:// environment proxies are supported. Configure a SOCKS proxy in Settings, or exclude this host with NO_PROXY."`
+    );
+    expect(run({ http_proxy: 'socks4://proxy:1080' }, 'http://example.com')).toMatchInlineSnapshot(
+      `"Unsupported proxy scheme "socks4:" in HTTP_PROXY: only http:// and https:// environment proxies are supported. Configure a SOCKS proxy in Settings, or exclude this host with NO_PROXY."`
+    );
+    // NO_PROXY still wins: a bypassed target never consults the scheme.
+    expect(run({ HTTPS_PROXY: 'socks5://proxy:1080', NO_PROXY: 'example.com' })).toBeUndefined();
+  });
+
   it('returns undefined for a malformed proxy URL', () => {
     expect(
       resolveEnvProxy(target('http://example.com'), { HTTP_PROXY: 'http://[bad' })
