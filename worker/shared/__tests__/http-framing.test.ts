@@ -1,4 +1,5 @@
 // @vitest-environment node
+import zlib from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import {
   assertCompleteAtEof,
@@ -10,6 +11,7 @@ import {
   parseResponseHead,
   parseStatusCode,
   sliceBody,
+  toDecodedResponse,
   toRecord,
   toResponse,
 } from '../http-framing';
@@ -258,5 +260,100 @@ describe('response head on raw bytes (both twins)', () => {
       /Aborted/
     );
     expect(() => assertCompleteAtEof(findFinalHead(full), full.byteLength, live)).not.toThrow();
+  });
+});
+
+describe('toDecodedResponse (fetch-like decoding for the upstream-proxy twins)', () => {
+  const ENC = new TextEncoder();
+  const chunked = (parts: Uint8Array[], trailer = '') => {
+    const pieces: Uint8Array[] = [];
+    for (const p of parts) {
+      pieces.push(ENC.encode(`${p.byteLength.toString(16)};ext=1\r\n`), p, ENC.encode('\r\n'));
+    }
+    pieces.push(ENC.encode(`0\r\n${trailer}\r\n`));
+    return new Uint8Array(Buffer.concat(pieces));
+  };
+  const decode = (headers: Array<[string, string]>, body: Uint8Array, method = 'GET') =>
+    toDecodedResponse('HTTP/1.1 200 OK', headers, body, method, { maxBytes: 1024 * 1024 });
+
+  it('de-chunks a chunked body (extensions and trailers ignored) and drops Transfer-Encoding', async () => {
+    const res = await decode(
+      [['Transfer-Encoding', 'chunked']],
+      chunked([ENC.encode('hello '), ENC.encode('world')], 'X-Trailer: 1\r\n')
+    );
+    expect(await res.text()).toBe('hello world');
+    expect(res.headers.get('transfer-encoding')).toBeNull();
+  });
+
+  it('rejects a chunked body cut off before its last chunk', async () => {
+    const whole = chunked([ENC.encode('hello world')]);
+    await expect(
+      decode([['Transfer-Encoding', 'chunked']], whole.subarray(0, 8))
+    ).rejects.toThrowErrorMatchingInlineSnapshot(`[Error: Upstream closed inside a chunked body]`);
+  });
+
+  it.each([
+    ['gzip', zlib.gzipSync],
+    ['x-gzip', zlib.gzipSync],
+    ['deflate', zlib.deflateSync],
+    ['deflate', zlib.deflateRawSync],
+  ] as const)('decodes a %s body and drops Content-Encoding / Content-Length', async (name, fn) => {
+    const packed = new Uint8Array(fn(Buffer.from('decoded body')));
+    const res = await decode(
+      [
+        ['Content-Encoding', name],
+        ['Content-Length', String(packed.byteLength)],
+      ],
+      packed
+    );
+    expect(await res.text()).toBe('decoded body');
+    expect(res.headers.get('content-encoding')).toBeNull();
+    expect(res.headers.get('content-length')).toBeNull();
+  });
+
+  it('de-chunks then decodes a chunked gzip body', async () => {
+    const packed = new Uint8Array(zlib.gzipSync(Buffer.from('chunked and gzipped')));
+    const res = await decode(
+      [
+        ['Content-Encoding', 'gzip'],
+        ['Transfer-Encoding', 'chunked'],
+      ],
+      chunked([packed.subarray(0, 5), packed.subarray(5)])
+    );
+    expect(await res.text()).toBe('chunked and gzipped');
+  });
+
+  it('decodes br with an injected decoder, and leaves an unknown coding raw with its header', async () => {
+    const packed = new Uint8Array(zlib.brotliCompressSync(Buffer.from('brotli body')));
+    const res = await toDecodedResponse(
+      'HTTP/1.1 200 OK',
+      [['Content-Encoding', 'br']],
+      packed,
+      'GET',
+      {
+        maxBytes: 1024,
+        brotli: (b) => new Uint8Array(zlib.brotliDecompressSync(b)),
+      }
+    );
+    expect(await res.text()).toBe('brotli body');
+    const raw = await decode([['Content-Encoding', 'zstd']], ENC.encode('opaque'));
+    expect(raw.headers.get('content-encoding')).toBe('zstd');
+    expect(await raw.text()).toBe('opaque');
+  });
+
+  it('refuses a decoded body over the size cap', async () => {
+    const bomb = new Uint8Array(zlib.gzipSync(Buffer.alloc(64 * 1024)));
+    await expect(
+      toDecodedResponse('HTTP/1.1 200 OK', [['Content-Encoding', 'gzip']], bomb, 'GET', {
+        maxBytes: 1024,
+      })
+    ).rejects.toThrow(/too large/i);
+  });
+
+  it('ignores Content-Length when Transfer-Encoding is present (RFC 9112 6.3)', () => {
+    const head = findFinalHead(
+      ENC.encode('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 3\r\n\r\n')
+    );
+    expect(head?.contentLength).toBeNull();
   });
 });

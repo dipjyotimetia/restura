@@ -2,6 +2,7 @@ import { Hono } from 'hono';
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { proxyAuthMiddleware } from '../../app';
 import type { Env } from '../../env';
+import { resetAuthFailureLimiter } from '../../middleware/authFailureLimiter';
 import { resetCfAccessKeyCache } from '../cf-access';
 
 const TEAM = 'acme';
@@ -126,12 +127,32 @@ describe('REQUIRE_CF_ACCESS', () => {
     expect(certs).not.toHaveBeenCalled();
   });
 
-  it('refuses when the keys cannot be fetched', async () => {
+  it('answers 503 (not 401) when the keys cannot be fetched', async () => {
     certs.mockRejectedValueOnce(new Error('down'));
-    expect((await call(assertion(await jwt()))).status).toBe(401);
+    const down = await call(assertion(await jwt()));
+    expect(down.status).toBe(503);
+    expect(await down.json()).toMatchInlineSnapshot(`
+      {
+        "error": "Cloudflare Access signing keys are unavailable; try again",
+      }
+    `);
     certs.mockResolvedValueOnce(new Response('nope', { status: 500 }));
     resetCfAccessKeyCache();
-    expect((await call(assertion(await jwt()))).status).toBe(401);
+    expect((await call(assertion(await jwt()))).status).toBe(503);
+  });
+
+  it('does not count an outage of the certs endpoint as failed logins', async () => {
+    resetAuthFailureLimiter();
+    certs.mockRejectedValue(new Error('down'));
+    const statuses: number[] = [];
+    for (let i = 0; i < 15; i += 1) statuses.push((await call(assertion(await jwt()))).status);
+    expect(new Set(statuses)).toEqual(new Set([503]));
+    resetAuthFailureLimiter();
+  });
+
+  it('still refuses (401) a malformed assertion while the keys are unavailable', async () => {
+    certs.mockRejectedValue(new Error('down'));
+    expect((await call(assertion('not.a.jwt'))).status).toBe(401);
   });
 
   it('refuses a key whose own alg differs from the header alg', async () => {
@@ -152,7 +173,7 @@ describe('REQUIRE_CF_ACCESS', () => {
 
   it('refuses a redirected certs response', async () => {
     certs.mockResolvedValueOnce(new Response(null, { status: 302 }));
-    expect((await call(assertion(await jwt()))).status).toBe(401);
+    expect((await call(assertion(await jwt()))).status).toBe(503);
   });
 
   it('throttles key fetches while the certs endpoint is failing', async () => {

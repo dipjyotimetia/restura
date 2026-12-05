@@ -14,7 +14,8 @@ import {
 // "valid" and only its claims matter, because the bucket must key on them.
 vi.mock('../shared/cf-access', () => ({
   readCfAccessConfig: () => ({ teamDomain: 'team.example', aud: 'aud' }),
-  verifyCfAccessAssertion: async (assertion: string | undefined) => Boolean(assertion),
+  checkCfAccessAssertion: async (assertion: string | undefined) =>
+    assertion ? 'valid' : 'invalid',
 }));
 
 const ACCESS_ENV: Env = { ENVIRONMENT: 'production', REQUIRE_CF_ACCESS: 'true' };

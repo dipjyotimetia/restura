@@ -2,6 +2,7 @@ import { connect } from 'cloudflare:sockets';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import {
+  absoluteFormTarget,
   assertCompleteAtEof,
   encodeRequest,
   type FinalHead,
@@ -10,8 +11,8 @@ import {
   isBodyComplete,
   parseStatusCode,
   sliceBody,
+  toDecodedResponse,
   toRecord,
-  toResponse,
 } from './http-framing';
 
 const ENCODER = new TextEncoder();
@@ -195,7 +196,9 @@ export async function httpsViaConnectProxy(
     tlsWriter.releaseLock();
 
     const response = await readHttpResponse(tlsSocket.readable, signal, method);
-    return toResponse(response.statusLine, response.headerList, response.body, method);
+    return toDecodedResponse(response.statusLine, response.headerList, response.body, method, {
+      maxBytes: MAX_RESPONSE_SIZE,
+    });
   } finally {
     detachAbort();
     await closeQuietly(tlsSocket);
@@ -225,12 +228,14 @@ export async function httpViaProxy(
     // An HTTP proxy takes the absolute-form request target.
     const writer = socket.writable.getWriter();
     await writer.write(
-      encodeRequest(method, targetUrl.toString(), targetUrl.host, headers, bodyBytes)
+      encodeRequest(method, absoluteFormTarget(targetUrl), targetUrl.host, headers, bodyBytes)
     );
     writer.releaseLock();
 
     const response = await readHttpResponse(socket.readable, signal, method);
-    return toResponse(response.statusLine, response.headerList, response.body, method);
+    return toDecodedResponse(response.statusLine, response.headerList, response.body, method, {
+      maxBytes: MAX_RESPONSE_SIZE,
+    });
   } finally {
     detachAbort();
     await closeQuietly(socket);

@@ -80,4 +80,19 @@ describe('JSON POST routes cap chunked bodies while streaming', () => {
     },
     30_000
   );
+
+  it.each([['/api/grpc'], ['/api/grpc/reflection'], ['/api/grpc-web']])(
+    '%s answers an oversized chunked body with 413, not a 400 parse error',
+    async (path) => {
+      // 16 MiB of whitespace, past every gRPC route's streaming cap.
+      const { res } = await postChunked(path, 1024 * 1024, 16);
+      expect(res.status).toBe(413);
+      expect(await res.json()).toMatchInlineSnapshot(`
+        {
+          "error": "Request body too large",
+        }
+      `);
+    },
+    30_000
+  );
 });

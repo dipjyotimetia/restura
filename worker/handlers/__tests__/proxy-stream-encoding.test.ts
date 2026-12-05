@@ -31,6 +31,8 @@ beforeAll(async () => {
       'access-control-allow-origin': '*',
       'access-control-allow-credentials': 'true',
       'timing-allow-origin': '*',
+      etag: '"v1"',
+      'x-ratelimit-remaining': '41',
     });
     res.end(GZ);
   });
@@ -89,6 +91,27 @@ describe('streaming proxy over @hono/node-server with a gzip upstream', () => {
     expect(headers['content-encoding']).toBeUndefined();
     expect(headers['content-length']).toBeUndefined();
     expect(body).toBe(SSE_TEXT);
+  });
+
+  it('does not restore the decoded-away content-encoding / content-length via the side channel', async () => {
+    const { headers } = await postStream();
+    const side = headers['x-restura-upstream-headers'];
+    const withheld = side ? (JSON.parse(String(side)) as Record<string, string>) : {};
+    const keys = Object.keys(withheld).map((k) => k.toLowerCase());
+    expect(keys).not.toContain('content-encoding');
+    expect(keys).not.toContain('content-length');
+  });
+
+  it('exposes forwarded upstream headers to a cross-origin SPA', async () => {
+    const { headers } = await postStream();
+    expect(headers.etag).toBe('"v1"');
+    expect(headers['x-ratelimit-remaining']).toBe('41');
+    // CORS here is not credentialed, so the wildcard exposes every header.
+    expect(headers['access-control-allow-credentials']).toBeUndefined();
+    const exposed = String(headers['access-control-expose-headers'] ?? '')
+      .split(',')
+      .map((h) => h.trim());
+    expect(exposed).toContain('*');
   });
 
   it('keeps the proxy CORS reply instead of the upstream one', async () => {
