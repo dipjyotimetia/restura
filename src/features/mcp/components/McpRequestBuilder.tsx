@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { Floater } from '@/components/ui/spatial';
 import {
   displayHost,
@@ -216,8 +217,22 @@ export default function McpRequestBuilder() {
   // Server→client requests (elicitation / sampling) are desktop-only (#860).
   useMcpClientRequests(active?.id, active?.status);
 
+  const announcer = useOptionalAnnouncer();
   const sendShortcut = useSendShortcut();
   if (!active || !request) return null;
+
+  // Screen readers hear the outcome of a tool call; the Result panel is not a live region.
+  const announceToolResult = (name: string, result: McpCall): void => {
+    if (!announcer) return;
+    if (!result.ok) {
+      if (result.cancelled) announcer.announceStatus(`Tool ${name} cancelled`);
+      else announcer.announceError(`Tool ${name} failed: ${result.error}`);
+      return;
+    }
+    const toolError = (result.result as { isError?: unknown } | null)?.isError === true;
+    if (toolError) announcer.announceError(`Tool ${name} returned an error`);
+    else announcer.announceSuccess(`Tool ${name} finished in ${Math.round(result.durationMs)} ms`);
+  };
 
   const update = (patch: Partial<McpRequest>) => updateRequest(patch);
 
@@ -668,6 +683,7 @@ export default function McpRequestBuilder() {
                 if (!client) return;
                 const result = await client.callTool(tool.name, args, signal);
                 logCall(`tools/call:${tool.name}`, args, result, tool.outputSchema);
+                announceToolResult(tool.name, result);
               }}
               onGet={async (prompt, args, signal) => {
                 const client = getCurrentClient();
