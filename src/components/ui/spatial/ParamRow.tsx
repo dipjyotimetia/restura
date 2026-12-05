@@ -51,6 +51,12 @@ export interface ParamRowProps {
    * segments) — shown as read-only text, and the row has no remove button.
    */
   keyReadOnly?: boolean;
+  /**
+   * 1-based row number. When set, the key / value / description inputs carry
+   * it in their accessible names ("Header key, row 2") so screen-reader users
+   * can tell otherwise identical inputs apart.
+   */
+  position?: number;
 }
 
 const capitalize = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
@@ -77,8 +83,12 @@ export function ParamRow({
   keySuggestions,
   valueSuggestionsFor,
   keyReadOnly = false,
+  position,
 }: ParamRowProps) {
   const removeLabel = removeLabelFor(row.key, itemLabel);
+  const rowSuffix = position !== undefined ? `, row ${position}` : '';
+  const keyLabel = `${capitalize(itemLabel)} key${rowSuffix}`;
+  const valueLabel = `${capitalize(itemLabel)} value${rowSuffix}`;
   const baseInput =
     'bg-transparent outline-none text-sp-text placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1 focus:bg-sp-hover focus:ring-1 focus:ring-sp-accent/30 transition-colors';
 
@@ -100,7 +110,7 @@ export function ParamRow({
           ref={inputRef}
           readOnly
           value={row.key}
-          aria-label={`${capitalize(itemLabel)} key`}
+          aria-label={keyLabel}
           className={cn(baseInput, 'text-sp-muted cursor-default focus:bg-transparent')}
         />
       );
@@ -114,7 +124,7 @@ export function ParamRow({
           value={row.key}
           onValueChange={(val) => onChange({ ...row, key: val })}
           placeholder="key"
-          aria-label={`${capitalize(itemLabel)} key`}
+          aria-label={keyLabel}
           className={baseInput}
         />
       );
@@ -137,7 +147,7 @@ export function ParamRow({
         }}
         suggestions={keySuggestions}
         placeholder="key"
-        aria-label={`${capitalize(itemLabel)} key`}
+        aria-label={keyLabel}
         inputClassName={baseInput}
       />
     );
@@ -152,7 +162,7 @@ export function ParamRow({
           value={row.value}
           onValueChange={(val) => onChange({ ...row, value: val })}
           placeholder="value"
-          aria-label={`${capitalize(itemLabel)} value`}
+          aria-label={valueLabel}
           className={valueInputClass}
         />
       );
@@ -163,7 +173,7 @@ export function ParamRow({
         onChange={(next) => onChange({ ...row, value: next })}
         suggestions={valueSuggestions}
         placeholder="value"
-        aria-label={`${capitalize(itemLabel)} value`}
+        aria-label={valueLabel}
         inputClassName={valueInputClass}
       />
     );
@@ -212,7 +222,7 @@ export function ParamRow({
       </div>
       <div className="border-l border-sp-line/40 flex items-center min-w-0">
         <input
-          aria-label="Description"
+          aria-label={`Description${rowSuffix}`}
           value={row.description ?? ''}
           onChange={(e) => onChange({ ...row, description: e.target.value })}
           placeholder="description"

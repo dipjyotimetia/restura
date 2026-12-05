@@ -22,7 +22,7 @@ describe('McpInvokeForm', () => {
       <McpInvokeForm tab="events" tool={null} prompt={null} onCall={vi.fn()} onGet={vi.fn()} />
     );
     expect(
-      screen.getByText('Server notifications stream into the Events list.')
+      screen.getByText('Server notifications stream into the Events list')
     ).toBeInTheDocument();
   });
 

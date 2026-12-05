@@ -6,13 +6,23 @@ import {
   PanelLeft,
   Play,
   RefreshCw,
-  Square,
 } from 'lucide-react';
 import { useState } from 'react';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
+import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
+import {
+  UnresolvedVariablesChip,
+  useUnresolvedVariables,
+} from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
 import { Floater, ProtoChip, Segmented, VariableText } from '@/components/ui/spatial';
+import {
+  ConnectionStatusBadge,
+  type ConnectionStatusKind,
+} from '@/components/ui/spatial/ConnectionBadge';
+import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { McpAuthPanel } from '@/features/mcp/components/McpAuthPanel';
 import { McpImportDialog } from '@/features/mcp/components/McpImportDialog';
 import {
@@ -90,6 +100,13 @@ export function mcpTransportOptions(desktop: boolean): TransportOption[] {
   return isCapableHere('mcp.stdio', desktop) ? [...remote, stdioTransportOption] : remote;
 }
 
+const MCP_STATUS: Partial<Record<McpConnection['status'], ConnectionStatusKind>> = {
+  connected: 'connected',
+  connecting: 'connecting',
+  error: 'error',
+  disconnected: 'disconnected',
+};
+
 /** Connection configuration and lifecycle controls. The request builder owns the client instance. */
 export function McpConnectionPanel({
   connection,
@@ -119,130 +136,136 @@ export function McpConnectionPanel({
   const isStdio = connection.transport === 'stdio';
   const stdioConfig = stdio ?? EMPTY_STDIO_CONFIG;
   const updateStdio = (next: McpStdioConfig) => onStdioChange?.(next);
+  const unresolvedVariables = useUnresolvedVariables(
+    isStdio
+      ? [stdioConfig.command]
+      : [
+          connection.url,
+          ...connection.headers.filter((h) => h.enabled).flatMap((h) => [h.key, h.value]),
+        ]
+  );
   const canConnect = isStdio
     ? desktop && stdioConfig.command.trim() !== ''
     : connection.url.trim() !== '';
 
   return (
     <>
-      <div className="px-3 pt-3 pb-2 shrink-0">
-        <Floater
-          radius="pill"
-          elevation="float"
-          className="flex items-center gap-2 px-2 min-h-11 py-1.5 bg-sp-surface border border-sp-line flex-wrap"
-        >
-          <ProtoChip protocol="MCP" />
-          <span className="text-sp-dim font-mono text-sp-13 select-none">›</span>
-          {isStdio ? (
-            <VariableUrlInput
-              placeholder="Command, e.g. npx or /usr/local/bin/my-mcp-server"
-              value={stdioConfig.command}
-              onValueChange={(command) => updateStdio({ ...stdioConfig, command })}
-              variableScope="request"
-              disabled={isBusy || isConnected}
-              aria-label="MCP stdio command"
-              className="flex-1 min-w-[140px] h-7"
-              textClassName="px-1 text-sp-12 placeholder:italic"
-            />
-          ) : isConnected ? (
-            <div className="flex-1 min-w-[140px] px-1 font-mono text-sp-12 text-sp-text truncate">
-              <VariableText text={connection.url} emptyLabel="No URL" />
-            </div>
-          ) : (
-            <VariableUrlInput
-              placeholder="https://mcp.example.com/v1/server"
-              value={connection.url}
-              onValueChange={onUrlChange}
-              variableScope="request"
-              disabled={isBusy}
-              aria-label="MCP server URL"
-              className="flex-1 min-w-[140px] h-7"
-              textClassName="px-1 text-sp-12 placeholder:italic"
-            />
-          )}
-          <ConnectionPill status={connection.status} />
-          {isConnected && connection.capabilities?.protocolVersion && (
-            <span
-              className="inline-flex items-center h-6 px-2 rounded-sp-btn font-mono text-sp-11 text-sp-dim border border-sp-line"
-              title="Negotiated MCP protocol version"
-              data-testid="mcp-protocol-version"
-            >
-              v{connection.capabilities.protocolVersion}
-            </span>
-          )}
-          {isConnected ? (
-            <>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={onRefresh}
-                disabled={isBusy}
-                className="h-7 px-2.5 text-sp-12 rounded-sp-btn"
-              >
-                <RefreshCw className="h-3.5 w-3.5" />
-                Reconnect
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={onDisconnect}
-                className="h-7 px-2.5 text-sp-12 rounded-sp-btn text-rose-400 hover:text-rose-300"
-              >
-                <Square className="h-3.5 w-3.5" />
-                Disconnect
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="cta"
-              size="cta"
-              onClick={onConnect}
-              loading={isBusy}
-              disabled={!canConnect}
-            >
-              <Play className="h-3.5 w-3.5" />
-              Connect
-            </Button>
-          )}
-        </Floater>
-
-        {isError && connection.lastError && (
-          <div
-            className="mt-2 px-3 py-2 text-sp-12 rounded-sp-btn border"
-            style={{
-              color: 'var(--color-danger)',
-              background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
-              borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
-            }}
-            role="alert"
+      {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
+      <TargetBarPortal>
+        <div className="shrink-0">
+          <Floater
+            radius="pill"
+            elevation="float"
+            className="flex items-center gap-2 px-3 min-h-12 py-1.5 bg-sp-surface min-w-0"
           >
-            {connection.lastError}
-          </div>
-        )}
-        {isStdio && !desktop && (
-          <p className="mt-2 px-3 text-sp-12 text-sp-dim" role="note">
-            {MCP_STDIO_WEB_ERROR}.
-          </p>
-        )}
-        {isStdio && connection.stderr && (
-          <McpStderrPanel stderr={connection.stderr} onClear={() => onClearStderr?.()} />
-        )}
-      </div>
+            <ProtoChip protocol="MCP" />
+            <Segmented<McpTransportType>
+              options={mcpTransportOptions(desktop)}
+              value={connection.transport}
+              onChange={(next) => {
+                // The transport is fixed for a live connection: disconnect first.
+                if (!isConnected && !isBusy) onTransportChange(next);
+              }}
+              size="sm"
+              ariaLabel="MCP transport"
+              disabled={isConnected || isBusy}
+            />
+            <span
+              className="text-sp-dim font-mono text-sp-13 select-none shrink-0"
+              aria-hidden="true"
+            >
+              ›
+            </span>
+            {isStdio ? (
+              <VariableUrlInput
+                placeholder="Command, e.g. npx or /usr/local/bin/my-mcp-server"
+                value={stdioConfig.command}
+                onValueChange={(command) => updateStdio({ ...stdioConfig, command })}
+                variableScope="request"
+                disabled={isBusy || isConnected}
+                aria-label="MCP stdio command"
+                className="flex-1 min-w-[140px] h-7"
+                textClassName="px-1 text-sp-13 placeholder:italic"
+              />
+            ) : isConnected ? (
+              <div className="flex-1 min-w-[140px] px-1 font-mono text-sp-13 text-sp-text truncate">
+                <VariableText text={connection.url} emptyLabel="No URL" />
+              </div>
+            ) : (
+              <VariableUrlInput
+                placeholder="https://mcp.example.com/v1/server"
+                value={connection.url}
+                onValueChange={onUrlChange}
+                variableScope="request"
+                disabled={isBusy}
+                aria-label="MCP server URL"
+                className="flex-1 min-w-[140px] h-7"
+                textClassName="px-1 text-sp-13 placeholder:italic"
+              />
+            )}
+            <UnresolvedVariablesChip names={unresolvedVariables} />
+            <ConnectionStatusBadge status={MCP_STATUS[connection.status] ?? 'disconnected'} />
+            {isConnected && connection.capabilities?.protocolVersion && (
+              <span
+                className="inline-flex items-center h-6 px-2 rounded-sp-btn font-mono text-sp-11 text-sp-dim border border-sp-line shrink-0"
+                title="Negotiated MCP protocol version"
+                data-testid="mcp-protocol-version"
+              >
+                v{connection.capabilities.protocolVersion}
+              </span>
+            )}
+            {isConnected && (
+              <TargetBarIconButton
+                onClick={() => void onRefresh()}
+                disabled={isBusy}
+                label="Reconnect"
+                icon={<RefreshCw className="h-3.5 w-3.5" aria-hidden="true" />}
+              />
+            )}
+            {onCode && (
+              <TargetBarIconButton
+                onClick={onCode}
+                label="Generate code"
+                title="Generate cURL / TypeScript SDK code for this server"
+                icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
+              />
+            )}
+            <PrimaryAction
+              state={isConnected ? 'live' : isBusy ? 'busy' : 'idle'}
+              label="Connect"
+              icon={<Play className="h-3.5 w-3.5" aria-hidden="true" />}
+              onAction={() => void onConnect()}
+              onDisconnect={() => void onDisconnect()}
+              busyLabel="Connecting…"
+              disabled={!canConnect}
+            />
+          </Floater>
 
-      <div className="px-3 pb-2 shrink-0 flex flex-wrap items-stretch gap-2">
-        <div className="flex items-center px-2 rounded-sp-panel shrink-0 bg-sp-surface border border-sp-line">
-          <Segmented<McpTransportType>
-            options={mcpTransportOptions(desktop)}
-            value={connection.transport}
-            onChange={(next) => {
-              // The transport is fixed for a live connection: disconnect first.
-              if (!isConnected && !isBusy) onTransportChange(next);
-            }}
-            size="sm"
-            ariaLabel="MCP transport"
-            disabled={isConnected || isBusy}
-          />
+          {isError && connection.lastError && (
+            <div
+              className="mt-2 px-3 py-2 text-sp-12 rounded-sp-btn border"
+              style={{
+                color: 'var(--color-danger)',
+                background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
+                borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
+              }}
+              role="alert"
+            >
+              {connection.lastError}
+            </div>
+          )}
+          {isStdio && !desktop && (
+            <p className="mt-2 px-3 text-sp-12 text-sp-dim" role="note">
+              {MCP_STDIO_WEB_ERROR}.
+            </p>
+          )}
+          {isStdio && connection.stderr && (
+            <McpStderrPanel stderr={connection.stderr} onClear={() => onClearStderr?.()} />
+          )}
         </div>
+      </TargetBarPortal>
+
+      <div className="px-3 pt-3 pb-2 shrink-0 flex flex-wrap items-stretch gap-2">
         <Button
           variant={showCatalog ? 'secondary' : 'ghost'}
           size="sm"
@@ -266,18 +289,6 @@ export function McpConnectionPanel({
           >
             <FlaskConical className="h-3.5 w-3.5" />
             Conformance
-          </Button>
-        )}
-        {onCode && (
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={onCode}
-            title="Generate cURL / TypeScript SDK code for this server"
-            className="h-9 px-3 text-sp-12 rounded-sp-panel shrink-0 bg-sp-surface border border-sp-line"
-          >
-            <Code2 className="h-3.5 w-3.5" aria-hidden="true" />
-            Code
           </Button>
         )}
       </div>
@@ -368,52 +379,5 @@ export function McpConnectionPanel({
         </Floater>
       </div>
     </>
-  );
-}
-
-function ConnectionPill({ status }: { status: McpConnection['status'] }) {
-  const style: { color: string; bg: string; glow?: string; label: string } = (() => {
-    switch (status) {
-      case 'connected':
-        return {
-          color: 'var(--color-success)',
-          bg: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-          glow: '0 0 8px color-mix(in srgb, var(--color-success) 45%, transparent)',
-          label: 'CONNECTED',
-        };
-      case 'connecting':
-        return {
-          color: 'var(--color-warning)',
-          bg: 'color-mix(in srgb, var(--color-warning) 18%, transparent)',
-          label: 'CONNECTING',
-        };
-      case 'error':
-        return {
-          color: 'var(--color-danger)',
-          bg: 'color-mix(in srgb, var(--color-danger) 18%, transparent)',
-          label: 'ERROR',
-        };
-      default:
-        return {
-          color: 'var(--color-neutral)',
-          bg: 'color-mix(in srgb, var(--color-neutral) 16%, transparent)',
-          label: 'OFFLINE',
-        };
-    }
-  })();
-
-  return (
-    <span
-      className="inline-flex items-center gap-1.5 h-6 px-2 rounded-sp-btn font-mono font-bold text-sp-10"
-      style={{
-        color: style.color,
-        background: style.bg,
-        ...(style.glow ? { boxShadow: style.glow } : {}),
-      }}
-      aria-label={`MCP status: ${status}`}
-    >
-      <span aria-hidden="true">●</span>
-      {style.label}
-    </span>
   );
 }

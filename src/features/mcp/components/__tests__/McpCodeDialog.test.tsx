@@ -24,7 +24,7 @@ describe('MCP code generation (O-6)', () => {
     expect(code.textContent).toContain('tools/list');
   });
 
-  it('the connection panel shows a Code button only when onCode is wired', () => {
+  it('the connection panel shows a Generate code button only when onCode is wired', () => {
     const noop = vi.fn(async () => {});
     const onCode = vi.fn();
     render(
@@ -53,7 +53,7 @@ describe('MCP code generation (O-6)', () => {
         onCode={onCode}
       />
     );
-    fireEvent.click(screen.getByRole('button', { name: /^code$/i }));
+    fireEvent.click(screen.getByRole('button', { name: 'Generate code' }));
     expect(onCode).toHaveBeenCalledOnce();
   });
 });

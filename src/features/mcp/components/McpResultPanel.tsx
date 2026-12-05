@@ -1,14 +1,16 @@
 import { validateToolOutput } from '@shared/protocol/mcp-output-schema';
 import { classifyMcpOutcome, type McpOutcomeKind } from '@shared/protocol/mcp-result';
+import { Wrench } from 'lucide-react';
 import { useState } from 'react';
 import { JsonBodyView } from '@/components/shared/JsonBodyView';
+import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { type McpInvocationLog, useMcpStore } from '@/features/mcp/store/useMcpStore';
 
 const BADGE_LABEL: Record<McpOutcomeKind, string> = {
   ok: 'isError: false',
-  'tool-error': 'TOOL ERROR · isError: true',
-  'protocol-error': 'PROTOCOL ERROR',
+  'tool-error': 'Tool error · isError: true',
+  'protocol-error': 'Protocol error',
 };
 
 function structuredContentOf(result: unknown): unknown {
@@ -138,6 +140,15 @@ export default function McpResultPanel() {
   const active = useMcpStore((s) => s.getActive());
   const entry = active && active.log.length > 0 ? (active.log[0] ?? null) : null;
 
+  if (!entry) {
+    return (
+      <ResponseEmptyState
+        icon={<Wrench className="h-4 w-4 text-sp-muted" aria-hidden="true" />}
+        message="Call a tool to see the result"
+      />
+    );
+  }
+
   return (
     <Floater
       radius="panel"
@@ -145,16 +156,7 @@ export default function McpResultPanel() {
       className="border border-sp-line flex flex-col overflow-hidden h-full min-h-0"
       style={{ background: 'var(--sp-code)' }}
     >
-      {entry ? (
-        <McpResult key={entry.id} entry={entry} />
-      ) : (
-        <div className="flex-1 grid place-items-center text-center px-4">
-          <div>
-            <div className="font-mono text-sp-12 text-sp-muted">No result yet</div>
-            <div className="mt-1 text-sp-11-5 text-sp-dim">Invoke a tool to see output here.</div>
-          </div>
-        </div>
-      )}
+      <McpResult key={entry.id} entry={entry} />
     </Floater>
   );
 }

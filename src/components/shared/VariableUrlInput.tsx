@@ -55,7 +55,7 @@ export function VariableUrlInput({
         className={cn(
           'h-full w-full bg-transparent outline-none font-mono tabular-nums caret-sp-accent placeholder:text-sp-dim',
           textClassName,
-          invalid ? 'text-rose-400' : 'text-sp-text',
+          invalid ? 'text-danger' : 'text-sp-text',
           // Glyphs go transparent only when the overlay draws them instead.
           overlay && 'text-transparent'
         )}

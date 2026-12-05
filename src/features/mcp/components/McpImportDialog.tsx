@@ -76,7 +76,7 @@ function EntryRow({
           <span className="text-sp-11 text-sp-dim">{entry.kind}</span>
           {entry.disabled && <span className="text-sp-11 text-sp-dim">disabled in source</span>}
           {entry.kind === 'stdio' && !desktop && (
-            <span className="text-sp-11 text-amber-400">desktop app only</span>
+            <span className="text-sp-11 text-warning">desktop app only</span>
           )}
         </div>
         <div className="font-mono text-sp-12 text-sp-dim truncate">{describeEntry(entry)}</div>
@@ -89,7 +89,7 @@ function EntryRow({
           </div>
         )}
         {entry.warnings.map((w, i) => (
-          <div key={i} className="text-sp-11 text-amber-400">
+          <div key={i} className="text-sp-11 text-warning">
             {w}
           </div>
         ))}
@@ -281,7 +281,7 @@ export function McpImportDialog() {
           </div>
         )}
         {notice && (
-          <p className="text-sp-12 text-amber-400" role="status">
+          <p className="text-sp-12 text-warning" role="status">
             {notice}
           </p>
         )}
@@ -297,12 +297,12 @@ export function McpImportDialog() {
                   )}
                 </h3>
                 {source.error && (
-                  <p className="text-sp-12 text-rose-400" role="alert">
+                  <p className="text-sp-12 text-danger" role="alert">
                     {source.error}
                   </p>
                 )}
                 {source.warnings.map((w, i) => (
-                  <p key={i} className="text-sp-11 text-amber-400">
+                  <p key={i} className="text-sp-11 text-warning">
                     {w}
                   </p>
                 ))}

@@ -90,7 +90,7 @@ export function GrpcMethodSelector({
               aria-label="gRPC service"
               className={cn(
                 'h-8 font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
-                !serviceValidation.valid && 'border-red-500'
+                !serviceValidation.valid && 'border-danger'
               )}
             >
               <SelectValue placeholder="Select service" />
@@ -116,7 +116,7 @@ export function GrpcMethodSelector({
             placeholder="Service (e.g., greet.v1.GreetService)"
             aria-label="gRPC service"
             aria-invalid={!serviceValidation.valid || undefined}
-            className={cn('w-full', !serviceValidation.valid && 'border-red-500')}
+            className={cn('w-full', !serviceValidation.valid && 'border-danger')}
           />
         )}
         {!serviceValidation.valid && serviceValidation.error && (
@@ -144,7 +144,7 @@ export function GrpcMethodSelector({
               aria-label="gRPC method"
               className={cn(
                 'h-8 font-mono text-sp-12 bg-sp-surface-lo border-sp-line text-sp-text',
-                !methodValidation.valid && 'border-red-500'
+                !methodValidation.valid && 'border-danger'
               )}
             >
               <SelectValue placeholder="Select method" />
@@ -163,7 +163,7 @@ export function GrpcMethodSelector({
                     {label && <span className="ml-2 text-sp-10 text-sp-muted">{label}</span>}
                     {desktopOnly && (
                       <span
-                        className="ml-2 inline-flex items-center gap-1 rounded-sm bg-amber-500/15 px-1 py-0.5 text-[9px] font-medium text-amber-700 dark:text-amber-400"
+                        className="ml-2 inline-flex items-center gap-1 rounded-sm bg-warning/15 px-1 py-0.5 text-sp-9 font-medium text-warning"
                         title="Client-streaming and bidirectional methods require the Restura desktop app"
                       >
                         <Laptop className="size-2.5" />
@@ -184,7 +184,7 @@ export function GrpcMethodSelector({
             placeholder="Method (e.g., Greet)"
             aria-label="gRPC method"
             aria-invalid={!methodValidation.valid || undefined}
-            className={cn('w-full', !methodValidation.valid && 'border-red-500')}
+            className={cn('w-full', !methodValidation.valid && 'border-danger')}
           />
         )}
         {!methodValidation.valid && methodValidation.error && (
