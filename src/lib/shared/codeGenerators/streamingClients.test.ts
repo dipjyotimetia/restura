@@ -80,6 +80,16 @@ describe('Socket.IO code generators', () => {
     `);
   });
 
+  it('joins the namespace like the runtime: before the query, without a double slash', () => {
+    const js = (url: string) =>
+      socketioCodeGenerators.javascript.generate({ url, namespace: '/chat' });
+    expect(js('https://io.example.com/?token=abc')).toContain(
+      'io("https://io.example.com/chat?token=abc")'
+    );
+    expect(js('https://io.example.com/')).toContain('io("https://io.example.com/chat")');
+    expect(js('{{base}}/?t=1')).toContain('io("{{base}}/chat?t=1")');
+  });
+
   it('never embeds handshake auth values', () => {
     for (const g of Object.values(socketioCodeGenerators)) {
       const code = g.generate({ ...options, authKeys: ['token'] });

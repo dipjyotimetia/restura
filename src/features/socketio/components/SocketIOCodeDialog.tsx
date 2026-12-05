@@ -19,7 +19,9 @@ function enabledRecord(items: readonly KeyValue[]): Record<string, string> | und
 function authKeysOf(connection: SocketIOConnection): string[] {
   if (connection.authMode === 'json') {
     try {
-      const parsed: unknown = JSON.parse(connection.authJson);
+      // Unquoted {{var}} values are resolved at connect time; only the keys
+      // matter here, so stand them in with null so the JSON still parses.
+      const parsed: unknown = JSON.parse(connection.authJson.replace(/\{\{[^{}]*\}\}/g, 'null'));
       return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
         ? Object.keys(parsed)
         : [];

@@ -1,3 +1,4 @@
+import { socketIoConnectUrl } from '@shared/socketio-url';
 import { envVarName, pythonLiteral } from './pythonLiteral';
 import { escapeJson } from './types';
 
@@ -40,6 +41,23 @@ function namespaceOf(options: SocketIOGenerateOptions): string {
   return ns && ns !== '/' ? (ns.startsWith('/') ? ns : `/${ns}`) : '';
 }
 
+/**
+ * The `io()` target: the namespace joins the URL exactly as the runtime joins
+ * it (replacing the path, keeping the query). A URL that doesn't parse yet
+ * (e.g. `{{baseUrl}}`) gets the namespace inserted before any query/fragment.
+ */
+function connectTarget(url: string, ns: string): string {
+  if (!ns) return url;
+  try {
+    return socketIoConnectUrl(url, ns);
+  } catch {
+    const cut = url.search(/[?#]/);
+    const base = cut < 0 ? url : url.slice(0, cut);
+    const rest = cut < 0 ? '' : url.slice(cut);
+    return `${base.replace(/\/+$/, '')}${ns}${rest}`;
+  }
+}
+
 function customPath(options: SocketIOGenerateOptions): string | undefined {
   const p = options.path?.trim();
   return p && p !== DEFAULT_PATH && p !== `${DEFAULT_PATH}/` ? p : undefined;
@@ -70,7 +88,7 @@ export const generateSocketIOJavaScript = (options: SocketIOGenerateOptions): st
   }
 
   let code = `// npm i socket.io-client\nimport { io } from 'socket.io-client';\n\n`;
-  const target = `"${escapeJson(options.url + ns)}"`;
+  const target = `"${escapeJson(connectTarget(options.url, ns))}"`;
   code +=
     opts.length > 0
       ? `const socket = io(${target}, {\n${opts.join(',\n')}\n});\n\n`
