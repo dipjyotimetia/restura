@@ -10,6 +10,7 @@ const h = vi.hoisted(() => ({
   handle: vi.fn(),
   watchers: [] as Array<{
     dir: string;
+    options: { ignored?: unknown } | undefined;
     listeners: Map<string, (filePath: string) => void>;
     close: ReturnType<typeof vi.fn>;
   }>,
@@ -24,10 +25,11 @@ vi.mock('electron', () => ({
 
 vi.mock('chokidar', () => ({
   default: {
-    watch: vi.fn((dir: string) => {
+    watch: vi.fn((dir: string, options?: { ignored?: unknown }) => {
       const listeners = new Map<string, (filePath: string) => void>();
       const w = {
         dir,
+        options,
         listeners,
         close: vi.fn(async () => undefined),
         on(event: string, cb: (filePath: string) => void) {
@@ -137,6 +139,29 @@ describe('collection watchers are owned by the registering renderer', () => {
 
     await handlerFor(IPC.collection.unwatch)(eventFrom(ownerB), shared);
     expect(isRegisteredCollectionDirectory(shared)).toBe(false);
+  });
+
+  it('ignores dot-entries relative to the collection root, not its absolute path', async () => {
+    const root = path.join(base, '.config', 'api');
+    await fsp.mkdir(root, { recursive: true });
+    await handlerFor(IPC.collection.watch)(eventFrom(fakeWebContents(3)), root);
+
+    const ignored = h.watchers.at(-1)?.options?.ignored;
+    const isIgnored = (p: string): boolean =>
+      typeof ignored === 'function' ? Boolean(ignored(p)) : (ignored as RegExp).test(p);
+    expect({
+      root: isIgnored(root),
+      request: isIgnored(path.join(root, 'users', 'get.yml')),
+      dotDir: isIgnored(path.join(root, '.git', 'HEAD')),
+      dotFile: isIgnored(path.join(root, 'users', '.DS_Store')),
+    }).toMatchInlineSnapshot(`
+      {
+        "dotDir": true,
+        "dotFile": true,
+        "request": false,
+        "root": false,
+      }
+    `);
   });
 
   it('sends file events to the owning webContents, not the focused window', async () => {
