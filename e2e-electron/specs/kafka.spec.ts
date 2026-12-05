@@ -36,8 +36,8 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     const headerValue = `binary-${stamp}`;
 
     // Enter Kafka mode (desktop-only; not in the shared switchMode map).
-    await page.getByRole('button', { name: 'new request', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Kafka client' }).click();
+    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
 
     // Configure a transactional producer before connecting.
     await page.getByRole('tab', { name: 'Produce' }).click();
@@ -176,8 +176,8 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     const admin = new Admin({ clientId: 'restura-e2e-stream', bootstrapBrokers: [brokers.kafka] });
     try {
       await admin.createTopics({ topics: [topic], partitions: 1, replicas: 1 });
-      await page.getByRole('button', { name: 'new request', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Kafka client' }).click();
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({
         timeout: 20_000,
@@ -249,8 +249,8 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
       });
       const groupsBefore = new Set((await admin.listGroups()).keys());
 
-      await page.getByRole('button', { name: 'new request', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Kafka client' }).click();
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({
         timeout: 20_000,

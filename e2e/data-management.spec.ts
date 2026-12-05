@@ -83,8 +83,8 @@ test.describe('Theme toggle', () => {
 test.describe('Tabs (request tabs)', () => {
   test('opens a new tab from the new-tab dropdown', async ({ app: page }) => {
     // The "new request" button opens a dropdown menu of request types.
-    await page.getByRole('button', { name: 'new request', exact: true }).click();
-    await page.getByRole('menuitem', { name: /HTTP/ }).click();
+    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'HTTP', exact: true }).click();
 
     const tabs = await page
       .locator('[role="tab"]')

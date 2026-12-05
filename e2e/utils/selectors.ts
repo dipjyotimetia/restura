@@ -1,26 +1,25 @@
 import type { Locator, Page } from '@playwright/test';
 
 export const modes = {
-  http: 'HTTP request',
-  graphql: 'GraphQL request',
-  grpc: 'gRPC request',
-  ws: 'WS',
+  http: 'HTTP',
+  graphql: 'GraphQL',
+  grpc: 'gRPC',
+  ws: 'WebSocket',
   socketio: 'Socket.IO',
-  sse: 'SSE stream',
-  mcp: 'MCP request',
+  sse: 'SSE',
+  mcp: 'MCP',
   // Desktop-only: only present in the menu when isElectron() is true (e.g. the
   // mocked-Electron MQTT e2e). On the web build the item is gated off.
-  mqtt: 'MQTT client',
+  mqtt: 'MQTT',
 } as const;
 
 export type Mode = keyof typeof modes;
 
 export async function switchMode(page: Page, mode: Mode): Promise<void> {
-  await page.getByRole('button', { name: 'new request', exact: true }).click();
-  // Each item renders a decorative <ProtoChip> whose label (e.g. "GQL", "WS")
-  // prefixes the menuitem's accessible name — "GQL GraphQL request". Match on
-  // the (unique) text label as a substring rather than an exact string.
-  await page.getByRole('menuitem', { name: modes[mode] }).click();
+  await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+  // Menu items carry the protocol's full name as their accessible name (the
+  // decorative chip and Desktop-only badge are excluded), so match exactly.
+  await page.getByRole('menuitem', { name: modes[mode], exact: true }).click();
 }
 
 export function sendButton(page: Page): Locator {

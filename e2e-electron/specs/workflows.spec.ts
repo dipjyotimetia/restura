@@ -61,9 +61,9 @@ async function createCollectionAndSavedRequest(
     .getByRole('tablist', { name: 'Request tabs' })
     .getByRole('tab', { selected: true });
   await requestTab.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Save to Collection…' }).click();
+  await page.getByRole('menuitem', { name: 'Save to collection…' }).click();
 
-  const saveDialog = page.getByRole('dialog', { name: 'Save to Collection' });
+  const saveDialog = page.getByRole('dialog', { name: 'Save to collection' });
   const requestName = `Workflow ${method}`;
   const collectionName = `Workflow E2E ${Date.now()} ${method}`;
   await saveDialog.getByPlaceholder('Request name').fill(requestName);
@@ -87,9 +87,9 @@ async function createCollectionAndSavedGraphqlRequest(
     .getByRole('tablist', { name: 'Request tabs' })
     .getByRole('tab', { selected: true });
   await requestTab.click({ button: 'right' });
-  await page.getByRole('menuitem', { name: 'Save to Collection…' }).click();
+  await page.getByRole('menuitem', { name: 'Save to collection…' }).click();
 
-  const saveDialog = page.getByRole('dialog', { name: 'Save to Collection' });
+  const saveDialog = page.getByRole('dialog', { name: 'Save to collection' });
   const requestName = `Workflow GraphQL ${suffix}`;
   const collectionName = `Workflow GraphQL E2E ${Date.now()} ${suffix}`;
   await saveDialog.getByPlaceholder('Request name').fill(requestName);
