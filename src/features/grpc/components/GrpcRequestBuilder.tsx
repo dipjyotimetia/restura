@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { markCancelledSend } from '@/components/shared/lib/cancelledSends';
 import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Button } from '@/components/ui/button';
@@ -27,6 +28,7 @@ import {
   validateRequestAgainstSchema,
 } from '@/features/grpc/lib/grpcReflection';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
+import { isAbortError, runUnaryWithRetry } from '@/features/grpc/lib/grpcUnaryRetry';
 import {
   type GrpcValidationState,
   INITIAL_VALIDATION_STATE,
@@ -219,6 +221,8 @@ function GrpcRequestBuilder() {
   // another tab must not silence them.
   const sendRunRef = useRef(0);
   const tabRunRef = useRef(new Map<string, number>());
+  // Unary runs the user cancelled; the retry loop checks it between attempts.
+  const cancelledRunsRef = useRef(new Set<number>());
 
   const activeMetadataCount = currentRequest?.metadata.filter((m) => m.enabled).length ?? 0;
   const hasScripts =
@@ -476,26 +480,14 @@ function GrpcRequestBuilder() {
         return;
       }
 
-      const runOnce = () => runViaRegistry(grpcRequest, 'grpc', { protocolOptions });
-
-      let { response, scriptResult } = await runOnce();
-      let grpcResponse = response as GrpcResponse;
-
-      // Retry on non-OK status if retry policy configured. Each attempt
-      // re-runs the full pipeline, so every attempt gets its own history
-      // entry (ids are uuids). Mirrors the previous inline behavior.
-      for (
-        let attempt = 2;
-        attempt <= retryMaxAttempts && grpcResponse.grpcStatus !== 0;
-        attempt++
-      ) {
-        if (retryDelayMs > 0) {
-          await new Promise((r) => setTimeout(r, retryDelayMs));
-        }
-        toast.info(`Retrying... (attempt ${attempt}/${retryMaxAttempts})`);
-        ({ response, scriptResult } = await runOnce());
-        grpcResponse = response as GrpcResponse;
-      }
+      const { response, scriptResult } = await runUnaryWithRetry({
+        runOnce: () => runViaRegistry(grpcRequest, 'grpc', { protocolOptions }),
+        maxAttempts: retryMaxAttempts,
+        delayMs: retryDelayMs,
+        isCancelled: () => cancelledRunsRef.current.has(runId),
+        onRetry: (attempt) => toast.info(`Retrying... (attempt ${attempt}/${retryMaxAttempts})`),
+      });
+      const grpcResponse = response as GrpcResponse;
 
       setCurrentResponseForTab(originTabId, grpcResponse);
 
@@ -515,10 +507,16 @@ function GrpcRequestBuilder() {
         });
       }
     } catch (error: unknown) {
-      console.error('gRPC request error:', error);
       // Always clear loading on error — stream never started if we're in catch
       setLoading(false, originTabId);
       setStreamControlFor(originTabId, runId, null);
+      if (isAbortError(error)) {
+        // A cancel is not a failure: no error response or history entry (like the runner).
+        markCancelledSend(originTabId, Date.now() - startTime);
+        toast.info('Request cancelled', { duration: 2000 });
+        return;
+      }
+      console.error('gRPC request error:', error);
       const errorResponse = createErrorResponse(grpcRequest.id, error, startTime);
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
@@ -533,6 +531,7 @@ function GrpcRequestBuilder() {
         toast.error('Request failed', { description: errorMessage });
       }
     } finally {
+      cancelledRunsRef.current.delete(runId);
       if (grpcRequest.methodType === 'unary') {
         setLoading(false, originTabId);
       }
@@ -559,6 +558,8 @@ function GrpcRequestBuilder() {
       setStreamControlFor(activeTabId, activeStreamRun.runId, null);
       setLoading(false, activeTabId);
     } else {
+      const runId = tabRunRef.current.get(activeTabId);
+      if (runId !== undefined) cancelledRunsRef.current.add(runId);
       abortRun(activeTabId);
     }
   };

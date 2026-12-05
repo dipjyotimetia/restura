@@ -100,6 +100,13 @@ export default function JsonTree({
   }, [highlights, focus]);
 
   const [activeKey, setActiveKey] = useState(ROOT_KEY);
+  // A new document may lack the focused path, leaving no Tab stop: restart at
+  // the root whenever the value changes (render-time reset, no extra effect).
+  const [rovingValue, setRovingValue] = useState(value);
+  if (rovingValue !== value) {
+    setRovingValue(value);
+    setActiveKey(ROOT_KEY);
+  }
   const roving = useMemo(() => ({ activeKey, setActiveKey }), [activeKey]);
 
   return (

@@ -51,4 +51,24 @@ describe('ImportDialog UX', () => {
     expect(await screen.findByText('Detected format: OpenAPI')).toBeInTheDocument();
     expect(screen.queryByText(/This looks like/)).toBeNull();
   });
+
+  it('drops a stale format prompt and error when the dialog is closed and reopened', async () => {
+    const { rerender } = render(<ImportDialog open onOpenChange={vi.fn()} />);
+    fireEvent.change(document.querySelector('#file-upload-postman')!, {
+      target: { files: [openApiFile] },
+    });
+    expect(await screen.findByText(/This looks like an OpenAPI file/)).toBeInTheDocument();
+
+    rerender(<ImportDialog open={false} onOpenChange={vi.fn()} />);
+    rerender(<ImportDialog open onOpenChange={vi.fn()} />);
+    expect(screen.queryByText(/This looks like/)).toBeNull();
+
+    fireEvent.change(document.querySelector('#file-upload-postman')!, {
+      target: { files: [{ name: 'broken.json', text: async () => 'not json {' }] },
+    });
+    expect(await screen.findByText('Import failed')).toBeInTheDocument();
+    rerender(<ImportDialog open={false} onOpenChange={vi.fn()} />);
+    rerender(<ImportDialog open onOpenChange={vi.fn()} />);
+    expect(screen.queryByText('Import failed')).toBeNull();
+  });
 });

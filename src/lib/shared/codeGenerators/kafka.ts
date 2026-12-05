@@ -17,6 +17,8 @@ export interface KafkaGenerateOptions {
   topic?: string;
   key?: string;
   value?: string;
+  /** Produce a tombstone (NULL value) instead of `value`. */
+  tombstone?: boolean;
   headers?: Record<string, string>;
   acks?: 0 | 1 | -1;
   /** `none` or omitted means no compression. */
@@ -76,7 +78,7 @@ export const generateKafkaJavaScript = (o: KafkaGenerateOptions): string => {
   code += `  await producer.connect();\n`;
   const msg: string[] = [];
   if (o.key) msg.push(`key: ${JSON.stringify(o.key)}`);
-  msg.push(`value: ${JSON.stringify(o.value ?? '')}`);
+  msg.push(`value: ${o.tombstone ? 'null' : JSON.stringify(o.value ?? '')}`);
   if (hasHeaders(o)) msg.push(`headers: ${JSON.stringify(o.headers)}`);
   code += `  await producer.send({\n`;
   code += `    topic: "${escapeJson(o.topic || TOPIC_PLACEHOLDER)}",\n`;
@@ -145,7 +147,7 @@ export const generateKafkaPython = (o: KafkaGenerateOptions): string => {
   code += `        print(f"Delivered to {msg.topic()} [{msg.partition()}] @ {msg.offset()}")\n\n`;
   const args: string[] = [JSON.stringify(o.topic || TOPIC_PLACEHOLDER)];
   if (o.key) args.push(`key=${JSON.stringify(o.key)}`);
-  args.push(`value=${JSON.stringify(o.value ?? '')}`);
+  args.push(`value=${o.tombstone ? 'None' : JSON.stringify(o.value ?? '')}`);
   if (hasHeaders(o)) args.push(`headers=${pythonLiteral(o.headers)}`);
   args.push('on_delivery=on_delivery');
   code += `producer.produce(\n${args.map((a) => `    ${a},`).join('\n')}\n)\n`;
@@ -177,7 +179,10 @@ export const generateKafkaKcat = (o: KafkaGenerateOptions): string => {
   if (hasHeaders(o)) {
     for (const [k, v] of Object.entries(o.headers)) parts.push(`-H ${escapeShell(`${k}=${v}`)}`);
   }
-  return `printf '%s' ${escapeShell(o.value ?? '')} | \\\n  ${parts.join(' \\\n  ')}\n`;
+  // -Z sends an empty message as NULL: a tombstone.
+  if (o.tombstone) parts.push('-Z');
+  const value = o.tombstone ? '' : (o.value ?? '');
+  return `printf '%s' ${escapeShell(value)} | \\\n  ${parts.join(' \\\n  ')}\n`;
 };
 
 export const kafkaCodeGenerators = {

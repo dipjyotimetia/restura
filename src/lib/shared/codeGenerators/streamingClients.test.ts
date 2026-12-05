@@ -201,6 +201,16 @@ describe('Kafka code generators', () => {
     `);
   });
 
+  it('produces a tombstone as a NULL value, not an empty string', () => {
+    const { value: _value, ...rest } = options;
+    const tombstone = { ...rest, tombstone: true };
+    expect(kafkaCodeGenerators.javascript.generate(tombstone)).toContain('value: null');
+    expect(kafkaCodeGenerators.python.generate(tombstone)).toContain('value=None');
+    const kcat = kafkaCodeGenerators.kcat.generate(tombstone);
+    expect(kcat).toContain('-Z');
+    expect(kcat.startsWith("printf '%s' '' |")).toBe(true);
+  });
+
   it('reads OAuth tokens from the environment and comments unsupported mechanisms', () => {
     const oauth = kafkaCodeGenerators.javascript.generate({
       brokers: ['b:9092'],

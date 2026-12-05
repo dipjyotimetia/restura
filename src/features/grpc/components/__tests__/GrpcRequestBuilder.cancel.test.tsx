@@ -60,6 +60,8 @@ vi.mock('sonner', () => ({
   },
 }));
 
+import { toast } from 'sonner';
+import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import GrpcRequestBuilder from '../GrpcRequestBuilder';
 
@@ -104,6 +106,8 @@ describe('GrpcRequestBuilder — unary cancel and announcements', () => {
   beforeEach(() => {
     runnerMocks.run.mockReset();
     runnerMocks.abort.mockReset();
+    vi.mocked(toast.error).mockClear();
+    vi.mocked(toast.info).mockClear();
     useRequestStore.setState({
       tabs: [{ id: 'tab-1', request, isDirty: false }],
       activeTabId: 'tab-1',
@@ -148,5 +152,24 @@ describe('GrpcRequestBuilder — unary cancel and announcements', () => {
         'Error: gRPC call failed: 5 NOT_FOUND'
       )
     );
+  });
+
+  it('treats a cancelled unary call as cancelled, not failed', async () => {
+    let reject: ((e: unknown) => void) | undefined;
+    runnerMocks.run.mockReturnValue(new Promise((_, r) => (reject = r)));
+    const historyBefore = useHistoryStore.getState().history.length;
+    renderBuilder();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke gRPC method' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel gRPC call' }));
+    await act(async () => reject?.(new DOMException('Request aborted', 'AbortError')));
+
+    await waitFor(() =>
+      expect(toast.info).toHaveBeenCalledWith('Request cancelled', expect.anything())
+    );
+    expect(toast.error).not.toHaveBeenCalled();
+    expect(useRequestStore.getState().tabs[0]?.response).toBeUndefined();
+    expect(useHistoryStore.getState().history.length).toBe(historyBefore);
+    expect(screen.getByRole('button', { name: 'Invoke gRPC method' })).toBeEnabled();
   });
 });

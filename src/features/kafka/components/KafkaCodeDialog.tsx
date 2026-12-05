@@ -38,7 +38,7 @@ export function kafkaCodegenOptions(
       : {}),
     ...(connection.defaultTopic ? { topic: connection.defaultTopic } : {}),
     ...(sample.key ? { key: sample.key } : {}),
-    ...(sample.tombstone ? {} : { value: sample.value }),
+    ...(sample.tombstone ? { tombstone: true } : { value: sample.value }),
     ...(Object.keys(headers).length > 0 ? { headers } : {}),
     acks: connection.idempotent ? -1 : connection.acks,
     compression: connection.compression,

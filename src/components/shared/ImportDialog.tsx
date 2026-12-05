@@ -49,7 +49,6 @@ import {
   detectRemoteFormat,
   FEATURE_LISTS,
   FORMATS,
-  type FormatMismatch,
   fetchRemoteArtifact,
   folderPickWarnings,
   type ImportType,
@@ -57,9 +56,9 @@ import {
   type ParsedImportType,
   readPostmanFolderFiles,
   readZipBytes,
-  sniffImportFormat,
 } from './import-dialog-data';
 import { IMPORTERS } from './import-dialog-importers';
+import { useImportFormatMismatch } from './useImportFormatMismatch';
 
 interface ImportDialogProps {
   open: boolean;
@@ -86,7 +85,6 @@ export default function ImportDialog({
   const [errorMessage, setErrorMessage] = useState('');
   const [warnings, setWarnings] = useState<ImportResult['warnings']>([]);
   const [activeFormat, setActiveFormat] = useState<ImportType>('postman');
-  const [formatMismatch, setFormatMismatch] = useState<FormatMismatch | null>(null);
   const [environmentOnlyName, setEnvironmentOnlyName] = useState<string | null>(null);
   const [storeSecretsAsHandles, setStoreSecretsAsHandles] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -344,7 +342,6 @@ export default function ImportDialog({
   };
 
   const importFile = async (file: File, type: Exclude<ImportType, 'url'>) => {
-    setFormatMismatch(null);
     try {
       const outcome = await processImportFile(file, type);
       stageImport(outcome, type);
@@ -353,17 +350,20 @@ export default function ImportDialog({
     }
   };
 
-  // Sniff every picked/dropped file; ask before importing it as the wrong format.
-  const importPickedFile = async (file: File) => {
-    if (activeFormat === 'url') return;
-    setImportStatus('idle');
-    const detected = await sniffImportFormat(file);
-    if (detected && detected !== activeFormat) {
-      setFormatMismatch({ file, detected });
-      return;
-    }
-    await importFile(file, activeFormat);
-  };
+  const {
+    mismatch: formatMismatch,
+    importPickedFile,
+    chooseFormat,
+  } = useImportFormatMismatch({
+    open,
+    activeFormat,
+    importFile,
+    onBeforeSniff: () => setImportStatus('idle'),
+    onClose: () => {
+      setImportStatus((status) => (status === 'error' ? 'idle' : status));
+      setErrorMessage('');
+    },
+  });
 
   const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
@@ -557,8 +557,8 @@ export default function ImportDialog({
                 detected={formatMismatch.detected}
                 selected={activeFormat}
                 onChoose={(type) => {
+                  chooseFormat(type);
                   setActiveFormat(type);
-                  void importFile(formatMismatch.file, type);
                 }}
               />
             )}
