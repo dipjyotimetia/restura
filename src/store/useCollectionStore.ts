@@ -253,21 +253,23 @@ export const useCollectionStore = create<CollectionState>()(
           collections: state.collections.map((col) => {
             if (col.id !== collectionId) return col;
             let changed = false;
-            const next = [...(col.variables ?? [])];
+            let next = col.variables ?? [];
             for (const [key, value] of Object.entries(mutations)) {
-              const idx = next.findIndex((v) => v.key === key);
+              const existing = next.filter((v) => v.key === key);
+              // Mirrors applyEnvironmentMutations: a secret-backed row is never
+              // overwritten or removed by a script, so plaintext never lands in
+              // the collection (ADR-0007).
+              if (existing.some((v) => v.secretRef !== undefined)) continue;
               if (value === null) {
-                if (idx !== -1) {
-                  next.splice(idx, 1);
-                  changed = true;
-                }
-              } else if (idx !== -1) {
-                if (next[idx]!.value !== value) {
-                  next[idx] = { ...next[idx]!, value };
-                  changed = true;
-                }
-              } else {
-                next.push({ id: uuidv4(), key, value, enabled: true });
+                if (existing.length === 0) continue;
+                next = next.filter((v) => v.key !== key);
+                changed = true;
+              } else if (existing.length === 0) {
+                next = [...next, { id: uuidv4(), key, value, enabled: true }];
+                changed = true;
+              } else if (existing.some((v) => v.value !== value || !v.enabled)) {
+                // A script set re-enables the row; a disabled row is never used.
+                next = next.map((v) => (v.key === key ? { ...v, value, enabled: true } : v));
                 changed = true;
               }
             }

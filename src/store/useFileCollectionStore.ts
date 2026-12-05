@@ -432,6 +432,31 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
 }
 
+/**
+ * Root fields a file collection persists on disk. The loader omits a field
+ * that is absent on disk, so a reload must clear it explicitly: the merge in
+ * `updateRoot` would otherwise keep the stale in-memory value (e.g. auth or a
+ * root script deleted by a `git pull`), keep running it and write it back on
+ * the next save.
+ */
+const DISK_BACKED_ROOT_KEYS = [
+  'description',
+  'auth',
+  'variables',
+  'contractSpec',
+  'preRequestScript',
+  'testScript',
+] as const satisfies readonly (keyof Collection)[];
+
+/** The incoming disk collection as root updates that also clear removed fields. */
+function diskReloadUpdates(collection: Collection): Partial<Collection> {
+  const updates: Partial<Collection> = { ...collection };
+  for (const key of DISK_BACKED_ROOT_KEYS) {
+    if (updates[key] === undefined) updates[key] = undefined;
+  }
+  return updates;
+}
+
 export async function loadCollectionFromDirectory(directoryPath: string): Promise<{
   success: boolean;
   collection?: Collection;
@@ -472,7 +497,7 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     const openCollection = collectionStore.getCollectionById(collection.id);
     if (openCollection) {
       reconcileCollectionIds(openCollection, collection);
-      collectionStore.updateCollection(collection.id, collection);
+      collectionStore.updateCollection(collection.id, diskReloadUpdates(collection));
     } else {
       collectionStore.addCollection(collection);
     }

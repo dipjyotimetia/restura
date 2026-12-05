@@ -9,6 +9,7 @@ import {
 } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { createActiveRequestTextResolver } from '@/lib/shared/activeRequestScopes';
 import { formatClockTime } from '@/lib/shared/console-format';
 import {
   filteredEmptyText,
@@ -17,7 +18,6 @@ import {
   type LogEntry,
 } from '@/lib/shared/messageLog';
 import { useConsoleStore } from '@/store/useConsoleStore';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { GrpcRequest, GrpcStatusCode } from '@/types';
 import { GrpcStatusCodeName } from '@/types';
 import { lazyGrpcInputSchema } from '../lib/grpcClient';
@@ -82,7 +82,6 @@ export function GrpcStreamingPanel({
   // invocation's frames group together in the Frames tab. Lives in a ref
   // because send()/the inbound loop run after start() returns.
   const streamConnIdRef = useRef<string>('');
-  const resolveVariables = useEnvironmentStore((s) => s.resolveVariables);
 
   const clientStream = isClientStream(request.methodType);
   const interactive = isInteractive(request.methodType);
@@ -145,7 +144,10 @@ export function GrpcStreamingPanel({
     try {
       const handle = await startGrpcStream({
         request,
-        resolveVariables,
+        // The unary send's scope: environment chain, globals, collection and
+        // folder values, with secret tokens refused where they came through a
+        // value. Snapshotted per Start, like a unary send.
+        resolveVariables: createActiveRequestTextResolver('gRPC stream'),
         protoContent,
         protoFileName,
         ...(descriptors?.length ? { descriptors } : {}),

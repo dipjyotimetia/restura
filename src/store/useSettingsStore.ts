@@ -223,7 +223,7 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'app-settings-storage',
       version: 4, // v4: default request/response layout flipped to horizontal
       storage: dexieStorageAdapters.settings(),
-      migrate: (persistedState, _version) => {
+      migrate: (persistedState, version) => {
         let resolved = persistedState as SettingsState;
         // v3→v4: the default layout changed from vertical to horizontal. v3
         // persisted a concrete 'vertical' default, so a deliberate vertical
@@ -231,7 +231,9 @@ export const useSettingsStore = create<SettingsState>()(
         // therefore resets ALL vertical users to horizontal. Acceptable for a
         // cosmetic, toggle-reversible setting; anyone who wants vertical back
         // re-picks it via the response-header toggle / settings.
-        if (resolved?.settings?.layoutOrientation === 'vertical') {
+        // Only stores from before v4 get it: a later version bump must not
+        // undo a vertical layout chosen since.
+        if (version < 4 && resolved?.settings?.layoutOrientation === 'vertical') {
           resolved = {
             ...resolved,
             settings: { ...resolved.settings, layoutOrientation: 'horizontal' },

@@ -68,7 +68,11 @@ function noauthOriginOf(node: object): { origin?: NoauthOrigin } {
   return origin ? { origin } : {};
 }
 
-const ORIGIN_LABEL: Record<NoauthOrigin, string> = { hoppscotch: 'Hoppscotch', bruno: 'Bruno' };
+const ORIGIN_LABEL: Record<NoauthOrigin, string> = {
+  hoppscotch: 'Hoppscotch',
+  bruno: 'Bruno',
+  insomnia: 'Insomnia',
+};
 
 /** Tool label + bare type for an unsupported type; importers namespace theirs (`bruno:x`). */
 function sourceOfType(type: string): { label: string; type: string } {

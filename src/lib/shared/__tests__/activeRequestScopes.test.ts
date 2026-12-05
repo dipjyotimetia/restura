@@ -7,6 +7,7 @@ import type { HttpRequest } from '@/types/http';
 import {
   buildActiveRequestValueMap,
   buildActiveRequestVariableResolution,
+  createActiveRequestTextResolver,
   findAncestorFolderVariables,
 } from '../activeRequestScopes';
 
@@ -247,5 +248,69 @@ describe('buildActiveRequestValueMap', () => {
         'missing-request'
       )
     ).toBeUndefined();
+  });
+});
+
+describe('createActiveRequestTextResolver', () => {
+  beforeEach(() => {
+    useGlobalsStore.setState({ vars: {} });
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'base',
+          name: 'Base',
+          collectionId: 'c1',
+          variables: [
+            { id: 'b', key: 'host', value: 'base.example', enabled: true },
+            { id: 's', key: 'token', value: 'shh', enabled: true, secret: true },
+          ],
+        },
+        {
+          id: 'sub',
+          name: 'Sub',
+          collectionId: 'c1',
+          parentId: 'base',
+          variables: [{ id: 'p', key: 'port', value: '443', enabled: true }],
+        },
+      ],
+      activeEnvironmentId: 'sub',
+    });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'C',
+          items: [
+            {
+              id: 'folder',
+              name: 'F',
+              type: 'folder',
+              variables: [{ id: 'f', key: 'svc', value: 'pkg.Svc', enabled: true }],
+              items: [{ id: 'item-1', name: 'R', type: 'request', request: makeRequest() }],
+            },
+          ],
+          variables: [
+            { id: 'cv', key: 'path', value: '{{token}}', enabled: true },
+            { id: 'cu', key: 'url', value: '{{host}}:{{port}}', enabled: true },
+          ],
+        },
+      ],
+    });
+    useRequestStore.setState({
+      tabs: [{ id: 't', request: makeRequest(), savedRequestId: 'item-1', isDirty: false }],
+      activeTabId: 't',
+    } as never);
+  });
+
+  it('resolves base env, sub env, collection and folder values like a unary send', () => {
+    const resolve = createActiveRequestTextResolver('gRPC stream');
+    expect(resolve('{{url}}/{{svc}}')).toBe('base.example:443/pkg.Svc');
+  });
+
+  it('refuses a secret reached through another variable', () => {
+    const resolve = createActiveRequestTextResolver('gRPC stream');
+    expect(() => resolve('{{path}}')).toThrowErrorMatchingInlineSnapshot(
+      `[SecretVariableReferenceError: Variable "path" references secret variable "token" in gRPC stream. Secret variables can only be used where they are written.]`
+    );
   });
 });

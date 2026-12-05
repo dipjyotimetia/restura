@@ -262,8 +262,11 @@ export function moveItem(
   if (target.parentId) {
     const parent = findItem(col.items, target.parentId);
     if (parent?.type !== 'folder' || subtreeIds.has(target.parentId)) return col;
+  }
+  // Same parent (the root included) and no sibling to land before: nothing moves.
+  if (!target.beforeId) {
     const currentParentId = (ancestorPath(col.items, itemId) ?? []).at(-1);
-    if (target.parentId === currentParentId && !target.beforeId) return col;
+    if (target.parentId === currentParentId) return col;
   }
   if (target.beforeId) {
     if (
@@ -289,7 +292,8 @@ export function moveItem(
 const ROOT_SIDECAR_STALE_KEYS = ['auth', 'variables', 'preRequestScript', 'testScript'] as const;
 
 /**
- * Merge root-level `updates` (including a variables edit). The root
+ * Merge root-level `updates` (including a variables edit); a key passed as
+ * `undefined` is removed. The root
  * `_postman` sidecar is cleared when auth / variables / scripts REALLY change
  * (file-collection reloads pass them back unchanged), keeping its send-guard
  * markers unless the root auth itself changed. Root `_oc` is deliberately kept:
@@ -297,6 +301,10 @@ const ROOT_SIDECAR_STALE_KEYS = ['auth', 'variables', 'preRequestScript', 'testS
  */
 export function updateRoot(col: Collection, updates: Partial<Collection>): Collection {
   const merged = { ...col, ...updates };
+  // An explicit `undefined` removes the field rather than leaving a hollow key.
+  for (const key of Object.keys(updates) as (keyof Collection)[]) {
+    if (updates[key] === undefined) delete merged[key];
+  }
   if (!ROOT_SIDECAR_STALE_KEYS.some((k) => k in updates && !sameValue(updates[k], col[k]))) {
     return merged;
   }
