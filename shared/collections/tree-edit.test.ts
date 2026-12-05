@@ -101,3 +101,30 @@ describe('tree-edit stales OC folder bags instead of deleting them (B1)', () => 
     expect(Reflect.get(copy, OC_STALE_KEY)).toBeUndefined();
   });
 });
+
+describe('moveItem no-op drops', () => {
+  it('a root item dropped on the root without beforeId stays put (same reference)', () => {
+    const col = fixture();
+    const out = moveItem(col, 'F', {});
+    expect({ same: out === col, order: out.items.map((i) => i.id) }).toMatchInlineSnapshot(`
+      {
+        "order": [
+          "F",
+          "H",
+        ],
+        "same": true,
+      }
+    `);
+  });
+
+  it('a nested item dropped on the root still moves to the end of the root', () => {
+    const out = moveItem(fixture(), 'G', {});
+    expect(out.items.map((i) => i.id)).toMatchInlineSnapshot(`
+      [
+        "F",
+        "H",
+        "G",
+      ]
+    `);
+  });
+});

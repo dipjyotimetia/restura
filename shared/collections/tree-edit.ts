@@ -262,8 +262,11 @@ export function moveItem(
   if (target.parentId) {
     const parent = findItem(col.items, target.parentId);
     if (parent?.type !== 'folder' || subtreeIds.has(target.parentId)) return col;
+  }
+  // Same parent (the root included) and no sibling to land before: nothing moves.
+  if (!target.beforeId) {
     const currentParentId = (ancestorPath(col.items, itemId) ?? []).at(-1);
-    if (target.parentId === currentParentId && !target.beforeId) return col;
+    if (target.parentId === currentParentId) return col;
   }
   if (target.beforeId) {
     if (
