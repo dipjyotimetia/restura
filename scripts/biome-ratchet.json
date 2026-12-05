@@ -6,13 +6,13 @@
   "lint/a11y/noNoninteractiveTabindex": 3,
   "lint/a11y/noStaticElementInteractions": 6,
   "lint/a11y/noSvgWithoutTitle": 2,
-  "lint/a11y/useAriaPropsSupportedByRole": 14,
-  "lint/a11y/useFocusableInteractive": 4,
+  "lint/a11y/useAriaPropsSupportedByRole": 13,
+  "lint/a11y/useFocusableInteractive": 3,
   "lint/a11y/useSemanticElements": 12,
   "lint/complexity/noImportantStyles": 6,
   "lint/correctness/noComponentHookFactories": 2,
-  "lint/correctness/useExhaustiveDependencies": 65,
-  "lint/style/noNonNullAssertion": 308,
+  "lint/correctness/useExhaustiveDependencies": 64,
+  "lint/style/noNonNullAssertion": 307,
   "lint/suspicious/noArrayIndexKey": 44,
   "lint/suspicious/noConfusingVoidType": 8
 }
