@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { StreamSplit } from '@/components/shared/StreamSplit';
+import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
@@ -156,6 +157,19 @@ export default function SseClient() {
     [derived.eventNames, eventNameFilter]
   );
 
+  const resumeId = useId();
+  const autoReconnectId = useId();
+  const unresolvedVariables = useUnresolvedVariables(
+    request
+      ? [
+          request.url,
+          ...[...request.headers, ...request.params]
+            .filter((r) => r.enabled !== false)
+            .flatMap((r) => [r.key, r.value]),
+        ]
+      : []
+  );
+
   const sendShortcut = useSendShortcut();
   if (!active || !request) return null;
 
@@ -174,7 +188,7 @@ export default function SseClient() {
         httpHeaders
       />
       <div className="pt-3 mt-3 border-t border-sp-line">
-        <Label className="text-sp-11 text-sp-muted mb-2 block">Query params</Label>
+        <h3 className="sp-label mb-2">Query params</h3>
         <KeyValueTable
           items={request.params}
           onChange={(params) => update({ params })}
@@ -195,21 +209,21 @@ export default function SseClient() {
       </div>
       <div className="flex items-center gap-2 pt-3 mt-3 border-t border-sp-line">
         <Switch
-          id="resume"
+          id={resumeId}
           checked={request.reconnectOnResume ?? true}
           onCheckedChange={(reconnectOnResume) => update({ reconnectOnResume })}
         />
-        <Label htmlFor="resume" className="text-sp-11 text-sp-muted">
+        <Label htmlFor={resumeId} className="text-sp-11 text-sp-muted">
           Reconnect on resume (Last-Event-ID)
         </Label>
       </div>
       <div className="flex items-center gap-2 pt-2">
         <Switch
-          id="auto-reconnect"
+          id={autoReconnectId}
           checked={request.autoReconnect ?? true}
           onCheckedChange={(autoReconnect) => update({ autoReconnect })}
         />
-        <Label htmlFor="auto-reconnect" className="text-sp-11 text-sp-muted">
+        <Label htmlFor={autoReconnectId} className="text-sp-11 text-sp-muted">
           Auto-reconnect (honours server retry)
         </Label>
       </div>
@@ -261,18 +275,21 @@ export default function SseClient() {
   return (
     <div className="flex flex-col h-full overflow-hidden bg-transparent">
       <cleartextGuard.Dialog />
-      <SseUrlBar
-        url={request.url}
-        onUrlChange={(url) => update({ url })}
-        isStreaming={isConnected}
-        isConnecting={isConnecting}
-        onStream={() => void handleConnect()}
-        onStop={handleDisconnect}
-        optionCount={countSseOptions(request)}
-        headersOpen={headersOpen}
-        onToggleHeaders={() => setHeadersOpen((s) => !s)}
-        onCode={() => setCodeOpen(true)}
-      />
+      <div className="px-3 pt-3 pb-2.5 shrink-0">
+        <SseUrlBar
+          url={request.url}
+          onUrlChange={(url) => update({ url })}
+          isStreaming={isConnected}
+          isConnecting={isConnecting}
+          onStream={() => void handleConnect()}
+          onStop={handleDisconnect}
+          optionCount={countSseOptions(request)}
+          headersOpen={headersOpen}
+          onToggleHeaders={() => setHeadersOpen((s) => !s)}
+          onCode={() => setCodeOpen(true)}
+          unresolvedVariables={unresolvedVariables}
+        />
+      </div>
       <SseCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
 
       {headersOpen ? <StreamSplit config={configPanel} log={logPanel} /> : logPanel}
