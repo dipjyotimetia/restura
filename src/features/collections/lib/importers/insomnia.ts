@@ -194,7 +194,7 @@ function importInsomniaV4(
     const item = requestItems[index]!;
     guardLostAuth(
       item,
-      insomniaLostAuth(req.authentication, item.request?.auth),
+      insomniaLostAuth(req.authentication, (item.request as HttpRequest | undefined)?.auth),
       'Insomnia',
       item.name,
       nearestAuthedAncestor(req.parentId),
