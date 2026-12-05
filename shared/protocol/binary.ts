@@ -16,11 +16,13 @@
  * as binary and base64-encoded. A missing/blank content type stays text — that
  * preserves the prior behaviour for the many APIs that omit it on JSON.
  *
+ * `application/x-amz-json-1.0` / `-1.1` are the AWS JSON protocol types.
+ *
  * Note `image/svg+xml` is intentionally text (it's markup, renders in an
  * <iframe>/inline), while raster image types fall through to binary.
  */
 const TEXT_CONTENT_TYPE_RE =
-  /^(?:text\/|application\/(?:json|json-seq|jsonl|x-jsonlines|xml|(?:x-)?javascript|(?:x-)?ecmascript|x-www-form-urlencoded|x-ndjson|graphql|graphql-response\+json|ld\+json|(?:x-)?yaml|(?:x-)?toml|(?:x-)?csv|(?:x-)?sql|x-sh|x-httpd-php|(?:x-)?tex|rtf|.*\+json|.*\+xml|.*\+yaml|.*\+toml)|image\/svg\+xml)/i;
+  /^(?:text\/|application\/(?:json|json-seq|x-amz-json-[\d.]+|jsonl|x-jsonlines|xml|(?:x-)?javascript|(?:x-)?ecmascript|x-www-form-urlencoded|x-ndjson|graphql|graphql-response\+json|ld\+json|(?:x-)?yaml|(?:x-)?toml|(?:x-)?csv|(?:x-)?sql|x-sh|x-httpd-php|(?:x-)?tex|rtf|.*\+json|.*\+xml|.*\+yaml|.*\+toml)|image\/svg\+xml)/i;
 
 /**
  * A decoder for the response's declared charset (`text/plain; charset=iso-8859-1`).
