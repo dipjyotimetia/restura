@@ -230,6 +230,6 @@ describe('grpcReflection client cancellation', () => {
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     client.abort();
     await vi.waitFor(() => expect(upstreamSignal?.aborted).toBe(true));
-    await pending.catch(() => undefined);
+    await Promise.resolve(pending).catch(() => undefined);
   });
 });

@@ -11,8 +11,8 @@ import {
   isBodyComplete,
   parseStatusCode,
   sliceBody,
+  toDecodedResponse,
   toRecord,
-  toResponse,
 } from './http-framing';
 
 const ENCODER = new TextEncoder();
@@ -196,7 +196,9 @@ export async function httpsViaConnectProxy(
     tlsWriter.releaseLock();
 
     const response = await readHttpResponse(tlsSocket.readable, signal, method);
-    return toResponse(response.statusLine, response.headerList, response.body, method);
+    return toDecodedResponse(response.statusLine, response.headerList, response.body, method, {
+      maxBytes: MAX_RESPONSE_SIZE,
+    });
   } finally {
     detachAbort();
     await closeQuietly(tlsSocket);
@@ -231,7 +233,9 @@ export async function httpViaProxy(
     writer.releaseLock();
 
     const response = await readHttpResponse(socket.readable, signal, method);
-    return toResponse(response.statusLine, response.headerList, response.body, method);
+    return toDecodedResponse(response.statusLine, response.headerList, response.body, method, {
+      maxBytes: MAX_RESPONSE_SIZE,
+    });
   } finally {
     detachAbort();
     await closeQuietly(socket);

@@ -434,3 +434,33 @@ describe('httpViaProxy request line and credentials (parity with the Cloudflare 
     expect(wire).toContain(`\r\nProxy-Authorization: Basic ${expected}\r\n`);
   });
 });
+
+describe('chunked and compressed replies are decoded like fetch() does (Node twin)', () => {
+  it('de-chunks and un-brotlis a reply', async () => {
+    const { brotliCompressSync } = await import('node:zlib');
+    const packed = brotliCompressSync(Buffer.from('plain text'));
+    const sock = new FakeSocket();
+    state.nextNetSocket = sock;
+    sock.onWrite = (s) => {
+      s.emit(
+        'data',
+        Buffer.concat([
+          Buffer.from(
+            `HTTP/1.1 200 OK\r\nContent-Encoding: br\r\nTransfer-Encoding: chunked\r\n\r\n${packed.byteLength.toString(16)}\r\n`
+          ),
+          packed,
+          Buffer.from('\r\n0\r\n\r\n'),
+        ])
+      );
+      s.emit('end');
+    };
+    const res = await createHttpViaProxy({ allowPrivateIPs: false })(
+      new URL('http://example.com/'),
+      { host: 'proxy.example', port: 8080 },
+      { method: 'GET' },
+      new AbortController().signal
+    );
+    expect(await res.text()).toBe('plain text');
+    expect(res.headers.get('content-encoding')).toBeNull();
+  });
+});

@@ -130,7 +130,12 @@ export function findFinalHead(bytes: Uint8Array, requestMethod?: string): FinalH
     const status = parseStatusCode(head.statusLine);
     if (status === 101) throw new Error('Upstream switched protocols (101) without an upgrade');
     if (status >= 200 || status < 100) {
-      const cl = head.headers['content-length'];
+      // Transfer-Encoding overrides Content-Length (RFC 9112 §6.3): the body
+      // then runs to EOF (`Connection: close`) and is de-chunked afterwards.
+      const cl =
+        head.headers['transfer-encoding'] === undefined
+          ? head.headers['content-length']
+          : undefined;
       const n = cl === undefined ? Number.NaN : Number.parseInt(cl, 10);
       return {
         ...head,
@@ -296,4 +301,182 @@ export function toResponse(
   // accepts (205 included). 1xx never gets here: findFinalHead skips it.
   const nullBody = status === 204 || status === 205 || status === 304 || requestMethod === 'HEAD';
   return new Response(nullBody ? null : body, { status, headers: headerList });
+}
+
+/** Options for {@link toDecodedResponse}. */
+export interface DecodeOptions {
+  /** Cap on the decoded body; a larger one (a decompression bomb) throws. */
+  maxBytes: number;
+  /**
+   * Brotli decoder for runtimes whose `DecompressionStream` lacks it (Node
+   * passes zlib). Without one, a `br` body stays raw with its header kept.
+   */
+  brotli?: (bytes: Uint8Array) => Uint8Array | Promise<Uint8Array>;
+}
+
+type DecompressionFormat = ConstructorParameters<typeof DecompressionStream>[0];
+
+function tooLargeDecoded(maxBytes: number): Error {
+  return new Error(`Response too large (max ${maxBytes / 1024 / 1024}MB)`);
+}
+
+function indexOfCrlf(bytes: Uint8Array, from: number): number {
+  for (let i = from; i + 1 < bytes.length; i++) {
+    if (bytes[i] === 13 && bytes[i + 1] === 10) return i;
+  }
+  return -1;
+}
+
+/**
+ * Join a `Transfer-Encoding: chunked` body (RFC 9112 §7.1). Chunk extensions
+ * and trailer fields are dropped, as fetch() does. A body that ends before
+ * its last (zero-size) chunk is an error, never a partial response.
+ */
+export function dechunk(bytes: Uint8Array): Uint8Array {
+  const parts: Uint8Array[] = [];
+  let total = 0;
+  let pos = 0;
+  for (;;) {
+    const lineEnd = indexOfCrlf(bytes, pos);
+    if (lineEnd === -1) throw new Error('Upstream closed inside a chunked body');
+    const sizeText = decodeLatin1(bytes.subarray(pos, lineEnd)).split(';', 1)[0]?.trim() ?? '';
+    if (!/^[0-9a-fA-F]+$/.test(sizeText)) throw new Error('Malformed chunk size from upstream');
+    const size = Number.parseInt(sizeText, 16);
+    pos = lineEnd + 2;
+    if (size === 0) break;
+    if (pos + size + 2 > bytes.length) throw new Error('Upstream closed inside a chunked body');
+    parts.push(bytes.subarray(pos, pos + size));
+    total += size;
+    pos += size + 2;
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
+}
+
+async function runDecompression(
+  format: string,
+  bytes: Uint8Array,
+  maxBytes: number
+): Promise<Uint8Array> {
+  const stream = new Blob([bytes as Uint8Array<ArrayBuffer>])
+    .stream()
+    .pipeThrough(new DecompressionStream(format as DecompressionFormat));
+  const reader = stream.getReader();
+  const chunks: Uint8Array[] = [];
+  let total = 0;
+  for (;;) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    total += value.byteLength;
+    if (total > maxBytes) {
+      await reader.cancel().catch(() => {});
+      throw tooLargeDecoded(maxBytes);
+    }
+    chunks.push(value);
+  }
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const c of chunks) {
+    out.set(c, offset);
+    offset += c.byteLength;
+  }
+  return out;
+}
+
+function supportsFormat(format: string): boolean {
+  try {
+    new DecompressionStream(format as DecompressionFormat);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** Decode one content-coding, or return null when this runtime cannot. */
+async function decodeCoding(
+  coding: string,
+  bytes: Uint8Array,
+  options: DecodeOptions
+): Promise<Uint8Array | null> {
+  if (coding === 'gzip' || coding === 'x-gzip') {
+    return runDecompression('gzip', bytes, options.maxBytes);
+  }
+  if (coding === 'deflate') {
+    // RFC 9110 says zlib-wrapped; some servers send raw deflate anyway.
+    try {
+      return await runDecompression('deflate', bytes, options.maxBytes);
+    } catch (err) {
+      if (err instanceof Error && /too large/i.test(err.message)) throw err;
+      return runDecompression('deflate-raw', bytes, options.maxBytes);
+    }
+  }
+  if (coding === 'br') {
+    if (options.brotli) {
+      const out = await options.brotli(bytes);
+      if (out.byteLength > options.maxBytes) throw tooLargeDecoded(options.maxBytes);
+      return out;
+    }
+    if (supportsFormat('brotli')) return runDecompression('brotli', bytes, options.maxBytes);
+    return null;
+  }
+  if (coding === 'identity') return bytes;
+  return null;
+}
+
+/**
+ * {@link toResponse}, after doing what fetch() does to a body: join a chunked
+ * transfer coding and decode gzip / deflate / br content codings, dropping
+ * Transfer-Encoding, Content-Encoding and Content-Length to match the bytes
+ * handed on. The shared protocol core assumes every fetcher decodes. A coding
+ * this runtime cannot decode stops decoding there: the rest of the body stays
+ * raw and Content-Encoding keeps the codings still applied.
+ */
+export async function toDecodedResponse(
+  statusLine: string,
+  headerList: Array<[string, string]>,
+  body: Uint8Array,
+  requestMethod: string | undefined,
+  options: DecodeOptions
+): Promise<Response> {
+  const status = parseStatusCode(statusLine);
+  if (requestMethod === 'HEAD' || isBodylessStatus(status) || status === 205) {
+    return toResponse(statusLine, headerList, body, requestMethod);
+  }
+  const values = (name: string) =>
+    headerList
+      .filter(([k]) => k.toLowerCase() === name)
+      .flatMap(([, v]) => v.split(','))
+      .map((v) => v.trim().toLowerCase())
+      .filter(Boolean);
+  let bytes = body;
+  let list = headerList;
+  const transfer = values('transfer-encoding');
+  if (transfer.includes('chunked')) {
+    bytes = dechunk(bytes);
+    list = list.filter(([k]) => k.toLowerCase() !== 'transfer-encoding');
+  }
+  const codings = values('content-encoding');
+  if (codings.length > 0) {
+    // Codings are listed in the order applied; undo them last-first.
+    let remaining = codings.length;
+    while (remaining > 0) {
+      const decoded = await decodeCoding(codings[remaining - 1] ?? '', bytes, options);
+      if (decoded === null) break;
+      bytes = decoded;
+      remaining -= 1;
+    }
+    if (remaining < codings.length) {
+      list = list.filter(([k]) => {
+        const name = k.toLowerCase();
+        return name !== 'content-encoding' && name !== 'content-length';
+      });
+      if (remaining > 0) list.push(['Content-Encoding', codings.slice(0, remaining).join(', ')]);
+    }
+  }
+  return toResponse(statusLine, list, bytes, requestMethod);
 }

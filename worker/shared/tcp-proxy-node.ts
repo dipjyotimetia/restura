@@ -27,6 +27,7 @@
 import { Buffer } from 'node:buffer';
 import net from 'node:net';
 import tls from 'node:tls';
+import zlib from 'node:zlib';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
@@ -42,12 +43,19 @@ import {
   parseStatusCode,
   type ResponseHead,
   sliceBody,
+  toDecodedResponse,
   toRecord,
-  toResponse,
 } from './http-framing';
 import type { UpstreamProxy } from './tcp-proxy';
 
 const ENCODER = new TextEncoder();
+
+// Node's zlib decodes br wherever DecompressionStream cannot (fetch() parity).
+const DECODE_OPTIONS = {
+  maxBytes: MAX_RESPONSE_SIZE,
+  brotli: (bytes: Uint8Array) =>
+    new Uint8Array(zlib.brotliDecompressSync(bytes, { maxOutputLength: MAX_RESPONSE_SIZE })),
+};
 
 // UTF-8 Basic (RFC 7617), as the Cloudflare twin, Electron and the CLI send.
 function proxyAuthValue(auth: { username: string; password: string }): string {
@@ -352,7 +360,13 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
 
       const method = requestInit.method ?? 'GET';
       const response = await readHttpResponseBody(tlsSocket, signal, method);
-      return toResponse(response.statusLine, response.headerList, response.body, method);
+      return toDecodedResponse(
+        response.statusLine,
+        response.headerList,
+        response.body,
+        method,
+        DECODE_OPTIONS
+      );
     } finally {
       tlsSocket.destroy();
     }
@@ -393,7 +407,13 @@ export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {
       socket.write(asBuffer(wire));
 
       const response = await readHttpResponseBody(socket, signal, method);
-      return toResponse(response.statusLine, response.headerList, response.body, method);
+      return toDecodedResponse(
+        response.statusLine,
+        response.headerList,
+        response.body,
+        method,
+        DECODE_OPTIONS
+      );
     } finally {
       socket.destroy();
     }
