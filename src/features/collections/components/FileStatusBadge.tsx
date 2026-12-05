@@ -18,17 +18,17 @@ const stateConfig: Record<
 > = {
   synced: {
     icon: Check,
-    color: 'text-green-500',
+    color: 'text-success',
     label: 'Synced with files',
   },
   modified: {
     icon: RefreshCw,
-    color: 'text-yellow-500',
+    color: 'text-warning',
     label: 'Changes pending sync',
   },
   conflict: {
     icon: AlertCircle,
-    color: 'text-red-500',
+    color: 'text-danger',
     label: 'Conflict detected',
   },
   loading: {
@@ -38,7 +38,7 @@ const stateConfig: Record<
   },
   error: {
     icon: AlertCircle,
-    color: 'text-red-500',
+    color: 'text-danger',
     label: 'Sync error',
   },
 };
@@ -75,7 +75,7 @@ export function FileStatusBadge({
         <TooltipContent side="right">
           <div className="text-xs">
             <div className="font-medium">{config.label}</div>
-            {fileInfo.error && <div className="text-red-400 mt-1">{fileInfo.error}</div>}
+            {fileInfo.error && <div className="text-danger mt-1">{fileInfo.error}</div>}
             <div className="text-muted-foreground mt-1 truncate max-w-[200px]">
               {fileInfo.directoryPath}
             </div>

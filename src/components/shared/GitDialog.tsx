@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
+import { Button } from '@/components/ui/button';
 import {
   Dialog,
   DialogContent,
@@ -205,18 +206,19 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
               Local git operations for this collection
             </DialogDescription>
           </div>
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="icon-sm"
             onClick={() => void refresh()}
             aria-label="Refresh"
-            className="inline-flex items-center justify-center size-7 rounded-sp-btn text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors"
+            className="text-sp-muted"
           >
             <RefreshCw className={cn('h-3.5 w-3.5', loading && 'animate-spin')} />
-          </button>
+          </Button>
         </DialogHeader>
 
         <div className="flex-1 min-h-0 overflow-auto p-4 space-y-5">
-          {error && <p className="text-sp-12 text-amber-500 font-mono">{error}</p>}
+          {error && <p className="text-sp-12 text-warning font-mono">{error}</p>}
 
           {notARepo ? (
             /* Directory isn't a git repo yet — offer to initialise it (the local
@@ -227,21 +229,16 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 This collection folder isn’t a Git repository yet. Initialize one to start tracking
                 changes, committing, and branching.
               </p>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={handleInit}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sp-btn bg-sp-accent/15 text-sp-accent text-sp-12 font-medium hover:bg-sp-accent/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-              >
+              <Button variant="glow" size="sm" disabled={busy} onClick={handleInit}>
                 <GitBranchIcon className="h-3.5 w-3.5" />
                 Initialize Git repository
-              </button>
+              </Button>
             </section>
           ) : (
             <>
               {mergeState?.phase === 'blocked' && (
-                <section className="rounded-sp-btn border border-amber-500/30 bg-amber-500/5 p-3">
-                  <div className="text-sp-12 font-medium text-amber-400">
+                <section className="rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
+                  <div className="text-sp-12 font-medium text-warning">
                     Finish the active {mergeState.operation} first
                   </div>
                   <p className="mt-1 text-sp-11-5 text-sp-muted">
@@ -274,26 +271,27 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         onChange={(event) => setMergeMessage(event.target.value)}
                         aria-label="Merge commit message"
                         rows={2}
-                        className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-2 font-mono text-sp-12 outline-none focus:border-sp-line-strong"
+                        className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                       />
-                      <button
-                        type="button"
+                      <Button
+                        variant="glow"
+                        size="sm"
                         disabled={busy || !mergeMessage.trim()}
                         onClick={() => void handleCompleteMerge()}
-                        className="rounded-sp-btn bg-sp-accent/15 px-3 py-1.5 text-sp-12 font-medium text-sp-accent disabled:opacity-50"
                       >
                         Commit merge
-                      </button>
+                      </Button>
                     </>
                   )}
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={busy}
                     onClick={() => setConfirmAbort(true)}
-                    className="ml-2 rounded-sp-btn px-3 py-1.5 text-sp-12 text-red-400 hover:bg-red-500/10 disabled:opacity-50"
+                    className="ml-2 text-danger hover:bg-danger/10 hover:text-danger"
                   >
                     Abort merge
-                  </button>
+                  </Button>
                 </section>
               )}
 
@@ -303,30 +301,33 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 <span className="ml-auto text-sp-muted">
                   ↑{status?.ahead ?? 0} ↓{status?.behind ?? 0}
                 </span>
-                <button
-                  type="button"
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={busy || mergeActive}
                   onClick={() => void handleSync('fetch')}
-                  className="text-sp-accent disabled:opacity-50"
+                  className="h-6 px-2 text-sp-accent"
                 >
                   Fetch
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={busy || mergeActive || !status?.clean}
                   onClick={() => void handleSync('pull')}
-                  className="text-sp-accent disabled:opacity-50"
+                  className="h-6 px-2 text-sp-accent"
                 >
                   Pull
-                </button>
-                <button
-                  type="button"
+                </Button>
+                <Button
+                  variant="ghost"
+                  size="sm"
                   disabled={busy || mergeActive}
                   onClick={() => void handleSync('push')}
-                  className="text-sp-accent disabled:opacity-50"
+                  className="h-6 px-2 text-sp-accent"
                 >
                   Push
-                </button>
+                </Button>
               </section>
 
               {/* Changes + commit */}
@@ -358,17 +359,17 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       aria-label="Commit message"
                       placeholder="Commit message"
                       rows={2}
-                      className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong resize-none"
+                      className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
                     />
-                    <button
-                      type="button"
+                    <Button
+                      variant="glow"
+                      size="sm"
                       disabled={busy || mergeActive || !message.trim() || stagedFiles.length === 0}
                       onClick={handleCommit}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-sp-btn bg-sp-accent/15 text-sp-accent text-sp-12 font-medium hover:bg-sp-accent/25 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                     >
                       <GitCommitIcon className="h-3.5 w-3.5" />
                       Commit index ({stagedFiles.length} file{stagedFiles.length === 1 ? '' : 's'})
-                    </button>
+                    </Button>
                   </>
                 )}
               </section>
@@ -387,12 +388,13 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 <div className="sp-label">Branches</div>
                 <div className="rounded-sp-btn border border-sp-line divide-y divide-sp-line max-h-40 overflow-auto">
                   {localBranches.map((b) => (
-                    <button
+                    <Button
                       key={b.name}
-                      type="button"
+                      variant="ghost"
+                      size="sm"
                       disabled={busy || mergeActive || b.isCurrent}
                       onClick={() => handleCheckout(b.name)}
-                      className="w-full flex items-center gap-2 px-2.5 py-1.5 text-left hover:bg-sp-hover disabled:cursor-default"
+                      className="h-auto w-full justify-start gap-2 rounded-none px-2.5 py-1.5 disabled:cursor-default disabled:opacity-100"
                     >
                       {b.isCurrent ? (
                         <Check className="h-3.5 w-3.5 text-sp-accent shrink-0" />
@@ -407,7 +409,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       >
                         {b.name}
                       </span>
-                    </button>
+                    </Button>
                   ))}
                 </div>
                 <div className="flex items-center gap-2">
@@ -418,7 +420,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                     disabled={
                       busy || mergeActive || mergeState?.phase === 'blocked' || !status?.clean
                     }
-                    className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 font-mono text-sp-12 outline-none focus:border-sp-line-strong disabled:opacity-50"
+                    className="h-7 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong disabled:opacity-50"
                   >
                     <option value="">Select branch to merge</option>
                     {mergeBranches.map((branch) => (
@@ -427,8 +429,9 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       </option>
                     ))}
                   </select>
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={
                       busy ||
                       mergeActive ||
@@ -437,10 +440,10 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       !mergeSource
                     }
                     onClick={() => void handleStartMerge()}
-                    className="rounded-sp-btn px-2.5 py-1.5 text-sp-12 text-sp-accent hover:bg-sp-hover disabled:opacity-50"
+                    className="text-sp-accent"
                   >
                     Merge branch
-                  </button>
+                  </Button>
                 </div>
                 <div className="flex items-center gap-2">
                   <input
@@ -448,16 +451,17 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                     onChange={(e) => setNewBranch(e.target.value)}
                     aria-label="New branch name"
                     placeholder="new-branch-name"
-                    className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong"
+                    className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                   />
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     disabled={busy || mergeActive || !newBranch.trim()}
                     onClick={handleCreateBranch}
-                    className="px-2.5 py-1.5 rounded-sp-btn text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors disabled:opacity-50"
+                    className="text-sp-muted"
                   >
                     Create
-                  </button>
+                  </Button>
                 </div>
               </section>
 
@@ -527,29 +531,32 @@ function ChangeGroup({
       <div className="px-2.5 py-1 text-sp-11-5 text-sp-dim font-mono">{title}</div>
       {files.map((file) => (
         <div key={`${title}:${file.path}`} className="flex items-center gap-2 px-2.5 py-1.5">
-          <button
-            type="button"
+          <Button
+            variant="ghost"
+            size="sm"
             onClick={() => void onDiff(file.path, staged)}
-            className="font-mono text-sp-12 text-sp-text truncate text-left flex-1"
+            className="h-6 min-w-0 flex-1 justify-start px-1 font-mono text-sp-12 text-sp-text"
           >
-            {file.path}
-          </button>
-          <button
-            type="button"
+            <span className="truncate">{file.path}</span>
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => void onAction(staged ? 'unstage' : 'stage', file.path)}
-            className="text-sp-11-5 text-sp-accent disabled:opacity-50"
+            className="h-6 px-2 text-sp-11-5 text-sp-accent"
           >
             {staged ? 'Unstage' : 'Stage'}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="sm"
             disabled={busy}
             onClick={() => onDiscard(file.path)}
-            className="text-sp-11-5 text-red-400 disabled:opacity-50"
+            className="h-6 px-2 text-sp-11-5 text-danger hover:text-danger"
           >
             Discard
-          </button>
+          </Button>
         </div>
       ))}
     </div>

@@ -106,7 +106,7 @@ export function FirstRunWelcome({
             onClick={onOpenImport}
             className="flex flex-col gap-2 rounded-sp-panel border border-sp-line bg-sp-surface-hi p-4 text-left transition-colors hover:border-sp-line-strong hover:bg-sp-hover-bg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
           >
-            <FolderOpen className="h-5 w-5 text-amber-400" aria-hidden="true" />
+            <FolderOpen className="h-5 w-5 text-warning" aria-hidden="true" />
             <span className="text-sp-13 font-medium text-sp-text">Bring your collections</span>
             <span className="text-sp-12 leading-relaxed text-sp-muted">
               Import from Postman, Insomnia, OpenAPI or Bruno — or drop a file anywhere.

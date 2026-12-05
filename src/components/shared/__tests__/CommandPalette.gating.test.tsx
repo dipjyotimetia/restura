@@ -71,6 +71,32 @@ describe('CommandPalette desktop app entry (A10)', () => {
   });
 });
 
+describe('CommandPalette shell actions', () => {
+  it('lists AI chat and AI Lab as desktop-only on web, and Report a bug when wired', async () => {
+    const onOpenBugReport = vi.fn();
+    const user = userEvent.setup();
+    render(<CommandPalette open onOpenChange={() => {}} onOpenBugReport={onOpenBugReport} />);
+    for (const name of [/Toggle AI chat/, /Open AI Lab/]) {
+      const row = screen.getByRole('option', { name });
+      expect(row).toHaveAttribute('aria-disabled', 'true');
+      expect(row).toHaveTextContent('Desktop only');
+    }
+    await user.click(screen.getByRole('option', { name: /Report a bug/ }));
+    expect(onOpenBugReport).toHaveBeenCalledOnce();
+  });
+
+  it('runs Toggle AI chat on desktop', async () => {
+    vi.mocked(isElectron).mockReturnValue(true);
+    const onToggleAi = vi.fn();
+    const user = userEvent.setup();
+    render(<CommandPalette open onOpenChange={() => {}} onToggleAi={onToggleAi} />);
+    const row = screen.getByRole('option', { name: /Toggle AI chat/ });
+    expect(row).not.toHaveAttribute('aria-disabled');
+    await user.click(row);
+    expect(onToggleAi).toHaveBeenCalledOnce();
+  });
+});
+
 describe('CommandPalette layout toggle on narrow windows (A6)', () => {
   it('disables the layout toggle with a reason when the window forces stacked layout', async () => {
     const user = userEvent.setup();

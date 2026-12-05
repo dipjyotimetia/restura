@@ -49,6 +49,7 @@ import {
   detectRemoteFormat,
   FEATURE_LISTS,
   FORMATS,
+  type FormatMismatch,
   fetchRemoteArtifact,
   folderPickWarnings,
   type ImportType,
@@ -56,6 +57,7 @@ import {
   type ParsedImportType,
   readPostmanFolderFiles,
   readZipBytes,
+  sniffImportFormat,
 } from './import-dialog-data';
 import { IMPORTERS } from './import-dialog-importers';
 
@@ -84,10 +86,7 @@ export default function ImportDialog({
   const [errorMessage, setErrorMessage] = useState('');
   const [warnings, setWarnings] = useState<ImportResult['warnings']>([]);
   const [activeFormat, setActiveFormat] = useState<ImportType>('postman');
-  const [formatMismatch, setFormatMismatch] = useState<{
-    file: File;
-    detected: Exclude<ImportType, 'url'>;
-  } | null>(null);
+  const [formatMismatch, setFormatMismatch] = useState<FormatMismatch | null>(null);
   const [environmentOnlyName, setEnvironmentOnlyName] = useState<string | null>(null);
   const [storeSecretsAsHandles, setStoreSecretsAsHandles] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
@@ -342,7 +341,6 @@ export default function ImportDialog({
   const handleImportError = (error: unknown) => {
     setImportStatus('error');
     setErrorMessage(error instanceof Error ? error.message : 'Failed to import collection');
-    // No auto-dismiss: the error stays until the user closes it or retries.
   };
 
   const importFile = async (file: File, type: Exclude<ImportType, 'url'>) => {
@@ -355,8 +353,7 @@ export default function ImportDialog({
     }
   };
 
-  // Every picked or dropped file is sniffed; when it looks like another
-  // format than the selected card, ask before importing it the wrong way.
+  // Sniff every picked/dropped file; ask before importing it as the wrong format.
   const importPickedFile = async (file: File) => {
     if (activeFormat === 'url') return;
     setImportStatus('idle');
@@ -370,8 +367,7 @@ export default function ImportDialog({
 
   const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0];
-    if (!file) return;
-    await importPickedFile(file);
+    if (file) await importPickedFile(file);
     event.target.value = '';
   };
 
@@ -417,11 +413,8 @@ export default function ImportDialog({
     if (activeFormat === 'url') return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (isDirectoryDrop(event.dataTransfer)) {
-      handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
-      return;
-    }
-    await importPickedFile(file);
+    if (isDirectoryDrop(event.dataTransfer)) handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
+    else await importPickedFile(file);
   };
 
   const handlePasteImport = async () => {
@@ -477,14 +470,10 @@ export default function ImportDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50 bg-scrim',
+            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-          }}
         />
         <DialogPrimitive.Content
           aria-label="Import collection"
@@ -565,13 +554,12 @@ export default function ImportDialog({
             )}
             {formatMismatch && activeFormat !== 'url' && (
               <ImportFormatMismatch
-                detectedName={formatName(formatMismatch.detected)}
-                selectedName={formatName(activeFormat)}
-                onUseDetected={() => {
-                  setActiveFormat(formatMismatch.detected);
-                  void importFile(formatMismatch.file, formatMismatch.detected);
+                detected={formatMismatch.detected}
+                selected={activeFormat}
+                onChoose={(type) => {
+                  setActiveFormat(type);
+                  void importFile(formatMismatch.file, type);
                 }}
-                onUseSelected={() => void importFile(formatMismatch.file, activeFormat)}
               />
             )}
 
@@ -808,20 +796,4 @@ export default function ImportDialog({
       </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
   );
-}
-
-/** Display name of a format card, without a trailing "File" (".http File" → ".http"). */
-function formatName(id: ImportType): string {
-  const name = FORMATS.find((f) => f.id === id)?.name ?? id;
-  return name.replace(/\s+file$/i, '');
-}
-
-/** Best-effort format sniff for a picked/dropped file; undefined when unsure. */
-async function sniffImportFormat(file: File): Promise<Exclude<ImportType, 'url'> | undefined> {
-  try {
-    if (file.name.toLowerCase().endsWith('.zip')) return await detectDroppedZip(file);
-    return detectImportFormat(await file.text(), file.name);
-  } catch {
-    return undefined;
-  }
 }

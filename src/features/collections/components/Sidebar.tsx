@@ -547,7 +547,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
                 <TabsTrigger value="collections" aria-label="Collections" className="relative">
                   <Folder className="h-4 w-4" />
                   {filteredCollections.length > 0 && (
-                    <span className="absolute -top-0.5 right-1 text-sp-9 leading-none bg-primary/15 text-primary px-1 py-0.5 rounded-full tabular-nums font-bold">
+                    <span className="absolute -top-0.5 right-1 text-sp-11 leading-none bg-primary/15 text-primary px-1 py-0.5 rounded-full tabular-nums font-bold">
                       {filteredCollections.length}
                     </span>
                   )}

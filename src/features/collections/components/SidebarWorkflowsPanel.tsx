@@ -55,7 +55,7 @@ export function SidebarWorkflowsPanel({
                     <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" aria-hidden="true" />
                   )}
                   <span className="truncate">{collection.name}</span>
-                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-sp-dim">
+                  <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
                     {workflowCounts[collection.id] ?? 0}
                   </span>
                 </button>

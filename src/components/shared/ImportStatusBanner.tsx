@@ -4,6 +4,7 @@ import { toast } from 'sonner';
 import { Floater } from '@/components/ui/spatial';
 import type { ImportWarning } from '@/features/collections/lib/importers';
 import { cn } from '@/lib/shared/utils';
+import { type ImportType, importFormatName } from './import-dialog-data';
 
 export type ImportStatusBannerProps =
   | { status: 'idle' }
@@ -191,21 +192,18 @@ export function describeWarning(warning: ImportWarning): string {
 }
 
 interface ImportFormatMismatchProps {
-  /** Name of the format the file looks like ("OpenAPI"). */
-  detectedName: string;
-  /** Name of the selected card ("Postman"). */
-  selectedName: string;
-  onUseDetected: () => void;
-  onUseSelected: () => void;
+  /** Format the file looks like. */
+  detected: Exclude<ImportType, 'url'>;
+  /** The selected card. */
+  selected: Exclude<ImportType, 'url'>;
+  /** Import the file as the chosen format. */
+  onChoose: (type: Exclude<ImportType, 'url'>) => void;
 }
 
 /** "This looks like an OpenAPI file" prompt when a picked file disagrees with the card. */
-export function ImportFormatMismatch({
-  detectedName,
-  selectedName,
-  onUseDetected,
-  onUseSelected,
-}: ImportFormatMismatchProps) {
+export function ImportFormatMismatch({ detected, selected, onChoose }: ImportFormatMismatchProps) {
+  const detectedName = importFormatName(detected);
+  const selectedName = importFormatName(selected);
   const article = /^[aeiou]/i.test(detectedName) ? 'an' : 'a';
   const buttonClass = cn(
     'inline-flex items-center h-7 px-3 rounded-sp-btn text-sp-11 font-medium transition-colors',
@@ -225,7 +223,7 @@ export function ImportFormatMismatch({
       <div className="flex items-center gap-1.5">
         <button
           type="button"
-          onClick={onUseSelected}
+          onClick={() => onChoose(selected)}
           className={cn(
             buttonClass,
             'border border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
@@ -235,7 +233,7 @@ export function ImportFormatMismatch({
         </button>
         <button
           type="button"
-          onClick={onUseDetected}
+          onClick={() => onChoose(detected)}
           className={cn(buttonClass, 'bg-sp-accent text-white hover:opacity-90')}
         >
           {`Import as ${detectedName}`}

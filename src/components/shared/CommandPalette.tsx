@@ -2,12 +2,9 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  Bug,
   Columns,
   Copy,
-  Download,
   FileCode2,
-  FlaskConical,
   FolderOpen,
   Gauge,
   Globe,
@@ -19,7 +16,6 @@ import {
   Search,
   Send,
   Settings2,
-  Sparkles,
   Sun,
   Terminal,
   Trash2,
@@ -36,10 +32,10 @@ import {
   optionId,
   type PaletteItem,
   PaletteRow,
+  shellActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
-import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
@@ -48,9 +44,8 @@ import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
-import { isCapableHere } from '@/lib/shared/capabilities';
 import { fuzzyScore } from '@/lib/shared/fuzzy';
-import { isElectron, openExternalUrl } from '@/lib/shared/platform';
+import { isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
@@ -417,49 +412,7 @@ export default function CommandPalette({
         consoleState.setExpanded(!consoleState.isExpanded);
       },
     });
-    // AI surfaces run in the desktop app; on web they stay listed (disabled)
-    // so the palette says where they went instead of hiding them.
-    items.push({
-      id: 'toggle-ai',
-      kind: 'action',
-      group: 'Actions',
-      name: 'Toggle AI chat',
-      icon: Sparkles,
-      ...(!isCapableHere('ai.basic', isElectron()) && { disabledReason: 'Desktop only' }),
-      onSelect: () => onToggleAi?.(),
-    });
-    items.push({
-      id: 'open-ai-lab',
-      kind: 'action',
-      group: 'Actions',
-      name: 'Open AI Lab',
-      icon: FlaskConical,
-      ...(!isCapableHere('aiLab.basic', isElectron()) && { disabledReason: 'Desktop only' }),
-      onSelect: () => {
-        window.location.hash = '#/ai-lab';
-      },
-    });
-    if (onOpenBugReport) {
-      items.push({
-        id: 'report-bug',
-        kind: 'action',
-        group: 'Actions',
-        name: 'Report a bug',
-        icon: Bug,
-        onSelect: onOpenBugReport,
-      });
-    }
-    if (!isElectron()) {
-      // Permanent route to the download once the web banner is dismissed.
-      items.push({
-        id: 'get-desktop-app',
-        kind: 'action',
-        group: 'Actions',
-        name: 'Get the desktop app',
-        icon: Download,
-        onSelect: () => void openExternalUrl(DESKTOP_RELEASES_URL),
-      });
-    }
+    items.push(...shellActionItems({ onToggleAi, onOpenBugReport }));
     items.push({
       id: 'clear-history',
       kind: 'action',
@@ -692,14 +645,10 @@ export default function CommandPalette({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              'fixed inset-0 z-50 bg-scrim',
+              'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
-            style={{
-              backdropFilter: 'blur(6px)',
-              WebkitBackdropFilter: 'blur(6px)',
-            }}
           />
           <DialogPrimitive.Content
             aria-label="Command palette"
