@@ -76,9 +76,9 @@ export type ConnectionStatusKind =
 
 export interface ConnectionStatusOptions {
   /** Current reconnect attempt (1-based); shown as "Reconnecting (n/m)". */
-  attempt?: number;
+  attempt?: number | undefined;
   /** Maximum reconnect attempts; shown with `attempt`. */
-  maxAttempts?: number;
+  maxAttempts?: number | undefined;
 }
 
 /**
