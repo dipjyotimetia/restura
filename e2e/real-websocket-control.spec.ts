@@ -15,7 +15,7 @@ test.describe('Real WebSocket control frames (web)', () => {
     await switchMode(page, 'ws');
     await page.getByRole('textbox', { name: 'WebSocket URL' }).fill(`${servers.ws.url}/echo`);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('websocket-status')).toHaveText(/CONNECTED/, {
+    await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, {
       timeout: 10_000,
     });
 

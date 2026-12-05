@@ -247,9 +247,9 @@ describe('EnvironmentManager detail pane', () => {
     ]);
   });
 
-  it('pluralises secrets in the header', () => {
+  it('pluralises secrets in the header and the rail row', () => {
     renderManager();
-    expect(screen.getByText('2 variables · 2 secrets')).toBeInTheDocument();
+    expect(screen.getAllByText('2 variables · 2 secrets')).toHaveLength(2);
   });
 
   it('renames on Enter and on blur, ignores blank/unchanged names, and cancels on Escape', async () => {

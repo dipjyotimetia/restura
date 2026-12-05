@@ -12,6 +12,7 @@ import TryIt from '../../../components/TryIt.astro';
 
 ## What works
 
+- **Code generation** — the **Code** button in the connection bar copies the connection as Node.js (`kafkajs`), Python (`confluent-kafka`) or a `kcat` command. SASL passwords and OAuth tokens are read from environment variables (`KAFKA_PASSWORD`, `KAFKA_OAUTH_TOKEN`), never embedded.
 - **Produce** — pick a topic, set text headers, target an optional partition, and send a key + value as UTF-8 text, validated JSON, or Base64-encoded arbitrary bytes. Base64 is decoded only at the Electron boundary, so invalid UTF-8 bytes are preserved exactly.
   Record headers use a key/value table with bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row; they're produced exactly as typed.
 - **Consume** — read a topic and see messages live with partition / offset / timestamp, either in read-only **Browse** mode (the default) or as a **Consumer group** member. See [Consume modes](#consume-modes).

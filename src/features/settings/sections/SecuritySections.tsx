@@ -5,6 +5,7 @@ import type {
 import { Info, KeyRound, ShieldAlert, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -328,7 +329,7 @@ export function ExternalSecretProfiles() {
                 </button>
                 <button
                   type="button"
-                  className="text-rose-400 text-sp-11"
+                  className="text-danger text-sp-11"
                   onClick={() => void remove(profile.id)}
                 >
                   Delete
@@ -346,6 +347,7 @@ export function SecretsSection() {
   const electron = isElectron();
   const [handles, setHandles] = useState<SecretHandleSummary[]>([]);
   const [loading, setLoading] = useState(false);
+  const [pendingDelete, setPendingDelete] = useState<SecretHandleSummary | null>(null);
   const refresh = useCallback(async () => {
     if (!electron) return;
     const api = getElectronAPI();
@@ -380,7 +382,7 @@ export function SecretsSection() {
     return (
       <SectionHeader
         icon={KeyRound}
-        title="Secrets"
+        title="Keychain secrets"
         description={
           <>
             Tokens and keys referenced from your collections.
@@ -395,7 +397,7 @@ export function SecretsSection() {
     <>
       <SectionHeader
         icon={KeyRound}
-        title="Secrets"
+        title="Keychain secrets"
         description="Plaintext for these handles lives in the OS keychain. Restura never reads them in the renderer; the main process resolves them at the wire boundary only when a request is sent."
       />
       <ExternalSecretProfiles />
@@ -420,7 +422,7 @@ export function SecretsSection() {
                   <KeyRound className="h-3.5 w-3.5 text-sp-muted shrink-0" aria-hidden="true" />
                   <div className="min-w-0">
                     <p className="text-sp-12 font-mono text-sp-text truncate">
-                      {handle.label || `${handle.id.slice(0, 8)}…`}
+                      {secretLabel(handle)}
                     </p>
                     <p className="text-sp-11 text-sp-muted font-mono">
                       {new Date(handle.createdAt).toLocaleString()}
@@ -430,12 +432,12 @@ export function SecretsSection() {
                 </div>
                 <button
                   type="button"
-                  onClick={() => void handleDelete(handle.id)}
+                  onClick={() => setPendingDelete(handle)}
                   aria-label={`Delete handle ${handle.label || handle.id}`}
                   title="Delete this handle"
                   className={cn(
                     'inline-flex items-center justify-center w-7 h-7 rounded-sp-btn shrink-0',
-                    'text-sp-muted hover:text-rose-400 hover:bg-sp-hover transition-colors',
+                    'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
                     'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                   )}
                 >
@@ -446,6 +448,25 @@ export function SecretsSection() {
           </ul>
         </Floater>
       )}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingDelete(null);
+        }}
+        title="Delete stored secret?"
+        description={`Requests that use '${pendingDelete ? secretLabel(pendingDelete) : ''}' will fail until you store a new value. This can't be undone.`}
+        confirmText="Delete secret"
+        variant="destructive"
+        onConfirm={() => {
+          const target = pendingDelete;
+          setPendingDelete(null);
+          if (target) void handleDelete(target.id);
+        }}
+      />
     </>
   );
+}
+
+function secretLabel(handle: SecretHandleSummary): string {
+  return handle.label || `${handle.id.slice(0, 8)}…`;
 }

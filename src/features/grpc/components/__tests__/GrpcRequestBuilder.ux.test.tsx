@@ -177,9 +177,11 @@ describe('GrpcInvocationBar', () => {
         onMethodTypeChange={vi.fn()}
         onUrlChange={vi.fn()}
         onSend={vi.fn()}
+        onCancel={vi.fn()}
         onCancelStream={vi.fn()}
       />
     );
     expect(screen.getAllByRole('button', { name: /cancel/i })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Cancel stream' })).toBeEnabled();
   });
 });

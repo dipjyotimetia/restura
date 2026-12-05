@@ -1,3 +1,15 @@
+import {
+  ArrowLeftRight,
+  Bot,
+  Braces,
+  Cable,
+  Globe,
+  Layers,
+  type LucideIcon,
+  RadioTower,
+  Rss,
+  Server,
+} from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
 
@@ -14,17 +26,30 @@ export type ProtocolName =
 
 // Each protocol maps to a Spatial Depth color token (defined in globals.css
 // @theme). Single source of truth — the chip never hardcodes a color.
-const protoStyles: Record<ProtocolName, { token: string; label: string }> = {
-  HTTP: { token: '--color-proto-http', label: 'HTTP' },
-  GRPC: { token: '--color-proto-grpc', label: 'gRPC' },
-  WS: { token: '--color-proto-ws', label: 'WS' },
-  GQL: { token: '--color-proto-gql', label: 'GQL' },
-  MCP: { token: '--color-proto-mcp', label: 'MCP' },
-  SSE: { token: '--color-proto-sse', label: 'SSE' },
-  KAFKA: { token: '--color-proto-kafka', label: 'Kafka' },
-  MQTT: { token: '--color-proto-mqtt', label: 'MQTT' },
-  SOCKETIO: { token: '--color-proto-socketio', label: 'IO' },
+// The glyph is a second, colour-independent cue (WCAG 1.4.1) so protocols stay
+// distinguishable for colour-blind users and in greyscale.
+const protoStyles: Record<ProtocolName, { token: string; label: string; icon: LucideIcon }> = {
+  HTTP: { token: '--color-proto-http', label: 'HTTP', icon: Globe },
+  GRPC: { token: '--color-proto-grpc', label: 'gRPC', icon: Server },
+  WS: { token: '--color-proto-ws', label: 'WS', icon: ArrowLeftRight },
+  GQL: { token: '--color-proto-gql', label: 'GQL', icon: Braces },
+  MCP: { token: '--color-proto-mcp', label: 'MCP', icon: Bot },
+  SSE: { token: '--color-proto-sse', label: 'SSE', icon: Rss },
+  KAFKA: { token: '--color-proto-kafka', label: 'Kafka', icon: Layers },
+  MQTT: { token: '--color-proto-mqtt', label: 'MQTT', icon: RadioTower },
+  SOCKETIO: { token: '--color-proto-socketio', label: 'IO', icon: Cable },
 };
+
+/** Short display label for a protocol (`websocket` → "WS", `kafka` → "Kafka"). */
+export function protocolLabel(protocol: string): string {
+  return protoStyles[normalizeProtocol(protocol)].label;
+}
+
+/** True when `p` names one of the 9 protocols (so ProtoChip won't fall back to HTTP). */
+export function isKnownProtocol(p: string): boolean {
+  const u = p.toUpperCase();
+  return u === 'GRAPHQL' || u === 'WEBSOCKET' || u === 'SOCKET.IO' || u in protoStyles;
+}
 
 export function normalizeProtocol(p: string): ProtocolName {
   const u = p.toUpperCase();
@@ -37,17 +62,26 @@ export function normalizeProtocol(p: string): ProtocolName {
 
 export interface ProtoChipProps extends Omit<React.HTMLAttributes<HTMLSpanElement>, 'children'> {
   protocol: string;
+  /** Show the protocol glyph before the label. Defaults to true. */
+  icon?: boolean;
   ref?: React.Ref<HTMLSpanElement>;
 }
 
-export function ProtoChip({ protocol, className, style, ref, ...props }: ProtoChipProps) {
+export function ProtoChip({
+  protocol,
+  icon = true,
+  className,
+  style,
+  ref,
+  ...props
+}: ProtoChipProps) {
   const key = normalizeProtocol(protocol);
-  const { token, label } = protoStyles[key];
+  const { token, label, icon: Glyph } = protoStyles[key];
   return (
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center h-5 px-1.5 font-mono font-bold uppercase text-sp-9 rounded-sp-chip',
+        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-9 rounded-sp-chip',
         className
       )}
       style={{
@@ -57,6 +91,7 @@ export function ProtoChip({ protocol, className, style, ref, ...props }: ProtoCh
       }}
       {...props}
     >
+      {icon && <Glyph aria-hidden="true" className="size-2.5 shrink-0" strokeWidth={2.5} />}
       {label}
     </span>
   );

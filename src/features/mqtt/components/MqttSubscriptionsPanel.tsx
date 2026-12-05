@@ -1,4 +1,5 @@
 import { Trash2 } from 'lucide-react';
+import { useId } from 'react';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -53,6 +54,8 @@ export function MqttSubscriptionsPanel({
   subTopic,
   subscriptions,
 }: MqttSubscriptionsPanelProps) {
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
   return (
     <TabsContent value="subscribe" className="flex-1 overflow-auto m-0">
       <Floater radius="panel" className="p-3 space-y-3">
@@ -86,28 +89,38 @@ export function MqttSubscriptionsPanel({
           <div className="flex flex-wrap items-end gap-4 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
             <div className="flex items-center gap-2 h-8">
               <Switch
+                id={fid('no-local')}
                 checked={subOptions.noLocal === true}
                 onCheckedChange={(checked) =>
                   onSubOptionsChange({ ...subOptions, noLocal: checked || undefined })
                 }
                 aria-label="No Local"
               />
-              <Label className="text-xs" title="Don't receive messages this client published">
-                No Local
+              <Label
+                htmlFor={fid('no-local')}
+                className="text-xs"
+                title="Don't receive messages this client published"
+              >
+                No local
               </Label>
             </div>
             <div className="flex items-center gap-2 h-8">
               <Switch
+                id={fid('rap')}
                 checked={subOptions.retainAsPublished === true}
                 onCheckedChange={(checked) =>
                   onSubOptionsChange({ ...subOptions, retainAsPublished: checked || undefined })
                 }
                 aria-label="Retain as Published"
               />
-              <Label className="text-xs">Retain as Published</Label>
+              <Label htmlFor={fid('rap')} className="text-xs">
+                Retain as published
+              </Label>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs sp-label">Retain handling</Label>
+              <Label htmlFor={fid('retain-handling')} className="text-xs sp-label">
+                Retain handling
+              </Label>
               <Select
                 value={String(subOptions.retainHandling ?? 0)}
                 onValueChange={(value) =>
@@ -117,7 +130,11 @@ export function MqttSubscriptionsPanel({
                   })
                 }
               >
-                <SelectTrigger className="h-8 text-xs w-56" aria-label="Retain handling">
+                <SelectTrigger
+                  id={fid('retain-handling')}
+                  className="h-8 text-xs w-56"
+                  aria-label="Retain handling"
+                >
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -128,8 +145,11 @@ export function MqttSubscriptionsPanel({
               </Select>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs sp-label">Subscription ID</Label>
+              <Label htmlFor={fid('sub-id')} className="text-xs sp-label">
+                Subscription ID
+              </Label>
               <Input
+                id={fid('sub-id')}
                 type="number"
                 min={1}
                 value={subIdentifier ?? ''}
@@ -146,7 +166,7 @@ export function MqttSubscriptionsPanel({
         )}
 
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Active subscriptions</Label>
+          <p className="text-xs sp-label">Active subscriptions</p>
           {subscriptions.length === 0 ? (
             <div className="text-sp-dim text-sp-11-5 italic">No active subscriptions.</div>
           ) : (
@@ -171,7 +191,7 @@ export function MqttSubscriptionsPanel({
                   </Badge>
                   <button
                     type="button"
-                    className="ml-auto text-sp-dim hover:text-red-400"
+                    className="ml-auto text-sp-dim hover:text-danger"
                     onClick={() => onUnsubscribe(subscription.topicFilter)}
                     aria-label={`Unsubscribe ${subscription.topicFilter}`}
                   >

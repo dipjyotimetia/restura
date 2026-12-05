@@ -22,7 +22,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     id: 'general',
     label: 'General',
     icon: Sliders,
-    keywords: ['theme', 'layout', 'orientation', 'history', 'telemetry', 'crash', 'privacy'],
+    keywords: ['layout', 'orientation', 'telemetry', 'crash', 'privacy'],
   },
   {
     id: 'appearance',
@@ -34,7 +34,7 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     id: 'requests',
     label: 'Requests',
     icon: Send,
-    keywords: ['timeout', 'redirects', 'ssl', 'tls', 'verify', 'cookies'],
+    keywords: ['timeout', 'redirects', 'ssl', 'tls', 'verify', 'cookies', 'history'],
   },
   { id: 'proxy', label: 'Proxy', icon: Network, keywords: ['socks', 'http proxy', 'pac'] },
   {
@@ -44,9 +44,14 @@ export const SETTINGS_SECTIONS: readonly SettingsSectionDefinition[] = [
     keywords: ['mtls', 'client certificate', 'ca', 'tls'],
   },
   { id: 'security', label: 'Security', icon: ShieldAlert, keywords: ['sandbox', 'scripts'] },
-  { id: 'secrets', label: 'Secrets', icon: KeyRound, keywords: ['vault', 'keychain', 'password'] },
+  {
+    id: 'secrets',
+    label: 'Keychain secrets',
+    icon: KeyRound,
+    keywords: ['vault', 'keychain', 'password', 'secrets'],
+  },
   { id: 'ai', label: 'AI', icon: Sparkles, keywords: ['assistant', 'provider', 'model', 'judge'] },
-  { id: 'mcp', label: 'MCP Server', icon: Bot, keywords: ['model context protocol', 'tools'] },
+  { id: 'mcp', label: 'MCP server', icon: Bot, keywords: ['model context protocol', 'tools'] },
   {
     id: 'data',
     label: 'Data',

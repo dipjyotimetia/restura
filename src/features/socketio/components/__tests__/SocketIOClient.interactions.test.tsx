@@ -88,7 +88,7 @@ describe('SocketIOClient — disconnected connection bar', () => {
     const id = seed({ url: '' });
     const { rerender } = render(<SocketIOClient />);
     expect(screen.getByRole('button', { name: 'Connect' })).toBeDisabled();
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('DISCONNECTED');
+    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Disconnected');
 
     act(() => {
       useSocketIOStore.getState().updateConnectionField(id, 'url', 'https://srv.example.com');
@@ -179,14 +179,14 @@ describe('SocketIOClient — disconnected connection bar', () => {
 });
 
 describe('SocketIOClient — live status', () => {
-  it('shows CONNECTING with the read-only URL and disconnects via the manager', () => {
+  it('shows Connecting with the read-only URL and cancels via the manager', () => {
     const id = seed({ url: 'https://srv', namespace: '/chat', status: 'connecting' });
     render(<SocketIOClient />);
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('CONNECTING');
+    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Connecting');
     expect(screen.queryByRole('textbox', { name: 'Namespace' })).toBeNull();
     expect(screen.queryByRole('button', { name: /Options/ })).toBeNull();
     expect(screen.getByText('https://srv/chat')).toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Disconnect' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(socketioManager.disconnect).toHaveBeenCalledWith(id);
   });
 
@@ -198,7 +198,7 @@ describe('SocketIOClient — live status', () => {
       reconnectionAttempts: Number.POSITIVE_INFINITY,
     });
     render(<SocketIOClient />);
-    expect(screen.getByTestId('socketio-status')).toHaveTextContent('RECONNECTING (3)');
+    expect(screen.getByTestId('socketio-status')).toHaveTextContent('Reconnecting (3)');
   });
 
   it('shows uptime once connected', () => {
@@ -274,7 +274,7 @@ describe('SocketIOClient — event log', () => {
     const id = seed({ url: 'https://srv' });
     const { rerender } = render(<SocketIOClient />);
     expect(
-      screen.getByText('No events yet. Connect and emit to see them here.')
+      screen.getByText('No events yet. Connect to start sending and receiving events.')
     ).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Clear events' })).toBeDisabled();
 

@@ -27,7 +27,7 @@ export function Stepper({
   return (
     <div
       className={cn(
-        'inline-flex items-center h-7 rounded-sp-btn bg-sp-surface-lo border border-sp-line focus-within:border-sp-accent/60 focus-within:ring-1 focus-within:ring-sp-accent/30',
+        'inline-flex items-center h-7 rounded-sp-btn bg-sp-surface-lo border border-sp-line focus-within:border-sp-accent/60 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
         className
       )}
       aria-label={ariaLabel}
@@ -50,7 +50,7 @@ export function Stepper({
         <button
           type="button"
           onClick={inc}
-          className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text"
+          className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
           aria-label="Increase"
         >
           <ChevronUp size={10} />
@@ -58,7 +58,7 @@ export function Stepper({
         <button
           type="button"
           onClick={dec}
-          className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text border-t border-sp-line"
+          className="flex-1 px-1.5 hover:bg-sp-hover text-sp-muted hover:text-sp-text border-t border-sp-line outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent"
           aria-label="Decrease"
         >
           <ChevronDown size={10} />

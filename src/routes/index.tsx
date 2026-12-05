@@ -8,7 +8,7 @@ import { SaveToCollectionDialog } from '@/components/shared/SaveToCollectionDial
 import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
 import StatusBar from '@/components/shared/StatusBar';
-import { CLOSE_ACTIVE_TAB_EVENT, TabBar } from '@/components/shared/TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
 import { WebNativeDownloadBanner } from '@/components/shared/WebNativeDownloadBanner';
 import WelcomeOnboarding, { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
@@ -22,8 +22,7 @@ import {
 } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
+import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
 import {
   type BugReportDiagnostics,
@@ -35,6 +34,7 @@ import {
   collectBugReportDiagnostics,
   copyBugReportScreenshot,
 } from '@/lib/shared/bug-report-client';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
@@ -111,7 +111,8 @@ export default function Home() {
 
   const aiPanelOpen = useAiChatStore((s) => s.panelOpen);
   const setAiPanelOpen = useAiChatStore((s) => s.setPanelOpen);
-  const enableAi = isElectron();
+  // Same gate as the TopBar's AI button, so button and panel can never disagree.
+  const enableAi = isCapableHere('ai.basic', isElectron());
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -175,16 +176,22 @@ export default function Home() {
 
   // Persisted request/response split (shared by every split protocol view).
   const sidebarCollapsed = settings.sidebarCollapsed === true;
-  // On phone/tablet widths the 268px sidebar would crush the first-run welcome
-  // screen; hide it (without touching the persisted setting) until the user
-  // leaves the welcome screen.
-  const isCompactViewport = useMediaQuery('(max-width: 899px)');
-  const sidebarHidden = sidebarCollapsed || (showWelcome && isCompactViewport);
-  const toggleSidebar = useCallback(
-    () =>
-      updateSettings({ sidebarCollapsed: !useSettingsStore.getState().settings.sidebarCollapsed }),
-    [updateSettings]
-  );
+  // Below ~1100px the 268px sidebar would crush the workspace (and the
+  // first-run welcome), so it becomes an overlay: hidden until toggled, and
+  // never written to the persisted `sidebarCollapsed` preference.
+  const isSidebarOverlay = useSidebarOverlay();
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  useEffect(() => {
+    if (!isSidebarOverlay) setOverlayOpen(false);
+  }, [isSidebarOverlay]);
+  const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
+  const toggleSidebar = useCallback(() => {
+    if (isSidebarOverlay) {
+      setOverlayOpen((o) => !o);
+      return;
+    }
+    updateSettings({ sidebarCollapsed: !useSettingsStore.getState().settings.sidebarCollapsed });
+  }, [isSidebarOverlay, updateSettings]);
 
   const handleSplitChange = useCallback(
     (split: number) => updateSettings({ requestResponseSplit: split }),
@@ -242,6 +249,12 @@ export default function Home() {
       combo: 'mod+b',
       allowInInput: true,
       handler: toggleSidebar,
+    },
+    {
+      combo: 'escape',
+      enabled: isSidebarOverlay && overlayOpen,
+      preventDefault: false,
+      handler: () => setOverlayOpen(false),
     },
     ...tabShortcuts,
   ]);
@@ -424,8 +437,6 @@ export default function Home() {
       {/* WindowChrome — fixed 44px top bar. The Sidebar lives below it so
           the chrome spans the full window width per design §3. */}
       <TopBar
-        requestMode={requestMode}
-        onRequestModeChange={handleRequestModeChange}
         onOpenImport={openImportDialog}
         setEnvManagerOpen={openEnvironmentManager}
         onOpenEnvSwitcher={openEnvironmentManager}
@@ -434,11 +445,21 @@ export default function Home() {
         onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
         onOpenBugReport={() => void handleOpenBugReport()}
         onToggleSidebar={toggleSidebar}
-        sidebarCollapsed={sidebarCollapsed}
+        sidebarCollapsed={sidebarHidden}
       />
       {!showWelcome && <WebNativeDownloadBanner />}
 
-      <div className="flex flex-1 overflow-hidden min-h-0">
+      <div className="relative flex flex-1 overflow-hidden min-h-0">
+        {isSidebarOverlay && overlayOpen && (
+          <button
+            type="button"
+            aria-label="Close sidebar"
+            tabIndex={-1}
+            onClick={() => setOverlayOpen(false)}
+            className="absolute inset-0 z-30 bg-scrim"
+            data-testid="sidebar-overlay-scrim"
+          />
+        )}
         <ClientHydration
           fallback={<div className="w-67 shrink-0 animate-pulse rounded-sp-panel" />}
         >
@@ -447,12 +468,21 @@ export default function Home() {
             initial={{ width: 0, opacity: 0 }}
             animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: 268, opacity: 1 }}
             transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
-            className="shrink-0 overflow-hidden"
+            className={
+              isSidebarOverlay
+                ? 'absolute inset-y-0 left-0 z-40 overflow-hidden bg-sp-surface shadow-elevation-2'
+                : 'shrink-0 overflow-hidden'
+            }
+            data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
             // Collapsed: out of the tab order and the accessibility tree.
             inert={sidebarHidden}
             aria-hidden={sidebarHidden || undefined}
           >
-            <Sidebar activePanel={activePanel} onOpenImport={openImportDialog} />
+            <Sidebar
+              activePanel={activePanel}
+              onOpenImport={openImportDialog}
+              offerSample={!showWelcome}
+            />
           </motion.div>
         </ClientHydration>
 
@@ -509,7 +539,10 @@ export default function Home() {
         {enableAi && aiPanelOpen && <ChatPanel onClose={() => setAiPanelOpen(false)} />}
       </div>
 
-      <StatusBar onOpenEnvironments={openEnvironmentManager} />
+      <StatusBar
+        onOpenEnvironments={openEnvironmentManager}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
+      />
 
       {paletteOpen && (
         <CommandPalette
@@ -520,6 +553,9 @@ export default function Home() {
           onOpenShortcuts={() => openSettings('shortcuts')}
           onOpenImport={openImportDialog}
           onSendRequest={canSendFromPalette ? handleSendRequest : undefined}
+          onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
+          onOpenBugReport={() => void handleOpenBugReport()}
+          onToggleSidebar={toggleSidebar}
           onChangeMode={handleRequestModeChange}
         />
       )}
@@ -585,6 +621,11 @@ function closeActiveTab() {
   window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT));
 }
 
+function moveActiveTab(step: 1 | -1) {
+  const { activeTabId } = useRequestStore.getState();
+  if (activeTabId) moveTab(activeTabId, step);
+}
+
 function cycleTab(step: 1 | -1) {
   const { tabs, activeTabId, switchTab } = useRequestStore.getState();
   if (tabs.length === 0) return;
@@ -611,6 +652,9 @@ function buildTabShortcuts(electron: boolean): Keybinding[] {
     ...(electron ? [] : bind('close-tab', closeActiveTab)),
     ...(electron ? [] : bind('reopen-tab', () => useRequestStore.getState().reopenClosedTab())),
     ...(electron ? [] : bind('new-tab', () => useRequestStore.getState().createNewRequest('http'))),
+    // Keyboard alternative to dragging a tab.
+    ...bind('move-tab-left', () => moveActiveTab(-1)),
+    ...bind('move-tab-right', () => moveActiveTab(1)),
   ];
   const jump = shortcutCombo('jump-tab', electron);
   if (jump) {

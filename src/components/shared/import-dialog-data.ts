@@ -218,15 +218,25 @@ export function detectImportFormat(text: string, fileName: string): ParsedImport
   if (pathname.endsWith('.bru')) return 'bruno';
   if (pathname.endsWith('.http') || pathname.endsWith('.rest')) return 'http';
   if (/^\s*(?:meta|vars)\s*\{/m.test(text)) return 'bruno';
-  if (/^\s*(?:###|[A-Z]+\s+https?:\/\/)/m.test(text)) return 'http';
+  // Structural JSON/YAML first: an OpenAPI/Insomnia YAML may carry a markdown
+  // "### Heading" or a "GET https://…" example inside a description block,
+  // which the `.http` text heuristic would otherwise claim.
   let data: unknown;
+  let parseError: unknown;
   try {
     data = JSON.parse(text);
   } catch {
-    data = load(text);
+    try {
+      data = load(text);
+    } catch (err) {
+      parseError = err;
+    }
   }
-  if (!data || typeof data !== 'object')
+  if (!data || typeof data !== 'object') {
+    if (/^\s*(?:###|[A-Z]+\s+https?:\/\/)/m.test(text)) return 'http';
+    if (parseError) throw parseError;
     throw new Error('Remote import format could not be detected.');
+  }
   // Hoppscotch "Export all collections" writes a top-level array.
   if (Array.isArray(data)) {
     if (data.length > 0 && data.every(isHoppscotchCollectionShape)) return 'hoppscotch';
@@ -345,3 +355,27 @@ export function isDirectoryDrop(dataTransfer: DataTransfer): boolean {
 
 export const DIRECTORY_DROP_MESSAGE =
   'Folders cannot be dropped here: drop a .zip of the collection folder, or use "Import folder".';
+
+/** A picked file whose sniffed format differs from the selected card. */
+export interface FormatMismatch {
+  file: File;
+  detected: Exclude<ImportType, 'url'>;
+}
+
+/** Display name of a format card, without a trailing "File" (".http File" → ".http"). */
+export function importFormatName(id: ImportType): string {
+  const name = FORMATS.find((f) => f.id === id)?.name ?? id;
+  return name.replace(/\s+file$/i, '');
+}
+
+/** Best-effort format sniff for a picked/dropped file; undefined when unsure. */
+export async function sniffImportFormat(
+  file: File
+): Promise<Exclude<ImportType, 'url'> | undefined> {
+  try {
+    if (file.name.toLowerCase().endsWith('.zip')) return await detectDroppedZip(file);
+    return detectImportFormat(await file.text(), file.name);
+  } catch {
+    return undefined;
+  }
+}

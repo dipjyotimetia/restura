@@ -6,6 +6,8 @@ import { SidebarEmptyState } from './SidebarEmptyState';
 import { WorkflowManager } from './sidebarLazyDialogs';
 
 interface SidebarWorkflowsPanelProps {
+  /** Starts a new collection from the empty state (workflows need one). */
+  onNewCollection?: () => void;
   collections: Collection[];
   collapsedGroups: Set<string>;
   workflowCounts: Record<string, number>;
@@ -15,6 +17,7 @@ interface SidebarWorkflowsPanelProps {
 }
 
 export function SidebarWorkflowsPanel({
+  onNewCollection,
   collections,
   collapsedGroups,
   workflowCounts,
@@ -29,6 +32,9 @@ export function SidebarWorkflowsPanel({
           icon={GitBranch}
           title="No collections yet"
           hint="Create a collection first to add workflows"
+          {...(onNewCollection && {
+            action: { label: 'New collection', onClick: onNewCollection },
+          })}
         />
       ) : (
         <div className="space-y-4">
@@ -49,7 +55,7 @@ export function SidebarWorkflowsPanel({
                     <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" aria-hidden="true" />
                   )}
                   <span className="truncate">{collection.name}</span>
-                  <span className="ml-auto shrink-0 text-[10px] tabular-nums text-sp-dim">
+                  <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
                     {workflowCounts[collection.id] ?? 0}
                   </span>
                 </button>

@@ -26,7 +26,7 @@ export const DialogOverlay = forwardRef<
   <DialogPrimitive.Overlay
     ref={ref}
     className={cn(
-      'fixed inset-0 z-50 bg-black/55 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+      'fixed inset-0 z-50 bg-scrim data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
       className
     )}
     {...props}
@@ -81,14 +81,14 @@ const DIALOG_HEADER_TONES = {
   warning: {
     badge:
       'linear-gradient(135deg, color-mix(in srgb, var(--color-warning) 22%, transparent), transparent 70%), var(--sp-surface-lo)',
-    icon: 'text-amber-500 dark:text-amber-400',
+    icon: 'text-warning',
   },
   danger: {
     // Rose (matching the rose-500 icon below), distinct from the status
     // --color-danger red — tinted from the same token the icon uses.
     badge:
       'linear-gradient(135deg, color-mix(in srgb, var(--color-rose-500) 20%, transparent), transparent 70%), var(--sp-surface-lo)',
-    icon: 'text-rose-500 dark:text-rose-400',
+    icon: 'text-danger',
   },
 } as const;
 

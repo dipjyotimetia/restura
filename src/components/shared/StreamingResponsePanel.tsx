@@ -23,6 +23,9 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
   const tabId = activeTab?.id;
   const running = useActiveStreamStore((s) => (tabId ? Boolean(s.cancels[tabId]) : false));
   const stop = useActiveStreamStore((s) => s.stop);
+  // Which stream the user stopped, so the viewer says "Stopped" rather than
+  // "Ended" (a new stream is a new iterable and starts unstopped).
+  const [stoppedEvents, setStoppedEvents] = useState<AsyncIterable<HttpStreamEvent> | null>(null);
   const tests = testResult?.tests ?? [];
   const tabs: ReadonlyArray<SubTab<StreamTab>> = [
     { value: 'stream', label: 'Stream' },
@@ -49,7 +52,10 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
               variant="outline"
               size="sm"
               className="h-7 mr-2"
-              onClick={() => stop(tabId)}
+              onClick={() => {
+                setStoppedEvents(events);
+                stop(tabId);
+              }}
               aria-label="Stop stream"
             >
               Stop
@@ -60,7 +66,7 @@ export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpS
         <SubTabBar tabs={tabs} value={tab} onChange={setTab} />
         {/* Kept mounted on the Tests tab so the event list keeps its place. */}
         <div className={tab === 'stream' ? 'flex-1 min-h-0' : 'hidden'}>
-          <StreamingResponseViewer events={events} />
+          <StreamingResponseViewer events={events} stopped={stoppedEvents === events} />
         </div>
         {tab === 'tests' && (
           <div className="flex-1 min-h-0">

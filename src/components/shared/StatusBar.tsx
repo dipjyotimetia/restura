@@ -1,7 +1,7 @@
 import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { envColorFor } from '@/components/shared/TopBar';
+import { EnvironmentQuickSwitch, envColorFor, ShortcutTooltip } from '@/components/shared/TopBar';
 import { Kbd } from '@/components/ui/spatial';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -9,7 +9,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 
 interface StatusBarProps {
-  /** Opens the Environment Manager from the environment indicator. */
+  /** Opens the Environment Manager (from the quick switch's "Manage environments…"). */
   onOpenEnvironments?: () => void;
   // Optional — orchestrator wires this when migrating to the new chrome.
   // Falls back to the legacy `⌘K` keyboard-event dispatch so the bar still
@@ -31,8 +31,8 @@ function withAlpha(hex: string, alpha: number): string {
 /**
  * Bottom status bar — 28px, hairline border-top, all mono 11.
  *
- * Left cluster:  env dot + name · ⚡ + today's request count · "Auto-save"
- * Right cluster: version · ⌘K Palette
+ * Left cluster:  env quick switch (same menu as the top-bar pill) · ⚡ + today's request count
+ * Right cluster: version (when the build stamps one) · ⌘K Palette
  *
  * Heavy state (active env, history count) reads through Zustand selectors so
  * the bar stays cheap to re-render — no per-second tickers, no resize listeners.
@@ -62,9 +62,10 @@ export default function StatusBar({
   const envColor = envColorFor(activeEnv);
   const envName = activeEnv?.name ?? 'No environment';
 
+  // No made-up fallback: an unstamped build shows no version at all.
   const version = useMemo(() => {
     const v = import.meta.env.VITE_APP_VERSION;
-    return v && typeof v === 'string' ? (v.startsWith('v') ? v : `v${v}`) : 'v1.0.0';
+    return v && typeof v === 'string' ? (v.startsWith('v') ? v : `v${v}`) : null;
   }, []);
 
   const triggerPaletteFallback = () => {
@@ -95,23 +96,28 @@ export default function StatusBar({
     >
       {/* Left cluster */}
       <div className="flex items-center gap-3 min-w-0">
-        <button
-          type="button"
-          onClick={onOpenEnvironments}
-          disabled={!onOpenEnvironments}
-          aria-label={`Manage environments (current: ${envName})`}
-          className="flex items-center gap-2 min-w-0 rounded-sp-btn px-1 -mx-1 hover:bg-sp-hover disabled:hover:bg-transparent focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-        >
-          <span
-            aria-hidden="true"
-            className="block size-1.5 rounded-full shrink-0"
-            style={{
-              background: envColor,
-              boxShadow: `0 0 0 3px ${withAlpha(envColor, 0x33)}`,
-            }}
-          />
-          <span className="truncate text-sp-text/80">{envName}</span>
-        </button>
+        <EnvironmentQuickSwitch
+          align="start"
+          side="top"
+          onOpenManager={() => onOpenEnvironments?.()}
+          trigger={
+            <button
+              type="button"
+              aria-label={`Quick switch environment (current: ${envName})`}
+              className="flex items-center gap-2 min-w-0 rounded-sp-btn px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+            >
+              <span
+                aria-hidden="true"
+                className="block size-1.5 rounded-full shrink-0"
+                style={{
+                  background: envColor,
+                  boxShadow: `0 0 0 3px ${withAlpha(envColor, 0x33)}`,
+                }}
+              />
+              <span className="truncate text-sp-text/80">{envName}</span>
+            </button>
+          }
+        />
         <span role="status" className="sr-only">
           {`Environment: ${envName}`}
         </span>
@@ -126,33 +132,33 @@ export default function StatusBar({
             {todayCount} {todayCount === 1 ? 'request' : 'requests'}
           </span>
         </div>
-
-        <span className="text-sp-dim max-[640px]:hidden" aria-hidden="true">
-          ·
-        </span>
-
-        <span className="max-[640px]:hidden">Auto-save</span>
       </div>
 
       {/* Right cluster */}
       <div className="flex items-center gap-3">
-        <span className="max-[640px]:hidden">{version}</span>
-        <span className="text-sp-dim max-[640px]:hidden" aria-hidden="true">
-          ·
-        </span>
-        <button
-          type="button"
-          onClick={handlePalette}
-          aria-label="Open command palette"
-          className={cn(
-            'inline-flex items-center gap-1.5',
-            'text-sp-muted hover:text-sp-text transition-colors',
-            'focus:outline-none focus-visible:text-sp-text'
-          )}
-        >
-          <Kbd size="xs">{modLabel('K')}</Kbd>
-          <span>Palette</span>
-        </button>
+        {version && (
+          <>
+            <span className="max-[640px]:hidden">{version}</span>
+            <span className="text-sp-dim max-[640px]:hidden" aria-hidden="true">
+              ·
+            </span>
+          </>
+        )}
+        <ShortcutTooltip label="Open command palette" shortcutId="palette" side="top">
+          <button
+            type="button"
+            onClick={handlePalette}
+            aria-label="Open command palette"
+            className={cn(
+              'inline-flex items-center gap-1.5 rounded-sp-btn px-1 -mx-1',
+              'text-sp-muted hover:text-sp-text transition-colors',
+              'focus:outline-none focus-visible:text-sp-text focus-visible:ring-2 focus-visible:ring-sp-accent'
+            )}
+          >
+            <Kbd size="xs">{modLabel('K')}</Kbd>
+            <span>Palette</span>
+          </button>
+        </ShortcutTooltip>
       </div>
     </footer>
   );

@@ -3,12 +3,11 @@
 import { Copy, ExternalLink, HardDrive, RefreshCw, RotateCw, Trash2 } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { MethodChip, ProtoChip } from '@/components/ui/spatial';
 import {
   formatLongTimestamp,
-  getMethodColor,
   getStatusTextColor,
   httpLikeStatus,
 } from '@/lib/shared/console-format';
@@ -177,7 +176,6 @@ export default function DiskTab() {
         <ScrollArea className="flex-1">
           {entries.map((entry, idx) => {
             const isSelected = selected?.ts === entry.ts && selected.url === entry.url;
-            const mc = getMethodColor(entry.method);
             const displayStatus = httpLikeStatus(entry.protocol, entry.status);
             return (
               <button
@@ -192,12 +190,7 @@ export default function DiskTab() {
                 )}
               >
                 <div className="flex items-center gap-2 mb-0.5">
-                  <Badge
-                    variant="outline"
-                    className={cn('text-sp-11 px-1.5 py-0 font-semibold', mc)}
-                  >
-                    {entry.method}
-                  </Badge>
+                  <MethodChip method={entry.method} size="sm" />
                   <span
                     className={cn(
                       'text-xs font-medium tabular-nums',
@@ -206,11 +199,7 @@ export default function DiskTab() {
                   >
                     {displayStatus || 'ERR'}
                   </span>
-                  {entry.protocol !== 'http' && (
-                    <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase">
-                      {entry.protocol}
-                    </Badge>
-                  )}
+                  {entry.protocol !== 'http' && <ProtoChip protocol={entry.protocol} />}
                   <span className="text-sp-11 text-muted-foreground ml-auto">
                     {formatLongTimestamp(entry.ts)}
                   </span>
@@ -237,15 +226,7 @@ export default function DiskTab() {
         {selected ? (
           <div className="space-y-3 text-xs">
             <div className="flex items-center gap-2">
-              <Badge
-                variant="outline"
-                className={cn(
-                  'text-sp-11 px-1.5 py-0 font-semibold',
-                  getMethodColor(selected.method)
-                )}
-              >
-                {selected.method}
-              </Badge>
+              <MethodChip method={selected.method} size="sm" />
               <span className={cn('font-medium tabular-nums', getStatusTextColor(selectedStatus))}>
                 {selectedStatus || 'ERR'}
               </span>
@@ -256,7 +237,7 @@ export default function DiskTab() {
             </div>
             <div className="font-mono break-all bg-muted/40 rounded p-2">{selected.url}</div>
             {selected.error && (
-              <div className="text-red-500 bg-red-500/5 border border-red-500/20 rounded p-2 font-mono">
+              <div className="text-danger bg-danger/5 border border-danger/20 rounded p-2 font-mono">
                 {selected.error}
               </div>
             )}

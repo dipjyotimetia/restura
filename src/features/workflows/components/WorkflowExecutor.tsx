@@ -78,7 +78,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
                       step?.status === 'failed'
                         ? 'text-destructive'
                         : step?.status === 'skipped'
-                          ? 'text-amber-500'
+                          ? 'text-warning'
                           : 'text-muted-foreground'
                     }
                   >
@@ -101,7 +101,7 @@ export function WorkflowExecutor({ workflow, open, onOpenChange }: WorkflowExecu
           </p>
         )}
         {awaitingMutationConfirmation && (
-          <div className="rounded border border-amber-500/50 bg-amber-500/10 p-3 text-sm">
+          <div className="rounded border border-warning/50 bg-warning/10 p-3 text-sm">
             <p className="font-medium">This workflow will run GraphQL mutations.</p>
             <ul className="mt-1 list-inside list-disc text-muted-foreground">
               {getMutationSteps(workflow).map((mutation) => (

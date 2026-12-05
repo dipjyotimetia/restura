@@ -16,7 +16,7 @@ export function UnappliedAuthNotice({
 }: UnappliedAuthNoticeProps) {
   return (
     <p
-      className="p-3 rounded bg-amber-500/10 border border-amber-500/20 text-xs text-amber-500 flex items-center gap-2"
+      className="p-3 rounded bg-warning/10 border border-warning/20 text-xs text-warning flex items-center gap-2"
       data-testid={testId}
     >
       <AlertTriangle className="h-3.5 w-3.5 shrink-0" />

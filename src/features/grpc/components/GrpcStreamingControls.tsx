@@ -24,12 +24,15 @@ interface GrpcStreamingControlsProps {
   streamControl: StreamControl | null;
   methodType: GrpcMethodType;
   onCancel: () => void;
+  /** Render the Cancel button. Off where the target bar's PrimaryAction already cancels. */
+  showCancel?: boolean;
 }
 
 export default function GrpcStreamingControls({
   streamControl,
   methodType,
   onCancel,
+  showCancel = true,
 }: GrpcStreamingControlsProps) {
   const [messageInput, setMessageInput] = useState('{}');
   const [sendError, setSendError] = useState<string | null>(null);
@@ -110,15 +113,17 @@ export default function GrpcStreamingControls({
           )}
         </div>
       )}
-      <Button
-        variant="destructive"
-        size="sm"
-        onClick={onCancel}
-        className="h-7 shrink-0"
-        aria-label="Cancel stream"
-      >
-        Cancel
-      </Button>
+      {showCancel && (
+        <Button
+          variant="destructive"
+          size="sm"
+          onClick={onCancel}
+          className="h-7 shrink-0"
+          aria-label="Cancel stream"
+        >
+          Cancel
+        </Button>
+      )}
     </div>
   );
 }

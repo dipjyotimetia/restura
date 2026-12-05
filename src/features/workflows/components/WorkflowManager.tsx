@@ -139,7 +139,15 @@ export function WorkflowManager({
         </div>
       </div>
       {workflows.length === 0 ? (
-        <div className="py-8 text-center text-sm text-muted-foreground">No workflows yet</div>
+        <div className="flex flex-col items-center gap-3 px-3 py-8 text-center">
+          <p className="text-sm text-muted-foreground">
+            Chain saved requests, passing values from one response into the next.
+          </p>
+          <Button size="sm" variant="outline" onClick={() => setShowNewDialog(true)}>
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            New workflow
+          </Button>
+        </div>
       ) : (
         <div className="space-y-1">
           {workflows.map((workflow) => (
@@ -223,6 +231,7 @@ export function WorkflowManager({
           </DialogHeader>
           <Input
             autoFocus
+            aria-label="Workflow name"
             placeholder="Workflow name"
             value={workflowName}
             onChange={(event) => setWorkflowName(event.target.value)}

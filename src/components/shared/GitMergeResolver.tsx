@@ -7,6 +7,7 @@ import type {
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
 type ConflictedState = Extract<GitMergeState, { phase: 'conflicted' }>;
@@ -72,9 +73,9 @@ export function GitMergeResolver({
   };
 
   return (
-    <section className="space-y-3 rounded-sp-btn border border-amber-500/30 bg-amber-500/5 p-3">
+    <section className="space-y-3 rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
       <div>
-        <div className="text-sp-12 font-medium text-amber-400">Merge interrupted</div>
+        <div className="text-sp-12 font-medium text-warning">Merge interrupted</div>
         <p className="mt-1 text-sp-11-5 text-sp-muted">
           Resolve every file below. Restura reconstructs this list from Git’s index, so it remains
           available after closing and reopening the dialog.
@@ -91,6 +92,7 @@ export function GitMergeResolver({
               aria-label={`Resolve ${conflict.path}`}
               className={cn(
                 'w-full rounded-sp-btn border px-2.5 py-2 text-left font-mono text-sp-11-5 transition-colors',
+                'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 detail?.id === conflict.id
                   ? 'border-sp-accent/50 bg-sp-accent/10 text-sp-text'
                   : 'border-sp-line text-sp-muted hover:bg-sp-hover'
@@ -196,7 +198,7 @@ function StructuredConflictEditor({
                   onClick={() => choose(conflict.path, choice)}
                   aria-label={`Use ${choice} for ${conflict.path || '/'}`}
                   className={cn(
-                    'min-w-0 rounded-sp-btn border p-2 text-left text-sp-11-5 disabled:opacity-40',
+                    'min-w-0 rounded-sp-btn border p-2 text-left text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                     choices[conflict.path] === choice
                       ? 'border-sp-accent bg-sp-accent/10'
                       : 'border-sp-line hover:bg-sp-hover'
@@ -216,7 +218,7 @@ function StructuredConflictEditor({
             onClick={() => choose(conflict.path, 'delete')}
             aria-label={`Remove ${conflict.path || '/'}`}
             className={cn(
-              'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40',
+              'mt-2 rounded-sp-btn border px-2 py-1 text-sp-11-5 disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
               choices[conflict.path] === 'delete'
                 ? 'border-sp-accent bg-sp-accent/10'
                 : 'border-sp-line hover:bg-sp-hover'
@@ -231,16 +233,16 @@ function StructuredConflictEditor({
         onChange={(event) => setContent(event.target.value)}
         aria-label="Resolved file content"
         rows={9}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 outline-none focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
-      <button
-        type="button"
+      <Button
+        variant="glow"
+        size="sm"
         disabled={busy || !complete}
         onClick={() => void onSubmit({ conflictId: detail.id, kind: 'content', content })}
-        className="rounded-sp-btn bg-sp-accent/15 px-3 py-1.5 text-sp-12 font-medium text-sp-accent disabled:opacity-50"
       >
         Resolve file
-      </button>
+      </Button>
     </div>
   );
 }
@@ -275,16 +277,16 @@ function TextConflictEditor({
         value={content}
         onChange={(event) => setContent(event.target.value)}
         rows={10}
-        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 outline-none focus:border-sp-line-strong"
+        className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
-      <button
-        type="button"
+      <Button
+        variant="glow"
+        size="sm"
         disabled={busy}
         onClick={() => void onSubmit({ conflictId: detail.id, kind: 'content', content })}
-        className="rounded-sp-btn bg-sp-accent/15 px-3 py-1.5 text-sp-12 font-medium text-sp-accent disabled:opacity-50"
       >
         Resolve file
-      </button>
+      </Button>
     </div>
   );
 }
@@ -325,7 +327,7 @@ function ChoiceButtons({
           onClick={() =>
             void onSubmit({ conflictId: detail.id, kind: 'choice', choice: choice.key })
           }
-          className="rounded-sp-btn border border-sp-line px-2.5 py-1.5 text-sp-11-5 text-sp-muted hover:bg-sp-hover disabled:opacity-40"
+          className="rounded-sp-btn border border-sp-line px-2.5 py-1.5 text-sp-11-5 text-sp-muted hover:bg-sp-hover disabled:opacity-40 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           {choice.label}
         </button>

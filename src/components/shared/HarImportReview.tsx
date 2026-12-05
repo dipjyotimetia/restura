@@ -60,7 +60,7 @@ export function HarImportReview({
         </button>
       </div>
       {preview.warnings.length > 0 && (
-        <div className="rounded-sp-btn border border-amber-500/30 bg-amber-500/10 p-3 text-sp-12 text-amber-200">
+        <div className="rounded-sp-btn border border-warning/30 bg-warning/10 p-3 text-sp-12 text-warning">
           {preview.warnings.length} conversion warning
           {preview.warnings.length === 1 ? '' : 's'} will be retained with the import.
         </div>
@@ -98,7 +98,7 @@ export function HarImportReview({
               <span className="min-w-0 text-sp-12 text-sp-text">
                 <span className="font-mono font-medium">{entry.name}</span>
                 <span className="ml-2 break-all text-sp-muted">{entry.url}</span>
-                {entry.stateChanging && <span className="ml-2 text-amber-300">State-changing</span>}
+                {entry.stateChanging && <span className="ml-2 text-warning">State-changing</span>}
               </span>
             </label>
           ))}

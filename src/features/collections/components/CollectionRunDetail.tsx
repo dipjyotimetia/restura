@@ -2,7 +2,7 @@ import { CheckCircle2, Download, MinusCircle, Play, XCircle } from 'lucide-react
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { PROTOCOL_COLORS, PROTOCOL_LABELS } from '@/lib/shared/constants';
+import { RequestChip } from '@/components/ui/spatial';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { cn } from '@/lib/shared/utils';
 import {
@@ -13,62 +13,44 @@ import {
 import type { CollectionRequestResult, CollectionRunResult } from '../lib/collectionRunner';
 
 function StatusIcon({ status }: { status: CollectionRequestResult['status'] }) {
-  if (status === 'success')
-    return <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500 shrink-0" />;
-  if (status === 'failed') return <XCircle className="h-3.5 w-3.5 text-red-500 shrink-0" />;
-  return <MinusCircle className="h-3.5 w-3.5 text-amber-500 shrink-0" />;
+  if (status === 'success') return <CheckCircle2 className="h-3.5 w-3.5 text-success shrink-0" />;
+  if (status === 'failed') return <XCircle className="h-3.5 w-3.5 text-danger shrink-0" />;
+  return <MinusCircle className="h-3.5 w-3.5 text-warning shrink-0" />;
 }
 
 function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () => void }) {
-  const label = PROTOCOL_LABELS[r.protocol] ?? r.protocol.toUpperCase();
-  const color = PROTOCOL_COLORS[r.protocol];
   return (
     <div className="px-3 py-2 space-y-1">
       <div className="flex items-center gap-2 text-xs">
         <StatusIcon status={r.status} />
-        <span
-          className={cn(
-            'shrink-0 rounded px-1 py-0.5 text-[9px] font-mono font-medium leading-none',
-            color ?? 'bg-muted text-muted-foreground border border-border'
-          )}
-        >
-          {label}
-        </span>
+        <RequestChip type={r.protocol} fallback={r.protocol.toUpperCase()} />
         <span className="flex-1 truncate">{r.itemName}</span>
-        <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+        <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
           {r.durationMs != null ? `${r.durationMs}ms` : ''}
         </span>
         {r.httpStatus != null && (
           <span
             className={cn(
-              'font-mono text-[10px] font-bold px-1 py-0.5 rounded',
-              r.status === 'success'
-                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                : 'bg-red-500/10 text-red-600 dark:text-red-400'
+              'font-mono text-sp-11 font-bold px-1 py-0.5 rounded',
+              r.status === 'success' ? 'bg-success/10 text-success' : 'bg-danger/10 text-danger'
             )}
           >
             {r.httpStatus}
           </span>
         )}
       </div>
-      {r.skippedReason && (
-        <p className="pl-6 text-[10px] text-amber-600 dark:text-amber-400">{r.skippedReason}</p>
-      )}
-      {r.error && <p className="pl-6 text-[10px] text-red-600 dark:text-red-400">{r.error}</p>}
+      {r.skippedReason && <p className="pl-6 text-sp-11 text-warning">{r.skippedReason}</p>}
+      {r.error && <p className="pl-6 text-sp-11 text-danger">{r.error}</p>}
       {r.assertions.length > 0 && (
         <div className="pl-6 space-y-0.5">
           {r.assertions.map((a, i) => (
-            <div key={i} className="flex items-center gap-1.5 text-[10px]">
+            <div key={i} className="flex items-center gap-1.5 text-sp-11">
               {a.passed ? (
-                <CheckCircle2 className="h-3 w-3 text-emerald-500 shrink-0" />
+                <CheckCircle2 className="h-3 w-3 text-success shrink-0" />
               ) : (
-                <XCircle className="h-3 w-3 text-red-500 shrink-0" />
+                <XCircle className="h-3 w-3 text-danger shrink-0" />
               )}
-              <span
-                className={cn(
-                  a.passed ? 'text-muted-foreground' : 'text-red-600 dark:text-red-400'
-                )}
-              >
+              <span className={cn(a.passed ? 'text-muted-foreground' : 'text-danger')}>
                 {a.name}
                 {a.error ? ` — ${a.error}` : ''}
               </span>
@@ -77,7 +59,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
         </div>
       )}
       {r.evidence && (
-        <div className="pl-6 space-y-1 text-[10px] text-muted-foreground">
+        <div className="pl-6 space-y-1 text-sp-11 text-muted-foreground">
           <p>
             {r.evidence.unavailable
               ? r.evidence.binary
@@ -93,7 +75,7 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
         </div>
       )}
       {onRerun && (
-        <Button variant="ghost" size="sm" className="ml-6 h-6 text-[10px]" onClick={onRerun}>
+        <Button variant="ghost" size="sm" className="ml-6 h-6 text-sp-11" onClick={onRerun}>
           <Play className="mr-1 h-3 w-3" /> Run request
         </Button>
       )}
@@ -137,17 +119,13 @@ export function CollectionRunDetail({
           <DialogTitle className="flex items-center gap-3">
             <span>{run.scopeName}</span>
             <span className="text-xs font-mono font-normal text-muted-foreground">
-              <span className="text-emerald-600 dark:text-emerald-400">
-                {run.summary.passed} passed
-              </span>
+              <span className="text-success">{run.summary.passed} passed</span>
               {' · '}
-              <span className="text-red-600 dark:text-red-400">{run.summary.failed} failed</span>
+              <span className="text-danger">{run.summary.failed} failed</span>
               {run.summary.skipped > 0 && (
                 <>
                   {' · '}
-                  <span className="text-amber-600 dark:text-amber-400">
-                    {run.summary.skipped} skipped
-                  </span>
+                  <span className="text-warning">{run.summary.skipped} skipped</span>
                 </>
               )}
               {' · '}
@@ -158,7 +136,7 @@ export function CollectionRunDetail({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 text-[10px]"
+              className="h-7 text-sp-11"
               onClick={() =>
                 onRerun?.(run.requests.filter((r) => r.status === 'failed').map((r) => r.itemId))
               }
@@ -169,7 +147,7 @@ export function CollectionRunDetail({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 text-[10px]"
+              className="h-7 text-sp-11"
               onClick={() =>
                 downloadBlob(renderCollectionRunJson(run), `restura-run-${run.id}.json`)
               }
@@ -179,7 +157,7 @@ export function CollectionRunDetail({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 text-[10px]"
+              className="h-7 text-sp-11"
               onClick={() =>
                 downloadBlob(
                   renderCollectionRunJUnit(run),
@@ -193,7 +171,7 @@ export function CollectionRunDetail({
             <Button
               variant="outline"
               size="sm"
-              className="h-7 text-[10px]"
+              className="h-7 text-sp-11"
               onClick={() =>
                 downloadBlob(
                   renderCollectionRunHtml(run),
@@ -206,7 +184,7 @@ export function CollectionRunDetail({
             </Button>
           </div>
           {comparisonRun && (
-            <p className="text-[10px] text-muted-foreground">
+            <p className="text-sp-11 text-muted-foreground">
               Comparing with {comparisonRun.scopeName}; missing, redacted, or truncated evidence is
               inconclusive.
             </p>
@@ -216,7 +194,7 @@ export function CollectionRunDetail({
           {iterations.map((iter) => (
             <div key={iter}>
               {showIterationHeaders && (
-                <div className="sticky top-0 bg-muted px-3 py-1 text-[10px] font-mono font-semibold text-muted-foreground">
+                <div className="sticky top-0 bg-muted px-3 py-1 text-sp-11 font-mono font-semibold text-muted-foreground">
                   Iteration {iter + 1}
                 </div>
               )}
@@ -235,7 +213,7 @@ export function CollectionRunDetail({
                     <div key={`${r.itemId}-${i}`}>
                       <RequestRow r={r} onRerun={onRerun ? () => onRerun([r.itemId]) : undefined} />
                       {comparisonRun && (
-                        <p className="px-9 pb-2 text-[10px] text-muted-foreground">
+                        <p className="px-9 pb-2 text-sp-11 text-muted-foreground">
                           {!other
                             ? 'No matching request in comparison run.'
                             : changed

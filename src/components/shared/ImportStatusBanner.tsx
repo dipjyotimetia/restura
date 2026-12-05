@@ -1,9 +1,10 @@
-import { AlertCircle, CheckCircle2 } from 'lucide-react';
+import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { Floater } from '@/components/ui/spatial';
 import type { ImportWarning } from '@/features/collections/lib/importers';
 import { cn } from '@/lib/shared/utils';
+import { type ImportType, importFormatName } from './import-dialog-data';
 
 export type ImportStatusBannerProps =
   | { status: 'idle' }
@@ -18,6 +19,8 @@ export type ImportStatusBannerProps =
   | {
       status: 'error';
       errorMessage: string;
+      /** Errors stay until dismissed (they used to vanish after 3 s). */
+      onDismiss?: () => void;
     };
 
 export function ImportStatusBanner(props: ImportStatusBannerProps) {
@@ -29,14 +32,24 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
       <Floater
         radius="panel"
         elevation="inset"
-        className="p-3.5 flex items-start gap-2.5 border border-rose-500/30"
-        style={{ background: 'rgba(244,63,94,0.08)' }}
+        role="alert"
+        className="p-3.5 flex items-start gap-2.5 border border-danger/30 bg-danger/10"
       >
-        <AlertCircle size={16} className="text-rose-400 shrink-0 mt-0.5" aria-hidden="true" />
-        <div className="min-w-0">
-          <div className="text-sp-13 text-rose-300 font-medium">Import failed</div>
-          <p className="text-sp-12 text-rose-300/80 mt-0.5 break-words">{props.errorMessage}</p>
+        <AlertCircle size={16} className="text-danger shrink-0 mt-0.5" aria-hidden="true" />
+        <div className="min-w-0 flex-1">
+          <div className="text-sp-13 text-danger font-medium">Import failed</div>
+          <p className="text-sp-12 text-danger/80 mt-0.5 break-words">{props.errorMessage}</p>
         </div>
+        {props.onDismiss && (
+          <button
+            type="button"
+            aria-label="Dismiss error"
+            onClick={props.onDismiss}
+            className="shrink-0 rounded-sp-btn p-1 text-danger/80 hover:bg-sp-hover hover:text-danger focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        )}
       </Floater>
     );
   }
@@ -48,11 +61,10 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
       <Floater
         radius="panel"
         elevation="inset"
-        className="p-3.5 flex items-center gap-2.5 border border-emerald-500/30"
-        style={{ background: 'rgba(16,185,129,0.08)' }}
+        className="p-3.5 flex items-center gap-2.5 border border-success/30 bg-success/10"
       >
-        <CheckCircle2 size={16} className="text-emerald-400 shrink-0" aria-hidden="true" />
-        <span className="text-sp-13 text-emerald-300 font-medium">
+        <CheckCircle2 size={16} className="text-success shrink-0" aria-hidden="true" />
+        <span className="text-sp-13 text-success font-medium">
           {environmentOnlyName
             ? `Imported environment: ${environmentOnlyName}`
             : collectionName
@@ -67,11 +79,10 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
     <Floater
       radius="panel"
       elevation="inset"
-      className="p-3.5 border border-amber-500/30"
-      style={{ background: 'rgba(245,158,11,0.08)' }}
+      className="p-3.5 border border-warning/30 bg-warning/10"
     >
       <div className="flex items-center justify-between gap-3 mb-2">
-        <div className="flex items-center gap-2 text-amber-300 font-medium text-sp-13">
+        <div className="flex items-center gap-2 text-warning font-medium text-sp-13">
           <AlertCircle size={16} className="shrink-0" aria-hidden="true" />
           <span>
             {collectionName ? `Imported "${collectionName}"` : 'Imported'} with {warnings.length}{' '}
@@ -91,7 +102,8 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
             className={cn(
               'inline-flex items-center h-7 px-3 rounded-sp-btn',
               'bg-sp-surface border border-sp-line text-sp-text text-sp-11 font-medium',
-              'hover:bg-sp-hover transition-colors'
+              'hover:bg-sp-hover transition-colors',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
             Copy warnings
@@ -102,7 +114,8 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
             className={cn(
               'inline-flex items-center h-7 px-3 rounded-sp-btn',
               'bg-sp-surface border border-sp-line text-sp-text text-sp-11 font-medium',
-              'hover:bg-sp-hover transition-colors'
+              'hover:bg-sp-hover transition-colors',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
             Dismiss
@@ -112,7 +125,7 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
       <ul className="space-y-1 text-sp-12 text-sp-muted max-h-40 overflow-y-auto pr-1">
         {(showAll ? warnings : warnings.slice(0, WARNING_CAP)).map((warning, index) => (
           <li key={index} className="flex gap-2">
-            <span className="text-amber-400/70 shrink-0">›</span>
+            <span className="text-warning/70 shrink-0">›</span>
             <span>{describeWarning(warning)}</span>
           </li>
         ))}
@@ -122,7 +135,7 @@ export function ImportStatusBanner(props: ImportStatusBannerProps) {
             <button
               type="button"
               onClick={() => setShowAll(true)}
-              className="not-italic underline text-sp-text hover:text-amber-300"
+              className="not-italic underline text-sp-text hover:text-warning"
             >
               Show all {warnings.length}
             </button>
@@ -176,4 +189,56 @@ export function describeWarning(warning: ImportWarning): string {
     default:
       return 'Unknown warning';
   }
+}
+
+interface ImportFormatMismatchProps {
+  /** Format the file looks like. */
+  detected: Exclude<ImportType, 'url'>;
+  /** The selected card. */
+  selected: Exclude<ImportType, 'url'>;
+  /** Import the file as the chosen format. */
+  onChoose: (type: Exclude<ImportType, 'url'>) => void;
+}
+
+/** "This looks like an OpenAPI file" prompt when a picked file disagrees with the card. */
+export function ImportFormatMismatch({ detected, selected, onChoose }: ImportFormatMismatchProps) {
+  const detectedName = importFormatName(detected);
+  const selectedName = importFormatName(selected);
+  const article = /^[aeiou]/i.test(detectedName) ? 'an' : 'a';
+  const buttonClass = cn(
+    'inline-flex items-center h-7 px-3 rounded-sp-btn text-sp-11 font-medium transition-colors',
+    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+  );
+  return (
+    <Floater
+      radius="panel"
+      elevation="inset"
+      role="status"
+      className="p-3.5 flex flex-wrap items-center justify-between gap-3 border border-info/30 bg-info/10"
+    >
+      <div className="flex items-center gap-2 text-sp-13 text-sp-text">
+        <AlertCircle size={16} className="text-info shrink-0" aria-hidden="true" />
+        <span>{`This looks like ${article} ${detectedName} file. Import it as ${detectedName}?`}</span>
+      </div>
+      <div className="flex items-center gap-1.5">
+        <button
+          type="button"
+          onClick={() => onChoose(selected)}
+          className={cn(
+            buttonClass,
+            'border border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
+          )}
+        >
+          {`Import as ${selectedName}`}
+        </button>
+        <button
+          type="button"
+          onClick={() => onChoose(detected)}
+          className={cn(buttonClass, 'bg-sp-accent text-white hover:opacity-90')}
+        >
+          {`Import as ${detectedName}`}
+        </button>
+      </div>
+    </Floater>
+  );
 }

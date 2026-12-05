@@ -1,18 +1,17 @@
 'use client';
 
 import { parseJsonLossless } from '@shared/graphql/lossless-json';
-import { CheckCircle, Loader2, PanelLeft, Plug, PlugZap, Send } from 'lucide-react';
+import { CheckCircle } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
-import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Button } from '@/components/ui/button';
+import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
+import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
-import AuthConfiguration from '@/features/auth/components/AuthConfig';
-import { InheritedAuthHint } from '@/features/auth/components/InheritedAuthHint';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import {
   GRAPHQL_SENT_BODY_OPTION,
   parseGraphQLErrors,
@@ -54,9 +53,7 @@ import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
-import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { cn } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -75,6 +72,7 @@ import { GraphQLQueryToolbar } from './GraphQLQueryToolbar';
 import { GraphQLSchemaHint } from './GraphQLSchemaHint';
 import { GraphQLSubscriptionErrors } from './GraphQLSubscriptionErrors';
 import { GraphQLSubscriptionLog } from './GraphQLSubscriptionLog';
+import { GraphQLTargetBar } from './GraphQLTargetBar';
 import { LoadSchemaDialog } from './LoadSchemaDialog';
 import SchemaExplorer from './SchemaExplorer';
 import { SubscriptionAuthNotice } from './SubscriptionAuthNotice';
@@ -136,6 +134,7 @@ function GraphQLRequestBuilder() {
   const subscriptionClientRef = useRef<GraphQLSubscriptionClient | null>(null);
   // The subscription belongs to the tab that opened it: tear it down (and drop
   // its log) when the active tab changes and when the builder unmounts.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: re-run (tear down) on every tab switch.
   useLayoutEffect(
     () => () => {
       subscriptionClientRef.current?.disconnect();
@@ -150,6 +149,17 @@ function GraphQLRequestBuilder() {
     useConfirmDialog(REPLACE_IMPORTED_CONFIRM);
   const cleartextGuard = useCleartextCredentialsGuard();
   const [codeOpen, setCodeOpen] = useState(false);
+
+  const unresolvedVariables = useUnresolvedVariables(
+    currentRequest
+      ? [
+          currentRequest.url,
+          currentRequest.body.raw,
+          graphqlVariables,
+          ...currentRequest.headers.filter((h) => h.enabled).flatMap((h) => [h.key, h.value]),
+        ]
+      : []
+  );
 
   const sendShortcut = useSendShortcut();
   // An errors panel asked to reveal a query location — show the editor.
@@ -491,69 +501,18 @@ function GraphQLRequestBuilder() {
     });
   };
 
-  const renderSendButton = () => {
-    if (isSubscription) {
-      if (isSubscribed) {
-        return (
-          <Button
-            variant="destructive"
-            size="sm"
-            onClick={handleUnsubscribe}
-            className="h-7 min-w-[100px] shrink-0 text-xs font-medium"
-          >
-            <PlugZap className="mr-1.5 h-3.5 w-3.5" />
-            Unsubscribe
-          </Button>
-        );
-      }
-      return (
-        <Button
-          variant="cta"
-          size="cta"
-          onClick={() => void handleSubscribe()}
-          disabled={!httpRequest.url}
-          title={`Subscribe via ${SUBSCRIPTION_PROTOCOL_LABELS[httpRequest.graphqlSubscriptionProtocol ?? 'auto']}`}
-          className="min-w-[100px] shrink-0"
-        >
-          <Plug className="h-3.5 w-3.5" />
-          {runButtonLabel(operationType)}
-        </Button>
-      );
-    }
-    if (isLoading) {
-      return (
-        <Button
-          variant="outline"
-          size="cta"
-          onClick={() => abortRun(activeTabId)}
-          aria-label="Cancel GraphQL query"
-          className="min-w-[72px] shrink-0"
-        >
-          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-          Cancel
-        </Button>
-      );
-    }
-    return (
-      <Button
-        variant="cta"
-        size="cta"
-        onClick={() => void handleSendRequest()}
-        disabled={!httpRequest.url}
-        aria-label={`Send GraphQL ${operationType === 'mutation' ? 'mutation' : 'query'}`}
-        title={`HTTP ${graphqlMethodOf(httpRequest)}`}
-        className="min-w-[72px] shrink-0"
-      >
-        <Send className="h-3.5 w-3.5" />
-        {runButtonLabel(operationType)}
-      </Button>
-    );
-  };
-
   const tabs: SubTab<TabValue>[] = [
     { value: 'query', label: 'Query', ...(operationType ? { badge: operationType } : {}) },
-    { value: 'variables', label: 'Variables', count: detectedVarCount },
-    { value: 'headers', label: 'Headers', count: activeHeaderCount },
+    {
+      value: 'variables',
+      label: 'Variables',
+      ...(detectedVarCount > 0 ? { count: detectedVarCount } : {}),
+    },
+    {
+      value: 'headers',
+      label: 'Headers',
+      ...(activeHeaderCount > 0 ? { count: activeHeaderCount } : {}),
+    },
     { value: 'auth', label: 'Auth' },
     { value: 'scripts', label: 'Scripts' },
     ...(isSubscription
@@ -579,42 +538,40 @@ function GraphQLRequestBuilder() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
-      {/* URL zone */}
-      <div className="flex items-center gap-1 px-3 h-12 border-y border-sp-line bg-sp-surface-lo shrink-0">
-        <GraphQLMethodToggle
-          method={graphqlMethodOf(httpRequest)}
+      {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
+      <TargetBarPortal>
+        <GraphQLTargetBar
+          url={httpRequest.url}
+          onUrlChange={(url) => updateRequest({ url })}
+          methodToggle={
+            <GraphQLMethodToggle
+              method={graphqlMethodOf(httpRequest)}
+              isSubscription={isSubscription}
+              query={query}
+              operationName={operationState.operationName}
+              onChange={(method) => updateRequest({ method })}
+            />
+          }
+          unresolvedVariables={unresolvedVariables}
+          showSchema={showSchema}
+          onToggleSchema={() => setShowSchema((s) => !s)}
+          onCode={() => setCodeOpen(true)}
+          runLabel={runButtonLabel(operationType)}
+          operationType={operationType}
+          actionTitle={
+            isSubscription
+              ? `Subscribe via ${SUBSCRIPTION_PROTOCOL_LABELS[httpRequest.graphqlSubscriptionProtocol ?? 'auto']}`
+              : `HTTP ${graphqlMethodOf(httpRequest)}`
+          }
           isSubscription={isSubscription}
-          query={query}
-          operationName={operationState.operationName}
-          onChange={(method) => updateRequest({ method })}
+          isSubscribed={isSubscribed}
+          isLoading={isLoading}
+          onSend={() => void handleSendRequest()}
+          onCancel={() => abortRun(activeTabId)}
+          onSubscribe={() => void handleSubscribe()}
+          onUnsubscribe={handleUnsubscribe}
         />
-        <span className="text-sp-dim font-mono text-sm select-none shrink-0">›</span>
-        <VariableUrlInput
-          value={httpRequest.url}
-          onValueChange={(url) => updateRequest({ url })}
-          variableScope="connection"
-          placeholder={ECHO_URLS.graphql}
-          aria-label="GraphQL endpoint URL"
-          className="flex-1 h-7"
-          textClassName="px-2 text-sm"
-        />
-        <button
-          type="button"
-          onClick={() => setShowSchema((s) => !s)}
-          aria-pressed={showSchema}
-          title={showSchema ? 'Hide schema' : 'Browse schema'}
-          className={cn(
-            'inline-flex items-center gap-1.5 h-7 px-2.5 rounded-sp-btn text-sp-12 font-medium shrink-0 transition-colors',
-            showSchema
-              ? 'bg-sp-active text-sp-text'
-              : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
-          )}
-        >
-          <PanelLeft className="h-3.5 w-3.5" />
-          Schema
-        </button>
-        {renderSendButton()}
-      </div>
+      </TargetBarPortal>
 
       {/* Body: schema (toggleable) + editor */}
       <div className="flex-1 flex gap-2.5 p-3 min-h-0 overflow-hidden">
@@ -651,14 +608,13 @@ function GraphQLRequestBuilder() {
                   canDownloadSDL={Boolean(executableSchema)}
                   onPrettify={handlePrettify}
                   onLoadSchema={() => setLoadSchemaOpen(true)}
-                  onGenerateCode={() => setCodeOpen(true)}
                   onDownloadSDL={handleDownloadSDL}
                 />
               ) : activeTab === 'auth' && httpRequest.auth.type !== 'none' ? (
-                <CheckCircle className="h-3 w-3 text-emerald-400" />
+                <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
               ) : activeTab === 'scripts' &&
                 (httpRequest.preRequestScript?.trim() || httpRequest.testScript?.trim()) ? (
-                <CheckCircle className="h-3 w-3 text-emerald-400" />
+                <CheckCircle className="h-3 w-3 text-success" aria-hidden="true" />
               ) : null
             }
           />
@@ -730,11 +686,14 @@ function GraphQLRequestBuilder() {
             )}
 
             {activeTab === 'auth' && (
-              <div className="p-3 overflow-auto h-full">
-                {isSubscription && <SubscriptionAuthNotice request={httpRequest} />}
-                <InheritedAuthHint request={httpRequest} />
-                <AuthConfiguration auth={httpRequest.auth} onChange={handleAuthChange} />
-              </div>
+              <AuthTab
+                request={httpRequest}
+                onChange={handleAuthChange}
+                ariaLabel="GraphQL authentication type"
+                notices={
+                  isSubscription ? <SubscriptionAuthNotice request={httpRequest} /> : undefined
+                }
+              />
             )}
 
             {activeTab === 'scripts' && (

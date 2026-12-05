@@ -28,6 +28,23 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 
 ### Changed
 
+- **UI/UX overhaul across protocols** (`docs/audits/ux-review-2026-12-05.md`).
+  Every protocol editor now shares one full-width target bar, one primary
+  action (Send / Run / Invoke / Connect / Stream, which becomes **Cancel**
+  while busy, gRPC included) and one connection-status badge. GraphQL and SSE
+  gain the auth-type picker. A single protocol picker (split **+** button,
+  **Open as…**, welcome, palette) uses full names; method and protocol colours
+  come from one token set, each protocol has its own hue and glyph. Tabs can be
+  moved from the keyboard; the sidebar becomes an overlay below 1100 px.
+  Socket.IO, Kafka and MQTT get code generation. Responses show a cancelled
+  notice and a classified status-0 failure; streaming logs share one timestamp
+  format and no longer flood screen readers; the JSON tree is keyboard
+  navigable; over 100 form labels are now tied to their inputs. Settings drop the
+  duplicate Theme control and rename Secrets to **Keychain secrets** (deleting
+  a stored secret asks first); import errors persist and a mismatched file
+  format is detected; the workflow **Bindings** tab is now **Inputs &
+  variables**.
+
 - **Backups are verifiable and can be encrypted.** Settings → Data now exports
   backup format v2: a SHA-256 manifest per store and an optional passphrase
   (AES-256-GCM, PBKDF2-SHA256). Restore shows a preview (items per store,

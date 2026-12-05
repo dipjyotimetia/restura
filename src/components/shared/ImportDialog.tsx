@@ -41,7 +41,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { HarImportReview } from './HarImportReview';
 import { ImportFolderPicker } from './ImportFolderPicker';
 import { ImportDropZone, ImportFormatCard } from './ImportFormatPicker';
-import { ImportStatusBanner } from './ImportStatusBanner';
+import { ImportFormatMismatch, ImportStatusBanner } from './ImportStatusBanner';
 import {
   DIRECTORY_DROP_MESSAGE,
   detectDroppedZip,
@@ -58,6 +58,7 @@ import {
   readZipBytes,
 } from './import-dialog-data';
 import { IMPORTERS } from './import-dialog-importers';
+import { useImportFormatMismatch } from './useImportFormatMismatch';
 
 interface ImportDialogProps {
   open: boolean;
@@ -338,19 +339,35 @@ export default function ImportDialog({
   const handleImportError = (error: unknown) => {
     setImportStatus('error');
     setErrorMessage(error instanceof Error ? error.message : 'Failed to import collection');
-    scheduleStatusTimer(() => setImportStatus('idle'), 3000);
   };
 
-  const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
-    if (activeFormat === 'url') return;
-    const file = event.target.files?.[0];
-    if (!file) return;
+  const importFile = async (file: File, type: Exclude<ImportType, 'url'>) => {
     try {
-      const outcome = await processImportFile(file, activeFormat);
-      stageImport(outcome, activeFormat);
+      const outcome = await processImportFile(file, type);
+      stageImport(outcome, type);
     } catch (error: unknown) {
       handleImportError(error);
     }
+  };
+
+  const {
+    mismatch: formatMismatch,
+    importPickedFile,
+    chooseFormat,
+  } = useImportFormatMismatch({
+    open,
+    activeFormat,
+    importFile,
+    onBeforeSniff: () => setImportStatus('idle'),
+    onClose: () => {
+      setImportStatus((status) => (status === 'error' ? 'idle' : status));
+      setErrorMessage('');
+    },
+  });
+
+  const handleFileUpload = async (event: ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0];
+    if (file) await importPickedFile(file);
     event.target.value = '';
   };
 
@@ -396,16 +413,8 @@ export default function ImportDialog({
     if (activeFormat === 'url') return;
     const file = event.dataTransfer.files?.[0];
     if (!file) return;
-    if (isDirectoryDrop(event.dataTransfer)) {
-      handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
-      return;
-    }
-    try {
-      const outcome = await processImportFile(file, activeFormat);
-      stageImport(outcome, activeFormat);
-    } catch (error: unknown) {
-      handleImportError(error);
-    }
+    if (isDirectoryDrop(event.dataTransfer)) handleImportError(new Error(DIRECTORY_DROP_MESSAGE));
+    else await importPickedFile(file);
   };
 
   const handlePasteImport = async () => {
@@ -461,15 +470,10 @@ export default function ImportDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50',
+            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{
-            background: 'rgba(0,0,0,0.55)',
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-          }}
         />
         <DialogPrimitive.Content
           aria-label="Import collection"
@@ -542,7 +546,21 @@ export default function ImportDialog({
               />
             )}
             {importStatus === 'error' && (
-              <ImportStatusBanner status="error" errorMessage={errorMessage} />
+              <ImportStatusBanner
+                status="error"
+                errorMessage={errorMessage}
+                onDismiss={() => setImportStatus('idle')}
+              />
+            )}
+            {formatMismatch && activeFormat !== 'url' && (
+              <ImportFormatMismatch
+                detected={formatMismatch.detected}
+                selected={activeFormat}
+                onChoose={(type) => {
+                  chooseFormat(type);
+                  setActiveFormat(type);
+                }}
+              />
             )}
 
             {pendingOutcome && (

@@ -128,8 +128,11 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
         </DialogHeader>
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label className="sp-label">System under test</Label>
+            <Label htmlFor="redteam-sut" className="sp-label">
+              System under test
+            </Label>
             <Textarea
+              id="redteam-sut"
               value={sut}
               onChange={(e) => setSut(e.target.value)}
               rows={3}
@@ -138,9 +141,11 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
           </div>
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
-              <Label className="sp-label">Focus</Label>
+              <Label htmlFor="redteam-focus" className="sp-label">
+                Focus
+              </Label>
               <Select value={category} onValueChange={(v) => setCategory(v as RedteamCategory)}>
-                <SelectTrigger>
+                <SelectTrigger id="redteam-focus">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -153,9 +158,11 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="sp-label">Generate with</Label>
+              <Label htmlFor="redteam-model" className="sp-label">
+                Generate with
+              </Label>
               <Select value={modelKey} onValueChange={setModelKey}>
-                <SelectTrigger>
+                <SelectTrigger id="redteam-model">
                   <SelectValue placeholder="Select a model" />
                 </SelectTrigger>
                 <SelectContent>
@@ -168,8 +175,11 @@ export function RedteamGenDialog({ onCreated }: { onCreated?: (datasetId: string
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="sp-label"># cases</Label>
+              <Label htmlFor="redteam-count" className="sp-label">
+                # cases
+              </Label>
               <Input
+                id="redteam-count"
                 type="number"
                 min={1}
                 max={50}

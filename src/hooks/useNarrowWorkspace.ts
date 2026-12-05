@@ -14,3 +14,17 @@ export const NARROW_LAYOUT_REASON = 'Window too narrow for side-by-side';
 export function useNarrowWorkspace(): boolean {
   return useMediaQuery(NARROW_WORKSPACE_QUERY);
 }
+
+/**
+ * Below this width the 268px sidebar would take ~30% of the window, so it
+ * becomes an overlay: hidden by default and opened over the workspace by the
+ * sidebar toggle. Wider than the welcome-screen breakpoint and narrower than
+ * {@link NARROW_WORKSPACE_QUERY}, so the stages are: stacked split (<1280),
+ * overlay sidebar (<1100). The persisted `sidebarCollapsed` is never written.
+ */
+export const SIDEBAR_OVERLAY_QUERY = '(max-width: 1099px)';
+
+/** True while the sidebar should render as an overlay instead of a column. */
+export function useSidebarOverlay(): boolean {
+  return useMediaQuery(SIDEBAR_OVERLAY_QUERY);
+}

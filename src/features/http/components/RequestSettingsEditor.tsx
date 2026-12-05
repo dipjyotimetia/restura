@@ -1,7 +1,7 @@
 'use client';
 
 import { ChevronDown } from 'lucide-react';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -49,6 +49,7 @@ export default function RequestSettingsEditor({
   onToggleOverride,
   onProxyOverrideChange,
 }: RequestSettingsEditorProps) {
+  const uid = useId();
   const [tlsAdvancedOpen, setTlsAdvancedOpen] = useState(false);
   // HTTP version control follows the capability matrix (ADR-0012): today it is
   // desktop-only — the web Worker's runtime owns protocol negotiation, so web
@@ -107,7 +108,9 @@ export default function RequestSettingsEditor({
     <div className="space-y-5">
       <div className="flex items-center justify-between gap-4 rounded-sp-panel border border-sp-line bg-sp-surface-lo/60 px-4 py-3">
         <div className="space-y-0.5">
-          <Label className="text-base font-medium">Override global settings</Label>
+          <Label htmlFor={`${uid}-override-global-settings`} className="text-base font-medium">
+            Override global settings
+          </Label>
           <p className="text-sm text-muted-foreground">
             {settings
               ? 'This request uses custom settings below.'
@@ -115,6 +118,7 @@ export default function RequestSettingsEditor({
           </p>
         </div>
         <Switch
+          id={`${uid}-override-global-settings`}
           checked={!!settings}
           onCheckedChange={onToggleOverride}
           aria-label="Toggle settings override"
@@ -128,10 +132,10 @@ export default function RequestSettingsEditor({
 
             {/* Timeout */}
             <div className="space-y-2">
-              <Label htmlFor="timeout">Request timeout</Label>
+              <Label htmlFor={`${uid}-timeout`}>Request timeout</Label>
               <div className="flex items-center gap-2">
                 <Input
-                  id="timeout"
+                  id={`${uid}-timeout`}
                   type="number"
                   value={getEffectiveSettings().timeout}
                   onChange={(e) =>
@@ -151,12 +155,13 @@ export default function RequestSettingsEditor({
             {/* Follow Redirects */}
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label>Follow redirects</Label>
+                <Label htmlFor={`${uid}-follow-redirects`}>Follow redirects</Label>
                 <p className="text-sm text-muted-foreground">
                   Automatically follow HTTP 3xx redirects
                 </p>
               </div>
               <Switch
+                id={`${uid}-follow-redirects`}
                 checked={getEffectiveSettings().followRedirects}
                 onCheckedChange={(followRedirects) => onSettingsChange({ followRedirects })}
                 aria-label="Toggle follow redirects"
@@ -166,9 +171,9 @@ export default function RequestSettingsEditor({
             {getEffectiveSettings().followRedirects && (
               <div className="space-y-4 pl-4 border-l-2 border-sp-line">
                 <div className="space-y-2">
-                  <Label htmlFor="maxRedirects">Max redirects</Label>
+                  <Label htmlFor={`${uid}-maxRedirects`}>Max redirects</Label>
                   <Input
-                    id="maxRedirects"
+                    id={`${uid}-maxRedirects`}
                     type="number"
                     value={getEffectiveSettings().maxRedirects}
                     onChange={(e) =>
@@ -182,12 +187,15 @@ export default function RequestSettingsEditor({
 
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label>Follow original HTTP method</Label>
+                    <Label htmlFor={`${uid}-follow-original-http-method`}>
+                      Follow original HTTP method
+                    </Label>
                     <p className="text-sm text-muted-foreground">
                       RFC-compliant: don&apos;t downgrade 301 / 302 to GET.
                     </p>
                   </div>
                   <Switch
+                    id={`${uid}-follow-original-http-method`}
                     checked={getEffectiveSettings().followOriginalMethod === true}
                     onCheckedChange={(followOriginalMethod) =>
                       onSettingsChange({ followOriginalMethod })
@@ -198,12 +206,15 @@ export default function RequestSettingsEditor({
 
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label>Follow Authorization header</Label>
+                    <Label htmlFor={`${uid}-follow-authorization-header`}>
+                      Follow Authorization header
+                    </Label>
                     <p className="text-sm text-muted-foreground">
                       Keep Authorization on cross-origin redirects. Default off.
                     </p>
                   </div>
                   <Switch
+                    id={`${uid}-follow-authorization-header`}
                     checked={getEffectiveSettings().followAuthHeader === true}
                     onCheckedChange={(followAuthHeader) => onSettingsChange({ followAuthHeader })}
                     aria-label="Toggle follow Authorization across hostnames"
@@ -212,12 +223,15 @@ export default function RequestSettingsEditor({
 
                 <div className="flex items-center justify-between">
                   <div className="space-y-0.5">
-                    <Label>Remove Referer on redirect</Label>
+                    <Label htmlFor={`${uid}-remove-referer-on-redirect`}>
+                      Remove Referer on redirect
+                    </Label>
                     <p className="text-sm text-muted-foreground">
                       Strip the Referer header on every hop.
                     </p>
                   </div>
                   <Switch
+                    id={`${uid}-remove-referer-on-redirect`}
                     checked={getEffectiveSettings().stripReferer === true}
                     onCheckedChange={(stripReferer) => onSettingsChange({ stripReferer })}
                     aria-label="Toggle strip Referer on redirect"
@@ -229,7 +243,7 @@ export default function RequestSettingsEditor({
             {/* HTTP version (#864) — desktop-only; web is pinned to Auto */}
             <div className="space-y-2">
               <div className="flex items-center">
-                <Label htmlFor="httpVersion">HTTP version</Label>
+                <Label htmlFor={`${uid}-httpVersion`}>HTTP version</Label>
                 {!httpVersionCapable && (
                   <DesktopOnlyBadge title={CAPABILITIES['http.version'].notes ?? ''} />
                 )}
@@ -246,7 +260,7 @@ export default function RequestSettingsEditor({
                 }}
               >
                 <SelectTrigger
-                  id="httpVersion"
+                  id={`${uid}-httpVersion`}
                   aria-label="HTTP version"
                   className="w-80 bg-background border-border"
                 >
@@ -270,13 +284,14 @@ export default function RequestSettingsEditor({
             {/* Encode URL automatically — standalone (default ON) */}
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label>Encode URL automatically</Label>
+                <Label htmlFor={`${uid}-encode-url-automatically`}>Encode URL automatically</Label>
                 <p className="text-sm text-muted-foreground">
                   Percent-encode path &amp; query. Disable when the upstream rejects encoded special
                   chars.
                 </p>
               </div>
               <Switch
+                id={`${uid}-encode-url-automatically`}
                 checked={getEffectiveSettings().encodeUrlAutomatically !== false}
                 onCheckedChange={(encodeUrlAutomatically) =>
                   onSettingsChange({ encodeUrlAutomatically })
@@ -295,12 +310,13 @@ export default function RequestSettingsEditor({
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <div className="flex items-center">
-                  <Label>Verify SSL certificates</Label>
+                  <Label htmlFor={`${uid}-verify-ssl-certificates`}>Verify SSL certificates</Label>
                   <DesktopOnlyBadge title="Browsers always validate TLS — this toggle has no effect in the web client. The Electron desktop app honours it for self-signed / dev certificates." />
                 </div>
                 <p className="text-sm text-muted-foreground">Validate SSL/TLS certificates</p>
               </div>
               <Switch
+                id={`${uid}-verify-ssl-certificates`}
                 checked={getEffectiveSettings().verifySsl}
                 onCheckedChange={(verifySsl) => onSettingsChange({ verifySsl })}
                 aria-label="Toggle SSL verification"
@@ -311,7 +327,9 @@ export default function RequestSettingsEditor({
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
                 <div className="flex items-center">
-                  <Label>Use server cipher suite order</Label>
+                  <Label htmlFor={`${uid}-use-server-cipher-suite-order`}>
+                    Use server cipher suite order
+                  </Label>
                   <DesktopOnlyBadge title="Browsers/Workers can't influence TLS handshake parameters from JS. Desktop only." />
                 </div>
                 <p className="text-sm text-muted-foreground">
@@ -319,6 +337,7 @@ export default function RequestSettingsEditor({
                 </p>
               </div>
               <Switch
+                id={`${uid}-use-server-cipher-suite-order`}
                 checked={getEffectiveSettings().serverCipherOrder === true}
                 onCheckedChange={(serverCipherOrder) => onSettingsChange({ serverCipherOrder })}
                 aria-label="Toggle server cipher order"
@@ -343,7 +362,7 @@ export default function RequestSettingsEditor({
               <div className="space-y-4 pl-4 border-l-2 border-sp-line">
                 <div className="space-y-2">
                   <div className="flex items-center">
-                    <Label htmlFor="minTlsVersion">Minimum TLS version</Label>
+                    <Label htmlFor={`${uid}-minTlsVersion`}>Minimum TLS version</Label>
                     <DesktopOnlyBadge title="Web client uses the runtime's TLS floor. Desktop only." />
                   </div>
                   <Select
@@ -356,7 +375,10 @@ export default function RequestSettingsEditor({
                       }
                     }}
                   >
-                    <SelectTrigger id="minTlsVersion" className="w-56 bg-background border-border">
+                    <SelectTrigger
+                      id={`${uid}-minTlsVersion`}
+                      className="w-56 bg-background border-border"
+                    >
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -374,11 +396,11 @@ export default function RequestSettingsEditor({
 
                 <div className="space-y-2">
                   <div className="flex items-center">
-                    <Label htmlFor="cipherSuites">Cipher suites</Label>
+                    <Label htmlFor={`${uid}-cipherSuites`}>Cipher suites</Label>
                     <DesktopOnlyBadge title="Cipher suite control requires direct TLS handshake control. Desktop only." />
                   </div>
                   <Input
-                    id="cipherSuites"
+                    id={`${uid}-cipherSuites`}
                     value={getEffectiveSettings().cipherSuites ?? ''}
                     onChange={(e) => onSettingsChange({ cipherSuites: e.target.value })}
                     placeholder="ECDHE-RSA-AES128-GCM-SHA256:ECDHE-RSA-AES256-GCM-SHA384"
@@ -400,13 +422,14 @@ export default function RequestSettingsEditor({
             {/* Disable cookie jar */}
             <div className="flex items-center justify-between">
               <div className="space-y-0.5">
-                <Label>Disable cookie jar</Label>
+                <Label htmlFor={`${uid}-disable-cookie-jar`}>Disable cookie jar</Label>
                 <p className="text-sm text-muted-foreground">
                   Skip the shared cookie store for this request — no Cookie header is added and
                   Set-Cookie responses are not stored.
                 </p>
               </div>
               <Switch
+                id={`${uid}-disable-cookie-jar`}
                 checked={getEffectiveSettings().disableCookieJar === true}
                 onCheckedChange={(disableCookieJar) => onSettingsChange({ disableCookieJar })}
                 aria-label="Toggle disable cookie jar"
@@ -418,7 +441,12 @@ export default function RequestSettingsEditor({
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
-                    <Label className="text-base font-medium">Custom Proxy for this Request</Label>
+                    <Label
+                      htmlFor={`${uid}-custom-proxy-for-this-request`}
+                      className="text-base font-medium"
+                    >
+                      Custom proxy for this request
+                    </Label>
                     {!isCapableHere('http.proxy.perRequest', isElectron()) && (
                       <DesktopOnlyBadge title={CAPABILITIES['http.proxy.perRequest'].notes ?? ''} />
                     )}
@@ -426,6 +454,7 @@ export default function RequestSettingsEditor({
                   <p className="text-sm text-muted-foreground">Override global proxy settings</p>
                 </div>
                 <Switch
+                  id={`${uid}-custom-proxy-for-this-request`}
                   checked={!!settings?.proxy}
                   onCheckedChange={onProxyOverrideChange}
                   aria-label="Toggle custom proxy"
@@ -435,8 +464,9 @@ export default function RequestSettingsEditor({
               {settings?.proxy && (
                 <div className="space-y-4 mt-4">
                   <div className="flex items-center justify-between">
-                    <Label>Enable Proxy</Label>
+                    <Label htmlFor={`${uid}-enable-proxy`}>Enable proxy</Label>
                     <Switch
+                      id={`${uid}-enable-proxy`}
                       checked={settings.proxy.enabled}
                       onCheckedChange={(enabled) =>
                         onSettingsChange({
@@ -451,9 +481,9 @@ export default function RequestSettingsEditor({
                     <>
                       <div className="grid grid-cols-3 gap-4">
                         <div className="col-span-2 space-y-2">
-                          <Label htmlFor="proxyHost">Proxy Host</Label>
+                          <Label htmlFor={`${uid}-proxyHost`}>Proxy host</Label>
                           <Input
-                            id="proxyHost"
+                            id={`${uid}-proxyHost`}
                             value={settings.proxy.host}
                             onChange={(e) =>
                               onSettingsChange({
@@ -465,9 +495,9 @@ export default function RequestSettingsEditor({
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label htmlFor="proxyPort">Port</Label>
+                          <Label htmlFor={`${uid}-proxyPort`}>Port</Label>
                           <Input
-                            id="proxyPort"
+                            id={`${uid}-proxyPort`}
                             type="number"
                             value={settings.proxy.port}
                             onChange={(e) =>
@@ -488,9 +518,9 @@ export default function RequestSettingsEditor({
 
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                          <Label htmlFor="proxyUser">Username</Label>
+                          <Label htmlFor={`${uid}-proxyUser`}>Username</Label>
                           <Input
-                            id="proxyUser"
+                            id={`${uid}-proxyUser`}
                             value={proxyAuthUsername}
                             onChange={(e) => updateProxyAuth({ username: e.target.value })}
                             placeholder="optional"
@@ -499,9 +529,9 @@ export default function RequestSettingsEditor({
                           />
                         </div>
                         <div className="space-y-2">
-                          <Label htmlFor="proxyPass">Password</Label>
+                          <Label htmlFor={`${uid}-proxyPass`}>Password</Label>
                           <Input
-                            id="proxyPass"
+                            id={`${uid}-proxyPass`}
                             type="password"
                             value={proxyAuthPassword}
                             onChange={(e) => updateProxyAuth({ password: e.target.value })}
@@ -531,8 +561,11 @@ export default function RequestSettingsEditor({
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
-                    <Label className="text-base font-medium">
-                      Client Certificate for this Request
+                    <Label
+                      htmlFor={`${uid}-client-certificate-for-this-request`}
+                      className="text-base font-medium"
+                    >
+                      Client certificate for this request
                     </Label>
                     <DesktopOnlyBadge title="Browsers don't allow JavaScript to present a client certificate. mTLS is only enforced in the Electron desktop app." />
                   </div>
@@ -541,6 +574,7 @@ export default function RequestSettingsEditor({
                   </p>
                 </div>
                 <Switch
+                  id={`${uid}-client-certificate-for-this-request`}
                   checked={!!settings?.clientCert}
                   onCheckedChange={handleCertOverrideToggle}
                   aria-label="Toggle custom client certificate"
@@ -565,7 +599,12 @@ export default function RequestSettingsEditor({
               <div className="flex items-center justify-between">
                 <div className="space-y-0.5">
                   <div className="flex items-center">
-                    <Label className="text-base font-medium">CA Certificate for this Request</Label>
+                    <Label
+                      htmlFor={`${uid}-ca-certificate-for-this-request`}
+                      className="text-base font-medium"
+                    >
+                      CA certificate for this request
+                    </Label>
                     <DesktopOnlyBadge title="Custom CA trust requires Node's TLS stack. Only enforced in the Electron desktop app." />
                   </div>
                   <p className="text-sm text-muted-foreground">
@@ -573,6 +612,7 @@ export default function RequestSettingsEditor({
                   </p>
                 </div>
                 <Switch
+                  id={`${uid}-ca-certificate-for-this-request`}
                   checked={!!settings?.caCert}
                   onCheckedChange={handleCaOverrideToggle}
                   aria-label="Toggle custom CA certificate"

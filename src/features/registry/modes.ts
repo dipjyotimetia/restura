@@ -20,14 +20,14 @@ import type { CapabilityName } from '@/lib/shared/capabilities';
 import type { RequestMode } from '@/types';
 
 export interface ModeDescriptor {
-  /** Short label (empty-state and welcome buttons). */
+  /**
+   * Full protocol name ("WebSocket", "Socket.IO", "GraphQL"). Every new-request
+   * surface (the "+" picker, "Open as…", empty state, welcome, palette) shows
+   * this, so they can't drift apart again.
+   */
   label: string;
-  /** Label in the tab strip's "+" menu and "Open as…" submenu. */
-  menuLabel: string;
-  /** Command-palette "New" entry label. */
+  /** Command-palette "New" entry label — always `New <label> request`. */
   commandLabel: string;
-  /** Command-palette "New" group position (ascending). */
-  commandRank: number;
   /** Protocol chip text. */
   chip: ProtocolName;
   /** Needs the desktop app (raw TCP); shown disabled + badged on web. */
@@ -50,9 +50,7 @@ export interface ModeDescriptor {
 export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   http: {
     label: 'HTTP',
-    menuLabel: 'HTTP request',
     commandLabel: 'New HTTP request',
-    commandRank: 0,
     chip: 'HTTP',
     carriesUrl: true,
     runnable: true,
@@ -60,9 +58,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   graphql: {
     label: 'GraphQL',
-    menuLabel: 'GraphQL request',
     commandLabel: 'New GraphQL request',
-    commandRank: 2,
     chip: 'GQL',
     carriesUrl: true,
     httpSeed: { name: 'New GraphQL Request', method: 'POST', bodyType: 'graphql' },
@@ -71,9 +67,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   grpc: {
     label: 'gRPC',
-    menuLabel: 'gRPC request',
     commandLabel: 'New gRPC request',
-    commandRank: 1,
     chip: 'GRPC',
     carriesUrl: true,
     runnable: true,
@@ -81,9 +75,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   websocket: {
     label: 'WebSocket',
-    menuLabel: 'WebSocket',
-    commandLabel: 'New WS',
-    commandRank: 3,
+    commandLabel: 'New WebSocket request',
     chip: 'WS',
     carriesUrl: true,
     runnable: false,
@@ -91,9 +83,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   socketio: {
     label: 'Socket.IO',
-    menuLabel: 'Socket.IO',
-    commandLabel: 'New Socket.IO',
-    commandRank: 4,
+    commandLabel: 'New Socket.IO request',
     chip: 'SOCKETIO',
     carriesUrl: true,
     runnable: false,
@@ -101,9 +91,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   sse: {
     label: 'SSE',
-    menuLabel: 'SSE stream',
-    commandLabel: 'New SSE stream',
-    commandRank: 5,
+    commandLabel: 'New SSE request',
     chip: 'SSE',
     carriesUrl: true,
     runnable: false,
@@ -111,9 +99,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   mcp: {
     label: 'MCP',
-    menuLabel: 'MCP request',
     commandLabel: 'New MCP request',
-    commandRank: 6,
     chip: 'MCP',
     carriesUrl: true,
     runnable: true,
@@ -121,9 +107,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   kafka: {
     label: 'Kafka',
-    menuLabel: 'Kafka client',
-    commandLabel: 'New Kafka client',
-    commandRank: 7,
+    commandLabel: 'New Kafka request',
     chip: 'KAFKA',
     desktopOnly: true,
     capability: 'kafka.basic',
@@ -133,9 +117,7 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
   },
   mqtt: {
     label: 'MQTT',
-    menuLabel: 'MQTT client',
-    commandLabel: 'New MQTT client',
-    commandRank: 8,
+    commandLabel: 'New MQTT request',
     chip: 'MQTT',
     desktopOnly: true,
     capability: 'mqtt.basic',
@@ -148,10 +130,11 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
 /** Modes in new-request menu order (the `MODE_DESCRIPTORS` key order). */
 export const MODES_IN_MENU_ORDER = Object.keys(MODE_DESCRIPTORS) as RequestMode[];
 
-/** Modes in command-palette "New" group order. */
-export const MODES_IN_COMMAND_ORDER: RequestMode[] = [...MODES_IN_MENU_ORDER].sort(
-  (a, b) => MODE_DESCRIPTORS[a].commandRank - MODE_DESCRIPTORS[b].commandRank
-);
+/**
+ * Modes in command-palette "New" group order — the same single order as the
+ * menus, so the palette, "+" picker, empty state and welcome screen agree.
+ */
+export const MODES_IN_COMMAND_ORDER: readonly RequestMode[] = MODES_IN_MENU_ORDER;
 
 /**
  * Collection-run traits for a Request's protocol id. A protocol with no mode

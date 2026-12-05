@@ -28,3 +28,6 @@ export function schemaLabel(ref: KafkaSchemaRef | undefined): string {
   const version = ref.version !== undefined ? ` v${ref.version}` : '';
   return ` · Schema ${ref.id} (${ref.subject}${version})`;
 }
+
+/** DOM id of the connection form's broker field, so the target bar can focus it. */
+export const KAFKA_BROKER_FIELD_ID = 'kafka-broker-draft';

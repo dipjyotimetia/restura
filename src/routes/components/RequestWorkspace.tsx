@@ -2,6 +2,7 @@ import type { ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import ResponseViewer from '@/components/shared/ResponseViewer';
+import { TargetBarHost } from '@/components/shared/TargetBarSlot';
 import RequestBuilder from '@/features/http/components/RequestBuilder';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -57,6 +58,11 @@ interface RequestWorkspaceProps {
   onSplitChange: (split: number) => void;
 }
 
+/**
+ * HTTP, gRPC, GraphQL and MCP render their target bar (URL + primary action)
+ * through `TargetBarPortal` into a `TargetBarHost` slot, so it spans the full
+ * width above the request/response split like WebSocket / SSE.
+ */
 export function RequestWorkspace({
   mode,
   orientation,
@@ -68,24 +74,30 @@ export function RequestWorkspace({
   switch (mode) {
     case 'http':
       return (
-        <ResizableLayout {...splitProps}>
-          <RequestBuilder />
-          <ResponseViewer />
-        </ResizableLayout>
+        <TargetBarHost>
+          <ResizableLayout {...splitProps}>
+            <RequestBuilder />
+            <ResponseViewer />
+          </ResizableLayout>
+        </TargetBarHost>
       );
     case 'grpc':
       return (
-        <ResizableLayout {...splitProps}>
-          <GrpcRequestBuilder />
-          <GrpcResponsePanel />
-        </ResizableLayout>
+        <TargetBarHost>
+          <ResizableLayout {...splitProps}>
+            <GrpcRequestBuilder />
+            <GrpcResponsePanel />
+          </ResizableLayout>
+        </TargetBarHost>
       );
     case 'graphql':
       return (
-        <ResizableLayout {...splitProps}>
-          <GraphQLRequestBuilder />
-          <ResponseViewer protocol="graphql" />
-        </ResizableLayout>
+        <TargetBarHost>
+          <ResizableLayout {...splitProps}>
+            <GraphQLRequestBuilder />
+            <ResponseViewer protocol="graphql" />
+          </ResizableLayout>
+        </TargetBarHost>
       );
     case 'websocket':
       return <WebSocketClient />;
@@ -100,10 +112,12 @@ export function RequestWorkspace({
     case 'mcp':
       return (
         <TabErrorBoundary>
-          <ResizableLayout {...splitProps}>
-            <McpRequestBuilder />
-            <McpResultPanel />
-          </ResizableLayout>
+          <TargetBarHost>
+            <ResizableLayout {...splitProps}>
+              <McpRequestBuilder />
+              <McpResultPanel />
+            </ResizableLayout>
+          </TargetBarHost>
         </TabErrorBoundary>
       );
     case 'kafka':

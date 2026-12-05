@@ -205,8 +205,14 @@ export function ImportFromHistoryDialog({
         ) : (
           <div className="space-y-3">
             <div className="space-y-1.5">
-              <Label className="sp-label">Dataset name</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} />
+              <Label htmlFor="import-history-dataset-name" className="sp-label">
+                Dataset name
+              </Label>
+              <Input
+                id="import-history-dataset-name"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+              />
             </div>
             <div className="max-h-[20rem] space-y-1 overflow-auto rounded-md border border-sp-line p-2">
               {candidates.length === 0 ? (

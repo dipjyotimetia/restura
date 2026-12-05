@@ -31,8 +31,8 @@ test.describe('Persistence across reload', () => {
     // Open a second request tab and give it a uniquely identifiable URL so the
     // assertion proves THIS persisted tab came back — not just that some default
     // tab is present.
-    await page.getByRole('button', { name: 'new request', exact: true }).click();
-    await page.getByRole('menuitem', { name: /HTTP/ }).click();
+    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'HTTP', exact: true }).click();
 
     const marker = 'https://example.com/persisted-tab-marker';
     await setUrl(page, marker);

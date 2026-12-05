@@ -224,7 +224,7 @@ export function ReportSummary({
                       <span
                         className={cn(
                           'inline-flex items-center gap-0.5 tabular-nums',
-                          delta > 0 ? 'text-emerald-500' : 'text-destructive'
+                          delta > 0 ? 'text-success' : 'text-destructive'
                         )}
                       >
                         {delta > 0 ? (
@@ -294,9 +294,7 @@ export function ReportSummary({
                   label={criterion.name}
                   value={
                     <span
-                      className={
-                        rate >= 1 ? 'text-emerald-500' : rate === 0 ? 'text-destructive' : ''
-                      }
+                      className={rate >= 1 ? 'text-success' : rate === 0 ? 'text-destructive' : ''}
                     >
                       {(rate * 100).toFixed(0)}%{' '}
                       <span className="text-sp-muted">

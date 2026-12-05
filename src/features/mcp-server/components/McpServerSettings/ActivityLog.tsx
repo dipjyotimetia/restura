@@ -9,10 +9,10 @@ import { type ActivityEntry, useMcpServerRuntimeStore } from '../../store/useMcp
 import type { SettingsPrimitives } from './primitives';
 
 const STATUS_STYLE: Record<ActivityEntry['status'], string> = {
-  applied: 'text-emerald-600 dark:text-emerald-400',
-  denied: 'text-amber-600 dark:text-amber-400',
+  applied: 'text-success',
+  denied: 'text-warning',
   refused: 'text-sp-muted',
-  failed: 'text-rose-600 dark:text-rose-400',
+  failed: 'text-danger',
   undone: 'text-sp-muted line-through',
 };
 

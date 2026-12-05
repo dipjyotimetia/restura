@@ -120,7 +120,7 @@ export function GlobalsPanel() {
                   placeholder="name"
                   aria-label="Global name"
                   aria-invalid={dup || undefined}
-                  className={cn(inputClass, dup && 'border-[var(--color-warning)]')}
+                  className={cn(inputClass, dup && 'border-warning')}
                 />
                 <input
                   value={row.value}
@@ -141,7 +141,7 @@ export function GlobalsPanel() {
             );
           })}
           {duplicates.size > 0 && (
-            <p role="alert" className="text-sp-11 text-[var(--color-warning)]">
+            <p role="alert" className="text-sp-11 text-warning">
               Duplicate names: {[...duplicates].join(', ')} — the last one wins.
             </p>
           )}

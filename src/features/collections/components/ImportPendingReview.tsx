@@ -61,7 +61,7 @@ export function ImportPendingReview({
             Environment: <strong>{outcome.environment.name}</strong>
           </p>
           {outcome.droppedSecretKeys.length > 0 && (
-            <p className="mt-1 text-sp-12 text-amber-300">
+            <p className="mt-1 text-sp-12 text-warning">
               Secret values are not imported in the browser. Re-enter after import:{' '}
               {outcome.droppedSecretKeys.join(', ')}
             </p>
@@ -74,8 +74,8 @@ export function ImportPendingReview({
             {describeImportSize(outcome.collection.items)}
           </p>
           {existingNames.includes(outcome.collection.name) && (
-            <fieldset className="mt-2 rounded-sp-btn border border-amber-500/40 p-2 text-sp-12">
-              <legend className="px-1 text-amber-300">
+            <fieldset className="mt-2 rounded-sp-btn border border-warning/40 p-2 text-sp-12">
+              <legend className="px-1 text-warning">
                 A collection named "{outcome.collection.name}" already exists
               </legend>
               <label className="flex items-center gap-2 text-sp-text">
@@ -113,7 +113,7 @@ export function ImportPendingReview({
             {withStableKeys(warnings.slice(0, REVIEW_WARNING_PREVIEW).map(describeWarning)).map(
               ({ key, text }) => (
                 <li key={key} className="flex gap-2">
-                  <span className="text-amber-400/70 shrink-0">›</span>
+                  <span className="text-warning/70 shrink-0">›</span>
                   <span>{text}</span>
                 </li>
               )

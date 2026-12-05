@@ -59,14 +59,14 @@ export function describeItemDeletion(
     const names = targets.map((item) => `"${item.name}"`).join(', ');
     const inside = descendants > 0 ? ` and the ${plural(descendants, 'item')} inside them` : '';
     return {
-      title: `Delete ${targets.length} items`,
+      title: `Delete ${targets.length} items?`,
       description: `Delete ${targets.length} selected items (${names})${inside}?${suffix}`,
     };
   }
 
   const [target] = targets;
   if (!target) {
-    return { title: 'Delete item', description: `Delete this item?${suffix}` };
+    return { title: 'Delete item?', description: `Delete this item?${suffix}` };
   }
   if (target.type === 'folder') {
     const requests = countRequests(target.items ?? []);
@@ -75,12 +75,12 @@ export function describeItemDeletion(
         ? ` and the ${plural(descendants, 'item')} inside it (${plural(requests, 'request')})`
         : '';
     return {
-      title: `Delete "${target.name}"`,
+      title: `Delete "${target.name}"?`,
       description: `Delete the folder "${target.name}"${inside}?${suffix}`,
     };
   }
   return {
-    title: `Delete "${target.name}"`,
+    title: `Delete "${target.name}"?`,
     description: `Delete the request "${target.name}"?${suffix}`,
   };
 }

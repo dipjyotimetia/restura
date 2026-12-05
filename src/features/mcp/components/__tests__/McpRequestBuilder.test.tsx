@@ -210,6 +210,7 @@ vi.mock('@/features/mcp/components/McpInvokeForm', () => ({
   ),
 }));
 
+import AriaLiveAnnouncerProvider from '@/components/shared/AriaLiveAnnouncer';
 import McpRequestBuilder from '@/features/mcp/components/McpRequestBuilder';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -430,6 +431,37 @@ describe('McpRequestBuilder client ownership', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide catalog' }));
     expect(useMcpStore.getState().connections.first?.log).toEqual([]);
     expect(screen.queryByRole('button', { name: 'Choose first tool' })).toBeNull();
+  });
+
+  it('announces tool-call results to screen readers', async () => {
+    clientMocks.discoveryResults.push(Promise.resolve(FIRST_CAPABILITIES));
+    render(
+      <AriaLiveAnnouncerProvider>
+        <McpRequestBuilder />
+      </AriaLiveAnnouncerProvider>
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => {
+      expect(useMcpStore.getState().connections.first?.status).toBe('connected');
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('Tool first-tool finished in 1 ms')
+    );
+
+    clientMocks.instances[0]?.callTool.mockResolvedValueOnce({
+      ok: false,
+      error: 'boom',
+      durationMs: 2,
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke current tool' }));
+    await waitFor(() =>
+      expect(screen.getByRole('alert')).toHaveTextContent('Error: Tool first-tool failed: boom')
+    );
   });
 
   it('updates connection settings through the panel callbacks before connecting', () => {

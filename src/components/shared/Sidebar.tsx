@@ -11,6 +11,11 @@ interface SidebarProps {
   activePanel?: ActivePanel | null;
   // Optional: open the Import dialog (Postman / Insomnia / OpenCollection).
   onOpenImport?: () => void;
+  /**
+   * Offer "Try sample collection" in the empty collections list. Off while the
+   * first-run welcome shows its own sample card, so the action isn't duplicated.
+   */
+  offerSample?: boolean;
 }
 
 /**
@@ -29,7 +34,7 @@ interface SidebarProps {
  * Doing it this way avoids re-wiring the heavy collection logic just to
  * restyle the frame — and keeps the diff scoped to one file.
  */
-export default function Sidebar({ activePanel, onOpenImport }: SidebarProps) {
+export default function Sidebar({ activePanel, onOpenImport, offerSample = true }: SidebarProps) {
   return (
     <Floater
       radius="panel"
@@ -80,7 +85,10 @@ export default function Sidebar({ activePanel, onOpenImport }: SidebarProps) {
       {/* Inner sidebar — owns scrolling. `min-h-0` is load-bearing here:
           without it the flex child won't shrink and overflow goes nowhere. */}
       <div className="flex-1 min-h-0 overflow-hidden rounded-sp-btn">
-        <CollectionsSidebar {...(activePanel !== undefined && { activePanel })} />
+        <CollectionsSidebar
+          {...(activePanel !== undefined && { activePanel })}
+          offerSample={offerSample}
+        />
       </div>
     </Floater>
   );

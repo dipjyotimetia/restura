@@ -129,21 +129,21 @@ export function UpdateNotification(): ReactElement | null {
       aria-live="polite"
       className={`border-b py-2 text-sm ${isMacDesktop ? 'pl-20 pr-4' : 'px-4'} ${
         visibleError
-          ? 'border-red-500/40 bg-red-500/10 text-red-800 dark:bg-red-950/40 dark:text-red-100'
+          ? 'border-danger/40 bg-danger/10 text-sp-text'
           : isDownloaded
-            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-100'
-            : 'border-sky-500/40 bg-sky-500/10 text-sky-800 dark:bg-sky-950/40 dark:text-sky-100'
+            ? 'border-success/40 bg-success/10 text-sp-text'
+            : 'border-info/40 bg-info/10 text-sp-text'
       }`}
     >
       <div className="mx-auto flex max-w-7xl flex-wrap items-center gap-3">
         {status.state === 'available' && (
           <>
-            <Download className="h-4 w-4 shrink-0 text-sky-400" aria-hidden />
+            <Download className="h-4 w-4 shrink-0 text-info" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Update available</span>
-              {status.version && <span className="ml-1 text-sky-200/90">v{status.version}</span>}
+              {status.version && <span className="ml-1 text-sp-muted">v{status.version}</span>}
               {autoUpdate.autoDownload && (
-                <span className="ml-2 text-xs text-sky-200/70">Preparing download…</span>
+                <span className="ml-2 text-xs text-sp-muted">Preparing download…</span>
               )}
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
@@ -151,7 +151,7 @@ export function UpdateNotification(): ReactElement | null {
                 <button
                   type="button"
                   onClick={() => void api.updater.download()}
-                  className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/40 px-2.5 py-1 text-xs font-medium text-sky-100 transition hover:bg-sky-400/10"
+                  className="inline-flex items-center gap-1.5 rounded-md border border-info/40 px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
                 >
                   <Download className="h-3 w-3" aria-hidden />
                   Download
@@ -160,7 +160,7 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event('restura:open-release-notes'))}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-sky-200/80 transition hover:bg-sky-400/10"
+                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
               >
                 What's new
               </button>
@@ -170,19 +170,19 @@ export function UpdateNotification(): ReactElement | null {
 
         {status.state === 'downloading' && (
           <>
-            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-sky-400" aria-hidden />
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-info" aria-hidden />
             <div className="min-w-56 flex-1">
               <div className="flex items-center justify-between gap-2">
                 <span className="font-medium">
                   Downloading update{status.version ? ` v${status.version}` : ''}
                 </span>
-                <span className="text-xs tabular-nums text-sky-200/80">
+                <span className="text-xs tabular-nums text-sp-muted">
                   {Math.round(status.percent ?? 0)}%
                 </span>
               </div>
-              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-sky-500/20">
+              <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-info/20">
                 <div
-                  className="h-full rounded-full bg-sky-400 transition-[width] duration-300"
+                  className="h-full rounded-full bg-info transition-[width] duration-300"
                   style={{ width: `${Math.round(status.percent ?? 0)}%` }}
                 />
               </div>
@@ -191,7 +191,7 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => void api.updater.cancel()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-sky-400/40 px-2.5 py-1 text-xs font-medium text-sky-100 transition hover:bg-sky-400/10"
+                className="inline-flex items-center gap-1.5 rounded-md border border-info/40 px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
               >
                 Cancel
               </button>
@@ -201,10 +201,10 @@ export function UpdateNotification(): ReactElement | null {
 
         {status.state === 'validating' && (
           <>
-            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-sky-400" aria-hidden />
+            <RefreshCw className="h-4 w-4 shrink-0 animate-spin text-info" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Verifying update…</span>
-              <span className="ml-2 text-xs text-sky-200/70">
+              <span className="ml-2 text-xs text-sp-muted">
                 Checking the downloaded app before restart.
               </span>
             </div>
@@ -213,7 +213,7 @@ export function UpdateNotification(): ReactElement | null {
 
         {status.state === 'downloaded' && (
           <>
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-emerald-400" aria-hidden />
+            <CheckCircle2 className="h-4 w-4 shrink-0 text-success" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">
                 Version{status.version ? ` v${status.version}` : ''} is ready to install.
@@ -223,21 +223,21 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => window.dispatchEvent(new Event('restura:open-release-notes'))}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-emerald-800/80 transition hover:bg-emerald-400/10 dark:text-emerald-100/80"
+                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-success/10"
               >
                 What's new
               </button>
               <button
                 type="button"
                 onClick={() => setDismissed(true)}
-                className="rounded-md px-2.5 py-1 text-xs font-medium text-emerald-800/80 transition hover:bg-emerald-400/10 dark:text-emerald-100/80"
+                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-success/10"
               >
                 Not now
               </button>
               <button
                 type="button"
                 onClick={() => void api.updater.restart()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-emerald-500/50 bg-emerald-500/15 px-2.5 py-1 text-xs font-semibold text-emerald-950 transition hover:bg-emerald-500/25 dark:text-emerald-50"
+                className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/15 px-2.5 py-1 text-xs font-semibold text-sp-text transition hover:bg-success/25"
               >
                 <RotateCw className="h-3 w-3" aria-hidden />
                 Restart Restura
@@ -248,26 +248,26 @@ export function UpdateNotification(): ReactElement | null {
 
         {status.state === 'installing' && (
           <>
-            <RotateCw className="h-4 w-4 shrink-0 animate-spin text-emerald-400" aria-hidden />
+            <RotateCw className="h-4 w-4 shrink-0 animate-spin text-success" aria-hidden />
             <div className="min-w-56 flex-1">
               <span className="font-medium">Restarting to install…</span>
-              <span className="ml-2 text-xs text-sky-200/70">Restura will reopen shortly.</span>
+              <span className="ml-2 text-xs text-sp-muted">Restura will reopen shortly.</span>
             </div>
           </>
         )}
 
         {visibleError && status.state === 'error' && (
           <>
-            <AlertTriangle className="h-4 w-4 shrink-0 text-red-400" aria-hidden />
+            <AlertTriangle className="h-4 w-4 shrink-0 text-danger" aria-hidden />
             <div className="min-w-56 flex-1">
               <div className="font-medium">{updaterErrorTitle(status)}</div>
-              <div className="text-xs text-red-700/80 dark:text-red-200/80">{status.message}</div>
+              <div className="text-xs text-sp-muted">{status.message}</div>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <button
                 type="button"
                 onClick={() => void api.updater.check()}
-                className="inline-flex items-center gap-1.5 rounded-md border border-red-400/40 px-2.5 py-1 text-xs font-medium transition hover:bg-red-400/10"
+                className="inline-flex items-center gap-1.5 rounded-md border border-danger/40 px-2.5 py-1 text-xs font-medium transition hover:bg-danger/10"
               >
                 <RefreshCw className="h-3 w-3" aria-hidden />
                 Retry
@@ -275,7 +275,7 @@ export function UpdateNotification(): ReactElement | null {
               <button
                 type="button"
                 onClick={() => void api.shell.openExternal(MANUAL_DOWNLOAD_URL)}
-                className="inline-flex items-center gap-1.5 rounded-md border border-red-400/40 px-2.5 py-1 text-xs font-medium transition hover:bg-red-400/10"
+                className="inline-flex items-center gap-1.5 rounded-md border border-danger/40 px-2.5 py-1 text-xs font-medium transition hover:bg-danger/10"
               >
                 <ExternalLink className="h-3 w-3" aria-hidden />
                 Manual download

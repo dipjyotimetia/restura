@@ -2,6 +2,7 @@ import { act, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { StreamingResponseViewer } from '../StreamingResponseViewer';
 
 void vi;
@@ -78,7 +79,7 @@ describe('StreamingResponseViewer', () => {
     render(<StreamingResponseViewer events={gated()} />);
     await waitFor(() => expect(screen.getByText('first')).toBeInTheDocument());
 
-    const pauseBtn = screen.getByRole('button', { name: /pause/i });
+    const pauseBtn = screen.getByRole('button', { name: 'Freeze message view' });
     await user.click(pauseBtn);
 
     // Release the blocker so the iterable produces 'second'
@@ -92,12 +93,12 @@ describe('StreamingResponseViewer', () => {
     expect(screen.queryByText('second')).toBeNull();
 
     // Resume should drain
-    const resumeBtn = screen.getByRole('button', { name: /resume/i });
+    const resumeBtn = screen.getByRole('button', { name: 'Resume live messages' });
     await user.click(resumeBtn);
     await waitFor(() => expect(screen.getByText('second')).toBeInTheDocument());
   });
 
-  it('uses design tokens and a label that matches the visible Pause text (S13)', async () => {
+  it('uses design tokens and offers the shared freeze control (S13)', async () => {
     const events: HttpStreamEvent[] = [
       { type: 'sse', payload: { data: 'one' } },
       { type: 'error', error: 'boom', bytesRead: 3 },
@@ -108,7 +109,7 @@ describe('StreamingResponseViewer', () => {
     }
     const live = render(<StreamingResponseViewer events={slow()} />);
     await waitFor(() => expect(screen.getByText('live')).toBeInTheDocument());
-    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Freeze message view' })).toBeInTheDocument();
     live.unmount();
     const { container } = render(<StreamingResponseViewer events={makeIterable(events)} />);
     await waitFor(() => expect(screen.getByText(/boom/)).toBeInTheDocument());
@@ -126,7 +127,7 @@ describe('StreamingResponseViewer', () => {
     await waitFor(() => {
       // 2 events (the 'end' is metadata, not an event)
       expect(screen.getByText(/2 events/i)).toBeInTheDocument();
-      expect(screen.getByText(/42 bytes/i)).toBeInTheDocument();
+      expect(screen.getByText('42 B')).toBeInTheDocument();
     });
   });
 
@@ -168,7 +169,7 @@ describe('StreamingResponseViewer', () => {
       expect(screen.queryByText('old-row')).toBeNull();
       expect(screen.queryByRole('alert')).toBeNull();
       expect(screen.getByText(/0 events/i)).toBeInTheDocument();
-      expect(screen.getByText(/0 bytes/i)).toBeInTheDocument();
+      expect(screen.getByText('0 B')).toBeInTheDocument();
       expect(screen.getByText('Streaming')).toBeInTheDocument();
     });
   });
@@ -188,7 +189,7 @@ describe('StreamingResponseViewer', () => {
     render(<StreamingResponseViewer events={gated()} />);
     await screen.findByText('before-pause');
 
-    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
     release();
     await waitFor(() => expect(screen.getByText('Ended')).toBeInTheDocument());
 
@@ -196,7 +197,7 @@ describe('StreamingResponseViewer', () => {
     expect(screen.queryByText('while-paused')).toBeNull();
     expect(screen.queryByText(/stream ended/i)).toBeNull();
 
-    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    await user.click(screen.getByRole('button', { name: 'Resume live messages' }));
     const rows = await screen.findAllByText(/while-paused|stream ended/i);
     expect(rows.map((r) => r.textContent?.includes('ended'))).toEqual([false, true]);
   });
@@ -214,13 +215,74 @@ describe('StreamingResponseViewer', () => {
     }
     render(<StreamingResponseViewer events={gated()} maxRetained={5} />);
     await screen.findByText('first');
-    await user.click(screen.getByRole('button', { name: 'Pause' }));
+    await user.click(screen.getByRole('button', { name: 'Freeze message view' }));
     release();
     await waitFor(() => expect(screen.getByText(/31 events/i)).toBeInTheDocument());
 
-    await user.click(screen.getByRole('button', { name: 'Resume' }));
+    await user.click(screen.getByRole('button', { name: 'Resume live messages' }));
 
     await waitFor(() => expect(screen.getByText('p29')).toBeInTheDocument());
     expect(screen.queryByText('p0')).toBeNull();
+  });
+
+  it('stamps each row with its arrival time and size, and shows the whole event on click', async () => {
+    const at = Date.UTC(2026, 0, 1, 9, 30, 0, 250);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(at);
+    const multi = 'line one\nline two\nline three';
+    const events: HttpStreamEvent[] = [
+      { type: 'raw', payload: multi },
+      { type: 'sse', payload: { data: '{"a":1}', event: 'tick' } },
+      { type: 'end', bytesRead: 40, durationMs: 3 },
+    ];
+    const user = userEvent.setup();
+    render(<StreamingResponseViewer events={makeIterable(events)} />);
+    const row = await screen.findByRole('button', { name: /line one/ });
+    now.mockRestore();
+    expect(row).toHaveTextContent(formatClockTime(at));
+    expect(row).toHaveTextContent('28 B');
+    // One line per row: the chunk is clamped, not wrapped over its neighbours.
+    expect(row.querySelector('.truncate')).not.toBeNull();
+
+    await user.click(screen.getByRole('button', { name: /tick/ }));
+    const detail = screen.getByRole('region', { name: 'Event detail' });
+    expect(detail.querySelector('pre')?.textContent).toMatchInlineSnapshot(`
+      "{
+        "a": 1
+      }"
+    `);
+    await user.click(screen.getByRole('button', { name: 'Close event detail' }));
+    expect(screen.queryByRole('region', { name: 'Event detail' })).toBeNull();
+  });
+
+  it('searches events with the shared log toolbar', async () => {
+    const events: HttpStreamEvent[] = [
+      { type: 'sse', payload: { data: 'apple' } },
+      { type: 'sse', payload: { data: 'banana' } },
+    ];
+    const user = userEvent.setup();
+    render(<StreamingResponseViewer events={makeIterable(events)} />);
+    await screen.findByText('banana');
+    await user.type(screen.getByRole('searchbox', { name: 'Search messages' }), 'app');
+    expect(screen.getByText('apple')).toBeInTheDocument();
+    expect(screen.queryByText('banana')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Download messages' })).toBeInTheDocument();
+  });
+
+  it('reads Stopped, not Ended, when the user stopped the stream', async () => {
+    const events: HttpStreamEvent[] = [
+      { type: 'sse', payload: { data: 'a' } },
+      { type: 'end', bytesRead: 1, durationMs: 1 },
+    ];
+    const iterable = makeIterable(events);
+    const { rerender } = render(<StreamingResponseViewer events={iterable} />);
+    await waitFor(() => expect(screen.getByText('Ended')).toBeInTheDocument());
+    rerender(<StreamingResponseViewer events={iterable} stopped />);
+    expect(screen.getByText('Stopped')).toBeInTheDocument();
+    expect(screen.queryByText('Ended')).toBeNull();
+  });
+
+  it('keeps the event list out of the live region', async () => {
+    render(<StreamingResponseViewer events={makeIterable([])} />);
+    expect(screen.getByRole('log', { name: 'Stream events' })).toHaveAttribute('aria-live', 'off');
   });
 });

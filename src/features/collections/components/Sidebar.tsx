@@ -5,6 +5,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import RunsPanel from '@/components/shared/RunsPanel';
+import { ShortcutTooltip } from '@/components/shared/TopBar';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
@@ -52,6 +53,8 @@ import {
 
 interface SidebarProps {
   activePanel?: ActivePanel | null;
+  /** Offer "Try sample collection" in the empty list (off during first-run welcome). */
+  offerSample?: boolean;
 }
 
 const HISTORY_PAGE_SIZE = 20;
@@ -86,7 +89,7 @@ const SEARCH_SCOPE_LABEL: Record<string, string> = {
   history: 'history',
   workflows: 'workflows',
 };
-function Sidebar({ activePanel }: SidebarProps) {
+function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
   const { collections, addItemToCollection, moveCollectionItem } = useCollectionStore(
     useShallow((s) => ({
       collections: s.collections,
@@ -540,32 +543,36 @@ function Sidebar({ activePanel }: SidebarProps) {
                 icon-only with tooltips; the panel header above names the active
                 one. */}
             <TabsList className="w-full grid grid-cols-4">
-              <TabsTrigger
-                value="collections"
-                aria-label="Collections"
-                title="Collections"
-                className="relative"
-              >
-                <Folder className="h-4 w-4" />
-                {filteredCollections.length > 0 && (
-                  <span className="absolute -top-0.5 right-1 text-[8px] leading-none bg-primary/15 text-primary px-1 py-0.5 rounded-full tabular-nums font-bold">
-                    {filteredCollections.length}
-                  </span>
-                )}
-              </TabsTrigger>
-              <TabsTrigger value="history" aria-label="History" title="History">
-                <History className="h-4 w-4" />
-              </TabsTrigger>
-              <TabsTrigger value="workflows" aria-label="Workflows" title="Workflows">
-                <WorkflowIcon className="h-4 w-4" />
-              </TabsTrigger>
-              <TabsTrigger value="runs" aria-label="Runs" title="Runs">
-                <Activity className="h-4 w-4" />
-              </TabsTrigger>
+              <ShortcutTooltip label="Collections">
+                <TabsTrigger value="collections" aria-label="Collections" className="relative">
+                  <Folder className="h-4 w-4" />
+                  {filteredCollections.length > 0 && (
+                    <span className="absolute -top-0.5 right-1 text-sp-11 leading-none bg-primary/15 text-primary px-1 py-0.5 rounded-full tabular-nums font-bold">
+                      {filteredCollections.length}
+                    </span>
+                  )}
+                </TabsTrigger>
+              </ShortcutTooltip>
+              <ShortcutTooltip label="History">
+                <TabsTrigger value="history" aria-label="History">
+                  <History className="h-4 w-4" />
+                </TabsTrigger>
+              </ShortcutTooltip>
+              <ShortcutTooltip label="Workflows">
+                <TabsTrigger value="workflows" aria-label="Workflows">
+                  <WorkflowIcon className="h-4 w-4" />
+                </TabsTrigger>
+              </ShortcutTooltip>
+              <ShortcutTooltip label="Runs">
+                <TabsTrigger value="runs" aria-label="Runs">
+                  <Activity className="h-4 w-4" />
+                </TabsTrigger>
+              </ShortcutTooltip>
             </TabsList>
           </div>
 
           <SidebarCollectionsPanel
+            offerSample={offerSample}
             collections={filteredCollections}
             collapsedCollections={effectiveCollapsedCollections}
             collapsedFolders={effectiveCollapsedFolders}
@@ -616,7 +623,7 @@ function Sidebar({ activePanel }: SidebarProps) {
           <ConfirmDialog
             open={commands.deleteDialogOpen}
             onOpenChange={commands.setDeleteDialogOpen}
-            title="Delete Collection"
+            title="Delete collection?"
             description={
               commands.collectionToDelete
                 ? describeCollectionDeletion(commands.collectionToDelete)
@@ -650,6 +657,7 @@ function Sidebar({ activePanel }: SidebarProps) {
           />
 
           <SidebarWorkflowsPanel
+            onNewCollection={commands.handleNewCollection}
             collections={filteredCollections}
             collapsedGroups={effectiveCollapsedWorkflowGroups}
             workflowCounts={workflowCounts}
@@ -708,7 +716,7 @@ function Sidebar({ activePanel }: SidebarProps) {
           onOpenChange={(open) => {
             if (!open) setItemToDelete(null);
           }}
-          title={itemDeletionCopy?.title ?? 'Delete item'}
+          title={itemDeletionCopy?.title ?? 'Delete item?'}
           description={itemDeletionCopy?.description ?? ''}
           confirmText="Delete"
           cancelText="Cancel"

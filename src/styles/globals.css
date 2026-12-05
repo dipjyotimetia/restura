@@ -32,7 +32,8 @@
   --color-primary-foreground: oklch(100% 0 0);
   --color-secondary: var(--sp-surface-hi);
   --color-secondary-foreground: var(--sp-text);
-  --color-destructive: light-dark(oklch(63.7% 0.208 25.3), oklch(71.9% 0.169 13.4));
+  /* Alias of --color-danger (same pair): the old red-500 read at ~3.9:1 on white. */
+  --color-destructive: light-dark(#b23737, #de5f5a);
   --color-destructive-foreground: oklch(100% 0 0);
   --color-muted: var(--sp-surface-lo);
   --color-muted-foreground: var(--sp-text-muted);
@@ -82,16 +83,22 @@
   --color-method-mcp: light-dark(#8b5804, #d8953d);
   --color-method-gql: light-dark(#9f426b, #dd7aa2);
 
-  /* Protocol chip colors — same harmonized ramp as the method palette */
+  /* Protocol chip colors — same harmonized ramp as the method palette. One
+     hue per protocol (blue, green, violet, pink, amber, cyan, orange, orchid,
+     olive) so no two protocols read alike; tokenContrast.test.ts asserts the 9
+     pairs stay clearly separated. */
   --color-proto-http: light-dark(#0864b3, #3d8fe4);
   --color-proto-grpc: light-dark(#087240, #39b26f);
   --color-proto-ws: light-dark(#6758a5, #988bdd);
   --color-proto-gql: light-dark(#9f426b, #dd7aa2);
   --color-proto-mcp: light-dark(#8b5804, #d8953d);
   --color-proto-sse: light-dark(#016c7e, #2ba9c2);
-  --color-proto-kafka: light-dark(#a63f66, #dc7095);
-  --color-proto-socketio: light-dark(#6758a5, #988bdd);
-  --color-proto-mqtt: light-dark(#007158, #29a987);
+  --color-proto-kafka: light-dark(#a8381c, #e8664a);
+  --color-proto-socketio: light-dark(#8e3a98, #c97ad6);
+  --color-proto-mqtt: light-dark(#5a6600, #a0ae2e);
+
+  /* Modal / sheet overlay — bg-scrim. */
+  --color-scrim: rgba(0, 0, 0, 0.55);
 
   /* Semantic status colors — connection/health states across the protocol
      clients (connected/connecting/error/idle) and the HTTP status pill.
@@ -150,8 +157,19 @@
   --radius-sp-chip: 3px;
   --radius-sp-btn: 4px;
   --radius-sp-pill: 5px;
+  --radius-sp-card: 6px;
   --radius-sp-panel: 0px;
   --radius-sp-window: 6px;
+
+  /* Control heights (24 / 28 / 32px). The --spacing-* entries generate
+     h-control-sm, min-h-control-md, size-control-lg, …; --size-control-* are
+     the same values as plain variables for hand-written CSS. */
+  --spacing-control-sm: 24px;
+  --spacing-control-md: 28px;
+  --spacing-control-lg: 32px;
+  --size-control-sm: var(--spacing-control-sm);
+  --size-control-md: var(--spacing-control-md);
+  --size-control-lg: var(--spacing-control-lg);
 
   /* Letter spacing — override v4 defaults for tighter/tight */
   --tracking-tighter: -0.025em;
@@ -191,6 +209,8 @@
   --shadow-elevation-2: 0 2px 4px rgba(12, 16, 30, 0.05), 0 4px 10px rgba(12, 16, 30, 0.07);
   --shadow-elevation-3: 0 4px 8px rgba(12, 16, 30, 0.06), 0 12px 24px rgba(12, 16, 30, 0.09);
   --shadow-elevation-4: 0 8px 16px rgba(12, 16, 30, 0.08), 0 24px 48px rgba(12, 16, 30, 0.12);
+  /* Floating cards (AI Lab) — between elevation-2 and elevation-3. */
+  --shadow-sp-float: 0 2px 6px rgba(12, 16, 30, 0.06), 0 8px 20px rgba(12, 16, 30, 0.08);
   --shadow-inner-top: inset 0 1px 2px 0 rgba(12, 16, 30, 0.05);
   --shadow-inner-bottom: inset 0 -1px 2px 0 rgba(12, 16, 30, 0.05);
 

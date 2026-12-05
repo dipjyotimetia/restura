@@ -66,7 +66,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
     <Dialog open={!!conflict} onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="sm:max-w-[425px]">
         <DialogHeader icon={AlertTriangle} tone="warning">
-          <DialogTitle>File Conflict Detected</DialogTitle>
+          <DialogTitle>File changed on disk</DialogTitle>
           <DialogDescription>
             The file has been modified externally while you were editing. Choose how to resolve this
             conflict.

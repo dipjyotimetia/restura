@@ -308,7 +308,7 @@ export default function CodeEditor({
           aria-label={copied ? 'Copied to clipboard' : 'Copy to clipboard'}
         >
           {copied ? (
-            <Check className="h-4 w-4 text-green-500" aria-hidden="true" />
+            <Check className="h-4 w-4 text-success" aria-hidden="true" />
           ) : (
             <Copy className="h-4 w-4" aria-hidden="true" />
           )}

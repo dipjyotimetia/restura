@@ -5,38 +5,25 @@ import {
   formatClockTime,
   formatLongTimestamp,
   formatRelativeTime,
-  getMethodColor,
-  getStatusBadgeColor,
   getStatusTextColor,
   httpLikeStatus,
-  methodColors,
 } from '../console-format';
 
-describe('getMethodColor', () => {
-  it.each(Object.keys(methodColors))('returns a non-empty class for %s', (method) => {
-    expect(getMethodColor(method)).toMatch(/\w/);
-  });
-
-  it('falls back to GET color for unknown methods', () => {
-    expect(getMethodColor('CONNECT')).toBe(methodColors.GET);
-  });
-});
-
-describe('getStatusBadgeColor / getStatusTextColor', () => {
+describe('getStatusTextColor', () => {
   it.each([
-    [200, 'emerald'],
-    [201, 'emerald'],
-    [299, 'emerald'],
-    [301, 'blue'],
-    [404, 'amber'],
-    [500, 'red'],
-    [503, 'red'],
-  ])('badge for %i contains %s', (status, hue) => {
-    expect(getStatusBadgeColor(status)).toContain(hue);
+    [200, 'text-success'],
+    [201, 'text-success'],
+    [299, 'text-success'],
+    [301, 'text-info'],
+    [404, 'text-warning'],
+    [500, 'text-danger'],
+    [503, 'text-danger'],
+  ])('text colour for %i is %s', (status, token) => {
+    expect(getStatusTextColor(status)).toBe(token);
   });
 
   it('treats status === 0 as an error in text color (network failures)', () => {
-    expect(getStatusTextColor(0)).toContain('red');
+    expect(getStatusTextColor(0)).toBe('text-danger');
   });
 
   it('falls back to muted for non-classed status', () => {

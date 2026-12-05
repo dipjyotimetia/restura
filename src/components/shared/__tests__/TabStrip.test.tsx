@@ -103,6 +103,8 @@ describe('TabStrip', () => {
     await user.tab();
     expect(tab).toHaveFocus();
     await user.tab();
+    expect(screen.getByRole('button', { name: /^Open as another protocol/ })).toHaveFocus();
+    await user.tab();
     expect(save).toHaveFocus();
     await user.tab();
     expect(close).not.toHaveFocus();

@@ -24,6 +24,27 @@ describe('detectImportFormat', () => {
     );
   });
 
+  it('prefers structural YAML over the .http text heuristic', () => {
+    const spec = [
+      'openapi: 3.0.0',
+      'info:',
+      '  title: Pets',
+      '  description: |',
+      '    ### Quick start',
+      '    GET https://api.example.com/pets',
+      'paths: {}',
+      '',
+    ].join('\n');
+    expect(detectImportFormat(spec, 'spec.yaml')).toBe('openapi');
+  });
+
+  it('still detects extension-less .http text by contents', () => {
+    expect(detectImportFormat('### List\nGET https://x/pets\nAccept: */*\n', 'requests.txt')).toBe(
+      'http'
+    );
+    expect(detectImportFormat('GET https://x/pets\n', 'requests.txt')).toBe('http');
+  });
+
   it('rejects unsupported files', () => {
     expect(() => detectImportFormat(JSON.stringify({ hello: 1 }), 'x.json')).toThrow(
       /not a supported/

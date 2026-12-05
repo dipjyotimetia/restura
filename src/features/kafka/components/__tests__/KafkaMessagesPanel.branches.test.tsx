@@ -124,7 +124,7 @@ describe('KafkaMessagesPanel branches', () => {
     ]);
     install(conn);
     render(<Panel connection={conn} />);
-    expect(screen.getByText('decode failed')).toHaveClass('text-red-400');
+    expect(screen.getByText('decode failed')).toHaveClass('text-danger');
     expect(screen.getAllByText('<tombstone>').length).toBeGreaterThan(0);
     expect(
       screen.getByRole('button', {

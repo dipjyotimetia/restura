@@ -26,4 +26,32 @@ describe('resolveResponsePaneState', () => {
       response,
     });
   });
+
+  it('reports a cancelled send with no previous response as its own state', () => {
+    expect(resolveResponsePaneState(false, null, { elapsedMs: 1200 })).toMatchInlineSnapshot(`
+      {
+        "elapsedMs": 1200,
+        "status": "cancelled",
+      }
+    `);
+  });
+
+  it('keeps showing the previous response after a cancel, marked as cancelled', () => {
+    const response = { id: 'r1' };
+    expect(resolveResponsePaneState(false, response, { elapsedMs: 1200 })).toMatchInlineSnapshot(`
+      {
+        "cancelled": {
+          "elapsedMs": 1200,
+        },
+        "response": {
+          "id": "r1",
+        },
+        "status": "ready",
+      }
+    `);
+  });
+
+  it('ignores a cancel marker while a new send is loading', () => {
+    expect(resolveResponsePaneState(true, null, { elapsedMs: 5 })).toEqual({ status: 'loading' });
+  });
 });

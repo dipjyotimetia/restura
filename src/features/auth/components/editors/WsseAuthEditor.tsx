@@ -66,7 +66,7 @@ export function WsseAuthEditor({ auth, onChange }: AuthEditorProps) {
         </Select>
         {passwordType === 'PasswordText' && (
           <p
-            className="text-xs text-amber-500 flex items-center gap-1 mt-2"
+            className="text-xs text-warning flex items-center gap-1 mt-2"
             data-testid="wsse-password-text-warning"
           >
             <AlertTriangle className="h-3 w-3" />

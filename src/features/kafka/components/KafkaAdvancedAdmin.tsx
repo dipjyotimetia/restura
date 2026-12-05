@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { KafkaAclIpc } from '../../../../electron/types/electron-api';
@@ -238,7 +237,7 @@ export function KafkaAdvancedAdmin({ connectionId }: { connectionId: string }) {
       <details className="rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
         <summary className="cursor-pointer text-xs font-medium">ACLs</summary>
         <div className="space-y-2 pt-3">
-          <Label className="text-xs sp-label">Typed ACL/filter JSON</Label>
+          <p className="text-xs sp-label">Typed ACL/filter JSON</p>
           <CodeEditor
             value={aclJson}
             onChange={setAclJson}

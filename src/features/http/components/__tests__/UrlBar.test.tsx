@@ -194,7 +194,7 @@ describe('UrlBar', () => {
     it('exposes Copy URL and Generate code buttons by label', () => {
       renderUrlBar({ url: 'https://x.com' });
       expect(screen.getByLabelText('Copy URL')).toBeInTheDocument();
-      expect(screen.getByLabelText('Generate code snippet')).toBeInTheDocument();
+      expect(screen.getByLabelText('Generate code')).toBeInTheDocument();
     });
   });
 

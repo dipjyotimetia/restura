@@ -281,9 +281,9 @@ function HttpExecutionWarning() {
   return (
     <div
       role="alert"
-      className="flex items-start gap-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-sp-11 text-amber-800 dark:text-amber-100"
+      className="flex items-start gap-2 rounded-md border border-warning/40 bg-warning/10 px-3 py-2 text-sp-11 text-sp-text"
     >
-      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" aria-hidden />
+      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" aria-hidden />
       <p>
         Each cell sends the model-authored request to the live endpoint (through the same SSRF guard
         as normal requests) and scores the real upstream response. Only run against endpoints you

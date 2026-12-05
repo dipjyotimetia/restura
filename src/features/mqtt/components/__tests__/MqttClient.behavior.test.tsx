@@ -89,20 +89,36 @@ describe('MqttClient shell', () => {
   it('shows an empty state without an active tab', () => {
     useRequestStore.setState({ activeTabId: null });
     render(<MqttClient />);
-    expect(screen.getByText(/No connection/)).toBeTruthy();
+    expect(screen.getByText(/No MQTT connection/)).toBeTruthy();
   });
 
   it.each([
-    ['connecting', 'Connecting'],
-    ['reconnecting', 'Reconnecting'],
-    ['connected', 'Connected'],
-  ] as const)('shows the %s status and hides Connect', (status, label) => {
+    ['connecting', 'Connecting', 'Cancel'],
+    ['reconnecting', 'Reconnecting', 'Cancel'],
+    ['connected', 'Connected', 'Disconnect'],
+  ] as const)('shows the %s status and hides Connect', (status, label, action) => {
     seed({ brokerUrl: 'mqtt://h', protocolVersion: 4, status });
     render(<MqttClient />);
     expect(screen.getByText('v3.1.1')).toBeTruthy();
-    expect(screen.getByText(label)).toBeTruthy();
+    expect(screen.getByTestId('mqtt-status')).toHaveTextContent(label);
     expect(screen.queryByRole('button', { name: /^Connect$/ })).toBeNull();
-    expect(screen.getByRole('button', { name: /Disconnect/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: action })).toBeTruthy();
+  });
+
+  it('cancels a pending connect through the manager', async () => {
+    const id = seed({ status: 'connecting' });
+    render(<MqttClient />);
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(hoisted.disconnect).toHaveBeenCalledWith(id));
+  });
+
+  it('opens generated client code without the password', async () => {
+    seed({ status: 'disconnected', brokerUrl: 'mqtt://h:1883', username: 'u', password: 'pw' });
+    render(<MqttClient />);
+    fireEvent.click(screen.getByRole('button', { name: 'Generate code' }));
+    const dialog = await screen.findByRole('dialog');
+    expect(dialog).toHaveTextContent("import mqtt from 'mqtt';");
+    expect(dialog).toHaveTextContent('process.env.MQTT_PASSWORD');
   });
 
   it('shows the v5 badge and the disconnected state with a Connect button', () => {

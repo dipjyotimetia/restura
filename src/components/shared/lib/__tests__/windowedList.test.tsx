@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { WindowedList } from '../windowedList';
 
@@ -81,5 +81,35 @@ describe('WindowedList', () => {
     );
     // Empty state is fine; just ensure no error and no rendered items
     expect(screen.queryByText(/^[0-9]+$/)).toBeNull();
+  });
+
+  it('sizes its window from the measured height when no height is given', () => {
+    let notify: ((entries: Array<{ contentRect: { height: number } }>) => void) | undefined;
+    const original = globalThis.ResizeObserver;
+    globalThis.ResizeObserver = class {
+      constructor(cb: typeof notify) {
+        notify = cb;
+      }
+      observe() {}
+      disconnect() {}
+      unobserve() {}
+    } as unknown as typeof ResizeObserver;
+    try {
+      const items = Array.from({ length: 1000 }, (_, i) => i);
+      render(
+        <WindowedList
+          items={items}
+          itemHeight={10}
+          overscan={0}
+          renderItem={(i) => <div data-testid="row">{i}</div>}
+        />
+      );
+      // Fallback height (480px) until measured.
+      expect(screen.getAllByTestId('row')).toHaveLength(48);
+      act(() => notify?.([{ contentRect: { height: 100 } }]));
+      expect(screen.getAllByTestId('row')).toHaveLength(10);
+    } finally {
+      globalThis.ResizeObserver = original;
+    }
   });
 });

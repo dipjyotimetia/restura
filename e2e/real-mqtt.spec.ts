@@ -17,19 +17,19 @@ webTest.describe('MQTT — web build gating', () => {
   webTest(
     'is shown in the web new-request menu only as a disabled desktop-only entry',
     async ({ app: page }) => {
-      await page.getByRole('button', { name: 'new request', exact: true }).click();
-      // Menu items render a decorative <ProtoChip> that prefixes the accessible
-      // name ("MQTT MQTT client"), so match the label as a substring, not exact.
-      for (const name of ['MQTT client', 'Kafka client']) {
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      // The accessible name also carries the "Desktop only" badge, so anchor
+      // on the full protocol name at the start rather than an exact match.
+      for (const name of [/^MQTT\b/, /^Kafka\b/]) {
         const item = page.getByRole('menuitem', { name });
         await webExpect(item).toBeVisible();
         await webExpect(item).toHaveAttribute('aria-disabled', 'true');
         await webExpect(item).toContainText('Desktop only');
       }
       // Sanity that the gate isn't simply disabling everything.
-      await webExpect(page.getByRole('menuitem', { name: 'HTTP request' })).not.toHaveAttribute(
-        'aria-disabled'
-      );
+      await webExpect(
+        page.getByRole('menuitem', { name: 'HTTP', exact: true })
+      ).not.toHaveAttribute('aria-disabled');
       await page.keyboard.press('Escape');
     }
   );
@@ -39,7 +39,7 @@ webTest.describe('MQTT — web build gating', () => {
     async ({ app: page }) => {
       await page.keyboard.press(process.platform === 'darwin' ? 'Meta+k' : 'Control+k');
       await page.getByPlaceholder('Search requests, actions, settings...').fill('MQTT');
-      const option = page.getByRole('option', { name: /New MQTT client/ });
+      const option = page.getByRole('option', { name: /New MQTT request/ });
       await webExpect(option).toHaveAttribute('aria-disabled', 'true');
       await webExpect(option).toContainText('Desktop only');
       await page.keyboard.press('Escape');

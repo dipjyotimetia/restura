@@ -11,9 +11,8 @@ import {
 } from '@/components/shared/ParamHeaderTable';
 import { Button } from '@/components/ui/button';
 import { Segmented, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
-import AuthConfiguration from '@/features/auth/components/AuthConfig';
-import { type AuthTypeGroup, AuthTypePicker } from '@/features/auth/components/AuthTypePicker';
-import { InheritedAuthHint, useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
+import { AuthTab } from '@/features/auth/components/AuthTab';
+import { useInheritedAuth } from '@/features/auth/components/InheritedAuthHint';
 import RequestBodyEditor, { bodyEditorFills } from '@/features/http/components/RequestBodyEditor';
 import {
   PathVariablesTable,
@@ -39,34 +38,6 @@ interface RequestBuilderTabsProps {
   counts: { activeParams: number; activeHeaders: number };
   handlers: Handlers;
 }
-
-const AUTH_GROUPS: ReadonlyArray<AuthTypeGroup> = [
-  {
-    label: 'Common',
-    options: [
-      { value: 'none', label: 'No Auth' },
-      { value: 'bearer', label: 'Bearer' },
-      { value: 'basic', label: 'Basic' },
-      { value: 'api-key', label: 'API Key' },
-    ],
-  },
-  {
-    label: 'OAuth',
-    options: [
-      { value: 'oauth2', label: 'OAuth 2.0' },
-      { value: 'oauth1', label: 'OAuth 1.0' },
-    ],
-  },
-  {
-    label: 'Enterprise',
-    options: [
-      { value: 'aws-signature', label: 'AWS Sig v4' },
-      { value: 'digest', label: 'Digest' },
-      { value: 'ntlm', label: 'NTLM' },
-      { value: 'wsse', label: 'WSSE' },
-    ],
-  },
-];
 
 const AUTH_BADGE: Partial<Record<AuthType, string>> = {
   bearer: 'Bearer',
@@ -395,22 +366,7 @@ export function RequestBuilderTabs({
           </div>
         )}
 
-        {activeTab === 'auth' && (
-          <div className="grid grid-cols-[190px_1fr] min-h-full">
-            <div className="border-r border-sp-line p-2 bg-sp-surface-lo/40 overflow-y-auto">
-              <AuthTypePicker
-                request={request}
-                groups={AUTH_GROUPS}
-                onChange={handlers.changeAuth}
-                ariaLabel="Authentication type"
-              />
-            </div>
-            <div className="p-5 overflow-auto">
-              <InheritedAuthHint request={request} />
-              <AuthConfiguration auth={request.auth} onChange={handlers.changeAuth} />
-            </div>
-          </div>
-        )}
+        {activeTab === 'auth' && <AuthTab request={request} onChange={handlers.changeAuth} />}
 
         {activeTab === 'scripts' && (
           <div className="p-4">

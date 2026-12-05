@@ -23,7 +23,7 @@ export function RequestsSection() {
       <SectionHeader
         icon={Send}
         title="Requests"
-        description="Defaults for new requests and execution behavior."
+        description="Defaults for new requests, execution behavior and history."
       />
       <FieldGroup label="Timeouts">
         <FieldRow
@@ -225,6 +225,17 @@ export function RequestsSection() {
       </section>
       <FieldGroup label="History">
         <FieldRow
+          label="Auto-save history"
+          hint="Automatically record every executed request."
+          control={
+            <ToggleField
+              checked={settings.autoSaveHistory ?? true}
+              onChange={(value) => updateSettings({ autoSaveHistory: value })}
+              ariaLabel="Auto-save history"
+            />
+          }
+        />
+        <FieldRow
           label="Max history items"
           hint="Older entries are evicted once this cap is reached."
           control={
@@ -382,7 +393,7 @@ export function ProxySection() {
                     aria-label={`Remove ${host} from bypass list`}
                     className={cn(
                       'inline-flex items-center justify-center w-4 h-4 rounded-full',
-                      'text-sp-muted hover:text-rose-400 transition-colors',
+                      'text-sp-muted hover:text-danger transition-colors',
                       'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                     )}
                   >

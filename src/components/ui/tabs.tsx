@@ -14,7 +14,10 @@ const TabsList = forwardRef<
   <TabsPrimitive.List
     ref={ref}
     className={cn(
-      'inline-flex h-9 items-end gap-0 border-b border-border bg-transparent px-0',
+      // Visually identical to the spatial SubTabBar (UX review 2026-12-05): the
+      // same sp-line rule, overflow scrolling and accent underline, so Radix-tab
+      // surfaces (Kafka, MQTT, settings panels) match the protocol editors.
+      'inline-flex h-9 max-w-full items-stretch gap-0 overflow-x-auto overflow-y-hidden no-scrollbar border-b border-sp-line bg-transparent px-0',
       className
     )}
     {...props}
@@ -29,10 +32,10 @@ const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'relative inline-flex items-center justify-center whitespace-nowrap px-3 pb-2.5 pt-1 text-xs font-medium text-muted-foreground ring-offset-background transition-all duration-150 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50',
-      'hover:text-foreground',
-      'data-[state=active]:text-foreground',
-      "data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-0 data-[state=active]:after:right-0 data-[state=active]:after:h-[2px] data-[state=active]:after:bg-primary data-[state=active]:after:rounded-full data-[state=active]:after:content-['']",
+      'relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 text-sp-13 font-medium text-sp-muted rounded-t-sp-btn transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40 disabled:pointer-events-none disabled:opacity-50',
+      'hover:text-sp-text',
+      'data-[state=active]:text-sp-text data-[state=active]:font-semibold',
+      "data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-2 data-[state=active]:after:right-2 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-sp-accent data-[state=active]:after:rounded-full data-[state=active]:after:content-['']",
       className
     )}
     {...props}

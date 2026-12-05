@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { protocolLabel } from '@/components/ui/spatial';
 import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
-import { PROTOCOL_LABELS } from '@/lib/shared/constants';
 import {
   getSocketIoComposerDraft,
   getWebSocketComposerDraft,
@@ -227,7 +227,7 @@ describe('runner, docs, validation and exporters', () => {
   });
 
   it('the sidebar has a badge label for both kinds', () => {
-    expect(PROTOCOL_LABELS.websocket).toBe('WS');
-    expect(PROTOCOL_LABELS.socketio).toBe('SIO');
+    expect(protocolLabel('websocket')).toBe('WS');
+    expect(protocolLabel('socketio')).toBe('IO');
   });
 });

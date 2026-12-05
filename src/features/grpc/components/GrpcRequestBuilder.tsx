@@ -1,13 +1,15 @@
-import { Code2, Loader2, Radio } from 'lucide-react';
+import { Loader2, Radio } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { markCancelledSend } from '@/components/shared/lib/cancelledSends';
+import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
+import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
-import AuthConfiguration from '@/features/auth/components/AuthConfig';
-import { type AuthTypeGroup, AuthTypePicker } from '@/features/auth/components/AuthTypePicker';
-import { InheritedAuthHint } from '@/features/auth/components/InheritedAuthHint';
+import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
 import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
@@ -26,6 +28,7 @@ import {
   validateRequestAgainstSchema,
 } from '@/features/grpc/lib/grpcReflection';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
+import { isAbortError, runUnaryWithRetry } from '@/features/grpc/lib/grpcUnaryRetry';
 import {
   type GrpcValidationState,
   INITIAL_VALIDATION_STATE,
@@ -80,24 +83,6 @@ type GrpcSubTab =
   | 'scripts'
   | 'streaming'
   | 'web-stream';
-
-/**
- * Auth methods gRPC can apply as metadata. Sign-at-wire / challenge types
- * (SigV4, OAuth 1.0, Digest, NTLM, WSSE) are not offered; an imported request
- * that carries one keeps GrpcUnsupportedAuthNotice and a blocked send (#900).
- */
-const GRPC_AUTH_GROUPS: ReadonlyArray<AuthTypeGroup> = [
-  {
-    label: 'Common',
-    options: [
-      { value: 'none', label: 'No Auth' },
-      { value: 'bearer', label: 'Bearer' },
-      { value: 'basic', label: 'Basic' },
-      { value: 'api-key', label: 'API Key' },
-    ],
-  },
-  { label: 'OAuth', options: [{ value: 'oauth2', label: 'OAuth 2.0' }] },
-];
 
 function GrpcRequestBuilder() {
   const currentRequest = useActiveRequest('grpc');
@@ -236,6 +221,8 @@ function GrpcRequestBuilder() {
   // another tab must not silence them.
   const sendRunRef = useRef(0);
   const tabRunRef = useRef(new Map<string, number>());
+  // Unary runs the user cancelled; the retry loop checks it between attempts.
+  const cancelledRunsRef = useRef(new Set<number>());
 
   const activeMetadataCount = currentRequest?.metadata.filter((m) => m.enabled).length ?? 0;
   const hasScripts =
@@ -248,8 +235,13 @@ function GrpcRequestBuilder() {
       count?: number;
       badge?: string;
     }> = [
+      // Canonical order: payload · headers/metadata · auth · scripts · settings.
       { value: 'message', label: 'Message' },
-      { value: 'metadata', label: 'Metadata', count: activeMetadataCount },
+      {
+        value: 'metadata',
+        label: 'Metadata',
+        ...(activeMetadataCount > 0 ? { count: activeMetadataCount } : {}),
+      },
       {
         value: 'auth',
         label: 'Auth',
@@ -257,14 +249,14 @@ function GrpcRequestBuilder() {
           ? { badge: currentRequest.auth.type }
           : {}),
       },
-      { value: 'settings', label: 'Settings' },
       { value: 'scripts', label: 'Scripts', ...(hasScripts ? { badge: 'on' } : {}) },
+      { value: 'settings', label: 'Settings' },
     ];
     if (streamingMessages.length > 0 || streamLog.dropped > 0) {
       tabs.push({ value: 'streaming', label: 'Stream', count: streamingMessages.length });
     }
     if (currentRequest?.methodType && currentRequest.methodType !== 'unary') {
-      tabs.push({ value: 'web-stream', label: 'Web Stream' });
+      tabs.push({ value: 'web-stream', label: 'Web stream' });
     }
     return tabs;
   }, [
@@ -275,6 +267,17 @@ function GrpcRequestBuilder() {
     streamLog.dropped,
     streamingMessages.length,
   ]);
+
+  const announcer = useOptionalAnnouncer();
+  const unresolvedVariables = useUnresolvedVariables(
+    currentRequest
+      ? [
+          currentRequest.url,
+          currentRequest.message,
+          ...currentRequest.metadata.filter((m) => m.enabled).flatMap((m) => [m.key, m.value]),
+        ]
+      : []
+  );
 
   const sendShortcut = useSendShortcut();
   if (!currentRequest) {
@@ -477,48 +480,49 @@ function GrpcRequestBuilder() {
         return;
       }
 
-      const runOnce = () => runViaRegistry(grpcRequest, 'grpc', { protocolOptions });
-
-      let { response, scriptResult } = await runOnce();
-      let grpcResponse = response as GrpcResponse;
-
-      // Retry on non-OK status if retry policy configured. Each attempt
-      // re-runs the full pipeline, so every attempt gets its own history
-      // entry (ids are uuids). Mirrors the previous inline behavior.
-      for (
-        let attempt = 2;
-        attempt <= retryMaxAttempts && grpcResponse.grpcStatus !== 0;
-        attempt++
-      ) {
-        if (retryDelayMs > 0) {
-          await new Promise((r) => setTimeout(r, retryDelayMs));
-        }
-        toast.info(`Retrying... (attempt ${attempt}/${retryMaxAttempts})`);
-        ({ response, scriptResult } = await runOnce());
-        grpcResponse = response as GrpcResponse;
-      }
+      const { response, scriptResult } = await runUnaryWithRetry({
+        runOnce: () => runViaRegistry(grpcRequest, 'grpc', { protocolOptions }),
+        maxAttempts: retryMaxAttempts,
+        delayMs: retryDelayMs,
+        isCancelled: () => cancelledRunsRef.current.has(runId),
+        onRetry: (attempt) => toast.info(`Retrying... (attempt ${attempt}/${retryMaxAttempts})`),
+      });
+      const grpcResponse = response as GrpcResponse;
 
       setCurrentResponseForTab(originTabId, grpcResponse);
 
       mirrorGrpcCallToConsole(grpcRequest, grpcResponse, scriptResult);
 
       if (grpcResponse.grpcStatus === 0) {
+        announcer?.announceSuccess(`gRPC call OK in ${grpcResponse.time} ms`);
         if (grpcResponse.messages) {
           streamLog.replace(grpcResponse.messages, grpcResponse.droppedMessages);
         }
       } else {
+        announcer?.announceError(
+          `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcResponse.grpcStatusText || 'Unknown error'}`
+        );
         toast.error(`gRPC Error: ${grpcResponse.grpcStatus}`, {
           description: grpcResponse.grpcStatusText || 'Unknown error',
         });
       }
     } catch (error: unknown) {
-      console.error('gRPC request error:', error);
       // Always clear loading on error — stream never started if we're in catch
       setLoading(false, originTabId);
       setStreamControlFor(originTabId, runId, null);
+      if (isAbortError(error)) {
+        // A cancel is not a failure: no error response or history entry (like the runner).
+        markCancelledSend(originTabId, Date.now() - startTime);
+        toast.info('Request cancelled', { duration: 2000 });
+        return;
+      }
+      console.error('gRPC request error:', error);
       const errorResponse = createErrorResponse(grpcRequest.id, error, startTime);
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
+      announcer?.announceError(
+        `gRPC call failed: ${error instanceof Error ? error.message : 'request failed'}`
+      );
 
       if (error instanceof GrpcClientError) {
         toast.error(`gRPC Error: ${error.statusCode}`, { description: error.message });
@@ -527,6 +531,7 @@ function GrpcRequestBuilder() {
         toast.error('Request failed', { description: errorMessage });
       }
     } finally {
+      cancelledRunsRef.current.delete(runId);
       if (grpcRequest.methodType === 'unary') {
         setLoading(false, originTabId);
       }
@@ -553,6 +558,8 @@ function GrpcRequestBuilder() {
       setStreamControlFor(activeTabId, activeStreamRun.runId, null);
       setLoading(false, activeTabId);
     } else {
+      const runId = tabRunRef.current.get(activeTabId);
+      if (runId !== undefined) cancelledRunsRef.current.add(runId);
       abortRun(activeTabId);
     }
   };
@@ -566,20 +573,25 @@ function GrpcRequestBuilder() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 p-2.5 gap-2.5">
-      {/* Method + URL invocation bar (full width) */}
-      <GrpcInvocationBar
-        methodType={grpcRequest.methodType}
-        url={grpcRequest.url}
-        isLoading={isLoading}
-        isFormValid={!!isFormValid()}
-        streamControl={streamControl}
-        urlError={validation.url.error}
-        isUrlValid={validation.url.valid}
-        onMethodTypeChange={handleMethodTypeChange}
-        onUrlChange={handleUrlChange}
-        onSend={handleSendRequest}
-        onCancelStream={cancelInFlight}
-      />
+      {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
+      <TargetBarPortal>
+        <GrpcInvocationBar
+          methodType={grpcRequest.methodType}
+          url={grpcRequest.url}
+          isLoading={isLoading}
+          isFormValid={!!isFormValid()}
+          streamControl={streamControl}
+          urlError={validation.url.error}
+          isUrlValid={validation.url.valid}
+          onMethodTypeChange={handleMethodTypeChange}
+          onUrlChange={handleUrlChange}
+          onSend={handleSendRequest}
+          onCancel={cancelInFlight}
+          onCancelStream={cancelInFlight}
+          onCode={() => setCodeOpen(true)}
+          unresolvedVariables={unresolvedVariables}
+        />
+      </TargetBarPortal>
 
       {/* Request builder body — single column. The response panel is a
           resizable sibling supplied by the route (ResizableLayout), so this
@@ -615,7 +627,9 @@ function GrpcRequestBuilder() {
           {/* Inline service/method picker — kept available so users can edit
                 service/method names directly. Reflection drives the dropdown,
                 free-text takes over when reflection is unavailable. */}
-          <div className="flex gap-2 px-3 py-2 border-b border-sp-line">
+          {/* flex-wrap: in a narrow request pane Discover / Upload drop to a second
+              line instead of being clipped at the pane edge. */}
+          <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-sp-line">
             <GrpcMethodSelector
               services={picker.services}
               selectedService={picker.selectedService}
@@ -651,17 +665,6 @@ function GrpcRequestBuilder() {
               onMethodChange={handleMethodChange}
               onMethodTypeChange={handleMethodTypeChange}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCodeOpen(true)}
-              aria-label="Generate code"
-              title="Export as grpcurl / buf curl"
-              className="h-8 shrink-0 text-sp-12"
-            >
-              <Code2 className="mr-1.5 h-3.5 w-3.5" />
-              Code
-            </Button>
           </div>
 
           {reflectionResult && !reflectionResult.success && (
@@ -703,7 +706,7 @@ function GrpcRequestBuilder() {
                 />
                 {grpcRequest.auth.type !== 'none' && (
                   <div className="p-3 rounded-sp-btn border border-sp-line bg-sp-surface-lo">
-                    <div className="sp-label mb-1">Auth Metadata (auto-injected)</div>
+                    <div className="sp-label mb-1">Auth metadata (auto-injected)</div>
                     <pre className="text-sp-11 text-sp-muted whitespace-pre-wrap font-mono">
                       {describeGrpcAuthMetadata(grpcRequest.auth)}
                     </pre>
@@ -713,24 +716,22 @@ function GrpcRequestBuilder() {
             )}
 
             {activeTab === 'auth' && (
-              <div className="grid grid-cols-[190px_1fr] min-h-full">
-                <div className="border-r border-sp-line p-2 bg-sp-surface-lo/40 overflow-y-auto">
-                  <AuthTypePicker
-                    request={grpcRequest}
-                    groups={GRPC_AUTH_GROUPS}
-                    onChange={handleAuthChange}
-                    ariaLabel="gRPC authentication type"
-                  />
-                </div>
-                <div className="p-3 space-y-3 min-w-0">
-                  <p className="text-sp-11 text-sp-muted font-mono">
-                    Authentication will be automatically converted to gRPC metadata.
-                  </p>
-                  <InheritedAuthHint request={grpcRequest} />
-                  <GrpcUnsupportedAuthNotice request={grpcRequest} />
-                  <AuthConfiguration auth={grpcRequest.auth} onChange={handleAuthChange} />
-                </div>
-              </div>
+              <AuthTab
+                request={grpcRequest}
+                onChange={handleAuthChange}
+                // Only metadata-applicable types; an imported sign-at-wire type keeps
+                // GrpcUnsupportedAuthNotice and a blocked send (#900).
+                groups={HEADER_AUTH_GROUPS}
+                ariaLabel="gRPC authentication type"
+                notices={
+                  <>
+                    <p className="text-sp-11 text-sp-muted font-mono">
+                      Authentication will be automatically converted to gRPC metadata.
+                    </p>
+                    <GrpcUnsupportedAuthNotice request={grpcRequest} />
+                  </>
+                }
+              />
             )}
 
             {activeTab === 'settings' && (

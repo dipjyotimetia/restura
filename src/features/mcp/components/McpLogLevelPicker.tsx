@@ -50,7 +50,7 @@ export function McpLogLevelPicker({
         ))}
       </select>
       {error && (
-        <span role="alert" className="text-rose-400">
+        <span role="alert" className="text-danger">
           {error}
         </span>
       )}
