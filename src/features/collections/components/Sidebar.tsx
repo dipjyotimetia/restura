@@ -623,7 +623,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           <ConfirmDialog
             open={commands.deleteDialogOpen}
             onOpenChange={commands.setDeleteDialogOpen}
-            title="Delete Collection"
+            title="Delete collection?"
             description={
               commands.collectionToDelete
                 ? describeCollectionDeletion(commands.collectionToDelete)
@@ -657,6 +657,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           />
 
           <SidebarWorkflowsPanel
+            onNewCollection={commands.handleNewCollection}
             collections={filteredCollections}
             collapsedGroups={effectiveCollapsedWorkflowGroups}
             workflowCounts={workflowCounts}
@@ -715,7 +716,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           onOpenChange={(open) => {
             if (!open) setItemToDelete(null);
           }}
-          title={itemDeletionCopy?.title ?? 'Delete item'}
+          title={itemDeletionCopy?.title ?? 'Delete item?'}
           description={itemDeletionCopy?.description ?? ''}
           confirmText="Delete"
           cancelText="Cancel"

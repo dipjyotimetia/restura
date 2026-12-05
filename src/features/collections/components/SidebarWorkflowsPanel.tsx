@@ -6,6 +6,8 @@ import { SidebarEmptyState } from './SidebarEmptyState';
 import { WorkflowManager } from './sidebarLazyDialogs';
 
 interface SidebarWorkflowsPanelProps {
+  /** Starts a new collection from the empty state (workflows need one). */
+  onNewCollection?: () => void;
   collections: Collection[];
   collapsedGroups: Set<string>;
   workflowCounts: Record<string, number>;
@@ -15,6 +17,7 @@ interface SidebarWorkflowsPanelProps {
 }
 
 export function SidebarWorkflowsPanel({
+  onNewCollection,
   collections,
   collapsedGroups,
   workflowCounts,
@@ -29,6 +32,9 @@ export function SidebarWorkflowsPanel({
           icon={GitBranch}
           title="No collections yet"
           hint="Create a collection first to add workflows"
+          {...(onNewCollection && {
+            action: { label: 'New collection', onClick: onNewCollection },
+          })}
         />
       ) : (
         <div className="space-y-4">
