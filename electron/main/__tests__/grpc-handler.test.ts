@@ -382,6 +382,47 @@ describe('grpc stream ownership', () => {
     }
   );
 
+  it('reports a schema-invalid start-stream to its safe id instead of hanging', () => {
+    const owner = makeEvent();
+    listenerFor(IPC.grpc.startStream)(owner.event, { ...validStream('bad-url'), url: 'nope' });
+    expect(mockRunConnectStream).not.toHaveBeenCalled();
+    expect(owner.send.mock.calls).toEqual([
+      [
+        'grpc:error:bad-url',
+        {
+          status: 3,
+          details: expect.stringMatching(/^Invalid stream request: .*url: Invalid gRPC URL/),
+        },
+      ],
+    ]);
+  });
+
+  it('sends nothing for a schema-invalid start-stream whose id is unsafe', () => {
+    const owner = makeEvent();
+    listenerFor(IPC.grpc.startStream)(owner.event, { ...validStream('x'), id: 'a:b/../c' });
+    listenerFor(IPC.grpc.startStream)(owner.event, { ...validStream('x'), id: undefined, url: 1 });
+    expect(owner.send).not.toHaveBeenCalled();
+  });
+
+  it('does not report a schema-invalid start-stream to an untrusted sender', () => {
+    const untrusted = makeEvent('https://attacker.example/');
+    listenerFor(IPC.grpc.startStream)(untrusted.event, { ...validStream('u1'), url: 'nope' });
+    expect(untrusted.send).not.toHaveBeenCalled();
+  });
+
+  it('reports RESOURCE_EXHAUSTED when the pending-stream cap is reached', () => {
+    const owner = makeEvent();
+    mockResolveGrpcDialAddress.mockReturnValue(new Promise(() => {}));
+    for (let i = 0; i < 100; i++) {
+      listenerFor(IPC.grpc.startStream)(owner.event, validStream(`p${i}`));
+    }
+    expect(owner.send).not.toHaveBeenCalled();
+    listenerFor(IPC.grpc.startStream)(owner.event, validStream('over-cap'));
+    expect(owner.send.mock.calls).toEqual([
+      ['grpc:error:over-cap', { status: 8, details: 'Too many pending streams' }],
+    ]);
+  });
+
   it('retains trusted-sender validation on fire-and-forget stream controls', async () => {
     const owner = makeEvent();
     const untrusted = makeEvent('https://attacker.example/', owner.senderId);

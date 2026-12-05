@@ -471,7 +471,12 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       GrpcRequestConfigSchema,
       async (event, config: GrpcRequestConfig) => {
         const requestId = config.id;
-        if (!requestId || !SAFE_GRPC_ID_RE.test(requestId)) return;
+        // The schema already enforces this shape; an id we cannot safely put in
+        // a channel name has nowhere to report to.
+        if (!requestId || !SAFE_GRPC_ID_RE.test(requestId)) {
+          log.warn('startStream rejected: missing or unsafe stream id');
+          return;
+        }
 
         // Helper: never send to a destroyed renderer. The handler became async
         // for the SSRF pre-flight (DNS lookup), so `event.sender` may have been
@@ -519,6 +524,12 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
               status: 13,
               details: `Stream with ID ${requestId} already exists`,
+            });
+          } else {
+            // Pending-stream cap (a destroyed sender is skipped by safeSend).
+            safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
+              status: 8,
+              details: 'Too many pending streams',
             });
           }
           return;
@@ -725,6 +736,24 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             details: sanitizeErrorMessage(error.message),
           });
           removeActiveCall(requestId, event.sender.id, generation);
+        }
+      },
+      // Fire-and-forget: a rejected payload must still settle the renderer's
+      // stream, but only when its id is safe to put in a channel name.
+      (event, rawInput, message) => {
+        const rawId =
+          rawInput && typeof rawInput === 'object' ? (rawInput as { id?: unknown }).id : undefined;
+        if (typeof rawId !== 'string' || rawId.length > 64 || !SAFE_GRPC_ID_RE.test(rawId)) {
+          return;
+        }
+        if (event.sender.isDestroyed()) return;
+        try {
+          event.sender.send(eventChannel(EVENT_PREFIX.grpc.error, rawId), {
+            status: 3,
+            details: `Invalid stream request: ${sanitizeErrorMessage(message)}`,
+          });
+        } catch {
+          // Sender went away mid-send.
         }
       }
     )
