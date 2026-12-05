@@ -1,4 +1,5 @@
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
@@ -19,7 +20,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 /**
  * Confirm-dialog copy for deleting a collection: names it and spells out
  * everything `deleteCollectionWithCleanup` takes with it (requests, linked
- * workflows) and what it leaves behind (open tabs, files on disk).
+ * workflows, collection-scoped environments) and what it leaves behind (open tabs, files on disk).
  */
 export function describeCollectionDeletion(collectionId: string): string {
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
@@ -88,6 +89,11 @@ export async function deleteCollectionWithCleanup(
   workflowStore.removeWorkflowsByCollectionId(collectionId);
   if (fileInfo) fileStore.unregisterFileCollection(collectionId);
   collectionStore.removeCollection(collectionId);
+  // Collection-scoped environments would otherwise be orphaned (and a replace
+  // import would stack a second copy next to them).
+  const environmentStore = useEnvironmentStore.getState();
+  const previousActiveEnvironmentId = environmentStore.activeEnvironmentId;
+  const environments = environmentStore.removeEnvironmentsByCollectionId(collectionId);
 
   if (!options.undoable || fileInfo) {
     // Kafka / MQTT presets: drop their stored credentials too (#984).
@@ -105,6 +111,14 @@ export async function deleteCollectionWithCleanup(
         useCollectionStore.getState().addCollection(collection);
         const { addWorkflow } = useWorkflowStore.getState();
         for (const workflow of workflows) addWorkflow(workflow);
+        const envStore = useEnvironmentStore.getState();
+        for (const environment of environments) envStore.addEnvironment(environment);
+        if (
+          envStore.activeEnvironmentId === null &&
+          environments.some((environment) => environment.id === previousActiveEnvironmentId)
+        ) {
+          envStore.setActiveEnvironment(previousActiveEnvironmentId);
+        }
       },
       finalize: () => {
         if (settled) return;

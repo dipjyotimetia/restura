@@ -1,10 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, HttpRequest, RequestTab } from '@/types';
+import type { Collection, Environment, HttpRequest, RequestTab } from '@/types';
 import { deleteCollectionWithCleanup, describeCollectionDeletion } from '../deleteCollection';
 
 const request: HttpRequest = {
@@ -154,5 +155,60 @@ describe('deleteCollectionWithCleanup undo', () => {
     const result = await deleteCollectionWithCleanup('collection', { undoable: true });
     expect(result.success).toBe(true);
     expect(result.undo).toBeUndefined();
+  });
+});
+
+describe('deleteCollectionWithCleanup — collection-scoped environments', () => {
+  const env = (id: string, extra: Partial<Environment> = {}): Environment => ({
+    id,
+    name: id,
+    variables: [],
+    ...extra,
+  });
+
+  beforeEach(() => {
+    useCollectionStore.setState({ collections: [collection] });
+    useFileCollectionStore.setState({ fileCollections: {}, conflicts: [] });
+    useWorkflowStore.setState({ workflows: [] });
+    useEnvironmentStore.setState({
+      environments: [
+        env('base', { collectionId: 'collection' }),
+        env('child', { collectionId: 'collection', parentId: 'base' }),
+        env('other', { collectionId: 'other-collection' }),
+        env('global'),
+      ],
+      activeEnvironmentId: 'child',
+    });
+  });
+
+  it('deletes the environments the collection owns and clears an active one', async () => {
+    await deleteCollectionWithCleanup('collection');
+    const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+    expect({ ids: environments.map((e) => e.id), activeEnvironmentId }).toMatchInlineSnapshot(`
+      {
+        "activeEnvironmentId": null,
+        "ids": [
+          "other",
+          "global",
+        ],
+      }
+    `);
+  });
+
+  it('undo brings the environments and the active selection back', async () => {
+    const result = await deleteCollectionWithCleanup('collection', { undoable: true });
+    result.undo?.restore();
+    const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+    expect({ ids: environments.map((e) => e.id), activeEnvironmentId }).toMatchInlineSnapshot(`
+      {
+        "activeEnvironmentId": "child",
+        "ids": [
+          "other",
+          "global",
+          "base",
+          "child",
+        ],
+      }
+    `);
   });
 });

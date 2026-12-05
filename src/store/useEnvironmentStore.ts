@@ -18,6 +18,12 @@ interface EnvironmentState {
   updateEnvironment: (id: string, updates: Partial<Environment>) => void;
   /** Returns `false` (and removes nothing) while the environment still owns sub-environments. */
   removeEnvironment: (id: string) => boolean;
+  /**
+   * Remove every environment a collection owns (base and children together),
+   * clearing the active selection when it was one of them. Returns the removed
+   * environments so a caller can restore them.
+   */
+  removeEnvironmentsByCollectionId: (collectionId: string) => Environment[];
   setActiveEnvironment: (id: string | null) => void;
   addVariable: (environmentId: string, variable: KeyValue) => void;
   updateVariable: (environmentId: string, variableId: string, updates: Partial<KeyValue>) => void;
@@ -84,6 +90,20 @@ export const useEnvironmentStore = create<EnvironmentState>()(
           activeEnvironmentId: state.activeEnvironmentId === id ? null : state.activeEnvironmentId,
         }));
         return true;
+      },
+
+      removeEnvironmentsByCollectionId: (collectionId) => {
+        const removed = get().environments.filter((env) => env.collectionId === collectionId);
+        if (removed.length === 0) return removed;
+        const removedIds = new Set(removed.map((env) => env.id));
+        set((state) => ({
+          environments: state.environments.filter((env) => !removedIds.has(env.id)),
+          activeEnvironmentId:
+            state.activeEnvironmentId && removedIds.has(state.activeEnvironmentId)
+              ? null
+              : state.activeEnvironmentId,
+        }));
+        return removed;
       },
 
       setActiveEnvironment: (id) => set({ activeEnvironmentId: id }),
