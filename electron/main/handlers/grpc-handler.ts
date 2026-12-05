@@ -24,7 +24,12 @@ import {
   runConnectStream,
 } from './grpc-connect';
 import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
-import { estimateSize, sanitizeErrorMessage } from './grpc-response-utils';
+import {
+  estimateSize,
+  reportInvalidStreamStart,
+  SAFE_GRPC_ID_RE,
+  sanitizeErrorMessage,
+} from './grpc-response-utils';
 import type { PinnedDial } from './grpc-transport';
 import {
   disposeAllUnaryCalls,
@@ -48,7 +53,6 @@ export const grpcRateLimiter = createKeyedRateLimiter(6000, 60_000);
 export const grpcStreamRateLimiter = createKeyedRateLimiter(600, 60_000);
 
 // Belt-and-braces guard on the stream id used to key activeCalls.
-const SAFE_GRPC_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
 interface GrpcResponse {
   status: number;
@@ -471,8 +475,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       GrpcRequestConfigSchema,
       async (event, config: GrpcRequestConfig) => {
         const requestId = config.id;
-        // The schema already enforces this shape; an id we cannot safely put in
-        // a channel name has nowhere to report to.
+        // Schema-enforced; an id unsafe for a channel name has nowhere to report.
         if (!requestId || !SAFE_GRPC_ID_RE.test(requestId)) {
           log.warn('startStream rejected: missing or unsafe stream id');
           return;
@@ -738,24 +741,8 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           removeActiveCall(requestId, event.sender.id, generation);
         }
       },
-      // Fire-and-forget: a rejected payload must still settle the renderer's
-      // stream, but only when its id is safe to put in a channel name.
-      (event, rawInput, message) => {
-        const rawId =
-          rawInput && typeof rawInput === 'object' ? (rawInput as { id?: unknown }).id : undefined;
-        if (typeof rawId !== 'string' || rawId.length > 64 || !SAFE_GRPC_ID_RE.test(rawId)) {
-          return;
-        }
-        if (event.sender.isDestroyed()) return;
-        try {
-          event.sender.send(eventChannel(EVENT_PREFIX.grpc.error, rawId), {
-            status: 3,
-            details: `Invalid stream request: ${sanitizeErrorMessage(message)}`,
-          });
-        } catch {
-          // Sender went away mid-send.
-        }
-      }
+      // Fire-and-forget: a rejected payload must still settle the renderer's stream.
+      reportInvalidStreamStart
     )
   );
 
