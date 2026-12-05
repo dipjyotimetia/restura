@@ -373,7 +373,9 @@ function markExplicitNoAuth<T extends object>(
   const origin = format.toLowerCase();
   return attachPostmanSidecar(node, {
     noauth: true,
-    ...(origin === 'hoppscotch' || origin === 'bruno' ? { noauthOrigin: origin } : {}),
+    ...(origin === 'hoppscotch' || origin === 'bruno' || origin === 'insomnia'
+      ? { noauthOrigin: origin }
+      : {}),
   });
 }
 

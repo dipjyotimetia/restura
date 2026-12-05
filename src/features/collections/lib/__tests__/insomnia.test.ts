@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import type { HttpRequest, InsomniaCollection, InsomniaV5Document } from '@/types';
+import {
+  postmanSendBlockedReason,
+  resolveInheritedAuthFor,
+} from '@/features/auth/lib/resolveInheritedAuthFor';
+import { useCollectionStore } from '@/store/useCollectionStore';
+import type {
+  Collection,
+  CollectionItem,
+  HttpRequest,
+  InsomniaCollection,
+  InsomniaV5Document,
+} from '@/types';
 import { requestOf } from '../../../../../tests/helpers/requestOf';
 import { getInsomniaVersion, importInsomniaCollection } from '../importers/insomnia';
 import { validateImportedCollection } from '../importers/validateImported';
@@ -945,6 +956,10 @@ describe('importInsomniaCollection — folder auth and scripts', () => {
           },
           "items": [
             {
+              "_postman": {
+                "noauth": true,
+                "noauthOrigin": "insomnia",
+              },
               "items": [],
               "name": "Disabled",
               "type": "folder",
@@ -955,6 +970,133 @@ describe('importInsomniaCollection — folder auth and scripts', () => {
           "type": "folder",
         },
       ]
+    `);
+  });
+});
+
+describe('importInsomniaCollection — no auth below an authenticated folder', () => {
+  const requests = (items: CollectionItem[]): HttpRequest[] =>
+    items.flatMap((item) =>
+      item.request ? [item.request as HttpRequest] : requests(item.items ?? [])
+    );
+  /** What a send of each request would do: inherit a credential, or be refused. */
+  const sendOutcomes = (collection: Collection) => {
+    useCollectionStore.setState({ collections: [collection] });
+    return Object.fromEntries(
+      requests(collection.items).map((request) => [
+        request.name,
+        {
+          inherits: resolveInheritedAuthFor(request)?.auth.type ?? null,
+          refused: postmanSendBlockedReason(request) !== undefined,
+        },
+      ])
+    );
+  };
+  const bearer = { type: 'bearer', token: 'folder-secret' };
+
+  it('v4: explicit none, disabled and unsupported auth never inherit the folder credential', () => {
+    const req = (id: string, parentId: string, authentication: Record<string, unknown>) => ({
+      _id: id,
+      _type: 'request',
+      name: id,
+      method: 'GET',
+      url: 'https://example.com',
+      parentId,
+      authentication,
+    });
+    const result = importInsomniaCollection(
+      makeFixture([
+        { _id: 'wrk', _type: 'workspace', name: 'WS' },
+        {
+          _id: 'fld',
+          _type: 'request_group',
+          name: 'Authed',
+          parentId: 'wrk',
+          authentication: bearer,
+        },
+        { _id: 'sub', _type: 'request_group', name: 'Sub', parentId: 'fld' },
+        req('explicit-none', 'fld', { type: 'none' }),
+        req('disabled', 'sub', { type: 'basic', username: 'u', password: 'p', disabled: true }),
+        req('unsupported', 'fld', { type: 'hawk', id: 'x' }),
+        req('inherit', 'sub', {}),
+        req('root-none', 'wrk', { type: 'none' }),
+      ])
+    );
+    expect(sendOutcomes(result.collection)).toMatchInlineSnapshot(`
+      {
+        "disabled": {
+          "inherits": null,
+          "refused": true,
+        },
+        "explicit-none": {
+          "inherits": null,
+          "refused": true,
+        },
+        "inherit": {
+          "inherits": "bearer",
+          "refused": false,
+        },
+        "root-none": {
+          "inherits": null,
+          "refused": false,
+        },
+        "unsupported": {
+          "inherits": null,
+          "refused": true,
+        },
+      }
+    `);
+    expect(result.warnings.map((w) => w.kind)).toMatchInlineSnapshot(`
+      [
+        "unsupported-auth",
+        "unmodelled-construct",
+        "unmodelled-construct",
+      ]
+    `);
+  });
+
+  it('v5: explicit none and disabled auth never inherit the folder credential', () => {
+    const req = (name: string, authentication?: Record<string, unknown>) => ({
+      name,
+      method: 'GET',
+      url: 'https://example.com',
+      ...(authentication ? { authentication } : {}),
+    });
+    const result = importInsomniaCollection({
+      type: 'collection.insomnia.rest/5.0',
+      name: 'v5',
+      collection: [
+        {
+          name: 'Authed',
+          authentication: bearer,
+          children: [
+            req('explicit-none', { type: 'none' }),
+            req('disabled', { type: 'bearer', token: 't', disabled: true }),
+            { name: 'NoAuthFolder', authentication: { type: 'none' }, children: [req('inner')] },
+            req('inherit'),
+          ],
+        },
+      ],
+    } satisfies InsomniaV5Document);
+    expect(sendOutcomes(result.collection)).toMatchInlineSnapshot(`
+      {
+        "disabled": {
+          "inherits": null,
+          "refused": true,
+        },
+        "explicit-none": {
+          "inherits": null,
+          "refused": true,
+        },
+        "inherit": {
+          "inherits": "bearer",
+          "refused": false,
+        },
+        "inner": {
+          "inherits": null,
+          "refused": true,
+        },
+      }
     `);
   });
 });
