@@ -289,7 +289,8 @@ export function moveItem(
 const ROOT_SIDECAR_STALE_KEYS = ['auth', 'variables', 'preRequestScript', 'testScript'] as const;
 
 /**
- * Merge root-level `updates` (including a variables edit). The root
+ * Merge root-level `updates` (including a variables edit); a key passed as
+ * `undefined` is removed. The root
  * `_postman` sidecar is cleared when auth / variables / scripts REALLY change
  * (file-collection reloads pass them back unchanged), keeping its send-guard
  * markers unless the root auth itself changed. Root `_oc` is deliberately kept:
@@ -297,6 +298,10 @@ const ROOT_SIDECAR_STALE_KEYS = ['auth', 'variables', 'preRequestScript', 'testS
  */
 export function updateRoot(col: Collection, updates: Partial<Collection>): Collection {
   const merged = { ...col, ...updates };
+  // An explicit `undefined` removes the field rather than leaving a hollow key.
+  for (const key of Object.keys(updates) as (keyof Collection)[]) {
+    if (updates[key] === undefined) delete merged[key];
+  }
   if (!ROOT_SIDECAR_STALE_KEYS.some((k) => k in updates && !sameValue(updates[k], col[k]))) {
     return merged;
   }
