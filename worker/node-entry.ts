@@ -155,11 +155,6 @@ createApp(
   app
 );
 
-// API not-found handler: scoped to /api/* so unknown API routes return JSON
-// 404 instead of falling through to the SPA fallback below (which would
-// answer with index.html, masking typos as 200 HTML to API clients).
-app.all('/api/*', (c) => c.json({ error: 'Not Found' }, 404));
-
 // SPA fallback. Mount AFTER createApp so `/api/*` and `/health` take priority.
 app.use(
   '/*',

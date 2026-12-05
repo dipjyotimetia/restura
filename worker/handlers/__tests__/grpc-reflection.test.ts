@@ -196,3 +196,40 @@ describe('grpcReflection bounded upstream read (#933)', () => {
     expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('grpcReflection client cancellation', () => {
+  it('aborts the upstream call when the client request is aborted', async () => {
+    let upstreamSignal: AbortSignal | undefined;
+    const fetchImpl = vi.fn(
+      (_input: string, init: RequestInit) =>
+        new Promise<Response>((_resolve, reject) => {
+          upstreamSignal = init.signal ?? undefined;
+          if (init.signal?.aborted) reject(new DOMException('aborted', 'AbortError'));
+          init.signal?.addEventListener('abort', () =>
+            reject(new DOMException('aborted', 'AbortError'))
+          );
+        })
+    );
+    const cancelApp = new Hono<{ Bindings: { ENVIRONMENT?: string } }>();
+    cancelApp.post('/r', createGrpcReflectionHandler(undefined, fetchImpl));
+    const client = new AbortController();
+    const pending = cancelApp.request(
+      new Request('http://localhost/r', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: 'https://api.example.com',
+          request: { listServices: '' },
+          timeout: 60_000,
+        }),
+        signal: client.signal,
+      }),
+      undefined,
+      {}
+    );
+    await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
+    client.abort();
+    await vi.waitFor(() => expect(upstreamSignal?.aborted).toBe(true));
+    await pending.catch(() => undefined);
+  });
+});

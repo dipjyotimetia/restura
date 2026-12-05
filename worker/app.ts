@@ -368,5 +368,10 @@ export function createApp(
   app.post('/api/ws-ticket', wsTicket);
   app.get('/api/ws', deps.websocketHandler);
 
+  // Unknown API routes answer a JSON 404 on both entries. Scoped to /api/* so
+  // the Node entry's SPA fallback (mounted after this) keeps serving the rest
+  // instead of masking API typos as 200 index.html.
+  app.all('/api/*', (c) => c.json({ error: 'Not Found' }, 404));
+
   return app;
 }

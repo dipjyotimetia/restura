@@ -24,7 +24,8 @@ function buildFetcher(
   fetchImpl: ReflectionFetch | undefined,
   isDev: boolean,
   permitPrivateIPs: boolean,
-  nodeFetch?: NodeGuardedFetch
+  nodeFetch?: NodeGuardedFetch,
+  clientSignal?: AbortSignal
 ): Fetcher {
   // Node: the pinned fetch over HTTP/2. Otherwise an injected fetch (tests),
   // else the runtime global, resolved lazily so swapped globals are honoured.
@@ -40,7 +41,9 @@ function buildFetcher(
     const init: RequestInit = {
       method: req.method,
       headers: req.headers,
-      signal: req.signal,
+      // The core's timeout signal, plus the browser's: a closed tab or an
+      // aborted request stops the upstream call (as /api/grpc and /api/mcp do).
+      signal: combineSignals(req.signal, clientSignal),
       // Never follow a redirect off the SSRF-validated host.
       redirect: 'manual',
     };
@@ -56,6 +59,14 @@ function buildFetcher(
       contentLengthHeader: r.headers.get('content-length'),
     };
   };
+}
+
+function combineSignals(
+  a: AbortSignal | undefined,
+  b: AbortSignal | undefined
+): AbortSignal | undefined {
+  if (!a || !b) return a ?? b;
+  return AbortSignal.any([a, b]);
 }
 
 /** Streaming body cap for `/api/grpc/reflection` (see `grpcBodyLimit`). */
@@ -82,7 +93,7 @@ export function createGrpcReflectionHandler(
 
     const result = await executeGrpcReflectionProxy(
       parsed.value,
-      buildFetcher(fetchImpl, isDev, permitPrivateIPs, nodeFetch),
+      buildFetcher(fetchImpl, isDev, permitPrivateIPs, nodeFetch, c.req.raw.signal),
       { allowLocalhost: isDev, allowPrivateIPs: permitPrivateIPs }
     );
     if (!result.ok) {

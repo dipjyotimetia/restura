@@ -328,3 +328,22 @@ describe('health probes', () => {
     expect(res.status).toBe(200);
   });
 });
+
+describe('unknown API routes', () => {
+  it('answer a JSON 404 on the Cloudflare entry like the Node entry does', async () => {
+    const res = await app.request(
+      '/api/does-not-exist',
+      {},
+      {
+        ENVIRONMENT: 'development',
+        DEV_BYPASS_AUTH: 'true',
+      }
+    );
+    expect(res.status).toBe(404);
+    expect(await res.json()).toMatchInlineSnapshot(`
+      {
+        "error": "Not Found",
+      }
+    `);
+  });
+});
