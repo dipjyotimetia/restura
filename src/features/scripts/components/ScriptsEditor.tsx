@@ -76,6 +76,7 @@ export default function ScriptsEditor({
                   Pre-request
                   {preRequestScript && (
                     <span
+                      role="img"
                       className="h-1.5 w-1.5 rounded-full bg-amber-400"
                       aria-label="has script"
                     />
@@ -90,6 +91,7 @@ export default function ScriptsEditor({
                   Test
                   {testScript && (
                     <span
+                      role="img"
                       className="h-1.5 w-1.5 rounded-full bg-amber-400"
                       aria-label="has script"
                     />

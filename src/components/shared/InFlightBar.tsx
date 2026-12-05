@@ -1,7 +1,7 @@
 import { Loader2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { formatTime } from '@/lib/shared/utils';
-import { useActiveTab } from '@/store/selectors';
+import { useActiveTabId } from '@/store/selectors';
 import { useUiStore } from '@/store/useUiStore';
 
 /**
@@ -9,7 +9,7 @@ import { useUiStore } from '@/store/useUiStore';
  * own component so the 100ms tick doesn't re-render the response viewer.
  */
 export function InFlightBar() {
-  const activeTabId = useActiveTab()?.id;
+  const activeTabId = useActiveTabId();
   const inFlight = useUiStore((s) => (activeTabId ? s.inFlightByTab[activeTabId] : undefined));
   const [now, setNow] = useState(() => Date.now());
   const visible = inFlight !== undefined;

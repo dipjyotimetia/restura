@@ -12,7 +12,7 @@ import {
   redactSocketIoForWebPersistence,
   scrubPersistedConnections,
 } from '@/lib/shared/streamWebPersistence';
-import { type FrameDirection, useConsoleStore } from '@/store/useConsoleStore';
+import { type ConsoleFrame, type FrameDirection, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
 import { filterSocketIOEvents } from '../lib/eventFilter';
@@ -359,6 +359,9 @@ export const useSocketIOStore = create<SocketIOState>()(
             events = events.slice(-MAX_EVENTS_PER_CONNECTION);
           }
 
+          // One console update per batch (not per frame): each addFrame copies the
+          // frame log and notifies every console subscriber.
+          const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
           for (const newEvent of built) {
             const frameDirection: FrameDirection =
               newEvent.direction === 'sent'
@@ -366,7 +369,7 @@ export const useSocketIOStore = create<SocketIOState>()(
                 : newEvent.direction === 'received' || newEvent.direction === 'ack'
                   ? 'in'
                   : 'system';
-            useConsoleStore.getState().addFrame({
+            consoleFrames.push({
               timestamp: newEvent.timestamp,
               protocol: 'socketio',
               direction: frameDirection,
@@ -385,6 +388,7 @@ export const useSocketIOStore = create<SocketIOState>()(
               meta: { ackId: newEvent.ackId, namespace: c.namespace },
             });
           }
+          useConsoleStore.getState().addFrames(consoleFrames);
 
           return {
             connections: { ...state.connections, [connectionId]: { ...c, events, droppedCount } },

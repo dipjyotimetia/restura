@@ -15,11 +15,12 @@ export function CollectionWorkspaceActions({
         <TooltipTrigger asChild>
           <Button
             onClick={onOpen}
+            aria-label="Open from folder"
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-muted-foreground hover:text-foreground"
           >
-            <FolderOpen className="h-3.5 w-3.5" />
+            <FolderOpen className="h-3.5 w-3.5" aria-hidden />
           </Button>
         </TooltipTrigger>
         <TooltipContent>
@@ -30,11 +31,12 @@ export function CollectionWorkspaceActions({
         <TooltipTrigger asChild>
           <Button
             onClick={onClone}
+            aria-label="Clone workspace"
             variant="ghost"
             size="sm"
             className="h-7 px-2 text-muted-foreground hover:text-foreground"
           >
-            <GitBranch className="h-3.5 w-3.5" />
+            <GitBranch className="h-3.5 w-3.5" aria-hidden />
           </Button>
         </TooltipTrigger>
         <TooltipContent>

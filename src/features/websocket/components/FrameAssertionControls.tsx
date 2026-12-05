@@ -75,7 +75,7 @@ export function FrameAssertionButton({
           aria-label="Frame assertion script"
           spellCheck={false}
           rows={8}
-          className="block w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-12 text-sp-text outline-none placeholder:text-sp-dim"
+          className="block w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent placeholder:text-sp-dim"
         />
       </PopoverContent>
     </Popover>

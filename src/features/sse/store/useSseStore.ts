@@ -10,7 +10,7 @@ import {
 } from '@/features/sse/lib/streamSummary';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
-import { useConsoleStore } from '@/store/useConsoleStore';
+import { type ConsoleFrame, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 
 export type SseConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'reconnecting';
@@ -271,11 +271,14 @@ export const useSseStore = create<SseState>()(
             droppedCount,
             trimmed: logWasTrimmed,
           } = capLog(c.log.concat(records), c.droppedCount);
+          // One console update per batch (not per frame): each addFrame copies the
+          // frame log and notifies every console subscriber.
+          const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
           for (const [index, record] of records.entries()) {
             const event = events[index] as (typeof events)[number];
             // Mirror to the unified console so SSE events show up alongside
             // WS/Kafka frames in the Frames tab (same pattern as useWebSocketStore).
-            useConsoleStore.getState().addFrame({
+            consoleFrames.push({
               timestamp: record.timestamp,
               protocol: 'sse',
               direction: 'in',
@@ -294,6 +297,7 @@ export const useSseStore = create<SseState>()(
               meta: { lastEventId: event.lastEventId, retry: event.retry },
             });
           }
+          useConsoleStore.getState().addFrames(consoleFrames);
           // Persist most-recent lastEventId for resume
           const lastWithId = [...events].reverse().find((e) => e.lastEventId !== undefined);
           const next: SseConnection = {

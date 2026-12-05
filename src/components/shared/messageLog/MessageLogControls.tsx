@@ -179,7 +179,7 @@ export function MessageLogToolbar({
         value={direction}
         onChange={(e) => onDirectionChange(e.target.value as LogDirection | 'all')}
         aria-label="Filter messages"
-        className="h-7 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-sp-12 text-sp-text outline-none"
+        className="h-7 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-1.5 text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent"
       >
         {options.map((d) => (
           <option key={d} value={d}>

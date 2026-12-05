@@ -83,9 +83,36 @@ type SendFormat = WebSocketSendFormat;
 
 const formatSize = (content: string): string => formatBytes(new Blob([content]).size);
 
+const PREVIEW_CHARS = 240;
+// Only this much of a payload is scanned for the one-line preview, so a 50 KB
+// frame costs the same as a short one.
+const PREVIEW_SCAN_CHARS = 4096;
+
 function previewContent(content: string): string {
-  const collapsed = content.replace(/\s+/g, ' ').trim();
-  return collapsed.length > 240 ? `${collapsed.slice(0, 240)}…` : collapsed;
+  const head = content.length > PREVIEW_SCAN_CHARS ? content.slice(0, PREVIEW_SCAN_CHARS) : content;
+  const collapsed = head.replace(/\s+/g, ' ').trim();
+  return collapsed.length > PREVIEW_CHARS || head.length < content.length
+    ? `${collapsed.slice(0, PREVIEW_CHARS)}…`
+    : collapsed;
+}
+
+// Messages are immutable once logged, so the row's size label and preview are
+// computed once per message instead of on every 100 ms flush re-render.
+const rowSummaryCache = new WeakMap<object, { size: string; preview: string }>();
+
+function rowSummary(msg: { content: string; dataType?: string }): {
+  size: string;
+  preview: string;
+} {
+  let summary = rowSummaryCache.get(msg);
+  if (!summary) {
+    summary = {
+      size: msg.dataType === 'binary' ? 'bin' : formatSize(msg.content),
+      preview: previewContent(msg.content),
+    };
+    rowSummaryCache.set(msg, summary);
+  }
+  return summary;
 }
 
 function DirTag({ type }: { type: WebSocketMessageType }) {
@@ -502,6 +529,7 @@ function WebSocketClient() {
             ) : (
               visibleMessages.map((msg) => {
                 const selected = msg.id === selectedMessageId;
+                const summary = rowSummary(msg);
                 return (
                   <button
                     key={msg.id}
@@ -519,11 +547,9 @@ function WebSocketClient() {
                     <span className="text-sp-dim text-sp-11 tabular-nums">
                       {formatClockTime(msg.timestamp)}
                     </span>
-                    <span className="text-sp-dim text-sp-11">
-                      {msg.dataType === 'binary' ? 'bin' : formatSize(msg.content)}
-                    </span>
+                    <span className="text-sp-dim text-sp-11">{summary.size}</span>
                     <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
-                      <span className="truncate">{previewContent(msg.content)}</span>
+                      <span className="truncate">{summary.preview}</span>
                       <FrameAssertionBadge result={msg.assertion} />
                     </span>
                   </button>

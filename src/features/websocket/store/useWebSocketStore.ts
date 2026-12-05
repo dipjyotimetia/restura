@@ -14,7 +14,7 @@ import {
   redactWebSocketForWebPersistence,
   scrubPersistedConnections,
 } from '@/lib/shared/streamWebPersistence';
-import { useConsoleStore } from '@/store/useConsoleStore';
+import { type ConsoleFrame, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 import type { KeyValue } from '@/types';
 
@@ -380,12 +380,15 @@ export const useWebSocketStore = create<WebSocketState>()(
             messages = messages.slice(-MAX_MESSAGES_PER_CONNECTION);
           }
 
+          // One console update per batch (not per frame): each addFrame copies the
+          // frame log and notifies every console subscriber.
+          const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
           for (const newMessage of built) {
             const { type, dataType, content, binaryData } = newMessage;
             const direction = type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system';
             // Mirror to the unified console so WS frames show up alongside
             // HTTP entries in the same UI.
-            useConsoleStore.getState().addFrame({
+            consoleFrames.push({
               timestamp: newMessage.timestamp,
               protocol: 'websocket',
               direction,
@@ -404,6 +407,7 @@ export const useWebSocketStore = create<WebSocketState>()(
               ...(binaryData ? { size: binaryData.byteLength } : {}),
             });
           }
+          useConsoleStore.getState().addFrames(consoleFrames);
 
           return {
             connections: {

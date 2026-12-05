@@ -160,6 +160,11 @@ function MqttClient() {
     setSelectedMessageId(null);
     setPaused(false);
     setPendingRequestId(null);
+    // MQTT 5 publish properties / subscription options are per broker: never
+    // carry tab A's response topic, alias or correlation data onto broker B.
+    setPublishSettings(DEFAULT_PUBLISH_SETTINGS);
+    setSubOptions({});
+    setSubIdentifier(undefined);
   }, [activeConnectionId]);
 
   const connectionId = connection?.id;
