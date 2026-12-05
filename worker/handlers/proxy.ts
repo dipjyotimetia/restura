@@ -274,6 +274,13 @@ export function createProxyHandler(tcpProxy: TcpProxyAdapter, nodeFetch?: NodeGu
       // upstream-sent `x-restura-*` header is dropped so it can't forge them.
       const upstream = streamingResult.response;
       const { forward, withheld } = splitStreamForwardHeaders(upstream.headers);
+      // fetch() already decoded the body, so the upstream content-encoding /
+      // content-length describe bytes the renderer never sees. Drop them like
+      // the buffered path and Electron do instead of restoring them.
+      for (const k of Object.keys(withheld)) {
+        const lower = k.toLowerCase();
+        if (lower === 'content-encoding' || lower === 'content-length') delete withheld[k];
+      }
       for (const [k, v] of Object.entries(forward)) {
         if (k.toLowerCase().startsWith(PROXY_STREAM_SIDE_CHANNEL_PREFIX)) continue;
         c.header(k, v);
