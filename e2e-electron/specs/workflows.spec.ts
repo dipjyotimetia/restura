@@ -125,7 +125,7 @@ test.describe('Desktop workflows', () => {
     await expect(editor.getByRole('region', { name: 'Workflow JSON problems' })).toContainText(
       'Problems: none'
     );
-    await editor.getByRole('tab', { name: 'Bindings' }).click();
+    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
     await expect(bindingsJsonEditor).toBeVisible();
     await expect(
       editor.getByRole('region', { name: 'Workflow bindings JSON problems' })
@@ -173,7 +173,7 @@ test.describe('Desktop workflows', () => {
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('POST');
-    await editor.getByRole('tab', { name: 'Bindings' }).click();
+    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('graphql');
@@ -350,7 +350,7 @@ test.describe('Desktop workflows', () => {
         },
       ],
     };
-    await editor.getByRole('tab', { name: 'Bindings' }).click();
+    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
@@ -418,7 +418,7 @@ test.describe('Desktop workflows', () => {
     expect(workflowJson).toContain('sequence-1');
     expect(workflowJson).toContain('each-1');
     expect(workflowJson).toContain('request-1');
-    await editor.getByRole('tab', { name: 'Bindings' }).click();
+    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
     await expect(
       getMonacoEditorValue(page, editor.locator('.monaco-editor:visible'))
     ).resolves.toContain('Workflow%20GET');
@@ -466,7 +466,7 @@ test.describe('Desktop workflows', () => {
           ],
         })
       );
-      await editor.getByRole('tab', { name: 'Bindings' }).click();
+      await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
       await fillMonacoEditor(
         page,
         editor.locator('.monaco-editor:visible'),
@@ -599,7 +599,7 @@ test.describe('Desktop workflows', () => {
         },
       },
     };
-    await editor.getByRole('tab', { name: 'Bindings' }).click();
+    await editor.getByRole('tab', { name: 'Inputs & variables' }).click();
     await fillMonacoEditor(
       page,
       editor.locator('.monaco-editor:visible'),
