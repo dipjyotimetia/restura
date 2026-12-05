@@ -14,6 +14,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { CollectionItem, ScopedVariable } from '@/types';
+import { resolveRequestScopeText } from './resolveRequestScope';
 import { buildValueMap, secretVariableNames } from './variableScopes';
 
 export function findAncestorFolderVariables(
@@ -115,4 +116,26 @@ export function buildActiveRequestVariableResolution(): {
     secretNames: [...secretNames],
     sendSecretNames: [...sendSecretNames],
   };
+}
+
+/**
+ * `{{vars}}` resolver for the active tab's request with the full send-time scope
+ * (environment chain, globals, collection and ancestor folder values) and the
+ * secret rule: a secret token reached through another value is refused. For
+ * paths that resolve text themselves (e.g. the gRPC streaming panel), so they
+ * cannot diverge from the unary / HTTP send.
+ */
+export function createActiveRequestTextResolver(field?: string): (text: string) => string {
+  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  return (text) =>
+    resolveRequestScopeText(
+      text,
+      {
+        values,
+        secretVariables,
+        secretNames: sendSecretNames,
+        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+      },
+      field
+    );
 }

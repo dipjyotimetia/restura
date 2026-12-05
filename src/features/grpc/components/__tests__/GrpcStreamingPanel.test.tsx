@@ -8,9 +8,9 @@ import * as streamingModule from '../../lib/grpcStreamingClient';
 import { GrpcStreamingPanel } from '../GrpcStreamingPanel';
 
 vi.mock('../../lib/grpcStreamingClient');
-vi.mock('@/store/useEnvironmentStore', () => ({
-  useEnvironmentStore: (selector: (s: unknown) => unknown) =>
-    selector({ resolveVariables: (s: string) => s }),
+const scopedResolver = vi.hoisted(() => (s: string) => s);
+vi.mock('@/lib/shared/activeRequestScopes', () => ({
+  createActiveRequestTextResolver: vi.fn(() => scopedResolver),
 }));
 
 const mockRequest: GrpcRequest = {
@@ -100,6 +100,20 @@ describe('GrpcStreamingPanel', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     useConsoleStore.setState({ frames: [] });
+  });
+
+  it('resolves with the active request scope (env chain, collection, folders, secret rule)', async () => {
+    const { createActiveRequestTextResolver } = await import('@/lib/shared/activeRequestScopes');
+    const { handle } = makeControlledHandle();
+    vi.mocked(streamingModule.startGrpcStream).mockResolvedValue(handle as never);
+    render(<GrpcStreamingPanel request={mockRequest} />);
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    await waitFor(() =>
+      expect(streamingModule.startGrpcStream).toHaveBeenCalledWith(
+        expect.objectContaining({ resolveVariables: scopedResolver })
+      )
+    );
+    expect(createActiveRequestTextResolver).toHaveBeenCalled();
   });
 
   // GRPC-3 (#879): the request's deadline is forwarded — "No deadline" (0)

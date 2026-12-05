@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { KeyValue } from '@/types';
+import { useCollectionStore } from '../useCollectionStore';
 import { useEnvironmentStore } from '../useEnvironmentStore';
 import { useGlobalsStore } from '../useGlobalsStore';
+import { useRequestStore } from '../useRequestStore';
 
 describe('useEnvironmentStore', () => {
   beforeEach(() => {
@@ -496,6 +498,73 @@ describe('useEnvironmentStore', () => {
       setActiveEnvironment('non-existent');
 
       expect(getActiveEnvironment()).toBeNull();
+    });
+  });
+
+  describe('resolveVariables scoping', () => {
+    const v = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+
+    beforeEach(() => {
+      useEnvironmentStore.setState({
+        environments: [
+          {
+            id: 'base',
+            name: 'Base',
+            collectionId: 'col-a',
+            variables: [v('host', 'base-host'), v('baseOnly', 'from-base')],
+          },
+          {
+            id: 'sub',
+            name: 'Sub',
+            collectionId: 'col-a',
+            parentId: 'base',
+            variables: [v('host', 'sub-host')],
+          },
+        ],
+        activeEnvironmentId: 'sub',
+      });
+      useCollectionStore.setState({
+        collections: [
+          { id: 'col-a', name: 'A', items: [{ id: 'req-a', name: 'a', type: 'request' }] },
+          { id: 'col-b', name: 'B', items: [{ id: 'req-b', name: 'b', type: 'request' }] },
+        ],
+      });
+    });
+
+    it('reads the base environment under the active sub-environment', () => {
+      const { resolveVariables } = useEnvironmentStore.getState();
+      expect(resolveVariables('{{host}} {{baseOnly}}', { collectionId: 'col-a' })).toBe(
+        'sub-host from-base'
+      );
+    });
+
+    it('does not answer from a collection-scoped environment outside its collection', () => {
+      const { resolveVariables } = useEnvironmentStore.getState();
+      expect(resolveVariables('{{host}} {{baseOnly}}', { collectionId: 'col-b' })).toBe(
+        '{{host}} {{baseOnly}}'
+      );
+      expect(resolveVariables('{{host}}', { collectionId: null })).toBe('{{host}}');
+    });
+
+    it('scopes by the active tab collection when no collection is given', () => {
+      const tab = (savedRequestId?: string) => ({
+        tabs: [
+          {
+            id: 't',
+            request: { id: 'r' },
+            isDirty: false,
+            ...(savedRequestId ? { savedRequestId } : {}),
+          },
+        ],
+        activeTabId: 't',
+      });
+      const { resolveVariables } = useEnvironmentStore.getState();
+      useRequestStore.setState(tab('req-b') as never);
+      expect(resolveVariables('{{host}}')).toBe('{{host}}');
+      useRequestStore.setState(tab('req-a') as never);
+      expect(resolveVariables('{{host}}')).toBe('sub-host');
+      useRequestStore.setState(tab() as never);
+      expect(resolveVariables('{{host}}')).toBe('{{host}}');
     });
   });
 });
