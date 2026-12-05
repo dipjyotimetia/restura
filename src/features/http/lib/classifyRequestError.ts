@@ -44,7 +44,11 @@ export function classifyRequestError(
     };
   }
   if (hit(/Cloud metadata endpoint is blocked/)) {
-    return { title: 'Cloud metadata endpoint blocked', raw };
+    return {
+      title: 'Cloud metadata endpoint blocked',
+      raw,
+      hint: 'Cloud metadata addresses (such as 169.254.169.254) are blocked on every platform to protect credentials. Use the provider’s CLI or SDK to read instance metadata instead.',
+    };
   }
   // A blocklisted host (cloud metadata, cluster-internal names, …) is refused by
   // the shared SSRF guard on every platform — the desktop app won't reach it
@@ -62,7 +66,9 @@ export function classifyRequestError(
       title: 'Local or reserved host blocked',
       raw,
       hint: isDesktop
-        ? undefined
+        ? hit(/Localhost URLs are not allowed/)
+          ? 'Turn on “Allow localhost” in Settings → Security to reach local servers.'
+          : undefined
         : 'Localhost isn’t reachable from the web app. Use the desktop app.',
     };
   }
@@ -124,7 +130,20 @@ export function classifyRequestError(
     };
   }
   if (hit(/Response too large/)) {
-    return { title: 'Response too large', raw };
+    const limit = /max (\d+(?:\.\d+)?)\s*MB/i.exec(raw)?.[1];
+    return {
+      title: 'Response too large',
+      raw,
+      hint: `${limit ? `Responses are capped at ${limit} MB` : 'The response is over the size limit'}, on the web and in the desktop app. Request a smaller page or range, or use Code (curl) to download the full body.`,
+    };
   }
-  return { title: 'Request failed', raw };
+  return { title: 'Request failed', raw, hint: 'Open the Network console for details.' };
+}
+
+/** The classified title for a failure message alone (no response), e.g. "Connection refused". */
+export function failureTitle(message: string, isDesktop: boolean): string {
+  return (
+    classifyRequestError({ status: 0, statusText: 'Error', body: message }, isDesktop)?.title ??
+    message
+  );
 }

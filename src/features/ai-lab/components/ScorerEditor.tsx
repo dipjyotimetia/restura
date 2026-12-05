@@ -179,6 +179,7 @@ function ScorerRow({
       </div>
       {scorer.kind === 'contains' && (
         <Input
+          aria-label="Text to find"
           placeholder="text to find"
           value={scorer.needle}
           onChange={(event) => onChange({ needle: event.target.value })}
@@ -186,6 +187,7 @@ function ScorerRow({
       )}
       {scorer.kind === 'regex' && (
         <Input
+          aria-label="Regular expression"
           placeholder="pattern"
           value={scorer.pattern}
           onChange={(event) => onChange({ pattern: event.target.value })}
@@ -198,7 +200,7 @@ function ScorerRow({
             onChange({ expectedFrom: expectedFrom as 'expected' | 'reference' })
           }
         >
-          <SelectTrigger>
+          <SelectTrigger aria-label="Compare output with">
             <SelectValue />
           </SelectTrigger>
           <SelectContent>
@@ -209,6 +211,7 @@ function ScorerRow({
       )}
       {scorer.kind === 'json-schema' && (
         <Textarea
+          aria-label="JSON schema"
           className="font-mono text-sp-13"
           rows={3}
           value={scorer.schema}
@@ -217,6 +220,7 @@ function ScorerRow({
       )}
       {scorer.kind === 'latency' && (
         <Input
+          aria-label="Maximum latency (ms)"
           className="w-32"
           type="number"
           value={scorer.maxMs}
@@ -225,6 +229,7 @@ function ScorerRow({
       )}
       {scorer.kind === 'cost' && (
         <Input
+          aria-label="Maximum cost (USD)"
           className="w-32"
           type="number"
           step={0.001}
@@ -237,7 +242,8 @@ function ScorerRow({
         <Textarea
           className="font-mono text-sp-13"
           rows={3}
-          placeholder="pm.test('...', () => pm.expect(pm.response.text()).to.include('...'))"
+          aria-label="Scorer script"
+          placeholder="rs.test('...', () => rs.expect(rs.response.text()).to.include('...'))"
           value={scorer.code}
           onChange={(event) => onChange({ code: event.target.value })}
         />
@@ -248,6 +254,7 @@ function ScorerRow({
       {scorer.kind === 'tool-call' && (
         <div className="space-y-2">
           <Input
+            aria-label="Expected tool name"
             placeholder="expected tool name (blank = any tool call)"
             value={scorer.expectedTool ?? ''}
             onChange={(event) => onChange({ expectedTool: event.target.value })}
@@ -255,6 +262,7 @@ function ScorerRow({
           <Textarea
             className="font-mono text-sp-13"
             rows={3}
+            aria-label="Tool arguments JSON schema"
             placeholder='args JSON schema (optional), e.g. {"type":"object","required":["url"]}'
             value={scorer.argsSchema ?? ''}
             onChange={(event) => onChange({ argsSchema: event.target.value })}
@@ -374,6 +382,7 @@ function JudgeScorerEditor({
             <div className="flex items-center gap-2">
               <Input
                 className="flex-1"
+                aria-label="Criterion name"
                 placeholder="criterion name"
                 value={criterion.name}
                 onChange={(event) => setCriterion(index, { name: event.target.value })}
@@ -383,7 +392,8 @@ function JudgeScorerEditor({
                 type="number"
                 step={0.5}
                 min={0}
-                title="weight in the aggregate score"
+                aria-label="Criterion weight"
+                title="Weight: how much this criterion counts toward the overall score"
                 value={criterion.weight ?? 1}
                 onChange={(event) =>
                   setCriterion(index, { weight: Number(event.target.value) || 1 })
@@ -415,6 +425,7 @@ function JudgeScorerEditor({
             </div>
             <Textarea
               rows={2}
+              aria-label="Criterion rubric"
               placeholder="rubric for this criterion"
               value={criterion.rubric}
               onChange={(event) => setCriterion(index, { rubric: event.target.value })}
@@ -422,6 +433,10 @@ function JudgeScorerEditor({
           </div>
         ))}
       </div>
+      <p className="text-sp-11 text-sp-dim">
+        Weight sets how much a criterion counts toward the overall score; a gate criterion must pass
+        on its own.
+      </p>
       <Button variant="ghost" size="sm" onClick={addCriterion}>
         <Plus className="h-3.5 w-3.5" /> Add criterion
       </Button>
@@ -463,11 +478,11 @@ function JudgeScorerEditor({
           />
         </label>
       </div>
-      {samples > 1 && (
-        <p className="text-sp-11 text-sp-muted">
-          ×{samples} judge calls per cell (self-consistency).
-        </p>
-      )}
+      <p className="text-sp-11 text-sp-dim">
+        Samples (self-consistency): run the judge several times and take the median, to smooth out
+        noisy grades.
+        {samples > 1 && ` ×${samples} judge calls per cell.`}
+      </p>
     </div>
   );
 }

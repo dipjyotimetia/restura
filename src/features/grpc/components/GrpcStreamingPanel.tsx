@@ -3,10 +3,13 @@ import { ArrowDown, ArrowUp, Play, Send, Square, StopCircle } from 'lucide-react
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import {
+  JumpToLatestPill,
   MessageLogToolbar,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
+import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { formatClockTime } from '@/lib/shared/console-format';
 import {
   filteredEmptyText,
   filterLog,
@@ -113,6 +116,7 @@ export function GrpcStreamingPanel({
     [frames, query, directionFilter]
   );
   const { visible: visibleFrames, newCount } = useFrozenView(filteredFrames, frozen);
+  const stick = useStickToBottom<HTMLDivElement>(appendedVersion(visibleFrames.length, dropped));
 
   // Mirror streaming traffic into the unified console Frames tab so web gRPC
   // streams show up alongside the desktop path (GrpcRequestBuilder) and the
@@ -255,9 +259,9 @@ export function GrpcStreamingPanel({
           className={[
             'flex items-center gap-1.5',
             streaming
-              ? 'text-green-600'
+              ? 'text-success'
               : status === 'error'
-                ? 'text-red-600'
+                ? 'text-danger'
                 : 'text-muted-foreground',
           ].join(' ')}
         >
@@ -265,9 +269,9 @@ export function GrpcStreamingPanel({
             className={[
               'inline-block size-2 rounded-full',
               streaming
-                ? 'bg-green-500 animate-pulse'
+                ? 'bg-success animate-pulse'
                 : status === 'error'
-                  ? 'bg-red-500'
+                  ? 'bg-danger'
                   : 'bg-muted-foreground',
             ].join(' ')}
           />
@@ -331,7 +335,7 @@ export function GrpcStreamingPanel({
             rows={3}
           />
           {draftError && (
-            <p id="streaming-message-error" role="alert" className="text-xs text-red-600">
+            <p id="streaming-message-error" role="alert" className="text-xs text-danger">
               {draftError}
             </p>
           )}
@@ -378,56 +382,99 @@ export function GrpcStreamingPanel({
         hasEntries={frames.length > 0}
       />
 
-      <div className="flex-1 overflow-y-auto p-3 font-mono text-xs space-y-2">
-        {dropped > 0 && <StreamDroppedNotice dropped={dropped} />}
-        {frames.length > 0 && visibleFrames.length === 0 && (
-          <div className="text-muted-foreground italic">
-            {filteredEmptyText('message', newCount)}
-          </div>
-        )}
-        {frames.length === 0 && status !== 'error' && (
-          <div className="text-muted-foreground italic">
-            {interactive
-              ? 'No frames yet. Click Start, then send a message.'
-              : 'No messages yet. Click Start.'}
-          </div>
-        )}
-        {visibleFrames.map((frame) => {
-          const outbound = frame.direction === 'out';
-          return (
-            <div
-              key={frame.id}
-              className={[
-                'border-b border-border/30 pb-2 last:border-b-0',
-                outbound ? 'pl-2 border-l-2 border-l-blue-500/50' : '',
-              ].join(' ')}
-              data-direction={frame.direction}
-              data-testid={`grpc-frame-${frame.direction}`}
-            >
-              <div className="text-muted-foreground text-[10px] mb-1 flex items-center gap-1">
-                {outbound ? (
-                  <>
-                    <ArrowUp className="size-2.5" />
-                    <span>Sent #{frame.seq}</span>
-                  </>
-                ) : (
-                  <>
-                    <ArrowDown className="size-2.5" />
-                    <span>Received #{frame.seq}</span>
-                  </>
-                )}
-              </div>
-              <pre className="whitespace-pre-wrap break-all">{frame.body}</pre>
+      <div className="relative flex-1 min-h-0">
+        <div
+          ref={stick.ref}
+          onScroll={stick.onScroll}
+          className="h-full overflow-y-auto p-3 font-mono text-xs space-y-2"
+        >
+          {dropped > 0 && <StreamDroppedNotice dropped={dropped} />}
+          {frames.length > 0 && visibleFrames.length === 0 && (
+            <div className="text-muted-foreground italic">
+              {filteredEmptyText('message', newCount)}
             </div>
-          );
-        })}
-        {error && (
-          <div role="alert" className="text-red-600 border-l-2 border-red-600 pl-2 py-1">
-            {error}
-          </div>
-        )}
+          )}
+          {frames.length === 0 && status !== 'error' && (
+            <div className="text-muted-foreground italic">
+              {interactive
+                ? 'No frames yet. Click Start, then send a message.'
+                : 'No messages yet. Click Start.'}
+            </div>
+          )}
+          {visibleFrames.map((frame) => {
+            const outbound = frame.direction === 'out';
+            return (
+              <div
+                key={frame.id}
+                className={[
+                  'border-b border-border/30 pb-2 last:border-b-0',
+                  outbound ? 'pl-2 border-l-2 border-l-info/50' : '',
+                ].join(' ')}
+                data-direction={frame.direction}
+                data-testid={`grpc-frame-${frame.direction}`}
+              >
+                <div className="text-muted-foreground text-sp-11 mb-1 flex items-center gap-1">
+                  {outbound ? (
+                    <>
+                      <ArrowUp className="size-2.5" />
+                      <span>Sent #{frame.seq}</span>
+                    </>
+                  ) : (
+                    <>
+                      <ArrowDown className="size-2.5" />
+                      <span>Received #{frame.seq}</span>
+                    </>
+                  )}
+                  <time
+                    dateTime={new Date(frame.timestamp).toISOString()}
+                    className="ml-auto tabular-nums"
+                  >
+                    {formatClockTime(frame.timestamp)}
+                  </time>
+                </div>
+                <FrameBody body={frame.body} />
+              </div>
+            );
+          })}
+          {error && (
+            <div role="alert" className="text-danger border-l-2 border-danger pl-2 py-1">
+              {error}
+            </div>
+          )}
+        </div>
+        <JumpToLatestPill visible={stick.showJump} onClick={stick.jumpToLatest} />
       </div>
     </div>
+  );
+}
+
+/** Bodies longer than this many lines start collapsed. */
+const COLLAPSE_LINES = 12;
+
+/** A frame's JSON body; long ones show their first lines with a toggle. */
+function FrameBody({ body }: { body: string }) {
+  const lines = useMemo(() => body.split('\n').length, [body]);
+  const [expanded, setExpanded] = useState(false);
+  const collapsible = lines > COLLAPSE_LINES;
+  const shown =
+    collapsible && !expanded ? body.split('\n').slice(0, COLLAPSE_LINES).join('\n') : body;
+  return (
+    <>
+      <pre className="whitespace-pre-wrap break-all">
+        {shown}
+        {collapsible && !expanded && <span className="text-muted-foreground">{'\n…'}</span>}
+      </pre>
+      {collapsible && (
+        <button
+          type="button"
+          aria-expanded={expanded}
+          onClick={() => setExpanded(!expanded)}
+          className="mt-1 rounded-sp-chip px-1 text-sp-11 text-sp-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+        >
+          {expanded ? 'Show less' : `Show all ${lines} lines`}
+        </button>
+      )}
+    </>
   );
 }
 

@@ -1,6 +1,7 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { StrictMode } from 'react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import type { GrpcRequest } from '@/types';
 import * as streamingModule from '../../lib/grpcStreamingClient';
@@ -373,5 +374,34 @@ describe('GrpcStreamingPanel', () => {
       const inFrames = screen.getAllByTestId('grpc-frame-in');
       expect(inFrames).toHaveLength(1);
     });
+  });
+
+  it('stamps each frame with the shared clock time and collapses long bodies', async () => {
+    const at = Date.UTC(2026, 0, 1, 10, 0, 0, 42);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(at);
+    const long = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`k${i}`, i]));
+    async function* messageGen() {
+      yield long;
+    }
+    const handle = {
+      messages: messageGen(),
+      send: vi.fn(),
+      closeSend: vi.fn(),
+      cancel: vi.fn(),
+      done: Promise.resolve({ headers: {}, trailers: {}, status: 0 }),
+    };
+    vi.mocked(streamingModule.startGrpcStream).mockResolvedValue(handle as never);
+    render(<GrpcStreamingPanel request={mockRequest} />);
+    fireEvent.click(screen.getByRole('button', { name: /start stream/i }));
+    const frame = await screen.findByTestId('grpc-frame-in');
+    now.mockRestore();
+    expect(frame).toHaveTextContent(formatClockTime(at));
+    const expand = within(frame).getByRole('button', { name: /show all 42 lines/i });
+    expect(expand).toHaveAttribute('aria-expanded', 'false');
+    fireEvent.click(expand);
+    expect(within(frame).getByRole('button', { name: /show less/i })).toHaveAttribute(
+      'aria-expanded',
+      'true'
+    );
   });
 });

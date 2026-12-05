@@ -1,6 +1,7 @@
 import { reformatJsonLossless } from '@shared/text/lossless-json';
 import { Activity, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -18,6 +19,7 @@ import { isKafkaBrowse } from '@/features/kafka/lib/kafkaBrowse';
 import { kafkaToLogEntries } from '@/features/kafka/lib/kafkaLogExport';
 import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
@@ -227,10 +229,15 @@ export function KafkaMessagesPanel({
             <span className="sp-label">Value</span>
           </div>
           <DroppedNotice dropped={connection.droppedCount} />
+          <LogLiveSummary
+            count={appendedVersion(connection.messages.length, connection.droppedCount)}
+            noun="message"
+          />
           <div className="relative flex-1 min-h-0">
             <div ref={stick.ref} onScroll={stick.onScroll} className="h-full overflow-auto">
               <ul
                 role="log"
+                aria-live="off"
                 aria-label="Kafka messages"
                 className="text-xs"
                 data-stream-rapid={rapidStream || undefined}
@@ -261,7 +268,7 @@ export function KafkaMessagesPanel({
                           </Badge>
                           <span className="truncate text-sp-text">{message.value}</span>
                           <time className="ml-auto shrink-0 text-sp-dim tabular-nums">
-                            {new Date(message.timestamp).toLocaleTimeString()}
+                            {formatClockTime(message.timestamp)}
                           </time>
                         </button>
                       </li>
@@ -295,16 +302,13 @@ export function KafkaMessagesPanel({
                           {message.offset ?? '—'}
                         </span>
                         <span className="text-sp-dim tabular-nums">
-                          {new Date(message.timestamp).toLocaleTimeString()}
+                          {formatClockTime(message.timestamp)}
                         </span>
                         <span className="text-sp-muted truncate" title={message.key ?? ''}>
                           {message.key ?? <span className="text-sp-dim">—</span>}
                         </span>
                         <span
-                          className={cn(
-                            'truncate',
-                            message.error ? 'text-red-400' : 'text-sp-text'
-                          )}
+                          className={cn('truncate', message.error ? 'text-danger' : 'text-sp-text')}
                           title={message.tombstone ? '<tombstone>' : message.value}
                         >
                           {message.error
@@ -448,7 +452,7 @@ export function KafkaMessagesPanel({
                   {selectedMessage.error && (
                     <div className="space-y-1">
                       <div className="sp-label">Error</div>
-                      <div className="font-mono text-sp-12 text-red-400 break-all">
+                      <div className="font-mono text-sp-12 text-danger break-all">
                         {selectedMessage.error}
                       </div>
                     </div>

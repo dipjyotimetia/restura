@@ -115,7 +115,11 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                 max={MAX_LOAD_ITERATIONS}
                 value={iterations}
                 disabled={running}
-                aria-describedby={iterationsCapped ? 'load-test-iterations-cap' : undefined}
+                aria-describedby={
+                  iterationsCapped
+                    ? 'load-test-iterations-help load-test-iterations-cap'
+                    : 'load-test-iterations-help'
+                }
                 onChange={(e) => {
                   const { value, capped } = parseBounded(e.target.value, MAX_LOAD_ITERATIONS);
                   setIterations(value);
@@ -133,7 +137,11 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                 max={MAX_LOAD_CONCURRENCY}
                 value={concurrency}
                 disabled={running}
-                aria-describedby={concurrencyCapped ? 'load-test-concurrency-cap' : undefined}
+                aria-describedby={
+                  concurrencyCapped
+                    ? 'load-test-concurrency-help load-test-concurrency-cap'
+                    : 'load-test-concurrency-help'
+                }
                 onChange={(e) => {
                   const { value, capped } = parseBounded(e.target.value, MAX_LOAD_CONCURRENCY);
                   setConcurrency(value);
@@ -146,7 +154,7 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
               <button
                 type="button"
                 onClick={stop}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn bg-red-500/15 text-red-500 text-sp-12 font-medium hover:bg-red-500/25 transition-colors"
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn bg-danger/15 text-danger text-sp-12 font-medium hover:bg-danger/25 transition-colors"
               >
                 <Square className="h-3.5 w-3.5" /> Stop
               </button>
@@ -161,9 +169,13 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
               </button>
             )}
           </div>
+          <div className="-mt-2 grid grid-cols-2 gap-3 pr-20 text-sp-11 text-sp-dim">
+            <p id="load-test-iterations-help">How many requests to send in total.</p>
+            <p id="load-test-concurrency-help">How many requests run at the same time.</p>
+          </div>
 
           {(iterationsCapped || concurrencyCapped) && (
-            <div className="text-sp-11 text-amber-500 font-mono space-y-0.5" role="status">
+            <div className="text-sp-11 text-warning font-mono space-y-0.5" role="status">
               {iterationsCapped && (
                 <p id="load-test-iterations-cap">
                   Capped at {MAX_LOAD_ITERATIONS.toLocaleString('en-US')} requests.
@@ -223,7 +235,7 @@ export function LoadTestDialog({ request, open, onClose }: LoadTestDialogProps) 
                   </div>
 
                   {stats.errors > 0 && (
-                    <p className="text-sp-12 text-amber-500 font-mono">
+                    <p className="text-sp-12 text-warning font-mono">
                       {stats.errors} error{stats.errors === 1 ? '' : 's'} (non-2xx/3xx or failed)
                     </p>
                   )}

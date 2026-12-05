@@ -5,6 +5,9 @@ import { Floater } from '@/components/ui/spatial';
 export function ResponseSkeleton() {
   return (
     <Scale className="h-full flex flex-col relative z-20">
+      <span role="status" aria-label="Waiting for response" className="sr-only">
+        Waiting for response
+      </span>
       <Floater radius="panel" elevation="float-lg" className="h-full flex flex-col overflow-hidden">
         <div className="flex items-center gap-4 px-4 py-2.5 border-b border-sp-line">
           <Skeleton className="h-7 w-28 rounded-md" />

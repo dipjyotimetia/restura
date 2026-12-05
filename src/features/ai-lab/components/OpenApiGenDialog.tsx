@@ -132,6 +132,7 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
         </DialogHeader>
         <div className="space-y-3">
           <Textarea
+            aria-label="OpenAPI spec (JSON)"
             value={specText}
             onChange={(e) => setSpecText(e.target.value)}
             rows={10}
@@ -140,9 +141,11 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
           />
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label className="sp-label">Generate with</Label>
+              <Label htmlFor="openapi-model" className="sp-label">
+                Generate with
+              </Label>
               <Select value={modelKey} onValueChange={setModelKey}>
-                <SelectTrigger>
+                <SelectTrigger id="openapi-model">
                   <SelectValue placeholder="Select a model" />
                 </SelectTrigger>
                 <SelectContent>
@@ -155,8 +158,11 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
               </Select>
             </div>
             <div className="space-y-1.5">
-              <Label className="sp-label"># cases</Label>
+              <Label htmlFor="openapi-count" className="sp-label">
+                # cases
+              </Label>
               <Input
+                id="openapi-count"
                 type="number"
                 min={1}
                 max={50}
@@ -166,8 +172,11 @@ export function OpenApiGenDialog({ onCreated }: { onCreated?: (datasetId: string
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="sp-label">Extra instructions (optional)</Label>
+            <Label htmlFor="openapi-instructions" className="sp-label">
+              Extra instructions (optional)
+            </Label>
             <Input
+              id="openapi-instructions"
               value={instructions}
               onChange={(e) => setInstructions(e.target.value)}
               placeholder="e.g. focus on error cases"

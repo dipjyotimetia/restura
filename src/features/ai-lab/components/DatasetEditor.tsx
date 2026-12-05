@@ -586,7 +586,7 @@ const CaseRow = memo(function CaseRow({
           </div>
         ))}
         {dupKeys.length > 0 && (
-          <p className="text-sp-11 text-amber-500">
+          <p className="text-sp-11 text-warning">
             Duplicate variable {dupKeys.length === 1 ? 'name' : 'names'} ({dupKeys.join(', ')}) —
             only the last value survives.
           </p>

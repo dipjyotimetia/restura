@@ -180,7 +180,7 @@ export function ReportMatrix({
                         <span
                           className={cn(
                             'text-right',
-                            score.passed ? 'text-emerald-500' : 'text-destructive'
+                            score.passed ? 'text-success' : 'text-destructive'
                           )}
                         >
                           {score.passed ? 'pass' : 'fail'}

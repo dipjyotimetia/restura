@@ -1,6 +1,7 @@
 import { jsonLosesPrecision } from '@shared/text/lossless-json';
 import { Search, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
   JumpToLatestPill,
@@ -19,6 +20,7 @@ import type {
   MqttMessageDirection,
 } from '@/features/mqtt/store/useMqttStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
 import { MQTT_GREEN, QosPill } from './mqttUi';
@@ -70,9 +72,7 @@ const MessageRow = memo(function MessageRow({
         <span className="text-sp-dim">
           {message.retain ? <span style={{ color: MQTT_GREEN }}>R</span> : '—'}
         </span>
-        <span className="text-sp-dim tabular-nums">
-          {new Date(message.timestamp).toLocaleTimeString()}
-        </span>
+        <span className="text-sp-dim tabular-nums">{formatClockTime(message.timestamp)}</span>
         <span className="truncate">
           {message.topic && (
             <span style={{ color: MQTT_GREEN }} className="mr-2">
@@ -83,7 +83,7 @@ const MessageRow = memo(function MessageRow({
             <span className="mr-2 text-sp-dim">[binary]</span>
           )}
           <span
-            className={cn(message.error ? 'text-red-400' : 'text-sp-text')}
+            className={cn(message.error ? 'text-danger' : 'text-sp-text')}
             title={message.payload}
           >
             {message.error
@@ -212,10 +212,15 @@ export function MqttMessagesPanel({
           </div>
 
           <DroppedNotice dropped={connection.droppedCount} />
+          <LogLiveSummary
+            count={appendedVersion(connection.messages.length, connection.droppedCount)}
+            noun="message"
+          />
           <div className="relative flex-1 min-h-0">
             <div ref={stick.ref} onScroll={stick.onScroll} className="h-full overflow-auto">
               <ul
                 role="log"
+                aria-live="off"
                 aria-label="MQTT messages"
                 className="text-xs"
                 data-stream-rapid={rapidStream || undefined}
@@ -358,7 +363,7 @@ function MessageDetail({ message }: { message: MqttMessage | null }) {
           {message.error && (
             <div className="space-y-1">
               <div className="sp-label">Error</div>
-              <div className="font-mono text-sp-12 text-red-400 break-all">{message.error}</div>
+              <div className="font-mono text-sp-12 text-danger break-all">{message.error}</div>
             </div>
           )}
         </div>

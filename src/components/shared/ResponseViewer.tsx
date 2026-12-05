@@ -1,5 +1,5 @@
 import { responseHeaderEntries, responseSetCookies } from '@shared/protocol/set-cookie';
-import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search, Zap } from 'lucide-react';
+import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -8,13 +8,16 @@ import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
 import { ResponseContractPanel } from '@/components/shared/ResponseContractPanel';
-import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
+import { CancelledResponseState, SendPromptState } from '@/components/shared/ResponseEmptyState';
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
 import { ResponseTestsPanel } from '@/components/shared/ResponseTestsPanel';
 import { IconButton, LayoutToggleButton } from '@/components/shared/ResponseToolbarButtons';
-import { resolveResponsePaneState } from '@/components/shared/responsePaneState';
+import {
+  formatCancelElapsed,
+  resolveResponsePaneState,
+} from '@/components/shared/responsePaneState';
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
@@ -22,7 +25,6 @@ import { AnimatePresence, motion } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Floater,
-  Kbd,
   Segmented,
   Stat,
   type SubTab,
@@ -45,14 +47,15 @@ import { detectLanguage } from '@/lib/shared/console-format';
 import { isCsvResponse } from '@/lib/shared/csvParser';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { formatJsonLossless } from '@/lib/shared/losslessJson';
-import { isElectron, isMac } from '@/lib/shared/platform';
+import { isElectron } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTab } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
+import { useActiveCancel } from './lib/cancelledSends';
 import { buildResponsePreviewDocument } from './lib/responsePreview';
-import { LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
+import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
 
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
 const PRETTY_PRINT_MAX_BYTES = 1_000_000;
@@ -130,7 +133,9 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const testResults = activeTab_?.scriptResult?.test?.tests ?? [];
   const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
-  const responsePane = resolveResponsePaneState(isLoading, currentResponse);
+  // A cancelled send leaves the previous response (if any) on screen: say so.
+  const cancelled = useActiveCancel(activeTabId, currentResponse?.id);
+  const responsePane = resolveResponsePaneState(isLoading, currentResponse, cancelled);
   const [activeTab, setActiveTab] = useState<ResponseTab>('body');
   const [bodyFormat, setBodyFormat] = useState<BodyFormat>('pretty');
   const [showJsonPath, setShowJsonPath] = useState(false);
@@ -434,26 +439,20 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
               <ResponseSkeleton />
             </div>
           </motion.div>
-        ) : responsePane.status === 'empty' ? (
+        ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
           <motion.div
-            key="empty"
+            key={responsePane.status}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             className="h-full"
           >
-            <ResponseEmptyState
-              icon={<Zap className="h-4 w-4 text-sp-muted" />}
-              message="Send a request to see the response"
-              hint={
-                <div className="flex items-center justify-center gap-1.5 text-sp-11 text-sp-dim">
-                  <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
-                  <Kbd size="sm">↵</Kbd>
-                  <span className="font-mono">to send</span>
-                </div>
-              }
-            />
+            {responsePane.status === 'cancelled' ? (
+              <CancelledResponseState elapsedMs={responsePane.elapsedMs} />
+            ) : (
+              <SendPromptState />
+            )}
           </motion.div>
         ) : !currentResponse ? null : (
           <motion.div
@@ -479,6 +478,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                 <ResponseStatus
                   status={currentResponse.status}
                   statusText={currentResponse.statusText}
+                  failureLabel={errorInfo?.title}
                 />
                 <Stat label="Time" value={formatTime(currentResponse.time)} />
                 <Stat label="Size" value={formatBytes(currentResponse.size)} />
@@ -497,6 +497,9 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                 <LayoutToggleButton />
               </div>
 
+              {responsePane.status === 'ready' && responsePane.cancelled && (
+                <CancelledNotice elapsed={formatCancelElapsed(responsePane.cancelled.elapsedMs)} />
+              )}
               <SubTabBar
                 tabs={tabs}
                 value={activeTab}
@@ -542,7 +545,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                         <IconButton
                           icon={
                             copiedBody ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-400" />
+                              <Check className="h-3.5 w-3.5 text-success" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )
@@ -576,7 +579,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
               {currentResponse.bodyNotice && (
                 <div
                   role="status"
-                  className="flex items-center gap-2 px-4 py-1.5 border-b border-amber-500/30 bg-amber-500/10 text-sp-12 text-amber-500"
+                  className="flex items-center gap-2 px-4 py-1.5 border-b border-warning/30 bg-warning/10 text-sp-12 text-warning"
                 >
                   <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
                   <span>{currentResponse.bodyNotice}</span>

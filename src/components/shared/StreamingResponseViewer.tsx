@@ -1,33 +1,113 @@
 'use client';
 
-import { Pause, Play } from 'lucide-react';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { JumpToLatestPill } from '@/components/shared/messageLog/MessageLogControls';
-import { Button } from '@/components/ui/button';
+import { X } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
+import {
+  JumpToLatestPill,
+  MessageLogToolbar,
+} from '@/components/shared/messageLog/MessageLogControls';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
+import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
+import {
+  filteredEmptyText,
+  filterLog,
+  type LogDirection,
+  type LogEntry,
+} from '@/lib/shared/messageLog';
+import { cn } from '@/lib/shared/utils';
 import { WindowedList, type WindowedListHandle } from './lib/windowedList';
 
 export interface StreamingResponseViewerProps {
   events: AsyncIterable<HttpStreamEvent>;
   /** Maximum events kept in the rendered window. Older events are dropped. Default 5000. */
   maxRetained?: number;
+  /** The user stopped this stream: its end reads "Stopped", not "Ended". */
+  stopped?: boolean;
 }
 
-const ITEM_HEIGHT = 36;
-const VIEWPORT_HEIGHT = 480;
+/** One line per row: multi-line chunks are clamped here and shown whole in the detail pane. */
+const ITEM_HEIGHT = 28;
+const DIRECTIONS: ReadonlyArray<LogDirection> = ['in', 'system'];
+
+type StreamStatus = 'streaming' | 'closed' | 'error';
+type ShownStatus = StreamStatus | 'stopped';
+
+/** A received event as the log shows it: when it arrived and how big it was. */
+interface StreamRow extends LogEntry {
+  event: HttpStreamEvent;
+  bytes: number;
+}
+
+const encoder = new TextEncoder();
+
+function toRow(event: HttpStreamEvent, id: number, timestamp: number): StreamRow {
+  const base = { id: String(id), timestamp, event };
+  switch (event.type) {
+    case 'sse': {
+      const body = event.payload.data;
+      return {
+        ...base,
+        direction: 'in',
+        label: event.payload.event ?? 'message',
+        body,
+        bytes: encoder.encode(body).byteLength,
+      };
+    }
+    case 'ndjson': {
+      const body = JSON.stringify(event.payload);
+      return {
+        ...base,
+        direction: 'in',
+        label: 'json',
+        body,
+        bytes: encoder.encode(body).byteLength,
+      };
+    }
+    case 'raw':
+      return {
+        ...base,
+        direction: 'in',
+        label: 'chunk',
+        body: event.payload,
+        bytes: encoder.encode(event.payload).byteLength,
+      };
+    case 'end':
+      return {
+        ...base,
+        direction: 'system',
+        label: 'end',
+        body: `Stream ended (${formatBytes(event.bytesRead)} in ${event.durationMs}ms)`,
+        bytes: 0,
+      };
+    case 'error':
+      return { ...base, direction: 'error', label: 'error', body: event.error, bytes: 0 };
+  }
+}
+
+const STATUS_LABEL: Record<ShownStatus, string> = {
+  streaming: 'Streaming',
+  closed: 'Ended',
+  stopped: 'Stopped',
+  error: 'Error',
+};
 
 export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
-  const { events, maxRetained = 5000 } = props;
+  const { events, maxRetained = 5000, stopped = false } = props;
 
-  const [rendered, setRendered] = useState<HttpStreamEvent[]>([]);
+  const [rendered, setRendered] = useState<StreamRow[]>([]);
   const [totalCount, setTotalCount] = useState(0);
   const [totalBytes, setTotalBytes] = useState(0);
-  const [status, setStatus] = useState<'streaming' | 'closed' | 'error'>('streaming');
+  const [status, setStatus] = useState<StreamStatus>('streaming');
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [paused, setPaused] = useState(false);
+  const [query, setQuery] = useState('');
+  const [direction, setDirection] = useState<LogDirection | 'all'>('all');
+  const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const bufferedRef = useRef<HttpStreamEvent[]>([]);
+  const bufferedRef = useRef<StreamRow[]>([]);
   const pausedRef = useRef(false);
+  const nextIdRef = useRef(0);
   const listRef = useRef<WindowedListHandle>(null);
   const [showJumpPill, setShowJumpPill] = useState(false);
   const [bufferedCount, setBufferedCount] = useState(0);
@@ -37,11 +117,12 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
   maxRetainedRef.current = maxRetained;
 
   const append = useCallback((event: HttpStreamEvent) => {
+    const row = toRow(event, nextIdRef.current++, Date.now());
     // While paused everything is held back, the end marker included, so it
     // lands after the data that arrived before it on resume.
     if (pausedRef.current) {
       const buffered = bufferedRef.current;
-      buffered.push(event);
+      buffered.push(row);
       // Bound the paused buffer like the rendered window: older events would be
       // dropped on resume anyway.
       if (buffered.length > maxRetainedRef.current) {
@@ -51,7 +132,7 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
       return;
     }
     setRendered((prev) => {
-      const next = prev.concat(event);
+      const next = prev.concat(row);
       const max = maxRetainedRef.current;
       return next.length > max ? next.slice(next.length - max) : next;
     });
@@ -71,6 +152,7 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     setPaused(false);
     setBufferedCount(0);
     setShowJumpPill(false);
+    setSelectedId(null);
   }, [events]);
 
   useEffect(() => {
@@ -107,6 +189,15 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     };
   }, [events, append]);
 
+  const visible = useMemo(
+    () => filterLog(rendered, { query, direction }),
+    [rendered, query, direction]
+  );
+  const selected = useMemo(
+    () => (selectedId === null ? null : (rendered.find((r) => r.id === selectedId) ?? null)),
+    [rendered, selectedId]
+  );
+
   // Auto-scroll when new events arrive, unless user has scrolled up
   useEffect(() => {
     if (listRef.current?.isAtBottom() ?? true) {
@@ -115,90 +206,128 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     } else {
       setShowJumpPill(true);
     }
-  }, [rendered.length]);
+  }, [visible.length]);
 
   const onScroll = useCallback(() => {
     if (listRef.current?.isAtBottom()) setShowJumpPill(false);
   }, []);
 
-  const togglePause = useCallback(() => {
-    if (paused) {
-      // Resume — drain buffered events
-      const drained = bufferedRef.current;
-      bufferedRef.current = [];
-      setBufferedCount(0);
-      setRendered((prev) => {
-        const merged = prev.concat(drained);
-        return merged.length > maxRetained ? merged.slice(merged.length - maxRetained) : merged;
-      });
-      setPaused(false);
-    } else {
-      setPaused(true);
-    }
-  }, [paused, maxRetained]);
+  const setFrozen = useCallback(
+    (frozen: boolean) => {
+      if (!frozen) {
+        // Resume — drain buffered events
+        const drained = bufferedRef.current;
+        bufferedRef.current = [];
+        setBufferedCount(0);
+        setRendered((prev) => {
+          const merged = prev.concat(drained);
+          return merged.length > maxRetained ? merged.slice(merged.length - maxRetained) : merged;
+        });
+        setPaused(false);
+      } else {
+        setPaused(true);
+      }
+    },
+    [maxRetained]
+  );
 
   const jumpToLatest = useCallback(() => {
     listRef.current?.scrollToBottom();
     setShowJumpPill(false);
   }, []);
 
+  const clear = useCallback(() => {
+    bufferedRef.current = [];
+    setBufferedCount(0);
+    setRendered([]);
+    setSelectedId(null);
+  }, []);
+
+  const shown: ShownStatus = stopped && status !== 'error' ? 'stopped' : status;
+
   return (
     <div className="flex flex-col h-full">
       <div className="flex items-center gap-3 border-b border-sp-line px-3 py-2 text-sm">
         <span
-          className={[
+          role="status"
+          className={cn(
             'flex items-center gap-1.5',
-            status === 'streaming'
-              ? 'text-[var(--color-success)]'
-              : status === 'error'
-                ? 'text-[var(--color-danger)]'
-                : 'text-sp-muted',
-          ].join(' ')}
+            shown === 'streaming' && 'text-success',
+            shown === 'error' && 'text-danger',
+            shown === 'stopped' && 'text-warning',
+            shown === 'closed' && 'text-sp-muted'
+          )}
         >
           <span
-            className={[
+            aria-hidden="true"
+            className={cn(
               'inline-block size-2 rounded-full',
-              status === 'streaming'
-                ? 'bg-[var(--color-success)] animate-pulse'
-                : status === 'error'
-                  ? 'bg-[var(--color-danger)]'
-                  : 'bg-muted-foreground',
-            ].join(' ')}
+              shown === 'streaming' && 'bg-success animate-pulse',
+              shown === 'error' && 'bg-danger',
+              shown === 'stopped' && 'bg-warning',
+              shown === 'closed' && 'bg-sp-muted'
+            )}
           />
-          {status === 'streaming' ? 'Streaming' : status === 'error' ? 'Error' : 'Ended'}
+          {STATUS_LABEL[shown]}
         </span>
-        <span className="text-sp-muted">{totalCount} events</span>
-        <span className="text-sp-muted">{totalBytes} bytes</span>
-        <div className="flex-1" />
-        {(status === 'streaming' || bufferedCount > 0) && (
-          <Button
-            size="sm"
-            variant="ghost"
-            onClick={togglePause}
-            aria-label={paused ? 'Resume' : 'Pause'}
-          >
-            {paused ? <Play className="size-4" /> : <Pause className="size-4" />}
-            <span className="ml-1">{paused ? 'Resume' : 'Pause'}</span>
-          </Button>
-        )}
+        <span className="text-sp-muted tabular-nums">
+          {totalCount.toLocaleString()} {totalCount === 1 ? 'event' : 'events'}
+        </span>
+        <span className="text-sp-muted tabular-nums">{formatBytes(totalBytes)}</span>
       </div>
 
-      <div className="flex-1 relative">
-        <WindowedList<HttpStreamEvent>
-          ref={listRef}
-          items={rendered}
-          itemHeight={ITEM_HEIGHT}
-          height={VIEWPORT_HEIGHT}
-          onScroll={onScroll}
-          renderItem={(event, index) => <HttpStreamEventRow key={index} event={event} />}
-        />
+      <MessageLogToolbar
+        query={query}
+        onQueryChange={setQuery}
+        direction={direction}
+        onDirectionChange={setDirection}
+        directions={DIRECTIONS}
+        frozen={paused}
+        newCount={bufferedCount}
+        onFrozenChange={setFrozen}
+        exportEntries={() => visible.map(({ event: _event, bytes: _bytes, ...entry }) => entry)}
+        exportName="http-stream"
+        exportMeta={{ protocol: 'http-stream' }}
+        onClear={clear}
+        hasEntries={rendered.length > 0}
+      />
+
+      <LogLiveSummary count={totalCount} noun="event" />
+      <div
+        className="flex-1 min-h-0 relative"
+        role="log"
+        aria-live="off"
+        aria-label="Stream events"
+      >
+        {rendered.length > 0 && visible.length === 0 ? (
+          <p className="px-3 py-2 text-sp-12 italic text-sp-muted">
+            {filteredEmptyText('event', bufferedCount)}
+          </p>
+        ) : (
+          <WindowedList<StreamRow>
+            ref={listRef}
+            items={visible}
+            itemHeight={ITEM_HEIGHT}
+            onScroll={onScroll}
+            renderItem={(row) => (
+              <HttpStreamEventRow
+                key={row.id}
+                row={row}
+                selected={row.id === selectedId}
+                onSelect={() => setSelectedId(row.id === selectedId ? null : row.id)}
+              />
+            )}
+          />
+        )}
         <JumpToLatestPill visible={showJumpPill} onClick={jumpToLatest} />
       </div>
+
+      {selected && <StreamEventDetail row={selected} onClose={() => setSelectedId(null)} />}
 
       {errorMessage && (
         <div
           role="alert"
-          className="border-t border-sp-line px-3 py-2 text-sm text-[var(--color-danger)]"
+          className="border-t border-sp-line px-3 py-2 text-sm text-danger"
           style={{ background: 'color-mix(in oklch, var(--color-danger) 10%, transparent)' }}
         >
           {errorMessage}
@@ -208,42 +337,77 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
   );
 }
 
-function HttpStreamEventRow({ event }: { event: HttpStreamEvent }) {
-  if (event.type === 'sse') {
-    const e = event.payload;
+function HttpStreamEventRow({
+  row,
+  selected,
+  onSelect,
+}: {
+  row: StreamRow;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  if (row.event.type === 'end') {
     return (
-      <div className="flex items-baseline gap-2 px-3 py-1.5 text-sm border-b border-sp-line">
-        <span className="text-xs font-mono opacity-60">{e.event ?? 'message'}</span>
-        {e.id && <span className="text-xs font-mono opacity-40">#{e.id}</span>}
-        <span className="truncate font-mono text-xs">{e.data}</span>
+      <div className="flex h-full items-center gap-2 border-b border-sp-line px-3 text-xs italic text-sp-muted">
+        <span className="font-mono tabular-nums not-italic text-sp-dim">
+          {formatClockTime(row.timestamp)}
+        </span>
+        <span className="truncate">▾ {row.body}</span>
       </div>
     );
   }
-  if (event.type === 'ndjson') {
-    return (
-      <div className="px-3 py-1.5 text-sm border-b border-sp-line font-mono text-xs truncate">
-        {JSON.stringify(event.payload)}
-      </div>
-    );
-  }
-  if (event.type === 'raw') {
-    return (
-      <div className="px-3 py-1.5 text-sm border-b border-sp-line font-mono text-xs whitespace-pre-wrap">
-        {event.payload}
-      </div>
-    );
-  }
-  if (event.type === 'end') {
-    return (
-      <div className="px-3 py-2 text-xs text-sp-muted italic border-b border-sp-line">
-        ▾ Stream ended ({event.bytesRead} B in {event.durationMs}ms)
-      </div>
-    );
-  }
-  // error type — also rendered in the error footer; but show inline for context
+  const sseId = row.event.type === 'sse' ? row.event.payload.id : undefined;
   return (
-    <div className="px-3 py-2 text-xs text-[var(--color-danger)] border-b border-sp-line">
-      Error: {event.error}
-    </div>
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={selected}
+      title="Show the full event"
+      className={cn(
+        'flex h-full w-full items-center gap-2 border-b border-sp-line px-3 text-left font-mono text-xs hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent',
+        selected && 'bg-sp-hover'
+      )}
+    >
+      <span className="shrink-0 tabular-nums text-sp-dim">{formatClockTime(row.timestamp)}</span>
+      <span className="shrink-0 text-sp-muted">{row.label}</span>
+      {sseId && <span className="shrink-0 text-sp-dim">#{sseId}</span>}
+      <span className="min-w-0 flex-1 truncate whitespace-nowrap text-sp-text">{row.body}</span>
+      <span className="shrink-0 tabular-nums text-sp-dim">{formatBytes(row.bytes)}</span>
+    </button>
+  );
+}
+
+/** The whole selected event: pretty-printed JSON when it parses, else the text as sent. */
+function StreamEventDetail({ row, onClose }: { row: StreamRow; onClose: () => void }) {
+  const pretty = useMemo(() => {
+    try {
+      return JSON.stringify(JSON.parse(row.body), null, 2);
+    } catch {
+      return row.body;
+    }
+  }, [row.body]);
+  return (
+    <section
+      aria-label="Event detail"
+      className="flex max-h-[40%] min-h-24 shrink-0 flex-col border-t border-sp-line"
+    >
+      <div className="flex items-center gap-2 border-b border-sp-line px-3 py-1 text-sp-11 text-sp-muted">
+        <span className="font-mono tabular-nums">{formatClockTime(row.timestamp)}</span>
+        <span>{row.label}</span>
+        <span className="tabular-nums">{formatBytes(row.bytes)}</span>
+        <div className="flex-1" />
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="Close event detail"
+          className="inline-flex size-6 items-center justify-center rounded-sp-chip hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+        >
+          <X className="h-3.5 w-3.5" />
+        </button>
+      </div>
+      <pre className="flex-1 overflow-auto whitespace-pre-wrap break-words p-3 font-mono text-xs text-sp-text">
+        {pretty}
+      </pre>
+    </section>
   );
 }

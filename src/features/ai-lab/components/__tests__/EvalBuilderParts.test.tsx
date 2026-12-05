@@ -301,7 +301,7 @@ describe('EvalBuilder parts', () => {
     fireEvent.change(screen.getByPlaceholderText('rubric for this criterion'), {
       target: { value: 'Does not cause harm?' },
     });
-    fireEvent.change(screen.getByTitle('weight in the aggregate score'), {
+    fireEvent.change(screen.getByLabelText('Criterion weight'), {
       target: { value: '0' },
     });
     fireEvent.click(screen.getByRole('checkbox', { name: /gate/i }));
@@ -310,7 +310,7 @@ describe('EvalBuilder parts', () => {
     fireEvent.click(screen.getAllByRole('button', { name: 'Remove criterion' })[1]!);
     fireEvent.change(screen.getByLabelText(/pass ≥/i), { target: { value: '0' } });
     fireEvent.change(screen.getByLabelText('samples'), { target: { value: '7' } });
-    expect(screen.getByText('×5 judge calls per cell (self-consistency).')).toBeVisible();
+    expect(screen.getByText(/×5 judge calls per cell\./)).toBeVisible();
     fireEvent.change(screen.getByLabelText('samples'), { target: { value: '0' } });
 
     expect(onChange).toHaveBeenLastCalledWith([

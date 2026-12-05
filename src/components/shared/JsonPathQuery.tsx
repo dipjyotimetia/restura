@@ -63,7 +63,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
           spellCheck={false}
           placeholder="$.data[*].id"
           aria-label="JSONPath expression"
-          className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong"
+          className="flex-1 h-7 px-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono outline-none focus:border-sp-line-strong focus-visible:ring-2 focus-visible:ring-sp-accent"
         />
         <span className="text-sp-10-5 text-sp-dim font-mono tabular-nums min-w-12 text-right">
           {outcome.error ? '—' : `${outcome.count} match${outcome.count === 1 ? '' : 'es'}`}
@@ -72,7 +72,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
           type="button"
           onClick={onClose}
           aria-label="Close JSONPath query"
-          className="size-6 inline-flex items-center justify-center rounded-sp-chip text-sp-dim hover:text-sp-text hover:bg-sp-hover transition-colors"
+          className="size-6 inline-flex items-center justify-center rounded-sp-chip text-sp-dim hover:text-sp-text hover:bg-sp-hover transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           <X className="h-3.5 w-3.5" />
         </button>
@@ -80,7 +80,7 @@ export function JsonPathQuery({ body, onClose }: JsonPathQueryProps) {
       <div className="flex-1 min-h-0 overflow-auto">
         {outcome.error ? (
           <div className="p-3">
-            <p className="text-sp-12 text-amber-500 font-mono">{outcome.error}</p>
+            <p className="text-sp-12 text-warning font-mono">{outcome.error}</p>
           </div>
         ) : (
           <pre className="p-3 text-sp-12 font-mono text-sp-text whitespace-pre-wrap break-words">

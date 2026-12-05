@@ -6,8 +6,8 @@ import { cn } from '@/lib/shared/utils';
 type Tone = 'active' | 'ok' | 'error' | 'muted';
 
 const TONE_CLASS: Record<Tone, string> = {
-  active: 'text-amber-500',
-  ok: 'text-emerald-500',
+  active: 'text-warning',
+  ok: 'text-success',
   error: 'text-destructive',
   muted: 'text-sp-muted',
 };

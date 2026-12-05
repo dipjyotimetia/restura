@@ -61,3 +61,16 @@ export function LargeBodyNotice({ size, onFormat }: { size: number; onFormat: ()
     </div>
   );
 }
+
+/** Above a response kept on screen after the newer send was cancelled. */
+export function CancelledNotice({ elapsed }: { elapsed: string }) {
+  return (
+    <div
+      role="status"
+      className="flex items-center gap-2 border-b border-sp-line px-3 py-1.5 text-sp-11 text-warning"
+      style={{ background: 'color-mix(in oklch, var(--color-warning) 8%, transparent)' }}
+    >
+      Cancelled after {elapsed} — showing previous response
+    </div>
+  );
+}
