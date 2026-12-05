@@ -3,7 +3,7 @@
 export * from './codeGenerators';
 
 // Constants
-export { METHOD_COLORS, SIDEBAR_WIDTH, STATUS_COLORS } from './constants';
+export { SIDEBAR_WIDTH } from './constants';
 export * from './encryption';
 // Re-export everything else
 export * from './platform';

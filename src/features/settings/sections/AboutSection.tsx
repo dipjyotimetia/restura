@@ -61,7 +61,7 @@ export function AboutSection() {
           />
           <LinkCard
             icon={<ShieldCheck size={16} />}
-            label="Privacy Policy"
+            label="Privacy policy"
             hint="restura.dev/privacy"
             href="https://restura.dev/privacy"
           />

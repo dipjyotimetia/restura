@@ -36,14 +36,14 @@ const frameBytes = (frame: ConsoleFrame): number =>
   frame.bytes ?? (frame.payload ? new Blob([frame.payload]).size : 0);
 
 function directionIcon(direction: ConsoleFrame['direction']) {
-  if (direction === 'in') return <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-500" />;
-  if (direction === 'out') return <ArrowUpRight className="h-3.5 w-3.5 text-blue-500" />;
+  if (direction === 'in') return <ArrowDownLeft className="h-3.5 w-3.5 text-success" />;
+  if (direction === 'out') return <ArrowUpRight className="h-3.5 w-3.5 text-info" />;
   return <Info className="h-3.5 w-3.5 text-muted-foreground" />;
 }
 
 function directionColor(direction: ConsoleFrame['direction']) {
-  if (direction === 'in') return 'text-emerald-600 dark:text-emerald-400';
-  if (direction === 'out') return 'text-blue-600 dark:text-blue-400';
+  if (direction === 'in') return 'text-success';
+  if (direction === 'out') return 'text-info';
   return 'text-muted-foreground';
 }
 

@@ -2,7 +2,7 @@ import { resolveBaseUrl } from '@shared/protocol/ai/provider-routes';
 import { CLOUD_PROVIDERS, getProviderModule } from '@shared/protocol/ai/providers';
 import { redactBody } from '@shared/protocol/ai/redaction';
 import type { ChatProvider, CloudProvider } from '@shared/protocol/ai/types';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -62,6 +62,7 @@ export function ProviderSettings() {
   const setProviderConfig = useAiChatStore((s) => s.setProviderConfig);
   const deleteConversation = useAiChatStore((s) => s.deleteConversation);
 
+  const idBase = useId();
   const [pendingKeys, setPendingKeys] = useState<Record<CloudProvider, string>>({
     openai: '',
     anthropic: '',
@@ -240,6 +241,10 @@ export function ProviderSettings() {
 
   return (
     <div className="space-y-6">
+      <p className="text-sp-11-5 text-muted-foreground">
+        Used by the AI assistant. The LLM judge (below) and AI Lab models (AI Lab › Models) are
+        configured separately.
+      </p>
       <div className="space-y-2">
         <Label htmlFor="ai-active-provider" className="text-sm">
           Active provider
@@ -353,7 +358,7 @@ export function ProviderSettings() {
                   keyStatus[provider].kind === 'error'
                     ? 'text-sp-11 text-destructive'
                     : keyStatus[provider].kind === 'success'
-                      ? 'text-sp-11 text-emerald-600 dark:text-emerald-400'
+                      ? 'text-sp-11 text-success'
                       : 'text-sp-11 text-muted-foreground'
                 }
               >
@@ -405,8 +410,10 @@ export function ProviderSettings() {
       </div>
 
       <div className="border-t border-border/40 pt-3 space-y-3">
-        <div>
-          <Label className="text-sm">Conversation history</Label>
+        <div role="group" aria-labelledby={`${idBase}-history`}>
+          <h3 id={`${idBase}-history`} className="text-sm font-medium">
+            Conversation history
+          </h3>
           <p className="text-sp-11 text-muted-foreground mb-2">
             All chats are stored locally (encrypted). Export redacts recognizable secrets to
             placeholders.

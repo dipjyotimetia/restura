@@ -22,7 +22,7 @@ export function TextField({
     <div
       className={cn(
         'inline-flex items-center gap-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line transition-colors',
-        'focus-within:border-sp-line-strong focus-within:ring-2 focus-within:ring-[var(--sp-accent-glow-33)]',
+        'focus-within:border-sp-line-strong has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-sp-accent',
         size === 'sm' ? 'h-7 px-2' : 'h-8 px-2.5',
         className
       )}

@@ -43,7 +43,10 @@ export function JudgeSettingsSection() {
   };
 
   return (
-    <FieldGroup label="Semantic assertions (rs.judge)">
+    <FieldGroup
+      label="Semantic assertions (rs.judge)"
+      description="Used by rs.judge() in test scripts. It has its own provider and key: the assistant's providers above and AI Lab › Models are configured separately."
+    >
       <FieldRow
         label="Enable LLM judge"
         hint="Lets test scripts call rs.judge(output, { rubric }) to assert on response meaning."
@@ -168,7 +171,7 @@ function JudgeAction({
         'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn text-sp-12 font-medium border transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-50 disabled:cursor-not-allowed',
         danger
-          ? 'border-rose-500/30 bg-rose-500/5 text-rose-500 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-400/60'
+          ? 'border-danger/30 bg-danger/5 text-danger hover:bg-danger/10 hover:border-danger/60'
           : 'border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
       )}
     >

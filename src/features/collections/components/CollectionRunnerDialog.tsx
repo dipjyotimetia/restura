@@ -27,7 +27,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-import { METHOD_COLORS, PROTOCOL_COLORS, PROTOCOL_LABELS } from '@/lib/shared/constants';
+import { RequestChip } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -59,11 +59,11 @@ interface Props {
 function StatusIcon({ status }: { status: 'pending' | 'success' | 'failed' | 'skipped' }) {
   switch (status) {
     case 'success':
-      return <CheckCircle2 className="h-4 w-4 text-emerald-500" />;
+      return <CheckCircle2 className="h-4 w-4 text-success" />;
     case 'failed':
-      return <XCircle className="h-4 w-4 text-red-500" />;
+      return <XCircle className="h-4 w-4 text-danger" />;
     case 'skipped':
-      return <MinusCircle className="h-4 w-4 text-amber-500" />;
+      return <MinusCircle className="h-4 w-4 text-warning" />;
     default:
       return <Clock className="h-4 w-4 text-muted-foreground" />;
   }
@@ -308,7 +308,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                 )}
               </div>
               {dataFileName && (
-                <p className="text-[10px] text-muted-foreground truncate">{dataFileName}</p>
+                <p className="text-sp-11 text-muted-foreground truncate">{dataFileName}</p>
               )}
             </div>
 
@@ -358,12 +358,12 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                   <SelectItem value="all">All responses (16 KiB each)</SelectItem>
                 </SelectContent>
               </Select>
-              <p className="text-[10px] text-muted-foreground leading-relaxed">
+              <p className="text-sp-11 text-muted-foreground leading-relaxed">
                 Evidence is redacted before storage. Binary bodies are never retained; run and total
                 limits apply.
               </p>
               {initialConfig?.usedDataFile && dataRows.length === 0 && (
-                <p className="text-[10px] text-amber-600 dark:text-amber-400 leading-relaxed">
+                <p className="text-sp-11 text-warning leading-relaxed">
                   This rerun used a data file originally. Choose the file again; its rows are never
                   retained.
                 </p>
@@ -373,11 +373,9 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             {running && closeBlocked && (
               <div
                 role="status"
-                className="rounded-md border border-amber-500/40 bg-amber-500/10 p-2 space-y-1.5"
+                className="rounded-md border border-warning/40 bg-warning/10 p-2 space-y-1.5"
               >
-                <p className="text-sp-11 text-amber-600 dark:text-amber-400">
-                  Stop the run to close this dialog.
-                </p>
+                <p className="text-sp-11 text-warning">Stop the run to close this dialog.</p>
                 <Button
                   size="sm"
                   variant="outline"
@@ -406,7 +404,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
               </Button>
             )}
             {!running && (
-              <p className="text-[10px] text-muted-foreground leading-relaxed">
+              <p className="text-sp-11 text-muted-foreground leading-relaxed">
                 Stop finishes the in-flight request, then halts. SSE / WebSocket / MCP requests are
                 skipped.
                 {skippedPresets.length > 0 &&
@@ -446,16 +444,16 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                         <ProtocolBadge protocol={r.protocol} />
                         <span className="flex-1 truncate">{r.itemName}</span>
                         {r.assertions.length > 0 && (
-                          <span className="font-mono text-[10px] text-muted-foreground tabular-nums">
+                          <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
                             {r.assertions.filter((a) => a.passed).length}/{r.assertions.length} ✓
                           </span>
                         )}
                         {showIteration ? (
-                          <span className="text-[10px] text-muted-foreground">
+                          <span className="text-sp-11 text-muted-foreground">
                             #{r.iteration + 1}
                           </span>
                         ) : null}
-                        <span className="w-16 text-right font-mono text-[10px] text-muted-foreground tabular-nums">
+                        <span className="w-16 text-right font-mono text-sp-11 text-muted-foreground tabular-nums">
                           {r.durationMs != null
                             ? `${r.durationMs}ms`
                             : r.skippedReason
@@ -466,10 +464,10 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                           {r.httpStatus != null ? (
                             <span
                               className={cn(
-                                'font-mono text-[10px] font-bold px-1 py-0.5 rounded',
+                                'font-mono text-sp-11 font-bold px-1 py-0.5 rounded',
                                 r.status === 'success'
-                                  ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                  : 'bg-red-500/10 text-red-600 dark:text-red-400'
+                                  ? 'bg-success/10 text-success'
+                                  : 'bg-danger/10 text-danger'
                               )}
                             >
                               {r.httpStatus}
@@ -506,18 +504,7 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
 }
 
 function ProtocolBadge({ protocol }: { protocol: string }) {
-  const label = PROTOCOL_LABELS[protocol] ?? protocol.toUpperCase();
-  const color = PROTOCOL_COLORS[protocol];
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded px-1 py-0.5 text-[9px] font-mono font-medium leading-none',
-        color ?? 'bg-muted text-muted-foreground border border-border'
-      )}
-    >
-      {label}
-    </span>
-  );
+  return <RequestChip type={protocol} fallback={protocol.toUpperCase()} />;
 }
 
 function RunSummary({ results }: { results: { status: string }[] }) {
@@ -525,10 +512,10 @@ function RunSummary({ results }: { results: { status: string }[] }) {
   const failed = results.filter((r) => r.status === 'failed').length;
   const skipped = results.filter((r) => r.status === 'skipped').length;
   return (
-    <div className="flex items-center gap-3 text-[11px] font-mono">
-      <span className="text-emerald-600 dark:text-emerald-400">{passed} passed</span>
-      <span className="text-red-600 dark:text-red-400">{failed} failed</span>
-      {skipped > 0 && <span className="text-amber-600 dark:text-amber-400">{skipped} skipped</span>}
+    <div className="flex items-center gap-3 text-sp-11 font-mono">
+      <span className="text-success">{passed} passed</span>
+      <span className="text-danger">{failed} failed</span>
+      {skipped > 0 && <span className="text-warning">{skipped} skipped</span>}
     </div>
   );
 }
@@ -555,27 +542,17 @@ function RunList({
     <ScrollArea className="flex-1 border rounded-md">
       <div className="divide-y divide-border/40">
         {runnables.map((r, idx) => {
-          const isHttp = r.request.type === 'http';
-          const label = isHttp
-            ? (r.request.method ?? 'GET')
-            : (PROTOCOL_LABELS[r.request.type] ?? r.request.type.toUpperCase());
-          const color = isHttp
-            ? METHOD_COLORS[r.request.method ?? 'GET']
-            : PROTOCOL_COLORS[r.request.type];
           return (
             <div key={r.itemId} className="group flex items-center gap-2 px-3 py-1.5 text-xs">
               <Checkbox
                 checked={selected.has(r.itemId)}
                 onCheckedChange={() => onToggle(r.itemId)}
               />
-              <span
-                className={cn(
-                  'shrink-0 rounded px-1 py-0.5 text-[9px] font-mono font-medium leading-none',
-                  color ?? 'bg-muted text-muted-foreground border border-border'
-                )}
-              >
-                {label}
-              </span>
+              <RequestChip
+                type={r.request.type}
+                method={r.request.type === 'http' ? (r.request.method ?? 'GET') : undefined}
+                fallback={r.request.type.toUpperCase()}
+              />
               <span className="flex-1 truncate">{r.name}</span>
               <div className="flex items-center opacity-0 group-hover:opacity-100">
                 <button

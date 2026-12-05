@@ -115,7 +115,7 @@ export function CertificatesSection() {
               aria-label="Clear CA certificate"
               className={cn(
                 'ml-auto inline-flex items-center justify-center w-7 h-7 rounded-sp-btn',
-                'text-sp-muted hover:text-rose-400 hover:bg-sp-hover transition-colors',
+                'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
               )}
             >
@@ -142,12 +142,12 @@ export function CertificatesSection() {
             )}
           />
           {pastedCa.trim() !== '' && !looksLikePemCertificate(pastedCa) && (
-            <p className="text-sp-11 text-amber-500 dark:text-amber-400 mt-1">
+            <p className="text-sp-11 text-warning mt-1">
               This doesn&rsquo;t look like a PEM certificate yet (missing BEGIN CERTIFICATE).
             </p>
           )}
         </div>
-        <p className="text-sp-11 text-amber-500 dark:text-amber-400 flex items-start gap-1.5">
+        <p className="text-sp-11 text-warning flex items-start gap-1.5">
           <Info size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
           <span>
             A custom CA replaces the system trust store for Restura's outbound requests. Only add a
@@ -270,7 +270,7 @@ function PerDomainCertificates() {
                 aria-label="Remove certificate"
                 className={cn(
                   'inline-flex items-center justify-center w-7 h-7 rounded-sp-btn shrink-0',
-                  'text-sp-muted hover:text-rose-400 hover:bg-sp-hover transition-colors',
+                  'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                 )}
               >
@@ -326,7 +326,7 @@ function PerDomainCertificates() {
                 aria-label="Remove CA certificate"
                 className={cn(
                   'inline-flex items-center justify-center w-7 h-7 rounded-sp-btn shrink-0',
-                  'text-sp-muted hover:text-rose-400 hover:bg-sp-hover transition-colors',
+                  'text-sp-muted hover:text-danger hover:bg-sp-hover transition-colors',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
                 )}
               >

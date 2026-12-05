@@ -56,7 +56,7 @@ describe('KeyValueEditor', () => {
 
   it('uses default labels and placeholders', () => {
     render(<Harness initial={[row()]} />);
-    expect(screen.getByRole('button', { name: /Add Item/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Add item/ })).toBeInTheDocument();
     expect(screen.getByPlaceholderText('Key')).toHaveValue('token');
     expect(screen.getByPlaceholderText('Value')).toHaveValue('s3cret');
     expect(screen.queryByText(/No items added/)).not.toBeInTheDocument();
