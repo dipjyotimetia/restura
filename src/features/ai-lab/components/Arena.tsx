@@ -265,7 +265,7 @@ export function Arena() {
                 title="Every contestant is compared with every other contestant on each case"
               >
                 Planned round robin
-                <span className="block text-sp-10 text-sp-dim">
+                <span className="block text-sp-11 text-sp-dim">
                   Every pair of models, on every case
                 </span>
               </span>

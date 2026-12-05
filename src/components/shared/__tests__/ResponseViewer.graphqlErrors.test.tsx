@@ -86,7 +86,10 @@ describe('ResponseViewer GraphQL errors', () => {
     expect(screen.getByRole('tree', { name: 'JSON response' })).toBeTruthy();
     const flag = screen.getByRole('img', { name: 'Error: [NOT_FOUND] user 9 not found' });
     const row = flag.closest('[data-highlighted]');
-    expect(row?.getAttribute('tabindex')).toBe('-1');
+    // The jumped-to item takes focus and becomes the tree's Tab stop.
+    const item = row?.closest('[role="treeitem"]');
+    expect(item).toHaveFocus();
+    expect(item?.getAttribute('tabindex')).toBe('0');
     expect(row?.textContent).toContain('1:');
   });
 

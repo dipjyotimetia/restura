@@ -413,7 +413,7 @@ export function GrpcStreamingPanel({
                 data-direction={frame.direction}
                 data-testid={`grpc-frame-${frame.direction}`}
               >
-                <div className="text-muted-foreground text-sp-10 mb-1 flex items-center gap-1">
+                <div className="text-muted-foreground text-sp-11 mb-1 flex items-center gap-1">
                   {outbound ? (
                     <>
                       <ArrowUp className="size-2.5" />

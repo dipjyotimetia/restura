@@ -294,9 +294,7 @@ export function ReportSummary({
                   label={criterion.name}
                   value={
                     <span
-                      className={
-                        rate >= 1 ? 'text-success' : rate === 0 ? 'text-destructive' : ''
-                      }
+                      className={rate >= 1 ? 'text-success' : rate === 0 ? 'text-destructive' : ''}
                     >
                       {(rate * 100).toFixed(0)}%{' '}
                       <span className="text-sp-muted">

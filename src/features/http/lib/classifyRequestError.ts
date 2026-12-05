@@ -139,3 +139,11 @@ export function classifyRequestError(
   }
   return { title: 'Request failed', raw, hint: 'Open the Network console for details.' };
 }
+
+/** The classified title for a failure message alone (no response), e.g. "Connection refused". */
+export function failureTitle(message: string, isDesktop: boolean): string {
+  return (
+    classifyRequestError({ status: 0, statusText: 'Error', body: message }, isDesktop)?.title ??
+    message
+  );
+}

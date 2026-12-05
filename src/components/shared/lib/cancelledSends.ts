@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { useRequestStore } from '@/store/useRequestStore';
 
 /**
  * The last HTTP send a tab cancelled (in memory, not persisted).
@@ -38,4 +39,19 @@ export function activeCancel(
 ): CancelledSend | null {
   if (!marker) return null;
   return marker.responseId === responseId ? marker : null;
+}
+
+/** The active tab's cancel marker, if it still applies to the response on screen. */
+export function useActiveCancel(
+  tabId: string | undefined,
+  responseId: string | undefined
+): CancelledSend | null {
+  const marker = useCancelledSendStore((s) => (tabId ? s.byTab[tabId] : undefined));
+  return activeCancel(marker, responseId);
+}
+
+/** Mark `tabId`'s send as cancelled after `elapsedMs`, against the response it still shows. */
+export function markCancelledSend(tabId: string, elapsedMs: number): void {
+  const shown = useRequestStore.getState().tabs.find((t) => t.id === tabId)?.response;
+  useCancelledSendStore.getState().mark(tabId, { elapsedMs, responseId: shown?.id });
 }

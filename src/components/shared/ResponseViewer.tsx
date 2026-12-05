@@ -1,15 +1,5 @@
 import { responseHeaderEntries, responseSetCookies } from '@shared/protocol/set-cookie';
-import {
-  AlertTriangle,
-  Braces,
-  Check,
-  CircleSlash,
-  Copy,
-  Download,
-  FileDown,
-  Search,
-  Zap,
-} from 'lucide-react';
+import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from 'lucide-react';
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -18,7 +8,7 @@ import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
 import { ResponseContractPanel } from '@/components/shared/ResponseContractPanel';
-import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
+import { CancelledResponseState, SendPromptState } from '@/components/shared/ResponseEmptyState';
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
@@ -35,7 +25,6 @@ import { AnimatePresence, motion } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Floater,
-  Kbd,
   Segmented,
   Stat,
   type SubTab,
@@ -58,13 +47,13 @@ import { detectLanguage } from '@/lib/shared/console-format';
 import { isCsvResponse } from '@/lib/shared/csvParser';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { formatJsonLossless } from '@/lib/shared/losslessJson';
-import { isElectron, isMac } from '@/lib/shared/platform';
+import { isElectron } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTab } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
-import { activeCancel, useCancelledSendStore } from './lib/cancelledSends';
+import { useActiveCancel } from './lib/cancelledSends';
 import { buildResponsePreviewDocument } from './lib/responsePreview';
 import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
 
@@ -145,10 +134,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
   // A cancelled send leaves the previous response (if any) on screen: say so.
-  const cancelMarker = useCancelledSendStore((s) =>
-    activeTabId ? s.byTab[activeTabId] : undefined
-  );
-  const cancelled = activeCancel(cancelMarker, currentResponse?.id);
+  const cancelled = useActiveCancel(activeTabId, currentResponse?.id);
   const responsePane = resolveResponsePaneState(isLoading, currentResponse, cancelled);
   const [activeTab, setActiveTab] = useState<ResponseTab>('body');
   const [bodyFormat, setBodyFormat] = useState<BodyFormat>('pretty');
@@ -453,42 +439,20 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
               <ResponseSkeleton />
             </div>
           </motion.div>
-        ) : responsePane.status === 'empty' ? (
+        ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
           <motion.div
-            key="empty"
+            key={responsePane.status}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             exit={{ opacity: 0 }}
             transition={{ duration: 0.15 }}
             className="h-full"
           >
-            <ResponseEmptyState
-              icon={<Zap className="h-4 w-4 text-sp-muted" />}
-              message="Send a request to see the response"
-              hint={
-                <div className="flex items-center justify-center gap-1.5 text-sp-11 text-sp-dim">
-                  <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
-                  <Kbd size="sm">↵</Kbd>
-                  <span className="font-mono">to send</span>
-                </div>
-              }
-            />
-          </motion.div>
-        ) : responsePane.status === 'cancelled' ? (
-          <motion.div
-            key="cancelled"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="h-full"
-            role="status"
-          >
-            <ResponseEmptyState
-              icon={<CircleSlash className="h-4 w-4 text-warning" />}
-              message={`Request cancelled after ${formatCancelElapsed(responsePane.elapsedMs)}`}
-              hint={<span className="text-sp-11 text-sp-dim">Send again to see a response.</span>}
-            />
+            {responsePane.status === 'cancelled' ? (
+              <CancelledResponseState elapsedMs={responsePane.elapsedMs} />
+            ) : (
+              <SendPromptState />
+            )}
           </motion.div>
         ) : !currentResponse ? null : (
           <motion.div
