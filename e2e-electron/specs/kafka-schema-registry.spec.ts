@@ -1,5 +1,6 @@
 import { Admin } from '@platformatic/kafka';
 import { dockerAvailable, expect, test } from '../fixtures/brokers';
+import { pickOption } from '../fixtures/select';
 
 // Requires the Dockerised Redpanda broker + its bundled Schema Registry (:8081).
 const describeOrSkip = dockerAvailable() ? test.describe : test.describe.skip;
@@ -67,15 +68,15 @@ describeOrSkip('Desktop Kafka Schema Registry (live Redpanda)', () => {
       .click();
     await page.getByPlaceholder('https://schema-registry:8081').fill(REGISTRY);
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(
-      page.getByRole('status', { name: 'Kafka connection status: Connected' })
-    ).toBeVisible({ timeout: 20_000 });
+    await expect(page.getByTestId('kafka-status').filter({ hasText: /\bConnected\b/ })).toBeVisible(
+      { timeout: 20_000 }
+    );
 
     await page.getByRole('tab', { name: 'Consume' }).click();
     const consume = page.getByRole('tabpanel', { name: 'Consume' });
     await consume.getByPlaceholder('topic-name').fill(topic);
     await consume.getByRole('button', { name: 'Add', exact: true }).click();
-    await consume.getByLabel('Consume start position').selectOption('earliest');
+    await pickOption(consume.getByLabel('Consume start position'), 'Earliest messages');
     await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
     await expect(consume.getByText(/Subscription: (Subscribed|Browsing)/)).toBeVisible({
       timeout: 20_000,

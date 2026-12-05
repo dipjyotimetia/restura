@@ -1,5 +1,6 @@
 import { Admin, Producer, stringSerializers } from '@platformatic/kafka';
 import { dockerAvailable, expect, test } from '../fixtures/brokers';
+import { pickOption } from '../fixtures/select';
 
 // Requires the Dockerised Redpanda broker; skip (don't fail) when Docker is absent.
 const describeOrSkip = dockerAvailable() ? test.describe : test.describe.skip;
@@ -49,7 +50,7 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       expect(groupId).not.toBe('');
       await consume.getByPlaceholder('topic-name').fill(topic);
       await consume.getByRole('button', { name: 'Add', exact: true }).click();
-      await consume.getByLabel('Consume start position').selectOption('earliest');
+      await pickOption(consume.getByLabel('Consume start position'), 'Earliest messages');
       await consume.getByRole('button', { name: 'Subscribe', exact: true }).click();
       await expect(consume.getByText('Subscription: Subscribed')).toBeVisible({ timeout: 20_000 });
 
@@ -85,7 +86,7 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
 
       // Seek a paused partition, then resume: it lands exactly where it was seeked.
       await page.getByRole('tab', { name: 'Consume' }).click();
-      await partitions.getByLabel('Seek partition').selectOption(`${topic}:1`);
+      await pickOption(partitions.getByLabel('Seek partition'), `${topic} / P1`);
       await partitions.getByLabel('Offset').fill('1');
       await partitions.getByRole('button', { name: 'Seek', exact: true }).click();
       await expect(partitions.getByRole('status')).toHaveText(
@@ -95,7 +96,7 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
       await expect(pauseButton(1)).toBeVisible();
 
       // Seek a running partition backwards: its records are delivered again.
-      await partitions.getByLabel('Seek partition').selectOption(`${topic}:0`);
+      await pickOption(partitions.getByLabel('Seek partition'), `${topic} / P0`);
       await partitions.getByLabel('Offset').fill('0');
       await partitions.getByRole('button', { name: 'Seek', exact: true }).click();
       await expect(partitions.getByRole('status')).toHaveText(

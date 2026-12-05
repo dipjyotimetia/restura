@@ -103,7 +103,7 @@ export default function StatusBar({
           trigger={
             <button
               type="button"
-              aria-label={`Switch environment (current: ${envName})`}
+              aria-label={`Quick switch environment (current: ${envName})`}
               className="flex items-center gap-2 min-w-0 rounded-sp-btn px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
             >
               <span

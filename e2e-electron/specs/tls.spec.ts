@@ -125,7 +125,7 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
       .click();
 
     const selectMinTls = async (optionName: string): Promise<void> => {
-      await page.locator('#minTlsVersion').filter({ visible: true }).first().click();
+      await page.locator('[id$="-minTlsVersion"]').filter({ visible: true }).first().click();
       await page.getByRole('option', { name: optionName, exact: true }).click();
     };
 
@@ -167,7 +167,7 @@ test.describe('Desktop TLS — custom CA + mTLS', () => {
       .filter({ visible: true })
       .first();
     if ((await tlsAdvanced.getAttribute('aria-expanded')) !== 'true') await tlsAdvanced.click();
-    const cipherInput = page.locator('#cipherSuites').filter({ visible: true }).first();
+    const cipherInput = page.locator('[id$="-cipherSuites"]').filter({ visible: true }).first();
 
     // The server offers only `pinnedCipher` (at TLSv1.2). Requesting a different
     // suite leaves no shared cipher → the handshake is rejected and the request

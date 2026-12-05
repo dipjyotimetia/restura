@@ -94,10 +94,7 @@ export function AccessGroups({
                   />
                   Agents may send with this environment
                   {executable && /prod/i.test(environment.name) ? (
-                    <span className="text-warning">
-                      {' '}
-                      — looks like production
-                    </span>
+                    <span className="text-warning"> — looks like production</span>
                   ) : null}
                 </label>
               }

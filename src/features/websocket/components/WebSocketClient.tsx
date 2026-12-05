@@ -15,9 +15,9 @@ import {
 } from '@/components/shared/messageLog/MessageLogControls';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
 import { StreamSplit } from '@/components/shared/StreamSplit';
-import { VariableInput } from '@/components/shared/VariableInput';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -342,21 +342,22 @@ function WebSocketClient() {
         <label htmlFor="ws-subprotocols" className="text-sp-11 font-medium text-sp-muted">
           Subprotocols
         </label>
-        <VariableInput
+        {/* Plain input: subprotocols are sent as typed ({{vars}} are not resolved). */}
+        <Input
           id="ws-subprotocols"
           value={connection.protocols.join(', ')}
-          onValueChange={(value) =>
+          onChange={(e) =>
             setProtocols(
               activeConnectionId,
-              value
+              e.target.value
                 .split(',')
                 .map((s) => s.trim())
                 .filter(Boolean)
             )
           }
-          variableScope="request"
           placeholder="comma-separated, e.g. graphql-transport-ws"
           className="h-7 mt-1 font-mono text-sp-12"
+          aria-label="WebSocket subprotocols"
         />
       </div>
       <div>
