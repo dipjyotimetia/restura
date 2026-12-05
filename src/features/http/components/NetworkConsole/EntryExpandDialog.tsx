@@ -11,11 +11,12 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { MethodChip } from '@/components/ui/spatial';
 import {
   detectLanguage,
   formatBytes,
   formatLongTimestamp,
-  getStatusBadgeColor,
+  getStatusTextColor,
   httpLikeStatus,
 } from '@/lib/shared/console-format';
 import { parseRequestCookies, parseResponseCookies } from '@/lib/shared/cookie-parser';
@@ -58,12 +59,13 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
         {/* pr-14 reserves the top-right corner for DialogContent's absolute close button */}
         <DialogHeader className="py-3 pl-6 pr-14 border-b border-border">
           <DialogTitle className="text-sm flex items-center gap-3">
-            <Badge variant="outline" className="text-sp-11 px-1.5 py-0 font-semibold">
-              {entry.request.method}
-            </Badge>
+            <MethodChip method={entry.request.method} size="sm" />
             <Badge
               variant="outline"
-              className={cn('text-sp-11 px-1.5 py-0', getStatusBadgeColor(displayStatus))}
+              className={cn(
+                'text-sp-11 px-1.5 py-0 border-current/30',
+                getStatusTextColor(displayStatus)
+              )}
             >
               {displayStatus || 'ERR'} {entry.response.statusText}
             </Badge>
@@ -161,12 +163,8 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
                               SameSite: <span className="text-sp-muted">{c.sameSite}</span>
                             </span>
                           )}
-                          {c.httpOnly && (
-                            <span className="text-amber-600 dark:text-amber-400">HttpOnly</span>
-                          )}
-                          {c.secure && (
-                            <span className="text-emerald-600 dark:text-emerald-400">Secure</span>
-                          )}
+                          {c.httpOnly && <span className="text-warning">HttpOnly</span>}
+                          {c.secure && <span className="text-success">Secure</span>}
                         </div>
                       </div>
                     ))}

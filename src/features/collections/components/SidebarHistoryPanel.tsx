@@ -1,18 +1,26 @@
 import { History, Star, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
+import { protocolLabel, RequestChip } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
 import { httpLikeStatus } from '@/lib/shared/console-format';
-import { METHOD_COLORS, PROTOCOL_LABELS } from '@/lib/shared/constants';
 import { cn } from '@/lib/shared/utils';
 import type { HistoryItem, RequestType } from '@/types';
 import { groupHistory, PROTOCOL_FILTER_PREFIX } from '../lib/sidebarSearch';
 import { SidebarEmptyState } from './SidebarEmptyState';
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const;
+
+// Active filter tint: the same --color-method-* tokens MethodChip renders.
+const METHOD_FILTER_ACTIVE: Record<(typeof HTTP_METHODS)[number], string> = {
+  GET: 'bg-method-get/15 text-method-get hover:bg-method-get/20',
+  POST: 'bg-method-post/15 text-method-post hover:bg-method-post/20',
+  PUT: 'bg-method-put/15 text-method-put hover:bg-method-put/20',
+  DELETE: 'bg-method-delete/15 text-method-delete hover:bg-method-delete/20',
+  PATCH: 'bg-method-patch/15 text-method-patch hover:bg-method-patch/20',
+};
 
 interface SidebarHistoryPanelProps {
   filteredHistory: HistoryItem[];
@@ -70,7 +78,7 @@ export function SidebarHistoryPanel({
               size="sm"
               className={cn(
                 'h-6 text-sp-11 font-mono px-2',
-                methodFilter === method && METHOD_COLORS[method]
+                methodFilter === method && METHOD_FILTER_ACTIVE[method]
               )}
               onClick={() => onMethodFilterChange(methodFilter === method ? null : method)}
             >
@@ -89,7 +97,7 @@ export function SidebarHistoryPanel({
                   className="h-6 text-sp-11 font-mono px-2"
                   onClick={() => onMethodFilterChange(methodFilter === value ? null : value)}
                 >
-                  {PROTOCOL_LABELS[protocol] ?? protocol}
+                  {protocolLabel(protocol)}
                 </Button>
               );
             })}
@@ -97,7 +105,7 @@ export function SidebarHistoryPanel({
             <Button
               variant="ghost"
               size="sm"
-              className="h-6 text-sp-11 px-2 ml-auto text-sp-dim hover:text-red-500"
+              className="h-6 text-sp-11 px-2 ml-auto text-sp-dim hover:text-danger"
               onClick={() => setConfirmClear(true)}
             >
               <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
@@ -153,7 +161,7 @@ export function SidebarHistoryPanel({
                     aria-label={`Open ${
                       item.request.type === 'http'
                         ? item.request.method
-                        : PROTOCOL_LABELS[item.request.type]
+                        : protocolLabel(item.request.type)
                     } ${item.request.type === 'grpc' ? item.request.service : (item.resolvedUrl ?? item.request.url)}`}
                     className="absolute inset-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                   />
@@ -174,30 +182,15 @@ export function SidebarHistoryPanel({
                         className={cn(
                           'h-3.5 w-3.5 transition-all',
                           favorites.includes(item.id)
-                            ? 'text-amber-500 fill-amber-500 scale-110'
-                            : 'text-sp-dim group-hover:text-amber-500'
+                            ? 'text-warning fill-warning scale-110'
+                            : 'text-sp-dim group-hover:text-warning'
                         )}
                       />
                     </Button>
-                    <Badge
-                      variant={
-                        item.request.type === 'http'
-                          ? (item.request.method.toLowerCase() as
-                              | 'get'
-                              | 'post'
-                              | 'put'
-                              | 'delete'
-                              | 'patch'
-                              | 'options'
-                              | 'head')
-                          : 'mono'
-                      }
-                      className="text-sp-11 h-4 px-1"
-                    >
-                      {item.request.type === 'http'
-                        ? item.request.method
-                        : PROTOCOL_LABELS[item.request.type]}
-                    </Badge>
+                    <RequestChip
+                      type={item.request.type}
+                      method={item.request.type === 'http' ? item.request.method : undefined}
+                    />
                     {item.response &&
                       (() => {
                         const status = httpLikeStatus(item.request.type, item.response.status);
@@ -206,10 +199,10 @@ export function SidebarHistoryPanel({
                             className={cn(
                               'text-sp-11 font-mono font-semibold px-1.5 py-0.5 rounded tabular-nums',
                               status >= 200 && status < 300
-                                ? 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                                : status >= 400
-                                  ? 'bg-red-500/10 text-red-600 dark:text-red-400'
-                                  : 'bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                                ? 'bg-success/10 text-success'
+                                : status >= 400 || status === 0
+                                  ? 'bg-danger/10 text-danger'
+                                  : 'bg-warning/10 text-warning'
                             )}
                           >
                             {status}

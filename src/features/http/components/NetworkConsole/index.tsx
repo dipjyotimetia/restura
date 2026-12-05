@@ -335,8 +335,8 @@ export default function NetworkConsole({
                             className={cn(
                               'text-sp-11 h-4 px-1',
                               failedTests > 0
-                                ? 'bg-red-500/10 text-red-400 border-red-500/30'
-                                : 'bg-emerald-500/10 text-emerald-400 border-emerald-500/30'
+                                ? 'bg-danger/10 text-danger border-danger/30'
+                                : 'bg-success/10 text-success border-success/30'
                             )}
                           >
                             {passedTests}/{tests.length}
@@ -354,7 +354,7 @@ export default function NetworkConsole({
             {!captureEnabled && (
               <Badge
                 variant="outline"
-                className="text-sp-11 h-4 px-1.5 bg-amber-500/10 text-amber-500 border-amber-500/30"
+                className="text-sp-11 h-4 px-1.5 bg-warning/10 text-warning border-warning/30"
               >
                 Paused
               </Badge>
@@ -366,7 +366,7 @@ export default function NetworkConsole({
                     variant="ghost"
                     size="icon"
                     onClick={() => setCaptureEnabled(!captureEnabled)}
-                    className={cn('h-5 w-5', !captureEnabled && 'text-amber-500')}
+                    className={cn('h-5 w-5', !captureEnabled && 'text-warning')}
                     aria-label={captureEnabled ? 'Pause capture' : 'Resume capture'}
                     aria-pressed={!captureEnabled}
                   >

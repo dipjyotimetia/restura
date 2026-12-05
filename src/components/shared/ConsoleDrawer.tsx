@@ -136,12 +136,12 @@ export default function ConsoleDrawer({
             {/* Status-class summary — only non-zero classes render. */}
             {total > 0 && (
               <div className="flex items-center gap-2 font-mono text-sp-11 tabular-nums">
-                {counts.ok > 0 && <span className="text-emerald-500">{counts.ok} ok</span>}
+                {counts.ok > 0 && <span className="text-success">{counts.ok} ok</span>}
                 {counts.redirect > 0 && (
-                  <span className="text-amber-500">{counts.redirect} redirect</span>
+                  <span className="text-warning">{counts.redirect} redirect</span>
                 )}
                 {counts.err > 0 && (
-                  <span className="text-red-500">
+                  <span className="text-danger">
                     <span aria-hidden="true">{counts.err} err</span>
                     <span className="sr-only">{`${counts.err} errored`}</span>
                   </span>

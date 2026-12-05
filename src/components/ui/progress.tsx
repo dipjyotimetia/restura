@@ -10,10 +10,10 @@ const progressVariants = cva('h-full w-full flex-1 transition-all duration-500 e
   variants: {
     variant: {
       default: 'bg-primary',
-      success: 'bg-green-600',
-      warning: 'bg-amber-500',
-      error: 'bg-red-600',
-      info: 'bg-blue-500',
+      success: 'bg-success',
+      warning: 'bg-warning',
+      error: 'bg-danger',
+      info: 'bg-info',
     },
   },
   defaultVariants: {

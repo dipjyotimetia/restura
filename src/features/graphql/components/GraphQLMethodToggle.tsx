@@ -30,7 +30,7 @@ export function GraphQLMethodToggle({
   if (isSubscription) {
     return (
       <div
-        className={cn(base, 'bg-violet-500/[0.12] border-violet-500/25 text-violet-400')}
+        className={cn(base, 'bg-info/10 border-info/25 text-info')}
         aria-label="GraphQL subscription"
       >
         SUB
@@ -57,8 +57,8 @@ export function GraphQLMethodToggle({
         refusal
           ? 'bg-destructive/10 border-destructive/40 text-destructive'
           : method === 'GET'
-            ? 'bg-emerald-500/[0.12] border-emerald-500/25 text-emerald-400 hover:bg-emerald-500/20'
-            : 'bg-amber-500/[0.12] border-amber-500/25 text-amber-400 hover:bg-amber-500/20'
+            ? 'bg-success/[0.12] border-success/25 text-success hover:bg-success/20'
+            : 'bg-warning/[0.12] border-warning/25 text-warning hover:bg-warning/20'
       )}
     >
       {method}

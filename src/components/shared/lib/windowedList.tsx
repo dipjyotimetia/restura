@@ -1,11 +1,39 @@
 import {
   forwardRef,
   type ReactNode,
+  type RefObject,
   useCallback,
+  useEffect,
   useImperativeHandle,
   useRef,
   useState,
 } from 'react';
+
+/** Height used until the first measurement (and where ResizeObserver can't measure, e.g. jsdom). */
+export const FALLBACK_VIEWPORT_HEIGHT = 480;
+
+/**
+ * The element's content height, kept current with a ResizeObserver.
+ * `fallback` until the first non-zero measurement.
+ */
+export function useMeasuredHeight(
+  ref: RefObject<HTMLElement | null>,
+  fallback: number = FALLBACK_VIEWPORT_HEIGHT,
+  enabled = true
+): number {
+  const [height, setHeight] = useState(0);
+  useEffect(() => {
+    const el = ref.current;
+    if (!enabled || !el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver((entries) => {
+      const h = entries[0]?.contentRect.height;
+      if (h && h > 0) setHeight(h);
+    });
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [ref, enabled]);
+  return height > 0 ? height : fallback;
+}
 
 export interface WindowedListHandle {
   scrollToBottom(): void;
@@ -15,7 +43,11 @@ export interface WindowedListHandle {
 export interface WindowedListProps<T> {
   items: T[];
   itemHeight: number;
-  height: number;
+  /**
+   * Viewport height in px. Omit to fill the parent (`height: 100%`) and size
+   * the window from the measured height instead.
+   */
+  height?: number;
   overscan?: number;
   renderItem: (item: T, index: number) => ReactNode;
   onScroll?: (scrollTop: number) => void;
@@ -24,9 +56,15 @@ export interface WindowedListProps<T> {
 const AT_BOTTOM_THRESHOLD = 24; // px
 
 function WindowedListInner<T>(props: WindowedListProps<T>, ref: React.Ref<WindowedListHandle>) {
-  const { items, itemHeight, height, overscan = 5, renderItem, onScroll } = props;
+  const { items, itemHeight, height: fixedHeight, overscan = 5, renderItem, onScroll } = props;
   const viewportRef = useRef<HTMLDivElement>(null);
   const [scrollTop, setScrollTop] = useState(0);
+  const measured = useMeasuredHeight(
+    viewportRef,
+    FALLBACK_VIEWPORT_HEIGHT,
+    fixedHeight === undefined
+  );
+  const height = fixedHeight ?? measured;
 
   const totalHeight = items.length * itemHeight;
   const visibleCount = Math.ceil(height / itemHeight);
@@ -83,7 +121,7 @@ function WindowedListInner<T>(props: WindowedListProps<T>, ref: React.Ref<Window
       ref={viewportRef}
       data-windowedlist-viewport
       onScroll={handleScroll}
-      style={{ height, overflowY: 'auto', position: 'relative' }}
+      style={{ height: fixedHeight ?? '100%', overflowY: 'auto', position: 'relative' }}
     >
       <div style={{ height: totalHeight, position: 'relative' }}>{visibleItems}</div>
     </div>

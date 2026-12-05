@@ -6,12 +6,14 @@ import {
   isKnownHttpMethod,
   KNOWN_HTTP_METHODS,
 } from '@shared/protocol/http-method';
-import { AlertTriangle, Code2, Link2, Loader2, Send } from 'lucide-react';
+import { Code2, Link2, Send } from 'lucide-react';
 import { useId, useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
+import { UnresolvedVariablesChip } from '@/components/shared/UnresolvedVariablesChip';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
-import { Button } from '@/components/ui/button';
-import { Floater, Kbd, MethodChip } from '@/components/ui/spatial';
+import { Floater, MethodChip } from '@/components/ui/spatial';
+import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -55,9 +57,9 @@ interface UrlBarProps {
 }
 
 /**
- * Spatial Depth URL bar. Method chip + monospace URL field (with {{var}}
- * highlight overlay) inside a pill-radius Floater, with a glowing accent
- * Send button on the right.
+ * HTTP target bar: method chip + monospace URL field (with {{var}} highlight
+ * overlay), unresolved-variable chip, code / copy icons and the shared
+ * PrimaryAction (Send / Cancel), all inside one pill Floater.
  */
 export function UrlBar({
   method,
@@ -115,151 +117,108 @@ export function UrlBar({
   };
 
   return (
-    <div className="px-3 pt-3 pb-2 shrink-0">
-      <div className="flex items-center gap-2.5">
-        {/* Url pill */}
-        <Floater
-          radius="pill"
-          elevation="float"
-          className="flex-1 flex items-center gap-2 px-2 h-10 bg-sp-surface min-w-0"
-        >
-          {/* Method chip + picker — Radix DropdownMenu portals the panel
-              so it escapes the parent Floater's backdrop-filter stacking
-              context (which otherwise traps a locally-positioned dropdown
-              underneath the sibling SubTabBar). */}
-          <DropdownMenu.Root open={pickerOpen} onOpenChange={setPickerOpen}>
-            <DropdownMenu.Trigger asChild>
-              <button
-                type="button"
-                aria-label={`HTTP method: ${method}`}
-                className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)] rounded-sp-btn shrink-0"
-              >
-                <MethodChip method={method} hasPicker />
-              </button>
-            </DropdownMenu.Trigger>
-            <DropdownMenu.Portal>
-              <DropdownMenu.Content
-                align="start"
-                sideOffset={8}
-                className={cn(
-                  'z-50 w-40 rounded-sp-panel sp-floater-lg overflow-hidden p-0.5',
-                  'data-[state=open]:animate-sp-fade-in'
-                )}
-              >
-                {HTTP_METHODS.map((m) => (
-                  <DropdownMenu.Item
-                    key={m}
-                    onSelect={() => onMethodChange(m)}
-                    className={cn(
-                      'w-full px-2.5 py-1.5 rounded-sp-btn outline-none cursor-default',
-                      'font-mono font-semibold text-sp-12 tabular-nums',
-                      'data-[highlighted]:bg-sp-hover transition-colors',
-                      m === method && 'bg-sp-active'
-                    )}
-                    style={{ color: METHOD_TEXT[m] }}
-                  >
-                    {m === 'DELETE' ? 'DEL' : m}
-                  </DropdownMenu.Item>
-                ))}
-                <DropdownMenu.Separator className="my-0.5 h-px bg-sp-line" />
-                <CustomMethodField
-                  initial={isKnownHttpMethod(method) ? '' : method}
-                  onCommit={(m) => {
-                    onMethodChange(m);
-                    setPickerOpen(false);
-                  }}
-                />
-              </DropdownMenu.Content>
-            </DropdownMenu.Portal>
-          </DropdownMenu.Root>
+    <div className="shrink-0">
+      <Floater
+        radius="pill"
+        elevation="float"
+        className="flex items-center gap-2 px-3 h-12 bg-sp-surface min-w-0"
+      >
+        {/* Method chip + picker — Radix DropdownMenu portals the panel
+            so it escapes the parent Floater's backdrop-filter stacking
+            context (which otherwise traps a locally-positioned dropdown
+            underneath the sibling SubTabBar). */}
+        <DropdownMenu.Root open={pickerOpen} onOpenChange={setPickerOpen}>
+          <DropdownMenu.Trigger asChild>
+            <button
+              type="button"
+              aria-label={`HTTP method: ${method}`}
+              className="focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--sp-accent-glow-33)] rounded-sp-btn shrink-0"
+            >
+              <MethodChip method={method} hasPicker />
+            </button>
+          </DropdownMenu.Trigger>
+          <DropdownMenu.Portal>
+            <DropdownMenu.Content
+              align="start"
+              sideOffset={8}
+              className={cn(
+                'z-50 w-40 rounded-sp-panel sp-floater-lg overflow-hidden p-0.5',
+                'data-[state=open]:animate-sp-fade-in'
+              )}
+            >
+              {HTTP_METHODS.map((m) => (
+                <DropdownMenu.Item
+                  key={m}
+                  onSelect={() => onMethodChange(m)}
+                  className={cn(
+                    'w-full px-2.5 py-1.5 rounded-sp-btn outline-none cursor-default',
+                    'font-mono font-semibold text-sp-12 tabular-nums',
+                    'data-[highlighted]:bg-sp-hover transition-colors',
+                    m === method && 'bg-sp-active'
+                  )}
+                  style={{ color: METHOD_TEXT[m] }}
+                >
+                  {m === 'DELETE' ? 'DEL' : m}
+                </DropdownMenu.Item>
+              ))}
+              <DropdownMenu.Separator className="my-0.5 h-px bg-sp-line" />
+              <CustomMethodField
+                initial={isKnownHttpMethod(method) ? '' : method}
+                onCommit={(m) => {
+                  onMethodChange(m);
+                  setPickerOpen(false);
+                }}
+              />
+            </DropdownMenu.Content>
+          </DropdownMenu.Portal>
+        </DropdownMenu.Root>
 
-          {/* URL field with variable highlight overlay */}
-          <VariableUrlInput
-            value={shownUrl}
-            onValueChange={handleUrlChange}
-            onKeyDown={handleKeyDown}
-            onPaste={handlePaste}
-            onBlur={() => setDraft(null)}
-            placeholder={ECHO_URLS.http}
-            aria-label="Request URL"
-            aria-describedby={urlError ? 'url-error' : undefined}
-            invalid={!!urlError}
-            className="flex-1 h-7"
-            textClassName="text-sp-13"
+        {/* URL field with variable highlight overlay */}
+        <VariableUrlInput
+          value={shownUrl}
+          onValueChange={handleUrlChange}
+          onKeyDown={handleKeyDown}
+          onPaste={handlePaste}
+          onBlur={() => setDraft(null)}
+          placeholder={ECHO_URLS.http}
+          aria-label="Request URL"
+          aria-describedby={urlError ? 'url-error' : undefined}
+          invalid={!!urlError}
+          className="flex-1 h-7"
+          textClassName="text-sp-13"
+        />
+
+        <UnresolvedVariablesChip names={unresolvedVariables} />
+
+        {/* Inline icon affordances */}
+        <div className="flex items-center gap-0.5 shrink-0">
+          <TargetBarIconButton
+            onClick={onOpenCodeGen}
+            disabled={!url}
+            label="Generate code"
+            icon={<Code2 className="h-3.5 w-3.5" aria-hidden="true" />}
           />
+          <TargetBarIconButton
+            onClick={() => void copyUrl()}
+            disabled={!url}
+            label="Copy URL"
+            icon={<Link2 className="h-3.5 w-3.5" aria-hidden="true" />}
+          />
+        </div>
 
-          {/* Inline icon affordances */}
-          <div className="flex items-center gap-0.5 shrink-0 pr-1">
-            <button
-              type="button"
-              onClick={onOpenCodeGen}
-              disabled={!url}
-              aria-label="Generate code snippet"
-              className={cn(
-                'inline-flex items-center justify-center h-7 w-7 rounded-sp-btn text-sp-dim',
-                'hover:text-sp-text hover:bg-sp-hover transition-colors',
-                'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent'
-              )}
-            >
-              <Code2 className="h-3.5 w-3.5" />
-            </button>
-            <button
-              type="button"
-              onClick={() => void copyUrl()}
-              disabled={!url}
-              aria-label="Copy URL"
-              className={cn(
-                'inline-flex items-center justify-center h-7 w-7 rounded-sp-btn text-sp-dim',
-                'hover:text-sp-text hover:bg-sp-hover transition-colors',
-                'disabled:opacity-50 disabled:cursor-not-allowed disabled:hover:bg-transparent'
-              )}
-            >
-              <Link2 className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </Floater>
-
-        {unresolvedVariables.length > 0 && (
-          <span
-            data-testid="unresolved-vars"
-            role="img"
-            aria-label={`Unresolved variables: ${unresolvedVariables.map((v) => `{{${v}}}`).join(', ')}`}
-            title={`These variables won't resolve with the active environment and will be sent as-is:\n${unresolvedVariables.map((v) => `{{${v}}}`).join('\n')}`}
-            className="inline-flex shrink-0 items-center gap-1 h-7 px-2 rounded-sp-chip border border-amber-500/30 bg-amber-500/10 text-sp-11 font-mono text-amber-500"
-          >
-            <AlertTriangle className="h-3 w-3" aria-hidden="true" />
-            <span aria-hidden="true">{unresolvedVariables.length} unresolved</span>
-          </span>
-        )}
-
-        {/* Send button */}
-        <Button
-          type="button"
-          variant="cta"
-          size="cta"
-          onClick={isLoading ? onCancel : onSend}
-          disabled={!isLoading && (!url || !!urlError)}
-          aria-label={isLoading ? 'Cancel request' : 'Send request'}
-          className="shrink-0 select-none"
-        >
-          {isLoading ? (
-            <>
-              <Loader2 className="h-3.5 w-3.5 animate-spin" />
-              <span>Cancel</span>
-            </>
-          ) : (
-            <>
-              <Send className="h-3.5 w-3.5" />
-              <span>Send</span>
-              <Kbd size="xs" className="ml-0.5 border-white/30 bg-white/15 text-white">
-                {modLabel('↵')}
-              </Kbd>
-            </>
-          )}
-        </Button>
-      </div>
+        <PrimaryAction
+          state={isLoading ? 'busy' : 'idle'}
+          label="Send"
+          icon={<Send className="h-3.5 w-3.5" aria-hidden="true" />}
+          shortcut={modLabel('↵')}
+          onAction={onSend}
+          onCancel={onCancel}
+          disabled={!url || !!urlError}
+          ariaLabel={{ idle: 'Send request', busy: 'Cancel request' }}
+        />
+      </Floater>
       {urlError && (
-        <p id="url-error" role="alert" className="mt-1 px-3 text-sp-11 text-rose-400 font-medium">
+        <p id="url-error" role="alert" className="mt-1 px-3 text-sp-11 text-danger font-medium">
           {urlError}
         </p>
       )}
@@ -322,11 +281,11 @@ function CustomMethodField({
           'w-full h-7 px-2 rounded-sp-btn bg-sp-surface outline-none',
           'font-mono font-semibold text-sp-12 text-sp-text placeholder:text-sp-dim',
           'border border-sp-line focus:border-sp-accent',
-          error && 'border-rose-400'
+          error && 'border-danger'
         )}
       />
       {error && (
-        <p id={errorId} role="alert" className="mt-1 px-1 text-sp-11 text-rose-400">
+        <p id={errorId} role="alert" className="mt-1 px-1 text-sp-11 text-danger">
           {error}
         </p>
       )}

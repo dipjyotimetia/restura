@@ -55,8 +55,8 @@ describeOrSkip('Desktop Kafka Schema Registry (live Redpanda)', () => {
     });
     const { id: jsonSchemaId } = (await jsonRegistered.json()) as { id: number };
 
-    await page.getByRole('button', { name: 'new request', exact: true }).click();
-    await page.getByRole('menuitem', { name: 'Kafka client' }).click();
+    await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
 
     // Enable the registry on the connection, then connect.
     await page.getByRole('tab', { name: 'Connection' }).click();

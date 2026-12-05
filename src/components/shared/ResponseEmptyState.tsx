@@ -1,5 +1,8 @@
+import { CircleSlash, Zap } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Floater } from '@/components/ui/spatial';
+import { formatCancelElapsed } from '@/components/shared/responsePaneState';
+import { Floater, Kbd } from '@/components/ui/spatial';
+import { isMac } from '@/lib/shared/platform';
 
 export interface ResponseEmptyStateProps {
   icon: ReactNode;
@@ -27,6 +30,36 @@ export function ResponseEmptyState({ icon, message, hint }: ResponseEmptyStatePr
         {hint}
       </div>
     </Floater>
+  );
+}
+
+/** The HTTP pane before the first send: what to do, and the shortcut for it. */
+export function SendPromptState() {
+  return (
+    <ResponseEmptyState
+      icon={<Zap className="h-4 w-4 text-sp-muted" />}
+      message="Send a request to see the response"
+      hint={
+        <div className="flex items-center justify-center gap-1.5 text-sp-11 text-sp-dim">
+          <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
+          <Kbd size="sm">↵</Kbd>
+          <span className="font-mono">to send</span>
+        </div>
+      }
+    />
+  );
+}
+
+/** A send was cancelled and there is no earlier response to fall back on. */
+export function CancelledResponseState({ elapsedMs }: { elapsedMs: number }) {
+  return (
+    <div role="status" className="h-full">
+      <ResponseEmptyState
+        icon={<CircleSlash className="h-4 w-4 text-warning" />}
+        message={`Request cancelled after ${formatCancelElapsed(elapsedMs)}`}
+        hint={<span className="text-sp-11 text-sp-dim">Send again to see a response.</span>}
+      />
+    </div>
   );
 }
 

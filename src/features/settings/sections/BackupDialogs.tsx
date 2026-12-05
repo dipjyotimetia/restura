@@ -105,7 +105,7 @@ export function ExportBackupDialog({
               ? 'The file is encrypted with AES-256-GCM. If you lose the passphrase the backup cannot be recovered.'
               : 'Without a passphrase the file is plaintext and can contain saved credentials. Store it securely and do not share it.'}
           </p>
-          {error && <p className="text-sp-11 text-rose-500">{error}</p>}
+          {error && <p className="text-sp-11 text-danger">{error}</p>}
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -169,7 +169,7 @@ export function RestorePassphraseDialog({
             aria-label="Backup passphrase"
           />
           {error && (
-            <p role="alert" className="text-sp-11 text-rose-500">
+            <p role="alert" className="text-sp-11 text-danger">
               {error}
             </p>
           )}
@@ -256,7 +256,7 @@ export function RestorePreviewDialog({
               {preview.stores.length} stores, {totalItems} items.
             </p>
             {preview.blocker && (
-              <p role="alert" className="text-sp-11 text-rose-500">
+              <p role="alert" className="text-sp-11 text-danger">
                 {preview.blocker}
               </p>
             )}

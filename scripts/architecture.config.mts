@@ -70,14 +70,26 @@ export const architecturePolicy: ArchitecturePolicy = {
       pathPrefix: 'src/',
       extension: '.tsx',
       pattern: String.raw`\btext-\[\d+(?:\.\d+)?px\]`,
-      max: 85,
+      max: 14,
     },
     {
       name: 'sub-11px type tokens (text-sp-9 / text-sp-10 / text-sp-10-5)',
       pathPrefix: 'src/',
       extension: '.tsx',
       pattern: String.raw`\btext-sp-(?:9|10)(?:-5)?\b`,
-      max: 93,
+      max: 91,
+    },
+    // UX review 2026-12-05: colours come from semantic tokens (success /
+    // warning / danger / info, method-*, proto-*), never raw Tailwind palette
+    // hues, so light and dark themes and contrast tests cover every surface.
+    // The remainder are decorative accents (onboarding icons, favourite star);
+    // the count may only go down.
+    {
+      name: 'raw Tailwind palette hue classes (use semantic colour tokens)',
+      pathPrefix: 'src/',
+      extension: '.tsx',
+      pattern: String.raw`\b(?:text|bg|border|ring|fill|stroke|from|to|via|outline|divide|shadow|decoration|accent|caret)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b`,
+      max: 5,
     },
     // RS-05: a persisted store gets its Dexie adapter, versioned migrate,
     // quarantine and merge gate from createPersistedStore

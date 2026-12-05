@@ -167,10 +167,8 @@ export const VariableInput = React.forwardRef<HTMLInputElement, VariableInputPro
                     className="flex justify-between items-center"
                   >
                     <div className="flex items-center gap-2 overflow-hidden">
-                      <Braces className="h-3.5 w-3.5 text-amber-500 shrink-0" />
-                      <span className="font-mono text-xs text-amber-600 dark:text-amber-400 truncate">
-                        {v.name}
-                      </span>
+                      <Braces className="h-3.5 w-3.5 text-warning shrink-0" />
+                      <span className="font-mono text-xs text-warning truncate">{v.name}</span>
                     </div>
                   </CommandItem>
                 ))}

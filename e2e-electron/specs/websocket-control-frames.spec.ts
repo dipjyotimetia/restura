@@ -11,7 +11,7 @@ async function connect(page: Page, url: string) {
   await switchMode(page, 'ws');
   await page.getByRole('textbox', { name: 'WebSocket URL' }).fill(url);
   await page.getByRole('button', { name: 'Connect', exact: true }).click();
-  await expect(page.getByTestId('websocket-status')).toHaveText(/CONNECTED/, { timeout: 10_000 });
+  await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, { timeout: 10_000 });
 }
 
 test.describe('Desktop WebSocket control frames', () => {
@@ -63,7 +63,7 @@ test.describe('Desktop WebSocket control frames', () => {
     await page.getByRole('button', { name: /Options/ }).click();
     await page.getByRole('switch', { name: 'Offer permessage-deflate compression' }).click();
     await page.getByRole('button', { name: 'Connect', exact: true }).click();
-    await expect(page.getByTestId('websocket-status')).toHaveText(/CONNECTED/, {
+    await expect(page.getByTestId('websocket-status')).toHaveText(/Connected/, {
       timeout: 10_000,
     });
     await expect(page.getByText(/^Connected to .*echo-deflate$/).first()).toBeVisible();

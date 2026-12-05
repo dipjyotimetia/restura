@@ -79,12 +79,12 @@ export function McpElicitationPrompt({ params, onRespond }: McpElicitationPrompt
           ))}
         </div>
       ) : (
-        <p className="text-sp-12 text-rose-400" role="alert">
+        <p className="text-sp-12 text-danger" role="alert">
           The server sent an unsupported form schema. Decline or cancel this request.
         </p>
       )}
       {formError && (
-        <p className="text-sp-12 text-rose-400" role="alert">
+        <p className="text-sp-12 text-danger" role="alert">
           {formError}
         </p>
       )}

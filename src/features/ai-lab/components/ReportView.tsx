@@ -212,7 +212,7 @@ function AgentReportDetail({
             {result.error && <div className="text-sp-11 text-destructive">{result.error}</div>}
             {result.scores.map((score) => (
               <div key={score.graderId} className="text-sp-11 text-sp-muted">
-                <span className={score.passed ? 'text-emerald-500' : 'text-destructive'}>
+                <span className={score.passed ? 'text-success' : 'text-destructive'}>
                   {score.graderId}: {score.passed ? 'pass' : 'fail'}
                 </span>
                 {score.score !== undefined ? ` · ${score.score.toFixed(3)}` : ''}

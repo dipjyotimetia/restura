@@ -146,7 +146,7 @@ These three have no static price table, so their cost shows as unknown.
 
 ### Tools, grounding, and approval
 
-- **Saved HTTP requests** run through Restura's normal request executor and its SSRF, auth, and cancellation boundaries. Only unscripted `GET`, `HEAD`, and `OPTIONS` requests are read-only; all other requests, and any request with executable scripts, require explicit per-call approval.
+- **Saved HTTP requests** run through Restura's normal request executor and its SSRF, auth, and cancellation boundaries. Only unscripted `GET`, `HEAD`, and `OPTIONS` requests are read-only; all other requests, and any request with executable scripts, require explicit per-call approval. The approval dialog opens with **Deny** focused; pressing Escape or closing it denies the call.
 - **MCP tools** reuse a saved MCP profile with fresh desktop-owned sessions, existing SSRF/DNS protections, tool allowlists, cancellation, and approval.
 - **Grounding** is selected explicitly and recorded with provenance in the trace. Saved reports are bounded and sanitized before persistence or export.
 - **Code sandbox.** Add `{ "kind": "sandbox", "sandboxId": "quickjs" }` to give the agent a `run_code_quickjs` tool. It runs JavaScript in a fresh QuickJS WASM runtime per call with the script memory and time caps, and no network, filesystem, timers or `pm`. Output is bounded. Because it cannot reach the host, calls need no approval. A Docker/Podman provider is planned.

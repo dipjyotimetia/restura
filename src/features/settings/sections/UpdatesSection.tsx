@@ -65,7 +65,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
       {loading && <p className="mt-4 text-sp-12 text-sp-muted">Loading release notes…</p>}
 
       {!loading && error && (
-        <div className="mt-4 rounded-sp-btn border border-red-500/30 bg-red-500/10 p-3 text-sp-12 text-red-200">
+        <div className="mt-4 rounded-sp-btn border border-danger/30 bg-danger/10 p-3 text-sp-12 text-danger">
           <p>{error}</p>
           <div className="mt-2 flex items-center gap-4">
             <button
@@ -172,7 +172,7 @@ function ReleaseNotesPanel({ channel }: { channel: ReleaseNotesChannel }) {
                 {content?.upgradeNotes ? (
                   <section
                     aria-labelledby="release-upgrade-notes-heading"
-                    className="rounded-sp-btn border border-amber-500/25 bg-amber-500/8 p-3"
+                    className="rounded-sp-btn border border-warning/25 bg-warning/8 p-3"
                   >
                     <h5
                       id="release-upgrade-notes-heading"

@@ -30,7 +30,7 @@ import {
   detectLanguage,
   formatBytes,
   formatClockTime,
-  getStatusBadgeColor,
+  getStatusTextColor,
   httpLikeStatus,
 } from '@/lib/shared/console-format';
 import { parseRequestCookies, parseResponseCookies } from '@/lib/shared/cookie-parser';
@@ -71,7 +71,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
       onClick={handleCopy}
       aria-label={`Copy ${label}`}
     >
-      {copied ? <Check className="h-3 w-3 text-green-500" /> : <Copy className="h-3 w-3" />}
+      {copied ? <Check className="h-3 w-3 text-success" /> : <Copy className="h-3 w-3" />}
     </Button>
   );
 }
@@ -205,7 +205,7 @@ export default function NetworkEntryDetail({
       </div>
 
       {entry.nativeDraft?.credentialsOmitted && (
-        <p className="px-4 py-1.5 border-b border-amber-500/20 bg-amber-500/5 text-sp-11 text-amber-700 dark:text-amber-300">
+        <p className="px-4 py-1.5 border-b border-warning/20 bg-warning/5 text-sp-11 text-warning">
           Credentials omitted — configure them in the editor before sending.
         </p>
       )}
@@ -214,7 +214,10 @@ export default function NetworkEntryDetail({
       <div className="flex items-center gap-3 px-4 py-1.5 border-b border-border/60 text-sp-11 font-mono">
         <Badge
           variant="outline"
-          className={cn('text-sp-11 px-1.5 py-0', getStatusBadgeColor(selectedStatus))}
+          className={cn(
+            'text-sp-11 px-1.5 py-0 border-current/30',
+            getStatusTextColor(selectedStatus)
+          )}
         >
           {selectedStatus || 'ERR'} {entry.response.statusText}
         </Badge>
@@ -233,7 +236,7 @@ export default function NetworkEntryDetail({
         {entry.bodyTruncated && (
           <Badge
             variant="outline"
-            className="text-sp-11 px-1 py-0 bg-amber-500/10 text-amber-500 border-amber-500/30"
+            className="text-sp-11 px-1 py-0 bg-warning/10 text-warning border-warning/30"
             title="Body exceeded the live capture limit and was cut at capture time"
           >
             body truncated
@@ -357,10 +360,10 @@ export default function NetworkEntryDetail({
                     className={cn(
                       'font-medium',
                       entry.response.time < 200
-                        ? 'text-emerald-600 dark:text-emerald-400'
+                        ? 'text-success'
                         : entry.response.time < 500
-                          ? 'text-amber-600 dark:text-amber-400'
-                          : 'text-red-600 dark:text-red-400'
+                          ? 'text-warning'
+                          : 'text-danger'
                     )}
                   >
                     {entry.response.time}ms
@@ -373,10 +376,10 @@ export default function NetworkEntryDetail({
                       className={cn(
                         'h-full rounded-full transition-all',
                         entry.response.time < 200
-                          ? 'bg-emerald-500'
+                          ? 'bg-success'
                           : entry.response.time < 500
-                            ? 'bg-amber-500'
-                            : 'bg-red-500'
+                            ? 'bg-warning'
+                            : 'bg-danger'
                       )}
                       style={{
                         width: `${Math.min(100, (entry.response.time / 1000) * 100)}%`,
@@ -469,12 +472,8 @@ export default function NetworkEntryDetail({
                             SameSite: <span className="text-sp-muted">{c.sameSite}</span>
                           </span>
                         )}
-                        {c.httpOnly && (
-                          <span className="text-amber-600 dark:text-amber-400">HttpOnly</span>
-                        )}
-                        {c.secure && (
-                          <span className="text-emerald-600 dark:text-emerald-400">Secure</span>
-                        )}
+                        {c.httpOnly && <span className="text-warning">HttpOnly</span>}
+                        {c.secure && <span className="text-success">Secure</span>}
                       </div>
                     </div>
                   ))}

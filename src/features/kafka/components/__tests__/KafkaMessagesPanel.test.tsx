@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
 import { describe, expect, it } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
+import { formatClockTime } from '@/lib/shared/console-format';
 import type { KafkaConnection, KafkaMessage } from '../../store/useKafkaStore';
 import { useKafkaStore } from '../../store/useKafkaStore';
 import { KafkaMessagesPanel } from '../KafkaMessagesPanel';
@@ -143,5 +144,17 @@ describe('KafkaMessagesPanel', () => {
     );
     expect(screen.getByText('None (browse)')).toBeVisible();
     expect(screen.queryByText('restura-test')).not.toBeInTheDocument();
+  });
+
+  it('shows message times in the shared 24h clock format, and keeps the log out of the live region', () => {
+    useKafkaStore.setState((state) => ({
+      ...state,
+      connections: { ...state.connections, [connection.id]: connection },
+      messageFilter: 'all',
+      searchQuery: '',
+    }));
+    render(<MessagesPanel />);
+    expect(screen.getAllByText(formatClockTime(2)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'off');
   });
 });

@@ -46,9 +46,9 @@ describe('RequestSettingsEditor — per-request proxy', () => {
     expect(CAPABILITIES['http.proxy.perRequest']).toMatchObject({ web: false, desktop: true });
   });
 
-  it('web: flags "Custom Proxy for this Request" as desktop-only instead of silently dropping it', () => {
+  it('web: flags "Custom proxy for this request" as desktop-only instead of silently dropping it', () => {
     renderEditor();
-    const heading = screen.getByText('Custom Proxy for this Request');
+    const heading = screen.getByText('Custom proxy for this request');
     const badge = heading.parentElement?.querySelector('[aria-label="Desktop only feature"]');
     expect(badge).not.toBeNull();
     expect(badge?.getAttribute('title')).toBe(CAPABILITIES['http.proxy.perRequest'].notes);
@@ -57,7 +57,7 @@ describe('RequestSettingsEditor — per-request proxy', () => {
   it('desktop: shows no desktop-only badge on the proxy override', () => {
     platform.electron = true;
     renderEditor();
-    const heading = screen.getByText('Custom Proxy for this Request');
+    const heading = screen.getByText('Custom proxy for this request');
     expect(heading.parentElement?.querySelector('[aria-label="Desktop only feature"]')).toBeNull();
   });
 });

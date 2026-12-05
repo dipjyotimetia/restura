@@ -538,18 +538,18 @@ export function ChatPanel({ onClose }: Props) {
                       <li key={`${c.label}-${i}`} className="break-words">
                         <span className="font-medium text-sp-text">{c.label}</span>{' '}
                         {c.before !== undefined && c.after === undefined && (
-                          <span className="text-red-600 dark:text-red-400">(removed)</span>
+                          <span className="text-danger">(removed)</span>
                         )}
                         {c.before === undefined && c.after !== undefined && (
-                          <span className="text-emerald-600 dark:text-emerald-400">(added)</span>
+                          <span className="text-success">(added)</span>
                         )}
                         {c.before !== undefined && (
-                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-red-500/10 px-1 text-red-700 line-through dark:text-red-300">
+                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-danger/10 px-1 text-danger line-through">
                             {c.before}
                           </pre>
                         )}
                         {c.after !== undefined && (
-                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-emerald-500/10 px-1 text-emerald-700 dark:text-emerald-300">
+                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-success/10 px-1 text-success">
                             {c.after}
                           </pre>
                         )}

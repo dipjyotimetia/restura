@@ -14,7 +14,7 @@ describe('McpResultPanel', () => {
 
   it('shows an empty state until a tool has been invoked', () => {
     render(<McpResultPanel />);
-    expect(screen.getByText('No result yet')).toBeInTheDocument();
+    expect(screen.getByText('Call a tool to see the result')).toBeInTheDocument();
   });
 
   it('renders the latest result through the JSON body view', async () => {
@@ -39,8 +39,8 @@ describe('McpResultPanel', () => {
     });
     render(<McpResultPanel />);
     expect(await screen.findByTestId('editor')).toHaveTextContent('"error": "boom"');
-    expect(screen.getByText('PROTOCOL ERROR')).toBeInTheDocument();
-    expect(screen.queryByText(/TOOL ERROR/)).not.toBeInTheDocument();
+    expect(screen.getByText('Protocol error')).toBeInTheDocument();
+    expect(screen.queryByText(/Tool error/)).not.toBeInTheDocument();
   });
 
   it('shows a red TOOL ERROR badge for a successful response with result.isError: true (#868)', async () => {
@@ -53,10 +53,10 @@ describe('McpResultPanel', () => {
       });
     });
     render(<McpResultPanel />);
-    const badge = screen.getByText('TOOL ERROR · isError: true');
+    const badge = screen.getByText('Tool error · isError: true');
     expect(badge.style.color).toBe('var(--color-danger)');
     expect(screen.queryByText('isError: false')).not.toBeInTheDocument();
-    expect(screen.queryByText('PROTOCOL ERROR')).not.toBeInTheDocument();
+    expect(screen.queryByText('Protocol error')).not.toBeInTheDocument();
     expect(await screen.findByTestId('editor')).toHaveTextContent('disk full');
   });
 
@@ -123,7 +123,7 @@ describe('McpResultPanel', () => {
         });
       });
       render(<McpResultPanel />);
-      expect(screen.getByText('PROTOCOL ERROR')).toBeInTheDocument();
+      expect(screen.getByText('Protocol error')).toBeInTheDocument();
       expect(screen.queryByTestId('mcp-output-schema-issues')).not.toBeInTheDocument();
     });
 

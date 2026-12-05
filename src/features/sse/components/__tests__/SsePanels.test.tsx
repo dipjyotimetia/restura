@@ -71,10 +71,10 @@ describe('SseStatsRow', () => {
   const base = { events: 1234, lastEventId: undefined, avgGapMs: null, reconnects: 2 } as const;
 
   it.each([
-    ['connected', 'STREAMING'],
-    ['connecting', 'CONNECTING'],
-    ['reconnecting', 'RECONNECTING'],
-    ['disconnected', 'IDLE'],
+    ['connected', 'Streaming'],
+    ['connecting', 'Connecting'],
+    ['reconnecting', 'Reconnecting'],
+    ['disconnected', 'Disconnected'],
   ] as const)('labels the %s status as %s', (status, label) => {
     render(<SseStatsRow {...base} status={status} />);
     expect(screen.getByText(label)).toBeInTheDocument();

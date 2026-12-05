@@ -216,7 +216,7 @@ describe('SseClient behaviour', () => {
     render(<SseClient />);
     await ready();
     await act(async () => useSseStore.getState().updateConnectionStatus(activeId(), 'connected'));
-    expect(screen.getByText('STREAMING')).toBeInTheDocument();
+    expect(screen.getByText('Streaming')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Stop SSE stream' }));
     expect(manager.disconnect).toHaveBeenCalledWith(activeId());
   });
@@ -228,7 +228,7 @@ describe('SseClient behaviour', () => {
     await act(async () =>
       useSseStore.getState().updateConnectionStatus(activeId(), 'reconnecting')
     );
-    expect(screen.getByText('RECONNECTING')).toBeInTheDocument();
+    expect(screen.getByText('Reconnecting')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Stop SSE stream' })).toBeInTheDocument();
   });
 

@@ -1,4 +1,4 @@
-import { Plug, PlugZap, Trash2 } from 'lucide-react';
+import { Plug, Trash2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -9,8 +9,15 @@ import {
   useConnectAttemptError,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
+import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Button } from '@/components/ui/button';
-import { ConnectionBadge, Floater, ProtoChip, VariableText } from '@/components/ui/spatial';
+import {
+  ConnectionStatusBadge,
+  Floater,
+  PrimaryAction,
+  ProtoChip,
+  VariableText,
+} from '@/components/ui/spatial';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { isValidManualOffset } from '@/features/kafka/lib/kafkaConsumerValidation';
 import { type KafkaSubjectSelection, kafkaManager } from '@/features/kafka/lib/kafkaManager';
@@ -29,11 +36,12 @@ import { newTemplateId, nextTemplateName } from '@/lib/shared/streaming/messageT
 import { useKafkaConnection } from '../hooks/useKafkaConnection';
 import type { KafkaProduceTemplate } from '../lib/kafkaTemplates';
 import { KafkaAdminPanel } from './KafkaAdminPanel';
+import { KafkaCodeButton } from './KafkaCodeDialog';
 import { KafkaConnectionForm } from './KafkaConnectionForm';
 import { type ConsumeMode, KafkaConsumerPanel } from './KafkaConsumerPanel';
 import { KafkaMessagesPanel } from './KafkaMessagesPanel';
 import { KafkaProducerPanel, type ProducePayloadMode } from './KafkaProducerPanel';
-import { KAFKA_PINK } from './shared';
+import { KAFKA_BROKER_FIELD_ID, KAFKA_PINK } from './shared';
 
 interface ProduceDraft {
   key: string;
@@ -107,6 +115,11 @@ export function KafkaClient() {
     confirmText: 'Delete',
     variant: 'destructive',
   });
+  /** The target bar is read-only: clicking it opens the broker field. */
+  const editTarget = (): void => {
+    setActiveTab('connection');
+    requestAnimationFrame(() => document.getElementById(KAFKA_BROKER_FIELD_ID)?.focus());
+  };
   const handleConnect = (): void => {
     connectError.markAttempt();
     void kafkaConnection.connect();
@@ -362,12 +375,6 @@ export function KafkaClient() {
     consumeMode === 'from-offset' && !isValidManualOffset(offsetPartition, offsetValue);
   const timestampInvalid =
     consumeMode === 'from-timestamp' && Number.isNaN(new Date(timestampDraft).getTime());
-  const connectionBadge =
-    connection?.status === 'connected'
-      ? { label: 'Connected', tone: 'success' as const }
-      : connection?.status === 'connecting'
-        ? { label: 'Connecting', tone: 'warning' as const }
-        : { label: 'Disconnected', tone: 'neutral' as const };
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3 bg-transparent">
@@ -375,9 +382,15 @@ export function KafkaClient() {
         <ProtoChip protocol="KAFKA" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
         {connection && (
-          <span className="font-mono text-sp-13 text-sp-text truncate max-w-[200px]">
+          <button
+            type="button"
+            onClick={editTarget}
+            title="Edit brokers"
+            aria-label={`Edit brokers: ${connection.bootstrapBrokers.join(', ') || 'no broker'}`}
+            className="font-mono text-sp-13 text-sp-text truncate max-w-[200px] rounded-sp-btn px-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          >
             <VariableText text={connection.bootstrapBrokers[0] ?? 'no broker'} />
-          </span>
+          </button>
         )}
         {connection?.defaultTopic && (
           <>
@@ -393,12 +406,18 @@ export function KafkaClient() {
         )}
         <div className="ml-auto flex items-center gap-2">
           {connection && (
-            <ConnectionBadge
-              label={connectionBadge.label}
-              tone={connectionBadge.tone}
-              role="status"
-              aria-label={`Kafka connection status: ${connectionBadge.label}`}
+            <KafkaCodeButton
+              connection={connection}
+              sample={{
+                key: produceKey,
+                value: produceValue,
+                tombstone: produceTombstone,
+                headers: produceHeaders,
+              }}
             />
+          )}
+          {connection && (
+            <ConnectionStatusBadge status={connection.status} data-testid="kafka-status" />
           )}
           {connection && (
             <Button
@@ -412,39 +431,33 @@ export function KafkaClient() {
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}
-          {connection?.status !== 'connected' && connection && (
-            <Button
-              variant="cta"
-              size="cta"
-              onClick={handleConnect}
-              disabled={connection.status === 'connecting'}
-              className="min-w-[88px]"
-            >
-              <Plug className="h-3.5 w-3.5" />{' '}
-              {connection.status === 'connecting' ? 'Connecting…' : 'Connect'}
-            </Button>
-          )}
-          {connection?.status === 'connected' && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={kafkaConnection.disconnect}
-              className="h-7 min-w-[88px] text-xs font-medium rounded-sp-btn"
-            >
-              <PlugZap className="h-3.5 w-3.5 mr-1.5" /> Disconnect
-            </Button>
+          {connection && (
+            <PrimaryAction
+              state={
+                connection.status === 'connected'
+                  ? 'live'
+                  : connection.status === 'connecting'
+                    ? 'busy'
+                    : 'idle'
+              }
+              label="Connect"
+              icon={<Plug aria-hidden="true" />}
+              onAction={handleConnect}
+              onDisconnect={() => void kafkaConnection.disconnect()}
+              busyLabel="Connecting…"
+            />
           )}
         </div>
       </Floater>
       <ConnectErrorBanner error={connectError.error} />
       <DeleteDialog />
       {!connection ? (
-        <Floater
-          radius="panel"
-          className="flex flex-1 items-center justify-center text-sm text-sp-muted"
-        >
-          No connection — click + to create one.
-        </Floater>
+        <div className="flex flex-1 min-h-0">
+          <ResponseEmptyState
+            icon={<Plug className="h-4 w-4" aria-hidden="true" />}
+            message="No Kafka connection. Open a new Kafka tab to start sending and receiving messages."
+          />
+        </div>
       ) : (
         <Tabs
           value={activeTab}

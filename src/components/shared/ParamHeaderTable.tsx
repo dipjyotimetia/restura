@@ -150,7 +150,7 @@ export function ParamHeaderTable({
   }
 
   const ghostInput =
-    'bg-transparent outline-none placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 transition-colors';
+    'bg-transparent outline-none placeholder:text-sp-dim font-mono text-sp-12 w-full px-2 py-1.5 focus:bg-sp-hover/50 focus-visible:ring-1 focus-visible:ring-inset focus-visible:ring-sp-accent/50 transition-colors';
 
   return (
     <div className={cn('relative flex flex-col', fill && 'h-full min-h-0')}>
@@ -161,7 +161,7 @@ export function ParamHeaderTable({
       >
         <span aria-hidden="true" />
         {COLUMN_LABELS.map((col) => (
-          <span key={col} className="sp-label text-[10px] px-2 py-2 border-l border-sp-line/40">
+          <span key={col} className="sp-label text-sp-11 px-2 py-2 border-l border-sp-line/40">
             {col}
           </span>
         ))}
@@ -177,11 +177,12 @@ export function ParamHeaderTable({
           !fill && bulkText !== null && 'hidden'
         )}
       >
-        <div role="rowgroup">
+        <div>
           {rows.map((row, i) => (
             <ParamRow
               key={row.id}
               row={row}
+              position={i + 1}
               onChange={onRowChange}
               onRemove={onRowRemove}
               itemLabel={itemLabel}

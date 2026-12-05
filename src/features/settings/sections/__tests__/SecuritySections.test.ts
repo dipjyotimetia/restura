@@ -352,8 +352,33 @@ describe('SecretsSection', () => {
     expect(screen.getByText('abcdefgh…')).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete handle Production token' }));
 
+    const dialog = await screen.findByRole('alertdialog');
+    expect(dialog).toHaveTextContent('Delete stored secret?');
+    expect(dialog).toHaveTextContent(
+      "Requests that use 'Production token' will fail until you store a new value. This can't be undone."
+    );
+    expect(api.secrets.delete).not.toHaveBeenCalled();
+    await user.click(screen.getByRole('button', { name: 'Delete secret' }));
+
     await waitFor(() => expect(api.secrets.delete).toHaveBeenCalledWith('handle-labelled'));
     expect(toastMock.success).toHaveBeenCalledWith('Secret deleted');
+  });
+
+  it('keeps the secret when the delete confirmation is cancelled', async () => {
+    const user = userEvent.setup();
+    const api = createApi();
+    (api.secrets.list as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: true,
+      handles: [{ id: 'handle-labelled', label: 'Production token', createdAt: 1 }],
+    });
+    platformMock.api = api;
+
+    render(createElement(SecretsSection));
+    await user.click(await screen.findByRole('button', { name: 'Delete handle Production token' }));
+    await user.click(await screen.findByRole('button', { name: 'Cancel' }));
+
+    await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument());
+    expect(api.secrets.delete).not.toHaveBeenCalled();
   });
 
   it('reports failed handle listing and deletion', async () => {
@@ -373,7 +398,10 @@ describe('SecretsSection', () => {
       await screen.findByRole('button', { name: 'Delete handle handle-1' })
     ).toBeInTheDocument();
     await user.click(screen.getByRole('button', { name: 'Delete handle handle-1' }));
+    await user.click(await screen.findByRole('button', { name: 'Delete secret' }));
 
-    expect(toastMock.error).toHaveBeenCalledWith('Failed to delete: access denied');
+    await waitFor(() =>
+      expect(toastMock.error).toHaveBeenCalledWith('Failed to delete: access denied')
+    );
   });
 });

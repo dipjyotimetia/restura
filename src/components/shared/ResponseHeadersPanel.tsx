@@ -49,7 +49,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
           className="inline-flex h-7 items-center gap-1.5 rounded-sp-btn px-2 text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover disabled:opacity-50 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           {copied === '*' ? (
-            <Check className="h-3 w-3 text-emerald-400" />
+            <Check className="h-3 w-3 text-success" />
           ) : (
             <Copy className="h-3 w-3" />
           )}
@@ -81,7 +81,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
                     className="size-5 inline-flex items-center justify-center text-sp-dim hover:text-sp-text opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded-sp-chip hover:bg-sp-hover"
                   >
                     {copied === rowId ? (
-                      <Check className="h-3 w-3 text-emerald-400" />
+                      <Check className="h-3 w-3 text-success" />
                     ) : (
                       <Copy className="h-3 w-3" />
                     )}

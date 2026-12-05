@@ -40,7 +40,7 @@ describe('VariableUrlInput', () => {
     const { container } = render(<Harness initial="{{host}}" invalid />);
     const input = screen.getByRole('textbox', { name: 'WebSocket URL' });
     expect(input).toHaveAttribute('aria-invalid', 'true');
-    expect(input.className).toContain('text-rose-400');
+    expect(input.className).toContain('text-danger');
     expect(container.querySelector('.pointer-events-none')).toBeNull();
   });
 });

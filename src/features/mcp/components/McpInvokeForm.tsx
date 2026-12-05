@@ -1,7 +1,8 @@
 import { isDestructiveTool, mcpToolDisplayName } from '@shared/protocol/mcp-tool-descriptor';
-import { Play, Sparkles, X } from 'lucide-react';
+import { MousePointerClick, Play, Sparkles, X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Button } from '@/components/ui/button';
 import { ScrollArea } from '@/components/ui/scroll-area';
 import { CodeEditorFrame } from '@/components/ui/spatial';
@@ -432,7 +433,7 @@ function InvokeToolForm({
                 />
               </CodeEditorFrame>
               {rawError && (
-                <p className="text-sp-11-5 text-rose-400" role="alert">
+                <p className="text-sp-11-5 text-danger" role="alert">
                   {rawError}
                 </p>
               )}
@@ -636,17 +637,18 @@ function InvokeTitle({ name }: { name: string }) {
 function EmptyMcpInvokeForm({ tab }: { tab: McpInvokeTab }) {
   const hint =
     tab === 'resources'
-      ? 'Select a resource from the list and press Read.'
+      ? 'Select a resource from the list and press Read'
       : tab === 'templates'
-        ? 'Select a resource template to fill in its parameters.'
+        ? 'Select a resource template to fill in its parameters'
         : tab === 'log'
-          ? 'The latest call appears in the Result panel.'
+          ? 'The latest call appears in the Result panel'
           : tab === 'events'
-            ? 'Server notifications stream into the Events list.'
-            : 'Pick a tool or prompt.';
+            ? 'Server notifications stream into the Events list'
+            : 'Choose a tool or prompt from the catalog';
   return (
-    <div className="flex-1 grid place-items-center">
-      <div className="text-center text-sp-muted text-sp-12">{hint}</div>
-    </div>
+    <ResponseEmptyState
+      icon={<MousePointerClick className="h-4 w-4 text-sp-muted" aria-hidden="true" />}
+      message={hint}
+    />
   );
 }

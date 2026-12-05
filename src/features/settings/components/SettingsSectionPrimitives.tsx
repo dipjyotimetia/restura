@@ -37,13 +37,16 @@ export function SectionLabel({ children }: { children: ReactNode }) {
 interface FieldGroupProps {
   label: ReactNode;
   children: ReactNode;
+  /** One line under the group label, e.g. what the settings are used by. */
+  description?: ReactNode;
 }
 
 /** Frames a labelled cluster of settings fields as one visual group. */
-export function FieldGroup({ label, children }: FieldGroupProps) {
+export function FieldGroup({ label, description, children }: FieldGroupProps) {
   return (
     <section className="mt-5 first:mt-0">
       <SectionLabel>{label}</SectionLabel>
+      {description && <p className="-mt-1 mb-2 text-sp-11-5 text-sp-muted">{description}</p>}
       <Floater radius="panel" elevation="inset" className="px-4 divide-y divide-sp-line">
         {children}
       </Floater>

@@ -89,7 +89,7 @@ export function McpApprovalDialog() {
 
         {current.tier === 'execute' && (
           <p className="mt-2 flex items-start gap-1.5 text-sp-11-5 text-sp-muted">
-            <ShieldAlert size={13} className="mt-0.5 shrink-0 text-amber-500" aria-hidden="true" />
+            <ShieldAlert size={13} className="mt-0.5 shrink-0 text-warning" aria-hidden="true" />
             {redactResponses ? (
               <span>
                 It is sent with the request&rsquo;s saved credentials and the environment shown
@@ -109,7 +109,7 @@ export function McpApprovalDialog() {
           <div
             role="alert"
             data-testid="mcp-approval-unredacted-warning"
-            className="mt-2 flex items-start gap-1.5 rounded-md border border-amber-500/40 bg-amber-500/10 p-2 text-sp-12 font-medium text-amber-700 dark:text-amber-300"
+            className="mt-2 flex items-start gap-1.5 rounded-md border border-warning/40 bg-warning/10 p-2 text-sp-12 font-medium text-warning"
           >
             <AlertTriangle size={14} className="mt-0.5 shrink-0" aria-hidden="true" />
             <span>

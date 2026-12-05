@@ -1,5 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import { formatClockTime } from '@/lib/shared/console-format';
 import type { SubscriptionLogMessage } from '../../lib/subscriptionLog';
 import { GraphQLSubscriptionLog } from '../GraphQLSubscriptionLog';
 
@@ -46,8 +47,8 @@ describe('GraphQLSubscriptionLog', () => {
     expect(screen.getByText('complete')).toBeInTheDocument();
     const cards = container.querySelectorAll('.space-y-2 > div');
     expect(cards).toHaveLength(4);
-    expect(cards[0]?.className).toContain('bg-blue-500/5');
-    expect(cards[1]?.className).toContain('bg-emerald-500/5');
+    expect(cards[0]?.className).toContain('bg-info/5');
+    expect(cards[1]?.className).toContain('bg-success/5');
     expect(cards[2]?.className).toContain('bg-destructive/5');
     expect(cards[3]?.className).toContain('bg-sp-surface-lo');
   });
@@ -92,5 +93,10 @@ describe('GraphQLSubscriptionLog', () => {
     expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(2);
     fireEvent.click(screen.getByRole('button', { name: 'Resume live messages' }));
     expect(container.querySelectorAll('.space-y-2 > div')).toHaveLength(3);
+  });
+
+  it('shows message times in the shared 24h clock format with milliseconds', () => {
+    renderLog();
+    expect(screen.getByText(formatClockTime(T0 + 1))).toBeInTheDocument();
   });
 });

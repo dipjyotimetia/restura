@@ -62,15 +62,10 @@ export default function SettingsDrawer({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50',
+            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{
-            background: 'rgba(0,0,0,0.55)',
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-          }}
         />
         <DialogPrimitive.Content
           aria-label="Settings"

@@ -66,7 +66,7 @@ describe('describeItemDeletion', () => {
 
   it('names a folder and counts what is inside it', () => {
     expect(describeItemDeletion('c', ['folder'])).toEqual({
-      title: 'Delete "Users"',
+      title: 'Delete "Users"?',
       description:
         'Delete the folder "Users" and the 3 items inside it (2 requests)? This action cannot be undone.',
     });
@@ -74,14 +74,14 @@ describe('describeItemDeletion', () => {
 
   it('names a single request', () => {
     expect(describeItemDeletion('c', ['other'])).toEqual({
-      title: 'Delete "Health"',
+      title: 'Delete "Health"?',
       description: 'Delete the request "Health"? This action cannot be undone.',
     });
   });
 
   it('counts a multi-selection including descendants', () => {
     expect(describeItemDeletion('c', ['folder', 'other'])).toEqual({
-      title: 'Delete 2 items',
+      title: 'Delete 2 items?',
       description:
         'Delete 2 selected items ("Users", "Health") and the 3 items inside them? This action cannot be undone.',
     });
@@ -112,7 +112,7 @@ describe('deleteItems edge cases', () => {
 
   it('falls back to generic copy for unknown items or collections', () => {
     const generic = {
-      title: 'Delete item',
+      title: 'Delete item?',
       description: 'Delete this item? This action cannot be undone.',
     };
     expect(describeItemDeletion('s', ['missing'])).toEqual(generic);
@@ -139,7 +139,7 @@ describe('deleteItems edge cases', () => {
 
   it('omits the inside clause for a multi-selection with no descendants', () => {
     expect(describeItemDeletion('s', ['leaf', 'empty', 'missing'])).toEqual({
-      title: 'Delete 2 items',
+      title: 'Delete 2 items?',
       description: 'Delete 2 selected items ("Leaf", "Empty")? This action cannot be undone.',
     });
   });

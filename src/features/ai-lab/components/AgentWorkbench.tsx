@@ -9,6 +9,16 @@ import {
 } from '@shared/agent-lab';
 import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
@@ -517,38 +527,75 @@ export function AgentWorkbench() {
   );
 }
 
-function ToolApprovalDialog({
+/**
+ * Asks before the agent runs a tool that can change something. Built on the
+ * Radix AlertDialog: focus is trapped, starts on Deny (the safe choice),
+ * Escape denies, and focus returns to where it was when the dialog closes.
+ */
+export function ToolApprovalDialog({
   request,
   onResolve,
 }: {
   request: ApprovalRequest;
   onResolve: (decision: 'approved' | 'denied') => void;
 }) {
+  const denyRef = useRef<HTMLButtonElement>(null);
+  // The owner unmounts the dialog once resolved (it never sees a "closed"
+  // state), so restore focus here: to where it was, if it is still there.
+  const [returnFocus] = useState(() =>
+    typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
+  );
+  useEffect(
+    () => () => {
+      setTimeout(() => {
+        if (returnFocus?.isConnected && !returnFocus.hasAttribute('disabled')) {
+          returnFocus.focus();
+        }
+      }, 0);
+    },
+    [returnFocus]
+  );
+  // Resolve once: the Action/Cancel click and the close that follows it both report.
+  const resolved = useRef(false);
+  const resolve = (decision: 'approved' | 'denied') => {
+    if (resolved.current) return;
+    resolved.current = true;
+    onResolve(decision);
+  };
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      aria-label="Tool approval"
-      className="fixed inset-0 z-50 grid place-items-center bg-black/50 p-4"
+    <AlertDialog
+      open
+      onOpenChange={(open) => {
+        if (!open) resolve('denied');
+      }}
     >
-      <div className="w-full max-w-lg rounded-sp-card border border-sp-line bg-sp-surface p-4 shadow-sp-float">
-        <h3 className="text-sp-13 font-semibold">Tool approval required</h3>
-        <p className="mt-1 text-sp-11 text-sp-muted">
-          {request.permissionClass} tool · {request.toolName}
-        </p>
-        <pre className="mt-3 max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-10 text-sp-text">
+      <AlertDialogContent
+        className="max-w-lg gap-3 rounded-sp-card bg-sp-surface p-4 shadow-sp-float"
+        onOpenAutoFocus={(event) => {
+          event.preventDefault();
+          denyRef.current?.focus();
+        }}
+        onEscapeKeyDown={() => resolve('denied')}
+      >
+        <AlertDialogHeader>
+          <AlertDialogTitle className="text-sp-13">Tool approval required</AlertDialogTitle>
+          <AlertDialogDescription className="text-sp-11">
+            {request.permissionClass} tool · {request.toolName}
+          </AlertDialogDescription>
+        </AlertDialogHeader>
+        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-10 text-sp-text">
           {JSON.stringify(request.arguments, null, 2)}
         </pre>
-        <div className="mt-4 flex justify-end gap-2">
-          <Button size="sm" variant="outline" onClick={() => onResolve('denied')}>
+        <AlertDialogFooter className="gap-2">
+          <AlertDialogCancel ref={denyRef} onClick={() => resolve('denied')}>
             Deny tool call
-          </Button>
-          <Button size="sm" onClick={() => onResolve('approved')}>
+          </AlertDialogCancel>
+          <AlertDialogAction onClick={() => resolve('approved')}>
             Approve tool call
-          </Button>
-        </div>
-      </div>
-    </div>
+          </AlertDialogAction>
+        </AlertDialogFooter>
+      </AlertDialogContent>
+    </AlertDialog>
   );
 }
 

@@ -140,7 +140,7 @@ export function McpArgumentField({
         />
       )}
       {field.sensitive && (
-        <p className="text-sp-11-5 text-amber-500 dark:text-amber-400" role="note">
+        <p className="text-sp-11-5 text-warning" role="note">
           This looks like a secret. Restura never needs you to type passwords or keys here.
         </p>
       )}
@@ -155,7 +155,7 @@ export function McpArgumentField({
       )}
       {!field.isComplex && !field.enumValues && field.type !== 'boolean' && completion.suggestions}
       {error && (
-        <p id={`${field.name}-error`} className="text-sp-11-5 text-rose-400" role="alert">
+        <p id={`${field.name}-error`} className="text-sp-11-5 text-danger" role="alert">
           {error}
         </p>
       )}

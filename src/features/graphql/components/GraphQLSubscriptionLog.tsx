@@ -3,6 +3,7 @@ import {
   MessageLogToolbar,
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText, filterLog, type LogDirection } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
 import type { SubscriptionLogMessage } from '../lib/subscriptionLog';
@@ -83,18 +84,18 @@ export function GraphQLSubscriptionLog({
               className={cn(
                 'p-2 rounded-sp-btn border text-sp-11 font-mono',
                 msg.type === 'data'
-                  ? 'bg-emerald-500/5 border-emerald-500/20'
+                  ? 'bg-success/5 border-success/20'
                   : msg.type === 'error'
                     ? 'bg-destructive/5 border-destructive/20'
                     : msg.type === 'connected'
-                      ? 'bg-blue-500/5 border-blue-500/20'
+                      ? 'bg-info/5 border-info/20'
                       : 'bg-sp-surface-lo border-sp-line'
               )}
             >
               <div className="flex items-center gap-2 mb-1 sp-label">
                 <span>{msg.type}</span>
                 {msg.protocol && <span>{msg.protocol}</span>}
-                <span>{new Date(msg.timestamp).toLocaleTimeString()}</span>
+                <span>{formatClockTime(msg.timestamp)}</span>
               </div>
               {msg.payload !== undefined && (
                 <pre className="whitespace-pre-wrap break-all">{msg.payloadText}</pre>

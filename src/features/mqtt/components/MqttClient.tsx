@@ -1,4 +1,4 @@
-import { ArrowLeftRight, Plug, PlugZap, Send, Trash2, X } from 'lucide-react';
+import { ArrowLeftRight, Plug, Send, Trash2, X } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
@@ -12,6 +12,7 @@ import {
   useFrozenView,
 } from '@/components/shared/messageLog/MessageLogControls';
 import { MessageTemplateList } from '@/components/shared/messageTemplates/MessageTemplateList';
+import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -24,9 +25,9 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import {
-  ConnectionBadge,
-  type ConnectionTone,
+  ConnectionStatusBadge,
   Floater,
+  PrimaryAction,
   ProtoChip,
   VariableText,
 } from '@/components/ui/spatial';
@@ -48,7 +49,8 @@ import {
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { useActiveTabId } from '@/store/selectors';
 import { useMqttComposer } from '../hooks/useMqttComposer';
-import { MqttConnectionForm } from './MqttConnectionForm';
+import { MqttCodeButton } from './MqttCodeDialog';
+import { MQTT_BROKER_URL_FIELD_ID, MqttConnectionForm } from './MqttConnectionForm';
 import { MqttMessagesPanel } from './MqttMessagesPanel';
 import {
   DEFAULT_PUBLISH_SETTINGS,
@@ -71,22 +73,6 @@ function DesktopOnlyPanel() {
       </Floater>
     </div>
   );
-}
-
-function statusTone(status: 'disconnected' | 'connecting' | 'connected' | 'reconnecting'): {
-  label: string;
-  tone: ConnectionTone;
-} {
-  switch (status) {
-    case 'connected':
-      return { label: 'Connected', tone: 'success' };
-    case 'connecting':
-      return { label: 'Connecting', tone: 'warning' };
-    case 'reconnecting':
-      return { label: 'Reconnecting', tone: 'warning' };
-    default:
-      return { label: 'Disconnected', tone: 'neutral' };
-  }
 }
 
 function MqttClient() {
@@ -381,7 +367,11 @@ function MqttClient() {
   const isConnected = connection?.status === 'connected';
   // Connect only from the idle state; reconnecting must retain one listener set.
   const canConnect = connection?.status === 'disconnected';
-  const badge = connection ? statusTone(connection.status) : null;
+  /** The target bar is read-only: clicking it opens the broker URL field. */
+  const editTarget = (): void => {
+    setActiveTab('connection');
+    requestAnimationFrame(() => document.getElementById(MQTT_BROKER_URL_FIELD_ID)?.focus());
+  };
 
   return (
     <div className="flex flex-1 flex-col overflow-hidden gap-2.5 p-3 bg-transparent">
@@ -389,9 +379,15 @@ function MqttClient() {
         <ProtoChip protocol="MQTT" />
         <span className="text-sp-dim font-mono text-sp-12 select-none">›</span>
         {connection && (
-          <span className="font-mono text-sp-13 text-sp-text truncate max-w-[260px]">
+          <button
+            type="button"
+            onClick={editTarget}
+            title="Edit broker URL"
+            aria-label={`Edit broker URL: ${connection.brokerUrl}`}
+            className="font-mono text-sp-13 text-sp-text truncate max-w-[260px] rounded-sp-btn px-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          >
             <VariableText text={connection.brokerUrl} />
-          </span>
+          </button>
         )}
         {connection && (
           <Badge variant="outline" className="font-mono text-sp-10">
@@ -399,14 +395,14 @@ function MqttClient() {
           </Badge>
         )}
         <div className="ml-auto flex items-center gap-2">
-          {badge && (
-            <ConnectionBadge
-              label={badge.label}
-              tone={badge.tone}
-              role="status"
-              aria-live="polite"
-              aria-label={`MQTT connection status: ${badge.label}`}
+          {connection && (
+            <MqttCodeButton
+              connection={connection}
+              sample={{ topic: pubTopic, payload: pubPayload, qos: pubQos, retain: pubRetain }}
             />
+          )}
+          {connection && (
+            <ConnectionStatusBadge status={connection.status} data-testid="mqtt-status" />
           )}
           {connection && (
             <Button
@@ -420,20 +416,16 @@ function MqttClient() {
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
             </Button>
           )}
-          {connection && canConnect && (
-            <Button variant="cta" size="cta" onClick={handleConnect} className="min-w-[88px]">
-              <Plug className="h-3.5 w-3.5" /> Connect
-            </Button>
-          )}
-          {connection && !canConnect && (
-            <Button
-              variant="destructive"
-              size="sm"
-              onClick={handleDisconnect}
-              className="h-7 min-w-[88px] text-xs font-medium rounded-sp-btn"
-            >
-              <PlugZap className="h-3.5 w-3.5 mr-1.5" /> Disconnect
-            </Button>
+          {connection && (
+            <PrimaryAction
+              state={isConnected ? 'live' : canConnect ? 'idle' : 'busy'}
+              label="Connect"
+              icon={<Plug aria-hidden="true" />}
+              onAction={() => void handleConnect()}
+              onCancel={() => void handleDisconnect()}
+              onDisconnect={() => void handleDisconnect()}
+              busyLabel="Connecting…"
+            />
           )}
         </div>
       </Floater>
@@ -441,12 +433,12 @@ function MqttClient() {
       <DeleteDialog />
 
       {!connection ? (
-        <Floater
-          radius="panel"
-          className="flex flex-1 items-center justify-center text-sm text-sp-muted"
-        >
-          No connection — open a new MQTT tab to create one.
-        </Floater>
+        <div className="flex flex-1 min-h-0">
+          <ResponseEmptyState
+            icon={<Plug className="h-4 w-4" aria-hidden="true" />}
+            message="No MQTT connection. Open a new MQTT tab to start sending and receiving messages."
+          />
+        </div>
       ) : (
         <Tabs
           value={activeTab}
@@ -535,7 +527,7 @@ function MqttClient() {
                   </Select>
                 </div>
                 <div className="space-y-2">
-                  <Label className="text-xs sp-label">Retain</Label>
+                  <p className="text-xs sp-label">Retain</p>
                   <div className="flex items-center gap-2 h-8">
                     <Switch
                       id="mqtt-pub-retain"

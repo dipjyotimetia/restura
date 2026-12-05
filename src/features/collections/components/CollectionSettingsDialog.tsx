@@ -186,7 +186,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
         </DialogHeader>
 
         {legacyFolderContract && (
-          <div className="rounded-md border border-amber-500/40 bg-amber-500/10 p-3 text-xs">
+          <div className="rounded-md border border-warning/40 bg-warning/10 p-3 text-xs">
             <p className="text-muted-foreground">
               This folder contains a legacy contract attachment. Contracts are now configured at
               collection scope.

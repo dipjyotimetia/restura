@@ -2,11 +2,12 @@ import { Copy, Download, Gauge, ListChecks, RotateCw, Server, Square, Trash2 } f
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { MethodChip } from '@/components/ui/spatial';
 import { CollectionRunDetail } from '@/features/collections/components/CollectionRunDetail';
 import { CollectionRunnerDialog } from '@/features/collections/components/sidebarLazyDialogs';
 import type { CollectionRunResult } from '@/features/collections/lib/collectionRunner';
 import { renderLoadRunsCsv, renderLoadRunsJson } from '@/features/load-testing/lib/loadRunExport';
-import { formatRelativeTime, getMethodColor } from '@/lib/shared/console-format';
+import { formatRelativeTime } from '@/lib/shared/console-format';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -28,7 +29,7 @@ function SectionHeader({
 }) {
   return (
     <div className="flex items-center justify-between mb-2">
-      <div className="flex items-center gap-1.5 text-[11px] font-mono font-semibold text-muted-foreground">
+      <div className="flex items-center gap-1.5 text-sp-11 font-mono font-semibold text-muted-foreground">
         {icon}
         {title}
       </div>
@@ -38,16 +39,7 @@ function SectionHeader({
 }
 
 function MethodBadge({ method }: { method: string }) {
-  return (
-    <span
-      className={cn(
-        'shrink-0 rounded px-1 py-0.5 text-[9px] font-bold font-mono uppercase border',
-        getMethodColor(method)
-      )}
-    >
-      {method}
-    </span>
-  );
+  return <MethodChip method={method} size="sm" className="shrink-0" />;
 }
 
 /**
@@ -131,7 +123,7 @@ export function RunsPanel() {
               <button
                 type="button"
                 onClick={stopMock}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-red-500 hover:bg-red-500/10 transition-colors"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-danger hover:bg-danger/10 transition-colors"
               >
                 <Square className="h-3 w-3" /> Stop
               </button>
@@ -139,7 +131,7 @@ export function RunsPanel() {
           }
         />
         {!isElectron() ? (
-          <p className="text-[11px] text-sp-muted font-mono">Desktop-only feature.</p>
+          <p className="text-sp-11 text-sp-muted font-mono">Desktop-only feature.</p>
         ) : mockStatus.running ? (
           <div className="space-y-2">
             <button
@@ -147,13 +139,13 @@ export function RunsPanel() {
               onClick={copyUrl}
               className="group flex w-full items-center gap-2 rounded-md border border-border/60 bg-muted/30 px-2 py-1.5 text-left hover:bg-muted/50 transition-colors"
             >
-              <span className="size-1.5 rounded-full bg-emerald-500 shrink-0 animate-pulse" />
-              <span className="font-mono text-[11px] text-foreground truncate flex-1">
+              <span className="size-1.5 rounded-full bg-success shrink-0 animate-pulse" />
+              <span className="font-mono text-sp-11 text-foreground truncate flex-1">
                 {mockStatus.baseUrl}
               </span>
               <Copy className="h-3 w-3 text-muted-foreground opacity-0 group-hover:opacity-100 transition-opacity" />
             </button>
-            <div className="text-[10px] text-muted-foreground font-mono">
+            <div className="text-sp-11 text-muted-foreground font-mono">
               {mockRoutes.length} route{mockRoutes.length === 1 ? '' : 's'}
             </div>
             <div className="rounded-md border border-border/40 divide-y divide-border/30 max-h-56 overflow-auto">
@@ -163,7 +155,7 @@ export function RunsPanel() {
                   className="flex items-center gap-2 px-2 py-1"
                 >
                   <MethodBadge method={r.method} />
-                  <span className="font-mono text-[11px] text-muted-foreground truncate">
+                  <span className="font-mono text-sp-11 text-muted-foreground truncate">
                     {r.path}
                   </span>
                 </div>
@@ -171,7 +163,7 @@ export function RunsPanel() {
             </div>
           </div>
         ) : (
-          <p className="text-[11px] text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
             Not running. Start one from a collection&rsquo;s ⋯ menu &rarr; &ldquo;Start mock
             server&rdquo;.
           </p>
@@ -188,7 +180,7 @@ export function RunsPanel() {
               <button
                 type="button"
                 onClick={() => setPendingClear('collection')}
-                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted transition-colors"
+                className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
               >
                 <Trash2 className="h-3 w-3" /> Clear
               </button>
@@ -196,17 +188,17 @@ export function RunsPanel() {
           }
         />
         {collectionRuns.length === 0 ? (
-          <p className="text-[11px] text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
             No runs yet. Run a collection or folder from its context menu.
           </p>
         ) : (
           <div className="space-y-2">
-            <label className="block text-[10px] text-muted-foreground">
+            <label className="block text-sp-11 text-muted-foreground">
               Compare opened run with
               <select
                 value={comparisonRunId}
                 onChange={(event) => setComparisonRunId(event.target.value)}
-                className="mt-1 block h-7 w-full rounded border border-border bg-background px-2 text-[10px]"
+                className="mt-1 block h-7 w-full rounded border border-border bg-background px-2 text-sp-11"
               >
                 <option value="">No comparison</option>
                 {collectionRuns.map((run) => (
@@ -229,30 +221,26 @@ export function RunsPanel() {
                     <span
                       className={cn(
                         'size-1.5 rounded-full shrink-0',
-                        ok ? 'bg-emerald-500' : 'bg-red-500'
+                        ok ? 'bg-success' : 'bg-danger'
                       )}
                     />
                     <span
-                      className="font-mono text-[11px] text-foreground truncate flex-1"
+                      className="font-mono text-sp-11 text-foreground truncate flex-1"
                       title={run.scopeName}
                     >
                       {run.scopeName}
                     </span>
-                    <span className="text-[10px] text-muted-foreground">
+                    <span className="text-sp-11 text-muted-foreground">
                       {formatRelativeTime(run.startedAt)}
                     </span>
                   </div>
-                  <div className="flex items-center gap-2 font-mono text-[10px] tabular-nums pl-3.5">
-                    <span className="text-emerald-600 dark:text-emerald-400">
-                      {run.summary.passed} ✓
-                    </span>
+                  <div className="flex items-center gap-2 font-mono text-sp-11 tabular-nums pl-3.5">
+                    <span className="text-success">{run.summary.passed} ✓</span>
                     {run.summary.failed > 0 && (
-                      <span className="text-red-600 dark:text-red-400">{run.summary.failed} ✗</span>
+                      <span className="text-danger">{run.summary.failed} ✗</span>
                     )}
                     {run.summary.skipped > 0 && (
-                      <span className="text-amber-600 dark:text-amber-400">
-                        {run.summary.skipped} skip
-                      </span>
+                      <span className="text-warning">{run.summary.skipped} skip</span>
                     )}
                     <span className="text-sp-muted ml-auto">{run.durationMs}ms</span>
                   </div>
@@ -308,7 +296,7 @@ export function RunsPanel() {
                 <button
                   type="button"
                   onClick={() => setPendingClear('load')}
-                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] text-muted-foreground hover:bg-muted transition-colors"
+                  className="inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-sp-11 text-muted-foreground hover:bg-muted transition-colors"
                 >
                   <Trash2 className="h-3 w-3" /> Clear
                 </button>
@@ -317,7 +305,7 @@ export function RunsPanel() {
           }
         />
         {runs.length === 0 ? (
-          <p className="text-[11px] text-sp-muted font-mono leading-relaxed">
+          <p className="text-sp-11 text-sp-muted font-mono leading-relaxed">
             No runs yet. Run one from an HTTP request ({modLabel('K')} &rarr; &ldquo;Run load
             test&rdquo;).
           </p>
@@ -331,7 +319,7 @@ export function RunsPanel() {
                 <div className="flex items-center gap-2">
                   <MethodBadge method={run.method} />
                   <span
-                    className="font-mono text-[11px] text-foreground truncate flex-1"
+                    className="font-mono text-sp-11 text-foreground truncate flex-1"
                     title={run.url}
                   >
                     {run.url}
@@ -345,17 +333,17 @@ export function RunsPanel() {
                     <RotateCw className="h-3 w-3" />
                   </button>
                 </div>
-                <div className="grid grid-cols-4 gap-1 font-mono text-[10px] text-muted-foreground tabular-nums">
+                <div className="grid grid-cols-4 gap-1 font-mono text-sp-11 text-muted-foreground tabular-nums">
                   <span title="requests/sec">{run.rps.toFixed(0)} rps</span>
                   <span title="p50 latency">p50 {run.stats.p50.toFixed(0)}</span>
                   <span title="p95 latency">p95 {run.stats.p95.toFixed(0)}</span>
                   <span title="p99 latency">p99 {run.stats.p99.toFixed(0)}</span>
                 </div>
-                <div className="flex items-center justify-between font-mono text-[10px] text-sp-muted">
+                <div className="flex items-center justify-between font-mono text-sp-11 text-sp-muted">
                   <span>
                     {run.stats.count} reqs
                     {run.stats.errors > 0 && (
-                      <span className="text-amber-500"> · {run.stats.errors} err</span>
+                      <span className="text-warning"> · {run.stats.errors} err</span>
                     )}
                   </span>
                   <span>{formatRelativeTime(run.completedAt)}</span>

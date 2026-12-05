@@ -110,6 +110,21 @@ export const SHORTCUTS: readonly ShortcutDef[] = [
     web: 'alt+bracketleft',
   },
   {
+    id: 'move-tab-left',
+    label: 'Move tab left',
+    group: 'Tabs',
+    desktop: 'mod+shift+pageup',
+    // Ctrl+Shift+PageUp is the browser's own "move tab" — use Alt on web.
+    web: 'alt+shift+pageup',
+  },
+  {
+    id: 'move-tab-right',
+    label: 'Move tab right',
+    group: 'Tabs',
+    desktop: 'mod+shift+pagedown',
+    web: 'alt+shift+pagedown',
+  },
+  {
     id: 'jump-tab',
     label: 'Go to tab',
     group: 'Tabs',
@@ -130,6 +145,8 @@ const NAMED_KEYS: Record<string, string> = {
   tab: 'Tab',
   bracketright: ']',
   bracketleft: '[',
+  pageup: 'PgUp',
+  pagedown: 'PgDn',
 };
 
 /** Render a combo as key caps, e.g. ['⌘', '⇧', 'T'] on macOS or ['Ctrl', 'Shift', 'T']. */
@@ -167,6 +184,12 @@ export function shortcutSheet(
 /** Inline label for a Cmd/Ctrl combo: '⌘K' on macOS, 'Ctrl+K' elsewhere. */
 export function modLabel(key: string, mac: boolean = isMac()): string {
   return mac ? `⌘${key}` : `Ctrl+${key}`;
+}
+
+/** Key caps for a registry shortcut on the current platform, for `Kbd` chips. */
+export function shortcutKeys(id: string): string[] | undefined {
+  const combo = shortcutCombo(id, isElectron());
+  return combo ? formatCombo(combo, isMac()) : undefined;
 }
 
 /** Display label for a registry shortcut on the current platform (e.g. "⌘⇧C", "Alt+Shift+C"). */

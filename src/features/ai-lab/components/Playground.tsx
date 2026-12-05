@@ -462,7 +462,7 @@ export function Playground() {
                             onClick={() => void copyCell(m.key, cell.text)}
                           >
                             {copiedKey === m.key ? (
-                              <Check className="h-3.5 w-3.5 text-emerald-500" />
+                              <Check className="h-3.5 w-3.5 text-success" />
                             ) : (
                               <Copy className="h-3.5 w-3.5" />
                             )}

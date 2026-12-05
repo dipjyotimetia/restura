@@ -247,7 +247,7 @@ function ReadinessButton({
       className="flex items-center gap-1.5 rounded-full border border-sp-line bg-sp-surface-lo px-2 py-1 text-sp-9 text-sp-muted hover:border-sp-line-strong hover:text-sp-text"
     >
       <span
-        className={cn('h-1.5 w-1.5 rounded-full', ready ? 'bg-emerald-500' : 'bg-sp-dim')}
+        className={cn('h-1.5 w-1.5 rounded-full', ready ? 'bg-success' : 'bg-sp-dim')}
         aria-hidden
       />
       {label}

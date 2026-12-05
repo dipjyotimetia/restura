@@ -1,5 +1,5 @@
 import { AlertTriangle, X } from 'lucide-react';
-import { useRef, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
@@ -15,6 +15,7 @@ interface CertificateOverrideProps {
 }
 
 export function CertificateOverride({ clientCert, onCertChange }: CertificateOverrideProps) {
+  const uid = useId();
   const [certFormat, setCertFormat] = useState<'pfx' | 'pem'>(clientCert?.format ?? 'pfx');
   const [pfxFileName, setPfxFileName] = useState('');
   const [pemCertFileName, setPemCertFileName] = useState('');
@@ -154,9 +155,12 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
       {certFormat === 'pfx' ? (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label className="text-xs font-mono">Certificate File (.p12 / .pfx)</Label>
+            <Label htmlFor={`${uid}-certificate-file-p12-pfx`} className="text-xs font-mono">
+              Certificate file (.p12 / .pfx)
+            </Label>
             <div className="flex items-center gap-2">
               <input
+                id={`${uid}-certificate-file-p12-pfx`}
                 ref={pfxRef}
                 type="file"
                 accept=".p12,.pfx"
@@ -179,7 +183,7 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="req-pfx-passphrase" className="text-xs font-mono">
+            <Label htmlFor={`${uid}-req-pfx-passphrase`} className="text-xs font-mono">
               Passphrase (optional)
             </Label>
             <SecretInput
@@ -193,9 +197,12 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
       ) : (
         <div className="space-y-3">
           <div className="space-y-1.5">
-            <Label className="text-xs font-mono">Certificate (.pem / .crt)</Label>
+            <Label htmlFor={`${uid}-certificate-pem-crt`} className="text-xs font-mono">
+              Certificate (.pem / .crt)
+            </Label>
             <div className="flex items-center gap-2">
               <input
+                id={`${uid}-certificate-pem-crt`}
                 ref={pemCertRef}
                 type="file"
                 accept=".pem,.crt"
@@ -218,9 +225,12 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label className="text-xs font-mono">Private Key (.pem / .key)</Label>
+            <Label htmlFor={`${uid}-private-key-pem-key`} className="text-xs font-mono">
+              Private key (.pem / .key)
+            </Label>
             <div className="flex items-center gap-2">
               <input
+                id={`${uid}-private-key-pem-key`}
                 ref={pemKeyRef}
                 type="file"
                 accept=".pem,.key"
@@ -243,7 +253,7 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
             </div>
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="req-pem-passphrase" className="text-xs font-mono">
+            <Label htmlFor={`${uid}-req-pem-passphrase`} className="text-xs font-mono">
               Passphrase (optional)
             </Label>
             <SecretInput
@@ -257,7 +267,7 @@ export function CertificateOverride({ clientCert, onCertChange }: CertificateOve
       )}
 
       {certFormat === 'pem' && Boolean(clientCert?.cert) !== Boolean(clientCert?.key) && (
-        <p className="text-xs text-amber-500 dark:text-amber-400 flex items-start gap-1.5">
+        <p className="text-xs text-warning flex items-start gap-1.5">
           <AlertTriangle className="h-3 w-3 shrink-0 mt-0.5" aria-hidden />
           <span>
             mTLS needs both a certificate and its private key. Until both are provided, this

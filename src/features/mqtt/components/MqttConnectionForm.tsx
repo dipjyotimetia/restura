@@ -1,3 +1,5 @@
+import { useId } from 'react';
+import { VariableInput } from '@/components/shared/VariableInput';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -27,6 +29,15 @@ type ConnectionPatch = Partial<
   Omit<MqttConnection, 'id' | 'createdAt' | 'messages' | 'subscriptions'>
 >;
 type TlsFileField = 'caPath' | 'certPath' | 'keyPath';
+
+const TLS_FILE_LABELS: Record<TlsFileField, string> = {
+  caPath: 'CA certificate file',
+  certPath: 'Client certificate file',
+  keyPath: 'Client key file',
+};
+
+/** DOM id of the broker URL field, so the target bar can focus it. */
+export const MQTT_BROKER_URL_FIELD_ID = 'mqtt-broker-url';
 
 /** `key=value` lines ⇄ MQTT 5 user properties. */
 export function parseUserProperties(text: string): Record<string, string> | undefined {
@@ -62,10 +73,14 @@ function NumberField({
   onChange: (value: number | undefined) => void;
   placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1">
-      <Label className="text-xs sp-label">{label}</Label>
+      <Label htmlFor={id} className="text-xs sp-label">
+        {label}
+      </Label>
       <Input
+        id={id}
         type="number"
         min={0}
         value={value ?? ''}
@@ -88,10 +103,14 @@ function TextField({
   onChange: (value: string | undefined) => void;
   placeholder?: string;
 }) {
+  const id = useId();
   return (
     <div className="space-y-1">
-      <Label className="text-xs sp-label">{label}</Label>
+      <Label htmlFor={id} className="text-xs sp-label">
+        {label}
+      </Label>
       <Input
+        id={id}
         value={value ?? ''}
         onChange={(event) => onChange(event.target.value || undefined)}
         placeholder={placeholder}
@@ -128,6 +147,8 @@ export function MqttConnectionForm({
   onUpdateTls,
   onAuthDataCommit,
 }: MqttConnectionFormProps) {
+  const uid = useId();
+  const fid = (name: string) => `${uid}-${name}`;
   const isTls = /^(mqtts|wss):\/\//i.test(connection.brokerUrl);
   const isV5 = connection.protocolVersion === 5;
   const connectProps = connection.connectProperties ?? {};
@@ -146,22 +167,27 @@ export function MqttConnectionForm({
       <Floater radius="panel" className="p-3 space-y-4">
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Connection name</Label>
+            <Label htmlFor={fid('name')} className="text-xs sp-label">
+              Connection name
+            </Label>
             <Input
+              id={fid('name')}
               value={connection.name}
               onChange={(event) => onUpdateConnection({ name: event.target.value })}
               className="h-8 text-xs"
             />
           </div>
           <div className="space-y-2">
-            <Label className="text-xs sp-label">MQTT version</Label>
+            <Label htmlFor={fid('version')} className="text-xs sp-label">
+              MQTT version
+            </Label>
             <Select
               value={String(connection.protocolVersion)}
               onValueChange={(value) =>
                 onUpdateConnection({ protocolVersion: Number(value) as MqttProtocolVersion })
               }
             >
-              <SelectTrigger className="h-8 text-xs">
+              <SelectTrigger id={fid('version')} className="h-8 text-xs">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -173,10 +199,14 @@ export function MqttConnectionForm({
         </div>
 
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Broker URL</Label>
-          <Input
+          <Label htmlFor={MQTT_BROKER_URL_FIELD_ID} className="text-xs sp-label">
+            Broker URL
+          </Label>
+          <VariableInput
+            id={MQTT_BROKER_URL_FIELD_ID}
             value={connection.brokerUrl}
-            onChange={(event) => onUpdateConnection({ brokerUrl: event.target.value })}
+            onValueChange={(brokerUrl) => onUpdateConnection({ brokerUrl })}
+            variableScope="request"
             placeholder="mqtt://localhost:1883"
             className="h-8 text-xs font-mono"
           />
@@ -188,8 +218,11 @@ export function MqttConnectionForm({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Client ID</Label>
+            <Label htmlFor={fid('client-id')} className="text-xs sp-label">
+              Client ID
+            </Label>
             <Input
+              id={fid('client-id')}
               value={connection.clientId}
               onChange={(event) => onUpdateConnection({ clientId: event.target.value })}
               placeholder={isV5 && connection.cleanStart ? 'empty = broker assigns' : undefined}
@@ -202,8 +235,11 @@ export function MqttConnectionForm({
             )}
           </div>
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Keepalive (seconds)</Label>
+            <Label htmlFor={fid('keepalive')} className="text-xs sp-label">
+              Keepalive (seconds)
+            </Label>
             <Input
+              id={fid('keepalive')}
               type="number"
               value={connection.keepalive}
               onChange={(event) =>
@@ -216,8 +252,11 @@ export function MqttConnectionForm({
 
         <div className="grid grid-cols-2 gap-3">
           <div className="space-y-2">
-            <Label className="text-xs sp-label">Connect timeout (ms)</Label>
+            <Label htmlFor={fid('timeout')} className="text-xs sp-label">
+              Connect timeout (ms)
+            </Label>
             <Input
+              id={fid('timeout')}
               type="number"
               value={connection.connectTimeout}
               onChange={(event) =>
@@ -228,8 +267,11 @@ export function MqttConnectionForm({
           </div>
           {connection.protocolVersion === 5 && (
             <div className="space-y-2">
-              <Label className="text-xs sp-label">Session expiry (s, v5)</Label>
+              <Label htmlFor={fid('session-expiry')} className="text-xs sp-label">
+                Session expiry (s, v5)
+              </Label>
               <Input
+                id={fid('session-expiry')}
                 type="number"
                 value={connection.sessionExpiryInterval ?? ''}
                 onChange={(event) =>
@@ -249,25 +291,30 @@ export function MqttConnectionForm({
         <div className="flex items-center gap-6">
           <div className="flex items-center gap-2">
             <Switch
+              id={fid('clean-start')}
               checked={connection.cleanStart}
               onCheckedChange={(checked) => onUpdateConnection({ cleanStart: checked })}
             />
-            <Label className="text-xs">
+            <Label htmlFor={fid('clean-start')} className="text-xs">
               {connection.protocolVersion === 5 ? 'Clean start' : 'Clean session'}
             </Label>
           </div>
           <div className="flex items-center gap-2">
             <Switch
+              id={fid('auto-reconnect')}
               checked={connection.autoReconnect}
               onCheckedChange={(checked) => onUpdateConnection({ autoReconnect: checked })}
             />
-            <Label className="text-xs">Auto-reconnect</Label>
+            <Label htmlFor={fid('auto-reconnect')} className="text-xs">
+              Auto-reconnect
+            </Label>
           </div>
         </div>
 
-        <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-          <Label className="text-xs sp-label">Credentials</Label>
+        <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+          <legend className="text-xs sp-label">Credentials</legend>
           <Input
+            aria-label="Username"
             value={connection.username ?? ''}
             onChange={(event) => onUpdateConnection({ username: event.target.value || undefined })}
             placeholder="Username (optional)"
@@ -275,6 +322,7 @@ export function MqttConnectionForm({
           />
           <Input
             type="password"
+            aria-label="Password"
             value={passwordDraft}
             onChange={(event) => onPasswordDraftChange(event.target.value)}
             placeholder={
@@ -284,11 +332,11 @@ export function MqttConnectionForm({
             }
             className="h-8 text-xs font-mono"
           />
-        </div>
+        </fieldset>
 
         {isV5 && (
-          <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <Label className="text-xs sp-label">CONNECT properties (v5)</Label>
+          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+            <legend className="text-xs sp-label">CONNECT properties (v5)</legend>
             <div className="grid grid-cols-3 gap-2">
               <NumberField
                 label="Receive maximum"
@@ -309,21 +357,27 @@ export function MqttConnectionForm({
             <div className="flex items-center gap-6">
               <div className="flex items-center gap-2">
                 <Switch
+                  id={fid('req-response-info')}
                   checked={connectProps.requestResponseInformation === true}
                   onCheckedChange={(checked) =>
                     patchConnectProps({ requestResponseInformation: checked || undefined })
                   }
                 />
-                <Label className="text-xs">Request response information</Label>
+                <Label htmlFor={fid('req-response-info')} className="text-xs">
+                  Request response information
+                </Label>
               </div>
               <div className="flex items-center gap-2">
                 <Switch
+                  id={fid('req-problem-info')}
                   checked={connectProps.requestProblemInformation !== false}
                   onCheckedChange={(checked) =>
                     patchConnectProps({ requestProblemInformation: checked ? undefined : false })
                   }
                 />
-                <Label className="text-xs">Request problem information</Label>
+                <Label htmlFor={fid('req-problem-info')} className="text-xs">
+                  Request problem information
+                </Label>
               </div>
             </div>
             <div className="grid grid-cols-2 gap-2">
@@ -334,8 +388,11 @@ export function MqttConnectionForm({
                 placeholder="e.g. SCRAM-SHA-1"
               />
               <div className="space-y-1">
-                <Label className="text-xs sp-label">Auth data</Label>
+                <Label htmlFor={fid('auth-data')} className="text-xs sp-label">
+                  Auth data
+                </Label>
                 <Input
+                  id={fid('auth-data')}
                   type="password"
                   defaultValue=""
                   onBlur={(event) => {
@@ -354,7 +411,7 @@ export function MqttConnectionForm({
                 {connectProps.authenticationData === MQTT_SECRET_SENTINEL && (
                   <button
                     type="button"
-                    className="text-sp-11 text-sp-dim hover:text-red-400"
+                    className="text-sp-11 text-sp-dim hover:text-danger"
                     onClick={() => onAuthDataCommit?.('')}
                   >
                     Clear stored auth data
@@ -363,8 +420,11 @@ export function MqttConnectionForm({
               </div>
             </div>
             <div className="space-y-1">
-              <Label className="text-xs sp-label">User properties (key=value per line)</Label>
+              <Label htmlFor={fid('connect-user-props')} className="text-xs sp-label">
+                User properties (key=value per line)
+              </Label>
               <Textarea
+                id={fid('connect-user-props')}
                 defaultValue={formatUserProperties(connectProps.userProperties)}
                 onBlur={(event) =>
                   patchConnectProps({ userProperties: parseUserProperties(event.target.value) })
@@ -373,18 +433,19 @@ export function MqttConnectionForm({
                 rows={2}
               />
             </div>
-          </div>
+          </fieldset>
         )}
 
         {isTls && (
-          <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
-            <Label className="text-xs sp-label">TLS (mqtts / wss)</Label>
+          <fieldset className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
+            <legend className="text-xs sp-label">TLS (mqtts / wss)</legend>
             <p className="text-sp-11 text-sp-dim">
               Files are read by the desktop app at connect time — key material never enters the UI.
             </p>
             {(['caPath', 'certPath', 'keyPath'] as const).map((field) => (
               <div key={field} className="flex gap-2">
                 <Input
+                  aria-label={TLS_FILE_LABELS[field]}
                   value={connection.tls?.[field] ?? ''}
                   readOnly
                   placeholder={field}
@@ -397,6 +458,7 @@ export function MqttConnectionForm({
             ))}
             <Input
               type="password"
+              aria-label="Key passphrase"
               value={passphraseDraft}
               onChange={(event) => onPassphraseDraftChange(event.target.value)}
               placeholder={
@@ -408,35 +470,43 @@ export function MqttConnectionForm({
             />
             <div className="flex items-center gap-2">
               <Switch
+                id={fid('verify-cert')}
                 checked={connection.tls?.rejectUnauthorized !== false}
                 onCheckedChange={(checked) =>
                   onUpdateTls({ ...(connection.tls ?? {}), rejectUnauthorized: checked })
                 }
               />
-              <Label className="text-xs">Verify server certificate</Label>
+              <Label htmlFor={fid('verify-cert')} className="text-xs">
+                Verify server certificate
+              </Label>
             </div>
-          </div>
+          </fieldset>
         )}
 
         <div className="space-y-2 rounded-sp-btn border border-sp-line p-3 bg-sp-surface-lo">
           <div className="flex items-center gap-2">
             <Switch
+              id={fid('lwt')}
               checked={connection.lwt !== undefined}
               onCheckedChange={(checked) =>
                 onUpdateLwt(checked ? { topic: '', payload: '', qos: 0, retain: false } : undefined)
               }
             />
-            <Label className="text-xs sp-label">Last Will &amp; Testament</Label>
+            <Label htmlFor={fid('lwt')} className="text-xs sp-label">
+              Last will and testament
+            </Label>
           </div>
           {connection.lwt && (
             <>
               <Input
+                aria-label="Will topic"
                 value={connection.lwt.topic}
                 onChange={(event) => onUpdateLwt({ ...connection.lwt!, topic: event.target.value })}
                 placeholder="Will topic"
                 className="h-8 text-xs font-mono"
               />
               <Textarea
+                aria-label="Will payload"
                 value={connection.lwt.payload}
                 onChange={(event) =>
                   onUpdateLwt({ ...connection.lwt!, payload: event.target.value })
@@ -447,8 +517,11 @@ export function MqttConnectionForm({
               />
               <div className="flex items-center gap-4">
                 <div className="flex items-center gap-2">
-                  <Label className="text-xs">QoS</Label>
+                  <Label htmlFor={fid('lwt-qos')} className="text-xs">
+                    QoS
+                  </Label>
                   <QosSelect
+                    id={fid('lwt-qos')}
                     value={connection.lwt.qos}
                     onChange={(qos) => onUpdateLwt({ ...connection.lwt!, qos })}
                     triggerClassName="h-7 w-16 text-xs"
@@ -456,17 +529,20 @@ export function MqttConnectionForm({
                 </div>
                 <div className="flex items-center gap-2">
                   <Switch
+                    id={fid('lwt-retain')}
                     checked={connection.lwt.retain}
                     onCheckedChange={(checked) =>
                       onUpdateLwt({ ...connection.lwt!, retain: checked })
                     }
                   />
-                  <Label className="text-xs">Retain</Label>
+                  <Label htmlFor={fid('lwt-retain')} className="text-xs">
+                    Retain
+                  </Label>
                 </div>
               </div>
               {isV5 && (
                 <div className="space-y-2 pt-1">
-                  <Label className="text-xs sp-label">Will properties (v5)</Label>
+                  <p className="text-xs sp-label">Will properties (v5)</p>
                   <div className="grid grid-cols-2 gap-2">
                     <NumberField
                       label="Will delay (s)"
@@ -497,17 +573,23 @@ export function MqttConnectionForm({
                     />
                     <div className="flex items-end gap-2 pb-1.5">
                       <Switch
+                        id={fid('lwt-utf8')}
                         checked={connection.lwt.properties?.payloadFormatIndicator === true}
                         onCheckedChange={(checked) =>
                           patchWillProps({ payloadFormatIndicator: checked || undefined })
                         }
                       />
-                      <Label className="text-xs">Payload is UTF-8</Label>
+                      <Label htmlFor={fid('lwt-utf8')} className="text-xs">
+                        Payload is UTF-8
+                      </Label>
                     </div>
                   </div>
                   <div className="space-y-1">
-                    <Label className="text-xs sp-label">User properties (key=value per line)</Label>
+                    <Label htmlFor={fid('lwt-user-props')} className="text-xs sp-label">
+                      User properties (key=value per line)
+                    </Label>
                     <Textarea
+                      id={fid('lwt-user-props')}
                       defaultValue={formatUserProperties(connection.lwt.properties?.userProperties)}
                       onBlur={(event) =>
                         patchWillProps({ userProperties: parseUserProperties(event.target.value) })

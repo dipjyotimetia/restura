@@ -39,3 +39,9 @@ export const codeGenerators = {
 };
 
 export type CodeGeneratorType = keyof typeof codeGenerators;
+export type { KafkaCodeGeneratorType, KafkaGenerateOptions } from './kafka';
+export { kafkaCodeGenerators } from './kafka';
+export type { MqttCodeGeneratorType, MqttGenerateOptions } from './mqtt';
+export { mqttCodeGenerators } from './mqtt';
+export type { SocketIOCodeGeneratorType, SocketIOGenerateOptions } from './socketio';
+export { socketioCodeGenerators } from './socketio';

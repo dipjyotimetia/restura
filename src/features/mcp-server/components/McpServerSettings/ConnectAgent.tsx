@@ -68,7 +68,7 @@ export function ConnectAgent({ Group }: Pick<SettingsPrimitives, 'Group'>) {
   return (
     <Group label="Connect an agent">
       {launch?.warning && (
-        <p className="py-3 text-sp-12 text-amber-600 dark:text-amber-400" role="alert">
+        <p className="py-3 text-sp-12 text-warning" role="alert">
           {launch.warning}
         </p>
       )}

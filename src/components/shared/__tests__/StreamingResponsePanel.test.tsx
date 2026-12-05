@@ -2,7 +2,9 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('@/components/shared/StreamingResponseViewer', () => ({
-  StreamingResponseViewer: () => <div data-testid="stream-viewer" />,
+  StreamingResponseViewer: ({ stopped }: { stopped?: boolean }) => (
+    <div data-testid="stream-viewer" data-stopped={String(Boolean(stopped))} />
+  ),
 }));
 vi.mock('@/components/shared/ResponseTestsPanel', () => ({
   ResponseTestsPanel: ({ result }: { result?: { tests?: unknown[] } }) => (
@@ -54,8 +56,10 @@ describe('StreamingResponsePanel', () => {
 
     useActiveStreamStore.getState().start('tab1', cancel);
     rerender(<StreamingResponsePanel events={empty} />);
+    expect(screen.getByTestId('stream-viewer')).toHaveAttribute('data-stopped', 'false');
     fireEvent.click(screen.getByRole('button', { name: 'Stop stream' }));
     expect(cancel).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('stream-viewer')).toHaveAttribute('data-stopped', 'true');
     expect(screen.queryByRole('button', { name: 'Stop stream' })).toBeNull();
   });
 

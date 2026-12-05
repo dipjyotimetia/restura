@@ -14,6 +14,7 @@ import {
   type KafkaConsumerState,
 } from '@/features/kafka/store/useKafkaStore';
 import { KafkaPartitionControls } from './KafkaPartitionControls';
+import { OptionSelect } from './OptionSelect';
 import { KAFKA_PINK } from './shared';
 
 export type ConsumeMode =
@@ -175,7 +176,9 @@ export function KafkaConsumerPanel({
           </div>
         )}
         <div className="space-y-2">
-          <Label className="text-xs sp-label">Topics</Label>
+          <Label htmlFor="kafka-consumer-topic-draft" className="text-xs sp-label">
+            Topics
+          </Label>
           <div className="flex flex-wrap gap-1">
             {connection.consumer.topics.map((topic, index) => (
               <Badge
@@ -197,6 +200,7 @@ export function KafkaConsumerPanel({
           </div>
           <div className="flex gap-2">
             <Input
+              id="kafka-consumer-topic-draft"
               value={topicDraft}
               onChange={(event) => setTopicDraft(event.target.value)}
               placeholder="topic-name"
@@ -211,19 +215,13 @@ export function KafkaConsumerPanel({
           <Label htmlFor="kafka-consume-start-position" className="text-xs sp-label">
             Start position
           </Label>
-          <select
+          <OptionSelect<ConsumeMode>
             id="kafka-consume-start-position"
-            aria-label="Consume start position"
-            className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
+            ariaLabel="Consume start position"
             value={consumeMode}
-            onChange={(event) => onConsumeModeChange(event.target.value as ConsumeMode)}
-          >
-            {startOptions.map((option) => (
-              <option key={option.value} value={option.value}>
-                {option.label}
-              </option>
-            ))}
-          </select>
+            onValueChange={onConsumeModeChange}
+            options={startOptions}
+          />
           {consumeMode === 'last-n' && (
             <div className="space-y-1 pt-1">
               <Label htmlFor="kafka-consumer-last-n" className="text-xs sp-label">
@@ -270,8 +268,11 @@ export function KafkaConsumerPanel({
           {consumeMode === 'from-offset' && (
             <div className="grid grid-cols-1 gap-2 pt-1 md:grid-cols-2">
               <div className="space-y-1">
-                <Label className="text-xs sp-label">Partition</Label>
+                <Label htmlFor="kafka-consumer-seek-partition" className="text-xs sp-label">
+                  Partition
+                </Label>
                 <Input
+                  id="kafka-consumer-seek-partition"
                   value={offsetPartition}
                   onChange={(event) => setOffsetPartition(event.target.value)}
                   inputMode="numeric"
@@ -280,8 +281,11 @@ export function KafkaConsumerPanel({
                 />
               </div>
               <div className="space-y-1">
-                <Label className="text-xs sp-label">Offset</Label>
+                <Label htmlFor="kafka-consumer-seek-offset" className="text-xs sp-label">
+                  Offset
+                </Label>
                 <Input
+                  id="kafka-consumer-seek-offset"
                   value={offsetValue}
                   onChange={(event) => setOffsetValue(event.target.value)}
                   inputMode="numeric"
@@ -296,8 +300,11 @@ export function KafkaConsumerPanel({
           )}
           {consumeMode === 'from-timestamp' && (
             <div className="space-y-1 pt-1">
-              <Label className="text-xs sp-label">Start time</Label>
+              <Label htmlFor="kafka-consumer-start-time" className="text-xs sp-label">
+                Start time
+              </Label>
               <Input
+                id="kafka-consumer-start-time"
                 type="datetime-local"
                 value={timestampDraft}
                 onChange={(event) => setTimestampDraft(event.target.value)}
@@ -322,57 +329,47 @@ export function KafkaConsumerPanel({
                 <Label htmlFor="kafka-consumer-commit-policy" className="text-xs sp-label">
                   Commit policy
                 </Label>
-                <select
+                <OptionSelect<KafkaConsumerState['commitPolicy']>
                   id="kafka-consumer-commit-policy"
-                  className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
                   value={connection.consumer.commitPolicy}
-                  onChange={(event) =>
-                    updateConsumer(connection.id, {
-                      commitPolicy: event.target.value as KafkaConsumerState['commitPolicy'],
-                    })
-                  }
-                >
-                  <option value="auto">Automatic</option>
-                  <option value="manual">Manual per message</option>
-                </select>
+                  onValueChange={(commitPolicy) => updateConsumer(connection.id, { commitPolicy })}
+                  options={[
+                    { value: 'auto', label: 'Automatic' },
+                    { value: 'manual', label: 'Manual per message' },
+                  ]}
+                />
               </div>
             )}
             <div className="space-y-1">
               <Label htmlFor="kafka-consumer-isolation" className="text-xs sp-label">
                 Isolation
               </Label>
-              <select
+              <OptionSelect<KafkaConsumerState['isolation']>
                 id="kafka-consumer-isolation"
-                className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
                 value={connection.consumer.isolation}
-                onChange={(event) =>
-                  updateConsumer(connection.id, {
-                    isolation: event.target.value as KafkaConsumerState['isolation'],
-                  })
-                }
-              >
-                <option value="read-uncommitted">Read uncommitted</option>
-                <option value="read-committed">Read committed</option>
-              </select>
+                onValueChange={(isolation) => updateConsumer(connection.id, { isolation })}
+                options={[
+                  { value: 'read-uncommitted', label: 'Read uncommitted' },
+                  { value: 'read-committed', label: 'Read committed' },
+                ]}
+              />
             </div>
             {!browse && (
               <div className="space-y-1">
                 <Label htmlFor="kafka-consumer-group-protocol" className="text-xs sp-label">
                   Group protocol
                 </Label>
-                <select
+                <OptionSelect<KafkaConsumerState['groupProtocol']>
                   id="kafka-consumer-group-protocol"
-                  className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
                   value={connection.consumer.groupProtocol}
-                  onChange={(event) =>
-                    updateConsumer(connection.id, {
-                      groupProtocol: event.target.value as KafkaConsumerState['groupProtocol'],
-                    })
+                  onValueChange={(groupProtocol) =>
+                    updateConsumer(connection.id, { groupProtocol })
                   }
-                >
-                  <option value="classic">Classic</option>
-                  <option value="consumer">Consumer</option>
-                </select>
+                  options={[
+                    { value: 'classic', label: 'Classic' },
+                    { value: 'consumer', label: 'Consumer' },
+                  ]}
+                />
               </div>
             )}
             {!browse && consumeMode === 'committed' && (
@@ -380,20 +377,16 @@ export function KafkaConsumerPanel({
                 <Label htmlFor="kafka-consumer-fallback" className="text-xs sp-label">
                   Missing commit fallback
                 </Label>
-                <select
+                <OptionSelect<KafkaConsumerState['fallbackMode']>
                   id="kafka-consumer-fallback"
-                  className="h-8 w-full rounded border border-sp-line bg-sp-surface px-2 text-xs"
                   value={connection.consumer.fallbackMode}
-                  onChange={(event) =>
-                    updateConsumer(connection.id, {
-                      fallbackMode: event.target.value as KafkaConsumerState['fallbackMode'],
-                    })
-                  }
-                >
-                  <option value="latest">Latest</option>
-                  <option value="earliest">Earliest</option>
-                  <option value="fail">Fail</option>
-                </select>
+                  onValueChange={(fallbackMode) => updateConsumer(connection.id, { fallbackMode })}
+                  options={[
+                    { value: 'latest', label: 'Latest' },
+                    { value: 'earliest', label: 'Earliest' },
+                    { value: 'fail', label: 'Fail' },
+                  ]}
+                />
               </div>
             )}
           </div>

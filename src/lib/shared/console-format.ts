@@ -1,24 +1,10 @@
 /**
- * Formatting + colour helpers shared by every console subcomponent
+ * Formatting + status-colour helpers shared by every console subcomponent
  * (NetworkTab, FramesTab, DiskTab, RequestEntryItem, EntryCompareDialog).
- * Co-located here so the same status/method palette is used everywhere.
+ * Method colours come from MethodChip / the --color-method-* tokens, not here.
  */
 
 import { grpcStatusToHttpStatus } from '@shared/protocol/grpc-status';
-
-export const methodColors: Record<string, string> = {
-  GET: 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30',
-  POST: 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30',
-  PUT: 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30',
-  PATCH: 'bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30',
-  DELETE: 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30',
-  OPTIONS: 'bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30',
-  HEAD: 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30',
-};
-
-export function getMethodColor(method: string): string {
-  return methodColors[method] ?? methodColors.GET!;
-}
 
 /** Map a (protocol, status) pair onto the HTTP code ranges the console classifiers
  *  and color helpers expect. gRPC stores its status code in `status` (OK === 0),
@@ -30,25 +16,13 @@ export function httpLikeStatus(protocol: string | undefined, status: number): nu
   return status;
 }
 
-/** Background + border classes for a status-pill badge. */
-export function getStatusBadgeColor(status: number): string {
-  if (status >= 200 && status < 300)
-    return 'bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30';
-  if (status >= 300 && status < 400)
-    return 'bg-blue-500/10 text-blue-600 dark:text-blue-400 border-blue-500/30';
-  if (status >= 400 && status < 500)
-    return 'bg-amber-500/10 text-amber-600 dark:text-amber-400 border-amber-500/30';
-  if (status >= 500) return 'bg-red-500/10 text-red-600 dark:text-red-400 border-red-500/30';
-  return 'bg-gray-500/10 text-gray-600 dark:text-gray-400 border-gray-500/30';
-}
-
 /** Text-only colour classes — used in list rows where the badge background is the row's selection state. */
 export function getStatusTextColor(status: number): string {
-  if (status === 0) return 'text-red-600 dark:text-red-400';
-  if (status >= 200 && status < 300) return 'text-emerald-600 dark:text-emerald-400';
-  if (status >= 300 && status < 400) return 'text-blue-600 dark:text-blue-400';
-  if (status >= 400 && status < 500) return 'text-amber-600 dark:text-amber-400';
-  if (status >= 500) return 'text-red-600 dark:text-red-400';
+  if (status === 0) return 'text-danger';
+  if (status >= 200 && status < 300) return 'text-success';
+  if (status >= 300 && status < 400) return 'text-info';
+  if (status >= 400 && status < 500) return 'text-warning';
+  if (status >= 500) return 'text-danger';
   return 'text-muted-foreground';
 }
 

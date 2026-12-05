@@ -2,6 +2,7 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
 import type { MqttConnection, MqttMessage } from '@/features/mqtt/store/useMqttStore';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { MqttMessagesPanel } from '../MqttMessagesPanel';
 
 vi.mock('@/components/ui/select', async () => {
@@ -217,5 +218,15 @@ describe('MqttMessagesPanel detail', () => {
     expect(document.body.textContent).toContain('AQID');
     fireEvent.click(screen.getByRole('button', { name: 'hex' }));
     expect(document.body.textContent).toContain('01 02 03');
+  });
+
+  it('shows message times in the shared 24h clock format with milliseconds', () => {
+    setup({ messages: [msg({ timestamp: 1_700_000_000_123 })] });
+    expect(screen.getByText(formatClockTime(1_700_000_000_123))).toBeInTheDocument();
+  });
+
+  it('keeps the fast message list out of the live region', () => {
+    setup({ messages: [msg()] });
+    expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'off');
   });
 });

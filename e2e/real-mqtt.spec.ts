@@ -17,7 +17,7 @@ webTest.describe('MQTT — web build gating', () => {
   webTest(
     'is shown in the web new-request menu only as a disabled desktop-only entry',
     async ({ app: page }) => {
-      await page.getByRole('button', { name: 'new request', exact: true }).click();
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
       // Menu items render a decorative <ProtoChip> that prefixes the accessible
       // name ("MQTT MQTT client"), so match the label as a substring, not exact.
       for (const name of ['MQTT client', 'Kafka client']) {
@@ -27,7 +27,7 @@ webTest.describe('MQTT — web build gating', () => {
         await webExpect(item).toContainText('Desktop only');
       }
       // Sanity that the gate isn't simply disabling everything.
-      await webExpect(page.getByRole('menuitem', { name: 'HTTP request' })).not.toHaveAttribute(
+      await webExpect(page.getByRole('menuitem', { name: 'HTTP', exact: true })).not.toHaveAttribute(
         'aria-disabled'
       );
       await page.keyboard.press('Escape');

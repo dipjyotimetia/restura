@@ -1,31 +1,31 @@
 import { forwardRef, type HTMLAttributes } from 'react';
 import { cn } from '@/lib/shared/utils';
 
-export interface KbdProps extends HTMLAttributes<HTMLSpanElement> {
+export interface KbdProps extends HTMLAttributes<HTMLElement> {
   size?: 'xs' | 'sm';
 }
 
 /**
- * Spatial Depth keyboard chip. Distinct from the legacy src/components/ui/kbd.tsx
- * which uses shadcn-style tokens; new chrome should import from here.
+ * Spatial Depth keyboard chip — the one Kbd component. Renders a semantic
+ * `<kbd>`; `src/components/ui/kbd.tsx` re-exports this for older importers.
  */
-export const Kbd = forwardRef<HTMLSpanElement, KbdProps>(
+export const Kbd = forwardRef<HTMLElement, KbdProps>(
   ({ className, size = 'sm', children, ...props }, ref) => {
     return (
-      <span
+      <kbd
         ref={ref}
         className={cn(
-          'inline-flex items-center justify-center font-mono font-medium uppercase tabular-nums',
+          'inline-flex select-none items-center justify-center font-mono font-medium uppercase tabular-nums',
           'border border-sp-line bg-sp-surface-lo text-sp-muted',
           size === 'xs'
-            ? 'h-4 min-w-[16px] px-1 text-sp-9 rounded-[5px]'
+            ? 'h-4 min-w-[16px] px-1 text-sp-9 rounded-sp-pill'
             : 'h-5 min-w-[20px] px-1.5 text-sp-11 rounded-sp-chip',
           className
         )}
         {...props}
       >
         {children}
-      </span>
+      </kbd>
     );
   }
 );

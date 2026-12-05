@@ -8,10 +8,10 @@ import WelcomeOnboarding, { REPLAY_ONBOARDING_EVENT } from '../WelcomeOnboarding
 // the dialog opens on its own (after a 500ms timer).
 
 async function advanceToPrivacyStep(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByText('Send Your First Request', undefined, { timeout: 2000 });
+  await screen.findByText('Send your first request', undefined, { timeout: 2000 });
   // Click "Next" until the privacy step appears (its button becomes "Get
   // Started", so the loop stops once there's no "Next" button left).
-  for (let i = 0; i < 10 && !screen.queryByText('Help Improve Restura'); i++) {
+  for (let i = 0; i < 10 && !screen.queryByText('Help improve Restura'); i++) {
     await user.click(screen.getByRole('button', { name: /next/i }));
   }
 }
@@ -52,11 +52,11 @@ describe('WelcomeOnboarding privacy step', () => {
   it('Skip Tour lands on the privacy step instead of dismissing it', async () => {
     const user = userEvent.setup();
     render(<WelcomeOnboarding />);
-    await screen.findByText('Send Your First Request', undefined, { timeout: 2000 });
+    await screen.findByText('Send your first request', undefined, { timeout: 2000 });
 
     await user.click(screen.getByRole('button', { name: /skip tour/i }));
 
-    expect(screen.getByText('Help Improve Restura')).toBeInTheDocument();
+    expect(screen.getByText('Help improve Restura')).toBeInTheDocument();
     expect(
       screen.getByRole('switch', { name: 'Send crash and error reports' })
     ).toBeInTheDocument();
@@ -66,10 +66,10 @@ describe('WelcomeOnboarding privacy step', () => {
   it('Escape routes to the privacy step first, and only completes from there', async () => {
     const user = userEvent.setup();
     render(<WelcomeOnboarding />);
-    await screen.findByText('Send Your First Request', undefined, { timeout: 2000 });
+    await screen.findByText('Send your first request', undefined, { timeout: 2000 });
 
     await user.keyboard('{Escape}');
-    expect(screen.getByText('Help Improve Restura')).toBeInTheDocument();
+    expect(screen.getByText('Help improve Restura')).toBeInTheDocument();
     expect(localStorage.length).toBe(0);
 
     await user.keyboard('{Escape}');
@@ -80,19 +80,19 @@ describe('WelcomeOnboarding privacy step', () => {
   it('Back returns to the previous step', async () => {
     const user = userEvent.setup();
     render(<WelcomeOnboarding />);
-    await screen.findByText('Send Your First Request', undefined, { timeout: 2000 });
+    await screen.findByText('Send your first request', undefined, { timeout: 2000 });
     expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
 
     await user.click(screen.getByRole('button', { name: /next/i }));
     await user.click(screen.getByRole('button', { name: 'Back' }));
-    expect(screen.getByText('Send Your First Request')).toBeInTheDocument();
+    expect(screen.getByText('Send your first request')).toBeInTheDocument();
   });
 
   it('shows the multi-protocol step but hides the desktop-only AI step on web', async () => {
     // jsdom has no window.electron, so isElectron() is false → AI step filtered.
     const user = userEvent.setup();
     render(<WelcomeOnboarding />);
-    await screen.findByText('Send Your First Request', undefined, { timeout: 2000 });
+    await screen.findByText('Send your first request', undefined, { timeout: 2000 });
 
     const seenTitles: string[] = [];
     for (let i = 0; i < 12; i++) {
@@ -102,18 +102,18 @@ describe('WelcomeOnboarding privacy step', () => {
       await user.click(next);
     }
 
-    expect(seenTitles).toContain('One Client, Every Protocol');
-    expect(seenTitles).not.toContain('Ask the AI Assistant');
+    expect(seenTitles).toContain('One client, every protocol');
+    expect(seenTitles).not.toContain('Ask the AI assistant');
   });
 
   it('stays closed when autoOpen is off, but still opens on replay', async () => {
     render(<WelcomeOnboarding autoOpen={false} />);
     await new Promise((r) => setTimeout(r, 700));
-    expect(screen.queryByText('Send Your First Request')).not.toBeInTheDocument();
+    expect(screen.queryByText('Send your first request')).not.toBeInTheDocument();
 
     act(() => {
       window.dispatchEvent(new Event(REPLAY_ONBOARDING_EVENT));
     });
-    expect(await screen.findByText('Send Your First Request')).toBeInTheDocument();
+    expect(await screen.findByText('Send your first request')).toBeInTheDocument();
   });
 });

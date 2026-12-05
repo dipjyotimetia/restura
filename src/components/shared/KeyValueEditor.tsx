@@ -42,7 +42,7 @@ export default function KeyValueEditor({
   onDelete,
   keyPlaceholder = 'Key',
   valuePlaceholder = 'Value',
-  addButtonText = 'Add Item',
+  addButtonText = 'Add item',
   itemType = 'item',
   enableSecrets = false,
   enablePrivate = false,
@@ -160,7 +160,7 @@ export default function KeyValueEditor({
                         <Button
                           variant="ghost"
                           size="icon"
-                          className={`h-6 w-6 transition-colors ${item.secret ? 'text-amber-500' : 'text-sp-dim hover:text-muted-foreground'}`}
+                          className={`h-6 w-6 transition-colors ${item.secret ? 'text-warning' : 'text-sp-dim hover:text-muted-foreground'}`}
                           onClick={() => {
                             onUpdate(item.id, { secret: !item.secret });
                             if (item.secret)
@@ -176,7 +176,11 @@ export default function KeyValueEditor({
                         </Button>
                       </TooltipTrigger>
                       <TooltipContent>
-                        <p>{item.secret ? 'Unmark as secret' : 'Mark as secret'}</p>
+                        <p>
+                          {item.secret
+                            ? 'Show value (unmark as secret)'
+                            : 'Hide value (still stored in this environment)'}
+                        </p>
                       </TooltipContent>
                     </Tooltip>
                   </div>

@@ -14,10 +14,10 @@ import {
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
+import { ProtoChip } from '@/components/ui/spatial';
 import { downloadExportFile } from '@/lib/shared/console-export';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import {
@@ -61,8 +61,8 @@ const chip = (active: boolean) =>
   );
 
 function DirectionIcon({ direction }: { direction: StreamDirection }) {
-  if (direction === 'in') return <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-500" />;
-  if (direction === 'out') return <ArrowUpRight className="h-3.5 w-3.5 text-blue-500" />;
+  if (direction === 'in') return <ArrowDownLeft className="h-3.5 w-3.5 text-success" />;
+  if (direction === 'out') return <ArrowUpRight className="h-3.5 w-3.5 text-info" />;
   return <Info className="h-3.5 w-3.5 text-muted-foreground" />;
 }
 
@@ -173,17 +173,13 @@ export default function TimelineTab() {
           {isAnchor ? 'anchor' : formatDelta(delta)}
         </span>
         <DirectionIcon direction={event.direction} />
-        <Badge variant="outline" className="text-sp-11 px-1 py-0 uppercase shrink-0">
-          {PROTOCOL_LABELS[event.protocol]}
-        </Badge>
+        <ProtoChip protocol={event.protocol} className="shrink-0" />
         {event.label && (
           <span className="font-mono text-sp-muted truncate max-w-[140px] shrink-0">
             {event.label}
           </span>
         )}
-        <span
-          className={cn('font-mono truncate min-w-0', event.kind === 'error' && 'text-red-500')}
-        >
+        <span className={cn('font-mono truncate min-w-0', event.kind === 'error' && 'text-danger')}>
           {preview || <span className="text-muted-foreground">(empty)</span>}
         </span>
       </button>
@@ -217,13 +213,13 @@ export default function TimelineTab() {
                 placeholder={SEARCH_MODES.find((m) => m.value === mode)?.placeholder}
                 aria-label="Search timeline"
                 aria-invalid={!search.ok}
-                className={cn('h-7 pl-7 text-xs', !search.ok && 'border-red-500/60')}
+                className={cn('h-7 pl-7 text-xs', !search.ok && 'border-danger/60')}
               />
             </div>
             <Button
               variant="ghost"
               size="icon"
-              className={cn('h-6 w-6', paused && 'text-amber-500')}
+              className={cn('h-6 w-6', paused && 'text-warning')}
               onClick={() => setPaused(!paused)}
               aria-label={paused ? 'Resume timeline capture' : 'Pause timeline capture'}
               aria-pressed={paused}
@@ -248,7 +244,7 @@ export default function TimelineTab() {
             </p>
           )}
           {!search.ok && (
-            <p role="alert" className="text-sp-11 text-red-500">
+            <p role="alert" className="text-sp-11 text-danger">
               {search.error}
             </p>
           )}

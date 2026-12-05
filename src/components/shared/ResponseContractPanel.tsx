@@ -29,7 +29,7 @@ export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
     return (
       <div className="h-full overflow-auto p-3">
         <p className="flex items-center gap-2 text-sp-12 text-sp-text" role="status">
-          <CheckCircle2 className="h-4 w-4 text-[var(--color-success)]" aria-hidden="true" />
+          <CheckCircle2 className="h-4 w-4 text-success" aria-hidden="true" />
           Response matches the contract{operation}
         </p>
       </div>
@@ -48,10 +48,7 @@ export function ResponseContractPanel({ check }: ResponseContractPanelProps) {
             key={`${v.path}|${v.keyword ?? ''}|${v.message}`}
             className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-[var(--sp-hover-bg)]"
           >
-            <XCircle
-              className="h-4 w-4 shrink-0 mt-px text-[var(--color-danger)]"
-              aria-label="Violation"
-            />
+            <XCircle className="h-4 w-4 shrink-0 mt-px text-danger" aria-label="Violation" />
             <div className="min-w-0">
               <p className="text-sp-12 font-mono text-sp-text break-words">{v.path || '/'}</p>
               <p className="text-sp-12 text-sp-muted break-words">{v.message}</p>

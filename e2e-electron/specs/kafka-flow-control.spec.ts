@@ -32,8 +32,8 @@ describeOrSkip('Desktop Kafka flow control (live Redpanda broker)', () => {
     try {
       await admin.createTopics({ topics: [topic], partitions: 3, replicas: 1 });
 
-      await page.getByRole('button', { name: 'new request', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Kafka client' }).click();
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
       await page.getByRole('button', { name: 'Connect', exact: true }).click();
       await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({
         timeout: 20_000,
