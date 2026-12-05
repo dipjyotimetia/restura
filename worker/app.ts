@@ -40,7 +40,7 @@ import {
 } from './middleware/authFailureLimiter';
 import { rateLimitMiddleware } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId';
-import { readCfAccessConfig, verifyCfAccessAssertion } from './shared/cf-access';
+import { checkCfAccessAssertion, readCfAccessConfig } from './shared/cf-access';
 import { isLocalDevBypass, isLoopbackAddress, MIN_PROXY_TOKEN_LENGTH } from './shared/env';
 import { isJsonContentType } from './shared/validate-body';
 
@@ -290,9 +290,15 @@ export async function proxyAuthMiddleware(
       );
     }
     const assertion = c.req.header('Cf-Access-Jwt-Assertion');
-    if (assertion && (await verifyCfAccessAssertion(assertion, access))) {
+    const verdict = assertion ? await checkCfAccessAssertion(assertion, access) : 'invalid';
+    if (assertion && verdict === 'valid') {
       c.set('authPrincipal', cfAccessPrincipal(assertion));
       return next();
+    }
+    if (verdict === 'unavailable') {
+      // The certs endpoint is down: the caller did nothing wrong, so answer
+      // 503 without counting it against their IP (that would end in 429).
+      return c.json({ error: 'Cloudflare Access signing keys are unavailable; try again' }, 503);
     }
     return rejectAuth(c, 'Cloudflare Access authentication required');
   }

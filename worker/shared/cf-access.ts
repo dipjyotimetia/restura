@@ -163,32 +163,52 @@ function claimsAreValid(claims: Record<string, unknown>, config: CfAccessConfig)
   return true;
 }
 
-/** True only for a correctly signed, current assertion for this team and audience. */
-export async function verifyCfAccessAssertion(
+/**
+ * Outcome of checking an Access assertion. `unavailable` means the signing
+ * keys could not be fetched, so the assertion could not be judged at all: an
+ * outage of the certs endpoint, not a failed login.
+ */
+export type CfAccessVerdict = 'valid' | 'invalid' | 'unavailable';
+
+/** `valid` only for a correctly signed, current assertion for this team and audience. */
+export async function checkCfAccessAssertion(
   assertion: string | undefined,
   config: CfAccessConfig
-): Promise<boolean> {
-  if (!assertion || assertion.length > MAX_ASSERTION_LENGTH) return false;
+): Promise<CfAccessVerdict> {
+  if (!assertion || assertion.length > MAX_ASSERTION_LENGTH) return 'invalid';
   const [header, payload, signature, extra] = assertion.split('.');
-  if (!header || !payload || !signature || extra !== undefined) return false;
+  if (!header || !payload || !signature || extra !== undefined) return 'invalid';
+  let head: Record<string, unknown> | null;
+  let claims: Record<string, unknown> | null;
   try {
-    const head = decodeJson(header);
-    const spec = typeof head?.alg === 'string' ? ALGORITHMS.get(head.alg) : undefined;
-    if (!head || !spec || typeof head.alg !== 'string' || typeof head.kid !== 'string') {
-      return false;
-    }
-    const claims = decodeJson(payload);
-    if (!claims || !claimsAreValid(claims, config)) return false;
-    const key = await findKey(config.issuer, head.kid, head.alg);
-    if (!key) return false;
-    return await crypto.subtle.verify(
+    head = decodeJson(header);
+    claims = decodeJson(payload);
+  } catch {
+    return 'invalid';
+  }
+  const spec = typeof head?.alg === 'string' ? ALGORITHMS.get(head.alg) : undefined;
+  if (!head || !spec || typeof head.alg !== 'string' || typeof head.kid !== 'string') {
+    return 'invalid';
+  }
+  if (!claims || !claimsAreValid(claims, config)) return 'invalid';
+  let key: CryptoKey | undefined;
+  try {
+    key = await findKey(config.issuer, head.kid, head.alg);
+  } catch {
+    // Unreachable or unusable certs endpoint: nothing can be verified.
+    return 'unavailable';
+  }
+  if (!key) return 'invalid';
+  try {
+    const ok = await crypto.subtle.verify(
       spec.verifyParams,
       key,
       decodeBytes(signature),
       new TextEncoder().encode(`${header}.${payload}`)
     );
+    return ok ? 'valid' : 'invalid';
   } catch {
-    // Malformed input or unreachable keys: an unverified caller is refused.
-    return false;
+    // Malformed signature: an unverified caller is refused.
+    return 'invalid';
   }
 }
