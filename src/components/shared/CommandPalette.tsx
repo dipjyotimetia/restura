@@ -74,6 +74,8 @@ interface CommandPaletteProps {
   /** Toggles the AI chat panel (desktop only; listed disabled on web). */
   onToggleAi?: () => void;
   onOpenBugReport?: () => void;
+  /** Toggles the sidebar the way ⌘B does (overlay-aware on narrow windows). */
+  onToggleSidebar?: () => void;
   // Hands off to Home's `handleRequestModeChange`, which understands the full
   // RequestMode union (graphql lives under modeOverride, not as a tab type).
   onChangeMode?: (mode: RequestMode) => void;
@@ -132,6 +134,7 @@ export default function CommandPalette({
   onSendRequest,
   onToggleAi,
   onOpenBugReport,
+  onToggleSidebar,
   onChangeMode,
   open: openProp,
   onOpenChange,
@@ -382,6 +385,7 @@ export default function CommandPalette({
       icon: PanelLeft,
       shortcut: hint('toggle-sidebar'),
       onSelect: () => {
+        if (onToggleSidebar) return onToggleSidebar();
         const settings = useSettingsStore.getState();
         settings.updateSettings({ sidebarCollapsed: !settings.settings.sidebarCollapsed });
       },
@@ -587,6 +591,7 @@ export default function CommandPalette({
     onSendRequest,
     onToggleAi,
     onOpenBugReport,
+    onToggleSidebar,
     onOpenImport,
     onOpenEnvironments,
     onOpenSettings,

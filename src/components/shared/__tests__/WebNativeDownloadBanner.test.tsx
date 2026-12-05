@@ -24,6 +24,22 @@ afterEach(() => {
 });
 
 describe('WebNativeDownloadBanner', () => {
+  it('stays hidden until the persisted settings (and any dismissal) have hydrated', () => {
+    vi.spyOn(useSettingsStore.persist, 'hasHydrated').mockReturnValue(false);
+    const { container } = render(<WebNativeDownloadBanner />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('keeps the dismissal through the persisted-settings validator', async () => {
+    const { validatePersistedSettings } = await import('@/lib/shared/store-validators');
+    const until = Date.now() + 1000;
+    const restored = validatePersistedSettings(
+      { ...useSettingsStore.getState().settings, nativeAppDownloadBannerDismissedUntil: until },
+      useSettingsStore.getState().settings
+    );
+    expect(restored.nativeAppDownloadBannerDismissedUntil).toBe(until);
+  });
+
   it('shows native app download links on the web', () => {
     render(<WebNativeDownloadBanner />);
 

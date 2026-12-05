@@ -1,9 +1,7 @@
-import { FolderOpen, Sparkles } from 'lucide-react';
+import { FolderOpen } from 'lucide-react';
 import { ProtocolButtonList } from '@/components/shared/ProtocolPicker';
 import { Button } from '@/components/ui/button';
 import { Floater } from '@/components/ui/spatial';
-import { addSampleCollection } from '@/features/collections/lib/addSampleCollection';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import type { RequestMode } from '@/types';
 
 interface NoOpenTabsProps {
@@ -13,8 +11,6 @@ interface NoOpenTabsProps {
 
 /** Workspace shown after every tab is closed, so the pane is never blank. */
 export function NoOpenTabs({ onNewRequest, onOpenImport }: NoOpenTabsProps) {
-  // The sample is offered only to a workspace that has no collections yet.
-  const hasCollections = useCollectionStore((s) => s.collections.length > 0);
   return (
     <Floater
       radius="panel"
@@ -35,12 +31,6 @@ export function NoOpenTabs({ onNewRequest, onOpenImport }: NoOpenTabsProps) {
           <FolderOpen className="h-4 w-4" aria-hidden="true" />
           Import a collection
         </Button>
-        {!hasCollections && (
-          <Button variant="ghost" size="sm" className="gap-2" onClick={addSampleCollection}>
-            <Sparkles className="h-4 w-4" aria-hidden="true" />
-            Try sample collection
-          </Button>
-        )}
       </div>
     </Floater>
   );

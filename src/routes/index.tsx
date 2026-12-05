@@ -22,8 +22,7 @@ import {
 } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
 import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
-import { useMediaQuery } from '@/hooks/useMediaQuery';
-import { useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
+import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
 import {
   type BugReportDiagnostics,
@@ -175,16 +174,22 @@ export default function Home() {
 
   // Persisted request/response split (shared by every split protocol view).
   const sidebarCollapsed = settings.sidebarCollapsed === true;
-  // On phone/tablet widths the 268px sidebar would crush the first-run welcome
-  // screen; hide it (without touching the persisted setting) until the user
-  // leaves the welcome screen.
-  const isCompactViewport = useMediaQuery('(max-width: 899px)');
-  const sidebarHidden = sidebarCollapsed || (showWelcome && isCompactViewport);
-  const toggleSidebar = useCallback(
-    () =>
-      updateSettings({ sidebarCollapsed: !useSettingsStore.getState().settings.sidebarCollapsed }),
-    [updateSettings]
-  );
+  // Below ~1100px the 268px sidebar would crush the workspace (and the
+  // first-run welcome), so it becomes an overlay: hidden until toggled, and
+  // never written to the persisted `sidebarCollapsed` preference.
+  const isSidebarOverlay = useSidebarOverlay();
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  useEffect(() => {
+    if (!isSidebarOverlay) setOverlayOpen(false);
+  }, [isSidebarOverlay]);
+  const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
+  const toggleSidebar = useCallback(() => {
+    if (isSidebarOverlay) {
+      setOverlayOpen((o) => !o);
+      return;
+    }
+    updateSettings({ sidebarCollapsed: !useSettingsStore.getState().settings.sidebarCollapsed });
+  }, [isSidebarOverlay, updateSettings]);
 
   const handleSplitChange = useCallback(
     (split: number) => updateSettings({ requestResponseSplit: split }),
@@ -242,6 +247,12 @@ export default function Home() {
       combo: 'mod+b',
       allowInInput: true,
       handler: toggleSidebar,
+    },
+    {
+      combo: 'escape',
+      enabled: isSidebarOverlay && overlayOpen,
+      preventDefault: false,
+      handler: () => setOverlayOpen(false),
     },
     ...tabShortcuts,
   ]);
@@ -432,11 +443,21 @@ export default function Home() {
         onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
         onOpenBugReport={() => void handleOpenBugReport()}
         onToggleSidebar={toggleSidebar}
-        sidebarCollapsed={sidebarCollapsed}
+        sidebarCollapsed={sidebarHidden}
       />
       {!showWelcome && <WebNativeDownloadBanner />}
 
-      <div className="flex flex-1 overflow-hidden min-h-0">
+      <div className="relative flex flex-1 overflow-hidden min-h-0">
+        {isSidebarOverlay && overlayOpen && (
+          <button
+            type="button"
+            aria-label="Close sidebar"
+            tabIndex={-1}
+            onClick={() => setOverlayOpen(false)}
+            className="absolute inset-0 z-30 bg-scrim"
+            data-testid="sidebar-overlay-scrim"
+          />
+        )}
         <ClientHydration
           fallback={<div className="w-67 shrink-0 animate-pulse rounded-sp-panel" />}
         >
@@ -445,12 +466,21 @@ export default function Home() {
             initial={{ width: 0, opacity: 0 }}
             animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: 268, opacity: 1 }}
             transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
-            className="shrink-0 overflow-hidden"
+            className={
+              isSidebarOverlay
+                ? 'absolute inset-y-0 left-0 z-40 overflow-hidden bg-sp-surface shadow-elevation-2'
+                : 'shrink-0 overflow-hidden'
+            }
+            data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
             // Collapsed: out of the tab order and the accessibility tree.
             inert={sidebarHidden}
             aria-hidden={sidebarHidden || undefined}
           >
-            <Sidebar activePanel={activePanel} onOpenImport={openImportDialog} />
+            <Sidebar
+              activePanel={activePanel}
+              onOpenImport={openImportDialog}
+              offerSample={!showWelcome}
+            />
           </motion.div>
         </ClientHydration>
 
@@ -523,6 +553,7 @@ export default function Home() {
           onSendRequest={canSendFromPalette ? handleSendRequest : undefined}
           onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
           onOpenBugReport={() => void handleOpenBugReport()}
+          onToggleSidebar={toggleSidebar}
           onChangeMode={handleRequestModeChange}
         />
       )}

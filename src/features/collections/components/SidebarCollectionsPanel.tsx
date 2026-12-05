@@ -51,6 +51,8 @@ import { SidebarEmptyState } from './SidebarEmptyState';
 export type { ExportFormat } from './exportMenuItems';
 
 interface SidebarCollectionsPanelProps {
+  /** Offer "Try sample collection" in the empty state (default true). */
+  offerSample?: boolean;
   collections: Collection[];
   collapsedCollections: Set<string>;
   collapsedFolders: Set<string>;
@@ -99,6 +101,7 @@ function makeCollectionTabStop(row: HTMLElement): void {
 }
 
 export function SidebarCollectionsPanel({
+  offerSample = true,
   collections,
   collapsedCollections,
   collapsedFolders,
@@ -175,9 +178,10 @@ export function SidebarCollectionsPanel({
                 ? 'Try a different search term'
                 : 'Create one, import one, or start from a ready-to-run sample'
             }
-            {...(!searchQuery && {
-              action: { label: 'Try sample collection', onClick: addSampleCollection },
-            })}
+            {...(!searchQuery &&
+              offerSample && {
+                action: { label: 'Try sample collection', onClick: addSampleCollection },
+              })}
           />
         ) : (
           <Stagger
