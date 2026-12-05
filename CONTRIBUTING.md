@@ -550,6 +550,28 @@ Changes to `.github/`, `.claude/` (hooks, skills, agents, settings),
 changes: they run on CI runners or on contributors' machines. Imported skills
 must match `skills-lock.json` (`npm run skills:check`).
 
+### Claude Code setup
+
+- **Layered instructions.** The root `AGENTS.md` holds only pointers and
+  invariants, and has a byte budget enforced by `tests/agent-docs-parity.test.ts`.
+  The main folders (`src/`, `shared/`, `worker/`, `electron/`, `cli/`,
+  `extension/`, `docs-site/`) each have a short `AGENTS.md` with that folder's
+  type-check and test commands and its gotchas, plus a `CLAUDE.md` that only
+  imports it. Claude Code loads them when it works in that folder. Put local
+  conventions there, not at the root. `docs/agents/codebase-map.md` lists every
+  top-level folder.
+- **Symbol navigation (LSP).** `.claude/settings.json` enables the official
+  `typescript-lsp` plugin. To use it, install the language server once
+  (`npm install -g typescript-language-server typescript`) and the plugin once
+  per clone (`claude plugin install typescript-lsp@claude-plugins-official --scope project`).
+  It runs in terminal sessions only.
+- **Exclusions.** Build output and test reports are denied to the file tools in
+  `.claude/settings.json`. To read them for a one-off task, override the rule in
+  your untracked `.claude/settings.local.json`.
+- **Review cadence.** Every 3 to 6 months, and after each major model release,
+  run the harness review in `/triage-maintenance --harness-review` and remove
+  rules that only worked around an older model or tool.
+
 ## Issue Reporting
 
 ### Bug Reports

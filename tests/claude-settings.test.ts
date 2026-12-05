@@ -49,6 +49,21 @@ describe('.claude/settings.json', () => {
     expect(deny).not.toContain('Read(./.dev.vars.*)');
   });
 
+  it('keeps build output and test reports away from the file tools', () => {
+    const deny: string[] = settings.permissions?.deny ?? [];
+    for (const required of ['Read(./dist/**)', 'Read(./coverage/**)', 'Read(./cli/dist/**)']) {
+      expect(deny, required).toContain(required);
+    }
+    // Library type definitions are a legitimate read (API checks), and vendored
+    // schemas are generator inputs: neither may be denied wholesale.
+    expect(deny.some((d) => d.startsWith('Read(./node_modules'))).toBe(false);
+    expect(deny.some((d) => d.startsWith('Read(./vendor'))).toBe(false);
+  });
+
+  it('enables the TypeScript LSP plugin for symbol-level navigation', () => {
+    expect(settings.enabledPlugins?.['typescript-lsp@claude-plugins-official']).toBe(true);
+  });
+
   it('never ships blanket shell allows (those belong in settings.local.json, which is untracked)', () => {
     const allow: string[] = settings.permissions?.allow ?? [];
     const blanket = /^Bash\((git|node|npm|npx|python3?|sh|bash|curl|gh)(:| )\*\)$/;

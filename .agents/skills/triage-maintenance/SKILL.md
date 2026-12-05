@@ -1,7 +1,7 @@
 ---
 name: triage-maintenance
 description: "Proactive maintenance loop body: Renovate dependency PRs, security-audit findings, skill metrics, ratchet tightening, flake review, stale worktree pruning, eval upkeep (escaped defects to eval cases, saturation). Use for a scheduled/weekly sweep or 'do maintenance / triage the repo'."
-argument-hint: '[--deps | --security | --skills | --ratchets | --worktrees | --eval-upkeep | --evals] (default: all six streams; --evals is opt-in)'
+argument-hint: '[--deps | --security | --skills | --ratchets | --worktrees | --eval-upkeep | --evals | --harness-review] (default: all six streams; --evals and --harness-review are opt-in)'
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, Skill
 ---
 
@@ -145,6 +145,24 @@ the calibration run and the judge read-back from `evals/harness/baselines/README
 A newly missed seam case is a harness regression: queue it for the human. A
 flip report that warns the compared run used a different Claude Code version
 or different resolved models is noise until re-run like for like.
+
+## Harness review (`--harness-review`, opt-in, quarterly)
+
+Run every 3 to 6 months, and after a major model or Claude Code release. Rules
+written for an older model can hold a newer one back. Watermark:
+`.git/restura-harness-review-watermark`, holding the date of the last review.
+
+1. Read the root `AGENTS.md`, every nested `AGENTS.md` (`git ls-files '*AGENTS.md'`),
+   `docs/agents/codebase-map.md` and `.claude/hooks/`. For each rule ask: does a
+   check enforce it now (then delete the prose), and does it still describe the
+   code? Verify every command and path it names.
+2. Flag rules and hooks that only worked around a model or tool limitation
+   (single-file edits, forced tool order, a hook that a native feature now
+   covers). Propose removing them; never remove them unasked.
+3. Check the codebase map against `ls`: a new top-level folder needs a line, and
+   a folder that grew its own conventions needs a nested `AGENTS.md`.
+4. Removing a skill or changing a description or routing is still gated by
+   ADR 0033: run the regression eval first.
 
 ## Discipline
 
