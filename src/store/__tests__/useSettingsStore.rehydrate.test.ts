@@ -49,3 +49,38 @@ describe('useSettingsStore — same-version rehydrate validation', () => {
     expect(merge()(null, current)).toBe(current);
   });
 });
+
+describe('useSettingsStore — migrate', () => {
+  const fresh = () => useSettingsStore.getState();
+  const migrate = () => {
+    const fn = useSettingsStore.persist.getOptions().migrate;
+    if (!fn) throw new Error('settings store has no migrate');
+    return fn;
+  };
+  const orientationAfter = (version: number) => {
+    const settings = { ...fresh().settings, layoutOrientation: 'vertical' };
+    const migrated = migrate()({ settings }, version) as {
+      settings: { layoutOrientation: string };
+    };
+    return migrated.settings.layoutOrientation;
+  };
+
+  it('flips vertical to horizontal only for stores from before v4', () => {
+    expect([3, 4, 5].map((version) => [version, orientationAfter(version)])).toMatchInlineSnapshot(`
+      [
+        [
+          3,
+          "horizontal",
+        ],
+        [
+          4,
+          "vertical",
+        ],
+        [
+          5,
+          "vertical",
+        ],
+      ]
+    `);
+  });
+});
