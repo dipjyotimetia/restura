@@ -163,7 +163,6 @@ export const fileMcpRequestSchema = z.object({
 
 export type FileMcpRequest = z.infer<typeof fileMcpRequestSchema>;
 
-// Union of file request types
 export const fileRequestSchema = z.union([
   fileHttpRequestSchema,
   fileGrpcRequestSchema,
@@ -184,7 +183,6 @@ export interface FileSyncInfo {
   files: Map<string, FileMetadata>;
 }
 
-// Conflict resolution options
 export type ConflictResolution = 'keep-local' | 'load-external' | 'keep-both';
 
 export interface ConflictInfo {
@@ -195,7 +193,6 @@ export interface ConflictInfo {
   externalModified: number;
 }
 
-// File extension constants
 export const FILE_EXTENSIONS = {
   COLLECTION_META: '_collection.yaml',
   FOLDER_META: '_folder.yaml',

@@ -35,7 +35,6 @@ export const scopedVariableSchema = keyValueSchema.extend({
 // by the persisted-settings validator so the enum isn't re-declared per layer).
 export const proxyTypeSchema = z.enum(['none', 'http', 'https', 'socks4', 'socks5']);
 
-// Proxy Config Schema
 export const proxyConfigSchema = z.object({
   enabled: z.boolean(),
   type: proxyTypeSchema,
@@ -58,7 +57,6 @@ export const minTlsVersionSchema = z.enum(['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1
 // shared/types/http.ts. Desktop-only at the wire.
 export const httpVersionPreferenceSchema = z.enum(HTTP_VERSION_PREFERENCES);
 
-// Request Settings Schema
 export const requestSettingsSchema = z.object({
   timeout: z.number(),
   followRedirects: z.boolean(),
@@ -81,7 +79,6 @@ export const requestSettingsSchema = z.object({
   httpVersion: httpVersionPreferenceSchema.optional(),
 });
 
-// Auth Schema
 export const authConfigSchema = z.object({
   type: z.enum([
     'none',
@@ -317,7 +314,6 @@ export const mcpRequestSchema = z.object({
   testScript: z.string().optional(),
 });
 
-// Environment Schema
 export const environmentSchema = z.object({
   id: z.string(),
   name: z.string().min(1, 'Name is required'),
@@ -335,7 +331,6 @@ export const contractSpecSourceSchema = z.object({
   filePath: z.string().optional(),
 });
 
-// Collection Schema
 // biome-ignore lint/suspicious/noExplicitAny: z.ZodType<any> is required for recursive Zod schemas
 export const collectionSchema: z.ZodType<any> = z.lazy(() =>
   z.object({

@@ -9,7 +9,6 @@ import type {
   ProxyConfig,
 } from './security';
 
-// Global Application Settings
 export interface AppSettings {
   proxy: ProxyConfig;
   defaultTimeout: number;
@@ -139,5 +138,4 @@ export const SPATIAL_ACCENT_PRESETS: ReadonlyArray<SpatialAccent> = [
 // Alias for backwards compatibility and clarity
 export type GlobalSettings = AppSettings;
 
-// Active sidebar panel
 export type ActivePanel = 'collections' | 'history' | 'workflows' | 'runs';

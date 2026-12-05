@@ -388,7 +388,6 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
     return { action: 'deny' };
   });
 
-  // Create application menu
   const menu = createApplicationMenu(mainWindow, () => getOrCreateWindow(isDev));
   Menu.setApplicationMenu(menu);
 

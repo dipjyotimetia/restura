@@ -326,7 +326,6 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
   };
 }
 
-// Save collection to directory
 async function saveCollectionToDirectory(
   collection: FileCollection,
   directoryPath: string
@@ -582,9 +581,7 @@ const CollectionDataSchema = z.object({
 
 const SaveCollectionSchema = z.tuple([CollectionDataSchema, FilePathSchema]);
 
-// Register IPC handlers
 export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow | null): void {
-  // Load collection from directory
   ipcMain.handle(
     IPC.collection.loadDirectory,
     createValidatedHandler(
@@ -596,7 +593,6 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     )
   );
 
-  // Save collection to directory
   ipcMain.handle(
     IPC.collection.saveDirectory,
     createValidatedHandler(
@@ -608,7 +604,6 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     )
   );
 
-  // Start watching directory
   ipcMain.handle(
     IPC.collection.watch,
     createValidatedEventHandler(IPC.collection.watch, FilePathSchema, (directoryPath, event) => {
@@ -616,7 +611,6 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     })
   );
 
-  // Stop watching directory
   ipcMain.handle(
     IPC.collection.unwatch,
     createValidatedEventHandler(IPC.collection.unwatch, FilePathSchema, (directoryPath, event) => {
@@ -624,7 +618,6 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     })
   );
 
-  // Open directory in file manager
   ipcMain.handle(
     IPC.collection.openInExplorer,
     createValidatedHandler(

@@ -39,7 +39,6 @@ interface ConnectArgs {
   headers?: Record<string, string> | undefined;
 }
 
-// Singleton manager for WebSocket connections
 /**
  * Browsers hide why a WebSocket handshake failed (close 1006 before `open`,
  * with an opaque `error` event). List the likely causes so the user has
@@ -132,7 +131,6 @@ class WebSocketManager {
 
     const store = useWebSocketStore.getState();
 
-    // Validate URL before attempting connection
     const validation = this.validateUrl(url);
     if (!validation.valid) {
       store.addMessage(connectionId, 'system', `Connection failed: ${validation.error}`);
@@ -280,7 +278,6 @@ class WebSocketManager {
       }
     }
 
-    // Clear connection timeout
     const connectionTimeout = this.connectionTimeouts.get(connectionId);
     if (connectionTimeout) {
       clearTimeout(connectionTimeout);

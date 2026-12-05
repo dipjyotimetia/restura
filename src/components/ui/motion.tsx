@@ -106,7 +106,6 @@ export const MotionDiv = forwardRef<HTMLDivElement, MotionDivProps>(
 );
 MotionDiv.displayName = 'MotionDiv';
 
-// Fade component
 interface FadeProps extends MotionDivProps {
   show?: boolean;
 }
@@ -132,7 +131,6 @@ export const Fade = forwardRef<HTMLDivElement, FadeProps>(
 );
 Fade.displayName = 'Fade';
 
-// Slide component
 interface SlideProps extends MotionDivProps {
   show?: boolean;
   direction?: 'up' | 'down' | 'left' | 'right';
@@ -168,7 +166,6 @@ export const Slide = forwardRef<HTMLDivElement, SlideProps>(
 );
 Slide.displayName = 'Slide';
 
-// Scale component
 interface ScaleProps extends MotionDivProps {
   show?: boolean;
 }
@@ -229,7 +226,6 @@ export const StaggerItem = forwardRef<HTMLDivElement, MotionDivProps>(
 );
 StaggerItem.displayName = 'StaggerItem';
 
-// Hover scale effect
 interface HoverScaleProps extends MotionDivProps {
   scale?: number;
 }
@@ -249,7 +245,6 @@ export const HoverScale = forwardRef<HTMLDivElement, HoverScaleProps>(
 );
 HoverScale.displayName = 'HoverScale';
 
-// Tap feedback
 export const TapFeedback = forwardRef<HTMLDivElement, MotionDivProps>(
   ({ children, ...props }, ref) => (
     <MotionDiv ref={ref} whileTap={{ scale: 0.97 }} transition={fastTransition} {...props}>
@@ -259,7 +254,6 @@ export const TapFeedback = forwardRef<HTMLDivElement, MotionDivProps>(
 );
 TapFeedback.displayName = 'TapFeedback';
 
-// Page transition wrapper
 export const PageTransition = forwardRef<HTMLDivElement, MotionDivProps>(
   ({ children, ...props }, ref) => (
     <MotionDiv

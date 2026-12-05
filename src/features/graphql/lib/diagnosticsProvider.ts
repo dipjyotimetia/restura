@@ -25,7 +25,6 @@ export function setupDiagnostics(
 ): Monaco.IDisposable {
   const owner = 'graphql-diagnostics';
 
-  // Initial validation
   updateDiagnostics();
 
   // Update on content change
@@ -59,7 +58,6 @@ export function setupDebouncedDiagnostics(
   const owner = 'graphql-diagnostics';
   let timeoutId: NodeJS.Timeout | null = null;
 
-  // Initial validation
   updateDiagnostics();
 
   // Update on content change with debounce

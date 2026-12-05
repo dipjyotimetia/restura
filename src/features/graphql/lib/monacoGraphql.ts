@@ -4,7 +4,6 @@ import type * as Monaco from 'monaco-editor';
 // and configuration for every editor mount creates redundant provider work.
 const configuredMonacoInstances = new WeakSet<object>();
 
-// Register GraphQL language with Monaco
 export function registerGraphQLLanguage(monaco: typeof Monaco) {
   if (configuredMonacoInstances.has(monaco)) return;
   configuredMonacoInstances.add(monaco);
@@ -21,7 +20,6 @@ export function registerGraphQLLanguage(monaco: typeof Monaco) {
     });
   }
 
-  // Define tokens for syntax highlighting
   monaco.languages.setMonarchTokensProvider('graphql', {
     keywords: [
       'query',
@@ -107,7 +105,6 @@ export function registerGraphQLLanguage(monaco: typeof Monaco) {
     },
   });
 
-  // Define language configuration
   monaco.languages.setLanguageConfiguration('graphql', {
     comments: {
       lineComment: '#',

@@ -1,4 +1,3 @@
-// Script Execution Result
 export interface ScriptResult {
   success: boolean;
   logs: Array<{ type: 'log' | 'error' | 'warn' | 'info'; message: string; timestamp: number }>;

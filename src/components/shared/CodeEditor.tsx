@@ -161,7 +161,6 @@ export default function CodeEditor({
     editorRef.current = editor;
     monacoRef.current = monaco;
 
-    // Configure editor options
     editor.updateOptions({
       fontSize: 13,
       lineNumbers: 'on',
@@ -183,7 +182,6 @@ export default function CodeEditor({
       }
     }
 
-    // Initial layout
     editor.layout();
 
     // Variable highlighting: paint once, then on every model edit (covers both
