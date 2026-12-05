@@ -152,3 +152,82 @@ describe('runScriptPhase — absorb', () => {
     expect(applyGlobalsMutations).not.toHaveBeenCalled();
   });
 });
+
+describe('runScriptPhase — environment scope and globals precedence', () => {
+  it('pm.environment reads the environment scope only; pm.variables reads every scope', async () => {
+    const { result } = await run(
+      `rs.variables.set('envG', String(pm.environment.get('g')));
+       rs.variables.set('envHasC', String(pm.environment.has('c')));
+       rs.variables.set('envE', String(environment.get('e')));
+       rs.variables.set('varG', String(pm.variables.get('g')));
+       pm.environment.set('fresh', 'v');
+       rs.variables.set('envFresh', String(pm.environment.get('fresh')));
+       pm.variables.set('local', 'l');
+       rs.variables.set('envLocal', String(pm.environment.get('local')));
+       pm.environment.unset('e');
+       rs.variables.set('envEAfterUnset', String(pm.environment.has('e')));`,
+      {
+        envVars: { g: 'global', c: 'collection', e: 'env' },
+        environmentVars: { e: 'env' },
+        collectionVars: { c: 'collection' },
+        host: { globals: () => ({ g: 'global' }) },
+      }
+    );
+    const v = result.variables;
+    expect({
+      envG: v.envG,
+      envHasC: v.envHasC,
+      envE: v.envE,
+      varG: v.varG,
+      envFresh: v.envFresh,
+      envLocal: v.envLocal,
+      envEAfterUnset: v.envEAfterUnset,
+    }).toMatchInlineSnapshot(`
+      {
+        "envE": "env",
+        "envEAfterUnset": "false",
+        "envFresh": "v",
+        "envG": "undefined",
+        "envHasC": "false",
+        "envLocal": "undefined",
+        "varG": "global",
+      }
+    `);
+  });
+
+  it('without environmentVars, pm.environment keeps reading the merged map', async () => {
+    const { result } = await run(`rs.variables.set('envG', String(pm.environment.get('g')));`, {
+      envVars: { g: 'global' },
+    });
+    expect(result.variables.envG).toBe('global');
+  });
+
+  it('a pre-request pm.globals.set reaches the send-time map unless a higher scope defines the key', async () => {
+    const into: Record<string, string> = { g: 'old', shadowed: 'env', gone: 'x', mine: 'g0' };
+    await run(
+      `pm.globals.set('g', 'new');
+       pm.globals.set('shadowed', 'global');
+       pm.globals.set('added', 'a');
+       pm.globals.unset('gone');
+       pm.variables.set('mine', 'local');
+       pm.globals.set('mine', 'global');`,
+      {
+        envVars: into,
+        environmentVars: { shadowed: 'env' },
+        host: {
+          globals: () => ({ g: 'old', shadowed: 'g0', gone: 'x', mine: 'g0' }),
+          applyGlobalsMutations: () => {},
+        },
+        absorb: { into, variables: 'always' },
+      }
+    );
+    expect(into).toMatchInlineSnapshot(`
+      {
+        "added": "a",
+        "g": "new",
+        "mine": "local",
+        "shadowed": "env",
+      }
+    `);
+  });
+});

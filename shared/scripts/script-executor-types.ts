@@ -6,6 +6,8 @@ export type { PmCookieAdapter, PmCookieRecord };
 
 /** What one script run did, as the sandbox reports it. */
 export interface ScriptResult extends BaseScriptResult {
+  /** `skipped`: `pm.test(name)` without a callback (reported with `passed: true`). */
+  tests?: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   /**
    * `pm.environment.set/unset` writes (also the top-level `environment` and the
    * legacy `postman.*Environment*` aliases): `null` removes the key. Hosts
@@ -78,7 +80,14 @@ export interface PmVaultAdapter {
 
 /** Full constructor shape for `new ScriptExecutor({...})`. */
 export interface ScriptExecutorOptions {
+  /** The merged variable map (every scope); backs `pm.variables`. */
   envVars?: Record<string, string>;
+  /**
+   * The active environment's own values. When given, `pm.environment.get/has`
+   * (and the top-level `environment`) read only this scope, as in Postman;
+   * absent, they read the merged `envVars` (legacy behaviour).
+   */
+  environmentVars?: Record<string, string>;
   globalVars?: Record<string, string>;
   collectionVars?: Record<string, string>;
   iterationData?: Record<string, string>;

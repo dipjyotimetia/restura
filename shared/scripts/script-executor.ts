@@ -24,6 +24,7 @@ import {
   buildKvNamespace,
   hasOwnKey,
   readOwnKey,
+  writeOwnKey,
 } from './script-executor-namespaces';
 import {
   bindRequestGlobal,
@@ -72,6 +73,8 @@ const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 
 class ScriptExecutor {
   private envVars: Record<string, string>;
+  /** Environment-scope values (see {@link ScriptExecutorOptions.environmentVars}). */
+  private environmentScope: Record<string, string> | undefined;
   private globalVars: Record<string, string>;
   /** Collection-scoped variables — separate from envVars per Postman semantics. */
   private collectionVars: Record<string, string>;
@@ -168,6 +171,7 @@ class ScriptExecutor {
 
   constructor(options: ScriptExecutorOptions = {}) {
     this.envVars = { ...(options.envVars ?? {}) };
+    this.environmentScope = options.environmentVars ? { ...options.environmentVars } : undefined;
     this.globalVars = { ...(options.globalVars ?? {}) };
     this.collectionVars = { ...(options.collectionVars ?? {}) };
     this.iterationData = { ...(options.iterationData ?? {}) };
@@ -918,9 +922,30 @@ class ScriptExecutor {
 
     // Top-level `environment` and `globals` namespaces. Both expose the
     // same get/set/unset/has surface as their `pm.*` aliases below.
-    const envObj = buildKvNamespace(vm, this.envVars, this.environmentMutations, {
-      onWrite: (key) => this.scriptWrittenVars.add(key),
-    });
+    // `environment` / `pm.environment` read the environment scope when the host
+    // supplied it (Postman), else the merged map. Writes still land in the
+    // merged map too, so the rest of the request sees them.
+    const environmentOptions: Parameters<typeof buildKvNamespace>[3] = {
+      onWrite: (key) => {
+        this.scriptWrittenVars.add(key);
+        const scope = this.environmentScope;
+        if (!scope) return;
+        if (hasOwnKey(this.envVars, key)) writeOwnKey(scope, key, this.envVars[key] as string);
+        else delete scope[key];
+      },
+      ...(this.environmentScope
+        ? {
+            read: (key: string) =>
+              this.environmentScope ? readOwnKey(this.environmentScope, key) : undefined,
+          }
+        : {}),
+    };
+    const envObj = buildKvNamespace(
+      vm,
+      this.envVars,
+      this.environmentMutations,
+      environmentOptions
+    );
     vm.setProp(vm.global, 'environment', envObj);
     envObj.dispose();
 
@@ -962,7 +987,7 @@ class ScriptExecutor {
         { read: (key) => this.resolveVariable(key), onWrite: markWritten },
       ],
       ['globals', this.globalVars, this.globalsMutations, {}],
-      ['environment', this.envVars, this.environmentMutations, { onWrite: markWritten }],
+      ['environment', this.envVars, this.environmentMutations, environmentOptions],
       ['collectionVariables', this.collectionVars, this.collectionMutations, {}],
     ];
     for (const [name, map, mutations, options] of kvBindings) {

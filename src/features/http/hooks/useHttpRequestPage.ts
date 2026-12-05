@@ -12,6 +12,7 @@ import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
+import { activeEnvironmentValues } from '@/features/http/lib/activeEnvironmentValues';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import { pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import {
@@ -389,6 +390,8 @@ export function useHttpRequestPage() {
       // redirect this request's script writes to the newly active one.
       const scriptEnvironmentId = scriptEnvironmentTargetId(collection?.id);
       const collectionVars = buildValueMap({ collection: collection?.variables });
+      // `pm.environment` reads the environment scope only (Postman).
+      const environmentVars = activeEnvironmentValues(collection?.id);
 
       // Folder/collection auth inheritance: a request with no auth of its own
       // picks up the nearest configured ancestor auth — same rule the
@@ -418,6 +421,7 @@ export function useHttpRequestPage() {
         const streaming = await executeStreamingRequest({
           request: requestForExec,
           envVars,
+          environmentVars,
           secretVariables,
           secretNames: sendSecretNames,
           globalSettings,
@@ -485,6 +489,7 @@ export function useHttpRequestPage() {
       const result = await executeRequest({
         request: requestForExec,
         envVars,
+        environmentVars,
         secretVariables,
         secretNames: sendSecretNames,
         globalSettings,

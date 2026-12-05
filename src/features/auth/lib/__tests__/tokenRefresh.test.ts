@@ -8,7 +8,7 @@ vi.mock('@/lib/shared/transport', () => ({
   executeProxiedRequest: (...args: unknown[]) => executeProxiedRequestMock(...args),
 }));
 
-import { refreshOAuth2Auth, shouldRefreshOAuth2 } from '../tokenRefresh';
+import { persistableRefreshedAuth, refreshOAuth2Auth, shouldRefreshOAuth2 } from '../tokenRefresh';
 
 const baseOauth2Auth = (
   overrides: Partial<NonNullable<AuthConfig['oauth2']>> = {}
@@ -130,6 +130,20 @@ describe('refreshOAuth2Auth', () => {
     const auth = baseOauth2Auth({ refreshToken: externalRef, expiresAt: Date.now() - 1_000 });
     await expect(refreshOAuth2Auth(auth)).resolves.toBe(auth);
     expect(executeProxiedRequestMock).not.toHaveBeenCalled();
+  });
+
+  it('clears the stale expiry when the refresh response has no expires_in', async () => {
+    executeProxiedRequestMock.mockResolvedValue(
+      tokenResponse({ access_token: 'new-token', token_type: 'Bearer' })
+    );
+    const auth = baseOauth2Auth({ expiresAt: Date.now() + 30_000 });
+    const result = await refreshOAuth2Auth(auth);
+    expect(result.oauth2?.accessToken).toBe('new-token');
+    expect(result.oauth2?.expiresAt).toBeUndefined();
+    expect(shouldRefreshOAuth2(result)).toBe(false);
+    // The persisted template must not keep the old expiry either.
+    const persisted = persistableRefreshedAuth(auth, auth, result);
+    expect(persisted.oauth2?.expiresAt).toBeUndefined();
   });
 
   it('preserves existing refresh token if provider omits new one', async () => {

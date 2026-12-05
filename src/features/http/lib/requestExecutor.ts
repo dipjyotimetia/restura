@@ -88,6 +88,11 @@ export interface RequestExecutorOptions {
    */
   honorSkipRequest?: boolean;
   envVars: Record<string, string>;
+  /**
+   * The active environment's own values, backing `pm.environment` (Postman reads
+   * the environment scope only). Absent: `pm.environment` reads `envVars`.
+   */
+  environmentVars?: Record<string, string>;
   /** Opaque SecretRef values that may cross only to Electron main for wire substitution. */
   secretVariables?: Record<string, SecretValue>;
   /** Names that resolve only where they are written (`sendSecretNames`). */

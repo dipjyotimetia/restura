@@ -9,7 +9,10 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
+import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
+import { shouldRefreshOAuth2 } from '@/features/auth/lib/tokenRefresh';
+import { activeEnvironmentValues } from '@/features/http/lib/activeEnvironmentValues';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { computeLoadStats } from '@/lib/shared/loadStats';
@@ -19,7 +22,7 @@ import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleS
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import type { HttpRequest } from '@/types';
+import type { AuthConfig, HttpRequest } from '@/types';
 
 export interface LoadTestOptions {
   iterations: number;
@@ -72,18 +75,22 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
   const inherited = resolveInheritedAuthForSend(request);
   const effectiveRequest = withEffectiveAuth(request, inherited?.auth);
   const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
-  const savedRequestId = useRequestStore.getState().getActiveTab()?.savedRequestId;
+  const activeTab = useRequestStore.getState().getActiveTab();
+  const savedRequestId = activeTab?.savedRequestId;
   const collection = savedRequestId
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;
   const collectionVars = buildValueMap({ collection: collection?.variables });
+  // `pm.environment` reads the environment scope only (Postman).
+  const environmentVars = activeEnvironmentValues(collection?.id);
   const envStore = useEnvironmentStore.getState();
   const globalSettings = useSettingsStore.getState().settings;
   // Fresh maps per iteration: the executor mutates `envVars` (and the
   // collection map) with pre-request script writes.
-  return () => ({
-    request: effectiveRequest,
+  const build = (sendRequest: HttpRequest) => ({
+    request: sendRequest,
     envVars: { ...values },
+    environmentVars: { ...environmentVars },
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings,
@@ -92,6 +99,59 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     // Stop must cancel requests already on the wire, not just stop launching.
     signal,
   });
+  /** Save a refreshed token where an interactive send would (useHttpRequestPage). */
+  const persistRefreshedAuth = (refreshed: AuthConfig) => {
+    if (request.auth?.type === 'oauth2') {
+      if (activeTab?.id)
+        useRequestStore.getState().updateRequestForTab(activeTab.id, { auth: refreshed });
+    } else if (inherited) {
+      persistRefreshedInheritedAuth(request.id, refreshed);
+    }
+  };
+  return { effectiveRequest, build, persistRefreshedAuth };
+}
+
+/**
+ * One OAuth2 refresh per run, however many workers hit the expiry window: the
+ * first iteration that would refresh goes alone while the others wait, and its
+ * refreshed auth is what every later iteration sends. Otherwise each concurrent
+ * request fires its own refresh grant, and with rotating refresh tokens all but
+ * one fail and the stored refresh token is burned. A refresh that fails is not
+ * retried this run: later iterations send the existing token (its expiry is
+ * dropped for the run only, so the executor does not refresh again).
+ */
+class SingleFlightAuth {
+  private refreshing: Promise<void> | null = null;
+  private request: HttpRequest;
+  private readonly persist: (refreshed: AuthConfig) => void;
+
+  constructor(request: HttpRequest, persist: (refreshed: AuthConfig) => void) {
+    this.request = request;
+    this.persist = persist;
+  }
+
+  /** Wait out an in-flight refresh; then claim the next one if this send would refresh. */
+  async acquire(): Promise<{ request: HttpRequest; settle?: (refreshed?: AuthConfig) => void }> {
+    while (this.refreshing) await this.refreshing;
+    const request = this.request;
+    if (!shouldRefreshOAuth2(request.auth)) return { request };
+    let release!: () => void;
+    this.refreshing = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const settle = (refreshed?: AuthConfig) => {
+      if (refreshed) {
+        this.request = { ...this.request, auth: refreshed };
+        this.persist(refreshed);
+      } else if (this.request.auth.oauth2) {
+        const { expiresAt: _expiring, ...oauth2 } = this.request.auth.oauth2;
+        this.request = { ...this.request, auth: { ...this.request.auth, oauth2 } };
+      }
+      this.refreshing = null;
+      release();
+    };
+    return { request, settle };
+  }
 }
 
 export async function runLoadTest(
@@ -102,7 +162,8 @@ export async function runLoadTest(
 ): Promise<LoadProgress> {
   // Fail fast: a Postman-guard-blocked request (#1232) throws here, before any
   // iteration, instead of being swallowed per-iteration as status-0 samples.
-  const executorOptions = buildExecutorOptions(request, signal);
+  const { effectiveRequest, build, persistRefreshedAuth } = buildExecutorOptions(request, signal);
+  const auth = new SingleFlightAuth(effectiveRequest, persistRefreshedAuth);
   const samples: LoadSample[] = [];
   const { iterations: total, concurrency } = clampLoadTestOptions(options);
   const start = performance.now();
@@ -122,8 +183,12 @@ export async function runLoadTest(
     // workers never claim the same slot.
     while (launched < total && !signal.aborted) {
       launched++;
+      const { request: sendRequest, settle } = await auth.acquire();
+      let refreshed: AuthConfig | undefined;
       try {
-        const { response } = await executeRequest(executorOptions());
+        const result = await executeRequest(build(sendRequest));
+        refreshed = result.refreshedAuth;
+        const { response } = result;
         samples.push({
           timeMs: response.time,
           status: response.status,
@@ -133,6 +198,8 @@ export async function runLoadTest(
         // A request cancelled by Stop is not a failure sample.
         if (signal.aborted) break;
         samples.push({ timeMs: 0, status: 0, ok: false });
+      } finally {
+        settle?.(refreshed);
       }
       emit(false);
     }
