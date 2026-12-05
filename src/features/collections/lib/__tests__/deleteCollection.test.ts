@@ -107,6 +107,20 @@ describe('describeCollectionDeletion', () => {
     );
   });
 
+  it('says the collection-scoped environments are deleted too', () => {
+    useEnvironmentStore.setState({
+      environments: [
+        { id: 'e1', name: 'Base', collectionId: 'collection', variables: [] },
+        { id: 'e2', name: 'Dev', collectionId: 'collection', parentId: 'e1', variables: [] },
+        { id: 'e3', name: 'Global', variables: [] },
+      ],
+    });
+    expect(describeCollectionDeletion('collection')).toMatchInlineSnapshot(
+      `"Delete "Collection" with 1 request, its 1 linked workflow and its 2 environments? Open tabs stay open as unsaved copies."`
+    );
+    useEnvironmentStore.setState({ environments: [] });
+  });
+
   it('states that files on disk are kept for a file-backed collection', () => {
     useFileCollectionStore.getState().registerFileCollection('collection', '/tmp/collection');
     expect(describeCollectionDeletion('collection')).toContain(

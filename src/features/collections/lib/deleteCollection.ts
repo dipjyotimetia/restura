@@ -28,12 +28,20 @@ export function describeCollectionDeletion(collectionId: string): string {
   const workflowCount = useWorkflowStore
     .getState()
     .workflows.filter((workflow) => workflow.collectionId === collectionId).length;
+  const environmentCount = useEnvironmentStore
+    .getState()
+    .environments.filter((environment) => environment.collectionId === collectionId).length;
   const fileInfo = useFileCollectionStore.getState().getFileInfo(collectionId);
-  const parts = [
-    `Delete "${collection.name}" with ${plural(countRequests(collection.items), 'request')}`,
+  const extras = [
+    ...(workflowCount > 0 ? [`its ${plural(workflowCount, 'linked workflow')}`] : []),
+    ...(environmentCount > 0 ? [`its ${plural(environmentCount, 'environment')}`] : []),
   ];
-  if (workflowCount > 0) parts.push(` and its ${plural(workflowCount, 'linked workflow')}`);
-  let text = `${parts.join('')}? Open tabs stay open as unsaved copies.`;
+  const requests = plural(countRequests(collection.items), 'request');
+  const taken =
+    extras.length === 0
+      ? requests
+      : `${[requests, ...extras.slice(0, -1)].join(', ')} and ${extras.at(-1)}`;
+  let text = `Delete "${collection.name}" with ${taken}? Open tabs stay open as unsaved copies.`;
   if (fileInfo) {
     text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. This cannot be undone.`;
   }
