@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
 import { Floater } from '@/components/ui/spatial';
 import UrlBar from '@/features/http/components/UrlBar';
 import { useHttpRequestPage } from '@/features/http/hooks/useHttpRequestPage';
@@ -84,21 +85,24 @@ function RequestBuilder() {
   if (!httpRequest) return null;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 px-2 pt-2 pb-3 gap-2.5 relative z-30">
-      <UrlBar
-        // Remount per request so a half-typed draft never leaks across tabs.
-        key={httpRequest.id}
-        method={httpRequest.method}
-        url={buildDisplayUrl(httpRequest.url, httpRequest.params)}
-        isLoading={isLoading}
-        onMethodChange={handlers.changeMethod}
-        onUrlChange={handlers.changeUrl}
-        onPasteCurl={handlers.importCurl}
-        onSend={handlers.sendRequest}
-        onCancel={handlers.cancelRequest}
-        onOpenCodeGen={() => setCodeGenOpen(true)}
-        unresolvedVariables={unresolvedVariables}
-      />
+    <div className="flex-1 flex flex-col min-h-0 px-2 pt-3 pb-3 gap-2.5 relative z-30">
+      {/* Full width above the request/response split (RequestWorkspace hosts it). */}
+      <TargetBarPortal>
+        <UrlBar
+          // Remount per request so a half-typed draft never leaks across tabs.
+          key={httpRequest.id}
+          method={httpRequest.method}
+          url={buildDisplayUrl(httpRequest.url, httpRequest.params)}
+          isLoading={isLoading}
+          onMethodChange={handlers.changeMethod}
+          onUrlChange={handlers.changeUrl}
+          onPasteCurl={handlers.importCurl}
+          onSend={handlers.sendRequest}
+          onCancel={handlers.cancelRequest}
+          onOpenCodeGen={() => setCodeGenOpen(true)}
+          unresolvedVariables={unresolvedVariables}
+        />
+      </TargetBarPortal>
 
       {httpRequest.description && (
         <p
