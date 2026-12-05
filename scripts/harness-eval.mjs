@@ -49,6 +49,17 @@ export const FIXTURES_DIR = path.join(ROOT, 'evals/harness/fixtures');
 export const RUBRIC_PATH = path.join(ROOT, 'evals/harness/rubric.md');
 export const BASELINES_DIR = path.join(ROOT, 'evals/harness/baselines');
 
+/** Folder-scoped instruction files: harness text, so evals overlay them like the root files. */
+const NESTED_INSTRUCTION_PATHS = [
+  'src',
+  'shared',
+  'worker',
+  'electron',
+  'cli',
+  'extension',
+  'docs-site',
+].flatMap((dir) => [`${dir}/AGENTS.md`, `${dir}/CLAUDE.md`]);
+
 /** Base-commit harness paths removed before the overlay (whatever exists). */
 export const HARNESS_REMOVE_PATHS = [
   '.claude/skills',
@@ -62,6 +73,7 @@ export const HARNESS_REMOVE_PATHS = [
   // survive from the (older) case base, or an ablation that removes text tests nothing.
   'CLAUDE.md',
   'AGENTS.md',
+  ...NESTED_INSTRUCTION_PATHS,
   'REVIEW.md',
   'docs/agents',
 ];
@@ -78,6 +90,7 @@ export const HARNESS_OVERLAY_PATHS = [
   '.agents',
   'CLAUDE.md',
   'AGENTS.md',
+  ...NESTED_INSTRUCTION_PATHS,
   'scripts/codex-hook.mjs',
   'scripts/check-skills-lock.mjs',
   'scripts/first-party-skills.json',
