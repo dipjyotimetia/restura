@@ -46,7 +46,7 @@ export function DesktopOnlyBadge({ title = DEFAULT_TITLE, className }: DesktopOn
   return (
     <span
       className={
-        'ml-2 inline-flex items-center rounded bg-amber-100 dark:bg-amber-950/40 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-300' +
+        'ml-2 inline-flex shrink-0 items-center rounded bg-warning/15 px-1.5 py-0.5 text-sp-10 font-medium text-warning' +
         (className ? ` ${className}` : '')
       }
       title={title}

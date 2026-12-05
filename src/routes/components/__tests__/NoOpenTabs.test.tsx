@@ -24,7 +24,7 @@ describe('sample collection entry points', () => {
     const kafka = screen.getByRole('button', { name: /kafka/i });
     expect(kafka).toHaveAttribute('aria-disabled', 'true');
     expect(kafka).not.toBeDisabled();
-    expect(kafka.getAttribute('title')).toMatch(/desktop/i);
+    expect(kafka.getAttribute('aria-description')).toMatch(/desktop/i);
     fireEvent.click(kafka);
     expect(onNewRequest).not.toHaveBeenCalled();
   });

@@ -8,7 +8,7 @@ import { SaveToCollectionDialog } from '@/components/shared/SaveToCollectionDial
 import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
 import StatusBar from '@/components/shared/StatusBar';
-import { CLOSE_ACTIVE_TAB_EVENT, TabBar } from '@/components/shared/TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
 import { WebNativeDownloadBanner } from '@/components/shared/WebNativeDownloadBanner';
 import WelcomeOnboarding, { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
@@ -424,8 +424,6 @@ export default function Home() {
       {/* WindowChrome — fixed 44px top bar. The Sidebar lives below it so
           the chrome spans the full window width per design §3. */}
       <TopBar
-        requestMode={requestMode}
-        onRequestModeChange={handleRequestModeChange}
         onOpenImport={openImportDialog}
         setEnvManagerOpen={openEnvironmentManager}
         onOpenEnvSwitcher={openEnvironmentManager}
@@ -509,7 +507,10 @@ export default function Home() {
         {enableAi && aiPanelOpen && <ChatPanel onClose={() => setAiPanelOpen(false)} />}
       </div>
 
-      <StatusBar onOpenEnvironments={openEnvironmentManager} />
+      <StatusBar
+        onOpenEnvironments={openEnvironmentManager}
+        onOpenCommandPalette={() => setPaletteOpen(true)}
+      />
 
       {paletteOpen && (
         <CommandPalette
@@ -520,6 +521,8 @@ export default function Home() {
           onOpenShortcuts={() => openSettings('shortcuts')}
           onOpenImport={openImportDialog}
           onSendRequest={canSendFromPalette ? handleSendRequest : undefined}
+          onToggleAi={enableAi ? () => setAiPanelOpen(!aiPanelOpen) : undefined}
+          onOpenBugReport={() => void handleOpenBugReport()}
           onChangeMode={handleRequestModeChange}
         />
       )}
@@ -585,6 +588,11 @@ function closeActiveTab() {
   window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT));
 }
 
+function moveActiveTab(step: 1 | -1) {
+  const { activeTabId } = useRequestStore.getState();
+  if (activeTabId) moveTab(activeTabId, step);
+}
+
 function cycleTab(step: 1 | -1) {
   const { tabs, activeTabId, switchTab } = useRequestStore.getState();
   if (tabs.length === 0) return;
@@ -611,6 +619,9 @@ function buildTabShortcuts(electron: boolean): Keybinding[] {
     ...(electron ? [] : bind('close-tab', closeActiveTab)),
     ...(electron ? [] : bind('reopen-tab', () => useRequestStore.getState().reopenClosedTab())),
     ...(electron ? [] : bind('new-tab', () => useRequestStore.getState().createNewRequest('http'))),
+    // Keyboard alternative to dragging a tab.
+    ...bind('move-tab-left', () => moveActiveTab(-1)),
+    ...bind('move-tab-right', () => moveActiveTab(1)),
   ];
   const jump = shortcutCombo('jump-tab', electron);
   if (jump) {

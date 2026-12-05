@@ -342,7 +342,7 @@ describe('CommandPalette new + environments + settings', () => {
     await user.click(option(/new grpc request/i));
     const { tabs, activeTabId } = useRequestStore.getState();
     expect(tabs.find((t) => t.id === activeTabId)?.request.type).toBe('grpc');
-    await user.click(option(/new ws/i));
+    await user.click(option(/new websocket request/i));
     expect(onChangeMode).toHaveBeenCalledWith('websocket');
   });
 

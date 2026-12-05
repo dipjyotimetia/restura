@@ -2,10 +2,12 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  Bug,
   Columns,
   Copy,
   Download,
   FileCode2,
+  FlaskConical,
   FolderOpen,
   Gauge,
   Globe,
@@ -17,6 +19,7 @@ import {
   Search,
   Send,
   Settings2,
+  Sparkles,
   Sun,
   Terminal,
   Trash2,
@@ -45,6 +48,7 @@ import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { fuzzyScore } from '@/lib/shared/fuzzy';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -67,6 +71,9 @@ interface CommandPaletteProps {
   onOpenShortcuts?: () => void;
   onOpenImport?: () => void;
   onSendRequest?: () => void;
+  /** Toggles the AI chat panel (desktop only; listed disabled on web). */
+  onToggleAi?: () => void;
+  onOpenBugReport?: () => void;
   // Hands off to Home's `handleRequestModeChange`, which understands the full
   // RequestMode union (graphql lives under modeOverride, not as a tab type).
   onChangeMode?: (mode: RequestMode) => void;
@@ -123,6 +130,8 @@ export default function CommandPalette({
   onOpenShortcuts,
   onOpenImport,
   onSendRequest,
+  onToggleAi,
+  onOpenBugReport,
   onChangeMode,
   open: openProp,
   onOpenChange,
@@ -404,6 +413,38 @@ export default function CommandPalette({
         consoleState.setExpanded(!consoleState.isExpanded);
       },
     });
+    // AI surfaces run in the desktop app; on web they stay listed (disabled)
+    // so the palette says where they went instead of hiding them.
+    items.push({
+      id: 'toggle-ai',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Toggle AI chat',
+      icon: Sparkles,
+      ...(!isCapableHere('ai.basic', isElectron()) && { disabledReason: 'Desktop only' }),
+      onSelect: () => onToggleAi?.(),
+    });
+    items.push({
+      id: 'open-ai-lab',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Open AI Lab',
+      icon: FlaskConical,
+      ...(!isCapableHere('aiLab.basic', isElectron()) && { disabledReason: 'Desktop only' }),
+      onSelect: () => {
+        window.location.hash = '#/ai-lab';
+      },
+    });
+    if (onOpenBugReport) {
+      items.push({
+        id: 'report-bug',
+        kind: 'action',
+        group: 'Actions',
+        name: 'Report a bug',
+        icon: Bug,
+        onSelect: onOpenBugReport,
+      });
+    }
     if (!isElectron()) {
       // Permanent route to the download once the web banner is dismissed.
       items.push({
@@ -544,6 +585,8 @@ export default function CommandPalette({
     setActiveEnvironment,
     activeIsHttp,
     onSendRequest,
+    onToggleAi,
+    onOpenBugReport,
     onOpenImport,
     onOpenEnvironments,
     onOpenSettings,
@@ -644,12 +687,11 @@ export default function CommandPalette({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              'fixed inset-0 z-50',
+              'fixed inset-0 z-50 bg-scrim',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
             style={{
-              background: 'rgba(0,0,0,0.55)',
               backdropFilter: 'blur(6px)',
               WebkitBackdropFilter: 'blur(6px)',
             }}

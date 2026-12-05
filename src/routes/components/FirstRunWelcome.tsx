@@ -1,19 +1,13 @@
 import { BookOpen, Download, FolderOpen, Lock, Play, Sparkles } from 'lucide-react';
-import {
-  ARIA_DISABLED_CLASSES,
-  DesktopOnlyBadge,
-  desktopOnlyGateProps,
-} from '@/components/shared/DesktopOnlyBadge';
+import { ProtocolButtonList } from '@/components/shared/ProtocolPicker';
 import { Button } from '@/components/ui/button';
-import { Floater, ProtoChip } from '@/components/ui/spatial';
+import { Floater } from '@/components/ui/spatial';
 import { ToggleField } from '@/components/ui/spatial/ToggleField';
 import { addSampleCollection } from '@/features/collections/lib/addSampleCollection';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
-import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { RequestMode } from '@/types';
-import { NEW_REQUEST_PROTOCOLS } from './NoOpenTabs';
 
 /** The request the live demo sends — a plain GET to the echo server. */
 export const DEMO_REQUEST_URL = `${ECHO_URLS.http}?hello=restura`;
@@ -64,8 +58,8 @@ export function FirstRunWelcome({
             Send your first request in one click.
           </h1>
           <p className="max-w-xl text-sp-13 leading-relaxed text-sp-muted">
-            HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP, all from this tab. Collections,
-            history and secrets stay on this device.
+            HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP, all from this tab — plus Kafka
+            and MQTT in the desktop app. Collections, history and secrets stay on this device.
           </p>
         </header>
 
@@ -75,7 +69,7 @@ export function FirstRunWelcome({
         >
           <div className="flex flex-wrap items-center gap-2.5 p-3">
             <div className="flex min-w-0 flex-1 basis-80 items-center gap-2.5 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2.5 font-mono text-sp-12">
-              <span className="font-medium text-emerald-500 dark:text-emerald-400">GET</span>
+              <span className="font-medium text-success">GET</span>
               <span className="truncate text-sp-text" title={DEMO_REQUEST_URL}>
                 {DEMO_REQUEST_URL}
               </span>
@@ -120,35 +114,14 @@ export function FirstRunWelcome({
           </button>
           <div className="flex flex-col gap-2.5 rounded-sp-panel border border-sp-line bg-sp-surface-hi p-4">
             <span className="text-sp-13 font-medium text-sp-text">Start blank</span>
-            <ul className="flex flex-wrap gap-1.5" aria-label="New request">
-              {NEW_REQUEST_PROTOCOLS.map((p) => {
-                const gated = p.desktopOnly === true && !desktop;
-                return (
-                  <li key={p.mode}>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      className={cn('h-7 gap-1.5 px-2', ARIA_DISABLED_CLASSES)}
-                      {...desktopOnlyGateProps(gated)}
-                      onClick={() => {
-                        if (!gated) onNewRequest(p.mode);
-                      }}
-                      aria-label={`New ${p.label} request`}
-                    >
-                      <ProtoChip protocol={p.chip} />
-                      {gated && <DesktopOnlyBadge />}
-                    </Button>
-                  </li>
-                );
-              })}
-            </ul>
+            <ProtocolButtonList onSelect={onNewRequest} compact />
           </div>
         </div>
 
         <footer className="flex flex-col gap-4 border-t border-sp-line pt-5 text-sp-12 text-sp-muted">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2">
-              <Lock className="h-4 w-4 shrink-0 text-emerald-500" aria-hidden="true" />
+              <Lock className="h-4 w-4 shrink-0 text-success" aria-hidden="true" />
               {desktop
                 ? 'Stored on this computer. No sign-up, no cloud sync.'
                 : 'Stored in this browser. No sign-up, no cloud sync.'}

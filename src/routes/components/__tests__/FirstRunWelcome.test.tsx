@@ -61,7 +61,7 @@ describe('FirstRunWelcome', () => {
       // "Desktop only" tooltip can actually show.
       expect(button).toHaveAttribute('aria-disabled', 'true');
       expect(button).not.toBeDisabled();
-      expect(button.getAttribute('title')).toMatch(/desktop/i);
+      expect(button.getAttribute('aria-description')).toMatch(/desktop/i);
       fireEvent.click(button);
     }
     expect(props.onNewRequest).toHaveBeenCalledTimes(1);

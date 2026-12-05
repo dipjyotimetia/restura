@@ -7,7 +7,7 @@ import {
   Settings,
   Sparkles,
 } from 'lucide-react';
-import { cloneElement } from 'react';
+import { cloneElement, type ReactElement, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import {
   DropdownMenu,
@@ -19,14 +19,16 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Floater, Kbd } from '@/components/ui/spatial';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { envHostHint } from '@/features/environments/lib/envHint';
-import { isCapableHere } from '@/lib/shared/capabilities';
-import { getPlatform, isElectron } from '@/lib/shared/platform';
-import { modLabel } from '@/lib/shared/shortcuts';
+import { CAPABILITIES, isCapableHere } from '@/lib/shared/capabilities';
+import { getPlatform, isElectron, openExternalUrl } from '@/lib/shared/platform';
+import { modLabel, shortcutKeys } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import type { RequestMode } from '@/types';
+import { ARIA_DISABLED_CLASSES } from './DesktopOnlyBadge';
+import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 // Re-exported so existing callers (`import { envColorFor } from '@/components/shared/TopBar'`)
 // keep working; the canonical home is `@/features/environments/lib/envColor`.
@@ -39,9 +41,6 @@ const region = (value: DragRegion): React.CSSProperties =>
   ({ WebkitAppRegion: value }) as React.CSSProperties;
 
 interface WindowChromeProps {
-  // Existing — preserved for the current Home orchestrator.
-  requestMode?: RequestMode;
-  onRequestModeChange?: (mode: RequestMode) => void;
   onOpenImport?: () => void;
   setEnvManagerOpen?: (open: boolean) => void;
   // New — wired by the orchestrator after refactor.
@@ -75,11 +74,10 @@ export function WindowChrome({
   sidebarCollapsed,
   setEnvManagerOpen,
 }: WindowChromeProps) {
-  const { environments, activeEnvironmentId, setActiveEnvironment } = useEnvironmentStore(
+  const { environments, activeEnvironmentId } = useEnvironmentStore(
     useShallow((s) => ({
       environments: s.environments,
       activeEnvironmentId: s.activeEnvironmentId,
-      setActiveEnvironment: s.setActiveEnvironment,
     }))
   );
   const activeEnv = activeEnvironmentId
@@ -168,6 +166,7 @@ export function WindowChrome({
           <span style={region('no-drag')}>
             <ChromeIconButton
               label={sidebarCollapsed ? 'Show sidebar' : 'Hide sidebar'}
+              shortcutId="toggle-sidebar"
               onClick={onToggleSidebar}
               icon={
                 sidebarCollapsed ? (
@@ -187,64 +186,42 @@ export function WindowChrome({
         className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
         style={region('no-drag')}
       >
-        {environments.length === 0 ? (
-          cloneElement(envPill, { onClick: handleOpenEnv })
-        ) : (
-          // Quick switch: the pill opens a menu of environments; the full
-          // manager is one item away. With no environments yet, the pill opens
-          // the manager directly so the create flow stays one click.
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>{envPill}</DropdownMenuTrigger>
-            <DropdownMenuContent align="center" sideOffset={6} className="min-w-[200px]">
-              <DropdownMenuRadioGroup
-                value={activeEnvironmentId ?? ''}
-                onValueChange={(id) => setActiveEnvironment(id || null)}
-              >
-                <DropdownMenuRadioItem value="">No environment</DropdownMenuRadioItem>
-                {environments.map((env) => (
-                  <DropdownMenuRadioItem key={env.id} value={env.id}>
-                    <span
-                      className="mr-2 inline-block size-1.5 rounded-full"
-                      style={{ background: envColorFor(env) }}
-                      aria-hidden="true"
-                    />
-                    {env.name}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem onSelect={handleOpenEnv}>Manage environments…</DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
+        <EnvironmentQuickSwitch trigger={envPill} onOpenManager={handleOpenEnv} />
       </div>
 
       {/* Right: search trigger + settings */}
       <div className="ml-auto flex items-center gap-1.5" style={region('no-drag')}>
-        <button
-          type="button"
-          onClick={onOpenCommandPalette}
-          aria-label="Open command palette"
-          className={cn(
-            'inline-flex items-center gap-2 h-7 pl-2.5 pr-1.5 rounded-sp-pill',
-            'bg-sp-surface-lo border border-sp-line',
-            'text-sp-11-5 text-sp-muted',
-            'hover:bg-sp-hover hover:text-sp-text transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
-          )}
-        >
-          <span>Search</span>
-          <Kbd size="xs" className="max-[640px]:hidden">
-            {modLabel('K')}
-          </Kbd>
-        </button>
+        <ShortcutTooltip label="Search and run commands" shortcutId="palette">
+          <button
+            type="button"
+            onClick={onOpenCommandPalette}
+            aria-label="Open command palette"
+            className={cn(
+              'inline-flex items-center gap-2 h-7 pl-2.5 pr-1.5 rounded-sp-pill',
+              'bg-sp-surface-lo border border-sp-line',
+              'text-sp-11-5 text-sp-muted',
+              'hover:bg-sp-hover hover:text-sp-text transition-colors',
+              'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+            )}
+          >
+            <span>Search</span>
+            <Kbd size="xs" className="max-[640px]:hidden">
+              {modLabel('K')}
+            </Kbd>
+          </button>
+        </ShortcutTooltip>
 
-        {onToggleAi && (
-          <ChromeIconButton
-            label="Toggle AI chat"
-            onClick={onToggleAi}
-            icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
-          />
+        {isCapableHere('ai.basic', isElectron()) ? (
+          onToggleAi && (
+            <ChromeIconButton
+              label="Toggle AI chat"
+              onClick={onToggleAi}
+              icon={<Sparkles className="h-3.5 w-3.5" aria-hidden="true" />}
+            />
+          )
+        ) : (
+          // Web: keep the assistant discoverable instead of silently absent.
+          <AiDesktopOnlyButton />
         )}
         {/* AI Lab is desktop-only; on web the button would dead-end on a
             "not available" page. */}
@@ -267,6 +244,7 @@ export function WindowChrome({
         />
         <ChromeIconButton
           label="Open settings"
+          shortcutId="settings"
           onClick={onOpenSettings}
           icon={<Settings className="h-3.5 w-3.5" aria-hidden="true" />}
         />
@@ -275,32 +253,174 @@ export function WindowChrome({
   );
 }
 
+interface ShortcutTooltipProps {
+  /** What the control does ("Hide sidebar"). */
+  label: ReactNode;
+  /** Registry id from `lib/shared/shortcuts`; its key caps render as `Kbd`. */
+  shortcutId?: string;
+  side?: 'top' | 'bottom' | 'left' | 'right';
+  children: ReactElement;
+}
+
+/**
+ * Tooltip for a chrome control: the action plus its shortcut as key caps, so
+ * shortcuts are discoverable on hover/focus instead of buried in a `title`.
+ */
+export function ShortcutTooltip({
+  label,
+  shortcutId,
+  side = 'bottom',
+  children,
+}: ShortcutTooltipProps) {
+  const keys = shortcutId ? shortcutKeys(shortcutId) : undefined;
+  return (
+    <TooltipProvider delayDuration={300}>
+      <Tooltip>
+        <TooltipTrigger asChild>{children}</TooltipTrigger>
+        <TooltipContent side={side} className="flex items-center gap-2">
+          <span>{label}</span>
+          {keys && (
+            <span className="flex items-center gap-0.5" data-testid="shortcut-keys">
+              {keys.map((k) => (
+                <Kbd key={k} size="xs">
+                  {k}
+                </Kbd>
+              ))}
+            </span>
+          )}
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
+interface EnvironmentQuickSwitchProps {
+  /** The control that opens the switcher (the top-bar pill, the status-bar item). */
+  trigger: ReactElement<{ onClick?: () => void }>;
+  onOpenManager: () => void;
+  align?: 'start' | 'center' | 'end';
+  side?: 'top' | 'bottom';
+}
+
+/**
+ * Environment quick switch shared by the top-bar pill and the status bar, so
+ * both behave the same: a menu of environments with the full manager one item
+ * away. With no environments yet, the trigger opens the manager directly so
+ * the create flow stays one click.
+ */
+export function EnvironmentQuickSwitch({
+  trigger,
+  onOpenManager,
+  align = 'center',
+  side = 'bottom',
+}: EnvironmentQuickSwitchProps) {
+  const { environments, activeEnvironmentId, setActiveEnvironment } = useEnvironmentStore(
+    useShallow((s) => ({
+      environments: s.environments,
+      activeEnvironmentId: s.activeEnvironmentId,
+      setActiveEnvironment: s.setActiveEnvironment,
+    }))
+  );
+  if (environments.length === 0) return cloneElement(trigger, { onClick: onOpenManager });
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
+      <DropdownMenuContent align={align} side={side} sideOffset={6} className="min-w-[200px]">
+        <DropdownMenuRadioGroup
+          value={activeEnvironmentId ?? ''}
+          onValueChange={(id) => setActiveEnvironment(id || null)}
+        >
+          <DropdownMenuRadioItem value="">No environment</DropdownMenuRadioItem>
+          {environments.map((env) => (
+            <DropdownMenuRadioItem key={env.id} value={env.id}>
+              <span
+                className="mr-2 inline-block size-1.5 rounded-full"
+                style={{ background: envColorFor(env) }}
+                aria-hidden="true"
+              />
+              {env.name}
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem onSelect={onOpenManager}>Manage environments…</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+const CHROME_ICON_BUTTON_CLASSES = cn(
+  'inline-flex items-center justify-center size-[30px] rounded-sp-btn',
+  'text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors',
+  'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+);
+
+/**
+ * Web build: the AI assistant needs the desktop app. Show the button disabled
+ * with a tooltip that says why and links to the download, instead of hiding it.
+ */
+function AiDesktopOnlyButton() {
+  return (
+    <TooltipProvider delayDuration={200}>
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            aria-disabled="true"
+            aria-label="AI chat (desktop only)"
+            aria-description={CAPABILITIES['ai.basic'].notes}
+            className={cn(CHROME_ICON_BUTTON_CLASSES, ARIA_DISABLED_CLASSES)}
+            onClick={(e) => e.preventDefault()}
+          >
+            <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-[260px] space-y-1">
+          <p className="font-medium">AI chat · Desktop only</p>
+          <p className="text-sp-muted">The AI assistant runs in the Restura desktop app.</p>
+          <a
+            href={DESKTOP_RELEASES_URL}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={(e) => {
+              e.preventDefault();
+              void openExternalUrl(DESKTOP_RELEASES_URL);
+            }}
+            className="text-sp-accent hover:underline"
+          >
+            Get the desktop app
+          </a>
+        </TooltipContent>
+      </Tooltip>
+    </TooltipProvider>
+  );
+}
+
 interface ChromeIconButtonProps {
   label: string;
   icon: React.ReactNode;
   onClick?: () => void;
   className?: string;
+  /** Registry shortcut shown in the tooltip. */
+  shortcutId?: string;
 }
 
 /**
- * Small icon-only chrome button (30×30) used in the right cluster.
+ * Small icon-only chrome button (30×30). Its tooltip names the action and
+ * shows the shortcut (when it has one) as key caps.
  */
-function ChromeIconButton({ label, icon, onClick, className }: ChromeIconButtonProps) {
+function ChromeIconButton({ label, icon, onClick, className, shortcutId }: ChromeIconButtonProps) {
   return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      title={label}
-      className={cn(
-        'inline-flex items-center justify-center size-[30px] rounded-sp-btn',
-        'text-sp-muted hover:text-sp-text hover:bg-sp-hover transition-colors',
-        'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-        className
-      )}
-    >
-      {icon}
-    </button>
+    <ShortcutTooltip label={label} {...(shortcutId ? { shortcutId } : {})}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-label={label}
+        className={cn(CHROME_ICON_BUTTON_CLASSES, className)}
+      >
+        {icon}
+      </button>
+    </ShortcutTooltip>
   );
 }
 
