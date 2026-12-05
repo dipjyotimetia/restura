@@ -148,9 +148,8 @@ describe('GraphQLRequestBuilder — send UX', () => {
   it('the Send tooltip names the actual HTTP method', () => {
     seed({ method: 'GET' });
     render(<GraphQLRequestBuilder />);
-    expect(screen.getByRole('button', { name: /Send GraphQL query/ }).getAttribute('title')).toBe(
-      'HTTP GET'
-    );
+    const send = screen.getByRole('button', { name: /Send GraphQL query/ });
+    expect(send.closest('[title]')?.getAttribute('title')).toBe('HTTP GET');
   });
 
   it('reports the JSON parser message for invalid variables', () => {
