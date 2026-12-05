@@ -70,6 +70,48 @@ describe('useCollectionStore', () => {
       expect(byKey).toEqual({ base: 'https://new.example.com', token: 'abc123' });
     });
 
+    it('enables a disabled variable it sets and never writes over a secretRef row', () => {
+      const { createNewCollection, addCollection, applyCollectionVarMutations } =
+        useCollectionStore.getState();
+      const secretRef = { kind: 'handle', id: 'secret-1' } as const;
+      const collection: Collection = {
+        ...createNewCollection('Vars'),
+        variables: [
+          { id: 'v1', key: 'base', value: 'https://old.example.com', enabled: false },
+          { id: 'v2', key: 'token', value: '', enabled: true, secretRef },
+        ],
+      };
+      addCollection(collection);
+
+      applyCollectionVarMutations(collection.id, {
+        base: 'https://old.example.com',
+        token: 'plaintext-from-script',
+      });
+      applyCollectionVarMutations(collection.id, { token: null });
+
+      const stored = useCollectionStore.getState().getCollectionById(collection.id);
+      expect(stored?.variables).toMatchInlineSnapshot(`
+        [
+          {
+            "enabled": true,
+            "id": "v1",
+            "key": "base",
+            "value": "https://old.example.com",
+          },
+          {
+            "enabled": true,
+            "id": "v2",
+            "key": "token",
+            "secretRef": {
+              "id": "secret-1",
+              "kind": "handle",
+            },
+            "value": "",
+          },
+        ]
+      `);
+    });
+
     it('is a no-op for an unknown collection id', () => {
       const { createNewCollection, addCollection, applyCollectionVarMutations } =
         useCollectionStore.getState();
