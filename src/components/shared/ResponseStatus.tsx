@@ -2,9 +2,28 @@ import { StatusPill } from '@/components/ui/spatial';
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import { describeHttpStatus } from '@/lib/shared/httpStatus';
 
-/** Response status pill with a plain-language explanation on hover/focus. */
-export function ResponseStatus({ status, statusText }: { status: number; statusText: string }) {
-  const pill = <StatusPill status={status} text={statusText} />;
+/**
+ * Response status pill with a plain-language explanation on hover/focus. A
+ * request that got no response (status 0) shows `failureLabel` — the classified
+ * error title — in the danger tone instead of a grey "0".
+ */
+export function ResponseStatus({
+  status,
+  statusText,
+  failureLabel,
+}: {
+  status: number;
+  statusText: string;
+  failureLabel?: string | undefined;
+}) {
+  const pill = (
+    <StatusPill
+      data-testid="status-pill"
+      status={status}
+      text={statusText}
+      failureLabel={failureLabel}
+    />
+  );
   const explanation = describeHttpStatus(status);
   if (!explanation) return pill;
   return (

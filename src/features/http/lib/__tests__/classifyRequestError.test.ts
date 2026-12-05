@@ -79,9 +79,24 @@ describe('classifyRequestError', () => {
     expect(classifyRequestError(fail('Localhost URLs are not allowed'), false)?.hint).toMatch(
       /desktop app/
     );
+    expect(classifyRequestError(fail('Localhost URLs are not allowed'), true)?.hint).toMatch(
+      /Allow localhost.*Settings/
+    );
     expect(
-      classifyRequestError(fail('Localhost URLs are not allowed'), true)?.hint
+      classifyRequestError(fail('Hostname "app.localhost" is blocked for security reasons'), true)
+        ?.hint
     ).toBeUndefined();
+  });
+
+  it('gives actionable hints for metadata, oversized and unknown failures', () => {
+    expect(
+      classifyRequestError(fail('Cloud metadata endpoint is blocked: 169.254.169.254'), false)?.hint
+    ).toMatch(/blocked on every platform/);
+    expect(
+      classifyRequestError(fail('Response too large (max 10MB)'), false)?.hint
+    ).toMatchInlineSnapshot(
+      `"Responses are capped at 10 MB, on the web and in the desktop app. Request a smaller page or range, or use Code (curl) to download the full body."`
+    );
   });
 
   it('only reports an unreachable proxy on web', () => {
@@ -96,12 +111,20 @@ describe('classifyRequestError', () => {
     'Proxy request failed: Network connection lost.',
     'Proxy request failed: Fetch API cannot load: http://{{missinghost}}/x',
   ])('leaves opaque web-proxy failure %j generic (no guessed cause)', (body) => {
-    expect(classifyRequestError(fail(body), false)).toEqual({ title: 'Request failed', raw: body });
+    expect(classifyRequestError(fail(body), false)).toEqual({
+      title: 'Request failed',
+      raw: body,
+      hint: 'Open the Network console for details.',
+    });
   });
 
   it('falls back to the raw message without inventing advice', () => {
     const info = classifyRequestError(fail('something unforeseen'), false);
-    expect(info).toEqual({ title: 'Request failed', raw: 'something unforeseen' });
+    expect(info).toEqual({
+      title: 'Request failed',
+      raw: 'something unforeseen',
+      hint: 'Open the Network console for details.',
+    });
   });
 
   describe('connection failures (messages captured from undici and the hosted proxy)', () => {

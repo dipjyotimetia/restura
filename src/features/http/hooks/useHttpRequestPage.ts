@@ -2,6 +2,7 @@ import { useCallback, useEffect } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
+import { useCancelledSendStore } from '@/components/shared/lib/cancelledSends';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
@@ -11,6 +12,7 @@ import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
+import { classifyRequestError } from '@/features/http/lib/classifyRequestError';
 import { pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import {
   executeRequest,
@@ -106,11 +108,21 @@ function wantsStream(request: HttpRequest, scope: RequestScope): boolean {
   return isStreamingAccept(headers);
 }
 
-// The response panel's error card (role="alert") already reports a failure
-// for the visible tab, so only toast when the user has moved to another tab.
-function reportFailure(originTabId: string, message: string) {
-  if (useRequestStore.getState().activeTabId === originTabId) toast.dismiss('request');
-  else toast.error(`Request failed: ${message}`, { id: 'request', duration: 5000 });
+// The visible tab's failure shows in the response panel, so it only gets a
+// short screen-reader announcement (the classified title, e.g. "Connection
+// refused"; the error card is in the Body tab, which may not be open). A
+// failure on a tab the user has moved away from gets a toast instead.
+function reportFailure(originTabId: string, message: string, announce: (error: string) => void) {
+  if (useRequestStore.getState().activeTabId === originTabId) {
+    toast.dismiss('request');
+    const info = classifyRequestError(
+      { status: 0, statusText: 'Error', body: message },
+      isElectron()
+    );
+    announce(info?.title ?? message);
+  } else {
+    toast.error(`Request failed: ${message}`, { id: 'request', duration: 5000 });
+  }
 }
 
 /**
@@ -277,9 +289,11 @@ export function useHttpRequestPage() {
     [httpRequest?.settings, globalSettings]
   );
 
-  // Failures and cancellation already reach screen readers through their toasts
-  // (sonner's live region); a real response only shows visually, so announce it.
-  const { announceRequestComplete } = useRequestAnnouncements();
+  // A real response only shows visually, so announce it; failures are
+  // announced in `reportFailure`, cancellation through its toast. "Request
+  // sent" is not announced: the response skeleton is a status region already,
+  // and most sends finish before the announcement would be read.
+  const { announceRequestComplete, announceRequestFailed } = useRequestAnnouncements();
 
   // Cancels the active tab's send in flight, or else its running stream. The
   // executor honours the abort signal end to end.
@@ -324,6 +338,8 @@ export function useHttpRequestPage() {
     if (inFlightSends.has(originTabId)) return;
     // A new send replaces this tab's response, so end a stream still running.
     useActiveStreamStore.getState().stop(originTabId);
+    // …and any "Cancelled after …" notice from the previous send.
+    useCancelledSendStore.getState().clear(originTabId);
 
     const controller = new AbortController();
     inFlightSends.set(originTabId, controller);
@@ -539,7 +555,7 @@ export function useHttpRequestPage() {
       // shows the outcome, so just clear the in-flight toast rather than
       // stacking a redundant success one.
       if (responseData.status === 0) {
-        reportFailure(originTabId, responseData.body);
+        reportFailure(originTabId, responseData.body, announceRequestFailed);
       } else {
         toast.dismiss('request');
         announceRequestComplete(responseData.status, responseData.time);
@@ -552,6 +568,16 @@ export function useHttpRequestPage() {
         const tabClosed = !useRequestStore.getState().tabs.some((tab) => tab.id === originTabId);
         if (!tabClosed && (owner === undefined || owner === controller)) {
           toast.info('Request cancelled', { id: 'request', duration: 2000 });
+          // A buffered send (not yet handed to a stream panel, which shows its
+          // own "Stopped" state) keeps the previous response on screen: mark
+          // the tab so the pane says the response is from before the cancel.
+          if (!released) {
+            const shown = useRequestStore.getState().tabs.find((t) => t.id === originTabId);
+            useCancelledSendStore.getState().mark(originTabId, {
+              elapsedMs: Date.now() - startTime,
+              responseId: shown?.response?.id,
+            });
+          }
         }
         return;
       }
@@ -589,7 +615,7 @@ export function useHttpRequestPage() {
           { resolvedUrl }
         )
       );
-      reportFailure(originTabId, errorMessage);
+      reportFailure(originTabId, errorMessage, announceRequestFailed);
     } finally {
       release();
     }
@@ -605,6 +631,7 @@ export function useHttpRequestPage() {
     globalSettings,
     addEntry,
     announceRequestComplete,
+    announceRequestFailed,
     updateRequestForTab,
   ]);
 

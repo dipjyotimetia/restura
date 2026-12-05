@@ -9,11 +9,12 @@ vi.mock('@/lib/shared/platform', async (importOriginal) => ({
 }));
 
 const announceRequestComplete = vi.hoisted(() => vi.fn());
+const announceRequestFailed = vi.hoisted(() => vi.fn());
 vi.mock('@/components/shared/AriaLiveAnnouncer', () => ({
   useRequestAnnouncements: () => ({
     announceRequestSent: vi.fn(),
     announceRequestComplete,
-    announceRequestFailed: vi.fn(),
+    announceRequestFailed,
   }),
 }));
 
@@ -589,6 +590,12 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
     });
     expect(signals[0]?.aborted).toBe(true);
     expect(useRequestStore.getState().loadingTabIds).toEqual([]);
+    // Each cancel marks its tab so the pane can say "Cancelled after …".
+    const { useCancelledSendStore } = await import('@/components/shared/lib/cancelledSends');
+    const marks = useCancelledSendStore.getState().byTab;
+    expect(Object.keys(marks).sort()).toEqual(['tab-a', 'tab-b']);
+    expect(marks['tab-a']?.elapsedMs).toEqual(expect.any(Number));
+    expect(marks['tab-a']?.responseId).toBeUndefined();
   });
 
   it("aborts a tab's in-flight send when the tab is closed (H-15)", async () => {
@@ -765,6 +772,7 @@ describe('useHttpRequestPage — screen-reader announcements', () => {
     });
     vi.resetModules();
     announceRequestComplete.mockClear();
+    announceRequestFailed.mockClear();
   });
 
   const send = async (url: string) => {
@@ -803,13 +811,21 @@ describe('useHttpRequestPage — screen-reader announcements', () => {
     expect(announceRequestComplete).toHaveBeenCalledWith(200, expect.any(Number));
   });
 
-  it('does not announce a transport failure (its error card already speaks)', async () => {
+  it('announces a transport failure by its classified title, not as a completed response', async () => {
     const axios = (await import('axios')).default as unknown as {
       post: ReturnType<typeof vi.fn>;
     };
     axios.post.mockRejectedValueOnce(new Error('Network Error'));
     await send('https://example.com/down');
     expect(announceRequestComplete).not.toHaveBeenCalled();
+    expect(announceRequestFailed).toHaveBeenCalledExactlyOnceWith(
+      'Couldn’t reach the Restura proxy'
+    );
+  });
+
+  it('announces a send that fails before the wire (URL validation)', async () => {
+    await send('not a url at all');
+    expect(announceRequestFailed).toHaveBeenCalledTimes(1);
   });
 });
 

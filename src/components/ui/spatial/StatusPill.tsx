@@ -1,22 +1,32 @@
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
 
-function pickColor(status: number): { color: string; bg: string; glow: string } {
-  if (status >= 200 && status <= 299) {
+type StatusTone = 'success' | 'info' | 'danger' | 'neutral';
+
+function toneFor(status: number, failed: boolean): StatusTone {
+  if (failed) return 'danger';
+  if (status >= 200 && status <= 299) return 'success';
+  if (status >= 300 && status <= 399) return 'info';
+  if (status >= 400) return 'danger';
+  return 'neutral';
+}
+
+function pickColor(tone: StatusTone): { color: string; bg: string; glow: string } {
+  if (tone === 'success') {
     return {
       color: 'var(--color-success)',
       bg: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
       glow: '0 0 8px color-mix(in srgb, var(--color-success) 45%, transparent)',
     };
   }
-  if (status >= 300 && status <= 399) {
+  if (tone === 'info') {
     return {
       color: 'var(--color-info)',
       bg: 'color-mix(in srgb, var(--color-info) 16%, transparent)',
       glow: '0 0 8px color-mix(in srgb, var(--color-info) 45%, transparent)',
     };
   }
-  if (status >= 400) {
+  if (tone === 'danger') {
     return {
       color: 'var(--color-danger)',
       bg: 'color-mix(in srgb, var(--color-danger) 18%, transparent)',
@@ -34,6 +44,11 @@ export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
   status: number;
   text?: string;
   showGlow?: boolean;
+  /**
+   * For a request that got no HTTP response (status 0): the classified failure
+   * ("Connection refused"). Shown in the danger tone in place of a bare "0".
+   */
+  failureLabel?: string | undefined;
   ref?: React.Ref<HTMLSpanElement>;
 }
 
@@ -41,15 +56,19 @@ export function StatusPill({
   status,
   text,
   showGlow = true,
+  failureLabel,
   className,
   style,
   ref,
   ...props
 }: StatusPillProps) {
-  const { color, bg, glow } = pickColor(status);
+  const failed = status === 0 && Boolean(failureLabel);
+  const tone = toneFor(status, failed);
+  const { color, bg, glow } = pickColor(tone);
   return (
     <span
       ref={ref}
+      data-tone={tone}
       className={cn(
         'inline-flex items-center gap-1.5 h-7 px-2.5 font-mono font-bold text-sp-12 tabular-nums rounded-sp-btn',
         className
@@ -63,8 +82,14 @@ export function StatusPill({
       {...props}
     >
       <span aria-hidden="true">●</span>
-      <span>{status}</span>
-      {text && <span className="font-normal opacity-80">{text}</span>}
+      {failed ? (
+        <span className="font-sans">{failureLabel}</span>
+      ) : (
+        <>
+          <span>{status}</span>
+          {text && <span className="font-normal opacity-80">{text}</span>}
+        </>
+      )}
     </span>
   );
 }
