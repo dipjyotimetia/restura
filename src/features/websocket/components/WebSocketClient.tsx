@@ -5,6 +5,7 @@ import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAn
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -507,6 +508,10 @@ function WebSocketClient() {
           </div>
 
           <DroppedNotice dropped={connection.droppedCount} />
+          <LogLiveSummary
+            count={appendedVersion(connection.messages.length, connection.droppedCount)}
+            noun="message"
+          />
           {/* Rows */}
           <div
             ref={stick.ref}

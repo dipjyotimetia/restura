@@ -204,7 +204,7 @@ export default function WelcomeOnboarding({ autoOpen = true }: WelcomeOnboarding
                   idx === currentStep
                     ? 'w-6 bg-primary'
                     : idx < currentStep
-                      ? 'w-1.5 bg-emerald-400'
+                      ? 'w-1.5 bg-success'
                       : 'w-1.5 bg-border'
                 )}
                 aria-hidden="true"

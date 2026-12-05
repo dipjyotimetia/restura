@@ -62,10 +62,10 @@ export function KeychainStatusBanner(): ReactElement | null {
     <div
       role="alert"
       aria-live="polite"
-      className="border-b border-amber-500/40 bg-amber-500/10 px-4 py-2 text-sm text-amber-800 dark:bg-amber-950/40 dark:text-amber-100"
+      className="border-b border-warning/40 bg-warning/10 px-4 py-2 text-sm text-foreground"
     >
       <div className="mx-auto flex max-w-7xl items-start gap-3">
-        <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" aria-hidden />
+        <ShieldOff className="mt-0.5 h-4 w-4 shrink-0 text-warning" aria-hidden />
         <div className="flex-1">
           <div className="flex items-center gap-2 font-medium">
             <AlertTriangle className="h-3.5 w-3.5" aria-hidden />
@@ -73,16 +73,16 @@ export function KeychainStatusBanner(): ReactElement | null {
               ? 'Encrypted storage is unavailable: the keychain could not unlock its key'
               : 'Secrets are stored without OS-keychain protection'}
           </div>
-          <p className="mt-1 text-xs text-amber-200/90">
+          <p className="mt-1 text-xs text-muted-foreground">
             {reasonText} {installHint(platform)}
           </p>
           {notice && (
-            <p className="mt-1 text-xs text-amber-100" role="status">
+            <p className="mt-1 text-xs text-foreground" role="status">
               {notice}
             </p>
           )}
           {status.plaintextStores.length > 0 && (
-            <p className="mt-1 text-xs text-amber-200/70">
+            <p className="mt-1 text-xs text-muted-foreground">
               Affected: {status.plaintextStores.join(', ')}
             </p>
           )}
@@ -91,7 +91,7 @@ export function KeychainStatusBanner(): ReactElement | null {
           type="button"
           onClick={() => void handleRotate()}
           disabled={rotating}
-          className="inline-flex items-center gap-1.5 rounded-md border border-amber-400/40 px-2.5 py-1 text-xs font-medium text-amber-100 transition hover:bg-amber-400/10 disabled:opacity-50"
+          className="inline-flex items-center gap-1.5 rounded-sp-btn border border-warning/40 px-2.5 py-1 text-xs font-medium text-foreground transition hover:bg-warning/10 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:opacity-50"
         >
           <RefreshCw className={`h-3 w-3 ${rotating ? 'animate-spin' : ''}`} aria-hidden />
           {rotating ? 'Checking…' : 'Re-check'}

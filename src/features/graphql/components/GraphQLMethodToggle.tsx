@@ -30,7 +30,7 @@ export function GraphQLMethodToggle({
   if (isSubscription) {
     return (
       <div
-        className={cn(base, 'bg-violet-500/[0.12] border-violet-500/25 text-violet-400')}
+        className={cn(base, 'bg-info/10 border-info/25 text-info')}
         aria-label="GraphQL subscription"
       >
         SUB

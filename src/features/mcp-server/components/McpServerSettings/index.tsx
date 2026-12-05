@@ -86,7 +86,7 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
                 {status.inFlight > 0 ? ` · ${status.inFlight} in progress` : ''}
               </span>
             ) : lastError ? (
-              <span className="text-rose-500">{lastError}</span>
+              <span className="text-danger">{lastError}</span>
             ) : (
               'Off. Agents see nothing while the server is off.'
             )

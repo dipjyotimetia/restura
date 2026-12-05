@@ -14,7 +14,7 @@ export function PostmanExportReportList({ report }: { report: PostmanExportRepor
     >
       {shown.map((entry, index) => (
         <li key={index} className="flex gap-2">
-          <span className="text-amber-400/70 shrink-0">›</span>
+          <span className="text-warning/70 shrink-0">›</span>
           <span>
             {entry.detail} (&quot;{entry.itemName}&quot;)
           </span>

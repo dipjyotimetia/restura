@@ -3,6 +3,7 @@ import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -533,6 +534,10 @@ function SocketIOClient() {
           </div>
 
           <DroppedNotice dropped={connection.droppedCount} />
+          <LogLiveSummary
+            count={appendedVersion(connection.events.length, connection.droppedCount)}
+            noun="event"
+          />
           <div
             ref={stick.ref}
             onScroll={stick.onScroll}
