@@ -9,7 +9,7 @@
     // compile; a separate preload tsconfig would split this cleanly but is
     // over-engineering for one file. Keep DOM here; rely on review for stray
     // `window` use in main-only modules.
-    "lib": ["ES2022", "DOM"],
+    "lib": ["ES2024", "DOM"],
     "outDir": "../dist/electron",
     "rootDir": "..",
     "moduleResolution": "nodenext",
