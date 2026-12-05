@@ -8,7 +8,11 @@ const { addEntry } = vi.hoisted(() => ({ addEntry: vi.fn() }));
 vi.mock('@/features/http/lib/requestExecutor', () => ({ executeRequest: vi.fn() }));
 vi.mock('@/store/useEnvironmentStore', () => ({
   useEnvironmentStore: {
-    getState: () => ({ getActiveEnvironment: () => null, resolveVariables: (t: string) => t }),
+    getState: () => ({
+      getActiveEnvironment: () => null,
+      getActiveEnvironmentChain: () => [],
+      resolveVariables: (t: string) => t,
+    }),
   },
 }));
 vi.mock('@/store/useSettingsStore', () => ({
