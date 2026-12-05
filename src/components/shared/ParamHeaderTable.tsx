@@ -177,7 +177,7 @@ export function ParamHeaderTable({
           !fill && bulkText !== null && 'hidden'
         )}
       >
-        <div>
+        <div data-testid="param-rows">
           {rows.map((row, i) => (
             <ParamRow
               key={row.id}
