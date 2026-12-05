@@ -47,11 +47,15 @@ export async function refreshOAuth2Auth(
   );
   const tokenType = res.token_type ?? o.tokenType;
   const refreshToken = res.refresh_token ?? refreshTokenStr;
-  const expiresAt = tokenExpiresAt(nowMs, res.expires_in) ?? o.expiresAt;
+  // No `expires_in` → the new token's lifetime is unknown. Keeping the old
+  // (already-expiring) expiresAt would re-refresh on every send, so drop it —
+  // the same rule the editor's token fetch applies.
+  const expiresAt = tokenExpiresAt(nowMs, res.expires_in);
+  const { expiresAt: _staleExpiry, ...rest } = o;
   return {
     ...auth,
     oauth2: {
-      ...o,
+      ...rest,
       accessToken: res.access_token,
       ...(tokenType !== undefined && { tokenType }),
       ...(refreshToken !== undefined && { refreshToken }),
@@ -84,10 +88,11 @@ export function persistableRefreshedAuth(
   const rotatedRefresh =
     n.refreshToken !== undefined && unwrapSecret(n.refreshToken) !== resolvedRefresh;
   const serverTokenType = n.tokenType !== undefined && n.tokenType !== r.tokenType;
+  const { expiresAt: _staleExpiry, ...templateRest } = t;
   return {
     ...template,
     oauth2: {
-      ...t,
+      ...templateRest,
       accessToken: n.accessToken,
       ...(n.expiresAt !== undefined && { expiresAt: n.expiresAt }),
       ...(rotatedRefresh && n.refreshToken !== undefined && { refreshToken: n.refreshToken }),
