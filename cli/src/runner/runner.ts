@@ -474,6 +474,7 @@ async function runCollectionWithSessions(
           durationMs: 0,
           bodyBytes: 0,
           errorMessage: err instanceof Error ? err.message : String(err),
+          transportError: true,
         })
       );
 
@@ -502,10 +503,17 @@ async function runCollectionWithSessions(
       // can never be a pass, even if the test script has a response-independent
       // assertion that passed. A protocol-level failure (MCP JSON-RPC error /
       // tool isError) is the reason an unasserted item failed.
+      // A genuine non-OK server answer (SSE 404, gRPC NOT_FOUND) is not a
+      // transport error: assertions on it decide, as in the app's runner. Only
+      // "no answer" outcomes (transport failure, refusal, nothing received)
+      // force a fail; other messages explain an unasserted failure.
+      const transportError = isNoAnswer(outcome) ? outcome.errorMessage : undefined;
       const verdict = settleVerdict({
         protocolPassed: outcome.passed,
-        transportError: outcome.errorMessage,
-        protocolError: outcome.protocolError,
+        transportError,
+        protocolError:
+          outcome.protocolError ??
+          (transportError === undefined ? outcome.errorMessage : undefined),
         fold,
         errorStyle: 'append',
       });
@@ -657,4 +665,14 @@ function skippedRunItems(
       status: 'skipped',
       reason: s.reason,
     }));
+}
+
+/**
+ * True when no genuine upstream answer came back: a transport failure, a CLI
+ * refusal, or nothing received at all (status 0 / no response metadata).
+ */
+function isNoAnswer(outcome: ExecuteOutcome): boolean {
+  if (outcome.transportError || outcome.refused) return true;
+  if (outcome.status === 0) return true;
+  return outcome.responseHeaders === undefined && outcome.grpcStatus === undefined;
 }
