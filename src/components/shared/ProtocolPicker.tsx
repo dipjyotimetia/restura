@@ -111,7 +111,7 @@ export function ProtocolMenuItems({
               onSelect(o.mode);
             }}
           >
-            <ProtoChip protocol={o.chip} className="w-12 justify-center" aria-hidden="true" />
+            <ProtoChip protocol={o.chip} className="w-[4.75rem] justify-start" aria-hidden="true" />
             {o.label}
             {reason ? <DesktopOnlyBadge title={reason} className="ml-auto" /> : hint?.(o.mode)}
           </Item>
