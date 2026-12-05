@@ -333,6 +333,29 @@ describe('sse-handler (StreamRegistry-backed)', () => {
     expect(mockEmitTo).toHaveBeenCalledWith(11, 'sse:open:raced', undefined);
   });
 
+  it('disconnect during DNS cancels a plain connect so it never opens a stream', async () => {
+    const dns = deferred<{ host: string; ip: string; port: number; family: 4 }>();
+    mockResolveSafe.mockImplementationOnce(() => dns.promise);
+    mockStreaming.mockImplementation(async () => ({
+      ok: true,
+      response: { status: 200, statusText: 'OK', body: new ReadableStream({ start() {} }) },
+    }));
+    const { event } = makeEvent(12);
+    const connect = handlerFor('sse:connect')(event, {
+      connectionId: 'pending',
+      url: 'https://example.com/stream',
+    });
+    await handlerFor('sse:disconnect')(event, { connectionId: 'pending' });
+    dns.resolve({ host: 'example.com', ip: '203.0.113.1', port: 443, family: 4 });
+    await expect(connect).resolves.toEqual({ success: false, error: 'Not connected' });
+    expect(mockStreaming).not.toHaveBeenCalled();
+    expect(mockEmitTo).not.toHaveBeenCalledWith(12, 'sse:open:pending', undefined);
+    // The pending slot is released: a fresh connect for the same id succeeds.
+    await expect(
+      handlerFor('sse:connect')(event, { connectionId: 'pending', url: 'https://example.com/s' })
+    ).resolves.toEqual({ success: true });
+  });
+
   it('tears down a connection when its renderer is destroyed', async () => {
     mockStreaming.mockResolvedValue({
       ok: true,
