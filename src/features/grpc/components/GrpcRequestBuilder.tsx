@@ -1,8 +1,11 @@
-import { Code2, Loader2, Radio } from 'lucide-react';
+import { Loader2, Radio } from 'lucide-react';
 import { useCallback, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
+import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
+import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
@@ -228,8 +231,13 @@ function GrpcRequestBuilder() {
       count?: number;
       badge?: string;
     }> = [
+      // Canonical order: payload · headers/metadata · auth · scripts · settings.
       { value: 'message', label: 'Message' },
-      { value: 'metadata', label: 'Metadata', count: activeMetadataCount },
+      {
+        value: 'metadata',
+        label: 'Metadata',
+        ...(activeMetadataCount > 0 ? { count: activeMetadataCount } : {}),
+      },
       {
         value: 'auth',
         label: 'Auth',
@@ -237,8 +245,8 @@ function GrpcRequestBuilder() {
           ? { badge: currentRequest.auth.type }
           : {}),
       },
-      { value: 'settings', label: 'Settings' },
       { value: 'scripts', label: 'Scripts', ...(hasScripts ? { badge: 'on' } : {}) },
+      { value: 'settings', label: 'Settings' },
     ];
     if (streamingMessages.length > 0 || streamLog.dropped > 0) {
       tabs.push({ value: 'streaming', label: 'Stream', count: streamingMessages.length });
@@ -255,6 +263,17 @@ function GrpcRequestBuilder() {
     streamLog.dropped,
     streamingMessages.length,
   ]);
+
+  const announcer = useOptionalAnnouncer();
+  const unresolvedVariables = useUnresolvedVariables(
+    currentRequest
+      ? [
+          currentRequest.url,
+          currentRequest.message,
+          ...currentRequest.metadata.filter((m) => m.enabled).flatMap((m) => [m.key, m.value]),
+        ]
+      : []
+  );
 
   const sendShortcut = useSendShortcut();
   if (!currentRequest) {
@@ -483,10 +502,14 @@ function GrpcRequestBuilder() {
       mirrorGrpcCallToConsole(grpcRequest, grpcResponse, scriptResult);
 
       if (grpcResponse.grpcStatus === 0) {
+        announcer?.announceSuccess(`gRPC call OK in ${grpcResponse.time} ms`);
         if (grpcResponse.messages) {
           streamLog.replace(grpcResponse.messages, grpcResponse.droppedMessages);
         }
       } else {
+        announcer?.announceError(
+          `gRPC call failed: ${grpcResponse.grpcStatus} ${grpcResponse.grpcStatusText || 'Unknown error'}`
+        );
         toast.error(`gRPC Error: ${grpcResponse.grpcStatus}`, {
           description: grpcResponse.grpcStatusText || 'Unknown error',
         });
@@ -499,6 +522,9 @@ function GrpcRequestBuilder() {
       const errorResponse = createErrorResponse(grpcRequest.id, error, startTime);
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
+      announcer?.announceError(
+        `gRPC call failed: ${error instanceof Error ? error.message : 'request failed'}`
+      );
 
       if (error instanceof GrpcClientError) {
         toast.error(`gRPC Error: ${error.statusCode}`, { description: error.message });
@@ -546,20 +572,25 @@ function GrpcRequestBuilder() {
 
   return (
     <div className="flex-1 flex flex-col min-h-0 p-2.5 gap-2.5">
-      {/* Method + URL invocation bar (full width) */}
-      <GrpcInvocationBar
-        methodType={grpcRequest.methodType}
-        url={grpcRequest.url}
-        isLoading={isLoading}
-        isFormValid={!!isFormValid()}
-        streamControl={streamControl}
-        urlError={validation.url.error}
-        isUrlValid={validation.url.valid}
-        onMethodTypeChange={handleMethodTypeChange}
-        onUrlChange={handleUrlChange}
-        onSend={handleSendRequest}
-        onCancelStream={cancelInFlight}
-      />
+      {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
+      <TargetBarPortal>
+        <GrpcInvocationBar
+          methodType={grpcRequest.methodType}
+          url={grpcRequest.url}
+          isLoading={isLoading}
+          isFormValid={!!isFormValid()}
+          streamControl={streamControl}
+          urlError={validation.url.error}
+          isUrlValid={validation.url.valid}
+          onMethodTypeChange={handleMethodTypeChange}
+          onUrlChange={handleUrlChange}
+          onSend={handleSendRequest}
+          onCancel={cancelInFlight}
+          onCancelStream={cancelInFlight}
+          onCode={() => setCodeOpen(true)}
+          unresolvedVariables={unresolvedVariables}
+        />
+      </TargetBarPortal>
 
       {/* Request builder body — single column. The response panel is a
           resizable sibling supplied by the route (ResizableLayout), so this
@@ -631,17 +662,6 @@ function GrpcRequestBuilder() {
               onMethodChange={handleMethodChange}
               onMethodTypeChange={handleMethodTypeChange}
             />
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setCodeOpen(true)}
-              aria-label="Generate code"
-              title="Export as grpcurl / buf curl"
-              className="h-8 shrink-0 text-sp-12"
-            >
-              <Code2 className="mr-1.5 h-3.5 w-3.5" />
-              Code
-            </Button>
           </div>
 
           {reflectionResult && !reflectionResult.success && (
