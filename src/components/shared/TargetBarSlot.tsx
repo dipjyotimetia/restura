@@ -24,7 +24,13 @@ export function TargetBarPortal({ children }: { children: ReactNode }) {
  * Hosts a full-width target-bar slot above `children` (the split layout).
  * Same outer padding as the WebSocket / SSE connection bars.
  */
-export function TargetBarHost({ children, className }: { children: ReactNode; className?: string }) {
+export function TargetBarHost({
+  children,
+  className,
+}: {
+  children: ReactNode;
+  className?: string;
+}) {
   const [slot, setSlot] = useState<HTMLDivElement | null>(null);
   return (
     <TargetBarSlotContext.Provider value={slot}>

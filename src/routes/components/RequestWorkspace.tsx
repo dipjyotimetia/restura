@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
 import ResizableLayout from '@/components/shared/ResizableLayout';
-import { TargetBarHost } from '@/components/shared/TargetBarSlot';
 import ResponseViewer from '@/components/shared/ResponseViewer';
+import { TargetBarHost } from '@/components/shared/TargetBarSlot';
 import RequestBuilder from '@/features/http/components/RequestBuilder';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useRequestStore } from '@/store/useRequestStore';
