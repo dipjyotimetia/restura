@@ -13,7 +13,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { Label } from '@/components/ui/label';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -232,7 +231,7 @@ export function WorkflowBuilder({
           <TabsList className="grid grid-cols-3 w-full">
             <TabsTrigger value="graph">Graph</TabsTrigger>
             <TabsTrigger value="document">Workflow JSON</TabsTrigger>
-            <TabsTrigger value="bindings">Bindings</TabsTrigger>
+            <TabsTrigger value="bindings">Inputs &amp; variables</TabsTrigger>
           </TabsList>
           <TabsContent
             value="document"
@@ -240,9 +239,9 @@ export function WorkflowBuilder({
             hidden={activeTab !== 'document'}
             className="min-h-0 flex-1 space-y-2"
           >
-            <Label>
+            <p className="text-sm text-muted-foreground">
               Advanced workflow definition. JSON only; the Restura-safe profile is runnable.
-            </Label>
+            </p>
             <WorkflowJsonEditor
               ariaLabel="Workflow JSON"
               document="workflow"
@@ -263,7 +262,8 @@ export function WorkflowBuilder({
             className="min-h-0 flex-1 space-y-2"
           >
             <p className="text-sm text-muted-foreground">
-              Typed task-path references only. Credentials and executable behavior are rejected.
+              Values the workflow reads at run time, as typed task-path references. Credentials and
+              executable behavior are rejected.
             </p>
             <WorkflowJsonEditor
               ariaLabel="Workflow bindings JSON"
@@ -296,7 +296,7 @@ export function WorkflowBuilder({
           </p>
         )}
         {saved && (
-          <p className="flex items-center gap-1 text-sm text-green-600">
+          <p className="flex items-center gap-1 text-sm text-success">
             <Check className="h-4 w-4" /> Saved as a validated workflow.
           </p>
         )}

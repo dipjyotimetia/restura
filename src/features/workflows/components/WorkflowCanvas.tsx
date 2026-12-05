@@ -432,7 +432,7 @@ function CanvasInner({ collectionId, model, onChange }: WorkflowCanvasProps) {
             </span>
             <span>
               <b>Output</b>
-              <small>Project the final result</small>
+              <small>Choose what the workflow returns</small>
             </span>
           </Button>
         </div>

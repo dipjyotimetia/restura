@@ -67,11 +67,15 @@ describe('LoadTestDialog progress and recording', () => {
     const total = screen.getByRole('spinbutton', { name: 'Total requests' }) as HTMLInputElement;
     const concurrency = screen.getByRole('spinbutton', { name: 'Concurrency' }) as HTMLInputElement;
     fireEvent.change(total, { target: { value: '999999' } });
-    expect(total.getAttribute('aria-describedby')).toBe('load-test-iterations-cap');
+    expect(total.getAttribute('aria-describedby')).toBe(
+      'load-test-iterations-help load-test-iterations-cap'
+    );
     expect(screen.getByRole('status')).toBeTruthy();
     fireEvent.change(total, { target: { value: '0' } });
     expect(total.value).toBe('1');
-    expect(total.getAttribute('aria-describedby')).toBeNull();
+    expect(total.getAttribute('aria-describedby')).toBe('load-test-iterations-help');
+    expect(total).toHaveAccessibleDescription('How many requests to send in total.');
+    expect(concurrency).toHaveAccessibleDescription('How many requests run at the same time.');
     expect(screen.queryByRole('status')).toBeNull();
     fireEvent.change(concurrency, { target: { value: '-4' } });
     expect(concurrency.value).toBe('1');
