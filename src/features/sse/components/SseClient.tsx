@@ -5,7 +5,7 @@ import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { StreamSplit } from '@/components/shared/StreamSplit';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import AuthConfiguration from '@/features/auth/components/AuthConfig';
+import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
 import { SseCodeDialog } from '@/features/sse/components/SseCodeDialog';
 import { cancelSseHistory, queueSseHistory } from '@/features/sse/lib/sseHistory';
 import { sseExportName } from '@/features/sse/lib/sseLogExport';
@@ -184,8 +184,14 @@ export default function SseClient() {
         />
       </div>
       <div className="pt-3 mt-3 border-t border-sp-line">
-        <Label className="text-sp-11 text-sp-muted mb-2 block">Auth</Label>
-        <AuthConfiguration auth={request.auth} onChange={(auth) => update({ auth })} />
+        <h3 className="sp-label mb-2">Auth</h3>
+        <AuthTab
+          request={request}
+          onChange={(auth) => update({ auth })}
+          groups={HEADER_AUTH_GROUPS}
+          ariaLabel="SSE authentication type"
+          className="rounded-sp-panel border border-sp-line"
+        />
       </div>
       <div className="flex items-center gap-2 pt-3 mt-3 border-t border-sp-line">
         <Switch

@@ -11,8 +11,7 @@ import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
-import AuthConfiguration from '@/features/auth/components/AuthConfig';
-import { InheritedAuthHint } from '@/features/auth/components/InheritedAuthHint';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import {
   GRAPHQL_SENT_BODY_OPTION,
   parseGraphQLErrors,
@@ -730,11 +729,14 @@ function GraphQLRequestBuilder() {
             )}
 
             {activeTab === 'auth' && (
-              <div className="p-3 overflow-auto h-full">
-                {isSubscription && <SubscriptionAuthNotice request={httpRequest} />}
-                <InheritedAuthHint request={httpRequest} />
-                <AuthConfiguration auth={httpRequest.auth} onChange={handleAuthChange} />
-              </div>
+              <AuthTab
+                request={httpRequest}
+                onChange={handleAuthChange}
+                ariaLabel="GraphQL authentication type"
+                notices={
+                  isSubscription ? <SubscriptionAuthNotice request={httpRequest} /> : undefined
+                }
+              />
             )}
 
             {activeTab === 'scripts' && (
