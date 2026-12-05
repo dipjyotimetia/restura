@@ -63,7 +63,7 @@ export function duplicateRequestItem(item: CollectionItem, siblingNames: string[
 /**
  * Deep-clone a whole collection with fresh ids at every level — the
  * collection itself, every folder/request item, every inner request, and
- * every collection-variable row — so the duplicate is fully independent of
+ * every collection- and folder-variable row — so the duplicate is fully independent of
  * the source (open tabs, runs, and file-collection registrations key off
  * these ids). The clone is mutated in place; the source is untouched.
  *
@@ -85,6 +85,7 @@ export function duplicateCollection(collection: Collection, existingNames: strin
       stripForDuplicate(item);
       item.id = uuidv4();
       if (item.request) item.request.id = uuidv4();
+      item.variables?.forEach((v) => (v.id = uuidv4()));
       if (item.items) reId(item.items);
     }
   };

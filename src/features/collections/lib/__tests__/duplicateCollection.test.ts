@@ -96,3 +96,39 @@ describe('duplicateCollection', () => {
     expect(internalToOC(dup).info.name).toBe('My API copy');
   });
 });
+
+describe('duplicateCollection — folder variables', () => {
+  it('gives folder variable rows fresh ids and leaves the source untouched', () => {
+    const withFolderVars: Collection = {
+      ...source,
+      items: [
+        {
+          id: 'f1',
+          name: 'Folder',
+          type: 'folder',
+          variables: [{ id: 'fv1', key: 'k', value: 'v', enabled: true }],
+          items: [
+            {
+              id: 'f2',
+              name: 'Inner',
+              type: 'folder',
+              variables: [{ id: 'fv2', key: 'k2', value: 'v2', enabled: true }],
+              items: [],
+            },
+          ],
+        },
+      ],
+    };
+    const dup = duplicateCollection(withFolderVars, []);
+    const outer = dup.items[0];
+    const inner = outer?.items?.[0];
+    const ids = [outer?.variables?.[0]?.id, inner?.variables?.[0]?.id];
+    expect(ids.map((id) => id === 'fv1' || id === 'fv2')).toMatchInlineSnapshot(`
+      [
+        false,
+        false,
+      ]
+    `);
+    expect(withFolderVars.items[0]?.variables?.[0]?.id).toBe('fv1');
+  });
+});
