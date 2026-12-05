@@ -126,9 +126,9 @@ const isContainer = (v: unknown): v is Record<string, unknown> | unknown[] =>
   v !== null && typeof v === 'object';
 
 function valueClass(v: unknown): string {
-  if (typeof v === 'string') return 'text-[var(--color-success)]';
+  if (typeof v === 'string') return 'text-success';
   if (typeof v === 'number') return 'text-sp-accent';
-  if (typeof v === 'boolean' || v === null) return 'text-[var(--color-warning)]';
+  if (typeof v === 'boolean' || v === null) return 'text-warning';
   return 'text-sp-dim';
 }
 

@@ -69,7 +69,7 @@ export function ProviderCatalog({
                 className={cn(
                   'mt-1.5 h-2 w-2 shrink-0 rounded-full',
                   connected === true
-                    ? 'bg-emerald-500'
+                    ? 'bg-success'
                     : connected === false
                       ? 'bg-destructive'
                       : 'bg-sp-dim'
@@ -117,7 +117,7 @@ export function ProviderCatalog({
                 {busy?.id === config.id && busy.action === 'test' ? (
                   <RefreshCw className="h-3 w-3 animate-spin" />
                 ) : connected ? (
-                  <CheckCircle2 className="h-3 w-3 text-emerald-500" />
+                  <CheckCircle2 className="h-3 w-3 text-success" />
                 ) : (
                   <XCircle className="h-3 w-3" />
                 )}

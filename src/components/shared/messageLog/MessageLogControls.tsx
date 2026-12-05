@@ -55,7 +55,7 @@ export function FreezeToggle({
       aria-pressed={frozen}
       aria-label={frozen ? 'Resume live messages' : 'Freeze message view'}
       title={frozen ? 'Resume live messages' : 'Freeze the view (messages keep arriving)'}
-      className={cn(iconButton, frozen && 'text-[var(--color-warning)]')}
+      className={cn(iconButton, frozen && 'text-warning')}
     >
       {frozen ? <Play className="h-3.5 w-3.5" /> : <Pause className="h-3.5 w-3.5" />}
       {frozen && newCount > 0 && (
@@ -282,10 +282,7 @@ export function ConnectErrorBanner({ error }: { error: string | null }) {
         background: 'color-mix(in oklch, var(--color-danger) 10%, transparent)',
       }}
     >
-      <AlertCircle
-        className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--color-danger)]"
-        aria-hidden="true"
-      />
+      <AlertCircle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
       <span className="min-w-0 break-words">
         <span className="font-medium">Connection failed: </span>
         {error}

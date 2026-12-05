@@ -658,7 +658,9 @@ describe('AgentWorkbench runs', () => {
       target: { value: JSON.stringify(SUITE) },
     });
     await user.click(screen.getByRole('button', { name: 'Run' }));
-    expect(await screen.findByRole('dialog', { name: 'Tool approval' })).toHaveTextContent('write');
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
+    ).toHaveTextContent('write');
     await user.click(
       screen.getByRole('button', { name: approved ? 'Approve tool call' : 'Deny tool call' })
     );
@@ -698,11 +700,14 @@ describe('AgentWorkbench runs', () => {
     });
 
     await user.click(screen.getByRole('button', { name: 'Run' }));
-    expect(await screen.findByRole('dialog', { name: 'Tool approval' })).toBeVisible();
-    await user.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
+    ).toBeVisible();
+    // The modal dialog makes the page inert to the pointer; cancel the run directly.
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel', hidden: true }));
 
     await waitFor(() => expect(decision).toBe('denied'));
-    expect(screen.queryByRole('dialog', { name: 'Tool approval' })).toBeNull();
+    expect(screen.queryByRole('alertdialog', { name: 'Tool approval required' })).toBeNull();
   });
 
   it('marks a desktop bundle report failed when its committed baseline regresses', async () => {

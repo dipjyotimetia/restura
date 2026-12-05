@@ -36,9 +36,10 @@ import { StatusChip } from './StatusChip';
  */
 function winRateTint(rate: number): string {
   const intensity = Math.min(1, Math.abs(rate - 0.5) * 2);
-  const alpha = (0.32 * intensity).toFixed(3);
-  // emerald-500 / red-500 to match the pass/fail palette used elsewhere.
-  return rate >= 0.5 ? `rgba(16, 185, 129, ${alpha})` : `rgba(239, 68, 68, ${alpha})`;
+  const percent = (32 * intensity).toFixed(1);
+  // The success / danger tokens, to match the pass/fail palette used elsewhere.
+  const token = rate >= 0.5 ? 'var(--color-success)' : 'var(--color-danger)';
+  return `color-mix(in srgb, ${token} ${percent}%, transparent)`;
 }
 
 export function Arena() {
@@ -172,6 +173,10 @@ export function Arena() {
           </div>
           <div className="space-y-1.5">
             <span className="sp-label">Contestants (≥ 2)</span>
+            <p className="text-sp-11 text-sp-dim">
+              The models that compete: each answers every case, and the judge picks a winner per
+              pair.
+            </p>
             <ModelChecklist
               models={checklistEntries}
               selected={selectedSet}
@@ -202,7 +207,7 @@ export function Arena() {
               </SelectContent>
             </Select>
             {judgeIsContestant && (
-              <p className="flex items-start gap-1.5 text-sp-11 text-amber-500">
+              <p className="flex items-start gap-1.5 text-sp-11 text-warning">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
                 The judge is also a contestant — models tend to prefer their own outputs, which
                 skews the ranking. Prefer a neutral judge.
@@ -255,7 +260,15 @@ export function Arena() {
           </div>
           {estimatedMatches > 0 && (
             <div className="flex items-center justify-between rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2 text-sp-11">
-              <span className="text-sp-muted">Planned round robin</span>
+              <span
+                className="text-sp-muted"
+                title="Every contestant is compared with every other contestant on each case"
+              >
+                Planned round robin
+                <span className="block text-sp-10 text-sp-dim">
+                  Every pair of models, on every case
+                </span>
+              </span>
               <span className="font-medium tabular-nums text-sp-text">
                 {plural(estimatedMatches, 'judged match', 'judged matches')}
               </span>

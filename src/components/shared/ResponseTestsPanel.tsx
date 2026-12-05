@@ -41,9 +41,9 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
       {errors.length > 0 && (
         <div
           role="alert"
-          className="rounded-sp-btn border border-[var(--color-danger)]/40 p-2 text-sp-12"
+          className="rounded-sp-btn border border-danger/40 p-2 text-sp-12"
         >
-          <p className="font-medium text-[var(--color-danger)]">Test script error</p>
+          <p className="font-medium text-danger">Test script error</p>
           {errors.map((err, i) => (
             <p key={i} className="font-mono text-sp-muted whitespace-pre-wrap">
               {err}
@@ -59,12 +59,12 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
           >
             {t.passed ? (
               <CheckCircle2
-                className="h-4 w-4 shrink-0 mt-px text-[var(--color-success)]"
+                className="h-4 w-4 shrink-0 mt-px text-success"
                 aria-label="Passed"
               />
             ) : (
               <XCircle
-                className="h-4 w-4 shrink-0 mt-px text-[var(--color-danger)]"
+                className="h-4 w-4 shrink-0 mt-px text-danger"
                 aria-label="Failed"
               />
             )}

@@ -1,5 +1,6 @@
 import { Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
+import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
   FreezeToggle,
@@ -11,6 +12,7 @@ import { Floater } from '@/components/ui/spatial';
 import { sseToLogEntries } from '@/features/sse/lib/sseLogExport';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { formatClockTime } from '@/lib/shared/console-format';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn } from '@/lib/shared/utils';
 
@@ -66,15 +68,6 @@ const DEFAULT_STYLE: EventStyle = {
 
 function styleFor(eventName: string): EventStyle {
   return EVENT_STYLES[eventName.toLowerCase()] ?? DEFAULT_STYLE;
-}
-
-function formatTs(ms: number): string {
-  const d = new Date(ms);
-  const hh = String(d.getHours()).padStart(2, '0');
-  const mm = String(d.getMinutes()).padStart(2, '0');
-  const ss = String(d.getSeconds()).padStart(2, '0');
-  const mss = String(d.getMilliseconds()).padStart(3, '0');
-  return `${hh}:${mm}:${ss}.${mss}`;
 }
 
 function LegendDot({ name }: { name: string }) {
@@ -177,11 +170,13 @@ export function SseEventTimeline({
       </div>
 
       <DroppedNotice dropped={droppedCount} />
+      <LogLiveSummary count={appendedVersion(log.length, droppedCount)} noun="event" />
       {/* Timeline body */}
       <div
         ref={stick.ref}
         onScroll={stick.onScroll}
         role="log"
+        aria-live="off"
         aria-label="SSE events"
         className="relative flex-1 overflow-y-auto px-4 py-3"
         data-stream-rapid={rapidStream || undefined}
@@ -217,7 +212,7 @@ export function SseEventTimeline({
                     }}
                   >
                     <span className="font-mono text-sp-dim text-right tabular-nums">
-                      {formatTs(entry.timestamp)}
+                      {formatClockTime(entry.timestamp)}
                     </span>
                     <span className="flex items-center justify-center pt-0.5">
                       <span
@@ -230,9 +225,7 @@ export function SseEventTimeline({
                         }}
                       />
                     </span>
-                    <span className="font-mono text-[var(--color-warning)] italic truncate">
-                      {entry.message}
-                    </span>
+                    <span className="font-mono text-warning italic truncate">{entry.message}</span>
                   </li>
                 );
               }
@@ -248,7 +241,7 @@ export function SseEventTimeline({
                   }}
                 >
                   <span className="font-mono text-sp-dim text-sp-11 text-right tabular-nums pt-[3px]">
-                    {formatTs(entry.timestamp)}
+                    {formatClockTime(entry.timestamp)}
                   </span>
                   <span className="flex items-center justify-center pt-1.5">
                     <span

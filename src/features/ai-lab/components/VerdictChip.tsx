@@ -21,7 +21,7 @@ export function VerdictChip({
         notEvaluated
           ? 'bg-sp-hover text-sp-muted'
           : passed
-            ? 'bg-emerald-500/15 text-emerald-500'
+            ? 'bg-success/15 text-success'
             : 'bg-destructive/15 text-destructive',
         className
       )}

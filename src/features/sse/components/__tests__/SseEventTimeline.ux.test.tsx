@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
+import { formatClockTime } from '@/lib/shared/console-format';
 import SseEventTimeline from '../SseEventTimeline';
 
 const entry = (i: number): SseLogEntry => ({
@@ -58,5 +59,11 @@ describe('SseEventTimeline UX', () => {
     );
     expect(log.scrollTop).toBe(100);
     expect(screen.getByRole('button', { name: /Jump to latest/ })).toBeTruthy();
+  });
+
+  it('uses the shared clock format and keeps the fast log out of the live region', () => {
+    renderTimeline([entry(1_700_000_000_456)]);
+    expect(screen.getAllByText(formatClockTime(1_700_000_000_456)).length).toBeGreaterThan(0);
+    expect(screen.getByRole('log', { name: 'SSE events' })).toHaveAttribute('aria-live', 'off');
   });
 });
