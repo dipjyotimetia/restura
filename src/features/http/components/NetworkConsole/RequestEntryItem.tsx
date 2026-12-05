@@ -12,7 +12,6 @@ import {
   Zap,
 } from 'lucide-react';
 import { toast } from 'sonner';
-import { Badge } from '@/components/ui/badge';
 import { Checkbox } from '@/components/ui/checkbox';
 import {
   ContextMenu,
@@ -21,10 +20,10 @@ import {
   ContextMenuSeparator,
   ContextMenuTrigger,
 } from '@/components/ui/context-menu';
+import { MethodChip, ProtoChip } from '@/components/ui/spatial';
 import {
   formatBytes,
   formatRelativeTime,
-  getMethodColor,
   getStatusTextColor,
   httpLikeStatus,
 } from '@/lib/shared/console-format';
@@ -67,7 +66,6 @@ export default function RequestEntryItem({
   slowThresholdMs = 1000,
 }: RequestEntryItemProps) {
   const { request, response, timestamp } = entry;
-  const methodColor = getMethodColor(request.method);
   const displayStatus = httpLikeStatus(entry.protocol, response.status);
   const statusColor = getStatusTextColor(displayStatus);
   const removeEntry = useConsoleStore((s) => s.removeEntry);
@@ -174,24 +172,21 @@ export default function RequestEntryItem({
             <div className="flex items-center gap-2 mb-1">
               {/* gRPC "methods" are full service paths — truncate rather than
                   push the status and protocol badges out of the row. */}
-              <Badge
-                variant="outline"
+              <MethodChip
+                method={request.method}
+                size="sm"
                 title={request.method}
-                className={cn('min-w-0 text-sp-11 px-1.5 py-0 font-semibold', methodColor)}
-              >
-                <span className="truncate">{request.method}</span>
-              </Badge>
+                className="min-w-0 shrink"
+              />
               <span className={cn('shrink-0 text-xs font-medium tabular-nums', statusColor)}>
                 {displayStatus || 'ERR'}
               </span>
               {entry.protocol && entry.protocol !== 'http' && (
-                <Badge variant="outline" className="shrink-0 text-sp-11 px-1 py-0 uppercase">
-                  {entry.protocol}
-                </Badge>
+                <ProtoChip protocol={entry.protocol} className="shrink-0" />
               )}
               {isSlow && (
                 <span title={`Slow (≥${slowThresholdMs}ms)`}>
-                  <Zap className="h-3 w-3 text-amber-500" aria-hidden="true" />
+                  <Zap className="h-3 w-3 text-warning" aria-hidden="true" />
                 </span>
               )}
               {entry.pinned && (
@@ -208,16 +203,14 @@ export default function RequestEntryItem({
                 <div
                   className={cn(
                     'h-full rounded-full',
-                    isSlow ? 'bg-red-500' : response.time < 200 ? 'bg-emerald-500' : 'bg-amber-500'
+                    isSlow ? 'bg-danger' : response.time < 200 ? 'bg-success' : 'bg-warning'
                   )}
                   style={{ width: `${barPct}%` }}
                 />
               </div>
             )}
             <div className="flex items-center gap-3 mt-1 text-sp-11 text-muted-foreground">
-              <span className={cn(isSlow && 'text-amber-600 dark:text-amber-400')}>
-                {formatDuration(response.time)}
-              </span>
+              <span className={cn(isSlow && 'text-warning')}>{formatDuration(response.time)}</span>
               {entry.requestSize != null && (
                 <span title="Request size">↑ {formatBytes(entry.requestSize)}</span>
               )}
@@ -226,9 +219,7 @@ export default function RequestEntryItem({
                 <span
                   className={cn(
                     'font-mono tabular-nums',
-                    passedTests === totalTests
-                      ? 'text-emerald-600 dark:text-emerald-400'
-                      : 'text-red-600 dark:text-red-400'
+                    passedTests === totalTests ? 'text-success' : 'text-danger'
                   )}
                   title="Test assertions"
                 >
@@ -262,7 +253,7 @@ export default function RequestEntryItem({
             <button
               type="button"
               onClick={() => removeEntry(entry.id)}
-              className="opacity-0 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-red-500 transition-opacity focus-visible:opacity-100"
+              className="opacity-0 group-hover/entry:opacity-100 p-0.5 rounded text-muted-foreground hover:text-danger transition-opacity focus-visible:opacity-100"
               aria-label="Remove entry"
               title="Remove"
             >
@@ -322,7 +313,7 @@ export default function RequestEntryItem({
         </ContextMenuItem>
         <ContextMenuItem
           onClick={() => removeEntry(entry.id)}
-          className="text-red-500 focus:text-red-500"
+          className="text-danger focus:text-danger"
         >
           <Trash2 className="h-3.5 w-3.5 mr-2" />
           Remove entry

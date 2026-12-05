@@ -12,9 +12,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground shadow-md hover:shadow-lg hover:bg-primary/90 hover:brightness-110 border border-transparent',
+          'bg-primary text-primary-foreground hover:bg-primary/90 hover:brightness-110 border border-transparent',
         destructive:
-          'bg-destructive text-destructive-foreground shadow-md hover:shadow-lg hover:bg-destructive/90 hover:brightness-110 border border-transparent',
+          'bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:brightness-110 border border-transparent',
         outline:
           'border border-sp-line bg-sp-surface text-foreground hover:bg-sp-surface-hi hover:border-sp-line-strong',
         secondary:
@@ -27,11 +27,11 @@ export const buttonVariants = cva(
         cta: 'sp-cta text-white hover:brightness-110 disabled:opacity-50',
       },
       size: {
-        default: 'h-8 px-3 py-2 text-[13px] rounded-md [&_svg]:size-4',
-        sm: 'h-7 rounded-md px-2.5 text-xs [&_svg]:size-3.5',
-        lg: 'h-9 rounded-md px-4 text-sm [&_svg]:size-5',
-        icon: 'h-8 w-8 rounded-md [&_svg]:size-4',
-        'icon-sm': 'h-7 w-7 rounded-md [&_svg]:size-3.5',
+        default: 'h-8 px-3 py-2 text-[13px] rounded-sp-btn [&_svg]:size-4',
+        sm: 'h-7 rounded-sp-btn px-2.5 text-xs [&_svg]:size-3.5',
+        lg: 'h-9 rounded-sp-btn px-4 text-sm [&_svg]:size-5',
+        icon: 'h-8 w-8 rounded-sp-btn [&_svg]:size-4',
+        'icon-sm': 'h-7 w-7 rounded-sp-btn [&_svg]:size-3.5',
         // Canonical primary-action size — h-8/32px, pill, used with variant="cta".
         // text-[13px] (not text-sp-13) so tailwind-merge keeps it as font-size and
         // does NOT drop the variant's text-white (custom text-sp-* classes collide

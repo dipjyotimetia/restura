@@ -44,7 +44,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { METHOD_COLORS, PROTOCOL_COLORS, PROTOCOL_LABELS } from '@/lib/shared/constants';
+import { RequestChip } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
@@ -595,10 +595,6 @@ const RequestRow = memo(function RequestRow({
 }: RequestRowProps) {
   const indent = Math.min(depth, 3) * 10;
   const request = item.request;
-  const label =
-    request?.type === 'http' ? request.method : (PROTOCOL_LABELS[request?.type ?? ''] ?? 'REQ');
-  const color =
-    request?.type === 'http' ? METHOD_COLORS[request.method] : PROTOCOL_COLORS[request?.type ?? ''];
 
   const handleClick = (e: MouseEvent) => {
     e.stopPropagation();
@@ -658,14 +654,10 @@ const RequestRow = memo(function RequestRow({
             style={{ marginLeft: indent }}
             onClick={handleClick}
           >
-            <span
-              className={cn(
-                'shrink-0 rounded px-1 py-0.5 text-sp-11 font-mono font-medium leading-none',
-                color ?? 'bg-muted text-muted-foreground border border-border'
-              )}
-            >
-              {label}
-            </span>
+            <RequestChip
+              type={request?.type}
+              method={request?.type === 'http' ? request.method : undefined}
+            />
             {isRenaming ? (
               <RenameInput
                 actions={actions}

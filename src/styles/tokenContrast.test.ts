@@ -34,7 +34,7 @@ const DARK_SURFACE: Rgb = [29, 33, 45]; // ~ oklch(20.5% .015 267)
 
 const tokens = [
   ...css.matchAll(
-    /--color-((?:method|proto|success|warning|danger|info|neutral)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
+    /--color-((?:method|proto|success|warning|danger|destructive|info|neutral)[a-z-]*): light-dark\((#[0-9a-f]{6}), (#[0-9a-f]{6})\);/g
   ),
 ].map((m) => ({ name: m[1] as string, light: hex(m[2] as string), dark: hex(m[3] as string) }));
 
@@ -53,6 +53,53 @@ describe('status / method colour tokens', () => {
       expect(ratio(t.dark, DARK_SURFACE)).toBeGreaterThanOrEqual(4.5);
     });
   }
+
+  it('destructive is an alias of the danger pair', () => {
+    const danger = tokens.find((t) => t.name === 'danger');
+    const destructive = tokens.find((t) => t.name === 'destructive');
+    expect(destructive).toBeDefined();
+    expect(destructive).toEqual({ ...danger, name: 'destructive' });
+  });
+
+  it('gives each of the 9 protocols its own clearly separated hue', () => {
+    const protos = tokens.filter((t) => t.name.startsWith('proto-'));
+    expect(protos.map((t) => t.name).sort()).toMatchInlineSnapshot(`
+      [
+        "proto-gql",
+        "proto-grpc",
+        "proto-http",
+        "proto-kafka",
+        "proto-mcp",
+        "proto-mqtt",
+        "proto-socketio",
+        "proto-sse",
+        "proto-ws",
+      ]
+    `);
+    // Euclidean RGB distance: "nearly the same" pairs (Kafka/GraphQL were ~9,
+    // Socket.IO/WS 0) must not come back.
+    const dist = (a: Rgb, b: Rgb) => Math.hypot(...a.map((v, i) => v - (b[i] as number)));
+    for (const [i, a] of protos.entries()) {
+      for (const b of protos.slice(i + 1)) {
+        const pair = `${a.name} vs ${b.name}`;
+        expect(dist(a.light, b.light), `${pair} (light)`).toBeGreaterThan(45);
+        expect(dist(a.dark, b.dark), `${pair} (dark)`).toBeGreaterThan(45);
+      }
+    }
+  });
+
+  it('defines the AI Lab card radius, float shadow, scrim and control heights', () => {
+    for (const name of [
+      '--radius-sp-card',
+      '--shadow-sp-float',
+      '--color-scrim',
+      '--size-control-sm',
+      '--size-control-md',
+      '--size-control-lg',
+    ]) {
+      expect(css, name).toMatch(new RegExp(`${name}:`));
+    }
+  });
 
   it('.sp-cta fills with the white-label-safe accent token', () => {
     expect(css).toMatch(/\.sp-cta\s*\{\s*background: var\(--sp-accent-fill\)/);

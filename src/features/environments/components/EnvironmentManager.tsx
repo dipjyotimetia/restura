@@ -130,7 +130,9 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
             {hint
               ? hint
               : `${stats.varCount} variable${stats.varCount === 1 ? '' : 's'}${
-                  stats.secretCount > 0 ? ` · ${stats.secretCount} secret` : ''
+                  stats.secretCount > 0
+                    ? ` · ${stats.secretCount} secret${stats.secretCount === 1 ? '' : 's'}`
+                    : ''
                 }`}
           </div>
         </div>
@@ -142,7 +144,7 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
         className={cn(
           'opacity-0 group-hover:opacity-100 transition-opacity shrink-0 mr-1',
           'inline-flex items-center justify-center size-6 rounded-sp-btn',
-          'text-sp-muted hover:text-rose-400 hover:bg-sp-surface',
+          'text-sp-muted hover:text-danger hover:bg-sp-surface',
           'focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
         )}
       >
@@ -396,7 +398,7 @@ function DropdownItem({ icon: Icon, destructive, onSelect, children }: DropdownI
         'flex items-center gap-2 h-8 px-2.5 rounded-sp-btn text-sp-12-5 cursor-pointer',
         'outline-none transition-colors',
         destructive
-          ? 'text-rose-400 data-[highlighted]:bg-rose-500/10'
+          ? 'text-danger data-[highlighted]:bg-danger/10'
           : 'text-sp-text data-[highlighted]:bg-sp-hover'
       )}
     >
@@ -531,15 +533,10 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50',
+            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{
-            background: 'rgba(0,0,0,0.55)',
-            backdropFilter: 'blur(6px)',
-            WebkitBackdropFilter: 'blur(6px)',
-          }}
         />
         <DialogPrimitive.Content
           aria-label="Environments"

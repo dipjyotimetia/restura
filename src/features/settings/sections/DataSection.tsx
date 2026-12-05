@@ -58,7 +58,7 @@ function DataButton({
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
         'disabled:opacity-50 disabled:cursor-not-allowed',
         danger
-          ? 'border-rose-500/30 bg-rose-500/5 text-rose-500 dark:text-rose-400 hover:bg-rose-500/10 hover:border-rose-400/60'
+          ? 'border-danger/30 bg-danger/5 text-danger hover:bg-danger/10 hover:border-danger/60'
           : 'border-sp-line bg-sp-surface text-sp-text hover:bg-sp-hover'
       )}
     >
@@ -254,9 +254,7 @@ export function DataSection() {
               }}
             />
           </div>
-          {status.message && (
-            <p className="text-sp-11 text-amber-500 dark:text-amber-400">{status.message}</p>
-          )}
+          {status.message && <p className="text-sp-11 text-warning">{status.message}</p>}
         </Floater>
       </section>
 

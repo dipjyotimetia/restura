@@ -149,7 +149,7 @@ export default function EntryCompareDialog({
                           key={row.key}
                           className={cn(
                             'flex gap-2',
-                            row.changed && 'bg-amber-500/10 -mx-2 px-2 rounded'
+                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded'
                           )}
                         >
                           <span className="text-primary/80 min-w-[120px]">{row.key}:</span>
@@ -199,7 +199,7 @@ export default function EntryCompareDialog({
                           key={row.key}
                           className={cn(
                             'flex gap-2',
-                            row.changed && 'bg-amber-500/10 -mx-2 px-2 rounded'
+                            row.changed && 'bg-warning/10 -mx-2 px-2 rounded'
                           )}
                         >
                           <span className="text-primary/80 min-w-[120px]">{row.key}:</span>
@@ -278,8 +278,8 @@ function DiffSection({ title, entries }: { title: string; entries: LineDiffEntry
               key={i}
               className={cn(
                 'px-3 py-px whitespace-pre-wrap break-words',
-                e.op === 'added' && 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
-                e.op === 'removed' && 'bg-red-500/10 text-red-700 dark:text-red-300',
+                e.op === 'added' && 'bg-success/10 text-success',
+                e.op === 'removed' && 'bg-danger/10 text-danger',
                 e.op === 'equal' && 'text-sp-muted'
               )}
             >

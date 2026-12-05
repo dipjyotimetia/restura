@@ -65,7 +65,7 @@ export function AppearanceSection() {
       <FieldGroup label="Theme">
         <FieldRow
           label="Color scheme"
-          hint="Dark mode applies the full Spatial Depth glass palette."
+          hint="Dark uses translucent glass surfaces."
           control={
             <Segmented<'light' | 'dark' | 'system'>
               value={currentTheme}

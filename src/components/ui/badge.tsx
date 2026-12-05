@@ -27,8 +27,8 @@ const badgeVariants = cva(
         patch:
           'border-transparent bg-method-patch/15 text-method-patch font-mono text-[10px] font-bold uppercase',
         options:
-          'border-transparent bg-muted text-muted-foreground font-mono text-[10px] font-bold uppercase',
-        head: 'border-transparent bg-muted text-muted-foreground font-mono text-[10px] font-bold uppercase',
+          'border-transparent bg-method-options/15 text-method-options font-mono text-[10px] font-bold uppercase',
+        head: 'border-transparent bg-method-head/15 text-method-head font-mono text-[10px] font-bold uppercase',
         mono: 'border border-sp-line bg-sp-surface-hi text-foreground font-mono text-[10px]',
       },
     },
