@@ -9,10 +9,9 @@
  */
 import { v4 as uuidv4 } from 'uuid';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
-import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
+import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { shouldRefreshOAuth2 } from '@/features/auth/lib/tokenRefresh';
-import { activeEnvironmentValues } from '@/features/http/lib/activeEnvironmentValues';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { computeLoadStats } from '@/lib/shared/loadStats';
@@ -74,15 +73,14 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
   // test of a request that inherits ancestor auth would fire unauthenticated.
   const inherited = resolveInheritedAuthForSend(request);
   const effectiveRequest = withEffectiveAuth(request, inherited?.auth);
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, environmentValues, secretVariables, sendSecretNames } =
+    buildActiveRequestVariableResolution();
   const activeTab = useRequestStore.getState().getActiveTab();
   const savedRequestId = activeTab?.savedRequestId;
   const collection = savedRequestId
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;
   const collectionVars = buildValueMap({ collection: collection?.variables });
-  // `pm.environment` reads the environment scope only (Postman).
-  const environmentVars = activeEnvironmentValues(collection?.id);
   const envStore = useEnvironmentStore.getState();
   const globalSettings = useSettingsStore.getState().settings;
   // Fresh maps per iteration: the executor mutates `envVars` (and the
@@ -90,7 +88,8 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
   const build = (sendRequest: HttpRequest) => ({
     request: sendRequest,
     envVars: { ...values },
-    environmentVars: { ...environmentVars },
+    // `pm.environment` reads the environment scope only (Postman).
+    ...(environmentValues ? { environmentVars: { ...environmentValues } } : {}),
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings,
@@ -100,14 +99,10 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     signal,
   });
   /** Save a refreshed token where an interactive send would (useHttpRequestPage). */
-  const persistRefreshedAuth = (refreshed: AuthConfig) => {
-    if (request.auth?.type === 'oauth2') {
-      if (activeTab?.id)
-        useRequestStore.getState().updateRequestForTab(activeTab.id, { auth: refreshed });
-    } else if (inherited) {
-      persistRefreshedInheritedAuth(request.id, refreshed);
-    }
-  };
+  const persistRefreshedAuth = (refreshed: AuthConfig) =>
+    persistRefreshedSendAuth(request, inherited !== undefined, refreshed, (auth) => {
+      if (activeTab?.id) useRequestStore.getState().updateRequestForTab(activeTab.id, { auth });
+    });
   return { effectiveRequest, build, persistRefreshedAuth };
 }
 

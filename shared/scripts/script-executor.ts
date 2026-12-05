@@ -22,9 +22,9 @@ import {
 import {
   bindPmCookies,
   buildKvNamespace,
+  environmentNamespaceOptions,
   hasOwnKey,
   readOwnKey,
-  writeOwnKey,
 } from './script-executor-namespaces';
 import {
   bindRequestGlobal,
@@ -922,24 +922,11 @@ class ScriptExecutor {
 
     // Top-level `environment` and `globals` namespaces. Both expose the
     // same get/set/unset/has surface as their `pm.*` aliases below.
-    // `environment` / `pm.environment` read the environment scope when the host
-    // supplied it (Postman), else the merged map. Writes still land in the
-    // merged map too, so the rest of the request sees them.
-    const environmentOptions: Parameters<typeof buildKvNamespace>[3] = {
-      onWrite: (key) => {
-        this.scriptWrittenVars.add(key);
-        const scope = this.environmentScope;
-        if (!scope) return;
-        if (hasOwnKey(this.envVars, key)) writeOwnKey(scope, key, this.envVars[key] as string);
-        else delete scope[key];
-      },
-      ...(this.environmentScope
-        ? {
-            read: (key: string) =>
-              this.environmentScope ? readOwnKey(this.environmentScope, key) : undefined,
-          }
-        : {}),
-    };
+    const environmentOptions = environmentNamespaceOptions(
+      this.envVars,
+      this.environmentScope,
+      (key) => this.scriptWrittenVars.add(key)
+    );
     const envObj = buildKvNamespace(
       vm,
       this.envVars,

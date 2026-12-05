@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { markCancelledSend, useCancelledSendStore } from '@/components/shared/lib/cancelledSends';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
-import { persistRefreshedInheritedAuth } from '@/features/auth/lib/persistInheritedAuth';
+import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAuth';
 import { resolveInheritedAuthFor } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { parseCurlCommand } from '@/features/collections/lib/importers/curl';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
@@ -12,7 +12,6 @@ import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
-import { activeEnvironmentValues } from '@/features/http/lib/activeEnvironmentValues';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import { pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import {
@@ -373,6 +372,7 @@ export function useHttpRequestPage() {
       // mutations on top and mutates this map in place.
       const {
         values: envVars,
+        environmentValues: environmentVars,
         secretVariables,
         sendSecretNames,
       } = buildActiveRequestVariableResolution();
@@ -390,8 +390,6 @@ export function useHttpRequestPage() {
       // redirect this request's script writes to the newly active one.
       const scriptEnvironmentId = scriptEnvironmentTargetId(collection?.id);
       const collectionVars = buildValueMap({ collection: collection?.variables });
-      // `pm.environment` reads the environment scope only (Postman).
-      const environmentVars = activeEnvironmentValues(collection?.id);
 
       // Folder/collection auth inheritance: a request with no auth of its own
       // picks up the nearest configured ancestor auth — same rule the
@@ -471,11 +469,9 @@ export function useHttpRequestPage() {
           controller.signal.throwIfAborted();
           const done = await streaming.finish(terminal);
           controller.signal.throwIfAborted();
-          if (streaming.refreshedAuth && httpRequest.auth?.type === 'oauth2') {
-            updateRequestForTab(originTabId, { auth: streaming.refreshedAuth });
-          } else if (streaming.refreshedAuth && inherited) {
-            persistRefreshedInheritedAuth(httpRequest.id, streaming.refreshedAuth);
-          }
+          persistRefreshedSendAuth(httpRequest, !!inherited, streaming.refreshedAuth, (auth) =>
+            updateRequestForTab(originTabId, { auth })
+          );
           applyScriptOutcome(originTabId, done, scriptTarget);
           recordSend(httpRequest, done.response, done.sentHeaders, done.scriptResult, resolvedUrl);
         } finally {
@@ -516,15 +512,10 @@ export function useHttpRequestPage() {
         return;
       }
 
-      // Persist a refreshed OAuth2 token. Auth the request owns goes back onto the
-      // request; a refreshed *inherited* auth must not be materialised onto the
-      // request, so it is written to the folder/collection that owns it (a rotating
-      // refresh token would otherwise be lost and the next refresh fail).
-      if (result.refreshedAuth && httpRequest.auth?.type === 'oauth2') {
-        updateRequestForTab(originTabId, { auth: result.refreshedAuth });
-      } else if (result.refreshedAuth && inherited) {
-        persistRefreshedInheritedAuth(httpRequest.id, result.refreshedAuth);
-      }
+      // Persist a refreshed OAuth2 token (own auth → request; inherited → its owner).
+      persistRefreshedSendAuth(httpRequest, !!inherited, result.refreshedAuth, (auth) =>
+        updateRequestForTab(originTabId, { auth })
+      );
 
       const responseData = result.response;
       setCurrentResponseForTab(originTabId, responseData);

@@ -96,6 +96,29 @@ export function buildKvNamespace(
   return namespace;
 }
 
+/**
+ * Options for `environment` / `pm.environment`. With an environment `scope`
+ * (the host supplied the environment's own values) reads see only that scope,
+ * as in Postman; without one they read the merged map. Writes land in the
+ * merged map either way (the rest of the request sees them) and are mirrored
+ * into the scope.
+ */
+export function environmentNamespaceOptions(
+  merged: Record<string, string>,
+  scope: Record<string, string> | undefined,
+  onWritten: (key: string) => void
+): KvNamespaceOptions {
+  return {
+    onWrite: (key) => {
+      onWritten(key);
+      if (!scope) return;
+      if (hasOwnKey(merged, key)) writeOwnKey(scope, key, merged[key] as string);
+      else delete scope[key];
+    },
+    ...(scope ? { read: (key: string) => readOwnKey(scope, key) } : {}),
+  };
+}
+
 /** Bind `pm.cookies`, resolving the URL-scoped adapter when a method runs. */
 export function bindPmCookies(
   vm: QuickJSContext,

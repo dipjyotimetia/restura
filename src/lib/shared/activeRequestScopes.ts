@@ -42,6 +42,12 @@ export function buildActiveRequestValueMap(): Record<string, string> {
 /** Values safe for the renderer plus opaque desktop-only SecretRef handles. */
 export function buildActiveRequestVariableResolution(): {
   values: Record<string, string>;
+  /**
+   * The active environment chain's own values (no globals, collection or folder
+   * values; SecretRef rows left out). Backs `pm.environment`, which in Postman
+   * reads the environment scope only.
+   */
+  environmentValues: Record<string, string>;
   secretVariables: Record<string, SecretValue>;
   /** Keys whose winning value in `values` is marked secret (mask before display). */
   secretNames: string[];
@@ -79,6 +85,19 @@ export function buildActiveRequestVariableResolution(): {
     collection: collectionRecord,
     folders,
   });
+  const environmentValues = buildValueMap({
+    baseEnvironment: baseEnvironment?.variables,
+    subEnvironment: subEnvironment?.variables,
+  });
+  for (const variable of [
+    ...(baseEnvironment?.variables ?? []),
+    ...(subEnvironment?.variables ?? []),
+  ]) {
+    const key = variable.key?.trim();
+    if (!variable.enabled || !key) continue;
+    if (variable.secretRef !== undefined) delete environmentValues[key];
+    else environmentValues[key] = variable.value;
+  }
   const secretVariables: Record<string, SecretValue> = {};
   const scopes = [
     baseEnvironment?.variables,
@@ -111,6 +130,7 @@ export function buildActiveRequestVariableResolution(): {
   ]);
   return {
     values,
+    environmentValues,
     secretVariables,
     secretNames: [...secretNames],
     sendSecretNames: [...sendSecretNames],
