@@ -235,6 +235,8 @@ export async function executeHttp(
         responseHeaders: response.headers,
         ...(response.setCookies ? { setCookies: response.setCookies } : {}),
         responseBody: response.body,
+        ...(response.bodyEncoding ? { responseBodyEncoding: response.bodyEncoding } : {}),
+        sentUrl: baseUrl,
       };
     }
     return {

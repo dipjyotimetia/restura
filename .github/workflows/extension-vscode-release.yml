@@ -84,7 +84,7 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          npm audit signatures
+          node scripts/audit-signatures.mjs
           npm rebuild @vscode/vsce-sign
 
       - name: Resolve + validate version

@@ -7,6 +7,7 @@ import { CompareWithPrevious } from '@/components/shared/CompareWithPrevious';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
+import { ResponseContractPanel } from '@/components/shared/ResponseContractPanel';
 import { ResponseEmptyState } from '@/components/shared/ResponseEmptyState';
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
@@ -106,6 +107,7 @@ type ResponseTab =
   | 'cookies'
   | 'timeline'
   | 'tests'
+  | 'contract'
   | 'preview'
   | 'visualize';
 type BodyFormat = 'pretty' | 'raw' | 'table' | 'tree';
@@ -126,6 +128,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     activeTab_?.scriptResult?.test?.visualization ??
     activeTab_?.scriptResult?.preRequest?.visualization;
   const testResults = activeTab_?.scriptResult?.test?.tests ?? [];
+  const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
   const responsePane = resolveResponsePaneState(isLoading, currentResponse);
   const [activeTab, setActiveTab] = useState<ResponseTab>('body');
@@ -207,6 +210,11 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   useEffect(() => {
     if (activeTab === 'errors' && graphqlErrors.length === 0) setActiveTab('body');
   }, [activeTab, graphqlErrors.length]);
+
+  // The Contract tab goes away with the response that had a contract result.
+  useEffect(() => {
+    if (activeTab === 'contract' && !contract) setActiveTab('body');
+  }, [activeTab, contract]);
   const showErrorPathInTree = (path: (string | number)[]) => {
     // Same 1 MB cap as the Tree option itself — never force a huge tree render.
     if (!canShowTree) return;
@@ -377,6 +385,21 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
         badge: `${testResults.filter((t) => t.passed).length}/${testResults.length}`,
       }),
     },
+    // Contract tab — only when the request's collection has an OpenAPI spec.
+    ...(contract
+      ? [
+          {
+            value: 'contract' as const,
+            label: 'Contract',
+            badge:
+              contract.status === 'pass'
+                ? 'Pass'
+                : contract.status === 'fail'
+                  ? `${contract.violations.length} failed`
+                  : 'Skipped',
+          } satisfies SubTab<ResponseTab>,
+        ]
+      : []),
     // Visualize tab — only present when the test script called
     // pm.visualizer.set. Postman's behaviour: the tab disappears on the
     // next request that doesn't visualize, which falls out of this
@@ -746,6 +769,10 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
 
                   {activeTab === 'tests' && (
                     <ResponseTestsPanel result={activeTab_?.scriptResult?.test} />
+                  )}
+
+                  {activeTab === 'contract' && contract && (
+                    <ResponseContractPanel check={contract} />
                   )}
 
                   {activeTab === 'visualize' && visualization && (

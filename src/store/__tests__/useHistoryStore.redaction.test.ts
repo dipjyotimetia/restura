@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { Request, Response } from '@/types';
-import { useHistoryStore } from '../useHistoryStore';
+import { useEnvironmentStore } from '../useEnvironmentStore';
+import { scrubHistoryItem, toHistoryResolvedUrl, useHistoryStore } from '../useHistoryStore';
 
 const httpRequest = {
   id: 'r1',
@@ -47,5 +48,99 @@ describe('history redaction (#924)', () => {
     expect(item.response?.headers['Set-Cookie']).toBe('');
     expect(item.response?.headers['Content-Type']).toBe('text/plain');
     expect(item.response?.setCookies).toEqual(['sid=[REDACTED]']);
+  });
+});
+
+describe('history redaction: re-send, resolved secrets, grpc metadata (#924)', () => {
+  beforeEach(() => {
+    useHistoryStore.getState().clearHistory();
+    useEnvironmentStore.setState({ environments: [], activeEnvironmentId: null });
+  });
+
+  it('keeps {{var}} credential templates so re-send re-resolves from the environment', () => {
+    const request = {
+      ...httpRequest,
+      url: 'https://api.test/x?api_key={{apiKey}}',
+      headers: [
+        { id: 'h1', key: 'Authorization', value: 'Bearer {{token}}', enabled: true },
+        { id: 'h2', key: 'X-Api-Key', value: 'literal-secret-value', enabled: true },
+      ],
+    } as unknown as Request;
+    useHistoryStore.getState().addHistoryItem(request, undefined, 'https://api.test/x?api_key=zzz');
+    const item = useHistoryStore.getState().history[0];
+    if (item?.request.type !== 'http') throw new Error('missing');
+    expect(item.request.url).toContain('{{apiKey}}');
+    expect(item.request.headers[0]?.value).toBe('Bearer {{token}}');
+    expect(item.request.headers[1]?.value).toBe('');
+    expect(JSON.stringify(item)).not.toContain('literal-secret-value');
+  });
+
+  it('blanks gRPC authorization metadata', () => {
+    const grpc = {
+      id: 'g1',
+      type: 'grpc',
+      name: 'g',
+      url: 'localhost:50051',
+      service: 'a.B',
+      method: 'C',
+      metadata: [
+        { id: 'm1', key: 'authorization', value: 'Bearer grpc-secret-token', enabled: true },
+        { id: 'm2', key: 'x-trace', value: 'ok', enabled: true },
+      ],
+    } as unknown as Request;
+    useHistoryStore.getState().addHistoryItem(grpc);
+    expect(JSON.stringify(useHistoryStore.getState().history[0])).not.toContain(
+      'grpc-secret-token'
+    );
+  });
+
+  it('masks resolved secret-variable values even under an innocuous query key', () => {
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'e',
+          name: 'e',
+          variables: [
+            { id: 'v', key: 'k', value: 'resolved-secret-value', enabled: true, secret: true },
+          ],
+        },
+      ],
+      activeEnvironmentId: 'e',
+    } as never);
+    useHistoryStore
+      .getState()
+      .addHistoryItem(httpRequest, undefined, 'https://api.test/x?q=resolved-secret-value&z=1');
+    const url = useHistoryStore.getState().history[0]?.resolvedUrl ?? '';
+    expect(url).not.toContain('resolved-secret-value');
+    expect(url).toContain('z=1');
+    expect(toHistoryResolvedUrl('https://a/?q=s3cr3t-value', ['s3cr3t-value'])).not.toContain(
+      's3cr3t-value'
+    );
+  });
+
+  it('migration scrubs entries persisted before write-time redaction', async () => {
+    const legacy = {
+      history: [
+        {
+          id: 'old',
+          timestamp: 1,
+          request: { ...httpRequest },
+          response,
+          resolvedUrl: 'https://user:pw@api.test/x?api_key=abc',
+        },
+      ],
+      favorites: [],
+      pageSize: 20,
+    };
+    const migrated = (await useHistoryStore.persist
+      .getOptions()
+      .migrate?.(structuredClone(legacy), 3)) as typeof legacy;
+    const json = JSON.stringify(migrated);
+    for (const leaked of ['Bearer secret', 'pw@', 'abc', '"sid=1"']) {
+      expect(json).not.toContain(leaked);
+    }
+    expect(migrated.history[0]?.id).toBe('old');
+    // Idempotent and tolerant of junk entries.
+    expect(() => scrubHistoryItem({ id: 'x', timestamp: 0 } as never)).not.toThrow();
   });
 });

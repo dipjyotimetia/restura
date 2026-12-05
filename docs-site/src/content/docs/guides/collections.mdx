@@ -35,9 +35,21 @@ On desktop, **Save to Collection** on a Kafka or MQTT tab stores a *connection p
 On web and desktop, **Save to Collection** on a WebSocket or Socket.IO tab stores the connection ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): the URL, handshake headers and the protocol settings (WebSocket subprotocols, reconnect, heartbeat, permessage-deflate and frame assertion; Socket.IO namespace, path, transports, query rows, handshake `auth` as rows or JSON, reconnect, timeout and emit options, subscribed events), the message you were composing and your saved messages / emits. Values are stored as typed — `{{variables}}` stay unresolved and are resolved when you connect or send.
 
 - Opening the item from the sidebar (it shows a **WS** / **SIO** badge), the command palette or a deep link opens a connection tab prefilled; it doesn't connect until you press **Connect**. **Save changes** (tab menu or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) on that tab updates the item in place.
-- They are connections, not requests: the collection runner and the CLI skip them with a notice (the runner counts them as skipped presets).
+- They are connections, not requests: the app's collection runner skips WebSocket and Socket.IO items with a notice (counted as skipped presets). The CLI runs WebSocket items (`--ws-duration`, `--ws-messages`) and lists Socket.IO, Kafka and MQTT items under `skippedItems` in its reports; `--fail-on-skip` turns any skipped item into exit `1`.
 - They round-trip through OpenCollection and git-native collections — WebSocket as a native `websocket` item, Socket.IO in `x-restura-socketio` (see the [reference](/reference/opencollection/#restura-extensions)) — and through Postman v3 (`websocket-request` / `socket.io-request`). Postman v2.1 cannot hold them (reported), and Insomnia / Bruno exports write a named "not supported" stub.
 - **Secrets.** Handshake headers, query rows and Socket.IO `auth` rows are stored like the live connection keeps them — in the collection, not converted to keychain handles. On export (with secrets excluded) credential-named header and query values, URL credentials (`user:password@` and `?access_token=`-style query values) and **every** Socket.IO handshake `auth` value are blanked — in a JSON auth payload, every literal value at any depth (`{{variable}}` references are kept). Message payloads and subprotocols are not redacted, like HTTP bodies — keep secrets in variables.
+
+## Contract testing (OpenAPI)
+
+Collection settings → **Contract** attaches an OpenAPI spec to a collection, by URL or pasted inline. Restura then checks HTTP responses against it:
+
+- **On send.** A **Contract** tab appears in the response pane (only when the request's collection has a spec). It shows pass, fail or skipped, the matched operation, and each violation with its path in the body (`/headers/<name>` for headers). The operation is matched by method and URL, or pinned by the request's `contractRef.operationId`.
+- **In app collection runs.** A violation adds a failed `Contract` assertion and fails the row. A pass never rescues a request that already failed.
+- **In the CLI.** `restura run` reports a `contract` result per request and fails it on a violation; `--no-contract` turns it off (see the [CLI reference](/reference/cli/)).
+
+A spec that cannot be loaded, a response that matches no operation, or a request that got no response is reported as **skipped**, never as a pass or a failure. Only HTTP requests are validated; other protocols are not.
+
+Known gaps: the CLI does not fetch URL-sourced specs (it warns and validates nothing; embed the spec or use a file source) and ignores folder-level overrides; the app honours a folder-level spec when one is present but the settings dialog only edits the collection's; file-sourced specs do not load in the app yet. The same spec also feeds the [mock server](/guides/mock-server/).
 
 ## Inheritance
 

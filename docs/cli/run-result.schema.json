@@ -1,0 +1,353 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://docs.restura.dev/cli/run-result.schema.json",
+  "title": "restura run --reporter json output",
+  "description": "The file written by `restura run --reporter json`. `schemaVersion` is an integer that increases only on a breaking change (a removed or retyped field). New optional fields are added without a bump, so consumers must ignore unknown properties.",
+  "type": "object",
+  "required": ["schemaVersion", "meta", "durationMs", "requests", "summary"],
+  "properties": {
+    "schemaVersion": {
+      "const": 1,
+      "description": "Version of this output format."
+    },
+    "meta": {
+      "type": "object",
+      "required": ["collectionName", "collectionDir", "startedAt"],
+      "properties": {
+        "collectionName": {
+          "type": "string"
+        },
+        "collectionDir": {
+          "type": "string"
+        },
+        "startedAt": {
+          "type": "integer",
+          "description": "Unix ms."
+        },
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Planned request count (filtered x iterations). Best-effort: script flow control can change the executed count."
+        },
+        "iteration": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Iteration count when --data drove the run."
+        }
+      },
+      "additionalProperties": true
+    },
+    "durationMs": {
+      "type": "number",
+      "minimum": 0
+    },
+    "requests": {
+      "type": "array",
+      "description": "One entry per executed (or refused / script-skipped) request, per iteration. Items the CLI cannot run are in `skippedItems`, never here.",
+      "items": {
+        "$ref": "#/$defs/requestResult"
+      }
+    },
+    "summary": {
+      "type": "object",
+      "required": ["total", "passed", "failed", "errored"],
+      "properties": {
+        "total": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Requests reported in `requests`. Excludes `skippedItems`."
+        },
+        "passed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "failed": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errored": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "notSent": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Requests refused before execution (a subset of errored). Absent when 0."
+        },
+        "skipped": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Requests skipped by pm.execution.skipRequest() (a subset of passed). Absent when 0."
+        },
+        "skippedItems": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Length of `skippedItems`. Absent when 0."
+        }
+      },
+      "additionalProperties": true
+    },
+    "skippedItems": {
+      "type": "array",
+      "minItems": 1,
+      "description": "Items the CLI cannot run (Kafka / MQTT / Socket.IO presets, Postman placeholders, unknown item types). Present only when something was skipped; `--fail-on-skip` turns it into exit code 1.",
+      "items": {
+        "type": "object",
+        "required": ["name", "path", "type", "status", "reason"],
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "path": {
+            "type": "string",
+            "description": "Slash-joined folder path plus name."
+          },
+          "type": {
+            "type": "string",
+            "description": "kafka, mqtt, socketio, placeholder, or the unknown item type."
+          },
+          "status": {
+            "const": "skipped"
+          },
+          "reason": {
+            "type": "string"
+          }
+        },
+        "additionalProperties": true
+      }
+    },
+    "importReport": {
+      "type": "object",
+      "description": "Postman inputs only: what the importer dropped or approximated.",
+      "required": ["sourceVersion", "warnings"],
+      "properties": {
+        "sourceVersion": {
+          "type": "string"
+        },
+        "warnings": {
+          "type": "array",
+          "items": {
+            "type": "object"
+          }
+        },
+        "skippedSymlinks": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      "additionalProperties": true
+    },
+    "interrupted": {
+      "const": true,
+      "description": "The run was cancelled (SIGINT / SIGTERM) before every planned request ran."
+    }
+  },
+  "additionalProperties": true,
+  "$defs": {
+    "requestResult": {
+      "type": "object",
+      "required": ["request", "status", "passed", "durationMs", "bodyBytes"],
+      "properties": {
+        "request": {
+          "type": "object",
+          "description": "Redacted projection of the request: identity, method, URL and auth with every secret field set to [redacted]. Headers, bodies, scripts and variables are never written.",
+          "required": ["relativePath", "folderPath", "type", "request"],
+          "properties": {
+            "relativePath": {
+              "type": "string"
+            },
+            "folderPath": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "enum": ["http", "grpc", "sse", "mcp", "websocket"]
+            },
+            "request": {
+              "type": "object",
+              "required": ["name", "type"],
+              "properties": {
+                "name": {
+                  "type": "string"
+                },
+                "type": {
+                  "enum": ["http", "grpc", "sse", "mcp", "websocket"]
+                },
+                "method": {
+                  "type": "string"
+                },
+                "url": {
+                  "type": "string",
+                  "description": "As saved: {{variables}} unresolved."
+                },
+                "auth": {
+                  "type": "object"
+                }
+              },
+              "additionalProperties": true
+            }
+          },
+          "additionalProperties": true
+        },
+        "status": {
+          "type": "integer",
+          "description": "HTTP status; 101 for a WebSocket upgrade; 0 for stream protocols without a status, errors and unsent requests."
+        },
+        "passed": {
+          "type": "boolean"
+        },
+        "durationMs": {
+          "type": "number",
+          "minimum": 0
+        },
+        "bodyBytes": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "errorMessage": {
+          "type": "string"
+        },
+        "responseHeaders": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "string"
+          }
+        },
+        "setCookies": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "assertions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["name", "passed"],
+            "properties": {
+              "name": {
+                "type": "string"
+              },
+              "passed": {
+                "type": "boolean"
+              },
+              "error": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "streamEvents": {
+          "type": "array",
+          "description": "SSE events or WebSocket frames (open / message / close).",
+          "items": {
+            "type": "object",
+            "required": ["data", "timestamp"],
+            "properties": {
+              "event": {
+                "type": "string"
+              },
+              "data": {
+                "type": "string"
+              },
+              "timestamp": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "grpcStatus": {
+          "type": "object",
+          "required": ["code", "message"],
+          "properties": {
+            "code": {
+              "type": "integer"
+            },
+            "message": {
+              "type": "string"
+            }
+          },
+          "additionalProperties": true
+        },
+        "iteration": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "0-based, with --data."
+        },
+        "notSent": {
+          "const": true
+        },
+        "skipped": {
+          "const": true,
+          "description": "A pre-request script called pm.execution.skipRequest()."
+        },
+        "consoleLogs": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["phase", "type", "message"],
+            "properties": {
+              "phase": {
+                "enum": ["pre-request", "test"]
+              },
+              "type": {
+                "enum": ["log", "error", "warn", "info"]
+              },
+              "message": {
+                "type": "string"
+              }
+            },
+            "additionalProperties": true
+          }
+        },
+        "contract": {
+          "type": "object",
+          "description": "OpenAPI contract check for an HTTP response (present when the collection attaches a spec and --no-contract is not passed). Messages and reason are redacted; the reason names only the URL path.",
+          "required": ["status", "violations"],
+          "properties": {
+            "status": {
+              "enum": ["pass", "fail", "skipped"]
+            },
+            "operationId": {
+              "type": "string"
+            },
+            "pathTemplate": {
+              "type": "string"
+            },
+            "matchedResponseKey": {
+              "type": ["string", "null"]
+            },
+            "violations": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["path", "message"],
+                "properties": {
+                  "path": {
+                    "type": "string"
+                  },
+                  "message": {
+                    "type": "string"
+                  },
+                  "keyword": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "reason": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "additionalProperties": true
+    }
+  }
+}

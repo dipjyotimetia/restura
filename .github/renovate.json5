@@ -170,6 +170,15 @@
       groupSlug: 'docs-site-minor-patch',
       automerge: true,
     },
+    // `astro check` refuses TypeScript 7 ("does not currently support
+    // TypeScript 7.0"). Keep docs-site on TS 6 until @astrojs/check supports
+    // it or the site moves to @astrojs/ts-content-mapper.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['docs-site/**'],
+      matchPackageNames: ['typescript'],
+      allowedVersions: '<7.0.0',
+    },
     {
       matchManagers: ['npm'],
       matchFileNames: ['docs-site/**'],

@@ -42,7 +42,7 @@ review like any other code.
 - **Dependency install scripts don't run in CI or release jobs.** Every
   install of the repo's dependencies passes `--ignore-scripts`. A job that
   needs a binary from an approved package rebuilds just that package
-  (`npm rebuild @sentry/cli electron-winstaller` in the desktop release,
+  (`npm rebuild electron-winstaller` in the desktop release,
   `npm rebuild @vscode/vsce-sign` when packaging the VS Code extension).
   Electron downloads its binary lazily on first launch, and electron-builder
   rebuilds native modules itself. Pinned CI tools under `.github/tools/`

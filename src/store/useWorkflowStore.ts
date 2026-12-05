@@ -9,7 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 
 /**
  * The renderer's workflow record intentionally contains only portable OWS
@@ -194,12 +194,17 @@ export const useWorkflowStore = create<WorkflowState>()(
         },
       }),
       {
-        name: 'workflow-storage',
-        version: 4,
-        storage: dexieStorageAdapters.workflows(),
-        partialize: (state) => ({ workflows: state.workflows }),
+        ...createPersistedStore<WorkflowState>({
+          store: 'workflows',
+          persistName: 'workflow-storage',
+          version: 4,
+          steps: [],
+          partialize: (state) => ({ workflows: state.workflows }),
+        }),
         // The application never transforms legacy graphs. Any record that is
-        // not a complete OWS artifact is dropped during hydration.
+        // not a complete OWS artifact is dropped during hydration. This
+        // replaces the factory's merge: validation is per record, so one bad
+        // workflow never discards the rest.
         merge: (persisted, current) => {
           const raw =
             isRecord(persisted) && Array.isArray(persisted.workflows) ? persisted.workflows : [];
@@ -210,9 +215,6 @@ export const useWorkflowStore = create<WorkflowState>()(
               return normalized ? [normalized] : [];
             }),
           };
-        },
-        onRehydrateStorage: () => (_state, error) => {
-          if (error) console.error('OWS workflow store rehydration failed:', error);
         },
       }
     ),

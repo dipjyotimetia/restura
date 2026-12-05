@@ -59,6 +59,11 @@ and will fail the `decryptValue` round-trip; on read the storage adapter
 logs and returns `null`, which is functionally the same outcome the user
 was already experiencing on every page refresh.
 
+## History and streaming credentials
+
+- History entries are redacted when written: literal credentials in headers, auth and the resolved URL (userinfo, credential-named query values, resolved secret-variable values) are blanked. Values that are only a `{{var}}` template are kept, so a history entry can still be re-sent. A store migration (v4) scrubs entries saved by earlier versions.
+- On web and self-host, WebSocket headers, Socket.IO `auth` / query / extra headers and MCP connection headers are not persisted; the in-memory session keeps them, and you re-enter them after a reload. Desktop keeps them in its encrypted store.
+
 ## Worker (Cloudflare)
 
 The Worker does not store user data. Requests are proxied and forgotten.

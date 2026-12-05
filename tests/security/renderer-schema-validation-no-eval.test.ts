@@ -14,9 +14,10 @@
  * before this file's stub, so emulate that fallback with `jitless` before any
  * schema module loads.
  */
+
+import type { AnyOpenAPISpec, OperationMatch } from '@shared/contracts/operationMatcher';
+import { validateResponse } from '@shared/contracts/validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { AnyOpenAPISpec, OperationMatch } from '@/features/contracts/lib/operationMatcher';
-import { validateResponse } from '@/features/contracts/lib/validator';
 import type { GenerationResponse, ProviderAdapter } from '../../shared/agent-lab/provider';
 import { ProviderRegistry } from '../../shared/agent-lab/provider';
 import { AgentRunner, type AgentRunResult, type AgentTool } from '../../shared/agent-lab/runner';

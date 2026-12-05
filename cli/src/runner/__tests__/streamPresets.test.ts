@@ -6,9 +6,9 @@ import { loadCollection } from '../collectionLoader';
 
 /**
  * WebSocket / Socket.IO connections (#1209): a native OC `websocket` item and a
- * root `x-restura-socketio` entry. They are not runnable requests — the CLI
- * must skip them with a notice (as the app's runner does) and still run every
- * ordinary request.
+ * root `x-restura-socketio` entry. WebSocket is runnable in the CLI (#881);
+ * Socket.IO is not, so it is skipped with a notice and a `skipped` entry with
+ * a reason, while every other request still runs.
  */
 const BUNDLED = `opencollection: "1.0.0"
 info:
@@ -50,17 +50,21 @@ describe('loadCollection with WebSocket / Socket.IO items', () => {
     await rm(dir, { recursive: true, force: true });
   });
 
-  it('skips them with a named notice and keeps runnable requests', async () => {
+  it('loads WebSocket as runnable and skips Socket.IO with a notice and a reason', async () => {
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       const result = await loadCollection(file);
-      expect(result.requests.map((r) => r.request.name)).toEqual(['Health']);
+      expect(result.requests.map((r) => [r.type, r.request.name])).toEqual([
+        ['http', 'Health'],
+        ['websocket', 'Feed'],
+      ]);
+      expect(result.skipped).toEqual([
+        expect.objectContaining({ name: 'Chat', type: 'socketio', path: 'Chat' }),
+      ]);
+      expect(result.skipped?.[0]?.reason).toMatch(/Socket\.IO/);
       const notices = stderr.mock.calls.map((call) => String(call[0]));
       expect(notices).toEqual(
-        expect.arrayContaining([
-          expect.stringContaining('skipping WebSocket preset "Live/Feed"'),
-          expect.stringContaining('skipping Socket.IO preset "Chat"'),
-        ])
+        expect.arrayContaining([expect.stringContaining('skipping Socket.IO preset "Chat"')])
       );
     } finally {
       stderr.mockRestore();

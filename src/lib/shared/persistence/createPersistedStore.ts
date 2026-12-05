@@ -9,11 +9,13 @@
  * Stores consume it via:
  *   create(persist((set,get) => ({ ... }), createPersistedStore<State>(descriptor)))
  *
- * Adopted by the version-1 stores (connection protocols, graphql/proto, console,
- * collectionRuns, globals). The multi-version stores (collections, history,
- * settings, request, environment, workflow, cookies) still hand-roll `persist`;
- * adopting them requires decomposing their monolithic `migrate` into
- * version-keyed `steps`, which is data-sensitive and done deliberately per store.
+ * Adopted by the connection-protocol, graphql/proto, console, collectionRuns,
+ * globals, workflow, cookies, ai-chat, eval-runs, arena and file-collection
+ * stores. The stores that still hand-roll `persist` (collections, history,
+ * settings, request, environment, ai-lab) have a monolithic `migrate`; adopting
+ * them requires decomposing it into version-keyed `steps`, which is
+ * data-sensitive and done deliberately per store. The `hand-wired persist
+ * storage` ratchet in scripts/architecture.config.mts caps that list.
  */
 
 import type { PersistOptions, PersistStorage } from 'zustand/middleware';
@@ -22,12 +24,18 @@ import { quarantineState } from './quarantine';
 import { runMigrations, validatePersistedState } from './runMigrations';
 import { migrationTelemetry } from './telemetry';
 import type { MigrationDescriptor } from './types';
+import { registerPersistedStoreVersion } from './versionRegistry';
 
 export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): PersistOptions<T> {
+  registerPersistedStoreVersion(descriptor.store, {
+    persistName: descriptor.persistName,
+    version: descriptor.version,
+  });
   // The adapter is a generic encrypted-blob store typed `PersistStorage<unknown>`;
   // each descriptor declares the exact T it persists, so narrowing here is
   // sound — descriptor.store selects the table whose typed slot matches T.
-  const storage = dexieStorageAdapters[descriptor.store]() as unknown as PersistStorage<T>;
+  const baseStorage = dexieStorageAdapters[descriptor.store]() as unknown as PersistStorage<T>;
+  const storage = descriptor.wrapStorage ? descriptor.wrapStorage(baseStorage) : baseStorage;
   const opts: PersistOptions<T> = {
     name: descriptor.persistName,
     version: descriptor.version,

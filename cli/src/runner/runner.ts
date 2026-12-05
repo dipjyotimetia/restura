@@ -8,6 +8,7 @@ import {
   sequenceCollectionRun,
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
+import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import type { HttpRequest } from '@shared/types';
 import type {
@@ -16,8 +17,10 @@ import type {
   RunMeta,
   RunResult,
   ScriptConsoleLine,
+  SkippedRunItem,
 } from '../reporters/types.js';
-import { type LoadedRequest, loadCollection } from './collectionLoader.js';
+import { type LoadedRequest, loadCollection, type SkippedItem } from './collectionLoader.js';
+import { checkOutcomeContract, loadCliContract } from './contract.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
 import { collectionTlsOverrideWarning } from './executors/http-transport.js';
@@ -115,6 +118,10 @@ export interface RunOptions {
   sseDurationMs?: number;
   /** SSE: stop after this many events. */
   sseMaxEvents?: number;
+  /** WebSocket: how long to hold a socket open (ms). */
+  wsDurationMs?: number;
+  /** WebSocket: stop after this many incoming messages. */
+  wsMaxMessages?: number;
   /** TLS options for outbound HTTPS (custom CA / client cert / insecure). */
   tls?: TlsOptions;
   /** Explicit HTTP(S) proxy URL. Overrides the HTTP_PROXY env var and composes with `tls`. */
@@ -125,6 +132,11 @@ export interface RunOptions {
    * report has any entry — something was dropped, approximated or skipped.
    */
   strictImport?: boolean;
+  /**
+   * Validate HTTP responses against the OpenAPI spec the collection attaches.
+   * Default on; `--no-contract` sets it false. No spec attached: nothing happens.
+   */
+  contract?: boolean;
   /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
   ignoreCollectionTlsOverrides?: boolean;
   /**
@@ -246,6 +258,13 @@ async function runCollectionWithSessions(
     const refusal = unavailableVariableRefusal(item, baseVars, 'private');
     if (refusal !== undefined) throw new Error(refusal);
   }
+  // Loaded once; an attached spec that cannot be read refuses the run (exit 2).
+  const contract =
+    options.contract === false
+      ? undefined
+      : await loadCliContract(loaded.meta.contractSpec, collectionDir, (m) =>
+          process.stderr.write(m)
+        );
   const versionWarning = httpVersionWarning(filtered);
   if (versionWarning) process.stderr.write(versionWarning);
   const transportWarning = requestTransportWarning(filtered, process.env, options.proxy);
@@ -431,6 +450,10 @@ async function runCollectionWithSessions(
               ? { sseDurationMs: options.sseDurationMs }
               : {}),
             ...(options.sseMaxEvents !== undefined ? { sseMaxEvents: options.sseMaxEvents } : {}),
+            ...(options.wsDurationMs !== undefined ? { wsDurationMs: options.wsDurationMs } : {}),
+            ...(options.wsMaxMessages !== undefined
+              ? { wsMaxMessages: options.wsMaxMessages }
+              : {}),
             ...(dispatcher ? { dispatcher } : {}),
             ...(options.tls ? { tls: options.tls } : {}),
             ...(options.proxy ? { proxy: options.proxy } : {}),
@@ -486,12 +509,33 @@ async function runCollectionWithSessions(
         fold,
         errorStyle: 'append',
       });
-      const allAssertions = fold.assertions;
+      let allAssertions = fold.assertions;
+      // Validation only ever adds a failure: a pass never rescues a failed verdict.
+      const contractCheck = contract
+        ? await checkOutcomeContract(contract, item, outcome).catch(
+            (err: unknown): RequestRunResult['contract'] => ({
+              status: 'skipped',
+              violations: [],
+              reason: `Contract check failed: ${err instanceof Error ? err.message : String(err)}`,
+            })
+          )
+        : undefined;
+      const contractFailed = contractCheck?.status === 'fail';
+      if (contractCheck && contractFailed) {
+        allAssertions = [
+          ...allAssertions,
+          {
+            name: `Contract: ${contractCheck.operationId ?? 'response'}`,
+            passed: false,
+            error: formatViolations(contractCheck.violations),
+          },
+        ];
+      }
 
       const result: RequestRunResult = {
         request: item,
         status: outcome.status,
-        passed: verdict.passed,
+        passed: verdict.passed && !contractFailed,
         durationMs: outcome.durationMs,
         bodyBytes: outcome.bodyBytes,
         ...(outcome.responseHeaders ? { responseHeaders: outcome.responseHeaders } : {}),
@@ -500,6 +544,7 @@ async function runCollectionWithSessions(
         ...(outcome.grpcStatus ? { grpcStatus: outcome.grpcStatus } : {}),
         ...(outcome.streamEvents ? { streamEvents: outcome.streamEvents } : {}),
         ...(allAssertions.length > 0 ? { assertions: allAssertions } : {}),
+        ...(contractCheck ? { contract: contractCheck } : {}),
         ...consoleLogsField(preResult, testResult),
         ...(isDataDriven ? { iteration: iter } : {}),
       };
@@ -553,6 +598,7 @@ async function runCollectionWithSessions(
   );
   const interrupted = options.signal?.aborted === true;
 
+  const skippedItems = skippedRunItems(loaded.skipped ?? [], options.filter);
   const notSent = results.filter((r) => r.notSent).length;
   const skipped = results.filter((r) => r.skipped).length;
   const summary: RunResult['summary'] = {
@@ -562,6 +608,7 @@ async function runCollectionWithSessions(
     errored: results.filter((r) => r.errorMessage !== undefined).length,
     ...(notSent > 0 ? { notSent } : {}),
     ...(skipped > 0 ? { skipped } : {}),
+    ...(skippedItems.length > 0 ? { skippedItems: skippedItems.length } : {}),
   };
 
   const final: RunResult = {
@@ -572,9 +619,42 @@ async function runCollectionWithSessions(
     durationMs: Date.now() - meta.startedAt,
     requests: results,
     summary,
+    ...(skippedItems.length > 0 ? { skippedItems } : {}),
     ...(interrupted ? { interrupted: true } : {}),
     ...(loaded.importReport ? { importReport: loaded.importReport } : {}),
   };
   await reporter.onEnd(final);
   return final;
+}
+
+/**
+ * The loader's unrunnable items as report entries, narrowed by the same
+ * `--folder` / `--include` / `--exclude` rules as requests (a filtered-out
+ * item was not asked for, so it is not reported as skipped).
+ */
+function skippedRunItems(
+  skipped: SkippedItem[],
+  filter: FilterOptions | undefined
+): SkippedRunItem[] {
+  const kept = filter
+    ? applyFilters(
+        skipped.map((s) => ({
+          relativePath: s.path,
+          folderPath: s.folderPath,
+          type: 'http' as const,
+          request: { name: s.name } as LoadedRequest['request'],
+        })),
+        filter
+      )
+    : null;
+  const keptPaths = kept ? new Set(kept.map((k) => k.relativePath)) : null;
+  return skipped
+    .filter((s) => keptPaths === null || keptPaths.has(s.path))
+    .map((s) => ({
+      name: s.name,
+      path: s.path,
+      type: s.type,
+      status: 'skipped',
+      reason: s.reason,
+    }));
 }

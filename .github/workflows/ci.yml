@@ -306,7 +306,7 @@ jobs:
       # (catches tampered tarballs / non-registry sources). Needs registry
       # access, so it runs right after install. (#1293)
       - name: Verify registry signatures
-        run: npm audit signatures
+        run: node scripts/audit-signatures.mjs
 
       - name: Static validation
         # Shared with local `npm run validate`: all product/tooling tsconfigs,

@@ -17,7 +17,11 @@ import {
   settleVerdict,
   skipVerdict,
 } from '@shared/collection-run/verdict';
+import { type ContractCheck, formatViolations } from '@shared/contracts/check';
+import { withDefaultScheme } from '@shared/protocol/default-scheme';
+import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
+import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
 import {
   mergeEnvironmentMutations,
   saveScriptEnvironmentWrites,
@@ -82,6 +86,12 @@ export interface CollectionRequestResult {
   skippedReason?: string;
   /** Sanitized bounded response evidence, never a raw response body. */
   evidence?: ResponseEvidence;
+  /**
+   * Contract validation of an HTTP response against the spec attached to the
+   * collection or folder. A `fail` also adds a failed `Contract` assertion and
+   * fails the row; absent when no spec is attached.
+   */
+  contract?: ContractCheck;
 }
 
 /** Safe replay/configuration summary. Resolved variables and data rows are intentionally excluded. */
@@ -458,6 +468,33 @@ async function runCollectionWithPool(
         });
         if (verdict.error !== undefined) result.error = verdict.error;
         result.status = verdict.passed ? 'success' : 'failed';
+        // Contract validation never rescues a failed verdict, only adds to it.
+        if (dispatchId === 'http') {
+          const contract = await checkResponseContract({
+            collection,
+            itemId: runnable.itemId,
+            request: authed as HttpRequest,
+            // Variables as the script phases left them (the executor mutates this map).
+            sentUrl: withDefaultScheme(
+              resolveVariableText((authed as HttpRequest).url, [requestVars])
+            ),
+            response,
+          });
+          if (contract) {
+            result.contract = contract;
+            if (contract.status === 'fail') {
+              result.status = 'failed';
+              result.assertions = [
+                ...result.assertions,
+                {
+                  name: `Contract: ${contract.operationId ?? 'response'}`,
+                  passed: false,
+                  error: formatViolations(contract.violations),
+                },
+              ];
+            }
+          }
+        }
         result.evidence = await buildResponseEvidence(
           response,
           retention === 'all' || result.status === 'failed' ? retention : 'metadata'

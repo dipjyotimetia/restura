@@ -1,12 +1,13 @@
 import { writeFile } from 'node:fs/promises';
 import { redactRunResult } from './redact.js';
-import type { Reporter, RunResult } from './types.js';
+import { type Reporter, RUN_RESULT_SCHEMA_VERSION, type RunResult } from './types.js';
 
 /**
  * Writes the RunResult as pretty-printed JSON to a file. Useful for
  * downstream tooling, archival, or piping into custom reporting. Requests are
  * reported as a redacted projection (`redact.ts`): no auth secrets, headers or
- * bodies reach the artifact.
+ * bodies reach the artifact. The top-level `schemaVersion` is the output
+ * contract version (docs/cli/run-result.schema.json).
  */
 export class JsonReporter implements Reporter {
   private readonly outputPath: string;
@@ -16,6 +17,7 @@ export class JsonReporter implements Reporter {
   }
 
   async onEnd(result: RunResult): Promise<void> {
-    await writeFile(this.outputPath, JSON.stringify(redactRunResult(result), null, 2), 'utf-8');
+    const output = { schemaVersion: RUN_RESULT_SCHEMA_VERSION, ...redactRunResult(result) };
+    await writeFile(this.outputPath, JSON.stringify(output, null, 2), 'utf-8');
   }
 }

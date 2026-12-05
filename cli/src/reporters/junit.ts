@@ -63,7 +63,14 @@ export function renderJUnitXml(result: RunResult): string {
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><error message="${escapeXml(r.errorMessage)}">${detail}</error></testcase>`;
       }
       if (!r.passed) {
-        const msg = failed.length > 0 ? `${failed.length} assertion(s) failed` : `HTTP ${r.status}`;
+        const violations = r.contract?.status === 'fail' ? r.contract.violations.length : 0;
+        const msg =
+          violations > 0
+            ? `${violations} contract violation(s)` +
+              (failed.length > 1 ? `, ${failed.length - 1} assertion(s) failed` : '')
+            : failed.length > 0
+              ? `${failed.length} assertion(s) failed`
+              : `HTTP ${r.status}`;
         const detail = escapeXml(failureDetail(r));
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><failure message="${escapeXml(msg)}">${detail}</failure></testcase>`;
       }
@@ -74,18 +81,29 @@ export function renderJUnitXml(result: RunResult): string {
     })
     .join('\n');
 
+  // Items the CLI could not run: one skipped testcase each, with the reason.
+  const skippedCases = (result.skippedItems ?? [])
+    .map(
+      (i) =>
+        `    <testcase classname="${escapeXml(i.type)}" name="${escapeXml(i.path)}" time="0.000"><skipped message="${escapeXml(i.reason)}"/></testcase>`
+    )
+    .join('\n');
+  const allCases = [cases, skippedCases].filter(Boolean).join('\n');
+
   const timestamp = new Date(result.meta.startedAt).toISOString();
   // A skip whose pre-request script failed is reported as an error above, not a skip.
-  const skipped = result.requests.filter((r) => r.skipped && !r.errorMessage && r.passed).length;
+  const skipped =
+    result.requests.filter((r) => r.skipped && !r.errorMessage && r.passed).length +
+    (result.skippedItems?.length ?? 0);
   const counts =
-    `tests="${result.summary.total}" failures="${result.summary.failed}" ` +
+    `tests="${result.summary.total + (result.skippedItems?.length ?? 0)}" failures="${result.summary.failed}" ` +
     `errors="${result.summary.errored}" time="${ms(result.durationMs)}" skipped="${skipped}"`;
 
   return [
     `<?xml version="1.0" encoding="UTF-8"?>`,
     `<testsuites name="${escapeXml(result.meta.collectionName)}" ${counts}>`,
     `  <testsuite name="${escapeXml(result.meta.collectionName)}" ${counts} timestamp="${timestamp}">`,
-    cases,
+    allCases,
     `  </testsuite>`,
     `</testsuites>`,
   ].join('\n');

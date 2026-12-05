@@ -54,7 +54,7 @@ Local mock server for stubbing responses without a real upstream (desktop).
 
 ### AI
 
-Chat panel with OpenAI, Anthropic, or OpenRouter. Sees the current request and response as context. Secrets and environment values are redacted before reaching the model; the request URL is sent as-is ([#977](https://github.com/dipjyotimetia/restura/issues/977)). BYO API key, stored in OS keychain.
+Chat panel with OpenAI, Anthropic, or OpenRouter. Sees the current request and response as context. Secrets and environment values are redacted before reaching the model; the request URL has userinfo, fragment, query values and secret-looking path segments masked, but the hostname and other path segments are still sent ([#977](https://github.com/dipjyotimetia/restura/issues/977)); response bodies and tool outputs are fenced as untrusted data. BYO API key, stored in OS keychain.
 
 AI Lab (desktop) — multi-model playground, datasets, eval runner with LLM-as-judge (incl. pairwise/preference), OpenAPI-driven test generation, an `http-exec` target that executes AI-generated requests through the real request executor, and Arena — round-robin model-vs-model judging with an Elo leaderboard. Providers include OpenAI, Anthropic, OpenRouter, Hugging Face, Azure OpenAI, Gemini, Amazon Bedrock and local runtimes. Agent suites can call saved requests, MCP servers, remote A2A agents and a QuickJS code sandbox as tools ([ADR 0037](adr/0037-agent-lab-suites-runtime-telemetry.md)). In CI, `restura agent eval` runs agent suites and `restura eval run` runs exported dataset evals, judges included, gated on a pass threshold ([ADR 0038](adr/0038-cli-judges-and-dataset-evals.md)).
 
@@ -79,7 +79,7 @@ Web app (Cloudflare Pages + Worker), desktop app (Electron — macOS, Windows, L
 
 - **Test coverage** — currently patchy in places, working toward meaningful coverage on the protocol core and IPC layer.
 - **Accessibility** — keyboard navigation and screen reader support needs work, particularly in the workflow builder and response viewer.
-- **Contract testing** — the response validator exists and is tested but nothing calls it yet; next is validating on send, then in collection runs and CLI reports.
+- **Contract testing** — shipped: a collection's attached OpenAPI spec validates HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). Remaining: fetch URL-sourced specs in the CLI and honour folder-level spec overrides there.
 - **Secret handle management** — migrate the remaining credential fields to desktop secret handles, offer conversion on import, and list handles in Settings ([ADR 0007](adr/0007-secret-ref-pattern.md)).
 
 ---

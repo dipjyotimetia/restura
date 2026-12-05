@@ -70,4 +70,42 @@ jobs:
             pkg:npm/textextensions,
             pkg:npm/typed-rest-client,
             pkg:npm/version-range,
-            pkg:npm/xmlbuilder
+            pkg:npm/xmlbuilder,
+            pkg:npm/%40anthropic-ai/claude-code,
+            pkg:npm/%40anthropic-ai/claude-code-darwin-arm64,
+            pkg:npm/%40anthropic-ai/claude-code-darwin-x64,
+            pkg:npm/%40anthropic-ai/claude-code-linux-arm64,
+            pkg:npm/%40anthropic-ai/claude-code-linux-arm64-musl,
+            pkg:npm/%40anthropic-ai/claude-code-linux-x64,
+            pkg:npm/%40anthropic-ai/claude-code-linux-x64-musl,
+            pkg:npm/%40anthropic-ai/claude-code-win32-arm64,
+            pkg:npm/%40anthropic-ai/claude-code-win32-x64,
+            pkg:npm/%40img/sharp-libvips-darwin-arm64,
+            pkg:npm/%40img/sharp-libvips-darwin-x64,
+            pkg:npm/%40img/sharp-libvips-linux-arm,
+            pkg:npm/%40img/sharp-libvips-linux-arm64,
+            pkg:npm/%40img/sharp-libvips-linux-ppc64,
+            pkg:npm/%40img/sharp-libvips-linux-riscv64,
+            pkg:npm/%40img/sharp-libvips-linux-s390x,
+            pkg:npm/%40img/sharp-libvips-linux-x64,
+            pkg:npm/%40img/sharp-libvips-linuxmusl-arm64,
+            pkg:npm/%40img/sharp-libvips-linuxmusl-x64,
+            pkg:npm/%40img/sharp-wasm32,
+            pkg:npm/%40img/sharp-win32-arm64,
+            pkg:npm/%40img/sharp-win32-ia32,
+            pkg:npm/%40img/sharp-win32-x64,
+            pkg:npm/elkjs,
+            pkg:npm/%40sentry/cli,
+            pkg:npm/sentry
+          # Beyond the CI-only tools above, these were already in the tree
+          # and are accepted by owner decision (#1400), not as CI-only tools:
+          # - @anthropic-ai/claude-code*: proprietary; the eval harness CLI in
+          #   .github/tools/claude-code, CI-only.
+          # - @img/sharp-*: prebuilt libvips binaries (LGPL-3.0, dynamically
+          #   linked) under sharp, used at build time by miniflare/wrangler,
+          #   icon generation and the docs-site image pipeline; not shipped.
+          # - elkjs: EPL-2.0 OR GPL-3.0, mermaid layout engine, docs-site only.
+          # - @sentry/cli, sentry: FSL-1.1 (source-available, converts to
+          #   Apache/MIT after two years). @sentry/cli is the build-time
+          #   source-map uploader. `sentry` also arrives as a production dep via
+          #   @sentry/electron -> @sentry/node -> @sentry/bundler-plugins.

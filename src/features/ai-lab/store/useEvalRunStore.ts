@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { debouncedStorage } from '@/lib/shared/debouncedStorage';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { EvalRunStateSchema } from '@/lib/shared/store-validators';
 import { newestFirst } from '../lib/newestFirst';
 import type { EvalCellResult, EvalRun, EvalRunStatus } from '../types';
@@ -96,14 +96,16 @@ export const useEvalRunStore = create<EvalRunState>()(
         }),
       listRuns: () => newestFirst(get().runs),
     }),
-    {
-      name: 'eval-runs-store',
+    createPersistedStore<EvalRunState>({
+      store: 'evalRuns',
+      persistName: 'eval-runs-store',
+      version: 1,
+      steps: [],
       // A run appends a cell per completed (case × model). Debounce so a large
       // eval doesn't re-encrypt the whole table on every cell (O(n²) writes).
-      storage: debouncedStorage(dexieStorageAdapters.evalRuns(), 400, 2000),
-      version: 1,
+      wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
       partialize: (state) => ({ runs: state.runs }),
-      onRehydrateStorage: () => (state) => {
+      onRehydrate: (state) => {
         if (!state) return;
         // Validate per run: one corrupt run must not wipe the whole history.
         const { valid, invalid } = partitionRecords(
@@ -126,6 +128,6 @@ export const useEvalRunStore = create<EvalRunState>()(
         }
         if (touched) useEvalRunStore.setState({ runs });
       },
-    }
+    })
   )
 );
