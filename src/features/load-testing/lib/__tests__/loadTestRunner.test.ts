@@ -304,6 +304,7 @@ describe('runLoadTest', () => {
     const secretRef = handleSecret('handle-1');
     mockResolution.mockReturnValue({
       values: { baseUrl: 'https://col.test', folderVar: 'f' },
+      environmentValues: {},
       secretVariables: { apiKey: secretRef },
       secretNames: [],
       sendSecretNames: ['apiKey', 'token'],
