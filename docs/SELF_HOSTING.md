@@ -246,6 +246,10 @@ regardless:
   development (`ENVIRONMENT=development` + `DEV_BYPASS_AUTH=true`), again for
   literals and DNS-resolved names alike.
 
+Private-namespace host names (`*.local`, `*.internal`, `instance-data`,
+`*.kubernetes`, `kubernetes.default.svc`) follow `ALLOW_PRIVATE_IPS` like the
+private ranges; `metadata` and `metadata.google.internal` stay blocked.
+
 **DNS rebinding.** The server resolves each upstream name, validates every
 returned address, and dials only an address it validated: HTTP-shaped routes
 (proxy, gRPC, gRPC-Web, reflection, MCP, remote import, every redirect hop) go

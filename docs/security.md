@@ -247,7 +247,11 @@ rebind between the check and the connect is not mitigated for them.
 - `assertUrlHostnameSafe(url, { allowLocalhost, allowedSchemes? })` —
   applies the URL-string policy (`validateURL`: scheme allow-list, length,
   blocked names, literal-IP rules) and then runs the DNS resolution check
-  on the URL's hostname.
+  on the URL's hostname. Private-namespace names (`*.local`, `*.internal`,
+  `instance-data`, `*.kubernetes`) are blocked unless private IPs are
+  allowed; cloud-metadata names stay blocked regardless. The path check
+  refuses only a segment that is itself a `javascript:` or
+  `data:<type>/<subtype>` URI, so AIP-136 `:verb` paths pass.
 - `assertHostnameSafe(hostname, options)` — DNS-only variant. Used by
   callers that have already validated the URL string separately.
 - `resolveUrlHostnameSafe(url, options)` — same checks, but returns the

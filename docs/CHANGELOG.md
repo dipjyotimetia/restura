@@ -54,6 +54,36 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 - The workflow, cookie, AI chat, eval-run, arena and file-collection stores
   persist through the shared migration factory.
 
+### Fixed
+
+- **CLI retries.** `--retry` no longer resends a non-idempotent HTTP request
+  (POST, PATCH, …) after it may have reached the server: only a connection
+  failure before sending is retried. Status-code and `4xx` triggers no longer
+  match gRPC answers.
+- **CLI.** Flat env files keep number and boolean values. WebSocket items honour
+  `--insecure`, `--ca` and `--client-cert` / `--client-key`, and warn that
+  `--proxy` is not applied. An asserted SSE non-2xx or gRPC non-OK answer can
+  pass. The missing-variable guard ignores disabled rows, descriptions, scripts
+  and inactive auth settings.
+- **Postman scripts.** `pm.response.to.be.ok` is exactly 200 (`withoutContent`
+  and `notAcceptable` added); `pm.environment` reads only the environment scope
+  on single Send; a pre-request `pm.globals.set` reaches the request being sent;
+  `pm.test(name)` without a callback is skipped; `pm.response.responseSize` and
+  `size()` added; `pm.cookies.jar()` methods accept Postman callbacks.
+- Deleting a collection also deletes its collection-scoped environments.
+- Insomnia import maps folder auth and scripts, and refuses to send a request
+  whose own No Auth / disabled / unsupported auth would otherwise inherit an
+  authed folder's credentials.
+- **Server.** CORS exposes forwarded upstream headers; unknown `/api/*` routes
+  answer a JSON 404 on the Worker as well as Node; a Cloudflare Access
+  signing-key outage answers 503 without counting as a failed login; the
+  upstream-proxy path de-chunks and decodes gzip / deflate / br replies.
+- **SSRF guard.** `.local` / `.internal` / `.kubernetes` names follow the
+  private-IP setting (cloud metadata stays blocked), and the `data:` /
+  `javascript:` path check no longer rejects AIP-136 `:verb` paths.
+- **Desktop.** A SOCKS proxy given in `HTTP(S)_PROXY` is rejected explicitly
+  instead of being treated as an HTTP proxy or ignored.
+
 ### Security
 
 - **AI context is sanitised further** (#977). The request URL sent to a provider
