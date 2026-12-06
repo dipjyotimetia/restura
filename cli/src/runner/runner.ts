@@ -165,7 +165,11 @@ function scriptConsoleLines(
   if (!result) return [];
   const recorded = new Map<string, number>();
   for (const a of result.assertions) {
-    const key = a.passed ? `info\0✓ ${a.name}` : `error\0✗ ${a.name}: ${a.error}`;
+    const key = a.skipped
+      ? `info\0○ ${a.name} (skipped)`
+      : a.passed
+        ? `info\0✓ ${a.name}`
+        : `error\0✗ ${a.name}: ${a.error}`;
     recorded.set(key, (recorded.get(key) ?? 0) + 1);
   }
   const lines: ScriptConsoleLine[] = [];

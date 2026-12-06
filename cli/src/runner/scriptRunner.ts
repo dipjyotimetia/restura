@@ -16,7 +16,7 @@ import type { ExecuteOutcome } from './executors/types.js';
 
 export interface RunScriptResult {
   /** All `pm.test(...)` outcomes; empty if the script defined no tests. */
-  assertions: Array<{ name: string; passed: boolean; error?: string }>;
+  assertions: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   /** Logs from `console.log/warn/error/info`. */
   logs: ScriptResult['logs'];
   /** Errors captured from the QuickJS evaluator (uncaught throws). */
