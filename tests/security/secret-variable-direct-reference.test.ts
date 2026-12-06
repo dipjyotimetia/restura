@@ -114,8 +114,13 @@ const header = (value: string, key = 'X-Key') => ({
   enabled: true,
 });
 
-/** Send through the real executor with the real active-request scopes. */
-async function send(req: HttpRequest) {
+/**
+ * Send through the real executor with the real active-request scopes. The store
+ * pass reads the active tab's collection scope, as an interactive send does;
+ * `storeScope` gives it another one (a caller whose store scope is wider than
+ * its request-scope values).
+ */
+async function send(req: HttpRequest, storeScope?: { collectionId: string | null }) {
   const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
   proxied.mockClear();
   const result = await executeRequest({
@@ -124,7 +129,10 @@ async function send(req: HttpRequest) {
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings: useSettingsStore.getState().settings,
-    resolveVariables: (text) => useEnvironmentStore.getState().resolveVariables(text),
+    resolveVariables: (text) =>
+      storeScope === undefined
+        ? useEnvironmentStore.getState().resolveVariables(text)
+        : useEnvironmentStore.getState().resolveVariables(text, storeScope),
   });
   return {
     result,
@@ -471,7 +479,9 @@ describe.each([
     expect(spec.data).toBe('collection-plain');
   });
 
-  it('still answers a direct token only the store knows', async () => {
+  // An environment scoped to another collection answers nothing for this
+  // request: neither the request-scope values nor the store pass read it.
+  function installOutOfScope(row: Partial<ScopedVariable>, withTab: boolean) {
     useEnvironmentStore.setState({
       activeEnvironmentId: 'env',
       environments: [
@@ -479,20 +489,46 @@ describe.each([
           id: 'env',
           name: 'env',
           collectionId: 'other-collection',
-          variables: [
-            {
-              id: '0',
-              key: 'sec',
-              value: 'PLAINTEXT',
-              secret: true,
-              enabled: true,
-            },
-          ],
+          variables: [{ id: '0', key: '', value: '', enabled: true, ...row }],
         },
       ],
     } as never);
+    if (!withTab) return;
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c',
+          name: 'c',
+          items: [{ id: 'req', name: 'r', type: 'request', request: { id: 'req' } }],
+        },
+      ],
+    } as never);
+    useRequestStore.setState({
+      tabs: [{ id: 't', request: { id: 'req' }, isDirty: false, savedRequestId: 'req' }],
+      activeTabId: 't',
+    } as never);
+  }
+
+  it.each([
+    ['an unsaved request', false],
+    ['a request in another collection', true],
+  ])("does not answer an out-of-scope environment's plaintext secret for %s", async (_n, tab) => {
+    installOutOfScope(plainRow, tab);
     const { spec } = await send(request({ body: { type: 'text', raw: '{{sec}}' } }));
-    expect(spec.data).toBe('PLAINTEXT');
+    expect(spec.data).toBe('{{sec}}');
+    expect(JSON.stringify(spec)).not.toContain('PLAINTEXT');
+  });
+
+  it.each([
+    ['an unsaved request', false],
+    ['a request in another collection', true],
+  ])("does not materialize an out-of-scope environment's handle for %s", async (_n, tab) => {
+    installOutOfScope(handleRow, tab);
+    const { spec, desktop } = await send(request({ body: { type: 'text', raw: '{{sec}}' } }));
+    expect(spec.data).toBe('{{sec}}');
+    expect(desktop?.secretVariables ?? {}).not.toHaveProperty('sec');
+    const out = await materialize(spec, desktop ?? {});
+    expect(JSON.stringify(out)).not.toContain('S3CRET');
   });
 
   it('keeps non-secret chains in definition order', async () => {
@@ -555,8 +591,12 @@ describe('a token formed from separate values', () => {
 });
 
 describe('store answers joined with the field text', () => {
-  // The active environment belongs to another collection, so only the store
-  // answers its secrets; the handle lives on the request's own collection.
+  // The interactive send now scopes the request-scope values and the store pass
+  // the same way, so no environment value reaches the store alone there. The
+  // join guard still covers any caller whose store pass is scoped wider than its
+  // values: here the store reads the other collection's environment (`storeScope`)
+  // while the values, built for the request in collection 'c', omit it. The
+  // handle lives on the request's own collection.
   function install(rows: Partial<ScopedVariable>[]) {
     useEnvironmentStore.setState({
       activeEnvironmentId: 'env',
@@ -605,15 +645,24 @@ describe('store answers joined with the field text', () => {
     ['written text and an answer', '{{{{a}}', [{ key: 'a', value: 'sec}}' }]],
   ])('refuses a token formed by %s', async (_name, raw, rows) => {
     install(rows);
-    await expect(send(request({ body: { type: 'text', raw } }))).rejects.toThrow(
-      /secret variable "sec"/
-    );
+    await expect(
+      send(request({ body: { type: 'text', raw } }), { collectionId: 'other-collection' })
+    ).rejects.toThrow(/secret variable "sec"/);
     expect(proxied).not.toHaveBeenCalled();
+  });
+
+  it('the in-scope store pass answers none of the out-of-scope rows', async () => {
+    install([{ key: 'a', value: 'answer' }]);
+    const { spec } = await send(request({ body: { type: 'text', raw: '{{a}}-{{sec}}' } }));
+    expect(spec.data).toBe('{{a}}-{{sec}}');
   });
 
   it('keeps a written handle token beside an answer, and main materializes only that', async () => {
     install([{ key: 'a', value: 'answer' }]);
-    const { spec, desktop } = await send(request({ body: { type: 'text', raw: '{{a}}-{{sec}}' } }));
+    const { spec, desktop } = await send(
+      request({ body: { type: 'text', raw: '{{a}}-{{sec}}' } }),
+      { collectionId: 'other-collection' }
+    );
     expect(spec.data).toBe('answer-{{sec}}');
     const out = await materialize(spec, desktop);
     expect(out.data).toBe('answer-S3CRET');
