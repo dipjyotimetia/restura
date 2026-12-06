@@ -15,7 +15,7 @@ import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { CollectionItem, ScopedVariable } from '@/types';
 import { resolveRequestScopeText } from './resolveRequestScope';
-import { buildValueMap, secretVariableNames } from './variableScopes';
+import { buildValueMap, environmentScriptValues, secretVariableNames } from './variableScopes';
 
 export function findAncestorFolderVariables(
   items: CollectionItem[],
@@ -86,19 +86,10 @@ export function buildActiveRequestVariableResolution(): {
     collection: collectionRecord,
     folders,
   });
-  const environmentValues = buildValueMap({
-    baseEnvironment: baseEnvironment?.variables,
-    subEnvironment: subEnvironment?.variables,
-  });
-  for (const variable of [
-    ...(baseEnvironment?.variables ?? []),
-    ...(subEnvironment?.variables ?? []),
-  ]) {
-    const key = variable.key?.trim();
-    if (!variable.enabled || !key) continue;
-    if (variable.secretRef !== undefined) delete environmentValues[key];
-    else environmentValues[key] = variable.value;
-  }
+  const environmentValues = environmentScriptValues(
+    baseEnvironment?.variables,
+    subEnvironment?.variables
+  );
   const secretVariables: Record<string, SecretValue> = {};
   const scopes = [
     baseEnvironment?.variables,
