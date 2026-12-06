@@ -56,7 +56,7 @@ export function useVariableDetails(scope: VariableScope = 'request'): VariableDe
  * Which resolver the field feeds: `request` is the send path and the connect
  * spec (env chain, globals, collection, folders, script keys), used by HTTP, SSE,
  * WebSocket, Socket.IO, MCP and gRPC; `connection` is
- * `useEnvironmentStore.resolveVariables` (active environment and globals only).
+ * `useEnvironmentStore.resolveVariables` (the environment chain and globals only).
  */
 export type VariableScope = 'request' | 'connection';
 
@@ -79,15 +79,25 @@ function useActiveScopeInputs(scope: VariableScope): ScopeInputs {
       (environment) =>
         environment.id === active.parentId && environment.collectionId === active.collectionId
     );
-    return parent ? [parent, active] : [active];
-  }, [activeEnvironmentId, environments]);
+    const chain = parent ? [parent, active] : [active];
+    // A collection-scoped environment answers only for its own collection, as
+    // in the send path and the store resolver.
+    return chain.filter(
+      (environment) =>
+        environment.collectionId === undefined || environment.collectionId === collection?.id
+    );
+  }, [activeEnvironmentId, environments, collection?.id]);
 
   return useMemo(
     () =>
       scope === 'connection'
-        ? // useEnvironmentStore.resolveVariables: the active environment only
-          // (no parent chain), then globals.
-          { env: environmentChain[environmentChain.length - 1]?.variables, globals }
+        ? // useEnvironmentStore.resolveVariables: the environment chain (the
+          // sub-environment over its base), then globals.
+          {
+            baseEnvironment: environmentChain[0]?.variables,
+            subEnvironment: environmentChain[1]?.variables,
+            globals,
+          }
         : {
             baseEnvironment: environmentChain[0]?.variables,
             subEnvironment: environmentChain[1]?.variables,

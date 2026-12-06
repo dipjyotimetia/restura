@@ -74,6 +74,24 @@ function keepValidEnvironments(environments: readonly unknown[]): Environment[] 
 }
 
 /** The collection that owns the active tab's saved request, if any. */
+/**
+ * One row per key across the environment chain (base first, then the
+ * sub-environment): the sub-environment's row wins, at the position the key
+ * was first seen — the same slots and winners as `buildValueMap`, so the store
+ * walk never lets an overridden base value answer a token.
+ */
+function winningEnvironmentRows(chain: readonly Environment[]): ScopedVariable[] {
+  const rows = new Map<string, ScopedVariable>();
+  for (const environment of chain) {
+    for (const variable of environment.variables) {
+      const key = variable.key?.trim();
+      if (!variable.enabled || !key) continue;
+      rows.set(key, { ...variable, key });
+    }
+  }
+  return [...rows.values()];
+}
+
 function activeTabCollectionId(): string | null {
   const savedRequestId = useRequestStore.getState().getActiveTab()?.savedRequestId;
   if (!savedRequestId) return null;
@@ -187,15 +205,14 @@ export const useEnvironmentStore = create<EnvironmentState>()(
         // for free. Built-in dynamics (Postman-name compatible) expand once at the
         // very end, so a helper in a value is never generated twice.
         const collectionId = scope === undefined ? activeTabCollectionId() : scope.collectionId;
-        // Sub-environment first: the first entry for a key wins the walk below.
-        const enabled = get()
-          .getActiveEnvironmentChain()
-          .filter(
-            (environment) =>
-              environment.collectionId === undefined || environment.collectionId === collectionId
-          )
-          .reverse()
-          .flatMap((environment) => environment.variables.filter((v) => v.enabled));
+        const enabled = winningEnvironmentRows(
+          get()
+            .getActiveEnvironmentChain()
+            .filter(
+              (environment) =>
+                environment.collectionId === undefined || environment.collectionId === collectionId
+            )
+        );
         // A secret answers only a token written in `text`. One reached through a
         // value stays literal here; the send path refuses it (resolveRequestScope).
         const secret = new Set(secretVariableNames(enabled));
