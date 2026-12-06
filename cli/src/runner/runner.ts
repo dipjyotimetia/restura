@@ -8,6 +8,7 @@ import {
   sequenceCollectionRun,
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
+import { applyVarMutations } from '@shared/collections/variable-mutations';
 import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import type { HttpRequest } from '@shared/types';
@@ -94,6 +95,11 @@ export function requestTransportWarning(
 
 export interface RunOptions {
   envVars: Record<string, string>;
+  /**
+   * The environment file's own values (no globals file), backing
+   * `pm.environment` with `overrideVars` on top. Absent: `envVars` stands in.
+   */
+  environmentVars?: Record<string, string>;
   /**
    * `--env-var` values: above collection (and folder) variables, below the
    * iteration row and script writes — a CI override of a collection default.
@@ -321,6 +327,14 @@ async function runCollectionWithSessions(
     overrides: options.overrideVars,
   });
 
+  // `pm.environment`'s view (Postman: the environment scope only, never
+  // collection, folder, globals or data values): the environment plus
+  // `--env-var`, and the environment writes scripts made so far in the run.
+  const runEnvironment: Record<string, string> = {
+    ...(options.environmentVars ?? options.envVars),
+    ...options.overrideVars,
+  };
+
   const beginIteration = (iter: number, row: IterationRow): IterationHost<LoadedRequest> => {
     const iterScope = scope.beginIteration(row);
 
@@ -356,6 +370,7 @@ async function runCollectionWithSessions(
 
       const runCtx = {
         collectionVars,
+        environmentVars: runEnvironment,
         iterationData: row,
         iteration: iter,
         iterationCount: iterations.length,
@@ -368,6 +383,7 @@ async function runCollectionWithSessions(
           const preVars = perRequestVars;
           const pre = await runPreRequestScript(preScript, item, perRequestVars, runCtx);
           preResult = pre;
+          applyVarMutations(runEnvironment, pre.environmentMutations);
           sendItem = applyPreRequestMetadata(item, pre, preVars);
           perRequestVars = pre.variables;
           iterScope.absorb([
@@ -481,6 +497,7 @@ async function runCollectionWithSessions(
         try {
           const test = await runTestScript(testScript, sendItem, outcome, perRequestVars, runCtx);
           testResult = test;
+          applyVarMutations(runEnvironment, test.environmentMutations);
           iterScope.absorb([
             {
               before: perRequestVars,

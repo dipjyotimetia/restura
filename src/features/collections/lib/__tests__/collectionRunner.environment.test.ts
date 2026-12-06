@@ -7,9 +7,11 @@ import type { RunnableRequest } from '../flattenRunnables';
 
 const phases: Array<Record<string, string | null> | undefined> = [];
 const seenVariables: Array<Record<string, string>> = [];
+const seenEnvironment: Array<unknown> = [];
 
 const runRequestMock = vi.fn(async (_req: unknown, ctx: RunContext): Promise<ApiResponse> => {
   seenVariables.push({ ...ctx.variables });
+  seenEnvironment.push(ctx.protocolOptions?.environmentVars);
   const mutations = phases.shift();
   if (mutations) {
     const variables = { ...ctx.variables };
@@ -70,6 +72,7 @@ beforeEach(() => {
   resetScriptEnvironmentApprovals();
   phases.length = 0;
   seenVariables.length = 0;
+  seenEnvironment.length = 0;
   useCollectionStore.setState({ collections: [collection], activeCollectionId: null });
   useEnvironmentStore.setState({
     environments: [
@@ -164,5 +167,45 @@ describe('runCollection — pm.environment writes', () => {
     );
     const variables = useEnvironmentStore.getState().environments[0]?.variables ?? [];
     expect(variables.map((v) => v.key)).toEqual(['stale', 'base']);
+  });
+});
+
+describe('runCollection — pm.environment scope', () => {
+  it('hands protocols the environment-only map (no collection keys), with earlier env writes', async () => {
+    phases.push({ token: 't-1', stale: null }, undefined);
+    await runCollection(
+      {
+        collection: {
+          ...collection,
+          variables: [{ id: 'cv', key: 'colOnly', value: 'c', enabled: true }],
+        },
+        scopeName: 'C',
+        runnables: [runnable('login'), runnable('me')],
+        baseVars: { stale: 'x', base: 'b', colOnly: 'c' },
+        globalVars: {},
+        environmentVars: { stale: 'x', base: 'b' },
+        environmentId: 'env1',
+        environmentName: 'Env',
+        iterations: 1,
+        dataRows: [],
+        delayMs: 0,
+        stopOnFailure: false,
+      },
+      () => {},
+      new AbortController().signal
+    );
+    expect(seenVariables[0]?.colOnly).toBe('c');
+    expect(seenEnvironment).toMatchInlineSnapshot(`
+      [
+        {
+          "base": "b",
+          "stale": "x",
+        },
+        {
+          "base": "b",
+          "token": "t-1",
+        },
+      ]
+    `);
   });
 });

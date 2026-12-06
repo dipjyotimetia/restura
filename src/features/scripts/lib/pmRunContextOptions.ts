@@ -11,6 +11,8 @@ import type { PmExecutionLocation, PmRequestInfo } from './scriptExecutor';
  */
 export interface PmRunContextOptions {
   collectionVars?: Record<string, string>;
+  /** The environment's own values: `pm.environment` reads only these (Postman). */
+  environmentVars?: Record<string, string>;
   iterationData?: Record<string, string>;
   info?: Pick<PmRequestInfo, 'iteration' | 'iterationCount'>;
   location?: PmExecutionLocation;
@@ -29,6 +31,9 @@ export function readPmRunContextOptions(
   const out: PmRunContextOptions = {};
   if (raw.collectionVars && typeof raw.collectionVars === 'object') {
     out.collectionVars = raw.collectionVars as Record<string, string>;
+  }
+  if (raw.environmentVars && typeof raw.environmentVars === 'object') {
+    out.environmentVars = raw.environmentVars as Record<string, string>;
   }
   if (raw.iterationData && typeof raw.iterationData === 'object') {
     out.iterationData = raw.iterationData as Record<string, string>;

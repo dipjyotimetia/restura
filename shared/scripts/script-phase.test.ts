@@ -195,6 +195,21 @@ describe('runScriptPhase — environment scope and globals precedence', () => {
     `);
   });
 
+  it('a later phase sees an earlier phase’s pm.environment writes', async () => {
+    const envVars: Record<string, string> = {};
+    const environmentVars: Record<string, string> = { gone: 'x' };
+    await run(`pm.environment.set('token', 't'); pm.environment.unset('gone');`, {
+      envVars,
+      environmentVars,
+      absorb: { into: envVars, variables: 'always' },
+    });
+    const { result } = await run(
+      `rs.variables.set('seen', String(pm.environment.get('token')) + '/' + pm.environment.has('gone'));`,
+      { phase: 'test', envVars, environmentVars }
+    );
+    expect(result.variables.seen).toBe('t/false');
+  });
+
   it('without environmentVars, pm.environment keeps reading the merged map', async () => {
     const { result } = await run(`rs.variables.set('envG', String(pm.environment.get('g')));`, {
       envVars: { g: 'global' },

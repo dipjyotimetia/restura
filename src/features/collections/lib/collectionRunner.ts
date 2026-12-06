@@ -17,6 +17,7 @@ import {
   settleVerdict,
   skipVerdict,
 } from '@shared/collection-run/verdict';
+import { applyVarMutations } from '@shared/collections/variable-mutations';
 import { type ContractCheck, formatViolations } from '@shared/contracts/check';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
@@ -270,6 +271,11 @@ async function runCollectionWithPool(
     collection: collectionVars,
   });
 
+  // `pm.environment`'s view (Postman: the environment scope only): the run's
+  // environment plus the environment writes its scripts made so far. Without
+  // separated scopes the protocols keep reading the merged map.
+  const runEnvironment = options.environmentVars ? { ...options.environmentVars } : undefined;
+
   const runAuth = createRunAuthSession(collection.id);
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<RunnableRequest> => {
@@ -353,6 +359,7 @@ async function runCollectionWithPool(
         onAuthRefreshed: runAuth.onRefreshed(runnable.request, inheritedAuth),
         protocolOptions: {
           collectionVars: { ...collectionVars },
+          ...(runEnvironment ? { environmentVars: { ...runEnvironment } } : {}),
           iterationData: { ...row },
           info: { iteration: iter, iterationCount: rows.length },
           ...(traits.honorsSkipRequest ? { honorSkipRequest: true } : {}),
@@ -426,11 +433,13 @@ async function runCollectionWithPool(
         // `pm.environment.set/unset` persist to the run's environment as they
         // happen (Postman semantics); within the run they already carry
         // forward through the scope above. No environment: nothing persists.
+        const environmentMutations = mergeEnvironmentMutations(scripts?.preRequest, scripts?.test);
         saveScriptEnvironmentWrites({
           environmentId: options.environmentId,
           collectionId: collection.id,
-          mutations: mergeEnvironmentMutations(scripts?.preRequest, scripts?.test),
+          mutations: environmentMutations,
         });
+        if (runEnvironment) applyVarMutations(runEnvironment, environmentMutations);
 
         // `pm.execution.skipRequest()`: nothing was sent and no test script ran.
         // A skipped row passes unless its pre-request script failed or asserted
