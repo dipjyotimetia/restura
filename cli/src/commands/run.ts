@@ -206,10 +206,10 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     // Globals < env file; --env-var also wins over collection variables.
     // `pm.environment` sees the --env file only, never the --globals values.
     const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};
-    const envVars = {
-      ...(opts.globals ? await loadEnv(opts.globals, { expandEnvVars: true }) : {}),
-      ...environmentVars,
-    };
+    const globalsVars = opts.globals
+      ? await loadEnv(opts.globals, { expandEnvVars: true })
+      : undefined;
+    const envVars = { ...globalsVars, ...environmentVars };
     const overrideVars = parseEnvVarFlags(opts.envVar);
     const iterations = withIterationCount(
       await loadIterationData(opts.data),
@@ -240,6 +240,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
       {
         envVars,
         environmentVars,
+        ...(globalsVars ? { globalsVars } : {}),
         ...(Object.keys(overrideVars).length > 0 ? { overrideVars } : {}),
         bail: Boolean(opts.bail),
         timeoutMs: numericFlag('--timeout', opts.timeout, { min: 1 }),

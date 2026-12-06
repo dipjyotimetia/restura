@@ -101,6 +101,12 @@ export interface RunOptions {
    */
   environmentVars?: Record<string, string>;
   /**
+   * The `--globals` file's values, backing `pm.globals` (and the precedence
+   * check that lets a `pm.globals.set` on one of them reach the send). Absent:
+   * scripts have no globals scope.
+   */
+  globalsVars?: Record<string, string>;
+  /**
    * `--env-var` values: above collection (and folder) variables, below the
    * iteration row and script writes — a CI override of a collection default.
    */
@@ -338,6 +344,8 @@ async function runCollectionWithSessions(
     ...(options.environmentVars ?? options.envVars),
     ...options.overrideVars,
   };
+  // `pm.globals`' view: the --globals file, plus global writes made so far in the run.
+  const runGlobals = options.globalsVars ? { ...options.globalsVars } : undefined;
 
   const beginIteration = (iter: number, row: IterationRow): IterationHost<LoadedRequest> => {
     const iterScope = scope.beginIteration(row);
@@ -375,6 +383,7 @@ async function runCollectionWithSessions(
       const runCtx = {
         collectionVars,
         environmentVars: runEnvironment,
+        ...(runGlobals ? { globals: runGlobals } : {}),
         iterationData: row,
         iteration: iter,
         iterationCount: iterations.length,

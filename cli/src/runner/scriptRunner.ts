@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
+import { applyVarMutations } from '@shared/collections/variable-mutations';
 import {
   applyScriptMetadata,
   findScriptWrittenToken,
@@ -8,7 +9,7 @@ import {
 import type { ScriptResult } from '@shared/scripts/script-executor';
 import { applyScriptHeaderEdits } from '@shared/scripts/script-executor-request';
 import type { ScriptContext } from '@shared/scripts/script-executor-types';
-import { NO_SCRIPT_HOST, runScriptPhase } from '@shared/scripts/script-phase';
+import { NO_SCRIPT_HOST, runScriptPhase, type ScriptPhaseHost } from '@shared/scripts/script-phase';
 import type { GrpcRequest, HttpRequest, McpRequest } from '@shared/types';
 import { substituteVariables } from '@shared/variables/resolver';
 import type { LoadedRequest } from './collectionLoader.js';
@@ -55,6 +56,11 @@ export interface ScriptRunContext {
    * Absent: it reads the merged request map.
    */
   environmentVars?: Record<string, string>;
+  /**
+   * The run's `pm.globals` scope (the `--globals` file plus the run's global
+   * writes). Mutable: the phase applies `pm.globals` writes here. Absent: no globals.
+   */
+  globals?: Record<string, string>;
   /** Current iteration's data-row, backing `pm.iterationData`. */
   iterationData: Record<string, string>;
   /** 0-based iteration index and total iteration count for `pm.info`. */
@@ -75,7 +81,8 @@ function requestId(item: LoadedRequest): string {
 /**
  * The scopes a CLI script phase runs with. The CLI has no script host: no
  * cookie jar, keychain or sub-request path, so `pm.sendRequest` and `pm.vault`
- * reject with a clear error and `pm.cookies` reads empty; and no globals scope.
+ * reject with a clear error and `pm.cookies` reads empty. `pm.globals` is the
+ * run's `--globals` scope when there is one.
  * `absorb` folds the script's writes into `into` the way every app host does.
  */
 function phaseScopes(
@@ -101,7 +108,16 @@ function phaseScopes(
       folderPath: item.folderPath,
       collectionName: '',
     },
-    host: NO_SCRIPT_HOST,
+    host: globalsHost(runCtx.globals),
+  };
+}
+
+/** No bridges; `pm.globals` backed by the run's globals map when there is one. */
+function globalsHost(globals: Record<string, string> | undefined): ScriptPhaseHost {
+  if (!globals) return NO_SCRIPT_HOST;
+  return {
+    globals: () => ({ ...globals }),
+    applyGlobalsMutations: (mutations) => applyVarMutations(globals, mutations),
   };
 }
 
