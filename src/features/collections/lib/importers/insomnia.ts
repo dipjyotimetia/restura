@@ -191,7 +191,8 @@ function importInsomniaV4(
     );
   });
   requests.forEach((req, index) => {
-    const item = requestItems[index]!;
+    const item = requestItems[index];
+    if (!item) return;
     guardLostAuth(
       item,
       insomniaLostAuth(req.authentication, (item.request as HttpRequest | undefined)?.auth),
