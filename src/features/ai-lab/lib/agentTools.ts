@@ -6,7 +6,11 @@ import {
   resolveEffectiveAuth,
 } from '@/features/auth/lib/authInheritance';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
-import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
+import {
+  buildValueMap,
+  environmentScriptValues,
+  secretVariableNames,
+} from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
@@ -132,9 +136,15 @@ export async function resolveResturaAgentTools(sources: ToolSource[]): Promise<A
         const result = await executeRequest({
           request: requestForExec,
           envVars,
+          // `pm.environment`'s view, as an interactive send gives scripts.
+          environmentVars: environmentScriptValues(activeVariables, undefined),
           secretNames: secretVariableNames(activeVariables, collection?.variables),
           globalSettings: useSettingsStore.getState().settings,
-          resolveVariables: (value) => useEnvironmentStore.getState().resolveVariables(value),
+          // The owning collection's scope, not the active tab's.
+          resolveVariables: (value) =>
+            useEnvironmentStore
+              .getState()
+              .resolveVariables(value, { collectionId: collection?.id ?? null }),
           collectionVars,
           ...(signal ? { signal } : {}),
         });

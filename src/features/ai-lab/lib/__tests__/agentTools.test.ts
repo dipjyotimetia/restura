@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
@@ -428,6 +428,59 @@ describe('Restura request agent tools', () => {
       OWNER_ONLY: 'owner-only',
       SHARED: 'owner',
     });
+  });
+
+  it('gives scripts the environment-only map and resolves in the owning collection scope', async () => {
+    useGlobalsStore.setState({ vars: { GLOBAL_ONLY: 'global-only' } });
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'env-1',
+          name: 'Active',
+          variables: [
+            { id: 'env-only', key: 'ENV_ONLY', value: 'environment-only', enabled: true },
+            {
+              id: 'env-secret',
+              key: 'ENV_SECRET',
+              value: '',
+              enabled: true,
+              secretRef: { kind: 'handle', id: 'h1', label: 'k' } as never,
+            },
+          ],
+        },
+      ],
+      activeEnvironmentId: 'env-1',
+    });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'owner-c',
+          name: 'Owner',
+          variables: [{ id: 'owner-only', key: 'OWNER_ONLY', value: 'owner-only', enabled: true }],
+          items: [{ id: 'owner-item', name: 'Tool request', type: 'request', request: request() }],
+        },
+      ],
+      activeCollectionId: null,
+    });
+    const realResolve = useEnvironmentStore.getState().resolveVariables;
+    const resolveSpy = vi.fn((text: string) => text);
+    useEnvironmentStore.setState({ resolveVariables: resolveSpy });
+    onTestFinished(() => useEnvironmentStore.setState({ resolveVariables: realResolve }));
+    executeRequestMock.mockResolvedValue({
+      response: response(),
+      sentHeaders: {},
+      transportOk: true,
+    });
+
+    const [tool] = await resolveResturaAgentTools([
+      { kind: 'restura-request', requestId: 'owner-item' },
+    ]);
+    await tool!.execute({}, { signal: new AbortController().signal });
+
+    const options = executeRequestMock.mock.calls[0]?.[0];
+    expect(options?.environmentVars).toEqual({ ENV_ONLY: 'environment-only' });
+    options?.resolveVariables('{{x}}');
+    expect(resolveSpy).toHaveBeenCalledWith('{{x}}', { collectionId: 'owner-c' });
   });
 
   it('resolves folder auth only from the owning collection when request IDs collide', async () => {
