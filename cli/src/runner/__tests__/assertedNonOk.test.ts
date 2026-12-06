@@ -147,4 +147,15 @@ describe('asserted non-OK answers (CLI parity with the app runner)', () => {
       ]
     `);
   });
+
+  it('a non-OK answer whose only pm.test is skipped (no callback) still fails', async () => {
+    const results = await run([
+      req(sse('todo', "pm.test('later');")),
+      req(grpcItem('todoGrpc', "pm.test('later');")),
+    ]);
+    expect(Object.fromEntries(results.map((r) => [r.name, r.passed]))).toEqual({
+      todo: false,
+      todoGrpc: false,
+    });
+  });
 });

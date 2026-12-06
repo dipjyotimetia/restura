@@ -69,6 +69,8 @@ export interface RunnerAssertion {
   name: string;
   passed: boolean;
   error?: string;
+  /** `pm.test(name)` with no callback: shown and counted as skipped, never a verdict. */
+  skipped?: boolean;
 }
 
 export interface CollectionRequestResult {
@@ -179,6 +181,7 @@ function phaseOutcome(phase: ProtocolScriptResult['preRequest']): PhaseOutcome |
       name: t.name,
       passed: t.passed,
       ...(t.error ? { error: t.error } : {}),
+      ...(t.skipped ? { skipped: true } : {}),
     })),
     errors: phase.errors,
     execution: phase.execution,

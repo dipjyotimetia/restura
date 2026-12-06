@@ -286,4 +286,26 @@ describe('renderJUnitXml skipped requests', () => {
     expect(xml).toContain('skipped="1"');
     expect(xml).not.toContain('<failure');
   });
+
+  it('a protocol failure whose only pm.tests were skipped is a failure, not a skip', () => {
+    const result: RunResult = {
+      meta: { collectionName: 'My', collectionDir: '/x', startedAt: 1 },
+      durationMs: 100,
+      requests: [
+        {
+          request: fakeReq('Broken'),
+          status: 500,
+          passed: false,
+          durationMs: 50,
+          bodyBytes: 0,
+          assertions: [{ name: 'later', passed: true, skipped: true }],
+        } as RequestRunResult,
+      ],
+      summary: { total: 1, passed: 0, failed: 1, errored: 0 },
+    };
+    const xml = renderJUnitXml(result);
+    expect(xml).toContain('<failure message="HTTP 500">');
+    expect(xml).not.toContain('<skipped');
+    expect(xml).toMatch(/<testsuite [^>]*skipped="0"/);
+  });
 });
