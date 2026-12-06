@@ -204,9 +204,11 @@ export function registerRunCommand(program: Command): void {
 export async function executeRun(collectionPath: string, opts: RunOpts): Promise<never> {
   try {
     // Globals < env file; --env-var also wins over collection variables.
+    // `pm.environment` sees the --env file only, never the --globals values.
+    const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};
     const envVars = {
       ...(opts.globals ? await loadEnv(opts.globals, { expandEnvVars: true }) : {}),
-      ...(opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {}),
+      ...environmentVars,
     };
     const overrideVars = parseEnvVarFlags(opts.envVar);
     const iterations = withIterationCount(
@@ -237,6 +239,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
       collectionPath,
       {
         envVars,
+        environmentVars,
         ...(Object.keys(overrideVars).length > 0 ? { overrideVars } : {}),
         bail: Boolean(opts.bail),
         timeoutMs: numericFlag('--timeout', opts.timeout, { min: 1 }),

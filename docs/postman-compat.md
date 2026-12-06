@@ -76,7 +76,7 @@ Test scripts get the response body as text everywhere (`response.body`, `pm.resp
 | Postman API                                | Status                                                                                           |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `pm.variables.get/set`                     | ✅ — local: the rest of this request (and of a collection run); never saved                     |
-| `pm.environment.get/set/unset/has`         | ✅ — writes from pre-request and test scripts are saved to the active environment (on single Send, and in a collection run to the run's environment). On single Send, `get`/`has` read the active environment's own values only, as in Postman; `pm.variables` gives the merged view ⁴ |
+| `pm.environment.get/set/unset/has`         | ✅ — writes from pre-request and test scripts are saved to the active environment (on single Send, and in a collection run to the run's environment). On single Send, in collection runs and in the CLI (the `--env` file plus `--env-var` overrides), `get`/`has` read the environment's own values only, as in Postman; `pm.variables` gives the merged view ⁴ |
 | `pm.collectionVariables.get/set/unset/has` | ✅ — reads/writes the request's owning collection and persists mutations back to it              |
 | `pm.globals.get/set`                       | ✅ — a pre-request `set` also applies to the request being sent, unless a higher-precedence scope (environment, collection/folder, iteration data, a local write) defines the key |
 | `pm.iterationData.get/set/has/toObject`    | ✅ — reflects the current CSV/JSON row during a data-driven collection run (empty on single send) |

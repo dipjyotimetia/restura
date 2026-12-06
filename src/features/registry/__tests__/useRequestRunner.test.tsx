@@ -778,6 +778,9 @@ describe('useRequestRunner', () => {
         protoContent: 'x',
         collectionVars: { base: 'b1', gone: 'g' },
       });
+      // pm.environment is environment-only: collection variables stay out of it.
+      expect(seenOptions?.environmentVars).toBeTypeOf('object');
+      expect(seenOptions?.environmentVars).not.toHaveProperty('base');
       const vars = collectionStore.getState().collections[0]?.variables ?? [];
       expect(Object.fromEntries(vars.map((v) => [v.key, v.value]))).toEqual({
         base: 'b1',

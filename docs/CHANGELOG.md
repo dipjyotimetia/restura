@@ -67,8 +67,8 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
   and inactive auth settings.
 - **Postman scripts.** `pm.response.to.be.ok` is exactly 200 (`withoutContent`
   and `notAcceptable` added); `pm.environment` reads only the environment scope
-  on single Send; a pre-request `pm.globals.set` reaches the request being sent;
-  `pm.test(name)` without a callback is skipped; `pm.response.responseSize` and
+  (single Send, collection runs and the CLI); a pre-request `pm.globals.set` reaches the request being sent;
+  `pm.test(name)` without a callback is reported as skipped (Tests panel, CLI JUnit `<skipped/>`); `pm.response.responseSize` and
   `size()` added; `pm.cookies.jar()` methods accept Postman callbacks.
 - Deleting a collection also deletes its collection-scoped environments.
 - Insomnia import maps folder auth and scripts, and refuses to send a request
