@@ -45,13 +45,16 @@ function RequestRow({ r, onRerun }: { r: CollectionRequestResult; onRerun?: () =
         <div className="pl-6 space-y-0.5">
           {r.assertions.map((a, i) => (
             <div key={i} className="flex items-center gap-1.5 text-sp-11">
-              {a.passed ? (
+              {a.skipped ? (
+                <MinusCircle className="h-3 w-3 text-warning shrink-0" />
+              ) : a.passed ? (
                 <CheckCircle2 className="h-3 w-3 text-success shrink-0" />
               ) : (
                 <XCircle className="h-3 w-3 text-danger shrink-0" />
               )}
               <span className={cn(a.passed ? 'text-muted-foreground' : 'text-danger')}>
                 {a.name}
+                {a.skipped ? ' (skipped)' : ''}
                 {a.error ? ` — ${a.error}` : ''}
               </span>
             </div>
