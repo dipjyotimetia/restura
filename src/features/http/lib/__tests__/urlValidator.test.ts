@@ -102,6 +102,9 @@ describe('URL Validator', () => {
         false
       );
       expect(validateURL('http://169.254.169.254/', { allowPrivateIPs: true }).valid).toBe(false);
+      expect(validateURL('http://kubernetes.default.svc/', { allowPrivateIPs: true }).valid).toBe(
+        false
+      );
     });
 
     it('allows AIP-136 custom-method paths that contain "data:"', () => {

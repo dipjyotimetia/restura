@@ -22,19 +22,15 @@ const BLOCKED_HOSTNAMES = [
 ];
 
 /**
- * Private-namespace suffixes (mDNS, Docker/cluster-internal DNS). These name
- * private infrastructure, so they follow `allowPrivateIPs` exactly like the
- * RFC1918 ranges do. Cloud-metadata names are NOT here: `isCloudMetadataHost`
- * blocks those unconditionally.
+ * Private-namespace suffixes (mDNS `.local`, Docker/cluster `.internal`, and so
+ * `*.svc.cluster.local`). These name private infrastructure, so they follow
+ * `allowPrivateIPs` exactly like the RFC1918 ranges do. Not here, so blocked
+ * unconditionally: cloud-metadata names (`isCloudMetadataHost`) and the
+ * Kubernetes API server names (`kubernetes`, `kubernetes.default[.svc]`), an
+ * SSRF target like the metadata service — broker guards always pass
+ * `allowPrivateIPs: true` and must still refuse it.
  */
-const PRIVATE_NAMESPACE_HOSTNAMES = new Set([
-  'local',
-  'internal',
-  'instance-data',
-  'kubernetes',
-  'kubernetes.default',
-  'kubernetes.default.svc',
-]);
+const PRIVATE_NAMESPACE_HOSTNAMES = new Set(['local', 'internal']);
 
 /**
  * A path segment that is itself a `javascript:` URI or a `data:<type>/<subtype>`

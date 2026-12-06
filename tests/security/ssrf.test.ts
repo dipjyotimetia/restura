@@ -75,6 +75,7 @@ describe('SSRF protection', () => {
     'http://metadata.google.internal/',
     'http://foo.instance-data/',
     'http://169.254.169.254/',
+    'http://kubernetes.default.svc/',
   ])('%s stays blocked with allowPrivateIPs in shared and renderer validators', (url) => {
     expect(validateURL(url, { allowPrivateIPs: true }).valid).toBe(false);
     expect(validateRendererURL(url, { allowPrivateIPs: true }).valid).toBe(false);

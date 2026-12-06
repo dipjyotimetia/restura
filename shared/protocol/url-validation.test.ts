@@ -11,7 +11,6 @@ describe('private-namespace hostnames follow allowPrivateIPs', () => {
     'http://host.docker.internal:8080/',
     'http://printer.local/',
     'http://api.ns.svc.cluster.local/',
-    'http://kubernetes.default.svc/',
   ];
 
   it('blocks them by default', () => {
@@ -28,6 +27,17 @@ describe('private-namespace hostnames follow allowPrivateIPs', () => {
       'http://metadata.google.internal/',
       'http://instance-data/',
       'http://169.254.169.254/latest/meta-data',
+    ]) {
+      expect(validateURL(h, { allowPrivateIPs: true }).valid, h).toBe(false);
+    }
+  });
+
+  it('keeps the Kubernetes API server names blocked even when allowPrivateIPs is true', () => {
+    for (const h of [
+      'http://kubernetes/',
+      'http://kubernetes.default/',
+      'https://kubernetes.default.svc/',
+      'https://kubernetes.default.svc:443/api',
     ]) {
       expect(validateURL(h, { allowPrivateIPs: true }).valid, h).toBe(false);
     }
