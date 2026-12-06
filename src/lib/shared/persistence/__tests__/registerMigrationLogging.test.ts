@@ -1,5 +1,5 @@
+import type { Logger } from '@shared/runtime/logger';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Logger } from '@/lib/shared/logger';
 import { registerMigrationLogging } from '../registerMigrationLogging';
 import { migrationTelemetry } from '../telemetry';
 

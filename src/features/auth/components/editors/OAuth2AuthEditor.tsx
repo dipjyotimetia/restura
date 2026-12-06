@@ -1,3 +1,4 @@
+import { unwrapSecret } from '@shared/secrets/secret-ref';
 import { scanVariableTokens } from '@shared/variables/tokens';
 import { Loader2 } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
@@ -30,7 +31,6 @@ import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequest
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
-import { unwrapSecret } from '@/lib/shared/secretRef';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';

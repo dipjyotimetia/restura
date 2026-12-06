@@ -1,4 +1,4 @@
-import { isInlineSecretRef } from '@/lib/shared/secretRef';
+import { isInlineSecretRef } from '@shared/secrets/secret-ref';
 import type { HttpRequest, ProxyConfig, RequestSettings } from '@/types';
 
 export interface GenerateOptions {

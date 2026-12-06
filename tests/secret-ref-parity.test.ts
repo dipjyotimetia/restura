@@ -16,14 +16,14 @@ import {
   protocolSecretValueSchema,
 } from '@shared/protocol/secret-value-schema';
 import type { ProtocolSecretValue } from '@shared/protocol/types';
-import { describe, expect, it } from 'vitest';
 import {
   externalSecret,
   handleSecret,
   inlineSecret,
   type SecretValue,
   secretValueSchema,
-} from '@/lib/shared/secretRef';
+} from '@shared/secrets/secret-ref';
+import { describe, expect, it } from 'vitest';
 
 describe('SecretValue / ProtocolSecretValue structural parity', () => {
   it('every renderer-shaped SecretValue parses against the protocol schema', () => {

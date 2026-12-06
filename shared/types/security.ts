@@ -18,7 +18,7 @@ export interface CaCert {
 // Per-domain certificate entries (Postman / Insomnia parity). Each is scoped
 // to a host pattern (`api.example.com`, `*.example.com`, `.example.com`) with
 // an optional port. Selection is most-specific-wins; see
-// `src/lib/shared/certMatcher.ts`. Desktop-only (mTLS / custom CA need
+// `shared/protocol/cert-matcher.ts`. Desktop-only (mTLS / custom CA need
 // Node TLS — the web build never applies these).
 export interface HostClientCert {
   /** Stable id for list editing. */

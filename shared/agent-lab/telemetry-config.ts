@@ -39,7 +39,7 @@ function validateEndpoint(value: string, context: z.RefinementCtx): void {
   }
 }
 
-export const TelemetryEndpointSchema = z.string().url().superRefine(validateEndpoint);
+export const TelemetryEndpointSchema = z.url().superRefine(validateEndpoint);
 
 export const AgentTelemetryConfigSchema = z.discriminatedUnion('target', [
   z

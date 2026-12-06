@@ -111,7 +111,7 @@ export function assertTrustedSender(
  * Validates IPC input using a Zod schema
  * Throws a descriptive error if validation fails
  */
-export function validateIpcInput<T>(schema: z.ZodSchema<T>, data: unknown, channel: string): T {
+export function validateIpcInput<T>(schema: z.ZodType<T>, data: unknown, channel: string): T {
   try {
     return schema.parse(data);
   } catch (error) {
@@ -150,7 +150,7 @@ export function validateIpcInput<T>(schema: z.ZodSchema<T>, data: unknown, chann
  */
 export function createValidatedHandler<TInput, TOutput>(
   channel: string,
-  schema: z.ZodSchema<TInput>,
+  schema: z.ZodType<TInput>,
   handler: (input: TInput) => Promise<TOutput> | TOutput
 ): (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => Promise<TOutput> {
   return createValidatedEventHandler(channel, schema, (input) => handler(input));
@@ -159,7 +159,7 @@ export function createValidatedHandler<TInput, TOutput>(
 /** Validated invoke handler variant for ownership-sensitive channels. */
 export function createValidatedEventHandler<TInput, TOutput>(
   channel: string,
-  schema: z.ZodSchema<TInput>,
+  schema: z.ZodType<TInput>,
   handler: (input: TInput, event: Electron.IpcMainInvokeEvent) => Promise<TOutput> | TOutput
 ): (event: Electron.IpcMainInvokeEvent, ...args: unknown[]) => Promise<TOutput> {
   return async (event, ...args) => {
@@ -179,7 +179,7 @@ export function createValidatedEventHandler<TInput, TOutput>(
  */
 export function createValidatedListener<TInput>(
   channel: string,
-  schema: z.ZodSchema<TInput>,
+  schema: z.ZodType<TInput>,
   handler: (event: Electron.IpcMainEvent, input: TInput) => void,
   onInvalid?: (event: Electron.IpcMainEvent, rawInput: unknown, message: string) => void
 ): (event: Electron.IpcMainEvent, ...args: unknown[]) => void {

@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { isMac } from '@/lib/shared/platform';
+import { isAppleBrowser, isMac } from '@/lib/shared/platform';
 
 /**
  * Central keyboard-shortcut registry. Replaces ad-hoc `window.addEventListener`
@@ -26,18 +26,17 @@ export interface Keybinding {
   preventDefault?: boolean;
 }
 
+/** macOS in Electron, or a browser on an Apple OS (where `isMac()` is false on web). */
+function onMac(): boolean {
+  return isMac() || isAppleBrowser();
+}
+
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) return false;
   const tag = target.tagName;
   return (
     tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable === true
   );
-}
-
-/** macOS in Electron, or a Mac browser (where `isMac()` is false on web). */
-function onMac(): boolean {
-  if (isMac()) return true;
-  return typeof navigator !== 'undefined' && /mac|iphone|ipad/i.test(navigator.platform ?? '');
 }
 
 function comboMatches(combo: string, e: KeyboardEvent): boolean {

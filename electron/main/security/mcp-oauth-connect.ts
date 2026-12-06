@@ -130,7 +130,6 @@ export function createMcpOAuthSession(
 const McpOAuthTargetSchema = z
   .object({
     url: z
-      .string()
       .url()
       .max(4096)
       .refine((u) => ['http:', 'https:'].includes(new URL(u).protocol), {

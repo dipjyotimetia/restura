@@ -1,7 +1,7 @@
+import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
-import { type SecretValue, unwrapSecret } from '@/lib/shared/secretRef';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
   AppSettings,

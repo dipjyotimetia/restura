@@ -111,7 +111,7 @@ export const EvalEndpointSchema = z.object({
   baseUrl: z.url().optional(),
 });
 
-const PriceSchema = z.number().finite().min(0);
+const PriceSchema = z.number().min(0);
 const ModelPriceSchema = z
   .object({
     inputUSDPerMTok: PriceSchema,

@@ -1,4 +1,4 @@
-import { type MutableRefObject, useEffect, useRef } from 'react';
+import { type RefObject, useEffect, useRef } from 'react';
 
 /**
  * Cmd/Ctrl+Enter runs the active protocol's primary action (send, invoke,
@@ -9,7 +9,7 @@ import { type MutableRefObject, useEffect, useRef } from 'react';
  * `ref.current` once the handlers exist (null = nothing to do right now,
  * e.g. while a request is already in flight).
  */
-export function useSendShortcut(): MutableRefObject<(() => void) | null> {
+export function useSendShortcut(): RefObject<(() => void) | null> {
   const actionRef = useRef<(() => void) | null>(null);
 
   useEffect(() => {

@@ -7,8 +7,8 @@ import {
   mapProxyBodyType,
   type QueryPair,
 } from '@shared/protocol/request-spec';
+import { isExternalSecretRef, isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 import type { AuthConfig, HttpRequest, RequestSettings } from '@/types';
-import { isExternalSecretRef, isSecretHandle, type SecretValue } from '../secretRef';
 import { serializeUrlEncoded } from '../urlEncodedBody';
 import { type GenerateOptions, PROXY_PASSWORD_PLACEHOLDER } from './types';
 

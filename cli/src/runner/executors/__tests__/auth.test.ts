@@ -35,7 +35,7 @@ describe('a secret the CLI cannot read fails explicitly', () => {
 
   it('refuses before an OAuth2 token request can go out', async () => {
     await expect(
-      resolveOAuth2Token({ type: 'oauth2', oauth2: { accessToken: external } }, {})
+      resolveOAuth2Token({ type: 'oauth2', oauth2: { accessToken: external } })
     ).rejects.toThrow('external secret reference');
   });
 

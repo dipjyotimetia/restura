@@ -9,7 +9,7 @@
  * the Worker has no per-request TLS control. Returns `undefined` when nothing
  * applies so the IPC payload stays clean.
  */
-import { selectCertForUrl } from '@/lib/shared/certMatcher';
+import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { CaCert, ClientCert } from '@/types';
 

@@ -13,6 +13,7 @@ import {
   mapProxyBodyType,
   type QueryPair,
 } from '@shared/protocol/request-spec';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import {
   basicAuthReferencesSecretVariable,
   SecretVariableReferenceError,
@@ -41,7 +42,6 @@ import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import {
   type DesktopTransportConfig,
   executeProxiedRequest,

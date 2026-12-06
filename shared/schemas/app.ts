@@ -17,7 +17,6 @@ export const httpMethodSchema = z
 
 // URL Schema
 export const urlSchema = z
-  .string()
   .url({ message: 'Invalid URL format' })
   .or(z.string().regex(/^https?:\/\//, { message: 'URL must start with http:// or https://' }));
 

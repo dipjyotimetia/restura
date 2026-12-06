@@ -11,8 +11,9 @@
  * The Socket.IO e2e fixture lives in `e2e/mocks/socketioServer.ts` (Node) and
  * is wired into `e2e/fixtures/servers.ts` alongside the other mock servers.
  */
+
+import { upgradeWebSocket } from '@hono/cloudflare-workers';
 import { Hono } from 'hono';
-import { upgradeWebSocket } from 'hono/cloudflare-workers';
 import { cors } from 'hono/cors';
 import { handleAnthropicChat, handleOpenAiChat } from './handlers/ai';
 import { connectEcho } from './handlers/connect';

@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { load } from 'js-yaml';
 import { describe, expect, it } from 'vitest';
+import { z } from 'zod';
 import { assertBoundedDocument, openCollectionSchema } from '../schemas';
 
 const FIXTURES = 'tests/fixtures/opencollection';
@@ -10,7 +11,7 @@ describe('openCollectionSchema', () => {
     const raw = readFileSync(`${FIXTURES}/simple-http.yaml`, 'utf8');
     const parsed = load(raw);
     const result = openCollectionSchema.safeParse(parsed);
-    if (!result.success) console.error(result.error.format());
+    if (!result.success) console.error(z.prettifyError(result.error));
     expect(result.success).toBe(true);
   });
 

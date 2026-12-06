@@ -12,9 +12,9 @@ import {
 } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import type { ResponseTimings } from '@shared/protocol/types';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import axios, { type AxiosError } from 'axios';
 import { v4 as uuidv4 } from 'uuid';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import type {
   CaCert,
   ClientCert,

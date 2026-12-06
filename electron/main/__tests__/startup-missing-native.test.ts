@@ -136,7 +136,7 @@ const BLOCKED = '@modelcontextprotocol/node';
 
 type ResolveFilename = (
   request: string,
-  parent: NodeModule | null | undefined,
+  parent: NodeJS.Module | null | undefined,
   isMain: boolean,
   options?: Record<string, unknown>
 ) => string;

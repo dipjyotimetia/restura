@@ -1,5 +1,6 @@
 import { type KafkaSecretField, kafkaSecretStorageKey } from '@shared/protocol/broker-secret-id';
 import type { ProtocolSecretValue } from '@shared/protocol/types';
+import type { SecretRef } from '@shared/secrets/secret-ref';
 import {
   KAFKA_FLUSH_INTERVAL_MS,
   type KafkaConsumedPayload,
@@ -27,7 +28,6 @@ import {
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
 import { MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import type { SecretRef } from '@/lib/shared/secretRef';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';

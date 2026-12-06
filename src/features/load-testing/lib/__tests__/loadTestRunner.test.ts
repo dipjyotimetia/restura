@@ -1,8 +1,8 @@
+import { handleSecret } from '@shared/secrets/secret-ref';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
-import { handleSecret } from '@/lib/shared/secretRef';
 import type { AuthConfig, Collection, HttpRequest } from '@/types';
 import {
   clampLoadTestOptions,

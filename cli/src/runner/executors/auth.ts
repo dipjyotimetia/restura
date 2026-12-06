@@ -240,8 +240,6 @@ function tokenCacheKey(tokenUrl: string, clientId: string, scope = ''): string {
  */
 export async function resolveOAuth2Token(
   auth: AuthConfig | undefined,
-  /** @deprecated Unused — pass auth already resolved with `resolveAuthVariables`. */
-  _vars: Record<string, string>,
   opts: OAuth2TokenOptions = {}
 ): Promise<AuthConfig | undefined> {
   if (auth?.type !== 'oauth2' || !auth.oauth2) return auth;

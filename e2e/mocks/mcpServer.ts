@@ -30,7 +30,7 @@ const ECHO_TOOL = {
   config: {
     title: 'Echo',
     description: 'Echoes the input string back',
-    inputSchema: { text: z.string() },
+    inputSchema: z.object({ text: z.string() }),
   },
 };
 
@@ -39,7 +39,7 @@ const ADD_TOOL = {
   config: {
     title: 'Add',
     description: 'Adds two numbers',
-    inputSchema: { a: z.number(), b: z.number() },
+    inputSchema: z.object({ a: z.number(), b: z.number() }),
   },
 };
 
@@ -50,7 +50,7 @@ const FAIL_TOOL = {
   config: {
     title: 'Fail',
     description: 'Always returns isError:true with a diagnostic message',
-    inputSchema: { reason: z.string() },
+    inputSchema: z.object({ reason: z.string() }),
   },
 };
 
@@ -82,7 +82,7 @@ const GREET_PROMPT = {
   config: {
     title: 'Greet',
     description: 'Returns a greeting prompt template',
-    argsSchema: { name: z.string() },
+    argsSchema: z.object({ name: z.string() }),
   },
 };
 

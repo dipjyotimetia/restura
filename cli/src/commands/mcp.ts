@@ -69,6 +69,8 @@ export function createSdkConformanceDeps(config: {
       }
       const pinned = createPinnedMcpFetchSession(config.allowLocalhost);
       const options = { fetch: pinned.fetch, requestInit: { headers: config.headers } };
+      // SSEClientTransport is deprecated upstream but is the only way to reach
+      // legacy HTTP+SSE servers; the SDK says clients should keep both.
       const transport =
         config.transport === 'streamable-http'
           ? new StreamableHTTPClientTransport(new URL(config.url), options)

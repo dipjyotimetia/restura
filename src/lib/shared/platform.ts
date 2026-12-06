@@ -52,6 +52,21 @@ export function isMac(): boolean {
   return getPlatform() === 'darwin';
 }
 
+/**
+ * True when the browser runs on an Apple OS. `isMac()` only reports the
+ * Electron platform, so web callers that care about Cmd vs Ctrl need this too.
+ * Uses User-Agent Client Hints where available and falls back to the UA
+ * string, since `navigator.platform` is deprecated and `userAgentData` is
+ * Chromium-only.
+ */
+export function isAppleBrowser(): boolean {
+  if (typeof navigator === 'undefined' || navigator === null) return false;
+  const nav = navigator as Navigator & { userAgentData?: { platform?: string } };
+  const hint = nav.userAgentData?.platform;
+  if (hint) return /mac|ios/i.test(hint);
+  return /mac|iphone|ipad/i.test(nav.userAgent ?? '');
+}
+
 export function isWindows(): boolean {
   return getPlatform() === 'win32';
 }

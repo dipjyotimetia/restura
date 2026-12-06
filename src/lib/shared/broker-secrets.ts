@@ -14,7 +14,7 @@
  */
 
 import { brokerSecretHandleId } from '@shared/protocol/broker-secret-id';
-import { handleSecret, type SecretRef } from './secretRef';
+import { handleSecret, type SecretRef } from '@shared/secrets/secret-ref';
 import { secureStorage } from './secure-storage';
 
 export { brokerSecretHandleId };

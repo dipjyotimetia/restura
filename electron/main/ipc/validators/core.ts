@@ -428,7 +428,6 @@ export const AppPathNameSchema = z.enum([
 export const SAFE_OPEN_PROTOCOLS = ['http:', 'https:', 'mailto:'] as const;
 
 export const ShellUrlSchema = z
-  .string()
   .url('Invalid URL format')
   .refine((url) => (SAFE_OPEN_PROTOCOLS as readonly string[]).includes(new URL(url).protocol), {
     message: 'Only http, https, and mailto URLs are allowed',
@@ -557,7 +556,6 @@ export function isDeniedWsHeader(name: string): boolean {
 export const WsConnectSchema = z.object({
   connectionId: WsConnectionIdSchema,
   url: z
-    .string()
     .url('Invalid WebSocket URL')
     .refine((url) => ['ws:', 'wss:'].includes(new URL(url).protocol), {
       message: 'Only ws: and wss: WebSocket URLs are allowed',
@@ -634,7 +632,6 @@ export const SseConnectSchema = z.object({
   connectionId: SseConnectionIdSchema,
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
   url: z
-    .string()
     .url('Invalid SSE URL')
     .refine((url) => ['http:', 'https:'].includes(new URL(url).protocol), {
       message: 'Only http: and https: URLs are allowed',
@@ -677,7 +674,6 @@ export const McpConnectionIdSchema = ConnectionIdSchema;
 export const McpConnectSchema = z.object({
   connectionId: McpConnectionIdSchema,
   url: z
-    .string()
     .url('Invalid MCP server URL')
     .refine((url) => ['http:', 'https:'].includes(new URL(url).protocol), {
       message: 'Only http: and https: URLs are allowed',

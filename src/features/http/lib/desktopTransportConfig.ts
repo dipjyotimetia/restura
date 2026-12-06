@@ -1,5 +1,5 @@
+import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { getEffectiveProxy, shouldBypassProxy } from '@/features/http/lib/proxyHelper';
-import { selectCertForUrl } from '@/lib/shared/certMatcher';
 import type { DesktopTransportConfig } from '@/lib/shared/transport';
 import type { AppSettings, RequestSettings } from '@/types';
 

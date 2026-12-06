@@ -58,16 +58,11 @@ initSentry({ enabled: readConsentSync(), countSessions: hasRecordedConsentSync()
 // is first imported never reaches here — those loads are deferred below.
 installProcessGuards(log);
 
-// Handle creating/removing shortcuts on Windows when installing/uninstalling.
-// Set when this process must not finish starting up (Squirrel install event,
-// lost single-instance lock): `app.quit()` is asynchronous, so the whenReady
-// chain checks this latch instead of priming keys, registering IPC and opening
-// a window before the quit lands.
+// Set when this process must not finish starting up (lost single-instance
+// lock): `app.quit()` is asynchronous, so the whenReady chain checks this
+// latch instead of priming keys, registering IPC and opening a window before
+// the quit lands.
 let quittingAtStartup = false;
-if (require('electron-squirrel-startup')) {
-  quittingAtStartup = true;
-  app.quit();
-}
 
 /**
  * Headless MCP-server mode: when invoked as `restura --mcp-server`, we don't

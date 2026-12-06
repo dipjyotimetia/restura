@@ -50,7 +50,7 @@ const A2aSourceSchema = z
   })
   .strict();
 
-const PriceSchema = z.number().finite().min(0);
+const PriceSchema = z.number().min(0);
 
 /** USD per million tokens; cache rates are optional and only needed when the provider reports cached tokens. */
 const ModelPriceSchema = z

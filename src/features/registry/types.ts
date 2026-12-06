@@ -1,5 +1,5 @@
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import type { ConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import type { AuthConfig, Request, RequestType, Response, ScriptResult } from '@/types';
 
 /**

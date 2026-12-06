@@ -265,18 +265,18 @@ describe('resolveOAuth2Token: passthrough rules', () => {
 
   it('returns a non-oauth2 or detail-less auth unchanged', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
-    expect(await resolveOAuth2Token(undefined, {}, opts(fetch))).toBeUndefined();
+    expect(await resolveOAuth2Token(undefined, opts(fetch))).toBeUndefined();
     const bearer: AuthConfig = { type: 'bearer', bearer: { token: 't' } };
-    expect(await resolveOAuth2Token(bearer, {}, opts(fetch))).toBe(bearer);
+    expect(await resolveOAuth2Token(bearer, opts(fetch))).toBe(bearer);
     const bare: AuthConfig = { type: 'oauth2' };
-    expect(await resolveOAuth2Token(bare, {}, opts(fetch))).toBe(bare);
+    expect(await resolveOAuth2Token(bare, opts(fetch))).toBe(bare);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('keeps a token that has no expiry', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const auth = oauth({ accessToken: 'KEEP' });
-    expect(await resolveOAuth2Token(auth, {}, opts(fetch))).toBe(auth);
+    expect(await resolveOAuth2Token(auth, opts(fetch))).toBe(auth);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -287,13 +287,13 @@ describe('resolveOAuth2Token: passthrough rules', () => {
       refreshToken: 'rt',
       expiresAt: Date.now() + 120_000,
     });
-    expect(await resolveOAuth2Token(farOut, {}, opts(fetch))).toBe(farOut);
+    expect(await resolveOAuth2Token(farOut, opts(fetch))).toBe(farOut);
     const inSkew = oauth({
       accessToken: 'OLD',
       refreshToken: 'rt',
       expiresAt: Date.now() + 30_000,
     });
-    const out = await resolveOAuth2Token(inSkew, {}, opts(fetch, { allowLocalhost: false }));
+    const out = await resolveOAuth2Token(inSkew, opts(fetch, { allowLocalhost: false }));
     expect(out?.oauth2?.accessToken).toBe('NEW');
     expect(forms[0]?.get('grant_type')).toBe('refresh_token');
   });
@@ -301,32 +301,32 @@ describe('resolveOAuth2Token: passthrough rules', () => {
   it('leaves an interactive grant without a token alone', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const auth = oauth({ grantType: 'authorization_code', accessToken: '' });
-    expect(await resolveOAuth2Token(auth, {}, opts(fetch))).toBe(auth);
+    expect(await resolveOAuth2Token(auth, opts(fetch))).toBe(auth);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('leaves an expired token alone when it has no token endpoint or client id to refresh with', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const noUrl = oauth({ accessToken: 'S', tokenUrl: '', expiresAt: 1 });
-    expect(await resolveOAuth2Token(noUrl, {}, opts(fetch))).toBe(noUrl);
+    expect(await resolveOAuth2Token(noUrl, opts(fetch))).toBe(noUrl);
     const noClient = oauth({ accessToken: 'S', clientId: '', expiresAt: 1 });
-    expect(await resolveOAuth2Token(noClient, {}, opts(fetch))).toBe(noClient);
+    expect(await resolveOAuth2Token(noClient, opts(fetch))).toBe(noClient);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('leaves a tokenless client_credentials config alone when the endpoint or client id is missing', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const noUrl = oauth({ tokenUrl: '' });
-    expect(await resolveOAuth2Token(noUrl, {}, opts(fetch))).toBe(noUrl);
+    expect(await resolveOAuth2Token(noUrl, opts(fetch))).toBe(noUrl);
     const noClient = oauth({ clientId: '' });
-    expect(await resolveOAuth2Token(noClient, {}, opts(fetch))).toBe(noClient);
+    expect(await resolveOAuth2Token(noClient, opts(fetch))).toBe(noClient);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('leaves an expired interactive-grant token with refresh material missing untouched', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const auth = oauth({ grantType: 'password', accessToken: 'S', expiresAt: 1 });
-    expect(await resolveOAuth2Token(auth, {}, opts(fetch))).toBe(auth);
+    expect(await resolveOAuth2Token(auth, opts(fetch))).toBe(auth);
     expect(fetch).not.toHaveBeenCalled();
   });
 });
@@ -336,7 +336,7 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const { fetch, forms } = tokenEndpoint(() =>
       json({ access_token: 'AT', token_type: 'MAC', expires_in: 60 })
     );
-    const out = await resolveOAuth2Token(oauth({ scope: 'read write' }), {}, { fetch });
+    const out = await resolveOAuth2Token(oauth({ scope: 'read write' }), { fetch });
     expect(out?.oauth2).toMatchObject({ accessToken: 'AT', tokenType: 'MAC' });
     expect(Object.fromEntries(forms[0] ?? [])).toEqual({
       grant_type: 'client_credentials',
@@ -350,7 +350,6 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const { fetch, forms } = tokenEndpoint(() => json({ access_token: 'AT' }));
     const out = await resolveOAuth2Token(
       oauth({ clientSecret: undefined, grantType: 'client_credentials' }),
-      {},
       { fetch }
     );
     expect(out?.oauth2?.tokenType).toBe('Bearer');
@@ -363,8 +362,8 @@ describe('resolveOAuth2Token: client_credentials', () => {
   it('caches per run: a second call with the same secret does not hit the endpoint', async () => {
     const cache: OAuth2TokenCache = new Map();
     const { fetch } = tokenEndpoint(() => json({ access_token: 'AT', expires_in: 3600 }));
-    const a = await resolveOAuth2Token(oauth({}), {}, { fetch, cache });
-    const b = await resolveOAuth2Token(oauth({}), {}, { fetch, cache });
+    const a = await resolveOAuth2Token(oauth({}), { fetch, cache });
+    const b = await resolveOAuth2Token(oauth({}), { fetch, cache });
     expect(a?.oauth2?.accessToken).toBe('AT');
     expect(b?.oauth2?.accessToken).toBe('AT');
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -374,8 +373,8 @@ describe('resolveOAuth2Token: client_credentials', () => {
   it('caches a token that has no expiry indefinitely', async () => {
     const cache: OAuth2TokenCache = new Map();
     const { fetch } = tokenEndpoint(() => json({ access_token: 'AT' }));
-    await resolveOAuth2Token(oauth({}), {}, { fetch, cache });
-    await resolveOAuth2Token(oauth({}), {}, { fetch, cache });
+    await resolveOAuth2Token(oauth({}), { fetch, cache });
+    await resolveOAuth2Token(oauth({}), { fetch, cache });
     expect(fetch).toHaveBeenCalledTimes(1);
   });
 
@@ -383,8 +382,8 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const cache: OAuth2TokenCache = new Map();
     let n = 0;
     const { fetch } = tokenEndpoint(() => json({ access_token: `AT${++n}`, expires_in: 3600 }));
-    await resolveOAuth2Token(oauth({ clientSecret: 'one' }), {}, { fetch, cache });
-    const out = await resolveOAuth2Token(oauth({ clientSecret: 'two' }), {}, { fetch, cache });
+    await resolveOAuth2Token(oauth({ clientSecret: 'one' }), { fetch, cache });
+    const out = await resolveOAuth2Token(oauth({ clientSecret: 'two' }), { fetch, cache });
     expect(out?.oauth2?.accessToken).toBe('AT2');
     expect(fetch).toHaveBeenCalledTimes(2);
   });
@@ -398,7 +397,7 @@ describe('resolveOAuth2Token: client_credentials', () => {
       clientSecret: 'sec',
     });
     const { fetch } = tokenEndpoint(() => json({ access_token: 'FRESH', expires_in: 3600 }));
-    const out = await resolveOAuth2Token(oauth({}), {}, { fetch, cache });
+    const out = await resolveOAuth2Token(oauth({}), { fetch, cache });
     expect(out?.oauth2?.accessToken).toBe('FRESH');
   });
 
@@ -406,8 +405,8 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const cache: OAuth2TokenCache = new Map();
     let n = 0;
     const { fetch } = tokenEndpoint(() => json({ access_token: `AT${++n}`, expires_in: 3600 }));
-    const a = await resolveOAuth2Token(oauth({ scope: 'a' }), {}, { fetch, cache });
-    const b = await resolveOAuth2Token(oauth({ scope: 'b' }), {}, { fetch, cache });
+    const a = await resolveOAuth2Token(oauth({ scope: 'a' }), { fetch, cache });
+    const b = await resolveOAuth2Token(oauth({ scope: 'b' }), { fetch, cache });
     expect([a?.oauth2?.accessToken, b?.oauth2?.accessToken]).toEqual(['AT1', 'AT2']);
   });
 
@@ -415,7 +414,6 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const { fetch, forms } = tokenEndpoint(() => json({ access_token: 'FRESH', expires_in: 60 }));
     const out = await resolveOAuth2Token(
       oauth({ grantType: 'client_credentials', accessToken: 'STALE', expiresAt: 1 }),
-      {},
       { fetch }
     );
     expect(out?.oauth2?.accessToken).toBe('FRESH');
@@ -425,11 +423,7 @@ describe('resolveOAuth2Token: client_credentials', () => {
   it('treats a keychain-handle client secret as a loud refusal', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     await expect(
-      resolveOAuth2Token(
-        oauth({ clientSecret: { kind: 'handle', id: 'k' } as never }),
-        {},
-        { fetch }
-      )
+      resolveOAuth2Token(oauth({ clientSecret: { kind: 'handle', id: 'k' } as never }), { fetch })
     ).rejects.toBeInstanceOf(CliRefusalError);
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -437,25 +431,23 @@ describe('resolveOAuth2Token: client_credentials', () => {
   it('blocks a token URL the SSRF guard refuses, before any request', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'x' }));
     const auth = oauth({ tokenUrl: 'http://169.254.169.254/token' });
-    await expect(resolveOAuth2Token(auth, {}, { fetch })).rejects.toThrow(
-      /OAuth2 token URL blocked/
-    );
+    await expect(resolveOAuth2Token(auth, { fetch })).rejects.toThrow(/OAuth2 token URL blocked/);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('refuses localhost token URLs unless allowed, and allows them when allowLocalhost is set', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'LOCAL' }));
     const auth = oauth({ tokenUrl: 'http://127.0.0.1:9/token' });
-    await expect(resolveOAuth2Token(auth, {}, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
-    const out = await resolveOAuth2Token(auth, {}, { fetch, allowLocalhost: true });
+    await expect(resolveOAuth2Token(auth, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
+    const out = await resolveOAuth2Token(auth, { fetch, allowLocalhost: true });
     expect(out?.oauth2?.accessToken).toBe('LOCAL');
   });
 
   it('allows a private-range token URL only with allowPrivateIps', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'PRIV' }));
     const auth = oauth({ tokenUrl: 'http://10.1.2.3/token' });
-    await expect(resolveOAuth2Token(auth, {}, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
-    const out = await resolveOAuth2Token(auth, {}, { fetch, allowPrivateIps: true });
+    await expect(resolveOAuth2Token(auth, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
+    const out = await resolveOAuth2Token(auth, { fetch, allowPrivateIps: true });
     expect(out?.oauth2?.accessToken).toBe('PRIV');
   });
 
@@ -463,13 +455,13 @@ describe('resolveOAuth2Token: client_credentials', () => {
     const { fetch } = tokenEndpoint(() =>
       json({ error: 'invalid_client', error_description: 'bad client' }, 401)
     );
-    await expect(resolveOAuth2Token(oauth({}), {}, { fetch })).rejects.toThrow('bad client');
+    await expect(resolveOAuth2Token(oauth({}), { fetch })).rejects.toThrow('bad client');
   });
 
   it('refuses a token response larger than the size cap', async () => {
     const huge = 'x'.repeat(300 * 1024);
     const { fetch } = tokenEndpoint(() => json({ access_token: huge }));
-    await expect(resolveOAuth2Token(oauth({}), {}, { fetch })).rejects.toThrow(
+    await expect(resolveOAuth2Token(oauth({}), { fetch })).rejects.toThrow(
       /exceeded the size limit/
     );
   });
@@ -481,7 +473,7 @@ describe('resolveOAuth2Token: client_credentials', () => {
       seen.push(init?.signal);
       return json({ access_token: 'AT' });
     }) as unknown as typeof globalThis.fetch;
-    await resolveOAuth2Token(oauth({}), {}, { fetch, signal: controller.signal });
+    await resolveOAuth2Token(oauth({}), { fetch, signal: controller.signal });
     expect(seen[0]).toBe(controller.signal);
   });
 });
@@ -494,7 +486,7 @@ describe('resolveOAuth2Token: redirect and transport failures', () => {
       status: 307,
       body: { cancel },
     })) as unknown as typeof globalThis.fetch;
-    await expect(resolveOAuth2Token(oauth({}), {}, { fetch })).rejects.toThrow(
+    await expect(resolveOAuth2Token(oauth({}), { fetch })).rejects.toThrow(
       /redirect \(307\); refusing to follow/
     );
     expect(cancel).toHaveBeenCalled();
@@ -507,16 +499,14 @@ describe('resolveOAuth2Token: redirect and transport failures', () => {
       status: 0,
       body: null,
     })) as unknown as typeof globalThis.fetch;
-    await expect(resolveOAuth2Token(oauth({}), {}, { fetch })).rejects.toBeInstanceOf(
-      CliRefusalError
-    );
+    await expect(resolveOAuth2Token(oauth({}), { fetch })).rejects.toBeInstanceOf(CliRefusalError);
   });
 
   it('wraps a thrown transport error so --retry-on network can match it', async () => {
     const fetch = vi.fn(async () => {
       throw new Error('connect ECONNREFUSED');
     }) as unknown as typeof globalThis.fetch;
-    const err = await resolveOAuth2Token(oauth({}), {}, { fetch }).catch((e: unknown) => e);
+    const err = await resolveOAuth2Token(oauth({}), { fetch }).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(TransportFailureError);
     expect((err as Error).message).toBe('connect ECONNREFUSED');
   });
@@ -535,7 +525,7 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
         refresh_token: 'RT2',
       })
     );
-    const out = await resolveOAuth2Token(expired({ scope: 's1' }), {}, { fetch });
+    const out = await resolveOAuth2Token(expired({ scope: 's1' }), { fetch });
     expect(Object.fromEntries(forms[0] ?? [])).toEqual({
       grant_type: 'refresh_token',
       client_id: 'cid',
@@ -553,7 +543,7 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
 
   it('omits secret and scope when the config has neither', async () => {
     const { fetch, forms } = tokenEndpoint(() => json({ access_token: 'NEW' }));
-    await resolveOAuth2Token(expired({ clientSecret: undefined }), {}, { fetch });
+    await resolveOAuth2Token(expired({ clientSecret: undefined }), { fetch });
     expect(Object.fromEntries(forms[0] ?? [])).toEqual({
       grant_type: 'refresh_token',
       client_id: 'cid',
@@ -564,11 +554,9 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
   it('keeps the stored refresh token, token type and expiry when the server returns none', async () => {
     const stored = Date.now() - 1000;
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
-    const out = await resolveOAuth2Token(
-      expired({ tokenType: 'DPoP', expiresAt: stored }),
-      {},
-      { fetch }
-    );
+    const out = await resolveOAuth2Token(expired({ tokenType: 'DPoP', expiresAt: stored }), {
+      fetch,
+    });
     expect(out?.oauth2).toMatchObject({
       accessToken: 'NEW',
       tokenType: 'DPoP',
@@ -579,14 +567,14 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
 
   it('defaults the token type to Bearer when neither server nor config names one', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
-    const out = await resolveOAuth2Token(expired(), {}, { fetch });
+    const out = await resolveOAuth2Token(expired(), { fetch });
     expect(out?.oauth2?.tokenType).toBe('Bearer');
   });
 
   it('omits expiry when neither the server nor the stored token has one', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
     // expiresAt must exist to trigger a refresh, so go through a zero value.
-    const out = await resolveOAuth2Token(expired({ expiresAt: 0 }), {}, { fetch });
+    const out = await resolveOAuth2Token(expired({ expiresAt: 0 }), { fetch });
     expect(out?.oauth2?.expiresAt).toBe(0);
   });
 
@@ -595,8 +583,8 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
     const { fetch } = tokenEndpoint(() =>
       json({ access_token: 'NEW', expires_in: 3600, refresh_token: 'RT2' })
     );
-    const first = await resolveOAuth2Token(expired(), {}, { fetch, cache });
-    const second = await resolveOAuth2Token(expired(), {}, { fetch, cache });
+    const first = await resolveOAuth2Token(expired(), { fetch, cache });
+    const second = await resolveOAuth2Token(expired(), { fetch, cache });
     expect(second?.oauth2).toMatchObject({ accessToken: 'NEW', refreshToken: 'RT2' });
     expect(first?.oauth2?.accessToken).toBe('NEW');
     expect(fetch).toHaveBeenCalledTimes(1);
@@ -614,8 +602,8 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
         refresh_token: `RT${n + 1}`,
       });
     });
-    await resolveOAuth2Token(expired(), {}, { fetch, cache });
-    const out = await resolveOAuth2Token(expired(), {}, { fetch, cache });
+    await resolveOAuth2Token(expired(), { fetch, cache });
+    const out = await resolveOAuth2Token(expired(), { fetch, cache });
     expect(forms.map((f) => f.get('refresh_token'))).toEqual(['RT1', 'RT2']);
     expect(out?.oauth2?.accessToken).toBe('NEW2');
   });
@@ -625,13 +613,12 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
     const { fetch, forms } = tokenEndpoint(() =>
       json({ access_token: 'NEW', expires_in: 3600, refresh_token: 'ROT' })
     );
-    await resolveOAuth2Token(expired({ refreshToken: 'RT1' }), {}, { fetch, cache });
-    await resolveOAuth2Token(expired({ refreshToken: 'RTX' }), {}, { fetch, cache });
-    await resolveOAuth2Token(
-      expired({ refreshToken: 'RTX', clientSecret: 'other' }),
-      {},
-      { fetch, cache }
-    );
+    await resolveOAuth2Token(expired({ refreshToken: 'RT1' }), { fetch, cache });
+    await resolveOAuth2Token(expired({ refreshToken: 'RTX' }), { fetch, cache });
+    await resolveOAuth2Token(expired({ refreshToken: 'RTX', clientSecret: 'other' }), {
+      fetch,
+      cache,
+    });
     // A different stored token starts from itself; a rotated secret refetches but,
     // as the stored token is the same one, continues from the rotated refresh token.
     expect(forms.map((f) => f.get('refresh_token'))).toEqual(['RT1', 'RTX', 'ROT']);
@@ -646,7 +633,7 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
       sourceRefreshToken: 'RT1',
     });
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
-    const out = await resolveOAuth2Token(expired(), {}, { fetch, cache });
+    const out = await resolveOAuth2Token(expired(), { fetch, cache });
     expect(out?.oauth2?.accessToken).toBe('CACHED');
     expect(fetch).not.toHaveBeenCalled();
   });
@@ -661,31 +648,31 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
       sourceRefreshToken: 'RT1',
     });
     const { fetch, forms } = tokenEndpoint(() => json({ access_token: 'NEW' }));
-    await resolveOAuth2Token(expired(), {}, { fetch, cache });
+    await resolveOAuth2Token(expired(), { fetch, cache });
     expect(forms[0]?.get('refresh_token')).toBe('RT1');
   });
 
   it('keys the refresh cache by scope', async () => {
     const cache: OAuth2TokenCache = new Map();
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW', expires_in: 3600 }));
-    await resolveOAuth2Token(expired({ scope: 'a' }), {}, { fetch, cache });
-    await resolveOAuth2Token(expired({ scope: 'b' }), {}, { fetch, cache });
+    await resolveOAuth2Token(expired({ scope: 'a' }), { fetch, cache });
+    await resolveOAuth2Token(expired({ scope: 'b' }), { fetch, cache });
     expect([...cache.keys()]).toEqual([`${TOKEN_URL}|cid|a|refresh`, `${TOKEN_URL}|cid|b|refresh`]);
   });
 
   it('sends the stale token unchanged when the refresh token is a keychain handle', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
     const auth = expired({ refreshToken: { kind: 'handle', id: 'k' } as never });
-    expect(await resolveOAuth2Token(auth, {}, { fetch })).toBe(auth);
+    expect(await resolveOAuth2Token(auth, { fetch })).toBe(auth);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('sends the stale token unchanged when the refresh token is an unresolved external ref or empty', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
     const external = expired({ refreshToken: { kind: 'external', id: 'v' } as never });
-    expect(await resolveOAuth2Token(external, {}, { fetch })).toBe(external);
+    expect(await resolveOAuth2Token(external, { fetch })).toBe(external);
     const emptyInline = expired({ refreshToken: { kind: 'inline', value: '' } as never });
-    expect(await resolveOAuth2Token(emptyInline, {}, { fetch })).toBe(emptyInline);
+    expect(await resolveOAuth2Token(emptyInline, { fetch })).toBe(emptyInline);
     expect(fetch).not.toHaveBeenCalled();
   });
 
@@ -693,23 +680,19 @@ describe('resolveOAuth2Token: refresh_token grant', () => {
     const { fetch } = tokenEndpoint(() =>
       json({ error: 'invalid_grant', error_description: 'refresh token revoked' }, 400)
     );
-    await expect(resolveOAuth2Token(expired(), {}, { fetch })).rejects.toThrow(
-      'refresh token revoked'
-    );
+    await expect(resolveOAuth2Token(expired(), { fetch })).rejects.toThrow('refresh token revoked');
   });
 
   it('applies the SSRF guard to the token endpoint of a refresh', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: 'NEW' }));
     const auth = expired({ tokenUrl: 'http://169.254.169.254/token' });
-    await expect(resolveOAuth2Token(auth, {}, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
+    await expect(resolveOAuth2Token(auth, { fetch })).rejects.toBeInstanceOf(CliRefusalError);
     expect(fetch).not.toHaveBeenCalled();
   });
 
   it('refuses a refresh response whose token holds a variable reference', async () => {
     const { fetch } = tokenEndpoint(() => json({ access_token: '{{secret}}' }));
-    await expect(resolveOAuth2Token(expired(), {}, { fetch })).rejects.toThrow(
-      /variable reference/
-    );
+    await expect(resolveOAuth2Token(expired(), { fetch })).rejects.toThrow(/variable reference/);
   });
 });
 
@@ -753,7 +736,6 @@ describe('the run token transport (undici)', () => {
   const run = (tokenUrl: string, extra: Partial<Parameters<typeof oauth2TokenOptions>[0]> = {}) =>
     resolveOAuth2Token(
       oauth({ tokenUrl }),
-      {},
       oauth2TokenOptions({ timeoutMs: 2000, allowLocalhost: true, ...extra })
     );
 
@@ -900,7 +882,6 @@ describe('resolveOAuth2Token: default transport', () => {
   it('builds the guarded run transport itself when no fetch is injected (client_credentials)', async () => {
     const err = await resolveOAuth2Token(
       oauth({ tokenUrl: 'https://token.nonexistent.invalid/token' }),
-      {},
       { signal: AbortSignal.timeout(5000) }
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(TransportFailureError);
@@ -914,7 +895,6 @@ describe('resolveOAuth2Token: default transport', () => {
         refreshToken: 'RT',
         expiresAt: 1,
       }),
-      {},
       { signal: AbortSignal.timeout(5000), allowPrivateIps: false }
     ).catch((e: unknown) => e);
     expect(err).toBeInstanceOf(TransportFailureError);

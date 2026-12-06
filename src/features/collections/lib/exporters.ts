@@ -5,9 +5,9 @@ import {
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import type {
   AuthConfig,

@@ -206,6 +206,9 @@ export function createShimServer(
 ): McpServer {
   let server: McpServer | undefined;
   const clientOf = (): ToolCallClient | undefined => {
+    // getClientVersion is deprecated in favour of per-request ctx.mcpReq client
+    // info, which createControlMcpServer reads first; over stdio a 2025-era
+    // `initialize` is the only source of identity, so this stays as the fallback.
     const info = server?.server.getClientVersion();
     return info ? { name: info.name, version: info.version } : undefined;
   };

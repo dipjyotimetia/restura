@@ -1,5 +1,5 @@
 import { ipcMain } from 'electron';
-import type { ZodSchema } from 'zod';
+import type { ZodType } from 'zod';
 import { IPC } from '../../../shared/channels';
 import { type KeyedRateLimiter, rateLimited } from '../../ipc/ipc-rate-limiter';
 import { errorMessage } from '../../ipc/ipc-utils';
@@ -28,7 +28,7 @@ interface RegistryDependencies {
 export function registerKafkaRegistryHandlers(deps: RegistryDependencies): void {
   const handle = <TInput extends { connectionId: string }, T extends object>(
     channel: string,
-    schema: ZodSchema<TInput>,
+    schema: ZodType<TInput>,
     fn: (registry: KafkaRegistryClient, input: TInput) => Promise<T>
   ): void => {
     ipcMain.handle(

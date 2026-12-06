@@ -14,15 +14,6 @@ import type { Collection, Environment } from '@/types';
 import type { ImportResult, ImportWarning } from './types';
 
 /**
- * @deprecated Maintained for callers using the legacy single-field result.
- * Prefer {@link importOpenCollection} which returns the unified ImportResult.
- */
-export interface OpenCollectionImportResult {
-  collection: Collection;
-  unrecognizedBodies: number;
-}
-
-/**
  * Import an OpenCollection v1.0.0 document (already parsed from YAML or JSON)
  * and convert it into a Restura internal Collection.
  *
@@ -61,16 +52,6 @@ export function importOpenCollection(data: unknown): ImportResult {
   }
 
   return { collection, environments, warnings };
-}
-
-/**
- * Legacy detailed result. Returns just the `unrecognizedBodies` count that
- * early callers depended on. New code should use {@link importOpenCollection}.
- */
-export function importOpenCollectionDetailed(data: unknown): OpenCollectionImportResult {
-  const r = importOpenCollection(data);
-  const unrecognizedBodies = r.warnings.filter((w) => w.kind === 'unrecognized-body').length;
-  return { collection: r.collection, unrecognizedBodies };
 }
 
 /**

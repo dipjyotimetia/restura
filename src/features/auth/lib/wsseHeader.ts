@@ -9,7 +9,7 @@ import {
   buildWsseDigest as buildSharedDigest,
   type WsseDeterministicInputs,
 } from '@shared/protocol/wsse-header';
-import { unwrapSecret } from '@/lib/shared/secretRef';
+import { unwrapSecret } from '@shared/secrets/secret-ref';
 import type { AuthConfig } from '@/types';
 
 export type { WsseDeterministicInputs };

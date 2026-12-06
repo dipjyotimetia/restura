@@ -14,7 +14,7 @@
  */
 
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
-import { isSecretHandle, type SecretValue } from '@/lib/shared/secretRef';
+import { isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 import type {
   AuthConfig,
   Collection,

@@ -34,7 +34,6 @@ function jsonByteLength(value: unknown): number {
 export const SocketIoConnectSchema = z.object({
   connectionId: SocketIoConnectionIdSchema,
   url: z
-    .string()
     .url('Invalid Socket.IO URL')
     .refine((url) => ['http:', 'https:', 'ws:', 'wss:'].includes(new URL(url).protocol), {
       message: 'Only http(s) and ws(s) Socket.IO URLs are allowed',

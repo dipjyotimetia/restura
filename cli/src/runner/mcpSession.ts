@@ -206,6 +206,8 @@ export async function openCliMcpSession(options: CliMcpSessionOptions): Promise<
   );
   const guardedFetch = createGuardedMcpFetch(options);
   const transportOptions = { fetch: guardedFetch, requestInit: { headers } };
+  // SSEClientTransport is deprecated upstream but is the only way to reach
+  // legacy HTTP+SSE servers; the SDK says clients should keep both.
   const transport =
     options.transport === 'http-sse'
       ? new SSEClientTransport(new URL(options.url), transportOptions)

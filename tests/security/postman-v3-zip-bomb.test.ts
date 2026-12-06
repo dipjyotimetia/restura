@@ -71,7 +71,7 @@ describe('Postman v3 zip bomb (#1200 S5)', () => {
     expect(zip.byteLength).toBeLessThan(2 * MIB);
 
     const before = process.memoryUsage();
-    expect(() => unzipPostmanV3Archive(zip)).toThrowError(/too large/i);
+    expect(() => unzipPostmanV3Archive(zip)).toThrow(/too large/i);
     const after = process.memoryUsage();
     const grown = after.heapUsed + after.arrayBuffers - (before.heapUsed + before.arrayBuffers);
     expect(grown).toBeLessThan(200 * MIB);
