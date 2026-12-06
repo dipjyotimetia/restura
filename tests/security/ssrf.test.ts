@@ -2,6 +2,7 @@
 
 import { validateURL } from '@shared/protocol/url-validation';
 import { describe, expect, it } from 'vitest';
+import { validateURL as validateRendererURL } from '@/features/http/lib/urlValidator';
 
 describe('SSRF protection', () => {
   it('AWS metadata endpoint is blocked', () => {
@@ -66,5 +67,16 @@ describe('SSRF protection', () => {
     expect(validateURL('http://[::ffff:169.254.169.254]/', { allowPrivateIPs: true }).valid).toBe(
       false
     );
+  });
+
+  // The renderer pre-flight (requestExecutor) delegates to the shared guard; both
+  // must keep metadata endpoints blocked when private IPs are allowed.
+  it.each([
+    'http://metadata.google.internal/',
+    'http://foo.instance-data/',
+    'http://169.254.169.254/',
+  ])('%s stays blocked with allowPrivateIPs in shared and renderer validators', (url) => {
+    expect(validateURL(url, { allowPrivateIPs: true }).valid).toBe(false);
+    expect(validateRendererURL(url, { allowPrivateIPs: true }).valid).toBe(false);
   });
 });
