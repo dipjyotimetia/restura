@@ -12,7 +12,6 @@ export interface ScopedVariable extends KeyValue {
   secretRef?: SecretValue;
 }
 
-// Environment
 export interface Environment {
   id: string;
   name: string;
@@ -23,7 +22,6 @@ export interface Environment {
   variables: ScopedVariable[];
 }
 
-// Collection Item
 export interface CollectionItem {
   id: string;
   name: string;
@@ -74,7 +72,6 @@ export interface ContractSpecSource {
   filePath?: string;
 }
 
-// Collection
 export interface Collection {
   id: string;
   name: string;
@@ -101,7 +98,6 @@ export interface Collection {
   testScript?: string;
 }
 
-// History Item
 export interface HistoryItem {
   id: string;
   request: Request;

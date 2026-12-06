@@ -18,7 +18,6 @@ import { createResilientStore } from './resilient-store';
 
 const log = createLogger('store');
 
-// Store type definition
 interface ElectronStoreInstance {
   get: (key: string) => string | undefined;
   set: (key: string, value: string) => void;

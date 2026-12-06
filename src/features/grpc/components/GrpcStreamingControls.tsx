@@ -130,7 +130,6 @@ export default function GrpcStreamingControls({
 
 const RECEIVED_ONLY: ReadonlyArray<LogDirection> = ['in'];
 
-// Component for displaying streaming messages
 export function GrpcStreamingMessages({
   messages,
   dropped = 0,

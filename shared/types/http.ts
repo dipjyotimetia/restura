@@ -29,7 +29,6 @@ export const HTTP_VERSION_PREFERENCES = [
 ] as const;
 export type HttpVersionPreference = (typeof HTTP_VERSION_PREFERENCES)[number];
 
-// Body Types
 export type BodyType =
   | 'none'
   | 'json'
@@ -42,7 +41,6 @@ export type BodyType =
   | 'text'
   | 'multipart-mixed';
 
-// Form Data
 export interface FormDataItem extends KeyValue {
   type: 'text' | 'file';
   // For `type: 'file'`, the picked file's base64-encoded bytes live in `value`;
@@ -153,7 +151,6 @@ export interface HttpRequest {
   graphqlSubscriptionProtocol?: GraphQLSubscriptionProtocol;
 }
 
-// Response
 export interface Response {
   /**
    * Result of validating this response against the OpenAPI spec attached to

@@ -83,7 +83,6 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
           }
         }
 
-        // Set loading state
         set((state) => ({
           loading: { ...state.loading, [key]: true },
         }));

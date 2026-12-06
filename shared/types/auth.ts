@@ -1,6 +1,5 @@
 import type { SecretValue } from '../secrets/secret-ref';
 
-// Authentication Types
 export type AuthType =
   | 'none'
   | 'basic'

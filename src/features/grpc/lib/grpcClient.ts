@@ -239,7 +239,6 @@ export function relayErrorStatus(httpStatus: number): GrpcStatusCode {
   }
 }
 
-// Build full gRPC path
 export function buildGrpcPath(service: string, method: string): string {
   return `/${service}/${method}`;
 }
@@ -381,7 +380,6 @@ export function prepareGrpcRequest(
     }
   }
 
-  // Build path
   const path = buildGrpcPath(request.service, request.method);
 
   return {

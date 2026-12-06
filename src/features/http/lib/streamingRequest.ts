@@ -61,7 +61,6 @@ export function createChunkedStream(
   });
 }
 
-// Send a streaming request
 export async function sendStreamingRequest(
   options: StreamingRequestOptions,
   stream: ReadableStream<Uint8Array>
@@ -152,7 +151,6 @@ export function createFileStream(
   });
 }
 
-// Concatenate multiple streams
 export function concatenateStreams(
   streams: ReadableStream<Uint8Array>[]
 ): ReadableStream<Uint8Array> {

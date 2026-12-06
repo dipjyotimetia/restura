@@ -218,7 +218,6 @@ export default function CommandPalette({
     return seen;
   }, [history]);
 
-  // Build full item list
   const allItems = useMemo<PaletteItem[]>(() => {
     const items: PaletteItem[] = [];
 
@@ -561,7 +560,6 @@ export default function CommandPalette({
     isNarrowWorkspace,
   ]);
 
-  // Filter
   // Fuzzy match, best first *within* each group: rows render grouped, and
   // keyboard selection indexes into this list, so its order must match the
   // on-screen order.
@@ -602,7 +600,6 @@ export default function CommandPalette({
     if (highlighted >= filtered.length && filtered.length > 0) setHighlighted(filtered.length - 1);
   }, [filtered.length, highlighted]);
 
-  // Keyboard navigation
   const onKeyDown = useCallback(
     (e: React.KeyboardEvent<HTMLDivElement>) => {
       if (e.key === 'ArrowDown') {

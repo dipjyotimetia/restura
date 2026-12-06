@@ -892,7 +892,6 @@ class ScriptExecutor {
       return vm.dump(handle);
     };
 
-    // Setup console object
     const consoleObj = vm.newObject();
 
     const createConsoleMethod = (type: 'log' | 'error' | 'warn' | 'info') => {

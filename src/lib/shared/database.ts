@@ -102,7 +102,6 @@ export interface MetadataRecord {
 
 /** Restura IndexedDB database — offline-first, privacy-focused storage. */
 export class ResturaDB extends Dexie {
-  // Declare tables
   collections!: Table<CollectionRecord, string>;
   environments!: Table<EnvironmentRecord, string>;
   history!: Table<HistoryRecord, string>;
@@ -355,7 +354,6 @@ export class ResturaDB extends Dexie {
   }
 }
 
-// Singleton database instance
 export const db = new ResturaDB();
 
 // Re-export types for convenience

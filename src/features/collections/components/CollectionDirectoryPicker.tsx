@@ -71,7 +71,6 @@ export function CollectionDirectoryPicker({
 
     try {
       if (mode === 'open') {
-        // Load collection from directory
         const result = await loadCollectionFromDirectory(directoryPath);
         if (result.success && result.collection) {
           onSuccess?.(result.collection.id);
@@ -102,7 +101,6 @@ export function CollectionDirectoryPicker({
           setError(result.error || 'Cloned workspace could not be opened');
         }
       } else if (mode === 'save' && collectionId) {
-        // Export existing collection to directory
         const result = await exportCollectionToFiles(collectionId, directoryPath);
         if (result.success) {
           onSuccess?.(collectionId);
@@ -132,11 +130,9 @@ export function CollectionDirectoryPicker({
     setError(null);
 
     try {
-      // Create new collection
       const collection = createNewCollection(collectionName.trim());
       addCollection(collection);
 
-      // Export to directory
       const result = await exportCollectionToFiles(collection.id, directoryPath);
       if (result.success) {
         onSuccess?.(collection.id);
