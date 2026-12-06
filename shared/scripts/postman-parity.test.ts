@@ -226,3 +226,57 @@ describe('pm.request.headers mutation', () => {
     ]);
   });
 });
+
+describe('pm.test without a callback', () => {
+  it('is reported as skipped, not failed', async () => {
+    const result = await run(`pm.test('todo'); pm.test('real', function () {});`);
+    expect(result.tests).toMatchInlineSnapshot(`
+      [
+        {
+          "name": "todo",
+          "passed": true,
+          "skipped": true,
+        },
+        {
+          "name": "real",
+          "passed": true,
+        },
+      ]
+    `);
+    expect(result.errors ?? []).toEqual([]);
+  });
+});
+
+describe('pm.response status shorthands and size (chai-postman parity)', () => {
+  it('`to.be.ok` is exactly 200, not any 2xx', async () => {
+    const script = `pm.test('ok', function () { pm.response.to.be.ok; });`;
+    const on201 = await run(script, { response: response({ status: 201, statusText: 'Created' }) });
+    const on200 = await run(script, { response: response() });
+    expect(verdicts(on201)).toEqual({ ok: false });
+    expect(verdicts(on200)).toEqual({ ok: true });
+  });
+
+  it('supports `withoutContent` (204) and `notAcceptable` (406)', async () => {
+    const script = `pm.test('withoutContent', function () { pm.response.to.be.withoutContent; });
+       pm.test('notAcceptable', function () { pm.response.to.be.notAcceptable; });`;
+    const on204 = await run(script, { response: response({ status: 204, body: '' }) });
+    const on406 = await run(script, { response: response({ status: 406 }) });
+    expect(verdicts(on204)).toEqual({ withoutContent: true, notAcceptable: false });
+    expect(verdicts(on406)).toEqual({ withoutContent: false, notAcceptable: true });
+  });
+
+  it('exposes `responseSize` and `size()` on pm.response', async () => {
+    const result = await run(
+      `pm.variables.set('responseSize', String(pm.response.responseSize));
+       pm.variables.set('size', JSON.stringify(pm.response.size()));`,
+      { response: response({ size: 10, headers: { 'content-type': 'application/json' } }) }
+    );
+    expect(result.variables.responseSize).toBe('10');
+    // header = "content-type: application/json\r\n" (32 bytes)
+    expect(JSON.parse(result.variables.size as string)).toEqual({
+      body: 10,
+      header: 32,
+      total: 42,
+    });
+  });
+});

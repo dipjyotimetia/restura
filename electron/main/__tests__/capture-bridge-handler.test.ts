@@ -1,4 +1,10 @@
-import { describe, expect, it } from 'vitest';
+// @vitest-environment node
+import type { BrowserWindow } from 'electron';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+
+vi.mock('electron', () => ({ ipcMain: { handle: vi.fn(), removeHandler: vi.fn() } }));
+
+import { startCaptureBridge, stopCaptureBridge } from '../handlers/capture-bridge-handler';
 import {
   bridgePayloadSchema,
   isAuthorized,
@@ -82,5 +88,75 @@ describe('bridgePayloadSchema', () => {
       },
     });
     expect(parsed.success).toBe(false);
+  });
+});
+
+describe('capture bridge /ingest delivery', () => {
+  const payload = {
+    session: {
+      id: 's1',
+      createdAt: 0,
+      exchanges: [
+        {
+          id: '1',
+          protocol: 'rest',
+          method: 'GET',
+          url: 'https://api.example.com/x',
+          startedAt: 0,
+          request: { headers: [] },
+        },
+      ],
+    },
+  };
+
+  afterEach(async () => {
+    await stopCaptureBridge();
+  });
+
+  async function ingest(getMainWindow: () => BrowserWindow | null) {
+    const { status, token } = await startCaptureBridge(getMainWindow);
+    const res = await fetch(`http://127.0.0.1:${status.port}/ingest`, {
+      method: 'POST',
+      headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
+      body: JSON.stringify(payload),
+    });
+    return { status: res.status, body: await res.json() };
+  }
+
+  it('delivers to the main window and replies 200', async () => {
+    const send = vi.fn();
+    const win = { isDestroyed: () => false, webContents: { isDestroyed: () => false, send } };
+    expect(await ingest(() => win as unknown as BrowserWindow)).toEqual({
+      status: 200,
+      body: { ok: true, items: 1 },
+    });
+    expect(send).toHaveBeenCalledOnce();
+  });
+
+  it('replies 503 when there is no window to receive the capture', async () => {
+    const destroyed = {
+      isDestroyed: () => true,
+      webContents: { isDestroyed: () => true, send: vi.fn() },
+    };
+    expect([
+      await ingest(() => null),
+      await ingest(() => destroyed as unknown as BrowserWindow),
+    ]).toMatchInlineSnapshot(`
+      [
+        {
+          "body": {
+            "error": "no window available to receive the capture",
+          },
+          "status": 503,
+        },
+        {
+          "body": {
+            "error": "no window available to receive the capture",
+          },
+          "status": 503,
+        },
+      ]
+    `);
+    expect(destroyed.webContents.send).not.toHaveBeenCalled();
   });
 });

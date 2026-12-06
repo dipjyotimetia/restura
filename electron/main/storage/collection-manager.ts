@@ -453,6 +453,13 @@ async function handleWatchEvent(
   fileModTimes.delete(event.filePath);
 }
 
+/** True when `p` has a path segment starting with '.' relative to `root`. */
+function isDotEntryWithin(root: string, p: string): boolean {
+  const rel = path.relative(root, p);
+  if (!rel || /^\.\.([/\\]|$)/.test(rel) || path.isAbsolute(rel)) return false;
+  return rel.split(/[/\\]/).some((segment) => segment.startsWith('.'));
+}
+
 // Start watching a collection directory on behalf of `owner`.
 async function watchCollectionDirectory(
   directoryPath: string,
@@ -471,7 +478,10 @@ async function watchCollectionDirectory(
     }
 
     const watcher = chokidar.watch(directoryPath, {
-      ignored: /(^|[/\\])\../, // Ignore dotfiles
+      // Ignore dot-entries INSIDE the collection only. chokidar tests absolute
+      // paths, so an absolute-path regex would ignore everything in a
+      // collection that lives under a dot-directory (~/.config/...).
+      ignored: (p: string) => isDotEntryWithin(directoryPath, p),
       persistent: true,
       ignoreInitial: true,
       followSymlinks: false,

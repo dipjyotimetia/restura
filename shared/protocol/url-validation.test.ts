@@ -6,6 +6,67 @@ import {
   validateURL,
 } from './url-validation';
 
+describe('private-namespace hostnames follow allowPrivateIPs', () => {
+  const hosts = [
+    'http://host.docker.internal:8080/',
+    'http://printer.local/',
+    'http://api.ns.svc.cluster.local/',
+  ];
+
+  it('blocks them by default', () => {
+    for (const h of hosts) expect(validateURL(h, {}).valid, h).toBe(false);
+  });
+
+  it('allows them when allowPrivateIPs is true', () => {
+    for (const h of hosts) expect(validateURL(h, { allowPrivateIPs: true }).valid, h).toBe(true);
+  });
+
+  it('keeps cloud metadata hosts blocked even when allowPrivateIPs is true', () => {
+    for (const h of [
+      'http://metadata/',
+      'http://metadata.google.internal/',
+      'http://instance-data/',
+      'http://169.254.169.254/latest/meta-data',
+    ]) {
+      expect(validateURL(h, { allowPrivateIPs: true }).valid, h).toBe(false);
+    }
+  });
+
+  it('keeps the Kubernetes API server names blocked even when allowPrivateIPs is true', () => {
+    for (const h of [
+      'http://kubernetes/',
+      'http://kubernetes.default/',
+      'https://kubernetes.default.svc/',
+      'https://kubernetes.default.svc:443/api',
+    ]) {
+      expect(validateURL(h, { allowPrivateIPs: true }).valid, h).toBe(false);
+    }
+  });
+});
+
+describe('path scheme check', () => {
+  it('allows AIP-136 custom methods containing "data:"', () => {
+    expect(validateURL('https://api.example.com/v1/users/42/metadata:batchUpdate').valid).toBe(
+      true
+    );
+    expect(validateURL('https://api.example.com/v1/data:query').valid).toBe(true);
+    expect(validateURL('https://api.example.com/v1/userdata:export').valid).toBe(true);
+  });
+
+  it('still rejects javascript: and data:<mime> path segments', () => {
+    for (const u of [
+      'https://example.com/javascript:alert(1)',
+      'https://example.com/redirect/JavaScript:alert(1)',
+      'https://example.com/data:text/html,<script>alert(1)</script>',
+      'https://example.com/x/data:image/svg+xml;base64,PHN2Zz4=',
+    ]) {
+      const r = validateURL(u);
+      expect(r.valid, u).toBe(false);
+      expect(r.error).toMatchInlineSnapshot(`"URL path contains potentially malicious content"`);
+    }
+  });
+});
+
 describe('validateURL', () => {
   it('accepts a public https URL', () => {
     expect(validateURL('https://api.example.com/v1', {}).valid).toBe(true);

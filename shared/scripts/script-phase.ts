@@ -47,6 +47,12 @@ export interface ScriptPhaseInput {
   response?: ScriptContext['response'];
   /** The variables the script starts with (`pm.variables` / `pm.environment`). */
   envVars: Record<string, string>;
+  /**
+   * The active environment's own values: `pm.environment` reads only these
+   * (Postman). Absent: `pm.environment` reads `envVars`, and a `pm.globals`
+   * write is shadowed by any `envVars` value that differs from the global's.
+   */
+  environmentVars?: Record<string, string> | undefined;
   collectionVars?: Record<string, string> | undefined;
   iterationData?: Record<string, string> | undefined;
   /** `eventName` is set from `phase`. */
@@ -91,11 +97,49 @@ export function absorbScriptVariables(
   }
 }
 
+/**
+ * Fold `pm.globals` writes into the send-time map `into`, so a pre-request
+ * `pm.globals.set` reaches the request being sent — unless a higher-precedence
+ * scope (environment, collection/folder, iteration data, or this script's own
+ * `pm.variables` / `pm.environment` write) defines the key, which still wins.
+ * `start` is the variable map as the script began, `globalsAtStart` the globals.
+ */
+export function absorbGlobalsMutations(
+  into: Record<string, string>,
+  mutations: Record<string, string | null>,
+  scopes: {
+    start: Record<string, string>;
+    after: Record<string, string> | undefined;
+    globalsAtStart: Record<string, string>;
+    environmentVars?: Record<string, string> | undefined;
+    collectionVars?: Record<string, string> | undefined;
+    iterationData?: Record<string, string> | undefined;
+  }
+): void {
+  const { start, after, globalsAtStart } = scopes;
+  for (const [key, value] of Object.entries(mutations)) {
+    const shadowed =
+      (scopes.environmentVars !== undefined && Object.hasOwn(scopes.environmentVars, key)) ||
+      (scopes.collectionVars !== undefined && Object.hasOwn(scopes.collectionVars, key)) ||
+      (scopes.iterationData !== undefined && Object.hasOwn(scopes.iterationData, key)) ||
+      // Another scope (folder, environment) put a value above the global's.
+      (Object.hasOwn(start, key) &&
+        (!Object.hasOwn(globalsAtStart, key) || start[key] !== globalsAtStart[key])) ||
+      // The script wrote it locally / to the environment.
+      (after !== undefined && after[key] !== start[key]);
+    if (shadowed) continue;
+    if (value === null) delete into[key];
+    else into[key] = value;
+  }
+}
+
 export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPhaseResult> {
   const { host } = input;
   const globalVars = host.globals?.();
+  const startVars = { ...input.envVars };
   const executor = new ScriptExecutor({
     envVars: input.envVars,
+    ...(input.environmentVars ? { environmentVars: input.environmentVars } : {}),
     ...(globalVars ? { globalVars } : {}),
     collectionVars: { ...(input.collectionVars ?? {}) },
     iterationData: { ...(input.iterationData ?? {}) },
@@ -112,8 +156,24 @@ export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPha
   const { absorb } = input;
   if (absorb && (result.success || absorb.variables === 'always') && result.variables) {
     absorbScriptVariables(absorb.into, result.variables, result.environmentMutations);
+    // A later phase of this request (the test script) sees this one's
+    // `pm.environment` writes through its environment view too.
+    if (input.environmentVars)
+      applyVarMutations(input.environmentVars, result.environmentMutations);
   }
-  if (result.globalsMutations) host.applyGlobalsMutations?.(result.globalsMutations);
+  if (result.globalsMutations) {
+    host.applyGlobalsMutations?.(result.globalsMutations);
+    if (absorb && (result.success || absorb.variables === 'always')) {
+      absorbGlobalsMutations(absorb.into, result.globalsMutations, {
+        start: startVars,
+        after: result.variables,
+        globalsAtStart: globalVars ?? {},
+        environmentVars: input.environmentVars,
+        collectionVars: input.collectionVars,
+        iterationData: input.iterationData,
+      });
+    }
+  }
   // The request is built after the pre-request phase, so collection writes must
   // take part in substitution for it as well as for later requests.
   if (absorb && result.collectionMutations)

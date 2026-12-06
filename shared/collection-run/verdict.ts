@@ -11,6 +11,13 @@ export interface PhaseAssertion {
   name: string;
   passed: boolean;
   error?: string;
+  /** `pm.test(name)` with no callback: recorded, but never a pass or fail decision. */
+  skipped?: boolean;
+}
+
+/** The assertions that decide a verdict: skipped ones decide nothing. */
+function decidingAssertions(fold: ScriptFold): PhaseAssertion[] {
+  return fold.assertions.filter((a) => a.skipped !== true);
 }
 
 /** What one script phase reports, in the shape both hosts normalise to. */
@@ -71,7 +78,7 @@ export function foldScriptPhases(slots: readonly PhaseSlot[], options: FoldOptio
  * an assertion did. Whether the Protocol honours it is the host's call.
  */
 export function skipVerdict(fold: ScriptFold): { passed: boolean } {
-  return { passed: fold.errors.length === 0 && fold.assertions.every((a) => a.passed) };
+  return { passed: fold.errors.length === 0 && decidingAssertions(fold).every((a) => a.passed) };
 }
 
 export interface VerdictInput {
@@ -95,19 +102,19 @@ export interface Verdict {
 }
 
 /**
- * Assertions override the Protocol's own verdict; a script error or a transport
+ * Assertions (skipped ones aside) override the Protocol's own verdict; a script error or a transport
  * failure always fails the step. A Protocol failure reason is shown only when
  * nothing was asserted.
  */
 export function settleVerdict(input: VerdictInput): Verdict {
   const { fold } = input;
+  const deciding = decidingAssertions(fold);
   let passed = input.protocolPassed;
-  if (fold.assertions.length > 0) passed = fold.assertions.every((a) => a.passed);
+  if (deciding.length > 0) passed = deciding.every((a) => a.passed);
   if (fold.errorText !== undefined) passed = false;
   if (input.transportError !== undefined) passed = false;
   const reason =
-    input.transportError ??
-    (fold.assertions.length === 0 && !passed ? input.protocolError : undefined);
+    input.transportError ?? (deciding.length === 0 && !passed ? input.protocolError : undefined);
   let error: string | undefined;
   if (reason === undefined) error = fold.errorText;
   else if (fold.errorText === undefined) error = reason;

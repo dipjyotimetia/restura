@@ -117,7 +117,7 @@ describe('readHttpResponse — bodies without Content-Length are read to EOF', (
     expect(await res.text()).toBe('hello world');
   });
 
-  it('passes chunked framing through raw, like the Node twin', async () => {
+  it('de-chunks a chunked tunnelled reply, like fetch() and the Node twin', async () => {
     const tlsSock = seedTunnel();
     tlsSock.onWrite = (s) => {
       s.push('HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n');
@@ -131,7 +131,7 @@ describe('readHttpResponse — bodies without Content-Length are read to EOF', (
       { method: 'GET' },
       new AbortController().signal
     );
-    expect(await res.text()).toBe('5\r\nhello\r\n0\r\n\r\n');
+    expect(await res.text()).toBe('hello');
   });
 
   it('does not wait for EOF on a bodyless 204', async () => {
@@ -275,6 +275,47 @@ describe('proxy credentials are UTF-8 Basic (RFC 7617), as on every other host',
     );
     const expected = Buffer.from(`${user}:${pass}`, 'utf8').toString('base64');
     expect(wire(sock)).toContain(`\r\nProxy-Authorization: Basic ${expected}\r\n`);
+  });
+});
+
+describe('absolute-form request target', () => {
+  it('leaves the #fragment out of the request line', async () => {
+    const sock = fakeSocket();
+    state.next = sock;
+    sock.onWrite = (s) => s.push('HTTP/1.1 200 OK\r\nContent-Length: 0\r\n\r\n');
+    await httpViaProxy(
+      new URL('http://example.com/x?q=1#section'),
+      PROXY,
+      { method: 'GET' },
+      new AbortController().signal
+    );
+    expect(wire(sock).split('\r\n', 1)[0]).toMatchInlineSnapshot(
+      `"GET http://example.com/x?q=1 HTTP/1.1"`
+    );
+  });
+});
+
+describe('chunked and compressed replies are decoded like fetch() does', () => {
+  it('de-chunks and gunzips a reply', async () => {
+    const { gzipSync } = await import('node:zlib');
+    const packed = gzipSync(Buffer.from('plain text'));
+    const sock = fakeSocket();
+    state.next = sock;
+    sock.onWrite = (s) => {
+      s.push('HTTP/1.1 200 OK\r\nContent-Encoding: gzip\r\nTransfer-Encoding: chunked\r\n\r\n');
+      s.push(`${packed.byteLength.toString(16)}\r\n`);
+      s.push(new Uint8Array(packed));
+      s.push('\r\n0\r\n\r\n');
+      s.end();
+    };
+    const res = await httpViaProxy(
+      new URL('http://example.com/'),
+      PROXY,
+      { method: 'GET' },
+      new AbortController().signal
+    );
+    expect(await res.text()).toBe('plain text');
+    expect(res.headers.get('content-encoding')).toBeNull();
   });
 });
 

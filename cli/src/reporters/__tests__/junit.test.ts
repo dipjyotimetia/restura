@@ -250,4 +250,62 @@ describe('renderJUnitXml skipped requests', () => {
     };
     expect(renderJUnitXml(result)).toContain('<error message="pre-request: boom">');
   });
+
+  it('emits <skipped/> for a request whose only pm.tests were skipped (no callback), never a failure', () => {
+    const result: RunResult = {
+      meta: { collectionName: 'My', collectionDir: '/x', startedAt: 1 },
+      durationMs: 100,
+      requests: [
+        {
+          request: fakeReq('Todo'),
+          status: 200,
+          passed: true,
+          durationMs: 50,
+          bodyBytes: 0,
+          assertions: [{ name: 'later', passed: true, skipped: true }],
+        } as RequestRunResult,
+        {
+          request: fakeReq('Mixed'),
+          status: 200,
+          passed: true,
+          durationMs: 50,
+          bodyBytes: 0,
+          assertions: [
+            { name: 'ok', passed: true },
+            { name: 'later', passed: true, skipped: true },
+          ],
+        } as RequestRunResult,
+      ],
+      summary: { total: 2, passed: 2, failed: 0, errored: 0 },
+    };
+    const xml = renderJUnitXml(result);
+    expect(xml).toContain(
+      '<testcase classname="http" name="Todo" time="0.050"><skipped message="1 pm.test(s) skipped"/></testcase>'
+    );
+    expect(xml).toContain('<testcase classname="http" name="Mixed" time="0.050"/>');
+    expect(xml).toContain('skipped="1"');
+    expect(xml).not.toContain('<failure');
+  });
+
+  it('a protocol failure whose only pm.tests were skipped is a failure, not a skip', () => {
+    const result: RunResult = {
+      meta: { collectionName: 'My', collectionDir: '/x', startedAt: 1 },
+      durationMs: 100,
+      requests: [
+        {
+          request: fakeReq('Broken'),
+          status: 500,
+          passed: false,
+          durationMs: 50,
+          bodyBytes: 0,
+          assertions: [{ name: 'later', passed: true, skipped: true }],
+        } as RequestRunResult,
+      ],
+      summary: { total: 1, passed: 0, failed: 1, errored: 0 },
+    };
+    const xml = renderJUnitXml(result);
+    expect(xml).toContain('<failure message="HTTP 500">');
+    expect(xml).not.toContain('<skipped');
+    expect(xml).toMatch(/<testsuite [^>]*skipped="0"/);
+  });
 });

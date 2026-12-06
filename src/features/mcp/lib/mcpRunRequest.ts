@@ -295,6 +295,7 @@ export async function runMcpRequest(
         ) as McpRequest
       ),
       envVars: scriptEnvVars,
+      environmentVars: opts.environmentVars,
       collectionVars: opts.collectionVars,
       iterationData: opts.iterationData,
       info: scriptInfo,
@@ -423,6 +424,7 @@ export async function runMcpRequest(
         size: response.size,
       },
       envVars: scriptEnvVars,
+      environmentVars: opts.environmentVars,
       collectionVars: opts.collectionVars,
       iterationData: opts.iterationData,
       info: scriptInfo,

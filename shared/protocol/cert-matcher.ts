@@ -83,10 +83,11 @@ export function selectCertForUrl<T extends HostScopedEntry>(
     return undefined;
   }
   const hostname = parsed.hostname;
-  // `grpcs:` is gRPC-over-TLS — default it to 443 like `https:`, so a host
-  // entry pinned to :443 still matches a `grpcs://host` URL with no explicit
-  // port. (The gRPC TLS resolver passes grpcs/https URLs through here.)
-  const isTls = parsed.protocol === 'https:' || parsed.protocol === 'grpcs:';
+  // TLS schemes (`https:`, gRPC-over-TLS `grpcs:`, secure WebSocket `wss:`)
+  // default to 443 so a host entry pinned to :443 still matches a URL with no
+  // explicit port; `http:` / `ws:` default to 80.
+  const isTls =
+    parsed.protocol === 'https:' || parsed.protocol === 'grpcs:' || parsed.protocol === 'wss:';
   const port = parsed.port ? Number(parsed.port) : isTls ? 443 : 80;
 
   let best: T | undefined;

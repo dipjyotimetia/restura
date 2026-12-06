@@ -39,6 +39,8 @@ Every outbound URL passes through `shared/protocol/url-validation.ts`, which blo
 - IPv4-mapped IPv6, and every other embedded-IPv4 form (SIIT `::ffff:0:0/96`, 6to4, NAT64): the embedded address is re-checked as IPv4.
 - Special-use IPv4: `192.0.0.0/24` (IETF protocol assignments), `198.18.0.0/15` (benchmarking — also the "fake-IP" pool of Clash/sing-box style resolvers), multicast `224.0.0.0/4`, and reserved `240.0.0.0/4` including the `255.255.255.255` broadcast address. TEST-NETs are deliberately not blocked.
 - IPv6 tunnels and multicast: Teredo `2001::/32`, local-use NAT64 `64:ff9b:1::/48`, multicast `ff00::/8`.
+- Private-namespace host names (`*.local`, `*.internal`, `instance-data`, `*.kubernetes`, `kubernetes.default.svc`): blocked like the private ranges, and allowed only where private IPs are allowed. Cloud-metadata names (`metadata`, `metadata.google.internal`) stay blocked either way.
+- A path segment that is itself a `javascript:` or `data:<type>/<subtype>` URI (raw or percent-decoded). AIP-136 custom-method paths such as `/v1/data:query` or `/v1/users/42/metadata:batchUpdate` pass.
 
 Non-special schemes (`kafka:`, `mqtt:`, …) get an opaque host from the URL parser, so the guard percent-decodes it and applies NFKC plus the IDN full-stop mappings before checking — `kafka://%31%32%37.0.0.1` and full-width digits are caught like `127.0.0.1`. Malformed percent-encoding is refused.
 

@@ -187,7 +187,8 @@ export const PM_EXPECT_BOOTSTRAP = `
       }
     };
     var be = {};
-    property(be, 'ok', statusIs('a successful (2xx)', function (c) { return c >= 200 && c < 300; }));
+    // chai-postman: "ok" is exactly 200 (use "success" for any 2xx).
+    property(be, 'ok', statusIs('200', function (c) { return c === 200; }));
     property(be, 'success', statusIs('a successful (2xx)', function (c) { return Math.floor(c / 100) === 2; }));
     property(be, 'info', statusIs('an informational (1xx)', function (c) { return Math.floor(c / 100) === 1; }));
     property(be, 'redirection', statusIs('a redirection (3xx)', function (c) { return Math.floor(c / 100) === 3; }));
@@ -195,10 +196,12 @@ export const PM_EXPECT_BOOTSTRAP = `
     property(be, 'serverError', statusIs('a server error (5xx)', function (c) { return Math.floor(c / 100) === 5; }));
     property(be, 'error', statusIs('an error (4xx/5xx)', function (c) { return c >= 400; }));
     property(be, 'accepted', statusIs('202', function (c) { return c === 202; }));
+    property(be, 'withoutContent', statusIs('204', function (c) { return c === 204; }));
     property(be, 'badRequest', statusIs('400', function (c) { return c === 400; }));
     property(be, 'unauthorized', statusIs('401', function (c) { return c === 401; }));
     property(be, 'forbidden', statusIs('403', function (c) { return c === 403; }));
     property(be, 'notFound', statusIs('404', function (c) { return c === 404; }));
+    property(be, 'notAcceptable', statusIs('406', function (c) { return c === 406; }));
     property(be, 'rateLimited', statusIs('429', function (c) { return c === 429; }));
     property(be, 'json', function () {
       var parsed = __pmJson();
@@ -247,6 +250,22 @@ export const PM_EXPECT_BOOTSTRAP = `
   Object.defineProperty(pm.response, 'responseTime', { get: function () {
     return typeof response !== 'undefined' ? response.time : undefined;
   } });
+  // Postman: responseSize is the body size in bytes; size() adds the header
+  // block ("Key: value" plus CRLF per field) for {body, header, total}.
+  Object.defineProperty(pm.response, 'responseSize', { get: function () {
+    return typeof response !== 'undefined' ? response.size : undefined;
+  } });
+  pm.response.size = function () {
+    if (typeof response === 'undefined') return { body: 0, header: 0, total: 0 };
+    var body = typeof response.size === 'number' ? response.size : 0;
+    var header = 0;
+    var headers = response.headers || {};
+    for (var k in headers) {
+      if (!Object.prototype.hasOwnProperty.call(headers, k)) continue;
+      header += String(k).length + 2 + String(headers[k]).length + 2;
+    }
+    return { body: body, header: header, total: body + header };
+  };
   // gRPC rich error details (google.rpc.Status) — [] when none / non-gRPC.
   Object.defineProperty(pm.response, 'statusDetails', { get: function () {
     return typeof response !== 'undefined' && response.statusDetails ? response.statusDetails : [];

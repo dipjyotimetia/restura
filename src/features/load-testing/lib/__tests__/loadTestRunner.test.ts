@@ -39,6 +39,7 @@ vi.mock('@/features/auth/lib/resolveInheritedAuthFor', () => ({
 vi.mock('@/lib/shared/activeRequestScopes', () => ({
   buildActiveRequestVariableResolution: vi.fn(() => ({
     values: {},
+    environmentValues: { envOnly: 'e' },
     secretVariables: {},
     secretNames: [],
     sendSecretNames: [],
@@ -47,8 +48,30 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
 const { activeCollection } = vi.hoisted(() => ({
   activeCollection: { current: undefined as Collection | undefined },
 }));
+const { updateRequestForTab, persistRefreshedInheritedAuth } = vi.hoisted(() => ({
+  updateRequestForTab: vi.fn(),
+  persistRefreshedInheritedAuth: vi.fn(),
+}));
 vi.mock('@/store/useRequestStore', () => ({
-  useRequestStore: { getState: () => ({ getActiveTab: () => ({ savedRequestId: 'saved-1' }) }) },
+  useRequestStore: {
+    getState: () => ({
+      getActiveTab: () => ({ id: 'tab-1', savedRequestId: 'saved-1' }),
+      updateRequestForTab,
+    }),
+  },
+}));
+// Same routing as the real persistRefreshedSendAuth, with the owner write spied.
+vi.mock('@/features/auth/lib/persistInheritedAuth', () => ({
+  persistRefreshedSendAuth: (
+    request: { id: string; auth?: AuthConfig },
+    inherited: boolean,
+    refreshed: AuthConfig | undefined,
+    saveOwn: (auth: AuthConfig) => void
+  ) => {
+    if (!refreshed) return;
+    if (request.auth?.type === 'oauth2') saveOwn(refreshed);
+    else if (inherited) persistRefreshedInheritedAuth(request.id, refreshed);
+  },
 }));
 vi.mock('@/store/useCollectionStore', () => ({
   useCollectionStore: {
@@ -74,6 +97,8 @@ function ok(status = 200, time = 5) {
 }
 
 beforeEach(() => {
+  updateRequestForTab.mockReset();
+  persistRefreshedInheritedAuth.mockReset();
   mockExec.mockReset();
   addEntry.mockReset();
   mockInherit.mockReset();
@@ -279,6 +304,7 @@ describe('runLoadTest', () => {
     const secretRef = handleSecret('handle-1');
     mockResolution.mockReturnValue({
       values: { baseUrl: 'https://col.test', folderVar: 'f' },
+      environmentValues: {},
       secretVariables: { apiKey: secretRef },
       secretNames: [],
       sendSecretNames: ['apiKey', 'token'],
@@ -316,5 +342,110 @@ describe('runLoadTest', () => {
       new AbortController().signal
     );
     expect(addEntry).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('runLoadTest — OAuth2 refresh near expiry', () => {
+  const expiring = (): AuthConfig => ({
+    type: 'oauth2',
+    oauth2: {
+      accessToken: 'old',
+      refreshToken: 'rt-1',
+      tokenUrl: 'https://auth.test/token',
+      clientId: 'c',
+      expiresAt: Date.now() + 5_000,
+    },
+  });
+  const refreshed = (): AuthConfig => ({
+    type: 'oauth2',
+    oauth2: {
+      accessToken: 'new',
+      refreshToken: 'rt-2',
+      tokenUrl: 'https://auth.test/token',
+      clientId: 'c',
+      expiresAt: Date.now() + 3_600_000,
+    },
+  });
+  /** Stands in for executeRequest: refreshes (and counts it) whenever the auth it gets is near expiry. */
+  function refreshingExecutor(result: () => AuthConfig | undefined) {
+    const seen: string[] = [];
+    let refreshes = 0;
+    mockExec.mockImplementation(async (options) => {
+      const o = options.request.auth.oauth2;
+      const near = o?.expiresAt !== undefined && o.expiresAt - Date.now() < 60_000;
+      seen.push(String(o?.accessToken));
+      await new Promise((resolve) => setTimeout(resolve, 5));
+      if (!near) return ok();
+      refreshes++;
+      const auth = result();
+      return { ...ok(), ...(auth ? { refreshedAuth: auth } : {}) } as Awaited<
+        ReturnType<typeof executeRequest>
+      >;
+    });
+    return { seen, refreshes: () => refreshes };
+  }
+
+  it('refreshes once, sends later iterations with the new token, and persists it', async () => {
+    const exec = refreshingExecutor(refreshed);
+    const final = await runLoadTest(
+      { ...req(), auth: expiring() },
+      { iterations: 10, concurrency: 5 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    expect(final.completed).toBe(10);
+    expect(exec.refreshes()).toBe(1);
+    expect(exec.seen.filter((token) => token === 'old')).toHaveLength(1);
+    expect(updateRequestForTab).toHaveBeenCalledTimes(1);
+    expect(updateRequestForTab.mock.calls[0]?.[0]).toBe('tab-1');
+    expect(updateRequestForTab.mock.calls[0]?.[1].auth.oauth2.accessToken).toBe('new');
+    expect(persistRefreshedInheritedAuth).not.toHaveBeenCalled();
+  });
+
+  it('persists a refreshed inherited auth onto its owner, not the request', async () => {
+    mockInherit.mockReturnValue({ auth: expiring() } as ReturnType<
+      typeof resolveInheritedAuthForSend
+    >);
+    const exec = refreshingExecutor(refreshed);
+    await runLoadTest(
+      req(),
+      { iterations: 6, concurrency: 3 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    expect(exec.refreshes()).toBe(1);
+    expect(persistRefreshedInheritedAuth).toHaveBeenCalledTimes(1);
+    expect(persistRefreshedInheritedAuth.mock.calls[0]?.[0]).toBe('r1');
+    expect(updateRequestForTab).not.toHaveBeenCalled();
+  });
+
+  it('attempts a failed refresh once, then sends the rest with the existing token', async () => {
+    const exec = refreshingExecutor(() => undefined);
+    const final = await runLoadTest(
+      { ...req(), auth: expiring() },
+      { iterations: 8, concurrency: 4 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    expect(final.completed).toBe(8);
+    expect(exec.refreshes()).toBe(1);
+    expect(updateRequestForTab).not.toHaveBeenCalled();
+  });
+
+  it('passes the environment-only values for pm.environment', async () => {
+    mockResolution.mockReturnValue({
+      values: { envOnly: 'e', col: 'c' },
+      environmentValues: { envOnly: 'e' },
+      secretVariables: {},
+      secretNames: [],
+      sendSecretNames: [],
+    });
+    await runLoadTest(
+      req(),
+      { iterations: 1, concurrency: 1 },
+      vi.fn(),
+      new AbortController().signal
+    );
+    expect(mockExec.mock.calls[0]?.[0].environmentVars).toEqual({ envOnly: 'e' });
   });
 });

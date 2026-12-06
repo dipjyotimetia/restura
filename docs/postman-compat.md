@@ -22,7 +22,7 @@ the snippet — most gaps are quick to close.
 
 | Postman API                 | Status |
 | --------------------------- | ------ |
-| `pm.test(name, fn)`         | ✅ — `fn` may be `async` or return a promise; a rejection fails the test, and one still pending when the script ends fails as well |
+| `pm.test(name, fn)`         | ✅ — `fn` may be `async` or return a promise; a rejection fails the test, and one still pending when the script ends fails as well. `pm.test(name)` with no callback is reported as skipped, never failed |
 | Test results in Tests tab   | ✅     |
 | Aggregated pass/fail counts | ✅     |
 
@@ -51,20 +51,21 @@ the snippet — most gaps are quick to close.
 | `pm.response.to.have.header(key)`, `.header(key, value)`             | ✅     |
 | `pm.response.to.have.body()`, `.body(text \| RegExp \| object)`      | ✅     |
 | `pm.response.to.have.jsonBody()`, `.jsonBody(path)`, `.jsonBody(path, value)` | ✅ ² |
-| `pm.response.to.be.ok`, `.success`, `.info`, `.redirection`, `.clientError`, `.serverError`, `.error`, `.accepted`, `.badRequest`, `.unauthorized`, `.forbidden`, `.notFound`, `.rateLimited`, `.withBody` | ✅ ³ |
+| `pm.response.to.be.ok`, `.success`, `.info`, `.redirection`, `.clientError`, `.serverError`, `.error`, `.accepted`, `.withoutContent`, `.badRequest`, `.unauthorized`, `.forbidden`, `.notFound`, `.notAcceptable`, `.rateLimited`, `.withBody` | ✅ ³ |
 | `pm.response.to.be.json`, `.html`                                    | ✅ ³   |
 | `pm.response.to.not.*` (negates any of the above)                    | ✅     |
 | `pm.response.time.below(ms)`                                         | ✅     |
 | `pm.response.json()`                                                 | ✅     |
 | `pm.response.text()`                                                 | ✅     |
-| `pm.response.code`, `.status`, `.responseTime` (accessor properties) | ✅     |
+| `pm.response.code`, `.status`, `.responseTime`, `.responseSize` (body bytes) (accessor properties) | ✅     |
+| `pm.response.size()` (`{ body, header, total }` in bytes) | ✅     |
 | `pm.response.headers.get/has/all/each/toObject`                      | ✅ ¹   |
 | `pm.response.cookies.get/has/all/toJSON/each/toObject`               | ✅     |
 | `pm.response.statusDetails` (gRPC rich error details; Restura extension) | ✅  |
 
 ² The body is parsed from the response text, the same on web, desktop and the CLI. With a path, the assertion fails when the path is missing.
 
-³ Property assertions assert when read, as in Postman (`pm.response.to.be.ok;`). The call form (`pm.response.to.be.ok()`) works too. `ok` passes any 2xx status.
+³ Property assertions assert when read, as in Postman (`pm.response.to.be.ok;`). The call form (`pm.response.to.be.ok()`) works too. `ok` passes only `200`, as in Postman (use `success` for any 2xx); `withoutContent` is `204` and `notAcceptable` `406`.
 
 Test scripts get the response body as text everywhere (`response.body`, `pm.response.text()`); `pm.response.json()` parses it. `pm.response.code` is the numeric status, `pm.response.status` the status text (the CLI uses the standard reason phrase), and `pm.response.responseTime` a number in milliseconds. `pm.response.time` is not a number: it only carries `.below(ms)`.
 
@@ -75,9 +76,9 @@ Test scripts get the response body as text everywhere (`response.body`, `pm.resp
 | Postman API                                | Status                                                                                           |
 | ------------------------------------------ | ------------------------------------------------------------------------------------------------ |
 | `pm.variables.get/set`                     | ✅ — local: the rest of this request (and of a collection run); never saved                     |
-| `pm.environment.get/set/unset/has`         | ✅ — writes from pre-request and test scripts are saved to the active environment (on single Send, and in a collection run to the run's environment) ⁴ |
+| `pm.environment.get/set/unset/has`         | ✅ — writes from pre-request and test scripts are saved to the active environment (on single Send, and in a collection run to the run's environment). On single Send, in collection runs and in the CLI (the `--env` file plus `--env-var` overrides), `get`/`has` read the environment's own values only, as in Postman; `pm.variables` gives the merged view ⁴ |
 | `pm.collectionVariables.get/set/unset/has` | ✅ — reads/writes the request's owning collection and persists mutations back to it              |
-| `pm.globals.get/set`                       | ✅                                                                                               |
+| `pm.globals.get/set`                       | ✅ — a pre-request `set` also applies to the request being sent, unless a higher-precedence scope (environment, collection/folder, iteration data, a local write) defines the key |
 | `pm.iterationData.get/set/has/toObject`    | ✅ — reflects the current CSV/JSON row during a data-driven collection run (empty on single send) |
 
 ⁴ A variable stored as a desktop secret handle is never overwritten or removed by a script (the app says which keys it skipped). A script from a collection writes without asking only to an environment scoped to that collection (or when the request is not in any collection). Writes from a collection's script to a shared (global) environment are held and Restura asks once per collection and environment: **Save** stores them and later writes from that collection, **Don't save** keeps them for that request or run only — so an imported collection cannot silently redirect your other requests (and the secrets they send). With no environment selected, writes last only for the request or run. The CLI has no environment file to write back: `pm.environment` writes carry through the run only.
@@ -101,7 +102,7 @@ A script that throws keeps the variable writes it made before the error, and the
 | Postman API                                     | Status                                                                                                                                            |
 | ----------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `pm.sendRequest(input, cb?)`                    | ✅ — routed through the same SSRF-guarded proxy as a normal send; returns a promise. Works from interactive Send, gRPC, and collection runs        |
-| `pm.cookies` (incl. async `.jar()`)             | ✅                                                                                                                                                |
+| `pm.cookies` (incl. `.jar()`)                   | ✅ — jar `get`/`getAll`/`set`/`unset`/`clear` also accept Postman's `(error, result)` callback                                                     |
 | `pm.execution.setNextRequest` / `skipRequest`   | ✅ — collection-runner flow control; `skipRequest()` sends nothing and skips the test script in the CLI runner and in the app's Collection run. Under stop-on-failure / `--bail`, an unknown `setNextRequest` name or the jump cap stops the run |
 | `pm.visualizer.set(template, data)`             | ✅ — rendered in a sandboxed iframe tab                                                                                                            |
 | `pm.vault`                                      | ✅ desktop only (`await pm.vault.get(...)`)                                                                                                        |

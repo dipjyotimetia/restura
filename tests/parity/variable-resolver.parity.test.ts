@@ -507,7 +507,13 @@ describe('same reach through the active request scopes', () => {
       shielded.set(marker, token);
       return marker;
     });
-    const env = (scopes.sub ?? scopes.base ?? []).map((r): [string, string] => [r.key, r.value]);
+    // The store pass walks the active environment chain (the sub-environment's
+    // row wins, in the slot the key was first seen), as `resolveVariables` does
+    // since it follows the chain; it used to read the active environment alone,
+    // so a base-only key left by the walk above stayed literal.
+    const env = [
+      ...new Map([...(scopes.base ?? []), ...(scopes.sub ?? [])].map((r) => [r.key, r.value])),
+    ];
     for (const [key, value] of [...env, ...Object.entries(scopes.globals ?? {})]) {
       const regex = new RegExp(`{{\\s*${escapeRegExp(key)}\\s*}}`, 'g');
       result = result.replace(regex, () => value);
@@ -633,6 +639,12 @@ describe('same reach through the active request scopes', () => {
       });
     }
   }
+
+  it('the store pass never lets a base value overridden by the sub-environment answer', () => {
+    install({ base: [row('next', '{{token}}'), row('token', 'lower')], sub: [over] });
+    expect(useEnvironmentStore.getState().resolveVariables('{{next}}')).toBe('over');
+    expect(useEnvironmentStore.getState().resolveVariables('{{token}}')).toBe('over');
+  });
 
   it('pins the reported shape: an override does not move a key later in the walk', () => {
     install({ collection: [token, next], folder: [over] });

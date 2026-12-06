@@ -32,6 +32,86 @@ async function closedPort(): Promise<number> {
   return port;
 }
 
+describe('retry safety (#9, #11)', () => {
+  const grpcOutcome = (code: GrpcStatusCode): ExecuteOutcome => ({
+    ...outcome(500, `gRPC ${GrpcStatusCodeName[code]}`),
+    grpcStatus: { code, message: GrpcStatusCodeName[code] ?? '' },
+  });
+
+  async function count(make: () => ExecuteOutcome, opts: RetryOptions, idempotent?: boolean) {
+    let calls = 0;
+    await withRetry(
+      async () => {
+        calls++;
+        return make();
+      },
+      opts,
+      undefined,
+      idempotent === undefined ? undefined : { idempotent }
+    );
+    return calls;
+  }
+
+  it('a numeric rule does not match the synthetic HTTP status of a gRPC answer', async () => {
+    const opts: RetryOptions = { retries: 2, retryOn: [500], baseDelayMs: 1 };
+    expect(await count(() => grpcOutcome(GrpcStatusCode.INVALID_ARGUMENT), opts)).toBe(1);
+    expect(await count(() => grpcOutcome(GrpcStatusCode.NOT_FOUND), opts)).toBe(1);
+    const opts4xx: RetryOptions = { retries: 2, retryOn: ['4xx'], baseDelayMs: 1 };
+    expect(
+      await count(() => ({ ...grpcOutcome(GrpcStatusCode.NOT_FOUND), status: 404 }), opts4xx)
+    ).toBe(1);
+  });
+
+  it('transient gRPC codes still retry under 5xx', async () => {
+    const opts: RetryOptions = { retries: 2, retryOn: ['5xx'], baseDelayMs: 1 };
+    expect(await count(() => grpcOutcome(GrpcStatusCode.UNAVAILABLE), opts)).toBe(3);
+  });
+
+  it('a non-idempotent request is not resent after an HTTP status or a timeout', async () => {
+    const opts: RetryOptions = { retries: 2, retryOn: ['network', '5xx', 503], baseDelayMs: 1 };
+    expect(await count(() => outcome(503), opts, false)).toBe(1);
+    const timedOut = (): ExecuteOutcome => ({
+      ...outcome(504, 'Request timed out after 2000ms'),
+      transportError: true,
+    });
+    expect(await count(timedOut, opts, false)).toBe(1);
+    // Idempotent requests keep the old behaviour.
+    expect(await count(() => outcome(503), opts, true)).toBe(3);
+    expect(await count(timedOut, opts, true)).toBe(3);
+  });
+
+  it('a non-idempotent request IS retried when the connection was refused before sending', async () => {
+    const port = await closedPort();
+    const item: LoadedRequest = {
+      relativePath: 'r',
+      folderPath: [],
+      type: 'http',
+      request: {
+        id: 'r',
+        name: 'r',
+        type: 'http',
+        method: 'POST',
+        url: `http://127.0.0.1:${port}/x`,
+        headers: [],
+        params: [],
+        body: { type: 'none' },
+        auth: { type: 'none' },
+      },
+    };
+    let calls = 0;
+    await withRetry(
+      () => {
+        calls++;
+        return executeHttp(item, { vars: {}, timeoutMs: 2000, allowLocalhost: true });
+      },
+      { retries: 2, retryOn: ['network'], baseDelayMs: 1 },
+      undefined,
+      { idempotent: false }
+    );
+    expect(calls).toBe(3);
+  });
+});
+
 describe('withRetry', () => {
   it('does not retry when retries=0', async () => {
     let calls = 0;

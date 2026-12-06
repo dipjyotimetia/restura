@@ -1,3 +1,4 @@
+import { isConfiguredAuth } from '@shared/auth/inheritance';
 import { v4 as uuidv4 } from 'uuid';
 import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
 import { assertBoundedDocument } from '@/lib/opencollection';
@@ -14,6 +15,7 @@ import type {
   InsomniaV5Item,
   KeyValue,
 } from '@/types';
+import { guardLostAuth, type LostAuth } from './hoppscotch';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -115,6 +117,7 @@ function importInsomniaV4(
       name: folder.name || 'Unnamed Folder',
       type: 'folder',
       items: [],
+      ...convertFolderDefaults(folder, warnings),
     };
     folderMap.set(folder._id, item);
     folderParent.set(folder._id, folder.parentId);
@@ -133,6 +136,7 @@ function importInsomniaV4(
     return false;
   };
 
+  const requestItems: CollectionItem[] = [];
   requests.forEach((req) => {
     const request = convertRequest(req, warnings);
     const item: CollectionItem = {
@@ -141,6 +145,7 @@ function importInsomniaV4(
       type: 'request',
       request,
     };
+    requestItems.push(item);
 
     if (req.parentId && folderMap.has(req.parentId)) {
       folderMap.get(req.parentId)!.items!.push(item);
@@ -159,6 +164,45 @@ function importInsomniaV4(
     }
   });
 
+  // Restura's `none` inherits, so an Insomnia "No Auth" / disabled / unsupported
+  // auth below a folder with auth would send that folder's credential. Mark
+  // such nodes so the shared send guard refuses them instead.
+  const nearestAuthedAncestor = (parentId: string | undefined): string | undefined => {
+    const seen = new Set<string>();
+    let current = parentId;
+    while (current !== undefined && folderMap.has(current) && !seen.has(current)) {
+      seen.add(current);
+      const folder = folderMap.get(current)!;
+      if (isConfiguredAuth(folder.auth)) return folder.name;
+      current = parentChainLoops(current) ? undefined : folderParent.get(current);
+    }
+    return undefined;
+  };
+  folders.forEach((folder) => {
+    const item = folderMap.get(folder._id)!;
+    const parentId = parentChainLoops(folder._id) ? undefined : folder.parentId;
+    guardLostAuth(
+      item,
+      insomniaLostAuth(folder.authentication, item.auth),
+      'Insomnia',
+      item.name,
+      nearestAuthedAncestor(parentId),
+      warnings
+    );
+  });
+  requests.forEach((req, index) => {
+    const item = requestItems[index];
+    if (!item) return;
+    guardLostAuth(
+      item,
+      insomniaLostAuth(req.authentication, (item.request as HttpRequest | undefined)?.auth),
+      'Insomnia',
+      item.name,
+      nearestAuthedAncestor(req.parentId),
+      warnings
+    );
+  });
+
   return {
     collection,
     environments: importedEnvironments.length > 0 ? importedEnvironments : undefined,
@@ -171,7 +215,7 @@ function importInsomniaV4(
 // ---------------------------------------------------------------------------
 
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
-  const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings));
+  const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
 
   const collection: Collection = {
     id: uuidv4(),
@@ -207,22 +251,51 @@ function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): I
   };
 }
 
-function mapV5Item(node: InsomniaV5Item, warnings: ImportWarning[]): CollectionItem {
+function mapV5Item(
+  node: InsomniaV5Item,
+  warnings: ImportWarning[],
+  /** Nearest ancestor folder with a configured auth (see the v4 guard pass). */
+  authSource: string | undefined
+): CollectionItem {
   // A node with a `children` array is a folder; anything else is a request.
   if (Array.isArray(node.children)) {
-    return {
+    const name = node.name || 'Unnamed Folder';
+    const defaults = convertFolderDefaults(node, warnings);
+    const childSource = isConfiguredAuth(defaults.auth) ? name : authSource;
+    const folder: CollectionItem = {
       id: uuidv4(),
-      name: node.name || 'Unnamed Folder',
+      name,
       type: 'folder',
-      items: node.children.map((child) => mapV5Item(child, warnings)),
+      items: node.children.map((child) => mapV5Item(child, warnings, childSource)),
+      ...defaults,
     };
+    const lost = insomniaLostAuth(node.authentication, folder.auth);
+    return guardLostAuth(folder, lost, 'Insomnia', name, authSource, warnings);
   }
-  return {
+  const request = convertRequest(node, warnings);
+  const item: CollectionItem = {
     id: uuidv4(),
     name: node.name || 'Unnamed Request',
     type: 'request',
-    request: convertRequest(node, warnings),
+    request,
   };
+  const lost = insomniaLostAuth(node.authentication, request.auth);
+  return guardLostAuth(item, lost, 'Insomnia', item.name, authSource, warnings);
+}
+
+/**
+ * Why an Insomnia auth that converted to `none` is lossy: an explicit "No
+ * Auth" or a disabled scheme, or an unsupported type. An absent / empty
+ * `authentication` is Insomnia's "Inherit from parent", exactly Restura's
+ * semantics.
+ */
+function insomniaLostAuth(
+  raw: InsomniaRequestLike['authentication'],
+  converted: AuthConfig | undefined
+): LostAuth | undefined {
+  if (!raw?.type || isConfiguredAuth(converted)) return undefined;
+  if (raw.type === 'none' || raw.disabled === true) return { kind: 'explicit-none' };
+  return { kind: 'unsupported', type: raw.type };
 }
 
 // ---------------------------------------------------------------------------
@@ -244,6 +317,54 @@ interface InsomniaRequestLike {
   afterResponseScript?: string;
   // v5 scripts
   scripts?: { preRequest?: string; afterResponse?: string };
+}
+
+/**
+ * Folder-level defaults (v4 `request_group`, v5 folder node): auth and the
+ * pre-request / after-response scripts that run for every descendant request.
+ * Only configured auth lands on the folder, so `none` / disabled auth leaves
+ * descendants inheriting from further up, as an absent folder auth does.
+ */
+function convertFolderDefaults(
+  source: Pick<
+    InsomniaRequestLike,
+    'name' | 'authentication' | 'scripts' | 'preRequestScript' | 'afterResponseScript'
+  >,
+  warnings: ImportWarning[]
+): Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> {
+  const name = source.name || 'Unnamed Folder';
+  const defaults: Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> = {};
+  const auth = convertInsomniaAuth(
+    translateDeep(source.authentication, () => {}),
+    name,
+    warnings
+  );
+  if (auth.type !== 'none') defaults.auth = auth;
+  const { preRequest, afterResponse } = insomniaScripts(source);
+  if (preRequest) defaults.preRequestScript = preRequest;
+  if (afterResponse) defaults.testScript = afterResponse;
+  return defaults;
+}
+
+/**
+ * Pre-request / after-response scripts migrated from Postman's `pm.*` to the
+ * native `rs.*` namespace. v4 stores `preRequestScript`/`afterResponseScript`;
+ * v5 uses `scripts.{preRequest,afterResponse}`. Blank scripts are dropped —
+ * empty strings would otherwise round-trip into the editor as "empty file".
+ */
+function insomniaScripts(
+  source: Pick<InsomniaRequestLike, 'scripts' | 'preRequestScript' | 'afterResponseScript'>
+): { preRequest?: string; afterResponse?: string } {
+  const preRequest = source.scripts?.preRequest ?? source.preRequestScript;
+  const afterResponse = source.scripts?.afterResponse ?? source.afterResponseScript;
+  return {
+    ...(preRequest && preRequest.trim() !== ''
+      ? { preRequest: migrateScriptPmToRs(preRequest) }
+      : {}),
+    ...(afterResponse && afterResponse.trim() !== ''
+      ? { afterResponse: migrateScriptPmToRs(afterResponse) }
+      : {}),
+  };
 }
 
 /**
@@ -344,17 +465,9 @@ function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]):
   };
 
   // Scripts: Insomnia uses Postman's pm.* namespace; normalize to native rs.*.
-  // v4 stores `preRequestScript`/`afterResponseScript`; v5 uses
-  // `scripts.{preRequest,afterResponse}`. Only attach non-empty scripts —
-  // empty strings would otherwise round-trip into the editor as "empty file".
-  const preRequest = raw.scripts?.preRequest ?? raw.preRequestScript;
-  const afterResponse = raw.scripts?.afterResponse ?? raw.afterResponseScript;
-  if (preRequest && preRequest.trim() !== '') {
-    httpRequest.preRequestScript = migrateScriptPmToRs(preRequest);
-  }
-  if (afterResponse && afterResponse.trim() !== '') {
-    httpRequest.testScript = migrateScriptPmToRs(afterResponse);
-  }
+  const { preRequest, afterResponse } = insomniaScripts(raw);
+  if (preRequest) httpRequest.preRequestScript = preRequest;
+  if (afterResponse) httpRequest.testScript = afterResponse;
 
   return httpRequest;
 }
@@ -492,7 +605,8 @@ function convertInsomniaAuth(
   requestName: string,
   warnings: ImportWarning[]
 ): AuthConfig {
-  if (!auth?.type) return { type: 'none' };
+  // Insomnia's "Enabled" toggle off: the scheme is configured but not sent.
+  if (!auth?.type || auth.disabled === true) return { type: 'none' };
 
   switch (auth.type) {
     case 'none':

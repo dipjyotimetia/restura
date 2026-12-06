@@ -10,7 +10,7 @@ type Behavior = {
   responseBody?: string;
   responseHeaders?: Record<string, string>;
   throws?: string;
-  tests?: Array<{ name: string; passed: boolean; error?: string }>;
+  tests?: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   setVars?: Record<string, string>;
   scriptErrors?: string[];
   collectionMutations?: Record<string, string | null>;
@@ -494,5 +494,31 @@ describe('runCollection — variable precedence across iterations', () => {
     behaviors.push({ collectionMutations: { token: 'abc' } }, {});
     await run([runnable('1', 'a'), runnable('2', 'b')], []);
     expect(seenVariables[1]?.token).toBe('abc');
+  });
+
+  it('a skipped pm.test (no callback) neither decides the verdict nor loses its skipped flag', async () => {
+    behaviors.push(
+      { status: 500, tests: [{ name: 'later', passed: true, skipped: true }] },
+      { status: 200, tests: [{ name: 'later', passed: true, skipped: true }] }
+    );
+    const result = await runCollection(
+      {
+        collection,
+        scopeName: 'C',
+        runnables: [runnable('1', 'broken'), runnable('2', 'todo')],
+        baseVars: {},
+        iterations: 1,
+        dataRows: [],
+        delayMs: 0,
+        stopOnFailure: false,
+      },
+      noop,
+      new AbortController().signal
+    );
+    expect(result.requests[0]!.status).toBe('failed');
+    expect(result.requests[1]!.status).toBe('success');
+    expect(result.requests[1]!.assertions).toEqual([
+      { name: 'later', passed: true, skipped: true },
+    ]);
   });
 });

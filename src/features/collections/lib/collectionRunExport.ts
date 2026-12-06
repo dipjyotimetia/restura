@@ -37,6 +37,7 @@ export function collectionRunReport(run: CollectionRunResult) {
         name: assertion.name,
         passed: assertion.passed,
         error: assertion.error ? redactDiagnosticText(assertion.error) : undefined,
+        ...(assertion.skipped ? { skipped: true } : {}),
       })),
       evidence: request.evidence,
     })),
@@ -47,10 +48,27 @@ export function renderCollectionRunJson(run: CollectionRunResult): string {
   return `${JSON.stringify(collectionRunReport(run), null, 2)}\n`;
 }
 
+/**
+ * A passed row whose every `pm.test` was skipped (no callback): reported as a
+ * skip, as the CLI's JUnit does. Only a passed row — a failed one stays a failure.
+ */
+function onlySkippedTests(request: {
+  status: string;
+  assertions: ReadonlyArray<{ skipped?: boolean }>;
+}): boolean {
+  return (
+    request.status === 'success' &&
+    request.assertions.length > 0 &&
+    request.assertions.every((a) => a.skipped === true)
+  );
+}
+
 export function renderCollectionRunJUnit(run: CollectionRunResult): string {
   const report = collectionRunReport(run);
   const failures = report.requests.filter((request) => request.status === 'failed').length;
-  const skipped = report.requests.filter((request) => request.status === 'skipped').length;
+  const skipped = report.requests.filter(
+    (request) => request.status === 'skipped' || onlySkippedTests(request)
+  ).length;
   const cases = report.requests
     .map((request) => {
       const attrs = `name="${escapeXml(request.itemName)}" classname="${escapeXml(request.protocol)}" time="${(
@@ -61,6 +79,9 @@ export function renderCollectionRunJUnit(run: CollectionRunResult): string {
         const message =
           request.error ?? request.assertions.find((a) => !a.passed)?.error ?? 'Request failed';
         return `<testcase ${attrs}><failure message="${escapeXml(message)}"/></testcase>`;
+      }
+      if (onlySkippedTests(request)) {
+        return `<testcase ${attrs}><skipped message="${request.assertions.length} pm.test(s) skipped"/></testcase>`;
       }
       return `<testcase ${attrs}/>`;
     })

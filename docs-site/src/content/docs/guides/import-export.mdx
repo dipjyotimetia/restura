@@ -57,7 +57,7 @@ Everything dropped or approximated is reported where the importer can see it, bu
 
 | Source | What happens |
 |---|---|
-| Insomnia v4 | Only HTTP/GraphQL `request` resources are read. gRPC and WebSocket requests in the export are ignored. Items get fresh ids, so importing the same export twice never collides; a folder whose parent chain loops back to itself is placed at the root. |
+| Insomnia v4 | Only HTTP/GraphQL `request` resources are read. gRPC and WebSocket requests in the export are ignored. Items get fresh ids, so importing the same export twice never collides; a folder whose parent chain loops back to itself is placed at the root. Folder auth and folder scripts are imported (v4 and v5). A request or folder under an authed folder whose own auth is an explicit **No Auth**, a disabled scheme or an unsupported type is marked, with an import warning, and its send is refused rather than inheriting the folder's credentials. |
 | Insomnia v5 | A node without children is treated as a request, so gRPC and WebSocket requests are imported as plain HTTP requests and won't work as such. |
 | Bruno `.bru` | `grpc` and `ws` request types import as HTTP requests, with a `platform-unsupported` warning naming each one. Multipart file rows import without their contents (named after the file, with a `form-file` warning) — re-pick the file. Bruno export writes a file row's file name, never its bytes. |
 | Postman | Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) becomes no auth — see [Postman import](#postman-import). |

@@ -136,6 +136,67 @@ describe('restoreFileCollectionWatchers', () => {
     expect(forDir).toHaveLength(1);
   });
 
+  it('reloading clears root auth, variables, scripts and docs that were removed on disk', async () => {
+    const { loadCollectionFromDirectory } = await import('../useFileCollectionStore');
+    const { useCollectionStore } = await import('../useCollectionStore');
+    useCollectionStore.setState({ collections: [] });
+
+    const loadFromDirectory = vi
+      .fn()
+      .mockResolvedValueOnce({
+        success: true,
+        collection: {
+          id: 'gen-1',
+          name: 'Demo',
+          items: [],
+          description: 'old docs',
+          auth: { type: 'bearer', bearer: { token: 'stale' } },
+          variables: [{ id: 'v1', key: 'host', value: 'old', enabled: true }],
+          preRequestScript: 'rs.variables.set("a", 1)',
+          testScript: 'rs.test("x", () => {})',
+          contractSpec: { source: 'inline', inline: '{}' },
+        },
+      })
+      .mockResolvedValueOnce({
+        success: true,
+        collection: { id: 'gen-2', name: 'Demo', items: [] },
+      });
+    const watchDirectory = vi.fn().mockResolvedValue({ success: true });
+    (window as unknown as WindowWithElectron).electron = {
+      collections: { watchDirectory, loadFromDirectory },
+    };
+
+    await loadCollectionFromDirectory('/tmp/demo-removed');
+    await loadCollectionFromDirectory('/tmp/demo-removed'); // after git pull removed them
+
+    const [col] = useCollectionStore.getState().collections;
+    expect({
+      auth: col?.auth,
+      variables: col?.variables,
+      preRequestScript: col?.preRequestScript,
+      testScript: col?.testScript,
+      description: col?.description,
+      contractSpec: col?.contractSpec,
+    }).toMatchInlineSnapshot(`
+      {
+        "auth": undefined,
+        "contractSpec": undefined,
+        "description": undefined,
+        "preRequestScript": undefined,
+        "testScript": undefined,
+        "variables": undefined,
+      }
+    `);
+    // Removed fields are dropped, not left behind as undefined-valued keys.
+    expect(Object.keys(col ?? {}).sort()).toMatchInlineSnapshot(`
+      [
+        "id",
+        "items",
+        "name",
+      ]
+    `);
+  });
+
   it('a reload that started clean raises a conflict instead of overwriting an edit made during the load', async () => {
     const { useFileCollectionStore, loadCollectionFromDirectory } = await import(
       '../useFileCollectionStore'

@@ -1,4 +1,4 @@
-import { CheckCircle2, XCircle } from 'lucide-react';
+import { CheckCircle2, CircleDashed, XCircle } from 'lucide-react';
 import type { ScriptResult } from '@/types';
 
 interface ResponseTestsPanelProps {
@@ -28,14 +28,17 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
     );
   }
 
-  const passed = tests.filter((t) => t.passed).length;
-  const failed = tests.length - passed;
+  // A `pm.test(name)` with no callback is skipped (Postman): neither passed nor failed.
+  const skipped = tests.filter((t) => t.skipped).length;
+  const passed = tests.filter((t) => t.passed && !t.skipped).length;
+  const failed = tests.length - passed - skipped;
 
   return (
     <div className="h-full overflow-auto p-3 space-y-3">
       {tests.length > 0 && (
         <p className="text-sp-12 text-sp-muted" aria-live="polite">
-          {passed} passed{failed > 0 && `, ${failed} failed`} · {tests.length} total
+          {passed} passed{failed > 0 && `, ${failed} failed`}
+          {skipped > 0 && `, ${skipped} skipped`} · {tests.length} total
         </p>
       )}
       {errors.length > 0 && (
@@ -54,13 +57,18 @@ export function ResponseTestsPanel({ result }: ResponseTestsPanelProps) {
             key={i}
             className="flex items-start gap-2 rounded-sp-btn px-2 py-1.5 hover:bg-[var(--sp-hover-bg)]"
           >
-            {t.passed ? (
+            {t.skipped ? (
+              <CircleDashed className="h-4 w-4 shrink-0 mt-px text-sp-dim" aria-label="Skipped" />
+            ) : t.passed ? (
               <CheckCircle2 className="h-4 w-4 shrink-0 mt-px text-success" aria-label="Passed" />
             ) : (
               <XCircle className="h-4 w-4 shrink-0 mt-px text-danger" aria-label="Failed" />
             )}
             <div className="min-w-0">
-              <p className="text-sp-12 text-sp-text break-words">{t.name}</p>
+              <p className="text-sp-12 text-sp-text break-words">
+                {t.name}
+                {t.skipped && <span className="ml-2 text-sp-dim">skipped</span>}
+              </p>
               {!t.passed && t.error && (
                 <p className="text-sp-12 font-mono text-sp-muted break-words">{t.error}</p>
               )}

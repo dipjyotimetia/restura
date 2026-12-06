@@ -11,7 +11,7 @@ import {
 
 describe('parsePorcelainV2', () => {
   it('marks a clean tree', () => {
-    const raw = ['# branch.oid 1234abcd', '# branch.head main', ''].join('\n');
+    const raw = ['# branch.oid 1234abcd', '# branch.head main', ''].join('\0');
     const r = parsePorcelainV2(raw);
     expect(r.clean).toBe(true);
     expect(r.branch).toBe('main');
@@ -20,7 +20,7 @@ describe('parsePorcelainV2', () => {
 
   it('parses modified file with index/working-tree distinction', () => {
     const raw = ['# branch.head main', '1 .M N... 100644 100644 100644 1111 2222 src/foo.ts'].join(
-      '\n'
+      '\0'
     );
     const r = parsePorcelainV2(raw);
     expect(r.clean).toBe(false);
@@ -29,7 +29,7 @@ describe('parsePorcelainV2', () => {
   });
 
   it('parses untracked files', () => {
-    const raw = ['# branch.head main', '? new-file.txt'].join('\n');
+    const raw = ['# branch.head main', '? new-file.txt'].join('\0');
     const r = parsePorcelainV2(raw);
     expect(r.files).toHaveLength(1);
     expect(r.files[0]?.staged).toBe('?');
@@ -37,7 +37,7 @@ describe('parsePorcelainV2', () => {
   });
 
   it('extracts ahead/behind counters', () => {
-    const raw = ['# branch.head main', '# branch.ab +2 -3'].join('\n');
+    const raw = ['# branch.head main', '# branch.ab +2 -3'].join('\0');
     const r = parsePorcelainV2(raw);
     expect(r.ahead).toBe(2);
     expect(r.behind).toBe(3);
@@ -49,22 +49,38 @@ describe('parsePorcelainV2', () => {
     expect(r.branch).toBeNull();
   });
 
-  it('extracts the NEW path from rename "2" entries (porcelain v2: <newPath>\\t<origPath>)', () => {
-    // Real git emits the current (new) path before the tab, original after.
+  it('extracts the NEW path from rename "2" entries (porcelain v2 -z: <newPath>NUL<origPath>)', () => {
+    // With -z git emits the current (new) path, then the original as its own field.
     const raw = [
       '# branch.head main',
-      '2 R. N... 100644 100644 100644 1111 2222 R100 new.txt\told.txt',
-    ].join('\n');
+      '2 R. N... 100644 100644 100644 1111 2222 R100 new.txt',
+      'old.txt',
+    ].join('\0');
     const r = parsePorcelainV2(raw);
     expect(r.files).toHaveLength(1);
     expect(r.files[0]?.path).toBe('new.txt');
+  });
+
+  it('keeps verbatim paths with spaces/non-ASCII and does not count a rename origin as a file', () => {
+    const raw = [
+      '# branch.head main',
+      '2 R. N... 100644 100644 100644 1111 2222 R100 naïve new.yml',
+      // The rename's origin field, even when its name looks like a record.
+      '1 .M N... 100644 100644 100644 1111 2222 dir/old name.yml',
+      '? café.yml',
+      '',
+    ].join('\0');
+    expect(parsePorcelainV2(raw).files).toEqual([
+      { path: 'naïve new.yml', staged: 'R', unstaged: '.' },
+      { path: 'café.yml', staged: '?', unstaged: '?' },
+    ]);
   });
 
   it('treats unmerged paths as dirty changes', () => {
     const raw = [
       '# branch.head main',
       'u UU N... 100644 100644 100644 100644 a b c conflict.yml',
-    ].join('\n');
+    ].join('\0');
     const status = parsePorcelainV2(raw);
     expect(status.clean).toBe(false);
     expect(status.files).toEqual([expect.objectContaining({ path: 'conflict.yml' })]);

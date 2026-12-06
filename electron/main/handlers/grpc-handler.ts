@@ -24,7 +24,12 @@ import {
   runConnectStream,
 } from './grpc-connect';
 import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
-import { estimateSize, sanitizeErrorMessage } from './grpc-response-utils';
+import {
+  estimateSize,
+  reportInvalidStreamStart,
+  SAFE_GRPC_ID_RE,
+  sanitizeErrorMessage,
+} from './grpc-response-utils';
 import type { PinnedDial } from './grpc-transport';
 import {
   disposeAllUnaryCalls,
@@ -48,7 +53,6 @@ export const grpcRateLimiter = createKeyedRateLimiter(6000, 60_000);
 export const grpcStreamRateLimiter = createKeyedRateLimiter(600, 60_000);
 
 // Belt-and-braces guard on the stream id used to key activeCalls.
-const SAFE_GRPC_ID_RE = /^[a-zA-Z0-9_-]+$/;
 
 interface GrpcResponse {
   status: number;
@@ -471,7 +475,11 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       GrpcRequestConfigSchema,
       async (event, config: GrpcRequestConfig) => {
         const requestId = config.id;
-        if (!requestId || !SAFE_GRPC_ID_RE.test(requestId)) return;
+        // Schema-enforced; an id unsafe for a channel name has nowhere to report.
+        if (!requestId || !SAFE_GRPC_ID_RE.test(requestId)) {
+          log.warn('startStream rejected: missing or unsafe stream id');
+          return;
+        }
 
         // Helper: never send to a destroyed renderer. The handler became async
         // for the SSRF pre-flight (DNS lookup), so `event.sender` may have been
@@ -519,6 +527,12 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
               status: 13,
               details: `Stream with ID ${requestId} already exists`,
+            });
+          } else {
+            // Pending-stream cap (a destroyed sender is skipped by safeSend).
+            safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
+              status: 8,
+              details: 'Too many pending streams',
             });
           }
           return;
@@ -726,7 +740,9 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           });
           removeActiveCall(requestId, event.sender.id, generation);
         }
-      }
+      },
+      // Fire-and-forget: a rejected payload must still settle the renderer's stream.
+      reportInvalidStreamStart
     )
   );
 

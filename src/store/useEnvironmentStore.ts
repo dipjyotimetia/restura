@@ -6,7 +6,9 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { isValidEnvironment } from '@/lib/shared/store-validators';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import type { Environment, KeyValue, ScopedVariable } from '@/types';
 
 interface EnvironmentState {
@@ -18,13 +20,25 @@ interface EnvironmentState {
   updateEnvironment: (id: string, updates: Partial<Environment>) => void;
   /** Returns `false` (and removes nothing) while the environment still owns sub-environments. */
   removeEnvironment: (id: string) => boolean;
+  /**
+   * Remove every environment a collection owns (base and children together),
+   * clearing the active selection when it was one of them. Returns the removed
+   * environments so a caller can restore them.
+   */
+  removeEnvironmentsByCollectionId: (collectionId: string) => Environment[];
   setActiveEnvironment: (id: string | null) => void;
   addVariable: (environmentId: string, variable: KeyValue) => void;
   updateVariable: (environmentId: string, variableId: string, updates: Partial<KeyValue>) => void;
   removeVariable: (environmentId: string, variableId: string) => void;
   getActiveEnvironment: () => Environment | null;
   getActiveEnvironmentChain: () => Environment[];
-  resolveVariables: (text: string) => string;
+  /**
+   * The store pass: the active environment chain (sub-environment over its
+   * base), then workspace globals, then dynamics. A collection-scoped
+   * environment answers only for its own collection: `collectionId` names the
+   * request's collection (`null` for none); omitted, it is the active tab's.
+   */
+  resolveVariables: (text: string, scope?: { collectionId: string | null }) => string;
   createNewEnvironment: (
     name: string,
     scope?: Pick<Environment, 'collectionId' | 'parentId'>
@@ -59,6 +73,31 @@ function keepValidEnvironments(environments: readonly unknown[]): Environment[] 
   return valid;
 }
 
+/** The collection that owns the active tab's saved request, if any. */
+/**
+ * One row per key across the environment chain (base first, then the
+ * sub-environment): the sub-environment's row wins, at the position the key
+ * was first seen — the same slots and winners as `buildValueMap`, so the store
+ * walk never lets an overridden base value answer a token.
+ */
+function winningEnvironmentRows(chain: readonly Environment[]): ScopedVariable[] {
+  const rows = new Map<string, ScopedVariable>();
+  for (const environment of chain) {
+    for (const variable of environment.variables) {
+      const key = variable.key?.trim();
+      if (!variable.enabled || !key) continue;
+      rows.set(key, { ...variable, key });
+    }
+  }
+  return [...rows.values()];
+}
+
+function activeTabCollectionId(): string | null {
+  const savedRequestId = useRequestStore.getState().getActiveTab()?.savedRequestId;
+  if (!savedRequestId) return null;
+  return useCollectionStore.getState().getCollectionByItemId(savedRequestId)?.id ?? null;
+}
+
 export const useEnvironmentStore = create<EnvironmentState>()(
   persist(
     (set, get) => ({
@@ -84,6 +123,20 @@ export const useEnvironmentStore = create<EnvironmentState>()(
           activeEnvironmentId: state.activeEnvironmentId === id ? null : state.activeEnvironmentId,
         }));
         return true;
+      },
+
+      removeEnvironmentsByCollectionId: (collectionId) => {
+        const removed = get().environments.filter((env) => env.collectionId === collectionId);
+        if (removed.length === 0) return removed;
+        const removedIds = new Set(removed.map((env) => env.id));
+        set((state) => ({
+          environments: state.environments.filter((env) => !removedIds.has(env.id)),
+          activeEnvironmentId:
+            state.activeEnvironmentId && removedIds.has(state.activeEnvironmentId)
+              ? null
+              : state.activeEnvironmentId,
+        }));
+        return removed;
       },
 
       setActiveEnvironment: (id) => set({ activeEnvironmentId: id }),
@@ -139,7 +192,7 @@ export const useEnvironmentStore = create<EnvironmentState>()(
         return parent && parent.collectionId === active.collectionId ? [parent, active] : [active];
       },
 
-      resolveVariables: (text: string) => {
+      resolveVariables: (text, scope) => {
         // No `{{token}}` anywhere — nothing to substitute (env, globals, or
         // dynamics all require braces), so skip the scan entirely. This is the
         // common case for most fields on the per-field send hot path.
@@ -151,7 +204,15 @@ export const useEnvironmentStore = create<EnvironmentState>()(
         // / Socket.IO / MCP / gRPC / workflows / the HTTP second pass — globals parity
         // for free. Built-in dynamics (Postman-name compatible) expand once at the
         // very end, so a helper in a value is never generated twice.
-        const enabled = (get().getActiveEnvironment()?.variables ?? []).filter((v) => v.enabled);
+        const collectionId = scope === undefined ? activeTabCollectionId() : scope.collectionId;
+        const enabled = winningEnvironmentRows(
+          get()
+            .getActiveEnvironmentChain()
+            .filter(
+              (environment) =>
+                environment.collectionId === undefined || environment.collectionId === collectionId
+            )
+        );
         // A secret answers only a token written in `text`. One reached through a
         // value stays literal here; the send path refuses it (resolveRequestScope).
         const secret = new Set(secretVariableNames(enabled));

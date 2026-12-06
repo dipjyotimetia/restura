@@ -93,7 +93,7 @@ interface ResturaResponseAssertions {
     jsonBody(path?: string | object, value?: unknown): void;
   };
   be: {
-    /** Assert a 2xx status. */
+    /** Assert status 200 exactly (use \`success\` for any 2xx). */
     readonly ok: ResturaPropertyAssertion;
     /** Assert the body parses as JSON. */
     readonly json: ResturaPropertyAssertion;
@@ -113,12 +113,14 @@ interface ResturaResponseAssertions {
     readonly serverError: ResturaPropertyAssertion;
     /** Assert a 4xx or 5xx status. */
     readonly error: ResturaPropertyAssertion;
-    /** Assert 202 / 400 / 401 / 403 / 404 / 429. */
+    /** Assert 202 / 204 / 400 / 401 / 403 / 404 / 406 / 429. */
     readonly accepted: ResturaPropertyAssertion;
+    readonly withoutContent: ResturaPropertyAssertion;
     readonly badRequest: ResturaPropertyAssertion;
     readonly unauthorized: ResturaPropertyAssertion;
     readonly forbidden: ResturaPropertyAssertion;
     readonly notFound: ResturaPropertyAssertion;
+    readonly notAcceptable: ResturaPropertyAssertion;
     readonly rateLimited: ResturaPropertyAssertion;
   };
 }
@@ -143,6 +145,10 @@ interface ResturaPmResponse {
   readonly status: string;
   /** Response time in milliseconds. */
   readonly responseTime: number;
+  /** Response body size in bytes. */
+  readonly responseSize: number;
+  /** Body, header-block and total sizes in bytes. */
+  size(): { body: number; header: number; total: number };
   /**
    * gRPC only: decoded google.rpc.Status error details (BadRequest, ErrorInfo,
    * RetryInfo, …). Unknown types carry \`raw\` base64. Empty when none.
@@ -278,13 +284,29 @@ interface ResturaSendResponse {
   responseSize: number;
 }
 
-/** A single cookie's value accessors. */
+/** Callback form used by Postman scripts: \`(err, value)\`, called once the operation ran. */
+type ResturaCookieCallback<T> = (err: Error | null, value?: T) => void;
+
+/** A cookie written through the jar (\`key\` is accepted as an alias of \`name\`). */
+interface ResturaCookieInput {
+  name?: string;
+  key?: string;
+  value: string;
+  domain?: string;
+  path?: string;
+  secure?: boolean;
+  httpOnly?: boolean;
+  expires?: string | Date;
+}
+
+/** Cookie jar (rs.cookies.jar()). Runs synchronously; the optional callback is Postman's form. */
 interface ResturaCookieJar {
-  get(url: string, name: string): Promise<string | undefined>;
-  getAll(url: string): Promise<Record<string, string>>;
-  set(url: string, name: string, value: string): Promise<void>;
-  unset(url: string, name: string): Promise<void>;
-  clear(url: string): Promise<void>;
+  get(url: string, name: string, callback?: ResturaCookieCallback<string | undefined>): string | undefined;
+  getAll(url: string, callback?: ResturaCookieCallback<ResturaResponseCookie[]>): ResturaResponseCookie[];
+  set(url: string, name: string, value: string, callback?: ResturaCookieCallback<ResturaCookieInput>): void;
+  set(url: string, cookie: ResturaCookieInput, callback?: ResturaCookieCallback<ResturaCookieInput>): void;
+  unset(url: string, name: string, callback?: ResturaCookieCallback<void>): void;
+  clear(url: string, callback?: ResturaCookieCallback<void>): void;
 }
 
 /** Cookie access (rs.cookies). */

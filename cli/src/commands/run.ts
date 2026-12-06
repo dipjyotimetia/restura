@@ -134,7 +134,11 @@ export function registerRunCommand(program: Command): void {
       '--max-iterations <n>',
       'Cap the number of iterations (safety against large data files)'
     )
-    .option('--retry <n>', 'Number of retry attempts on failure', '0')
+    .option(
+      '--retry <n>',
+      'Number of retry attempts on failure (POST/PATCH are only retried when the connection failed before sending)',
+      '0'
+    )
     .option(
       '--retry-on <list>',
       'Comma-separated retry triggers: network,5xx,4xx,<status>',
@@ -200,10 +204,12 @@ export function registerRunCommand(program: Command): void {
 export async function executeRun(collectionPath: string, opts: RunOpts): Promise<never> {
   try {
     // Globals < env file; --env-var also wins over collection variables.
-    const envVars = {
-      ...(opts.globals ? await loadEnv(opts.globals, { expandEnvVars: true }) : {}),
-      ...(opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {}),
-    };
+    // `pm.environment` sees the --env file only, never the --globals values.
+    const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};
+    const globalsVars = opts.globals
+      ? await loadEnv(opts.globals, { expandEnvVars: true })
+      : undefined;
+    const envVars = { ...globalsVars, ...environmentVars };
     const overrideVars = parseEnvVarFlags(opts.envVar);
     const iterations = withIterationCount(
       await loadIterationData(opts.data),
@@ -233,6 +239,8 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
       collectionPath,
       {
         envVars,
+        environmentVars,
+        ...(globalsVars ? { globalsVars } : {}),
         ...(Object.keys(overrideVars).length > 0 ? { overrideVars } : {}),
         bail: Boolean(opts.bail),
         timeoutMs: numericFlag('--timeout', opts.timeout, { min: 1 }),

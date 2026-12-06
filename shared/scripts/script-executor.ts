@@ -22,6 +22,7 @@ import {
 import {
   bindPmCookies,
   buildKvNamespace,
+  environmentNamespaceOptions,
   hasOwnKey,
   readOwnKey,
 } from './script-executor-namespaces';
@@ -72,6 +73,8 @@ const MAX_STACK_BYTES = QUICKJS_MAX_STACK_BYTES;
 
 class ScriptExecutor {
   private envVars: Record<string, string>;
+  /** Environment-scope values (see {@link ScriptExecutorOptions.environmentVars}). */
+  private environmentScope: Record<string, string> | undefined;
   private globalVars: Record<string, string>;
   /** Collection-scoped variables — separate from envVars per Postman semantics. */
   private collectionVars: Record<string, string>;
@@ -168,6 +171,7 @@ class ScriptExecutor {
 
   constructor(options: ScriptExecutorOptions = {}) {
     this.envVars = { ...(options.envVars ?? {}) };
+    this.environmentScope = options.environmentVars ? { ...options.environmentVars } : undefined;
     this.globalVars = { ...(options.globalVars ?? {}) };
     this.collectionVars = { ...(options.collectionVars ?? {}) };
     this.iterationData = { ...(options.iterationData ?? {}) };
@@ -917,9 +921,17 @@ class ScriptExecutor {
 
     // Top-level `environment` and `globals` namespaces. Both expose the
     // same get/set/unset/has surface as their `pm.*` aliases below.
-    const envObj = buildKvNamespace(vm, this.envVars, this.environmentMutations, {
-      onWrite: (key) => this.scriptWrittenVars.add(key),
-    });
+    const environmentOptions = environmentNamespaceOptions(
+      this.envVars,
+      this.environmentScope,
+      (key) => this.scriptWrittenVars.add(key)
+    );
+    const envObj = buildKvNamespace(
+      vm,
+      this.envVars,
+      this.environmentMutations,
+      environmentOptions
+    );
     vm.setProp(vm.global, 'environment', envObj);
     envObj.dispose();
 
@@ -961,7 +973,7 @@ class ScriptExecutor {
         { read: (key) => this.resolveVariable(key), onWrite: markWritten },
       ],
       ['globals', this.globalVars, this.globalsMutations, {}],
-      ['environment', this.envVars, this.environmentMutations, { onWrite: markWritten }],
+      ['environment', this.envVars, this.environmentMutations, environmentOptions],
       ['collectionVariables', this.collectionVars, this.collectionMutations, {}],
     ];
     for (const [name, map, mutations, options] of kvBindings) {

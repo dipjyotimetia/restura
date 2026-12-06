@@ -445,7 +445,11 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
                         <span className="flex-1 truncate">{r.itemName}</span>
                         {r.assertions.length > 0 && (
                           <span className="font-mono text-sp-11 text-muted-foreground tabular-nums">
-                            {r.assertions.filter((a) => a.passed).length}/{r.assertions.length} ✓
+                            {r.assertions.filter((a) => a.passed && !a.skipped).length}/
+                            {r.assertions.length} ✓
+                            {r.assertions.some((a) => a.skipped)
+                              ? ` · ${r.assertions.filter((a) => a.skipped).length} skipped`
+                              : ''}
                           </span>
                         )}
                         {showIteration ? (

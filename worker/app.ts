@@ -40,7 +40,7 @@ import {
 } from './middleware/authFailureLimiter';
 import { rateLimitMiddleware } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId';
-import { readCfAccessConfig, verifyCfAccessAssertion } from './shared/cf-access';
+import { checkCfAccessAssertion, readCfAccessConfig } from './shared/cf-access';
 import { isLocalDevBypass, isLoopbackAddress, MIN_PROXY_TOKEN_LENGTH } from './shared/env';
 import { isJsonContentType } from './shared/validate-body';
 
@@ -290,9 +290,15 @@ export async function proxyAuthMiddleware(
       );
     }
     const assertion = c.req.header('Cf-Access-Jwt-Assertion');
-    if (assertion && (await verifyCfAccessAssertion(assertion, access))) {
+    const verdict = assertion ? await checkCfAccessAssertion(assertion, access) : 'invalid';
+    if (assertion && verdict === 'valid') {
       c.set('authPrincipal', cfAccessPrincipal(assertion));
       return next();
+    }
+    if (verdict === 'unavailable') {
+      // The certs endpoint is down: the caller did nothing wrong, so answer
+      // 503 without counting it against their IP (that would end in 429).
+      return c.json({ error: 'Cloudflare Access signing keys are unavailable; try again' }, 503);
     }
     return rejectAuth(c, 'Cloudflare Access authentication required');
   }
@@ -321,10 +327,15 @@ export function createApp(
     '/api/*',
     cors({
       origin: (origin, c) => resolveCorsOrigin(origin, c.env),
-      // The streaming proxy carries upstream cookies, the real status, withheld
-      // headers and its upstream-reply marker in these headers; a cross-origin
-      // SPA (VITE_WORKER_URL builds) can only read them when exposed.
+      // The streaming proxy forwards the upstream reply's own headers (ETag,
+      // X-RateLimit-*, custom X-*) as real response headers, plus cookies, the
+      // real status, withheld headers and its marker in side channels; a
+      // cross-origin SPA (VITE_WORKER_URL builds) can only read them when
+      // exposed. `*` exposes every header because this CORS is never
+      // credentialed (no `credentials: true`); the explicit names stay for
+      // browsers that predate the wildcard.
       exposeHeaders: [
+        '*',
         SET_COOKIE_SIDE_CHANNEL_HEADER,
         SET_COOKIE_OMITTED_HEADER,
         COOKIE_HOPS_SIDE_CHANNEL_HEADER,
@@ -362,6 +373,11 @@ export function createApp(
   app.get('/api/feature-flags', featureFlags);
   app.post('/api/ws-ticket', wsTicket);
   app.get('/api/ws', deps.websocketHandler);
+
+  // Unknown API routes answer a JSON 404 on both entries. Scoped to /api/* so
+  // the Node entry's SPA fallback (mounted after this) keeps serving the rest
+  // instead of masking API typos as 200 index.html.
+  app.all('/api/*', (c) => c.json({ error: 'Not Found' }, 404));
 
   return app;
 }

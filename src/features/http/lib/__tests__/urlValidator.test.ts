@@ -86,7 +86,38 @@ describe('URL Validator', () => {
     it('should reject blocked hostnames', () => {
       const result = validateURL('http://metadata.google.internal/');
       expect(result.valid).toBe(false);
-      expect(result.error).toContain('blocked for security reasons');
+      expect(result.error).toContain('blocked');
+    });
+
+    // Delegates to the shared SSRF guard (`@shared/protocol/url-validation`), so the
+    // renderer pre-flight agrees with every backend.
+    it('allows private-namespace suffixes (.local) when allowPrivateIPs is set', () => {
+      expect(validateURL('http://printer.local/', { allowPrivateIPs: true }).valid).toBe(true);
+      expect(validateURL('http://svc.internal/', { allowPrivateIPs: true }).valid).toBe(true);
+      expect(validateURL('http://printer.local/').valid).toBe(false);
+    });
+
+    it('keeps cloud-metadata endpoints blocked even with allowPrivateIPs', () => {
+      expect(validateURL('http://metadata.google.internal/', { allowPrivateIPs: true }).valid).toBe(
+        false
+      );
+      expect(validateURL('http://169.254.169.254/', { allowPrivateIPs: true }).valid).toBe(false);
+      expect(validateURL('http://kubernetes.default.svc/', { allowPrivateIPs: true }).valid).toBe(
+        false
+      );
+    });
+
+    it('allows AIP-136 custom-method paths that contain "data:"', () => {
+      expect(validateURL('https://api.example.com/v1/data:query').valid).toBe(true);
+      expect(validateURL('https://api.example.com/v1/users/1/metadata:batchUpdate').valid).toBe(
+        true
+      );
+    });
+
+    it('still rejects a javascript: path segment', () => {
+      const result = validateURL('https://example.com/x/javascript:alert(1)');
+      expect(result.valid).toBe(false);
+      expect(result.error).toContain('potentially malicious content');
     });
 
     it('should reject URLs with data: in path', () => {

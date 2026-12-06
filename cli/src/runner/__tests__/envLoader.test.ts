@@ -22,6 +22,27 @@ describe('loadEnv', () => {
     expect(env).toEqual({ API_BASE: 'https://api.example.com', TOKEN: 'abc' });
   });
 
+  it('stringifies number / boolean values in flat JSON and YAML env files', async () => {
+    const json = join(dir, 'env.json');
+    await writeFile(json, JSON.stringify({ PORT: 8080, DEBUG: true, NAME: 'x', OBJ: { a: 1 } }));
+    expect(await loadEnv(json)).toMatchInlineSnapshot(`
+      {
+        "DEBUG": "true",
+        "NAME": "x",
+        "PORT": "8080",
+      }
+    `);
+    const yaml = join(dir, 'env.yaml');
+    await writeFile(yaml, 'PORT: 8080\nDEBUG: false\nRATIO: 0.5\n');
+    expect(await loadEnv(yaml)).toMatchInlineSnapshot(`
+      {
+        "DEBUG": "false",
+        "PORT": "8080",
+        "RATIO": "0.5",
+      }
+    `);
+  });
+
   it('loads YAML env file (.yaml)', async () => {
     const file = join(dir, 'env.yaml');
     await writeFile(file, 'API_BASE: https://api.example.com\nTOKEN: abc\n');
@@ -48,14 +69,14 @@ describe('loadEnv', () => {
     await expect(loadEnv(file)).rejects.toThrow(/object of key/i);
   });
 
-  it('skips non-string values', async () => {
+  it('stringifies scalars and skips null / object values', async () => {
     const file = join(dir, 'env.json');
     await writeFile(
       file,
       JSON.stringify({ STRING_VAL: 'ok', NUM_VAL: 42, BOOL_VAL: true, NULL_VAL: null })
     );
     const env = await loadEnv(file);
-    expect(env).toEqual({ STRING_VAL: 'ok' });
+    expect(env).toEqual({ STRING_VAL: 'ok', NUM_VAL: '42', BOOL_VAL: 'true' });
   });
 
   it('expands ${VAR} placeholders from process.env when option is set', async () => {

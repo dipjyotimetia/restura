@@ -171,3 +171,38 @@ describe('runCollection — variable precedence', () => {
     expect((await run(file))[1]).toBe(`${ORIGIN}abc`);
   });
 });
+
+describe('CLI runner: pm.environment reads the environment scope only (Postman)', () => {
+  it('hides collection, folder and data values; shows --env, --env-var and earlier env writes', async () => {
+    const probe =
+      "pm.test('ENV ' + [pm.environment.get('colOnly'), pm.environment.get('folderOnly'), pm.environment.get('row'), pm.environment.get('e'), pm.environment.get('o'), pm.environment.get('written')].join(','), () => {});";
+    const file = writeCollection(
+      [
+        request('a', 'a', `${probe} pm.environment.set('written', 'w');`),
+        folder('f', [{ name: 'folderOnly', value: 'fv' }], [request('b', 'b', probe)]),
+      ],
+      [{ name: 'colOnly', value: 'cv' }]
+    );
+    const result = await runCollection(
+      file,
+      {
+        envVars: { e: 'ev' },
+        overrideVars: { o: 'ov' },
+        iterations: [{ row: 'rv' }],
+        bail: false,
+        timeoutMs: 500,
+        allowLocalhost: true,
+      },
+      new NoopReporter()
+    );
+    const seen = result.requests.map(
+      (r) => r.assertions?.find((a) => a.name.startsWith('ENV '))?.name.slice(4) ?? '<none>'
+    );
+    expect(seen).toMatchInlineSnapshot(`
+      [
+        ",,,ev,ov,",
+        ",,,ev,ov,w",
+      ]
+    `);
+  });
+});

@@ -171,19 +171,30 @@ export function createValidatedEventHandler<TInput, TOutput>(
 }
 
 /**
- * Creates a validated IPC listener (for ipcMain.on) with automatic error handling
+ * Creates a validated IPC listener (for ipcMain.on) with automatic error handling.
+ *
+ * `onInvalid` runs only when a TRUSTED sender's payload fails schema validation,
+ * so a fire-and-forget channel can tell the renderer instead of leaving it waiting.
+ * It receives the raw (unvalidated) input: treat every field as untrusted.
  */
 export function createValidatedListener<TInput>(
   channel: string,
   schema: z.ZodSchema<TInput>,
-  handler: (event: Electron.IpcMainEvent, input: TInput) => void
+  handler: (event: Electron.IpcMainEvent, input: TInput) => void,
+  onInvalid?: (event: Electron.IpcMainEvent, rawInput: unknown, message: string) => void
 ): (event: Electron.IpcMainEvent, ...args: unknown[]) => void {
   return (event, ...args) => {
     try {
       assertTrustedSender(channel, event);
       const input = args.length === 0 ? undefined : args.length === 1 ? args[0] : args;
-      const validated = validateIpcInput(schema, input, channel);
-      handler(event, validated as TInput);
+      let validated: TInput;
+      try {
+        validated = validateIpcInput(schema, input, channel);
+      } catch (error) {
+        onInvalid?.(event, input, error instanceof Error ? error.message : String(error));
+        throw error;
+      }
+      handler(event, validated);
     } catch (error) {
       log.error('IPC listener error', {
         channel,

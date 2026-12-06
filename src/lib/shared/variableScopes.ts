@@ -68,6 +68,30 @@ export function secretVariableNames(
   return [...names];
 }
 
+/**
+ * The environment's own values as `pm.environment` reads them (no globals,
+ * collection or folder values): base then sub-environment, with SecretRef-backed
+ * rows left out (the renderer never holds their plaintext, ADR-0007). A later
+ * row replaces an earlier one either way. Shared by the interactive send and the
+ * collection runner so both scripts see the same map.
+ */
+export function environmentScriptValues(
+  baseEnvironment: ReadonlyArray<KeyValue & { secretRef?: unknown }> | undefined,
+  subEnvironment: ReadonlyArray<KeyValue & { secretRef?: unknown }> | undefined
+): Record<string, string> {
+  const values = buildValueMap({
+    baseEnvironment: baseEnvironment as KeyValue[] | undefined,
+    subEnvironment: subEnvironment as KeyValue[] | undefined,
+  });
+  for (const variable of [...(baseEnvironment ?? []), ...(subEnvironment ?? [])]) {
+    const key = variable.key?.trim();
+    if (!variable.enabled || !key) continue;
+    if (variable.secretRef !== undefined) delete values[key];
+    else values[key] = variable.value;
+  }
+  return values;
+}
+
 function enabledEntries(vars: KeyValue[] | undefined): [string, string][] {
   if (!vars) return [];
   return vars.filter((v) => v.enabled && v.key).map((v) => [v.key, v.value]);

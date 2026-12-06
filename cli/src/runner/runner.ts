@@ -8,6 +8,7 @@ import {
   sequenceCollectionRun,
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
+import { applyVarMutations } from '@shared/collections/variable-mutations';
 import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import type { HttpRequest } from '@shared/types';
@@ -29,7 +30,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
-import { DEFAULT_RETRY, type RetryOptions, withRetry } from './retry.js';
+import { DEFAULT_RETRY, isIdempotentMethod, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
   type RunScriptResult,
@@ -95,6 +96,17 @@ export function requestTransportWarning(
 export interface RunOptions {
   envVars: Record<string, string>;
   /**
+   * The environment file's own values (no globals file), backing
+   * `pm.environment` with `overrideVars` on top. Absent: `envVars` stands in.
+   */
+  environmentVars?: Record<string, string>;
+  /**
+   * The `--globals` file's values, backing `pm.globals` (and the precedence
+   * check that lets a `pm.globals.set` on one of them reach the send). Absent:
+   * scripts have no globals scope.
+   */
+  globalsVars?: Record<string, string>;
+  /**
    * `--env-var` values: above collection (and folder) variables, below the
    * iteration row and script writes — a CI override of a collection default.
    */
@@ -159,7 +171,11 @@ function scriptConsoleLines(
   if (!result) return [];
   const recorded = new Map<string, number>();
   for (const a of result.assertions) {
-    const key = a.passed ? `info\0✓ ${a.name}` : `error\0✗ ${a.name}: ${a.error}`;
+    const key = a.skipped
+      ? `info\0○ ${a.name} (skipped)`
+      : a.passed
+        ? `info\0✓ ${a.name}`
+        : `error\0✗ ${a.name}: ${a.error}`;
     recorded.set(key, (recorded.get(key) ?? 0) + 1);
   }
   const lines: ScriptConsoleLine[] = [];
@@ -321,6 +337,16 @@ async function runCollectionWithSessions(
     overrides: options.overrideVars,
   });
 
+  // `pm.environment`'s view (Postman: the environment scope only, never
+  // collection, folder, globals or data values): the environment plus
+  // `--env-var`, and the environment writes scripts made so far in the run.
+  const runEnvironment: Record<string, string> = {
+    ...(options.environmentVars ?? options.envVars),
+    ...options.overrideVars,
+  };
+  // `pm.globals`' view: the --globals file, plus global writes made so far in the run.
+  const runGlobals = options.globalsVars ? { ...options.globalsVars } : undefined;
+
   const beginIteration = (iter: number, row: IterationRow): IterationHost<LoadedRequest> => {
     const iterScope = scope.beginIteration(row);
 
@@ -356,6 +382,8 @@ async function runCollectionWithSessions(
 
       const runCtx = {
         collectionVars,
+        environmentVars: runEnvironment,
+        ...(runGlobals ? { globals: runGlobals } : {}),
         iterationData: row,
         iteration: iter,
         iterationCount: iterations.length,
@@ -368,6 +396,7 @@ async function runCollectionWithSessions(
           const preVars = perRequestVars;
           const pre = await runPreRequestScript(preScript, item, perRequestVars, runCtx);
           preResult = pre;
+          applyVarMutations(runEnvironment, pre.environmentMutations);
           sendItem = applyPreRequestMetadata(item, pre, preVars);
           perRequestVars = pre.variables;
           iterScope.absorb([
@@ -466,7 +495,11 @@ async function runCollectionWithSessions(
             ...(options.signal ? { signal: options.signal } : {}),
           }),
         retry,
-        options.signal
+        options.signal,
+        {
+          idempotent:
+            sendItem.request.type !== 'http' || isIdempotentMethod(sendItem.request.method),
+        }
       ).catch(
         (err: unknown): ExecuteOutcome => ({
           status: 0,
@@ -474,6 +507,7 @@ async function runCollectionWithSessions(
           durationMs: 0,
           bodyBytes: 0,
           errorMessage: err instanceof Error ? err.message : String(err),
+          transportError: true,
         })
       );
 
@@ -481,6 +515,7 @@ async function runCollectionWithSessions(
         try {
           const test = await runTestScript(testScript, sendItem, outcome, perRequestVars, runCtx);
           testResult = test;
+          applyVarMutations(runEnvironment, test.environmentMutations);
           iterScope.absorb([
             {
               before: perRequestVars,
@@ -502,10 +537,17 @@ async function runCollectionWithSessions(
       // can never be a pass, even if the test script has a response-independent
       // assertion that passed. A protocol-level failure (MCP JSON-RPC error /
       // tool isError) is the reason an unasserted item failed.
+      // A genuine non-OK server answer (SSE 404, gRPC NOT_FOUND) is not a
+      // transport error: assertions on it decide, as in the app's runner. Only
+      // "no answer" outcomes (transport failure, refusal, nothing received)
+      // force a fail; other messages explain an unasserted failure.
+      const transportError = isNoAnswer(outcome) ? outcome.errorMessage : undefined;
       const verdict = settleVerdict({
         protocolPassed: outcome.passed,
-        transportError: outcome.errorMessage,
-        protocolError: outcome.protocolError,
+        transportError,
+        protocolError:
+          outcome.protocolError ??
+          (transportError === undefined ? outcome.errorMessage : undefined),
         fold,
         errorStyle: 'append',
       });
@@ -657,4 +699,14 @@ function skippedRunItems(
       status: 'skipped',
       reason: s.reason,
     }));
+}
+
+/**
+ * True when no genuine upstream answer came back: a transport failure, a CLI
+ * refusal, or nothing received at all (status 0 / no response metadata).
+ */
+function isNoAnswer(outcome: ExecuteOutcome): boolean {
+  if (outcome.transportError || outcome.refused) return true;
+  if (outcome.status === 0) return true;
+  return outcome.responseHeaders === undefined && outcome.grpcStatus === undefined;
 }

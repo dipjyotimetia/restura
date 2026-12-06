@@ -3,7 +3,7 @@ import { validateURL } from '@shared/protocol/url-validation';
 import type { WebSocketRequest } from '@shared/types';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
-import { guardedLookup } from '../undiciFetcher';
+import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
 import type { ExecuteOptions, ExecuteOutcome, StreamEvent } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
@@ -30,6 +30,27 @@ export interface WebSocketSpec {
 const DEFAULT_DURATION_MS = 5000;
 /** How long a closing socket may wait for the peer's close frame before it is terminated. */
 const CLOSE_GRACE_MS = 1000;
+
+/** `ws`'s error for an HTTP answer to the upgrade request that is not a 101. */
+const UNEXPECTED_RESPONSE_RE = /^Unexpected server response: (\d{3})\b/;
+/** The DNS guard's refusal (`assertResolvedAddressAllowed`): deterministic, never retried. */
+const GUARD_REFUSAL_RE = /^Refusing to connect|refusing to connect$/;
+
+/** Proxies already warned about, so a run warns once rather than per item. */
+const warnedProxies = new Set<string>();
+
+/**
+ * `ws` cannot tunnel through an HTTP proxy without an agent dependency the CLI
+ * does not ship, so `--proxy` is not applied to WebSocket handshakes. Say so
+ * once on stderr instead of silently dialling direct.
+ */
+function warnProxyIgnored(proxy: string): void {
+  if (warnedProxies.has(proxy)) return;
+  warnedProxies.add(proxy);
+  process.stderr.write(
+    '[restura] WARNING: --proxy is not applied to WebSocket items; they connect directly.\n'
+  );
+}
 
 /** Run a saved WebSocket item: resolve its variables, then drive `executeWebSocket`. */
 export async function executeWebSocketItem(
@@ -122,15 +143,20 @@ export async function executeWebSocket(
     };
   }
 
+  if (opts.proxy) warnProxyIgnored(opts.proxy);
+
   const durationMs = opts.wsDurationMs ?? DEFAULT_DURATION_MS;
   const maxMessages = opts.wsMaxMessages;
   const start = Date.now();
   const events: StreamEvent[] = [];
   let bodyBytes = 0;
   let errorMessage: string | undefined;
+  let opened = false;
 
   await new Promise<void>((resolve) => {
     const ws = new WebSocketCtor(spec.url, spec.protocols ?? [], {
+      // --insecure / --ca / --client-cert / --client-key, as the other executors.
+      ...tlsConnectOptions(opts.tls),
       headers: spec.headers ?? {},
       handshakeTimeout: opts.timeoutMs,
       // Validate every address the handshake actually dials (the string-level
@@ -162,6 +188,7 @@ export async function executeWebSocket(
     else opts.signal?.addEventListener('abort', onRunAbort, { once: true });
 
     ws.on('open', () => {
+      opened = true;
       events.push({ event: 'open', data: '', timestamp: Date.now() });
       if (spec.initialMessage !== undefined) {
         ws.send(spec.initialMessage);
@@ -199,13 +226,22 @@ export async function executeWebSocket(
     });
   });
 
+  // A handshake the server answered with a non-101 status keeps that status
+  // (retry rules match it); a failure before any answer (refused, DNS, TLS,
+  // handshake timeout) is a transport error, except the DNS guard's refusal.
+  const answeredStatus = errorMessage ? UNEXPECTED_RESPONSE_RE.exec(errorMessage)?.[1] : undefined;
+  const failedBeforeAnswer = errorMessage !== undefined && !opened && !answeredStatus;
+  const guardRefused = failedBeforeAnswer && GUARD_REFUSAL_RE.test(errorMessage ?? '');
   return {
-    status: errorMessage ? 0 : 101, // 101 Switching Protocols on successful upgrade
+    // 101 Switching Protocols on successful upgrade
+    status: answeredStatus ? Number(answeredStatus) : errorMessage ? 0 : 101,
     passed: errorMessage === undefined,
     durationMs: Date.now() - start,
     bodyBytes,
     streamEvents: events,
     ...(errorMessage ? { errorMessage } : {}),
+    ...(guardRefused ? { refused: true as const } : {}),
+    ...(failedBeforeAnswer && !guardRefused ? { transportError: true as const } : {}),
   };
 }
 

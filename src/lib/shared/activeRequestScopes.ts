@@ -14,7 +14,8 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { CollectionItem, ScopedVariable } from '@/types';
-import { buildValueMap, secretVariableNames } from './variableScopes';
+import { resolveRequestScopeText } from './resolveRequestScope';
+import { buildValueMap, environmentScriptValues, secretVariableNames } from './variableScopes';
 
 export function findAncestorFolderVariables(
   items: CollectionItem[],
@@ -42,6 +43,12 @@ export function buildActiveRequestValueMap(): Record<string, string> {
 /** Values safe for the renderer plus opaque desktop-only SecretRef handles. */
 export function buildActiveRequestVariableResolution(): {
   values: Record<string, string>;
+  /**
+   * The active environment chain's own values (no globals, collection or folder
+   * values; SecretRef rows left out). Backs `pm.environment`, which in Postman
+   * reads the environment scope only.
+   */
+  environmentValues: Record<string, string>;
   secretVariables: Record<string, SecretValue>;
   /** Keys whose winning value in `values` is marked secret (mask before display). */
   secretNames: string[];
@@ -79,6 +86,10 @@ export function buildActiveRequestVariableResolution(): {
     collection: collectionRecord,
     folders,
   });
+  const environmentValues = environmentScriptValues(
+    baseEnvironment?.variables,
+    subEnvironment?.variables
+  );
   const secretVariables: Record<string, SecretValue> = {};
   const scopes = [
     baseEnvironment?.variables,
@@ -111,8 +122,31 @@ export function buildActiveRequestVariableResolution(): {
   ]);
   return {
     values,
+    environmentValues,
     secretVariables,
     secretNames: [...secretNames],
     sendSecretNames: [...sendSecretNames],
   };
+}
+
+/**
+ * `{{vars}}` resolver for the active tab's request with the full send-time scope
+ * (environment chain, globals, collection and ancestor folder values) and the
+ * secret rule: a secret token reached through another value is refused. For
+ * paths that resolve text themselves (e.g. the gRPC streaming panel), so they
+ * cannot diverge from the unary / HTTP send.
+ */
+export function createActiveRequestTextResolver(field?: string): (text: string) => string {
+  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  return (text) =>
+    resolveRequestScopeText(
+      text,
+      {
+        values,
+        secretVariables,
+        secretNames: sendSecretNames,
+        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+      },
+      field
+    );
 }

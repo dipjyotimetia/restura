@@ -133,3 +133,42 @@ describe('settleVerdict', () => {
     ).toEqual({ passed: true });
   });
 });
+
+describe('skipped assertions (pm.test with no callback)', () => {
+  const skipped = (name: string) => ({ name, passed: true, skipped: true });
+
+  it('do not decide the verdict: a Protocol failure whose only test is skipped still fails', () => {
+    const fold = foldScriptPhases([test({ assertions: [skipped('later')] })], {
+      labelErrors: true,
+    });
+    expect(
+      settleVerdict({
+        protocolPassed: false,
+        protocolError: 'HTTP 500',
+        fold,
+        errorStyle: 'append',
+      })
+    ).toEqual({ passed: false, error: 'HTTP 500' });
+  });
+
+  it('a Protocol pass whose only test is skipped still passes', () => {
+    const fold = foldScriptPhases([test({ assertions: [skipped('later')] })], {
+      labelErrors: true,
+    });
+    expect(settleVerdict({ protocolPassed: true, fold, errorStyle: 'append' }).passed).toBe(true);
+  });
+
+  it('a real assertion alongside a skipped one still decides', () => {
+    const fold = foldScriptPhases([test({ assertions: [skipped('later'), pass('ok')] })], {
+      labelErrors: true,
+    });
+    expect(settleVerdict({ protocolPassed: false, fold, errorStyle: 'append' }).passed).toBe(true);
+  });
+
+  it('skipVerdict ignores skipped assertions', () => {
+    const fold = foldScriptPhases([pre({ assertions: [skipped('later')] })], {
+      labelErrors: true,
+    });
+    expect(skipVerdict(fold).passed).toBe(true);
+  });
+});

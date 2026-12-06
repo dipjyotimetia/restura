@@ -62,13 +62,20 @@ export const gitRateLimiter = createKeyedRateLimiter(120, 60_000);
 
 export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
 
+/**
+ * Parse `git status --porcelain=v2 --branch -z`. Records are NUL-terminated and
+ * paths are verbatim (no C-quoting of non-ASCII / special characters). A rename
+ * or copy (`2`) record is followed by one extra NUL field: the original path.
+ */
 export function parsePorcelainV2(raw: string): GitStatus {
   const files: GitStatusFile[] = [];
   let branch: string | null = null;
   let ahead = 0;
   let behind = 0;
 
-  for (const line of raw.split('\n')) {
+  const records = raw.split('\0');
+  for (let i = 0; i < records.length; i++) {
+    const line = records[i] ?? '';
     if (line.startsWith('# branch.head ')) {
       const name = line.slice('# branch.head '.length).trim();
       branch = name === '(detached)' ? null : name;
@@ -77,15 +84,13 @@ export function parsePorcelainV2(raw: string): GitStatus {
       ahead = Number((parts[0] ?? '+0').replace(/[+-]/g, '')) || 0;
       behind = Number((parts[1] ?? '-0').replace(/[+-]/g, '')) || 0;
     } else if (line.startsWith('1 ') || line.startsWith('2 ') || line.startsWith('u ')) {
-      const xy = line.split(' ')[1] ?? '..';
+      const fields = line.split(' ');
+      const xy = fields[1] ?? '..';
       const isRename = line.startsWith('2 ');
       const isUnmerged = line.startsWith('u ');
-      const beforeTab = line.split('\t')[0] ?? '';
-      const filePath = isRename
-        ? beforeTab.split(' ').slice(9).join(' ')
-        : isUnmerged
-          ? line.split(' ').slice(10).join(' ')
-          : line.split(' ').slice(8).join(' ');
+      // Report the current (new) path; skip the rename's original-path field.
+      if (isRename) i++;
+      const filePath = fields.slice(isRename ? 9 : isUnmerged ? 10 : 8).join(' ');
       if (filePath) {
         files.push({
           path: filePath,
@@ -95,7 +100,6 @@ export function parsePorcelainV2(raw: string): GitStatus {
       }
     } else if (line.startsWith('? ')) {
       files.push({ path: line.slice(2), staged: '?', unstaged: '?' });
-    } else if (line.startsWith('! ')) {
     }
   }
 
@@ -192,7 +196,7 @@ export async function gitStatus(directoryPath: string): Promise<GitStatus> {
 }
 
 async function statusFromGit(dir: string): Promise<GitStatus> {
-  const raw = await runGit(dir, ['status', '--porcelain=v2', '--branch']);
+  const raw = await runGit(dir, ['status', '--porcelain=v2', '--branch', '-z']);
   return parsePorcelainV2(raw);
 }
 

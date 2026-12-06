@@ -5,7 +5,11 @@
  * resolve exactly the same values. Pure store reads, no React.
  */
 
-import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
+import {
+  buildValueMap,
+  environmentScriptValues,
+  secretVariableNames,
+} from '@/lib/shared/variableScopes';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Collection, Environment } from '@/types';
@@ -61,10 +65,11 @@ export function resolveRunVariables(environmentId: string, collection: Collectio
     environmentChain,
     globalVars,
     baseVars: buildBaseVars(globalVars, environmentChain, collection),
-    environmentVars: buildValueMap({
-      baseEnvironment: environmentChain[0]?.variables,
-      subEnvironment: environmentChain[1]?.variables,
-    }),
+    // `pm.environment`'s view, the same map an interactive send gives scripts.
+    environmentVars: environmentScriptValues(
+      environmentChain[0]?.variables,
+      environmentChain[1]?.variables
+    ),
     secretNames: secretVariableNames(
       environmentChain[0]?.variables,
       environmentChain[1]?.variables

@@ -1,4 +1,5 @@
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
@@ -19,7 +20,7 @@ const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ?
 /**
  * Confirm-dialog copy for deleting a collection: names it and spells out
  * everything `deleteCollectionWithCleanup` takes with it (requests, linked
- * workflows) and what it leaves behind (open tabs, files on disk).
+ * workflows, collection-scoped environments) and what it leaves behind (open tabs, files on disk).
  */
 export function describeCollectionDeletion(collectionId: string): string {
   const collection = useCollectionStore.getState().getCollectionById(collectionId);
@@ -27,12 +28,20 @@ export function describeCollectionDeletion(collectionId: string): string {
   const workflowCount = useWorkflowStore
     .getState()
     .workflows.filter((workflow) => workflow.collectionId === collectionId).length;
+  const environmentCount = useEnvironmentStore
+    .getState()
+    .environments.filter((environment) => environment.collectionId === collectionId).length;
   const fileInfo = useFileCollectionStore.getState().getFileInfo(collectionId);
-  const parts = [
-    `Delete "${collection.name}" with ${plural(countRequests(collection.items), 'request')}`,
+  const extras = [
+    ...(workflowCount > 0 ? [`its ${plural(workflowCount, 'linked workflow')}`] : []),
+    ...(environmentCount > 0 ? [`its ${plural(environmentCount, 'environment')}`] : []),
   ];
-  if (workflowCount > 0) parts.push(` and its ${plural(workflowCount, 'linked workflow')}`);
-  let text = `${parts.join('')}? Open tabs stay open as unsaved copies.`;
+  const requests = plural(countRequests(collection.items), 'request');
+  const taken =
+    extras.length === 0
+      ? requests
+      : `${[requests, ...extras.slice(0, -1)].join(', ')} and ${extras.at(-1)}`;
+  let text = `Delete "${collection.name}" with ${taken}? Open tabs stay open as unsaved copies.`;
   if (fileInfo) {
     text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. This cannot be undone.`;
   }
@@ -88,6 +97,11 @@ export async function deleteCollectionWithCleanup(
   workflowStore.removeWorkflowsByCollectionId(collectionId);
   if (fileInfo) fileStore.unregisterFileCollection(collectionId);
   collectionStore.removeCollection(collectionId);
+  // Collection-scoped environments would otherwise be orphaned (and a replace
+  // import would stack a second copy next to them).
+  const environmentStore = useEnvironmentStore.getState();
+  const previousActiveEnvironmentId = environmentStore.activeEnvironmentId;
+  const environments = environmentStore.removeEnvironmentsByCollectionId(collectionId);
 
   if (!options.undoable || fileInfo) {
     // Kafka / MQTT presets: drop their stored credentials too (#984).
@@ -105,6 +119,14 @@ export async function deleteCollectionWithCleanup(
         useCollectionStore.getState().addCollection(collection);
         const { addWorkflow } = useWorkflowStore.getState();
         for (const workflow of workflows) addWorkflow(workflow);
+        const envStore = useEnvironmentStore.getState();
+        for (const environment of environments) envStore.addEnvironment(environment);
+        if (
+          envStore.activeEnvironmentId === null &&
+          environments.some((environment) => environment.id === previousActiveEnvironmentId)
+        ) {
+          envStore.setActiveEnvironment(previousActiveEnvironmentId);
+        }
       },
       finalize: () => {
         if (settled) return;

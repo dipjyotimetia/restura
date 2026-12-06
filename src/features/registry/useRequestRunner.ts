@@ -114,6 +114,7 @@ export function useRequestRunner() {
       // the store resolver.
       const {
         values: variables,
+        environmentValues,
         secretVariables,
         sendSecretNames,
       } = buildActiveRequestVariableResolution();
@@ -159,6 +160,8 @@ export function useRequestRunner() {
         ...(scriptCollection
           ? { collectionVars: buildValueMap({ collection: scriptCollection.variables }) }
           : {}),
+        // `pm.environment` reads the environment scope only (Postman parity).
+        environmentVars: { ...environmentValues },
         ...(options?.protocolOptions ?? {}),
       };
 

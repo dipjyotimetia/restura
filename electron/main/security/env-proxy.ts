@@ -78,6 +78,18 @@ export function resolveEnvProxy(
     return undefined;
   }
 
+  // Only HTTP(S) proxies speak CONNECT. Fail loudly rather than tunnelling
+  // through e.g. a SOCKS port as if it were HTTP, or silently going direct.
+  // The message names only the scheme and variable — never the URL (credentials).
+  if (proxyUrl.protocol !== 'http:' && proxyUrl.protocol !== 'https:') {
+    const varName = isHttps ? 'HTTPS_PROXY' : 'HTTP_PROXY';
+    throw new Error(
+      `Unsupported proxy scheme "${proxyUrl.protocol}" in ${varName}: only http:// and https:// ` +
+        'environment proxies are supported. Configure a SOCKS proxy in Settings, or exclude ' +
+        'this host with NO_PROXY.'
+    );
+  }
+
   const type = proxyUrl.protocol === 'https:' ? 'https' : 'http';
   const result: EnvProxy = {
     type,

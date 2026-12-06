@@ -36,6 +36,12 @@ export function escapeXml(s: string): string {
     .replace(/"/g, '&quot;');
 }
 
+/** Every `pm.test` of the request was skipped (declared with no callback). */
+function onlySkippedTests(r: { assertions?: ReadonlyArray<{ skipped?: boolean }> }): boolean {
+  const assertions = r.assertions ?? [];
+  return assertions.length > 0 && assertions.every((a) => a.skipped === true);
+}
+
 export function renderJUnitXml(result: RunResult): string {
   const ms = (n: number) => (n / 1000).toFixed(3);
 
@@ -77,6 +83,10 @@ export function renderJUnitXml(result: RunResult): string {
       if (r.skipped) {
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><skipped/></testcase>`;
       }
+      if (onlySkippedTests(r)) {
+        const count = (r.assertions ?? []).length;
+        return `    <testcase classname="${cls}" name="${name}" time="${time}"><skipped message="${count} pm.test(s) skipped"/></testcase>`;
+      }
       return `    <testcase classname="${cls}" name="${name}" time="${time}"/>`;
     })
     .join('\n');
@@ -93,8 +103,8 @@ export function renderJUnitXml(result: RunResult): string {
   const timestamp = new Date(result.meta.startedAt).toISOString();
   // A skip whose pre-request script failed is reported as an error above, not a skip.
   const skipped =
-    result.requests.filter((r) => r.skipped && !r.errorMessage && r.passed).length +
-    (result.skippedItems?.length ?? 0);
+    result.requests.filter((r) => !r.errorMessage && r.passed && (r.skipped || onlySkippedTests(r)))
+      .length + (result.skippedItems?.length ?? 0);
   const counts =
     `tests="${result.summary.total + (result.skippedItems?.length ?? 0)}" failures="${result.summary.failed}" ` +
     `errors="${result.summary.errored}" time="${ms(result.durationMs)}" skipped="${skipped}"`;

@@ -422,11 +422,10 @@ export function registerSseHandlerIPC(): void {
   ipcMain.handle(
     IPC.sse.disconnect,
     createValidatedEventHandler(IPC.sse.disconnect, SseDisconnectSchema, async (config, event) => {
-      // A graphql-sse connect still resolving main-side credentials is
-      // cancelled outright (plain connects keep their existing semantics).
-      if (connections.claimFor(config.connectionId, event.sender.id)?.abort) {
-        connections.cancelClaim(config.connectionId, event.sender.id);
-      }
+      // Cancel any connect still in flight (credential materialization or DNS)
+      // so it observes a dead claim and never commits or opens a stream. A
+      // graphql-sse claim's AbortController is aborted by `disposeClaim`.
+      connections.cancelClaim(config.connectionId, event.sender.id);
       // Missing and wrong-owner ids are deliberately indistinguishable.
       connections.cancelForOwner(config.connectionId, event.sender.id);
       return { success: true };

@@ -102,4 +102,53 @@ describe('collection run exports', () => {
     expect(html).toContain('<td></td><td></td><td></td>');
     expect(html).not.toContain('skipped-secret-12345678');
   });
+
+  it('JUnit marks a passed row whose only pm.tests were skipped as skipped (CLI parity)', () => {
+    const skippedRun: CollectionRunResult = {
+      ...run,
+      summary: { total: 3, passed: 2, failed: 1, skipped: 0 },
+      requests: [
+        {
+          itemId: 'todo',
+          itemName: 'Todo',
+          protocol: 'http',
+          iteration: 0,
+          status: 'success',
+          assertions: [{ name: 'later', passed: true, skipped: true }],
+        },
+        {
+          itemId: 'mixed',
+          itemName: 'Mixed',
+          protocol: 'http',
+          iteration: 0,
+          status: 'success',
+          assertions: [
+            { name: 'ok', passed: true },
+            { name: 'later', passed: true, skipped: true },
+          ],
+        },
+        {
+          itemId: 'broken',
+          itemName: 'Broken',
+          protocol: 'http',
+          iteration: 0,
+          status: 'failed',
+          error: 'HTTP 500',
+          assertions: [{ name: 'later', passed: true, skipped: true }],
+        },
+      ],
+    };
+    const xml = renderCollectionRunJUnit(skippedRun);
+    expect(xml).toContain(
+      '<testcase name="Todo" classname="http" time="0.000"><skipped message="1 pm.test(s) skipped"/></testcase>'
+    );
+    expect(xml).toContain('<testcase name="Mixed" classname="http" time="0.000"/>');
+    expect(xml).toContain(
+      '<testcase name="Broken" classname="http" time="0.000"><failure message="HTTP 500"/></testcase>'
+    );
+    expect(xml).toContain('skipped="1"');
+    expect(collectionRunReport(skippedRun).requests[0]!.assertions[0]).toMatchObject({
+      skipped: true,
+    });
+  });
 });

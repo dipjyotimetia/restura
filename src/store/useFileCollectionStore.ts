@@ -15,6 +15,7 @@ import { isElectron } from '@/lib/shared/platform';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
+import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -472,7 +473,7 @@ export async function loadCollectionFromDirectory(directoryPath: string): Promis
     const openCollection = collectionStore.getCollectionById(collection.id);
     if (openCollection) {
       reconcileCollectionIds(openCollection, collection);
-      collectionStore.updateCollection(collection.id, collection);
+      collectionStore.updateCollection(collection.id, diskReloadUpdates(collection));
     } else {
       collectionStore.addCollection(collection);
     }
