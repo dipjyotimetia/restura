@@ -465,7 +465,9 @@ describe('Restura request agent tools', () => {
     const realResolve = useEnvironmentStore.getState().resolveVariables;
     const resolveSpy = vi.fn((text: string) => text);
     useEnvironmentStore.setState({ resolveVariables: resolveSpy });
-    onTestFinished(() => useEnvironmentStore.setState({ resolveVariables: realResolve }));
+    onTestFinished(() => {
+      useEnvironmentStore.setState({ resolveVariables: realResolve });
+    });
     executeRequestMock.mockResolvedValue({
       response: response(),
       sentHeaders: {},
