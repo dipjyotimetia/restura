@@ -2,9 +2,9 @@
  * File Collection Schema (Restura legacy format)
  *
  * @deprecated New code should target the OpenCollection v1.0.0 spec via
- * `@/lib/opencollection`. This module is kept because the CLI runner
- * (`cli/src/runner/collectionLoader.ts`) and the Electron file watcher
- * still read the legacy layout. Removal is tracked in the Phase 1/3
+ * `@shared/opencollection`. This module is kept because the CLI runner
+ * (`cli/src/runner/collectionLoader.ts`) still loads collections saved in
+ * the legacy layout. Removal is tracked in the Phase 1/3
  * roadmap.
  *
  * Legacy on-disk layout:

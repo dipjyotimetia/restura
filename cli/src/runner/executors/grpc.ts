@@ -143,7 +143,6 @@ export async function executeGrpc(
     );
     const resolvedAuth = await resolveOAuth2Token(
       externalMaterializedAuth,
-      opts.vars,
       oauth2TokenOptions(opts)
     );
     applyAuthHeaders(resolvedAuth, metadata, {});

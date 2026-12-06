@@ -1,10 +1,9 @@
 import type { FormField, ProxyBodyType } from './body-builder';
 
 /**
- * Local mirror of `SecretValue` from `src/lib/shared/secretRef.ts`. Duplicated
- * intentionally to keep `shared/protocol/` independent of the renderer source
- * tree (per CLAUDE.md). When the renderer's type changes, this must move in
- * lockstep — it's two declarations of the same wire shape.
+ * Local mirror of `SecretValue` from `shared/secrets/secret-ref.ts`. When that
+ * type changes, this must move in lockstep — it's two declarations of the same
+ * wire shape.
  */
 export type ProtocolSecretRef =
   | { kind: 'inline'; value: string }

@@ -1,6 +1,6 @@
 import type * as KafkaLib from '@platformatic/kafka';
 import { ipcMain } from 'electron';
-import type { ZodSchema } from 'zod';
+import type { ZodType } from 'zod';
 import { IPC } from '../../../shared/channels';
 import { type KeyedRateLimiter, rateLimited } from '../../ipc/ipc-rate-limiter';
 import { errorMessage } from '../../ipc/ipc-utils';
@@ -49,7 +49,7 @@ export function registerKafkaConsumerControlHandlers<E extends KafkaConsumerCont
 ): void {
   const handle = <TInput, TOutput>(
     channel: string,
-    schema: ZodSchema<TInput>,
+    schema: ZodType<TInput>,
     handler: (input: TInput, event: Electron.IpcMainInvokeEvent) => Promise<TOutput>
   ): void => {
     ipcMain.handle(

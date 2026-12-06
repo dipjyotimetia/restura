@@ -10,7 +10,7 @@ The automated suites do **not** depend on it: the `real-*` Playwright specs run 
 
 | Endpoint                    | Protocol              | Notes                                                       |
 | --------------------------- | --------------------- | ----------------------------------------------------------- |
-| `GET /ws`                   | WebSocket             | Plain WebSocket echo (`hono/cloudflare-workers` upgrade).   |
+| `GET /ws`                   | WebSocket             | Plain WebSocket echo (`@hono/cloudflare-workers` upgrade).  |
 | `GET /sse`                  | Server-Sent Events    | Streams a sequence of SSE events.                           |
 | `ALL /graphql`              | GraphQL               | Executable echo schema; POST JSON or GraphQL-over-HTTP GET. |
 | `/*` (Connect)              | gRPC-Web / Connect    | Connect-protocol echo, matched before the HTTP fallthrough. |

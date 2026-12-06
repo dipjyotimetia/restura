@@ -1,4 +1,4 @@
-import { isExternalSecretRef, isSecretHandle, type SecretValue } from '@/lib/shared/secretRef';
+import { isExternalSecretRef, isSecretHandle, type SecretValue } from '@shared/secrets/secret-ref';
 
 /**
  * Whether the renderer can read this secret's plaintext. A keychain handle or

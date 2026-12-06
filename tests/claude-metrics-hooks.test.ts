@@ -187,10 +187,6 @@ describe('guard-generated-files hook: *.snap', () => {
     expect(res.stderr).toContain('npm run gen:opencollection-types');
   });
 
-  it('allows the hand-written deprecated re-export shim', () => {
-    expect(run('src/lib/opencollection/spec-types.ts').status).toBe(0);
-  });
-
   it('denies the generated capability matrix', () => {
     const res = run('docs/CAPABILITY_MATRIX.md');
     expect(res.status).toBe(2);

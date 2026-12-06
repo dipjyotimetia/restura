@@ -86,13 +86,13 @@ describe('comboMatches on macOS', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('requires Cmd for mod and ignores Ctrl', () => {
-    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
     expect(comboMatches('mod+b', key({ key: 'b', metaKey: true }))).toBe(true);
     expect(comboMatches('mod+b', key({ key: 'b', ctrlKey: true }))).toBe(false);
   });
 
   it('keeps literal ctrl combos on Control', () => {
-    vi.stubGlobal('navigator', { platform: 'MacIntel' });
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
     expect(comboMatches('ctrl+tab', key({ key: 'Tab', ctrlKey: true }))).toBe(true);
     expect(comboMatches('ctrl+tab', key({ key: 'Tab', metaKey: true }))).toBe(false);
   });

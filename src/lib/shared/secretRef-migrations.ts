@@ -12,10 +12,10 @@ import {
   redactPostmanBag,
 } from '@shared/collections/postman/redaction';
 import { getPostmanSidecar } from '@shared/collections/postman/sidecar';
+import { coerceToInlineSecret, isInlineSecretRef } from '@shared/secrets/secret-ref';
 import type { AuthConfig, Collection, CollectionItem, Request } from '@/types';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from './auth-secret-fields';
 import { getElectronAPI, isElectron } from './platform';
-import { coerceToInlineSecret, isInlineSecretRef } from './secretRef';
 
 type SecretBlock = keyof typeof SECRET_FIELDS_BY_AUTH_BLOCK;
 

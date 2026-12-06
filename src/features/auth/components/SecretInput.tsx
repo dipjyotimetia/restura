@@ -1,4 +1,10 @@
 import type { ExternalSecretProfile } from '@shared/secrets/external-secret-profile';
+import {
+  describeSecret,
+  isExternalSecretRef,
+  isSecretHandle,
+  type SecretValue,
+} from '@shared/secrets/secret-ref';
 import { Cloud, KeyRound, Lock } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
@@ -12,12 +18,6 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import {
-  describeSecret,
-  isExternalSecretRef,
-  isSecretHandle,
-  type SecretValue,
-} from '@/lib/shared/secretRef';
 import { cn } from '@/lib/shared/utils';
 
 interface HandleSummary {

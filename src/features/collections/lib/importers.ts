@@ -22,7 +22,6 @@ export {
   importInsomniaCollection,
   importOpenAPICollection,
   importOpenCollection,
-  importOpenCollectionDetailed,
   importPostmanCollection,
   importPostmanEnvironment,
   importPostmanEnvironmentDetailed,

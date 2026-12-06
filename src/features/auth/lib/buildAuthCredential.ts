@@ -6,7 +6,7 @@ import {
   type CredentialHost,
   DEFERRED_SECRET,
 } from '@shared/protocol/request-spec';
-import { isExternalSecretRef, isSecretHandle, unwrapSecret } from '@/lib/shared/secretRef';
+import { isExternalSecretRef, isSecretHandle, unwrapSecret } from '@shared/secrets/secret-ref';
 import type { AuthConfig } from '@/types';
 
 export type { AuthCredential };

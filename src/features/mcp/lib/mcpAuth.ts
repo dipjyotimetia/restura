@@ -30,14 +30,14 @@ import {
   mcpAuthUnsupportedReason,
   resolveMcpEffectiveAuth,
 } from '@shared/protocol/mcp-auth';
-import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
-import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   isExternalSecretRef,
   isSecretHandle,
   type SecretValue,
   unwrapSecret,
-} from '@/lib/shared/secretRef';
+} from '@shared/secrets/secret-ref';
+import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import type { AuthConfig } from '@/types';
 
 export interface McpConnectAuthInput {

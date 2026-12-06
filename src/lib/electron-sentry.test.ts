@@ -24,7 +24,7 @@ async function load(
     isElectron: () => isElectronValue,
   }));
 
-  vi.doMock('@/lib/shared/logger', () => ({
+  vi.doMock('@shared/runtime/logger', () => ({
     createLogger: () => ({
       debug: vi.fn(),
       info: vi.fn(),

@@ -17,8 +17,7 @@ import { projectDir, projectRelative, readPayload } from './_shared.mjs';
 // relPath -> how to regenerate it.
 const GENERATED_FILES = new Map([
   [
-    // Output of scripts/gen-opencollection-types.mjs. (src/lib/opencollection/
-    // spec-types.ts is a hand-written deprecated re-export shim — not guarded.)
+    // Output of scripts/gen-opencollection-types.mjs.
     'shared/opencollection/spec-types.ts',
     'Edit vendor/opencollection/v1.0.0/schema.json, then run `npm run gen:opencollection-types`.',
   ],

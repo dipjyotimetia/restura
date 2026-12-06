@@ -8,7 +8,7 @@
  * mutations are layered on top by the caller at send time.
  */
 
-import type { SecretValue } from '@/lib/shared/secretRef';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';

@@ -55,6 +55,8 @@ export async function connectCliMcpClient(
     fetch: pinnedSession.fetch,
     requestInit: { headers: validation.headers },
   };
+  // SSEClientTransport is deprecated upstream but is the only way to reach
+  // legacy HTTP+SSE servers; the SDK says clients should keep both.
   const transport =
     source.transport === 'streamable-http'
       ? new StreamableHTTPClientTransport(new URL(source.url), transportOptions)

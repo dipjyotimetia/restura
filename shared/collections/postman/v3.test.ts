@@ -92,20 +92,20 @@ describe('Postman v3 container reader', () => {
 
   it('rejects path traversal and absolute paths', () => {
     for (const bad of ['../evil.request.yaml', 'a/../../b.request.yaml', '/etc/x.request.yaml']) {
-      expect(() => readPostmanV3Container({ [bad]: '$kind: http-request\nurl: x\n' })).toThrowError(
+      expect(() => readPostmanV3Container({ [bad]: '$kind: http-request\nurl: x\n' })).toThrow(
         PostmanV3ContainerError
       );
     }
     expect(() =>
       readPostmanV3Container({ 'C:\\x\\y.request.yaml': '$kind: http-request\n' })
-    ).toThrowError(/path/i);
+    ).toThrow(/path/i);
   });
 
   it('enforces file-count, per-file, total-size and depth caps', () => {
     const many = Object.fromEntries(
       Array.from({ length: 6 }, (_, i) => [`r${i}.request.yaml`, '$kind: http-request\n'])
     );
-    expect(() => readPostmanV3Container(many, { limits: { maxFiles: 5 } })).toThrowError(
+    expect(() => readPostmanV3Container(many, { limits: { maxFiles: 5 } })).toThrow(
       /too many files/i
     );
     expect(() =>
@@ -113,14 +113,14 @@ describe('Postman v3 container reader', () => {
         { 'a.request.yaml': 'x'.repeat(200) },
         { limits: { maxFileBytes: 100 } }
       )
-    ).toThrowError(/too large/i);
-    expect(() => readPostmanV3Container(many, { limits: { maxTotalBytes: 50 } })).toThrowError(
+    ).toThrow(/too large/i);
+    expect(() => readPostmanV3Container(many, { limits: { maxTotalBytes: 50 } })).toThrow(
       /too large/i
     );
     const deep = `${Array.from({ length: 10 }, (_, i) => `d${i}`).join('/')}/r.request.yaml`;
     expect(() =>
       readPostmanV3Container({ [deep]: '$kind: http-request\n' }, { limits: { maxDepth: 5 } })
-    ).toThrowError(/nested/i);
+    ).toThrow(/nested/i);
   });
 
   it('rejects a YAML alias bomb instead of expanding it', () => {
@@ -134,7 +134,7 @@ describe('Postman v3 container reader', () => {
       '$kind: http-request',
       'url: [*f]',
     ].join('\n');
-    expect(() => readPostmanV3Container({ 'r.request.yaml': bomb })).toThrowError(
+    expect(() => readPostmanV3Container({ 'r.request.yaml': bomb })).toThrow(
       PostmanV3ContainerError
     );
   });
@@ -142,7 +142,7 @@ describe('Postman v3 container reader', () => {
   it('YAML is loaded with the safe schema (no custom tags)', () => {
     expect(() =>
       readPostmanV3Container({ 'r.request.yaml': "$kind: http-request\nurl: !!js/function 'x'\n" })
-    ).toThrowError();
+    ).toThrow();
   });
 });
 
@@ -154,12 +154,12 @@ describe('Postman v3 zip archives', () => {
 
   it('rejects traversal entries', () => {
     const zip = zipSync({ '../escape.request.yaml': strToU8('$kind: http-request\n') });
-    expect(() => unzipPostmanV3Archive(zip)).toThrowError(PostmanV3ContainerError);
+    expect(() => unzipPostmanV3Archive(zip)).toThrow(PostmanV3ContainerError);
   });
 
   it('rejects archives that inflate past the size cap', () => {
     const zip = zipSync({ 'big.request.yaml': strToU8('a'.repeat(10_000)) });
-    expect(() => unzipPostmanV3Archive(zip, { maxTotalBytes: 1_000 })).toThrowError(/too large/i);
+    expect(() => unzipPostmanV3Archive(zip, { maxTotalBytes: 1_000 })).toThrow(/too large/i);
   });
 });
 

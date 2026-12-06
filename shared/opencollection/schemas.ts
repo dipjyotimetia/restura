@@ -85,7 +85,7 @@ const auth = z.discriminatedUnion('type', [
   z.object({ type: z.literal('digest'), username: z.string(), password: z.string() }),
   // OAuth1 / NTLM / WSSE map onto typed internal auth (#869). Only the
   // upstream schema's fields are modelled; Restura-only knobs travel in the
-  // `x-restura-auth` extension. `.passthrough()` keeps any other spec field
+  // `x-restura-auth` extension. `.loose()` keeps any other spec field
   // (e.g. OAuth1 `privateKey`, `callbackUrl`) in the `_oc` bag instead of
   // silently stripping it on parse.
   z
@@ -95,7 +95,7 @@ const auth = z.discriminatedUnion('type', [
       password: z.string(),
       domain: z.string().optional(),
     })
-    .passthrough(),
+    .loose(),
   z
     .object({
       type: z.literal('oauth1'),
@@ -108,8 +108,8 @@ const auth = z.discriminatedUnion('type', [
       nonce: z.string().optional(),
       timestamp: z.string().optional(),
     })
-    .passthrough(),
-  z.object({ type: z.literal('oauth2') }).passthrough(),
+    .loose(),
+  z.object({ type: z.literal('oauth2') }).loose(),
   z.object({
     type: z.literal('awsv4'),
     accessKeyId: z.string(),
@@ -124,10 +124,10 @@ const auth = z.discriminatedUnion('type', [
       username: z.string(),
       password: z.string(),
     })
-    .passthrough(),
+    .loose(),
 ]);
 
-const httpRequestBody = z.object({}).passthrough();
+const httpRequestBody = z.object({}).loose();
 
 const httpRequestDetails = z.object({
   method: z.string(),
@@ -147,8 +147,8 @@ const httpRequest = z.object({
     tags: z.array(z.string()).optional(),
   }),
   http: httpRequestDetails,
-  runtime: z.object({}).passthrough().optional(),
-  settings: z.object({}).passthrough().optional(),
+  runtime: z.object({}).loose().optional(),
+  settings: z.object({}).loose().optional(),
   examples: z.array(z.unknown()).optional(),
   docs: z.string().optional(),
 });
@@ -173,7 +173,7 @@ const grpcRequest = z.object({
   }),
   // Canonical OC models GrpcRequestRuntime; without this field the parser
   // stripped gRPC pre-request/test scripts before the importer could read them.
-  runtime: z.object({}).passthrough().optional(),
+  runtime: z.object({}).loose().optional(),
 });
 
 const graphqlRequest = z.object({
@@ -196,8 +196,8 @@ const graphqlRequest = z.object({
   // Same as gRPC: without these the parser stripped a GraphQL item's
   // pre-request/test scripts (`runtime.scripts`), settings and docs on load,
   // so a saved GraphQL request silently ran with no scripts.
-  runtime: z.object({}).passthrough().optional(),
-  settings: z.object({}).passthrough().optional(),
+  runtime: z.object({}).loose().optional(),
+  settings: z.object({}).loose().optional(),
   docs: z.string().optional(),
 });
 
@@ -230,8 +230,8 @@ const websocketRequest = z.object({
       .optional(),
     auth: auth.optional(),
   }),
-  runtime: z.object({}).passthrough().optional(),
-  settings: z.object({}).passthrough().optional(),
+  runtime: z.object({}).loose().optional(),
+  settings: z.object({}).loose().optional(),
   docs: z.string().optional(),
 });
 

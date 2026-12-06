@@ -20,7 +20,7 @@ import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
 // Runtime UI sync state (distinct from the persisted file `SyncState` in
-// file-collection-schema.ts, which tracks git file states like 'new'/'deleted').
+// shared/collections/legacy-file-schema.ts, which tracks git file states like 'new'/'deleted').
 export type FileSyncUiState = 'synced' | 'modified' | 'conflict' | 'loading' | 'error';
 
 // Conflict information

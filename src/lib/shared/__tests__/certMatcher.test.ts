@@ -1,5 +1,5 @@
+import { type HostScopedEntry, selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { describe, expect, it } from 'vitest';
-import { type HostScopedEntry, selectCertForUrl } from '../certMatcher';
 
 interface Entry extends HostScopedEntry {
   id: string;

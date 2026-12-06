@@ -169,6 +169,8 @@ class ResturaMcpSdkClient implements McpSdkClient {
       versionMode = 'legacy';
     } else {
       this.transport =
+        // SSEClientTransport is deprecated upstream but is the only way to reach
+        // legacy HTTP+SSE servers; the SDK says clients should keep both.
         options.transport === 'streamable-http'
           ? new StreamableHTTPClientTransport(options.url, options.transportOptions)
           : new SSEClientTransport(options.url, options.transportOptions);
@@ -222,6 +224,8 @@ class ResturaMcpSdkClient implements McpSdkClient {
       case 'completion/complete':
         return this.client.complete(params as Parameters<Client['complete']>[0], options);
       case 'logging/setLevel':
+        // Deprecated in the 2026-07-28 protocol, still valid for 2025-era servers
+        // (the SDK rejects it on modern connections).
         return this.client.setLoggingLevel(
           (params as { level: Parameters<Client['setLoggingLevel']>[0] }).level,
           options
@@ -311,6 +315,7 @@ class ResturaMcpSdkClient implements McpSdkClient {
     return this.client.getServerVersion();
   }
 
+  // Roots are deprecated in the 2026-07-28 protocol; kept for 2025-era servers.
   sendRootsListChanged(): Promise<void> {
     return this.client.sendRootsListChanged();
   }
@@ -331,6 +336,8 @@ function installClientRequestHandlers(client: Client, handlers: McpSdkClientRequ
     async (request, ctx) =>
       (await handlers.elicit(request.params, ctx.mcpReq.signal)) as ElicitResult
   );
+  // Sampling (and its CreateMessageResult type) is deprecated in the 2026-07-28
+  // protocol; legacy servers still send it during the deprecation window.
   client.setRequestHandler(
     'sampling/createMessage',
     async (request, ctx) =>

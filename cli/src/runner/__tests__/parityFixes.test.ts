@@ -256,34 +256,34 @@ describe('P-3 OAuth2 refresh', () => {
   it('refreshes an expired token with the refresh_token grant and keeps a rotated one', async () => {
     const opts = tokenOpts();
     const auth = oauth({ refreshToken: 'RT1', expiresAt: Date.now() - 1000 });
-    const first = await resolveOAuth2Token(auth, {}, opts);
+    const first = await resolveOAuth2Token(auth, opts);
     expect(first?.oauth2?.accessToken).toBe('REFRESHED');
     expect(first?.oauth2?.refreshToken).toBe('ROTATED');
     expect(tokenBodies).toHaveLength(1);
     expect(tokenBodies[0]).toContain('grant_type=refresh_token');
     expect(tokenBodies[0]).toContain('refresh_token=RT1');
     // A second request in the run reuses the refreshed token, not the spent RT1.
-    const second = await resolveOAuth2Token(auth, {}, opts);
+    const second = await resolveOAuth2Token(auth, opts);
     expect(second?.oauth2?.accessToken).toBe('REFRESHED');
     expect(tokenBodies).toHaveLength(1);
   });
 
   it('leaves an unexpired token alone', async () => {
     const auth = oauth({ refreshToken: 'RT1', expiresAt: Date.now() + 3_600_000 });
-    expect(await resolveOAuth2Token(auth, {}, tokenOpts())).toBe(auth);
+    expect(await resolveOAuth2Token(auth, tokenOpts())).toBe(auth);
     expect(tokenBodies).toHaveLength(0);
   });
 
   it('re-fetches an expired client_credentials token', async () => {
     const auth = oauth({ grantType: 'client_credentials', expiresAt: Date.now() - 1000 });
-    const out = await resolveOAuth2Token(auth, {}, tokenOpts());
+    const out = await resolveOAuth2Token(auth, tokenOpts());
     expect(out?.oauth2?.accessToken).toBe('FRESH_CC');
     expect(tokenBodies[0]).toContain('grant_type=client_credentials');
   });
 
   it('does not touch an expired interactive-grant token without a refresh token', async () => {
     const auth = oauth({ grantType: 'authorization_code', expiresAt: Date.now() - 1000 });
-    expect(await resolveOAuth2Token(auth, {}, tokenOpts())).toBe(auth);
+    expect(await resolveOAuth2Token(auth, tokenOpts())).toBe(auth);
     expect(tokenBodies).toHaveLength(0);
   });
 });
@@ -312,7 +312,6 @@ describe('P-5 token fetch uses the request dispatcher', () => {
     };
     const out = await resolveOAuth2Token(
       auth,
-      {},
       oauth2TokenOptions({ ...baseOpts, allowLocalhost: true }, own)
     );
     expect(out?.oauth2?.accessToken).toBe('FRESH_CC');

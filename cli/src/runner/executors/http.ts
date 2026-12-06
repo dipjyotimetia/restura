@@ -150,7 +150,6 @@ export async function executeHttp(
     );
     const resolvedAuth = await resolveOAuth2Token(
       externalMaterializedAuth,
-      opts.vars,
       oauth2TokenOptions(opts, requestOwnDispatcher)
     );
     // NTLM needs the desktop fetcher's pinned-connection handshake (#1069);

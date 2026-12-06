@@ -1,3 +1,4 @@
+import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { AlertTriangle, X } from 'lucide-react';
 import { useId, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -6,7 +7,6 @@ import { Label } from '@/components/ui/label';
 import SecretInput from '@/features/auth/components/SecretInput';
 import { readFileAsBase64, readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate, looksLikePemPrivateKey } from '@/lib/shared/pemValidation';
-import { type SecretValue, unwrapSecret } from '@/lib/shared/secretRef';
 import type { ClientCert } from '@/types';
 
 interface CertificateOverrideProps {

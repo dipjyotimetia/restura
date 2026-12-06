@@ -7,7 +7,7 @@
 // is structurally identical, so this is a zero-cost adapter.
 
 import { buildOAuth1Header as buildShared } from '@shared/protocol/oauth1-signer';
-import { unwrapSecret } from '@/lib/shared/secretRef';
+import { unwrapSecret } from '@shared/secrets/secret-ref';
 import type { AuthConfig } from '@/types';
 
 export { hmacSha1Base64, hmacSha256Base64 } from '@shared/protocol/oauth1-signer';

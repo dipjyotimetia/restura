@@ -1,4 +1,4 @@
-import { unwrapSecret } from '@/lib/shared/secretRef';
+import { unwrapSecret } from '@shared/secrets/secret-ref';
 import type { AuthConfig } from '@/types';
 import { fetchRefreshToken, tokenExpiresAt } from './oauth2';
 import { proxiedTokenFetch } from './oauth2-transport';

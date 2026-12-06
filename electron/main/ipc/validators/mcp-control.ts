@@ -15,7 +15,7 @@ export const ToolResultSchema = z.discriminatedUnion('ok', [
 
 /** `mcp-control:tool-result` — the renderer's answer to one forwarded call. */
 export const ToolCallResultPayloadSchema = z.object({
-  callId: z.string().uuid(),
+  callId: z.uuid(),
   result: ToolResultSchema,
 }) satisfies z.ZodType<ToolCallResultPayload>;
 

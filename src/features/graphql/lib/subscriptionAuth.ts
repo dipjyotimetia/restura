@@ -16,6 +16,7 @@
  */
 import { authHeaderNames } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
@@ -24,7 +25,6 @@ import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequest
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { AuthConfig, HttpRequest } from '@/types';
 

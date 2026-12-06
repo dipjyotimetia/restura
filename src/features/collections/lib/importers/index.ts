@@ -18,7 +18,7 @@ export {
 export { type ImportHttpFileOptions, importHttpFile } from './http-file';
 export { importInsomniaCollection } from './insomnia';
 export { importOpenAPICollection } from './openapi';
-export { importOpenCollection, importOpenCollectionDetailed } from './opencollection';
+export { importOpenCollection } from './opencollection';
 export { importPostmanCollection } from './postman';
 export {
   type EnvironmentImportOptions,

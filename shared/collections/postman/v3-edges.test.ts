@@ -308,7 +308,7 @@ describe('v3 non-HTTP edges', () => {
   it('refuses folders nested past the cap', () => {
     let node: Record<string, unknown> = { $kind: 'http-request', name: 'leaf' };
     for (let i = 0; i < 70; i++) node = { $kind: 'collection', name: `f${i}`, items: [node] };
-    expect(() => importPostmanCollection(v3([node]))).toThrowError(/nest/);
+    expect(() => importPostmanCollection(v3([node]))).toThrow(/nest/);
   });
 });
 
@@ -349,11 +349,9 @@ describe('v3 container edges', () => {
   });
 
   it('reports bad input clearly', () => {
-    expect(() => readPostmanV3Container({ 'a.request.yaml': 'a: [' })).toThrowError(
-      /not valid YAML/
-    );
-    expect(() => readPostmanV3Container({ 'notes.txt': 'x' })).toThrowError(/no \*\.request\.yaml/);
-    expect(() => readPostmanV3Container(42)).toThrowError(/expected/);
+    expect(() => readPostmanV3Container({ 'a.request.yaml': 'a: [' })).toThrow(/not valid YAML/);
+    expect(() => readPostmanV3Container({ 'notes.txt': 'x' })).toThrow(/no \*\.request\.yaml/);
+    expect(() => readPostmanV3Container(42)).toThrow(/expected/);
     expect(() =>
       readPostmanV3Container({ 'a/./b/': 'x', 'r.request.yaml': '- list\n' })
     ).not.toThrow();
@@ -376,8 +374,8 @@ describe('v3 archive edges', () => {
   it('lists entry names without inflating and rejects non-zips', () => {
     const zip = zipSync({ 'a/b.request.yaml': strToU8('x'), 'a/': new Uint8Array() });
     expect(listZipEntryNames(zip)).toContain('a/b.request.yaml');
-    expect(() => listZipEntryNames(strToU8('not a zip'))).toThrowError(/not a readable zip/);
-    expect(() => unzipPostmanV3Archive(strToU8('not a zip'))).toThrowError(/not a readable zip/);
+    expect(() => listZipEntryNames(strToU8('not a zip'))).toThrow(/not a readable zip/);
+    expect(() => unzipPostmanV3Archive(strToU8('not a zip'))).toThrow(/not a readable zip/);
   });
 
   it('caps per-file size and skips directory / metadata entries', () => {
@@ -385,7 +383,7 @@ describe('v3 archive edges', () => {
       'big.request.yaml': strToU8('a'.repeat(500)),
       '__MACOSX/x': strToU8('m'),
     });
-    expect(() => unzipPostmanV3Archive(zip, { maxFileBytes: 100 })).toThrowError(/too large/);
+    expect(() => unzipPostmanV3Archive(zip, { maxFileBytes: 100 })).toThrow(/too large/);
     expect(Object.keys(unzipPostmanV3Archive(zip))).toEqual(['big.request.yaml']);
   });
 });

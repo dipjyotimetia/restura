@@ -14,7 +14,7 @@ const SelectionKey = z.string().regex(/^\d{1,3}\.\d{1,4}$/);
 /** `mcp:import:commit`: a scan session id plus the selection keys the user ticked. */
 export const McpImportCommitSchema = z
   .object({
-    sessionId: z.string().uuid(),
+    sessionId: z.uuid(),
     keys: z.array(SelectionKey).min(1).max(200),
   })
   .strict();

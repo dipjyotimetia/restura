@@ -29,9 +29,7 @@ describe('Postman v3 container — path traversal', () => {
     'a\\..\\..\\x.request.yaml',
     'a/\0/x.request.yaml',
   ])('rejects %s in a zip', (path) => {
-    expect(() => unzipPostmanV3Archive(zipSync({ [path]: REQ }))).toThrowError(
-      PostmanV3ContainerError
-    );
+    expect(() => unzipPostmanV3Archive(zipSync({ [path]: REQ }))).toThrow(PostmanV3ContainerError);
   });
 
   it('rejects an examples reference that walks out of the root', () => {
@@ -39,7 +37,7 @@ describe('Postman v3 container — path traversal', () => {
       readPostmanV3Container({
         'C/r.request.yaml': '$kind: http-request\nexamples: ../../../etc\n',
       })
-    ).toThrowError(PostmanV3ContainerError);
+    ).toThrow(PostmanV3ContainerError);
   });
 });
 
@@ -54,14 +52,14 @@ describe('Postman v3 container — bombs and caps', () => {
 
   it('a zip bomb is refused before it is fully inflated', () => {
     expect(bomb.byteLength).toBeLessThan(1024 * 1024);
-    expect(() => unzipPostmanV3Archive(bomb)).toThrowError(/too large/i);
+    expect(() => unzipPostmanV3Archive(bomb)).toThrow(/too large/i);
   });
 
   it('too many zip entries is refused', () => {
     const files = Object.fromEntries(
       Array.from({ length: 30 }, (_, i) => [`r${i}.request.yaml`, REQ])
     );
-    expect(() => unzipPostmanV3Archive(zipSync(files), { maxFiles: 20 })).toThrowError(
+    expect(() => unzipPostmanV3Archive(zipSync(files), { maxFiles: 20 })).toThrow(
       /too many files/i
     );
   });
@@ -78,13 +76,13 @@ describe('Postman v3 container — bombs and caps', () => {
     lines.push('$kind: collection', 'name: bomb', 'description: [*l8]');
     expect(() =>
       readPostmanV3Container({ '.resources/definition.yaml': lines.join('\n') })
-    ).toThrowError(PostmanV3ContainerError);
+    ).toThrow(PostmanV3ContainerError);
   });
 
   it('a deeply nested single-object tree is refused', () => {
     let node: Record<string, unknown> = { $kind: 'http-request', name: 'leaf' };
     for (let i = 0; i < 200; i++) node = { $kind: 'collection', name: `f${i}`, items: [node] };
-    expect(() => readPostmanV3Container({ ...node, $kind: 'collection' })).toThrowError(
+    expect(() => readPostmanV3Container({ ...node, $kind: 'collection' })).toThrow(
       PostmanV3ContainerError
     );
   });
@@ -146,11 +144,11 @@ describe('Postman v3 review (#1200): prototype keys and archive input cap', () =
 
   it('an oversized archive is refused before it is parsed', () => {
     const zip = zipSync({ 'r.request.yaml': REQ });
-    expect(() => unzipPostmanV3Archive(zip, { maxArchiveBytes: 10 })).toThrowError(/too large/i);
+    expect(() => unzipPostmanV3Archive(zip, { maxArchiveBytes: 10 })).toThrow(/too large/i);
   });
 
   it('inflated bytes are counted as they stream, not trusted from the header', () => {
     const zip = zipSync({ 'big.request.yaml': new Uint8Array(4096) }, { level: 9 });
-    expect(() => unzipPostmanV3Archive(zip, { maxFileBytes: 1024 })).toThrowError(/too large/i);
+    expect(() => unzipPostmanV3Archive(zip, { maxFileBytes: 1024 })).toThrow(/too large/i);
   });
 });

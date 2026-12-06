@@ -1,5 +1,5 @@
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { getElectronAPI } from '@/lib/shared/platform';
-import type { SecretValue } from '@/lib/shared/secretRef';
 import type { AuthConfig } from '@/types';
 
 // graphql-ws drives a standard WebSocket. On desktop the renderer can't open one

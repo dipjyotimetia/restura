@@ -106,13 +106,13 @@ describe('comboMatches platform and modifiers', () => {
     expect(comboMatches('mod+s', ev({ key: 's', ctrlKey: true }))).toBe(true);
   });
 
-  it('copes with a navigator that reports no platform', () => {
+  it('copes with a navigator that reports no user agent', () => {
     vi.stubGlobal('navigator', {});
     expect(comboMatches('mod+s', ev({ key: 's', ctrlKey: true }))).toBe(true);
   });
 
-  it('treats iPad / iPhone platforms as Mac', () => {
-    vi.stubGlobal('navigator', { platform: 'iPad' });
+  it('treats iPad / iPhone user agents as Mac', () => {
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (iPad; CPU OS 18_0 like Mac OS X)' });
     expect(comboMatches('mod+s', ev({ key: 's', metaKey: true }))).toBe(true);
     expect(comboMatches('mod+s', ev({ key: 's', ctrlKey: true }))).toBe(false);
   });

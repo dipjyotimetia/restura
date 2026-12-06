@@ -165,7 +165,6 @@ describe('OAuth2 client_credentials token fetch honours the run options', () => 
     const dispatcher = new SpyAgent();
     const resolved = await resolveOAuth2Token(
       auth('S1'),
-      {},
       oauth2TokenOptions({ vars: {}, timeoutMs: 2000, allowLocalhost: true, dispatcher })
     );
     expect(resolved?.oauth2?.accessToken).toBe('CC_TOKEN');
@@ -175,14 +174,13 @@ describe('OAuth2 client_credentials token fetch honours the run options', () => 
 
   it('the token cache is per run and keyed by the client secret too', async () => {
     const run = { vars: {}, timeoutMs: 2000, allowLocalhost: true, oauth2TokenCache: new Map() };
-    await resolveOAuth2Token(auth('S1'), {}, oauth2TokenOptions(run));
-    await resolveOAuth2Token(auth('S1'), {}, oauth2TokenOptions(run));
-    await resolveOAuth2Token(auth('S2'), {}, oauth2TokenOptions(run));
+    await resolveOAuth2Token(auth('S1'), oauth2TokenOptions(run));
+    await resolveOAuth2Token(auth('S1'), oauth2TokenOptions(run));
+    await resolveOAuth2Token(auth('S2'), oauth2TokenOptions(run));
     expect(tokenFetches).toBe(2);
     // A new run (no shared cache) fetches again.
     await resolveOAuth2Token(
       auth('S1'),
-      {},
       oauth2TokenOptions({ ...run, oauth2TokenCache: new Map() })
     );
     expect(tokenFetches).toBe(3);

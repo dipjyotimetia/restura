@@ -20,7 +20,7 @@
  * read it, so we mirror it to main over IPC on startup and whenever it changes.
  */
 
-import { createLogger } from '@/lib/shared/logger';
+import { createLogger } from '@shared/runtime/logger';
 import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 

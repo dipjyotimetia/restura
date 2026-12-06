@@ -20,7 +20,7 @@ const GitHubReleaseSchema = z.object({
   name: z.string().nullable(),
   body: z.string().nullable(),
   html_url: z.url(),
-  published_at: z.string().datetime().nullable(),
+  published_at: z.iso.datetime().nullable(),
   draft: z.boolean(),
   prerelease: z.boolean(),
 });
@@ -40,7 +40,7 @@ const ReleaseFeedSchema = z.object({
       name: z.string(),
       body: z.string(),
       html_url: z.url().refine((url) => url.startsWith(RELEASE_URL_PREFIX)),
-      published_at: z.string().datetime(),
+      published_at: z.iso.datetime(),
       prerelease: z.boolean(),
     })
   ),

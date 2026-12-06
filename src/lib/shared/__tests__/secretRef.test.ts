@@ -1,4 +1,3 @@
-import { describe, expect, it } from 'vitest';
 import {
   assertSecretValue,
   coerceToInlineSecret,
@@ -11,7 +10,8 @@ import {
   SECRET_HANDLE_PLACEHOLDER,
   secretValueSchema,
   unwrapSecret,
-} from '../secretRef';
+} from '@shared/secrets/secret-ref';
+import { describe, expect, it } from 'vitest';
 
 describe('secretRef — predicates', () => {
   it('isSecretHandle distinguishes handles from inline / strings', () => {

@@ -570,8 +570,8 @@ const SettingsProxySchema = z
   })
   .catch({ enabled: false, type: 'http', host: '', port: 8080 });
 
-const ClientCertCatchSchema = z.object({ format: z.enum(['pfx', 'pem']) }).passthrough();
-const CaCertCatchSchema = z.object({ pem: z.string() }).passthrough();
+const ClientCertCatchSchema = z.object({ format: z.enum(['pfx', 'pem']) }).loose();
+const CaCertCatchSchema = z.object({ pem: z.string() }).loose();
 
 export const appSettingsSchema = z
   .object({
@@ -605,7 +605,7 @@ export const appSettingsSchema = z
             port: z.number().optional(),
             cert: ClientCertCatchSchema,
           })
-          .passthrough()
+          .loose()
       )
       .optional()
       .catch(undefined),
@@ -618,7 +618,7 @@ export const appSettingsSchema = z
             port: z.number().optional(),
             pem: z.string(),
           })
-          .passthrough()
+          .loose()
       )
       .optional()
       .catch(undefined),
@@ -659,7 +659,7 @@ export const appSettingsSchema = z
     grpcUnknownFields: z.enum(['warn', 'block', 'off']).optional().catch(undefined),
     mcpServer: McpServerSettingsCatchSchema.optional().catch(undefined),
   })
-  .passthrough();
+  .loose();
 
 /**
  * Validate a persisted `AppSettings` blob on rehydrate, merging the cleaned

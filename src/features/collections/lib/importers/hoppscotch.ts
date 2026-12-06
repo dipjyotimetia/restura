@@ -28,7 +28,7 @@ import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types
  * collections (v1-v12+), REST requests (v0-v17) and environments (v0-v2).
  * This importer is intentionally permissive across recent versions —
  * field-name drift is common (e.g. `endpoint` vs `url`, multiple body
- * `contentType` strings) so the schema uses `passthrough()` and accepts
+ * `contentType` strings) so the schema uses `.loose()` and accepts
  * either string or numeric `v` markers. We don't enforce a `v` value;
  * we just trust the structure.
  *
@@ -45,7 +45,7 @@ const hoppHeader = z
     active: z.boolean().default(true),
     description: z.string().optional(),
   })
-  .passthrough();
+  .loose();
 
 const hoppParam = hoppHeader;
 
@@ -59,7 +59,7 @@ const hoppBody = z
     contentType: z.string().nullable().optional(),
     body: z.unknown().optional(),
   })
-  .passthrough();
+  .loose();
 
 const hoppFormEntry = z
   .object({
@@ -68,7 +68,7 @@ const hoppFormEntry = z
     active: z.boolean().optional(),
     isFile: z.boolean().optional(),
   })
-  .passthrough();
+  .loose();
 
 const hoppAuth = z
   .object({
@@ -104,10 +104,10 @@ const hoppAuth = z
         username: z.string().optional(),
         password: z.string().optional(),
       })
-      .passthrough()
+      .loose()
       .optional(),
   })
-  .passthrough();
+  .loose();
 
 interface HoppRequest {
   v?: string | number;
@@ -141,7 +141,7 @@ const hoppRequest: z.ZodType<HoppRequest> = z
     description: z.string().nullable().optional(),
     requestVariables: z.array(z.record(z.string(), z.unknown())).optional(),
   })
-  .passthrough();
+  .loose();
 
 interface HoppCollection {
   v?: string | number;
@@ -168,7 +168,7 @@ const hoppCollection: z.ZodType<HoppCollection> = z.lazy(() =>
       auth: z.record(z.string(), z.unknown()).optional(),
       headers: z.array(hoppHeader).default([]),
     })
-    .passthrough()
+    .loose()
 );
 
 /** "Export all collections" writes a top-level array of collections. */
@@ -195,7 +195,7 @@ const hoppEnvironment = z
       })
     ),
   })
-  .passthrough();
+  .loose();
 
 export function isHoppscotchEnvironment(data: unknown): boolean {
   if (!data || typeof data !== 'object') return false;

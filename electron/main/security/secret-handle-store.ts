@@ -237,7 +237,7 @@ export const secretRateLimiter = createKeyedRateLimiter(600, 60_000);
  */
 function handleSecretChannel<TInput>(
   channel: string,
-  schema: z.ZodSchema<TInput>,
+  schema: z.ZodType<TInput>,
   impl: (input: TInput) => Record<string, unknown>
 ): void {
   ipcMain.handle(
