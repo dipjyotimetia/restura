@@ -114,6 +114,7 @@ export const httpProtocol: ProtocolModule = {
       resolveVariables: (text) =>
         defaultResolveVariables(text, withoutSecretNames(variables, ctx.secretNames ?? [])),
       ...(opts.collectionVars ? { collectionVars: opts.collectionVars } : {}),
+      ...(opts.environmentVars ? { environmentVars: opts.environmentVars } : {}),
       ...(opts.iterationData ? { iterationData: opts.iterationData } : {}),
       // requestName/requestId default from `request` one layer down in
       // executeRequest's own `baseInfo` — no need to repeat that here.

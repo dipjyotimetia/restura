@@ -4,7 +4,8 @@ export interface ScriptResult {
   logs: Array<{ type: 'log' | 'error' | 'warn' | 'info'; message: string; timestamp: number }>;
   errors: string[];
   variables: Record<string, string>;
-  tests?: Array<{ name: string; passed: boolean; error?: string }>;
+  /** `skipped`: `pm.test(name)` without a callback (reported with `passed: true`). */
+  tests?: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   /** `pm.globals.set/unset` mutations the script applied (Phase A). */
   globalsMutations?: Record<string, string | null>;
   /** `pm.collectionVariables.set/unset` mutations (Phase A). */

@@ -70,6 +70,11 @@ describe('buildActiveRequestValueMap', () => {
     expect(map.colVar).toBe('cv');
     // Precedence: collection > env > global.
     expect(map.dup).toBe('fromCollection');
+    // pm.environment's view: the environment only, no globals or collection values.
+    expect(buildActiveRequestVariableResolution().environmentValues).toEqual({
+      envVar: 'ev',
+      dup: 'fromEnv',
+    });
   });
 
   it('omits collection vars when the active tab has no savedRequestId', () => {
@@ -194,6 +199,7 @@ describe('buildActiveRequestValueMap', () => {
 
     expect(buildActiveRequestVariableResolution()).toEqual({
       values: {},
+      environmentValues: {},
       secretVariables: { token: { kind: 'inline', value: 'desktop-only' } },
       secretNames: [],
       sendSecretNames: ['token'],
@@ -203,6 +209,7 @@ describe('buildActiveRequestValueMap', () => {
 
     expect(buildActiveRequestVariableResolution()).toEqual({
       values: { token: 'sub' },
+      environmentValues: { token: 'sub' },
       secretVariables: {},
       secretNames: [],
       sendSecretNames: [],

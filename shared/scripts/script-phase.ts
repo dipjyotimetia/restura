@@ -156,6 +156,10 @@ export async function runScriptPhase(input: ScriptPhaseInput): Promise<ScriptPha
   const { absorb } = input;
   if (absorb && (result.success || absorb.variables === 'always') && result.variables) {
     absorbScriptVariables(absorb.into, result.variables, result.environmentMutations);
+    // A later phase of this request (the test script) sees this one's
+    // `pm.environment` writes through its environment view too.
+    if (input.environmentVars)
+      applyVarMutations(input.environmentVars, result.environmentMutations);
   }
   if (result.globalsMutations) {
     host.applyGlobalsMutations?.(result.globalsMutations);

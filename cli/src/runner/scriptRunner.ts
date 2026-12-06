@@ -16,7 +16,7 @@ import type { ExecuteOutcome } from './executors/types.js';
 
 export interface RunScriptResult {
   /** All `pm.test(...)` outcomes; empty if the script defined no tests. */
-  assertions: Array<{ name: string; passed: boolean; error?: string }>;
+  assertions: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   /** Logs from `console.log/warn/error/info`. */
   logs: ScriptResult['logs'];
   /** Errors captured from the QuickJS evaluator (uncaught throws). */
@@ -37,6 +37,8 @@ export interface RunScriptResult {
   execution?: ScriptResult['execution'];
   /** `pm.collectionVariables.set/unset` mutations, when the script touched them. */
   collectionMutations?: Record<string, string | null>;
+  /** `pm.environment.set/unset` writes (`null` = unset), for the run's environment view. */
+  environmentMutations?: Record<string, string | null>;
   /** gRPC: the pre-request script's edited `rs.request.metadata`, when it changed it. */
   requestMetadata?: Record<string, string>;
   /** HTTP: the pre-request script's edited `rs.request.headers`, when it changed them. */
@@ -47,6 +49,12 @@ export interface RunScriptResult {
 export interface ScriptRunContext {
   /** Collection-scoped variables — mutable across the run (caller carries mutations forward). */
   collectionVars: Record<string, string>;
+  /**
+   * The environment's own values (`--env` file + `--env-var`, and the run's
+   * environment writes): `pm.environment` reads only these, as in Postman.
+   * Absent: it reads the merged request map.
+   */
+  environmentVars?: Record<string, string>;
   /** Current iteration's data-row, backing `pm.iterationData`. */
   iterationData: Record<string, string>;
   /** 0-based iteration index and total iteration count for `pm.info`. */
@@ -78,6 +86,7 @@ function phaseScopes(
 ) {
   return {
     envVars: { ...vars },
+    ...(runCtx.environmentVars ? { environmentVars: { ...runCtx.environmentVars } } : {}),
     absorb: { into, variables: 'always' as const },
     collectionVars: runCtx.collectionVars,
     iterationData: runCtx.iterationData,
@@ -247,6 +256,7 @@ function toRunScriptResult(
     scriptVariables,
     ...(result.execution ? { execution: result.execution } : {}),
     ...(result.collectionMutations ? { collectionMutations: result.collectionMutations } : {}),
+    ...(result.environmentMutations ? { environmentMutations: result.environmentMutations } : {}),
     ...(result.requestMetadata ? { requestMetadata: result.requestMetadata } : {}),
     ...(result.requestHeaders ? { requestHeaders: result.requestHeaders } : {}),
   };

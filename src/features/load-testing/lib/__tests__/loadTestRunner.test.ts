@@ -39,6 +39,7 @@ vi.mock('@/features/auth/lib/resolveInheritedAuthFor', () => ({
 vi.mock('@/lib/shared/activeRequestScopes', () => ({
   buildActiveRequestVariableResolution: vi.fn(() => ({
     values: {},
+    environmentValues: { envOnly: 'e' },
     secretVariables: {},
     secretNames: [],
     sendSecretNames: [],
@@ -59,9 +60,18 @@ vi.mock('@/store/useRequestStore', () => ({
     }),
   },
 }));
-vi.mock('@/features/auth/lib/persistInheritedAuth', () => ({ persistRefreshedInheritedAuth }));
-vi.mock('@/features/http/lib/activeEnvironmentValues', () => ({
-  activeEnvironmentValues: () => ({ envOnly: 'e' }),
+// Same routing as the real persistRefreshedSendAuth, with the owner write spied.
+vi.mock('@/features/auth/lib/persistInheritedAuth', () => ({
+  persistRefreshedSendAuth: (
+    request: { id: string; auth?: AuthConfig },
+    inherited: boolean,
+    refreshed: AuthConfig | undefined,
+    saveOwn: (auth: AuthConfig) => void
+  ) => {
+    if (!refreshed) return;
+    if (request.auth?.type === 'oauth2') saveOwn(refreshed);
+    else if (inherited) persistRefreshedInheritedAuth(request.id, refreshed);
+  },
 }));
 vi.mock('@/store/useCollectionStore', () => ({
   useCollectionStore: {
@@ -294,6 +304,7 @@ describe('runLoadTest', () => {
     const secretRef = handleSecret('handle-1');
     mockResolution.mockReturnValue({
       values: { baseUrl: 'https://col.test', folderVar: 'f' },
+      environmentValues: {},
       secretVariables: { apiKey: secretRef },
       secretNames: [],
       sendSecretNames: ['apiKey', 'token'],
@@ -422,6 +433,13 @@ describe('runLoadTest — OAuth2 refresh near expiry', () => {
   });
 
   it('passes the environment-only values for pm.environment', async () => {
+    mockResolution.mockReturnValue({
+      values: { envOnly: 'e', col: 'c' },
+      environmentValues: { envOnly: 'e' },
+      secretVariables: {},
+      secretNames: [],
+      sendSecretNames: [],
+    });
     await runLoadTest(
       req(),
       { iterations: 1, concurrency: 1 },

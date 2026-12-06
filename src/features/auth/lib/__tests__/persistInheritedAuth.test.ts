@@ -1,7 +1,7 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
-import { persistRefreshedInheritedAuth } from '../persistInheritedAuth';
+import { persistRefreshedInheritedAuth, persistRefreshedSendAuth } from '../persistInheritedAuth';
 
 const bearer = (token: string): AuthConfig => ({ type: 'bearer', bearer: { token } });
 
@@ -64,5 +64,22 @@ describe('persistRefreshedInheritedAuth', () => {
     seed([{ id: 'c1', name: 'C', items: [requestItem('r1')] }]);
 
     expect(persistRefreshedInheritedAuth('r1', bearer('fresh'))).toBe(false);
+  });
+});
+
+describe('persistRefreshedSendAuth', () => {
+  const oauth2: AuthConfig = { type: 'oauth2', oauth2: { accessToken: 'new' } } as AuthConfig;
+
+  it('saves a refresh of the request’s own oauth2 onto the request', () => {
+    const saveOwn = vi.fn();
+    persistRefreshedSendAuth({ id: 'r1', auth: oauth2 }, false, oauth2, saveOwn);
+    expect(saveOwn).toHaveBeenCalledWith(oauth2);
+  });
+
+  it('does nothing without a refresh, or for a non-inherited non-oauth2 auth', () => {
+    const saveOwn = vi.fn();
+    persistRefreshedSendAuth({ id: 'r1', auth: oauth2 }, false, undefined, saveOwn);
+    persistRefreshedSendAuth({ id: 'r1', auth: { type: 'none' } }, false, oauth2, saveOwn);
+    expect(saveOwn).not.toHaveBeenCalled();
   });
 });

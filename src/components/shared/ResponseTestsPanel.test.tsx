@@ -28,6 +28,23 @@ describe('ResponseTestsPanel', () => {
     expect(screen.getByText('expected undefined to exist')).toBeInTheDocument();
   });
 
+  it('labels a skipped pm.test as skipped and keeps it out of passed/failed', () => {
+    render(
+      <ResponseTestsPanel
+        result={{
+          ...base,
+          tests: [
+            { name: 'status is 200', passed: true },
+            { name: 'todo', passed: true, skipped: true },
+          ],
+        }}
+      />
+    );
+    expect(screen.getByText('1 passed, 1 skipped · 2 total')).toBeInTheDocument();
+    expect(screen.getByLabelText('Skipped')).toBeInTheDocument();
+    expect(screen.getAllByLabelText('Passed')).toHaveLength(1);
+  });
+
   it('does not repeat failed assertions as script errors', () => {
     render(
       <ResponseTestsPanel

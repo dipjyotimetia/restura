@@ -20,6 +20,8 @@ export interface AssertionResult {
   name: string;
   passed: boolean;
   error?: string;
+  /** `pm.test(name)` with no callback: skipped (carries `passed: true`). */
+  skipped?: boolean;
 }
 
 // Single source of truth lives in the executor layer; re-exported here to avoid drift.

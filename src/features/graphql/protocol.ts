@@ -140,6 +140,7 @@ export const graphqlProtocol: ProtocolModule = {
         ...(ctx.secretVariables ? { secretVariables: ctx.secretVariables } : {}),
         ...(ctx.secretNames ? { secretNames: ctx.secretNames } : {}),
         ...(opts.collectionVars ? { collectionVars: opts.collectionVars } : {}),
+        ...(opts.environmentVars ? { environmentVars: opts.environmentVars } : {}),
         ...(opts.iterationData ? { iterationData: opts.iterationData } : {}),
         ...(opts.info ? { info: opts.info } : {}),
         ...(opts.location ? { location: opts.location } : {}),

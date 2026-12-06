@@ -41,3 +41,20 @@ export function persistRefreshedInheritedAuth(requestId: string, refreshed: Auth
   }
   return false;
 }
+
+/**
+ * Persist a token refreshed during a send. Auth the request owns goes back onto
+ * the request (`saveOwn`); a refreshed *inherited* auth must not be materialised
+ * onto the request, so it is written to the folder/collection that owns it (a
+ * rotating refresh token would otherwise be lost and the next refresh fail).
+ */
+export function persistRefreshedSendAuth(
+  request: { id: string; auth?: AuthConfig },
+  inherited: boolean,
+  refreshed: AuthConfig | undefined,
+  saveOwn: (auth: AuthConfig) => void
+): void {
+  if (!refreshed) return;
+  if (request.auth?.type === 'oauth2') saveOwn(refreshed);
+  else if (inherited) persistRefreshedInheritedAuth(request.id, refreshed);
+}

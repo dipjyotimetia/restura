@@ -6,8 +6,6 @@ export type { PmCookieAdapter, PmCookieRecord };
 
 /** What one script run did, as the sandbox reports it. */
 export interface ScriptResult extends BaseScriptResult {
-  /** `skipped`: `pm.test(name)` without a callback (reported with `passed: true`). */
-  tests?: Array<{ name: string; passed: boolean; error?: string; skipped?: boolean }>;
   /**
    * `pm.environment.set/unset` writes (also the top-level `environment` and the
    * legacy `postman.*Environment*` aliases): `null` removes the key. Hosts
