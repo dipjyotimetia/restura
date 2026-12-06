@@ -285,7 +285,11 @@ function runJudge({ prompt, model }) {
 function runProbe({ patchFile, base, depsFrom, probe }) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ablation-probe-'));
   try {
-    const tar = sh('bash', ['-c', `git -C "${ROOT}" archive ${base} | tar -x -C "${dir}"`]);
+    // argv-only (no shell): paths and the ref never reach a command string.
+    const tarFile = `${dir}.tar`;
+    const archived = sh('git', ['-C', ROOT, 'archive', '--format=tar', '-o', tarFile, base]);
+    const tar = archived.status === 0 ? sh('tar', ['-x', '-f', tarFile, '-C', dir]) : archived;
+    fs.rmSync(tarFile, { force: true });
     if (tar.status !== 0) return { pass: null, reason: 'archive failed' };
     const applied = sh('git', ['apply', '--whitespace=nowarn', '--exclude=.claude/*', patchFile], {
       cwd: dir,
