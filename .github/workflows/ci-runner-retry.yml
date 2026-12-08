@@ -1,12 +1,17 @@
 name: CI runner retry
 
-# Re-runs a CI run's failed jobs ONCE when a job was abandoned by its hosted
-# runner: concluded `cancelled` with zero steps recorded, i.e. the runner never
-# started the job. GitHub's macOS pool does this intermittently (the job sits
+# Re-runs ONCE a CI job that its hosted runner abandoned: one that
+# concluded `cancelled` with zero steps recorded, i.e. the runner never started
+# it. GitHub's macOS pool does this intermittently (the job sits
 # for ~15 minutes, is marked cancelled, and the `Electron pack smoke` gate then
 # fails with `matrix result: abandoned`), which turned main red with no code
-# fault. A real failure, a timeout or a user cancel all record steps, so they
-# are never retried here. Only first attempts are retried, so this cannot loop.
+# fault. Only the abandoned job is re-run (`POST /actions/jobs/{id}/rerun`
+# re-runs it and the jobs that depend on it, such as the gate); other failed
+# jobs in the run stay failed, so a real failure, a timeout or a user cancel
+# (all of which record steps) never gets a free retry. Only first attempts are
+# retried, so this cannot loop. A run whose branch already has a newer CI run is
+# left alone: re-running the older SHA would join CI's concurrency group and
+# cancel the newer run.
 #
 # Safety: `workflow_run` is a wake-up signal only. Nothing is checked out and no
 # artifact from the triggering run is read; the job only calls the Actions API
@@ -32,18 +37,34 @@ jobs:
     permissions:
       actions: write
     steps:
-      - name: Re-run failed jobs if a runner abandoned one
+      - name: Re-run a runner-abandoned job
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           RUN_ID: ${{ github.event.workflow_run.id }}
+          RUN_BRANCH: ${{ github.event.workflow_run.head_branch }}
+          RUN_EVENT: ${{ github.event.workflow_run.event }}
+          WORKFLOW_ID: ${{ github.event.workflow_run.workflow_id }}
         run: |
           set -euo pipefail
           abandoned=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
-            --jq '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length) == 0) | .name] | join(", ")')
-          if [ -z "$abandoned" ]; then
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length) == 0)]')
+          count=$(jq 'length' <<<"$abandoned")
+          if [ "$count" -eq 0 ]; then
             echo "No runner-abandoned jobs in run $RUN_ID; leaving the failure as is."
             exit 0
           fi
-          echo "::warning::Runner abandoned: $abandoned. Re-running failed jobs of run $RUN_ID once."
-          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
+          latest=$(gh api -X GET "repos/$REPO/actions/workflows/$WORKFLOW_ID/runs" \
+            -f branch="$RUN_BRANCH" -f event="$RUN_EVENT" -F per_page=1 --jq '.workflow_runs[0].id')
+          if [ "$latest" != "$RUN_ID" ]; then
+            echo "Branch $RUN_BRANCH has a newer CI run ($latest); not re-running $RUN_ID."
+            exit 0
+          fi
+          names=$(jq -r 'map(.name) | join(", ")' <<<"$abandoned")
+          job_id=$(jq -r '.[0].id' <<<"$abandoned")
+          if [ "$count" -gt 1 ]; then
+            # The API refuses a second job re-run while the first is in progress.
+            echo "::warning::$count jobs were abandoned ($names); re-running only the first. Re-run the rest by hand."
+          fi
+          echo "::warning::Runner abandoned: $names. Re-running job $job_id of run $RUN_ID once."
+          gh api -X POST "repos/$REPO/actions/jobs/$job_id/rerun"
