@@ -99,6 +99,11 @@ export default defineConfig({
         'src/lib/shared/platform.ts',
         'src/lib/shared/database.ts',
         'src/lib/shared/dexie-storage.ts',
+        // Monaco bootstrap (web workers, `?worker` imports) — only reached through
+        // the lazy CodeEditor chunk, so whether a test's dynamic import loads it
+        // before teardown is timing-dependent. Counting it made the branch budget
+        // flap on identical code (5226 ↔ 5228 uncovered on main).
+        'src/lib/shared/monaco-setup.ts',
         // Worker networking primitives (TCP proxy, MCP handler)
         'worker/shared/tcp-proxy.ts',
         'worker/handlers/mcp.ts',
