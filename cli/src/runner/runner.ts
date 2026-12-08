@@ -23,7 +23,10 @@ import { type LoadedRequest, loadCollection, type SkippedItem } from './collecti
 import { checkOutcomeContract, loadCliContract } from './contract.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
-import { collectionTlsOverrideWarning } from './executors/http-transport.js';
+import {
+  collectionTlsOverrideWarning,
+  keylessClientCertWarning,
+} from './executors/http-transport.js';
 import type { ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
@@ -282,15 +285,23 @@ async function runCollectionWithSessions(
         );
   const versionWarning = httpVersionWarning(filtered);
   if (versionWarning) process.stderr.write(versionWarning);
-  const transportWarning = requestTransportWarning(filtered, process.env, options.proxy);
+  const transportWarning = requestTransportWarning(
+    filtered.filter((r) => !r.blocked),
+    process.env,
+    options.proxy
+  );
   if (transportWarning) process.stderr.write(transportWarning);
+  // Blocked items are never sent, so they never warn.
+  const httpSettings = filtered.flatMap((r) =>
+    r.type === 'http' && !r.blocked ? [{ name: r.request.name, settings: r.request.settings }] : []
+  );
   const tlsOverrideWarning = collectionTlsOverrideWarning(
-    filtered.flatMap((r) =>
-      r.type === 'http' ? [{ name: r.request.name, settings: r.request.settings }] : []
-    ),
+    httpSettings,
     options.ignoreCollectionTlsOverrides === true
   );
   if (tlsOverrideWarning) process.stderr.write(tlsOverrideWarning);
+  const clientCertWarning = keylessClientCertWarning(httpSettings, options.tls);
+  if (clientCertWarning) process.stderr.write(clientCertWarning);
 
   // One iteration (with empty row vars) by default; multiple when --data is set.
   const iterations = resolveIterationRows({

@@ -52,11 +52,7 @@ export function collectionScopedResolver(collectionId: string | null): (text: st
   return (text) => useEnvironmentStore.getState().resolveVariables(text, { collectionId });
 }
 
-/**
- * Values safe for the renderer plus opaque desktop-only SecretRef handles.
- * `tabId` names the sending tab; omitted, it is the active tab (read once, now).
- */
-export function buildActiveRequestVariableResolution(tabId?: string): {
+export interface RequestVariableResolution {
   values: Record<string, string>;
   /**
    * The active environment chain's own values (no globals, collection or folder
@@ -78,14 +74,31 @@ export function buildActiveRequestVariableResolution(tabId?: string): {
    * `collectionScopedResolver` so the store pass answers for the same request
    * even if the active tab changes before it runs.
    */
-  collectionId?: string | null;
-} {
+  collectionId: string | null;
+}
+
+/**
+ * Values safe for the renderer plus opaque desktop-only SecretRef handles.
+ * `tabId` names the sending tab; omitted, it is the active tab (read once, now).
+ */
+export function buildActiveRequestVariableResolution(tabId?: string): RequestVariableResolution {
   const requestState = useRequestStore.getState();
   const tab =
     tabId === undefined
       ? requestState.getActiveTab()
       : requestState.tabs.find((t) => t.id === tabId);
-  const savedRequestId = tab?.savedRequestId;
+  return buildSavedRequestVariableResolution(tab?.savedRequestId);
+}
+
+/**
+ * {@link buildActiveRequestVariableResolution} for a saved request named by its
+ * collection item id (`undefined` for an unsaved request): its collection,
+ * ancestor folders, and only the environments that apply to that collection.
+ * For send paths that are not a tab (AI Lab agent tools).
+ */
+export function buildSavedRequestVariableResolution(
+  savedRequestId: string | undefined
+): RequestVariableResolution {
   const collectionOwner = savedRequestId
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;
@@ -165,7 +178,7 @@ export function createActiveRequestTextResolver(field?: string): (text: string) 
   const { values, secretVariables, sendSecretNames, collectionId } =
     buildActiveRequestVariableResolution();
   // Pinned now: the resolver outlives this call (a stream sends later frames).
-  const storePass = collectionScopedResolver(collectionId ?? null);
+  const storePass = collectionScopedResolver(collectionId);
   return (text) =>
     resolveRequestScopeText(
       text,

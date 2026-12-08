@@ -49,7 +49,7 @@ export const HTTP_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'Web build inherits browser cert store; no per-request control. Web and self-host disable client-certificate entry and never store the private key, .pfx bundle or inline passphrase (IndexedDB there is not encrypted at rest). Desktop keeps them in the encrypted settings store. The CLI takes them from --client-cert / --client-key or the request settings',
+      'Web build inherits browser cert store; no per-request control. Web and self-host disable client-certificate entry and never store the private key, .pfx bundle or inline passphrase (IndexedDB there is not encrypted at rest). Desktop keeps them in the encrypted settings store. The CLI takes them from --client-cert / --client-key or the request settings; a saved certificate without usable key material (a web / self-host save) is sent without mTLS after a warning from `restura run` / `workflow run`, and CLI agent tools refuse the request. History keeps no per-request client certificate on any platform, so a re-sent entry uses the host or workspace certificate',
   },
   'http.customCa': { label: 'Custom CA bundle', web: false, desktop: true },
   'http.cookieJar.persist': {

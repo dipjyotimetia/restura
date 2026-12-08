@@ -3,6 +3,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { isElectron } from '@/lib/shared/platform';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
@@ -87,6 +89,10 @@ const defaultSettings: AppSettings = {
  * A keychain-handle passphrase is kept (it is not plaintext, ADR-0007).
  */
 export function withoutClientCertKeyMaterial(cert: ClientCert): ClientCert {
+  const holds =
+    'key' in cert || 'pfx' in cert || ('passphrase' in cert && !isSecretHandle(cert.passphrase));
+  // Same object when there is nothing to remove (callers detect a change by reference).
+  if (!holds) return cert;
   const { key: _key, pfx: _pfx, passphrase, ...rest } = cert;
   return isSecretHandle(passphrase) ? { ...rest, passphrase } : rest;
 }
@@ -102,25 +108,39 @@ export function clientCertKeyMaterialAllowed(): boolean {
   return isCapableHere('http.mtls', isElectron());
 }
 
-/** Settings with every client certificate's private material removed (web). */
+/**
+ * Settings with every client certificate's private material removed (web).
+ * Same object (and same nested objects) when there was nothing to remove.
+ */
 export function scrubClientCertKeyMaterial(settings: AppSettings): AppSettings {
   if (!settings || typeof settings !== 'object') return settings;
   let next = settings;
   if (settings.clientCert && typeof settings.clientCert === 'object') {
-    next = { ...next, clientCert: withoutClientCertKeyMaterial(settings.clientCert) };
+    const clientCert = withoutClientCertKeyMaterial(settings.clientCert);
+    if (clientCert !== settings.clientCert) next = { ...next, clientCert };
   }
   if (Array.isArray(settings.clientCertificates)) {
-    next = {
-      ...next,
-      clientCertificates: settings.clientCertificates.map((entry) =>
-        entry?.cert && typeof entry.cert === 'object'
-          ? { ...entry, cert: withoutClientCertKeyMaterial(entry.cert) }
-          : entry
-      ),
-    };
+    let changed = false;
+    const clientCertificates = settings.clientCertificates.map((entry) => {
+      if (!entry?.cert || typeof entry.cert !== 'object') return entry;
+      const cert = withoutClientCertKeyMaterial(entry.cert);
+      if (cert === entry.cert) return entry;
+      changed = true;
+      return { ...entry, cert };
+    });
+    if (changed) next = { ...next, clientCertificates };
   }
   return next;
 }
+
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const SETTINGS_STORE_VERSION = 5;
+
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep plaintext on disk until the next write.
+ */
+const rewriteAfterHydrate = createRewriteAfterHydrate();
 
 function scrubForPlatform(settings: AppSettings): AppSettings {
   return clientCertKeyMaterialAllowed() ? settings : scrubClientCertKeyMaterial(settings);
@@ -274,9 +294,12 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'app-settings-storage',
       // v4: default request/response layout flipped to horizontal; v5: client-cert
       // private key / pfx / inline passphrase removed from web-persisted settings.
-      version: 5,
+      version: SETTINGS_STORE_VERSION,
       storage: dexieStorageAdapters.settings(),
       migrate: (persistedState, version) => {
+        if (holdNewerRow('settings', 'app-settings-storage', version, SETTINGS_STORE_VERSION)) {
+          return persistedState as SettingsState;
+        }
         let resolved = persistedState as SettingsState;
         // v3→v4: the default layout changed from vertical to horizontal. v3
         // persisted a concrete 'vertical' default, so a deliberate vertical
@@ -312,22 +335,23 @@ export const useSettingsStore = create<SettingsState>()(
       merge: (persistedState, currentState) => {
         if (typeof persistedState !== 'object' || persistedState === null) return currentState;
         const persisted = persistedState as Partial<SettingsState>;
+        const validated = validatePersistedSettings(persisted.settings, defaultSettings);
         return {
           ...currentState,
           ...persisted,
-          settings: scrubForPlatform(
-            validatePersistedSettings(persisted.settings, defaultSettings)
-          ),
+          settings: rewriteAfterHydrate.scrub(validated, scrubForPlatform),
         };
       },
       // Belt and braces: whatever reaches the store, web never writes key material.
-      partialize: (state) => ({ ...state, settings: scrubForPlatform(state.settings) }),
+      // Data fields only: actions are not persisted.
+      partialize: (state) => ({ settings: scrubForPlatform(state.settings) }),
       onRehydrateStorage: () => (state, error) => {
         if (error) {
           console.error('Settings store rehydration failed:', error);
         }
         if (state) {
           console.debug('Settings store rehydrated from Dexie successfully');
+          rewriteAfterHydrate.onHydrated(useSettingsStore);
         }
       },
     }

@@ -12,6 +12,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { Collection, CollectionItem } from '@/types';
@@ -164,6 +166,15 @@ interface CollectionState {
   ) => void;
 }
 
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const COLLECTION_STORE_VERSION = 5;
+
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep client-cert plaintext on disk until the next write.
+ */
+const rewriteAfterHydrate = createRewriteAfterHydrate();
+
 export const useCollectionStore = create<CollectionState>()(
   persist(
     (set, get) => ({
@@ -288,7 +299,7 @@ export const useCollectionStore = create<CollectionState>()(
       // placeholder folders → native items (#1209); v5: per-request client-cert
       // key material dropped on web (the bump makes zustand rewrite the row so
       // plaintext stored before v5 leaves disk; the scrub itself is in `merge`).
-      version: 5,
+      version: COLLECTION_STORE_VERSION,
       storage: dexieStorageAdapters.collections(),
       // #896: saved MCP credentials never reach the browser's unencrypted
       // IndexedDB (desktop passes through — its store is keychain-encrypted).
@@ -302,6 +313,9 @@ export const useCollectionStore = create<CollectionState>()(
         activeCollectionId: state.activeCollectionId,
       }),
       migrate: (persistedState, version) => {
+        if (holdNewerRow('collections', 'collection-storage', version, COLLECTION_STORE_VERSION)) {
+          return persistedState as CollectionState;
+        }
         let state = persistedState as CollectionState | null;
         if (state && version < 3 && Array.isArray(state.collections)) {
           state = {
@@ -320,7 +334,11 @@ export const useCollectionStore = create<CollectionState>()(
         const persisted = (persistedState ?? {}) as Partial<CollectionState>;
         const merged = { ...currentState, ...persisted };
         if (!Array.isArray(merged.collections)) return merged;
-        return { ...merged, collections: collectionsClientCertForPlatform(merged.collections) };
+        const collections = rewriteAfterHydrate.scrub(
+          merged.collections,
+          collectionsClientCertForPlatform
+        );
+        return { ...merged, collections };
       },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
@@ -328,6 +346,7 @@ export const useCollectionStore = create<CollectionState>()(
         }
         if (state) {
           console.debug('Collection store rehydrated from Dexie successfully');
+          rewriteAfterHydrate.onHydrated(useCollectionStore);
         }
       },
     }

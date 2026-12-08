@@ -9,6 +9,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { guardNewerRows } from '@/lib/shared/persistence/newerVersionGuard';
 import { AiLabStateSchema } from '@/lib/shared/store-validators';
 import { normalizeDesktopCapabilities } from '../lib/agentModelCapabilities';
 import { type AiLabReportEnvelope, AiLabReportEnvelopeSchema } from '../run-engine/reportEnvelope';
@@ -114,6 +115,9 @@ const DEFAULT_STATE: PersistedAiLabState = {
   reportQuarantineCount: 0,
   agentUnredactedSuites: {},
 };
+
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const AI_LAB_STORE_VERSION = 4;
 
 const RECENT_MODEL_LIMIT = 20;
 let reportMutationQueue: Promise<void> = Promise.resolve();
@@ -528,8 +532,8 @@ export const useAiLabStore = create<AiLabState>()(
     {
       name: 'ai-lab-store',
       storage: dexieStorageAdapters.aiLab(),
-      version: 4,
-      migrate: migrateAiLabState,
+      version: AI_LAB_STORE_VERSION,
+      migrate: guardNewerRows('aiLab', 'ai-lab-store', AI_LAB_STORE_VERSION, migrateAiLabState),
       partialize: (state) => ({
         providers: state.providers,
         prompts: state.prompts,

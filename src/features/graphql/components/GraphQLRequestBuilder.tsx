@@ -478,7 +478,11 @@ function GraphQLRequestBuilder() {
     // An explicit Refresh always re-introspects — the cache TTL is for
     // passive reads, not for the user asking again.
     if (!importedSchema) {
-      const result = await fetchSchema(url, { request: httpRequest, force: true });
+      const result = await fetchSchema(url, {
+        request: httpRequest,
+        force: true,
+        ...(activeTabId ? { tabId: activeTabId } : {}),
+      });
       if (!result.success) {
         toast.error('Introspection failed', { description: result.error ?? 'Unknown error' });
       }
@@ -489,7 +493,12 @@ function GraphQLRequestBuilder() {
     // has actually produced a replacement.
     if (!(await confirmReplaceImported())) return;
     const originTabId = activeTabId;
-    const result = await fetchSchema(url, { request: httpRequest, force: true });
+    // Pinned to the tab that asked: another tab may be active once the dialog closes.
+    const result = await fetchSchema(url, {
+      request: httpRequest,
+      force: true,
+      ...(originTabId ? { tabId: originTabId } : {}),
+    });
     if (result?.success) {
       if (originTabId) {
         useRequestStore.getState().updateRequestForTab(originTabId, { graphqlSchema: undefined });

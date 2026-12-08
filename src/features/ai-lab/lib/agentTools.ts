@@ -7,13 +7,11 @@ import {
 } from '@/features/auth/lib/authInheritance';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
 import {
-  buildValueMap,
-  environmentScriptValues,
-  secretVariableNames,
-} from '@/lib/shared/variableScopes';
+  buildSavedRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
+import { buildValueMap } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { Collection, CollectionItem, HttpRequest, Response } from '@/types';
 
@@ -105,6 +103,7 @@ export async function resolveResturaAgentTools(sources: ToolSource[]): Promise<A
       throw new Error(`HTTP request tool not found: ${source.requestId}`);
     }
     const collection = owningCollection;
+    const itemId = item.id;
     const hasExecutableScripts = Boolean(
       collection?.preRequestScript?.trim() ||
         collection?.testScript?.trim() ||
@@ -115,12 +114,16 @@ export async function resolveResturaAgentTools(sources: ToolSource[]): Promise<A
       async (request, signal) => {
         signal?.throwIfAborted();
         const collectionVars = buildValueMap({ collection: collection?.variables });
-        const activeVariables = useEnvironmentStore.getState().getActiveEnvironment()?.variables;
-        const envVars = buildValueMap({
-          globals: useGlobalsStore.getState().vars,
-          env: activeVariables,
-          collection: collection?.variables,
-        });
+        // The same scope an interactive send of this saved request gets: its
+        // collection and folders, and only environments that apply to that
+        // collection (another collection's environment never answers a token).
+        const {
+          values: envVars,
+          environmentValues,
+          secretVariables,
+          sendSecretNames,
+          collectionId,
+        } = buildSavedRequestVariableResolution(itemId);
         // Postman send guard (#1232): refuse rather than substitute an
         // ancestor credential for an explicit `noauth` / unsupported auth.
         const blocked = collection
@@ -137,14 +140,12 @@ export async function resolveResturaAgentTools(sources: ToolSource[]): Promise<A
           request: requestForExec,
           envVars,
           // `pm.environment`'s view, as an interactive send gives scripts.
-          environmentVars: environmentScriptValues(activeVariables, undefined),
-          secretNames: secretVariableNames(activeVariables, collection?.variables),
+          environmentVars: environmentValues,
+          secretVariables,
+          secretNames: sendSecretNames,
           globalSettings: useSettingsStore.getState().settings,
           // The owning collection's scope, not the active tab's.
-          resolveVariables: (value) =>
-            useEnvironmentStore
-              .getState()
-              .resolveVariables(value, { collectionId: collection?.id ?? null }),
+          resolveVariables: collectionScopedResolver(collectionId),
           collectionVars,
           ...(signal ? { signal } : {}),
         });

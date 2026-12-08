@@ -16,6 +16,14 @@ import {
   previewBackup,
   serializeBackup,
 } from './persistence/backup';
+import {
+  captureWriteGate,
+  hydrationAllows,
+  registerGatedStorage,
+  resetHydrationGateForTests,
+  trackHydrationRead,
+  type WriteGate,
+} from './persistence/hydrationGate';
 import { signalQuarantine } from './persistence/storageEvents';
 import {
   activeKeyProvider,
@@ -27,10 +35,10 @@ import { getPersistedStoreVersions } from './persistence/versionRegistry';
 import {
   broadcastWrite,
   clearPeerStale,
-  isPeerRehydrating,
   isPeerStale,
   isPersistenceFrozen,
   listenForPeerWrites,
+  peerWriteGeneration,
   resetWriteCoordinationForTests,
   rowWriteBlockReason,
   serializedWrite,
@@ -95,9 +103,10 @@ export function __resetDexieStorageStateForTests(): void {
   resetEncryptionCaches();
   resetWriteCoordinationForTests();
   readFailed.clear();
-  hydration.clear();
+  resetHydrationGateForTests();
 }
 
+export { readPersistedItem } from './persistence/hydrationGate';
 export {
   isStorageKeyUnavailable,
   STORAGE_KEY_UNAVAILABLE_EVENT,
@@ -187,18 +196,6 @@ export async function getDexieStorageItemStrict<T>(
  * set until a later read of it succeeds.
  */
 const readFailed = new Set<string>();
-
-/**
- * Latest hydration read per `table/name`. `settled` flips when the read
- * resolves (before zustand merges it); `hadRow` records whether it returned a
- * persisted value.
- */
-interface HydrationRead {
-  done: Promise<void>;
-  settled: boolean;
-  hadRow: boolean;
-}
-const hydration = new Map<string, HydrationRead>();
 
 /**
  * Move a row the store cannot load to a backup key and free the live row, so
@@ -309,7 +306,41 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
-  const write = async (name: string, value: StorageValue<T>, echo: boolean): Promise<void> => {
+  /**
+   * True when a peer wrote the row after this change was issued: the change is
+   * dropped (last writer wins; the peer rehydrate replaces memory, see
+   * writeCoordination `registerPeerRehydrator`).
+   */
+  const supersededByPeer = (name: string, generation: number): boolean =>
+    generation !== peerWriteGeneration(failKey(name));
+
+  /**
+   * Side-effect-free read for non-hydration callers (readPersistedItem): no
+   * hydration entry, no quarantine, no read-failure bookkeeping.
+   */
+  const peek = async (name: string): Promise<StorageValue<T> | null> => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const record = (await getTable(tableName).get(name)) as
+        | { encryptedData?: string }
+        | undefined;
+      if (!record?.encryptedData) return null;
+      let jsonString = record.encryptedData;
+      if (encrypt && isEncrypted(jsonString)) {
+        jsonString = await decryptValue(jsonString, await getEncryptionKey());
+      }
+      return JSON.parse(jsonString) as StorageValue<T>;
+    } catch {
+      return null;
+    }
+  };
+
+  const write = async (
+    name: string,
+    value: StorageValue<T>,
+    echo: boolean,
+    generation: number
+  ): Promise<void> => {
     try {
       const jsonString = JSON.stringify(value);
       let dataToStore = jsonString;
@@ -329,7 +360,8 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       if (
         isPersistenceFrozen() ||
         isPeerStale(failKey(name)) ||
-        rowWriteBlockReason(failKey(name)) !== undefined
+        rowWriteBlockReason(failKey(name)) !== undefined ||
+        supersededByPeer(name, generation)
       ) {
         return;
       }
@@ -353,19 +385,22 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
-  /** One queued change; `value: null` is a delete. `echo` travels with it (never shared). */
-  type PendingChange = { value: StorageValue<T> | null; echo: boolean };
+  /** One queued change; `value: null` is a delete. Its gate travels with it (never shared). */
+  type PendingChange = { value: StorageValue<T> | null; gate: WriteGate };
   const applyTo =
     (name: string) =>
-    (change: PendingChange): Promise<void> =>
-      change.value === null ? remove(name, change.echo) : write(name, change.value, change.echo);
+    ({ value, gate }: PendingChange): Promise<void> =>
+      value === null
+        ? remove(name, gate.echo, gate.generation)
+        : write(name, value, gate.echo, gate.generation);
 
-  const remove = async (name: string, echo: boolean): Promise<void> => {
+  const remove = async (name: string, echo: boolean, generation: number): Promise<void> => {
     try {
       if (
         isPersistenceFrozen() ||
         isPeerStale(failKey(name)) ||
-        rowWriteBlockReason(failKey(name)) !== undefined
+        rowWriteBlockReason(failKey(name)) !== undefined ||
+        supersededByPeer(name, generation)
       ) {
         return;
       }
@@ -378,40 +413,16 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
 
   /**
    * Shared gate for setItem/removeItem. Returns false when the change must not
-   * reach disk.
-   *
-   * Pre-hydration snapshots: zustand's persist `set` hands us a snapshot taken
-   * when the store changed. If that was before this name's hydration read
-   * resolved, the snapshot was built on the store's DEFAULTS, not on the row
-   * (e.g. addHistoryItem before hydration → `[newItem]`). Writing it after the
-   * read would replace the real row with it. So when the read found a row, the
-   * pre-hydration snapshot is dropped:
-   *  - default merge: hydration overlays the row over memory, so the
-   *    pre-hydration change is already gone from memory too; disk and memory agree.
-   *  - custom merges (settings/environment/console) may keep part of the
-   *    pre-hydration change in memory; it is persisted by the store's next write,
-   *    whose snapshot is taken from the merged state.
-   *  - migrated hydration: zustand writes again AFTER the merge; that snapshot is
-   *    post-hydration and is written normally.
-   * When the read found no row there is nothing to clobber, so the snapshot is
-   * written (first-run edits are not lost). Never losing on-disk data wins over
-   * persisting a change made against unloaded state.
+   * reach disk. Pre-hydration snapshots are handled by `hydrationAllows`
+   * (persistence/hydrationGate), checked against the gate captured when the
+   * snapshot was issued.
    */
-  const mayChange = async (name: string, op: 'write' | 'remove'): Promise<boolean> => {
-    let entry = hydration.get(failKey(name));
-    while (entry && !entry.settled) {
-      await entry.done;
-      if (entry.hadRow && op === 'write') {
-        console.warn(
-          `[dexie-storage] not writing "${name}": the change was made before the stored ` +
-            `data finished loading and would overwrite it.`
-        );
-        return false;
-      }
-      const next = hydration.get(failKey(name));
-      if (next === entry) break;
-      entry = next;
-    }
+  const mayChange = async (
+    name: string,
+    op: 'write' | 'remove',
+    gate: WriteGate
+  ): Promise<boolean> => {
+    if (!(await hydrationAllows(failKey(name), op, gate))) return false;
 
     if (isPersistenceFrozen()) return false;
 
@@ -439,44 +450,41 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     return true;
   };
 
-  return {
+  const setGated = async (name: string, value: StorageValue<T>, gate: WriteGate) => {
+    if (typeof window === 'undefined') return;
+    if (!(await mayChange(name, 'write', gate))) return;
+    await serializedWrite<PendingChange>(failKey(name), { value, gate }, applyTo(name));
+  };
+
+  const storage: PersistStorage<T> = {
+    // The zustand persist hydration read (see persistence/hydrationGate):
+    // writes for this name are gated on it. Other readers use readPersistedItem.
     getItem: (name: string): Promise<StorageValue<T> | null> => {
       listenForPeerWrites();
       const pending = read(name);
-      // S-9: a write for this name must wait for this hydration read (see
-      // mayChange). Never rejects (read() swallows its own failures).
-      const entry: HydrationRead = { done: Promise.resolve(), settled: false, hadRow: false };
-      entry.done = pending.then(
-        (value) => {
-          entry.hadRow = value !== null;
-          entry.settled = true;
-        },
-        () => {
-          entry.settled = true;
-        }
-      );
-      hydration.set(failKey(name), entry);
+      trackHydrationRead(failKey(name), pending);
       return pending;
     },
 
-    setItem: async (name: string, value: StorageValue<T>): Promise<void> => {
-      if (typeof window === 'undefined') return;
-      // Captured at issue time: a write issued during a peer rehydrate is its echo.
-      const echo = isPeerRehydrating(failKey(name));
-      if (!(await mayChange(name, 'write'))) return;
-      const apply = applyTo(name);
-      await serializedWrite<PendingChange>(failKey(name), { value, echo }, apply);
-    },
+    // The gate is captured at issue time: the hydration read in flight, the
+    // peer-write generation, and whether this is a peer rehydrate's echo.
+    setItem: (name: string, value: StorageValue<T>): Promise<void> =>
+      setGated(name, value, captureWriteGate(failKey(name))),
 
     removeItem: async (name: string): Promise<void> => {
       if (typeof window === 'undefined') return;
-      const echo = isPeerRehydrating(failKey(name));
-      if (!(await mayChange(name, 'remove'))) return;
-      const apply = applyTo(name);
+      const gate = captureWriteGate(failKey(name));
+      if (!(await mayChange(name, 'remove', gate))) return;
       // Same queue as writes, so a delete cannot be overtaken by an older write.
-      await serializedWrite<PendingChange>(failKey(name), { value: null, echo }, apply);
+      await serializedWrite<PendingChange>(failKey(name), { value: null, gate }, applyTo(name));
     },
   };
+  registerGatedStorage(storage, {
+    capture: (name) => captureWriteGate(failKey(name)),
+    setItem: setGated,
+    peek,
+  });
+  return storage;
 }
 
 /**
@@ -585,15 +593,6 @@ export async function getDexieStorageStats(): Promise<{
   };
 }
 
-/**
- * Backup rows carry each store's payload as DECRYPTED JSON (older backups held
- * ciphertext under a per-install key and were unrestorable after a reset).
- * Secrets are not in these rows: stores persist `SecretRef` handles (ADR-0007)
- * and real secrets live in the safeStorage/electron-store vaults, which a
- * backup never touches. On Electron the stores are the same Dexie tables as on
- * the web (rows encrypted under the safeStorage key), so this export covers
- * desktop too. File layout, manifest and encryption: ./persistence/backup.
- */
 const isQuarantineRow = (id: unknown): boolean =>
   typeof id === 'string' && (id.includes(QUARANTINE_SUFFIX) || id.includes(UNPARSEABLE_SUFFIX));
 
@@ -601,6 +600,14 @@ const isQuarantineRow = (id: unknown): boolean =>
  * Export all data for backup. Encrypted rows are decrypted with the current
  * key so the file is portable. Without a passphrase the file is plaintext (the
  * caller must warn); with one the whole file is AES-GCM encrypted.
+ *
+ * Backup rows carry each store's payload as DECRYPTED JSON (older backups held
+ * ciphertext under a per-install key and were unrestorable after a reset).
+ * Secrets are not in these rows: stores persist `SecretRef` handles (ADR-0007)
+ * and real secrets live in the safeStorage/electron-store vaults, which a
+ * backup never touches. On Electron the stores are the same Dexie tables as on
+ * the web (rows encrypted under the safeStorage key), so this export covers
+ * desktop too. File layout, manifest and encryption: ./persistence/backup.
  */
 export async function exportDexieData(options: { passphrase?: string } = {}): Promise<string> {
   const raw = await db.exportAllData();

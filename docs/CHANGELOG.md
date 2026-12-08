@@ -56,6 +56,15 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 
 ### Fixed
 
+- **Stores across tabs and versions.** A row written by a newer build is loaded
+  read-only in every store instead of being overwritten. Writes issued before a
+  store's first read settles are dropped rather than clobbering the saved row,
+  and a write in another tab now rehydrates the store (last writer wins).
+  Rejected environments and workflows are set aside next to the store's row,
+  encrypted where it is, and are recoverable from a backup export; startup logs
+  say when any exist.
+- **GraphQL schema cache** is keyed to the requesting tab's collection and no
+  longer pruned by age.
 - **CLI external-secrets config.** `--external-secrets-config` is validated with
   the desktop app's strict schema: unknown keys are rejected instead of dropped,
   a file holds at most 100 profiles, an Azure `vaultName` must be 3–24
@@ -131,6 +140,18 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 - CLI warns when a collection disables TLS verification or replaces the CA;
   `--no-collection-tls-overrides` ignores those settings.
 - Patched `cross-spawn`, nested `ws`, `glob`, `minimatch` and `engine.io`.
+- **Client-certificate key material is kept out of unencrypted storage.** On
+  web and self-host, a per-request client certificate's private key, `.pfx` and
+  inline passphrase are no longer saved in collections, tabs or history, and
+  rows already on disk (including a restored desktop backup) are scrubbed and
+  rewritten on load. **Remove stored certificate** now deletes the host's row.
+  History no longer keeps a per-request client certificate on any platform,
+  desktop included, like other credentials (#924); re-sending an entry uses the
+  host or workspace certificate. Saved collections and tabs on desktop keep it.
+- CLI: `restura run` and `restura workflow run` warn once, before anything is
+  sent, when a request's saved client certificate has no private key (a bare
+  `{ format: 'pfx' }` left by a web / self-host save included) and so goes out
+  without mTLS; agent tools refuse such a request up front.
 
 ## [1.19.0] - 2026-11-17
 

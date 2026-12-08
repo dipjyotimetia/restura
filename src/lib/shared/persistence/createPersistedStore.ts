@@ -20,12 +20,13 @@
 
 import type { PersistOptions, PersistStorage } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { holdNewerRow } from './newerVersionGuard';
 import { quarantineState } from './quarantine';
 import { runMigrations, validatePersistedState } from './runMigrations';
 import { migrationTelemetry } from './telemetry';
 import type { MigrationDescriptor, StoreName } from './types';
 import { registerPersistedStoreVersion } from './versionRegistry';
-import { blockRowWrites, registerPeerRehydrator } from './writeCoordination';
+import { registerPeerRehydrator } from './writeCoordination';
 
 /** The persisted row each factory-built storage writes, keyed by that storage object. */
 const rowOfStorage = new WeakMap<object, { table: StoreName; name: string }>();
@@ -45,6 +46,10 @@ export interface PeerSyncableStore {
  * zustand never hands persist options the store API, so the factory cannot do
  * this itself; call it once after `create(...)`. A store whose options did not
  * come from the factory is left on the stale latch. Returns an unregister fn.
+ *
+ * Last writer wins: a local write dropped because of the peer write (it was
+ * older than the peer's, or issued before the rehydrate read settled) is lost;
+ * the store shows the peer's row.
  */
 export function syncPersistedStoreAcrossTabs(store: PeerSyncableStore): () => void {
   const storage = store.persist.getOptions().storage;
@@ -88,11 +93,7 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
         // Written by a newer build: keep it in memory but never write it back
         // (zustand re-saves after every migrate), so the row stays intact for
         // the newer build. Edits in this session are not saved.
-        blockRowWrites(
-          `${descriptor.store}/${descriptor.persistName}`,
-          `it was saved by a newer version of the app (v${outcome.from}, this build ` +
-            `understands v${outcome.to}); it is loaded read-only and changes are not saved.`
-        );
+        holdNewerRow(descriptor.store, descriptor.persistName, outcome.from, outcome.to);
         return persistedState as T;
       }
       if (outcome.kind === 'noop') {

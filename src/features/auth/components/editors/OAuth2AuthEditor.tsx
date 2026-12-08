@@ -58,7 +58,7 @@ function resolveFlowSettings(auth: AuthConfig): OAuth2Settings | undefined {
   const { values, secretVariables, sendSecretNames, collectionId } =
     buildActiveRequestVariableResolution();
   // Pinned to the request's collection when the flow starts, as a send is.
-  const storePass = collectionScopedResolver(collectionId ?? null);
+  const storePass = collectionScopedResolver(collectionId);
   const resolved = resolveAuthVariables(auth, (text) =>
     resolveRequestScopeText(
       text,

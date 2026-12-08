@@ -5,12 +5,15 @@
  * those events go into the void. Call once at startup (see `main.tsx`), before
  * the stores finish their async rehydrate.
  *
- * Also surfaces any state quarantined by a PRIOR session's failed migration, so
- * a one-off corruption that reset a store to defaults isn't silently forgotten.
+ * Also surfaces any state quarantined by a PRIOR session's failed migration, and
+ * any records set aside as side rows (rejected environments / workflows), so a
+ * one-off corruption isn't silently forgotten. Both are recoverable from a
+ * backup export; no in-app panel lists them.
  */
 
 import { createLogger, type Logger } from '@shared/runtime/logger';
 import { listQuarantined } from './quarantine';
+import { listRejectedSideRows } from './sideRows';
 import { migrationTelemetry } from './telemetry';
 
 let unsubscribe: (() => void) | null = null;
@@ -52,6 +55,18 @@ export function registerMigrationLogging(log: Logger = createLogger('persistence
       if (entries.length > 0) {
         log.warn('quarantined persisted state present from a prior failed migration', {
           count: entries.length,
+        });
+      }
+    })
+    .catch(() => {
+      /* best-effort — never block startup on diagnostics */
+    });
+  void listRejectedSideRows()
+    .then((rows) => {
+      if (rows.length > 0) {
+        log.warn('records rejected on load are set aside; recover them from a backup export', {
+          count: rows.length,
+          tables: [...new Set(rows.map((r) => r.table))],
         });
       }
     })

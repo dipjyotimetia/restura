@@ -37,3 +37,36 @@ export function droppedByCap(
 ): number {
   return Math.max(0, prevLength + added - max);
 }
+
+/** A connection that keeps a capped message log (Kafka, MQTT). */
+export interface CappedMessageLog<T> {
+  messages: T[];
+  /** Entries evicted by the cap so far (logs say "N older dropped"). */
+  droppedCount?: number;
+}
+
+/**
+ * Append `built` to one connection's log in a `connections` map, keeping the
+ * most recent `max` entries and accumulating `droppedCount`. Returns the new
+ * map, or `null` when the connection is unknown or nothing was added (the
+ * caller then returns its state unchanged). A single entry takes the
+ * one-allocation `capMessages` path; a batch concatenates and slices once.
+ */
+export function appendToConnectionLog<T, C extends CappedMessageLog<T>>(
+  connections: Record<string, C>,
+  connectionId: string,
+  built: readonly T[],
+  max: number = MAX_MESSAGES_PER_CONNECTION
+): Record<string, C> | null {
+  const conn = connections[connectionId];
+  if (!conn || built.length === 0) return null;
+  const dropped = droppedByCap(conn.messages.length, built.length, max);
+  const messages =
+    built.length === 1
+      ? capMessages(conn.messages, built[0] as T, max)
+      : conn.messages.concat(built).slice(dropped);
+  return {
+    ...connections,
+    [connectionId]: { ...conn, messages, droppedCount: (conn.droppedCount ?? 0) + dropped },
+  };
+}

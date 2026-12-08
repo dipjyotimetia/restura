@@ -286,10 +286,10 @@ function SocketIOClient() {
   // Resolves {{var}} in the URL / JSON auth for the live connection only —
   // the stored template is never overwritten (SIO-2).
   const handleConnect = async () => {
-    const resolvedUrl = resolveStreamingText(
-      connection.url,
-      getActiveStreamingVariableScope()
-    ).wire;
+    // Pinned before the awaited cleartext confirm: a tab switch while the dialog
+    // is open must not resolve {{vars}} from another collection's scope.
+    const scope = getActiveStreamingVariableScope();
+    const resolvedUrl = resolveStreamingText(connection.url, scope).wire;
     // ws:// / http:// would carry the auth payload / credential headers in cleartext (#898).
     const jsonAuth = connection.authMode === 'json' ? parseAuthJson(connection.authJson) : null;
     const creds = {
@@ -306,7 +306,7 @@ function SocketIOClient() {
     };
     if (cleartextGuard.needsConfirm(resolvedUrl, creds) && !(await cleartextGuard.confirm()))
       return;
-    connectWithVariables(activeConnectionId);
+    connectWithVariables(activeConnectionId, scope);
   };
 
   const handleDisconnect = () => {

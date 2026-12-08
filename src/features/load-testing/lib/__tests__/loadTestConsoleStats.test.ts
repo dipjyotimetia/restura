@@ -31,7 +31,9 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
     secretVariables: {},
     secretNames: [],
     sendSecretNames: [],
+    collectionId: null,
   })),
+  collectionScopedResolver: vi.fn(() => (text: string) => text),
 }));
 vi.mock('@/store/useRequestStore', () => ({
   useRequestStore: { getState: () => ({ getActiveTab: () => ({ savedRequestId: 'saved-1' }) }) },

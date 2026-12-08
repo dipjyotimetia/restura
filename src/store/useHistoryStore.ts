@@ -10,6 +10,8 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
@@ -45,6 +47,44 @@ interface HistoryState {
 // state). Live cap is read from useSettingsStore.settings.maxHistoryItems.
 const DEFAULT_MAX_HISTORY_ITEMS = 100;
 const DEFAULT_PAGE_SIZE = 20;
+
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const HISTORY_STORE_VERSION = 5;
+
+/**
+ * `merge` drops per-request client-cert key material on web / self-host, but
+ * only in memory: a same-version row (e.g. a desktop backup restored on web)
+ * would keep it on disk until the next send. One forced write follows.
+ */
+const rewriteAfterHydrate = createRewriteAfterHydrate();
+
+/**
+ * The request without its per-request client certificate (same object when it
+ * has none). History never keeps one: the key material is a credential (#924),
+ * and a keyless cert left behind would shadow the host / workspace certificate
+ * when the entry is re-sent on desktop (the handler prefers a request-level
+ * cert), so re-sending falls back to those instead.
+ */
+function withoutRequestClientCert<R extends Request>(request: R): R {
+  const settings = (request as { settings?: unknown }).settings;
+  if (!settings || typeof settings !== 'object' || !('clientCert' in settings)) return request;
+  const { clientCert: _dropped, ...rest } = settings as Record<string, unknown>;
+  return { ...request, settings: rest };
+}
+
+/** The entry without its per-request client certificate; same object when it has none. */
+function historyItemWithoutClientCert(item: HistoryItem): HistoryItem {
+  const request = item.request;
+  const scrubbed = withoutRequestClientCert(request);
+  return scrubbed === request ? item : { ...item, request: scrubbed };
+}
+
+/** An entry has a request object; history consumers read `item.request.type` unguarded. */
+function hasRequest(item: unknown): item is HistoryItem {
+  const request = (item as { request?: unknown } | null)?.request;
+  return !!request && typeof request === 'object';
+}
+
 /**
  * Per-entry cap on the persisted response body (same as the console's
  * `PERSIST_BODY_LIMIT`). The whole history is one blob rewritten on every send,
@@ -73,9 +113,50 @@ export function toHistoryRequest(request: Request): Request {
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
       : request;
-  const blanked = blankSecretSlots(REQUEST_SECRET_SLOTS, { ...slim }) as Record<string, unknown>;
+  // The per-request client certificate is dropped from history on every platform
+  // (see withoutRequestClientCert). Saved collections and tabs keep it on
+  // desktop; history is a log, not a copy of them.
+  const withoutCertKey = withoutRequestClientCert(slim as Request);
+  const blanked = blankSecretSlots(REQUEST_SECRET_SLOTS, { ...withoutCertKey }) as Record<
+    string,
+    unknown
+  >;
   const rows = restoreTemplateRows(slim as Record<string, unknown>, blanked);
   return restoreTemplateAuth(slim as Record<string, unknown>, rows) as unknown as Request;
+}
+
+/**
+ * {@link toHistoryRequest} that fails closed: if the scrub throws on a malformed
+ * request, only its top-level scalars are kept (the URL with credentials
+ * redacted) and the auth block is reset. Headers, params, body, settings
+ * (client certificate) and every other structured field are dropped rather
+ * than stored unscrubbed.
+ */
+export function toHistoryRequestSafely(request: Request): Request {
+  try {
+    return toHistoryRequest(request);
+  } catch {
+    const safe: Record<string, unknown> = {};
+    if (request && typeof request === 'object') {
+      for (const key of Object.keys(request)) {
+        try {
+          const value = (request as unknown as Record<string, unknown>)[key];
+          if (
+            typeof value === 'string' ||
+            typeof value === 'number' ||
+            typeof value === 'boolean'
+          ) {
+            safe[key] = value;
+          }
+        } catch {
+          // An unreadable field is dropped.
+        }
+      }
+    }
+    if (typeof safe.url === 'string') safe.url = redactUrlCredentialsForStorage(safe.url);
+    safe.auth = { type: 'none' };
+    return safe as unknown as Request;
+  }
 }
 
 /**
@@ -180,15 +261,15 @@ export function scrubHistoryItem(entry: HistoryItem): HistoryItem {
   try {
     return {
       ...entry,
-      request: toHistoryRequest(entry.request),
+      request: toHistoryRequestSafely(entry.request),
       ...(entry.response && { response: toHistoryResponse(entry.response) }),
       ...(typeof entry.resolvedUrl === 'string' && {
         resolvedUrl: toHistoryResolvedUrl(entry.resolvedUrl),
       }),
     };
   } catch {
-    const { response: _r, resolvedUrl: _u, ...rest } = entry;
-    return rest as HistoryItem;
+    const { response: _r, resolvedUrl: _u, request, ...rest } = entry;
+    return { ...rest, request: toHistoryRequestSafely(request) } as HistoryItem;
   }
 }
 
@@ -235,7 +316,7 @@ export const useHistoryStore = create<HistoryState>()(
           const newItem: HistoryItem = {
             // A timestamp alone collides for two sends in one millisecond.
             id: `history-${uuidv4()}`,
-            request: toHistoryRequest(request),
+            request: toHistoryRequestSafely(request),
             ...(response !== undefined && { response: toHistoryResponse(response) }),
             ...(resolvedUrl !== undefined && {
               resolvedUrl: toHistoryResolvedUrl(resolvedUrl, activeSecretValues()),
@@ -324,9 +405,12 @@ export const useHistoryStore = create<HistoryState>()(
       name: 'history-storage',
       // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time
       // redaction (#924); v5: also scrub inline auth secrets (handles kept).
-      version: 5,
+      version: HISTORY_STORE_VERSION,
       storage: dexieStorageAdapters.history(),
       migrate: (persistedState, version) => {
+        if (holdNewerRow('history', 'history-storage', version, HISTORY_STORE_VERSION)) {
+          return persistedState as HistoryState;
+        }
         let state = persistedState as HistoryState | null;
         if (state && version < 3 && Array.isArray(state.history)) {
           state = {
@@ -341,9 +425,22 @@ export const useHistoryStore = create<HistoryState>()(
           };
         }
         if (state && version < 5 && Array.isArray(state.history)) {
-          state = { ...state, history: state.history.map(scrubHistoryItem) };
+          // An entry without a request object is dropped: nothing to scrub, and
+          // consumers dereference `item.request`.
+          state = { ...state, history: state.history.filter(hasRequest).map(scrubHistoryItem) };
         }
         return state as HistoryState;
+      },
+      // Runs on every rehydrate (after `migrate` when the version changed), like
+      // the collection / request-tab / settings stores.
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<HistoryState>;
+        const merged = { ...currentState, ...persisted };
+        if (!Array.isArray(merged.history)) return merged;
+        const valid = merged.history.filter(hasRequest);
+        if (valid.length !== merged.history.length) rewriteAfterHydrate.mark();
+        const history = rewriteAfterHydrate.scrubEach(valid, historyItemWithoutClientCert);
+        return { ...merged, history };
       },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
@@ -351,6 +448,7 @@ export const useHistoryStore = create<HistoryState>()(
         }
         if (state) {
           console.debug('History store rehydrated from Dexie successfully');
+          rewriteAfterHydrate.onHydrated(useHistoryStore);
         }
       },
       partialize: (state) => ({

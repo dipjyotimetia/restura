@@ -17,7 +17,7 @@ export function scrubRequestClientCert<R extends CollectionRequest>(request: R):
   const scrubbed = withoutClientCertKeyMaterial(
     cert as Parameters<typeof withoutClientCertKeyMaterial>[0]
   );
-  if (Object.keys(scrubbed).length === Object.keys(cert).length) return request;
+  if (scrubbed === cert) return request;
   return { ...request, settings: { ...settings, clientCert: scrubbed } };
 }
 
@@ -42,11 +42,16 @@ function scrubItems(items: CollectionItem[] | undefined): CollectionItem[] | und
 /** Collections with every saved request's client-cert private material removed. */
 export function scrubCollectionsClientCert(collections: Collection[]): Collection[] {
   if (!Array.isArray(collections)) return collections;
-  return collections.map((collection) => {
+  let changed = false;
+  const next = collections.map((collection) => {
     if (!collection || typeof collection !== 'object') return collection;
     const items = scrubItems(collection.items);
-    return items === collection.items ? collection : { ...collection, items: items ?? [] };
+    if (items === collection.items) return collection;
+    changed = true;
+    return { ...collection, items: items ?? [] };
   });
+  // Same array when nothing changed (callers detect a change by reference).
+  return changed ? next : collections;
 }
 
 /** Platform gate: scrub on web/self-host, pass through on desktop. */

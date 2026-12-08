@@ -17,10 +17,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HttpRequest, RequestSettingsOverride } from '@shared/types';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedRequest } from '../../collectionLoader';
 import { executeHttp } from '../http';
-import { requestConnectOptions } from '../http-transport';
+import {
+  keylessClientCertWarning,
+  requestConnectOptions,
+  requestDispatcher,
+} from '../http-transport';
 import type { ExecuteOptions } from '../types';
 
 const hasOpenssl = (() => {
@@ -258,5 +262,84 @@ describe('requestConnectOptions', () => {
 
   it('adds nothing for the default verifySsl:true (run flags still apply)', () => {
     expect(requestConnectOptions({ verifySsl: true })).toEqual({ ok: true, connect: {} });
+  });
+});
+
+describe('saved client certificate without key material', () => {
+  const PEM = '-----BEGIN CERTIFICATE-----\nweb-saved\n-----END CERTIFICATE-----';
+  const keyless: RequestSettingsOverride = { clientCert: { format: 'pem', cert: PEM } };
+  const req = (name: string, settings: RequestSettingsOverride | undefined) => ({
+    name,
+    settings,
+  });
+
+  it('warns once, up front, naming the request and counting the rest', () => {
+    expect(keylessClientCertWarning([req('A', keyless)], undefined)).toMatch(
+      /^\[restura\] WARNING: .*request "A" has no private key.*--client-cert and --client-key/
+    );
+    expect(
+      keylessClientCertWarning(
+        [req('A', keyless), req('B', undefined), req('C', keyless)],
+        undefined
+      )
+    ).toContain('request "A" (and 1 more)');
+  });
+
+  it('says nothing when the run supplies --client-cert / --client-key, or for usable / absent certs', () => {
+    expect(keylessClientCertWarning([req('A', keyless)], { cert: 'c', key: 'k' })).toBeUndefined();
+    expect(
+      keylessClientCertWarning(
+        [
+          req('A', { clientCert: { format: 'pem', cert: PEM, key: 'k' } }),
+          req('B', { clientCert: { format: 'pfx', pfx: 'AAAA' } }),
+          req('D', undefined),
+        ],
+        undefined
+      )
+    ).toBeUndefined();
+  });
+
+  it('warns for a bare {format} stub: a scrubbed PFX cert or mTLS switched on without a file', () => {
+    // Web / self-host keep only `{ format: 'pfx' }` of a desktop PFX cert, and the
+    // per-request mTLS switch saves the same stub; clearing removes clientCert.
+    expect(
+      keylessClientCertWarning([req('P', { clientCert: { format: 'pfx' } })], undefined)
+    ).toMatch(/request "P" has no private key/);
+    expect(
+      keylessClientCertWarning([req('E', { clientCert: { format: 'pem' } })], undefined)
+    ).toMatch(/request "E"/);
+  });
+
+  it('the pinned transport refuses a bare PFX stub without building a dispatcher', async () => {
+    const fetcher = vi.fn();
+    const outcome = await executeHttp(
+      item('http://127.0.0.1:9/x', { clientCert: { format: 'pfx' }, verifySsl: false }),
+      { allowLocalhost: true, fetcher } as unknown as Parameters<typeof executeHttp>[1]
+    );
+    expect(outcome.passed).toBe(false);
+    expect(outcome.errorMessage).toMatch(/no private key.*not sent/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('the executor itself writes nothing to stderr for a keyless cert', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const opts = { allowLocalhost: true } as Parameters<typeof requestDispatcher>[2];
+      expect(requestDispatcher(keyless, 'https://api.test/', opts)).toEqual({ ok: true });
+      expect(write).not.toHaveBeenCalled();
+    } finally {
+      write.mockRestore();
+    }
+  });
+
+  it('the pinned transport (agent tools) refuses a keyless cert instead of sending without mTLS', async () => {
+    const fetcher = vi.fn();
+    const outcome = await executeHttp(item('http://127.0.0.1:9/x', keyless), {
+      allowLocalhost: true,
+      fetcher,
+    } as unknown as Parameters<typeof executeHttp>[1]);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.errorMessage).toMatch(/no private key.*not sent/);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

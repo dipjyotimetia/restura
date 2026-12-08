@@ -9,6 +9,8 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { redactMcpRequestForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { disposeRetainedMonacoModelsForOwner } from '@/lib/shared/monacoModelLifecycle';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateRequestUpdate } from '@/lib/shared/store-validators';
 import type {
@@ -255,6 +257,15 @@ function dispatchTabCleanup(closedTabIds: string[]): void {
     }
   }
 }
+
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const REQUEST_STORE_VERSION = 5;
+
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep client-cert plaintext on disk until the next write.
+ */
+const rewriteAfterHydrate = createRewriteAfterHydrate();
 
 export const useRequestStore = create<RequestState>()(
   persist(
@@ -619,7 +630,7 @@ export const useRequestStore = create<RequestState>()(
       name: 'request-storage',
       // v5: per-request client-cert key material dropped on web (see `merge`;
       // the bump makes zustand rewrite the stored row).
-      version: 5,
+      version: REQUEST_STORE_VERSION,
       storage: dexieStorageAdapters.requestTabs(),
       partialize: (state) => ({
         // streamingEvents: AsyncIterables can't serialize, and active streams
@@ -639,6 +650,9 @@ export const useRequestStore = create<RequestState>()(
         activeTabId: state.activeTabId,
       }),
       migrate: (persistedState: unknown, version) => {
+        if (holdNewerRow('requestTabs', 'request-storage', version, REQUEST_STORE_VERSION)) {
+          return persistedState as never;
+        }
         // v0/v1: pre-Dexie shape lived in localStorage
         // v2:    Dexie-backed but still per-protocol slots
         // v3:    tabs[] + activeTabId
@@ -688,7 +702,7 @@ export const useRequestStore = create<RequestState>()(
           ...((persistedState ?? {}) as Partial<RequestState>),
         } as RequestState;
         const tabs = Array.isArray(merged.tabs)
-          ? merged.tabs.map((tab) => {
+          ? rewriteAfterHydrate.scrubEach(merged.tabs, (tab) => {
               if (!tab?.request) return tab;
               const request = requestClientCertForPlatform(tab.request);
               return request === tab.request ? tab : { ...tab, request };
@@ -704,6 +718,9 @@ export const useRequestStore = create<RequestState>()(
           return { ...merged, tabs, activeTabId: tabs[0]?.id ?? null };
         }
         return { ...merged, tabs };
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state) rewriteAfterHydrate.onHydrated(useRequestStore);
       },
     }
   )

@@ -107,7 +107,7 @@ export function useRequestRunner() {
         if (controllers.get(runKey) === ctrl) controllers.delete(runKey);
       };
 
-      // Build the variables map from every scope the active request can resolve:
+      // Build the variables map from every scope the sending tab's request can resolve:
       // active environment + workspace globals + the request's collection vars
       // (precedence globals < env < collection). gRPC unary substitution reads
       // this map directly, so collection/global vars must live here, not only in
@@ -117,7 +117,7 @@ export function useRequestRunner() {
         environmentValues,
         secretVariables,
         sendSecretNames,
-      } = buildActiveRequestVariableResolution();
+      } = buildActiveRequestVariableResolution(originTabId ?? undefined);
 
       // Capture script results emitted by the protocol so we can both push
       // them to the originating tab (so the Console panel updates) AND surface

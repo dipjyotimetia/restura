@@ -100,4 +100,37 @@ describe('per-request client-cert key material (ADR-0007, http.mtls)', () => {
     expect(JSON.stringify(collectionOut)).toContain('per-request-secret');
     expect(JSON.stringify(tabsOut)).toContain('per-request-secret');
   });
+
+  it('web: a same-version row with key material is rewritten scrubbed after hydrate', async () => {
+    const saved = new Map<string, unknown>([
+      ['collection-storage', { state: { collections: [collectionWithCert()] }, version: 5 }],
+    ]);
+    const setItem = vi.fn((name: string, value: unknown) => {
+      saved.set(name, value);
+    });
+    const original = useCollectionStore.persist.getOptions().storage;
+    useCollectionStore.persist.setOptions({
+      storage: {
+        getItem: (name) => structuredClone(saved.get(name)) as never,
+        setItem,
+        removeItem: (name) => {
+          saved.delete(name);
+        },
+      },
+    });
+    try {
+      await useCollectionStore.persist.rehydrate();
+      expect(setItem).toHaveBeenCalledTimes(1);
+      const json = JSON.stringify(saved.get('collection-storage'));
+      expect(json).not.toContain('per-request-secret');
+      expect(json).toContain('BEGIN CERTIFICATE');
+
+      // A clean row is not rewritten.
+      setItem.mockClear();
+      await useCollectionStore.persist.rehydrate();
+      expect(setItem).not.toHaveBeenCalled();
+    } finally {
+      useCollectionStore.persist.setOptions({ storage: original });
+    }
+  });
 });

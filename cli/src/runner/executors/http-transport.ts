@@ -165,6 +165,49 @@ function requestProxy(
 }
 
 /**
+ * A saved client certificate the CLI cannot present (no `.pfx`, no PEM key).
+ * A bare `{format}` stub counts: it is what a desktop PFX certificate becomes
+ * once web / self-host drop its key material, and what turning on per-request
+ * mTLS without picking a file saves. Clearing a certificate removes
+ * `clientCert` entirely, so a stub always means mTLS was asked for.
+ */
+export function isKeylessClientCert(settings: RequestSettingsOverride | undefined): boolean {
+  const cc = settings?.clientCert;
+  if (!cc || typeof cc !== 'object') return false;
+  return !cc.pfx && !(cc.cert && cc.key);
+}
+
+/**
+ * A saved client certificate without usable private material (no `.pfx`, or a
+ * PEM cert without its key) cannot be presented. That is the shape of every
+ * certificate saved outside the desktop app, which never stores the key
+ * (ADR-0007). Computed once before anything is sent, like
+ * {@link collectionTlsOverrideWarning}, so it reaches stderr ahead of the live
+ * dashboard and reporters, and names the requests it affects.
+ *
+ * Deliberately a warning, not a refusal: a keyless cert is the normal shape of
+ * a collection saved on web or self-host, and many servers make mTLS optional,
+ * so refusing would break runs that work. The request still goes out without
+ * mTLS; a server that requires it rejects the handshake, which the run reports.
+ * `--client-cert` / `--client-key` supply a certificate for the whole run.
+ */
+export function keylessClientCertWarning(
+  requests: ReadonlyArray<{ name: string; settings: RequestSettingsOverride | undefined }>,
+  runTls: ExecuteOptions['tls']
+): string | undefined {
+  if (runTls?.cert && runTls.key) return undefined;
+  const hits = requests.filter((r) => isKeylessClientCert(r.settings));
+  const first = hits[0];
+  if (!first) return undefined;
+  const more = hits.length > 1 ? ` (and ${hits.length - 1} more)` : '';
+  return (
+    `[restura] WARNING: the saved client certificate on request "${first.name}"${more} has no ` +
+    'private key (only the desktop app stores one), so it is sent without mTLS. ' +
+    'Pass --client-cert and --client-key to present a certificate.\n'
+  );
+}
+
+/**
  * A dispatcher for this request when its settings need one (the caller closes
  * it once the response is read), `undefined` to use the run's transport, or a
  * refusal. The request's TLS options layer over the run's TLS flags; its own

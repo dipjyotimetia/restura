@@ -27,7 +27,10 @@ import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReade
 import { applyUrlInput } from '@/features/http/lib/urlQuery';
 import { useActiveStreamStore } from '@/features/http/store/useActiveStreamStore';
 import { useKeyValueCollection } from '@/hooks/useKeyValueCollection';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { isElectron } from '@/lib/shared/platform';
 import { replayableAsyncIterable } from '@/lib/shared/replayableAsyncIterable';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
@@ -36,7 +39,6 @@ import { buildValueMap } from '@/lib/shared/variableScopes';
 import { useActiveRequest } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -262,7 +264,6 @@ export function useHttpRequestPage() {
   const setStreamingEventsForTab = useRequestStore((s) => s.setStreamingEventsForTab);
   const clearStreamingEventsForTab = useRequestStore((s) => s.clearStreamingEventsForTab);
   const addHistoryItem = useHistoryStore((s) => s.addHistoryItem);
-  const resolveVariables = useEnvironmentStore((s) => s.resolveVariables);
   const globalSettings = useSettingsStore((s) => s.settings);
   const addEntry = useConsoleStore((s) => s.addEntry);
 
@@ -375,6 +376,7 @@ export function useHttpRequestPage() {
         environmentValues: environmentVars,
         secretVariables,
         sendSecretNames,
+        collectionId,
       } = buildActiveRequestVariableResolution(originTabId);
 
       // Resolve the owning collection (if this request is saved in one) so
@@ -404,8 +406,7 @@ export function useHttpRequestPage() {
       // The executor resolves after awaiting the pre-request script; unscoped,
       // it would read whichever tab is active by then and let another
       // collection's environment (secrets included) answer this request.
-      const storeScope = { collectionId: collection?.id ?? null };
-      const resolveForSend = (text: string) => resolveVariables(text, storeScope);
+      const resolveForSend = collectionScopedResolver(collectionId);
 
       // Web: an SSE / NDJSON / JSON Lines Accept streams into the response
       // panel (the proxy answers it with a raw pass-through). Desktop's HTTP
@@ -607,7 +608,6 @@ export function useHttpRequestPage() {
   }, [
     httpRequest,
     setLoading,
-    resolveVariables,
     setScriptResultForTab,
     setStreamingEventsForTab,
     clearStreamingEventsForTab,

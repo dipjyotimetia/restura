@@ -191,6 +191,36 @@ describe('runOwsWorkspaceWorkflow', () => {
     });
   });
 
+  it('warns once up front when a bound request has a keyless saved client certificate', async () => {
+    const root = await createWorkspace();
+    const keyless: LoadedRequest = {
+      ...request,
+      request: {
+        ...request.request,
+        settings: { clientCert: { format: 'pem', cert: '-----BEGIN CERTIFICATE-----' } },
+      } as LoadedRequest['request'],
+    };
+    const warn = vi.fn();
+    const executeHttp = vi
+      .fn()
+      .mockResolvedValue({ status: 200, passed: true, durationMs: 1, bodyBytes: 2 });
+    await runOwsWorkspaceWorkflow(
+      root,
+      'billing',
+      { variables: {}, timeoutMs: 1_000, allowLocalhost: false },
+      {
+        loadCollection: vi.fn().mockResolvedValue({ ...loadedCollection, requests: [keyless] }),
+        executeHttp,
+        warn,
+      }
+    );
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/request "Get billing" has no private key/);
+    expect(warn.mock.calls[0]?.[0]).toMatch(/Workflow runs cannot supply a certificate/);
+    expect(warn.mock.calls[0]?.[0]).not.toMatch(/--client-cert/);
+    expect(executeHttp).toHaveBeenCalledTimes(1);
+  });
+
   it('resolves percent-encoded logical OpenCollection request paths', async () => {
     const root = await createWorkspace('Users/Saved%20request');
     const nestedRequest: LoadedRequest = {

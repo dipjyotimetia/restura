@@ -4,6 +4,7 @@
  * Split out of dexie-storage.ts; that module re-exports the public API.
  */
 
+import { isSideRowName } from './sideRowNames';
 import { signalPeerChanged } from './storageEvents';
 
 /**
@@ -94,6 +95,13 @@ interface SyncMessage {
 const peerStale = new Set<string>();
 const peerRehydrators = new Map<string, () => unknown>();
 /**
+ * Per-row count of peer writes heard. A write captures it when issued; a
+ * snapshot issued before a peer write that is still queued or encrypting when
+ * the peer write arrives is older than the peer's row, so the adapter skips it
+ * instead of landing it after (or racing) the rehydrate.
+ */
+const peerGeneration = new Map<string, number>();
+/**
  * Keys whose peer-triggered rehydrate is in flight (count, for overlapping
  * peer messages). A write ISSUED while its key is listed here is the rehydrate's
  * own echo (zustand re-persists a migrated row; onRehydrate hooks may setState)
@@ -115,6 +123,8 @@ function getSyncChannel(): BroadcastChannel | null {
     channel.onmessage = (event: MessageEvent<SyncMessage>) => {
       const msg = event.data;
       if (!msg || typeof msg.table !== 'string' || typeof msg.name !== 'string') return;
+      // Older builds announce side-row writes; no store hydrates from those.
+      if (isSideRowName(msg.name)) return;
       handlePeerWrite(`${msg.table}/${msg.name}`);
     };
     syncChannel = channel;
@@ -126,13 +136,17 @@ function getSyncChannel(): BroadcastChannel | null {
 
 function handlePeerWrite(key: string): void {
   if (typeof window === 'undefined') return;
+  peerGeneration.set(key, (peerGeneration.get(key) ?? 0) + 1);
   const rehydrate = peerRehydrators.get(key);
   if (rehydrate) {
     peerRehydrating.set(key, (peerRehydrating.get(key) ?? 0) + 1);
     const done = () => {
       const n = (peerRehydrating.get(key) ?? 1) - 1;
-      if (n > 0) peerRehydrating.set(key, n);
-      else peerRehydrating.delete(key);
+      if (n > 0) {
+        peerRehydrating.set(key, n);
+        return;
+      }
+      peerRehydrating.delete(key);
     };
     try {
       void Promise.resolve(rehydrate())
@@ -159,14 +173,22 @@ export function listenForPeerWrites(): void {
   getSyncChannel();
 }
 
+/** The row's peer-write generation; capture it when a write is issued. */
+export function peerWriteGeneration(key: string): number {
+  return peerGeneration.get(key) ?? 0;
+}
+
 /** True while a peer-triggered rehydrate of `key` runs; capture it when a write is issued. */
 export function isPeerRehydrating(key: string): boolean {
   return peerRehydrating.has(key);
 }
 
-/** Announce a completed write to peers. `echo` writes (see above) are not announced. */
+/**
+ * Announce a completed write to peers. `echo` writes (see above) and side-row
+ * writes are not announced.
+ */
 export function broadcastWrite(tableName: string, name: string, echo = false): void {
-  if (echo) return;
+  if (echo || isSideRowName(name)) return;
   try {
     getSyncChannel()?.postMessage({ table: tableName, name } satisfies SyncMessage);
   } catch {
@@ -178,6 +200,11 @@ export function broadcastWrite(tableName: string, name: string, echo = false): v
  * Opt a store into live cross-tab sync: `rehydrate` (typically
  * `() => useStore.persist.rehydrate()`) runs when another tab writes this row.
  * Stores that do not register are marked stale instead (see above).
+ *
+ * Last writer wins: a local write that loses to a peer write (issued before
+ * the peer's, or before the rehydrate read settled) is dropped, and the
+ * rehydrate replaces memory with the peer's row. The edit is not re-applied;
+ * the user sees the peer's data, consistent with the stale latch.
  */
 export function registerPeerRehydrator(
   tableName: string,
@@ -222,6 +249,7 @@ export function resetWriteCoordinationForTests(): void {
   peerStale.clear();
   peerRehydrators.clear();
   peerRehydrating.clear();
+  peerGeneration.clear();
   writeBlocked.clear();
   writeQueues.clear();
   syncChannel?.close();

@@ -26,7 +26,7 @@ import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token, toProtocolAuth } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
-import { requestDispatcher } from './http-transport';
+import { isKeylessClientCert, requestDispatcher } from './http-transport';
 import type { ExecuteOptions, ExecuteOutcome } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
 
@@ -113,6 +113,16 @@ export async function executeHttp(
   // dispatcher over the run's flags, or refuse the request — never ignored.
   // Agent tools pass a DNS-pinned `opts.fetcher` that such settings would
   // bypass, so there they refuse instead.
+  // A keyless saved certificate needs no dispatcher of its own, so
+  // `requestDispatcher` lets it through; on the pinned transport no run-level
+  // certificate exists either, and nothing warns up front, so refuse rather
+  // than send without mTLS silently. Checked first so no dispatcher is built
+  // (and left unclosed) for a request that is refused anyway.
+  if (opts.fetcher && isKeylessClientCert(req.settings)) {
+    return refusedOutcome(
+      'The saved client certificate has no private key (only the desktop app stores one) and this pinned transport cannot present one; the request was not sent.'
+    );
+  }
   const transport = requestDispatcher(req.settings, url, opts);
   if (!transport.ok) return refusedOutcome(transport.error);
   const requestOwnDispatcher = transport.dispatcher;

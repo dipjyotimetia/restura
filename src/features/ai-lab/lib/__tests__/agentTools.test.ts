@@ -485,6 +485,49 @@ describe('Restura request agent tools', () => {
     expect(resolveSpy).toHaveBeenCalledWith('{{x}}', { collectionId: 'owner-c' });
   });
 
+  it("never resolves a token from another collection's environment", async () => {
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'env-b',
+          name: 'Collection B env',
+          collectionId: 'collection-b',
+          variables: [
+            { id: 'b-token', key: 'token', value: 'b-secret-token', enabled: true, secret: true },
+          ],
+        },
+      ],
+      activeEnvironmentId: 'env-b',
+    });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'collection-a',
+          name: 'A',
+          items: [{ id: 'a-item', name: 'A request', type: 'request', request: request() }],
+        },
+        { id: 'collection-b', name: 'B', items: [] },
+      ],
+      activeCollectionId: null,
+    });
+    executeRequestMock.mockResolvedValue({
+      response: response(),
+      sentHeaders: {},
+      transportOk: true,
+    });
+
+    const [tool] = await resolveResturaAgentTools([
+      { kind: 'restura-request', requestId: 'a-item' },
+    ]);
+    await tool!.execute({}, { signal: new AbortController().signal });
+
+    const options = executeRequestMock.mock.calls[0]?.[0];
+    expect(options?.envVars).toEqual({});
+    expect(options?.environmentVars).toEqual({});
+    expect(JSON.stringify(options?.envVars)).not.toContain('b-secret-token');
+    expect(options?.resolveVariables('{{token}}')).toBe('{{token}}');
+  });
+
   it('resolves folder auth only from the owning collection when request IDs collide', async () => {
     useCollectionStore.setState({
       collections: [

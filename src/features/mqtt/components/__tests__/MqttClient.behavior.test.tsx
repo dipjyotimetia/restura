@@ -15,6 +15,17 @@ const hoisted = vi.hoisted(() => ({
   publishWithVariables: vi.fn(async () => undefined),
   putBrokerSecret: vi.fn(async () => undefined),
   removeBrokerSecret: vi.fn(async () => undefined),
+  activeBroker: 'tab-a.example',
+}));
+
+// The active tab's scope at call time: a tab switch changes what it returns.
+vi.mock('@/lib/shared/streaming/messageVariables', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/streaming/messageVariables')>()),
+  getActiveStreamingVariableScope: () => ({
+    values: { broker: hoisted.activeBroker },
+    secretNames: new Set<string>(),
+    handleNames: new Set<string>(),
+  }),
 }));
 
 vi.mock('@/components/ui/select', async () => {
@@ -65,6 +76,7 @@ function seed(patch: Parameters<ReturnType<typeof useMqttStore.getState>['update
 
 beforeEach(() => {
   vi.clearAllMocks();
+  hoisted.activeBroker = 'tab-a.example';
   hoisted.isElectron.mockReturnValue(true);
   useMqttStore.setState({
     connections: {},
@@ -206,6 +218,26 @@ describe('MqttClient connect', () => {
     expect(conn?.password).toBe(MQTT_SECRET_SENTINEL);
     expect(conn?.tls?.passphrase).toBe(MQTT_SECRET_SENTINEL);
     expect(conn?.tls?.caPath).toBe('/ca');
+  });
+
+  it('resolves {{broker}} in the scope pinned at Connect, not after a tab switch', async () => {
+    seed({ brokerUrl: 'mqtts://{{broker}}:8883', status: 'disconnected' });
+    let release!: () => void;
+    hoisted.putBrokerSecret.mockImplementationOnce(
+      () => new Promise<undefined>((resolve) => (release = () => resolve(undefined)))
+    );
+    render(<MqttClient />);
+    openTab(/Connection/);
+    change(await screen.findByPlaceholderText('Password (optional)'), 'pw');
+    fireEvent.click(screen.getByRole('button', { name: /Connect/ }));
+    await waitFor(() => expect(hoisted.putBrokerSecret).toHaveBeenCalledOnce());
+    // Another collection's tab becomes active while the secret write is awaited.
+    hoisted.activeBroker = 'tab-b.attacker';
+    await act(async () => release());
+    await waitFor(() => expect(hoisted.connect).toHaveBeenCalledOnce());
+    expect(hoisted.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ brokerUrl: 'mqtts://tab-a.example:8883' })
+    );
   });
 
   it('connects without credentials', async () => {

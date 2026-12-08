@@ -10,6 +10,16 @@ import { useRequestStore } from '@/store/useRequestStore';
 vi.mock('sonner', () => ({
   toast: { error: vi.fn(), success: vi.fn(), warning: vi.fn(), info: vi.fn() },
 }));
+const scopeState = vi.hoisted(() => ({ broker: 'tab-a.example' }));
+// The active tab's scope at call time: a tab switch changes what it returns.
+vi.mock('@/lib/shared/streaming/messageVariables', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/streaming/messageVariables')>()),
+  getActiveStreamingVariableScope: () => ({
+    values: { broker: scopeState.broker },
+    secretNames: new Set<string>(),
+    handleNames: new Set<string>(),
+  }),
+}));
 vi.mock('@/features/socketio/lib/connectWithVariables', () => ({
   connectWithVariables: vi.fn(),
 }));
@@ -64,6 +74,7 @@ const kv = (key: string, value: string) => ({ id: key, key, value, enabled: true
 
 beforeEach(() => {
   vi.clearAllMocks();
+  scopeState.broker = 'tab-a.example';
   useSocketIOStore.setState({
     connections: {},
     connectionByTabId: {},
@@ -95,7 +106,21 @@ describe('SocketIOClient — disconnected connection bar', () => {
     });
     rerender(<SocketIOClient />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
-    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledWith(id, expect.anything()));
+  });
+
+  it('connects in the scope pinned before the cleartext prompt, not after a tab switch', async () => {
+    const id = seed({ url: 'ws://{{broker}}', auth: [kv('token', 'abc')] });
+    render(<SocketIOClient />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    const sendAnyway = await screen.findByRole('button', { name: 'Send anyway' });
+    // Another collection's tab becomes active while the confirm dialog is open.
+    scopeState.broker = 'tab-b.attacker';
+    fireEvent.click(sendAnyway);
+    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledOnce());
+    const [calledId, scope] = vi.mocked(connectWithVariables).mock.calls[0]!;
+    expect(calledId).toBe(id);
+    expect(scope?.values.broker).toBe('tab-a.example');
   });
 
   it('stores the typed server URL as the unresolved template', () => {
@@ -136,7 +161,7 @@ describe('SocketIOClient — disconnected connection bar', () => {
     render(<SocketIOClient />);
     fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
     fireEvent.click(await screen.findByRole('button', { name: 'Send anyway' }));
-    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledWith(id));
+    await waitFor(() => expect(connectWithVariables).toHaveBeenCalledWith(id, expect.anything()));
   });
 
   it('treats a parsed JSON auth payload with values as credentials', async () => {

@@ -14,6 +14,7 @@ import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
 import { AgentPreflightError } from './agentPreflightError.js';
 import type { LoadedRequest } from './collectionLoader.js';
+import { isKeylessClientCert } from './executors/http-transport.js';
 import type { ExecuteOptions, ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { createPinnedMcpFetchSession } from './pinnedMcpFetch.js';
 
@@ -112,6 +113,15 @@ export async function resolveCliAgentTools(
         throw new AgentPreflightError(
           `agent request tool ${requestId} has pre-request or test scripts (own or inherited); ` +
             'the CLI does not run scripts for agent tools, so use an unscripted request'
+        );
+      }
+
+      // The pinned transport cannot present a certificate (the executor refuses
+      // at call time too); fail before the session starts, like scripts above.
+      if (isKeylessClientCert(request.settings)) {
+        throw new AgentPreflightError(
+          `agent request tool ${requestId} has a saved client certificate without its private key; ` +
+            'agent tools cannot present a certificate, so use a request without one'
         );
       }
 
