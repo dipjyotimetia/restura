@@ -116,6 +116,9 @@ const DEFAULT_STATE: PersistedAiLabState = {
   agentUnredactedSuites: {},
 };
 
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const AI_LAB_STORE_VERSION = 4;
+
 const RECENT_MODEL_LIMIT = 20;
 let reportMutationQueue: Promise<void> = Promise.resolve();
 
@@ -529,8 +532,8 @@ export const useAiLabStore = create<AiLabState>()(
     {
       name: 'ai-lab-store',
       storage: dexieStorageAdapters.aiLab(),
-      version: 4,
-      migrate: guardNewerRows('aiLab', 'ai-lab-store', 4, migrateAiLabState),
+      version: AI_LAB_STORE_VERSION,
+      migrate: guardNewerRows('aiLab', 'ai-lab-store', AI_LAB_STORE_VERSION, migrateAiLabState),
       partialize: (state) => ({
         providers: state.providers,
         prompts: state.prompts,

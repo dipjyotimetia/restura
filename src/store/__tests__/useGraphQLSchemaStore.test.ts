@@ -118,6 +118,23 @@ describe('schemaCacheKey', () => {
     expect(schemaCacheKey('{{h}}/g')).not.toBe(a);
     spy.mockRestore();
   });
+
+  it('resolves with the given collection scope (fetchSchema pins it from tabId)', async () => {
+    const { useEnvironmentStore } = await import('@/store/useEnvironmentStore');
+    const spy = vi.spyOn(useEnvironmentStore.getState(), 'resolveVariables');
+    spy.mockImplementation((t: string, scope?: { collectionId: string | null }) =>
+      t.replace('{{h}}', scope?.collectionId ?? 'active')
+    );
+    expect(schemaCacheKey('{{h}}/g', { collectionId: 'c1' })).not.toBe(schemaCacheKey('{{h}}/g'));
+    expect(spy).toHaveBeenLastCalledWith('{{h}}/g', undefined);
+
+    introspectSchema.mockResolvedValueOnce(ok(1));
+    await useGraphQLSchemaStore.getState().fetchSchema('{{h}}/g', { tabId: 'no-such-tab' });
+    // An unknown tab has no collection: resolved with `null`, not the active tab's scope.
+    expect(spy).toHaveBeenCalledWith('{{h}}/g', { collectionId: null });
+    expect(introspectSchema).toHaveBeenCalledWith('{{h}}/g', { tabId: 'no-such-tab' });
+    spy.mockRestore();
+  });
 });
 
 describe('useGraphQLSchemaStore cache semantics and accessors', () => {

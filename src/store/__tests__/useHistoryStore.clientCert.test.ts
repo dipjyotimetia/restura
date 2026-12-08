@@ -80,6 +80,46 @@ describe('history: per-request client-cert key material (ADR-0007, http.mtls)', 
     expect(json).toContain('"old"');
   });
 
+  it('web: a same-version v5 row with key material is scrubbed in memory and rewritten once', async () => {
+    const row = {
+      state: { history: [{ id: 'restored', timestamp: 1, request: certRequest() }], favorites: [] },
+      version: useHistoryStore.persist.getOptions().version,
+    };
+    const saved = new Map<string, unknown>([['history-storage', row]]);
+    const setItem = vi.fn((name: string, value: unknown) => {
+      saved.set(name, value);
+    });
+    const original = useHistoryStore.persist.getOptions().storage;
+    useHistoryStore.persist.setOptions({
+      storage: {
+        getItem: (name) => structuredClone(saved.get(name)) as never,
+        setItem,
+        removeItem: (name) => {
+          saved.delete(name);
+        },
+      },
+    });
+    try {
+      await useHistoryStore.persist.rehydrate();
+      const memory = JSON.stringify(useHistoryStore.getState().history);
+      expect(memory).not.toContain('history-secret');
+      expect(memory).toContain('"restored"');
+      expect(setItem).toHaveBeenCalledTimes(1);
+      const disk = JSON.stringify(saved.get('history-storage'));
+      for (const leaked of ['history-secret', 'pfx-bytes-secret', 'inline-pass']) {
+        expect(disk).not.toContain(leaked);
+      }
+      expect(disk).toContain('BEGIN CERTIFICATE');
+
+      // The now-clean row is not rewritten.
+      setItem.mockClear();
+      await useHistoryStore.persist.rehydrate();
+      expect(setItem).not.toHaveBeenCalled();
+    } finally {
+      useHistoryStore.persist.setOptions({ storage: original });
+    }
+  });
+
   it('fails closed when the scrub throws: no structured field survives unscrubbed', () => {
     const request = certRequest() as unknown as Record<string, unknown>;
     request.url = 'https://user:pw@api.test/x';

@@ -38,7 +38,6 @@ import {
   isPeerStale,
   isPersistenceFrozen,
   listenForPeerWrites,
-  notePeerDroppedWrite,
   peerWriteGeneration,
   resetWriteCoordinationForTests,
   rowWriteBlockReason,
@@ -307,12 +306,13 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
-  /** True (and the drop noted) when a peer wrote the row after this change was issued. */
-  const supersededByPeer = (name: string, generation: number): boolean => {
-    if (generation === peerWriteGeneration(failKey(name))) return false;
-    notePeerDroppedWrite(failKey(name));
-    return true;
-  };
+  /**
+   * True when a peer wrote the row after this change was issued: the change is
+   * dropped (last writer wins; the peer rehydrate replaces memory, see
+   * writeCoordination `registerPeerRehydrator`).
+   */
+  const supersededByPeer = (name: string, generation: number): boolean =>
+    generation !== peerWriteGeneration(failKey(name));
 
   /**
    * Side-effect-free read for non-hydration callers (readPersistedItem): no

@@ -42,6 +42,19 @@ describe('hand-wired stores keep rows from a newer build read-only', () => {
     }
   );
 
+  // Together with the newer-row test above this pins the guard's version to
+  // exactly the `persist` version: a guard below it blocks a current row, a
+  // guard above it lets a newer row through.
+  it.each(handWired)(
+    '%s guards at exactly its persist version (a current row is not blocked)',
+    async (table, store) => {
+      const { name, version, migrate } = store.persist.getOptions();
+      if (!migrate || !name || version === undefined) throw new Error('not a migrating store');
+      await migrate({}, version);
+      expect(rowWriteBlockReason(`${table}/${name}`)).toBeUndefined();
+    }
+  );
+
   it.each(handWired)('%s still migrates older rows without blocking', async (table, store) => {
     const { name, version, migrate } = store.persist.getOptions();
     if (!migrate || !name || version === undefined) throw new Error('not a migrating store');

@@ -4,6 +4,7 @@ import { persist } from 'zustand/middleware';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { isElectron } from '@/lib/shared/platform';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
@@ -137,12 +138,14 @@ export function settingsHoldClientCertKeyMaterial(settings: AppSettings): boolea
   );
 }
 
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const SETTINGS_STORE_VERSION = 5;
+
 /**
  * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
- * keep plaintext on disk until the next write. Set by `merge` when it removed
- * key material; `onRehydrateStorage` then writes the scrubbed state once.
+ * keep plaintext on disk until the next write.
  */
-let rewriteAfterHydrate = false;
+const rewriteAfterHydrate = createRewriteAfterHydrate();
 
 function scrubForPlatform(settings: AppSettings): AppSettings {
   return clientCertKeyMaterialAllowed() ? settings : scrubClientCertKeyMaterial(settings);
@@ -296,10 +299,10 @@ export const useSettingsStore = create<SettingsState>()(
       name: 'app-settings-storage',
       // v4: default request/response layout flipped to horizontal; v5: client-cert
       // private key / pfx / inline passphrase removed from web-persisted settings.
-      version: 5,
+      version: SETTINGS_STORE_VERSION,
       storage: dexieStorageAdapters.settings(),
       migrate: (persistedState, version) => {
-        if (holdNewerRow('settings', 'app-settings-storage', version, 5)) {
+        if (holdNewerRow('settings', 'app-settings-storage', version, SETTINGS_STORE_VERSION)) {
           return persistedState as SettingsState;
         }
         let resolved = persistedState as SettingsState;
@@ -339,7 +342,7 @@ export const useSettingsStore = create<SettingsState>()(
         const persisted = persistedState as Partial<SettingsState>;
         const validated = validatePersistedSettings(persisted.settings, defaultSettings);
         if (!clientCertKeyMaterialAllowed() && settingsHoldClientCertKeyMaterial(validated)) {
-          rewriteAfterHydrate = true;
+          rewriteAfterHydrate.mark();
         }
         return {
           ...currentState,
@@ -356,11 +359,7 @@ export const useSettingsStore = create<SettingsState>()(
         }
         if (state) {
           console.debug('Settings store rehydrated from Dexie successfully');
-          if (rewriteAfterHydrate) {
-            rewriteAfterHydrate = false;
-            // A no-op update still runs persist's write of the scrubbed state.
-            useSettingsStore.setState((current) => current);
-          }
+          rewriteAfterHydrate.onHydrated(useSettingsStore);
         }
       },
     }

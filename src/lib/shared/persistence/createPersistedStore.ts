@@ -53,26 +53,16 @@ export interface PeerSyncableStore {
  * this itself; call it once after `create(...)`. A store whose options did not
  * come from the factory is left on the stale latch. Returns an unregister fn.
  *
- * If a local write to the row is dropped because of the peer write (it was
- * older than the peer's, or issued before the rehydrate read settled), the
- * store's merged in-memory state is re-persisted once the rehydrate settles.
+ * Last writer wins: a local write dropped because of the peer write (it was
+ * older than the peer's, or issued before the rehydrate read settled) is lost;
+ * the store shows the peer's row.
  */
 export function syncPersistedStoreAcrossTabs(store: PeerSyncableStore): () => void {
   const storage = store.persist.getOptions().storage;
   const row =
     typeof storage === 'object' && storage !== null ? rowOfStorage.get(storage) : undefined;
   if (!row) return () => undefined;
-  const repersist = () => {
-    const options = store.persist.getOptions();
-    const state = options.partialize
-      ? options.partialize(store.getState() as never)
-      : store.getState();
-    return (storage as PersistStorage<unknown>).setItem(row.name, {
-      state,
-      version: options.version ?? 0,
-    });
-  };
-  return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate(), repersist);
+  return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate());
 }
 
 export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): PersistOptions<T> {

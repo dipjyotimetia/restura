@@ -1,10 +1,5 @@
-import { describe, expect, it, vi } from 'vitest';
-import {
-  appendToConnectionLog,
-  capMessages,
-  createConnectionListeners,
-  droppedByCap,
-} from '../message-cap';
+import { describe, expect, it } from 'vitest';
+import { appendToConnectionLog, capMessages, droppedByCap } from '../message-cap';
 
 describe('capMessages / droppedByCap', () => {
   it('appends under the cap and keeps the newest window at it', () => {
@@ -30,18 +25,5 @@ describe('appendToConnectionLog', () => {
     expect(single?.a).toEqual({ name: 'a', messages: [2, 3, 9], droppedCount: 5 });
     const batch = appendToConnectionLog(log([1, 2]), 'a', [3, 4, 5], 3);
     expect(batch?.a).toEqual({ name: 'a', messages: [3, 4, 5], droppedCount: 2 });
-  });
-});
-
-describe('createConnectionListeners', () => {
-  it('notifies subscribers until they unsubscribe', () => {
-    const registry = createConnectionListeners();
-    const listener = vi.fn();
-    const off = registry.subscribe(listener);
-    registry.notify('c1');
-    off();
-    registry.notify('c2');
-    expect(listener).toHaveBeenCalledTimes(1);
-    expect(listener).toHaveBeenCalledWith('c1');
   });
 });

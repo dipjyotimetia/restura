@@ -3,6 +3,7 @@ import { persist } from 'zustand/middleware';
 import type { IntrospectionOptions } from '@/features/graphql/lib/introspection';
 import { introspectSchema } from '@/features/graphql/lib/introspection';
 import type { GraphQLSchema, IntrospectionResult } from '@/features/graphql/types';
+import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import {
   createPersistedStore,
   syncPersistedStoreAcrossTabs,
@@ -15,12 +16,19 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
  * resolved text itself: it may hold a secret and the cache is persisted).
  * Plain URLs keep their own text as the key; dynamic (`{{$…}}`) tokens change on
  * every resolve, so they stay keyed by the raw URL.
+ *
+ * `scope` pins the resolution to the owning request's collection (`null` for
+ * none). `fetchSchema` passes it when given the tab (`tabId`), so a tab switch
+ * during a slow introspection or a confirm dialog cannot file the result under
+ * another tab's key. Omitted, the active tab's scope is used: the readers
+ * (`useEffectiveGraphQLSchema`, the builder's loading flag, `getSchema` for
+ * completion/diagnostics) only ever look up the active tab's URL.
  */
-export function schemaCacheKey(url: string): string {
+export function schemaCacheKey(url: string, scope?: { collectionId: string | null }): string {
   if (!url.includes('{{') || url.includes('{{$')) return url;
   let resolved: string;
   try {
-    resolved = useEnvironmentStore.getState().resolveVariables(url);
+    resolved = useEnvironmentStore.getState().resolveVariables(url, scope);
   } catch {
     return url;
   }
@@ -144,7 +152,12 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
       loading: {},
 
       fetchSchema: async (endpoint, { force = false, ...options } = {}) => {
-        const key = schemaCacheKey(endpoint);
+        const key = schemaCacheKey(
+          endpoint,
+          options.tabId === undefined
+            ? undefined
+            : { collectionId: buildActiveRequestVariableResolution(options.tabId).collectionId }
+        );
         const cached = get().schemas[key];
         const cachedError = get().errors[key];
         if (!force) {
