@@ -10,7 +10,7 @@ vi.mock('@/features/ai-lab/lib/arenaRunner', async (importOriginal) => {
 import { setAiLabReportRepositoryForTests } from '../../run-engine/reportRepository';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { useArenaStore } from '../../store/useArenaStore';
-import { useArenaRun } from '../useArenaRun';
+import { dismissArenaPendingReport, useArenaRun } from '../useArenaRun';
 
 const MODELS = [
   { providerConfigId: 'p', model: 'a' },
@@ -30,6 +30,7 @@ function config() {
 
 describe('useArenaRun on the RunEngine (#1046)', () => {
   beforeEach(() => {
+    dismissArenaPendingReport();
     mockRunArena.mockReset();
     useArenaStore.setState({ runs: {} });
     useAiLabStore.setState({
@@ -104,7 +105,56 @@ describe('useArenaRun on the RunEngine (#1046)', () => {
     expect(run.matches).toHaveLength(1);
   });
 
-  it('a failed report save surfaces an error but does not block the next run', async () => {
+  it('a failed report save blocks the next run until it is retried', async () => {
+    let fail = true;
+    const save = vi.fn(async () => {
+      if (fail) throw new Error('quota');
+    });
+    setAiLabReportRepositoryForTests({ load: async () => ({}), save });
+    mockRunArena.mockResolvedValue({ matches: [], modelKeys: ['p:a', 'p:b'] });
+    const { result } = renderHook(() => useArenaRun());
+    act(() => result.current.start(config()));
+    await waitFor(() => expect(result.current.persistenceError).toMatch(/quota/));
+    expect(result.current.pendingReport).not.toBeNull();
+    expect(result.current.running).toBe(false);
+
+    act(() => result.current.start(config()));
+    expect(mockRunArena).toHaveBeenCalledTimes(1);
+    expect(result.current.persistenceError).toMatch(/Retry the pending report save/);
+
+    fail = false;
+    await act(async () => {
+      expect(await result.current.retrySave()).toBe(true);
+    });
+    expect(result.current.pendingReport).toBeNull();
+    expect(result.current.persistenceError).toBeNull();
+    act(() => result.current.start(config()));
+    await waitFor(() => expect(mockRunArena).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.running).toBe(false));
+  });
+
+  it('refuses a new run while the report is still saving, and stays running until it lands', async () => {
+    let release!: () => void;
+    const gate = new Promise<void>((r) => {
+      release = r;
+    });
+    setAiLabReportRepositoryForTests({ load: async () => ({}), save: () => gate });
+    mockRunArena.mockResolvedValue({ matches: [], modelKeys: ['p:a', 'p:b'] });
+    const { result } = renderHook(() => useArenaRun());
+    act(() => result.current.start(config()));
+    await waitFor(() => expect(result.current.pendingReport).not.toBeNull());
+    expect(result.current.running).toBe(true);
+    act(() => result.current.start(config()));
+    expect(mockRunArena).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      release();
+      await gate;
+    });
+    await waitFor(() => expect(result.current.running).toBe(false));
+    expect(result.current.pendingReport).toBeNull();
+  });
+
+  it('dismissing a pending report unblocks new runs', async () => {
     setAiLabReportRepositoryForTests({
       load: async () => ({}),
       save: async () => {
@@ -114,8 +164,12 @@ describe('useArenaRun on the RunEngine (#1046)', () => {
     mockRunArena.mockResolvedValue({ matches: [], modelKeys: ['p:a', 'p:b'] });
     const { result } = renderHook(() => useArenaRun());
     act(() => result.current.start(config()));
-    await waitFor(() => expect(result.current.persistenceError).toMatch(/quota/));
+    await waitFor(() => expect(result.current.pendingReport).not.toBeNull());
+    await waitFor(() => expect(result.current.running).toBe(false));
+    act(() => result.current.dismissPendingReport());
     act(() => result.current.start(config()));
     await waitFor(() => expect(mockRunArena).toHaveBeenCalledTimes(2));
+    await waitFor(() => expect(result.current.running).toBe(false));
+    act(() => result.current.dismissPendingReport());
   });
 });

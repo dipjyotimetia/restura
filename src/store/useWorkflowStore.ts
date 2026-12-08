@@ -6,10 +6,13 @@ import {
   validateOwsProfile,
 } from '@shared/ows/workflow-profile';
 import { v4 as uuidv4 } from 'uuid';
-import { temporal } from 'zundo';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import {
+  createPersistedStore,
+  syncPersistedStoreAcrossTabs,
+} from '@/lib/shared/persistence/createPersistedStore';
+import { quarantineState } from '@/lib/shared/persistence/quarantine';
 
 /**
  * The renderer's workflow record intentionally contains only portable OWS
@@ -112,11 +115,17 @@ function createDocument(name: string): OwsWorkflow {
   };
 }
 
-function toStoredWorkflow(value: unknown): OwsStoredWorkflow | undefined {
+type StoredWorkflowParse =
+  | { ok: true; workflow: OwsStoredWorkflow }
+  | { ok: false; reason: string };
+
+function parseStoredWorkflow(value: unknown): StoredWorkflowParse {
   if (!isRecord(value) || typeof value.id !== 'string' || typeof value.collectionId !== 'string') {
-    return undefined;
+    return { ok: false, reason: 'missing id or collectionId' };
   }
-  if (typeof value.createdAt !== 'number' || typeof value.updatedAt !== 'number') return undefined;
+  if (typeof value.createdAt !== 'number' || typeof value.updatedAt !== 'number') {
+    return { ok: false, reason: 'missing createdAt or updatedAt' };
+  }
   try {
     const artifacts = normalizeOwsWorkflowArtifacts(
       value.document as OwsWorkflow,
@@ -124,103 +133,133 @@ function toStoredWorkflow(value: unknown): OwsStoredWorkflow | undefined {
       value.layout as OwsLayout
     );
     return {
-      id: value.id,
-      collectionId: value.collectionId,
-      ...(typeof value.workspaceId === 'string' ? { workspaceId: value.workspaceId } : {}),
-      ...artifacts,
-      createdAt: value.createdAt,
-      updatedAt: value.updatedAt,
+      ok: true,
+      workflow: {
+        id: value.id,
+        collectionId: value.collectionId,
+        ...(typeof value.workspaceId === 'string' ? { workspaceId: value.workspaceId } : {}),
+        ...artifacts,
+        createdAt: value.createdAt,
+        updatedAt: value.updatedAt,
+      },
     };
-  } catch {
-    // Legacy/malformed records are intentionally unavailable; no conversion
-    // or shadow persistence path exists.
-    return undefined;
+  } catch (err) {
+    return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }
 }
 
+function toStoredWorkflow(value: unknown): OwsStoredWorkflow | undefined {
+  const parsed = parseStoredWorkflow(value);
+  return parsed.ok ? parsed.workflow : undefined;
+}
+
+const WORKFLOW_STORE = 'workflows';
+const WORKFLOW_PERSIST_NAME = 'workflow-storage';
+
+/**
+ * Hydrate persisted workflows record by record. Records that are not complete
+ * OWS artifacts are not loaded (the app never transforms legacy graphs), but
+ * they are quarantined first: the next persist write drops them from the live
+ * row, so the quarantine copy is the only recoverable one (Diagnostics panel).
+ */
+export function hydratePersistedWorkflows(persisted: unknown): OwsStoredWorkflow[] {
+  const raw = isRecord(persisted) && Array.isArray(persisted.workflows) ? persisted.workflows : [];
+  const workflows: OwsStoredWorkflow[] = [];
+  const rejected: unknown[] = [];
+  const reasons: string[] = [];
+  for (const record of raw) {
+    const parsed = parseStoredWorkflow(record);
+    if (parsed.ok) {
+      workflows.push(parsed.workflow);
+    } else {
+      rejected.push(record);
+      const id = isRecord(record) && typeof record.id === 'string' ? record.id : '?';
+      reasons.push(`${id}: ${parsed.reason}`);
+    }
+  }
+  if (rejected.length > 0) {
+    console.warn(`[workflows] quarantined ${rejected.length} invalid persisted workflow(s)`);
+    void quarantineState(
+      `quarantine:${WORKFLOW_STORE}:${WORKFLOW_PERSIST_NAME}:${new Date().toISOString()}`,
+      { workflows: rejected },
+      `invalid workflow record(s): ${reasons.slice(0, 5).join('; ')}`
+    );
+  }
+  return workflows;
+}
+
 export const useWorkflowStore = create<WorkflowState>()(
-  temporal(
-    persist(
-      (set, get) => ({
-        workflows: [],
-        addWorkflow: (workflow) => {
-          const normalized = toStoredWorkflow(workflow);
-          if (!normalized) throw new Error('Invalid workflow artifact.');
-          set((state) => ({ workflows: [...state.workflows, normalized] }));
-        },
-        renameWorkflow: (id, name) =>
-          set((state) => ({
-            workflows: state.workflows.map((workflow) => {
-              if (workflow.id !== id) return workflow;
-              const document = {
-                ...workflow.document,
-                document: { ...workflow.document.document, name: workflowName(name) },
-              } as OwsWorkflow;
-              return {
-                ...workflow,
-                ...normalizeOwsWorkflowArtifacts(document, workflow.bindings, workflow.layout),
-                updatedAt: Date.now(),
-              };
-            }),
-          })),
-        updateWorkflowArtifacts: (id, document, bindings, layout) => {
-          const artifacts = normalizeOwsWorkflowArtifacts(document, bindings, layout);
-          set((state) => ({
-            workflows: state.workflows.map((workflow) =>
-              workflow.id === id ? { ...workflow, ...artifacts, updatedAt: Date.now() } : workflow
-            ),
-          }));
-        },
-        removeWorkflow: (id) =>
-          set((state) => ({ workflows: state.workflows.filter((workflow) => workflow.id !== id) })),
-        removeWorkflowsByCollectionId: (collectionId) =>
-          set((state) => ({
-            workflows: state.workflows.filter((workflow) => workflow.collectionId !== collectionId),
-          })),
-        getWorkflowById: (id) => get().workflows.find((workflow) => workflow.id === id),
-        getWorkflowsByCollectionId: (collectionId) =>
-          get().workflows.filter((workflow) => workflow.collectionId === collectionId),
-        createNewWorkflow: (name, collectionId) => {
-          const now = Date.now();
-          const bindings: OwsBindings = { version: 1, tasks: {} };
-          const layout: OwsLayout = { version: 1, nodes: {} };
-          return {
-            id: uuidv4(),
-            collectionId,
-            ...normalizeOwsWorkflowArtifacts(createDocument(name), bindings, layout),
-            createdAt: now,
-            updatedAt: now,
-          };
-        },
-      }),
-      {
-        ...createPersistedStore<WorkflowState>({
-          store: 'workflows',
-          persistName: 'workflow-storage',
-          version: 4,
-          steps: [],
-          partialize: (state) => ({ workflows: state.workflows }),
-        }),
-        // The application never transforms legacy graphs. Any record that is
-        // not a complete OWS artifact is dropped during hydration. This
-        // replaces the factory's merge: validation is per record, so one bad
-        // workflow never discards the rest.
-        merge: (persisted, current) => {
-          const raw =
-            isRecord(persisted) && Array.isArray(persisted.workflows) ? persisted.workflows : [];
-          return {
-            ...current,
-            workflows: raw.flatMap((workflow) => {
-              const normalized = toStoredWorkflow(workflow);
-              return normalized ? [normalized] : [];
-            }),
-          };
-        },
-      }
-    ),
+  persist(
+    (set, get) => ({
+      workflows: [],
+      addWorkflow: (workflow) => {
+        const normalized = toStoredWorkflow(workflow);
+        if (!normalized) throw new Error('Invalid workflow artifact.');
+        set((state) => ({ workflows: [...state.workflows, normalized] }));
+      },
+      renameWorkflow: (id, name) =>
+        set((state) => ({
+          workflows: state.workflows.map((workflow) => {
+            if (workflow.id !== id) return workflow;
+            const document = {
+              ...workflow.document,
+              document: { ...workflow.document.document, name: workflowName(name) },
+            } as OwsWorkflow;
+            return {
+              ...workflow,
+              ...normalizeOwsWorkflowArtifacts(document, workflow.bindings, workflow.layout),
+              updatedAt: Date.now(),
+            };
+          }),
+        })),
+      updateWorkflowArtifacts: (id, document, bindings, layout) => {
+        const artifacts = normalizeOwsWorkflowArtifacts(document, bindings, layout);
+        set((state) => ({
+          workflows: state.workflows.map((workflow) =>
+            workflow.id === id ? { ...workflow, ...artifacts, updatedAt: Date.now() } : workflow
+          ),
+        }));
+      },
+      removeWorkflow: (id) =>
+        set((state) => ({ workflows: state.workflows.filter((workflow) => workflow.id !== id) })),
+      removeWorkflowsByCollectionId: (collectionId) =>
+        set((state) => ({
+          workflows: state.workflows.filter((workflow) => workflow.collectionId !== collectionId),
+        })),
+      getWorkflowById: (id) => get().workflows.find((workflow) => workflow.id === id),
+      getWorkflowsByCollectionId: (collectionId) =>
+        get().workflows.filter((workflow) => workflow.collectionId === collectionId),
+      createNewWorkflow: (name, collectionId) => {
+        const now = Date.now();
+        const bindings: OwsBindings = { version: 1, tasks: {} };
+        const layout: OwsLayout = { version: 1, nodes: {} };
+        return {
+          id: uuidv4(),
+          collectionId,
+          ...normalizeOwsWorkflowArtifacts(createDocument(name), bindings, layout),
+          createdAt: now,
+          updatedAt: now,
+        };
+      },
+    }),
     {
-      partialize: (state) => ({ workflows: state.workflows }),
-      limit: 10,
+      ...createPersistedStore<WorkflowState>({
+        store: WORKFLOW_STORE,
+        persistName: WORKFLOW_PERSIST_NAME,
+        version: 4,
+        steps: [],
+        partialize: (state) => ({ workflows: state.workflows }),
+      }),
+      // Replaces the factory's whole-row merge: validation is per record,
+      // so one bad workflow never discards the rest. Rejected records are
+      // quarantined inside hydratePersistedWorkflows.
+      merge: (persisted, current) => ({
+        ...current,
+        workflows: hydratePersistedWorkflows(persisted),
+      }),
     }
   )
 );
+
+// Another tab's write to this row is re-read here instead of latching it stale.
+syncPersistedStoreAcrossTabs(useWorkflowStore);

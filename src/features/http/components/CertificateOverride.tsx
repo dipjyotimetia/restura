@@ -5,8 +5,10 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { readFileAsBase64, readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate, looksLikePemPrivateKey } from '@/lib/shared/pemValidation';
+import { isElectron } from '@/lib/shared/platform';
 import type { ClientCert } from '@/types';
 
 interface CertificateOverrideProps {
@@ -14,7 +16,42 @@ interface CertificateOverrideProps {
   onCertChange: (cert: ClientCert | undefined) => void;
 }
 
-export function CertificateOverride({ clientCert, onCertChange }: CertificateOverrideProps) {
+/**
+ * mTLS needs Node TLS (desktop). On web and self-host a client certificate can
+ * never be presented, and IndexedDB there is not encrypted at rest, so the
+ * editor is replaced by a notice: no private key, .pfx bundle or passphrase is
+ * accepted into renderer state (ADR-0007, `http.mtls` capability).
+ */
+export function CertificateOverride(props: CertificateOverrideProps) {
+  if (!isCapableHere('http.mtls', isElectron())) {
+    return <ClientCertUnavailableNotice {...props} />;
+  }
+  return <CertificateOverrideEditor {...props} />;
+}
+
+function ClientCertUnavailableNotice({ clientCert, onCertChange }: CertificateOverrideProps) {
+  return (
+    <div
+      role="note"
+      className="mt-2 flex items-start gap-2 rounded border border-warning/30 bg-warning/10 p-3 text-xs text-muted-foreground"
+    >
+      <AlertTriangle className="h-4 w-4 shrink-0 text-warning" aria-hidden="true" />
+      <div className="space-y-2">
+        <p>
+          Client certificates only work in the Restura desktop app. Browsers can't present one, so
+          the web app doesn't accept or store a private key, .pfx bundle or passphrase.
+        </p>
+        {clientCert && (
+          <Button type="button" variant="outline" size="sm" onClick={() => onCertChange(undefined)}>
+            Remove stored certificate
+          </Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function CertificateOverrideEditor({ clientCert, onCertChange }: CertificateOverrideProps) {
   const uid = useId();
   const [certFormat, setCertFormat] = useState<'pfx' | 'pem'>(clientCert?.format ?? 'pfx');
   const [pfxFileName, setPfxFileName] = useState('');

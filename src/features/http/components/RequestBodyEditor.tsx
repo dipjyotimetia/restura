@@ -6,7 +6,7 @@ import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { urlEncodedItems } from '@/lib/shared/urlEncodedBody';
-import { useActiveTab } from '@/store/selectors';
+import { useActiveTabField } from '@/store/selectors';
 import type { FormDataItem, GraphQLImportedSchema, RequestBody } from '@/types';
 
 const CodeEditor = lazyComponent(
@@ -55,7 +55,7 @@ export default function RequestBodyEditor({
   graphqlVariables = '{}',
   onGraphQLVariablesChange,
 }: RequestBodyEditorProps) {
-  const activeTabId = useActiveTab()?.id;
+  const activeTabId = useActiveTabField((tab) => tab?.id);
   const getVariableStatus = useVariableStatus();
 
   if (body.type === 'none') {

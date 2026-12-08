@@ -24,6 +24,7 @@ import type {
   StreamEventLike,
   TabModeOverride,
 } from '@/types';
+import { requestClientCertForPlatform } from './lib/clientCertPersistence';
 import {
   createTabFromRequest,
   findTabIndex,
@@ -190,7 +191,8 @@ const DEFAULT_REQUEST_FACTORIES: Record<RequestType, () => Request> = {
   mcp: createDefaultMcpRequest,
 };
 
-function defaultRequestForType(type: RequestType): Request {
+/** A fresh default request of `type` (also the typed fixture factory for tests). */
+export function defaultRequestForType(type: RequestType): Request {
   return DEFAULT_REQUEST_FACTORIES[type]();
 }
 
@@ -615,7 +617,9 @@ export const useRequestStore = create<RequestState>()(
     },
     {
       name: 'request-storage',
-      version: 4,
+      // v5: per-request client-cert key material dropped on web (see `merge`;
+      // the bump makes zustand rewrite the stored row).
+      version: 5,
       storage: dexieStorageAdapters.requestTabs(),
       partialize: (state) => ({
         // streamingEvents: AsyncIterables can't serialize, and active streams
@@ -627,7 +631,8 @@ export const useRequestStore = create<RequestState>()(
           ({ streamingEvents: _streamingEvents, response: _response, ...rest }) => ({
             ...rest,
             // #896: MCP credentials never reach the browser's unencrypted IndexedDB.
-            request: redactMcpRequestForWebPersistence(rest.request),
+            // Client-cert private material likewise (http.mtls capability).
+            request: requestClientCertForPlatform(redactMcpRequestForWebPersistence(rest.request)),
             response: null,
           })
         ),
@@ -682,7 +687,13 @@ export const useRequestStore = create<RequestState>()(
           ...currentState,
           ...((persistedState ?? {}) as Partial<RequestState>),
         } as RequestState;
-        const tabs = Array.isArray(merged.tabs) ? merged.tabs : [];
+        const tabs = Array.isArray(merged.tabs)
+          ? merged.tabs.map((tab) => {
+              if (!tab?.request) return tab;
+              const request = requestClientCertForPlatform(tab.request);
+              return request === tab.request ? tab : { ...tab, request };
+            })
+          : [];
         if (tabs.length === 0) {
           // Ensure at least one tab exists so the page never renders empty.
           const blank = createTabFromRequest(createDefaultHttpRequest());
@@ -692,7 +703,7 @@ export const useRequestStore = create<RequestState>()(
         if (!merged.activeTabId || !tabs.some((t) => t.id === merged.activeTabId)) {
           return { ...merged, tabs, activeTabId: tabs[0]?.id ?? null };
         }
-        return merged;
+        return { ...merged, tabs };
       },
     }
   )

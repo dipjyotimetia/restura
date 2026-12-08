@@ -204,4 +204,21 @@ describe('runMigrations', () => {
     expect(result.lossy).toEqual([{ field: 'label', reason: 'truncated' }]);
     expect(result.state).toEqual({ count: 0, label: 'lon' });
   });
+  it('reports a row from a newer version as `newer`, not `ok` (it must not be re-saved)', () => {
+    const result = runMigrations(exampleDescriptor, { count: 1, label: 'x', added: 1 }, 3);
+    expect(result).toEqual({
+      kind: 'newer',
+      store: 'settings',
+      from: 3,
+      to: 2,
+      state: { count: 1, label: 'x', added: 1 },
+    });
+  });
+
+  it('keeps unknown fields after migrating (the schema gates, it does not strip)', () => {
+    const result = runMigrations(exampleDescriptor, { count: 1, label: 'a', extra: true }, 1);
+    expect(result.kind).toBe('ok');
+    if (result.kind !== 'ok') throw new Error('unreachable');
+    expect(result.state).toEqual({ count: 1, label: 'A', extra: true });
+  });
 });

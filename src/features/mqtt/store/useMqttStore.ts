@@ -2,7 +2,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapMqttConnectionSecrets } from '@/features/mqtt/lib/mqttSecretReaper';
-import { capMessages, droppedByCap, MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
+import { capMessages, droppedByCap } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
@@ -203,6 +203,54 @@ interface MqttState {
   // Selectors
   getActiveConnection: () => MqttConnection | null;
   getFilteredMessages: (connectionId: string) => MqttMessage[];
+}
+
+type MqttMessageInput = Omit<MqttMessage, 'id' | 'timestamp'> & { timestamp?: number };
+
+function buildMqttMessage(message: MqttMessageInput): MqttMessage {
+  return { ...message, id: uuidv4(), timestamp: message.timestamp ?? Date.now() };
+}
+
+/**
+ * The single capped append both `addMessage` and `addMessages` go through, so
+ * the retained window and `droppedCount` are computed one way.
+ */
+function appendToConnection(
+  state: MqttState,
+  connectionId: string,
+  built: MqttMessage[]
+): Partial<MqttState> | MqttState {
+  const conn = state.connections[connectionId];
+  if (!conn || built.length === 0) return state;
+  const dropped = droppedByCap(conn.messages.length, built.length);
+  const messages =
+    built.length === 1
+      ? capMessages(conn.messages, built[0] as MqttMessage)
+      : conn.messages.concat(built).slice(dropped);
+  return {
+    connections: {
+      ...state.connections,
+      [connectionId]: { ...conn, messages, droppedCount: (conn.droppedCount ?? 0) + dropped },
+    },
+  };
+}
+
+const clearListeners = new Set<(connectionId: string) => void>();
+const beforeAppendListeners = new Set<(connectionId: string) => void>();
+
+/** Notified when a connection's message log is cleared (the inbound buffer drops pending messages). */
+export function onMqttMessagesCleared(listener: (connectionId: string) => void): () => void {
+  clearListeners.add(listener);
+  return () => clearListeners.delete(listener);
+}
+
+/**
+ * Notified before a single sent/system row is appended, so the manager can
+ * flush buffered inbound messages first (keeps the log in arrival order).
+ */
+export function onMqttBeforeAppend(listener: (connectionId: string) => void): () => void {
+  beforeAppendListeners.add(listener);
+  return () => beforeAppendListeners.delete(listener);
 }
 
 function toConsoleFrame(connectionId: string, m: MqttMessage) {
@@ -406,62 +454,30 @@ export const useMqttStore = create<MqttState>()(
           };
         }),
 
-      addMessage: (connectionId, message) =>
-        set((state) => {
-          const conn = state.connections[connectionId];
-          if (!conn) return state;
-          const next: MqttMessage = {
-            ...message,
-            id: uuidv4(),
-            timestamp: message.timestamp ?? Date.now(),
-          };
+      addMessage: (connectionId, message) => {
+        // Inbound messages still in the coalescing buffer arrived before this
+        // sent/system row — flush them first so the log keeps arrival order.
+        for (const listener of beforeAppendListeners) listener(connectionId);
+        const conn = get().connections[connectionId];
+        if (!conn) return;
+        const next = buildMqttMessage(message);
+        set((state) => appendToConnection(state, connectionId, [next]));
+        useConsoleStore.getState().addFrame(toConsoleFrame(connectionId, next));
+        emitMqttTimeline(connectionId, next);
+      },
 
-          useConsoleStore.getState().addFrame(toConsoleFrame(connectionId, next));
-          emitMqttTimeline(connectionId, next);
+      addMessages: (connectionId, messages) => {
+        const conn = get().connections[connectionId];
+        if (!conn || messages.length === 0) return;
+        const built = messages.map(buildMqttMessage);
+        set((state) => appendToConnection(state, connectionId, built));
+        useConsoleStore.getState().addFrames(built.map((m) => toConsoleFrame(connectionId, m)));
+        for (const m of built) emitMqttTimeline(connectionId, m);
+      },
 
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: {
-                ...conn,
-                messages: capMessages(conn.messages, next),
-                droppedCount: (conn.droppedCount ?? 0) + droppedByCap(conn.messages.length, 1),
-              },
-            },
-          };
-        }),
-
-      addMessages: (connectionId, messages) =>
-        set((state) => {
-          const conn = state.connections[connectionId];
-          if (!conn || messages.length === 0) return state;
-          const built: MqttMessage[] = messages.map((m) => ({
-            ...m,
-            id: uuidv4(),
-            timestamp: m.timestamp ?? Date.now(),
-          }));
-
-          useConsoleStore.getState().addFrames(built.map((m) => toConsoleFrame(connectionId, m)));
-          for (const m of built) emitMqttTimeline(connectionId, m);
-
-          const merged = conn.messages.concat(built);
-          const capped =
-            merged.length > MAX_MESSAGES_PER_CONNECTION
-              ? merged.slice(merged.length - MAX_MESSAGES_PER_CONNECTION)
-              : merged;
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: {
-                ...conn,
-                messages: capped,
-                droppedCount: (conn.droppedCount ?? 0) + (merged.length - capped.length),
-              },
-            },
-          };
-        }),
-
-      clearMessages: (connectionId) =>
+      clearMessages: (connectionId) => {
+        // Drop messages still buffered for the next flush, or they'd reappear.
+        for (const listener of clearListeners) listener(connectionId);
         set((state) => {
           const conn = state.connections[connectionId];
           if (!conn) return state;
@@ -471,7 +487,8 @@ export const useMqttStore = create<MqttState>()(
               [connectionId]: { ...conn, messages: [], droppedCount: 0 },
             },
           };
-        }),
+        });
+      },
 
       setMessageFilter: (filter) => set({ messageFilter: filter }),
       setSearchQuery: (q) => set({ searchQuery: q }),

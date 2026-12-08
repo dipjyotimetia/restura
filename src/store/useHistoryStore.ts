@@ -1,7 +1,9 @@
 import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import { MIN_SECRET_LITERAL_LENGTH } from '@shared/protocol/ai/redaction';
+import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
 import { redactSecretKeyValues } from '@shared/secrets/key-value-redaction';
 import { REQUEST_SECRET_SLOTS } from '@shared/secrets/request-secret-slots';
+import { isSecretHandle, type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { blankSecretSlots } from '@shared/secrets/secret-slot';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
@@ -57,23 +59,23 @@ export const HISTORY_BODY_LIMIT = 64 * 1024;
  * not copied into every history entry. Re-opening from history falls back to
  * the per-URL introspection cache.
  */
-// `auth` is excluded: it already persists as SecretRef handles (ADR-0007) and
-// re-opening an entry should keep the credential attached.
-const HISTORY_SECRET_SLOTS = REQUEST_SECRET_SLOTS.filter((slot) => slot.name !== 'auth');
-
 /**
- * Credentials typed anywhere other than the structured `auth` block (inline
- * `Authorization` header, `?api_key=` query, gRPC metadata, URL userinfo,
- * credential-named form rows) are blanked before the entry is persisted (#924).
- * The row is kept so the request shape survives; the user re-enters the value.
+ * Every credential a request can hold is blanked before the entry is persisted
+ * (#924): inline `Authorization` header, `?api_key=` query, gRPC metadata, URL
+ * userinfo, credential-named form rows, and the structured `auth` block. In
+ * `auth`, a SecretRef handle (desktop keychain, ADR-0007) is kept so re-opening
+ * the entry keeps the credential attached; an inline value (bare string or
+ * `{kind:'inline'}`, the only kind on web) is plaintext and is blanked.
+ * The row / field is kept so the request shape survives; the user re-enters the value.
  */
 export function toHistoryRequest(request: Request): Request {
   const slim =
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
       : request;
-  const blanked = blankSecretSlots(HISTORY_SECRET_SLOTS, { ...slim }) as Record<string, unknown>;
-  return restoreTemplateRows(slim as Record<string, unknown>, blanked) as unknown as Request;
+  const blanked = blankSecretSlots(REQUEST_SECRET_SLOTS, { ...slim }) as Record<string, unknown>;
+  const rows = restoreTemplateRows(slim as Record<string, unknown>, blanked);
+  return restoreTemplateAuth(slim as Record<string, unknown>, rows) as unknown as Request;
 }
 
 /**
@@ -107,6 +109,38 @@ function restoreTemplateRows(
     });
   }
   return out;
+}
+
+/**
+ * Same rule as {@link restoreTemplateRows} for the `auth` block: an inline
+ * secret that is only `{{var}}` references holds no plaintext, so it is kept
+ * and a re-send re-resolves it.
+ */
+function restoreTemplateAuth(
+  original: Record<string, unknown>,
+  blanked: Record<string, unknown>
+): Record<string, unknown> {
+  const before = original.auth as Record<string, unknown> | undefined;
+  const after = blanked.auth as Record<string, unknown> | undefined;
+  if (!before || typeof before !== 'object' || !after || typeof after !== 'object') return blanked;
+  let auth: Record<string, unknown> | undefined;
+  for (const [block, fields] of Object.entries(SECRET_FIELDS_BY_AUTH_BLOCK)) {
+    const origBlock = before[block] as Record<string, unknown> | undefined;
+    const curBlock = after[block] as Record<string, unknown> | undefined;
+    if (!origBlock || typeof origBlock !== 'object' || !curBlock || typeof curBlock !== 'object') {
+      continue;
+    }
+    for (const field of fields) {
+      const orig = origBlock[field] as SecretValue | undefined;
+      if (orig === undefined || isSecretHandle(orig)) continue;
+      const text = unwrapSecret(orig);
+      if (!TEMPLATE_ONLY_VALUE.test(text)) continue;
+      auth ??= { ...after };
+      const nextBlock = { ...(auth[block] as Record<string, unknown>), [field]: orig };
+      auth[block] = nextBlock;
+    }
+  }
+  return auth ? { ...blanked, auth } : blanked;
 }
 
 /** Plaintext values of the active environment's secret variables (never SecretRef handles). */
@@ -288,7 +322,9 @@ export const useHistoryStore = create<HistoryState>()(
     }),
     {
       name: 'history-storage',
-      version: 4, // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time redaction (#924)
+      // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time
+      // redaction (#924); v5: also scrub inline auth secrets (handles kept).
+      version: 5,
       storage: dexieStorageAdapters.history(),
       migrate: (persistedState, version) => {
         let state = persistedState as HistoryState | null;
@@ -304,7 +340,7 @@ export const useHistoryStore = create<HistoryState>()(
             }),
           };
         }
-        if (state && version < 4 && Array.isArray(state.history)) {
+        if (state && version < 5 && Array.isArray(state.history)) {
           state = { ...state, history: state.history.map(scrubHistoryItem) };
         }
         return state as HistoryState;

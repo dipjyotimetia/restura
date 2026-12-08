@@ -27,11 +27,13 @@ import { isRendererReadableSecret } from '@/features/auth/lib/readableSecret';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { buildDesktopTransportConfig } from '@/features/http/lib/requestExecutor';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig } from '@/types';
@@ -53,14 +55,17 @@ type OAuth2Settings = NonNullable<AuthConfig['oauth2']>;
  * to the token endpoint as literal `{{name}}` text.
  */
 function resolveFlowSettings(auth: AuthConfig): OAuth2Settings | undefined {
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
+  // Pinned to the request's collection when the flow starts, as a send is.
+  const storePass = collectionScopedResolver(collectionId ?? null);
   const resolved = resolveAuthVariables(auth, (text) =>
     resolveRequestScopeText(
       text,
       {
         values,
         secretNames: sendSecretNames,
-        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+        resolveVariables: storePass,
       },
       'OAuth 2.0 token request'
     )

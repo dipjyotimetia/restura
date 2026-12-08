@@ -34,10 +34,18 @@ interface ArenaLiveState {
   running: boolean;
   progress: ArenaProgress | null;
   error: string | null;
-  /** The run finished but its Reports-tab copy failed to save; never blocks new runs. */
+  /** The run finished but its Reports-tab copy failed to save. */
   persistenceError: string | null;
   lastRunId: string | null;
+  /**
+   * The report being saved, or one whose save failed — kept until the save is
+   * confirmed so it can be retried. A new run is refused while it is set (same
+   * guard as useEvalRun), so a run can't start mid-save or bury a failed one.
+   */
+  pendingReport: ArenaReportEnvelope | null;
 }
+
+type ArenaReportEnvelope = ReturnType<typeof adaptArenaRunReport>;
 
 const useArenaLiveStore = create<ArenaLiveState>()(() => ({
   running: false,
@@ -45,6 +53,7 @@ const useArenaLiveStore = create<ArenaLiveState>()(() => ({
   error: null,
   persistenceError: null,
   lastRunId: null,
+  pendingReport: null,
 }));
 
 // Module-scoped so Stop keeps working after the Arena tab remounts.
@@ -62,21 +71,51 @@ function matchesFrom(cause: unknown): ArenaMatch[] {
   return [];
 }
 
-async function persistReport(runId: string): Promise<void> {
-  const run = useArenaStore.getState().runs[runId];
-  if (!run) return;
+async function saveReport(report: ArenaReportEnvelope): Promise<boolean> {
   try {
-    await useAiLabStore.getState().saveRunReport(adaptArenaRunReport(run));
+    await useAiLabStore.getState().saveRunReport(report);
+    useArenaLiveStore.setState({ pendingReport: null, persistenceError: null });
+    return true;
   } catch (cause) {
     // The run itself is safe in the arena history; only the Reports-tab copy failed.
     useArenaLiveStore.setState({
       persistenceError: `Report persistence failed: ${errorText(cause)}`,
     });
+    return false;
   }
+}
+
+async function persistReport(runId: string): Promise<void> {
+  const run = useArenaStore.getState().runs[runId];
+  if (!run) return;
+  const report = adaptArenaRunReport(run);
+  // Set synchronously, before the first await, so `start` sees it immediately.
+  useArenaLiveStore.setState({ pendingReport: report });
+  await saveReport(report);
+}
+
+async function retrySave(): Promise<boolean> {
+  const report = useArenaLiveStore.getState().pendingReport;
+  if (!report) return false;
+  return saveReport(report);
+}
+
+/**
+ * Give up on an unsaved report so it stops blocking new runs. The report is
+ * discarded; the run and its matches remain in the arena history.
+ */
+export function dismissArenaPendingReport(): void {
+  useArenaLiveStore.setState({ pendingReport: null, persistenceError: null });
 }
 
 function start(config: ArenaRunConfig): void {
   if (activeJobId) return; // a run is already in flight
+  if (useArenaLiveStore.getState().pendingReport) {
+    useArenaLiveStore.setState({
+      persistenceError: 'Retry the pending report save before starting another arena run.',
+    });
+    return;
+  }
   const lab = useAiLabStore.getState();
   const dataset = lab.datasets[config.datasetId];
   if (!dataset) {
@@ -171,9 +210,14 @@ function start(config: ArenaRunConfig): void {
     } finally {
       runEngine.release(execution.jobId);
       activeJobId = null;
+    }
+    // `pendingReport` is set synchronously here (no await since activeJobId
+    // was cleared), so a new run can't slip in before the save starts.
+    try {
+      await persistReport(runId);
+    } finally {
       useArenaLiveStore.setState({ running: false });
     }
-    await persistReport(runId);
   })();
 }
 
@@ -191,5 +235,17 @@ export function useArenaRun() {
   const error = useArenaLiveStore((s) => s.error);
   const persistenceError = useArenaLiveStore((s) => s.persistenceError);
   const lastRunId = useArenaLiveStore((s) => s.lastRunId);
-  return { running, progress, error, persistenceError, lastRunId, start, stop };
+  const pendingReport = useArenaLiveStore((s) => s.pendingReport);
+  return {
+    running,
+    progress,
+    error,
+    persistenceError,
+    lastRunId,
+    pendingReport,
+    start,
+    stop,
+    retrySave,
+    dismissPendingReport: dismissArenaPendingReport,
+  };
 }

@@ -48,9 +48,17 @@ export const HTTP_CAPABILITIES = {
     label: 'mTLS client certificates',
     web: false,
     desktop: true,
-    notes: 'Web build inherits browser cert store; no per-request control',
+    notes:
+      'Web build inherits browser cert store; no per-request control. Web and self-host disable client-certificate entry and never store the private key, .pfx bundle or inline passphrase (IndexedDB there is not encrypted at rest). Desktop keeps them in the encrypted settings store. The CLI takes them from --client-cert / --client-key or the request settings',
   },
   'http.customCa': { label: 'Custom CA bundle', web: false, desktop: true },
+  'http.cookieJar.persist': {
+    label: 'Cookie jar survives a restart',
+    web: false,
+    desktop: true,
+    notes:
+      'Session cookies (no Expires / Max-Age) are never stored on any platform, as in a browser. Desktop stores persistent cookies in its encrypted store. Web and self-host keep the jar in memory only, because browser storage there is not encrypted at rest',
+  },
   'http.privateNetwork': {
     label: 'Private-network targets (RFC 1918 / CGNAT / link-local)',
     web: false,

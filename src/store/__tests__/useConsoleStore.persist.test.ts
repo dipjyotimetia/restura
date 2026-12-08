@@ -18,7 +18,7 @@ vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => {
   };
 });
 
-import { useConsoleStore } from '../useConsoleStore';
+import { type ConsoleEntry, useConsoleStore } from '../useConsoleStore';
 
 describe('useConsoleStore persistence', () => {
   beforeEach(() => {
@@ -52,5 +52,40 @@ describe('useConsoleStore persistence', () => {
     const result = merge(persisted, useConsoleStore.getState());
     expect(result.entries).toEqual([]);
     expect(persisted.entries).toHaveLength(1);
+  });
+
+  it('persists every pinned entry plus the newest 50 unpinned, in order', () => {
+    const entry = (i: number, pinned: boolean): ConsoleEntry => ({
+      id: `e${i}`,
+      timestamp: i,
+      request: { method: 'GET', url: `https://x.test/${i}`, headers: {} },
+      response: {
+        id: `r${i}`,
+        requestId: `q${i}`,
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        body: '',
+        size: 0,
+        time: 1,
+        timestamp: i,
+      },
+      ...(pinned && { pinned: true }),
+    });
+    // Newest first: 60 unpinned, then 3 old pinned entries at the tail.
+    const entries = [
+      ...Array.from({ length: 60 }, (_, i) => entry(i, false)),
+      entry(100, true),
+      entry(101, true),
+      entry(102, true),
+    ];
+    const partialize = useConsoleStore.persist.getOptions().partialize as (s: unknown) => {
+      entries: ConsoleEntry[];
+    };
+    const persisted = partialize({ ...useConsoleStore.getState(), entries });
+    const ids = persisted.entries.map((e) => e.id);
+    expect(ids).toHaveLength(53);
+    expect(ids.slice(0, 50)).toEqual(Array.from({ length: 50 }, (_, i) => `e${i}`));
+    expect(ids.slice(50)).toEqual(['e100', 'e101', 'e102']);
   });
 });

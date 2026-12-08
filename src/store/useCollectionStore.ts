@@ -15,6 +15,7 @@ import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersis
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { Collection, CollectionItem } from '@/types';
+import { collectionsClientCertForPlatform } from './lib/clientCertPersistence';
 
 /**
  * Walk a collection tree and re-wrap every request's `auth` plus the
@@ -284,14 +285,21 @@ export const useCollectionStore = create<CollectionState>()(
     {
       name: 'collection-storage',
       // v3: SecretValue widening (ADR-0007); v4: WebSocket / Socket.IO
-      // placeholder folders → native items (#1209).
-      version: 4,
+      // placeholder folders → native items (#1209); v5: per-request client-cert
+      // key material dropped on web (the bump makes zustand rewrite the row so
+      // plaintext stored before v5 leaves disk; the scrub itself is in `merge`).
+      version: 5,
       storage: dexieStorageAdapters.collections(),
       // #896: saved MCP credentials never reach the browser's unencrypted
       // IndexedDB (desktop passes through — its store is keychain-encrypted).
+      // Pick data fields explicitly: spreading `state` would hand every action
+      // function to the storage adapter (JSON then drops them silently).
+      // Per-request client-cert private material never persists on web either.
       partialize: (state) => ({
-        ...state,
-        collections: redactMcpCollectionsForWebPersistence(state.collections),
+        collections: collectionsClientCertForPlatform(
+          redactMcpCollectionsForWebPersistence(state.collections)
+        ),
+        activeCollectionId: state.activeCollectionId,
       }),
       migrate: (persistedState, version) => {
         let state = persistedState as CollectionState | null;
@@ -305,6 +313,14 @@ export const useCollectionStore = create<CollectionState>()(
           state = { ...state, collections: state.collections.map(migrateCollectionToV4) };
         }
         return state as CollectionState;
+      },
+      // Runs on every rehydrate (after `migrate` when the version changed):
+      // web drops client-cert key material already sitting in IndexedDB.
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<CollectionState>;
+        const merged = { ...currentState, ...persisted };
+        if (!Array.isArray(merged.collections)) return merged;
+        return { ...merged, collections: collectionsClientCertForPlatform(merged.collections) };
       },
       onRehydrateStorage: () => (state, error) => {
         if (error) {

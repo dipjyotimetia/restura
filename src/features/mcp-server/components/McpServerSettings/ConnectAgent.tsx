@@ -7,6 +7,7 @@
 import { Info, RotateCw } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
 import { type AgentLaunch, useMcpServerRuntimeStore } from '../../store/useMcpServerRuntimeStore';
 import { startMcpControlServer } from '../McpControlBridge';
@@ -55,7 +56,9 @@ export function agentConfigs(launch: AgentLaunch) {
 }
 
 export function ConnectAgent({ Group }: Pick<SettingsPrimitives, 'Group'>) {
-  const { status, token, launch } = useMcpServerRuntimeStore();
+  const { status, token, launch } = useMcpServerRuntimeStore(
+    useShallow((s) => ({ status: s.status, token: s.token, launch: s.launch }))
+  );
   const [showToken, setShowToken] = useState(false);
   const configs = agentConfigs(launch ?? { command: '/path/to/Restura', args: ['--mcp-server'] });
   const httpCommand =

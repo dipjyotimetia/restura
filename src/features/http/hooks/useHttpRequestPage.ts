@@ -375,7 +375,7 @@ export function useHttpRequestPage() {
         environmentValues: environmentVars,
         secretVariables,
         sendSecretNames,
-      } = buildActiveRequestVariableResolution();
+      } = buildActiveRequestVariableResolution(originTabId);
 
       // Resolve the owning collection (if this request is saved in one) so
       // scripts get a real `pm.collectionVariables` namespace + `pm.info`,
@@ -400,6 +400,12 @@ export function useHttpRequestPage() {
         effectiveAuth === httpRequest.auth ? httpRequest : { ...httpRequest, auth: effectiveAuth };
 
       scriptTarget = { collectionId: collection?.id, environmentId: scriptEnvironmentId };
+      // The store pass is pinned to the SENDING tab's collection, captured now.
+      // The executor resolves after awaiting the pre-request script; unscoped,
+      // it would read whichever tab is active by then and let another
+      // collection's environment (secrets included) answer this request.
+      const storeScope = { collectionId: collection?.id ?? null };
+      const resolveForSend = (text: string) => resolveVariables(text, storeScope);
 
       // Web: an SSE / NDJSON / JSON Lines Accept streams into the response
       // panel (the proxy answers it with a raw pass-through). Desktop's HTTP
@@ -413,7 +419,7 @@ export function useHttpRequestPage() {
         values: envVars,
         secretVariables,
         secretNames: sendSecretNames,
-        resolveVariables: (text) => resolveVariables(text),
+        resolveVariables: resolveForSend,
       };
       if (!isElectron() && wantsStream(requestForExec, scope)) {
         const streaming = await executeStreamingRequest({
@@ -423,7 +429,7 @@ export function useHttpRequestPage() {
           secretVariables,
           secretNames: sendSecretNames,
           globalSettings,
-          resolveVariables: (text) => resolveVariables(text),
+          resolveVariables: resolveForSend,
           collectionVars,
           signal: controller.signal,
         });
@@ -489,7 +495,7 @@ export function useHttpRequestPage() {
         secretVariables,
         secretNames: sendSecretNames,
         globalSettings,
-        resolveVariables: (text) => resolveVariables(text),
+        resolveVariables: resolveForSend,
         collectionVars,
         signal: controller.signal,
         honorSkipRequest: true,

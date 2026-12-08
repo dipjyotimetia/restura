@@ -972,6 +972,17 @@ extensions:
     });
   });
 
+  describe('partialize', () => {
+    it('persists only data fields, never action functions', () => {
+      const opts = useCollectionStore.persist.getOptions();
+      useCollectionStore.setState({ activeCollectionId: 'c1' });
+      const persisted = opts.partialize?.(useCollectionStore.getState()) as object;
+      expect(Object.keys(persisted).sort()).toEqual(['activeCollectionId', 'collections']);
+      expect(Object.values(persisted).some((v) => typeof v === 'function')).toBe(false);
+      expect((persisted as { activeCollectionId: string }).activeCollectionId).toBe('c1');
+    });
+  });
+
   describe('migrate', () => {
     it('passes a current-version blob through (with v<3 auth migration applied)', () => {
       const opts = useCollectionStore.persist.getOptions();

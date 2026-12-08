@@ -14,6 +14,7 @@ import {
 import { sanitizeConsoleText, sanitizeConsoleUrl } from '@/lib/shared/console-sanitization';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
+import { useActiveTabField } from '@/store/selectors';
 import { diskEntryToHttpRequest } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 
@@ -39,10 +40,7 @@ export default function DiskTab() {
   const updateRequest = useRequestStore((s) => s.updateRequest);
   // Primitive selector: only the request type matters here, so typing in the
   // request editor doesn't re-render the console list.
-  const activeTabIsHttp = useRequestStore((s) => {
-    const tab = s.activeTabId ? s.tabs.find((t) => t.id === s.activeTabId) : undefined;
-    return tab?.request.type === 'http';
-  });
+  const activeTabIsHttp = useActiveTabField((tab) => tab?.request.type === 'http');
 
   const reload = useCallback(async () => {
     const api = getElectronAPI();

@@ -4,7 +4,7 @@ import {
   resolveMethod,
 } from '@shared/protocol/grpc-registry';
 import { findUnknownJsonFields } from '@shared/protocol/grpc-unknown-fields';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { GrpcRequest } from '@/types';
 import {
@@ -178,6 +178,12 @@ describe('unknown-field lint inputs that cannot be checked (#944)', () => {
 });
 
 describe('schema sources for the lint (#944)', () => {
+  const initialSettings = useSettingsStore.getState().settings;
+  afterEach(() => {
+    // Restore even when an assertion fails, so later tests see real settings.
+    useSettingsStore.setState({ settings: initialSettings });
+  });
+
   it('lints against a reflection snapshot as well as uploaded proto text', () => {
     const fromReflection = schemaSourceFromSnapshot({
       kind: 'descriptors',
@@ -200,6 +206,5 @@ describe('schema sources for the lint (#944)', () => {
     expect(grpcUnknownFieldsMode()).toBe('warn');
     useSettingsStore.setState({ settings: { ...settings, grpcUnknownFields: 'block' } });
     expect(grpcUnknownFieldsMode()).toBe('block');
-    useSettingsStore.setState({ settings });
   });
 });

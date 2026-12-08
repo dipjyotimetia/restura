@@ -7,12 +7,7 @@
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
 import { db } from './database';
 import { decryptValue, encryptValue, isEncrypted, resetEncryptionCaches } from './encryption';
-import {
-  getKeyProvider,
-  type KeyProvider,
-  resetKeyProviderCache,
-  StorageKeyUnavailableError,
-} from './keyProvider';
+import { resetKeyProviderCache, StorageKeyUnavailableError } from './keyProvider';
 import {
   type BackupPreview,
   type BackupRow,
@@ -22,128 +17,67 @@ import {
   serializeBackup,
 } from './persistence/backup';
 import { signalQuarantine } from './persistence/storageEvents';
+import {
+  activeKeyProvider,
+  getEncryptionKey,
+  resetCachedEncryptionKey,
+  signalKeyUnavailable,
+} from './persistence/storageKey';
 import { getPersistedStoreVersions } from './persistence/versionRegistry';
 import {
   broadcastWrite,
   clearPeerStale,
+  isPeerRehydrating,
   isPeerStale,
   isPersistenceFrozen,
+  listenForPeerWrites,
   resetWriteCoordinationForTests,
+  rowWriteBlockReason,
   serializedWrite,
 } from './persistence/writeCoordination';
 import { getElectronAPI, isElectron } from './platform';
-
-// Singleton encryption key cache, plus the in-flight load so concurrent first
-// callers share one provider round-trip (and therefore one key).
-let cachedEncryptionKey: string | null = null;
-let encryptionKeyLoading: Promise<string> | null = null;
 
 // Suffix for the backup key holding an undecryptable row's original ciphertext.
 // Quarantining (vs. deleting) keeps the data recoverable if the key is later
 // fixed; getItem never reads this key, so it doesn't reintroduce the error loop.
 const QUARANTINE_SUFFIX = '__undecryptable';
+// Same idea for a row that decrypted (or was plaintext) but is not valid JSON.
+// The backup holds the row exactly as stored (still ciphertext when encrypted).
+const UNPARSEABLE_SUFFIX = '__unparseable';
 
 /**
- * Get the encryption key for Dexie storage via the active KeyProvider.
- *
- * Selection happens in keyProvider.ts:
- * - Electron -> ElectronSafeStorageKeyProvider (safeStorage-protected IPC)
- * - Web -> PlaintextKeyProvider (callers should check provider.isEncrypted()
- *   first and skip the round-trip entirely when false)
- *
- * Caches the key locally to avoid repeated provider/IPC round-trips.
+ * Every persisted table. Each gets an encrypted adapter in `dexieStorageAdapters`
+ * (AI Lab, eval and arena tables are Electron-only in practice; all hold
+ * provider configs or user content, so all are encrypted).
  */
-function getEncryptionKey(): Promise<string> {
-  if (cachedEncryptionKey) return Promise.resolve(cachedEncryptionKey);
-  if (typeof window === 'undefined') return Promise.resolve('server-fallback-key');
-  // No fallback to a generated ephemeral key. Phase 3.4 deleted "ephemeral
-  // encryption" precisely because a session-scoped key corrupts data on tab
-  // close. If the provider can't return a key, surface that as an error so
-  // the storage adapter returns null and the caller sees the failure —
-  // better than silently writing data the user can never read back.
-  if (encryptionKeyLoading === null) {
-    const attempt: Promise<string> = getKeyProvider()
-      .getKey()
-      .then(
-        (key) => {
-          // Skip publishing if clearDexieStorage() reset the cache meanwhile.
-          if (encryptionKeyLoading === attempt) cachedEncryptionKey = key;
-          return key;
-        },
-        (error: unknown) => {
-          if (encryptionKeyLoading === attempt) encryptionKeyLoading = null;
-          throw error;
-        }
-      );
-    encryptionKeyLoading = attempt;
-  }
-  return encryptionKeyLoading;
-}
-
-/** Window event raised when persisted data cannot be read or written because the key is unreadable. */
-export const STORAGE_KEY_UNAVAILABLE_EVENT = 'restura:storage-key-unavailable';
-
-/**
- * The adapters below log and swallow failures (persistence is best-effort), so
- * an unreadable key would otherwise hydrate every store empty and drop every
- * write without a word. Raise an event the app shell turns into a blocking
- * notice instead.
- */
-let storageKeyUnavailable = false;
-
-/**
- * Latched once the key was found unreadable. Stores hydrate at module load,
- * before any listener mounts, so the notice also reads this on mount.
- */
-export function isStorageKeyUnavailable(): boolean {
-  return storageKeyUnavailable;
-}
-
-function signalKeyUnavailable(error: unknown): void {
-  if (!(error instanceof StorageKeyUnavailableError)) return;
-  storageKeyUnavailable = true;
-  window.dispatchEvent(new CustomEvent(STORAGE_KEY_UNAVAILABLE_EVENT, { bubbles: true }));
-}
-
-/**
- * Returns the active provider, or null on server. Used by setItem/getItem
- * to short-circuit the encrypt/decrypt path when the provider explicitly
- * declares it is not encrypting (see PlaintextKeyProvider).
- */
-function activeKeyProvider(): KeyProvider | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return getKeyProvider();
-  } catch {
-    return null;
-  }
-}
+const STORAGE_TABLES = [
+  'collections',
+  'environments',
+  'history',
+  'settings',
+  'cookies',
+  'workflows',
+  'fileCollections',
+  'requestTabs',
+  'websocketConnections',
+  'sseConnections',
+  'mcpConnections',
+  'kafkaConnections',
+  'mqttConnections',
+  'socketioConnections',
+  'console',
+  'graphqlSchemas',
+  'protoFiles',
+  'aiChat',
+  'aiLab',
+  'evalRuns',
+  'arenaRuns',
+  'collectionRuns',
+  'globals',
+] as const;
 
 /** Valid table names for storage */
-type StorageTableName =
-  | 'collections'
-  | 'environments'
-  | 'history'
-  | 'settings'
-  | 'cookies'
-  | 'workflows'
-  | 'fileCollections'
-  | 'requestTabs'
-  | 'websocketConnections'
-  | 'sseConnections'
-  | 'mcpConnections'
-  | 'kafkaConnections'
-  | 'mqttConnections'
-  | 'socketioConnections'
-  | 'console'
-  | 'graphqlSchemas'
-  | 'protoFiles'
-  | 'aiChat'
-  | 'aiLab'
-  | 'evalRuns'
-  | 'arenaRuns'
-  | 'collectionRuns'
-  | 'globals';
+type StorageTableName = (typeof STORAGE_TABLES)[number];
 
 /**
  * Storage adapter configuration
@@ -157,14 +91,17 @@ export interface DexieStorageConfig {
 
 /** Test-only: forget all coordination state. */
 export function __resetDexieStorageStateForTests(): void {
-  cachedEncryptionKey = null;
-  encryptionKeyLoading = null;
+  resetCachedEncryptionKey();
   resetEncryptionCaches();
   resetWriteCoordinationForTests();
   readFailed.clear();
   hydration.clear();
 }
 
+export {
+  isStorageKeyUnavailable,
+  STORAGE_KEY_UNAVAILABLE_EVENT,
+} from './persistence/storageKey';
 export {
   freezePersistence,
   isPersistenceFrozen,
@@ -251,8 +188,41 @@ export async function getDexieStorageItemStrict<T>(
  */
 const readFailed = new Set<string>();
 
-/** Latest hydration read per `table/name`; setItem awaits it before writing. */
-const hydration = new Map<string, Promise<void>>();
+/**
+ * Latest hydration read per `table/name`. `settled` flips when the read
+ * resolves (before zustand merges it); `hadRow` records whether it returned a
+ * persisted value.
+ */
+interface HydrationRead {
+  done: Promise<void>;
+  settled: boolean;
+  hadRow: boolean;
+}
+const hydration = new Map<string, HydrationRead>();
+
+/**
+ * Move a row the store cannot load to a backup key and free the live row, so
+ * the store hydrates to defaults without the next write destroying the data.
+ * Never overwrites an existing backup: the first keeps the plain name, later
+ * ones are timestamped. Returns false if the backup could not be made.
+ */
+async function quarantineRow(
+  tableName: StorageTableName,
+  name: string,
+  suffix: string,
+  raw: string
+): Promise<boolean> {
+  try {
+    const table = getTable(tableName);
+    const baseKey = `${name}${suffix}`;
+    const backupKey = (await table.get(baseKey)) ? `${baseKey}.${Date.now()}` : baseKey;
+    await table.put(createStorageRecord(backupKey, raw));
+    await table.delete(name);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Create a Dexie storage adapter for Zustand persist middleware
@@ -296,19 +266,11 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
               `quarantining to "${name}${QUARANTINE_SUFFIX}" and resetting to defaults. ` +
               `If this is unexpected, the original ciphertext is preserved for recovery.`
           );
-          try {
-            const table = getTable(tableName);
-            // `jsonString` still holds the original ciphertext (the failed
-            // assignment above never completed). Never overwrite an existing
-            // backup: a second key loss would otherwise destroy the only
-            // recoverable copy. Keep the first under the plain name and
-            // timestamp later ones.
-            const baseKey = `${name}${QUARANTINE_SUFFIX}`;
-            const backupKey = (await table.get(baseKey)) ? `${baseKey}.${Date.now()}` : baseKey;
-            await table.put(createStorageRecord(backupKey, jsonString));
-            await table.delete(name);
-          } catch {
-            /* best-effort quarantine */
+          // `jsonString` still holds the original ciphertext (the failed
+          // assignment above never completed). If the backup can't be made,
+          // the live row is the only copy: block writes to it like a failed read.
+          if (!(await quarantineRow(tableName, name, QUARANTINE_SUFFIX, jsonString))) {
+            readFailed.add(failKey(name));
           }
           // The store is about to hydrate empty: tell the user why.
           signalQuarantine(name);
@@ -317,13 +279,25 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       }
 
       // Parse and return — guard against corrupted/partial writes that would
-      // otherwise throw and surface as an unhandled rejection in the
-      // persist middleware. Treat parse failure as "no record".
+      // otherwise throw and surface as an unhandled rejection in the persist
+      // middleware. A parse failure is quarantined exactly like a decrypt
+      // failure: returning null alone would let the store's next write replace
+      // the row with defaults and destroy it.
       let parsed: unknown;
       try {
         parsed = JSON.parse(jsonString);
       } catch (err) {
-        console.error(`[dexie-storage] rehydration JSON parse failed for ${name}:`, err);
+        console.error(
+          `[dexie-storage] rehydration JSON parse failed for ${name}; quarantining to ` +
+            `"${name}${UNPARSEABLE_SUFFIX}" and resetting to defaults:`,
+          err
+        );
+        // Back up the row as stored (ciphertext when encrypted), never the
+        // decrypted text: the backup must not be less protected than the row.
+        if (!(await quarantineRow(tableName, name, UNPARSEABLE_SUFFIX, record.encryptedData))) {
+          readFailed.add(failKey(name));
+        }
+        signalQuarantine(name);
         return null;
       }
       return parsed as StorageValue<T>;
@@ -335,7 +309,7 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
-  const write = async (name: string, value: StorageValue<T>): Promise<void> => {
+  const write = async (name: string, value: StorageValue<T>, echo: boolean): Promise<void> => {
     try {
       const jsonString = JSON.stringify(value);
       let dataToStore = jsonString;
@@ -352,11 +326,17 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
       }
 
       // A freeze or peer change can land while we were encrypting.
-      if (isPersistenceFrozen() || isPeerStale(failKey(name))) return;
+      if (
+        isPersistenceFrozen() ||
+        isPeerStale(failKey(name)) ||
+        rowWriteBlockReason(failKey(name)) !== undefined
+      ) {
+        return;
+      }
       const table = getTable(tableName);
       const record = createStorageRecord(name, dataToStore);
       await table.put(record);
-      broadcastWrite(tableName, name);
+      broadcastWrite(tableName, name, echo);
     } catch (error) {
       // Log and swallow — persistence is best-effort. Re-throwing escapes
       // zustand's persist middleware as an unhandled rejection in test
@@ -373,57 +353,128 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     }
   };
 
+  /** One queued change; `value: null` is a delete. `echo` travels with it (never shared). */
+  type PendingChange = { value: StorageValue<T> | null; echo: boolean };
+  const applyTo =
+    (name: string) =>
+    (change: PendingChange): Promise<void> =>
+      change.value === null ? remove(name, change.echo) : write(name, change.value, change.echo);
+
+  const remove = async (name: string, echo: boolean): Promise<void> => {
+    try {
+      if (
+        isPersistenceFrozen() ||
+        isPeerStale(failKey(name)) ||
+        rowWriteBlockReason(failKey(name)) !== undefined
+      ) {
+        return;
+      }
+      await getTable(tableName).delete(name);
+      broadcastWrite(tableName, name, echo);
+    } catch (error) {
+      console.error(`Failed to remove item ${name} from Dexie:`, error);
+    }
+  };
+
+  /**
+   * Shared gate for setItem/removeItem. Returns false when the change must not
+   * reach disk.
+   *
+   * Pre-hydration snapshots: zustand's persist `set` hands us a snapshot taken
+   * when the store changed. If that was before this name's hydration read
+   * resolved, the snapshot was built on the store's DEFAULTS, not on the row
+   * (e.g. addHistoryItem before hydration → `[newItem]`). Writing it after the
+   * read would replace the real row with it. So when the read found a row, the
+   * pre-hydration snapshot is dropped:
+   *  - default merge: hydration overlays the row over memory, so the
+   *    pre-hydration change is already gone from memory too; disk and memory agree.
+   *  - custom merges (settings/environment/console) may keep part of the
+   *    pre-hydration change in memory; it is persisted by the store's next write,
+   *    whose snapshot is taken from the merged state.
+   *  - migrated hydration: zustand writes again AFTER the merge; that snapshot is
+   *    post-hydration and is written normally.
+   * When the read found no row there is nothing to clobber, so the snapshot is
+   * written (first-run edits are not lost). Never losing on-disk data wins over
+   * persisting a change made against unloaded state.
+   */
+  const mayChange = async (name: string, op: 'write' | 'remove'): Promise<boolean> => {
+    let entry = hydration.get(failKey(name));
+    while (entry && !entry.settled) {
+      await entry.done;
+      if (entry.hadRow && op === 'write') {
+        console.warn(
+          `[dexie-storage] not writing "${name}": the change was made before the stored ` +
+            `data finished loading and would overwrite it.`
+        );
+        return false;
+      }
+      const next = hydration.get(failKey(name));
+      if (next === entry) break;
+      entry = next;
+    }
+
+    if (isPersistenceFrozen()) return false;
+
+    const blocked = rowWriteBlockReason(failKey(name));
+    if (blocked) {
+      console.warn(`[dexie-storage] not changing "${name}": ${blocked}`);
+      return false;
+    }
+
+    if (isPeerStale(failKey(name))) {
+      console.warn(
+        `[dexie-storage] not changing "${name}": another tab changed it, so this tab's ` +
+          `copy is stale and would overwrite the newer data. Reload to continue.`
+      );
+      return false;
+    }
+
+    if (op === 'write' && readFailed.has(failKey(name))) {
+      console.error(
+        `[dexie-storage] not writing "${name}": its last read failed, so the in-memory ` +
+          `state may be defaults and would overwrite the persisted data. Reload to retry.`
+      );
+      return false;
+    }
+    return true;
+  };
+
   return {
     getItem: (name: string): Promise<StorageValue<T> | null> => {
+      listenForPeerWrites();
       const pending = read(name);
-      // S-9: a write for this name must wait for this hydration read, or the
-      // store's pre-hydration defaults could land on disk before the real row
-      // is loaded. Never rejects (read() swallows its own failures).
-      hydration.set(
-        failKey(name),
-        pending.then(
-          () => undefined,
-          () => undefined
-        )
+      // S-9: a write for this name must wait for this hydration read (see
+      // mayChange). Never rejects (read() swallows its own failures).
+      const entry: HydrationRead = { done: Promise.resolve(), settled: false, hadRow: false };
+      entry.done = pending.then(
+        (value) => {
+          entry.hadRow = value !== null;
+          entry.settled = true;
+        },
+        () => {
+          entry.settled = true;
+        }
       );
+      hydration.set(failKey(name), entry);
       return pending;
     },
 
     setItem: async (name: string, value: StorageValue<T>): Promise<void> => {
       if (typeof window === 'undefined') return;
-      const hydrating = hydration.get(failKey(name));
-      if (hydrating) await hydrating;
-
-      if (isPersistenceFrozen()) return;
-
-      if (isPeerStale(failKey(name))) {
-        console.warn(
-          `[dexie-storage] not writing "${name}": another tab changed it, so this tab's ` +
-            `copy is stale and would overwrite the newer data. Reload to continue.`
-        );
-        return;
-      }
-
-      if (readFailed.has(failKey(name))) {
-        console.error(
-          `[dexie-storage] not writing "${name}": its last read failed, so the in-memory ` +
-            `state may be defaults and would overwrite the persisted data. Reload to retry.`
-        );
-        return;
-      }
-
-      await serializedWrite(failKey(name), value, (v) => write(name, v));
+      // Captured at issue time: a write issued during a peer rehydrate is its echo.
+      const echo = isPeerRehydrating(failKey(name));
+      if (!(await mayChange(name, 'write'))) return;
+      const apply = applyTo(name);
+      await serializedWrite<PendingChange>(failKey(name), { value, echo }, apply);
     },
 
     removeItem: async (name: string): Promise<void> => {
       if (typeof window === 'undefined') return;
-
-      try {
-        const table = getTable(tableName);
-        await table.delete(name);
-      } catch (error) {
-        console.error(`Failed to remove item ${name} from Dexie:`, error);
-      }
+      const echo = isPeerRehydrating(failKey(name));
+      if (!(await mayChange(name, 'remove'))) return;
+      const apply = applyTo(name);
+      // Same queue as writes, so a delete cannot be overtaken by an older write.
+      await serializedWrite<PendingChange>(failKey(name), { value: null, echo }, apply);
     },
   };
 }
@@ -431,91 +482,12 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
 /**
  * Pre-configured storage adapters for each store type
  */
-export const dexieStorageAdapters = {
-  collections: () =>
-    createDexieStorage({
-      tableName: 'collections',
-      encrypt: true,
-    }),
-
-  environments: () =>
-    createDexieStorage({
-      tableName: 'environments',
-      encrypt: true,
-    }),
-
-  history: () =>
-    createDexieStorage({
-      tableName: 'history',
-      encrypt: true, // Now encrypted for privacy!
-    }),
-
-  settings: () =>
-    createDexieStorage({
-      tableName: 'settings',
-      encrypt: true,
-    }),
-
-  cookies: () =>
-    createDexieStorage({
-      tableName: 'cookies',
-      encrypt: true,
-    }),
-
-  workflows: () =>
-    createDexieStorage({
-      tableName: 'workflows',
-      encrypt: true,
-    }),
-
-  fileCollections: () =>
-    createDexieStorage({
-      tableName: 'fileCollections',
-      encrypt: true,
-    }),
-
-  requestTabs: () =>
-    createDexieStorage({
-      tableName: 'requestTabs',
-      encrypt: true,
-    }),
-
-  websocketConnections: () =>
-    createDexieStorage({ tableName: 'websocketConnections', encrypt: true }),
-
-  sseConnections: () => createDexieStorage({ tableName: 'sseConnections', encrypt: true }),
-
-  mcpConnections: () => createDexieStorage({ tableName: 'mcpConnections', encrypt: true }),
-
-  kafkaConnections: () => createDexieStorage({ tableName: 'kafkaConnections', encrypt: true }),
-
-  mqttConnections: () => createDexieStorage({ tableName: 'mqttConnections', encrypt: true }),
-
-  socketioConnections: () =>
-    createDexieStorage({ tableName: 'socketioConnections', encrypt: true }),
-
-  console: () => createDexieStorage({ tableName: 'console', encrypt: true }),
-
-  graphqlSchemas: () => createDexieStorage({ tableName: 'graphqlSchemas', encrypt: true }),
-
-  protoFiles: () => createDexieStorage({ tableName: 'protoFiles', encrypt: true }),
-
-  aiChat: () => createDexieStorage({ tableName: 'aiChat', encrypt: true }),
-
-  // AI Lab (Electron-only) — providers/prompts/datasets/eval-configs and eval
-  // run history. Encrypted: holds provider configs (secret-handle refs) and
-  // prompt/dataset content.
-  aiLab: () => createDexieStorage({ tableName: 'aiLab', encrypt: true }),
-
-  evalRuns: () => createDexieStorage({ tableName: 'evalRuns', encrypt: true }),
-
-  // AI Lab Arena (Electron-only) — pairwise model-vs-model leaderboard runs.
-  arenaRuns: () => createDexieStorage({ tableName: 'arenaRuns', encrypt: true }),
-
-  collectionRuns: () => createDexieStorage({ tableName: 'collectionRuns', encrypt: true }),
-
-  globals: () => createDexieStorage({ tableName: 'globals', encrypt: true }),
-};
+export const dexieStorageAdapters = Object.fromEntries(
+  STORAGE_TABLES.map((tableName) => [
+    tableName,
+    () => createDexieStorage({ tableName, encrypt: true }),
+  ])
+) as Record<StorageTableName, () => PersistStorage<unknown>>;
 
 /**
  * Check if Dexie storage is available and healthy
@@ -583,8 +555,7 @@ export async function clearDexieStorage(): Promise<void> {
 
 /** Forget the Dexie-level key and the provider's; the next write re-reads it. */
 function resetEncryptionKeyCaches(): void {
-  cachedEncryptionKey = null;
-  encryptionKeyLoading = null;
+  resetCachedEncryptionKey();
   resetKeyProviderCache();
   resetEncryptionCaches();
 }
@@ -624,7 +595,7 @@ export async function getDexieStorageStats(): Promise<{
  * desktop too. File layout, manifest and encryption: ./persistence/backup.
  */
 const isQuarantineRow = (id: unknown): boolean =>
-  typeof id === 'string' && id.includes(QUARANTINE_SUFFIX);
+  typeof id === 'string' && (id.includes(QUARANTINE_SUFFIX) || id.includes(UNPARSEABLE_SUFFIX));
 
 /**
  * Export all data for backup. Encrypted rows are decrypted with the current

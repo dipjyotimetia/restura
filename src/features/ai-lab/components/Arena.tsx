@@ -47,7 +47,18 @@ export function Arena() {
   const datasets = useAiLabStore((s) => s.datasets);
   const runs = useArenaStore((s) => s.runs);
   const deleteRun = useArenaStore((s) => s.deleteRun);
-  const { running, progress, error, persistenceError, lastRunId, start, stop } = useArenaRun();
+  const {
+    running,
+    progress,
+    error,
+    persistenceError,
+    lastRunId,
+    pendingReport,
+    start,
+    stop,
+    retrySave,
+    dismissPendingReport,
+  } = useArenaRun();
   const removeRunReport = useAiLabStore((s) => s.removeRunReport);
 
   // Config draft + viewed-run selection live in the session UI store so tab
@@ -301,6 +312,21 @@ export function Arena() {
           )}
           {error && <p className="text-sp-12 text-destructive">{error}</p>}
           {persistenceError && <p className="text-sp-12 text-sp-muted">{persistenceError}</p>}
+          {pendingReport && !running && (
+            <div className="flex gap-2">
+              <Button variant="outline" size="sm" onClick={() => void retrySave()}>
+                Retry report save
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                title="Discard the unsaved report so you can start a new run"
+                onClick={dismissPendingReport}
+              >
+                Discard report
+              </Button>
+            </div>
+          )}
         </div>
 
         {/* Leaderboard + matrix. */}

@@ -3,9 +3,13 @@ import type { SecretValue } from '../secrets/secret-ref';
 // Certificate Configuration
 export interface ClientCert {
   format: 'pfx' | 'pem';
+  // Private material (`pfx` bundles the key). Plaintext in renderer memory —
+  // not yet a SecretRef (ADR-0007 gap). Held and persisted only on desktop,
+  // where the settings record is encrypted at rest (safeStorage-wrapped key);
+  // web/self-host never accept or persist it (see `http.mtls` capability).
   pfx?: string; // base64-encoded .p12/.pfx content
-  cert?: string; // PEM certificate string
-  key?: string; // PEM private key string (encrypted at rest)
+  cert?: string; // PEM certificate string (public)
+  key?: string; // PEM private key string
   // SecretValue per ADR-0007: plain string (legacy/inline) or a keychain
   // handle resolved in the Electron main process at wire-signing time.
   passphrase?: SecretValue;

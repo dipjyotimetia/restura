@@ -117,3 +117,26 @@ describe('useWebSocketStore guards', () => {
     });
   });
 });
+
+describe('useSocketIOStore resolveAck cap', () => {
+  it('keeps the log at 1,000 events and counts the evicted row when an ack lands on a full log', () => {
+    const s = useSocketIOStore.getState();
+    const id = s.ensureConnectionForTab('cap-tab', 'https://x');
+    s.addEvents(
+      id,
+      Array.from({ length: 1000 }, (_, i) => ({
+        direction: 'sent' as const,
+        eventName: `e${i}`,
+        args: [],
+        ackId: i === 999 ? 'last' : undefined,
+      }))
+    );
+    s.resolveAck(id, 'last', ['ok'], 'ok');
+    const conn = useSocketIOStore.getState().connections[id]!;
+    expect(conn.events).toHaveLength(1000);
+    expect(conn.droppedCount).toBe(1);
+    expect(conn.events[0]?.eventName).toBe('e1');
+    expect(conn.events.at(-1)).toMatchObject({ direction: 'ack', ackId: 'last' });
+    expect(conn.events.at(-2)).toMatchObject({ eventName: 'e999', ackStatus: 'ok' });
+  });
+});

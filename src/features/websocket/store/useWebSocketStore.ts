@@ -357,19 +357,23 @@ export const useWebSocketStore = create<WebSocketState>()(
         ]);
       },
 
-      addMessages: (connectionId, items) =>
+      addMessages: (connectionId, items) => {
+        if (items.length === 0 || !get().connections[connectionId]) return;
+
+        const built: WebSocketMessage[] = items.map((item) => ({
+          id: uuidv4(),
+          type: item.type,
+          dataType: item.dataType ?? 'text',
+          content: item.content,
+          ...(item.binaryData !== undefined ? { binaryData: item.binaryData } : {}),
+          timestamp: Date.now(),
+        }));
+
+        let appended = false;
         set((state) => {
           const connection = state.connections[connectionId];
-          if (!connection || items.length === 0) return state;
-
-          const built: WebSocketMessage[] = items.map((item) => ({
-            id: uuidv4(),
-            type: item.type,
-            dataType: item.dataType ?? 'text',
-            content: item.content,
-            ...(item.binaryData !== undefined ? { binaryData: item.binaryData } : {}),
-            timestamp: Date.now(),
-          }));
+          if (!connection) return state;
+          appended = true;
 
           let messages = connection.messages.concat(built);
           let droppedCount = connection.droppedCount ?? 0;
@@ -380,42 +384,45 @@ export const useWebSocketStore = create<WebSocketState>()(
             messages = messages.slice(-MAX_MESSAGES_PER_CONNECTION);
           }
 
-          // One console update per batch (not per frame): each addFrame copies the
-          // frame log and notifies every console subscriber.
-          const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
-          for (const newMessage of built) {
-            const { type, dataType, content, binaryData } = newMessage;
-            const direction = type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system';
-            // Mirror to the unified console so WS frames show up alongside
-            // HTTP entries in the same UI.
-            consoleFrames.push({
-              timestamp: newMessage.timestamp,
-              protocol: 'websocket',
-              direction,
-              connectionId,
-              ...(dataType === 'binary' ? { label: 'binary' } : {}),
-              payload: content,
-              ...(binaryData ? { bytes: binaryData.byteLength } : {}),
-            });
-            emitStreamEvent({
-              ts: newMessage.timestamp,
-              protocol: 'websocket',
-              connectionId,
-              direction,
-              label: dataType,
-              payload: content,
-              ...(binaryData ? { size: binaryData.byteLength } : {}),
-            });
-          }
-          useConsoleStore.getState().addFrames(consoleFrames);
-
           return {
             connections: {
               ...state.connections,
               [connectionId]: { ...connection, messages, droppedCount },
             },
           };
-        }),
+        });
+        if (!appended) return;
+
+        // Side effects run after the state update, never inside the updater.
+        // One console update per batch (not per frame): each addFrame copies the
+        // frame log and notifies every console subscriber.
+        const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
+        for (const newMessage of built) {
+          const { type, dataType, content, binaryData } = newMessage;
+          const direction = type === 'sent' ? 'out' : type === 'received' ? 'in' : 'system';
+          // Mirror to the unified console so WS frames show up alongside
+          // HTTP entries in the same UI.
+          consoleFrames.push({
+            timestamp: newMessage.timestamp,
+            protocol: 'websocket',
+            direction,
+            connectionId,
+            ...(dataType === 'binary' ? { label: 'binary' } : {}),
+            payload: content,
+            ...(binaryData ? { bytes: binaryData.byteLength } : {}),
+          });
+          emitStreamEvent({
+            ts: newMessage.timestamp,
+            protocol: 'websocket',
+            connectionId,
+            direction,
+            label: dataType,
+            payload: content,
+            ...(binaryData ? { size: binaryData.byteLength } : {}),
+          });
+        }
+        useConsoleStore.getState().addFrames(consoleFrames);
+      },
 
       clearMessages: (connectionId) =>
         set((state) => {

@@ -47,8 +47,13 @@ interface EnvironmentState {
 
 const environmentStorage = dexieStorageAdapters.environments();
 
-/** Row (same encrypted table) holding environments rejected on rehydration. */
-const INVALID_ENVIRONMENTS_KEY = 'environment-storage__invalid';
+/**
+ * Prefix of the rows (same encrypted table) holding environments rejected on
+ * rehydration. Each rejection gets its own timestamped row so a later one never
+ * overwrites an earlier backup; `__invalid-` marks it as a quarantine row for
+ * backup counts.
+ */
+const INVALID_ENVIRONMENTS_PREFIX = 'environment-storage__invalid-';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -69,7 +74,7 @@ function keepValidEnvironments(environments: readonly unknown[]): Environment[] 
     console.error(
       `[environment-storage] set aside ${invalid.length} environment(s) that failed validation`
     );
-    void environmentStorage.setItem(INVALID_ENVIRONMENTS_KEY, {
+    void environmentStorage.setItem(`${INVALID_ENVIRONMENTS_PREFIX}${Date.now()}`, {
       state: { environments: invalid },
       version: 3,
     });

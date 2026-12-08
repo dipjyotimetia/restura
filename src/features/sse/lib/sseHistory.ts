@@ -13,8 +13,16 @@ import { useSseStore } from '../store/useSseStore';
 const pending = new Map<string, { request: SseRequest; url: string }>();
 let unsubscribe: (() => void) | null = null;
 
+function release(): void {
+  unsubscribe?.();
+  unsubscribe = null;
+}
+
 function flush(): void {
-  if (pending.size === 0) return;
+  if (pending.size === 0) {
+    release();
+    return;
+  }
   const { connections } = useSseStore.getState();
   for (const [connectionId, entry] of pending) {
     const status = connections[connectionId]?.status;
@@ -25,6 +33,8 @@ function flush(): void {
       useHistoryStore.getState().addHistoryItem(entry.request, undefined, entry.url);
     }
   }
+  // Nothing left to wait for: stop running on every SSE store update.
+  if (pending.size === 0) release();
 }
 
 /** Record a history entry for this connection once it connects. */
@@ -37,11 +47,16 @@ export function queueSseHistory(connectionId: string, request: SseRequest, url: 
 /** Drop a pending entry (the user stopped the stream before it connected). */
 export function cancelSseHistory(connectionId: string): void {
   pending.delete(connectionId);
+  if (pending.size === 0) release();
+}
+
+/** True while a store subscription is held (test seam). */
+export function isSseHistorySubscribedForTests(): boolean {
+  return unsubscribe !== null;
 }
 
 /** Test seam. */
 export function resetSseHistoryForTests(): void {
   pending.clear();
-  unsubscribe?.();
-  unsubscribe = null;
+  release();
 }

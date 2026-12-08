@@ -111,6 +111,14 @@ export type MigrationOutcome =
     }
   | { kind: 'noop'; store: StoreName; at: number }
   | {
+      /** Row written by a newer build: loaded read-only, never re-saved. */
+      kind: 'newer';
+      store: StoreName;
+      from: number;
+      to: number;
+      state: unknown;
+    }
+  | {
       kind: 'quarantined';
       store: StoreName;
       from: number | null;

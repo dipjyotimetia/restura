@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { createMcpAgentToolSourceAdapter } from '../agentMcpTools';
 
 const client = {
@@ -30,6 +31,44 @@ describe('MCP agent tool adapter', () => {
       },
       activeConnectionId: null,
     });
+  });
+
+  it('resolves the profile URL and headers with no collection scope, not the active tab', async () => {
+    const original = useEnvironmentStore.getState().resolveVariables;
+    const resolveVariables = vi.fn((text: string, _scope?: { collectionId: string | null }) =>
+      text.replace('{{host}}', 'resolved.test')
+    );
+    useEnvironmentStore.setState({ resolveVariables });
+    try {
+      useMcpStore.setState((state) => ({
+        connections: {
+          profile: {
+            ...state.connections.profile!,
+            url: 'https://{{host}}/mcp',
+            headers: [{ id: 'h', key: 'X-Host', value: '{{host}}', enabled: true }],
+          },
+        },
+      }));
+      client.connect.mockResolvedValue({ ok: true });
+      client.discoverCapabilities.mockResolvedValue({ tools: [] });
+      client.disconnect.mockResolvedValue(undefined);
+      const factory = vi.fn(() => client);
+      const adapter = createMcpAgentToolSourceAdapter(factory);
+      await adapter.resolve({ kind: 'mcp', connectionId: 'profile', allowedTools: [] });
+
+      expect(factory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'https://resolved.test/mcp',
+          headers: { 'X-Host': 'resolved.test' },
+        })
+      );
+      expect(resolveVariables).toHaveBeenCalledTimes(2);
+      for (const call of resolveVariables.mock.calls) {
+        expect(call[1]).toEqual({ collectionId: null });
+      }
+    } finally {
+      useEnvironmentStore.setState({ resolveVariables: original });
+    }
   });
 
   it('uses a saved profile, enforces the allowlist, and closes each agent-owned session', async () => {

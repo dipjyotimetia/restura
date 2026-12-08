@@ -37,11 +37,13 @@ import { buildMcpConnectAuth } from '@/features/mcp/lib/mcpAuth';
 import type { McpClientStdioOptions } from '@/features/mcp/lib/mcpClient';
 import { buildStdioLaunch } from '@/features/mcp/lib/mcpStdioLaunch';
 import { sseUnsupportedAuthError } from '@/features/sse/lib/sseAuth';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { isElectron } from '@/lib/shared/platform';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { GrpcRequest, KeyValue, McpRequest, SseRequest } from '@/types';
 
 /** An explicit refusal: nothing may connect. `error` is user-facing. */
@@ -57,12 +59,15 @@ export type ConnectScope = RequestScope;
 
 /** Scope of the ACTIVE request: full Variable scope + the env store's pass. */
 export function createConnectScope(): ConnectScope {
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
   return {
     values,
     secretVariables,
     secretNames: sendSecretNames,
-    resolveVariables: useEnvironmentStore.getState().resolveVariables,
+    // Pinned now: a connect resolves fields after awaits, when another tab
+    // (another collection's environment) may be active.
+    resolveVariables: collectionScopedResolver(collectionId ?? null),
   };
 }
 

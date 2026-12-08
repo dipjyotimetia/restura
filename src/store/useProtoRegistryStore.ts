@@ -1,6 +1,9 @@
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import {
+  createPersistedStore,
+  syncPersistedStoreAcrossTabs,
+} from '@/lib/shared/persistence/createPersistedStore';
 import type { ProtoServiceDefinition } from '@/types';
 
 export interface ProtoFileEntry {
@@ -137,3 +140,6 @@ export const useProtoRegistryStore = create<ProtoRegistryState>()(
     })
   )
 );
+
+// Another tab's write to this row is re-read here instead of latching it stale.
+syncPersistedStoreAcrossTabs(useProtoRegistryStore);

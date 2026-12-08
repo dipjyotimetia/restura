@@ -7,6 +7,7 @@ import type { HttpRequest } from '@/types/http';
 import {
   buildActiveRequestValueMap,
   buildActiveRequestVariableResolution,
+  collectionScopedResolver,
   createActiveRequestTextResolver,
   findAncestorFolderVariables,
 } from '../activeRequestScopes';
@@ -203,6 +204,7 @@ describe('buildActiveRequestValueMap', () => {
       secretVariables: { token: { kind: 'inline', value: 'desktop-only' } },
       secretNames: [],
       sendSecretNames: ['token'],
+      collectionId: null,
     });
 
     useEnvironmentStore.getState().setActiveEnvironment('sub');
@@ -213,6 +215,7 @@ describe('buildActiveRequestValueMap', () => {
       secretVariables: {},
       secretNames: [],
       sendSecretNames: [],
+      collectionId: null,
     });
   });
 
@@ -319,5 +322,60 @@ describe('createActiveRequestTextResolver', () => {
     expect(() => resolve('{{path}}')).toThrowErrorMatchingInlineSnapshot(
       `[SecretVariableReferenceError: Variable "path" references secret variable "token" in gRPC stream. Secret variables can only be used where they are written.]`
     );
+  });
+});
+
+describe('store-pass scope pinning', () => {
+  beforeEach(() => {
+    useGlobalsStore.setState({ vars: {} });
+    // The active environment belongs to collection B only.
+    useEnvironmentStore.setState({
+      environments: [
+        {
+          id: 'env-b',
+          name: 'B',
+          collectionId: 'col-b',
+          variables: [{ id: 'v', key: 'bOnly', value: 'b-value', enabled: true }],
+        },
+      ],
+      activeEnvironmentId: 'env-b',
+    });
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'col-a',
+          name: 'A',
+          items: [{ id: 'item-a', name: 'a', type: 'request', request: makeRequest() }],
+        },
+        {
+          id: 'col-b',
+          name: 'B',
+          items: [{ id: 'item-b', name: 'b', type: 'request', request: makeRequest() }],
+        },
+      ],
+    });
+    useRequestStore.setState({
+      tabs: [
+        { id: 'tab-a', request: makeRequest(), savedRequestId: 'item-a', isDirty: false },
+        { id: 'tab-b', request: makeRequest(), savedRequestId: 'item-b', isDirty: false },
+      ],
+      activeTabId: 'tab-a',
+    } as never);
+  });
+
+  it('reports the collection the values were gathered for, by tab id or the active tab', () => {
+    expect(buildActiveRequestVariableResolution().collectionId).toBe('col-a');
+    expect(buildActiveRequestVariableResolution('tab-b').collectionId).toBe('col-b');
+    expect(buildActiveRequestVariableResolution('tab-b').values).toEqual({ bOnly: 'b-value' });
+  });
+
+  it("keeps a resolver on its own collection after the user switches to another collection's tab", () => {
+    const resolve = createActiveRequestTextResolver('gRPC stream');
+    const storePass = collectionScopedResolver('col-a');
+    useRequestStore.setState({ activeTabId: 'tab-b' });
+    // Unscoped, the store pass now reads tab B's collection.
+    expect(useEnvironmentStore.getState().resolveVariables('{{bOnly}}')).toBe('b-value');
+    expect(storePass('{{bOnly}}')).toBe('{{bOnly}}');
+    expect(resolve('{{bOnly}}')).toBe('{{bOnly}}');
   });
 });

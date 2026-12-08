@@ -13,6 +13,8 @@ vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => ({
 vi.mock('sonner', () => ({ toast: { info: mocks.toastInfo } }));
 
 import { useHistoryStore } from '@/store/useHistoryStore';
+import { defaultRequestForType } from '@/store/useRequestStore';
+import type { HistoryItem } from '@/types';
 import { getStorageStatus, useStorageMonitor } from '../useStorageMonitor';
 
 const MB = 1024 * 1024;
@@ -36,12 +38,15 @@ function usage(percent: number) {
 }
 
 function seedHistory(count: number, favorites: string[] = []) {
-  const history = Array.from({ length: count }, (_, i) => ({
-    id: `h${i}`,
-    timestamp: i,
-    request: { id: `r${i}`, name: 'n', type: 'http', method: 'GET', url: 'u' },
-  }));
-  useHistoryStore.setState({ history: history as never, favorites });
+  const history = Array.from(
+    { length: count },
+    (_, i): HistoryItem => ({
+      id: `h${i}`,
+      timestamp: i,
+      request: { ...defaultRequestForType('http'), id: `r${i}`, name: 'n', url: 'u' },
+    })
+  );
+  useHistoryStore.setState({ history, favorites });
 }
 
 beforeEach(() => {

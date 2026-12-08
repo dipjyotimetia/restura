@@ -8,11 +8,11 @@ All global state (request tabs, collections, environments, history, settings, wo
 
 ## Decision
 
-Use Zustand's `persist` middleware for every global store, with a platform-selected storage adapter and Zod validation on rehydrate:
+Use Zustand's `persist` middleware for every global store, with a platform-selected storage adapter and validation on rehydrate (opt-in per store; see the 2026-12-08 amendment):
 
 - **Web** — `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie).
 - **Desktop** — `src/lib/shared/secure-storage.ts` (encrypted electron-store over IPC; the key is wrapped by Electron `safeStorage` → OS keychain, per [ADR 0004](./0004-security-hardening.md)).
-- Persisted blobs are validated against the Zod schemas in `src/lib/shared/store-validators.ts` so malformed or outdated state is rejected rather than silently corrupting the store.
+- Stores that opt in validate persisted blobs against the schemas in `src/lib/shared/store-validators.ts` (or a descriptor `schema`), so malformed or outdated state is set aside rather than silently corrupting the store.
 
 The legacy `localStorage` adapter has been **removed**; new persistence must not go through `window.localStorage`. Secrets within state follow the `SecretRef` handle pattern ([ADR 0007](./0007-secret-ref-pattern.md)) so plaintext never lands in either store.
 
@@ -27,7 +27,7 @@ The legacy `localStorage` adapter has been **removed**; new persistence must not
 **Negative**
 
 - Two storage backends to test (Dexie vs electron-store), including migration/rehydration edge cases.
-- Every persisted store needs a maintained Zod schema, which is extra surface to keep in step with the store shape.
+- Each store that opts into validation needs a maintained schema, which is extra surface to keep in step with the store shape; stores without one trust their rows.
 
 ## Amendment (2026-12-04): desktop storage, migrations and backups
 
@@ -35,7 +35,15 @@ The legacy `localStorage` adapter has been **removed**; new persistence must not
 - **`createPersistedStore` is the one way to wire `persist`.** Version-keyed `steps`, an optional Zod `schema` and quarantine come from `src/lib/shared/persistence/createPersistedStore.ts`. The `hand-wired persist storage` ratchet in `scripts/architecture.config.mts` caps the stores that still hand-write it (collections, history, settings, requestTabs, environments, aiLab); it may only go down.
 - **Backups (Settings → Data) are format v2.** `{ format: 'restura-backup', version: 2, createdAt, appVersion, stores, manifest }`, where `manifest[store]` holds a SHA-256, item count and persisted version recomputed on import. An optional passphrase wraps the whole file (`restura-backup-encrypted`, PBKDF2-SHA256 at 600,000 or more iterations, AES-256-GCM). Import verifies and previews (items, persisted vs current version, whether a migration will run) before anything is written; a wrong passphrase or a tampered or truncated file writes nothing. v1 plaintext backups still import, unverified. The secret vault is never exported.
 
+## Amendment (2026-12-08): validation is opt-in; cross-tab sync; pre-hydration writes
+
+- **Schema validation is per store, not universal.** `createPersistedStore` accepts an optional Zod `schema`; no factory store declares one today. Validation happens where a store wires it: collections, environments, settings, requestTabs, console, aiChat, aiLab, evalRuns and arenaRuns check records with `store-validators.ts` (the AI Lab stores via `partitionRecords`) and set rejects aside; the rest trust their rows. A schema is a gate, never a transform: the stored state is kept as-is on both the migrate and the same-version path, so unknown fields are not stripped.
+- **Unreadable rows are backed up, not overwritten.** A row that fails to decrypt (`__undecryptable`) or parse (`__unparseable`) is moved to a backup key in the same table (the first keeps the plain name, later ones are timestamped) before the store resets to defaults; if the backup fails, writes to that row are blocked until reload. Rejected environments go to `environment-storage__invalid-<timestamp>`.
+- **Rows from a newer build are read-only.** A row whose version is higher than the running build loads unchanged and is never written back, so a downgrade cannot re-label migrated data with an older version.
+- **Writes made before hydration are dropped when a row exists.** A persist snapshot taken before the row's hydration read resolved was built on defaults; writing it would replace the stored row. It is written only when there was no row. Custom merges that keep a pre-hydration change persist it with the store's next write.
+- **Cross-tab sync.** After a write the adapter broadcasts on `restura-dexie-sync`. A factory store opted in with `syncPersistedStoreAcrossTabs(useStore)` rehydrates on a peer write; writes issued during that rehydrate (its echo) are not re-broadcast. Any other store marks the row stale, stops writing it and asks for a reload. `removeItem` follows the same freeze, stale and broadcast rules as `setItem`.
+
 ## References
 
-- Code: `src/lib/shared/dexie-storage.ts`, `src/lib/shared/secure-storage.ts`, `src/lib/shared/store-validators.ts`
+- Code: `src/lib/shared/dexie-storage.ts`, `src/lib/shared/persistence/`, `src/lib/shared/store-validators.ts`
 - Related: [ADR 0002 (multi-tab store)](./0002-multi-tab-store.md), [ADR 0004 (security hardening)](./0004-security-hardening.md), [ADR 0007 (SecretRef)](./0007-secret-ref-pattern.md)

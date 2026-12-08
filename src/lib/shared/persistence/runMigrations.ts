@@ -7,6 +7,11 @@
  *   - `noop`         — no persisted state (first run); zustand falls back to initial.
  *   - `ok`           — every step applied; schema (if present) validated.
  *   - `quarantined`  — schema invalid OR a step threw. Caller writes raw to metadata.
+ *   - `newer`        — the row was written by a NEWER build (higher version). It
+ *                      is loaded as-is but must not be written: re-saving it under
+ *                      this build's older version would make the newer build
+ *                      re-run migrations on already-migrated data after the next
+ *                      upgrade. The caller blocks writes to the row.
  */
 
 import type { LossyEvent, MigrationDescriptor, MigrationOutcome } from './types';
@@ -19,6 +24,16 @@ export function runMigrations<T>(
   // First run / empty persistence — let zustand use the store's initialState.
   if (persistedState === undefined || persistedState === null) {
     return { kind: 'noop', store: descriptor.store, at: descriptor.version };
+  }
+
+  if (fromVersion !== null && fromVersion > descriptor.version) {
+    return {
+      kind: 'newer',
+      store: descriptor.store,
+      from: fromVersion,
+      to: descriptor.version,
+      state: persistedState,
+    };
   }
 
   let current: unknown = persistedState;
@@ -77,9 +92,11 @@ export function runMigrations<T>(
     };
   }
 
+  // The schema is a gate, not a transform: the migrated state is kept as-is
+  // (same as the same-version merge path), so a partial schema never strips
+  // fields the store still uses.
   const validated = validatePersistedState(descriptor, current, fromVersion);
   if (validated.kind === 'quarantined') return validated;
-  current = validated.state;
 
   return {
     kind: 'ok',
@@ -94,7 +111,8 @@ export function runMigrations<T>(
 
 /**
  * Validate a (migrated or same-version) persisted state against the
- * descriptor's schema. Returns the parsed state, or the quarantine outcome to
+ * descriptor's schema. Returns the INPUT state unchanged when valid (the parsed
+ * copy is discarded so unknown keys survive), or the quarantine outcome to
  * record. With no schema the state passes through unchanged.
  */
 export function validatePersistedState<T>(
@@ -104,7 +122,7 @@ export function validatePersistedState<T>(
 ): { kind: 'valid'; state: unknown } | Extract<MigrationOutcome, { kind: 'quarantined' }> {
   if (!descriptor.schema) return { kind: 'valid', state };
   const result = descriptor.schema.safeParse(state);
-  if (result.success) return { kind: 'valid', state: result.data };
+  if (result.success) return { kind: 'valid', state };
   return {
     kind: 'quarantined',
     store: descriptor.store,

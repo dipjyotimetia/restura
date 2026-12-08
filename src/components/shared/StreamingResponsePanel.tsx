@@ -7,7 +7,7 @@ import { Floater, type SubTab, SubTabBar } from '@/components/ui/spatial';
 import { TooltipProvider } from '@/components/ui/tooltip';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
 import { useActiveStreamStore } from '@/features/http/store/useActiveStreamStore';
-import { useActiveTab } from '@/store/selectors';
+import { useActiveTabField } from '@/store/selectors';
 
 type StreamTab = 'stream' | 'tests';
 
@@ -18,9 +18,9 @@ type StreamTab = 'stream' | 'tests';
  */
 export function StreamingResponsePanel({ events }: { events: AsyncIterable<HttpStreamEvent> }) {
   const [tab, setTab] = useState<StreamTab>('stream');
-  const activeTab = useActiveTab();
-  const testResult = activeTab?.scriptResult?.test;
-  const tabId = activeTab?.id;
+  // Atomic selectors so request edits don't re-render the live stream panel.
+  const testResult = useActiveTabField((tab) => tab?.scriptResult?.test);
+  const tabId = useActiveTabField((tab) => tab?.id);
   const running = useActiveStreamStore((s) => (tabId ? Boolean(s.cancels[tabId]) : false));
   const stop = useActiveStreamStore((s) => s.stop);
   // Which stream the user stopped, so the viewer says "Stopped" rather than

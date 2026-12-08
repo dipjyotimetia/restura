@@ -1,7 +1,7 @@
 import type { GrpcSchemaDiff } from '@shared/protocol/grpc-schema-drift';
 import { useCallback, useState } from 'react';
 import { reflectionSnapshotDecision, stampSnapshot } from '@/features/grpc/lib/grpcSchemaSnapshot';
-import { useActiveTab } from '@/store/selectors';
+import { useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { GrpcSchemaSnapshot, ReflectionServiceInfo } from '@/types';
 
@@ -35,7 +35,7 @@ export interface UseGrpcSchemaDrift {
  * scoped to the tab it was raised on.
  */
 export function useGrpcSchemaDrift(): UseGrpcSchemaDrift {
-  const activeTabId = useActiveTab()?.id;
+  const activeTabId = useActiveTabId();
   const updateRequest = useRequestStore((s) => s.updateRequest);
   // Keyed by tab id so a reflect/upload on one tab never replaces or clears
   // drift still pending on another.

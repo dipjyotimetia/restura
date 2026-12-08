@@ -157,6 +157,18 @@ const DEFAULT_HANDSHAKE_TIMEOUT = 20_000;
 export const DEFAULT_ACK_TIMEOUT_MS = 15_000;
 const MAX_EVENTS_PER_CONNECTION = 1000;
 
+/** Keep the newest {@link MAX_EVENTS_PER_CONNECTION} events, counting the evicted ones. */
+function capEvents(
+  events: SocketIOEvent[],
+  droppedCount: number | undefined
+): { events: SocketIOEvent[]; droppedCount: number } {
+  const over = Math.max(0, events.length - MAX_EVENTS_PER_CONNECTION);
+  return {
+    events: over > 0 ? events.slice(over) : events,
+    droppedCount: (droppedCount ?? 0) + over,
+  };
+}
+
 const clearListeners = new Set<(connectionId: string) => void>();
 
 /** Notified when a connection's event log is cleared (the inbound buffer drops pending events). */
@@ -343,91 +355,100 @@ export const useSocketIOStore = create<SocketIOState>()(
 
       addEvent: (connectionId, event) => get().addEvents(connectionId, [event]),
 
-      addEvents: (connectionId, incoming) =>
+      addEvents: (connectionId, incoming) => {
+        const c = get().connections[connectionId];
+        if (!c || incoming.length === 0) return;
+        const built: SocketIOEvent[] = incoming.map((event) => ({
+          id: uuidv4(),
+          timestamp: Date.now(),
+          ...event,
+        }));
         set((state) => {
-          const c = state.connections[connectionId];
-          if (!c || incoming.length === 0) return state;
-          const built: SocketIOEvent[] = incoming.map((event) => ({
-            id: uuidv4(),
-            timestamp: Date.now(),
-            ...event,
-          }));
-          let events = c.events.concat(built);
-          let droppedCount = c.droppedCount ?? 0;
-          if (events.length > MAX_EVENTS_PER_CONNECTION) {
-            droppedCount += events.length - MAX_EVENTS_PER_CONNECTION;
-            events = events.slice(-MAX_EVENTS_PER_CONNECTION);
-          }
-
-          // One console update per batch (not per frame): each addFrame copies the
-          // frame log and notifies every console subscriber.
-          const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
-          for (const newEvent of built) {
-            const frameDirection: FrameDirection =
-              newEvent.direction === 'sent'
-                ? 'out'
-                : newEvent.direction === 'received' || newEvent.direction === 'ack'
-                  ? 'in'
-                  : 'system';
-            consoleFrames.push({
-              timestamp: newEvent.timestamp,
-              protocol: 'socketio',
-              direction: frameDirection,
-              connectionId,
-              label: newEvent.eventName,
-              payload: JSON.stringify(newEvent.args),
-            });
-            emitStreamEvent({
-              ts: newEvent.timestamp,
-              protocol: 'socketio',
-              connectionId,
-              direction: frameDirection,
-              kind: newEvent.direction === 'ack' ? 'ack' : undefined,
-              label: newEvent.eventName,
-              payload: JSON.stringify(newEvent.args),
-              meta: { ackId: newEvent.ackId, namespace: c.namespace },
-            });
-          }
-          useConsoleStore.getState().addFrames(consoleFrames);
-
+          const conn = state.connections[connectionId];
+          if (!conn) return state;
           return {
-            connections: { ...state.connections, [connectionId]: { ...c, events, droppedCount } },
+            connections: {
+              ...state.connections,
+              [connectionId]: {
+                ...conn,
+                ...capEvents(conn.events.concat(built), conn.droppedCount),
+              },
+            },
           };
-        }),
+        });
 
-      resolveAck: (connectionId, ackId, args, status) =>
-        set((state) => {
-          const c = state.connections[connectionId];
-          if (!c) return state;
-          // Mark the original 'sent' row resolved and append a separate 'ack' row.
-          const events = c.events.map((e) =>
-            e.ackId === ackId && e.direction === 'sent' ? { ...e, ackStatus: status } : e
-          );
-          const ackRow: SocketIOEvent = {
-            id: uuidv4(),
-            direction: 'ack',
-            eventName: status === 'timeout' ? '<ack timeout>' : '<ack>',
-            args,
-            ackId,
-            ackStatus: status,
-            timestamp: Date.now(),
-          };
-          events.push(ackRow);
-          // Ack rows reach the unified Timeline too (timeouts as errors).
+        // One console update per batch (not per frame): each addFrame copies the
+        // frame log and notifies every console subscriber.
+        const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
+        for (const newEvent of built) {
+          const frameDirection: FrameDirection =
+            newEvent.direction === 'sent'
+              ? 'out'
+              : newEvent.direction === 'received' || newEvent.direction === 'ack'
+                ? 'in'
+                : 'system';
+          consoleFrames.push({
+            timestamp: newEvent.timestamp,
+            protocol: 'socketio',
+            direction: frameDirection,
+            connectionId,
+            label: newEvent.eventName,
+            payload: JSON.stringify(newEvent.args),
+          });
           emitStreamEvent({
-            ts: ackRow.timestamp,
+            ts: newEvent.timestamp,
             protocol: 'socketio',
             connectionId,
-            direction: 'in',
-            kind: status === 'timeout' ? 'error' : 'ack',
-            label: ackRow.eventName,
-            payload: JSON.stringify(args),
-            meta: { ackId, namespace: c.namespace },
+            direction: frameDirection,
+            kind: newEvent.direction === 'ack' ? 'ack' : undefined,
+            label: newEvent.eventName,
+            payload: JSON.stringify(newEvent.args),
+            meta: { ackId: newEvent.ackId, namespace: c.namespace },
           });
+        }
+        useConsoleStore.getState().addFrames(consoleFrames);
+      },
+
+      resolveAck: (connectionId, ackId, args, status) => {
+        const c = get().connections[connectionId];
+        if (!c) return;
+        const ackRow: SocketIOEvent = {
+          id: uuidv4(),
+          direction: 'ack',
+          eventName: status === 'timeout' ? '<ack timeout>' : '<ack>',
+          args,
+          ackId,
+          ackStatus: status,
+          timestamp: Date.now(),
+        };
+        set((state) => {
+          const conn = state.connections[connectionId];
+          if (!conn) return state;
+          // Mark the original 'sent' row resolved and append a separate 'ack' row
+          // through the same cap as `addEvents`.
+          const events = conn.events.map((e) =>
+            e.ackId === ackId && e.direction === 'sent' ? { ...e, ackStatus: status } : e
+          );
+          events.push(ackRow);
           return {
-            connections: { ...state.connections, [connectionId]: { ...c, events } },
+            connections: {
+              ...state.connections,
+              [connectionId]: { ...conn, ...capEvents(events, conn.droppedCount) },
+            },
           };
-        }),
+        });
+        // Ack rows reach the unified Timeline too (timeouts as errors).
+        emitStreamEvent({
+          ts: ackRow.timestamp,
+          protocol: 'socketio',
+          connectionId,
+          direction: 'in',
+          kind: status === 'timeout' ? 'error' : 'ack',
+          label: ackRow.eventName,
+          payload: JSON.stringify(args),
+          meta: { ackId, namespace: c.namespace },
+        });
+      },
 
       markServerAckReplied: (connectionId, serverAckId) =>
         set((state) => {
@@ -446,10 +467,10 @@ export const useSocketIOStore = create<SocketIOState>()(
           };
         }),
 
-      clearEvents: (connectionId) =>
+      clearEvents: (connectionId) => {
+        // Drop events still buffered for the next flush, or they'd reappear.
+        for (const listener of clearListeners) listener(connectionId);
         set((state) => {
-          // Drop events still buffered for the next flush, or they'd reappear.
-          for (const listener of clearListeners) listener(connectionId);
           const c = state.connections[connectionId];
           if (!c) return state;
           return {
@@ -458,7 +479,8 @@ export const useSocketIOStore = create<SocketIOState>()(
               [connectionId]: { ...c, events: [], droppedCount: 0 },
             },
           };
-        }),
+        });
+      },
 
       setKv: (connectionId, field, items) =>
         set((state) => {

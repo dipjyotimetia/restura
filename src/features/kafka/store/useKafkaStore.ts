@@ -8,12 +8,12 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
-import { capMessages, droppedByCap, MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
+import { emitKafkaTimeline, toConsoleFrame } from '@/features/kafka/lib/kafkaStreamMirror';
+import { capMessages, droppedByCap } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import { migrateConnectionTemplates } from '@/lib/shared/streaming/messageTemplates';
-import { type ConsoleFrame, useConsoleStore } from '@/store/useConsoleStore';
-import { emitStreamEvent } from '@/store/useStreamTimelineStore';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { type KafkaProduceTemplate, kafkaTemplateSchema } from '../lib/kafkaTemplates';
 
 export type KafkaSecurityProtocol = 'PLAINTEXT' | 'SASL_PLAINTEXT' | 'SASL_SSL' | 'SSL';
@@ -329,38 +329,45 @@ export function onKafkaMessagesCleared(listener: (connectionId: string) => void)
   return () => clearListeners.delete(listener);
 }
 
+const beforeAppendListeners = new Set<(connectionId: string) => void>();
+
+/**
+ * Notified before a single sent/system row is appended, so the manager can
+ * flush buffered inbound records first (keeps the log in arrival order).
+ */
+export function onKafkaBeforeAppend(listener: (connectionId: string) => void): () => void {
+  beforeAppendListeners.add(listener);
+  return () => beforeAppendListeners.delete(listener);
+}
+
 export type KafkaMessageInput = Omit<KafkaMessage, 'id' | 'timestamp'> & { timestamp?: number };
 
 function buildKafkaMessage(message: KafkaMessageInput): KafkaMessage {
   return { ...message, id: uuidv4(), timestamp: message.timestamp ?? Date.now() };
 }
 
-function frameDirection(direction: KafkaMessageDirection): 'out' | 'in' | 'system' {
-  return direction === 'sent' ? 'out' : direction === 'received' ? 'in' : 'system';
-}
-
-function toConsoleFrame(connectionId: string, m: KafkaMessage): Omit<ConsoleFrame, 'id'> {
+/**
+ * The single capped append both `addMessage` and `addMessages` go through, so
+ * the retained window and `droppedCount` are computed one way.
+ */
+function appendToConnection(
+  state: KafkaState,
+  connectionId: string,
+  built: KafkaMessage[]
+): Partial<KafkaState> | KafkaState {
+  const conn = state.connections[connectionId];
+  if (!conn || built.length === 0) return state;
+  const dropped = droppedByCap(conn.messages.length, built.length);
+  const messages =
+    built.length === 1
+      ? capMessages(conn.messages, built[0] as KafkaMessage)
+      : conn.messages.concat(built).slice(dropped);
   return {
-    timestamp: m.timestamp,
-    protocol: 'kafka',
-    direction: frameDirection(m.direction),
-    connectionId,
-    label: m.topic,
-    payload: m.value ?? '',
+    connections: {
+      ...state.connections,
+      [connectionId]: { ...conn, messages, droppedCount: (conn.droppedCount ?? 0) + dropped },
+    },
   };
-}
-
-function emitKafkaTimeline(connectionId: string, m: KafkaMessage): void {
-  emitStreamEvent({
-    ts: m.timestamp,
-    protocol: 'kafka',
-    connectionId,
-    direction: frameDirection(m.direction),
-    kind: m.error ? 'error' : undefined,
-    label: m.topic,
-    payload: m.value ?? '',
-    meta: { partition: m.partition, offset: m.offset, key: m.key, tombstone: m.tombstone },
-  });
 }
 
 function makeDefaultConnection(
@@ -560,48 +567,23 @@ export const useKafkaStore = create<KafkaState>()(
           return { connections: { ...state.connections, [id]: next } };
         }),
 
-      addMessage: (connectionId, message) =>
-        set((state) => {
-          const conn = state.connections[connectionId];
-          if (!conn) return state;
-          const next = buildKafkaMessage(message);
-          useConsoleStore.getState().addFrame(toConsoleFrame(connectionId, next));
-          emitKafkaTimeline(connectionId, next);
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: {
-                ...conn,
-                messages: capMessages(conn.messages, next),
-                droppedCount: (conn.droppedCount ?? 0) + droppedByCap(conn.messages.length, 1),
-              },
-            },
-          };
-        }),
+      addMessage: (connectionId, message) => {
+        // Records still in the coalescing buffer arrived before this row.
+        for (const listener of beforeAppendListeners) listener(connectionId);
+        if (!get().connections[connectionId]) return;
+        const next = buildKafkaMessage(message);
+        set((state) => appendToConnection(state, connectionId, [next]));
+        useConsoleStore.getState().addFrame(toConsoleFrame(connectionId, next));
+        emitKafkaTimeline(connectionId, next);
+      },
 
-      addMessages: (connectionId, messages) =>
-        set((state) => {
-          const conn = state.connections[connectionId];
-          if (!conn || messages.length === 0) return state;
-          const built = messages.map(buildKafkaMessage);
-          useConsoleStore.getState().addFrames(built.map((m) => toConsoleFrame(connectionId, m)));
-          for (const m of built) emitKafkaTimeline(connectionId, m);
-          const merged = conn.messages.concat(built);
-          const capped =
-            merged.length > MAX_MESSAGES_PER_CONNECTION
-              ? merged.slice(merged.length - MAX_MESSAGES_PER_CONNECTION)
-              : merged;
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: {
-                ...conn,
-                messages: capped,
-                droppedCount: (conn.droppedCount ?? 0) + (merged.length - capped.length),
-              },
-            },
-          };
-        }),
+      addMessages: (connectionId, messages) => {
+        if (!get().connections[connectionId] || messages.length === 0) return;
+        const built = messages.map(buildKafkaMessage);
+        set((state) => appendToConnection(state, connectionId, built));
+        useConsoleStore.getState().addFrames(built.map((m) => toConsoleFrame(connectionId, m)));
+        for (const m of built) emitKafkaTimeline(connectionId, m);
+      },
 
       addDropped: (connectionId, count) =>
         set((state) => {
@@ -615,10 +597,10 @@ export const useKafkaStore = create<KafkaState>()(
           };
         }),
 
-      clearMessages: (connectionId) =>
+      clearMessages: (connectionId) => {
+        // Drop records still buffered for the next flush, or they'd reappear.
+        for (const listener of clearListeners) listener(connectionId);
         set((state) => {
-          // Drop records still buffered for the next flush, or they'd reappear.
-          for (const listener of clearListeners) listener(connectionId);
           const conn = state.connections[connectionId];
           if (!conn) return state;
           return {
@@ -627,7 +609,8 @@ export const useKafkaStore = create<KafkaState>()(
               [connectionId]: { ...conn, messages: [], droppedCount: 0 },
             },
           };
-        }),
+        });
+      },
 
       setMessageFilter: (filter) => set({ messageFilter: filter }),
       setSearchQuery: (q) => set({ searchQuery: q }),

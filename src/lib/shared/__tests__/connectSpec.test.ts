@@ -142,6 +142,33 @@ describe('connectSpec', () => {
       seed(sse());
       expect(previewConnectText('{{host}}')).toBe('col.example.com');
     });
+
+    it("keeps a connect scope on its own collection after a switch to another collection's tab", () => {
+      useCollectionStore.setState({
+        collections: [
+          { id: 'col-a', name: 'A', items: [{ id: 'item-a', name: 'a', type: 'request' }] },
+          { id: 'col-b', name: 'B', items: [{ id: 'item-b', name: 'b', type: 'request' }] },
+        ] as never,
+      });
+      useEnvironmentStore.setState({
+        environments: [
+          { id: 'env-b', name: 'B', collectionId: 'col-b', variables: [kv('bOnly', 'b-value')] },
+        ],
+        activeEnvironmentId: 'env-b',
+      });
+      useRequestStore.setState({
+        tabs: [
+          { id: 'tab-a', request: sse(), savedRequestId: 'item-a', isDirty: false },
+          { id: 'tab-b', request: sse(), savedRequestId: 'item-b', isDirty: false },
+        ],
+        activeTabId: 'tab-a',
+      } as never);
+      const scope = createConnectScope();
+      useRequestStore.setState({ activeTabId: 'tab-b' });
+      // Unpinned, the store pass would now read collection B's environment.
+      expect(useEnvironmentStore.getState().resolveVariables('{{bOnly}}')).toBe('b-value');
+      expect(scope.resolveVariables('{{bOnly}}')).toBe('{{bOnly}}');
+    });
   });
 
   describe('SSE auth', () => {

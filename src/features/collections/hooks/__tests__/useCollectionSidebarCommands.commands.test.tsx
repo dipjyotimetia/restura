@@ -121,7 +121,7 @@ describe('useCollectionSidebarCommands', () => {
     useCollectionStore.setState({ collections: [] });
     useRequestStore.setState({ tabs: [], activeTabId: null });
     useWorkflowStore.setState({ workflows: [] });
-    useMockStore.setState({ status: { running: false } as never, routes: [] });
+    useMockStore.setState({ status: { running: false }, routes: [] });
     useFileCollectionStore.setState({ fileCollections: {} });
   });
 
@@ -249,7 +249,9 @@ describe('useCollectionSidebarCommands', () => {
 
     it('stops after a failed Postman v2.1 save, skipping the workflow warning', async () => {
       m.savePostmanV21Export.mockReturnValue(false);
-      useWorkflowStore.setState({ workflows: [{ id: 'w', collectionId: 'c1' } as never] });
+      useWorkflowStore.setState({
+        workflows: [{ ...useWorkflowStore.getState().createNewWorkflow('W', 'c1'), id: 'w' }],
+      });
       const { result } = setup();
       await act(() => result.current.performExport(col(), 'postman-v21'));
       expect(m.toast.warning).not.toHaveBeenCalled();
@@ -257,7 +259,9 @@ describe('useCollectionSidebarCommands', () => {
 
     it('warns about omitted workflows after a successful Postman v2.1 save (singular)', async () => {
       m.savePostmanV21Export.mockReturnValue(true);
-      useWorkflowStore.setState({ workflows: [{ id: 'w', collectionId: 'c1' } as never] });
+      useWorkflowStore.setState({
+        workflows: [{ ...useWorkflowStore.getState().createNewWorkflow('W', 'c1'), id: 'w' }],
+      });
       const { result } = setup();
       await act(() => result.current.performExport(col(), 'postman-v21'));
       expect(m.toast.warning).toHaveBeenCalledWith(
@@ -536,7 +540,7 @@ describe('useCollectionSidebarCommands', () => {
     it('stops a running server for this collection', async () => {
       const api = mockApi();
       m.getElectronAPI.mockReturnValue(api);
-      useMockStore.setState({ status: { running: true, collectionId: 'c1' } as never });
+      useMockStore.setState({ status: { running: true, collectionId: 'c1' } });
       const { result } = setup();
       await act(() => result.current.handleToggleMock('c1'));
       expect(api.mock.stop).toHaveBeenCalled();
@@ -547,7 +551,7 @@ describe('useCollectionSidebarCommands', () => {
     it('reports a stop failure', async () => {
       const api = mockApi({ stop: vi.fn().mockResolvedValue({ ok: false, error: 'busy' }) });
       m.getElectronAPI.mockReturnValue(api);
-      useMockStore.setState({ status: { running: true, collectionId: 'c1' } as never });
+      useMockStore.setState({ status: { running: true, collectionId: 'c1' } });
       const { result } = setup();
       await act(() => result.current.handleToggleMock('c1'));
       expect(m.toast.error).toHaveBeenCalledWith('Failed to stop mock server: busy');

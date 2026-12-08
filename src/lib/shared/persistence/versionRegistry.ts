@@ -17,11 +17,11 @@ const registry = new Map<StoreName, PersistedStoreVersion>();
 
 /** Stores that still hand-write `persist`. Verified in versionRegistry.test.ts. */
 export const HAND_WRITTEN_STORE_VERSIONS: Partial<Record<StoreName, PersistedStoreVersion>> = {
-  collections: { persistName: 'collection-storage', version: 4 },
+  collections: { persistName: 'collection-storage', version: 5 },
   environments: { persistName: 'environment-storage', version: 3 },
-  history: { persistName: 'history-storage', version: 4 },
-  settings: { persistName: 'app-settings-storage', version: 4 },
-  requestTabs: { persistName: 'request-storage', version: 4 },
+  history: { persistName: 'history-storage', version: 5 },
+  settings: { persistName: 'app-settings-storage', version: 5 },
+  requestTabs: { persistName: 'request-storage', version: 5 },
   aiLab: { persistName: 'ai-lab-store', version: 4 },
 };
 

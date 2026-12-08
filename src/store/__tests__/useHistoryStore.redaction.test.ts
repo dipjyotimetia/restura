@@ -144,3 +144,57 @@ describe('history redaction: re-send, resolved secrets, grpc metadata (#924)', (
     expect(() => scrubHistoryItem({ id: 'x', timestamp: 0 } as never)).not.toThrow();
   });
 });
+
+describe('history redaction: structured auth block', () => {
+  beforeEach(() => useHistoryStore.getState().clearHistory());
+
+  const withAuth = (auth: unknown) => ({ ...httpRequest, auth }) as unknown as Request;
+
+  it('blanks inline auth secrets but keeps SecretRef handles and {{var}} templates', () => {
+    useHistoryStore.getState().addHistoryItem(
+      withAuth({
+        type: 'bearer',
+        bearer: { token: { kind: 'inline', value: 'tok-plaintext' } },
+        basic: { username: 'u', password: 'pw-plaintext' },
+        apiKey: { key: 'X-Key', value: { kind: 'handle', id: 'h-1', label: 'k' }, in: 'header' },
+        oauth2: { accessToken: { kind: 'inline', value: '{{access_token}}' } },
+      })
+    );
+    const item = useHistoryStore.getState().history[0];
+    const json = JSON.stringify(item);
+    expect(json).not.toContain('tok-plaintext');
+    expect(json).not.toContain('pw-plaintext');
+    const auth = (item?.request as unknown as { auth: Record<string, Record<string, unknown>> })
+      .auth;
+    expect(auth.bearer?.token).toEqual({ kind: 'inline', value: '' });
+    expect(auth.basic?.password).toBe('');
+    expect(auth.basic?.username).toBe('u');
+    expect(auth.apiKey?.value).toEqual({ kind: 'handle', id: 'h-1', label: 'k' });
+    expect(auth.oauth2?.accessToken).toEqual({ kind: 'inline', value: '{{access_token}}' });
+  });
+
+  it('v5 migration removes inline auth plaintext already persisted by v4', async () => {
+    const legacy = {
+      history: [
+        {
+          id: 'old',
+          timestamp: 1,
+          request: withAuth({
+            type: 'bearer',
+            bearer: { token: { kind: 'inline', value: 'tok-plaintext' } },
+            awsSignature: { secretKey: { kind: 'handle', id: 'aws-1' } },
+          }),
+        },
+      ],
+      favorites: [],
+      pageSize: 20,
+    };
+    const migrated = (await useHistoryStore.persist
+      .getOptions()
+      .migrate?.(structuredClone(legacy), 4)) as typeof legacy;
+    const json = JSON.stringify(migrated);
+    expect(json).not.toContain('tok-plaintext');
+    expect(json).toContain('"aws-1"');
+    expect(useHistoryStore.persist.getOptions().version).toBe(5);
+  });
+});

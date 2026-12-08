@@ -77,7 +77,7 @@ describe('dexie storage persistence layer', () => {
   });
 
   describe('S-9 hydration gate', () => {
-    it('does not write a name before its first getItem has completed', async () => {
+    it('never writes a snapshot taken before its first getItem completed over the row', async () => {
       await db.settings.put({
         id: 'gate',
         name: 'gate',
@@ -103,7 +103,12 @@ describe('dexie storage persistence layer', () => {
       await storage.setItem('gate', value(2));
       await reading;
       expect(order[0]).toBe('read-done');
-      expect(order).toContain('put');
+      // The snapshot was taken before the row loaded, so it is dropped rather
+      // than written over the row (see dexie-storage-hydration-sync.test.ts).
+      expect(order).not.toContain('put');
+      expect(JSON.parse((await rawRow('settings', 'gate'))?.encryptedData ?? '{}')).toEqual(
+        value(1)
+      );
     });
   });
 

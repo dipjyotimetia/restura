@@ -304,16 +304,28 @@ function trimForPersist(entry: ConsoleEntry): ConsoleEntry {
 }
 
 /**
- * Debounce writes (every streamed frame is a `set`, and each persist write
- * re-serializes and on desktop re-encrypts the whole blob) and repair the
- * hydrated slice inside `merge` so invalid entries are dropped via a proper set.
+ * Pick the entries to persist: every pinned entry (pins are never evicted in
+ * memory by `capEntries`, so they must survive a reload too) plus the newest
+ * unpinned entries up to PERSIST_ENTRY_LIMIT. Order is preserved.
+ */
+export function selectEntriesForPersist(entries: ConsoleEntry[]): ConsoleEntry[] {
+  let unpinnedKept = 0;
+  return entries.filter((e) => {
+    if (e.pinned) return true;
+    if (unpinnedKept >= PERSIST_ENTRY_LIMIT) return false;
+    unpinnedKept++;
+    return true;
+  });
+}
+
+/**
+ * Repair the hydrated slice inside `merge` so invalid entries are dropped via
+ * a proper set. (Write debouncing goes through the descriptor's `wrapStorage`.)
  */
 function withConsolePersistence(opts: PersistOptions<ConsoleState>): PersistOptions<ConsoleState> {
   const baseMerge = opts.merge;
-  const baseStorage = opts.storage;
   return {
     ...opts,
-    ...(baseStorage ? { storage: debouncedStorage(baseStorage, 400, 2000) } : {}),
     merge: (persistedState, currentState) => {
       const merged = baseMerge
         ? baseMerge(persistedState, currentState)
@@ -457,6 +469,9 @@ export const useConsoleStore = create<ConsoleState>()(
         persistName: 'console-storage',
         version: 1,
         steps: [],
+        // Every streamed frame is a `set`, and each persist write re-serializes
+        // (and on desktop re-encrypts) the whole blob — coalesce writes.
+        wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
         partialize: (state) => ({
           isExpanded: state.isExpanded,
           panelHeight: state.panelHeight,
@@ -467,7 +482,7 @@ export const useConsoleStore = create<ConsoleState>()(
           // runFilter intentionally not persisted — run IDs are session-scoped.
           preserveOnSend: state.preserveOnSend,
           captureEnabled: state.captureEnabled,
-          entries: state.entries.slice(0, PERSIST_ENTRY_LIMIT).map(trimForPersist),
+          entries: selectEntriesForPersist(state.entries).map(trimForPersist),
         }),
       })
     )

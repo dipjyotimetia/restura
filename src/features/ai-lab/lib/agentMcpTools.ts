@@ -9,8 +9,8 @@ import {
 import { normalizeMcpToolDescriptor } from '@shared/protocol/mcp-tool-descriptor';
 import { McpClient } from '@/features/mcp/lib/mcpClient';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { collectionScopedResolver } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 
 interface McpAgentClient {
   connect(): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -83,14 +83,20 @@ export function createMcpAgentToolSourceAdapter(
       throw new Error('stdio MCP connections are not supported as agent tool sources yet');
     }
     const transport = profile.transport;
-    const environment = useEnvironmentStore.getState();
+    // An MCP connection profile belongs to no collection, so resolve with no
+    // collection scope rather than the store's default (the tab active when
+    // the tool happens to run): that let whichever collection the user had
+    // open meanwhile — its variables and secrets included — fill this
+    // server's URL and headers, and made the same agent run resolve
+    // differently depending on tab focus.
+    const resolve = collectionScopedResolver(null);
     const client = factory({
-      url: environment.resolveVariables(profile.url),
+      url: resolve(profile.url),
       transport,
       headers: Object.fromEntries(
         Object.entries(keyValuePairsToRecord(profile.headers)).map(([key, value]) => [
           key,
-          environment.resolveVariables(value),
+          resolve(value),
         ])
       ),
       connectionId: `agent-${crypto.randomUUID()}`,

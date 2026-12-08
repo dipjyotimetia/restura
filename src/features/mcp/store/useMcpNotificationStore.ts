@@ -27,7 +27,15 @@ interface McpNotificationState {
   setSubscribed: (connectionId: string, uri: string, subscribed: boolean) => void;
   /** Drop session-scoped subscription state (disconnect / upstream close). */
   resetSubscriptions: (connectionId: string) => void;
+  /**
+   * Drop everything held for a deleted connection. Its id is remembered so a
+   * late notification from the closing session can't recreate the entry.
+   */
+  forgetConnection: (connectionId: string) => void;
 }
+
+/** Ids of deleted connections (uuids, never reused); late pushes for them are ignored. */
+const forgotten = new Set<string>();
 
 export const useMcpNotificationStore = create<McpNotificationState>()((set) => ({
   entries: {},
@@ -35,6 +43,7 @@ export const useMcpNotificationStore = create<McpNotificationState>()((set) => (
 
   push: (connectionId, draft) =>
     set((state) => {
+      if (forgotten.has(connectionId)) return state;
       const current = state.entries[connectionId] ?? EMPTY_ENTRIES;
       const entry: McpNotificationEntry = { id: uuidv4(), timestamp: Date.now(), ...draft };
       let next: McpNotificationEntry[];
@@ -56,6 +65,7 @@ export const useMcpNotificationStore = create<McpNotificationState>()((set) => (
 
   setSubscribed: (connectionId, uri, subscribed) =>
     set((state) => {
+      if (forgotten.has(connectionId)) return state;
       const current = state.subscriptions[connectionId] ?? EMPTY_URIS;
       const has = current.includes(uri);
       if (has === subscribed) return state;
@@ -68,6 +78,16 @@ export const useMcpNotificationStore = create<McpNotificationState>()((set) => (
       if (!state.subscriptions[connectionId]?.length) return state;
       return { subscriptions: { ...state.subscriptions, [connectionId]: [] } };
     }),
+
+  forgetConnection: (connectionId) => {
+    forgotten.add(connectionId);
+    set((state) => {
+      if (!(connectionId in state.entries) && !(connectionId in state.subscriptions)) return state;
+      const { [connectionId]: _entries, ...entries } = state.entries;
+      const { [connectionId]: _subscriptions, ...subscriptions } = state.subscriptions;
+      return { entries, subscriptions };
+    });
+  },
 }));
 
 export function useMcpNotifications(connectionId: string | undefined): McpNotificationEntry[] {

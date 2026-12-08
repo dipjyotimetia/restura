@@ -37,6 +37,21 @@ function withAlpha(hex: string, alpha: number): string {
  * Heavy state (active env, history count) reads through Zustand selectors so
  * the bar stays cheap to re-render — no per-second tickers, no resize listeners.
  */
+/**
+ * Number of entries whose timestamp falls on the local calendar day of `now`.
+ * Same result as comparing `toDateString()`s, without a Date per entry.
+ */
+export function countToday(
+  history: ReadonlyArray<{ timestamp: number }>,
+  now = new Date()
+): number {
+  const start = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const end = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1).getTime();
+  let count = 0;
+  for (const h of history) if (h.timestamp >= start && h.timestamp < end) count++;
+  return count;
+}
+
 export default function StatusBar({
   onOpenCommandPalette,
   onOpenEnvironments,
@@ -51,13 +66,10 @@ export default function StatusBar({
     ? (environments.find((e) => e.id === activeEnvironmentId) ?? null)
     : null;
 
-  // Today's request count, computed as a derived selector. We resolve the
-  // boundary once at component init — close enough for a status bar and
-  // avoids a tick every render.
-  const todayCount = useHistoryStore((state) => {
-    const today = new Date().toDateString();
-    return state.history.filter((h) => new Date(h.timestamp).toDateString() === today).length;
-  });
+  // Today's request count as a primitive selector. The local-day boundary is
+  // resolved once per selector run and entries are compared numerically, so a
+  // history change costs one pass with no per-entry Date allocation.
+  const todayCount = useHistoryStore((state) => countToday(state.history));
 
   const envColor = envColorFor(activeEnv);
   const envName = activeEnv?.name ?? 'No environment';
