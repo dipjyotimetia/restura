@@ -10,7 +10,6 @@ import {
   type ToolSource,
 } from '@shared/agent-lab';
 import { readBoundedText } from '@shared/protocol/ai/bounded-read';
-import type { HttpRequest } from '@shared/types';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
 import { AgentPreflightError } from './agentPreflightError.js';
@@ -101,7 +100,7 @@ export async function resolveCliAgentTools(
       if (item.blocked) {
         throw new Error(`agent request tool ${requestId} ${item.blocked}`);
       }
-      const request = item.request as HttpRequest;
+      const request = item.request;
       const method = request.method.toUpperCase();
       if (!READ_ONLY_HTTP_METHODS.has(method)) {
         throw new Error(`agent request tool must use GET, HEAD, or OPTIONS: ${requestId}`);

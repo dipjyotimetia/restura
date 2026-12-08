@@ -48,15 +48,14 @@ export type LoadedWebSocketRequest = WebSocketRequest & {
   testScript?: string;
 };
 
-export interface LoadedRequest {
+/** Fields every loaded request carries, whatever its protocol. */
+interface LoadedRequestBase {
   /** Absolute path to the source file when loaded from a directory layout. */
   filePath?: string;
   /** A friendly identifier for reporting — folder path + name (or legacy file path). */
   relativePath: string;
   /** Names of the folders this request lives under, top-down. Empty array = root. */
   folderPath: string[];
-  type: 'http' | 'grpc' | 'sse' | 'mcp' | 'websocket';
-  request: HttpRequest | GrpcRequest | SseRequest | McpRequest | LoadedWebSocketRequest;
   /**
    * Set when the request must NOT be sent; the runner reports it as a failed
    * ("not sent") result with this reason instead of executing it. Used for
@@ -82,6 +81,29 @@ export interface LoadedRequest {
    */
   secretVariableNames?: readonly string[];
 }
+
+/** The protocol of a loaded request and the request shape it carries, keyed on `type`. */
+export type LoadedRequestVariant =
+  | { type: 'http'; request: HttpRequest }
+  | { type: 'grpc'; request: GrpcRequest }
+  | { type: 'sse'; request: SseRequest }
+  | { type: 'mcp'; request: McpRequest }
+  | { type: 'websocket'; request: LoadedWebSocketRequest };
+
+/**
+ * A runnable request, discriminated on `type`: checking `item.type` narrows
+ * `item.request` to that protocol's request shape.
+ */
+export type LoadedRequest = LoadedRequestBase & LoadedRequestVariant;
+
+/** The protocols the CLI runs. */
+export type LoadedRequestType = LoadedRequest['type'];
+
+/** The loaded request of one protocol, e.g. `LoadedRequestOf<'http'>`. */
+export type LoadedRequestOf<T extends LoadedRequestType> = Extract<LoadedRequest, { type: T }>;
+
+/** The protocols the legacy `_collection.yaml` layout stores as files. */
+type LegacyRequestType = Exclude<LoadedRequestType, 'websocket'>;
 
 /**
  * An item the CLI cannot run (Kafka / MQTT / Socket.IO presets, Postman
@@ -379,27 +401,31 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
 
   const requests = leaves.map((leaf): LoadedRequest => {
     const { item } = leaf;
-    const req = item.request as
-      | HttpRequest
-      | GrpcRequest
-      | SseRequest
-      | McpRequest
-      | LoadedWebSocketRequest;
-    const t = req.type;
-    const ownAuth: AuthConfig = req.auth ?? { type: 'none' };
+    const req = item.request;
+    // `leafAction` let only the runnable kinds through; anything else here is a bug.
+    if (
+      req === undefined ||
+      (req.type !== 'http' &&
+        req.type !== 'grpc' &&
+        req.type !== 'sse' &&
+        req.type !== 'mcp' &&
+        req.type !== 'websocket')
+    ) {
+      throw new Error(`unexpected non-runnable item "${item.name}" after flattening`);
+    }
+    const ownAuth: AuthConfig = ('auth' in req ? req.auth : undefined) ?? { type: 'none' };
     // The request's own auth/scripts win, with collection/folder defaults
-    // filled in behind them.
+    // filled in behind them. MCP skips an inherited scheme it can't carry
+    // (shared policy, #896) — the same rule the app applies at connect time.
     const effective = {
-      ...req,
-      // MCP skips an inherited scheme it can't carry (shared policy, #896) —
-      // the same rule the app applies at connect time.
       auth:
-        t === 'mcp'
+        req.type === 'mcp'
           ? (resolveMcpEffectiveAuth(ownAuth, leaf.inheritedAuth).auth ?? ownAuth)
           : resolveEffectiveAuth(ownAuth, leaf.inheritedAuth),
       ...(leaf.preRequestScript !== undefined ? { preRequestScript: leaf.preRequestScript } : {}),
       ...(leaf.testScript !== undefined ? { testScript: leaf.testScript } : {}),
-    } as LoadedRequest['request'];
+    };
+    const variant = withEffective(req, effective);
     // Folder variables, outer → inner (inner wins), as the app's runner
     // layers them (`flattenRunnables` + `buildValueMap({ folders })`).
     const folderVars = Object.assign({}, ...leaf.folderVariables.map(folderVariableValues));
@@ -407,14 +433,36 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
     return {
       relativePath: [...leaf.folderPath, item.name].join('/') || item.name,
       folderPath: leaf.folderPath,
-      type: t,
-      request: effective,
+      ...variant,
       ...(leaf.blocked ? { blocked: leaf.blocked } : {}),
       ...(Object.keys(folderVars).length > 0 ? { folderVariables: folderVars } : {}),
       ...(folderSecrets.length > 0 ? { secretVariableNames: folderSecrets } : {}),
     };
   });
   return { requests, skipped };
+}
+
+type EffectiveFields = Pick<HttpRequest, 'auth' | 'preRequestScript' | 'testScript'>;
+
+/** The loaded variant for a runnable request, with its effective auth/scripts laid over it. */
+function withEffective(
+  req: HttpRequest | GrpcRequest | SseRequest | McpRequest | WebSocketRequest,
+  effective: EffectiveFields
+): LoadedRequestVariant {
+  switch (req.type) {
+    case 'http':
+      return { type: 'http', request: { ...req, ...effective } };
+    case 'grpc':
+      return { type: 'grpc', request: { ...req, ...effective } };
+    case 'sse':
+      return { type: 'sse', request: { ...req, ...effective } };
+    case 'mcp':
+      return { type: 'mcp', request: { ...req, ...effective } };
+    case 'websocket':
+      return { type: 'websocket', request: { ...req, ...effective } };
+    default:
+      return req satisfies never;
+  }
 }
 
 /**
@@ -532,7 +580,7 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
     const fullPath = join(parent, entry.name);
     const text = await readFile(fullPath, 'utf-8');
     const raw = yaml.load(text) as unknown;
-    const request = parseLegacyRequest(type, raw);
+    const variant = parseLegacyRequest(type, raw);
     const rel = relative(directoryPath, fullPath);
     const segments = rel.split(/[/\\]/);
     const folderPath = segments.slice(0, -1);
@@ -540,8 +588,7 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
       filePath: fullPath,
       relativePath: rel.split(sep).join('/'),
       folderPath,
-      type,
-      request,
+      ...variant,
     });
   }
 
@@ -554,10 +601,9 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
   if (isConfiguredAuth(metaAuth)) {
     const collectionAuth = metaAuth;
     for (const r of requests) {
-      const req = r.request as { auth?: AuthConfig };
-      const own = req.auth ?? { type: 'none' };
+      const own: AuthConfig = r.request.auth ?? { type: 'none' };
       // MCP skips an inherited scheme it can't carry (shared policy, #896).
-      req.auth =
+      r.request.auth =
         r.type === 'mcp'
           ? (resolveMcpEffectiveAuth(own, collectionAuth).auth ?? own)
           : resolveEffectiveAuth(own, collectionAuth);
@@ -574,9 +620,9 @@ async function loadLegacyFileCollection(directoryPath: string): Promise<LoadedCo
 }
 
 function parseLegacyRequest(
-  type: 'http' | 'grpc' | 'sse' | 'mcp',
+  type: LegacyRequestType,
   raw: unknown
-): HttpRequest | GrpcRequest | SseRequest | McpRequest {
+): Extract<LoadedRequestVariant, { type: LegacyRequestType }> {
   switch (type) {
     case 'http': {
       const parsed = fileHttpRequestSchema.parse(raw);
@@ -606,7 +652,7 @@ function parseLegacyRequest(
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
       if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
       if (parsed.settings) out.settings = parsed.settings;
-      return out;
+      return { type: 'http', request: out };
     }
     case 'grpc': {
       const parsed = fileGrpcRequestSchema.parse(raw);
@@ -630,7 +676,7 @@ function parseLegacyRequest(
       };
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
       if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return out;
+      return { type: 'grpc', request: out };
     }
     case 'sse': {
       const parsed = fileSseRequestSchema.parse(raw);
@@ -660,7 +706,7 @@ function parseLegacyRequest(
       if (parsed.autoReconnect !== undefined) out.autoReconnect = parsed.autoReconnect;
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
       if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return out;
+      return { type: 'sse', request: out };
     }
     case 'mcp': {
       const parsed = fileMcpRequestSchema.parse(raw);
@@ -691,7 +737,7 @@ function parseLegacyRequest(
       if (parsed.defaultParams) out.defaultParams = parsed.defaultParams;
       if (parsed.preRequestScript !== undefined) out.preRequestScript = parsed.preRequestScript;
       if (parsed.testScript !== undefined) out.testScript = parsed.testScript;
-      return out;
+      return { type: 'mcp', request: out };
     }
   }
 }

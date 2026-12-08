@@ -5,6 +5,7 @@ import {
 } from '@modelcontextprotocol/client';
 import type { AgentMcpClient, ContentBlock, McpToolDescriptor } from '@shared/agent-lab';
 import { validateMcpSpec } from '@shared/protocol/mcp-proxy';
+import { version } from '../../package.json';
 import type { AgentRuntimeSource } from '../commands/agentRuntime.js';
 import { createPinnedMcpFetchSession } from './pinnedMcpFetch.js';
 
@@ -62,7 +63,7 @@ export async function connectCliMcpClient(
       ? new StreamableHTTPClientTransport(new URL(source.url), transportOptions)
       : new SSEClientTransport(new URL(source.url), transportOptions);
   const client = new Client(
-    { name: 'restura-cli', version: '1.0.0' },
+    { name: 'restura-cli', version },
     { capabilities: {}, versionNegotiation: { mode: 'auto' } }
   );
   const abort = () => {

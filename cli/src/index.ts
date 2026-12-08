@@ -36,12 +36,16 @@ registerWorkflowCommand(program);
 // Bare `restura` (no args) launches the interactive run wizard in a terminal by
 // routing through the `run` action (which detects the missing collection and
 // prompts). Piped/CI invocations print help instead — never block on stdin.
-if (process.argv.length === 2) {
-  if (!interactive) {
-    program.outputHelp();
-    process.exit(0);
-  }
-  program.parse([...process.argv, 'run']);
-} else {
-  program.parse(process.argv);
+// `parseAsync`, not `parse`: the actions are async, so a rejection must be
+// awaited here rather than escaping as an unhandled rejection.
+const argv = process.argv.length === 2 ? [...process.argv, 'run'] : process.argv;
+if (process.argv.length === 2 && !interactive) {
+  program.outputHelp();
+  process.exit(0);
+}
+try {
+  await program.parseAsync(argv);
+} catch (err) {
+  process.stderr.write(`[restura] error: ${err instanceof Error ? err.message : String(err)}\n`);
+  process.exitCode = 1;
 }

@@ -1,6 +1,5 @@
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { validateURL } from '@shared/protocol/url-validation';
-import type { WebSocketRequest } from '@shared/types';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
 import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
@@ -62,7 +61,7 @@ export async function executeWebSocketItem(
   }
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
-  const req = item.request as WebSocketRequest;
+  const req = item.request;
   const resolve = (text: string) => resolveVarsDeep(text, opts.vars);
 
   const headers: Record<string, string> = {};

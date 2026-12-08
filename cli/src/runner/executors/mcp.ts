@@ -11,7 +11,6 @@ import {
   mcpSessionKey,
   parseMcpRunParams,
 } from '@shared/protocol/mcp-run';
-import type { McpRequest } from '@shared/types';
 import type { LoadedRequest } from '../collectionLoader';
 import { type CliMcpSession, openCliMcpSession } from '../mcpSession';
 import { resolveVarsDeep } from '../varResolver';
@@ -40,7 +39,7 @@ export async function executeMcp(
   }
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
-  const req = item.request as McpRequest;
+  const req = item.request;
 
   // The stdio transport launches a local process. That is a desktop-only
   // capability gated by an interactive consent prompt (ADR 0030); the CLI

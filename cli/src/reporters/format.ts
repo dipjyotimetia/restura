@@ -12,7 +12,7 @@ import type { RequestRunResult, RunResult } from './types.js';
 
 /** A request's HTTP method, falling back to the protocol name for non-HTTP. */
 export function methodOf(req: LoadedRequest): string {
-  return (req.request as { method?: string }).method ?? req.type.toUpperCase();
+  return ('method' in req.request ? req.request.method : undefined) ?? req.type.toUpperCase();
 }
 
 /** One line for a request outcome: `  ✓ GET name — 200 (12ms)` (+ an error line). */

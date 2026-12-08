@@ -4,7 +4,6 @@ import {
   type GroundingSelection,
 } from '@shared/agent-lab';
 import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
-import type { HttpRequest } from '@shared/types';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
 import type { LoadedCollection } from './collectionLoader.js';
@@ -25,7 +24,7 @@ function collectionSummary(collection: LoadedCollection): string {
     `Collection: ${collection.meta.name}`,
     ...collection.requests.map((item) => {
       if (item.type !== 'http') return `${item.relativePath}: ${item.type.toUpperCase()} request`;
-      const request = item.request as HttpRequest;
+      const request = item.request;
       return `${item.relativePath}: ${request.method} ${redactToolUrl(request.url)}`;
     }),
   ].join('\n');

@@ -395,7 +395,10 @@ export async function runAgentEval(
   process.once('SIGTERM', onSignal);
   try {
     options = { ...options, signal: interrupt.signal };
-    const input = JSON.parse(await dependencies.readText(suitePath)) as Record<string, unknown>;
+    const input: unknown = JSON.parse(await dependencies.readText(suitePath));
+    if (typeof input !== 'object' || input === null || Array.isArray(input)) {
+      throw new Error(`${suitePath} must contain a JSON object (an agent suite or bundle)`);
+    }
     if ('suite' in input && 'fixtures' in input) {
       const result = await evaluateAgentBundle(suitePath, options, dependencies);
       process.stdout.write(

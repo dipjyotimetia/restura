@@ -70,7 +70,7 @@ export async function executeGrpc(
   }
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
-  const raw = item.request as GrpcRequest;
+  const raw = item.request;
   // Service / method may be templated like the URL (`{{svc}}`), as in the app;
   // every path below builds `/{service}/{method}` from the resolved names.
   const req: GrpcRequest = {

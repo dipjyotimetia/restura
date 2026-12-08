@@ -11,7 +11,6 @@ import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection
 import { applyVarMutations } from '@shared/collections/variable-mutations';
 import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
-import type { HttpRequest } from '@shared/types';
 import type {
   Reporter,
   RequestRunResult,
@@ -47,7 +46,7 @@ import { buildDispatcher, type TlsOptions } from './undiciFetcher.js';
 export function httpVersionWarning(requests: readonly LoadedRequest[]): string | undefined {
   const forced = requests.filter((r) => {
     if (r.type !== 'http') return false;
-    const v = (r.request as HttpRequest).settings?.httpVersion;
+    const v = r.request.settings?.httpVersion;
     return v !== undefined && v !== 'auto';
   }).length;
   if (forced === 0) return undefined;
@@ -74,7 +73,7 @@ export function requestTransportWarning(
   if (!(env.HTTPS_PROXY || env.https_proxy || env.HTTP_PROXY || env.http_proxy)) return undefined;
   const direct = requests.filter((r) => {
     if (r.type !== 'http') return false;
-    const s = (r.request as HttpRequest).settings;
+    const s = r.request.settings;
     if (!s || s.proxy?.enabled) return false;
     return (
       s.verifySsl === false ||
@@ -287,9 +286,7 @@ async function runCollectionWithSessions(
   if (transportWarning) process.stderr.write(transportWarning);
   const tlsOverrideWarning = collectionTlsOverrideWarning(
     filtered.flatMap((r) =>
-      r.type === 'http'
-        ? [{ name: r.request.name, settings: (r.request as HttpRequest).settings }]
-        : []
+      r.type === 'http' ? [{ name: r.request.name, settings: r.request.settings }] : []
     ),
     options.ignoreCollectionTlsOverrides === true
   );
@@ -683,8 +680,7 @@ function skippedRunItems(
         skipped.map((s) => ({
           relativePath: s.path,
           folderPath: s.folderPath,
-          type: 'http' as const,
-          request: { name: s.name } as LoadedRequest['request'],
+          request: { name: s.name },
         })),
         filter
       )
