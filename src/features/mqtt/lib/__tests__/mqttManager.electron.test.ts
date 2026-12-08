@@ -384,3 +384,55 @@ describe('mqttManager — empty payloads (PR #1267 review)', () => {
     );
   });
 });
+
+describe('mqttManager inbound buffer vs. store appends', () => {
+  beforeEach(() => resetStore());
+  afterEach(() => {
+    vi.useRealTimers();
+    delete (window as unknown as { electron?: unknown }).electron;
+  });
+
+  const inbound = (payload: string) => ({
+    topic: 'in/t',
+    payload,
+    qos: 0,
+    retain: false,
+    timestamp: 1,
+  });
+
+  it('clearMessages discards messages still waiting in the coalescing buffer', async () => {
+    vi.useFakeTimers();
+    const { emit } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    emit(`mqtt:message:${id}`, inbound('stale'));
+
+    useMqttStore.getState().clearMessages(id);
+    mqttManager.flushBuffer(id);
+    vi.advanceTimersByTime(1_000);
+
+    expect(useMqttStore.getState().connections[id]!.messages).toEqual([]);
+  });
+
+  it('addMessage flushes buffered inbound messages first so the log keeps arrival order', async () => {
+    vi.useFakeTimers();
+    const { emit } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    useMqttStore.getState().clearMessages(id);
+    emit(`mqtt:message:${id}`, inbound('first'));
+
+    useMqttStore.getState().addMessage(id, {
+      direction: 'sent',
+      topic: 'out/t',
+      payload: 'second',
+      qos: 0,
+      retain: false,
+    });
+
+    expect(useMqttStore.getState().connections[id]!.messages.map((m) => m.payload)).toEqual([
+      'first',
+      'second',
+    ]);
+  });
+});

@@ -6,6 +6,8 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import { isElectron } from '@/lib/shared/platform';
 import { scrubPersistedConnections } from '@/lib/shared/streamWebPersistence';
 import type { KeyValue, McpServerCapabilities, McpTransportType } from '@/types';
+import { useMcpClientRequestStore } from './useMcpClientRequestStore';
+import { useMcpNotificationStore } from './useMcpNotificationStore';
 
 export type McpConnectionStatus = 'disconnected' | 'connecting' | 'connected' | 'error';
 
@@ -74,6 +76,71 @@ interface McpState {
 }
 
 const MAX_LOG = 200;
+
+/**
+ * History entries keep at most this much of a result (JSON chars). The newest
+ * entry — the one the result panel shows — keeps its full payload; once a newer
+ * call pushes it down the log its result is clipped, so 200 entries hold at
+ * most ~6 MB of results instead of 200 full tool payloads.
+ */
+export const MAX_LOG_RESULT_CHARS = 32 * 1024;
+
+/** Marker key a clipped log result carries (see {@link truncatedResultInfo}). */
+export const MCP_TRUNCATED_RESULT_KEY = '__resturaTruncated';
+
+export interface McpTruncatedResultInfo {
+  originalChars: number;
+  preview: string;
+}
+
+/** The clip marker of a log result, or undefined when the result is intact. */
+export function truncatedResultInfo(result: unknown): McpTruncatedResultInfo | undefined {
+  if (typeof result !== 'object' || result === null) return undefined;
+  const info = (result as Record<string, unknown>)[MCP_TRUNCATED_RESULT_KEY];
+  return typeof info === 'object' && info !== null ? (info as McpTruncatedResultInfo) : undefined;
+}
+
+function jsonLength(value: unknown): number {
+  try {
+    return JSON.stringify(value)?.length ?? 0;
+  } catch {
+    return Number.POSITIVE_INFINITY;
+  }
+}
+
+/**
+ * Bound a history entry's result. Keeps `isError` (outcome badges) and a
+ * `structuredContent` that fits on its own (schema validation); the rest is
+ * replaced by a JSON preview and the original size.
+ */
+export function compactLogResult(entry: McpInvocationLog): McpInvocationLog {
+  if (entry.result === undefined || truncatedResultInfo(entry.result)) return entry;
+  let json: string;
+  try {
+    json = JSON.stringify(entry.result) ?? '';
+  } catch {
+    json = String(entry.result);
+  }
+  if (json.length <= MAX_LOG_RESULT_CHARS) return entry;
+  const original =
+    typeof entry.result === 'object' && entry.result !== null
+      ? (entry.result as Record<string, unknown>)
+      : {};
+  const structured = original.structuredContent;
+  const keepStructured =
+    structured !== undefined && jsonLength(structured) <= MAX_LOG_RESULT_CHARS / 2;
+  return {
+    ...entry,
+    result: {
+      ...(typeof original.isError === 'boolean' ? { isError: original.isError } : {}),
+      ...(keepStructured ? { structuredContent: structured } : {}),
+      [MCP_TRUNCATED_RESULT_KEY]: {
+        originalChars: json.length,
+        preview: json.slice(0, MAX_LOG_RESULT_CHARS / 2),
+      } satisfies McpTruncatedResultInfo,
+    },
+  };
+}
 export const MAX_STDERR_CHARS = 64 * 1024;
 
 export const useMcpStore = create<McpState>()(
@@ -98,14 +165,18 @@ export const useMcpStore = create<McpState>()(
         return id;
       },
 
-      removeConnection: (id) =>
+      removeConnection: (id) => {
         set((s) => {
           const { [id]: _, ...rest } = s.connections;
           return {
             connections: rest,
             activeConnectionId: s.activeConnectionId === id ? null : s.activeConnectionId,
           };
-        }),
+        });
+        // Runtime-only per-connection state lives in sibling stores; drop it too.
+        useMcpNotificationStore.getState().forgetConnection(id);
+        useMcpClientRequestStore.getState().clearConnection(id);
+      },
 
       setActiveConnection: (id) => set({ activeConnectionId: id }),
 
@@ -189,7 +260,8 @@ export const useMcpStore = create<McpState>()(
             ...(entry.cancelled ? { cancelled: true } : {}),
             durationMs: entry.durationMs,
           };
-          let log = [next, ...c.log];
+          const [previousHead, ...older] = c.log;
+          let log = previousHead ? [next, compactLogResult(previousHead), ...older] : [next];
           if (log.length > MAX_LOG) log = log.slice(0, MAX_LOG);
           return { connections: { ...s.connections, [id]: { ...c, log } } };
         }),

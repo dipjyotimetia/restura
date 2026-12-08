@@ -80,6 +80,43 @@ describe('useMqttStore', () => {
     expect(msgs[999]!.payload).toBe('m1099');
   });
 
+  it('counts cap evictions the same way through addMessage and addMessages', () => {
+    const id = useMqttStore.getState().createConnection();
+    const row = (i: number) => ({
+      direction: 'received' as const,
+      topic: 't',
+      payload: `m${i}`,
+      qos: 0 as const,
+      retain: false,
+    });
+    useMqttStore.getState().addMessages(
+      id,
+      Array.from({ length: 999 }, (_, i) => row(i))
+    );
+    useMqttStore.getState().addMessage(id, row(999));
+    useMqttStore.getState().addMessage(id, row(1000));
+    useMqttStore.getState().addMessages(id, [row(1001), row(1002)]);
+    const conn = useMqttStore.getState().connections[id]!;
+    expect(conn.messages).toHaveLength(1000);
+    expect(conn.droppedCount).toBe(3);
+    expect(conn.messages[0]!.payload).toBe('m3');
+  });
+
+  it('updates the store before emitting console frames', () => {
+    const id = useMqttStore.getState().createConnection();
+    let seen = -1;
+    const spy = vi.spyOn(useConsoleStore.getState(), 'addFrames').mockImplementation(() => {
+      seen = useMqttStore.getState().connections[id]!.messages.length;
+    });
+    useMqttStore
+      .getState()
+      .addMessages(id, [
+        { direction: 'received', topic: 'a', payload: '1', qos: 0, retain: false },
+      ]);
+    expect(seen).toBe(1);
+    spy.mockRestore();
+  });
+
   it('mirrors received messages to the console store with protocol "mqtt"', () => {
     const spy = vi.spyOn(useConsoleStore.getState(), 'addFrame');
     const id = useMqttStore.getState().createConnection();

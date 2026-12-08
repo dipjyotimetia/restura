@@ -2,7 +2,10 @@ import { evidenceBytes, RESPONSE_EVIDENCE_LIMITS } from '@shared/collection-run/
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import type { CollectionRunResult } from '@/features/collections/lib/collectionRunner';
-import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import {
+  createPersistedStore,
+  syncPersistedStoreAcrossTabs,
+} from '@/lib/shared/persistence/createPersistedStore';
 import type { MigrationDescriptor } from '@/lib/shared/persistence/types';
 
 /**
@@ -114,3 +117,6 @@ export const useCollectionRunStore = create<CollectionRunState>()(
     collectionRunPersistence
   )
 );
+
+// Another tab's write to this row is re-read here instead of latching it stale.
+syncPersistedStoreAcrossTabs(useCollectionRunStore);

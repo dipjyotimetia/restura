@@ -187,6 +187,38 @@ describe('kafkaManager IPC rejections (T-2, T-10)', () => {
   });
 });
 
+describe('kafkaManager inbound buffer ordering', () => {
+  beforeEach(() => resetStore());
+
+  it('flushes buffered records before a sent/system row is appended', async () => {
+    vi.useFakeTimers();
+    try {
+      const { emit } = installElectronMock();
+      const id = useKafkaStore.getState().createConnection();
+      await kafkaManager.subscribe({
+        connectionId: id,
+        groupId: 'g',
+        topics: ['t'],
+        fromBeginning: false,
+      });
+      useKafkaStore.getState().clearMessages(id);
+      emit(kafkaChannel(KAFKA_CHANNEL.MESSAGE, id), {
+        topic: 't',
+        partition: 0,
+        offset: '0',
+        value: 'first',
+      });
+      useKafkaStore.getState().addMessage(id, { direction: 'system', topic: '', value: 'second' });
+      expect(useKafkaStore.getState().connections[id]!.messages.map((m) => m.value)).toEqual([
+        'first',
+        'second',
+      ]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
 describe('Kafka broker secret lifetime (T-6)', () => {
   beforeEach(() => resetStore());
 

@@ -17,7 +17,7 @@ vi.mock('@/features/grpc/lib/grpcSchemaSnapshot', () => ({
 }));
 
 vi.mock('@/store/selectors', () => ({
-  useActiveTab: () => (store.activeTabId ? { id: store.activeTabId } : undefined),
+  useActiveTabId: () => store.activeTabId ?? null,
 }));
 
 vi.mock('@/store/useRequestStore', () => {

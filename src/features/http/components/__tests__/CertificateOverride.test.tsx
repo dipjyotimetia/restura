@@ -5,6 +5,12 @@ import { readFileAsText } from '@/lib/shared/file-utils';
 import type { ClientCert } from '@/types';
 import { CertificateOverride } from '../CertificateOverride';
 
+const platform = vi.hoisted(() => ({ electron: true }));
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  isElectron: () => platform.electron,
+}));
+
 vi.mock('@/lib/shared/file-utils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/file-utils')>()),
   readFileAsText: vi.fn(),
@@ -46,6 +52,7 @@ function pick(accept: string, name: string): void {
 
 describe('CertificateOverride overlapping file reads', () => {
   beforeEach(() => {
+    platform.electron = true;
     vi.mocked(readFileAsText).mockReset();
   });
 
@@ -96,5 +103,20 @@ describe('CertificateOverride overlapping file reads', () => {
 
     expect(onChange).toHaveBeenLastCalledWith(undefined);
     expect(screen.queryByText('client.key')).toBeNull();
+  });
+});
+
+describe('CertificateOverride on web (no mTLS)', () => {
+  beforeEach(() => {
+    platform.electron = false;
+  });
+
+  it('accepts no private key material and offers to remove a stored certificate', () => {
+    const onChange = vi.fn();
+    render(<Harness onChange={onChange} />);
+    expect(document.querySelector('input[type="file"]')).toBeNull();
+    expect(screen.getByRole('note').textContent).toContain('desktop app');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove stored certificate' }));
+    expect(onChange).toHaveBeenCalledWith(undefined);
   });
 });

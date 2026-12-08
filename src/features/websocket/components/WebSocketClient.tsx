@@ -258,7 +258,14 @@ function WebSocketClient() {
   // Suppresses per-row entry animation while messages arrive faster than ~10/s.
   // Must sit above the early return below (rules of hooks).
   const rapidStream = useRapidAppendFlag(connection?.messages.length ?? 0);
-  const filteredMessages = activeConnectionId ? getFilteredMessages(activeConnectionId) : [];
+  // Memoised like MQTT/SSE/Kafka/Socket.IO: a fresh array each render defeats
+  // useFrozenView's memo and re-filtered the log on every composer keystroke.
+  const connectionMessages = connection?.messages;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: getFilteredMessages reads messages/filter/search via get(); they are the recompute triggers
+  const filteredMessages = useMemo(
+    () => (activeConnectionId ? getFilteredMessages(activeConnectionId) : []),
+    [activeConnectionId, connectionMessages, getFilteredMessages, messageFilter, searchQuery]
+  );
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, frozen);
   const stick = useStickToBottom<HTMLDivElement>(
     appendedVersion(visibleMessages.length, connection?.droppedCount)

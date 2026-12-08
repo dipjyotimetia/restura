@@ -2,7 +2,9 @@ import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AI_PROVIDER_LABELS, providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { useAiChatStore } from '@/features/ai/store';
-import { useRequestStore } from '@/store/useRequestStore';
+import { createTabFromRequest } from '@/store/lib/tabs';
+import { defaultRequestForType, useRequestStore } from '@/store/useRequestStore';
+import type { Request } from '@/types';
 
 const h = vi.hoisted(() => ({ electron: true }));
 
@@ -170,16 +172,18 @@ describe('ContextPill', () => {
   });
 
   it('prefers the mode override and marks a missing URL', () => {
-    useRequestStore.setState({
-      tabs: [{ id: 't1', modeOverride: 'websocket', request: { type: 'http' } }] as never,
-      activeTabId: 't1',
-    });
+    const request = { ...defaultRequestForType('http'), url: '' };
+    const tab = createTabFromRequest(request, { modeOverride: 'websocket' });
+    useRequestStore.setState({ tabs: [{ ...tab, id: 't1' }], activeTabId: 't1' });
     render(<ContextPill />);
-    expect(screen.getByText('WEBSOCKET · (no URL)')).toBeInTheDocument();
+    // A real mode tab carries the HTTP default method.
+    expect(screen.getByText('WEBSOCKET · GET (no URL)')).toBeInTheDocument();
   });
 
   it('falls back to HTTP when the request has no type, method or URL', () => {
-    useRequestStore.setState({ tabs: [{ id: 't1', request: {} }] as never, activeTabId: 't1' });
+    // Deliberately malformed (no type/method/url): only the request is cast.
+    const tab = createTabFromRequest({} as unknown as Request);
+    useRequestStore.setState({ tabs: [{ ...tab, id: 't1' }], activeTabId: 't1' });
     render(<ContextPill />);
     expect(screen.getByText('HTTP · (no URL)')).toBeInTheDocument();
   });

@@ -108,6 +108,38 @@ describe('createPersistedStore', () => {
     expect(opts.merge?.(undefined, { value: 1 })).toEqual({ value: 1 });
   });
 
+  it('migrate keeps fields the schema does not list, like the same-version merge path', async () => {
+    const opts = createPersistedStore<DemoState & { extra?: string }>({
+      store: 'globals',
+      persistName: 'demo',
+      version: 2,
+      steps: [{ name: 'noop', fromVersion: 1, apply: (s) => ({ state: s }) }],
+      schema: z.object({ value: z.number() }),
+    });
+    await expect(opts.migrate?.({ value: 3, extra: 'kept' }, 1)).resolves.toEqual({
+      value: 3,
+      extra: 'kept',
+    });
+    expect(opts.merge?.({ value: 3, extra: 'kept' }, { value: 0 })).toEqual({
+      value: 3,
+      extra: 'kept',
+    });
+  });
+
+  it('migrate loads a row from a newer build unchanged (writes are blocked separately)', async () => {
+    const opts = createPersistedStore<DemoState>({
+      store: 'globals',
+      persistName: 'demo',
+      version: 1,
+      steps: [],
+      schema: z.object({ value: z.number() }),
+    });
+    const future = { value: 4, renamed: true };
+    await expect(opts.migrate?.(future, 5)).resolves.toEqual(future);
+    const quarantined = await db.metadata.filter((m) => m.key.startsWith('quarantine:')).toArray();
+    expect(quarantined).toHaveLength(0);
+  });
+
   it('onRehydrate runs on the happy path with the state', () => {
     const onRehydrate = vi.fn();
     const opts = createPersistedStore<DemoState>({

@@ -22,6 +22,7 @@ import {
   isKafkaPasswordSasl,
   isKafkaStaticOAuthSasl,
   KAFKA_SECRET_SENTINEL,
+  onKafkaBeforeAppend,
   onKafkaMessagesCleared,
   useKafkaStore,
 } from '@/features/kafka/store/useKafkaStore';
@@ -289,6 +290,8 @@ class KafkaManager {
   constructor() {
     // Clearing the log must also drop records still waiting for the next flush.
     onKafkaMessagesCleared((id) => this.inbound.discard(id));
+    // A sent/system row must land after the records that preceded it.
+    onKafkaBeforeAppend((id) => this.inbound.flush(id));
   }
 
   async connect(connection: KafkaConnection): Promise<{ ok: true } | { ok: false; error: string }> {

@@ -40,8 +40,23 @@ export function buildActiveRequestValueMap(): Record<string, string> {
   return buildActiveRequestVariableResolution().values;
 }
 
-/** Values safe for the renderer plus opaque desktop-only SecretRef handles. */
-export function buildActiveRequestVariableResolution(): {
+/**
+ * The store pass (`useEnvironmentStore.resolveVariables`) pinned to one
+ * collection. Send paths capture the collection when the send starts and
+ * resolve through this, never through the unscoped store call: that one reads
+ * the tab active NOW, so switching tabs during an `await` (pre-request script,
+ * OAuth2 refresh) would let another collection's environment — secrets
+ * included — answer this request's tokens.
+ */
+export function collectionScopedResolver(collectionId: string | null): (text: string) => string {
+  return (text) => useEnvironmentStore.getState().resolveVariables(text, { collectionId });
+}
+
+/**
+ * Values safe for the renderer plus opaque desktop-only SecretRef handles.
+ * `tabId` names the sending tab; omitted, it is the active tab (read once, now).
+ */
+export function buildActiveRequestVariableResolution(tabId?: string): {
   values: Record<string, string>;
   /**
    * The active environment chain's own values (no globals, collection or folder
@@ -58,14 +73,23 @@ export function buildActiveRequestVariableResolution(): {
    * environment whatever overrode it or scoped it out here.
    */
   sendSecretNames: string[];
+  /**
+   * The collection these values were gathered for (`null` for none). Pass it to
+   * `collectionScopedResolver` so the store pass answers for the same request
+   * even if the active tab changes before it runs.
+   */
+  collectionId?: string | null;
 } {
-  const savedRequestId = useRequestStore.getState().getActiveTab()?.savedRequestId;
-  const collectionRecord = savedRequestId
-    ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)?.variables
-    : undefined;
+  const requestState = useRequestStore.getState();
+  const tab =
+    tabId === undefined
+      ? requestState.getActiveTab()
+      : requestState.tabs.find((t) => t.id === tabId);
+  const savedRequestId = tab?.savedRequestId;
   const collectionOwner = savedRequestId
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;
+  const collectionRecord = collectionOwner?.variables;
   const environmentChain = useEnvironmentStore
     .getState()
     .getActiveEnvironmentChain()
@@ -126,6 +150,7 @@ export function buildActiveRequestVariableResolution(): {
     secretVariables,
     secretNames: [...secretNames],
     sendSecretNames: [...sendSecretNames],
+    collectionId: collectionOwner?.id ?? null,
   };
 }
 
@@ -137,7 +162,10 @@ export function buildActiveRequestVariableResolution(): {
  * cannot diverge from the unary / HTTP send.
  */
 export function createActiveRequestTextResolver(field?: string): (text: string) => string {
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
+  // Pinned now: the resolver outlives this call (a stream sends later frames).
+  const storePass = collectionScopedResolver(collectionId ?? null);
   return (text) =>
     resolveRequestScopeText(
       text,
@@ -145,7 +173,7 @@ export function createActiveRequestTextResolver(field?: string): (text: string) 
         values,
         secretVariables,
         secretNames: sendSecretNames,
-        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+        resolveVariables: storePass,
       },
       field
     );

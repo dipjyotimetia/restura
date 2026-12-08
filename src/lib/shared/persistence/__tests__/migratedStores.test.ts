@@ -73,34 +73,37 @@ describe('workflow store (v4)', () => {
   it('keeps version 4', () => expect(versionOf(useWorkflowStore)).toBe(4));
 });
 
-describe('cookie store (v2)', () => {
+describe('cookie store (v3)', () => {
   const cookie = {
     id: 'k1',
     key: 'sid',
     value: 'abc',
     domain: 'example.com',
     path: '/',
+    expires: new Date(Date.now() + 86_400_000).toISOString(),
     secure: true,
     httpOnly: true,
   };
 
   it('hydrates a current-version blob', async () => {
-    await hydrateWith(useCookieStore, { version: 2, state: { cookies: [cookie] } });
+    await hydrateWith(useCookieStore, { version: 3, state: { cookies: [cookie] } });
     expect(useCookieStore.getState().cookies).toEqual([cookie]);
   });
 
-  it('adopts an older-version blob instead of discarding the jar', async () => {
-    await hydrateWith(useCookieStore, { version: 1, state: { cookies: [cookie] } });
-    expect(useCookieStore.getState().cookies).toEqual([cookie]);
+  // Web (this test env) never persists cookies: an older blob's jar is dropped
+  // by the v2 -> v3 step rather than quarantined (useCookieStore.test.ts covers desktop).
+  it.each([1, 2])('migrates a v%i blob on web by dropping the stored jar', async (version) => {
+    await hydrateWith(useCookieStore, { version, state: { cookies: [cookie] } });
+    expect(useCookieStore.getState().cookies).toEqual([]);
   });
 
   it('purges expired cookies on hydrate', async () => {
     const expired = { ...cookie, id: 'k2', expires: new Date(Date.now() - 1000).toISOString() };
-    await hydrateWith(useCookieStore, { version: 2, state: { cookies: [cookie, expired] } });
+    await hydrateWith(useCookieStore, { version: 3, state: { cookies: [cookie, expired] } });
     expect(useCookieStore.getState().cookies.map((c) => c.id)).toEqual(['k1']);
   });
 
-  it.each([null, 'garbage', { version: 2, state: 'garbage' }])(
+  it.each([null, 'garbage', { version: 3, state: 'garbage' }])(
     'survives a garbage blob %#',
     async (blob) => {
       await hydrateWith(useCookieStore, blob);

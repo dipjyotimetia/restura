@@ -101,7 +101,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
   // Use granular selectors for history to minimize re-renders
   const toggleFavorite = useHistoryStore((state) => state.toggleFavorite);
   const getHistoryById = useHistoryStore((state) => state.getHistoryById);
-  const favorites = useHistoryStore(useShallow(selectFavoriteIds));
+  const favorites = useHistoryStore(selectFavoriteIds);
   const totalHistoryCount = useHistoryStore(selectHistoryCount);
 
   // Tabs are read at event time via getState() (see handleOpenCollectionItem)

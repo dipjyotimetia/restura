@@ -1,5 +1,11 @@
-import { beforeEach, describe, expect, it } from 'vitest';
-import { type CookieItem, useCookieStore } from '../useCookieStore';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { type CookieItem, persistableCookies, useCookieStore } from '../useCookieStore';
+
+const platform = vi.hoisted(() => ({ electron: false }));
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  isElectron: () => platform.electron,
+}));
 
 function makeCookie(overrides: Partial<CookieItem> & Pick<CookieItem, 'domain'>): CookieItem {
   return {
@@ -84,5 +90,69 @@ describe('useCookieStore.getCookiesForUrl — RFC 6265 matching', () => {
       }),
     ]);
     expect(namesFor('https://example.com/')).toEqual([]);
+  });
+});
+
+describe('useCookieStore persistence (session cookies, web)', () => {
+  const future = new Date(Date.now() + 86_400_000).toISOString();
+  const past = new Date(Date.now() - 1000).toISOString();
+  const persistent = makeCookie({ domain: 'a.test', key: 'keep', value: 'v1', expires: future });
+  const session = makeCookie({ domain: 'a.test', key: 'session', value: 'v2' });
+  const expired = makeCookie({ domain: 'a.test', key: 'old', value: 'v3', expires: past });
+
+  beforeEach(() => {
+    platform.electron = false;
+    seed([]);
+  });
+
+  const partialize = () => {
+    const fn = useCookieStore.persist.getOptions().partialize;
+    if (!fn) throw new Error('no partialize');
+    return fn(useCookieStore.getState()) as { cookies: CookieItem[] };
+  };
+
+  it('desktop persists only unexpired cookies with an expiry (never session cookies)', () => {
+    platform.electron = true;
+    seed([persistent, session, expired]);
+    expect(partialize().cookies.map((c) => c.key)).toEqual(['keep']);
+    // The in-memory jar still has the session cookie.
+    expect(useCookieStore.getState().cookies).toHaveLength(3);
+  });
+
+  it('web persists no cookies (values are session credentials, storage is unencrypted)', () => {
+    seed([persistent, session]);
+    expect(partialize().cookies).toEqual([]);
+    expect(persistableCookies([persistent])).toEqual([]);
+  });
+
+  it('v2 -> v3 migration drops stored session cookies (desktop) and every cookie (web)', async () => {
+    const migrate = useCookieStore.persist.getOptions().migrate;
+    const blob = () => structuredClone({ cookies: [persistent, session] });
+    platform.electron = true;
+    const desktop = (await migrate?.(blob(), 2)) as { cookies: CookieItem[] };
+    expect(desktop.cookies.map((c) => c.key)).toEqual(['keep']);
+    platform.electron = false;
+    const web = (await migrate?.(blob(), 2)) as { cookies: CookieItem[] };
+    expect(web.cookies).toEqual([]);
+    // A v1 blob still migrates rather than quarantining on a graph gap.
+    platform.electron = true;
+    const v1 = (await migrate?.(blob(), 1)) as { cookies: CookieItem[] };
+    expect(v1.cookies.map((c) => c.key)).toEqual(['keep']);
+  });
+
+  it('purgeExpired keeps the same state object when nothing expired', () => {
+    seed([persistent, session]);
+    const before = useCookieStore.getState();
+    let notified = 0;
+    const unsubscribe = useCookieStore.subscribe(() => {
+      notified++;
+    });
+    before.purgeExpired();
+    expect(useCookieStore.getState().cookies).toBe(before.cookies);
+    expect(notified).toBe(0);
+    seed([persistent, expired]);
+    useCookieStore.getState().purgeExpired();
+    expect(useCookieStore.getState().cookies.map((c) => c.key)).toEqual(['keep']);
+    unsubscribe();
   });
 });

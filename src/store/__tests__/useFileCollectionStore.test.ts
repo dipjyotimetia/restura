@@ -53,6 +53,62 @@ describe('useFileCollectionStore persistence', () => {
     const keys = Object.keys(partialized as object).sort();
     expect(keys).toEqual(['defaultDirectory', 'fileCollections']);
   });
+
+  it('does not persist session-only sync fields', async () => {
+    const { useFileCollectionStore } = await import('../useFileCollectionStore');
+    const opts = useFileCollectionStore.persist.getOptions();
+    const info = {
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      syncState: 'error' as const,
+      lastSynced: 42,
+      isWatching: true,
+      error: 'disk full',
+      hasUnsavedChanges: true,
+    };
+    const partialized = opts.partialize?.({
+      ...useFileCollectionStore.getState(),
+      fileCollections: { c1: info },
+    }) as unknown as { fileCollections: Record<string, object> };
+    expect(partialized.fileCollections.c1).toEqual({
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      lastSynced: 42,
+    });
+  });
+
+  it('hydrates legacy rows with stale session fields as clean and unwatched', async () => {
+    const { useFileCollectionStore } = await import('../useFileCollectionStore');
+    const merge = useFileCollectionStore.persist.getOptions().merge as (
+      persisted: unknown,
+      current: unknown
+    ) => { fileCollections: Record<string, unknown>; defaultDirectory: string | null };
+    const merged = merge(
+      {
+        defaultDirectory: '/repo',
+        fileCollections: {
+          c1: {
+            collectionId: 'c1',
+            directoryPath: '/repo/c1',
+            syncState: 'conflict',
+            lastSynced: 42,
+            isWatching: true,
+            error: 'stale',
+            hasUnsavedChanges: true,
+          },
+        },
+      },
+      useFileCollectionStore.getState()
+    );
+    expect(merged.defaultDirectory).toBe('/repo');
+    expect(merged.fileCollections.c1).toEqual({
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      lastSynced: 42,
+      syncState: 'synced',
+      isWatching: false,
+    });
+  });
 });
 
 describe('restoreFileCollectionWatchers', () => {
@@ -464,6 +520,26 @@ describe('restoreFileCollectionWatchers', () => {
     const after = useFileCollectionStore.getState().fileCollections;
     expect(after['col-a']?.isWatching).toBe(false);
     expect(after['col-b']?.isWatching).toBe(false);
+    // A collection that could not be reloaded must not show "synced".
+    expect(after['col-a']).toMatchObject({ syncState: 'error', error: 'gone' });
+    expect(after['col-b']).toMatchObject({ syncState: 'error', error: 'boom' });
+  });
+
+  it('keeps an existing conflict when the restore reload fails', async () => {
+    const { useFileCollectionStore, restoreFileCollectionWatchers } = await import(
+      '../useFileCollectionStore'
+    );
+    const loadFromDirectory = vi.fn().mockResolvedValue({ success: false, error: 'gone' });
+    (window as unknown as WindowWithElectron).electron = {
+      collections: { watchDirectory: vi.fn(), loadFromDirectory },
+    };
+    const store = useFileCollectionStore.getState();
+    store.registerFileCollection('col-a', '/tmp/a');
+    store.updateSyncState('col-a', 'conflict');
+
+    await restoreFileCollectionWatchers();
+
+    expect(useFileCollectionStore.getState().fileCollections['col-a']?.syncState).toBe('conflict');
   });
 });
 

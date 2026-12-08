@@ -1,6 +1,12 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import type { EvalCellResult, EvalRun } from '../../types';
-import { useEvalRunStore } from '../useEvalRunStore';
+import {
+  compactRunForStorage,
+  MAX_PERSISTED_DETAIL_CHARS,
+  MAX_PERSISTED_OUTPUT_CHARS,
+  MAX_PERSISTED_RUN_OUTPUT_CHARS,
+  useEvalRunStore,
+} from '../useEvalRunStore';
 
 function reset() {
   useEvalRunStore.setState({ runs: {} });
@@ -100,5 +106,65 @@ describe('useEvalRunStore lifecycle', () => {
     const all = useEvalRunStore.getState().runs;
     expect(Object.keys(all)).toHaveLength(50);
     expect(all.r1).toBeUndefined();
+  });
+});
+
+describe('useEvalRunStore persisted size budget', () => {
+  beforeEach(reset);
+
+  function runWith(cells: EvalCellResult[]): EvalRun {
+    return {
+      id: 'r',
+      evalConfigId: 'e',
+      configName: 'n',
+      startedAt: 1,
+      status: 'done',
+      cells,
+      totalCells: cells.length,
+    };
+  }
+
+  it('keeps every cell but clips long outputs and judge text in the persisted copy only', () => {
+    const big = 'x'.repeat(MAX_PERSISTED_OUTPUT_CHARS + 500);
+    const long = cell(true);
+    long.output = big;
+    long.scores = [
+      {
+        scorerId: 's',
+        kind: 'judge',
+        score: 1,
+        passed: true,
+        detail: 'd'.repeat(MAX_PERSISTED_DETAIL_CHARS + 1),
+        perCriterion: [{ name: 'c', score: 1, pass: true, reasoning: 'r'.repeat(5_000) }],
+      },
+    ];
+    const run = runWith([long, cell(false)]);
+    const stored = compactRunForStorage(run);
+
+    expect(stored.cells).toHaveLength(2);
+    expect(stored.cells[0]!.output.startsWith('x'.repeat(MAX_PERSISTED_OUTPUT_CHARS))).toBe(true);
+    expect(stored.cells[0]!.output).toMatch(/truncated for storage: 500 more chars/);
+    expect(stored.cells[0]!.scores[0]!.detail!.length).toBeLessThan(
+      MAX_PERSISTED_DETAIL_CHARS + 80
+    );
+    expect(stored.cells[0]!.scores[0]!.perCriterion![0]!.reasoning.length).toBeLessThan(2_100);
+    expect(stored.cells[0]!.passed).toBe(true);
+    expect(stored.cells[1]).toEqual(cell(false));
+    // In-memory run is untouched, and the compacted copy is cached per run object.
+    expect(run.cells[0]!.output).toBe(big);
+    expect(compactRunForStorage(run)).toBe(stored);
+  });
+
+  it('caps the total persisted output text per run', () => {
+    const count = Math.ceil(MAX_PERSISTED_RUN_OUTPUT_CHARS / MAX_PERSISTED_OUTPUT_CHARS) + 10;
+    const cells = Array.from({ length: count }, () => ({
+      ...cell(true),
+      output: 'y'.repeat(MAX_PERSISTED_OUTPUT_CHARS),
+    }));
+    const stored = compactRunForStorage(runWith(cells));
+    expect(stored.cells).toHaveLength(count);
+    const kept = stored.cells.reduce((n, c) => n + c.output.replace(/….*$/, '').length, 0);
+    expect(kept).toBe(MAX_PERSISTED_RUN_OUTPUT_CHARS);
+    expect(stored.cells.at(-1)!.output).toMatch(/^… \[truncated for storage/);
   });
 });

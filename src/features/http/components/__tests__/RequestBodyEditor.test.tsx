@@ -70,7 +70,8 @@ vi.mock('@/hooks/useVariableStatus', () => ({
   useVariableStatus: () => () => 'resolved',
 }));
 vi.mock('@/store/selectors', () => ({
-  useActiveTab: () => activeTab.current,
+  useActiveTabField: <T,>(selector: (tab: { id: string } | null) => T) =>
+    selector(activeTab.current),
 }));
 
 import RequestBodyEditor, { bodyEditorFills } from '../RequestBodyEditor';

@@ -131,6 +131,39 @@ describe('useKafkaStore', () => {
     expect(conn.messages[999]!.value).toBe('m1099');
   });
 
+  it('counts cap evictions the same way through addMessage and addMessages', () => {
+    const id = useKafkaStore.getState().createConnection();
+    const row = (i: number) => ({ direction: 'received' as const, topic: 't', value: `m${i}` });
+    useKafkaStore.getState().addMessages(
+      id,
+      Array.from({ length: 999 }, (_, i) => row(i))
+    );
+    useKafkaStore.getState().addMessage(id, row(999));
+    useKafkaStore.getState().addMessage(id, row(1000));
+    useKafkaStore.getState().addMessages(id, [row(1001), row(1002)]);
+    const conn = useKafkaStore.getState().connections[id]!;
+    expect(conn.messages).toHaveLength(1000);
+    expect(conn.droppedCount).toBe(3);
+    expect(conn.messages[0]!.value).toBe('m3');
+  });
+
+  it('commits the store update before mirroring frames to the console', () => {
+    const id = useKafkaStore.getState().createConnection();
+    let seen = -1;
+    const original = useConsoleStore.getState().addFrames;
+    useConsoleStore.setState({
+      addFrames: () => {
+        seen = useKafkaStore.getState().connections[id]!.messages.length;
+      },
+    });
+    try {
+      useKafkaStore.getState().addMessages(id, [{ direction: 'received', topic: 't', value: 'x' }]);
+    } finally {
+      useConsoleStore.setState({ addFrames: original });
+    }
+    expect(seen).toBe(1);
+  });
+
   it('appends a batch in one store update, capped at 1000, with console frames for each', () => {
     const id = useKafkaStore.getState().createConnection();
     useKafkaStore.getState().addMessage(id, { direction: 'system', topic: '', value: 'first' });

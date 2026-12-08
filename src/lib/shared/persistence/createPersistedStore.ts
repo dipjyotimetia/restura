@@ -23,8 +23,36 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { quarantineState } from './quarantine';
 import { runMigrations, validatePersistedState } from './runMigrations';
 import { migrationTelemetry } from './telemetry';
-import type { MigrationDescriptor } from './types';
+import type { MigrationDescriptor, StoreName } from './types';
 import { registerPersistedStoreVersion } from './versionRegistry';
+import { blockRowWrites, registerPeerRehydrator } from './writeCoordination';
+
+/** The persisted row each factory-built storage writes, keyed by that storage object. */
+const rowOfStorage = new WeakMap<object, { table: StoreName; name: string }>();
+
+/** The slice of a zustand persisted store `syncPersistedStoreAcrossTabs` needs. */
+export interface PeerSyncableStore {
+  persist: {
+    getOptions: () => { storage?: unknown };
+    rehydrate: () => Promise<void> | void;
+  };
+}
+
+/**
+ * Post-create hook for stores built with `createPersistedStore`: when another
+ * tab writes this store's row, re-read it (`persist.rehydrate()`) instead of
+ * latching the row stale (which drops every later write here until reload).
+ * zustand never hands persist options the store API, so the factory cannot do
+ * this itself; call it once after `create(...)`. A store whose options did not
+ * come from the factory is left on the stale latch. Returns an unregister fn.
+ */
+export function syncPersistedStoreAcrossTabs(store: PeerSyncableStore): () => void {
+  const storage = store.persist.getOptions().storage;
+  const row =
+    typeof storage === 'object' && storage !== null ? rowOfStorage.get(storage) : undefined;
+  if (!row) return () => undefined;
+  return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate());
+}
 
 export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): PersistOptions<T> {
   registerPersistedStoreVersion(descriptor.store, {
@@ -35,7 +63,15 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
   // each descriptor declares the exact T it persists, so narrowing here is
   // sound — descriptor.store selects the table whose typed slot matches T.
   const baseStorage = dexieStorageAdapters[descriptor.store]() as unknown as PersistStorage<T>;
-  const storage = descriptor.wrapStorage ? descriptor.wrapStorage(baseStorage) : baseStorage;
+  const wrapped = descriptor.wrapStorage ? descriptor.wrapStorage(baseStorage) : baseStorage;
+  // A per-store object so syncPersistedStoreAcrossTabs can find this row from
+  // `persist.getOptions().storage` even if adapters are shared (test mocks).
+  const storage: PersistStorage<T> = {
+    getItem: (name) => wrapped.getItem(name),
+    setItem: (name, value) => wrapped.setItem(name, value),
+    removeItem: (name) => wrapped.removeItem(name),
+  };
+  rowOfStorage.set(storage, { table: descriptor.store, name: descriptor.persistName });
   const opts: PersistOptions<T> = {
     name: descriptor.persistName,
     version: descriptor.version,
@@ -47,6 +83,17 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
         await quarantineState(outcome.quarantineKey, persistedState, outcome.reason);
         // Returning undefined → zustand uses the store's initialState.
         return undefined as unknown as T;
+      }
+      if (outcome.kind === 'newer') {
+        // Written by a newer build: keep it in memory but never write it back
+        // (zustand re-saves after every migrate), so the row stays intact for
+        // the newer build. Edits in this session are not saved.
+        blockRowWrites(
+          `${descriptor.store}/${descriptor.persistName}`,
+          `it was saved by a newer version of the app (v${outcome.from}, this build ` +
+            `understands v${outcome.to}); it is loaded read-only and changes are not saved.`
+        );
+        return persistedState as T;
       }
       if (outcome.kind === 'noop') {
         return persistedState as T;

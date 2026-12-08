@@ -10,12 +10,12 @@ import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { isElectron } from '@/lib/shared/platform';
 import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
+import { fileCollectionPersistOptions } from './lib/fileCollectionPersistence';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -189,16 +189,7 @@ export const useFileCollectionStore = create<FileCollectionState>()(
 
       getFileInfo: (collectionId) => get().fileCollections[collectionId],
     }),
-    createPersistedStore<FileCollectionState>({
-      store: 'fileCollections',
-      persistName: 'file-collection-storage',
-      version: 1,
-      steps: [],
-      partialize: (state) => ({
-        fileCollections: state.fileCollections,
-        defaultDirectory: state.defaultDirectory,
-      }),
-    })
+    fileCollectionPersistOptions<FileCollectionState>()
   )
 );
 
@@ -645,6 +636,14 @@ export async function exportCollectionToFiles(
  */
 export async function restoreFileCollectionWatchers(): Promise<void> {
   const { fileCollections, setWatching } = useFileCollectionStore.getState();
+  // A collection that could not be reloaded from disk must not claim "synced"
+  // (it hydrates as synced). A reload-guard conflict already says more; keep it.
+  const markFailed = (collectionId: string, message: string) => {
+    setWatching(collectionId, false);
+    const store = useFileCollectionStore.getState();
+    if (store.fileCollections[collectionId]?.syncState === 'conflict') return;
+    store.updateSyncState(collectionId, 'error', message);
+  };
   await Promise.all(
     Object.values(fileCollections).map(async (info) => {
       try {
@@ -652,9 +651,11 @@ export async function restoreFileCollectionWatchers(): Promise<void> {
         // restart, and load registers the watcher after replacing the in-memory
         // collection under the existing directory identity.
         const result = await loadCollectionFromDirectory(info.directoryPath);
-        if (!result.success) setWatching(info.collectionId, false);
-      } catch {
-        setWatching(info.collectionId, false);
+        if (!result.success) {
+          markFailed(info.collectionId, result.error ?? 'Failed to reload collection from disk');
+        }
+      } catch (error) {
+        markFailed(info.collectionId, error instanceof Error ? error.message : String(error));
       }
     })
   );

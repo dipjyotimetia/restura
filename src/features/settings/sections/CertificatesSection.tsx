@@ -4,8 +4,10 @@ import { toast } from 'sonner';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Floater } from '@/components/ui/spatial';
 import { CertificateOverride } from '@/features/http/components/CertificateOverride';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate } from '@/lib/shared/pemValidation';
+import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ClientCert } from '@/types';
@@ -238,6 +240,9 @@ function PerDomainCertificates() {
     }
   };
 
+  // Without mTLS here (web / self-host) a new entry could never hold a key.
+  const mtlsHere = isCapableHere('http.mtls', isElectron());
+
   const addClientCert = () =>
     upsertHostClientCert({ id: newId(), host: '', cert: { format: 'pfx' } });
   const addCaCert = () => upsertHostCaCert({ id: newId(), host: '', pem: '' });
@@ -288,11 +293,14 @@ function PerDomainCertificates() {
         <button
           type="button"
           onClick={addClientCert}
+          disabled={!mtlsHere}
+          title={mtlsHere ? undefined : 'Client certificates need the Restura desktop app'}
           className={cn(
             'inline-flex items-center gap-1.5 h-8 px-2.5 rounded-sp-btn',
             'bg-sp-surface border border-sp-line text-sp-text font-mono text-sp-12',
             'hover:bg-sp-hover transition-colors',
-            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
+            'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+            'disabled:opacity-50 disabled:cursor-not-allowed'
           )}
         >
           <Upload size={12} aria-hidden="true" />

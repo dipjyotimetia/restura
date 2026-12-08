@@ -37,6 +37,80 @@ interface EvalRunState extends PersistedEvalRunState {
 
 const DEFAULT_STATE: PersistedEvalRunState = { runs: {} };
 
+/**
+ * Storage budget for one run's model outputs. Cells themselves are never
+ * dropped — scores, pass flags, latency and cost all survive, so pass rates and
+ * reports stay correct after a reload — only the free text is clipped, and only
+ * in the persisted copy (the in-memory run keeps full outputs until reload).
+ *
+ * Why these numbers: a cell is ~300 B without its text, but an LLM output can
+ * be tens of KB, and 500 cases × 10 models = 5,000 cells. Unbounded, that is
+ * ~100 MB per run and the whole table is re-encrypted on every debounced write.
+ * 4,000 chars per output keeps a full page of text visible in the report; a
+ * 512 K-char per-run budget (~1 MB UTF-16) means 50 runs cost at most ~50 MB
+ * of output text, with small evals (≤128 cells) never clipped at all.
+ */
+export const MAX_PERSISTED_OUTPUT_CHARS = 4_000;
+export const MAX_PERSISTED_RUN_OUTPUT_CHARS = 512_000;
+/** Judge reasoning / scorer detail / HTTP body excerpts, per field. */
+export const MAX_PERSISTED_DETAIL_CHARS = 2_000;
+
+function clip(text: string, max: number): string {
+  if (text.length <= max) return text;
+  return `${text.slice(0, Math.max(0, max))}… [truncated for storage: ${text.length - max} more chars]`;
+}
+
+function compactCell(cell: EvalCellResult, outputBudget: number): EvalCellResult {
+  const output = clip(cell.output, Math.min(MAX_PERSISTED_OUTPUT_CHARS, outputBudget));
+  const scores = cell.scores.map((score) => ({
+    ...score,
+    ...(score.detail !== undefined
+      ? { detail: clip(score.detail, MAX_PERSISTED_DETAIL_CHARS) }
+      : {}),
+    ...(score.perCriterion
+      ? {
+          perCriterion: score.perCriterion.map((c) => ({
+            ...c,
+            reasoning: clip(c.reasoning, MAX_PERSISTED_DETAIL_CHARS),
+          })),
+        }
+      : {}),
+  }));
+  return {
+    ...cell,
+    output,
+    ...(cell.error !== undefined ? { error: clip(cell.error, MAX_PERSISTED_DETAIL_CHARS) } : {}),
+    scores,
+    ...(cell.executed
+      ? {
+          executed: {
+            ...cell.executed,
+            bodyExcerpt: clip(cell.executed.bodyExcerpt, MAX_PERSISTED_DETAIL_CHARS),
+          },
+        }
+      : {}),
+  };
+}
+
+// Runs are immutable, so the compacted copy is cached per run object:
+// partialize runs on every store write, but only the changed run is redone.
+const compactCache = new WeakMap<EvalRun, EvalRun>();
+
+/** The persisted form of a run: every cell kept, long text clipped to the budgets above. */
+export function compactRunForStorage(run: EvalRun): EvalRun {
+  const cached = compactCache.get(run);
+  if (cached) return cached;
+  let remaining = MAX_PERSISTED_RUN_OUTPUT_CHARS;
+  const cells = run.cells.map((cell) => {
+    const compacted = compactCell(cell, remaining);
+    remaining = Math.max(0, remaining - Math.min(cell.output.length, MAX_PERSISTED_OUTPUT_CHARS));
+    return compacted;
+  });
+  const compacted = { ...run, cells };
+  compactCache.set(run, compacted);
+  return compacted;
+}
+
 function prune(runs: Record<string, EvalRun>): Record<string, EvalRun> {
   const ids = Object.values(runs)
     .sort((a, b) => b.startedAt - a.startedAt)
@@ -104,7 +178,11 @@ export const useEvalRunStore = create<EvalRunState>()(
       // A run appends a cell per completed (case × model). Debounce so a large
       // eval doesn't re-encrypt the whole table on every cell (O(n²) writes).
       wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
-      partialize: (state) => ({ runs: state.runs }),
+      partialize: (state) => ({
+        runs: Object.fromEntries(
+          Object.entries(state.runs).map(([id, run]) => [id, compactRunForStorage(run)])
+        ),
+      }),
       onRehydrate: (state) => {
         if (!state) return;
         // Validate per run: one corrupt run must not wipe the whole history.

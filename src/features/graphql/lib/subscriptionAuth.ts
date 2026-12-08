@@ -21,11 +21,13 @@ import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import type { AuthConfig, HttpRequest } from '@/types';
 
 export interface SubscriptionHandshake {
@@ -246,7 +248,8 @@ export function buildSubscriptionHandshake(
  * environment resolver and the current harness.
  */
 export function prepareSubscriptionHandshake(request: HttpRequest): SubscriptionHandshake {
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
   // Refuses a Postman-guard-blocked request (#1232).
   const inherited = resolveInheritedAuthForSend(request);
   return buildSubscriptionHandshake({
@@ -255,7 +258,8 @@ export function prepareSubscriptionHandshake(request: HttpRequest): Subscription
     values,
     secretVariables,
     secretNames: sendSecretNames,
-    resolveVariables: (text) => useEnvironmentStore.getState().resolveVariables(text),
+    // Pinned to this request's collection, not whichever tab is active later.
+    resolveVariables: collectionScopedResolver(collectionId ?? null),
     desktop: isElectron(),
   });
 }
@@ -266,7 +270,10 @@ export function prepareSubscriptionHandshake(request: HttpRequest): Subscription
  * with `injectJsonText` for the variables JSON so values stay JSON-safe.
  */
 export function createSubscriptionTextResolver(): (text: string) => string {
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
+  // Pinned now: the resolver runs later (each subscription start / frame).
+  const storePass = collectionScopedResolver(collectionId ?? null);
   return (text) =>
     resolveRequestScopeText(
       text,
@@ -274,7 +281,7 @@ export function createSubscriptionTextResolver(): (text: string) => string {
         values,
         secretVariables,
         secretNames: sendSecretNames,
-        resolveVariables: (rest) => useEnvironmentStore.getState().resolveVariables(rest),
+        resolveVariables: storePass,
       },
       'subscription'
     );

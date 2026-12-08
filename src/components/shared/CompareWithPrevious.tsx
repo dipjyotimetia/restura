@@ -3,6 +3,7 @@ import { useMemo, useState } from 'react';
 import { IconButton } from '@/components/shared/ResponseToolbarButtons';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { previousHistoryItem, toCompareEntry } from '@/lib/shared/previousResponse';
+import { useActiveTabField } from '@/store/selectors';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import type { Request, Response } from '@/types';
 
@@ -54,4 +55,14 @@ export function CompareWithPrevious({
       )}
     </>
   );
+}
+
+/**
+ * Owns the subscription to the active tab's whole request (needed for the
+ * compare fallback) so request edits re-render only this button, not the viewer.
+ */
+export function ActiveCompareWithPrevious({ response }: { response: Response }) {
+  const request = useActiveTabField((tab) => tab?.request ?? null);
+  if (!request) return null;
+  return <CompareWithPrevious request={request} response={response} />;
 }

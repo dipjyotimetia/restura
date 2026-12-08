@@ -29,6 +29,12 @@ export function registerMigrationLogging(log: Logger = createLogger('persistence
         reason: outcome.reason,
         quarantineKey: outcome.quarantineKey,
       });
+    } else if (outcome.kind === 'newer') {
+      log.warn('store row was written by a newer version; loaded read-only, changes not saved', {
+        store: outcome.store,
+        from: outcome.from,
+        to: outcome.to,
+      });
     } else if (outcome.kind === 'ok' && outcome.lossy.length > 0) {
       log.warn('store migration applied with lossy fields', {
         store: outcome.store,

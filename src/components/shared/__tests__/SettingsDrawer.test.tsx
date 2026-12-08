@@ -2,6 +2,7 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import FeatureSettingsDrawer from '@/features/settings/SettingsDrawer';
+import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import SettingsDrawer from '../SettingsDrawer';
 
@@ -33,6 +34,7 @@ describe('SettingsDrawer', () => {
 
   afterEach(() => {
     vi.unstubAllGlobals();
+    vi.mocked(isElectron).mockReturnValue(false);
   });
 
   it('keeps the shared import as a compatibility wrapper for the feature-owned drawer', () => {
@@ -98,11 +100,20 @@ describe('SettingsDrawer', () => {
     expect(screen.getByRole('button', { name: /^Security$/i })).toBeInTheDocument();
   });
 
-  it('Certificates section is no longer a stub — renders the client cert UI', () => {
+  it('Certificates section is no longer a stub — renders the client cert UI on desktop', () => {
+    vi.mocked(isElectron).mockReturnValue(true);
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
     // The restored UI surfaces a "PFX / P12" format pill from CertificateOverride.
     expect(screen.getByText(/PFX \/ P12/i)).toBeInTheDocument();
     // …and the CA paste textarea is wired.
+    expect(screen.getByLabelText(/paste a PEM bundle/i)).toBeInTheDocument();
+  });
+
+  it('Certificates section on web refuses client key material but keeps CA bundles', () => {
+    render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="certificates" />);
+    // mTLS is desktop-only (`http.mtls`): no key/.pfx editor on web (ADR-0007).
+    expect(screen.queryByText(/PFX \/ P12/i)).not.toBeInTheDocument();
+    expect(screen.getAllByText(/only work in the Restura desktop app/i).length).toBeGreaterThan(0);
     expect(screen.getByLabelText(/paste a PEM bundle/i)).toBeInTheDocument();
   });
 

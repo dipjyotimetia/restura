@@ -43,7 +43,7 @@ describe('useRequestRunner', () => {
         },
       ],
       activeEnvironmentId: 'env-1',
-    } as never);
+    });
     protocolRegistry.register({
       id: 'fake-grpc-env-test',
       label: 'Fake',
@@ -90,7 +90,7 @@ describe('useRequestRunner', () => {
         { id: 'env-b', name: 'B', variables: [] },
       ],
       activeEnvironmentId: 'env-a',
-    } as never);
+    });
     protocolRegistry.register({
       id: 'fake-env-switch-test',
       label: 'Fake',
@@ -98,7 +98,7 @@ describe('useRequestRunner', () => {
       defaultRequest: () => ({}) as never,
       runRequest: async (_req, ctx) => {
         // The user switches environment while the request is in flight.
-        useEnvironmentStore.setState({ activeEnvironmentId: 'env-b' } as never);
+        useEnvironmentStore.setState({ activeEnvironmentId: 'env-b' });
         ctx.onScriptResult?.({
           test: {
             success: true,
@@ -144,7 +144,7 @@ describe('useRequestRunner', () => {
         },
       ],
       activeEnvironmentId: 'env-1',
-    } as never);
+    });
     protocolRegistry.register({
       id: 'fake-secret-skip-test',
       label: 'Fake',
@@ -212,7 +212,8 @@ describe('useRequestRunner', () => {
 
   it('keeps one in-flight run per tab: a send from another tab neither aborts nor is aborted', async () => {
     const { protocolRegistry } = await import('../registry');
-    const { useRequestStore } = await import('@/store/useRequestStore');
+    const { defaultRequestForType, useRequestStore } = await import('@/store/useRequestStore');
+    const { createTabFromRequest } = await import('@/store/lib/tabs');
     const aborted: string[] = [];
     protocolRegistry.register({
       id: 'fake-per-tab-test',
@@ -227,8 +228,11 @@ describe('useRequestRunner', () => {
           });
         }),
     });
-    const tab = (id: string) => ({ id, request: { id, type: 'grpc' }, isDirty: false });
-    useRequestStore.setState({ tabs: [tab('A'), tab('B')], activeTabId: 'A' } as never);
+    const tab = (id: string) => ({
+      ...createTabFromRequest({ ...defaultRequestForType('grpc'), id }),
+      id,
+    });
+    useRequestStore.setState({ tabs: [tab('A'), tab('B')], activeTabId: 'A' });
     const { useRequestRunner } = await import('../useRequestRunner');
     const { result } = renderHook(() => useRequestRunner());
     let runA: Promise<unknown> | undefined;

@@ -1,4 +1,10 @@
-import { beforeEach, describe, expect, it } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const { quarantineState } = vi.hoisted(() => ({
+  quarantineState: vi.fn(async () => undefined),
+}));
+vi.mock('@/lib/shared/persistence/quarantine', () => ({ quarantineState }));
+
 import { useWorkflowStore } from '../useWorkflowStore';
 
 describe('useWorkflowStore OWS workflows', () => {
@@ -110,5 +116,39 @@ describe('useWorkflowStore OWS workflows', () => {
       })
     ).toThrow('Invalid workflow artifact.');
     expect(useWorkflowStore.getState().workflows).toEqual([]);
+  });
+
+  it('quarantines persisted workflows that fail normalization instead of silently dropping them', () => {
+    quarantineState.mockClear();
+    const good = useWorkflowStore.getState().createNewWorkflow('Good', 'collection-1');
+    const legacy = { id: 'legacy-1', collectionId: 'collection-1', nodes: [], edges: [] };
+    const merge = useWorkflowStore.persist.getOptions().merge as (
+      persisted: unknown,
+      current: unknown
+    ) => { workflows: Array<{ id: string }> };
+
+    const result = merge({ workflows: [good, legacy] }, useWorkflowStore.getState());
+
+    expect(result.workflows.map((w) => w.id)).toEqual([good.id]);
+    expect(quarantineState).toHaveBeenCalledTimes(1);
+    const [key, raw, reason] = quarantineState.mock.calls[0] as unknown as [
+      string,
+      unknown,
+      string,
+    ];
+    expect(key).toMatch(/^quarantine:workflows:workflow-storage:/);
+    expect(raw).toEqual({ workflows: [legacy] });
+    expect(reason).toContain('legacy-1');
+  });
+
+  it('does not quarantine anything when every persisted workflow is valid', () => {
+    quarantineState.mockClear();
+    const good = useWorkflowStore.getState().createNewWorkflow('Good', 'collection-1');
+    const merge = useWorkflowStore.persist.getOptions().merge as (
+      p: unknown,
+      c: unknown
+    ) => unknown;
+    merge({ workflows: [good] }, useWorkflowStore.getState());
+    expect(quarantineState).not.toHaveBeenCalled();
   });
 });

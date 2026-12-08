@@ -10,7 +10,10 @@
  */
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import {
+  createPersistedStore,
+  syncPersistedStoreAcrossTabs,
+} from '@/lib/shared/persistence/createPersistedStore';
 
 interface GlobalsState {
   vars: Record<string, string>;
@@ -72,3 +75,6 @@ export const useGlobalsStore = create<GlobalsState>()(
     })
   )
 );
+
+// Another tab's write to this row is re-read here instead of latching it stale.
+syncPersistedStoreAcrossTabs(useGlobalsStore);

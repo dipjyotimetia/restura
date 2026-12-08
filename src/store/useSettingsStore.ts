@@ -1,7 +1,9 @@
-import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
+import { isSecretHandle, type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { isCapableHere } from '@/lib/shared/capabilities';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { isElectron } from '@/lib/shared/platform';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
   AppSettings,
@@ -78,6 +80,55 @@ const defaultSettings: AppSettings = {
   judge: DEFAULT_JUDGE_SETTINGS,
   // clientCert and caCert intentionally omitted (optional under EOPT)
 };
+
+/**
+ * A client certificate without its private material: the PEM private `key`,
+ * the `.p12`/`.pfx` bundle (which contains the key) and an inline passphrase.
+ * A keychain-handle passphrase is kept (it is not plaintext, ADR-0007).
+ */
+export function withoutClientCertKeyMaterial(cert: ClientCert): ClientCert {
+  const { key: _key, pfx: _pfx, passphrase, ...rest } = cert;
+  return isSecretHandle(passphrase) ? { ...rest, passphrase } : rest;
+}
+
+/**
+ * mTLS only takes effect where Node TLS presents the certificate (desktop; see
+ * the `http.mtls` capability). Elsewhere — hosted web and self-host, whose
+ * IndexedDB is not encrypted at rest — the private material is never held or
+ * persisted (ADR-0007). On desktop the settings record is encrypted at rest
+ * with a safeStorage-wrapped key, so the material is kept.
+ */
+export function clientCertKeyMaterialAllowed(): boolean {
+  return isCapableHere('http.mtls', isElectron());
+}
+
+/** Settings with every client certificate's private material removed (web). */
+export function scrubClientCertKeyMaterial(settings: AppSettings): AppSettings {
+  if (!settings || typeof settings !== 'object') return settings;
+  let next = settings;
+  if (settings.clientCert && typeof settings.clientCert === 'object') {
+    next = { ...next, clientCert: withoutClientCertKeyMaterial(settings.clientCert) };
+  }
+  if (Array.isArray(settings.clientCertificates)) {
+    next = {
+      ...next,
+      clientCertificates: settings.clientCertificates.map((entry) =>
+        entry?.cert && typeof entry.cert === 'object'
+          ? { ...entry, cert: withoutClientCertKeyMaterial(entry.cert) }
+          : entry
+      ),
+    };
+  }
+  return next;
+}
+
+function scrubForPlatform(settings: AppSettings): AppSettings {
+  return clientCertKeyMaterialAllowed() ? settings : scrubClientCertKeyMaterial(settings);
+}
+
+function certForPlatform(cert: ClientCert): ClientCert {
+  return clientCertKeyMaterialAllowed() ? cert : withoutClientCertKeyMaterial(cert);
+}
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -171,7 +222,7 @@ export const useSettingsStore = create<SettingsState>()(
           const { clientCert: _omit, ...rest } = s.settings;
           void _omit;
           return {
-            settings: cert === undefined ? rest : { ...rest, clientCert: cert },
+            settings: cert === undefined ? rest : { ...rest, clientCert: certForPlatform(cert) },
           };
         }),
 
@@ -188,9 +239,9 @@ export const useSettingsStore = create<SettingsState>()(
       upsertHostClientCert: (entry) =>
         set((s) => {
           const list = s.settings.clientCertificates ?? [];
+          const safe = { ...entry, cert: certForPlatform(entry.cert) };
           const idx = list.findIndex((c) => c.id === entry.id);
-          const next =
-            idx >= 0 ? list.map((c) => (c.id === entry.id ? entry : c)) : [...list, entry];
+          const next = idx >= 0 ? list.map((c) => (c.id === entry.id ? safe : c)) : [...list, safe];
           return { settings: { ...s.settings, clientCertificates: next } };
         }),
 
@@ -221,7 +272,9 @@ export const useSettingsStore = create<SettingsState>()(
     }),
     {
       name: 'app-settings-storage',
-      version: 4, // v4: default request/response layout flipped to horizontal
+      // v4: default request/response layout flipped to horizontal; v5: client-cert
+      // private key / pfx / inline passphrase removed from web-persisted settings.
+      version: 5,
       storage: dexieStorageAdapters.settings(),
       migrate: (persistedState, version) => {
         let resolved = persistedState as SettingsState;
@@ -245,7 +298,9 @@ export const useSettingsStore = create<SettingsState>()(
         if (resolved && typeof resolved === 'object') {
           resolved = {
             ...resolved,
-            settings: validatePersistedSettings(resolved.settings, defaultSettings),
+            settings: scrubForPlatform(
+              validatePersistedSettings(resolved.settings, defaultSettings)
+            ),
           };
         }
         return resolved;
@@ -260,9 +315,13 @@ export const useSettingsStore = create<SettingsState>()(
         return {
           ...currentState,
           ...persisted,
-          settings: validatePersistedSettings(persisted.settings, defaultSettings),
+          settings: scrubForPlatform(
+            validatePersistedSettings(persisted.settings, defaultSettings)
+          ),
         };
       },
+      // Belt and braces: whatever reaches the store, web never writes key material.
+      partialize: (state) => ({ ...state, settings: scrubForPlatform(state.settings) }),
       onRehydrateStorage: () => (state, error) => {
         if (error) {
           console.error('Settings store rehydration failed:', error);

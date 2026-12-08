@@ -93,8 +93,15 @@ interface SyncMessage {
 }
 const peerStale = new Set<string>();
 const peerRehydrators = new Map<string, () => unknown>();
-/** Keys whose next completed write is a rehydrate echo and must not re-broadcast. */
-const suppressBroadcastUntil = new Map<string, number>();
+/**
+ * Keys whose peer-triggered rehydrate is in flight (count, for overlapping
+ * peer messages). A write ISSUED while its key is listed here is the rehydrate's
+ * own echo (zustand re-persists a migrated row; onRehydrate hooks may setState)
+ * and must not re-broadcast, or two tabs would ping-pong. The flag is captured
+ * when the write is issued, never consumed by "the next write", so a real edit
+ * made after the rehydrate settles always broadcasts.
+ */
+const peerRehydrating = new Map<string, number>();
 let syncChannel: BroadcastChannel | null | undefined;
 
 function getSyncChannel(): BroadcastChannel | null {
@@ -121,12 +128,20 @@ function handlePeerWrite(key: string): void {
   if (typeof window === 'undefined') return;
   const rehydrate = peerRehydrators.get(key);
   if (rehydrate) {
-    suppressBroadcastUntil.set(key, Date.now() + 2000);
+    peerRehydrating.set(key, (peerRehydrating.get(key) ?? 0) + 1);
+    const done = () => {
+      const n = (peerRehydrating.get(key) ?? 1) - 1;
+      if (n > 0) peerRehydrating.set(key, n);
+      else peerRehydrating.delete(key);
+    };
     try {
-      void Promise.resolve(rehydrate()).catch((error: unknown) => {
-        console.error(`[dexie-storage] peer rehydrate failed for ${key}:`, error);
-      });
+      void Promise.resolve(rehydrate())
+        .catch((error: unknown) => {
+          console.error(`[dexie-storage] peer rehydrate failed for ${key}:`, error);
+        })
+        .finally(done);
     } catch (error) {
+      done();
       console.error(`[dexie-storage] peer rehydrate failed for ${key}:`, error);
     }
     return;
@@ -135,13 +150,23 @@ function handlePeerWrite(key: string): void {
   signalPeerChanged(key);
 }
 
-export function broadcastWrite(tableName: string, name: string): void {
-  const key = `${tableName}/${name}`;
-  const until = suppressBroadcastUntil.get(key);
-  if (until !== undefined) {
-    suppressBroadcastUntil.delete(key);
-    if (Date.now() < until) return;
-  }
+/**
+ * Start listening for peer writes. Called on every hydration read: a tab that
+ * has loaded a row but not yet written it must still hear that a peer changed
+ * it, or its first write would clobber the newer data.
+ */
+export function listenForPeerWrites(): void {
+  getSyncChannel();
+}
+
+/** True while a peer-triggered rehydrate of `key` runs; capture it when a write is issued. */
+export function isPeerRehydrating(key: string): boolean {
+  return peerRehydrating.has(key);
+}
+
+/** Announce a completed write to peers. `echo` writes (see above) are not announced. */
+export function broadcastWrite(tableName: string, name: string, echo = false): void {
+  if (echo) return;
   try {
     getSyncChannel()?.postMessage({ table: tableName, name } satisfies SyncMessage);
   } catch {
@@ -167,6 +192,22 @@ export function registerPeerRehydrator(
   };
 }
 
+/**
+ * Rows this build must never write, with the reason (e.g. the row was written
+ * by a NEWER schema version: re-saving it under this build's older version
+ * would make the newer build re-run its migrations on already-migrated data).
+ * Latched for the page's lifetime; the row stays exactly as it is on disk.
+ */
+const writeBlocked = new Map<string, string>();
+
+export function blockRowWrites(key: string, reason: string): void {
+  writeBlocked.set(key, reason);
+}
+
+export function rowWriteBlockReason(key: string): string | undefined {
+  return writeBlocked.get(key);
+}
+
 export function isPeerStale(key: string): boolean {
   return peerStale.has(key);
 }
@@ -180,7 +221,8 @@ export function resetWriteCoordinationForTests(): void {
   persistenceFrozen = false;
   peerStale.clear();
   peerRehydrators.clear();
-  suppressBroadcastUntil.clear();
+  peerRehydrating.clear();
+  writeBlocked.clear();
   writeQueues.clear();
   syncChannel?.close();
   syncChannel = undefined;

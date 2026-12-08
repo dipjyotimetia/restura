@@ -1,6 +1,13 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { useMcpClientRequestStore } from '../useMcpClientRequestStore';
+import { useMcpNotificationStore } from '../useMcpNotificationStore';
 import type { McpConnection } from '../useMcpStore';
-import { MAX_STDERR_CHARS, useMcpStore } from '../useMcpStore';
+import {
+  MAX_LOG_RESULT_CHARS,
+  MAX_STDERR_CHARS,
+  truncatedResultInfo,
+  useMcpStore,
+} from '../useMcpStore';
 
 function connection(overrides: Partial<McpConnection> = {}): McpConnection {
   return {
@@ -118,5 +125,66 @@ describe('useMcpStore stdio stderr buffer', () => {
     useMcpStore.getState().clearStderr(id);
     useMcpStore.getState().appendStderr('missing', 'x');
     expect(useMcpStore.getState().connections).toBe(before);
+  });
+});
+
+describe('useMcpStore connection removal and log bounds', () => {
+  beforeEach(() => {
+    useMcpStore.setState({ connections: {}, activeConnectionId: null });
+    useMcpNotificationStore.setState({ entries: {}, subscriptions: {} });
+    useMcpClientRequestStore.setState({ requests: [] });
+  });
+
+  it('removeConnection drops the notifications, subscriptions and parked prompts of that connection', () => {
+    const id = useMcpStore.getState().createConnection('https://a');
+    const keep = useMcpStore.getState().createConnection('https://b');
+    const notifications = useMcpNotificationStore.getState();
+    notifications.push(id, { kind: 'other', method: 'm', summary: 'm' });
+    notifications.setSubscribed(id, 'file:///x', true);
+    notifications.push(keep, { kind: 'other', method: 'm', summary: 'm' });
+    useMcpClientRequestStore.getState().add({
+      requestId: 'r1',
+      connectionId: id,
+      kind: 'sampling',
+      params: {},
+      receivedAt: 1,
+    });
+
+    useMcpStore.getState().removeConnection(id);
+    // A late notification from the closing session must not resurrect the entry.
+    useMcpNotificationStore.getState().push(id, { kind: 'other', method: 'late', summary: 'late' });
+    useMcpNotificationStore.getState().setSubscribed(id, 'file:///y', true);
+
+    const state = useMcpNotificationStore.getState();
+    expect(state.entries).not.toHaveProperty(id);
+    expect(state.subscriptions).not.toHaveProperty(id);
+    expect(state.entries[keep]).toHaveLength(1);
+    expect(useMcpClientRequestStore.getState().requests).toEqual([]);
+  });
+
+  it('keeps the newest result whole and clips large results once they move into history', () => {
+    const id = useMcpStore.getState().createConnection('https://a');
+    const big = {
+      isError: false,
+      content: [{ type: 'text', text: 'z'.repeat(MAX_LOG_RESULT_CHARS * 2) }],
+      structuredContent: { ok: true },
+    };
+    useMcpStore.getState().appendLog(id, { method: 'tools/call', result: big, durationMs: 1 });
+    expect(useMcpStore.getState().connections[id]!.log[0]!.result).toBe(big);
+
+    useMcpStore.getState().appendLog(id, { method: 'tools/call', result: { a: 1 }, durationMs: 1 });
+    const [newest, older] = useMcpStore.getState().connections[id]!.log;
+    expect(newest!.result).toEqual({ a: 1 });
+    const clipped = older!.result as Record<string, unknown>;
+    expect(clipped.isError).toBe(false);
+    expect(clipped.structuredContent).toEqual({ ok: true });
+    expect(clipped).not.toHaveProperty('content');
+    const info = truncatedResultInfo(clipped)!;
+    expect(info.originalChars).toBe(JSON.stringify(big).length);
+    expect(info.preview.length).toBeLessThanOrEqual(MAX_LOG_RESULT_CHARS);
+    expect(JSON.stringify(clipped).length).toBeLessThan(MAX_LOG_RESULT_CHARS);
+    // Small results pass through untouched.
+    useMcpStore.getState().appendLog(id, { method: 'ping', durationMs: 1 });
+    expect(useMcpStore.getState().connections[id]!.log[1]!.result).toEqual({ a: 1 });
   });
 });

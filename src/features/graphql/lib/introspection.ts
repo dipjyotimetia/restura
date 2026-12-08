@@ -8,8 +8,10 @@ import {
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { executeRequest, resolveEffectiveSettings } from '@/features/http/lib/requestExecutor';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { HttpRequest } from '@/types';
 import type { GraphQLSchema, IntrospectionResult } from '../types';
@@ -173,14 +175,17 @@ async function attemptIntrospection(
   // it also gives introspection OAuth2 refresh, Secret reference handling and
   // the cookie jar. Any refreshed auth is discarded: Refresh Schema doesn't
   // write back to the tab.
-  const { values, secretVariables, sendSecretNames } = buildActiveRequestVariableResolution();
+  // The store pass is pinned to this request's collection now: the executor
+  // resolves after awaits, when another tab may be active.
+  const { values, secretVariables, sendSecretNames, collectionId } =
+    buildActiveRequestVariableResolution();
   const { response, transportOk } = await executeRequest({
     request: buildIntrospectionRequest(endpoint, options.request, timeout, query),
     envVars: values,
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings: useSettingsStore.getState().settings,
-    resolveVariables: (text) => useEnvironmentStore.getState().resolveVariables(text),
+    resolveVariables: collectionScopedResolver(collectionId ?? null),
   });
 
   if (!transportOk) {

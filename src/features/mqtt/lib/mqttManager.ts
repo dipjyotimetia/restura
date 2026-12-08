@@ -8,6 +8,8 @@ import type {
 import {
   DEFAULT_MQTT_CONNECT_TIMEOUT,
   MQTT_SECRET_SENTINEL,
+  onMqttBeforeAppend,
+  onMqttMessagesCleared,
   useMqttStore,
 } from '@/features/mqtt/store/useMqttStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
@@ -244,6 +246,13 @@ class MqttManager {
     // ~100ms of inbound messages would be silently dropped on disconnect.
     drain: (id) => this.flushBuffer(id),
   });
+
+  constructor() {
+    // Clearing the log must also drop messages still waiting for the next flush.
+    onMqttMessagesCleared((id) => this.inbound.discard(id));
+    // A sent/system row must land after the inbound messages that preceded it.
+    onMqttBeforeAppend((id) => this.inbound.flush(id));
+  }
 
   /** Per-connection attempt token: a result from an older connect/disconnect must not touch the current one. */
   private attempts = new Map<string, number>();

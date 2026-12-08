@@ -20,6 +20,7 @@ import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
 import { type ChatMessage, type ContextRef, useAiChatStore } from '@/features/ai/store';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { Composer } from './Composer';
 import { ContextPill } from './ContextPill';
@@ -456,10 +457,9 @@ export function ChatPanel({ onClose }: Props) {
       retryContext: lastUser.contextRef ?? { kind: 'none', capturedAt: lastUser.createdAt },
     });
   };
-  const activeHttpRequest = useRequestStore((s) => {
-    const req = s.tabs.find((t) => t.id === s.activeTabId)?.request;
-    return req?.type === 'http' ? req : null;
-  });
+  const activeHttpRequest = useActiveTabField((tab) =>
+    tab?.request.type === 'http' ? tab.request : null
+  );
 
   return (
     <aside

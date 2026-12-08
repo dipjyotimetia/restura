@@ -3,7 +3,7 @@ import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from '
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { CompareWithPrevious } from '@/components/shared/CompareWithPrevious';
+import { ActiveCompareWithPrevious } from '@/components/shared/CompareWithPrevious';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
@@ -51,7 +51,7 @@ import { isElectron } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { formatBytes, formatTime } from '@/lib/shared/utils';
-import { useActiveResponse, useActiveStreamingEvents, useActiveTab } from '@/store/selectors';
+import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
 import { buildResponsePreviewDocument } from './lib/responsePreview';
@@ -123,14 +123,17 @@ interface ResponseViewerProps {
 function ResponseViewer({ protocol }: ResponseViewerProps) {
   const currentResponse = useActiveResponse();
   const streamingEvents = useActiveStreamingEvents();
-  const activeTab_ = useActiveTab();
-  const activeTabId = activeTab_?.id;
+  // Atomic selectors: the tab (and its request) is replaced on every edit, so
+  // subscribing to the whole tab re-rendered the viewer on each keystroke.
+  const activeTabId = useActiveTabField((tab) => tab?.id);
+  const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
+  const requestName = useActiveTabField((tab) => tab?.request.name);
+  const requestUrl = useActiveTabField((tab) => tab?.request.url ?? '');
   // pm.visualizer.set captures into ScriptResult.visualization. We check
   // either script phase; the test phase wins (last writer) if both fired.
   const visualization =
-    activeTab_?.scriptResult?.test?.visualization ??
-    activeTab_?.scriptResult?.preRequest?.visualization;
-  const testResults = activeTab_?.scriptResult?.test?.tests ?? [];
+    scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
+  const testResults = scriptResult?.test?.tests ?? [];
   const contract = currentResponse?.contract;
   const isLoading = useRequestStore((state) => state.isLoading);
   // A cancelled send leaves the previous response (if any) on screen: say so.
@@ -361,7 +364,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = downloadFileName(activeTab_?.request.name, ext);
+    a.download = downloadFileName(requestName, ext);
     document.body.appendChild(a);
     a.click();
     a.remove();
@@ -418,7 +421,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const waterfallSegments = currentResponse
     ? timingSegments(currentResponse, {
         desktop: isElectron(),
-        https: (activeTab_?.request.url ?? '').trim().toLowerCase().startsWith('https'),
+        https: requestUrl.trim().toLowerCase().startsWith('https'),
       })
     : [];
 
@@ -565,12 +568,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                         label={isBase64 ? 'Download file' : 'Download response'}
                         onClick={handleDownloadBody}
                       />
-                      {activeTab_ && (
-                        <CompareWithPrevious
-                          request={activeTab_.request}
-                          response={currentResponse}
-                        />
-                      )}
+                      <ActiveCompareWithPrevious response={currentResponse} />
                     </div>
                   ) : undefined
                 }
@@ -591,7 +589,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                   {activeTab === 'body' && (
                     <div className="relative h-full" style={{ background: 'var(--sp-code)' }}>
                       {errorInfo ? (
-                        <RequestErrorCard info={errorInfo} url={activeTab_?.request.url ?? ''} />
+                        <RequestErrorCard info={errorInfo} url={requestUrl} />
                       ) : isImage ? (
                         <ImagePreview
                           base64={currentResponse.body}
@@ -770,9 +768,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                     </div>
                   )}
 
-                  {activeTab === 'tests' && (
-                    <ResponseTestsPanel result={activeTab_?.scriptResult?.test} />
-                  )}
+                  {activeTab === 'tests' && <ResponseTestsPanel result={scriptResult?.test} />}
 
                   {activeTab === 'contract' && contract && (
                     <ResponseContractPanel check={contract} />

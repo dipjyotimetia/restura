@@ -85,7 +85,6 @@ export default function NetworkConsole({
   // every streamed frame. FramesTab owns rendering; export additionally reads
   // the current safe frame evidence when the user explicitly requests NDJSON.
   const framesCount = useConsoleStore((s) => s.frames.length);
-  const frames = useConsoleStore((s) => s.frames);
   const timelineCount = useStreamTimelineStore((s) => s.events.length);
   const clearTimeline = useStreamTimelineStore((s) => s.clear);
   const {
@@ -221,7 +220,8 @@ export default function NetworkConsole({
       toast.error('Nothing to export');
       return;
     }
-    const file = buildExportFile(format, list, frames);
+    // Read frames at export time: subscribing would re-render the console per frame.
+    const file = buildExportFile(format, list, useConsoleStore.getState().frames);
     downloadExportFile(file);
     toast.success(
       `Exported ${list.length - file.excludedEntries} ${scope === 'filtered' ? 'filtered ' : ''}entries to ${file.filename}` +

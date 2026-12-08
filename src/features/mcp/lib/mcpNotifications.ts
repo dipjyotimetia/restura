@@ -145,13 +145,15 @@ export function classifyMcpNotification(raw: unknown): McpNotificationDraft | nu
           : `Server ended the list-change stream (${reason})`,
       };
     }
-    default:
+    default: {
+      const detail = Object.keys(params).length > 0 ? truncateDetail(params) : undefined;
       return {
         kind: 'other',
         method,
         summary: method,
-        ...(Object.keys(params).length > 0 ? { detail: truncateDetail(params) } : {}),
+        ...(detail !== undefined ? { detail } : {}),
       };
+    }
   }
 }
 

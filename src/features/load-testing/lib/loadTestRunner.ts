@@ -82,6 +82,9 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     : undefined;
   const collectionVars = buildValueMap({ collection: collection?.variables });
   const envStore = useEnvironmentStore.getState();
+  // The store pass answers for this request's collection for the whole run,
+  // not whichever tab is active when a later iteration resolves.
+  const storeScope = { collectionId: collection?.id ?? null };
   const globalSettings = useSettingsStore.getState().settings;
   // Fresh maps per iteration: the executor mutates `envVars` (and the
   // collection map) with pre-request script writes.
@@ -93,7 +96,7 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings,
-    resolveVariables: (text: string) => envStore.resolveVariables(text),
+    resolveVariables: (text: string) => envStore.resolveVariables(text, storeScope),
     collectionVars: { ...collectionVars },
     // Stop must cancel requests already on the wire, not just stop launching.
     signal,

@@ -1,7 +1,15 @@
+/**
+ * Shared store selectors and active-tab hooks.
+ *
+ * Rule (zustand v5): a selector passed to a store hook must return a
+ * primitive or a reference that already lives in the store (a tab, an array
+ * field, ...). Never `.map`/`.filter`/`.slice` or build a new object inside a
+ * selector: v5 compares with Object.is, so a fresh value every call means an
+ * infinite render loop. If you need a derived collection, wrap the selector in
+ * `useShallow` or derive it with `useMemo` from stable refs.
+ */
 import type {
   Response as ApiResponse,
-  Collection,
-  Environment,
   GrpcRequest,
   HistoryItem,
   HttpRequest,
@@ -17,69 +25,22 @@ interface HistoryState {
   favorites: string[];
 }
 
-interface CollectionState {
-  collections: Collection[];
-}
-
-interface EnvironmentState {
-  environments: Environment[];
-  activeEnvironmentId: string | null;
-}
-
-export const selectHistoryPage =
-  (page: number, pageSize: number) =>
-  (state: HistoryState): HistoryItem[] =>
-    state.history.slice(page * pageSize, (page + 1) * pageSize);
-
 export const selectHistoryCount = (state: HistoryState): number => state.history.length;
 
-export const selectHistoryTotalPages =
-  (pageSize: number) =>
-  (state: HistoryState): number =>
-    Math.ceil(state.history.length / pageSize);
-
+/** Returns the store's own array (stable ref), so no `useShallow` is needed. */
 export const selectFavoriteIds = (state: HistoryState): string[] => state.favorites;
 
-export const selectFavoriteItems = (state: HistoryState): HistoryItem[] =>
-  state.history.filter((item) => state.favorites.includes(item.id));
-
-export const selectIsFavorite =
-  (id: string) =>
-  (state: HistoryState): boolean =>
-    state.favorites.includes(id);
-
-export const selectHistoryById =
-  (id: string) =>
-  (state: HistoryState): HistoryItem | undefined =>
-    state.history.find((item) => item.id === id);
-
-export const selectCollectionNames = (
-  state: CollectionState
-): Array<{ id: string; name: string }> =>
-  state.collections.map((c) => ({ id: c.id, name: c.name }));
-
-export const selectCollectionCount = (state: CollectionState): number => state.collections.length;
-
-export const selectCollectionById =
-  (id: string) =>
-  (state: CollectionState): Collection | undefined =>
-    state.collections.find((c) => c.id === id);
-
-export const selectCollectionItemsCount =
-  (id: string) =>
-  (state: CollectionState): number =>
-    state.collections.find((c) => c.id === id)?.items.length ?? 0;
-
-export const selectActiveEnvironment = (state: EnvironmentState): Environment | undefined =>
-  state.environments.find((env) => env.id === state.activeEnvironmentId);
-
-export const selectEnvironmentNames = (
-  state: EnvironmentState
-): Array<{ id: string; name: string }> =>
-  state.environments.map((env) => ({ id: env.id, name: env.name }));
-
-export const selectEnvironmentCount = (state: EnvironmentState): number =>
-  state.environments.length;
+/**
+ * Subscribe to one field of the active tab. `selector` must return a
+ * primitive or a stable ref from the tab (see the rule above) — the consumer
+ * then re-renders only when that value changes, not on every tab edit.
+ * `selector` is called with null when there is no active tab.
+ */
+export function useActiveTabField<T>(selector: (tab: RequestTab | null) => T): T {
+  return useRequestStore((s) =>
+    selector(s.activeTabId ? (s.tabs.find((t) => t.id === s.activeTabId) ?? null) : null)
+  );
+}
 
 /** The currently active tab, or null if none. */
 export function useActiveTab(): RequestTab | null {

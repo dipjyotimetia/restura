@@ -187,7 +187,10 @@ function countItems(state: unknown): number {
 
 const isQuarantineLike = (row: BackupRow): boolean =>
   typeof row.id === 'string' &&
-  (row.id.includes('__undecryptable') || row.id.includes('__invalid-'));
+  (row.id.includes('__undecryptable') ||
+    row.id.includes('__unparseable') ||
+    row.id.includes('__invalid-') ||
+    row.id.endsWith('__invalid'));
 
 /** Count and persisted version of a store's rows; quarantine rows are not user data. */
 export function describeRows(

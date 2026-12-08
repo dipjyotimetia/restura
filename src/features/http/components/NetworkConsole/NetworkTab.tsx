@@ -7,6 +7,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { type CodeGeneratorType, codeGenerators } from '@/lib/shared/codeGenerators';
+import { useActiveTabField } from '@/store/selectors';
 import {
   entryToCurl,
   entryToGraphqlRequest,
@@ -65,10 +66,7 @@ export default function NetworkTab() {
   const appendMcpLog = useMcpStore((state) => state.appendLog);
   // Primitive selector: only the request type matters here, so typing in the
   // request editor doesn't re-render the console list.
-  const activeTabIsHttp = useRequestStore((s) => {
-    const tab = s.activeTabId ? s.tabs.find((t) => t.id === s.activeTabId) : undefined;
-    return tab?.request.type === 'http';
-  });
+  const activeTabIsHttp = useActiveTabField((tab) => tab?.request.type === 'http');
   const [compareIds, setCompareIds] = useState<string[]>([]);
   const [compareDialogOpen, setCompareDialogOpen] = useState(false);
   const [expandOpen, setExpandOpen] = useState(false);

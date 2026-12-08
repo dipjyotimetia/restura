@@ -1,5 +1,5 @@
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import type { BugReportScreenshot, BugReportSubmission } from '@/components/shared/BugReportDialog';
 import ClientHydration from '@/components/shared/ClientHydration';
@@ -39,7 +39,7 @@ import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
-import { useActiveTab } from '@/store/selectors';
+import { useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ActivePanel, RequestMode } from '@/types';
@@ -103,8 +103,10 @@ export default function Home() {
   const { showWelcome, finishWelcome } = useFirstRunWelcome();
 
   const isHydrated = useStoreHydration();
-  const activeTab = useActiveTab();
-  const scriptResult = activeTab?.scriptResult ?? null;
+  // Atomic selectors: the tab object is replaced on every request edit, so
+  // subscribing to it would re-render the whole app shell per keystroke.
+  const hasActiveTab = useActiveTabField((tab) => tab !== null);
+  const scriptResult = useActiveTabField((tab) => tab?.scriptResult ?? null);
   const setScriptResult = useRequestStore((s) => s.setScriptResult);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const openTabWithMode = useRequestStore((s) => s.openTabWithMode);
@@ -129,17 +131,12 @@ export default function Home() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Ref keeps Cmd+S handler current without listener churn. Synced in a
-  // layout effect (not during render); the handler only runs on key events.
-  const activeTabRef = useRef(activeTab);
-  useLayoutEffect(() => {
-    activeTabRef.current = activeTab;
-  });
-
   // The workspace mode is now derived per-tab — the active tab's modeOverride
   // (for WS/Socket.IO/Kafka/GraphQL pseudo-modes) takes precedence over its
   // request type. Tab switches naturally restore the correct view.
-  const requestMode: RequestMode = activeTab?.modeOverride ?? activeTab?.request.type ?? 'http';
+  const requestMode: RequestMode = useActiveTabField(
+    (tab) => tab?.modeOverride ?? tab?.request.type ?? 'http'
+  );
 
   const handleRequestModeChange = useCallback(
     (mode: RequestMode) => {
@@ -234,7 +231,9 @@ export default function Home() {
       combo: 'mod+s',
       allowInInput: true,
       handler: () => {
-        const tab = activeTabRef.current;
+        // Read at key time so Home needn't subscribe to the whole tab.
+        const { tabs, activeTabId } = useRequestStore.getState();
+        const tab = activeTabId ? tabs.find((t) => t.id === activeTabId) : undefined;
         // Kafka / MQTT preset tabs never mark themselves dirty (#984).
         if (!tab || (!tab.isDirty && !isConnectionPresetTab(tab))) return;
         if (tab.savedRequestId) {
@@ -519,7 +518,7 @@ export default function Home() {
                 onChangeMode={handleRequestModeChange}
               />
               <div className="flex flex-1 flex-col min-h-0">
-                {activeTab ? (
+                {hasActiveTab ? (
                   <RequestWorkspace
                     mode={requestMode}
                     orientation={effectiveLayout}
