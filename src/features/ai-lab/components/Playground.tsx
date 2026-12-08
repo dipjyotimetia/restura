@@ -2,6 +2,7 @@ import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab
 import { Check, Copy, Maximize2, Minimize2, Play, Save, Sparkles, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { z } from 'zod';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -31,6 +32,9 @@ import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { EmptyState } from './EmptyState';
 import { ModelChecklist } from './ModelChecklist';
 import { StatusChip } from './StatusChip';
+
+/** The vars textarea: a JSON object whose values are the placeholder strings. */
+const PromptVarsSchema = z.record(z.string(), z.string());
 
 interface CellState {
   text: string;
@@ -112,11 +116,11 @@ export function Playground() {
     const text = draft.varsText.trim();
     if (!text) return { vars: {}, error: null };
     try {
-      const parsed = JSON.parse(text) as unknown;
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const parsed = PromptVarsSchema.safeParse(JSON.parse(text));
+      if (!parsed.success) {
         return { vars: {}, error: 'Variables must be a JSON object of string values.' };
       }
-      return { vars: parsed as Record<string, string>, error: null };
+      return { vars: parsed.data, error: null };
     } catch (e) {
       return { vars: {}, error: e instanceof Error ? e.message : String(e) };
     }

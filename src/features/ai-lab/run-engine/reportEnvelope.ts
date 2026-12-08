@@ -269,7 +269,7 @@ export const AiLabReportEnvelopeSchema = z.discriminatedUnion('kind', [
     kind: z.literal('arena'),
     payload: ArenaRunReportSchema,
   }),
-]) as unknown as z.ZodType<AiLabReportEnvelope>;
+]) satisfies z.ZodType<AiLabReportEnvelope>;
 
 export function adaptEvalRunReport(run: EvalRun): AiLabReportEnvelope {
   const { status, reason } = evalStatus(run);

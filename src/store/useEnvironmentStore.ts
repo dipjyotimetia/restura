@@ -50,6 +50,10 @@ const environmentStorage = dexieStorageAdapters.environments();
 /** Row (same encrypted table) holding environments rejected on rehydration. */
 const INVALID_ENVIRONMENTS_KEY = 'environment-storage__invalid';
 
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
 /**
  * Rehydration gate: keep the persisted environments that pass the schema and
  * set the rest aside instead of letting a malformed row reach the resolver.
@@ -240,13 +244,23 @@ export const useEnvironmentStore = create<EnvironmentState>()(
       storage: environmentStorage,
       migrate: (persistedState) => {
         const state = persistedState as Partial<EnvironmentState> | null;
-        if (!state?.environments) return state as EnvironmentState;
+        const environments: unknown = state?.environments;
+        if (!state || !Array.isArray(environments)) return state as EnvironmentState;
+        // Persisted data is unvalidated here. A malformed environment passes
+        // through untouched so `merge` (keepValidEnvironments) sets it aside,
+        // instead of throwing and resetting the whole store to defaults.
         return {
           ...state,
-          environments: state.environments.map((environment) => ({
-            ...environment,
-            variables: environment.variables.map((variable): ScopedVariable => ({ ...variable })),
-          })),
+          environments: environments.map((environment: unknown) =>
+            isRecord(environment) && Array.isArray(environment.variables)
+              ? {
+                  ...environment,
+                  variables: environment.variables.map((variable: unknown) =>
+                    isRecord(variable) ? { ...variable } : variable
+                  ),
+                }
+              : environment
+          ),
         } as EnvironmentState;
       },
       merge: (persistedState, currentState) => {

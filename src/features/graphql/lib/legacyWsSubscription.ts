@@ -1,3 +1,4 @@
+import { z } from 'zod';
 import {
   LEGACY_GRAPHQL_WS_SUBPROTOCOL,
   operationPayload,
@@ -25,11 +26,12 @@ import {
 
 const OPERATION_ID = '1';
 
-interface LegacyMessage {
-  type?: unknown;
-  id?: unknown;
-  payload?: unknown;
-}
+/** Any JSON object is a frame; the fields are checked where they are read. */
+const LegacyMessageSchema = z.object({
+  type: z.unknown().optional(),
+  id: z.unknown().optional(),
+  payload: z.unknown().optional(),
+});
 
 export interface LegacyWsSubscriptionOptions extends SubscriptionOperation {
   connectionParams?: Record<string, unknown>;
@@ -78,13 +80,19 @@ export function runLegacyWsSubscription(
   };
   socket.onmessage = ({ data }) => {
     if (done) return;
-    let msg: LegacyMessage;
+    let parsed: unknown;
     try {
-      msg = JSON.parse(typeof data === 'string' ? data : String(data)) as LegacyMessage;
+      parsed = JSON.parse(typeof data === 'string' ? data : String(data));
     } catch {
       fail(new Error('Received a non-JSON message'));
       return;
     }
+    const frame = LegacyMessageSchema.safeParse(parsed);
+    if (!frame.success) {
+      fail(new Error('Received a message that is not a JSON object'));
+      return;
+    }
+    const msg = frame.data;
     switch (msg.type) {
       case 'connection_ack':
         if (started) return;

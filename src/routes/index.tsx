@@ -1,5 +1,5 @@
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import type { BugReportScreenshot, BugReportSubmission } from '@/components/shared/BugReportDialog';
 import ClientHydration from '@/components/shared/ClientHydration';
@@ -75,8 +75,10 @@ const BugReportDialog = lazyComponent(async () => {
   return { default: module.BugReportDialog };
 });
 
+/** The sidebar always shows collections; nothing switches panels. */
+const ACTIVE_PANEL: ActivePanel = 'collections';
+
 export default function Home() {
-  const [activePanel] = useState<ActivePanel>('collections');
   const [envManagerOpen, setEnvManagerOpen] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [settingsLoaded, setSettingsLoaded] = useState(false);
@@ -127,9 +129,12 @@ export default function Home() {
     return () => document.removeEventListener('keydown', onKeyDown);
   }, []);
 
-  // Ref keeps Cmd+S handler current without listener churn.
+  // Ref keeps Cmd+S handler current without listener churn. Synced in a
+  // layout effect (not during render); the handler only runs on key events.
   const activeTabRef = useRef(activeTab);
-  activeTabRef.current = activeTab;
+  useLayoutEffect(() => {
+    activeTabRef.current = activeTab;
+  });
 
   // The workspace mode is now derived per-tab — the active tab's modeOverride
   // (for WS/Socket.IO/Kafka/GraphQL pseudo-modes) takes precedence over its
@@ -479,7 +484,7 @@ export default function Home() {
             aria-hidden={sidebarHidden || undefined}
           >
             <Sidebar
-              activePanel={activePanel}
+              activePanel={ACTIVE_PANEL}
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
             />

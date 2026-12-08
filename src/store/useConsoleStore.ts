@@ -1,3 +1,4 @@
+import { checkHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { type PersistOptions, persist } from 'zustand/middleware';
@@ -12,13 +13,7 @@ import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { ConsoleEntrySchema } from '@/lib/shared/store-validators';
 import { truncateForPersist as truncate } from '@/lib/shared/utils';
-import type {
-  Response as ApiResponse,
-  GrpcRequest,
-  HttpMethod,
-  HttpRequest,
-  RequestBody,
-} from '@/types';
+import type { Response as ApiResponse, GrpcRequest, HttpRequest, RequestBody } from '@/types';
 
 export type ConsoleProtocol =
   | 'http'
@@ -672,11 +667,15 @@ function shapeToHttpRequest(
     const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
     body = { type: looksJson ? 'json' : 'text', raw: rawBody };
   }
+  // A captured/disk-log method is untrusted text: keep it only when it is a
+  // sendable method token (same policy as the wire), else fall back to GET.
+  const checked = checkHttpMethod(method);
+  const httpMethod = checked.ok ? checked.method : 'GET';
   return {
     id: uuidv4(),
-    name: `${method} ${url}`,
+    name: `${httpMethod} ${url}`,
     type: 'http',
-    method: (method as HttpMethod) ?? 'GET',
+    method: httpMethod,
     url,
     headers: headerList,
     params: [],

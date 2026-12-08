@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef } from 'react';
 import { subscribeMcpEvents } from '@/features/mcp/lib/mcpEventBridge';
 import {
   classifyMcpNotification,
@@ -25,8 +25,13 @@ export interface McpServerEventCallbacks {
  * `isCurrent` lets the caller drop events from a superseded session.
  */
 export function useMcpServerEvents(callbacks: McpServerEventCallbacks) {
+  // Latest callbacks for the subscription. Not useEffectEvent: `attach` is
+  // called imperatively (before connect), not from an effect. Synced in a
+  // layout effect, never during render; events only arrive asynchronously.
   const callbacksRef = useRef(callbacks);
-  callbacksRef.current = callbacks;
+  useLayoutEffect(() => {
+    callbacksRef.current = callbacks;
+  });
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const debounceRef = useRef<{ timer: ReturnType<typeof setTimeout>; kinds: Set<McpListKind> }>(
     null
