@@ -1,0 +1,49 @@
+name: CI runner retry
+
+# Re-runs a CI run's failed jobs ONCE when a job was abandoned by its hosted
+# runner: concluded `cancelled` with zero steps recorded, i.e. the runner never
+# started the job. GitHub's macOS pool does this intermittently (the job sits
+# for ~15 minutes, is marked cancelled, and the `Electron pack smoke` gate then
+# fails with `matrix result: abandoned`), which turned main red with no code
+# fault. A real failure, a timeout or a user cancel all record steps, so they
+# are never retried here. Only first attempts are retried, so this cannot loop.
+#
+# Safety: `workflow_run` is a wake-up signal only. Nothing is checked out and no
+# artifact from the triggering run is read; the job only calls the Actions API
+# for that run id with the default GITHUB_TOKEN (actions: write).
+
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] -- wake-up signal only; no checkout, no artifacts, API calls on the run id alone
+    workflows: [CI]
+    types: [completed]
+
+permissions:
+  contents: read
+
+jobs:
+  retry-abandoned:
+    name: Retry runner-abandoned jobs
+    if: >-
+      github.repository == 'dipjyotimetia/restura' &&
+      github.event.workflow_run.conclusion == 'failure' &&
+      github.event.workflow_run.run_attempt == 1
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Re-run failed jobs if a runner abandoned one
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          set -euo pipefail
+          abandoned=$(gh api "repos/$REPO/actions/runs/$RUN_ID/attempts/1/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.conclusion == "cancelled" and ((.steps // []) | length) == 0) | .name] | join(", ")')
+          if [ -z "$abandoned" ]; then
+            echo "No runner-abandoned jobs in run $RUN_ID; leaving the failure as is."
+            exit 0
+          fi
+          echo "::warning::Runner abandoned: $abandoned. Re-running failed jobs of run $RUN_ID once."
+          gh api -X POST "repos/$REPO/actions/runs/$RUN_ID/rerun-failed-jobs"
