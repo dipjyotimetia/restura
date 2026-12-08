@@ -17,8 +17,11 @@ export interface VerifyStamp {
   judge?: {
     verdict: 'pass' | 'fail';
     signature: string;
-    // Every changed file at record time, when unchanged since the pin; null otherwise.
+    // Every changed file at record time, when the pin saw a clean tree and
+    // nothing changed since; null otherwise.
     branchSignature?: string | null;
+    reportPath?: string;
+    reportSha256?: string;
     important?: number;
     depth?: string;
     round?: number;

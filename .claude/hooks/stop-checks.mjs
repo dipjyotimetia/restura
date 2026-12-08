@@ -171,17 +171,20 @@ function verifyMessage(changed) {
 
 // --- judge: checks pass, but a high-risk path has no passing judge verdict ---
 // Fires only once verify is satisfied (checks first, judge second), once per
-// distinct content of the judged files, and only when none of the judged files
-// has uncommitted changes. The judge is a multi-agent review, so it grades
-// finished work: a turn that ends mid-iteration would otherwise pay for a
-// verdict on content the next turn replaces. A commit marks the work as
-// finished (in `enforce` mode the commit gate asks for the judge first); the
-// verify skill still asks for it whenever its summary says JUDGE required.
+// distinct content of the judged files.
+//
+// With RESTURA_JUDGE_GATE=enforce it also waits until the judged files are
+// committed. The judge is a multi-agent review, so it should grade finished
+// work, not a turn that ends mid-iteration; under `enforce` the commit gate
+// denies an unjudged commit, so nothing unjudged lands while it waits. Under
+// the default `observe` the gate only logs, so this reminder is the only
+// prompt before a commit and fires on uncommitted work as before.
 function judgeMessage(changed, working) {
-  if (loopOff || process.env.RESTURA_JUDGE_GATE === 'off') return null;
+  const judgeMode = process.env.RESTURA_JUDGE_GATE;
+  if (loopOff || judgeMode === 'off') return null;
   const status = statusFor(changed);
   if (!status.verified || status.judged) return null;
-  if (status.judgeFiles.some((f) => working.has(f))) return null;
+  if (judgeMode === 'enforce' && status.judgeFiles.some((f) => working.has(f))) return null;
   if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
   const sample =
     status.judgeFiles.slice(0, 4).join(', ') + (status.judgeFiles.length > 4 ? ', …' : '');

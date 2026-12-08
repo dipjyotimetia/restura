@@ -140,8 +140,8 @@ jobs:
           prompt: >-
             /code-review:code-review --comment ${{ github.repository }}/pull/${{ github.event.pull_request.number }}
             Follow REVIEW.md at the repo root. That file is the default branch's copy, checked out here, and it is the only review ruleset. Do not check out the pull request and do not run its code. Evidence (file:line) for every finding, tag each Important / Nit / Pre-existing, at most 5 nits, skip its listed paths, start the summary with a count and say "Nothing to fix." when there is nothing. If the diff edits REVIEW.md or the code-review skill, judge that edit with the copies in this checkout, not with the pull request's copies.
-            This job stops after 30 turns or 20 minutes, so leave turns to post the review. If the environment blocks part of the review (a gh command refused, a diff that will not load), say so in the summary comment instead of reporting a clean result.
-            ${{ github.event.action == 'labeled' && 'Re-review requested via the claude-review label: do NOT stop because Claude already commented; only post issues not raised in an earlier Claude comment, and if this is the fourth or later review round say so and ask the author to reconsider the approach instead of patching again.' || '' }}
+            This job stops after 30 turns or 20 minutes, so leave turns to post the review. If the environment blocks part of the review (a gh command refused, a diff that will not load), end the summary comment with a `## Harness problems` section naming each problem and what it blocked, instead of reporting a clean result.
+            ${{ github.event.action == 'labeled' && 'Re-review requested via the claude-review label: do not stop because Claude already commented; only post issues not raised in an earlier Claude comment, and if this is the fourth or later review round say so and ask the author to reconsider the approach instead of patching again.' || '' }}
           # The plugin's frontmatter `allowed-tools` isn't honoured headlessly:
           # every gh command it uses must be listed or the run silently no-ops.
           claude_args: >-
@@ -205,9 +205,9 @@ jobs:
           settings: '{"disableAllHooks": true}'
           prompt: |
             Use the `code-review` skill to review PR #${{ github.event.pull_request.number }}. You are running non-interactively in CI: never ask questions.
-            - The working tree is the DEFAULT BRANCH, not the pull request. Its REVIEW.md and `code-review` skill are the only review rules. If the diff edits them, judge the edit with these copies.
+            - The working tree is the default branch, not the pull request. Its REVIEW.md and `code-review` skill are the only review rules. If the diff edits them, judge the edit with these copies.
             - The pull request exists only as the git ref `pr/merge` (its merge commit; `pr/merge^1` is the base tip). It is never checked out. Do not check it out, switch to it, or restore files from it.
-            - Read the change with `git diff pr/merge^1 pr/merge` (add `-- <path>` to narrow it). Read the PR's version of a file with `git show pr/merge:<path>` and list files with `git ls-tree -r --name-only pr/merge`. Read/Glob/Grep see the default branch, which is useful for surrounding context but is NOT the PR's version of a changed file.
+            - Read the change with `git diff pr/merge^1 pr/merge` (add `-- <path>` to narrow it). Read the PR's version of a file with `git show pr/merge:<path>` and list files with `git ls-tree -r --name-only pr/merge`. Read/Glob/Grep see the default branch, which is useful for surrounding context but is not the PR's version of a changed file.
             - Do not run package scripts, npm, or node programs. Read and diff only.
             - Fixed point: `pr/merge^1`; the change under review is `pr/merge`.
             - Spec: the PR title/body (`gh pr view ${{ github.event.pull_request.number }}`) and any issues it references (`gh issue view <n>`). If none, skip the Spec axis.

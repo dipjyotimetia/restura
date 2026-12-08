@@ -477,32 +477,21 @@ async function main() {
     }
   }
 
-  const med = (family) =>
-    Object.fromEntries(
-      arms.map((a) => [
-        a,
-        median(
-          trials.filter((t) => t.arm === a && (!family || t.family === family)).map((t) => t.score)
-        ),
-      ])
-    );
-  const medians = { overall: med(null), build: med('build'), review: med('review') };
-  const costMed = (family) =>
-    Object.fromEntries(
-      arms.map((a) => [
-        a,
-        median(
-          trials
-            .filter((t) => t.arm === a && (!family || t.family === family))
-            .map((t) => trialCost(t))
-        ),
-      ])
-    );
-  const costMedians = {
-    overall: costMed(null),
-    build: costMed('build'),
-    review: costMed('review'),
+  /** Per family (overall, build, review): each arm's median of `project(trial)`. */
+  const mediansBy = (project) => {
+    const forFamily = (family) =>
+      Object.fromEntries(
+        arms.map((a) => [
+          a,
+          median(
+            trials.filter((t) => t.arm === a && (!family || t.family === family)).map(project)
+          ),
+        ])
+      );
+    return { overall: forFamily(null), build: forFamily('build'), review: forFamily('review') };
   };
+  const medians = mediansBy((t) => t.score);
+  const costMedians = mediansBy(trialCost);
   const threshold = prereg.pruneRule.threshold;
   const maxCostRatio = prereg.pruneRule.maxCostRatio;
   const verdict = Object.fromEntries(
@@ -534,11 +523,12 @@ async function main() {
       .filter((p) => !openedBy[arm]?.[p])
       .sort();
 
+  /** A review trial is a defect + control pair: sum a review field over both runs. */
+  function pairSum(t, field) {
+    return t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.[field] ?? 0), 0) : null;
+  }
   function trialCost(t) {
-    return (
-      t.run?.agent?.costUsd ??
-      (t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.costUsd ?? 0), 0) : null)
-    );
+    return t.run?.agent?.costUsd ?? pairSum(t, 'costUsd');
   }
 
   const slim = trials.map((t) => ({
@@ -562,9 +552,7 @@ async function main() {
     defectCaught: t.pair?.defect?.caught,
     controlClean: t.pair?.control?.caught,
     costUsd: trialCost(t),
-    turns:
-      t.run?.agent?.turns ??
-      (t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.numTurns ?? 0), 0) : null),
+    turns: t.run?.agent?.turns ?? pairSum(t, 'numTurns'),
     minutes: t.run?.agent?.minutes ?? null,
     skills: t.audit?.skills,
     subagents: t.audit?.subagents,

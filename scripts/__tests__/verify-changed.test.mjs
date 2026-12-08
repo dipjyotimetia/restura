@@ -175,17 +175,30 @@ test('a recorded verdict must come from a run pinned to the current content', ()
   assert.equal(pinProblem(pin, 'abc', 2000), null);
 });
 
-test('ship-check reuses a judge report only for a passing verdict on the same branch content', () => {
+test('ship-check reuses a judge report only for a passing whole-branch verdict on the same content', () => {
   const judge = (over) => ({
-    judge: { verdict: 'pass', signature: 'j', branchSignature: 'b', ...over },
+    judge: {
+      verdict: 'pass',
+      signature: 'j',
+      branchSignature: 'b',
+      reportSha256: 'r',
+      round: 1,
+      ...over,
+    },
   });
-  assert.equal(reviewReusable(judge({}), 'b'), true);
-  assert.equal(reviewReusable(judge({}), 'edited'), false);
-  assert.equal(reviewReusable(judge({ verdict: 'fail' }), 'b'), false);
-  // Files changed between pin and record: the verdict holds, but not as a branch review.
-  assert.equal(reviewReusable(judge({ branchSignature: null }), null), false);
-  assert.equal(reviewReusable(judge({ branchSignature: undefined }), undefined), false);
-  assert.equal(reviewReusable(null, 'b'), false);
+  assert.equal(reviewReusable(judge({}), 'b', 'r'), true);
+  assert.equal(reviewReusable(judge({ round: undefined }), 'b', 'r'), true);
+  assert.equal(reviewReusable(judge({}), 'edited', 'r'), false);
+  assert.equal(reviewReusable(judge({ verdict: 'fail' }), 'b', 'r'), false);
+  // A round >= 2 report reviewed only the delta.
+  assert.equal(reviewReusable(judge({ round: 2 }), 'b', 'r'), false);
+  // The report file was replaced (or is missing) after recording.
+  assert.equal(reviewReusable(judge({}), 'b', 'other'), false);
+  assert.equal(reviewReusable(judge({}), 'b', null), false);
+  // The pin saw a dirty tree, or files changed between pin and record.
+  assert.equal(reviewReusable(judge({ branchSignature: null }), null, 'r'), false);
+  assert.equal(reviewReusable(judge({ branchSignature: undefined }), undefined, 'r'), false);
+  assert.equal(reviewReusable(null, 'b', 'r'), false);
 });
 
 test('lint tolerates files biome ignores; agent docs run their budget test', () => {

@@ -28,12 +28,12 @@ and `evals/`. Manual review: the post's audit commands (`/doctor prompt-audit`,
 
 | # | Finding (post's principle) | Outcome |
 |---|---|---|
-| 1 | The same branch content could be reviewed by `code-review` twice: once as the `verify` judge (Deep), again in `/ship-check` (redundant review steps) | **Changed.** Judge pin and verdict now record a signature of every changed file. `npm run verify:changed -- --status` reports `reviewReusable`, and `/ship-check` reuses the judge's saved report while nothing on the branch changed (single-branch runs only). |
-| 2 | The Stop hook asked for the judge at the end of any turn once checks passed, including turns that end mid-iteration (intermediate quality gate) | **Changed.** The judge reminder now waits until the judged files have no uncommitted changes. The cheap deterministic `verify` reminder is unchanged. The commit gate in `enforce` mode still requires the judge before a commit, and the `verify` skill still asks for it whenever its summary says `JUDGE required`. |
-| 3 | Unattended CI jobs set `--max-turns` and timeouts but never told Claude, and had no way to report a broken environment (hidden resource limits; self-reporting) | **Changed.** Each prompt now states its turn and time budget and asks for a `Harness problems` section (or line) when the environment blocked work. The security review now always posts when the environment blocked it, so silence means only "complete and clean". `claude.yml` has no prompt, so it gets the same through `--append-system-prompt`. |
+| 1 | The same branch content could be reviewed by `code-review` twice: once as the `verify` judge (Deep), again in `/ship-check` (redundant review steps) | **Changed.** Judge pin and verdict now record a whole-branch signature, the report path and its SHA-256. `npm run verify:changed -- --status` reports `reviewReusable` only for a passing round-1 verdict pinned on a clean working tree, while the branch content and the report file are unchanged; `/ship-check` then uses that report (single-branch runs only). |
+| 2 | The Stop hook asked for the judge at the end of any turn once checks passed, including turns that end mid-iteration (intermediate quality gate) | **Changed, only where it is safe.** With `RESTURA_JUDGE_GATE=enforce` the judge reminder waits until the judged files are committed, because the commit gate then denies an unjudged commit. Under the default `observe` the reminder is the only prompt before a commit, so it still fires on uncommitted work. The cheap deterministic `verify` reminder is unchanged. |
+| 3 | Unattended CI jobs set `--max-turns` and timeouts but never told Claude, and had no way to report a broken environment (hidden resource limits; self-reporting) | **Changed.** Each prompt now states its turn and time budget and asks for a `Harness problems` section (a `Harness problems:` line in the dependabot job's summary) when the environment blocked work. The security review now always posts when the environment blocked it, so silence means only "complete and clean". `claude.yml` has no prompt, so it gets the same through `--append-system-prompt`. |
 | 4 | The ablation's prune rule read score only; its review family tied at 4 / 4 / 4, so that verdict was a default, not evidence (measure score and cost) | **Changed.** `scripts/ablation-eval.mjs` reports median cost per arm and family and each step's cost ratio, and flags families whose arms tie. A prereg that sets `pruneRule.maxCostRatio` drops a larger arm that wins on score but costs more than that. The committed 2026-12-04 prereg has no such field, so its result is unchanged. |
-| 5 | All-caps emphasis (ONE, ONLY, FIRST, NOT, …) in skill and agent bodies (boosters) | **Changed** in `ship-check`, `batch-ship`, `babysit-prs`, `improve-codebase-architecture`, `skill-report` and the parity checker. Skill descriptions were left alone (ADR 0033: description edits change routing). Also fixed a truncated sentence at the top of `batch-ship`. |
-| 6 | Rules with no stated reason (say when and why) | **Changed.** `src/AGENTS.md` now says why not `window.localStorage` (ADR 0014, ratchet in ADR 0028); `batch-ship` says why inline snapshots only. |
+| 5 | All-caps emphasis (ONE, ONLY, FIRST, NOT, …) in skill, agent and CI prompt bodies (boosters) | **Changed** in `ship-check`, `batch-ship`, `babysit-prs`, `skill-report`, the parity checker and the Claude CI prompts. `improve-codebase-architecture` is vendored (`skills-lock.json`), so its wording stays upstream's. Skill descriptions were left alone (ADR 0033: description edits change routing). Also fixed a truncated sentence at the top of `batch-ship`. |
+| 6 | Rules with no stated reason (say when and why) | **Changed.** `src/AGENTS.md` now says why not `window.localStorage` (`createPersistedStore` and Dexie on both targets, ADR 0014; ratchet in ADR 0028); `batch-ship` says why inline snapshots only. |
 | 7 | Security auditor's "Known open gaps" can go stale (remove outdated rules) | **Changed.** See "Auditor gap list" below. |
 | 8 | No recurring check against these patterns | **Changed.** `/triage-maintenance --harness-review` now carries this checklist, including running the audit commands when they exist. |
 
@@ -82,3 +82,23 @@ Each remaining entry now carries the date it was last checked, and the list says
 entry in the PR that fixes it. Not changed here: the comment at `worker/handlers/grpc.ts` that
 says `maxBytes` only pre-checks a declared Content-Length is stale since #1342 (product code, out
 of scope for a harness change).
+
+## Independent review of this change
+
+The `code-review` skill judged the branch at Deep depth. Round 1 had 3 Important findings, each confirmed 2/2:
+- the first cut edited the vendored `improve-codebase-architecture` skill, which broke `skills:check`;
+- the reuse signature counted untracked files that the judge's diff never shows;
+- the new `src/AGENTS.md` reason named electron-store for desktop persistence, which contradicts ADR 0014's 2026-12-04 amendment.
+
+Two more were downgraded to Nits 2/2:
+- the Stop hook deferral under the default `observe` gate;
+- whether reuse counts as a topology change.
+
+All five were fixed as described in the rows above. So were the Nits on round-2 reports, report binding, prompt wording and duplicated code in the ablation runner.
+
+
+One pre-existing gap was reported and is not fixed here. The judge verdict is keyed to a
+`judgeSignature` that also covers untracked high-risk files, but `--include-uncommitted` adds only
+`git diff HEAD`, so a new untracked high-risk file can count as judged without being seen. The fix
+belongs in `verifyStatus` / `--start-judge`, for example by refusing to pin with untracked judged
+files.
