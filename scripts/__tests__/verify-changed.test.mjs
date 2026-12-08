@@ -1,7 +1,20 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { needsJudge, parseJudgePaths } from '../../.claude/hooks/_shared.mjs';
-import { failureExcerpt, judgeVerdict, parseReviewReport, planSteps } from '../verify-changed.mjs';
+import {
+  DEFAULT_JUDGE_KEYWORDS,
+  DEFAULT_JUDGE_PATHS,
+  needsJudge,
+  parseJudgeKeywords,
+  parseJudgePaths,
+} from '../../.claude/hooks/_shared.mjs';
+import {
+  failureExcerpt,
+  judgeVerdict,
+  parseReviewReport,
+  pinProblem,
+  planSteps,
+} from '../verify-changed.mjs';
 
 const all = () => true;
 const names = (plan) => plan.steps.map((s) => s.name);
@@ -145,4 +158,30 @@ test('judge paths come from REVIEW.md "Review depth" and match by prefix, file o
   assert.equal(needsJudge('src/a.ts', paths), false);
   assert.equal(needsJudge('not/this/x.ts', paths), false);
   assert.equal(parseJudgePaths('# no such section'), null);
+});
+
+test('the built-in judge list and keywords match REVIEW.md "Review depth"', () => {
+  const md = readFileSync(new URL('../../REVIEW.md', import.meta.url), 'utf8');
+  assert.deepEqual(parseJudgePaths(md), DEFAULT_JUDGE_PATHS);
+  assert.deepEqual(parseJudgeKeywords(md), DEFAULT_JUDGE_KEYWORDS);
+});
+
+test('a recorded verdict must come from a run pinned to the current content', () => {
+  const pin = { signature: 'abc', startedAt: 1000 };
+  assert.match(pinProblem(undefined, 'abc', 2000), /--start-judge/);
+  assert.match(pinProblem(pin, 'changed', 2000), /changed after the judge started/);
+  assert.match(pinProblem(pin, 'abc', 500), /predates/);
+  assert.equal(pinProblem(pin, 'abc', 2000), null);
+});
+
+test('lint tolerates files biome ignores; agent docs run their budget test', () => {
+  const plan = planSteps(['.claude/hooks/x.mjs', 'AGENTS.md', 'cli/AGENTS.md'], () => true);
+  const lint = plan.steps.find((s) => s.name.startsWith('lint'));
+  assert.ok(lint.command.includes('--no-errors-on-unmatched'));
+  assert.ok(plan.steps.some((s) => s.name === 'agent docs budget and parity'));
+});
+
+test('editing the judge itself is flagged as editing the checks', () => {
+  const plan = planSteps(['.agents/skills/code-review/references/briefs.md'], () => true);
+  assert.deepEqual(plan.selfModifying, ['.agents/skills/code-review/references/briefs.md']);
 });

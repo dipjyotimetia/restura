@@ -6,12 +6,14 @@ export interface ChangedFiles {
   all: Set<string>;
 }
 
+// A stamp may hold only a judge pin or verdict (no verifiable code changed).
 export interface VerifyStamp {
-  ok: boolean;
-  signature: string;
+  ok?: boolean;
+  signature?: string;
   at?: string;
   steps?: string[];
   manual?: number;
+  judgePin?: { signature: string; startedAt: number };
   judge?: {
     verdict: 'pass' | 'fail';
     signature: string;
@@ -31,19 +33,28 @@ export function binPath(name: string, cwd?: string): string | null;
 export function changedFiles(cwd?: string): ChangedFiles;
 export function firstTimeFor(markerName: string, signature: string, cwd?: string): boolean;
 export function tsvField(value: unknown): string;
+export function metricsPath(name: string, cwd?: string): string;
+export function markerPath(markerName: string, cwd: string): string;
 export function appendMetric(name: string, fields: unknown[], cwd?: string): void;
 
 export const VERIFY_ROOTS: string[];
 export const VERIFY_CODE_EXT: RegExp;
 export function isVerifiable(path: string): boolean;
 export function gitDir(cwd?: string): string | null;
+export function repoRoot(cwd?: string): string | null;
+export function branchDiff(file: string, cwd?: string): string;
 export function contentSignature(files: Iterable<string>, cwd?: string): string;
 export const VERIFY_STAMP: string;
 export function readVerifyStamp(cwd?: string): VerifyStamp | null;
 export function writeVerifyStamp(stamp: VerifyStamp, cwd?: string): boolean;
 export const DEFAULT_JUDGE_PATHS: string[];
 export function parseJudgePaths(reviewMd: unknown): string[] | null;
-export function judgePaths(cwd?: string): { paths: string[]; source: string };
+export const CHECK_DEFINITION_PATHS: string[];
+export const CONTENT_TRIGGERS: Record<string, { file: string; pattern: RegExp }>;
+export const DEFAULT_JUDGE_KEYWORDS: string[];
+export function parseJudgeKeywords(reviewMd: unknown): string[];
+export function contentTriggered(file: string, keywords: string[], cwd?: string): boolean;
+export function judgePaths(cwd?: string): { paths: string[]; keywords: string[]; source: string };
 export function needsJudge(file: string, paths: string[]): boolean;
 export function verifyStatus(
   cwd?: string,

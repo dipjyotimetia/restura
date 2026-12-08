@@ -236,4 +236,26 @@ describe('Claude Stop hook', () => {
     writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n'); // same content
     expect(run()).toBe('');
   });
+
+  it('RESTURA_COMMIT_GATE=off silences the verify and judge reminders', () => {
+    const temp = mkdtempSync(join(tmpdir(), 'restura-stop-hook-off-'));
+    const hooksDir = join(temp, '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    mkdirSync(join(temp, 'src'), { recursive: true });
+    cpSync(resolve(process.cwd(), '.claude/hooks/_shared.mjs'), join(hooksDir, '_shared.mjs'));
+    cpSync(
+      resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
+      join(hooksDir, 'stop-checks.mjs')
+    );
+    writeFileSync(join(temp, 'src', 'changed.ts'), 'export const changed = true;\n');
+    writeFileSync(join(temp, '.gitignore'), '.claude/\n');
+    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
+    const out = execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
+      cwd: temp,
+      env: { ...process.env, CLAUDE_PROJECT_DIR: temp, RESTURA_COMMIT_GATE: 'off' },
+      input: JSON.stringify({ session_id: 's', hook_event_name: 'Stop' }),
+      encoding: 'utf8',
+    });
+    expect(out).toBe('');
+  });
 });

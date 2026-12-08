@@ -17,18 +17,24 @@
 //   node scripts/verify-changed.mjs --print      # show the plan, run nothing
 //   node scripts/verify-changed.mjs --fail-fast  # stop at the first failing step
 //   node scripts/verify-changed.mjs --files a.ts b.ts   # explicit list; never stamps
+//   node scripts/verify-changed.mjs --start-judge      # pin the content the judge will see
 //   node scripts/verify-changed.mjs --record-judge <code-review report.md>
 //
 // Judge: on high-risk paths (REVIEW.md "Review depth", read from the base
 // branch) a passing run is not enough. After the checks pass, the `verify`
 // skill runs the `code-review` skill as an independent judge, saves its report,
 // and records it with --record-judge. The verdict is derived from the report's
-// own header (pass = 0 Important findings), never asserted by the author.
+// own header (pass = 0 Important findings). --start-judge pins the content
+// signature first; --record-judge only accepts a report written after that and
+// only while the content is unchanged, and consumes the pin. That stops an old
+// report being replayed against new content. It cannot prove a report came
+// from code-review rather than being typed by hand: that rests on the skill's
+// rules and on review of the branch.
 //
 // Exit: 0 all steps passed (or nothing to verify) / judge passed, 1 otherwise.
 
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -38,7 +44,6 @@ import {
   contentSignature,
   isVerifiable,
   judgePaths,
-  needsJudge,
   readVerifyStamp,
   verifyStatus,
   writeVerifyStamp,
@@ -58,6 +63,7 @@ const CHECK_DEFINITIONS = [
   '.claude/hooks/',
   '.claude/settings.json',
   '.agents/skills/verify/',
+  '.agents/skills/code-review/',
   'REVIEW.md',
 ];
 
@@ -78,7 +84,14 @@ export function planSteps(changed, exists = (f) => existsSync(join(ROOT, f))) {
     const biome = binPath('biome', ROOT);
     steps.push({
       name: 'lint (changed files)',
-      command: [...(biome ? [biome] : ['npx', 'biome']), 'lint', ...lintable],
+      // biome.json ignores some roots (.claude, fixtures): without the flag a
+      // list made only of ignored files exits 1 with "No files were processed".
+      command: [
+        ...(biome ? [biome] : ['npx', 'biome']),
+        'lint',
+        '--no-errors-on-unmatched',
+        ...lintable,
+      ],
     });
   }
 
@@ -114,6 +127,20 @@ export function planSteps(changed, exists = (f) => existsSync(join(ROOT, f))) {
     steps.push({
       name: 'agent harness tests',
       command: ['npx', 'vitest', 'run', 'tests/claude-'],
+    });
+  }
+  // Agent guidance has a byte budget and parity rules (tests/agent-docs-parity.test.ts).
+  if (
+    files.some(
+      (f) =>
+        /(^|\/)(AGENTS|CLAUDE)\.md$/.test(f) ||
+        f === 'CONTRIBUTING.md' ||
+        f.startsWith('docs/agents/')
+    )
+  ) {
+    steps.push({
+      name: 'agent docs budget and parity',
+      command: ['npx', 'vitest', 'run', 'tests/agent-docs-parity.test.ts'],
     });
   }
 
@@ -228,10 +255,38 @@ export function judgeVerdict(report, { judgeRequired }) {
   };
 }
 
+// The pin --start-judge writes into the stamp: which content the judge sees.
+function startJudge() {
+  const status = verifyStatus(ROOT);
+  if (!status.verified) {
+    console.log('judge: the checks have not passed for the current content. Run verify first.');
+    return 1;
+  }
+  if (status.judgeFiles.length === 0) {
+    console.log('judge: no high-risk path changed; a judge is optional here.');
+    return 0;
+  }
+  writeVerifyStamp(
+    {
+      ...readVerifyStamp(ROOT),
+      judgePin: { signature: status.judgeSignature, startedAt: Date.now() },
+    },
+    ROOT
+  );
+  console.log(
+    `judge: pinned ${status.judgeFiles.length} file(s) (${status.judgeSignature.slice(0, 12)}). ` +
+      'Run the `code-review` skill now, without editing these files, then ' +
+      '`npm run verify:changed -- --record-judge <report>`.'
+  );
+  return 0;
+}
+
 function recordJudge(reportPath) {
   let text;
+  let mtimeMs;
   try {
     text = readFileSync(reportPath, 'utf8');
+    mtimeMs = statSync(reportPath).mtimeMs;
   } catch {
     console.log(`judge: cannot read ${reportPath}`);
     return 1;
@@ -249,6 +304,13 @@ function recordJudge(reportPath) {
     );
     return 0;
   }
+  const stamp =
+    readVerifyStamp(ROOT) ?? /** @type {import('../.claude/hooks/_shared.mjs').VerifyStamp} */ ({});
+  const pinError = pinProblem(stamp.judgePin, status.judgeSignature, mtimeMs);
+  if (pinError) {
+    console.log(`judge: rejected: ${pinError}`);
+    return 1;
+  }
   const report = parseReviewReport(text);
   const { verdict, reason } = judgeVerdict(report, { judgeRequired: true });
   appendMetric('judge.log', [verdict, report?.important, report?.depth, report?.round], ROOT);
@@ -256,9 +318,10 @@ function recordJudge(reportPath) {
     console.log(`judge: rejected: ${reason}`);
     return 1;
   }
+  const { judgePin: _consumed, ...rest } = stamp;
   writeVerifyStamp(
     {
-      ...readVerifyStamp(ROOT),
+      ...rest,
       judge: {
         verdict,
         signature: status.judgeSignature,
@@ -275,9 +338,22 @@ function recordJudge(reportPath) {
   return verdict === 'pass' ? 0 : 1;
 }
 
+/** Pure: why a report may not be recorded against this pin, or null. */
+export function pinProblem(pin, judgeSignature, reportMtimeMs) {
+  if (!pin) return 'no judge run is pinned: run `--start-judge` before the code-review skill';
+  if (pin.signature !== judgeSignature) {
+    return 'the judged files changed after the judge started: rerun verify, --start-judge and the judge';
+  }
+  if (!(reportMtimeMs > pin.startedAt)) {
+    return 'the report predates this judge run: save the report this run produced';
+  }
+  return null;
+}
+
 function main(argv) {
   const judgeIdx = argv.indexOf('--record-judge');
   if (judgeIdx !== -1) return recordJudge(argv[judgeIdx + 1] ?? '');
+  if (argv.includes('--start-judge')) return startJudge();
   const print = argv.includes('--print');
   const failFast = argv.includes('--fail-fast');
   const filesIdx = argv.indexOf('--files');
@@ -287,11 +363,12 @@ function main(argv) {
   const files = explicit ? argv.slice(filesIdx + 1) : [...changed.all];
   const plan = planSteps(files);
   const judge = explicit ? null : judgePaths(ROOT);
-  const judgeFiles = judge ? files.filter((f) => needsJudge(f, judge.paths)).sort() : [];
+  // verifyStatus also applies content triggers (e.g. a package.json allowScripts change).
+  const judgeFiles = explicit ? [] : verifyStatus(ROOT, changed).judgeFiles;
   const judgeLine =
     `JUDGE required (${judgeFiles.slice(0, 3).join(', ')}${judgeFiles.length > 3 ? ', …' : ''}; ` +
-    `rubric ${judge?.source}): after the checks pass, run the \`code-review\` skill, save its ` +
-    'report, then `npm run verify:changed -- --record-judge <report>`.';
+    `rubric ${judge?.source}): after the checks pass, run \`--start-judge\`, then the ` +
+    '`code-review` skill, save its report, then `npm run verify:changed -- --record-judge <report>`.';
 
   if (plan.steps.length === 0 && plan.manual.length === 0 && judgeFiles.length === 0) {
     console.log('verify: nothing to verify (no code changed on this branch).');

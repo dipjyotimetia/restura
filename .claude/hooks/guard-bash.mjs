@@ -41,7 +41,7 @@
 import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
-import { appendMetric, projectDir, readPayload, verifyStatus } from './_shared.mjs';
+import { appendMetric, metricsPath, readPayload, verifyStatus } from './_shared.mjs';
 
 const REASONS = {
   gitAddAll:
@@ -452,8 +452,7 @@ const RELEASE_AFTER = 2;
 function blocksSinceRelease(sessionId) {
   if (!sessionId) return 0;
   try {
-    const runtimeDir = process.env.RESTURA_AGENT_RUNTIME === 'codex' ? '.codex' : '.claude';
-    const log = readFileSync(path.join(projectDir(), runtimeDir, 'metrics', GATE_LOG), 'utf8');
+    const log = readFileSync(metricsPath(GATE_LOG), 'utf8');
     let blocks = 0;
     for (const line of log.split('\n')) {
       const c = line.split('\t');
@@ -467,22 +466,33 @@ function blocksSinceRelease(sessionId) {
   }
 }
 
+const MODES = ['off', 'observe', 'enforce'];
+const modeOf = (value, fallback) => (MODES.includes(value) ? value : fallback);
+
+// RESTURA_COMMIT_GATE sets the mode for the checks; RESTURA_JUDGE_GATE for the
+// judge, defaulting to observe, so enforcing the checks never enforces a judge
+// whose verdicts have not been measured (ADR 0033: run the eval harness on the
+// judge before setting it to enforce). The judge never runs looser than `off`
+// on the main switch.
 export function commitGate(commits, sessionId, env = process.env) {
-  const mode = ['off', 'observe', 'enforce'].includes(env.RESTURA_COMMIT_GATE)
-    ? env.RESTURA_COMMIT_GATE
-    : 'observe';
+  const mode = modeOf(env.RESTURA_COMMIT_GATE, 'observe');
   if (mode === 'off') return null;
+  const judgeMode = modeOf(env.RESTURA_JUDGE_GATE, 'observe');
   for (const c of commits) {
     const status = verifyStatus(c.dir);
     if (status.files.length === 0 && status.judgeFiles.length === 0) continue;
     const missing = !status.verified ? 'verify' : !status.judged ? 'judge' : '-';
     const count = missing === 'judge' ? status.judgeFiles.length : status.files.length;
-    const log = (outcome) => appendMetric(GATE_LOG, [sessionId, mode, outcome, count, missing]);
+    const effective = missing === 'judge' ? judgeMode : mode;
+    const log = (outcome) =>
+      appendMetric(GATE_LOG, [sessionId, effective, outcome, count, missing]);
     if (missing === '-') {
       log('pass');
+    } else if (effective === 'off') {
+      // judge switched off on its own: checks passed, nothing else to require
     } else if (c.skip) {
       log('skipped');
-    } else if (mode === 'observe') {
+    } else if (effective === 'observe') {
       log('would-block');
     } else if (blocksSinceRelease(sessionId) >= RELEASE_AFTER) {
       log('released');

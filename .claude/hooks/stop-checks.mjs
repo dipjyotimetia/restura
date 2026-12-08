@@ -20,6 +20,7 @@ import {
   appendMetric,
   binPath,
   changedFiles,
+  markerPath,
   projectDir,
   readPayload,
   verifyStatus,
@@ -36,7 +37,7 @@ let currentCheck = '';
 
 function markerFor(markerName, signature) {
   return {
-    path: join(cwd, '.git', markerName),
+    path: markerPath(markerName, cwd),
     hash: createHash('sha1').update(signature).digest('hex'),
   };
 }
@@ -141,8 +142,20 @@ function desktopVerifyMessage(all) {
 // type-check:related (every touched tsconfig, not just the renderer) plus lint,
 // related tests and boundary checks, and stamps the content it checked. The
 // reminder fires only while that stamp is stale, once per distinct content.
+// RESTURA_COMMIT_GATE=off turns the whole loop off: no gate, no reminders.
+const loopOff = process.env.RESTURA_COMMIT_GATE === 'off';
+
+// Computed once per Stop and shared by the verify and judge checks (it reads
+// REVIEW.md from the base branch and hashes every changed file).
+let statusCache;
+const statusFor = (changed) => {
+  statusCache ??= verifyStatus(cwd, changed);
+  return statusCache;
+};
+
 function verifyMessage(changed) {
-  const status = verifyStatus(cwd, changed);
+  if (loopOff) return null;
+  const status = statusFor(changed);
   if (status.verified) return null;
   if (!unseen('restura-verify-reminder', status.signature)) return null;
   const nonRenderer = status.files.some((p) => isTypedSource(p) && !p.startsWith('src/'));
@@ -160,7 +173,8 @@ function verifyMessage(changed) {
 // Fires only once verify is satisfied (checks first, judge second), once per
 // distinct content of the judged files.
 function judgeMessage(changed) {
-  const status = verifyStatus(cwd, changed);
+  if (loopOff || process.env.RESTURA_JUDGE_GATE === 'off') return null;
+  const status = statusFor(changed);
   if (!status.verified || status.judged) return null;
   if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
   const sample =
