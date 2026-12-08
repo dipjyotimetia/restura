@@ -63,6 +63,26 @@ describe('rejected-record side rows', () => {
     expect(await db.workflows.get('workflow-storage')).toBeDefined();
   });
 
+  it('saves nothing outside a browser window', async () => {
+    vi.stubGlobal('window', undefined);
+    try {
+      expect(await saveRejectedSideRow('workflows', PREFIX, reject('a'))).toBeNull();
+    } finally {
+      vi.unstubAllGlobals();
+    }
+    expect(await sideKeys()).toHaveLength(0);
+  });
+
+  it('prunes rows that carry no updatedAt as the oldest', async () => {
+    // Rows written by an older build may lack updatedAt.
+    await db.workflows.bulkPut([
+      { id: `${PREFIX}legacy1`, value: 'x' },
+      { id: `${PREFIX}legacy2`, value: 'x' },
+    ] as never);
+    const newest = await saveRejectedSideRow('workflows', PREFIX, reject('n'), 1);
+    expect(await sideKeys()).toEqual([newest]);
+  });
+
   it('is never announced to peer tabs', async () => {
     const heard = vi.fn();
     const peer = new BroadcastChannel('restura-dexie-sync');

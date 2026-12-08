@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppSettings } from '@/types';
-import { useSettingsStore } from '../useSettingsStore';
+import { scrubClientCertKeyMaterial, useSettingsStore } from '../useSettingsStore';
 
 const platform = vi.hoisted(() => ({ electron: false }));
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
@@ -50,6 +50,15 @@ describe('client certificate private material (ADR-0007)', () => {
       expect(out?.clientCertificates?.[0]?.cert.passphrase).toEqual(handle);
     }
     expect(options.version).toBe(5);
+  });
+
+  it('scrub leaves host entries without a certificate untouched', () => {
+    const settings = useSettingsStore.getState().settings;
+    const bare = { id: 'b', host: 'bare.test' } as unknown as NonNullable<
+      AppSettings['clientCertificates']
+    >[number];
+    const input = { ...settings, clientCertificates: [bare] };
+    expect(scrubClientCertKeyMaterial(input)).toBe(input);
   });
 
   it('web: partialize never writes key material', () => {

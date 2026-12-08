@@ -100,6 +100,14 @@ describe('history: per-request client-cert key material (ADR-0007, http.mtls)', 
     expect(merged.history.map((h) => h.id)).toEqual(['good']);
   });
 
+  it('merge passes a persisted shape without a history array through unscrubbed', () => {
+    const merge = useHistoryStore.persist.getOptions().merge as (p: unknown, c: unknown) => unknown;
+    const current = useHistoryStore.getState();
+    const merged = merge({ history: 'corrupt' }, current) as { history: unknown };
+    expect(merged.history).toBe('corrupt');
+    expect(merge(undefined, current)).toMatchObject({ history: current.history });
+  });
+
   it('web: migrating an old row removes key material already on disk', async () => {
     const legacy = {
       history: [{ id: 'old', timestamp: 1, request: certRequest() }],
