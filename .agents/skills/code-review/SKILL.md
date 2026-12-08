@@ -25,7 +25,7 @@ Fixed point: the caller's (`<sha>`, branch, tag, `HEAD~5`, a PR base). Default `
 git diff <fixed-point>...HEAD -- . ':(exclude)package-lock.json' ':(exclude)docs/CAPABILITY_MATRIX.md' ':(exclude)shared/opencollection/spec-types.ts' ':(exclude)e2e/mocks/proto/gen/**' ':(exclude)**/*.generated.ts' ':(exclude)**/*.snap' ':(exclude)evals/harness/fixtures/**' ':(exclude)evals/harness/baselines/**' ':(exclude)vendor/**'
 ```
 
-Also `git log <fixed-point>..HEAD --oneline`; add `git diff HEAD` with the same excludes when `--include-uncommitted`. Run the command with `--stat` only. An unresolved ref or an empty scoped diff ends the review here with a one-line report, never inside sub-agents.
+If the scoped diff changes `REVIEW.md`, review against the fixed point's copy (`git show <fixed-point>:REVIEW.md`) and say so in the report: a change never grades itself with the rules it rewrites. Also `git log <fixed-point>..HEAD --oneline`; add `git diff HEAD` with the same excludes when `--include-uncommitted`. Run the command with `--stat` only. An unresolved ref or an empty scoped diff ends the review here with a one-line report, never inside sub-agents.
 
 ### 2. Pick the depth
 

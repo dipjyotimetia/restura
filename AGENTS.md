@@ -24,7 +24,7 @@ Folder map: `docs/agents/codebase-map.md`. The main folders have their own `AGEN
 
 ## Verification loop
 
-A successful edit is not a result; a passing run is. After any code change, run the `verify` skill (`npm run verify:changed`), fix and rerun until it passes, and do or rule out every MANUAL item it prints. After three failed rounds on the same check, stop and ask. Never weaken a check to get green. A pass stamps the content it checked, and the Stop hook and the commit gate read that stamp (ADR 0032, verification-loop amendment).
+A successful edit is not a result; a passing run is. After any code change, run the `verify` skill (`npm run verify:changed`), fix and rerun until it passes, and do or rule out every MANUAL item it prints. After three failed rounds on the same check, stop and ask. Never weaken a check to get green. On high-risk paths (REVIEW.md "Review depth") a passing run also needs an independent judge: run the `code-review` skill and record its report with `npm run verify:changed -- --record-judge <report>` (pass = 0 Important). A pass stamps the content it checked, and the Stop hook and the commit gate read that stamp (ADR 0032, verification-loop amendment).
 
 ## Invariants no gate checks
 

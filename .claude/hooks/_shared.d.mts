@@ -12,6 +12,15 @@ export interface VerifyStamp {
   at?: string;
   steps?: string[];
   manual?: number;
+  judge?: {
+    verdict: 'pass' | 'fail';
+    signature: string;
+    important?: number;
+    depth?: string;
+    round?: number;
+    rubric?: string;
+    at?: string;
+  };
 }
 
 export function projectDir(): string;
@@ -32,7 +41,18 @@ export function contentSignature(files: Iterable<string>, cwd?: string): string;
 export const VERIFY_STAMP: string;
 export function readVerifyStamp(cwd?: string): VerifyStamp | null;
 export function writeVerifyStamp(stamp: VerifyStamp, cwd?: string): boolean;
+export const DEFAULT_JUDGE_PATHS: string[];
+export function parseJudgePaths(reviewMd: unknown): string[] | null;
+export function judgePaths(cwd?: string): { paths: string[]; source: string };
+export function needsJudge(file: string, paths: string[]): boolean;
 export function verifyStatus(
   cwd?: string,
   changed?: Pick<ChangedFiles, 'all'> | null
-): { files: string[]; signature: string | null; verified: boolean };
+): {
+  files: string[];
+  signature: string | null;
+  verified: boolean;
+  judgeFiles: string[];
+  judgeSignature: string | null;
+  judged: boolean;
+};

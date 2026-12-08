@@ -382,7 +382,7 @@ describe('guard-bash hook: commit gate', () => {
   it('observe (the default) allows an unverified commit and logs would-block', () => {
     const temp = repo();
     expect(gate(temp, 'git commit -m x').denied).toBe(false);
-    expect(gateLog(temp)).toEqual([['sess-gate', 'observe', 'would-block', '1']]);
+    expect(gateLog(temp)).toEqual([['sess-gate', 'observe', 'would-block', '1', 'verify']]);
   });
 
   it('enforce blocks an unverified commit, found through cd and sh -c too', () => {
@@ -403,7 +403,7 @@ describe('guard-bash hook: commit gate', () => {
       JSON.stringify({ ok: true, signature: contentSignature(['src/a.ts'], temp) })
     );
     expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(false);
-    expect(gateLog(temp)).toEqual([['sess-gate', 'enforce', 'pass', '1']]);
+    expect(gateLog(temp)).toEqual([['sess-gate', 'enforce', 'pass', '1', '-']]);
 
     // Any later edit makes the stamp stale.
     writeFileSync(join(temp, 'src', 'a.ts'), 'export const a = 2;\n');
@@ -438,5 +438,43 @@ describe('guard-bash hook: commit gate', () => {
     writeFileSync(join(temp, 'README.md'), '# docs\n');
     expect(gate(temp, 'git commit -am docs', 'enforce').denied).toBe(false);
     expect(gateLog(temp)).toEqual([]);
+  });
+
+  it('high-risk paths also need a passing judge verdict for their current content', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = repo();
+    mkdirSync(join(temp, 'shared', 'protocol'), { recursive: true });
+    writeFileSync(join(temp, 'shared', 'protocol', 'sse.ts'), 'export const s = 1;\n');
+    const files = ['shared/protocol/sse.ts', 'src/a.ts'];
+    const stamp = (judge?: object) =>
+      writeFileSync(
+        join(temp, '.git', VERIFY_STAMP),
+        JSON.stringify({ ok: true, signature: contentSignature(files, temp), judge })
+      );
+
+    // Checks pass, no judge: blocked with the judge reason.
+    stamp();
+    const d = gate(temp, 'git commit -m x', 'enforce');
+    expect(d.denied).toBe(true);
+    expect(d.reason).toContain('--record-judge');
+
+    // A failing verdict does not count.
+    const judgeSig = contentSignature(['shared/protocol/sse.ts'], temp);
+    stamp({ verdict: 'fail', signature: judgeSig });
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-2').denied).toBe(true);
+
+    // A passing verdict for the current content does.
+    stamp({ verdict: 'pass', signature: judgeSig });
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-3').denied).toBe(false);
+
+    // Editing the judged file makes the verdict stale (and the checks too).
+    writeFileSync(join(temp, 'shared', 'protocol', 'sse.ts'), 'export const s = 2;\n');
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-4').denied).toBe(true);
+    expect(gateLog(temp).map((c) => [c[2], c[4]])).toEqual([
+      ['blocked', 'judge'],
+      ['blocked', 'judge'],
+      ['pass', '-'],
+      ['blocked', 'verify'],
+    ]);
   });
 });

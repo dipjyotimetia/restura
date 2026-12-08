@@ -206,17 +206,94 @@ export function writeVerifyStamp(stamp, cwd = projectDir()) {
   }
 }
 
-// { files, signature, verified }. `files` empty = nothing to verify (verified: true).
-// Never throws: outside a repo it reports nothing to verify.
+// { files, signature, verified, judgeFiles, judgeSignature, judged }.
+// `files` empty = nothing to verify (verified: true); `judgeFiles` empty = no
+// judge needed (judged: true). Never throws: outside a repo nothing is required.
 export function verifyStatus(cwd = projectDir(), changed = null) {
+  const none = { files: [], signature: null, verified: true, judgeFiles: [], judgeSignature: null, judged: true };
   try {
-    const all = (changed ?? changedFiles(cwd)).all;
-    const files = [...all].filter(isVerifiable).sort();
-    if (files.length === 0) return { files, signature: null, verified: true };
-    const signature = contentSignature(files, cwd);
+    const all = [...(changed ?? changedFiles(cwd)).all];
+    const files = all.filter(isVerifiable).sort();
+    const { paths } = judgePaths(cwd);
+    const judgeFiles = all.filter((f) => needsJudge(f, paths)).sort();
+    if (files.length === 0 && judgeFiles.length === 0) return none;
     const stamp = readVerifyStamp(cwd);
-    return { files, signature, verified: stamp?.signature === signature && stamp?.ok === true };
+    const signature = files.length ? contentSignature(files, cwd) : null;
+    const judgeSignature = judgeFiles.length ? contentSignature(judgeFiles, cwd) : null;
+    return {
+      files,
+      signature,
+      verified: !signature || (stamp?.signature === signature && stamp?.ok === true),
+      judgeFiles,
+      judgeSignature,
+      judged:
+        !judgeSignature ||
+        (stamp?.judge?.signature === judgeSignature && stamp?.judge?.verdict === 'pass'),
+    };
   } catch {
-    return { files: [], signature: null, verified: true };
+    return none;
   }
+}
+
+// --- judge (qualitative review after the checks pass) -------------------------
+// High-risk paths need a passing judge verdict as well as a passing verify run.
+// The judge is the `code-review` skill (fresh sub-agents, rubric = REVIEW.md);
+// `scripts/verify-changed.mjs --record-judge <report>` derives the verdict from
+// its report header and stores it in the stamp under `judge`, keyed by a
+// signature of the judged files' content.
+//
+// Which paths need a judge comes from REVIEW.md "Review depth" read from the
+// BASE branch (origin/main, then main), never from the working tree, so a
+// change cannot relax its own grader. If no base copy is readable, the built-in
+// list below (a snapshot of that section) applies.
+export const DEFAULT_JUDGE_PATHS = [
+  'shared/protocol/',
+  'electron/main/security/',
+  'electron/main/ipc/',
+  'electron/main/storage/userdata-guard.ts',
+  'worker/',
+  'dns-guard-node.ts',
+  'cli/src/runner/executors/',
+  'src/lib/shared/capabilities/',
+  '.github/workflows/',
+  'scripts/merge-lane.mjs',
+  '.claude/hooks/',
+  '.claude/settings.json',
+  'skills-lock.json',
+  'scripts/check-lockfile-policy.mjs',
+];
+
+// Backticked path tokens in REVIEW.md's "## Review depth" section. null when absent.
+export function parseJudgePaths(reviewMd) {
+  if (typeof reviewMd !== 'string') return null;
+  const m = reviewMd.match(/^## Review depth\s*$([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  if (!m) return null;
+  const paths = [...m[1].matchAll(/`([^`\s]+)`/g)]
+    .map((x) => x[1])
+    .filter((t) => t.includes('/') || /\.[a-z]+$/i.test(t));
+  return paths.length ? paths : null;
+}
+
+export function judgePaths(cwd = projectDir()) {
+  for (const ref of ['origin/main', 'main']) {
+    try {
+      const md = execSync(`git show ${ref}:REVIEW.md`, {
+        cwd,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      }).toString();
+      const parsed = parseJudgePaths(md);
+      if (parsed) return { paths: parsed, source: `${ref}:REVIEW.md` };
+    } catch {
+      // try the next ref
+    }
+  }
+  return { paths: DEFAULT_JUDGE_PATHS, source: 'built-in list' };
+}
+
+export function needsJudge(file, paths) {
+  return paths.some((t) => {
+    if (t.endsWith('/')) return file.startsWith(t);
+    if (t.includes('/')) return file === t || file.startsWith(`${t}/`);
+    return file === t || file.endsWith(`/${t}`);
+  });
 }

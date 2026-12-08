@@ -1,11 +1,11 @@
 ---
 name: verify
-description: "Run the change and prove it works before calling it done: run the cheapest checks that cover the changed paths (lint, type-check:related, related tests, boundaries), fix what fails and rerun, then do the manual checks the script lists (desktop launch, cross-backend parity, UI). Use after any code edit, before committing, or when asked 'does this work', 'verify', 'check my change'. Faster and narrower than /ship-check, which is the pre-PR gate."
+description: "Run the change and prove it works before calling it done: run the cheapest checks that cover the changed paths (lint, type-check:related, related tests, boundaries), fix what fails and rerun, do the manual checks the script lists (desktop launch, cross-backend parity, UI), and on high-risk paths get an independent judge verdict from code-review. Use after any code edit, before committing, or when asked 'does this work', 'verify', 'check my change'. Faster and narrower than /ship-check, which is the pre-PR gate."
 argument-hint: '[--print] [--fail-fast] (default: verify everything changed on this branch)'
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, Skill
 ---
 
-You are closing the agentic loop for the current change: gather context, act, **verify**, and loop back on failure. A successful edit is not a result. A passing run of the change is.
+You are closing the agentic loop for the current change: gather context, act, **verify**, and loop back on failure. A successful edit is not a result. A passing run of the change is. Order matters: deterministic checks first (cheap, certain), then a judge (costly, qualitative) only where the risk pays for it.
 
 ## 1. Run the checks
 
@@ -35,12 +35,24 @@ The summary lists `MANUAL` items that a script cannot settle here. Do each one, 
 
 Then apply the [reliability checklist](../../../REVIEW.md#reliability-checklist): only the items whose trigger matches a changed path.
 
-## 4. Report
+## 4. Judge (high-risk paths only)
 
-End with one short block: each step ✓/✗, each manual item done or ruled out (and why), and `verify: PASS` or what still fails. Do not claim a change works on the strength of a step you did not run.
+When the summary shows `JUDGE required`, the change touches a path in REVIEW.md's "Review depth" list, read from `origin/main` so a branch cannot relax its own grader. Checks passing is not enough there. Only after step 1 passes:
+
+1. Invoke the `code-review` skill on the branch with no `--depth`. It picks Deep for these paths, and a Quick report is rejected. Pass the issue or spec with `--spec` when there is one, and `--include-uncommitted` when the work is not committed yet. The judge is a fresh set of sub-agents that sees the diff, the spec and REVIEW.md, not your reasoning. Do not argue with it in its prompt, and do not summarise your intent for it.
+2. Save the report it returns, unedited, to a file under `.git/` (for example `.git/restura-judge-report.md`), then run `npm run verify:changed -- --record-judge .git/restura-judge-report.md`. The verdict comes from the report's own header: **pass = 0 Important findings**. Never write, trim or reword a report to change its counts.
+3. On `FAIL`, fix each Important finding at its cause, rerun step 1, then re-judge with `--round <n> --prior <file of file:line — summary lines>`, so the judge reviews only the new diff plus the lines it flagged. Nits and Pre-existing findings are reported, not looped on.
+4. **Three judge rounds, then stop.** At round 3 with Important findings left, the approach needs rethinking, not a fourth patch: report the open findings and ask the user.
+
+A judge verdict is keyed to the content it judged. Any later edit to a judged file makes it stale, and the Stop hook and the commit gate ask for it again.
+
+## 5. Report
+
+End with one short block: each step ✓/✗, each manual item done or ruled out (and why), the judge verdict and round (when required), and `verify: PASS` or what still fails. Do not claim a change works on the strength of a step you did not run.
 
 ## Rules that keep the loop honest
 
 - **A change does not grade itself.** When the diff edits the checks (this skill, `scripts/verify-changed.mjs`, `.claude/hooks/`, `.claude/settings.json`, `REVIEW.md`), the script flags it. Say so in the report: a pass there needs human review of the check change too.
 - **Turn misses into rules.** When a defect escapes this loop and the same miss shows up twice and is visible from a diff, encode it so the next run catches it: a step in `scripts/verify-changed.mjs` if a command can catch it, a trigger row in REVIEW.md's reliability checklist if it needs judgement. Do not stop at fixing the one instance. Prune rules that stop firing.
-- **The commit gate.** `git commit` goes through `.claude/hooks/guard-bash.mjs`, which checks the stamp. Its mode comes from `RESTURA_COMMIT_GATE`: `observe` (default, logs only), `enforce` (blocks; releases after two blocks in one session) or `off`. An inline `RESTURA_SKIP_VERIFY=1` prefix is for genuine emergencies only: say so if you use it.
+- **The judge is not yours to grade.** Do not dismiss, merge away or reword an Important finding to get to 0. If you believe a finding is wrong, say so in the report with evidence, and leave the verdict as the judge gave it: the user decides.
+- **The commit gate.** `git commit` goes through `.claude/hooks/guard-bash.mjs`, which checks the stamp, and on high-risk paths the judge verdict too. Its mode comes from `RESTURA_COMMIT_GATE`: `observe` (default, logs only), `enforce` (blocks; releases after two blocks in one session) or `off`. An inline `RESTURA_SKIP_VERIFY=1` prefix is for genuine emergencies only: say so if you use it.

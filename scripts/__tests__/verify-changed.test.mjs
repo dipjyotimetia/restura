@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { failureExcerpt, planSteps } from '../verify-changed.mjs';
+import { needsJudge, parseJudgePaths } from '../../.claude/hooks/_shared.mjs';
+import { failureExcerpt, judgeVerdict, parseReviewReport, planSteps } from '../verify-changed.mjs';
 
 const all = () => true;
 const names = (plan) => plan.steps.map((s) => s.name);
@@ -87,4 +88,61 @@ test('failure excerpt leads with the failing lines, not a tail of passes', () =>
   const excerpt = failureExcerpt(out.join('\n')).split('\n');
   assert.equal(excerpt[0], 'not ok 2 - b');
   assert.ok(excerpt.length < 20);
+});
+
+const header = (i, depth = 'deep', round = 1) =>
+  `# Review — ${i + 2} findings (${i} Important, 2 Nit, 0 Pre-existing) · depth ${depth} · round ${round}\n\n## Correctness\n`;
+
+test('parses the code-review report header', () => {
+  assert.deepEqual(parseReviewReport(`preamble\n${header(1, 'standard', 2)}`), {
+    total: 3,
+    important: 1,
+    nit: 2,
+    preExisting: 0,
+    depth: 'standard',
+    round: 2,
+  });
+  assert.equal(parseReviewReport('LGTM, ship it'), null);
+});
+
+test('judge verdict: 0 Important passes, any Important fails, round 3 says stop', () => {
+  assert.equal(judgeVerdict(parseReviewReport(header(0)), { judgeRequired: true }).verdict, 'pass');
+  const fail = judgeVerdict(parseReviewReport(header(2, 'deep', 3)), { judgeRequired: true });
+  assert.equal(fail.verdict, 'fail');
+  assert.match(fail.reason, /--round 4/);
+  assert.match(fail.reason, /stop and ask/);
+});
+
+test('judge verdict: not a report, or a Quick review of a high-risk path, is invalid', () => {
+  assert.equal(judgeVerdict(null, { judgeRequired: true }).verdict, 'invalid');
+  assert.equal(
+    judgeVerdict(parseReviewReport(header(0, 'quick')), { judgeRequired: true }).verdict,
+    'invalid'
+  );
+  assert.equal(
+    judgeVerdict(parseReviewReport(header(0, 'quick')), { judgeRequired: false }).verdict,
+    'pass'
+  );
+});
+
+test('judge paths come from REVIEW.md "Review depth" and match by prefix, file or basename', () => {
+  const md = [
+    '## Rounds',
+    '`not/this/`',
+    '## Review depth',
+    'The `code-review` skill picks a depth. Deep paths:',
+    '',
+    '`shared/protocol/`, `worker/` (auth, `dns-guard-node.ts`), `skills-lock.json`, any `allowScripts` change.',
+    '',
+    '## Rounds',
+    '`also/not/`',
+  ].join('\n');
+  const paths = parseJudgePaths(md);
+  assert.deepEqual(paths, ['shared/protocol/', 'worker/', 'dns-guard-node.ts', 'skills-lock.json']);
+  assert.ok(needsJudge('shared/protocol/sse.ts', paths));
+  assert.ok(needsJudge('skills-lock.json', paths));
+  assert.ok(needsJudge('electron/main/net/dns-guard-node.ts', paths));
+  assert.equal(needsJudge('src/a.ts', paths), false);
+  assert.equal(needsJudge('not/this/x.ts', paths), false);
+  assert.equal(parseJudgePaths('# no such section'), null);
 });

@@ -192,4 +192,48 @@ describe('Claude Stop hook', () => {
     writeFileSync(join(temp, 'src', 'changed.ts'), 'export const changed = false;\n');
     expect(run()).toContain('run the `verify` skill');
   });
+
+  it('asks for the judge only once the checks pass on a high-risk path', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = mkdtempSync(join(tmpdir(), 'restura-stop-hook-judge-'));
+    const hooksDir = join(temp, '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    mkdirSync(join(temp, 'worker'), { recursive: true });
+    cpSync(resolve(process.cwd(), '.claude/hooks/_shared.mjs'), join(hooksDir, '_shared.mjs'));
+    cpSync(
+      resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
+      join(hooksDir, 'stop-checks.mjs')
+    );
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n');
+    writeFileSync(join(temp, '.gitignore'), '.claude/\n');
+    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
+    const run = () =>
+      execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
+        cwd: temp,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+        input: JSON.stringify({ session_id: 's', hook_event_name: 'Stop' }),
+        encoding: 'utf8',
+      });
+    const reason = (out: string) => (out ? (JSON.parse(out) as { reason: string }).reason : '');
+
+    // Checks not run yet: verify reminder, no judge reminder.
+    let r = reason(run());
+    expect(r).toContain('run the `verify` skill');
+    expect(r).not.toContain('judge reminder');
+
+    // Checks pass: now the judge is asked for.
+    const sig = contentSignature(['worker/auth.ts'], temp);
+    writeFileSync(join(temp, '.git', VERIFY_STAMP), JSON.stringify({ ok: true, signature: sig }));
+    r = reason(run());
+    expect(r).toContain('judge reminder');
+    expect(r).toContain('worker/auth.ts');
+
+    // A passing verdict quiets it.
+    writeFileSync(
+      join(temp, '.git', VERIFY_STAMP),
+      JSON.stringify({ ok: true, signature: sig, judge: { verdict: 'pass', signature: sig } })
+    );
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n'); // same content
+    expect(run()).toBe('');
+  });
 });

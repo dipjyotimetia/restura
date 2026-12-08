@@ -16,7 +16,8 @@
 //                                       orchestrator, which owns pushes and PRs.
 //   4. `git commit` (commit gate)     → needs a passing `verify` run for the
 //                                       current content of the changed code
-//                                       (stamp written by scripts/verify-changed.mjs).
+//                                       (stamp written by scripts/verify-changed.mjs),
+//                                       plus a passing judge verdict on high-risk paths.
 //                                       Mode from RESTURA_COMMIT_GATE:
 //                                       off | observe (default: log only) | enforce.
 //                                       Enforce releases the next commit after two
@@ -60,6 +61,13 @@ const REASONS = {
     'their current content. Run the `verify` skill (`npm run verify:changed`), fix what ' +
     'fails, then commit. The gate releases the next commit after two blocks in one session; ' +
     'for a genuine emergency prefix the commit with `RESTURA_SKIP_VERIFY=1`.',
+  judgeGate: (n) =>
+    `Blocked by the commit gate: the checks pass, but ${n} high-risk file(s) (REVIEW.md ` +
+    '"Review depth") have no passing judge verdict for their current content. Run the ' +
+    '`code-review` skill, save its report, and record it with ' +
+    '`npm run verify:changed -- --record-judge <report>`. The gate releases the next commit ' +
+    'after two blocks in one session; for a genuine emergency prefix the commit with ' +
+    '`RESTURA_SKIP_VERIFY=1`.',
 };
 
 const MAX_DEPTH = 4;
@@ -433,7 +441,9 @@ export function checkCommand(command, cwd, env = process.env, depth = 0, commits
 // Rolled out off → observe → enforce: observe logs what enforce would block, so
 // the gate's false-positive rate is known before it can stop anyone. Outcomes go
 // to .claude/metrics/commit-gate.log (timestamp, session, mode, outcome, file
-// count): names and counts only. Commits with no changed code are not logged.
+// count, missing = verify | judge | -): names and counts only. Commits with
+// nothing to verify or judge are not logged. High-risk paths also need a
+// passing judge verdict (see _shared.mjs judgePaths).
 const GATE_LOG = 'commit-gate.log';
 const RELEASE_AFTER = 2;
 
@@ -464,10 +474,11 @@ export function commitGate(commits, sessionId, env = process.env) {
   if (mode === 'off') return null;
   for (const c of commits) {
     const status = verifyStatus(c.dir);
-    if (status.files.length === 0) continue;
-    const log = (outcome) =>
-      appendMetric(GATE_LOG, [sessionId, mode, outcome, status.files.length]);
-    if (status.verified) {
+    if (status.files.length === 0 && status.judgeFiles.length === 0) continue;
+    const missing = !status.verified ? 'verify' : !status.judged ? 'judge' : '-';
+    const count = missing === 'judge' ? status.judgeFiles.length : status.files.length;
+    const log = (outcome) => appendMetric(GATE_LOG, [sessionId, mode, outcome, count, missing]);
+    if (missing === '-') {
       log('pass');
     } else if (c.skip) {
       log('skipped');
@@ -477,7 +488,7 @@ export function commitGate(commits, sessionId, env = process.env) {
       log('released');
     } else {
       log('blocked');
-      return REASONS.commitGate(status.files.length);
+      return missing === 'judge' ? REASONS.judgeGate(count) : REASONS.commitGate(count);
     }
   }
   return null;

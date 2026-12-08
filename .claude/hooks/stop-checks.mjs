@@ -156,6 +156,23 @@ function verifyMessage(changed) {
   );
 }
 
+// --- judge: checks pass, but a high-risk path has no passing judge verdict ---
+// Fires only once verify is satisfied (checks first, judge second), once per
+// distinct content of the judged files.
+function judgeMessage(changed) {
+  const status = verifyStatus(cwd, changed);
+  if (!status.verified || status.judged) return null;
+  if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
+  const sample =
+    status.judgeFiles.slice(0, 4).join(', ') + (status.judgeFiles.length > 4 ? ', …' : '');
+  return (
+    `⚖️ judge reminder: the checks pass, but this change touches high-risk paths (${sample}) ` +
+    `that need an independent judge. Run the \`code-review\` skill on the branch, save its ` +
+    `report, and record it with \`npm run verify:changed -- --record-judge <report>\`. ` +
+    `Fix Important findings and re-judge (--round n --prior); stop and ask after round 3.`
+  );
+}
+
 // --- lint: run Biome ONCE over the working-tree code files, surface problems ---
 const LINT_ROOTS = [
   'src/',
@@ -241,6 +258,7 @@ try {
         { name: 'docs-site', run: () => docsSiteMessage(all) },
         { name: 'agents-md', run: () => agentsMdMessage(all) },
         { name: 'verify', run: () => verifyMessage({ all }) },
+        { name: 'judge', run: () => judgeMessage({ all }) },
         { name: 'desktop-verify', run: () => desktopVerifyMessage(all) },
         { name: 'lint', run: () => lintMessage(working) },
       ];
