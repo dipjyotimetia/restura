@@ -65,7 +65,8 @@ could be reviewed twice, and that a model reviewer could run on unfinished work.
 
 - **Judge on finished work, where the gate allows it.** With `RESTURA_JUDGE_GATE=enforce`, the
   Stop hook asks for the judge only once the checks pass **and** the judged files are committed,
-  because the commit gate then denies an unjudged commit. Under the default `observe` the gate only
+  because the commit gate then asks first (bar its explicit `RESTURA_SKIP_VERIFY=1` skip and its
+  release after two blocks). Under the default `observe` the gate only
   logs, so the Stop reminder stays the prompt before a commit and fires on uncommitted work as
   before.
 - **One review per content state.** The judge pin and verdict also record a signature of the whole
@@ -75,12 +76,12 @@ could be reviewed twice, and that a model reviewer could run on unfinished work.
   unchanged. `/ship-check` then uses that report as its code-review result. Multi-branch runs
   always review the combined diff. Why this is not a topology change under ADR 0033 rule 1: no
   reviewer agent or skill is folded, removed or forked; the reused result comes from the same
-  `code-review` skill, at Deep or deeper than ship-check would pick, with the rubric from
-  `origin/main`, over the same whole-branch diff. The folds the audit proposes (one Deep verifier,
+  `code-review` skill, never at Quick on these paths (Deep unless the caller forced a depth), with
+  the rubric from `origin/main`, over the same whole-branch diff. The folds the audit proposes (one Deep verifier,
   optional parity and docs reviewers) do change topology and wait for a committed baseline.
 - **Unattended jobs see their limits.** The Claude CI prompts state their turn and time budgets and
-  ask for a `Harness problems` section (a line, in the dependabot job's summary) when the
-  environment blocked work. The security review posts
+  ask for a `Harness problems` section (in the dependabot job, a `Harness problems:` line in its
+  summary) when the environment blocked work. The security review posts
   whenever it was blocked, so no comment means a complete review that found nothing.
 - **Cost in the ablation.** `scripts/ablation-eval.mjs` reports median cost per arm, and flags task
   families whose arms tie. A prereg may set `pruneRule.maxCostRatio`.

@@ -29,7 +29,7 @@ and `evals/`. Manual review: the post's audit commands (`/doctor prompt-audit`,
 | # | Finding (post's principle) | Outcome |
 |---|---|---|
 | 1 | The same branch content could be reviewed by `code-review` twice: once as the `verify` judge (Deep), again in `/ship-check` (redundant review steps) | **Changed.** Judge pin and verdict now record a whole-branch signature, the report path and its SHA-256. `npm run verify:changed -- --status` reports `reviewReusable` only for a passing round-1 verdict pinned on a clean working tree, while the branch content and the report file are unchanged; `/ship-check` then uses that report (single-branch runs only). |
-| 2 | The Stop hook asked for the judge at the end of any turn once checks passed, including turns that end mid-iteration (intermediate quality gate) | **Changed, only where it is safe.** With `RESTURA_JUDGE_GATE=enforce` the judge reminder waits until the judged files are committed, because the commit gate then denies an unjudged commit. Under the default `observe` the reminder is the only prompt before a commit, so it still fires on uncommitted work. The cheap deterministic `verify` reminder is unchanged. |
+| 2 | The Stop hook asked for the judge at the end of any turn once checks passed, including turns that end mid-iteration (intermediate quality gate) | **Changed, only where it is safe.** With `RESTURA_JUDGE_GATE=enforce` the judge reminder waits until the judged files are committed, because the commit gate then asks first (bar its explicit skip and its release after two blocks). Under the default `observe` the reminder is the only prompt before a commit, so it still fires on uncommitted work. The cheap deterministic `verify` reminder is unchanged. |
 | 3 | Unattended CI jobs set `--max-turns` and timeouts but never told Claude, and had no way to report a broken environment (hidden resource limits; self-reporting) | **Changed.** Each prompt now states its turn and time budget and asks for a `Harness problems` section (a `Harness problems:` line in the dependabot job's summary) when the environment blocked work. The security review now always posts when the environment blocked it, so silence means only "complete and clean". `claude.yml` has no prompt, so it gets the same through `--append-system-prompt`. |
 | 4 | The ablation's prune rule read score only; its review family tied at 4 / 4 / 4, so that verdict was a default, not evidence (measure score and cost) | **Changed.** `scripts/ablation-eval.mjs` reports median cost per arm and family and each step's cost ratio, and flags families whose arms tie. A prereg that sets `pruneRule.maxCostRatio` drops a larger arm that wins on score but costs more than that. The committed 2026-12-04 prereg has no such field, so its result is unchanged. |
 | 5 | All-caps emphasis (ONE, ONLY, FIRST, NOT, …) in skill, agent and CI prompt bodies (boosters) | **Changed** in `ship-check`, `batch-ship`, `babysit-prs`, `skill-report`, the parity checker and the Claude CI prompts. `improve-codebase-architecture` is vendored (`skills-lock.json`), so its wording stays upstream's. Skill descriptions were left alone (ADR 0033: description edits change routing). Also fixed a truncated sentence at the top of `batch-ship`. |
@@ -96,6 +96,16 @@ Two more were downgraded to Nits 2/2:
 
 All five were fixed as described in the rows above. So were the Nits on round-2 reports, report binding, prompt wording and duplicated code in the ablation runner.
 
+Round 2 reviewed the fixes: 0 Important, 6 Nits, verdict PASS. The Nits are left as follow-ups
+rather than looped on, as REVIEW.md asks:
+- `reviewReusable` should also require `depth === 'deep'` and `round === 1` exactly;
+- the Stop hook should read the judge mode through the same helper as the commit gate;
+- under `enforce`, the `verify` skill's "commit first, then pin" route to a reusable report is
+  blocked by the commit gate itself;
+- the Stop hook comment overstates what the commit gate denies (the docs here are already
+  corrected).
+
+The two wording Nits are fixed in the ADR and in this record.
 
 One pre-existing gap was reported and is not fixed here. The judge verdict is keyed to a
 `judgeSignature` that also covers untracked high-risk files, but `--include-uncommitted` adds only
