@@ -171,11 +171,17 @@ function verifyMessage(changed) {
 
 // --- judge: checks pass, but a high-risk path has no passing judge verdict ---
 // Fires only once verify is satisfied (checks first, judge second), once per
-// distinct content of the judged files.
-function judgeMessage(changed) {
+// distinct content of the judged files, and only when none of the judged files
+// has uncommitted changes. The judge is a multi-agent review, so it grades
+// finished work: a turn that ends mid-iteration would otherwise pay for a
+// verdict on content the next turn replaces. A commit marks the work as
+// finished (in `enforce` mode the commit gate asks for the judge first); the
+// verify skill still asks for it whenever its summary says JUDGE required.
+function judgeMessage(changed, working) {
   if (loopOff || process.env.RESTURA_JUDGE_GATE === 'off') return null;
   const status = statusFor(changed);
   if (!status.verified || status.judged) return null;
+  if (status.judgeFiles.some((f) => working.has(f))) return null;
   if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
   const sample =
     status.judgeFiles.slice(0, 4).join(', ') + (status.judgeFiles.length > 4 ? ', …' : '');
@@ -272,7 +278,7 @@ try {
         { name: 'docs-site', run: () => docsSiteMessage(all) },
         { name: 'agents-md', run: () => agentsMdMessage(all) },
         { name: 'verify', run: () => verifyMessage({ all }) },
-        { name: 'judge', run: () => judgeMessage({ all }) },
+        { name: 'judge', run: () => judgeMessage({ all }, working) },
         { name: 'desktop-verify', run: () => desktopVerifyMessage(all) },
         { name: 'lint', run: () => lintMessage(working) },
       ];

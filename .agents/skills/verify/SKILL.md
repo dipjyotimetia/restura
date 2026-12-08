@@ -45,7 +45,7 @@ When the summary shows `JUDGE required`, the change touches a path in REVIEW.md'
 4. On `FAIL`, fix each Important finding at its cause, rerun section 1, pin again, then re-judge with `--round <n> --prior <file of file:line — summary lines>`, so the judge reviews only the new diff plus the lines it flagged. Nits and Pre-existing findings are reported, not looped on.
 5. **Three judge rounds, then stop.** At round 3 with Important findings left, the approach needs rethinking, not a fourth patch: report the open findings and ask the user.
 
-A judge verdict is keyed to the content it judged. Any later edit to a judged file makes it stale, and the Stop hook and the commit gate ask for it again.
+A judge verdict is keyed to the content it judged. Any later edit to a judged file makes it stale, and the commit gate asks for it again; the Stop hook asks for it once the judged files are committed, so a turn that ends mid-iteration does not pay for a verdict on content the next turn replaces. Pin and verdict also record the whole branch's content, so `/ship-check` reuses this report instead of running `code-review` again while nothing on the branch has changed (`npm run verify:changed -- --status`).
 
 ## 5. Report
 

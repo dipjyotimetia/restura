@@ -76,9 +76,12 @@ jobs:
             2. For each Must-fix finding it returns, launch a separate `restura-security-auditor` agent in parallel to verify that one finding independently: give it the finding and `file:line`, and ask it to re-read the code and re-score confidence 1-10 using the false-positive filter in its definition. Keep only findings re-scored 8 or higher.
             3. Residual-risk items need no verification; keep them only if the diff introduces them.
 
+            Budget: this job stops after 40 turns or 25 minutes, verification agents included. Leave turns to post the report.
+
             Output:
-            - If nothing survives the filter, post nothing and stop.
-            - Otherwise write the report to `security-review.md` and post it as ONE comment with `gh pr comment ${{ github.event.pull_request.number }} --body-file security-review.md`. Start it with `# Security review` and a one-line count, then one entry per finding ranked by severity: severity (High / Medium), `file:line`, what is wrong, the attack path, and the minimal fix. Mark Restura residual risks the auditor says must be acknowledged (not fixed) as "Residual risk".
+            - If the environment blocked part of the review (a refused tool, a diff that will not load, an agent that failed), always post a comment, even with no findings: say the review is incomplete and add a `## Harness problems` section naming each problem and what it blocked. Silence must only ever mean a complete review found nothing.
+            - Otherwise, if nothing survives the filter, post nothing and stop.
+            - Otherwise write the report to `security-review.md` and post it as one comment with `gh pr comment ${{ github.event.pull_request.number }} --body-file security-review.md`. Start it with `# Security review` and a one-line count, then one entry per finding ranked by severity: severity (High / Medium), `file:line`, what is wrong, the attack path, and the minimal fix. Mark Restura residual risks the auditor says must be acknowledged (not fixed) as "Residual risk".
             ${{ github.event.action == 'labeled' && format('- Re-run requested via the claude-security-review label: read earlier `# Security review` comments (`gh pr view {0} --comments`) and only report findings not already raised there.', github.event.pull_request.number) || '' }}
           claude_args: >-
             --model claude-sonnet-5-5

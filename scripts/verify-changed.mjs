@@ -19,6 +19,7 @@
 //   node scripts/verify-changed.mjs --files a.ts b.ts   # explicit list; never stamps
 //   node scripts/verify-changed.mjs --start-judge      # pin the content the judge will see
 //   node scripts/verify-changed.mjs --record-judge <code-review report.md>
+//   node scripts/verify-changed.mjs --status           # JSON: verified, judged, reviewReusable
 //
 // Judge: on high-risk paths (REVIEW.md "Review depth", read from the base
 // branch) a passing run is not enough. After the checks pass, the `verify`
@@ -30,6 +31,12 @@
 // report being replayed against new content. It cannot prove a report came
 // from code-review rather than being typed by hand: that rests on the skill's
 // rules and on review of the branch.
+//
+// The judge reviews the whole branch, but its verdict is keyed to the high-risk
+// files only. So the pin and the verdict also carry a signature of every changed
+// file, and `--status` reports `reviewReusable` only while that is unchanged:
+// /ship-check then reuses the judge's report instead of running code-review on
+// the same content again.
 //
 // Exit: 0 all steps passed (or nothing to verify) / judge passed, 1 otherwise.
 
@@ -269,7 +276,11 @@ function startJudge() {
   writeVerifyStamp(
     {
       ...readVerifyStamp(ROOT),
-      judgePin: { signature: status.judgeSignature, startedAt: Date.now() },
+      judgePin: {
+        signature: status.judgeSignature,
+        branchSignature: branchSignature(),
+        startedAt: Date.now(),
+      },
     },
     ROOT
   );
@@ -318,13 +329,16 @@ function recordJudge(reportPath) {
     console.log(`judge: rejected: ${reason}`);
     return 1;
   }
-  const { judgePin: _consumed, ...rest } = stamp;
+  const { judgePin: pin, ...rest } = stamp;
+  // Reusable by /ship-check only if no file at all changed between pin and record.
+  const branchNow = branchSignature();
   writeVerifyStamp(
     {
       ...rest,
       judge: {
         verdict,
         signature: status.judgeSignature,
+        branchSignature: pin?.branchSignature === branchNow ? branchNow : null,
         important: report.important,
         depth: report.depth,
         round: report.round,
@@ -350,7 +364,44 @@ export function pinProblem(pin, judgeSignature, reportMtimeMs) {
   return null;
 }
 
+/** Signature of every changed file's content, docs included: what code-review reads. */
+function branchSignature() {
+  const files = [...changedFiles(ROOT).all];
+  return files.length ? contentSignature(files, ROOT) : null;
+}
+
+/**
+ * Pure: may /ship-check reuse the recorded judge report instead of running
+ * code-review again? Only a passing verdict recorded for this exact branch
+ * content (every changed file, not just the judged ones).
+ */
+export function reviewReusable(stamp, currentBranchSignature) {
+  return (
+    stamp?.judge?.verdict === 'pass' &&
+    typeof stamp.judge.branchSignature === 'string' &&
+    stamp.judge.branchSignature === currentBranchSignature
+  );
+}
+
+function printStatus() {
+  const status = verifyStatus(ROOT);
+  console.log(
+    JSON.stringify(
+      {
+        verified: status.verified,
+        judgeRequired: status.judgeFiles.length > 0,
+        judged: status.judged,
+        reviewReusable: reviewReusable(readVerifyStamp(ROOT), branchSignature()),
+      },
+      null,
+      2
+    )
+  );
+  return 0;
+}
+
 function main(argv) {
+  if (argv.includes('--status')) return printStatus();
   const judgeIdx = argv.indexOf('--record-judge');
   if (judgeIdx !== -1) return recordJudge(argv[judgeIdx + 1] ?? '');
   if (argv.includes('--start-judge')) return startJudge();

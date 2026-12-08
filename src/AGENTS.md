@@ -7,4 +7,4 @@ The React renderer, shared by web, self-host and Electron. Features are in `src/
 
 Gotchas:
 - Declare deliberate web/desktop differences in `src/lib/shared/capabilities.ts` and its area modules, then run `npm run capabilities:matrix`.
-- The renderer holds `SecretRef` handles, never plaintext secrets (ADR-0007). Never use `window.localStorage` for new persistence.
+- The renderer holds `SecretRef` handles, never plaintext secrets (ADR-0007). New persistence goes through the Dexie (web) and electron-store (desktop) stores, not `window.localStorage` (ADR 0014); direct `localStorage` use is a ratchet that may only decrease (ADR 0028).

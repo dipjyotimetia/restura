@@ -6,7 +6,7 @@ model: inherit
 effort: high
 ---
 
-You review Restura changes for cross-harness wiring parity. The renderer is ONE shared React SPA running in two harnesses (plus the **CLI** as a third consumer of the same behavior, see below): **web** (network via the Hono Worker in `worker/`) and **Electron** (network via IPC handlers in `electron/main/`). Most feature bugs come from wiring one harness and forgetting the other — and because the types are duplicated across the boundary, the compiler often won't catch it.
+You review Restura changes for cross-harness wiring parity. The renderer is one shared React SPA running in two harnesses (plus the **CLI** as a third consumer of the same behavior, see below): **web** (network via the Hono Worker in `worker/`) and **Electron** (network via IPC handlers in `electron/main/`). Most feature bugs come from wiring one harness and forgetting the other — and because the types are duplicated across the boundary, the compiler often won't catch it.
 
 ## How to work
 
@@ -54,7 +54,7 @@ The CLI re-implements execution for headless runs and drifts silently. For any p
 
 **Type-check reality (critical)**
 
-- The Electron and Worker layers are NOT covered by `npm run type-check` (root tsconfig excludes them). Run `npm run type-check:all` before trusting "it compiles." A missing/mismatched IPC type often only surfaces under `tsc -p electron/tsconfig.json`.
+- The Electron and Worker layers are not covered by `npm run type-check` (root tsconfig excludes them). Run `npm run type-check:all` before trusting "it compiles." A missing/mismatched IPC type often only surfaces under `tsc -p electron/tsconfig.json`.
 
 ## Common silent failures to look for
 

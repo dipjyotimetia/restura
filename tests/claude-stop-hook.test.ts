@@ -204,9 +204,17 @@ describe('Claude Stop hook', () => {
       resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
       join(hooksDir, 'stop-checks.mjs')
     );
-    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n');
     writeFileSync(join(temp, '.gitignore'), '.claude/\n');
-    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd: temp,
+        stdio: 'ignore',
+      });
+    git('init', '-b', 'main');
+    git('add', '.gitignore');
+    git('commit', '-m', 'base');
+    git('checkout', '-b', 'feature');
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n');
     const run = () =>
       execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
         cwd: temp,
@@ -221,9 +229,15 @@ describe('Claude Stop hook', () => {
     expect(r).toContain('run the `verify` skill');
     expect(r).not.toContain('judge reminder');
 
-    // Checks pass: now the judge is asked for.
+    // Checks pass, but the judged file is uncommitted: the work may still be
+    // mid-iteration, so the judge waits.
     const sig = contentSignature(['worker/auth.ts'], temp);
     writeFileSync(join(temp, '.git', VERIFY_STAMP), JSON.stringify({ ok: true, signature: sig }));
+    expect(run()).toBe('');
+
+    // Committed (finished) work with passing checks: now the judge is asked for.
+    git('add', 'worker/auth.ts');
+    git('commit', '-m', 'finish');
     r = reason(run());
     expect(r).toContain('judge reminder');
     expect(r).toContain('worker/auth.ts');

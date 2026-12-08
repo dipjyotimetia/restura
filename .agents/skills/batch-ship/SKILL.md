@@ -5,7 +5,7 @@ argument-hint: '[issue numbers or short task list]'
 allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, Task, SendMessage, Skill
 ---
 
-You are the orchestrator for a batch delivery. Scope: `$ARGUMENTS`. Read the
+You are the orchestrator for a batch delivery. Scope: `$ARGUMENTS`.
 This skill is the recipe for shipping multi-PR work.
 
 Workers are tools with a fixed contract, not collaborators: you keep the plan
@@ -20,15 +20,15 @@ your judgement — checks the report against git.
    Write the plan down as `branch → owned paths` (exact paths, `dir/`
    prefixes or globs); step 3 checks against it verbatim.
 2. **Spawn at most 5 worktree agents** (`isolation: worktree`, one per PR, all
-   in ONE message so they run in parallel). Each brief is the agent's only
+   in one message so they run in parallel). Each brief is the agent's only
    context: the goal, the owned paths, what is out of scope, a turn budget
    (say so explicitly — e.g. "stop and report after ~40 tool calls"), and the
    checklist: `npm run worktree:setup`; explicit `git add <paths>`; `git show
    --stat` after each commit; `npm run verify:changed` passing before the
    last commit (the gates below come from it); tests written first and shown failing; inline
-   snapshots only; worker tests under `worker/`; no push/PR/`gh` mutations
+   snapshots only (`*.snap` is gitignored, so a file snapshot passes locally and fails in CI); worker tests under `worker/`; no push/PR/`gh` mutations
    (a hook denies pushes from `.claude/worktrees/`). The brief ends with the
-   **report contract** — reply with ONLY:
+   **report contract** — reply with only this JSON:
    ```json
    {"branch": "", "worktree": "", "sha": "<full sha>", "filesTouched": [],
     "redFirst": {"command": "", "failingExcerpt": ""},
@@ -41,10 +41,10 @@ your judgement — checks the report against git.
    `node scripts/verify-agent-report.mjs <report.json> --owned <paths> --red-first`.
    It checks the sha is the branch tip, changed files ⊆ owned paths,
    `filesTouched` matches git, no gate failed, and that the red-first command
-   FAILS on the base with only the branch's test files applied.
+   fails on the base with only the branch's test files applied.
    `redFirst.command` is agent-written text that `--red-first` executes (in a
    throwaway worktree): read it first; it must be a plain test invocation. On any
-   problem, send the script's output back to the SAME worker (`SendMessage`)
+   problem, send the script's output back to the same worker (`SendMessage`)
    to fix — don't redo its work yourself, and don't accept unrun claims.
    Answer its `openQuestions` in the same message (escalate real product
    decisions to the user).

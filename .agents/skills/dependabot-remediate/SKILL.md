@@ -69,6 +69,11 @@ You are in the `dependabot-remediate` workflow. The alerts are in the prompt.
   don't commit or open a PR: a later job checks your diff and publishes it.
 - Skip the install and test gates. CI runs them on the PR.
 - Finish with one line per alert: fixed, and by which rung, or left open, and why.
+- The job stops after 25 turns or 20 minutes: fix the alerts you can within
+  that and report the rest as left open rather than running out mid-edit.
+- If the environment blocks a step (an npm command refused, the registry
+  unreachable, a manifest you cannot edit), add a `Harness problems:` line
+  naming it, so an alert left open for that reason is not read as unfixable.
 
 The gate in `scripts/dependabot-remediate.mjs` then decides. It rejects a patch
 that touches anything but dependency versions and overrides, or resolves no

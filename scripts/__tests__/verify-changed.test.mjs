@@ -14,6 +14,7 @@ import {
   parseReviewReport,
   pinProblem,
   planSteps,
+  reviewReusable,
 } from '../verify-changed.mjs';
 
 const all = () => true;
@@ -172,6 +173,19 @@ test('a recorded verdict must come from a run pinned to the current content', ()
   assert.match(pinProblem(pin, 'changed', 2000), /changed after the judge started/);
   assert.match(pinProblem(pin, 'abc', 500), /predates/);
   assert.equal(pinProblem(pin, 'abc', 2000), null);
+});
+
+test('ship-check reuses a judge report only for a passing verdict on the same branch content', () => {
+  const judge = (over) => ({
+    judge: { verdict: 'pass', signature: 'j', branchSignature: 'b', ...over },
+  });
+  assert.equal(reviewReusable(judge({}), 'b'), true);
+  assert.equal(reviewReusable(judge({}), 'edited'), false);
+  assert.equal(reviewReusable(judge({ verdict: 'fail' }), 'b'), false);
+  // Files changed between pin and record: the verdict holds, but not as a branch review.
+  assert.equal(reviewReusable(judge({ branchSignature: null }), null), false);
+  assert.equal(reviewReusable(judge({ branchSignature: undefined }), undefined), false);
+  assert.equal(reviewReusable(null, 'b'), false);
 });
 
 test('lint tolerates files biome ignores; agent docs run their budget test', () => {

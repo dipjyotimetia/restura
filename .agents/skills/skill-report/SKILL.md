@@ -44,7 +44,7 @@ edits after presenting the report.
    - **Over-triggering** — high `invocationsPerSession` (roughly > 2) OR a high
      `total` relative to peers, especially when the `description` uses broad
      trigger phrases ("any work in src/...", "even small changes"). Recommend
-     TIGHTENING: narrow the trigger phrases and add an explicit "do NOT use for
+     TIGHTENING: narrow the trigger phrases and add an explicit "do not use for
      trivial X" scope.
    - **Under-triggering** — appears in `neverFired`, or low `total` despite work
      you'd expect to match. Recommend BROADENING: add concrete trigger phrases /
@@ -75,7 +75,7 @@ edits after presenting the report.
 
 ## Output
 
-ONE consolidated report. Per skill:
+One consolidated report. Per skill:
 
 - current trigger summary (one line),
 - the signal: `<total> invocations / <sessions> sessions / <inv-per-session>`,

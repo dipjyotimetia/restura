@@ -34,7 +34,7 @@ interval polling — events push, polls burn tokens.
    step.
 4. **Unresolved review comments?** For each: if the fix is unambiguous and
    scoped, apply it, pass `npm run verify:changed`, push, and resolve the thread. If a comment is ambiguous
-   or asks for an architectural change, do NOT guess — surface it to the user
+   or asks for an architectural change, do not guess — surface it to the user
    with your reading of the options. Count review rounds per PR (one round =
    one push answering reviewer findings); after three rounds stop pushing
    fixes and surface the PR, because the approach needs a rethink, not a
