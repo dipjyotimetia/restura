@@ -1,6 +1,6 @@
 import type { Usage } from '@shared/protocol/ai/types';
 import { Bot, Check, Plus, Square, Wand2, X } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -296,8 +296,12 @@ export function ChatPanel({ onClose }: Props) {
   // Keep the latest handleSend reachable from effects / agent orchestration
   // without making them depend on handleSend's per-render identity (which would
   // re-fire spuriously). handleSend reads all live state via getState().
+  // Not useEffectEvent: event handlers (retry, agent start/apply) call it too.
+  // Synced in a layout effect, never during render.
   const handleSendRef = useRef(handleSend);
-  handleSendRef.current = handleSend;
+  useLayoutEffect(() => {
+    handleSendRef.current = handleSend;
+  });
 
   // Run one Agent-Mode turn and advance the session state machine: a proposed
   // tool call → 'awaiting-apply' (wait for the user); a final answer with no

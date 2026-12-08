@@ -48,7 +48,7 @@ const TicketRequestSchema = z.object({
   // refine guards against a payload with a huge number of header keys.
   headers: z
     .record(z.string().max(256), z.string().max(8192))
-    .refine((h) => Object.keys(h).length <= 64, { message: 'Too many headers (max 64)' })
+    .refine((h) => Object.keys(h).length <= 64, { error: 'Too many headers (max 64)' })
     .optional(),
   protocols: z.array(z.string().max(64)).max(8).optional(),
 });

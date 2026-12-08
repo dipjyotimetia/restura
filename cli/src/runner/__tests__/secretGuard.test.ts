@@ -7,7 +7,7 @@ import type { Fetcher } from '@shared/protocol/types';
 import type { HttpRequest } from '@shared/types';
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Reporter } from '../../reporters/types';
-import type { LoadedRequest } from '../collectionLoader';
+import type { LoadedRequest, LoadedRequestBase } from '../collectionLoader';
 import { executeRequest } from '../executors/dispatch';
 import { executeSse } from '../executors/sse';
 import { runCollection } from '../runner';
@@ -77,7 +77,7 @@ items:
   return file;
 }
 
-function httpItem(extra: Partial<LoadedRequest>): LoadedRequest {
+function httpItem(extra: Partial<LoadedRequestBase>): LoadedRequest {
   return {
     relativePath: 'R',
     folderPath: [],

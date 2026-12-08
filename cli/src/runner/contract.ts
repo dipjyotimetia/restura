@@ -2,7 +2,7 @@ import { readFile, realpath, stat } from 'node:fs/promises';
 import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import { type ContractCheck, checkExchange } from '@shared/contracts/check';
 import { type LoadedContract, loadContractFromText } from '@shared/contracts/spec';
-import type { ContractSpecSource, HttpRequest } from '@shared/types';
+import type { ContractSpecSource } from '@shared/types';
 import type { LoadedRequest } from './collectionLoader.js';
 import type { ExecuteOutcome } from './executors/types.js';
 
@@ -92,7 +92,7 @@ export async function checkOutcomeContract(
   outcome: ExecuteOutcome
 ): Promise<ContractCheck | undefined> {
   if (item.type !== 'http') return undefined;
-  const req = item.request as HttpRequest;
+  const req = item.request;
   // A GraphQL request is HTTP-shaped but is not validated (the app's runner skips it too).
   if (req.body?.type === 'graphql') return undefined;
   if (outcome.errorMessage !== undefined && outcome.status === 0) {

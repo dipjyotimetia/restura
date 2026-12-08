@@ -130,8 +130,12 @@ function exportRequest(
     case 'sse':
       ctx.report.dropped('sse-request', name);
       return null;
-    default:
+    default: {
+      // Compile-time exhaustiveness: a new request type must pick an export
+      // path here. Data outside the union is still skipped at runtime.
+      req satisfies never;
       return null;
+    }
   }
 }
 

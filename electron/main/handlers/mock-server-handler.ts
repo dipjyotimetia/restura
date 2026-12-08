@@ -247,7 +247,7 @@ export function registerMockServerIPC(): void {
   ipcMain.handle(IPC.mock.start, async (event, payload) => {
     assertTrustedSender(IPC.mock.start, event);
     const parsed = StartSchema.safeParse(payload);
-    if (!parsed.success) return { ok: false, error: parsed.error.message };
+    if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error) };
     try {
       const status = await startMockServer(parsed.data);
       return { ok: true, status };

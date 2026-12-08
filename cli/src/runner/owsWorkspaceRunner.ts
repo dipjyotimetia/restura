@@ -1,8 +1,12 @@
 import type { OwsTaskBinding } from '@shared/ows/bindings';
 import { executeOwsWorkflow, type OwsExecutionResult } from '@shared/ows/executor';
 import { getGraphqlOperation, getGraphqlResponseErrors } from '@shared/ows/graphql-operation';
-import type { HttpRequest } from '@shared/types';
-import { type LoadedCollection, type LoadedRequest, loadCollection } from './collectionLoader';
+import {
+  type LoadedCollection,
+  type LoadedRequest,
+  type LoadedRequestOf,
+  loadCollection,
+} from './collectionLoader';
 import { executeHttp } from './executors/http';
 import type { ExecuteOptions, ExecuteOutcome, OAuth2TokenCache } from './executors/types';
 import { discoverOwsWorkspace } from './owsWorkspaceLoader';
@@ -84,7 +88,7 @@ function resolveBoundHttpRequest(
   resourceId: string,
   method: string,
   binding?: OwsTaskBinding
-): LoadedRequest {
+): LoadedRequestOf<'http'> {
   // `relativePath` is the canonical logical OpenCollection request path. It
   // is portable across machines and intentionally goes stale on a rename,
   // rather than silently binding an OWS call to a different saved request.
@@ -101,7 +105,7 @@ function resolveBoundHttpRequest(
   if (item.type !== 'http') {
     throw new Error(`OWS binding ${resourceId} is not an HTTP request.`);
   }
-  const request = item.request as HttpRequest;
+  const request = item.request;
   if (request.method !== method) {
     throw new Error(
       `OWS binding ${resourceId} method does not match its saved HTTP request (${method}).`
@@ -177,7 +181,7 @@ export async function runOwsWorkspaceWorkflow(
     const binding = selected.artifact.bindings.tasks[call.path];
     if (!isGraphqlBinding(binding)) continue;
     const item = resolveBoundHttpRequest(collection, binding.resourceId, call.method, binding);
-    const operation = getGraphqlOperation(item.request as HttpRequest);
+    const operation = getGraphqlOperation(item.request);
     if (operation.kind === 'mutation' && !options.allowMutations) {
       throw new Error(
         `Workflow contains GraphQL mutation '${operation.name ?? binding.resourceId}'; pass --allow-mutations to run it.`

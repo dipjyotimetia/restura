@@ -27,6 +27,7 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
+import { errorMessage } from '../ipc/ipc-utils';
 import { createValidatedHandler, FilePathSchema } from '../ipc/ipc-validators';
 import { isPathRealSafe, isPathSafe } from './file-operations';
 
@@ -243,7 +244,7 @@ export async function saveBrunoEntriesToDirectory(
       planned.push({ segments, dest, content: entry.content });
     }
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: errorMessage(error) };
   }
 
   try {
@@ -274,7 +275,7 @@ export async function saveBrunoEntriesToDirectory(
       await writeNoFollow(dest, content);
     }
   } catch (error) {
-    return { success: false, error: (error as Error).message };
+    return { success: false, error: errorMessage(error) };
   }
   return { success: true };
 }

@@ -84,11 +84,13 @@ export function scoreTrajectory(trace: Trace, expectation: TrajectoryExpectation
       passed = expectedIndex === expected.length;
       break;
     }
-    case 'unordered':
+    case 'unordered': {
+      const sortedExpected = expected.toSorted();
       passed =
         actual.length === expected.length &&
-        [...actual].sort().every((tool, index) => tool === [...expected].sort()[index]);
+        actual.toSorted().every((tool, index) => tool === sortedExpected[index]);
       break;
+    }
   }
   return {
     passed,

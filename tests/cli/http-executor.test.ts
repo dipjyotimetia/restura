@@ -11,7 +11,7 @@ import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/
 import type { AuthConfig, HttpRequest, KeyValue } from '@shared/types';
 import { Agent } from 'undici';
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import type { LoadedRequest } from '../../cli/src/runner/collectionLoader';
+import type { LoadedRequest, LoadedRequestBase } from '../../cli/src/runner/collectionLoader';
 import { executeHttp } from '../../cli/src/runner/executors/http';
 import type { ExecuteOptions } from '../../cli/src/runner/executors/types';
 
@@ -24,7 +24,7 @@ const kv = (key: string, value: string, enabled = true): KeyValue => ({
 
 function item(
   extra: Partial<HttpRequest> = {},
-  loaded: Partial<LoadedRequest> = {}
+  loaded: Partial<LoadedRequestBase> = {}
 ): LoadedRequest {
   const request: HttpRequest = {
     id: 'h',

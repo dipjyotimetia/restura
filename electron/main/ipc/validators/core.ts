@@ -41,10 +41,11 @@ const CaCertSchema = z.object({
 });
 
 // The renderer mirrors the complete Settings execution subset to the Electron
-// main process. Keep this schema here, at the trusted IPC boundary, so a
+// main process. Keep these schemas here, at the trusted IPC boundary, so a
 // compromised renderer cannot smuggle an unsupported proxy mode or malformed
-// certificate/secret material into a future protocol adapter.
-const ExecutionProxySchema = z
+// certificate/secret material into a future protocol adapter. They are the
+// single source for both this module and `security/execution-policy.ts`.
+export const ExecutionProxySchema = z
   .object({
     enabled: z.boolean(),
     type: z.enum(['none', 'http', 'https', 'socks4', 'socks5']),
@@ -73,21 +74,14 @@ const ExecutionProxySchema = z
     }
   });
 
-const ExecutionClientCertSchema = z
+const CERT_MATERIAL_MAX = 1024 * 1024;
+
+export const ExecutionClientCertSchema = z
   .object({
     format: z.enum(['pfx', 'pem']),
-    pfx: z
-      .string()
-      .max(1024 * 1024)
-      .optional(),
-    cert: z
-      .string()
-      .max(1024 * 1024)
-      .optional(),
-    key: z
-      .string()
-      .max(1024 * 1024)
-      .optional(),
+    pfx: z.string().min(1).max(CERT_MATERIAL_MAX).optional(),
+    cert: z.string().min(1).max(CERT_MATERIAL_MAX).optional(),
+    key: z.string().min(1).max(CERT_MATERIAL_MAX).optional(),
     passphrase: protocolSecretValueSchema.optional(),
   })
   .strict()
@@ -104,16 +98,13 @@ const ExecutionClientCertSchema = z
     }
   });
 
-const ExecutionCaCertSchema = z
+export const ExecutionCaCertSchema = z
   .object({
-    pem: z
-      .string()
-      .min(1)
-      .max(1024 * 1024),
+    pem: z.string().min(1).max(CERT_MATERIAL_MAX),
   })
   .strict();
 
-const HostClientCertSchema = z
+export const HostClientCertSchema = z
   .object({
     id: z.string().min(1).max(128),
     host: z.string().min(1).max(253),
@@ -122,15 +113,12 @@ const HostClientCertSchema = z
   })
   .strict();
 
-const HostCaCertSchema = z
+export const HostCaCertSchema = z
   .object({
     id: z.string().min(1).max(128),
     host: z.string().min(1).max(253),
     port: z.number().int().min(1).max(65535).optional(),
-    pem: z
-      .string()
-      .min(1)
-      .max(1024 * 1024),
+    pem: z.string().min(1).max(CERT_MATERIAL_MAX),
   })
   .strict();
 

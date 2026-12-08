@@ -46,6 +46,30 @@ describe('postToken response handling', () => {
     ).resolves.toMatchObject({ access_token: 'abc' });
   });
 
+  it('coerces a numeric-string expires_in and keeps vendor extras', async () => {
+    const body = JSON.stringify({ access_token: 'abc', expires_in: '3600', id_token: 'x' });
+    await expect(fetchClientCredentialsToken(config, { fetch: respond(body) })).resolves.toEqual({
+      access_token: 'abc',
+      expires_in: 3600,
+      id_token: 'x',
+    });
+  });
+
+  it('drops a non-numeric expires_in instead of failing the token', async () => {
+    const body = JSON.stringify({ access_token: 'abc', expires_in: 'soon' });
+    const token = await fetchClientCredentialsToken(config, { fetch: respond(body) });
+    expect(token.expires_in).toBeUndefined();
+  });
+
+  it('rejects a success response without an access_token', async () => {
+    const error = await fetchClientCredentialsToken(config, {
+      fetch: respond(JSON.stringify({ token_type: 'Bearer' })),
+    }).catch((err: unknown) => err);
+    expect(error).toBeInstanceOf(OAuth2TokenError);
+    expect((error as OAuth2TokenError).errorCode).toBe('invalid_response');
+    expect((error as OAuth2TokenError).message).toMatch(/access_token/);
+  });
+
   it('aborts an oversized response announced by content-length', async () => {
     const error = await fetchClientCredentialsToken(config, {
       fetch: respond('x'.repeat(10), { headers: { 'content-length': String(2 * 1024 * 1024) } }),

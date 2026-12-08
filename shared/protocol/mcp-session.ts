@@ -1,5 +1,10 @@
 import { z } from 'zod';
-import { type McpTransport, type McpValidationOptions, validateMcpSpec } from './mcp-proxy';
+import {
+  MCP_PROXY_TRANSPORTS,
+  MCP_TRANSPORT_ERROR,
+  type McpValidationOptions,
+  validateMcpSpec,
+} from './mcp-proxy';
 
 /**
  * Streamable HTTP session termination (MCP 2025-06-18 *Session Management*):
@@ -11,30 +16,22 @@ import { type McpTransport, type McpValidationOptions, validateMcpSpec } from '.
  * through exactly the same SSRF guard, header sanitisation, session/version
  * header handling and timeout clamping as every other MCP request.
  */
-export interface McpTerminateSpec {
-  url: string;
-  transport: McpTransport;
-  postEndpoint?: string;
-  sessionId: string;
-  protocolVersion?: string;
-  headers?: Record<string, string>;
-  timeout?: number;
-}
-
 export type McpTerminateValidation =
   | { ok: true; targetUrl: string; headers: Record<string, string>; timeoutMs: number }
   | { ok: false; status: number; error: string };
 
-/** Body schema for `POST /api/mcp/terminate`. Mirrors `McpTerminateSpec`. */
+/** Body schema for `POST /api/mcp/terminate`; `McpTerminateSpec` is derived from it. */
 export const McpTerminateBodySchema = z.object({
   url: z.string().min(1),
-  transport: z.string().min(1),
+  transport: z.enum(MCP_PROXY_TRANSPORTS, { error: MCP_TRANSPORT_ERROR }),
   postEndpoint: z.string().optional(),
   sessionId: z.string().min(1).max(1024),
   protocolVersion: z.string().max(64).optional(),
   headers: z.record(z.string(), z.string()).optional(),
   timeout: z.number().int().min(0).max(300_000).optional(),
 });
+
+export type McpTerminateSpec = z.infer<typeof McpTerminateBodySchema>;
 
 /** Session termination is a short best-effort call; never wait the full RPC budget. */
 const MAX_TERMINATE_TIMEOUT_MS = 10_000;

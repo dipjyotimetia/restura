@@ -71,7 +71,10 @@ export const mqttTemplateSchema = z.object({
 });
 
 /** Keep only entries that match `schema`; anything that isn't an array → []. */
-export function sanitizeTemplates<T>(raw: unknown, schema: z.ZodType<T>): T[] {
+export function sanitizeTemplates<T extends { id: string }>(
+  raw: unknown,
+  schema: z.ZodType<T>
+): T[] {
   if (!Array.isArray(raw)) return [];
   const out: T[] = [];
   const ids = new Set<string>();
@@ -80,7 +83,7 @@ export function sanitizeTemplates<T>(raw: unknown, schema: z.ZodType<T>): T[] {
     if (!parsed.success) continue;
     // Every template schema requires a string id; duplicates would break
     // rename/reorder/delete, so keep the first occurrence only.
-    const { id } = parsed.data as { id: string };
+    const { id } = parsed.data;
     if (ids.has(id)) continue;
     ids.add(id);
     out.push(parsed.data);
@@ -92,7 +95,7 @@ export function sanitizeTemplates<T>(raw: unknown, schema: z.ZodType<T>): T[] {
  * Persisted-store migration step body: give every persisted connection a
  * sanitized `templates` array. Shared by the three connection stores.
  */
-export function migrateConnectionTemplates<T>(
+export function migrateConnectionTemplates<T extends { id: string }>(
   state: unknown,
   schema: z.ZodType<T>,
   extra?: (conn: Record<string, unknown>) => Record<string, unknown>

@@ -86,7 +86,13 @@ export function applyNonSignAtWireAuth(
     case 'aws-signature':
     case 'ntlm':
     case 'wsse':
-    default:
       return empty;
+    default: {
+      // Compile-time exhaustiveness: a new ProtocolAuthConfig type must be
+      // classified above. At runtime an unknown type still contributes nothing.
+      const _exhaustive: never = auth.type;
+      void _exhaustive;
+      return empty;
+    }
   }
 }

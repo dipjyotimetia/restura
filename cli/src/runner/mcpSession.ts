@@ -8,6 +8,7 @@ import type { JsonRpcError } from '@shared/protocol/mcp-proxy';
 import type { McpRunReplyInput } from '@shared/protocol/mcp-run';
 import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
+import { version } from '../../package.json';
 import { TransportFailureError } from './executors/failure.js';
 import {
   configuredProxyEnvironment,
@@ -213,7 +214,7 @@ export async function openCliMcpSession(options: CliMcpSessionOptions): Promise<
       ? new SSEClientTransport(new URL(options.url), transportOptions)
       : new StreamableHTTPClientTransport(new URL(options.url), transportOptions);
   const client = new Client(
-    { name: 'restura-cli', version: '1.0.0' },
+    { name: 'restura-cli', version },
     { capabilities: {}, versionNegotiation: { mode: 'auto' } }
   );
   try {

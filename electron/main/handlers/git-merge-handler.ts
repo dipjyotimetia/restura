@@ -17,6 +17,7 @@ import {
   serializeOpenCollectionMergeFile,
 } from '@shared/opencollection/merge-file';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import { errorMessage } from '../ipc/ipc-utils';
 import {
   ensureDirectoryAllowed,
   GitError,
@@ -148,7 +149,7 @@ export async function gitResolveMergeConflict(
         try {
           parseOpenCollectionMergeFile(detail.path, resolution.content, detail.openCollectionKind);
         } catch (error) {
-          throw new GitError((error as Error).message, 'invalid-resolution');
+          throw new GitError(errorMessage(error), 'invalid-resolution');
         }
       }
       if (detail.relatedPaths.length > 1) {
@@ -222,7 +223,7 @@ export async function gitCompleteMerge(
       await loadCollectionDirectory(directory);
     } catch (error) {
       throw new GitError(
-        `The resolved OpenCollection workspace is invalid: ${(error as Error).message}`,
+        `The resolved OpenCollection workspace is invalid: ${errorMessage(error)}`,
         'invalid-workspace'
       );
     }

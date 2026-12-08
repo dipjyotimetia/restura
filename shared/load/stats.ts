@@ -25,7 +25,7 @@ export interface LoadStats {
  */
 export function percentile(latenciesMs: number[], p: number): number {
   if (latenciesMs.length === 0) return 0;
-  const sorted = [...latenciesMs].sort((a, b) => a - b);
+  const sorted = latenciesMs.toSorted((a, b) => a - b);
   const rank = Math.ceil((p / 100) * sorted.length);
   const idx = Math.min(sorted.length - 1, Math.max(0, rank - 1));
   return sorted[idx] ?? 0;

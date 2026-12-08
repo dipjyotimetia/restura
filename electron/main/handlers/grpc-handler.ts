@@ -1,4 +1,5 @@
 import { normalizeBinaryMetadata } from '@shared/protocol/grpc-request-policy';
+import { GrpcStatusCode } from '@shared/protocol/grpc-status';
 import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { createLogger } from '@shared/runtime/logger';
@@ -137,8 +138,8 @@ const reservePendingStream = (
   });
 };
 
-const GRPC_CANCELLED = 1;
-const GRPC_RESOURCE_EXHAUSTED = 8;
+const GRPC_CANCELLED = GrpcStatusCode.CANCELLED;
+const GRPC_RESOURCE_EXHAUSTED = GrpcStatusCode.RESOURCE_EXHAUSTED;
 
 /**
  * A live stream with no traffic in either direction for this long is treated as
@@ -323,8 +324,8 @@ async function makeGrpcRequest(
   } catch (err) {
     const detail = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
     return {
-      status: 2,
-      statusText: 'UNKNOWN', // code 2 — matches GrpcStatusCodeName
+      status: GrpcStatusCode.UNKNOWN,
+      statusText: 'UNKNOWN',
       headers: {},
       trailers: {},
       error: `gRPC setup failed: ${detail}`,
@@ -340,7 +341,7 @@ async function makeGrpcRequest(
   } catch (err) {
     const detail = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
     return {
-      status: 3,
+      status: GrpcStatusCode.INVALID_ARGUMENT,
       statusText: 'INVALID_ARGUMENT',
       headers: {},
       trailers: {},
@@ -358,8 +359,8 @@ async function makeGrpcRequest(
   } catch (err) {
     const detail = sanitizeErrorMessage(err instanceof Error ? err.message : String(err));
     return {
-      status: 2,
-      statusText: 'UNKNOWN', // code 2 — matches GrpcStatusCodeName
+      status: GrpcStatusCode.UNKNOWN,
+      statusText: 'UNKNOWN',
       headers: {},
       trailers: {},
       error: `gRPC setup failed: ${detail}`,
@@ -404,8 +405,8 @@ async function makeGrpcRequest(
     }
     // client/bidi aren't buffered — they run live via grpc:start-stream.
     return {
-      status: 2,
-      statusText: 'UNKNOWN', // code 2 — matches GrpcStatusCodeName
+      status: GrpcStatusCode.UNKNOWN,
+      statusText: 'UNKNOWN',
       headers: {},
       trailers: {},
       error: `Method type ${config.methodType} not supported in synchronous mode`,
@@ -414,8 +415,8 @@ async function makeGrpcRequest(
     if (signal?.aborted) return unaryResult(GRPC_CANCELLED, 'Request cancelled');
     const error = err instanceof Error ? err : new Error(String(err));
     return {
-      status: 2,
-      statusText: 'UNKNOWN', // code 2 — matches GrpcStatusCodeName
+      status: GrpcStatusCode.UNKNOWN,
+      statusText: 'UNKNOWN',
       headers: {},
       trailers: {},
       error: `gRPC setup failed: ${sanitizeErrorMessage(error.message)}`,
@@ -497,7 +498,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
 
         if (!grpcStreamRateLimiter.check(event.sender.id)) {
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-            status: 14,
+            status: GrpcStatusCode.UNAVAILABLE,
             details: 'Rate limit exceeded',
           });
           return;
@@ -508,7 +509,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           policyConfig = resolveGrpcExecutionPolicy(config);
         } catch (err) {
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-            status: 2,
+            status: GrpcStatusCode.UNKNOWN,
             details: `gRPC setup failed: ${sanitizeErrorMessage(
               err instanceof Error ? err.message : String(err)
             )}`,
@@ -525,13 +526,13 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         if (!claim) {
           if (ownedPending || ownedActive) {
             safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-              status: 13,
+              status: GrpcStatusCode.INTERNAL,
               details: `Stream with ID ${requestId} already exists`,
             });
           } else {
             // Pending-stream cap (a destroyed sender is skipped by safeSend).
             safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-              status: 8,
+              status: GrpcStatusCode.RESOURCE_EXHAUSTED,
               details: 'Too many pending streams',
             });
           }
@@ -546,7 +547,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         } catch (err) {
           activeCalls.releaseClaim(claim);
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-            status: 3,
+            status: GrpcStatusCode.INVALID_ARGUMENT,
             details:
               '[URL policy] ' +
               sanitizeErrorMessage(err instanceof Error ? err.message : String(err)),
@@ -574,7 +575,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           if (!activeCalls.isClaimLive(claim)) return;
           activeCalls.releaseClaim(claim);
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-            status: 2,
+            status: GrpcStatusCode.UNKNOWN,
             details: `gRPC setup failed: ${sanitizeErrorMessage(
               err instanceof Error ? err.message : String(err)
             )}`,
@@ -620,9 +621,9 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           const finalize = (code: number, details: string, statusDetails?: GrpcStatusDetail[]) => {
             if (finalized || !isCurrentCall()) return;
             finalized = true;
-            if (code === 0) {
+            if (code === GrpcStatusCode.OK) {
               safeSend(eventChannel(EVENT_PREFIX.grpc.status, requestId), {
-                status: 0,
+                status: GrpcStatusCode.OK,
                 details: details || 'OK',
                 headers: capturedHeaders,
                 trailers: capturedTrailers,
@@ -727,7 +728,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           if (!added) {
             controls.cancel();
             safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-              status: 13,
+              status: GrpcStatusCode.INTERNAL,
               details: `Stream with ID ${requestId} already exists`,
             });
           }
@@ -735,7 +736,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           activeCalls.releaseClaim(claim);
           const error = err instanceof Error ? err : new Error(String(err));
           safeSend(eventChannel(EVENT_PREFIX.grpc.error, requestId), {
-            status: 2,
+            status: GrpcStatusCode.UNKNOWN,
             details: sanitizeErrorMessage(error.message),
           });
           removeActiveCall(requestId, event.sender.id, generation);

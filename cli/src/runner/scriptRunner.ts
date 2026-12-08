@@ -10,7 +10,7 @@ import type { ScriptResult } from '@shared/scripts/script-executor';
 import { applyScriptHeaderEdits } from '@shared/scripts/script-executor-request';
 import type { ScriptContext } from '@shared/scripts/script-executor-types';
 import { NO_SCRIPT_HOST, runScriptPhase, type ScriptPhaseHost } from '@shared/scripts/script-phase';
-import type { GrpcRequest, HttpRequest, McpRequest } from '@shared/types';
+import type { HttpRequest } from '@shared/types';
 import { substituteVariables } from '@shared/variables/resolver';
 import type { LoadedRequest } from './collectionLoader.js';
 import type { ExecuteOutcome } from './executors/types.js';
@@ -69,13 +69,11 @@ export interface ScriptRunContext {
 }
 
 function requestName(item: LoadedRequest): string {
-  const named = item.request as { name?: string };
-  return named.name ?? item.relativePath;
+  return item.request.name ?? item.relativePath;
 }
 
 function requestId(item: LoadedRequest): string {
-  const withId = item.request as { id?: string };
-  return withId.id ?? item.relativePath;
+  return item.request.id ?? item.relativePath;
 }
 
 /**
@@ -201,7 +199,7 @@ function buildRequestContext(
   phase: 'prerequest' | 'test'
 ): ScriptContext['request'] {
   if (item.type === 'http') {
-    const req = item.request as HttpRequest;
+    const req = item.request;
     let headers = httpPreRequestHeaders(req);
     if (phase === 'test') {
       headers = Object.fromEntries(
@@ -216,7 +214,7 @@ function buildRequestContext(
     };
   }
   if (item.type === 'grpc') {
-    const req = item.request as GrpcRequest;
+    const req = item.request;
     // `rs.request.metadata` (aliased as `headers`) — editable in pre-request
     // scripts; edits are folded back by `applyPreRequestMetadata` (#910).
     const metadata = grpcMetadataForScript(req.metadata ?? [], (v) => resolveVars(v, vars));
@@ -230,7 +228,7 @@ function buildRequestContext(
   }
   if (item.type === 'mcp') {
     // `rs.request.method` is the JSON-RPC method; `body` the params JSON.
-    const req = item.request as McpRequest;
+    const req = item.request;
     const headers: Record<string, string> = {};
     for (const h of req.headers ?? []) {
       if (h.enabled && h.key) headers[h.key] = resolveVars(h.value, vars);
@@ -243,9 +241,8 @@ function buildRequestContext(
     };
   }
   // Non-HTTP protocols still expose URL + method so scripts can introspect.
-  const anyReq = item.request as { url?: string };
   return {
-    url: anyReq.url ?? '',
+    url: item.request.url ?? '',
     method: item.type.toUpperCase(),
     headers: {},
   };
@@ -296,7 +293,7 @@ export function applyPreRequestMetadata(
 ): LoadedRequest {
   const isSecret = (name: string) => item.secretVariableNames?.includes(name) === true;
   if (item.type === 'http' && pre?.requestHeaders) {
-    const req = item.request as HttpRequest;
+    const req = item.request;
     const written = findScriptWrittenToken(req.headers, pre.requestHeaders, isSecret);
     if (written) return { ...item, blocked: scriptSecretRefusal('rs.request.headers', written) };
     const before = httpPreRequestHeaders(req);
@@ -304,7 +301,7 @@ export function applyPreRequestMetadata(
     return { ...item, request: { ...req, headers } };
   }
   if (item.type !== 'grpc' || !pre?.requestMetadata) return item;
-  const req = item.request as GrpcRequest;
+  const req = item.request;
   const written = findScriptWrittenToken(req.metadata ?? [], pre.requestMetadata, isSecret);
   if (written) return { ...item, blocked: scriptSecretRefusal('rs.request.metadata', written) };
   const metadata = applyScriptMetadata(req.metadata ?? [], pre.requestMetadata, (v) =>

@@ -13,12 +13,12 @@ import { socketIoRequestSchema, webSocketRequestSchema } from './stream-preset';
 export const httpMethodSchema = z
   .string()
   .max(MAX_HTTP_METHOD_LENGTH)
-  .regex(HTTP_METHOD_TOKEN_RE, { message: 'Invalid HTTP method token' });
+  .regex(HTTP_METHOD_TOKEN_RE, { error: 'Invalid HTTP method token' });
 
 // URL Schema
 export const urlSchema = z
-  .url({ message: 'Invalid URL format' })
-  .or(z.string().regex(/^https?:\/\//, { message: 'URL must start with http:// or https://' }));
+  .url({ error: 'Invalid URL format' })
+  .or(z.string().regex(/^https?:\/\//, { error: 'URL must start with http:// or https://' }));
 
 export { kafkaRequestSchema, mqttRequestSchema } from './broker';
 export { keyValueSchema } from './key-value';
@@ -330,49 +330,48 @@ export const contractSpecSourceSchema = z.object({
   filePath: z.string().optional(),
 });
 
-// biome-ignore lint/suspicious/noExplicitAny: z.ZodType<any> is required for recursive Zod schemas
-export const collectionSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    id: z.string(),
-    name: z.string().min(1, 'Name is required'),
-    description: z.string().optional(),
-    items: z.array(collectionItemSchema),
-    auth: authConfigSchema.optional(),
-    variables: z.array(scopedVariableSchema).optional(),
-    contractSpec: contractSpecSourceSchema.optional(),
-    preRequestScript: z.string().optional(),
-    testScript: z.string().optional(),
-  })
-);
+// Recursive via Zod 4 getters: the inferred types stay precise (no `any`).
+// `collectionItemSchema` is declared first because `collectionSchema` uses it
+// eagerly; the self-reference in `items` is deferred by the getter.
+export const collectionItemSchema = z.object({
+  id: z.string(),
+  name: z.string(),
+  type: z.enum(['folder', 'request']),
+  request: z
+    // Discriminated on `type` so a malformed request reports the real
+    // mismatch (and validates in one pass) instead of trying every arm.
+    .discriminatedUnion('type', [
+      httpRequestSchema,
+      grpcRequestSchema,
+      sseRequestSchema,
+      mcpRequestSchema,
+      kafkaRequestSchema,
+      mqttRequestSchema,
+      webSocketRequestSchema,
+      socketIoRequestSchema,
+    ])
+    .optional(),
+  get items() {
+    return z.array(collectionItemSchema).optional();
+  },
+  variables: z.array(scopedVariableSchema).optional(),
+  auth: authConfigSchema.optional(),
+  contractSpec: contractSpecSourceSchema.optional(),
+  preRequestScript: z.string().optional(),
+  testScript: z.string().optional(),
+});
 
-// biome-ignore lint/suspicious/noExplicitAny: z.ZodType<any> is required for recursive Zod schemas
-export const collectionItemSchema: z.ZodType<any> = z.lazy(() =>
-  z.object({
-    id: z.string(),
-    name: z.string(),
-    type: z.enum(['folder', 'request']),
-    request: z
-      // Discriminated on `type` so a malformed request reports the real
-      // mismatch (and validates in one pass) instead of trying every arm.
-      .discriminatedUnion('type', [
-        httpRequestSchema,
-        grpcRequestSchema,
-        sseRequestSchema,
-        mcpRequestSchema,
-        kafkaRequestSchema,
-        mqttRequestSchema,
-        webSocketRequestSchema,
-        socketIoRequestSchema,
-      ])
-      .optional(),
-    items: z.array(collectionItemSchema).optional(),
-    variables: z.array(scopedVariableSchema).optional(),
-    auth: authConfigSchema.optional(),
-    contractSpec: contractSpecSourceSchema.optional(),
-    preRequestScript: z.string().optional(),
-    testScript: z.string().optional(),
-  })
-);
+export const collectionSchema = z.object({
+  id: z.string(),
+  name: z.string().min(1, 'Name is required'),
+  description: z.string().optional(),
+  items: z.array(collectionItemSchema),
+  auth: authConfigSchema.optional(),
+  variables: z.array(scopedVariableSchema).optional(),
+  contractSpec: contractSpecSourceSchema.optional(),
+  preRequestScript: z.string().optional(),
+  testScript: z.string().optional(),
+});
 
 // JSON Validator
 export const validateJSON = (value: string): boolean => {

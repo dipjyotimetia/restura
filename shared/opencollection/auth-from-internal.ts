@@ -107,8 +107,13 @@ export function authFromInternal(a?: AuthConfig): unknown {
         username: a.wsse?.username ?? '',
         password: secretToString(a.wsse?.password),
       };
-    default:
+    default: {
+      // Compile-time exhaustiveness: a new AuthType must choose an export
+      // shape here. Only data outside the union reaches this at runtime, and
+      // omitting that one auth block beats failing the whole export.
+      a.type satisfies never;
       return undefined;
+    }
   }
 }
 

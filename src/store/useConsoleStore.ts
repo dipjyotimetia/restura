@@ -1,3 +1,4 @@
+import { checkHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { type PersistOptions, persist } from 'zustand/middleware';
@@ -672,11 +673,17 @@ function shapeToHttpRequest(
     const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
     body = { type: looksJson ? 'json' : 'text', raw: rawBody };
   }
+  // A captured/disk-log method is untrusted text: normalise it when it is a
+  // sendable method token. Otherwise keep it as captured so the wire policy
+  // refuses it visibly on send, rather than silently rewriting it to GET
+  // (which would send a different request than the one recorded).
+  const checked = checkHttpMethod(method);
+  const httpMethod: HttpMethod = checked.ok ? checked.method : method.trim() || 'GET';
   return {
     id: uuidv4(),
-    name: `${method} ${url}`,
+    name: `${httpMethod} ${url}`,
     type: 'http',
-    method: (method as HttpMethod) ?? 'GET',
+    method: httpMethod,
     url,
     headers: headerList,
     params: [],

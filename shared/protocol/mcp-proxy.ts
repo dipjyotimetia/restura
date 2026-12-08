@@ -17,7 +17,11 @@ import { validateURL } from './url-validation';
  * SSE/notification handling stays in the transport-specific code.
  */
 
-export type McpTransport = 'streamable-http' | 'http-sse';
+/** Network transports the `/api/mcp` proxy speaks (stdio is Electron-only). */
+export const MCP_PROXY_TRANSPORTS = ['streamable-http', 'http-sse'] as const;
+export type McpTransport = (typeof MCP_PROXY_TRANSPORTS)[number];
+/** Shared 400 text for a bad transport, from the body schemas and `validateMcpSpec`. */
+export const MCP_TRANSPORT_ERROR = 'Invalid `transport` (expected "streamable-http" or "http-sse")';
 
 export interface McpSpec {
   url: string;
@@ -111,7 +115,7 @@ export function validateMcpSpec(
     return {
       ok: false,
       status: 400,
-      error: 'Invalid `transport` (expected "streamable-http" or "http-sse")',
+      error: MCP_TRANSPORT_ERROR,
     };
   }
   if (!spec.jsonRpc || typeof spec.jsonRpc.method !== 'string') {

@@ -39,7 +39,9 @@ export function parseOpenCollectionMergeFile(
   try {
     document = load(raw, { schema: JSON_SCHEMA });
   } catch (error) {
-    throw new Error(`Invalid YAML in ${relativePath}: ${(error as Error).message}`);
+    throw new Error(
+      `Invalid YAML in ${relativePath}: ${error instanceof Error ? error.message : String(error)}`
+    );
   }
   assertBoundedDocument(document);
 

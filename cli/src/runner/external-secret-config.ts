@@ -1,51 +1,14 @@
 import { readFile } from 'node:fs/promises';
+import { externalSecretProfileListSchema } from '@shared/secrets/external-secret-profile';
 import { load } from 'js-yaml';
 import { z } from 'zod';
-import {
-  createSdkExternalSecretResolver,
-  type ExternalSecretProfile,
-} from './external-secret-providers.js';
+import { createSdkExternalSecretResolver } from './external-secret-providers.js';
 
-const profileSchema = z.discriminatedUnion('provider', [
-  z.object({
-    id: z.string().min(1),
-    provider: z.literal('aws-secrets-manager'),
-    region: z.string().min(1),
-    auth: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('named-profile'), profile: z.string().min(1) }),
-      z.object({
-        kind: z.literal('workload-identity'),
-        roleArn: z.string().min(1),
-        tokenFile: z.string().min(1),
-        sessionName: z.string().min(1).optional(),
-      }),
-    ]),
-  }),
-  z.object({
-    id: z.string().min(1),
-    provider: z.literal('google-secret-manager'),
-    projectId: z.string().min(1),
-    auth: z.object({
-      kind: z.enum(['named-profile', 'workload-identity']),
-      credentialConfigFile: z.string().min(1),
-    }),
-  }),
-  z.object({
-    id: z.string().min(1),
-    provider: z.literal('azure-key-vault'),
-    vaultName: z.string().regex(/^[a-zA-Z0-9-]+$/),
-    auth: z.discriminatedUnion('kind', [
-      z.object({ kind: z.literal('named-profile'), subscription: z.string().min(1).optional() }),
-      z.object({
-        kind: z.literal('workload-identity'),
-        tenantId: z.string().min(1),
-        clientId: z.string().min(1),
-        tokenFile: z.string().min(1),
-      }),
-    ]),
-  }),
-]);
-const configSchema = z.object({ profiles: z.array(profileSchema).min(1) });
+/**
+ * The same profile schema the desktop app validates against (parity): strict
+ * per-provider shapes, so a typo'd key is an error rather than silently dropped.
+ */
+const configSchema = z.object({ profiles: externalSecretProfileListSchema.min(1) });
 
 /** Load explicitly selected, credential-free profile metadata. */
 export async function loadExternalSecretResolver(path: string | undefined) {
@@ -57,5 +20,5 @@ export async function loadExternalSecretResolver(path: string | undefined) {
       throw new Error(`External secret profile id is duplicated: ${profile.id}`);
     ids.add(profile.id);
   }
-  return createSdkExternalSecretResolver(parsed.profiles as ExternalSecretProfile[]);
+  return createSdkExternalSecretResolver(parsed.profiles);
 }

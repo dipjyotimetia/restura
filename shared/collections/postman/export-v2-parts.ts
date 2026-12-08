@@ -463,9 +463,17 @@ export function v21Body(
       ctx.report.emptied('binary-body', owner);
       return { mode: 'file', file: {} };
     }
-    default:
+    case 'multipart-mixed':
+    case 'protobuf':
       ctx.report.dropped('body-unsupported', owner, b.type);
       return undefined;
+    default: {
+      // Compile-time exhaustiveness: a new BodyType must pick a v2.1 mode here.
+      // Data outside the union is still reported and dropped at runtime.
+      const unknownType: never = b.type;
+      ctx.report.dropped('body-unsupported', owner, String(unknownType));
+      return undefined;
+    }
   }
 }
 

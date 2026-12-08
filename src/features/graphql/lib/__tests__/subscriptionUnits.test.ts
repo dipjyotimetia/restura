@@ -146,6 +146,16 @@ describe('runLegacyWsSubscription state machine', () => {
     expect(socket.closed).toHaveLength(1);
   });
 
+  it.each([null, 42, 'text', [1]])('fails on a JSON frame that is not an object (%j)', (frame) => {
+    const socket = new FakeSocket();
+    const { events, sink } = recordingSink();
+    runLegacyWsSubscription(socket, { query: 'q' }, sink);
+    socket.open();
+    socket.receive(JSON.stringify(frame));
+    expect(events).toEqual([['error', 'Received a message that is not a JSON object']]);
+    expect(socket.closed).toHaveLength(1);
+  });
+
   it('uses a generic message for a payload-less connection_error', () => {
     const socket = new FakeSocket();
     const { events, sink } = recordingSink();

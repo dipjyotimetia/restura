@@ -27,10 +27,11 @@ import { type ChatRequestSpec, isLocalProvider, type Provider } from '@shared/pr
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
+import { z } from 'zod';
 import { EVENT_PREFIX, eventChannel, IPC } from '../../shared/channels';
 import { bindRendererCleanup } from '../ipc/connection-cleanup';
 import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
-import { emitTo } from '../ipc/ipc-utils';
+import { emitTo, errorMessage } from '../ipc/ipc-utils';
 import {
   AiLabCompleteCancelSchema,
   AiLabCompleteSchema,
@@ -294,7 +295,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.exportTelemetry, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.exportTelemetry, event);
     const parsed = AiLabTelemetryExportSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     if (!telemetryRateLimiter.check(event.sender.id)) {
       return { ok: false as const, error: 'Rate limited. Slow down.' };
     }
@@ -306,7 +307,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.complete, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.complete, event);
     const parsed = AiLabCompleteSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const senderId = event.sender.id;
     // The concurrency semaphore (COMPLETE_CONCURRENCY) is the real throttle for
     // eval fan-out; completeRateLimiter is only a high abuse ceiling that sits
@@ -368,7 +369,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.completeCancel, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.completeCancel, event);
     const parsed = AiLabCompleteCancelSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const registryKey = completionRegistryKey(event.sender.id, parsed.data.operationId);
     const active = activeCompletes.get(registryKey);
     if (!active) {
@@ -382,7 +383,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.stream, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.stream, event);
     const parsed = AiLabStreamSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const senderId = event.sender.id;
     if (!streamRateLimiter.check(senderId)) {
       return { ok: false as const, error: 'Rate limited. Slow down.' };
@@ -409,7 +410,7 @@ export function registerAiLabHandlers(): void {
       if (activeStreams.getForOwner(registryKey, senderId) === activeStream) {
         activeStreams.remove(registryKey, senderId);
       }
-      return { ok: false as const, error: (e as Error).message };
+      return { ok: false as const, error: errorMessage(e) };
     }
     if (activeStreams.getForOwner(registryKey, senderId) !== activeStream) {
       return { ok: false as const, error: 'Renderer closed before stream started.' };
@@ -421,7 +422,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.streamCancel, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.streamCancel, event);
     const parsed = AiLabStreamCancelSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const registryKey = streamRegistryKey(event.sender.id, parsed.data.streamId);
     const entry = activeStreams.getForOwner(registryKey, event.sender.id);
     if (!entry) return { ok: true as const, alreadyDone: true };
@@ -441,7 +442,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.listModels, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.listModels, event);
     const parsed = AiLabDiscoverSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     if (!discoveryRateLimiter.check(event.sender.id)) {
       return { ok: false as const, error: 'Rate limited. Slow down.' };
     }
@@ -467,7 +468,7 @@ export function registerAiLabHandlers(): void {
   ipcMain.handle(IPC.aiLab.testConnection, async (event, raw: unknown) => {
     assertTrustedSender(IPC.aiLab.testConnection, event);
     const parsed = AiLabDiscoverSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     if (!discoveryRateLimiter.check(event.sender.id)) {
       return { ok: false as const, error: 'Rate limited. Slow down.' };
     }
@@ -476,7 +477,7 @@ export function registerAiLabHandlers(): void {
     try {
       ({ fetcher } = await buildSafeFetcher(provider, baseUrl));
     } catch (e) {
-      return { ok: false as const, error: (e as Error).message };
+      return { ok: false as const, error: errorMessage(e) };
     }
     try {
       const apiKey = apiKeyHandleId ? await resolveSecretFn(apiKeyHandleId) : parsed.data.apiKey;

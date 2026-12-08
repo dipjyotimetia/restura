@@ -9,7 +9,6 @@ import {
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import { SseParser } from '@shared/protocol/sse-parser';
 import { validateURL } from '@shared/protocol/url-validation';
-import type { SseRequest } from '@shared/types';
 import type { LoadedRequest } from '../collectionLoader';
 import { createUndiciFetcher, guardedUndiciFetcher } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
@@ -41,7 +40,7 @@ export async function executeSse(
   }
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
-  const req = item.request as SseRequest;
+  const req = item.request;
   const url = withDefaultScheme(resolveVarsDeep(req.url, opts.vars));
   const validation = validateURL(url, {
     allowPrivateIPs: opts.allowPrivateIps === true,

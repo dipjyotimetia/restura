@@ -43,6 +43,20 @@ function parseInput<T>(
   return { ok: true, value: parsed.data };
 }
 
+/**
+ * The JSON Schema advertised to the provider, derived from the same Zod schema
+ * `run` validates with so the two cannot drift. `io: 'input'` describes what the
+ * model sends (fields with a default are optional). `$schema` is dropped: the
+ * hand-written definitions never carried it and the provider adapters pass the
+ * object through as-is.
+ */
+function toolInputSchema(schema: z.ZodType): Record<string, unknown> {
+  const { $schema: _dialect, ...json } = z.toJSONSchema(schema, { io: 'input' });
+  return json;
+}
+
+const keyValueListSchema = z.array(z.object({ key: z.string(), value: z.string() }));
+
 function toKeyValues(pairs?: Array<{ key: string; value: string }>): KeyValue[] {
   return (pairs ?? []).map((p) => ({ id: uuidv4(), key: p.key, value: p.value, enabled: true }));
 }
@@ -128,11 +142,11 @@ function activeHttpTab(): { request: HttpRequest } | null {
 // --- create_http_request -----------------------------------------------------
 
 const createReqSchema = z.object({
-  method: z.string().default('GET'),
-  url: z.string().min(1),
-  name: z.string().optional(),
-  headers: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
-  body: z.string().optional(),
+  method: z.string().default('GET').describe('HTTP method, e.g. GET or POST'),
+  url: z.string().min(1).describe('Full request URL'),
+  name: z.string().optional().describe('Optional tab/request name'),
+  headers: keyValueListSchema.optional(),
+  body: z.string().optional().describe('Optional raw request body (JSON text)'),
 });
 
 const createHttpRequest: AgentTool = {
@@ -140,24 +154,7 @@ const createHttpRequest: AgentTool = {
     name: 'create_http_request',
     description:
       'Create a new HTTP request tab with the given method, URL, optional headers and JSON body.',
-    inputSchema: {
-      type: 'object',
-      required: ['url'],
-      properties: {
-        method: { type: 'string', description: 'HTTP method, e.g. GET or POST' },
-        url: { type: 'string', description: 'Full request URL' },
-        name: { type: 'string', description: 'Optional tab/request name' },
-        headers: {
-          type: 'array',
-          items: {
-            type: 'object',
-            properties: { key: { type: 'string' }, value: { type: 'string' } },
-            required: ['key', 'value'],
-          },
-        },
-        body: { type: 'string', description: 'Optional raw request body (JSON text)' },
-      },
-    },
+    inputSchema: toolInputSchema(createReqSchema),
   },
   run(raw) {
     const parsed = parseInput(createReqSchema, raw);
@@ -183,18 +180,16 @@ const createHttpRequest: AgentTool = {
 
 // --- set_test_script ----------------------------------------------------------
 
-const setScriptSchema = z.object({ script: z.string().min(1) });
+const setScriptSchema = z.object({
+  script: z.string().min(1).describe('JavaScript test script body'),
+});
 
 const setTestScript: AgentTool = {
   def: {
     name: 'set_test_script',
     description:
       "Set the test script (rs.test assertions) on the active HTTP request. Use Restura's native rs.* assertions (Postman-compatible; pm.* also works as an alias).",
-    inputSchema: {
-      type: 'object',
-      required: ['script'],
-      properties: { script: { type: 'string', description: 'JavaScript test script body' } },
-    },
+    inputSchema: toolInputSchema(setScriptSchema),
   },
   run(raw) {
     const parsed = parseInput(setScriptSchema, raw);
@@ -215,15 +210,19 @@ const setTestScript: AgentTool = {
 
 const updateReqSchema = z
   .object({
-    method: z.string().optional(),
-    url: z.string().min(1).optional(),
-    name: z.string().optional(),
-    headers: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
-    params: z.array(z.object({ key: z.string(), value: z.string() })).optional(),
-    body: z.string().optional(),
+    method: z.string().optional().describe('New HTTP method, e.g. GET or POST'),
+    url: z.string().min(1).optional().describe('New full request URL'),
+    name: z.string().optional().describe('New request/tab name'),
+    headers: keyValueListSchema
+      .optional()
+      .describe('Header list; enabled entries are replaced, matched by key'),
+    params: keyValueListSchema
+      .optional()
+      .describe('Query-parameter list; enabled entries are replaced, matched by key'),
+    body: z.string().optional().describe('New raw request body (JSON text)'),
   })
   .refine((v) => Object.values(v).some((x) => x !== undefined), {
-    message: 'Specify at least one field to update',
+    error: 'Specify at least one field to update',
   });
 
 const updateHttpRequest: AgentTool = {
@@ -237,33 +236,7 @@ const updateHttpRequest: AgentTool = {
       'value containing [REDACTED] keeps the current value. Supplying `body` replaces the ' +
       'raw body text (the body type is preserved for json/text/xml/graphql; other types ' +
       'become json) unless it contains [REDACTED], which keeps the current body.',
-    inputSchema: {
-      type: 'object',
-      properties: {
-        method: { type: 'string', description: 'New HTTP method, e.g. GET or POST' },
-        url: { type: 'string', description: 'New full request URL' },
-        name: { type: 'string', description: 'New request/tab name' },
-        headers: {
-          type: 'array',
-          description: 'Header list; enabled entries are replaced, matched by key',
-          items: {
-            type: 'object',
-            properties: { key: { type: 'string' }, value: { type: 'string' } },
-            required: ['key', 'value'],
-          },
-        },
-        params: {
-          type: 'array',
-          description: 'Query-parameter list; enabled entries are replaced, matched by key',
-          items: {
-            type: 'object',
-            properties: { key: { type: 'string' }, value: { type: 'string' } },
-            required: ['key', 'value'],
-          },
-        },
-        body: { type: 'string', description: 'New raw request body (JSON text)' },
-      },
-    },
+    inputSchema: toolInputSchema(updateReqSchema),
   },
   run(raw) {
     const parsed = parseInput(updateReqSchema, raw);
@@ -328,7 +301,9 @@ const updateHttpRequest: AgentTool = {
 
 // --- enrich_docs --------------------------------------------------------------
 
-const enrichDocsSchema = z.object({ documentation: z.string().min(1) });
+const enrichDocsSchema = z.object({
+  documentation: z.string().min(1).describe('Markdown documentation for the request'),
+});
 
 const enrichDocs: AgentTool = {
   def: {
@@ -337,13 +312,7 @@ const enrichDocs: AgentTool = {
       'Set the markdown documentation/description of the ACTIVE HTTP request. Summarise ' +
       'what the request does, its parameters, and an example of the response. This appears ' +
       'in generated collection docs.',
-    inputSchema: {
-      type: 'object',
-      required: ['documentation'],
-      properties: {
-        documentation: { type: 'string', description: 'Markdown documentation for the request' },
-      },
-    },
+    inputSchema: toolInputSchema(enrichDocsSchema),
   },
   run(raw) {
     const parsed = parseInput(enrichDocsSchema, raw);

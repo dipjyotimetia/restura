@@ -1,7 +1,7 @@
 'use client';
 
 import { X } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   JumpToLatestPill,
@@ -106,37 +106,33 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const bufferedRef = useRef<StreamRow[]>([]);
-  const pausedRef = useRef(false);
   const nextIdRef = useRef(0);
   const listRef = useRef<WindowedListHandle>(null);
   const [showJumpPill, setShowJumpPill] = useState(false);
   const [bufferedCount, setBufferedCount] = useState(0);
 
-  pausedRef.current = paused;
-  const maxRetainedRef = useRef(maxRetained);
-  maxRetainedRef.current = maxRetained;
-
-  const append = useCallback((event: HttpStreamEvent) => {
+  // Called only from the stream-reading effect below: reads the latest
+  // `paused` / `maxRetained` without restarting the stream when they change.
+  const append = useEffectEvent((event: HttpStreamEvent) => {
     const row = toRow(event, nextIdRef.current++, Date.now());
     // While paused everything is held back, the end marker included, so it
     // lands after the data that arrived before it on resume.
-    if (pausedRef.current) {
+    if (paused) {
       const buffered = bufferedRef.current;
       buffered.push(row);
       // Bound the paused buffer like the rendered window: older events would be
       // dropped on resume anyway.
-      if (buffered.length > maxRetainedRef.current) {
-        buffered.splice(0, buffered.length - maxRetainedRef.current);
+      if (buffered.length > maxRetained) {
+        buffered.splice(0, buffered.length - maxRetained);
       }
       setBufferedCount(buffered.length);
       return;
     }
     setRendered((prev) => {
       const next = prev.concat(row);
-      const max = maxRetainedRef.current;
-      return next.length > max ? next.slice(next.length - max) : next;
+      return next.length > maxRetained ? next.slice(next.length - maxRetained) : next;
     });
-  }, []);
+  });
 
   // A new `events` iterable is a new stream (new request, or another tab's
   // response): start from a clean slate instead of showing the old rows,
@@ -187,7 +183,7 @@ export function StreamingResponseViewer(props: StreamingResponseViewerProps) {
     return () => {
       cancelled = true;
     };
-  }, [events, append]);
+  }, [events]);
 
   const visible = useMemo(
     () => filterLog(rendered, { query, direction }),

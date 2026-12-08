@@ -50,7 +50,7 @@ export async function executeHttp(
   // CLI cannot sign), or a private / secret / handle variable with no value.
   const refused = preflightRefusal(item, opts.vars);
   if (refused) return refused;
-  let req = item.request as HttpRequest;
+  let req = item.request;
 
   // GraphQL: shape the wire request exactly as the app does (shared
   // `buildGraphQLWireRequest`) — spec Accept header, and for GET the query /

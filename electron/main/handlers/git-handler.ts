@@ -11,7 +11,7 @@ import type { GitBranch, GitCommit, GitStatus, GitStatusFile } from '@shared/git
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
-import type { z } from 'zod';
+import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import {
@@ -539,7 +539,7 @@ function ipcCommand<T, R>(
     // renderer entry point before touching the filesystem / git.
     assertTrustedSender('git', e);
     const parsed = schema.safeParse(payload);
-    if (!parsed.success) return { ok: false, error: parsed.error.message };
+    if (!parsed.success) return { ok: false, error: z.prettifyError(parsed.error) };
     try {
       return { ok: true, [resultKey]: await run(parsed.data) };
     } catch (err) {

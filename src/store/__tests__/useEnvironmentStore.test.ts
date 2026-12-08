@@ -235,6 +235,31 @@ describe('useEnvironmentStore', () => {
         )
       ).toMatchObject({ environments: [{ id: 'env', variables: [{ key: 'x', value: '1' }] }] });
     });
+
+    it('passes a malformed environment through so merge sets it aside instead of resetting the store', () => {
+      const { migrate, merge } = useEnvironmentStore.persist.getOptions();
+      if (!migrate || !merge) throw new Error('expected migrate and merge options');
+      const valid = {
+        id: 'ok',
+        name: 'Prod',
+        variables: [{ id: 'v', key: 'x', value: '1', enabled: true }],
+      };
+      const migrated = migrate(
+        {
+          environments: [
+            valid,
+            null,
+            { id: 'no-vars', name: 'Broken' },
+            { id: 'bad', variables: 'x' },
+          ],
+          activeEnvironmentId: 'ok',
+        },
+        2
+      );
+      const merged = merge(migrated, useEnvironmentStore.getState());
+      expect(merged.environments).toEqual([valid]);
+      expect(merged.activeEnvironmentId).toBe('ok');
+    });
   });
 
   describe('addEnvironment', () => {

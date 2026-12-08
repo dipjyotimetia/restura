@@ -1,102 +1,20 @@
-import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedHandler } from '../ipc/ipc-validators';
-
-const ClientCertSchema = z
-  .object({
-    format: z.enum(['pfx', 'pem']),
-    pfx: z
-      .string()
-      .min(1)
-      .max(1024 * 1024)
-      .optional(),
-    cert: z
-      .string()
-      .min(1)
-      .max(1024 * 1024)
-      .optional(),
-    key: z
-      .string()
-      .min(1)
-      .max(1024 * 1024)
-      .optional(),
-    passphrase: protocolSecretValueSchema.optional(),
-  })
-  .strict()
-  .superRefine((cert, ctx) => {
-    const hasPfx = cert.pfx !== undefined;
-    const hasPemPair = cert.cert !== undefined && cert.key !== undefined;
-    if ((cert.format === 'pfx' && !hasPfx) || (cert.format === 'pem' && !hasPemPair)) {
-      ctx.addIssue({ code: 'custom', message: 'Certificate material does not match its format' });
-    }
-  });
-
-const CaCertSchema = z
-  .object({
-    pem: z
-      .string()
-      .min(1)
-      .max(1024 * 1024),
-  })
-  .strict();
-
-const ProxySchema = z
-  .object({
-    enabled: z.boolean(),
-    type: z.enum(['none', 'http', 'https', 'socks4', 'socks5']),
-    host: z.string().max(253),
-    port: z.number().int().min(1).max(65535),
-    bypassList: z.array(z.string().min(1).max(253)).max(100),
-    auth: z
-      .object({
-        username: z.string().max(256),
-        password: protocolSecretValueSchema,
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .superRefine((proxy, ctx) => {
-    if (proxy.enabled && proxy.type === 'none') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['type'],
-        message: 'Enabled proxy requires a supported type',
-      });
-    }
-    if (proxy.enabled && !proxy.host.trim()) {
-      ctx.addIssue({ code: 'custom', path: ['host'], message: 'Enabled proxy requires a host' });
-    }
-  });
-
-const HostClientCertSchema = z
-  .object({
-    id: z.string().min(1).max(128),
-    host: z.string().min(1).max(253),
-    port: z.number().int().min(1).max(65535).optional(),
-    cert: ClientCertSchema,
-  })
-  .strict();
-
-const HostCaCertSchema = z
-  .object({
-    id: z.string().min(1).max(128),
-    host: z.string().min(1).max(253),
-    port: z.number().int().min(1).max(65535).optional(),
-    pem: z
-      .string()
-      .min(1)
-      .max(1024 * 1024),
-  })
-  .strict();
+import {
+  ExecutionCaCertSchema,
+  ExecutionClientCertSchema,
+  ExecutionProxySchema,
+  HostCaCertSchema,
+  HostClientCertSchema,
+} from '../ipc/validators/core';
 
 /** The complete renderer-authored policy that will govern desktop execution. */
 export const ExecutionPolicySchema = z
   .object({
     security: z.object({ allowLocalhost: z.boolean(), allowPrivateIPs: z.boolean() }).strict(),
-    proxy: ProxySchema,
+    proxy: ExecutionProxySchema,
     timeout: z.number().int().min(1).max(600_000),
     tls: z
       .object({
@@ -111,8 +29,8 @@ export const ExecutionPolicySchema = z
       .strict(),
     certificates: z
       .object({
-        clientCert: ClientCertSchema.optional(),
-        caCert: CaCertSchema.optional(),
+        clientCert: ExecutionClientCertSchema.optional(),
+        caCert: ExecutionCaCertSchema.optional(),
         clientCertificates: z.array(HostClientCertSchema).max(100),
         caCertificates: z.array(HostCaCertSchema).max(100),
       })
