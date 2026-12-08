@@ -1,8 +1,14 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+
+const mockHandle = vi.hoisted(() => vi.fn());
+vi.mock('electron', () => ({ ipcMain: { handle: mockHandle } }));
+
+import { IPC } from '../../shared/channels';
 import {
   assertExecutionPolicyReady,
   getExecutionPolicy,
   isExecutionPolicyReady,
+  registerExecutionPolicyIPC,
   setExecutionPolicy,
 } from '../security/execution-policy';
 
@@ -98,5 +104,23 @@ describe('execution policy', () => {
         },
       })
     ).toThrow('pfx');
+  });
+
+  it('registers a validated IPC handler that stores the snapshot', async () => {
+    registerExecutionPolicyIPC();
+    const call = mockHandle.mock.calls.find(
+      ([channel]) => channel === IPC.security.setExecutionPolicy
+    );
+    expect(call).toBeDefined();
+    const handler = call?.[1] as (event: unknown, payload: unknown) => Promise<unknown>;
+    const trusted = {
+      sender: { id: 1, isDestroyed: () => false },
+      senderFrame: { url: 'file:///app/dist/web/index.html' },
+    };
+
+    await expect(handler(trusted, { ...policy, timeout: 12_345 })).resolves.toEqual({ ok: true });
+    expect(getExecutionPolicy().timeout).toBe(12_345);
+    await expect(handler(trusted, { ...policy, timeout: 0 })).rejects.toThrow();
+    expect(getExecutionPolicy().timeout).toBe(12_345);
   });
 });
