@@ -14,6 +14,15 @@
 //   3. `git push` / `gh pr create`    → denied inside .claude/worktrees/: worktree
 //      from a .claude/worktrees/ dir    subagents report branch/SHA to the
 //                                       orchestrator, which owns pushes and PRs.
+//   4. `git commit` (commit gate)     → needs a passing `verify` run for the
+//                                       current content of the changed code
+//                                       (stamp written by scripts/verify-changed.mjs),
+//                                       plus a passing judge verdict on high-risk paths.
+//                                       Mode from RESTURA_COMMIT_GATE:
+//                                       off | observe (default: log only) | enforce.
+//                                       Enforce releases the next commit after two
+//                                       blocks in one session; an inline
+//                                       `RESTURA_SKIP_VERIFY=1` prefix skips it.
 //
 // Parsing: heredoc bodies are stripped first (a body fed to sh/bash/zsh is
 // checked as a script). The rest is tokenised shell-style (quotes, escapes,
@@ -29,9 +38,10 @@
 // decision on stdout with exit 0. Contract: never throws; on unexpected input it
 // allows (exit 0, no output).
 
+import { readFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
-import { readPayload } from './_shared.mjs';
+import { appendMetric, metricsPath, readPayload, verifyStatus } from './_shared.mjs';
 
 const REASONS = {
   gitAddAll:
@@ -46,6 +56,18 @@ const REASONS = {
     'Blocked: `git push` / `gh pr create` from a .claude/worktrees/ checkout. Worktree ' +
     'subagents do not push or open PRs — commit locally and report the branch, worktree ' +
     'path and HEAD SHA to the orchestrator, which owns pushes and PRs.',
+  commitGate: (n) =>
+    `Blocked by the commit gate: ${n} changed code file(s) have no passing verify run for ` +
+    'their current content. Run the `verify` skill (`npm run verify:changed`), fix what ' +
+    'fails, then commit. The gate releases the next commit after two blocks in one session; ' +
+    'for a genuine emergency prefix the commit with `RESTURA_SKIP_VERIFY=1`.',
+  judgeGate: (n) =>
+    `Blocked by the commit gate: the checks pass, but ${n} high-risk file(s) (REVIEW.md ` +
+    '"Review depth") have no passing judge verdict for their current content. Run the ' +
+    '`code-review` skill, save its report, and record it with ' +
+    '`npm run verify:changed -- --record-judge <report>`. The gate releases the next commit ' +
+    'after two blocks in one session; for a genuine emergency prefix the commit with ' +
+    '`RESTURA_SKIP_VERIFY=1`.',
 };
 
 const MAX_DEPTH = 4;
@@ -318,24 +340,25 @@ function peelPrefix(seg, inlineEnv = {}) {
 
 // Returns a deny reason, or null. `state.dir` carries `cd` across segments.
 function checkSegment(seg, state, env, depth) {
+  const recurse = (cmd, dir) => checkCommand(cmd, dir, env, depth + 1, state.commits);
   const inlineEnv = {};
   const [cmd, ...rest] = seg.slice(peelPrefix(seg, inlineEnv));
   if (!cmd) return null;
   const base = path.basename(cmd);
 
   if (cmd === 'eval') {
-    return rest.length ? checkCommand(rest.join(' '), state.dir, env, depth + 1) : null;
+    return rest.length ? recurse(rest.join(' '), state.dir) : null;
   }
 
   if (SHELLS.has(base)) {
     const cIdx = rest.findIndex((w) => /^-[a-z]*c[a-z]*$/.test(w));
     if (cIdx !== -1 && typeof rest[cIdx + 1] === 'string') {
-      return checkCommand(rest[cIdx + 1], state.dir, env, depth + 1);
+      return recurse(rest[cIdx + 1], state.dir);
     }
     const hsIdx = rest.indexOf('<<<');
     const hereString =
       hsIdx !== -1 ? rest[hsIdx + 1] : rest.find((w) => w.startsWith('<<<'))?.slice(3);
-    return hereString ? checkCommand(hereString, state.dir, env, depth + 1) : null;
+    return hereString ? recurse(hereString, state.dir) : null;
   }
 
   if (cmd === 'cd') {
@@ -364,6 +387,9 @@ function checkSegment(seg, state, env, depth) {
       return REASONS.gitAddAll;
     }
     if (sub === 'push' && inWorktree(gitDir)) return REASONS.worktreePush;
+    if (sub === 'commit' && !args.includes('--dry-run')) {
+      state.commits.push({ dir: gitDir, skip: inlineEnv.RESTURA_SKIP_VERIFY === '1' });
+    }
     return null;
   }
 
@@ -386,9 +412,11 @@ function checkSegment(seg, state, env, depth) {
   return null;
 }
 
-export function checkCommand(command, cwd, env = process.env, depth = 0) {
+// `commits` collects every `git commit` found (with its effective directory) for
+// the commit gate, which runs only when no hard rule denied the command.
+export function checkCommand(command, cwd, env = process.env, depth = 0, commits = []) {
   if (typeof command !== 'string' || !command.trim() || depth > MAX_DEPTH) return null;
-  const state = { dir: typeof cwd === 'string' && cwd ? cwd : process.cwd() };
+  const state = { dir: typeof cwd === 'string' && cwd ? cwd : process.cwd(), commits };
   const { text, shellBodies } = stripHeredocs(command);
 
   let parsed;
@@ -403,15 +431,85 @@ export function checkCommand(command, cwd, env = process.env, depth = 0) {
     if (reason) return reason;
   }
   for (const sub of [...parsed.nested, ...shellBodies]) {
-    const reason = checkCommand(sub, state.dir, env, depth + 1);
+    const reason = checkCommand(sub, state.dir, env, depth + 1, commits);
     if (reason) return reason;
+  }
+  return null;
+}
+
+// --- commit gate ------------------------------------------------------------------
+// Rolled out off → observe → enforce: observe logs what enforce would block, so
+// the gate's false-positive rate is known before it can stop anyone. Outcomes go
+// to .claude/metrics/commit-gate.log (timestamp, session, mode, outcome, file
+// count, missing = verify | judge | -): names and counts only. Commits with
+// nothing to verify or judge are not logged. High-risk paths also need a
+// passing judge verdict (see _shared.mjs judgePaths).
+const GATE_LOG = 'commit-gate.log';
+const RELEASE_AFTER = 2;
+
+// Blocks for this session since its last release: a release lets ONE commit
+// through, then the gate counts afresh.
+function blocksSinceRelease(sessionId) {
+  if (!sessionId) return 0;
+  try {
+    const log = readFileSync(metricsPath(GATE_LOG), 'utf8');
+    let blocks = 0;
+    for (const line of log.split('\n')) {
+      const c = line.split('\t');
+      if (c[1] !== sessionId) continue;
+      if (c[3] === 'blocked') blocks++;
+      else if (c[3] === 'released') blocks = 0;
+    }
+    return blocks;
+  } catch {
+    return 0;
+  }
+}
+
+const MODES = ['off', 'observe', 'enforce'];
+const modeOf = (value, fallback) => (MODES.includes(value) ? value : fallback);
+
+// RESTURA_COMMIT_GATE sets the mode for the checks; RESTURA_JUDGE_GATE for the
+// judge, defaulting to observe, so enforcing the checks never enforces a judge
+// whose verdicts have not been measured (ADR 0033: run the eval harness on the
+// judge before setting it to enforce). The judge never runs looser than `off`
+// on the main switch.
+export function commitGate(commits, sessionId, env = process.env) {
+  const mode = modeOf(env.RESTURA_COMMIT_GATE, 'observe');
+  if (mode === 'off') return null;
+  const judgeMode = modeOf(env.RESTURA_JUDGE_GATE, 'observe');
+  for (const c of commits) {
+    const status = verifyStatus(c.dir);
+    if (status.files.length === 0 && status.judgeFiles.length === 0) continue;
+    const missing = !status.verified ? 'verify' : !status.judged ? 'judge' : '-';
+    const count = missing === 'judge' ? status.judgeFiles.length : status.files.length;
+    const effective = missing === 'judge' ? judgeMode : mode;
+    const log = (outcome) =>
+      appendMetric(GATE_LOG, [sessionId, effective, outcome, count, missing]);
+    if (missing === '-') {
+      log('pass');
+    } else if (effective === 'off') {
+      // judge switched off on its own: checks passed, nothing else to require
+    } else if (c.skip) {
+      log('skipped');
+    } else if (effective === 'observe') {
+      log('would-block');
+    } else if (blocksSinceRelease(sessionId) >= RELEASE_AFTER) {
+      log('released');
+    } else {
+      log('blocked');
+      return missing === 'judge' ? REASONS.judgeGate(count) : REASONS.commitGate(count);
+    }
   }
   return null;
 }
 
 try {
   const payload = readPayload();
-  const reason = checkCommand(payload?.tool_input?.command, payload?.cwd);
+  const commits = [];
+  const reason =
+    checkCommand(payload?.tool_input?.command, payload?.cwd, process.env, 0, commits) ||
+    (commits.length ? commitGate(commits, payload?.session_id) : null);
   if (reason) {
     process.stdout.write(
       JSON.stringify({

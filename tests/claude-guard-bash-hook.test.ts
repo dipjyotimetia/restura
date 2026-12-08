@@ -1,5 +1,7 @@
 import { execFileSync } from 'node:child_process';
-import { resolve } from 'node:path';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 const HOOK = resolve(process.cwd(), '.claude/hooks/guard-bash.mjs');
@@ -328,5 +330,192 @@ describe('guard-bash hook: bot-review round (PR #1185)', () => {
 
   it('still allows a quoted-env heredoc fed to a non-shell', () => {
     expect(run('FOO="a b" cat <<\'EOF\'\ngit add -A\nEOF').denied).toBe(false);
+  });
+});
+
+describe('guard-bash hook: commit gate', () => {
+  function repo(): string {
+    const temp = mkdtempSync(join(tmpdir(), 'restura-commit-gate-'));
+    mkdirSync(join(temp, 'src'), { recursive: true });
+    writeFileSync(join(temp, 'src', 'a.ts'), 'export const a = 1;\n');
+    writeFileSync(join(temp, '.gitignore'), '.claude/\n');
+    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
+    return temp;
+  }
+
+  function gate(
+    temp: string,
+    command: string,
+    mode?: string,
+    session = 'sess-gate',
+    judgeMode?: string,
+    cwd = temp
+  ): Decision {
+    const env: Record<string, string | undefined> = { ...process.env, CLAUDE_PROJECT_DIR: temp };
+    delete env.RESTURA_COMMIT_GATE;
+    delete env.RESTURA_JUDGE_GATE;
+    delete env.RESTURA_ALLOW_ADMIN;
+    if (mode) env.RESTURA_COMMIT_GATE = mode;
+    if (judgeMode) env.RESTURA_JUDGE_GATE = judgeMode;
+    const out = execFileSync('node', [HOOK], {
+      input: JSON.stringify({
+        session_id: session,
+        cwd,
+        hook_event_name: 'PreToolUse',
+        tool_name: 'Bash',
+        tool_input: { command },
+      }),
+      env,
+      encoding: 'utf8',
+    });
+    if (!out.trim()) return { denied: false, reason: '' };
+    const parsed = JSON.parse(out) as {
+      hookSpecificOutput?: { permissionDecision?: string; permissionDecisionReason?: string };
+    };
+    return {
+      denied: parsed.hookSpecificOutput?.permissionDecision === 'deny',
+      reason: parsed.hookSpecificOutput?.permissionDecisionReason ?? '',
+    };
+  }
+
+  const gateLog = (temp: string) => {
+    const p = join(temp, '.claude', 'metrics', 'commit-gate.log');
+    return existsSync(p)
+      ? readFileSync(p, 'utf8')
+          .trimEnd()
+          .split('\n')
+          .map((l) => l.split('\t').slice(1))
+      : [];
+  };
+
+  it('observe (the default) allows an unverified commit and logs would-block', () => {
+    const temp = repo();
+    expect(gate(temp, 'git commit -m x').denied).toBe(false);
+    expect(gateLog(temp)).toEqual([['sess-gate', 'observe', 'would-block', '1', 'verify']]);
+  });
+
+  it('enforce blocks an unverified commit, found through cd and sh -c too', () => {
+    const temp = repo();
+    const d = gate(temp, 'git commit -m x', 'enforce');
+    expect(d.denied).toBe(true);
+    expect(d.reason).toContain('verify:changed');
+    expect(gate(temp, `cd ${temp} && sh -c "git commit -m y"`, 'enforce', 'other').denied).toBe(
+      true
+    );
+  });
+
+  it('enforce allows a commit whose content a passing verify run covers', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = repo();
+    writeFileSync(
+      join(temp, '.git', VERIFY_STAMP),
+      JSON.stringify({ ok: true, signature: contentSignature(['src/a.ts'], temp) })
+    );
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(false);
+    expect(gateLog(temp)).toEqual([['sess-gate', 'enforce', 'pass', '1', '-']]);
+
+    // Any later edit makes the stamp stale.
+    writeFileSync(join(temp, 'src', 'a.ts'), 'export const a = 2;\n');
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(true);
+  });
+
+  it('enforce releases only the next commit after two blocks in one session', () => {
+    const temp = repo();
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(true);
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(true);
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(false);
+    // The release covers one commit; the count starts again after it.
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(true);
+    expect(gateLog(temp).map((c) => c[2])).toEqual(['blocked', 'blocked', 'released', 'blocked']);
+  });
+
+  it('honours an inline RESTURA_SKIP_VERIFY=1 and the off mode, and ignores --dry-run', () => {
+    const temp = repo();
+    expect(gate(temp, 'RESTURA_SKIP_VERIFY=1 git commit -m x', 'enforce').denied).toBe(false);
+    expect(gate(temp, 'git commit -m x', 'off').denied).toBe(false);
+    expect(gate(temp, 'git commit --dry-run', 'enforce').denied).toBe(false);
+    expect(gateLog(temp).map((c) => c[2])).toEqual(['skipped']);
+  });
+
+  it('does not gate a commit with no changed code', () => {
+    const temp = repo();
+    execFileSync('git', ['add', 'src/a.ts', '.gitignore'], { cwd: temp, stdio: 'ignore' });
+    execFileSync('git', ['-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-qm', 'init'], {
+      cwd: temp,
+      stdio: 'ignore',
+    });
+    writeFileSync(join(temp, 'README.md'), '# docs\n');
+    expect(gate(temp, 'git commit -am docs', 'enforce').denied).toBe(false);
+    expect(gateLog(temp)).toEqual([]);
+  });
+
+  it('high-risk paths also need a passing judge verdict for their current content', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = repo();
+    mkdirSync(join(temp, 'shared', 'protocol'), { recursive: true });
+    writeFileSync(join(temp, 'shared', 'protocol', 'sse.ts'), 'export const s = 1;\n');
+    const files = ['shared/protocol/sse.ts', 'src/a.ts'];
+    const stamp = (judge?: object) =>
+      writeFileSync(
+        join(temp, '.git', VERIFY_STAMP),
+        JSON.stringify({ ok: true, signature: contentSignature(files, temp), judge })
+      );
+
+    // Checks pass, no judge: blocked with the judge reason.
+    stamp();
+    const d = gate(temp, 'git commit -m x', 'enforce', 'sess-gate', 'enforce');
+    expect(d.denied).toBe(true);
+    expect(d.reason).toContain('--record-judge');
+
+    // A failing verdict does not count.
+    const judgeSig = contentSignature(['shared/protocol/sse.ts'], temp);
+    stamp({ verdict: 'fail', signature: judgeSig });
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-2', 'enforce').denied).toBe(true);
+
+    // A passing verdict for the current content does.
+    stamp({ verdict: 'pass', signature: judgeSig });
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-3', 'enforce').denied).toBe(false);
+
+    // Editing the judged file makes the verdict stale (and the checks too).
+    writeFileSync(join(temp, 'shared', 'protocol', 'sse.ts'), 'export const s = 2;\n');
+    expect(gate(temp, 'git commit -m x', 'enforce', 'sess-4', 'enforce').denied).toBe(true);
+    expect(gateLog(temp).map((c) => [c[2], c[4]])).toEqual([
+      ['blocked', 'judge'],
+      ['blocked', 'judge'],
+      ['pass', '-'],
+      ['blocked', 'verify'],
+    ]);
+  });
+
+  it('a verified commit made from a subdirectory matches the stamp', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = repo();
+    writeFileSync(
+      join(temp, '.git', VERIFY_STAMP),
+      JSON.stringify({ ok: true, signature: contentSignature(['src/a.ts'], temp) })
+    );
+    // payload cwd is the subdirectory, and `git -C` from the root too
+    expect(gate(temp, 'git commit -m x', 'enforce', 's', undefined, join(temp, 'src')).denied).toBe(
+      false
+    );
+    expect(gate(temp, 'git -C src commit -m x', 'enforce', 's').denied).toBe(false);
+  });
+
+  it('the judge stays in observe unless RESTURA_JUDGE_GATE says otherwise', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = repo();
+    mkdirSync(join(temp, 'worker'), { recursive: true });
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const w = 1;\n');
+    writeFileSync(
+      join(temp, '.git', VERIFY_STAMP),
+      JSON.stringify({
+        ok: true,
+        signature: contentSignature(['src/a.ts', 'worker/auth.ts'], temp),
+      })
+    );
+    expect(gate(temp, 'git commit -m x', 'enforce').denied).toBe(false);
+    expect(gate(temp, 'git commit -m x', 'enforce', 's2', 'off').denied).toBe(false);
+    expect(gateLog(temp)).toEqual([['sess-gate', 'observe', 'would-block', '1', 'judge']]);
+    expect(gate(temp, 'git commit -m x', 'enforce', 's3', 'enforce').denied).toBe(true);
   });
 });

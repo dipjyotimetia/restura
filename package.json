@@ -31,6 +31,7 @@
     "eval:routing": "node scripts/routing-eval.mjs",
     "guard:staged": "node scripts/guard-staged.mjs",
     "verify:agent-report": "node scripts/verify-agent-report.mjs",
+    "verify:changed": "node scripts/verify-changed.mjs",
     "worktree:prune": "node scripts/worktree-prune.mjs",
     "dev": "vite",
     "build": "vite build",

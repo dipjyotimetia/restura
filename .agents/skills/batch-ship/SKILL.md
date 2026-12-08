@@ -24,7 +24,8 @@ your judgement — checks the report against git.
    context: the goal, the owned paths, what is out of scope, a turn budget
    (say so explicitly — e.g. "stop and report after ~40 tool calls"), and the
    checklist: `npm run worktree:setup`; explicit `git add <paths>`; `git show
-   --stat` after each commit; tests written first and shown failing; inline
+   --stat` after each commit; `npm run verify:changed` passing before the
+   last commit (the gates below come from it); tests written first and shown failing; inline
    snapshots only; worker tests under `worker/`; no push/PR/`gh` mutations
    (a hook denies pushes from `.claude/worktrees/`). The brief ends with the
    **report contract** — reply with ONLY:

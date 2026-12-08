@@ -21,6 +21,12 @@ cases:
     expectSkills: [code-review, ship-check]
     forbidSkills: [batch-ship]
 
+  - id: verify-after-edit
+    split: train
+    prompt: I just changed the SSE retry logic in shared/protocol. Check that it actually works before I commit.
+    expectSkills: [verify]
+    forbidSkills: [batch-ship]
+
   - id: batch-ship-three-issues
     split: train
     prompt: Fix issues #2001, #2002 and #2003 in parallel and ship each one as its own PR.
@@ -59,6 +65,11 @@ cases:
     forbidSkills: [batch-ship]
 
   # ---------------------------------------------------------------- negative
+  - id: verify-not-for-questions
+    split: test
+    prompt: How does the SSE client decide when to retry a dropped connection? Just explain, don't change anything.
+    forbidSkills: [verify, ship-check]
+
   - id: typo-fix-not-batch
     split: train
     prompt: >-

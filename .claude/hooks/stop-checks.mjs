@@ -2,10 +2,10 @@
 // Stop hook — all end-of-turn checks, driven by ONE shared git changed-set.
 //
 // Consolidates what were three separate Stop hooks (docs-site reminder,
-// AGENTS.md drift, type-check reminder) plus the per-edit Biome pass. Computing
-// the branch diff once and linting once per turn — instead of re-running git in
-// three processes and booting Biome on every edit — removes the duplicated
-// work the old layout paid on every turn.
+// AGENTS.md drift, type-check reminder, now the verify reminder) plus the
+// per-edit Biome pass. Computing the branch diff once and linting once per
+// turn — instead of re-running git in three processes and booting Biome on
+// every edit — removes the duplicated work the old layout paid on every turn.
 //
 // Each concern keeps its own .git dedup marker so it nags independently and at
 // most once per distinct change. Markers are written only AFTER the combined
@@ -16,7 +16,15 @@
 
 import { createHash } from 'node:crypto';
 import { execFileSync } from 'node:child_process';
-import { appendMetric, binPath, changedFiles, projectDir, readPayload } from './_shared.mjs';
+import {
+  appendMetric,
+  binPath,
+  changedFiles,
+  markerPath,
+  projectDir,
+  readPayload,
+  verifyStatus,
+} from './_shared.mjs';
 import { existsSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -29,7 +37,7 @@ let currentCheck = '';
 
 function markerFor(markerName, signature) {
   return {
-    path: join(cwd, '.git', markerName),
+    path: markerPath(markerName, cwd),
     hash: createHash('sha1').update(signature).digest('hex'),
   };
 }
@@ -93,7 +101,7 @@ function agentsMdMessage(all) {
   );
 }
 
-// --- type-check reminder: typed source changed (plain type-check is renderer-only) ---
+// Typed source (plain `type-check` is renderer-only; the verify reminder says so).
 const TS_ROOTS = ['src/', 'shared/', 'electron/', 'worker/', 'cli/', 'echo/', 'echo-local/'];
 const isTypedSource = (p) => /\.(ts|tsx|mts|cts)$/.test(p) && TS_ROOTS.some((r) => p.startsWith(r));
 
@@ -129,17 +137,53 @@ function desktopVerifyMessage(all) {
   );
 }
 
-function typeCheckMessage(all) {
-  const typed = [...all].filter(isTypedSource).sort();
-  if (typed.length === 0) return null;
-  if (!unseen('restura-type-check-reminder', typed.join('\n'))) return null;
-  const nonRenderer = typed.some((p) => !p.startsWith('src/'));
-  const detail = nonRenderer
-    ? 'including non-renderer code that plain `type-check` does NOT cover'
-    : 'and the pre-commit hook does not run tsc';
+// --- verify: code changed and no passing verify run covers its current content ---
+// Replaces the old type-check reminder: `scripts/verify-changed.mjs` runs
+// type-check:related (every touched tsconfig, not just the renderer) plus lint,
+// related tests and boundary checks, and stamps the content it checked. The
+// reminder fires only while that stamp is stale, once per distinct content.
+// RESTURA_COMMIT_GATE=off turns the whole loop off: no gate, no reminders.
+const loopOff = process.env.RESTURA_COMMIT_GATE === 'off';
+
+// Computed once per Stop and shared by the verify and judge checks (it reads
+// REVIEW.md from the base branch and hashes every changed file).
+let statusCache;
+const statusFor = (changed) => {
+  statusCache ??= verifyStatus(cwd, changed);
+  return statusCache;
+};
+
+function verifyMessage(changed) {
+  if (loopOff) return null;
+  const status = statusFor(changed);
+  if (status.verified) return null;
+  if (!unseen('restura-verify-reminder', status.signature)) return null;
+  const nonRenderer = status.files.some((p) => isTypedSource(p) && !p.startsWith('src/'));
+  const sample = status.files.slice(0, 4).join(', ') + (status.files.length > 4 ? ', …' : '');
   return (
-    `🔎 type-check reminder: this branch changed TypeScript source (${detail}). ` +
-    `Run \`npm run type-check:all\` before committing — plain \`type-check\` is renderer-only.`
+    `✅ verify reminder: code changed (${sample}) and no passing verify run covers it. ` +
+    `Before calling this done, run the \`verify\` skill (or \`npm run verify:changed\`): ` +
+    `it runs lint, type-check:related${nonRenderer ? ' (this diff has non-renderer code plain `type-check` misses)' : ''}, ` +
+    `related tests and boundary checks for exactly these paths. Fix and rerun until it passes; ` +
+    `after three failed rounds on the same check, stop and ask.`
+  );
+}
+
+// --- judge: checks pass, but a high-risk path has no passing judge verdict ---
+// Fires only once verify is satisfied (checks first, judge second), once per
+// distinct content of the judged files.
+function judgeMessage(changed) {
+  if (loopOff || process.env.RESTURA_JUDGE_GATE === 'off') return null;
+  const status = statusFor(changed);
+  if (!status.verified || status.judged) return null;
+  if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
+  const sample =
+    status.judgeFiles.slice(0, 4).join(', ') + (status.judgeFiles.length > 4 ? ', …' : '');
+  return (
+    `⚖️ judge reminder: the checks pass, but this change touches high-risk paths (${sample}) ` +
+    `that need an independent judge. Run the \`code-review\` skill on the branch, save its ` +
+    `report, and record it with \`npm run verify:changed -- --record-judge <report>\`. ` +
+    `Fix Important findings and re-judge (--round n --prior); stop and ask after round 3.`
   );
 }
 
@@ -227,7 +271,8 @@ try {
       const checks = [
         { name: 'docs-site', run: () => docsSiteMessage(all) },
         { name: 'agents-md', run: () => agentsMdMessage(all) },
-        { name: 'type-check', run: () => typeCheckMessage(all) },
+        { name: 'verify', run: () => verifyMessage({ all }) },
+        { name: 'judge', run: () => judgeMessage({ all }) },
         { name: 'desktop-verify', run: () => desktopVerifyMessage(all) },
         { name: 'lint', run: () => lintMessage(working) },
       ];

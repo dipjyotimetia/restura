@@ -114,6 +114,13 @@ const oauth2 = (scope: string, extra: Partial<NonNullable<AuthConfig['oauth2']>>
 });
 
 describe('SSE duration starts once auth is ready', () => {
+  // The duration bounds the whole stream, connect included (sse.ts), so it must
+  // leave room for a loopback connect under CI load: 50ms did not, and the
+  // abort sometimes landed before the response headers. Each test keeps the
+  // provider several times slower than the duration, so a timer started before
+  // auth would still abort the request every time.
+  const DURATION_MS = 300;
+  const SLOWER_THAN_DURATION_MS = DURATION_MS * 3;
   const slow = (ms: number, value: string): ExternalSecretResolver => ({
     resolve: () => new Promise((resolve) => setTimeout(() => resolve(value), ms)),
   });
@@ -122,8 +129,8 @@ describe('SSE duration starts once auth is ready', () => {
   it('connects and reports events when the provider is slower than the duration', async () => {
     const outcome = await executeSse(sse(bearer), {
       ...opts,
-      sseDurationMs: 50,
-      externalSecretResolver: slow(150, 'SLOW'),
+      sseDurationMs: DURATION_MS,
+      externalSecretResolver: slow(SLOWER_THAN_DURATION_MS, 'SLOW'),
     });
     expect(seenAuth).toEqual(['Bearer SLOW']);
     expect(outcome.streamEvents).toHaveLength(1);
@@ -133,8 +140,8 @@ describe('SSE duration starts once auth is ready', () => {
   it('does not count a slow client_credentials fetch against the duration', async () => {
     const outcome = await executeSse(sse(oauth2('slow-oauth', { clientSecret: external })), {
       ...opts,
-      sseDurationMs: 50,
-      externalSecretResolver: slow(150, 'S'),
+      sseDurationMs: DURATION_MS,
+      externalSecretResolver: slow(SLOWER_THAN_DURATION_MS, 'S'),
     });
     expect(seenAuth).toEqual(['Bearer MINTED']);
     expect(outcome.streamEvents).toHaveLength(1);
@@ -143,10 +150,12 @@ describe('SSE duration starts once auth is ready', () => {
   it('fails a provider that rejects, however slowly, without connecting', async () => {
     const outcome = await executeSse(sse(bearer), {
       ...opts,
-      sseDurationMs: 50,
+      sseDurationMs: DURATION_MS,
       externalSecretResolver: {
         resolve: () =>
-          new Promise((_resolve, reject) => setTimeout(() => reject(new Error('vault down')), 150)),
+          new Promise((_resolve, reject) =>
+            setTimeout(() => reject(new Error('vault down')), SLOWER_THAN_DURATION_MS)
+          ),
       },
     });
     expect(outcome.passed).toBe(false);
@@ -159,7 +168,7 @@ describe('SSE duration starts once auth is ready', () => {
     (item.request as unknown as { url: string }).url = `${baseUrl}/held`;
     const outcome = await executeSse(item, {
       ...opts,
-      sseDurationMs: 100,
+      sseDurationMs: DURATION_MS,
       externalSecretResolver: slow(10, 'T'),
     });
     expect(outcome.passed).toBe(true);
