@@ -56,6 +56,21 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 
 ### Fixed
 
+- **CLI external-secrets config.** `--external-secrets-config` is validated with
+  the desktop app's strict schema: unknown keys are rejected instead of dropped,
+  a file holds at most 100 profiles, an Azure `vaultName` must be 3–24
+  characters, and the optional `label` is accepted.
+- **CLI MCP.** `clientInfo.version` in `initialize` is the CLI package version
+  instead of a hard-coded `1.0.0`.
+- **OAuth 2.0.** A token response without an `access_token` is rejected as an
+  `invalid_response` error instead of being stored as a token.
+- **Desktop IPC.** Validation errors shown in the app are readable messages
+  instead of raw JSON issue dumps.
+- **AI Lab Playground.** Prompt `vars` must be a JSON object of string values.
+- **Environments.** A malformed persisted environment no longer resets every
+  environment on load; it is set aside like other invalid rows.
+- **GraphQL subscriptions (legacy WS).** A non-object frame fails the
+  subscription with a clear error instead of throwing inside the socket handler.
 - **CLI retries.** `--retry` no longer resends a non-idempotent HTTP request
   (POST, PATCH, …) after it may have reached the server: only a connection
   failure before sending is retried. Status-code and `4xx` triggers no longer
