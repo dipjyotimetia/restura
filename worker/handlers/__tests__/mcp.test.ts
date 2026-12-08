@@ -102,7 +102,7 @@ describe('mcp handler', () => {
     expect((init.headers as Record<string, string>)['Mcp-Session-Id']).toBe('sess-1');
   });
 
-  it('invalid transport (passes Zod but fails validateMcpSpec) returns 400', async () => {
+  it('invalid transport returns 400 with the precise expected-transports message', async () => {
     const res = await makeRequest({
       url: 'https://api.example.com',
       transport: 'not-a-transport',

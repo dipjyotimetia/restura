@@ -127,7 +127,10 @@ export function isValidEnvironment(env: unknown): env is Environment {
 export function validateCollection(collection: unknown): Collection {
   const result = collectionSchema.safeParse(collection);
   if (result.success) {
-    return result.data;
+    // The schema is deliberately looser than `Collection` in places (e.g. an
+    // OAuth2 block without `accessToken` is accepted so persisted state is not
+    // dropped wholesale), so its inferred output is not assignable as-is.
+    return result.data as Collection;
   }
 
   console.error('Collection validation failed:', result.error?.issues);

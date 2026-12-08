@@ -33,7 +33,7 @@ export function createMcpTerminateHandler(nodeFetch?: NodeGuardedFetch) {
     if (!parsed.ok) {
       return c.json({ error: parsed.error }, parsed.status);
     }
-    const spec = parsed.value as McpTerminateSpec;
+    const spec: McpTerminateSpec = parsed.value;
 
     const isDev = isLocalDevBypass(c.env);
     const permitPrivateIPs = allowPrivateIPs(c.env);

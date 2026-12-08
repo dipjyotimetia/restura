@@ -6,7 +6,7 @@ export function parseOpenCollectionYAML(raw: string): OpenCollection {
   try {
     doc = load(raw, { schema: JSON_SCHEMA });
   } catch (err) {
-    throw new Error(`Invalid YAML: ${(err as Error).message}`);
+    throw new Error(`Invalid YAML: ${err instanceof Error ? err.message : String(err)}`);
   }
   // Guard depth before the recursive schema validates the tree (see schemas.ts).
   assertBoundedDocument(doc);

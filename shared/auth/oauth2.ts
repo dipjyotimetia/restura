@@ -1,12 +1,31 @@
+import { z } from 'zod';
 import { SECRET_HANDLE_PLACEHOLDER } from '../secrets/secret-ref';
 
-export interface OAuth2TokenResponse {
-  access_token: string;
-  token_type?: string;
-  expires_in?: number;
-  refresh_token?: string;
-  scope?: string;
-}
+/**
+ * RFC 6749 §5.1 token response. Loose: vendor extras (`id_token`, …) pass
+ * through. Optional fields with the wrong type are dropped rather than failing
+ * the whole token; `expires_in` also accepts a numeric string, which several
+ * IdPs send. Only a missing/empty `access_token` rejects the response.
+ */
+const oauth2TokenResponseSchema = z.looseObject({
+  access_token: z.string().min(1),
+  token_type: z.string().optional().catch(undefined),
+  expires_in: z
+    .union([
+      z.number(),
+      z
+        .string()
+        .trim()
+        .regex(/^\d+(\.\d+)?$/)
+        .transform(Number),
+    ])
+    .optional()
+    .catch(undefined),
+  refresh_token: z.string().optional().catch(undefined),
+  scope: z.string().optional().catch(undefined),
+});
+
+export type OAuth2TokenResponse = z.output<typeof oauth2TokenResponseSchema>;
 
 export interface OAuth2FlowConfig {
   grantType: 'authorization_code' | 'client_credentials' | 'password' | 'device_code';
@@ -159,18 +178,23 @@ async function postToken(
       `Token endpoint returned an invalid response (${response.status})`
     );
   }
-  const json = parsed as OAuth2TokenResponse | OAuth2Error;
-
-  if (!response.ok || 'error' in json) {
-    const err = json as OAuth2Error;
+  if (!response.ok || 'error' in parsed) {
+    const err = parsed as Partial<OAuth2Error>;
     throw new OAuth2TokenError(
       err.error || 'unknown_error',
       err.error_description || err.error || `Token request failed: ${response.status}`
     );
   }
 
-  assertStorableTokens(json as OAuth2TokenResponse);
-  return json as OAuth2TokenResponse;
+  const result = oauth2TokenResponseSchema.safeParse(parsed);
+  if (!result.success) {
+    throw new OAuth2TokenError(
+      'invalid_response',
+      `Token endpoint response did not include an access_token (${response.status})`
+    );
+  }
+  assertStorableTokens(result.data);
+  return result.data;
 }
 
 export async function fetchClientCredentialsToken(

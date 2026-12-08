@@ -207,11 +207,8 @@ export function createMcpHandler(nodeFetch?: NodeGuardedFetch) {
     if (!parsed.ok) {
       return c.json({ error: parsed.error }, parsed.status);
     }
-    // The Zod schema validates everything `validateMcpSpec` previously asserted
-    // ad-hoc; cast to McpSpec is safe because the schema is a structural subset
-    // of `McpSpec` (transport is widened to `string` so `validateMcpSpec` can
-    // keep producing its precise enum-mismatch 400 message).
-    const raw = parsed.value as McpSpec;
+    // The schema's output is checked against `McpSpec` at compile time.
+    const raw: McpSpec = parsed.value;
 
     // Same gate as worker/index.ts auth — see proxy.ts for rationale.
     const isDev = isLocalDevBypass(c.env);

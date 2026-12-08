@@ -400,8 +400,12 @@ function typedAuthToV3(auth: AuthConfig, owner: string, ctx: ExportContext): Raw
     case 'wsse':
       ctx.report.dropped('wsse-auth', owner);
       return { type: 'noauth' };
-    default:
+    default: {
+      // Compile-time exhaustiveness: a new AuthType must pick a v3 shape here.
+      // Data outside the union still exports with no auth at runtime.
+      auth.type satisfies never;
       return undefined;
+    }
   }
 }
 

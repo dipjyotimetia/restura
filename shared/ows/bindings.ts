@@ -52,7 +52,7 @@ function isPlainRecord(value: unknown): value is Record<string, unknown> {
 
 function hasExactKeys(value: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(value).sort();
-  const expected = [...keys].sort();
+  const expected = keys.toSorted();
   return actual.length === expected.length && actual.every((key, index) => key === expected[index]);
 }
 

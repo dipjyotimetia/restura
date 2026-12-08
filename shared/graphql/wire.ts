@@ -56,7 +56,7 @@ function selectedOperationSource(query: string, operationName?: string | null): 
   if (!selected) return query;
   let out = '';
   let cursor = 0;
-  for (const op of [...operations].sort((a, b) => a.start - b.start)) {
+  for (const op of operations.toSorted((a, b) => a.start - b.start)) {
     if (op === selected) continue;
     out += query.slice(cursor, op.start);
     cursor = Math.max(cursor, op.end);
