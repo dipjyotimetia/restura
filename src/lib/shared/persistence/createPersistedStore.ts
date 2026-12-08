@@ -20,20 +20,27 @@
 
 import type { PersistOptions, PersistStorage } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { holdNewerRow } from './newerVersionGuard';
 import { quarantineState } from './quarantine';
 import { runMigrations, validatePersistedState } from './runMigrations';
 import { migrationTelemetry } from './telemetry';
 import type { MigrationDescriptor, StoreName } from './types';
 import { registerPersistedStoreVersion } from './versionRegistry';
-import { blockRowWrites, registerPeerRehydrator } from './writeCoordination';
+import { registerPeerRehydrator } from './writeCoordination';
 
 /** The persisted row each factory-built storage writes, keyed by that storage object. */
 const rowOfStorage = new WeakMap<object, { table: StoreName; name: string }>();
 
 /** The slice of a zustand persisted store `syncPersistedStoreAcrossTabs` needs. */
 export interface PeerSyncableStore {
+  getState: () => unknown;
   persist: {
-    getOptions: () => { storage?: unknown };
+    getOptions: () => {
+      storage?: unknown;
+      name?: string;
+      version?: number;
+      partialize?: (state: never) => unknown;
+    };
     rehydrate: () => Promise<void> | void;
   };
 }
@@ -45,13 +52,27 @@ export interface PeerSyncableStore {
  * zustand never hands persist options the store API, so the factory cannot do
  * this itself; call it once after `create(...)`. A store whose options did not
  * come from the factory is left on the stale latch. Returns an unregister fn.
+ *
+ * If a local write to the row is dropped because of the peer write (it was
+ * older than the peer's, or issued before the rehydrate read settled), the
+ * store's merged in-memory state is re-persisted once the rehydrate settles.
  */
 export function syncPersistedStoreAcrossTabs(store: PeerSyncableStore): () => void {
   const storage = store.persist.getOptions().storage;
   const row =
     typeof storage === 'object' && storage !== null ? rowOfStorage.get(storage) : undefined;
   if (!row) return () => undefined;
-  return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate());
+  const repersist = () => {
+    const options = store.persist.getOptions();
+    const state = options.partialize
+      ? options.partialize(store.getState() as never)
+      : store.getState();
+    return (storage as PersistStorage<unknown>).setItem(row.name, {
+      state,
+      version: options.version ?? 0,
+    });
+  };
+  return registerPeerRehydrator(row.table, row.name, () => store.persist.rehydrate(), repersist);
 }
 
 export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): PersistOptions<T> {
@@ -88,11 +109,7 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
         // Written by a newer build: keep it in memory but never write it back
         // (zustand re-saves after every migrate), so the row stays intact for
         // the newer build. Edits in this session are not saved.
-        blockRowWrites(
-          `${descriptor.store}/${descriptor.persistName}`,
-          `it was saved by a newer version of the app (v${outcome.from}, this build ` +
-            `understands v${outcome.to}); it is loaded read-only and changes are not saved.`
-        );
+        holdNewerRow(descriptor.store, descriptor.persistName, outcome.from, outcome.to);
         return persistedState as T;
       }
       if (outcome.kind === 'noop') {

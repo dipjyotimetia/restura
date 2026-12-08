@@ -13,12 +13,14 @@ import { persistRefreshedSendAuth } from '@/features/auth/lib/persistInheritedAu
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { shouldRefreshOAuth2 } from '@/features/auth/lib/tokenRefresh';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import { computeLoadStats } from '@/lib/shared/loadStats';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
-import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig, HttpRequest } from '@/types';
@@ -73,7 +75,7 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
   // test of a request that inherits ancestor auth would fire unauthenticated.
   const inherited = resolveInheritedAuthForSend(request);
   const effectiveRequest = withEffectiveAuth(request, inherited?.auth);
-  const { values, environmentValues, secretVariables, sendSecretNames } =
+  const { values, environmentValues, secretVariables, sendSecretNames, collectionId } =
     buildActiveRequestVariableResolution();
   const activeTab = useRequestStore.getState().getActiveTab();
   const savedRequestId = activeTab?.savedRequestId;
@@ -81,10 +83,9 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     ? useCollectionStore.getState().getCollectionByItemId(savedRequestId)
     : undefined;
   const collectionVars = buildValueMap({ collection: collection?.variables });
-  const envStore = useEnvironmentStore.getState();
   // The store pass answers for this request's collection for the whole run,
   // not whichever tab is active when a later iteration resolves.
-  const storeScope = { collectionId: collection?.id ?? null };
+  const resolveVariables = collectionScopedResolver(collectionId);
   const globalSettings = useSettingsStore.getState().settings;
   // Fresh maps per iteration: the executor mutates `envVars` (and the
   // collection map) with pre-request script writes.
@@ -96,7 +97,7 @@ function buildExecutorOptions(request: HttpRequest, signal: AbortSignal) {
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings,
-    resolveVariables: (text: string) => envStore.resolveVariables(text, storeScope),
+    resolveVariables,
     collectionVars: { ...collectionVars },
     // Stop must cancel requests already on the wire, not just stop launching.
     signal,

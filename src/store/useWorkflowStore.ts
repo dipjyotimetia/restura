@@ -12,7 +12,6 @@ import {
   createPersistedStore,
   syncPersistedStoreAcrossTabs,
 } from '@/lib/shared/persistence/createPersistedStore';
-import { quarantineState } from '@/lib/shared/persistence/quarantine';
 
 /**
  * The renderer's workflow record intentionally contains only portable OWS
@@ -155,12 +154,21 @@ function toStoredWorkflow(value: unknown): OwsStoredWorkflow | undefined {
 
 const WORKFLOW_STORE = 'workflows';
 const WORKFLOW_PERSIST_NAME = 'workflow-storage';
+const WORKFLOW_VERSION = 4;
+/**
+ * Prefix of the side rows (same encrypted table) holding workflows rejected on
+ * hydration, one timestamped row per rejection so a later one never overwrites
+ * an earlier backup. Workflow documents are user content and live workflows
+ * are encrypted, so rejects are not written to the plaintext `metadata`
+ * quarantine. `__invalid-` marks it as a quarantine row for backups.
+ */
+export const INVALID_WORKFLOWS_PREFIX = `${WORKFLOW_PERSIST_NAME}__invalid-`;
 
 /**
  * Hydrate persisted workflows record by record. Records that are not complete
  * OWS artifacts are not loaded (the app never transforms legacy graphs), but
- * they are quarantined first: the next persist write drops them from the live
- * row, so the quarantine copy is the only recoverable one (Diagnostics panel).
+ * they are set aside first (INVALID_WORKFLOWS_PREFIX): the next persist write
+ * drops them from the live row, so that copy is the only recoverable one.
  */
 export function hydratePersistedWorkflows(persisted: unknown): OwsStoredWorkflow[] {
   const raw = isRecord(persisted) && Array.isArray(persisted.workflows) ? persisted.workflows : [];
@@ -179,11 +187,16 @@ export function hydratePersistedWorkflows(persisted: unknown): OwsStoredWorkflow
   }
   if (rejected.length > 0) {
     console.warn(`[workflows] quarantined ${rejected.length} invalid persisted workflow(s)`);
-    void quarantineState(
-      `quarantine:${WORKFLOW_STORE}:${WORKFLOW_PERSIST_NAME}:${new Date().toISOString()}`,
-      { workflows: rejected },
-      `invalid workflow record(s): ${reasons.slice(0, 5).join('; ')}`
-    );
+    // The store's own (encrypted) storage; a hydration merge only runs once the store exists.
+    void useWorkflowStore.persist
+      .getOptions()
+      .storage?.setItem(`${INVALID_WORKFLOWS_PREFIX}${Date.now()}`, {
+        state: {
+          workflows: rejected,
+          reason: `invalid workflow record(s): ${reasons.slice(0, 5).join('; ')}`,
+        },
+        version: WORKFLOW_VERSION,
+      } as never);
   }
   return workflows;
 }
@@ -246,13 +259,13 @@ export const useWorkflowStore = create<WorkflowState>()(
       ...createPersistedStore<WorkflowState>({
         store: WORKFLOW_STORE,
         persistName: WORKFLOW_PERSIST_NAME,
-        version: 4,
+        version: WORKFLOW_VERSION,
         steps: [],
         partialize: (state) => ({ workflows: state.workflows }),
       }),
       // Replaces the factory's whole-row merge: validation is per record,
       // so one bad workflow never discards the rest. Rejected records are
-      // quarantined inside hydratePersistedWorkflows.
+      // set aside inside hydratePersistedWorkflows.
       merge: (persisted, current) => ({
         ...current,
         workflows: hydratePersistedWorkflows(persisted),

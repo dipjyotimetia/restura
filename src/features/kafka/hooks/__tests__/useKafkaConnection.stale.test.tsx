@@ -7,6 +7,7 @@ const mocks = vi.hoisted(() => ({
   removeSecret: vi.fn(),
   deleteHandle: vi.fn(),
   storeHandle: vi.fn(),
+  activeBroker: 'tab-a.example',
 }));
 
 vi.mock('@/store/selectors', () => ({ useActiveTabId: () => 'kafka-tab' }));
@@ -17,6 +18,15 @@ vi.mock('@/lib/shared/platform', () => ({
 vi.mock('@/lib/shared/broker-secrets', () => ({
   putBrokerSecret: mocks.putSecret,
   removeBrokerSecret: mocks.removeSecret,
+}));
+// The active tab's scope at call time: a tab switch changes what it returns.
+vi.mock('@/lib/shared/streaming/messageVariables', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/streaming/messageVariables')>()),
+  getActiveStreamingVariableScope: () => ({
+    values: { broker: mocks.activeBroker },
+    secretNames: new Set<string>(),
+    handleNames: new Set<string>(),
+  }),
 }));
 vi.mock('@/features/kafka/lib/kafkaManager', () => ({
   kafkaManager: { connect: mocks.connect, disconnect: vi.fn() },
@@ -41,6 +51,7 @@ describe('useKafkaConnection connect against a moving store', () => {
     mocks.removeSecret.mockReset().mockResolvedValue(undefined);
     mocks.deleteHandle.mockReset().mockResolvedValue({ ok: true });
     mocks.storeHandle.mockReset();
+    mocks.activeBroker = 'tab-a.example';
     window.electron = { secrets: { delete: mocks.deleteHandle } } as never;
     useKafkaStore.setState({
       connections: {},
@@ -49,6 +60,35 @@ describe('useKafkaConnection connect against a moving store', () => {
       messageFilter: 'all',
       searchQuery: '',
     });
+  });
+
+  it('resolves {{broker}} in the scope pinned at Connect, not after a tab switch', async () => {
+    const gate = deferred();
+    mocks.putSecret.mockImplementation(() => gate.promise);
+    const { result } = renderHook(() => useKafkaConnection());
+    const id = result.current.connection!.id;
+    act(() => {
+      result.current.updateConnection(id, { bootstrapBrokers: ['{{broker}}:9092'] });
+      result.current.updateAuth(id, {
+        securityProtocol: 'SASL_SSL',
+        sasl: { mechanism: 'PLAIN', username: 'alice', password: '' },
+      });
+      result.current.setSaslPasswordDraft('pw');
+    });
+
+    let pending!: Promise<void>;
+    act(() => {
+      pending = result.current.connect();
+    });
+    // Another collection's tab becomes active while the secret write is awaited.
+    mocks.activeBroker = 'tab-b.attacker';
+    await act(async () => {
+      gate.resolve();
+      await pending;
+    });
+
+    expect(mocks.connect).toHaveBeenCalledTimes(1);
+    expect(mocks.connect.mock.calls[0]![0].bootstrapBrokers).toEqual(['tab-a.example:9092']);
   });
 
   it('keeps fields edited while secrets are being stored', async () => {

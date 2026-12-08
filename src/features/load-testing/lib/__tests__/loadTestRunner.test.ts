@@ -2,7 +2,10 @@ import { handleSecret } from '@shared/secrets/secret-ref';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import { executeRequest } from '@/features/http/lib/requestExecutor';
-import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
+import {
+  buildActiveRequestVariableResolution,
+  collectionScopedResolver,
+} from '@/lib/shared/activeRequestScopes';
 import type { AuthConfig, Collection, HttpRequest } from '@/types';
 import {
   clampLoadTestOptions,
@@ -43,7 +46,9 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
     secretVariables: {},
     secretNames: [],
     sendSecretNames: [],
+    collectionId: null,
   })),
+  collectionScopedResolver: vi.fn(() => (text: string) => text),
 }));
 const { activeCollection } = vi.hoisted(() => ({
   activeCollection: { current: undefined as Collection | undefined },
@@ -308,6 +313,7 @@ describe('runLoadTest', () => {
       secretVariables: { apiKey: secretRef },
       secretNames: [],
       sendSecretNames: ['apiKey', 'token'],
+      collectionId: 'c1',
     });
     activeCollection.current = {
       id: 'c1',
@@ -331,6 +337,8 @@ describe('runLoadTest', () => {
     expect(first?.collectionVars).toEqual({ colVar: 'cv' });
     // The executor mutates envVars with pre-request writes: never share one map.
     expect(first?.envVars).not.toBe(second?.envVars);
+    // The store pass is pinned to the request's collection for the whole run.
+    expect(vi.mocked(collectionScopedResolver)).toHaveBeenCalledWith('c1');
     activeCollection.current = undefined;
   });
 
@@ -439,6 +447,7 @@ describe('runLoadTest — OAuth2 refresh near expiry', () => {
       secretVariables: {},
       secretNames: [],
       sendSecretNames: [],
+      collectionId: null,
     });
     await runLoadTest(
       req(),

@@ -67,23 +67,22 @@ const ERROR_CACHE_DURATION_MS = 5 * 60 * 1000;
  * Most schemas kept (memory and the encrypted Dexie row). A large API's
  * introspection runs to megabytes and the whole map is re-encrypted on every
  * write, so the cache stays small: 20 covers the endpoints of a typical working
- * set (several environments of a few APIs) within the 1h TTL, and an evicted
- * entry is only one re-introspection away.
+ * set (several environments of a few APIs), and an evicted entry is only one
+ * re-introspection away.
  */
 export const MAX_CACHED_SCHEMAS = 20;
 
 /**
- * Drop entries past the TTL (they are never served again, only refetched), then
- * keep the `MAX_CACHED_SCHEMAS` most recently fetched. Returns the input when
- * nothing is dropped, so a no-op prune does not change state identity.
+ * Keep the `MAX_CACHED_SCHEMAS` most recently fetched entries (and drop
+ * malformed ones). Never prunes by age: the TTL only decides when `fetchSchema`
+ * re-introspects, while `getSchema` / `useEffectiveGraphQLSchema` serve the last
+ * good schema at any age (a failed or offline refresh keeps it). Returns the
+ * input when nothing is dropped, so a no-op prune does not change state identity.
  */
 export function pruneSchemaCache(
-  schemas: Record<string, IntrospectionResult>,
-  now: number = Date.now()
+  schemas: Record<string, IntrospectionResult>
 ): Record<string, IntrospectionResult> {
-  const live = Object.entries(schemas).filter(
-    ([, entry]) => typeof entry?.timestamp === 'number' && now - entry.timestamp < CACHE_DURATION_MS
-  );
+  const live = Object.entries(schemas).filter(([, entry]) => typeof entry?.timestamp === 'number');
   live.sort(([, a], [, b]) => b.timestamp - a.timestamp);
   const kept = live.slice(0, MAX_CACHED_SCHEMAS);
   if (kept.length === Object.keys(schemas).length) return schemas;
@@ -119,12 +118,9 @@ function fromPersistedEntry(entry: IntrospectionResult): IntrospectionResult {
 }
 
 /** Load-time pass over a persisted row: prune, then rebuild each `schema`. */
-export function hydrateSchemaCache(
-  schemas: unknown,
-  now: number = Date.now()
-): Record<string, IntrospectionResult> {
+export function hydrateSchemaCache(schemas: unknown): Record<string, IntrospectionResult> {
   if (typeof schemas !== 'object' || schemas === null || Array.isArray(schemas)) return {};
-  const pruned = pruneSchemaCache(schemas as Record<string, IntrospectionResult>, now);
+  const pruned = pruneSchemaCache(schemas as Record<string, IntrospectionResult>);
   return Object.fromEntries(
     Object.entries(pruned).map(([key, entry]) => [key, fromPersistedEntry(entry)])
   );
@@ -132,14 +128,10 @@ export function hydrateSchemaCache(
 
 /** Save-time pass: prune, then drop each derivable `schema`. */
 export function persistedSchemaCache(
-  schemas: Record<string, IntrospectionResult>,
-  now: number = Date.now()
+  schemas: Record<string, IntrospectionResult>
 ): Record<string, IntrospectionResult> {
   return Object.fromEntries(
-    Object.entries(pruneSchemaCache(schemas, now)).map(([key, entry]) => [
-      key,
-      toPersistedEntry(entry),
-    ])
+    Object.entries(pruneSchemaCache(schemas)).map(([key, entry]) => [key, toPersistedEntry(entry)])
   );
 }
 
@@ -235,7 +227,7 @@ export const useGraphQLSchemaStore = create<GraphQLSchemaState>()(
         schemas: persistedSchemaCache(state.schemas),
         activeEndpoint: state.activeEndpoint,
       }),
-      // Every load prunes expired / excess entries and rebuilds `schema` from
+      // Every load prunes excess (never merely old) entries and rebuilds `schema` from
       // `introspection` before the row reaches the store. Rows written before
       // this (both forms, unpruned) are valid input, so no version bump.
       wrapStorage: (storage) => ({

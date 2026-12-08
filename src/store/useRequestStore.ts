@@ -9,6 +9,7 @@ import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { redactMcpRequestForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { disposeRetainedMonacoModelsForOwner } from '@/lib/shared/monacoModelLifecycle';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateRequestUpdate } from '@/lib/shared/store-validators';
 import type {
@@ -255,6 +256,13 @@ function dispatchTabCleanup(closedTabIds: string[]): void {
     }
   }
 }
+
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep client-cert plaintext on disk until the next write. Set by `merge` when
+ * it removed key material; `onRehydrateStorage` then writes once.
+ */
+let rewriteAfterHydrate = false;
 
 export const useRequestStore = create<RequestState>()(
   persist(
@@ -639,6 +647,9 @@ export const useRequestStore = create<RequestState>()(
         activeTabId: state.activeTabId,
       }),
       migrate: (persistedState: unknown, version) => {
+        if (holdNewerRow('requestTabs', 'request-storage', version, 5)) {
+          return persistedState as never;
+        }
         // v0/v1: pre-Dexie shape lived in localStorage
         // v2:    Dexie-backed but still per-protocol slots
         // v3:    tabs[] + activeTabId
@@ -691,7 +702,9 @@ export const useRequestStore = create<RequestState>()(
           ? merged.tabs.map((tab) => {
               if (!tab?.request) return tab;
               const request = requestClientCertForPlatform(tab.request);
-              return request === tab.request ? tab : { ...tab, request };
+              if (request === tab.request) return tab;
+              rewriteAfterHydrate = true;
+              return { ...tab, request };
             })
           : [];
         if (tabs.length === 0) {
@@ -704,6 +717,13 @@ export const useRequestStore = create<RequestState>()(
           return { ...merged, tabs, activeTabId: tabs[0]?.id ?? null };
         }
         return { ...merged, tabs };
+      },
+      onRehydrateStorage: () => (state) => {
+        if (state && rewriteAfterHydrate) {
+          rewriteAfterHydrate = false;
+          // A no-op update still runs persist's write of the scrubbed state.
+          useRequestStore.setState((current) => current);
+        }
       },
     }
   )

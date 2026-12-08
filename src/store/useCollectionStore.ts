@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { Collection, CollectionItem } from '@/types';
@@ -164,6 +165,13 @@ interface CollectionState {
   ) => void;
 }
 
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep client-cert plaintext on disk until the next write. Set by `merge` when
+ * it removed key material; `onRehydrateStorage` then writes once.
+ */
+let rewriteAfterHydrate = false;
+
 export const useCollectionStore = create<CollectionState>()(
   persist(
     (set, get) => ({
@@ -302,6 +310,9 @@ export const useCollectionStore = create<CollectionState>()(
         activeCollectionId: state.activeCollectionId,
       }),
       migrate: (persistedState, version) => {
+        if (holdNewerRow('collections', 'collection-storage', version, 5)) {
+          return persistedState as CollectionState;
+        }
         let state = persistedState as CollectionState | null;
         if (state && version < 3 && Array.isArray(state.collections)) {
           state = {
@@ -320,7 +331,11 @@ export const useCollectionStore = create<CollectionState>()(
         const persisted = (persistedState ?? {}) as Partial<CollectionState>;
         const merged = { ...currentState, ...persisted };
         if (!Array.isArray(merged.collections)) return merged;
-        return { ...merged, collections: collectionsClientCertForPlatform(merged.collections) };
+        const collections = collectionsClientCertForPlatform(merged.collections);
+        if (collections.some((collection, i) => collection !== merged.collections[i])) {
+          rewriteAfterHydrate = true;
+        }
+        return { ...merged, collections };
       },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
@@ -328,6 +343,11 @@ export const useCollectionStore = create<CollectionState>()(
         }
         if (state) {
           console.debug('Collection store rehydrated from Dexie successfully');
+          if (rewriteAfterHydrate) {
+            rewriteAfterHydrate = false;
+            // A no-op update still runs persist's write of the scrubbed state.
+            useCollectionStore.setState((current) => current);
+          }
         }
       },
     }

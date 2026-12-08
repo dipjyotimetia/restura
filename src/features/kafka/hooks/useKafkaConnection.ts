@@ -1,10 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import {
-  type KafkaSecretField,
-  kafkaManager,
-  kafkaSecretKey,
-} from '@/features/kafka/lib/kafkaManager';
+import { createKafkaConnectCommit } from '@/features/kafka/lib/kafkaConnectCommit';
+import { kafkaManager, kafkaSecretKey } from '@/features/kafka/lib/kafkaManager';
 import {
   type KafkaHandleSecretDrafts,
   type KafkaHandleSecretField,
@@ -12,7 +9,6 @@ import {
   kafkaSaslPreflightError,
   persistKafkaSaslSecrets,
 } from '@/features/kafka/lib/kafkaSaslSecrets';
-import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
 import { resolveKafkaList, warnUnresolved } from '@/features/kafka/lib/kafkaVariables';
 import type {
   KafkaAuth,
@@ -26,7 +22,6 @@ import {
   KAFKA_SECRET_SENTINEL,
   useKafkaStore,
 } from '@/features/kafka/store/useKafkaStore';
-import { putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import {
   clearPendingSecrets,
@@ -35,6 +30,7 @@ import {
   setKafkaFormDraft,
   setPendingSecret,
 } from '@/lib/shared/streaming/composerDrafts';
+import { getActiveStreamingVariableScope } from '@/lib/shared/streaming/messageVariables';
 import { useActiveTabId } from '@/store/selectors';
 
 /**
@@ -174,6 +170,10 @@ export function useKafkaConnection() {
 
   const connect = async (): Promise<void> => {
     if (!connection) return;
+    // Pin the `{{var}}` scope now, while this connection's tab is active: the
+    // secret writes below are awaited, and a tab switch meanwhile must not
+    // resolve the brokers from another collection's variables.
+    const scope = getActiveStreamingVariableScope();
     const preflight = kafkaSaslPreflightError(
       connection.auth.sasl,
       connection.auth.securityProtocol,
@@ -184,90 +184,27 @@ export function useKafkaConnection() {
       return;
     }
     const id = connection.id;
-    // `connection` is a render-time snapshot. Every write after an await is a
-    // merge over the store's current copy, so fields edited while the secret
-    // IPC calls are in flight survive; and if the connection was removed
-    // meanwhile (tab closed), the handles stored here are reaped and no broker
-    // connection is opened.
-    const latest = () => useKafkaStore.getState().connections[id];
-    // Each edit applies a stored secret to the SASL block current at commit
-    // time; `apply` returns null when that block no longer fits (the user
-    // switched mechanism meanwhile), and the just-stored secret is deleted.
-    const saslEdits: Array<{
-      apply: (sasl: KafkaSasl) => KafkaSasl | null;
-      abandon: (current: KafkaSasl | undefined) => void;
-    }> = [];
-    const dropSentinelSecret = (field: KafkaSecretField) => () =>
-      void removeBrokerSecret(kafkaSecretKey(id, field)).catch(() => undefined);
-    let storedSasl: KafkaSasl | undefined;
-    let tlsStored = false;
-    const registryEdits: Array<(registry: KafkaRegistry) => KafkaRegistry> = [];
-    const abortIfRemoved = (): boolean => {
-      if (latest()) return false;
-      reapKafkaConnectionSecrets(id, storedSasl);
-      return true;
-    };
-    // Typed credentials go into main-process handles (SEC-K3) and every write
-    // is awaited, so the connect below always finds them.
-    const label = (what: string) => `Kafka ${connection.name} / ${what}`;
-    const store = async (
-      field: KafkaSecretField,
-      value: string,
-      what: string
-    ): Promise<boolean> => {
-      try {
-        await putBrokerSecret(kafkaSecretKey(id, field), value, label(what));
-        return true;
-      } catch (err) {
-        reportSystemError(
-          id,
-          err instanceof Error ? err.message : 'Failed to store Kafka credentials'
-        );
-        return false;
-      }
-    };
-    const commitAuth = (): void => {
-      const current = latest();
-      if (!current) return;
-      let auth = current.auth;
-      let sasl = auth.sasl;
-      for (const edit of saslEdits) {
-        const next = sasl ? edit.apply(sasl) : null;
-        if (next) sasl = next;
-        else edit.abandon(sasl);
-      }
-      if (sasl !== auth.sasl) auth = { ...auth, sasl };
-      if (tlsStored) {
-        auth = { ...auth, tls: { ...(auth.tls ?? {}), passphrase: KAFKA_SECRET_SENTINEL } };
-      }
-      if (auth !== current.auth) updateAuth(id, auth);
-    };
-    const commitRegistry = (): void => {
-      const current = latest()?.registry;
-      if (!current || registryEdits.length === 0) return;
-      updateConnection(id, {
-        registry: registryEdits.reduce((registry, edit) => edit(registry), current),
-      });
-    };
+    // `connection` is a render-time snapshot; the commit queue merges every
+    // write after an await over the store's current copy (and reaps stored
+    // handles if the connection was removed meanwhile).
+    const commit = createKafkaConnectCommit({
+      id,
+      name: connection.name,
+      reportError: reportSystemError,
+      updateAuth,
+      updateConnection,
+    });
 
     const currentSasl = connection.auth.sasl;
     if (saslPasswordDraft && isKafkaStaticOAuthSasl(currentSasl)) {
-      if (!(await store('oauth-token', saslPasswordDraft, 'OAuth token'))) return;
-      if (abortIfRemoved()) return;
-      saslEdits.push({
-        apply: (sasl) =>
-          isKafkaStaticOAuthSasl(sasl) ? { ...sasl, token: KAFKA_SECRET_SENTINEL } : null,
-        abandon: dropSentinelSecret('oauth-token'),
-      });
+      if (!(await commit.storeSecret('oauth-token', saslPasswordDraft, 'OAuth token'))) return;
+      if (commit.abortIfRemoved()) return;
+      commit.queueSaslSentinel('oauth-token');
       setSaslPasswordDraft('');
     } else if (saslPasswordDraft && isKafkaPasswordSasl(currentSasl)) {
-      if (!(await store('sasl-password', saslPasswordDraft, 'SASL password'))) return;
-      if (abortIfRemoved()) return;
-      saslEdits.push({
-        apply: (sasl) =>
-          isKafkaPasswordSasl(sasl) ? { ...sasl, password: KAFKA_SECRET_SENTINEL } : null,
-        abandon: dropSentinelSecret('sasl-password'),
-      });
+      if (!(await commit.storeSecret('sasl-password', saslPasswordDraft, 'SASL password'))) return;
+      if (commit.abortIfRemoved()) return;
+      commit.queueSaslSentinel('sasl-password');
       setSaslPasswordDraft('');
     }
     if (currentSasl) {
@@ -279,20 +216,9 @@ export function useKafkaConnection() {
           getElectronAPI()?.secrets?.store
         );
         if (sasl !== currentSasl) {
-          storedSasl = sasl;
-          if (abortIfRemoved()) return;
-          const stored = sasl;
-          saslEdits.push({
-            apply: mergeStoredSaslHandles(currentSasl, stored),
-            abandon: (current) => {
-              const keep = new Set(kafkaSaslHandleIds(current));
-              const api = getElectronAPI();
-              for (const handleId of kafkaSaslHandleIds(stored)) {
-                if (!keep.has(handleId))
-                  void api?.secrets?.delete(handleId)?.catch(() => undefined);
-              }
-            },
-          });
+          commit.setStoredSasl(sasl);
+          if (commit.abortIfRemoved()) return;
+          commit.queueStoredSaslHandles(currentSasl, sasl);
           setSecretDrafts({});
         }
       } catch (err) {
@@ -304,45 +230,47 @@ export function useKafkaConnection() {
       }
     }
     if (tlsPassphraseDraft) {
-      if (!(await store('tls-passphrase', tlsPassphraseDraft, 'TLS key passphrase'))) {
-        commitAuth();
+      if (!(await commit.storeSecret('tls-passphrase', tlsPassphraseDraft, 'TLS key passphrase'))) {
+        commit.commitAuth();
         return;
       }
-      if (abortIfRemoved()) return;
-      tlsStored = true;
+      if (commit.abortIfRemoved()) return;
+      commit.markTlsStored();
       setTlsPassphraseDraft('');
     }
-    commitAuth();
+    commit.commitAuth();
 
     if (connection.registry && registryPasswordDraft) {
-      if (!(await store('registry-password', registryPasswordDraft, 'Schema Registry password'))) {
-        return;
-      }
-      if (abortIfRemoved()) return;
-      registryEdits.push((registry) => ({
+      const what = 'Schema Registry password';
+      if (!(await commit.storeSecret('registry-password', registryPasswordDraft, what))) return;
+      if (commit.abortIfRemoved()) return;
+      setRegistryPasswordDraft('');
+      commit.commitRegistryEdit((registry) => ({
         ...registry,
         auth: { ...(registry.auth ?? {}), password: KAFKA_SECRET_SENTINEL },
       }));
-      setRegistryPasswordDraft('');
-      commitRegistry();
     }
     if (connection.registry && registryTokenDraft) {
       // Typed bearer tokens follow the same handle + sentinel path.
-      if (!(await store('registry-token', registryTokenDraft, 'Schema Registry token'))) return;
-      if (abortIfRemoved()) return;
-      registryEdits.push((registry) => ({ ...registry, bearerToken: KAFKA_SECRET_SENTINEL }));
+      const what = 'Schema Registry token';
+      if (!(await commit.storeSecret('registry-token', registryTokenDraft, what))) return;
+      if (commit.abortIfRemoved()) return;
       setRegistryTokenDraft('');
-      commitRegistry();
+      commit.commitRegistryEdit((registry) => ({
+        ...registry,
+        bearerToken: KAFKA_SECRET_SENTINEL,
+      }));
     }
 
-    const fresh = latest();
+    const fresh = commit.latest();
     if (!fresh) {
-      abortIfRemoved();
+      commit.abortIfRemoved();
       return;
     }
     // Brokers may hold {{var}} tokens (e.g. from a collection preset, #984);
-    // resolve them at connect time — the stored list stays unresolved.
-    const brokers = resolveKafkaList(fresh.bootstrapBrokers);
+    // resolve them at connect time, in the scope pinned above — the stored list
+    // stays unresolved.
+    const brokers = resolveKafkaList(fresh.bootstrapBrokers, scope);
     warnUnresolved(id, '', brokers.unresolved);
     await kafkaManager.connect({ ...fresh, bootstrapBrokers: brokers.values });
   };
@@ -430,28 +358,6 @@ export function useKafkaConnection() {
     removeBroker,
     pickTlsFile,
     setSecurityProtocol,
-  };
-}
-
-/**
- * Re-apply the handle refs `persistKafkaSaslSecrets` stored (OAuth client
- * secret, AWS keys) onto whatever SASL block is current at commit time — only
- * when it is still the same mechanism/mode, so a switch made meanwhile wins
- * (null: the stored handles are abandoned and the caller deletes them).
- */
-function mergeStoredSaslHandles(
-  before: KafkaSasl,
-  after: KafkaSasl
-): (sasl: KafkaSasl) => KafkaSasl | null {
-  const prev = before as Record<string, unknown>;
-  const next = after as Record<string, unknown>;
-  const changed = Object.keys(next).filter((key) => next[key] !== prev[key]);
-  const mode = (sasl: KafkaSasl) => (sasl as { mode?: unknown }).mode;
-  return (sasl) => {
-    if (sasl.mechanism !== after.mechanism || mode(sasl) !== mode(after)) return null;
-    const merged: Record<string, unknown> = { ...sasl };
-    for (const key of changed) merged[key] = next[key];
-    return merged as KafkaSasl;
   };
 }
 

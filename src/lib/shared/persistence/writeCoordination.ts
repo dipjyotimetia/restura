@@ -93,6 +93,17 @@ interface SyncMessage {
 }
 const peerStale = new Set<string>();
 const peerRehydrators = new Map<string, () => unknown>();
+/** Re-persist a synced store's current in-memory state (see notePeerDroppedWrite). */
+const peerRepersisters = new Map<string, () => unknown>();
+/**
+ * Per-row count of peer writes heard. A write captures it when issued; a
+ * snapshot issued before a peer write that is still queued or encrypting when
+ * the peer write arrives is older than the peer's row, so the adapter skips it
+ * instead of landing it after (or racing) the rehydrate.
+ */
+const peerGeneration = new Map<string, number>();
+/** Synced rows that dropped a local write while their peer rehydrate ran. */
+const droppedDuringPeerRehydrate = new Set<string>();
 /**
  * Keys whose peer-triggered rehydrate is in flight (count, for overlapping
  * peer messages). A write ISSUED while its key is listed here is the rehydrate's
@@ -126,13 +137,18 @@ function getSyncChannel(): BroadcastChannel | null {
 
 function handlePeerWrite(key: string): void {
   if (typeof window === 'undefined') return;
+  peerGeneration.set(key, (peerGeneration.get(key) ?? 0) + 1);
   const rehydrate = peerRehydrators.get(key);
   if (rehydrate) {
     peerRehydrating.set(key, (peerRehydrating.get(key) ?? 0) + 1);
     const done = () => {
       const n = (peerRehydrating.get(key) ?? 1) - 1;
-      if (n > 0) peerRehydrating.set(key, n);
-      else peerRehydrating.delete(key);
+      if (n > 0) {
+        peerRehydrating.set(key, n);
+        return;
+      }
+      peerRehydrating.delete(key);
+      if (droppedDuringPeerRehydrate.delete(key)) repersist(key);
     };
     try {
       void Promise.resolve(rehydrate())
@@ -159,6 +175,35 @@ export function listenForPeerWrites(): void {
   getSyncChannel();
 }
 
+/** The row's peer-write generation; capture it when a write is issued. */
+export function peerWriteGeneration(key: string): number {
+  return peerGeneration.get(key) ?? 0;
+}
+
+function repersist(key: string): void {
+  const run = peerRepersisters.get(key);
+  if (!run) return;
+  try {
+    void Promise.resolve(run()).catch((error: unknown) => {
+      console.error(`[dexie-storage] re-persist failed for ${key}:`, error);
+    });
+  } catch (error) {
+    console.error(`[dexie-storage] re-persist failed for ${key}:`, error);
+  }
+}
+
+/**
+ * A local write to a peer-synced row was dropped because a peer wrote the row
+ * (it was older than the peer write, or issued before the rehydrate read
+ * settled). The store's in-memory state after the rehydrate is the merged
+ * result, so re-persist it once no peer rehydrate of the row is running: an
+ * edit a custom merge kept in memory then reaches disk instead of being lost.
+ */
+export function notePeerDroppedWrite(key: string): void {
+  if (peerRehydrating.has(key)) droppedDuringPeerRehydrate.add(key);
+  else repersist(key);
+}
+
 /** True while a peer-triggered rehydrate of `key` runs; capture it when a write is issued. */
 export function isPeerRehydrating(key: string): boolean {
   return peerRehydrating.has(key);
@@ -182,13 +227,16 @@ export function broadcastWrite(tableName: string, name: string, echo = false): v
 export function registerPeerRehydrator(
   tableName: string,
   name: string,
-  rehydrate: () => unknown
+  rehydrate: () => unknown,
+  repersistState?: () => unknown
 ): () => void {
   getSyncChannel();
   const key = `${tableName}/${name}`;
   peerRehydrators.set(key, rehydrate);
+  if (repersistState) peerRepersisters.set(key, repersistState);
   return () => {
     if (peerRehydrators.get(key) === rehydrate) peerRehydrators.delete(key);
+    if (peerRepersisters.get(key) === repersistState) peerRepersisters.delete(key);
   };
 }
 
@@ -222,6 +270,9 @@ export function resetWriteCoordinationForTests(): void {
   peerStale.clear();
   peerRehydrators.clear();
   peerRehydrating.clear();
+  peerRepersisters.clear();
+  peerGeneration.clear();
+  droppedDuringPeerRehydrate.clear();
   writeBlocked.clear();
   writeQueues.clear();
   syncChannel?.close();

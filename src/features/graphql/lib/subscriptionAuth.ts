@@ -259,7 +259,7 @@ export function prepareSubscriptionHandshake(request: HttpRequest): Subscription
     secretVariables,
     secretNames: sendSecretNames,
     // Pinned to this request's collection, not whichever tab is active later.
-    resolveVariables: collectionScopedResolver(collectionId ?? null),
+    resolveVariables: collectionScopedResolver(collectionId),
     desktop: isElectron(),
   });
 }
@@ -273,7 +273,7 @@ export function createSubscriptionTextResolver(): (text: string) => string {
   const { values, secretVariables, sendSecretNames, collectionId } =
     buildActiveRequestVariableResolution();
   // Pinned now: the resolver runs later (each subscription start / frame).
-  const storePass = collectionScopedResolver(collectionId ?? null);
+  const storePass = collectionScopedResolver(collectionId);
   return (text) =>
     resolveRequestScopeText(
       text,

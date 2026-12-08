@@ -235,12 +235,27 @@ describe('schema cache bounds and persisted form', () => {
       timestamp,
     }) as never;
 
-  it('drops entries past the 1h TTL', () => {
-    const pruned = pruneSchemaCache(
-      { fresh: introspected('fresh', NOW - HOUR + 1), stale: introspected('stale', NOW - HOUR) },
-      NOW
+  it('never drops an entry for its age (the last good schema is served at any age)', () => {
+    const schemas = {
+      fresh: introspected('fresh', NOW - HOUR + 1),
+      old: introspected('old', NOW - 30 * 24 * HOUR),
+    };
+    expect(pruneSchemaCache(schemas)).toBe(schemas);
+  });
+
+  it('keeps an old schema through load and through other endpoints fetching', async () => {
+    const old = introspected(URL, Date.now() - 7 * 24 * HOUR);
+    const loaded = hydrateSchemaCache(
+      JSON.parse(JSON.stringify(persistedSchemaCache({ [URL]: old })))
     );
-    expect(Object.keys(pruned)).toEqual(['fresh']);
+    expect(loaded[URL]?.schema).toEqual(old.schema);
+
+    useGraphQLSchemaStore.setState({ schemas: loaded });
+    const other = 'https://other.example.com/graphql';
+    introspectSchema.mockResolvedValueOnce(introspected(other, Date.now()));
+    await useGraphQLSchemaStore.getState().fetchSchema(other);
+    expect(useGraphQLSchemaStore.getState().getSchema(URL)?.timestamp).toBe(old.timestamp);
+    expect(useGraphQLSchemaStore.getState().getSchema(other)?.success).toBe(true);
   });
 
   it('keeps only the most recently fetched MAX_CACHED_SCHEMAS entries', () => {
@@ -250,7 +265,7 @@ describe('schema cache bounds and persisted form', () => {
         introspected(`e${i}`, NOW - 1000 + i),
       ])
     );
-    const pruned = pruneSchemaCache(many, NOW);
+    const pruned = pruneSchemaCache(many);
     expect(Object.keys(pruned)).toHaveLength(MAX_CACHED_SCHEMAS);
     expect(pruned).not.toHaveProperty('e0');
     expect(pruned).toHaveProperty(`e${MAX_CACHED_SCHEMAS + 4}`);
@@ -258,7 +273,7 @@ describe('schema cache bounds and persisted form', () => {
 
   it('returns the same map when nothing is dropped', () => {
     const schemas = { a: introspected('a', NOW) };
-    expect(pruneSchemaCache(schemas, NOW)).toBe(schemas);
+    expect(pruneSchemaCache(schemas)).toBe(schemas);
   });
 
   it('caps the in-memory cache on write', async () => {
@@ -280,21 +295,25 @@ describe('schema cache bounds and persisted form', () => {
 
   it('persists introspection without the derivable schema and rebuilds it on load', () => {
     const entry = introspected('a', NOW);
-    const persisted = persistedSchemaCache({ a: entry, gone: introspected('gone', 0) }, NOW);
+    const persisted = persistedSchemaCache({ a: entry, gone: { endpoint: 'gone' } as never });
     expect(Object.keys(persisted)).toEqual(['a']);
     expect(persisted.a).not.toHaveProperty('schema');
     expect(persisted.a?.introspection).toEqual(entry.introspection);
 
-    const loaded = hydrateSchemaCache(JSON.parse(JSON.stringify(persisted)), NOW);
+    const loaded = hydrateSchemaCache(JSON.parse(JSON.stringify(persisted)));
     expect(loaded.a?.schema).toEqual(entry.schema);
   });
 
-  it('keeps a legacy entry that has only `schema`, and prunes on load', () => {
+  it('keeps a legacy entry that has only `schema`, and prunes malformed rows on load', () => {
     const legacy = { ...introspected('l', NOW), introspection: undefined };
-    expect(persistedSchemaCache({ l: legacy }, NOW).l?.schema).toEqual(legacy.schema);
-    const loaded = hydrateSchemaCache({ l: legacy, stale: introspected('s', NOW - 2 * HOUR) }, NOW);
-    expect(Object.keys(loaded)).toEqual(['l']);
+    expect(persistedSchemaCache({ l: legacy }).l?.schema).toEqual(legacy.schema);
+    const loaded = hydrateSchemaCache({
+      l: legacy,
+      old: introspected('o', NOW - 2 * HOUR),
+      broken: null,
+    });
+    expect(Object.keys(loaded).sort()).toEqual(['l', 'old']);
     expect(loaded.l?.schema).toEqual(legacy.schema);
-    expect(hydrateSchemaCache(null, NOW)).toEqual({});
+    expect(hydrateSchemaCache(null)).toEqual({});
   });
 });

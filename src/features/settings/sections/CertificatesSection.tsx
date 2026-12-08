@@ -4,12 +4,10 @@ import { toast } from 'sonner';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Floater } from '@/components/ui/spatial';
 import { CertificateOverride } from '@/features/http/components/CertificateOverride';
-import { isCapableHere } from '@/lib/shared/capabilities';
 import { readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate } from '@/lib/shared/pemValidation';
-import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
-import { useSettingsStore } from '@/store/useSettingsStore';
+import { clientCertKeyMaterialAllowed, useSettingsStore } from '@/store/useSettingsStore';
 import type { ClientCert } from '@/types';
 import { SectionHeader, SectionLabel } from '../components/SettingsSectionPrimitives';
 
@@ -241,7 +239,7 @@ function PerDomainCertificates() {
   };
 
   // Without mTLS here (web / self-host) a new entry could never hold a key.
-  const mtlsHere = isCapableHere('http.mtls', isElectron());
+  const mtlsHere = clientCertKeyMaterialAllowed();
 
   const addClientCert = () =>
     upsertHostClientCert({ id: newId(), host: '', cert: { format: 'pfx' } });
@@ -284,9 +282,14 @@ function PerDomainCertificates() {
             </div>
             <CertificateOverride
               clientCert={entry.cert}
-              onCertChange={(cert: ClientCert | undefined) =>
-                upsertHostClientCert({ ...entry, cert: cert ?? { format: 'pfx' } })
-              }
+              onCertChange={(cert: ClientCert | undefined) => {
+                // Web / self-host can never use a per-domain certificate, so
+                // "Remove stored certificate" removes the entry; an empty stub
+                // would keep the notice (and the button) on screen. On desktop
+                // clearing keeps the host row for a new upload.
+                if (cert === undefined && !mtlsHere) removeHostClientCert(entry.id);
+                else upsertHostClientCert({ ...entry, cert: cert ?? { format: 'pfx' } });
+              }}
             />
           </div>
         ))}
