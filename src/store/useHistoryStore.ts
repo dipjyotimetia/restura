@@ -11,6 +11,7 @@ import { persist } from 'zustand/middleware';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
@@ -47,6 +48,24 @@ interface HistoryState {
 // state). Live cap is read from useSettingsStore.settings.maxHistoryItems.
 const DEFAULT_MAX_HISTORY_ITEMS = 100;
 const DEFAULT_PAGE_SIZE = 20;
+
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const HISTORY_STORE_VERSION = 5;
+
+/**
+ * `merge` drops per-request client-cert key material on web / self-host, but
+ * only in memory: a same-version row (e.g. a desktop backup restored on web)
+ * would keep it on disk until the next send. One forced write follows.
+ */
+const rewriteAfterHydrate = createRewriteAfterHydrate();
+
+/** The entry without client-cert key material where it cannot persist; same object when clean. */
+function historyItemClientCertForPlatform(item: HistoryItem): HistoryItem {
+  const request = item?.request;
+  if (!request || typeof request !== 'object') return item;
+  const scrubbed = requestClientCertForPlatform(request);
+  return scrubbed === request ? item : { ...item, request: scrubbed };
+}
 /**
  * Per-entry cap on the persisted response body (same as the console's
  * `PERSIST_BODY_LIMIT`). The whole history is one blob rewritten on every send,
@@ -367,10 +386,10 @@ export const useHistoryStore = create<HistoryState>()(
       name: 'history-storage',
       // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time
       // redaction (#924); v5: also scrub inline auth secrets (handles kept).
-      version: 5,
+      version: HISTORY_STORE_VERSION,
       storage: dexieStorageAdapters.history(),
       migrate: (persistedState, version) => {
-        if (holdNewerRow('history', 'history-storage', version, 5)) {
+        if (holdNewerRow('history', 'history-storage', version, HISTORY_STORE_VERSION)) {
           return persistedState as HistoryState;
         }
         let state = persistedState as HistoryState | null;
@@ -391,12 +410,25 @@ export const useHistoryStore = create<HistoryState>()(
         }
         return state as HistoryState;
       },
+      // Runs on every rehydrate (after `migrate` when the version changed), like
+      // the collection / request-tab / settings stores.
+      merge: (persistedState, currentState) => {
+        const persisted = (persistedState ?? {}) as Partial<HistoryState>;
+        const merged = { ...currentState, ...persisted };
+        if (!Array.isArray(merged.history)) return merged;
+        const history = merged.history.map(historyItemClientCertForPlatform);
+        if (history.some((item, i) => item !== merged.history[i])) {
+          rewriteAfterHydrate.mark();
+        }
+        return { ...merged, history };
+      },
       onRehydrateStorage: () => (state, error) => {
         if (error) {
           console.error('History store rehydration failed:', error);
         }
         if (state) {
           console.debug('History store rehydrated from Dexie successfully');
+          rewriteAfterHydrate.onHydrated(useHistoryStore);
         }
       },
       partialize: (state) => ({

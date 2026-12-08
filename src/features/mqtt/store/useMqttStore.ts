@@ -3,9 +3,10 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapMqttConnectionSecrets } from '@/features/mqtt/lib/mqttSecretReaper';
 import { emitMqttTimeline, toConsoleFrame } from '@/features/mqtt/lib/mqttStreamMirror';
-import { appendToConnectionLog, createConnectionListeners } from '@/lib/shared/message-cap';
+import { appendToConnectionLog } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
+import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
   type MqttPublishTemplate,
   migrateConnectionTemplates,

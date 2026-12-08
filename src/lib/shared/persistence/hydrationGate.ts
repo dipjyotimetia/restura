@@ -12,7 +12,7 @@
  */
 
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
-import { isPeerRehydrating, notePeerDroppedWrite, peerWriteGeneration } from './writeCoordination';
+import { isPeerRehydrating, peerWriteGeneration } from './writeCoordination';
 
 /**
  * Latest hydration read per `table/name`. `settled` flips when the read
@@ -73,10 +73,10 @@ export function captureWriteGate(key: string): WriteGate {
  * snapshot is dropped:
  *  - default merge: hydration overlays the row over memory, so the change is
  *    gone from memory too; disk and memory agree.
- *  - custom merges (settings/environment/console) may keep part of the change
- *    in memory; it reaches disk with the store's next write, or — during a peer
- *    rehydrate of a synced store — the adapter re-persists the merged state
- *    once the rehydrate settles (writeCoordination `notePeerDroppedWrite`).
+ *  - custom merges may keep part of the change in memory; it reaches disk only
+ *    with the store's next write. During a peer rehydrate of a synced store the
+ *    peer's row wins (last writer wins, see writeCoordination
+ *    `registerPeerRehydrator`): the dropped edit is not re-persisted.
  *  - migrated hydration: zustand writes again AFTER the merge; that snapshot
  *    is post-hydration and is written normally.
  * When the read found no row there is nothing to clobber, so the snapshot is
@@ -100,7 +100,6 @@ export async function hydrationAllows(
         `[dexie-storage] not writing "${key}": the change was made before the stored ` +
           `data finished loading and would overwrite it.`
       );
-      if (isPeerRehydrating(key)) notePeerDroppedWrite(key);
       return false;
     }
     const next = hydration.get(key);

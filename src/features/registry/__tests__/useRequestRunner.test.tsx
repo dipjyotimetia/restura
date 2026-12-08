@@ -672,11 +672,14 @@ describe('useRequestRunner', () => {
     });
   });
 
-  it('hands the active Secret references to the protocol as ctx.secretVariables', async () => {
+  it("hands the sending tab's Secret references to the protocol as ctx.secretVariables", async () => {
     const secretVariables = { apiKey: { kind: 'handle', id: 'handle-1' } };
+    const resolution = vi.fn((_tabId?: string) => ({ values: { host: 'x' }, secretVariables }));
     vi.doMock('@/lib/shared/activeRequestScopes', () => ({
-      buildActiveRequestVariableResolution: () => ({ values: { host: 'x' }, secretVariables }),
+      buildActiveRequestVariableResolution: resolution,
     }));
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const originTabId = useRequestStore.getState().activeTabId;
     const { protocolRegistry } = await import('../registry');
     let seen: { variables?: unknown; secretVariables?: unknown } = {};
     protocolRegistry.register({
@@ -708,6 +711,8 @@ describe('useRequestRunner', () => {
       );
     });
     expect(seen).toEqual({ variables: { host: 'x' }, secretVariables });
+    // Resolved for the sending tab captured at run start (like useHttpRequestPage).
+    expect(resolution).toHaveBeenCalledWith(originTabId ?? undefined);
     vi.doUnmock('@/lib/shared/activeRequestScopes');
   });
   describe('collection variables for non-HTTP single sends', () => {

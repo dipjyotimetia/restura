@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { saveRejectedSideRow } from '@/lib/shared/persistence/sideRows';
 import { isValidEnvironment } from '@/lib/shared/store-validators';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -48,11 +49,15 @@ interface EnvironmentState {
 
 const environmentStorage = dexieStorageAdapters.environments();
 
+/** Persisted schema version: `persist`, the newer-row guard and side rows read it. */
+const ENVIRONMENT_STORE_VERSION = 3;
+
 /**
- * Prefix of the rows (same encrypted table) holding environments rejected on
- * rehydration. Each rejection gets its own timestamped row so a later one never
- * overwrites an earlier backup; `__invalid-` marks it as a quarantine row for
- * backup counts.
+ * Prefix of the side rows holding environments rejected on rehydration, in the
+ * store's own table with the same protection as the live row (encrypted where
+ * the live row is). One row per distinct set of rejects (content-addressed,
+ * capped; see persistence/sideRows), so a later rejection never overwrites an
+ * earlier backup; `__invalid-` marks it as a quarantine row for backup counts.
  */
 const INVALID_ENVIRONMENTS_PREFIX = 'environment-storage__invalid-';
 
@@ -64,9 +69,9 @@ function isRecord(value: unknown): value is Record<string, unknown> {
  * Rehydration gate: keep the persisted environments that pass the schema and
  * set the rest aside instead of letting a malformed row reach the resolver.
  * zustand only calls `migrate` on a version mismatch, so this runs from
- * `merge`, on every hydration. Rejected rows go to a side row of the SAME
- * encrypted table (not the plaintext quarantine in `metadata`): environment
- * values can be secrets.
+ * `merge`, on every hydration. Rejected rows go to a side row of the store's
+ * own table (not the plaintext quarantine in `metadata`): environment values
+ * can be secrets.
  */
 function keepValidEnvironments(environments: readonly unknown[]): Environment[] {
   const valid = environments.filter(isValidEnvironment);
@@ -75,9 +80,9 @@ function keepValidEnvironments(environments: readonly unknown[]): Environment[] 
     console.error(
       `[environment-storage] set aside ${invalid.length} environment(s) that failed validation`
     );
-    void environmentStorage.setItem(`${INVALID_ENVIRONMENTS_PREFIX}${Date.now()}`, {
+    void saveRejectedSideRow('environments', INVALID_ENVIRONMENTS_PREFIX, {
       state: { environments: invalid },
-      version: 3,
+      version: ENVIRONMENT_STORE_VERSION,
     });
   }
   return valid;
@@ -246,10 +251,12 @@ export const useEnvironmentStore = create<EnvironmentState>()(
     }),
     {
       name: 'environment-storage',
-      version: 3,
+      version: ENVIRONMENT_STORE_VERSION,
       storage: environmentStorage,
       migrate: (persistedState, version) => {
-        if (holdNewerRow('environments', 'environment-storage', version, 3)) {
+        if (
+          holdNewerRow('environments', 'environment-storage', version, ENVIRONMENT_STORE_VERSION)
+        ) {
           return persistedState as EnvironmentState;
         }
         const state = persistedState as Partial<EnvironmentState> | null;

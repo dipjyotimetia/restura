@@ -12,6 +12,7 @@ import {
   createPersistedStore,
   syncPersistedStoreAcrossTabs,
 } from '@/lib/shared/persistence/createPersistedStore';
+import { saveRejectedSideRow } from '@/lib/shared/persistence/sideRows';
 
 /**
  * The renderer's workflow record intentionally contains only portable OWS
@@ -156,11 +157,13 @@ const WORKFLOW_STORE = 'workflows';
 const WORKFLOW_PERSIST_NAME = 'workflow-storage';
 const WORKFLOW_VERSION = 4;
 /**
- * Prefix of the side rows (same encrypted table) holding workflows rejected on
- * hydration, one timestamped row per rejection so a later one never overwrites
- * an earlier backup. Workflow documents are user content and live workflows
- * are encrypted, so rejects are not written to the plaintext `metadata`
- * quarantine. `__invalid-` marks it as a quarantine row for backups.
+ * Prefix of the side rows holding workflows rejected on hydration. They are
+ * stored in the store's own table, with the same protection as the live row
+ * (encrypted where the live row is), not in the plaintext `metadata`
+ * quarantine: workflow documents are user content. One row per distinct set
+ * of rejects (content-addressed, capped; see persistence/sideRows), so a later
+ * rejection never overwrites an earlier backup. `__invalid-` marks it as a
+ * quarantine row for backups.
  */
 export const INVALID_WORKFLOWS_PREFIX = `${WORKFLOW_PERSIST_NAME}__invalid-`;
 
@@ -187,16 +190,14 @@ export function hydratePersistedWorkflows(persisted: unknown): OwsStoredWorkflow
   }
   if (rejected.length > 0) {
     console.warn(`[workflows] quarantined ${rejected.length} invalid persisted workflow(s)`);
-    // The store's own (encrypted) storage; a hydration merge only runs once the store exists.
-    void useWorkflowStore.persist
-      .getOptions()
-      .storage?.setItem(`${INVALID_WORKFLOWS_PREFIX}${Date.now()}`, {
-        state: {
-          workflows: rejected,
-          reason: `invalid workflow record(s): ${reasons.slice(0, 5).join('; ')}`,
-        },
-        version: WORKFLOW_VERSION,
-      } as never);
+    // Not through the persist adapter: that would broadcast a row peers cannot rehydrate.
+    void saveRejectedSideRow(WORKFLOW_STORE, INVALID_WORKFLOWS_PREFIX, {
+      state: {
+        workflows: rejected,
+        reason: `invalid workflow record(s): ${reasons.slice(0, 5).join('; ')}`,
+      },
+      version: WORKFLOW_VERSION,
+    });
   }
   return workflows;
 }

@@ -1,22 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const { quarantineState, sideSetItem } = vi.hoisted(() => ({
+const { quarantineState, saveRejectedSideRow } = vi.hoisted(() => ({
   quarantineState: vi.fn(async () => undefined),
-  sideSetItem: vi.fn(async () => undefined),
+  saveRejectedSideRow: vi.fn(async () => null),
 }));
 vi.mock('@/lib/shared/persistence/quarantine', () => ({ quarantineState }));
-vi.mock('@/lib/shared/dexie-storage', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('@/lib/shared/dexie-storage')>();
-  const adapter = {
-    getItem: async () => null,
-    setItem: sideSetItem,
-    removeItem: async () => undefined,
-  };
-  return {
-    ...actual,
-    dexieStorageAdapters: { ...actual.dexieStorageAdapters, workflows: () => adapter },
-  };
-});
+vi.mock('@/lib/shared/persistence/sideRows', () => ({ saveRejectedSideRow }));
 
 import { useWorkflowStore } from '../useWorkflowStore';
 
@@ -131,9 +120,9 @@ describe('useWorkflowStore OWS workflows', () => {
     expect(useWorkflowStore.getState().workflows).toEqual([]);
   });
 
-  it('sets invalid persisted workflows aside in an encrypted side row, not plaintext metadata', () => {
+  it('sets invalid persisted workflows aside in a side row of its own table, not plaintext metadata', () => {
     quarantineState.mockClear();
-    sideSetItem.mockClear();
+    saveRejectedSideRow.mockClear();
     const good = useWorkflowStore.getState().createNewWorkflow('Good', 'collection-1');
     const legacy = { id: 'legacy-1', collectionId: 'collection-1', nodes: [], edges: [] };
     const merge = useWorkflowStore.persist.getOptions().merge as (
@@ -144,14 +133,16 @@ describe('useWorkflowStore OWS workflows', () => {
     const result = merge({ workflows: [good, legacy] }, useWorkflowStore.getState());
 
     expect(result.workflows.map((w) => w.id)).toEqual([good.id]);
-    // Same encrypted `workflows` table as the live row; never the metadata quarantine.
+    // Same `workflows` table as the live row; never the metadata quarantine.
     expect(quarantineState).not.toHaveBeenCalled();
-    expect(sideSetItem).toHaveBeenCalledTimes(1);
-    const [key, value] = sideSetItem.mock.calls[0] as unknown as [
+    expect(saveRejectedSideRow).toHaveBeenCalledTimes(1);
+    const [table, prefix, value] = saveRejectedSideRow.mock.calls[0] as unknown as [
+      string,
       string,
       { state: { workflows: unknown[]; reason: string }; version: number },
     ];
-    expect(key).toMatch(/^workflow-storage__invalid-\d+$/);
+    expect(table).toBe('workflows');
+    expect(prefix).toBe('workflow-storage__invalid-');
     expect(value.state.workflows).toEqual([legacy]);
     expect(value.state.reason).toContain('legacy-1');
     expect(value.version).toBe(4);
@@ -164,9 +155,9 @@ describe('useWorkflowStore OWS workflows', () => {
       p: unknown,
       c: unknown
     ) => unknown;
-    sideSetItem.mockClear();
+    saveRejectedSideRow.mockClear();
     merge({ workflows: [good] }, useWorkflowStore.getState());
     expect(quarantineState).not.toHaveBeenCalled();
-    expect(sideSetItem).not.toHaveBeenCalled();
+    expect(saveRejectedSideRow).not.toHaveBeenCalled();
   });
 });

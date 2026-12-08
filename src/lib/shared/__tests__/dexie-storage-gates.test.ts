@@ -98,11 +98,10 @@ describe('dexie storage write gates', () => {
     await vi.waitFor(async () => expect(await stored('globals', 'console')).toEqual(value(43)));
   });
 
-  it('a write queued before a peer write is skipped and the merged state re-persisted', async () => {
+  it('a write queued before a peer write is skipped (the peer row wins)', async () => {
     const storage = createDexieStorage<{ n: number }>({ tableName: 'collections' });
     await storage.getItem('q');
-    const repersist = vi.fn(async () => undefined);
-    registerPeerRehydrator('collections', 'q', () => storage.getItem('q'), repersist);
+    registerPeerRehydrator('collections', 'q', () => storage.getItem('q'));
 
     const realPut = db.collections.put.bind(db.collections);
     let releasePut: () => void = () => undefined;
@@ -128,10 +127,11 @@ describe('dexie storage write gates', () => {
         ([row]) => (row as { encryptedData: string }).encryptedData === JSON.stringify(value(2))
       )
     ).toBe(false);
-    await vi.waitFor(() => expect(repersist).toHaveBeenCalledTimes(1));
   });
 
-  it('an edit made during a peer rehydrate is re-persisted once the rehydrate settles', async () => {
+  // Last writer wins: the dropped edit is not re-persisted (memory already holds
+  // the peer's row after the merge, so re-writing could not recover it).
+  it('an edit made during a peer rehydrate loses to the peer row', async () => {
     type S = { n: number; local: string; setLocal: (l: string) => void };
     await seed('globals', 'peer-edit', { state: { n: 1, local: 'a' }, version: 1 });
     const base = createPersistedStore<S>({
@@ -142,14 +142,7 @@ describe('dexie storage write gates', () => {
       partialize: (s) => ({ n: s.n, local: s.local }),
     });
     const useStore = create<S>()(
-      persist((set) => ({ n: 0, local: '', setLocal: (local) => set({ local }) }), {
-        ...base,
-        // A custom merge that keeps the local field (like settings/console do).
-        merge: (persisted, current) =>
-          current.local
-            ? { ...current, n: (persisted as Partial<S>).n ?? current.n }
-            : { ...current, ...(persisted as Partial<S>) },
-      })
+      persist((set) => ({ n: 0, local: '', setLocal: (local) => set({ local }) }), base)
     );
     syncPersistedStoreAcrossTabs(useStore);
     await vi.waitFor(() => expect(useStore.persist.hasHydrated()).toBe(true));
@@ -162,10 +155,9 @@ describe('dexie storage write gates', () => {
     useStore.getState().setLocal('b'); // snapshot issued before the rehydrate read settled
     held.release();
 
-    await vi.waitFor(async () =>
-      expect((await stored('globals', 'peer-edit')).state).toEqual({ n: 9, local: 'b' })
-    );
-    expect(useStore.getState()).toMatchObject({ n: 9, local: 'b' });
+    await vi.waitFor(() => expect(useStore.getState()).toMatchObject({ n: 9, local: 'a' }));
+    await new Promise((res) => setTimeout(res, 30));
+    expect((await stored('globals', 'peer-edit')).state).toEqual({ n: 9, local: 'a' });
   });
 
   it('a hand-wired migrate never writes back a row from a newer build', async () => {

@@ -13,6 +13,7 @@ import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { Collection, CollectionItem } from '@/types';
@@ -165,12 +166,14 @@ interface CollectionState {
   ) => void;
 }
 
+/** Persisted schema version: `persist` and the newer-row guard both read it. */
+const COLLECTION_STORE_VERSION = 5;
+
 /**
  * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
- * keep client-cert plaintext on disk until the next write. Set by `merge` when
- * it removed key material; `onRehydrateStorage` then writes once.
+ * keep client-cert plaintext on disk until the next write.
  */
-let rewriteAfterHydrate = false;
+const rewriteAfterHydrate = createRewriteAfterHydrate();
 
 export const useCollectionStore = create<CollectionState>()(
   persist(
@@ -296,7 +299,7 @@ export const useCollectionStore = create<CollectionState>()(
       // placeholder folders → native items (#1209); v5: per-request client-cert
       // key material dropped on web (the bump makes zustand rewrite the row so
       // plaintext stored before v5 leaves disk; the scrub itself is in `merge`).
-      version: 5,
+      version: COLLECTION_STORE_VERSION,
       storage: dexieStorageAdapters.collections(),
       // #896: saved MCP credentials never reach the browser's unencrypted
       // IndexedDB (desktop passes through — its store is keychain-encrypted).
@@ -310,7 +313,7 @@ export const useCollectionStore = create<CollectionState>()(
         activeCollectionId: state.activeCollectionId,
       }),
       migrate: (persistedState, version) => {
-        if (holdNewerRow('collections', 'collection-storage', version, 5)) {
+        if (holdNewerRow('collections', 'collection-storage', version, COLLECTION_STORE_VERSION)) {
           return persistedState as CollectionState;
         }
         let state = persistedState as CollectionState | null;
@@ -333,7 +336,7 @@ export const useCollectionStore = create<CollectionState>()(
         if (!Array.isArray(merged.collections)) return merged;
         const collections = collectionsClientCertForPlatform(merged.collections);
         if (collections.some((collection, i) => collection !== merged.collections[i])) {
-          rewriteAfterHydrate = true;
+          rewriteAfterHydrate.mark();
         }
         return { ...merged, collections };
       },
@@ -343,11 +346,7 @@ export const useCollectionStore = create<CollectionState>()(
         }
         if (state) {
           console.debug('Collection store rehydrated from Dexie successfully');
-          if (rewriteAfterHydrate) {
-            rewriteAfterHydrate = false;
-            // A no-op update still runs persist's write of the scrubbed state.
-            useCollectionStore.setState((current) => current);
-          }
+          rewriteAfterHydrate.onHydrated(useCollectionStore);
         }
       },
     }

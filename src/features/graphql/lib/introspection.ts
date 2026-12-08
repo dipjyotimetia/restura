@@ -87,6 +87,11 @@ export interface IntrospectionOptions {
    */
   request?: HttpRequest;
   timeout?: number;
+  /**
+   * The tab the introspection is for: variables resolve with its collection's
+   * scope. Omitted, the active tab's (read when each attempt starts).
+   */
+  tabId?: string;
 }
 
 /**
@@ -178,7 +183,7 @@ async function attemptIntrospection(
   // The store pass is pinned to this request's collection now: the executor
   // resolves after awaits, when another tab may be active.
   const { values, secretVariables, sendSecretNames, collectionId } =
-    buildActiveRequestVariableResolution();
+    buildActiveRequestVariableResolution(options.tabId);
   const { response, transportOk } = await executeRequest({
     request: buildIntrospectionRequest(endpoint, options.request, timeout, query),
     envVars: values,
