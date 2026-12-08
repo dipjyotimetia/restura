@@ -11,14 +11,14 @@ import { join } from 'node:path';
 import type { GrpcRequest, HttpRequest } from '@shared/types';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import type { Reporter } from '../../reporters/types';
-import type { LoadedRequest } from '../collectionLoader';
+import type { LoadedRequest, LoadedRequestBase } from '../collectionLoader';
 import { executeHttp } from '../executors/http';
 import { runCollection } from '../runner';
 import { applyPreRequestMetadata, runPreRequestScript } from '../scriptRunner';
 
 const runCtx = { collectionVars: {}, iterationData: {}, iteration: 0, iterationCount: 1 };
 
-function httpItem(extra: Partial<LoadedRequest> = {}): LoadedRequest {
+function httpItem(extra: Partial<LoadedRequestBase> = {}): LoadedRequest {
   const request: HttpRequest = {
     id: 'h1',
     name: 'Echo',
@@ -36,7 +36,7 @@ function httpItem(extra: Partial<LoadedRequest> = {}): LoadedRequest {
   return { relativePath: 'a.http', folderPath: [], type: 'http', request, ...extra };
 }
 
-function grpcItem(extra: Partial<LoadedRequest> = {}): LoadedRequest {
+function grpcItem(extra: Partial<LoadedRequestBase> = {}): LoadedRequest {
   const request: GrpcRequest = {
     id: 'g1',
     name: 'Call',

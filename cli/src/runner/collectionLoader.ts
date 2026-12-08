@@ -49,7 +49,7 @@ export type LoadedWebSocketRequest = WebSocketRequest & {
 };
 
 /** Fields every loaded request carries, whatever its protocol. */
-interface LoadedRequestBase {
+export interface LoadedRequestBase {
   /** Absolute path to the source file when loaded from a directory layout. */
   filePath?: string;
   /** A friendly identifier for reporting — folder path + name (or legacy file path). */

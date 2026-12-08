@@ -8,7 +8,7 @@
  */
 import type { GrpcRequest, HttpRequest, McpRequest, SseRequest } from '@shared/types';
 import { describe, expect, it } from 'vitest';
-import type { LoadedRequest } from '../../cli/src/runner/collectionLoader';
+import type { LoadedRequest, LoadedRequestBase } from '../../cli/src/runner/collectionLoader';
 import type { ExecuteOutcome } from '../../cli/src/runner/executors/types';
 import {
   applyPreRequestMetadata,
@@ -26,7 +26,7 @@ const runCtx = (): ScriptRunContext => ({
 
 const vars = { host: 'api.example.com', tenant: 'acme', tok: 's3cret' };
 
-function httpItem(extra: Partial<LoadedRequest> = {}, req: Partial<HttpRequest> = {}) {
+function httpItem(extra: Partial<LoadedRequestBase> = {}, req: Partial<HttpRequest> = {}) {
   const request: HttpRequest = {
     id: 'h1',
     name: 'Get user',
@@ -53,7 +53,7 @@ function httpItem(extra: Partial<LoadedRequest> = {}, req: Partial<HttpRequest> 
   } satisfies LoadedRequest;
 }
 
-function grpcItem(extra: Partial<LoadedRequest> = {}, req: Partial<GrpcRequest> = {}) {
+function grpcItem(extra: Partial<LoadedRequestBase> = {}, req: Partial<GrpcRequest> = {}) {
   const request: GrpcRequest = {
     id: 'g1',
     name: 'Echo',
