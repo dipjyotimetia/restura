@@ -13,7 +13,13 @@ import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { ConsoleEntrySchema } from '@/lib/shared/store-validators';
 import { truncateForPersist as truncate } from '@/lib/shared/utils';
-import type { Response as ApiResponse, GrpcRequest, HttpRequest, RequestBody } from '@/types';
+import type {
+  Response as ApiResponse,
+  GrpcRequest,
+  HttpMethod,
+  HttpRequest,
+  RequestBody,
+} from '@/types';
 
 export type ConsoleProtocol =
   | 'http'
@@ -667,10 +673,12 @@ function shapeToHttpRequest(
     const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
     body = { type: looksJson ? 'json' : 'text', raw: rawBody };
   }
-  // A captured/disk-log method is untrusted text: keep it only when it is a
-  // sendable method token (same policy as the wire), else fall back to GET.
+  // A captured/disk-log method is untrusted text: normalise it when it is a
+  // sendable method token. Otherwise keep it as captured so the wire policy
+  // refuses it visibly on send, rather than silently rewriting it to GET
+  // (which would send a different request than the one recorded).
   const checked = checkHttpMethod(method);
-  const httpMethod = checked.ok ? checked.method : 'GET';
+  const httpMethod: HttpMethod = checked.ok ? checked.method : method.trim() || 'GET';
   return {
     id: uuidv4(),
     name: `${httpMethod} ${url}`,

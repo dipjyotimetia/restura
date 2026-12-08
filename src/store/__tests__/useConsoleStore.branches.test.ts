@@ -327,6 +327,17 @@ describe('console draft conversion', () => {
     });
   });
 
+  it('normalises a valid captured method and keeps a refused one as captured', () => {
+    expect(diskEntryToHttpRequest('post', 'https://x/y')).toMatchObject({
+      method: 'POST',
+      name: 'POST https://x/y',
+    });
+    // Not rewritten to GET: the draft must not send a different request than
+    // the one recorded; the wire refuses TRACE on send.
+    expect(diskEntryToHttpRequest('TRACE', 'https://x/y')).toMatchObject({ method: 'TRACE' });
+    expect(diskEntryToHttpRequest('  ', 'https://x/y')).toMatchObject({ method: 'GET' });
+  });
+
   it('refuses to build a curl command for entries that are not HTTP-exportable', () => {
     expect(
       entryToCurl(
