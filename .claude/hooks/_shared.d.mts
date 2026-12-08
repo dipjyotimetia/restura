@@ -1,0 +1,38 @@
+// Types for _shared.mjs, for the TypeScript tests that import it.
+
+export interface ChangedFiles {
+  committed: Set<string>;
+  working: Set<string>;
+  all: Set<string>;
+}
+
+export interface VerifyStamp {
+  ok: boolean;
+  signature: string;
+  at?: string;
+  steps?: string[];
+  manual?: number;
+}
+
+export function projectDir(): string;
+// biome-ignore lint/suspicious/noExplicitAny: hook payloads are untyped JSON; each hook reads its own fields.
+export function readPayload(): any;
+export function projectRelative(file: string | undefined, cwd?: string): string | null;
+export function binPath(name: string, cwd?: string): string | null;
+export function changedFiles(cwd?: string): ChangedFiles;
+export function firstTimeFor(markerName: string, signature: string, cwd?: string): boolean;
+export function tsvField(value: unknown): string;
+export function appendMetric(name: string, fields: unknown[], cwd?: string): void;
+
+export const VERIFY_ROOTS: string[];
+export const VERIFY_CODE_EXT: RegExp;
+export function isVerifiable(path: string): boolean;
+export function gitDir(cwd?: string): string | null;
+export function contentSignature(files: Iterable<string>, cwd?: string): string;
+export const VERIFY_STAMP: string;
+export function readVerifyStamp(cwd?: string): VerifyStamp | null;
+export function writeVerifyStamp(stamp: VerifyStamp, cwd?: string): boolean;
+export function verifyStatus(
+  cwd?: string,
+  changed?: Pick<ChangedFiles, 'all'> | null
+): { files: string[]; signature: string | null; verified: boolean };

@@ -34,7 +34,7 @@ describe('Claude Stop hook', () => {
 
     const parsed = JSON.parse(output) as { decision?: string; reason?: string };
     expect(parsed.decision).toBe('block');
-    expect(parsed.reason).toContain('type-check reminder');
+    expect(parsed.reason).toContain('run the `verify` skill');
   });
 
   it('reminds to launch the desktop app when electron paths changed', () => {
@@ -125,15 +125,15 @@ describe('Claude Stop hook', () => {
       });
     const reason = (out: string) => (out ? (JSON.parse(out) as { reason: string }).reason : '');
 
-    // type-check runs (and, before the fix, wrote its marker) before lint throws.
-    expect(reason(run('lint'))).toContain('type-check reminder');
+    // verify runs (and, before the fix, wrote its marker) before lint throws.
+    expect(reason(run('lint'))).toContain('run the `verify` skill');
     // The emitted reminder is deduped on the next stop.
     expect(run()).toBe('');
 
     // A throw in an EARLIER check must not lose a later reminder either.
     writeFileSync(join(temp, 'src', 'other.ts'), 'export const other = 1;\n');
     execFileSync('git', ['add', 'src/other.ts'], { cwd: temp, stdio: 'ignore' });
-    expect(reason(run('docs-site'))).toContain('type-check reminder');
+    expect(reason(run('docs-site'))).toContain('run the `verify` skill');
   });
 
   it('a reminder whose emission is lost is not marked as seen', () => {
@@ -158,6 +158,38 @@ describe('Claude Stop hook', () => {
       });
     // Emission itself fails: nothing reaches Claude, so nothing may be marked seen.
     expect(run('emit')).toBe('');
-    expect(run()).toContain('type-check reminder');
+    expect(run()).toContain('run the `verify` skill');
+  });
+
+  it('stays quiet once a passing verify stamp covers the current content, and fires again after an edit', async () => {
+    const { contentSignature, VERIFY_STAMP } = await import('../.claude/hooks/_shared.mjs');
+    const temp = mkdtempSync(join(tmpdir(), 'restura-stop-hook-stamp-'));
+    const hooksDir = join(temp, '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    mkdirSync(join(temp, 'src'), { recursive: true });
+    cpSync(resolve(process.cwd(), '.claude/hooks/_shared.mjs'), join(hooksDir, '_shared.mjs'));
+    cpSync(
+      resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
+      join(hooksDir, 'stop-checks.mjs')
+    );
+    writeFileSync(join(temp, 'src', 'changed.ts'), 'export const changed = true;\n');
+    writeFileSync(join(temp, '.gitignore'), '.claude/\n');
+    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
+    execFileSync('git', ['add', 'src/changed.ts'], { cwd: temp, stdio: 'ignore' });
+    writeFileSync(
+      join(temp, '.git', VERIFY_STAMP),
+      JSON.stringify({ ok: true, signature: contentSignature(['src/changed.ts'], temp) })
+    );
+    const run = () =>
+      execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
+        cwd: temp,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+        input: JSON.stringify({ session_id: 's', hook_event_name: 'Stop' }),
+        encoding: 'utf8',
+      });
+    expect(run()).toBe('');
+
+    writeFileSync(join(temp, 'src', 'changed.ts'), 'export const changed = false;\n');
+    expect(run()).toContain('run the `verify` skill');
   });
 });

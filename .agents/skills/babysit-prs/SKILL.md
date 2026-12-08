@@ -27,12 +27,13 @@ interval polling — events push, polls burn tokens.
    then `git push --force-with-lease` with hooks enabled (no `--no-verify`).
    Leave `merge-lane:hold` PRs alone.
 3. **CI red?** Read the failing job log, reproduce locally with the matching
-   gate (`npm run type-check:all`, `lint`, `test:run`, …), fix, push. CI here
+   gate (`npm run type-check:all`, `lint`, `test:run`, …), fix, run
+   `npm run verify:changed` until it passes (the `verify` skill), push. CI here
    runs the test suite in the background of the validate job — check the
    "Wait for tests" step for the real test outcome, not just the first red
    step.
 4. **Unresolved review comments?** For each: if the fix is unambiguous and
-   scoped, apply it, push, and resolve the thread. If a comment is ambiguous
+   scoped, apply it, pass `npm run verify:changed`, push, and resolve the thread. If a comment is ambiguous
    or asks for an architectural change, do NOT guess — surface it to the user
    with your reading of the options. Count review rounds per PR (one round =
    one push answering reviewer findings); after three rounds stop pushing

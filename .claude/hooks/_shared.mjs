@@ -39,14 +39,14 @@ export function binPath(name, cwd = projectDir()) {
 
 // Files changed on this branch, computed in a SINGLE git pass:
 //   committed = merge-base(default branch)..HEAD
-//   working   = staged + unstaged (porcelain, rename-aware)
+//   working   = staged + unstaged + untracked files (porcelain, rename-aware;
+//               -uall so a new folder lists its files, not just `dir/`)
 //   all       = union
 // Returns forward-slashed repo-relative paths.
 export function changedFiles(cwd = projectDir()) {
-  const git = (cmd) =>
-    execSync(`git ${cmd}`, { cwd, stdio: ['ignore', 'pipe', 'ignore'] })
-      .toString()
-      .trim();
+  const gitRaw = (cmd) =>
+    execSync(`git ${cmd}`, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
+  const git = (cmd) => gitRaw(cmd).trim();
 
   let base = '';
   for (const ref of ['origin/main', 'main', 'origin/master', 'master']) {
@@ -71,7 +71,10 @@ export function changedFiles(cwd = projectDir()) {
 
   const working = new Set();
   try {
-    for (const line of git('status --porcelain').split('\n')) {
+    // Not trimmed: porcelain lines start with a status column that may be a
+    // space (` M path`); trimming would shift the first line's path.
+    const status = gitRaw('status --porcelain --untracked-files=all');
+    for (const line of status.split('\n')) {
       if (!line) continue;
       const rest = line.slice(3);
       const name = rest.includes(' -> ') ? rest.split(' -> ').pop() : rest;
@@ -122,5 +125,98 @@ export function appendMetric(name, fields, cwd = projectDir()) {
     appendFileSync(logPath, `${[new Date().toISOString(), ...fields.map(tsvField)].join('\t')}\n`);
   } catch {
     // best-effort; metrics must never break a hook
+  }
+}
+
+// --- verification stamp -------------------------------------------------------
+// `scripts/verify-changed.mjs` (the deterministic half of the `verify` skill)
+// writes a stamp after every check it ran passed. The stamp records a signature
+// of the CONTENT of every verifiable changed file, so it survives a commit (the
+// content is unchanged) and goes stale on any later edit. The Stop hook and the
+// commit gate in guard-bash.mjs compare it with the current signature.
+
+// Code the verify loop can check. Docs-only and config-only branches need no stamp.
+export const VERIFY_ROOTS = [
+  'src/',
+  'shared/',
+  'electron/',
+  'worker/',
+  'echo/',
+  'echo-local/',
+  'cli/',
+  'extension/',
+  'tests/',
+  'scripts/',
+  '.claude/hooks/',
+];
+export const VERIFY_CODE_EXT = /\.(ts|tsx|mts|cts|mjs|cjs|js|jsx)$/;
+export const isVerifiable = (p) =>
+  VERIFY_CODE_EXT.test(p) && VERIFY_ROOTS.some((r) => p.startsWith(r));
+
+// Absolute git dir (works in linked worktrees, where `.git` is a file). null outside a repo.
+export function gitDir(cwd = projectDir()) {
+  try {
+    return execSync('git rev-parse --absolute-git-dir', {
+      cwd,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return null;
+  }
+}
+
+// sha256 over each verifiable file's path + content hash ('deleted' when gone).
+export function contentSignature(files, cwd = projectDir()) {
+  const lines = [...files].sort().map((f) => {
+    let digest = 'deleted';
+    try {
+      digest = createHash('sha1')
+        .update(readFileSync(path.join(cwd, f)))
+        .digest('hex');
+    } catch {
+      // deleted or unreadable: still part of the change
+    }
+    return `${f}\0${digest}`;
+  });
+  return createHash('sha256').update(lines.join('\n')).digest('hex');
+}
+
+export const VERIFY_STAMP = 'restura-verify-stamp';
+
+export function readVerifyStamp(cwd = projectDir()) {
+  const dir = gitDir(cwd);
+  if (!dir) return null;
+  try {
+    return JSON.parse(readFileSync(path.join(dir, VERIFY_STAMP), 'utf8'));
+  } catch {
+    return null;
+  }
+}
+
+export function writeVerifyStamp(stamp, cwd = projectDir()) {
+  const dir = gitDir(cwd);
+  if (!dir) return false;
+  try {
+    writeFileSync(path.join(dir, VERIFY_STAMP), `${JSON.stringify(stamp, null, 2)}\n`);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// { files, signature, verified }. `files` empty = nothing to verify (verified: true).
+// Never throws: outside a repo it reports nothing to verify.
+export function verifyStatus(cwd = projectDir(), changed = null) {
+  try {
+    const all = (changed ?? changedFiles(cwd)).all;
+    const files = [...all].filter(isVerifiable).sort();
+    if (files.length === 0) return { files, signature: null, verified: true };
+    const signature = contentSignature(files, cwd);
+    const stamp = readVerifyStamp(cwd);
+    return { files, signature, verified: stamp?.signature === signature && stamp?.ok === true };
+  } catch {
+    return { files: [], signature: null, verified: true };
   }
 }

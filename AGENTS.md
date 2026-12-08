@@ -14,12 +14,17 @@ npm run type-check:all      # all tsconfigs — what CI runs (`type-check` is re
 npm run lint                # Biome
 npx vitest run path/to/file.test.ts
 npm run architecture:check  # boundaries, IPC wiring, invariant ratchets
+npm run verify:changed      # checks for exactly what changed; run before calling work done (`verify` skill)
 npm run validate            # full gate: static + tests + all builds
 npm run electron:dev
 npm run worktree:setup      # first command in any linked worktree
 ```
 
 Folder map: `docs/agents/codebase-map.md`. The main folders have their own `AGENTS.md` with scoped commands.
+
+## Verification loop
+
+A successful edit is not a result; a passing run is. After any code change, run the `verify` skill (`npm run verify:changed`), fix and rerun until it passes, and do or rule out every MANUAL item it prints. After three failed rounds on the same check, stop and ask. Never weaken a check to get green. A pass stamps the content it checked, and the Stop hook and the commit gate read that stamp (ADR 0032, verification-loop amendment).
 
 ## Invariants no gate checks
 

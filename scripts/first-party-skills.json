@@ -10,6 +10,7 @@
     "roadmap-sync",
     "ship-check",
     "skill-report",
-    "triage-maintenance"
+    "triage-maintenance",
+    "verify"
   ]
 }

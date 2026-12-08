@@ -13,6 +13,9 @@ function sandbox(hooks: string[]): { temp: string; hooksDir: string } {
   for (const h of ['_shared.mjs', ...hooks]) {
     cpSync(resolve(process.cwd(), '.claude/hooks', h), join(hooksDir, h));
   }
+  // The copied hooks are harness, not the change under test (untracked files
+  // count as changed code for the Stop hook's verify check).
+  writeFileSync(join(temp, '.gitignore'), '.claude/\n');
   return { temp, hooksDir };
 }
 
@@ -140,7 +143,7 @@ describe('stop-checks outcome logging', () => {
     expect(lines).toHaveLength(1);
     const cols = (lines[0] ?? '').split('\t');
     expect(cols[1]).toBe('sess-stop');
-    expect(cols[2]).toContain('type-check');
+    expect(cols[2]).toContain('verify');
     expect(cols[3]).toBe('blocked');
     expect(log).not.toContain(SECRET);
     expect(log).not.toContain('reminder:');
