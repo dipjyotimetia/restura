@@ -3,6 +3,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
 import { isElectron } from '@/lib/shared/platform';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
@@ -121,6 +122,27 @@ export function scrubClientCertKeyMaterial(settings: AppSettings): AppSettings {
   }
   return next;
 }
+
+/** True when some client certificate in `settings` still holds private material. */
+export function settingsHoldClientCertKeyMaterial(settings: AppSettings): boolean {
+  if (!settings || typeof settings !== 'object') return false;
+  const holds = (cert: ClientCert | undefined) =>
+    !!cert &&
+    typeof cert === 'object' &&
+    Object.keys(withoutClientCertKeyMaterial(cert)).length !== Object.keys(cert).length;
+  return (
+    holds(settings.clientCert) ||
+    (Array.isArray(settings.clientCertificates) &&
+      settings.clientCertificates.some((entry) => holds(entry?.cert)))
+  );
+}
+
+/**
+ * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
+ * keep plaintext on disk until the next write. Set by `merge` when it removed
+ * key material; `onRehydrateStorage` then writes the scrubbed state once.
+ */
+let rewriteAfterHydrate = false;
 
 function scrubForPlatform(settings: AppSettings): AppSettings {
   return clientCertKeyMaterialAllowed() ? settings : scrubClientCertKeyMaterial(settings);
@@ -277,6 +299,9 @@ export const useSettingsStore = create<SettingsState>()(
       version: 5,
       storage: dexieStorageAdapters.settings(),
       migrate: (persistedState, version) => {
+        if (holdNewerRow('settings', 'app-settings-storage', version, 5)) {
+          return persistedState as SettingsState;
+        }
         let resolved = persistedState as SettingsState;
         // v3→v4: the default layout changed from vertical to horizontal. v3
         // persisted a concrete 'vertical' default, so a deliberate vertical
@@ -312,22 +337,30 @@ export const useSettingsStore = create<SettingsState>()(
       merge: (persistedState, currentState) => {
         if (typeof persistedState !== 'object' || persistedState === null) return currentState;
         const persisted = persistedState as Partial<SettingsState>;
+        const validated = validatePersistedSettings(persisted.settings, defaultSettings);
+        if (!clientCertKeyMaterialAllowed() && settingsHoldClientCertKeyMaterial(validated)) {
+          rewriteAfterHydrate = true;
+        }
         return {
           ...currentState,
           ...persisted,
-          settings: scrubForPlatform(
-            validatePersistedSettings(persisted.settings, defaultSettings)
-          ),
+          settings: scrubForPlatform(validated),
         };
       },
       // Belt and braces: whatever reaches the store, web never writes key material.
-      partialize: (state) => ({ ...state, settings: scrubForPlatform(state.settings) }),
+      // Data fields only: actions are not persisted.
+      partialize: (state) => ({ settings: scrubForPlatform(state.settings) }),
       onRehydrateStorage: () => (state, error) => {
         if (error) {
           console.error('Settings store rehydration failed:', error);
         }
         if (state) {
           console.debug('Settings store rehydrated from Dexie successfully');
+          if (rewriteAfterHydrate) {
+            rewriteAfterHydrate = false;
+            // A no-op update still runs persist's write of the scrubbed state.
+            useSettingsStore.setState((current) => current);
+          }
         }
       },
     }

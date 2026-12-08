@@ -5,10 +5,9 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { Label } from '@/components/ui/label';
 import SecretInput from '@/features/auth/components/SecretInput';
-import { isCapableHere } from '@/lib/shared/capabilities';
 import { readFileAsBase64, readFileAsText } from '@/lib/shared/file-utils';
 import { looksLikePemCertificate, looksLikePemPrivateKey } from '@/lib/shared/pemValidation';
-import { isElectron } from '@/lib/shared/platform';
+import { clientCertKeyMaterialAllowed } from '@/store/useSettingsStore';
 import type { ClientCert } from '@/types';
 
 interface CertificateOverrideProps {
@@ -23,7 +22,7 @@ interface CertificateOverrideProps {
  * accepted into renderer state (ADR-0007, `http.mtls` capability).
  */
 export function CertificateOverride(props: CertificateOverrideProps) {
-  if (!isCapableHere('http.mtls', isElectron())) {
+  if (!clientCertKeyMaterialAllowed()) {
     return <ClientCertUnavailableNotice {...props} />;
   }
   return <CertificateOverrideEditor {...props} />;

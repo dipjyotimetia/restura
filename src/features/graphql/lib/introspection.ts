@@ -185,7 +185,7 @@ async function attemptIntrospection(
     secretVariables,
     secretNames: sendSecretNames,
     globalSettings: useSettingsStore.getState().settings,
-    resolveVariables: collectionScopedResolver(collectionId ?? null),
+    resolveVariables: collectionScopedResolver(collectionId),
   });
 
   if (!transportOk) {

@@ -164,6 +164,45 @@ function requestProxy(
   return { ok: true, kind: 'proxy', uri, token };
 }
 
+/** Client certificates already warned about, so a run warns once rather than per item. */
+const warnedKeylessClientCerts = new Set<string>();
+
+/**
+ * A saved client certificate without usable private material (no `.pfx`, or a
+ * PEM cert without its key) cannot be presented. That is the shape of every
+ * certificate saved outside the desktop app, which never stores the key
+ * (ADR-0007). Unless the run supplies `--client-cert` / `--client-key`, say so
+ * once on stderr instead of silently sending without mTLS. An empty `{format}`
+ * stub (a cleared certificate) says nothing.
+ */
+export function keylessClientCertWarning(
+  settings: RequestSettingsOverride | undefined,
+  runTls: ExecuteOptions['tls']
+): string | undefined {
+  const cc = settings?.clientCert;
+  if (!cc || cc.pfx || (cc.cert && cc.key)) return undefined;
+  if (!cc.cert && !cc.key && cc.passphrase === undefined) return undefined;
+  if (runTls?.cert && runTls.key) return undefined;
+  return (
+    "[restura] WARNING: a request's saved client certificate has no private key " +
+    '(only the desktop app stores one), so it is sent without mTLS. ' +
+    'Pass --client-cert and --client-key to present a certificate.\n'
+  );
+}
+
+function warnKeylessClientCert(
+  settings: RequestSettingsOverride | undefined,
+  runTls: ExecuteOptions['tls']
+): void {
+  const warning = keylessClientCertWarning(settings, runTls);
+  if (!warning) return;
+  const cc = settings?.clientCert;
+  const id = `${cc?.format ?? ''}:${cc?.cert ?? ''}`;
+  if (warnedKeylessClientCerts.has(id)) return;
+  warnedKeylessClientCerts.add(id);
+  process.stderr.write(warning);
+}
+
 /**
  * A dispatcher for this request when its settings need one (the caller closes
  * it once the response is read), `undefined` to use the run's transport, or a
@@ -181,6 +220,7 @@ export function requestDispatcher(
 ): { ok: true; dispatcher?: Dispatcher } | Refusal {
   const tls = requestConnectOptions(settings, opts.ignoreCollectionTlsOverrides === true);
   if (!tls.ok) return tls;
+  warnKeylessClientCert(settings, opts.tls);
   const proxy = requestProxy(settings, url, opts.allowLocalhost);
   if (!proxy.ok) return proxy;
   if (Object.keys(tls.connect).length === 0 && proxy.kind === 'none') return { ok: true };

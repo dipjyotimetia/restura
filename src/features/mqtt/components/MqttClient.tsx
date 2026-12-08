@@ -46,6 +46,7 @@ import {
   newTemplateId,
   nextTemplateName,
 } from '@/lib/shared/streaming/messageTemplates';
+import { getActiveStreamingVariableScope } from '@/lib/shared/streaming/messageVariables';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { useActiveTabId } from '@/store/selectors';
 import { useMqttComposer } from '../hooks/useMqttComposer';
@@ -191,6 +192,9 @@ function MqttClient() {
   const handleConnect = async (): Promise<void> => {
     if (!connection) return;
     connectError.markAttempt();
+    // Pinned before the secret writes are awaited: a tab switch meanwhile must
+    // not resolve {{broker}} from another collection's scope.
+    const scope = getActiveStreamingVariableScope();
     let next = connection;
     // Typed secrets become main-process handles; the connect IPC then carries
     // only the handle reference (ADR-0007).
@@ -229,7 +233,10 @@ function MqttClient() {
       return;
     }
     // The broker URL may hold {{var}} tokens (e.g. from a collection preset, #984).
-    await mqttManager.connect({ ...next, brokerUrl: resolveMqttText(next.id, next.brokerUrl) });
+    await mqttManager.connect({
+      ...next,
+      brokerUrl: resolveMqttText(next.id, next.brokerUrl, scope),
+    });
   };
 
   const handleDisconnect = async (): Promise<void> => {

@@ -1,4 +1,9 @@
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
+import {
+  captureStorageWriteGate,
+  setStorageItemGated,
+  type WriteGate,
+} from './persistence/hydrationGate';
 
 /**
  * Wrap a persist storage so rapid `setItem` calls coalesce into one write.
@@ -11,6 +16,11 @@ import type { PersistStorage, StorageValue } from 'zustand/middleware';
  * trailing write `waitMs` after activity stops, with `maxWaitMs` so a long burst
  * still checkpoints, plus a flush on page hide so the final state isn't lost.
  * `getItem`/`removeItem` pass through; persistence is best-effort either way.
+ *
+ * The inner Dexie adapter's write gate (pre-hydration snapshot, peer-write
+ * generation) is captured when a snapshot is RECEIVED, not when it is flushed:
+ * a snapshot received before hydration settled is still recognised as built on
+ * defaults when the timer fires after hydration, and is not written over the row.
  */
 export function debouncedStorage<T>(
   inner: PersistStorage<T>,
@@ -19,7 +29,7 @@ export function debouncedStorage<T>(
 ): PersistStorage<T> {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let firstPendingAt = 0;
-  let pending: { name: string; value: StorageValue<T> } | null = null;
+  let pending: { name: string; value: StorageValue<T>; gate: WriteGate | undefined } | null = null;
 
   const flush = (): void => {
     if (timer) {
@@ -29,7 +39,7 @@ export function debouncedStorage<T>(
     firstPendingAt = 0;
     const p = pending;
     pending = null;
-    if (p) void inner.setItem(p.name, p.value);
+    if (p) void setStorageItemGated(inner, p.name, p.value, p.gate);
   };
 
   if (typeof window !== 'undefined') {
@@ -57,7 +67,7 @@ export function debouncedStorage<T>(
     setItem: (name, value) => {
       // A different name must not silently replace another name's pending snapshot.
       if (pending && pending.name !== name) flush();
-      pending = { name, value };
+      pending = { name, value, gate: captureStorageWriteGate(inner, name) };
       const now = Date.now();
       if (firstPendingAt === 0) firstPendingAt = now;
       if (timer) clearTimeout(timer);

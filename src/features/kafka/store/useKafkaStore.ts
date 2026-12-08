@@ -9,7 +9,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapKafkaConnectionSecrets } from '@/features/kafka/lib/kafkaSecretReaper';
 import { emitKafkaTimeline, toConsoleFrame } from '@/features/kafka/lib/kafkaStreamMirror';
-import { capMessages, droppedByCap } from '@/lib/shared/message-cap';
+import { appendToConnectionLog, createConnectionListeners } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import { migrateConnectionTemplates } from '@/lib/shared/streaming/messageTemplates';
@@ -321,24 +321,17 @@ interface KafkaState {
   getFilteredMessages: (connectionId: string) => KafkaMessage[];
 }
 
-const clearListeners = new Set<(connectionId: string) => void>();
+const clearListeners = createConnectionListeners();
+const beforeAppendListeners = createConnectionListeners();
 
 /** Notified when a connection's message log is cleared (the inbound buffer drops pending records). */
-export function onKafkaMessagesCleared(listener: (connectionId: string) => void): () => void {
-  clearListeners.add(listener);
-  return () => clearListeners.delete(listener);
-}
-
-const beforeAppendListeners = new Set<(connectionId: string) => void>();
+export const onKafkaMessagesCleared = clearListeners.subscribe;
 
 /**
  * Notified before a single sent/system row is appended, so the manager can
  * flush buffered inbound records first (keeps the log in arrival order).
  */
-export function onKafkaBeforeAppend(listener: (connectionId: string) => void): () => void {
-  beforeAppendListeners.add(listener);
-  return () => beforeAppendListeners.delete(listener);
-}
+export const onKafkaBeforeAppend = beforeAppendListeners.subscribe;
 
 export type KafkaMessageInput = Omit<KafkaMessage, 'id' | 'timestamp'> & { timestamp?: number };
 
@@ -346,28 +339,14 @@ function buildKafkaMessage(message: KafkaMessageInput): KafkaMessage {
   return { ...message, id: uuidv4(), timestamp: message.timestamp ?? Date.now() };
 }
 
-/**
- * The single capped append both `addMessage` and `addMessages` go through, so
- * the retained window and `droppedCount` are computed one way.
- */
+/** The single capped append both `addMessage` and `addMessages` go through. */
 function appendToConnection(
   state: KafkaState,
   connectionId: string,
   built: KafkaMessage[]
 ): Partial<KafkaState> | KafkaState {
-  const conn = state.connections[connectionId];
-  if (!conn || built.length === 0) return state;
-  const dropped = droppedByCap(conn.messages.length, built.length);
-  const messages =
-    built.length === 1
-      ? capMessages(conn.messages, built[0] as KafkaMessage)
-      : conn.messages.concat(built).slice(dropped);
-  return {
-    connections: {
-      ...state.connections,
-      [connectionId]: { ...conn, messages, droppedCount: (conn.droppedCount ?? 0) + dropped },
-    },
-  };
+  const connections = appendToConnectionLog(state.connections, connectionId, built);
+  return connections ? { connections } : state;
 }
 
 function makeDefaultConnection(
@@ -569,7 +548,7 @@ export const useKafkaStore = create<KafkaState>()(
 
       addMessage: (connectionId, message) => {
         // Records still in the coalescing buffer arrived before this row.
-        for (const listener of beforeAppendListeners) listener(connectionId);
+        beforeAppendListeners.notify(connectionId);
         if (!get().connections[connectionId]) return;
         const next = buildKafkaMessage(message);
         set((state) => appendToConnection(state, connectionId, [next]));
@@ -599,7 +578,7 @@ export const useKafkaStore = create<KafkaState>()(
 
       clearMessages: (connectionId) => {
         // Drop records still buffered for the next flush, or they'd reappear.
-        for (const listener of clearListeners) listener(connectionId);
+        clearListeners.notify(connectionId);
         set((state) => {
           const conn = state.connections[connectionId];
           if (!conn) return state;

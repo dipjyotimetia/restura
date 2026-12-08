@@ -17,10 +17,14 @@ import type { AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { HttpRequest, RequestSettingsOverride } from '@shared/types';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { LoadedRequest } from '../../collectionLoader';
 import { executeHttp } from '../http';
-import { requestConnectOptions } from '../http-transport';
+import {
+  keylessClientCertWarning,
+  requestConnectOptions,
+  requestDispatcher,
+} from '../http-transport';
 import type { ExecuteOptions } from '../types';
 
 const hasOpenssl = (() => {
@@ -258,5 +262,45 @@ describe('requestConnectOptions', () => {
 
   it('adds nothing for the default verifySsl:true (run flags still apply)', () => {
     expect(requestConnectOptions({ verifySsl: true })).toEqual({ ok: true, connect: {} });
+  });
+});
+
+describe('saved client certificate without key material', () => {
+  const PEM = '-----BEGIN CERTIFICATE-----\nweb-saved\n-----END CERTIFICATE-----';
+  const keyless: RequestSettingsOverride = { clientCert: { format: 'pem', cert: PEM } };
+
+  it('warns that the request is sent without mTLS', () => {
+    expect(keylessClientCertWarning(keyless, undefined)).toMatch(
+      /^\[restura\] WARNING: .*no private key.*--client-cert and --client-key/
+    );
+  });
+
+  it('says nothing when the run supplies --client-cert / --client-key, or for usable / cleared certs', () => {
+    expect(keylessClientCertWarning(keyless, { cert: 'c', key: 'k' })).toBeUndefined();
+    expect(
+      keylessClientCertWarning({ clientCert: { format: 'pem', cert: PEM, key: 'k' } }, undefined)
+    ).toBeUndefined();
+    expect(
+      keylessClientCertWarning({ clientCert: { format: 'pfx', pfx: 'AAAA' } }, undefined)
+    ).toBeUndefined();
+    expect(keylessClientCertWarning({ clientCert: { format: 'pfx' } }, undefined)).toBeUndefined();
+  });
+
+  it('writes the warning to stderr once per run, not per item', () => {
+    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+    try {
+      const settings: RequestSettingsOverride = {
+        clientCert: { format: 'pem', cert: `${PEM}-once` },
+      };
+      const opts = { allowLocalhost: true } as Parameters<typeof requestDispatcher>[2];
+      requestDispatcher(settings, 'https://api.test/', opts);
+      requestDispatcher(settings, 'https://api.test/', opts);
+      const warnings = write.mock.calls.filter(([chunk]) =>
+        String(chunk).includes('no private key')
+      );
+      expect(warnings).toHaveLength(1);
+    } finally {
+      write.mockRestore();
+    }
   });
 });

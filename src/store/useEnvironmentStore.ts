@@ -4,6 +4,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
+import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
 import { isValidEnvironment } from '@/lib/shared/store-validators';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -247,7 +248,10 @@ export const useEnvironmentStore = create<EnvironmentState>()(
       name: 'environment-storage',
       version: 3,
       storage: environmentStorage,
-      migrate: (persistedState) => {
+      migrate: (persistedState, version) => {
+        if (holdNewerRow('environments', 'environment-storage', version, 3)) {
+          return persistedState as EnvironmentState;
+        }
         const state = persistedState as Partial<EnvironmentState> | null;
         const environments: unknown = state?.environments;
         if (!state || !Array.isArray(environments)) return state as EnvironmentState;

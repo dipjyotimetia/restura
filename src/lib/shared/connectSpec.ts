@@ -67,7 +67,7 @@ export function createConnectScope(): ConnectScope {
     secretNames: sendSecretNames,
     // Pinned now: a connect resolves fields after awaits, when another tab
     // (another collection's environment) may be active.
-    resolveVariables: collectionScopedResolver(collectionId ?? null),
+    resolveVariables: collectionScopedResolver(collectionId),
   };
 }
 

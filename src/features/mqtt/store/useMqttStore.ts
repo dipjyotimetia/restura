@@ -2,7 +2,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { reapMqttConnectionSecrets } from '@/features/mqtt/lib/mqttSecretReaper';
-import { capMessages, droppedByCap } from '@/lib/shared/message-cap';
+import { emitMqttTimeline, toConsoleFrame } from '@/features/mqtt/lib/mqttStreamMirror';
+import { appendToConnectionLog, createConnectionListeners } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
@@ -11,7 +12,6 @@ import {
   mqttTemplateSchema,
 } from '@/lib/shared/streaming/messageTemplates';
 import { useConsoleStore } from '@/store/useConsoleStore';
-import { emitStreamEvent } from '@/store/useStreamTimelineStore';
 
 /** 4 = MQTT 3.1.1, 5 = MQTT 5.0. */
 export type MqttProtocolVersion = 4 | 5;
@@ -211,76 +211,26 @@ function buildMqttMessage(message: MqttMessageInput): MqttMessage {
   return { ...message, id: uuidv4(), timestamp: message.timestamp ?? Date.now() };
 }
 
-/**
- * The single capped append both `addMessage` and `addMessages` go through, so
- * the retained window and `droppedCount` are computed one way.
- */
-function appendToConnection(
-  state: MqttState,
-  connectionId: string,
-  built: MqttMessage[]
-): Partial<MqttState> | MqttState {
-  const conn = state.connections[connectionId];
-  if (!conn || built.length === 0) return state;
-  const dropped = droppedByCap(conn.messages.length, built.length);
-  const messages =
-    built.length === 1
-      ? capMessages(conn.messages, built[0] as MqttMessage)
-      : conn.messages.concat(built).slice(dropped);
-  return {
-    connections: {
-      ...state.connections,
-      [connectionId]: { ...conn, messages, droppedCount: (conn.droppedCount ?? 0) + dropped },
-    },
-  };
-}
-
-const clearListeners = new Set<(connectionId: string) => void>();
-const beforeAppendListeners = new Set<(connectionId: string) => void>();
+const clearListeners = createConnectionListeners();
+const beforeAppendListeners = createConnectionListeners();
 
 /** Notified when a connection's message log is cleared (the inbound buffer drops pending messages). */
-export function onMqttMessagesCleared(listener: (connectionId: string) => void): () => void {
-  clearListeners.add(listener);
-  return () => clearListeners.delete(listener);
-}
+export const onMqttMessagesCleared = clearListeners.subscribe;
 
 /**
  * Notified before a single sent/system row is appended, so the manager can
  * flush buffered inbound messages first (keeps the log in arrival order).
  */
-export function onMqttBeforeAppend(listener: (connectionId: string) => void): () => void {
-  beforeAppendListeners.add(listener);
-  return () => beforeAppendListeners.delete(listener);
-}
+export const onMqttBeforeAppend = beforeAppendListeners.subscribe;
 
-function toConsoleFrame(connectionId: string, m: MqttMessage) {
-  return {
-    timestamp: m.timestamp,
-    protocol: 'mqtt' as const,
-    direction:
-      m.direction === 'sent'
-        ? ('out' as const)
-        : m.direction === 'received'
-          ? ('in' as const)
-          : ('system' as const),
-    connectionId,
-    label: m.topic,
-    payload: m.payload ?? '',
-  };
-}
-
-function emitMqttTimeline(connectionId: string, m: MqttMessage) {
-  const frame = toConsoleFrame(connectionId, m);
-  emitStreamEvent({
-    ts: m.timestamp,
-    protocol: 'mqtt',
-    connectionId,
-    direction: frame.direction,
-    kind: m.error ? 'error' : undefined,
-    label: m.topic,
-    payload: frame.payload,
-    meta: { qos: m.qos, retain: m.retain, contentType: m.contentType, packetId: m.packetId },
-  });
+/** The single capped append both `addMessage` and `addMessages` go through. */
+function appendToConnection(
+  state: MqttState,
+  connectionId: string,
+  built: MqttMessage[]
+): Partial<MqttState> | MqttState {
+  const connections = appendToConnectionLog(state.connections, connectionId, built);
+  return connections ? { connections } : state;
 }
 
 function makeDefaultConnection(
@@ -457,7 +407,7 @@ export const useMqttStore = create<MqttState>()(
       addMessage: (connectionId, message) => {
         // Inbound messages still in the coalescing buffer arrived before this
         // sent/system row — flush them first so the log keeps arrival order.
-        for (const listener of beforeAppendListeners) listener(connectionId);
+        beforeAppendListeners.notify(connectionId);
         const conn = get().connections[connectionId];
         if (!conn) return;
         const next = buildMqttMessage(message);
@@ -477,7 +427,7 @@ export const useMqttStore = create<MqttState>()(
 
       clearMessages: (connectionId) => {
         // Drop messages still buffered for the next flush, or they'd reappear.
-        for (const listener of clearListeners) listener(connectionId);
+        clearListeners.notify(connectionId);
         set((state) => {
           const conn = state.connections[connectionId];
           if (!conn) return state;

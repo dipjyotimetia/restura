@@ -42,7 +42,14 @@ export interface ResolvedStreamingText {
   usedSecret: boolean;
 }
 
-/** Snapshot the variable scope that applies to the active tab right now. */
+/**
+ * Snapshot the variable scope that applies to the active tab right now. The
+ * returned `values` are a plain copy (collection, its scoped environments,
+ * folders and globals as of this call), so the scope stays pinned to that tab's
+ * collection however the active tab changes later. A flow that awaits before
+ * resolving (secret writes, a confirm dialog) must take this snapshot first,
+ * synchronously, and pass it down instead of relying on a default argument.
+ */
 export function getActiveStreamingVariableScope(): StreamingVariableScope {
   const { values, secretVariables, secretNames } = buildActiveRequestVariableResolution();
   return {

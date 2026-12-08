@@ -23,6 +23,7 @@ import {
   type McpServerSettings,
   McpServerSettingsCatchSchema,
 } from '@shared/mcp-server/settings';
+import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { useSettingsStore } from '@/store/useSettingsStore';
 
 export function getMcpServerSettings(): McpServerSettings {
@@ -69,13 +70,15 @@ const persistApi = () => useSettingsStore.persist;
 
 /**
  * The persisted MCP settings, read through the settings store's own persist
- * name and storage (never a copy of them), or null.
+ * name and storage (never a copy of them), or null. Polled, so it must not use
+ * `storage.getItem`: that is the store's hydration read, and a settings write
+ * issued while one is in flight is dropped as a pre-hydration snapshot.
  */
 export async function readPersistedMcpServerSettings(): Promise<McpServerSettings | null> {
   try {
     const options = persistApi()?.getOptions();
     if (!options?.name || !options.storage) return null;
-    const stored = (await options.storage.getItem(options.name)) as {
+    const stored = (await readPersistedItem(options.storage, options.name)) as {
       state?: { settings?: { mcpServer?: unknown } };
     } | null;
     const raw = stored?.state?.settings?.mcpServer;
