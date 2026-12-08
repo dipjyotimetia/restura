@@ -180,9 +180,17 @@ export function createValidatedEventHandler<TInput, TOutput>(
 export function createValidatedListener<TInput>(
   channel: string,
   schema: z.ZodType<TInput>,
-  handler: (event: Electron.IpcMainEvent, input: TInput) => void,
+  handler: (event: Electron.IpcMainEvent, input: TInput) => void | Promise<void>,
   onInvalid?: (event: Electron.IpcMainEvent, rawInput: unknown, message: string) => void
 ): (event: Electron.IpcMainEvent, ...args: unknown[]) => void {
+  // For .on() handlers we can't return errors to the renderer, so we just log —
+  // both synchronous throws and rejections of an async handler.
+  const logListenerError = (error: unknown): void => {
+    log.error('IPC listener error', {
+      channel,
+      error: error instanceof Error ? error.message : String(error),
+    });
+  };
   return (event, ...args) => {
     try {
       assertTrustedSender(channel, event);
@@ -194,13 +202,12 @@ export function createValidatedListener<TInput>(
         onInvalid?.(event, input, error instanceof Error ? error.message : String(error));
         throw error;
       }
-      handler(event, validated);
+      const result = handler(event, validated);
+      if (result && typeof result.then === 'function') {
+        result.then(undefined, logListenerError);
+      }
     } catch (error) {
-      log.error('IPC listener error', {
-        channel,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      // For .on() handlers, we can't return errors, so we just log
+      logListenerError(error);
     }
   };
 }

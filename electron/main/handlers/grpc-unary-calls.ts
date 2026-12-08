@@ -1,3 +1,4 @@
+import { GrpcStatusCode } from '@shared/protocol/grpc-status';
 import { ipcMain, type WebContents } from 'electron';
 import { IPC } from '../../shared/channels';
 import { createValidatedEventHandler, GrpcCancelRequestSchema } from '../ipc/ipc-validators';
@@ -20,8 +21,11 @@ const activeUnaryCalls = new StreamRegistry<ActiveUnaryCall>({
 });
 
 /** A header-less buffered-call result for a status main decides itself. */
-export function unaryResult(status: 1 | 13, error: string) {
-  const statusText = status === 1 ? 'CANCELLED' : 'INTERNAL';
+export function unaryResult(
+  status: typeof GrpcStatusCode.CANCELLED | typeof GrpcStatusCode.INTERNAL,
+  error: string
+) {
+  const statusText = status === GrpcStatusCode.CANCELLED ? 'CANCELLED' : 'INTERNAL';
   return { status, statusText, headers: {}, trailers: {}, error };
 }
 

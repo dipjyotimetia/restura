@@ -246,7 +246,7 @@ function handleSecretChannel<TInput>(
       assertTrustedSender(channel, event);
       const parsed = schema.safeParse(payload);
       if (!parsed.success) {
-        return { ok: false, error: parsed.error.message };
+        return { ok: false, error: z.prettifyError(parsed.error) };
       }
       return impl(parsed.data);
     })

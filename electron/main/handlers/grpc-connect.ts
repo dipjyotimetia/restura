@@ -21,7 +21,7 @@ import {
   registryFromProtoText,
   resolveMethod,
 } from '@shared/protocol/grpc-registry';
-import { GrpcStatusCodeName } from '@shared/protocol/grpc-status';
+import { GrpcStatusCode, GrpcStatusCodeName } from '@shared/protocol/grpc-status';
 import { connectErrorDetails, type GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
@@ -125,7 +125,7 @@ const cancelledResult = (
   headers: Record<string, string> = {},
   trailers: Record<string, string> = {}
 ): ConnectCallResult => ({
-  status: 1,
+  status: GrpcStatusCode.CANCELLED,
   statusText: 'CANCELLED',
   headers,
   trailers,
@@ -171,7 +171,7 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
       if (args.signal?.aborted) return cancelledResult(headers, trailers);
       noteSettled(args, attempt, rejection?.protocol === 'grpc');
       return {
-        status: 0,
+        status: GrpcStatusCode.OK,
         statusText: 'OK',
         headers,
         trailers,
@@ -482,7 +482,7 @@ export function executeConnectServerStreamCollect(
         if (accumulated > MAX_RESPONSE_SIZE) {
           controls.cancel();
           finish({
-            status: 8, // RESOURCE_EXHAUSTED
+            status: GrpcStatusCode.RESOURCE_EXHAUSTED,
             statusText: 'RESOURCE_EXHAUSTED',
             error: `Response size exceeded maximum limit of ${MAX_RESPONSE_SIZE / 1024 / 1024}MB`,
           });
@@ -493,8 +493,8 @@ export function executeConnectServerStreamCollect(
       onHeaders: (h) => Object.assign(headers, h),
       onTrailers: (t) => Object.assign(trailers, t),
       onClose: (code, details, statusDetails) =>
-        code === 0
-          ? finish({ status: 0, statusText: 'OK' })
+        code === GrpcStatusCode.OK
+          ? finish({ status: GrpcStatusCode.OK, statusText: 'OK' })
           : finish({
               status: code,
               statusText: GrpcStatusCodeName[code as keyof typeof GrpcStatusCodeName] ?? 'UNKNOWN',
@@ -502,7 +502,7 @@ export function executeConnectServerStreamCollect(
               details,
               statusDetails,
             }),
-      onCancelled: () => finish({ status: 1, statusText: 'CANCELLED' }),
+      onCancelled: () => finish({ status: GrpcStatusCode.CANCELLED, statusText: 'CANCELLED' }),
     });
   });
 }

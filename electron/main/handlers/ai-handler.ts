@@ -20,9 +20,10 @@ import { type ChatRequestSpec, isLocalProvider, type Provider } from '@shared/pr
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
+import { z } from 'zod';
 import { EVENT_PREFIX, eventChannel, IPC } from '../../shared/channels';
 import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
-import { emitTo } from '../ipc/ipc-utils';
+import { emitTo, errorMessage } from '../ipc/ipc-utils';
 import {
   AiChatCancelSchema,
   AiChatRequestSchema,
@@ -142,7 +143,7 @@ export function registerAiHandlers(): void {
   ipcMain.handle(IPC.ai.chat, async (event, raw: unknown) => {
     assertTrustedSender(IPC.ai.chat, event);
     const parsed = AiChatRequestSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
 
     const senderId = event.sender.id;
     if (!rateLimiter.check(senderId)) {
@@ -181,7 +182,7 @@ export function registerAiHandlers(): void {
       if (active.getForOwner(registryKey, senderId) === activeStream) {
         active.remove(registryKey, senderId);
       }
-      return { ok: false as const, error: (e as Error).message };
+      return { ok: false as const, error: errorMessage(e) };
     }
 
     // If the renderer went away during the await, the cleanup listener already
@@ -212,7 +213,7 @@ export function registerAiHandlers(): void {
   ipcMain.handle(IPC.ai.chatCancel, async (event, raw: unknown) => {
     assertTrustedSender(IPC.ai.chatCancel, event);
     const parsed = AiChatCancelSchema.safeParse(raw);
-    if (!parsed.success) return { ok: false as const, error: parsed.error.message };
+    if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const registryKey = streamRegistryKey(event.sender.id, parsed.data.streamId);
     const entry = active.getForOwner(registryKey, event.sender.id);
     if (!entry) return { ok: true as const, alreadyDone: true };

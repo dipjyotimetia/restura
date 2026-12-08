@@ -1,6 +1,12 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
 import { z } from 'zod';
+
+const logError = vi.hoisted(() => vi.fn());
+vi.mock('@shared/runtime/logger', () => ({
+  createLogger: () => ({ error: logError, warn: vi.fn(), info: vi.fn(), debug: vi.fn() }),
+}));
+
 import { createValidatedListener } from '../boundary';
 
 const TRUSTED = 'file:///Applications/Restura.app/Contents/Resources/dist/web/index.html';
@@ -70,5 +76,31 @@ describe('createValidatedListener onInvalid', () => {
     expect(() =>
       createValidatedListener('test:ch', Schema, vi.fn())(listenerEvent(TRUSTED), null)
     ).not.toThrow();
+  });
+});
+
+describe('createValidatedListener handler failures', () => {
+  it('logs a synchronous handler throw', () => {
+    logError.mockClear();
+    createValidatedListener('test:ch', Schema, () => {
+      throw new Error('sync boom');
+    })(listenerEvent(TRUSTED), { id: 'a', n: 1 });
+    expect(logError).toHaveBeenCalledWith('IPC listener error', {
+      channel: 'test:ch',
+      error: 'sync boom',
+    });
+  });
+
+  it('logs an async handler rejection instead of leaving it unhandled', async () => {
+    logError.mockClear();
+    createValidatedListener('test:ch', Schema, async () => {
+      throw new Error('async boom');
+    })(listenerEvent(TRUSTED), { id: 'a', n: 1 });
+    await vi.waitFor(() =>
+      expect(logError).toHaveBeenCalledWith('IPC listener error', {
+        channel: 'test:ch',
+        error: 'async boom',
+      })
+    );
   });
 });

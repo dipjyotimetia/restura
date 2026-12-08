@@ -17,6 +17,7 @@
 
 import * as crypto from 'node:crypto';
 import type { StoredOAuthClientInformation, StoredOAuthTokens } from '@modelcontextprotocol/client';
+import { z } from 'zod';
 import {
   deleteSecretHandle,
   resolveInternalSecretHandle,
@@ -42,6 +43,32 @@ export interface McpOAuthRecord {
   expiresAt?: number;
   updatedAt: number;
 }
+
+function isPlainObject(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+// The token / registration payloads are SDK-owned shapes (their Zod schemas are
+// internal to `@modelcontextprotocol/core`), so check only the field every
+// stored value must carry and keep the SDK's own type.
+const StoredOAuthTokensSchema = z.custom<StoredOAuthTokens>(
+  (value) => isPlainObject(value) && typeof value.access_token === 'string'
+);
+const StoredOAuthClientInformationSchema = z.custom<StoredOAuthClientInformation>(
+  (value) => isPlainObject(value) && typeof value.client_id === 'string'
+);
+
+const McpOAuthRecordSchema = z.object({
+  v: z.literal(1),
+  resource: z.string(),
+  staticClientId: z.string().optional(),
+  registration: StoredOAuthClientInformationSchema.optional(),
+  staticClientIssuer: z.string().optional(),
+  registeredRedirectUrl: z.string().optional(),
+  tokens: StoredOAuthTokensSchema.optional(),
+  expiresAt: z.number().optional(),
+  updatedAt: z.number(),
+}) satisfies z.ZodType<McpOAuthRecord>;
 
 /** Credentials bind to the resource: origin + path, no query / fragment. */
 export function canonicalMcpResource(serverUrl: string): string {
@@ -80,14 +107,19 @@ export function loadMcpOAuthRecord(
     MCP_OAUTH_SECRET_SCOPE
   );
   if (!raw) return undefined;
+  let json: unknown;
   try {
-    const parsed = JSON.parse(raw) as McpOAuthRecord;
-    if (parsed?.v !== 1 || parsed.resource !== canonicalMcpResource(serverUrl)) return undefined;
-    if ((parsed.staticClientId ?? '') !== (clientId ?? '')) return undefined;
-    return parsed;
+    json = JSON.parse(raw);
   } catch {
     return undefined;
   }
+  // A malformed record is treated like an unreadable one: no stored sign-in.
+  const result = McpOAuthRecordSchema.safeParse(json);
+  if (!result.success) return undefined;
+  const parsed = result.data;
+  if (parsed.resource !== canonicalMcpResource(serverUrl)) return undefined;
+  if ((parsed.staticClientId ?? '') !== (clientId ?? '')) return undefined;
+  return parsed;
 }
 
 export function saveMcpOAuthRecord(
