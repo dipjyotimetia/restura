@@ -72,10 +72,7 @@
       }
     ],
     "verifyUpdateCodeSignature": true,
-    "signAndEditExecutable": true,
-    "signtoolOptions": {
-      "publisherName": "Restura"
-    }
+    "signAndEditExecutable": true
   },
   "nsis": {
     "oneClick": false,
