@@ -161,7 +161,23 @@ written for an older model can hold a newer one back. Watermark:
    covers). Propose removing them; never remove them unasked.
 3. Check the codebase map against `ls`: a new top-level folder needs a line, and
    a folder that grew its own conventions needs a nested `AGENTS.md`.
-4. Removing a skill or changing a description or routing is still gated by
+4. Check the skills, agent prompts and the unattended CI prompts
+   (`.github/workflows/claude*.yml`, `dependabot-remediate.yml`) against what
+   over-constrains a newer model, as in `docs/audits/harness-audit-2026-12-08.md`:
+   - booster words (all-caps emphasis, "be extra careful") and requests to
+     write out reasoning: the effort setting does that job;
+   - the same content reviewed more than once, or a reviewer between steps
+     rather than one check on finished work;
+   - sub-agents that must be used rather than are available, and fixed roles;
+   - rules with no stated reason or scope;
+   - unattended jobs that hide their turn or time limit from the prompt, or
+     have no way to report a broken environment;
+   - entries in the security auditor's "Known open gaps" and "Known residual
+     risks" lists that the code no longer matches.
+   Where Claude Code's `doctor` command offers `prompt-audit`, or the
+   `claude-api` skill offers `harness-audit`, run it and read its output
+   alongside this list.
+5. Removing a skill or changing a description or routing is still gated by
    ADR 0033: run the regression eval first.
 
 ## Discipline

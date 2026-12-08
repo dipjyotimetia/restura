@@ -354,11 +354,12 @@ Only report what the diff introduces or makes reachable. Pre-existing issues the
 
 ## Known open gaps (pre-existing, not accepted — flag any diff that widens or copies them)
 
-- `/api/proxy`, `/api/grpc`, `/api/grpc/reflection` and `/api/mcp` have no `maxBytes` or `bodyLimit`.
-- Codegen prints an inline proxy password regardless of `maskSecrets` (`codeGenerators/{curl,nodejs,python}.ts`).
-- The cookie jar has no size cap (`useCookieStore.ts`).
-- In the OAuth2 editor, the token and device-auth URLs are fetched by the renderer outside url-validation. The fetched access token is stored inline, not as a handle.
-- The mock-server and `deepLink:fetchImport` IPC handlers aren't rate-limited.
+Each entry says when it was last checked against the code. When a fix lands, delete the entry in the same PR; `/triage-maintenance --harness-review` re-checks the list.
+
+- `/api/proxy` passes no route-specific `maxBytes` and relies on `parseJsonBody`'s 64 MB default (`worker/shared/validate-body.ts`); `/api/mcp` has no hono `bodyLimit` (its streaming `maxBytes` is 1 MB). Checked 2026-12-08.
+- The cookie jar has no size or count cap (`useCookieStore.ts` `addCookie`, `cookieJar.ts` `applySetCookies`). Checked 2026-12-08.
+- In the OAuth2 editor, the fetched access and refresh tokens are stored inline (`OAuth2AuthEditor.tsx`), not as handles. The token fetches themselves go through the SSRF-guarded transport (`oauth2-transport.ts`). Checked 2026-12-08.
+- The mock-server (`mock:start/stop/status`) and `deepLink:fetchImport` IPC handlers aren't rate-limited (`mock-server-handler.ts`, `deep-link-import-handler.ts`). Checked 2026-12-08.
 
 ## General vulnerability pass
 

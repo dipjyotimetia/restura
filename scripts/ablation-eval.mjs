@@ -35,8 +35,18 @@ export const median = (values) => {
 /**
  * The pre-registered rule: start from the smallest arm; a larger arm's extra text is kept only
  * if its median beats the current winner's by at least `threshold`. `order` is smallest first.
+ *
+ * Cost is the second objective: each step reports `costRatio` (the larger arm's median cost per
+ * trial over the winner's) when `costs` are given. A prereg that sets `maxCostRatio` also drops
+ * a larger arm that wins on score but costs more than that ratio; without it, cost is reported
+ * and never decides, so earlier preregistrations keep their meaning.
+ *
+ * @param {Record<string, number | null>} medians
+ * @param {string[]} order
+ * @param {number} threshold
+ * @param {{ costs?: Record<string, number | null>, maxCostRatio?: number }} [options]
  */
-export function applyPruneRule(medians, order, threshold) {
+export function applyPruneRule(medians, order, threshold, { costs, maxCostRatio } = {}) {
   let winner = order[0];
   const steps = [];
   for (const arm of order.slice(1)) {
@@ -44,11 +54,27 @@ export function applyPruneRule(medians, order, threshold) {
       typeof medians[arm] === 'number' && typeof medians[winner] === 'number'
         ? medians[arm] - medians[winner]
         : null;
-    const kept = gap !== null && gap >= threshold;
-    steps.push({ arm, against: winner, gap, kept });
+    const costRatio =
+      typeof costs?.[arm] === 'number' && typeof costs?.[winner] === 'number' && costs[winner] > 0
+        ? costs[arm] / costs[winner]
+        : null;
+    const keptOnScore = gap !== null && gap >= threshold;
+    const tooCostly =
+      typeof maxCostRatio === 'number' && costRatio !== null && costRatio > maxCostRatio;
+    const kept = keptOnScore && !tooCostly;
+    steps.push({ arm, against: winner, gap, costRatio, keptOnScore, kept });
     if (kept) winner = arm;
   }
   return { winner, steps };
+}
+
+/**
+ * A family whose arms all share one median cannot rank them: its verdict falls to the smallest
+ * arm by default, not on evidence. Flag it so the next prereg replaces or adds cases.
+ */
+export function nonDiscriminating(medians) {
+  const values = Object.values(medians).filter((m) => typeof m === 'number');
+  return values.length > 1 && values.every((m) => m === values[0]);
 }
 
 /** Strip everything that could identify the arm or the run from a diff. */
@@ -451,20 +477,37 @@ async function main() {
     }
   }
 
-  const med = (family) =>
-    Object.fromEntries(
-      arms.map((a) => [
-        a,
-        median(
-          trials.filter((t) => t.arm === a && (!family || t.family === family)).map((t) => t.score)
-        ),
-      ])
-    );
-  const medians = { overall: med(null), build: med('build'), review: med('review') };
+  /** Per family (overall, build, review): each arm's median of `project(trial)`. */
+  const mediansBy = (project) => {
+    const forFamily = (family) =>
+      Object.fromEntries(
+        arms.map((a) => [
+          a,
+          median(
+            trials.filter((t) => t.arm === a && (!family || t.family === family)).map(project)
+          ),
+        ])
+      );
+    return { overall: forFamily(null), build: forFamily('build'), review: forFamily('review') };
+  };
+  const medians = mediansBy((t) => t.score);
+  const costMedians = mediansBy(trialCost);
   const threshold = prereg.pruneRule.threshold;
+  const maxCostRatio = prereg.pruneRule.maxCostRatio;
   const verdict = Object.fromEntries(
-    Object.entries(medians).map(([k, m]) => [k, applyPruneRule(m, order, threshold)])
+    Object.entries(medians).map(([k, m]) => [
+      k,
+      applyPruneRule(m, order, threshold, { costs: costMedians[k], maxCostRatio }),
+    ])
   );
+  const flat = Object.entries(medians)
+    .filter(([, m]) => nonDiscriminating(m))
+    .map(([k]) => k);
+  if (flat.length)
+    console.log(
+      `warning: ${flat.join(', ')}: every arm has the same median, so the verdict there is the ` +
+        'default, not evidence. Replace or add cases before the next ablation.'
+    );
 
   const openedBy = {};
   for (const t of trials)
@@ -479,6 +522,14 @@ async function main() {
       .filter((p) => /\.(md|mdc)$/.test(p) && !p.startsWith('.claude/skills/'))
       .filter((p) => !openedBy[arm]?.[p])
       .sort();
+
+  /** A review trial is a defect + control pair: sum a review field over both runs. */
+  function pairSum(t, field) {
+    return t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.[field] ?? 0), 0) : null;
+  }
+  function trialCost(t) {
+    return t.run?.agent?.costUsd ?? pairSum(t, 'costUsd');
+  }
 
   const slim = trials.map((t) => ({
     arm: t.arm,
@@ -500,12 +551,8 @@ async function main() {
       (t.pair ? Object.values(t.pair).some((r) => r.contaminated) : undefined),
     defectCaught: t.pair?.defect?.caught,
     controlClean: t.pair?.control?.caught,
-    costUsd:
-      t.run?.agent?.costUsd ??
-      (t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.costUsd ?? 0), 0) : null),
-    turns:
-      t.run?.agent?.turns ??
-      (t.pair ? Object.values(t.pair).reduce((s, r) => s + (r.review?.numTurns ?? 0), 0) : null),
+    costUsd: trialCost(t),
+    turns: t.run?.agent?.turns ?? pairSum(t, 'numTurns'),
     minutes: t.run?.agent?.minutes ?? null,
     skills: t.audit?.skills,
     subagents: t.audit?.subagents,
@@ -518,12 +565,21 @@ async function main() {
   fs.writeFileSync(
     path.join(o.out, 'scorecard.json'),
     JSON.stringify(
-      { prereg: o.prereg, medians, verdict, trials: slim, openedBy, neverOpened },
+      {
+        prereg: o.prereg,
+        medians,
+        costMedians,
+        nonDiscriminating: flat,
+        verdict,
+        trials: slim,
+        openedBy,
+        neverOpened,
+      },
       null,
       2
     )
   );
-  console.log(JSON.stringify({ medians, verdict }, null, 2));
+  console.log(JSON.stringify({ medians, costMedians, verdict }, null, 2));
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url))

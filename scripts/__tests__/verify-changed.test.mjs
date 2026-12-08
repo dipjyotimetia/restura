@@ -14,6 +14,7 @@ import {
   parseReviewReport,
   pinProblem,
   planSteps,
+  reviewReusable,
 } from '../verify-changed.mjs';
 
 const all = () => true;
@@ -172,6 +173,32 @@ test('a recorded verdict must come from a run pinned to the current content', ()
   assert.match(pinProblem(pin, 'changed', 2000), /changed after the judge started/);
   assert.match(pinProblem(pin, 'abc', 500), /predates/);
   assert.equal(pinProblem(pin, 'abc', 2000), null);
+});
+
+test('ship-check reuses a judge report only for a passing whole-branch verdict on the same content', () => {
+  const judge = (over) => ({
+    judge: {
+      verdict: 'pass',
+      signature: 'j',
+      branchSignature: 'b',
+      reportSha256: 'r',
+      round: 1,
+      ...over,
+    },
+  });
+  assert.equal(reviewReusable(judge({}), 'b', 'r'), true);
+  assert.equal(reviewReusable(judge({ round: undefined }), 'b', 'r'), true);
+  assert.equal(reviewReusable(judge({}), 'edited', 'r'), false);
+  assert.equal(reviewReusable(judge({ verdict: 'fail' }), 'b', 'r'), false);
+  // A round >= 2 report reviewed only the delta.
+  assert.equal(reviewReusable(judge({ round: 2 }), 'b', 'r'), false);
+  // The report file was replaced (or is missing) after recording.
+  assert.equal(reviewReusable(judge({}), 'b', 'other'), false);
+  assert.equal(reviewReusable(judge({}), 'b', null), false);
+  // The pin saw a dirty tree, or files changed between pin and record.
+  assert.equal(reviewReusable(judge({ branchSignature: null }), null, 'r'), false);
+  assert.equal(reviewReusable(judge({ branchSignature: undefined }), undefined, 'r'), false);
+  assert.equal(reviewReusable(null, 'b', 'r'), false);
 });
 
 test('lint tolerates files biome ignores; agent docs run their budget test', () => {

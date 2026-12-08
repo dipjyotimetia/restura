@@ -64,6 +64,35 @@ A verification loop closes each change before it is committed. Rule 2 is unchang
 - **Judge on high-risk paths.** Passing the checks is not enough on the paths in REVIEW.md's "Review depth" list. Those paths are read from `origin/main`, falling back to `main` and then a built-in snapshot, never from the branch under review. After the checks pass, the `verify` skill runs the `code-review` skill as an independent judge: fresh sub-agents with REVIEW.md as the rubric and a confirmation vote on Important findings. `npm run verify:changed -- --record-judge <report>` takes the verdict from the report's own header (pass = 0 Important) and rejects a Quick-depth report on these paths. It stores the verdict in the stamp under a signature of the judged files' content, and logs it to `.claude/metrics/judge.log`. A failing verdict loops back through fix, then the checks, then re-judging with `--round`/`--prior`. After round 3 the loop stops and asks a human. The Stop hook asks for the judge only once the checks pass. The commit gate requires the verdict in `enforce` mode and logs which part was missing (`verify` or `judge`). When a diff edits REVIEW.md, `code-review` grades it against the fixed point's copy.
 - **Judge hardening, after the loop judged itself.** The first judge run of this branch found 5 Important defects, and they were fixed as follows. Changed paths are read from the repo root, so a commit made from a subdirectory matches the stamp. `--no-errors-on-unmatched` stops Biome failing on lists made only of ignored files (`.claude/`). A step now runs `tests/agent-docs-parity.test.ts` when agent guidance changes. REVIEW.md keywords that name a change rather than a path (`allowScripts`) are matched against the file's diff. The verdict is bound to the content the judge saw: `--start-judge` pins the judged files' signature, and `--record-judge` accepts only a report written after the pin while that content is unchanged, then consumes the pin. Recording still cannot tell a hand-written report from a real one, and the skill forbids writing one. The checks and the judge themselves (`scripts/verify-changed.mjs`, the `verify` and `code-review` skills) always need a judge, because the branch's own copy runs. `RESTURA_JUDGE_GATE` sets the judge's mode separately from `RESTURA_COMMIT_GATE` and defaults to `observe`, so enforcing the checks does not enforce a judge that has not been measured. Set it to `enforce` only after an eval-harness run of `code-review` in the judge role (ADR 0033). `RESTURA_COMMIT_GATE=off` also silences the Stop reminders. Dedup markers live in the real git dir, so reminders also stop repeating in linked worktrees.
 
+### Amendment 2026-12-08 (b): fewer repeat reviews, visible limits
+
+An audit against Anthropic's "Unhobbling agent harnesses" (2026-12-08) found that the same content
+could be reviewed twice, and that a model reviewer could run on unfinished work. The record is in
+`docs/audits/harness-audit-2026-12-08.md`. Changes:
+
+- **Judge on finished work, where the gate allows it.** With `RESTURA_JUDGE_GATE=enforce`, the
+  Stop hook asks for the judge only once the checks pass **and** the judged files are committed,
+  because the commit gate then asks first (bar its explicit `RESTURA_SKIP_VERIFY=1` skip and its
+  release after two blocks). Under the default `observe` the gate only
+  logs, so the Stop reminder stays the prompt before a commit and fires on uncommitted work as
+  before.
+- **One review per content state.** The judge pin and verdict also record a signature of the whole
+  branch, the report's path and its SHA-256. `npm run verify:changed -- --status` reports
+  `reviewReusable` only for a passing round-1 verdict whose pin saw a clean working tree (the
+  judge's diff never shows untracked files), while the branch content and the report file are
+  unchanged. `/ship-check` then uses that report as its code-review result. Multi-branch runs
+  always review the combined diff. Why this is not a topology change under ADR 0033 rule 1: no
+  reviewer agent or skill is folded, removed or forked; the reused result comes from the same
+  `code-review` skill, never at Quick on these paths (Deep unless the caller forced a depth), with
+  the rubric from `origin/main`, over the same whole-branch diff. The folds the audit proposes (one Deep verifier,
+  optional parity and docs reviewers) do change topology and wait for a committed baseline.
+- **Unattended jobs see their limits.** The Claude CI prompts state their turn and time budgets and
+  ask for a `Harness problems` section (in the dependabot job, a `Harness problems:` line in its
+  summary) when the environment blocked work. The security review posts
+  whenever it was blocked, so no comment means a complete review that found nothing.
+- **Cost in the ablation.** `scripts/ablation-eval.mjs` reports median cost per arm, and flags task
+  families whose arms tie. A prereg may set `pruneRule.maxCostRatio`.
+
 ## References
 
 - Code: `.claude/hooks/guard-bash.mjs`, `.claude/hooks/log-subagent.mjs`, `.claude/settings.json`, `scripts/verify-agent-report.mjs`, `scripts/verify-changed.mjs`, `scripts/worktree-prune.mjs`, `scripts/harness-eval.mjs`, `scripts/routing-eval.mjs`, `scripts/eval-new-case.mjs`, `scripts/build-eval.mjs`, `evals/harness/`, `evals/routing/`, `evals/build/`, `docs/agents/`, `.claude/skills/{batch-ship,ship-check,triage-maintenance,code-review,verify}/SKILL.md`, `.github/workflows/claude-code-review.yml`, `.github/workflows/eval-harness.yml`

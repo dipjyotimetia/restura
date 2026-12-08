@@ -75,8 +75,11 @@ jobs:
           additional_permissions: |
             actions: read
 
+          # Unattended: tell Claude the limits it must plan around, and give it a
+          # way to report a broken environment instead of failing quietly.
           claude_args: >-
             --model claude-sonnet-5-5
             --max-turns 30
+            --append-system-prompt "This GitHub Actions job stops after 30 turns or 30 minutes, so leave turns to post your reply. If the environment blocks you (a missing tool, a refused permission, a failing checkout or command), end your reply with a Harness problems section saying what failed and what it blocked."
           # See https://github.com/anthropics/claude-code-action/blob/main/docs/usage.md
           # or https://code.claude.com/docs/en/cli-reference for available options

@@ -8,6 +8,7 @@ import {
   findLeaks,
   judgeScore,
   median,
+  nonDiscriminating,
   parseJudgeJson,
   reviewTrialScore,
 } from '../ablation-eval.mjs';
@@ -30,6 +31,28 @@ test('the prune rule keeps a larger arm only when it wins by the threshold', () 
     ]
   );
   assert.equal(applyPruneRule({ C: 4, B: null, A: 6 }, ['C', 'B', 'A'], 2).winner, 'A');
+});
+
+test('cost is reported per step and decides only when the prereg sets maxCostRatio', () => {
+  const medians = { C: 4, B: 7 };
+  const costs = { C: 0.2, B: 0.5 };
+  const reported = applyPruneRule(medians, ['C', 'B'], 2, { costs });
+  assert.equal(reported.winner, 'B');
+  assert.equal(reported.steps[0].costRatio, 2.5);
+  const capped = applyPruneRule(medians, ['C', 'B'], 2, { costs, maxCostRatio: 1.5 });
+  assert.equal(capped.winner, 'C');
+  assert.deepEqual(
+    capped.steps.map((s) => [s.keptOnScore, s.kept]),
+    [[true, false]]
+  );
+  // Missing cost never blocks a score win.
+  assert.equal(applyPruneRule(medians, ['C', 'B'], 2, { maxCostRatio: 1.5 }).winner, 'B');
+});
+
+test('a family whose arms tie on the median is flagged as non-discriminating', () => {
+  assert.equal(nonDiscriminating({ A: 4, B: 4, C: 4 }), true);
+  assert.equal(nonDiscriminating({ A: 4, B: 4.5, C: 4 }), false);
+  assert.equal(nonDiscriminating({ A: 4, B: null }), false);
 });
 
 test('blindDiff removes index lines, commit ids and temp paths', () => {

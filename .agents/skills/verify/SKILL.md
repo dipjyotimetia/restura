@@ -45,7 +45,7 @@ When the summary shows `JUDGE required`, the change touches a path in REVIEW.md'
 4. On `FAIL`, fix each Important finding at its cause, rerun section 1, pin again, then re-judge with `--round <n> --prior <file of file:line — summary lines>`, so the judge reviews only the new diff plus the lines it flagged. Nits and Pre-existing findings are reported, not looped on.
 5. **Three judge rounds, then stop.** At round 3 with Important findings left, the approach needs rethinking, not a fourth patch: report the open findings and ask the user.
 
-A judge verdict is keyed to the content it judged. Any later edit to a judged file makes it stale, and the Stop hook and the commit gate ask for it again.
+A judge verdict is keyed to the content it judged. Any later edit to a judged file makes it stale, and the Stop hook and the commit gate ask for it again. With `RESTURA_JUDGE_GATE=enforce` the Stop hook waits until the judged files are committed, since the commit gate then denies an unjudged commit. To let `/ship-check` use this report instead of running `code-review` again, pin the judge on a clean working tree (commit first: `code-review`'s diff never shows untracked files); a round-1 pass on unchanged content is then reusable (`npm run verify:changed -- --status`). A round 2 or later report reviews only the delta, so it is never reused.
 
 ## 5. Report
 

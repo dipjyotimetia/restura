@@ -204,13 +204,21 @@ describe('Claude Stop hook', () => {
       resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
       join(hooksDir, 'stop-checks.mjs')
     );
-    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n');
     writeFileSync(join(temp, '.gitignore'), '.claude/\n');
-    execFileSync('git', ['init'], { cwd: temp, stdio: 'ignore' });
-    const run = () =>
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], {
+        cwd: temp,
+        stdio: 'ignore',
+      });
+    git('init', '-b', 'main');
+    git('add', '.gitignore');
+    git('commit', '-m', 'base');
+    git('checkout', '-b', 'feature');
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n');
+    const run = (judgeGate = 'observe') =>
       execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
         cwd: temp,
-        env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+        env: { ...process.env, CLAUDE_PROJECT_DIR: temp, RESTURA_JUDGE_GATE: judgeGate },
         input: JSON.stringify({ session_id: 's', hook_event_name: 'Stop' }),
         encoding: 'utf8',
       });
@@ -221,19 +229,32 @@ describe('Claude Stop hook', () => {
     expect(r).toContain('run the `verify` skill');
     expect(r).not.toContain('judge reminder');
 
-    // Checks pass: now the judge is asked for.
-    const sig = contentSignature(['worker/auth.ts'], temp);
+    // Checks pass on uncommitted work. With the judge gate enforced, the commit
+    // gate will ask before any commit, so the reminder waits for finished work.
+    let sig = contentSignature(['worker/auth.ts'], temp);
     writeFileSync(join(temp, '.git', VERIFY_STAMP), JSON.stringify({ ok: true, signature: sig }));
+    expect(run('enforce')).toBe('');
+
+    // Under the default observe gate nothing else asks before a commit, so the
+    // reminder fires on uncommitted work.
     r = reason(run());
     expect(r).toContain('judge reminder');
     expect(r).toContain('worker/auth.ts');
+
+    // Enforced gate, new content, committed: now the judge is asked for.
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 2;\n');
+    sig = contentSignature(['worker/auth.ts'], temp);
+    writeFileSync(join(temp, '.git', VERIFY_STAMP), JSON.stringify({ ok: true, signature: sig }));
+    git('add', 'worker/auth.ts');
+    git('commit', '-m', 'finish');
+    expect(reason(run('enforce'))).toContain('judge reminder');
 
     // A passing verdict quiets it.
     writeFileSync(
       join(temp, '.git', VERIFY_STAMP),
       JSON.stringify({ ok: true, signature: sig, judge: { verdict: 'pass', signature: sig } })
     );
-    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 1;\n'); // same content
+    writeFileSync(join(temp, 'worker', 'auth.ts'), 'export const a = 2;\n'); // same content
     expect(run()).toBe('');
   });
 

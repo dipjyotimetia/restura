@@ -19,6 +19,7 @@
 //   node scripts/verify-changed.mjs --files a.ts b.ts   # explicit list; never stamps
 //   node scripts/verify-changed.mjs --start-judge      # pin the content the judge will see
 //   node scripts/verify-changed.mjs --record-judge <code-review report.md>
+//   node scripts/verify-changed.mjs --status           # JSON: verified, judged, reviewReusable
 //
 // Judge: on high-risk paths (REVIEW.md "Review depth", read from the base
 // branch) a passing run is not enough. After the checks pass, the `verify`
@@ -31,11 +32,21 @@
 // from code-review rather than being typed by hand: that rests on the skill's
 // rules and on review of the branch.
 //
+// The judge reviews the whole branch, but its verdict is keyed to the high-risk
+// files only. So the pin and the verdict also carry a signature of the whole
+// branch, and `--status` reports `reviewReusable` so /ship-check can use the
+// judge's report instead of running code-review on the same content again. That
+// holds only when the report covers everything ship-check would review: the
+// pin was taken on a clean working tree (code-review's diff never shows
+// untracked files), it is a round-1 report (later rounds review only the
+// delta), nothing changed since, and the report file is the one recorded.
+//
 // Exit: 0 all steps passed (or nothing to verify) / judge passed, 1 otherwise.
 
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, statSync } from 'node:fs';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
   appendMetric,
@@ -269,7 +280,12 @@ function startJudge() {
   writeVerifyStamp(
     {
       ...readVerifyStamp(ROOT),
-      judgePin: { signature: status.judgeSignature, startedAt: Date.now() },
+      judgePin: {
+        signature: status.judgeSignature,
+        // Only a clean tree is fully visible to code-review's diff.
+        branchSignature: changedFiles(ROOT).working.size === 0 ? branchSignature() : null,
+        startedAt: Date.now(),
+      },
     },
     ROOT
   );
@@ -318,13 +334,23 @@ function recordJudge(reportPath) {
     console.log(`judge: rejected: ${reason}`);
     return 1;
   }
-  const { judgePin: _consumed, ...rest } = stamp;
+  const { judgePin: pin, ...rest } = stamp;
+  // Reusable by /ship-check only if the pin saw a clean tree and no file at
+  // all changed between pin and record.
+  const branchNow = branchSignature();
+  const reusableBranch =
+    typeof pin?.branchSignature === 'string' && pin.branchSignature === branchNow
+      ? branchNow
+      : null;
   writeVerifyStamp(
     {
       ...rest,
       judge: {
         verdict,
         signature: status.judgeSignature,
+        branchSignature: reusableBranch,
+        reportPath: resolve(reportPath),
+        reportSha256: sha256(text),
         important: report.important,
         depth: report.depth,
         round: report.round,
@@ -350,7 +376,60 @@ export function pinProblem(pin, judgeSignature, reportMtimeMs) {
   return null;
 }
 
+/** Signature of every changed file's content, docs included. */
+function branchSignature() {
+  const files = [...changedFiles(ROOT).all];
+  return files.length ? contentSignature(files, ROOT) : null;
+}
+
+const sha256 = (text) => createHash('sha256').update(text).digest('hex');
+
+/**
+ * Pure: may /ship-check use the recorded judge report instead of running
+ * code-review again? Only a passing round-1 (whole-branch) verdict whose pin
+ * saw a clean tree, recorded for this exact branch content, and only while the
+ * report file is the one that was recorded.
+ */
+export function reviewReusable(stamp, currentBranchSignature, currentReportSha256) {
+  const judge = stamp?.judge;
+  return (
+    judge?.verdict === 'pass' &&
+    (judge.round === undefined || judge.round === null || judge.round === 1) &&
+    typeof judge.branchSignature === 'string' &&
+    judge.branchSignature === currentBranchSignature &&
+    typeof judge.reportSha256 === 'string' &&
+    judge.reportSha256 === currentReportSha256
+  );
+}
+
+function printStatus() {
+  const status = verifyStatus(ROOT);
+  const stamp = readVerifyStamp(ROOT);
+  let reportSha = null;
+  try {
+    if (stamp?.judge?.reportPath) reportSha = sha256(readFileSync(stamp.judge.reportPath, 'utf8'));
+  } catch {
+    // report moved or deleted: not reusable
+  }
+  const reusable = reviewReusable(stamp, branchSignature(), reportSha);
+  console.log(
+    JSON.stringify(
+      {
+        verified: status.verified,
+        judgeRequired: status.judgeFiles.length > 0,
+        judged: status.judged,
+        reviewReusable: reusable,
+        report: reusable ? stamp.judge.reportPath : null,
+      },
+      null,
+      2
+    )
+  );
+  return 0;
+}
+
 function main(argv) {
+  if (argv.includes('--status')) return printStatus();
   const judgeIdx = argv.indexOf('--record-judge');
   if (judgeIdx !== -1) return recordJudge(argv[judgeIdx + 1] ?? '');
   if (argv.includes('--start-judge')) return startJudge();

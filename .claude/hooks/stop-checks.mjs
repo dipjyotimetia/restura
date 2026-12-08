@@ -172,10 +172,19 @@ function verifyMessage(changed) {
 // --- judge: checks pass, but a high-risk path has no passing judge verdict ---
 // Fires only once verify is satisfied (checks first, judge second), once per
 // distinct content of the judged files.
-function judgeMessage(changed) {
-  if (loopOff || process.env.RESTURA_JUDGE_GATE === 'off') return null;
+//
+// With RESTURA_JUDGE_GATE=enforce it also waits until the judged files are
+// committed. The judge is a multi-agent review, so it should grade finished
+// work, not a turn that ends mid-iteration; under `enforce` the commit gate
+// denies an unjudged commit, so nothing unjudged lands while it waits. Under
+// the default `observe` the gate only logs, so this reminder is the only
+// prompt before a commit and fires on uncommitted work as before.
+function judgeMessage(changed, working) {
+  const judgeMode = process.env.RESTURA_JUDGE_GATE;
+  if (loopOff || judgeMode === 'off') return null;
   const status = statusFor(changed);
   if (!status.verified || status.judged) return null;
+  if (judgeMode === 'enforce' && status.judgeFiles.some((f) => working.has(f))) return null;
   if (!unseen('restura-judge-reminder', status.judgeSignature)) return null;
   const sample =
     status.judgeFiles.slice(0, 4).join(', ') + (status.judgeFiles.length > 4 ? ', …' : '');
@@ -272,7 +281,7 @@ try {
         { name: 'docs-site', run: () => docsSiteMessage(all) },
         { name: 'agents-md', run: () => agentsMdMessage(all) },
         { name: 'verify', run: () => verifyMessage({ all }) },
-        { name: 'judge', run: () => judgeMessage({ all }) },
+        { name: 'judge', run: () => judgeMessage({ all }, working) },
         { name: 'desktop-verify', run: () => desktopVerifyMessage(all) },
         { name: 'lint', run: () => lintMessage(working) },
       ];
