@@ -285,19 +285,40 @@ describe('saved client certificate without key material', () => {
     ).toContain('request "A" (and 1 more)');
   });
 
-  it('says nothing when the run supplies --client-cert / --client-key, or for usable / cleared certs', () => {
+  it('says nothing when the run supplies --client-cert / --client-key, or for usable / absent certs', () => {
     expect(keylessClientCertWarning([req('A', keyless)], { cert: 'c', key: 'k' })).toBeUndefined();
     expect(
       keylessClientCertWarning(
         [
           req('A', { clientCert: { format: 'pem', cert: PEM, key: 'k' } }),
           req('B', { clientCert: { format: 'pfx', pfx: 'AAAA' } }),
-          req('C', { clientCert: { format: 'pfx' } }),
           req('D', undefined),
         ],
         undefined
       )
     ).toBeUndefined();
+  });
+
+  it('warns for a bare {format} stub: a scrubbed PFX cert or mTLS switched on without a file', () => {
+    // Web / self-host keep only `{ format: 'pfx' }` of a desktop PFX cert, and the
+    // per-request mTLS switch saves the same stub; clearing removes clientCert.
+    expect(
+      keylessClientCertWarning([req('P', { clientCert: { format: 'pfx' } })], undefined)
+    ).toMatch(/request "P" has no private key/);
+    expect(
+      keylessClientCertWarning([req('E', { clientCert: { format: 'pem' } })], undefined)
+    ).toMatch(/request "E"/);
+  });
+
+  it('the pinned transport refuses a bare PFX stub without building a dispatcher', async () => {
+    const fetcher = vi.fn();
+    const outcome = await executeHttp(
+      item('http://127.0.0.1:9/x', { clientCert: { format: 'pfx' }, verifySsl: false }),
+      { allowLocalhost: true, fetcher } as unknown as Parameters<typeof executeHttp>[1]
+    );
+    expect(outcome.passed).toBe(false);
+    expect(outcome.errorMessage).toMatch(/no private key.*not sent/);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it('the executor itself writes nothing to stderr for a keyless cert', () => {

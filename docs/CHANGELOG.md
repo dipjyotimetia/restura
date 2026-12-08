@@ -149,8 +149,9 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
   desktop included, like other credentials (#924); re-sending an entry uses the
   host or workspace certificate. Saved collections and tabs on desktop keep it.
 - CLI: `restura run` and `restura workflow run` warn once, before anything is
-  sent, when a request's saved client certificate has no private key and so goes
-  out without mTLS; agent tools refuse such a request up front.
+  sent, when a request's saved client certificate has no private key (a bare
+  `{ format: 'pfx' }` left by a web / self-host save included) and so goes out
+  without mTLS; agent tools refuse such a request up front.
 
 ## [1.19.0] - 2026-11-17
 

@@ -189,7 +189,9 @@ export function hydratePersistedWorkflows(persisted: unknown): OwsStoredWorkflow
     }
   }
   if (rejected.length > 0) {
-    console.warn(`[workflows] quarantined ${rejected.length} invalid persisted workflow(s)`);
+    console.warn(
+      `[workflows] set aside ${rejected.length} invalid persisted workflow(s) in a ${INVALID_WORKFLOWS_PREFIX}<hash> side row`
+    );
     // Not through the persist adapter: that would broadcast a row peers cannot rehydrate.
     void saveRejectedSideRow(WORKFLOW_STORE, INVALID_WORKFLOWS_PREFIX, {
       state: {

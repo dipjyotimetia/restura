@@ -164,12 +164,17 @@ function requestProxy(
   return { ok: true, kind: 'proxy', uri, token };
 }
 
-/** A saved client certificate the CLI cannot present (no `.pfx`, no PEM key). */
+/**
+ * A saved client certificate the CLI cannot present (no `.pfx`, no PEM key).
+ * A bare `{format}` stub counts: it is what a desktop PFX certificate becomes
+ * once web / self-host drop its key material, and what turning on per-request
+ * mTLS without picking a file saves. Clearing a certificate removes
+ * `clientCert` entirely, so a stub always means mTLS was asked for.
+ */
 export function isKeylessClientCert(settings: RequestSettingsOverride | undefined): boolean {
   const cc = settings?.clientCert;
-  if (!cc || cc.pfx || (cc.cert && cc.key)) return false;
-  // An empty `{format}` stub (a cleared certificate) asks for nothing.
-  return !!cc.cert || !!cc.key || cc.passphrase !== undefined;
+  if (!cc || typeof cc !== 'object') return false;
+  return !cc.pfx && !(cc.cert && cc.key);
 }
 
 /**
