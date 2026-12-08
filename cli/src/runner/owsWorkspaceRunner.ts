@@ -8,6 +8,7 @@ import {
   loadCollection,
 } from './collectionLoader';
 import { executeHttp } from './executors/http';
+import { isKeylessClientCert } from './executors/http-transport';
 import type { ExecuteOptions, ExecuteOutcome, OAuth2TokenCache } from './executors/types';
 import { discoverOwsWorkspace } from './owsWorkspaceLoader';
 
@@ -21,6 +22,8 @@ export type OwsWorkspaceRunOptions = Omit<ExecuteOptions, 'vars'> & {
 export interface OwsWorkspaceRunnerDependencies {
   loadCollection(path: string): Promise<LoadedCollection>;
   executeHttp(item: LoadedRequest, options: ExecuteOptions): Promise<ExecuteOutcome>;
+  /** Run-level warnings (stderr by default). */
+  warn?(message: string): void;
 }
 
 const defaultDependencies: OwsWorkspaceRunnerDependencies = { loadCollection, executeHttp };
@@ -187,6 +190,33 @@ export async function runOwsWorkspaceWorkflow(
         `Workflow contains GraphQL mutation '${operation.name ?? binding.resourceId}'; pass --allow-mutations to run it.`
       );
     }
+  }
+  // Up-front warning, like `restura run`'s: a bound request whose saved client
+  // certificate has no private key is sent without mTLS. Workflow runs take no
+  // run-level certificate, so the advice differs. One entry per request, not per
+  // call; bindings that fail to resolve are skipped here (dispatch reports them).
+  const keyless = new Map<string, string>();
+  for (const call of calls) {
+    const binding = selected.artifact.bindings.tasks[call.path];
+    if (!binding) continue;
+    try {
+      const item = resolveBoundHttpRequest(collection, binding.resourceId, call.method, binding);
+      if (isKeylessClientCert(item.request.settings)) {
+        keyless.set(binding.resourceId, item.request.name);
+      }
+    } catch {
+      // reported when the call is dispatched
+    }
+  }
+  const [firstKeyless] = keyless.values();
+  if (firstKeyless !== undefined) {
+    const more = keyless.size > 1 ? ` (and ${keyless.size - 1} more)` : '';
+    const warning =
+      `[restura] WARNING: the saved client certificate on request "${firstKeyless}"${more} has no ` +
+      'private key (only the desktop app stores one), so it is sent without mTLS. ' +
+      'Workflow runs cannot supply a certificate; save the request with its key in the desktop app.\n';
+    if (dependencies.warn) dependencies.warn(warning);
+    else process.stderr.write(warning);
   }
   // client_credentials tokens are reused within this workflow run only.
   const oauth2TokenCache: OAuth2TokenCache = new Map();

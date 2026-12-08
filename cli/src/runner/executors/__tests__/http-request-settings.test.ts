@@ -268,39 +268,57 @@ describe('requestConnectOptions', () => {
 describe('saved client certificate without key material', () => {
   const PEM = '-----BEGIN CERTIFICATE-----\nweb-saved\n-----END CERTIFICATE-----';
   const keyless: RequestSettingsOverride = { clientCert: { format: 'pem', cert: PEM } };
+  const req = (name: string, settings: RequestSettingsOverride | undefined) => ({
+    name,
+    settings,
+  });
 
-  it('warns that the request is sent without mTLS', () => {
-    expect(keylessClientCertWarning(keyless, undefined)).toMatch(
-      /^\[restura\] WARNING: .*no private key.*--client-cert and --client-key/
+  it('warns once, up front, naming the request and counting the rest', () => {
+    expect(keylessClientCertWarning([req('A', keyless)], undefined)).toMatch(
+      /^\[restura\] WARNING: .*request "A" has no private key.*--client-cert and --client-key/
     );
+    expect(
+      keylessClientCertWarning(
+        [req('A', keyless), req('B', undefined), req('C', keyless)],
+        undefined
+      )
+    ).toContain('request "A" (and 1 more)');
   });
 
   it('says nothing when the run supplies --client-cert / --client-key, or for usable / cleared certs', () => {
-    expect(keylessClientCertWarning(keyless, { cert: 'c', key: 'k' })).toBeUndefined();
+    expect(keylessClientCertWarning([req('A', keyless)], { cert: 'c', key: 'k' })).toBeUndefined();
     expect(
-      keylessClientCertWarning({ clientCert: { format: 'pem', cert: PEM, key: 'k' } }, undefined)
+      keylessClientCertWarning(
+        [
+          req('A', { clientCert: { format: 'pem', cert: PEM, key: 'k' } }),
+          req('B', { clientCert: { format: 'pfx', pfx: 'AAAA' } }),
+          req('C', { clientCert: { format: 'pfx' } }),
+          req('D', undefined),
+        ],
+        undefined
+      )
     ).toBeUndefined();
-    expect(
-      keylessClientCertWarning({ clientCert: { format: 'pfx', pfx: 'AAAA' } }, undefined)
-    ).toBeUndefined();
-    expect(keylessClientCertWarning({ clientCert: { format: 'pfx' } }, undefined)).toBeUndefined();
   });
 
-  it('writes the warning to stderr once per run, not per item', () => {
+  it('the executor itself writes nothing to stderr for a keyless cert', () => {
     const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      const settings: RequestSettingsOverride = {
-        clientCert: { format: 'pem', cert: `${PEM}-once` },
-      };
       const opts = { allowLocalhost: true } as Parameters<typeof requestDispatcher>[2];
-      requestDispatcher(settings, 'https://api.test/', opts);
-      requestDispatcher(settings, 'https://api.test/', opts);
-      const warnings = write.mock.calls.filter(([chunk]) =>
-        String(chunk).includes('no private key')
-      );
-      expect(warnings).toHaveLength(1);
+      expect(requestDispatcher(keyless, 'https://api.test/', opts)).toEqual({ ok: true });
+      expect(write).not.toHaveBeenCalled();
     } finally {
       write.mockRestore();
     }
+  });
+
+  it('the pinned transport (agent tools) refuses a keyless cert instead of sending without mTLS', async () => {
+    const fetcher = vi.fn();
+    const outcome = await executeHttp(item('http://127.0.0.1:9/x', keyless), {
+      allowLocalhost: true,
+      fetcher,
+    } as unknown as Parameters<typeof executeHttp>[1]);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.errorMessage).toMatch(/no private key.*not sent/);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

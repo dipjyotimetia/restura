@@ -3,6 +3,11 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { registerMigrationLogging } from '../registerMigrationLogging';
 import { migrationTelemetry } from '../telemetry';
 
+const sideRows = vi.hoisted(() => ({
+  rows: [] as Array<{ table: 'environments' | 'workflows'; key: string }>,
+}));
+vi.mock('../sideRows', () => ({ listRejectedSideRows: async () => sideRows.rows }));
+
 function fakeLogger() {
   return {
     debug: vi.fn(),
@@ -83,5 +88,21 @@ describe('registerMigrationLogging', () => {
       quarantineKey: 'k',
     });
     expect(log.error).toHaveBeenCalledTimes(1);
+  });
+
+  it('warns at startup when rejected records are set aside as side rows', async () => {
+    sideRows.rows = [
+      { table: 'workflows', key: 'workflow-storage__invalid-a' },
+      { table: 'workflows', key: 'workflow-storage__invalid-b' },
+    ];
+    const log = fakeLogger();
+    off = registerMigrationLogging(asLogger(log));
+    await vi.waitFor(() =>
+      expect(log.warn).toHaveBeenCalledWith(
+        expect.stringContaining('backup export'),
+        expect.objectContaining({ count: 2, tables: ['workflows'] })
+      )
+    );
+    sideRows.rows = [];
   });
 });

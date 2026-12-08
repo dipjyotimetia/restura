@@ -89,6 +89,10 @@ const defaultSettings: AppSettings = {
  * A keychain-handle passphrase is kept (it is not plaintext, ADR-0007).
  */
 export function withoutClientCertKeyMaterial(cert: ClientCert): ClientCert {
+  const holds =
+    'key' in cert || 'pfx' in cert || ('passphrase' in cert && !isSecretHandle(cert.passphrase));
+  // Same object when there is nothing to remove (callers detect a change by reference).
+  if (!holds) return cert;
   const { key: _key, pfx: _pfx, passphrase, ...rest } = cert;
   return isSecretHandle(passphrase) ? { ...rest, passphrase } : rest;
 }
@@ -104,38 +108,29 @@ export function clientCertKeyMaterialAllowed(): boolean {
   return isCapableHere('http.mtls', isElectron());
 }
 
-/** Settings with every client certificate's private material removed (web). */
+/**
+ * Settings with every client certificate's private material removed (web).
+ * Same object (and same nested objects) when there was nothing to remove.
+ */
 export function scrubClientCertKeyMaterial(settings: AppSettings): AppSettings {
   if (!settings || typeof settings !== 'object') return settings;
   let next = settings;
   if (settings.clientCert && typeof settings.clientCert === 'object') {
-    next = { ...next, clientCert: withoutClientCertKeyMaterial(settings.clientCert) };
+    const clientCert = withoutClientCertKeyMaterial(settings.clientCert);
+    if (clientCert !== settings.clientCert) next = { ...next, clientCert };
   }
   if (Array.isArray(settings.clientCertificates)) {
-    next = {
-      ...next,
-      clientCertificates: settings.clientCertificates.map((entry) =>
-        entry?.cert && typeof entry.cert === 'object'
-          ? { ...entry, cert: withoutClientCertKeyMaterial(entry.cert) }
-          : entry
-      ),
-    };
+    let changed = false;
+    const clientCertificates = settings.clientCertificates.map((entry) => {
+      if (!entry?.cert || typeof entry.cert !== 'object') return entry;
+      const cert = withoutClientCertKeyMaterial(entry.cert);
+      if (cert === entry.cert) return entry;
+      changed = true;
+      return { ...entry, cert };
+    });
+    if (changed) next = { ...next, clientCertificates };
   }
   return next;
-}
-
-/** True when some client certificate in `settings` still holds private material. */
-export function settingsHoldClientCertKeyMaterial(settings: AppSettings): boolean {
-  if (!settings || typeof settings !== 'object') return false;
-  const holds = (cert: ClientCert | undefined) =>
-    !!cert &&
-    typeof cert === 'object' &&
-    Object.keys(withoutClientCertKeyMaterial(cert)).length !== Object.keys(cert).length;
-  return (
-    holds(settings.clientCert) ||
-    (Array.isArray(settings.clientCertificates) &&
-      settings.clientCertificates.some((entry) => holds(entry?.cert)))
-  );
 }
 
 /** Persisted schema version: `persist` and the newer-row guard both read it. */
@@ -341,13 +336,10 @@ export const useSettingsStore = create<SettingsState>()(
         if (typeof persistedState !== 'object' || persistedState === null) return currentState;
         const persisted = persistedState as Partial<SettingsState>;
         const validated = validatePersistedSettings(persisted.settings, defaultSettings);
-        if (!clientCertKeyMaterialAllowed() && settingsHoldClientCertKeyMaterial(validated)) {
-          rewriteAfterHydrate.mark();
-        }
         return {
           ...currentState,
           ...persisted,
-          settings: scrubForPlatform(validated),
+          settings: rewriteAfterHydrate.scrub(validated, scrubForPlatform),
         };
       },
       // Belt and braces: whatever reaches the store, web never writes key material.

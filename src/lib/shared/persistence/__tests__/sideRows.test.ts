@@ -3,7 +3,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { db } from '../../database';
 import { __resetDexieStorageStateForTests, createDexieStorage } from '../../dexie-storage';
 import { __resetKeyProviderForTests } from '../../keyProvider';
-import { resetSideRowsForTests, saveRejectedSideRow } from '../sideRows';
+import {
+  contentHash,
+  listRejectedSideRows,
+  resetSideRowsForTests,
+  saveRejectedSideRow,
+} from '../sideRows';
 import { __resetStorageEventsForTests } from '../storageEvents';
 import { broadcastWrite, isPeerStale } from '../writeCoordination';
 
@@ -77,5 +82,43 @@ describe('rejected-record side rows', () => {
     peer.close();
     await vi.waitFor(() => expect(isPeerStale('workflows/other-row')).toBe(true));
     expect(isPeerStale(`workflows/${PREFIX}123`)).toBe(false);
+  });
+
+  it('lists side rows across tables for startup diagnostics, ignoring live rows', async () => {
+    expect(await listRejectedSideRows()).toEqual([]);
+    const wf = await saveRejectedSideRow('workflows', PREFIX, reject('a'));
+    const env = await saveRejectedSideRow('environments', 'environment-storage__invalid-', {
+      state: { environments: [] },
+      version: 1,
+    });
+    await createDexieStorage({ tableName: 'workflows' }).setItem('workflow-storage', {
+      state: { workflows: [] },
+      version: 4,
+    });
+    const rows = await listRejectedSideRows();
+    expect(rows).toHaveLength(2);
+    expect(rows).toEqual(
+      expect.arrayContaining([
+        { table: 'workflows', key: wf },
+        { table: 'environments', key: env },
+      ])
+    );
+  });
+
+  it('still saves rejects where Web Crypto is unavailable (insecure context)', async () => {
+    const subtle = globalThis.crypto.subtle;
+    Object.defineProperty(globalThis.crypto, 'subtle', { value: undefined, configurable: true });
+    try {
+      const a = await contentHash('{"x":1}');
+      expect(a).toMatch(/^[0-9a-f]{16}$/);
+      expect(await contentHash('{"x":1}')).toBe(a);
+      expect(await contentHash('{"x":2}')).not.toBe(a);
+      expect(await saveRejectedSideRow('workflows', PREFIX, reject('insecure'))).toMatch(
+        /^workflow-storage__invalid-[0-9a-f]{16}$/
+      );
+      expect(await sideKeys()).toHaveLength(1);
+    } finally {
+      Object.defineProperty(globalThis.crypto, 'subtle', { value: subtle, configurable: true });
+    }
   });
 });

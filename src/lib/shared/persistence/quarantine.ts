@@ -2,7 +2,8 @@
  * Quarantine raw persisted state when a migration fails (Gap #6). Pre-1.0,
  * user data is still recoverable — better than silently dropping. Records
  * land in the existing `metadata` Dexie table keyed by quarantine path; the
- * Diagnostics panel surfaces them with download-as-JSON + retry buttons.
+ * startup diagnostics log how many exist (registerMigrationLogging), and they
+ * travel in every backup export. No in-app panel lists them yet.
  *
  * LRU cap at 50 entries so a malformed-state loop can't fill IndexedDB.
  */

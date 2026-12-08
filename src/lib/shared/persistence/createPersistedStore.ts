@@ -33,14 +33,8 @@ const rowOfStorage = new WeakMap<object, { table: StoreName; name: string }>();
 
 /** The slice of a zustand persisted store `syncPersistedStoreAcrossTabs` needs. */
 export interface PeerSyncableStore {
-  getState: () => unknown;
   persist: {
-    getOptions: () => {
-      storage?: unknown;
-      name?: string;
-      version?: number;
-      partialize?: (state: never) => unknown;
-    };
+    getOptions: () => { storage?: unknown };
     rehydrate: () => Promise<void> | void;
   };
 }

@@ -26,7 +26,7 @@ import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token, toProtocolAuth } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
-import { requestDispatcher } from './http-transport';
+import { isKeylessClientCert, requestDispatcher } from './http-transport';
 import type { ExecuteOptions, ExecuteOutcome } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
 
@@ -115,6 +115,14 @@ export async function executeHttp(
   // bypass, so there they refuse instead.
   const transport = requestDispatcher(req.settings, url, opts);
   if (!transport.ok) return refusedOutcome(transport.error);
+  // A keyless saved certificate needs no dispatcher, so the check above lets it
+  // through; on the pinned transport no run-level certificate exists either, and
+  // nothing warns up front, so refuse rather than send without mTLS silently.
+  if (opts.fetcher && isKeylessClientCert(req.settings)) {
+    return refusedOutcome(
+      'The saved client certificate has no private key (only the desktop app stores one) and this pinned transport cannot present one; the request was not sent.'
+    );
+  }
   const requestOwnDispatcher = transport.dispatcher;
   if (requestOwnDispatcher && opts.fetcher) {
     void requestOwnDispatcher.close().catch(() => {});

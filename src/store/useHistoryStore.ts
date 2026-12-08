@@ -15,7 +15,6 @@ import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfter
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
-import { requestClientCertForPlatform } from './lib/clientCertPersistence';
 import { useEnvironmentStore } from './useEnvironmentStore';
 import { useSettingsStore } from './useSettingsStore';
 
@@ -59,13 +58,33 @@ const HISTORY_STORE_VERSION = 5;
  */
 const rewriteAfterHydrate = createRewriteAfterHydrate();
 
-/** The entry without client-cert key material where it cannot persist; same object when clean. */
-function historyItemClientCertForPlatform(item: HistoryItem): HistoryItem {
-  const request = item?.request;
-  if (!request || typeof request !== 'object') return item;
-  const scrubbed = requestClientCertForPlatform(request);
+/**
+ * The request without its per-request client certificate (same object when it
+ * has none). History never keeps one: the key material is a credential (#924),
+ * and a keyless cert left behind would shadow the host / workspace certificate
+ * when the entry is re-sent on desktop (the handler prefers a request-level
+ * cert), so re-sending falls back to those instead.
+ */
+function withoutRequestClientCert<R extends Request>(request: R): R {
+  const settings = (request as { settings?: unknown }).settings;
+  if (!settings || typeof settings !== 'object' || !('clientCert' in settings)) return request;
+  const { clientCert: _dropped, ...rest } = settings as Record<string, unknown>;
+  return { ...request, settings: rest };
+}
+
+/** The entry without its per-request client certificate; same object when it has none. */
+function historyItemWithoutClientCert(item: HistoryItem): HistoryItem {
+  const request = item.request;
+  const scrubbed = withoutRequestClientCert(request);
   return scrubbed === request ? item : { ...item, request: scrubbed };
 }
+
+/** An entry has a request object; history consumers read `item.request.type` unguarded. */
+function hasRequest(item: unknown): item is HistoryItem {
+  const request = (item as { request?: unknown } | null)?.request;
+  return !!request && typeof request === 'object';
+}
+
 /**
  * Per-entry cap on the persisted response body (same as the console's
  * `PERSIST_BODY_LIMIT`). The whole history is one blob rewritten on every send,
@@ -94,10 +113,10 @@ export function toHistoryRequest(request: Request): Request {
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
       : request;
-  // A per-request client certificate's private key / pfx / inline passphrase has
-  // no secret slot: it is dropped where mTLS cannot run (web, self-host), exactly
-  // as for saved collections and tabs. Desktop history is encrypted at rest.
-  const withoutCertKey = requestClientCertForPlatform(slim as Request);
+  // The per-request client certificate is dropped from history on every platform
+  // (see withoutRequestClientCert). Saved collections and tabs keep it on
+  // desktop; history is a log, not a copy of them.
+  const withoutCertKey = withoutRequestClientCert(slim as Request);
   const blanked = blankSecretSlots(REQUEST_SECRET_SLOTS, { ...withoutCertKey }) as Record<
     string,
     unknown
@@ -406,7 +425,9 @@ export const useHistoryStore = create<HistoryState>()(
           };
         }
         if (state && version < 5 && Array.isArray(state.history)) {
-          state = { ...state, history: state.history.map(scrubHistoryItem) };
+          // An entry without a request object is dropped: nothing to scrub, and
+          // consumers dereference `item.request`.
+          state = { ...state, history: state.history.filter(hasRequest).map(scrubHistoryItem) };
         }
         return state as HistoryState;
       },
@@ -416,10 +437,9 @@ export const useHistoryStore = create<HistoryState>()(
         const persisted = (persistedState ?? {}) as Partial<HistoryState>;
         const merged = { ...currentState, ...persisted };
         if (!Array.isArray(merged.history)) return merged;
-        const history = merged.history.map(historyItemClientCertForPlatform);
-        if (history.some((item, i) => item !== merged.history[i])) {
-          rewriteAfterHydrate.mark();
-        }
+        const valid = merged.history.filter(hasRequest);
+        if (valid.length !== merged.history.length) rewriteAfterHydrate.mark();
+        const history = rewriteAfterHydrate.scrubEach(valid, historyItemWithoutClientCert);
         return { ...merged, history };
       },
       onRehydrateStorage: () => (state, error) => {

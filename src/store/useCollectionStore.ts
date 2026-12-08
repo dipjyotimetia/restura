@@ -334,10 +334,10 @@ export const useCollectionStore = create<CollectionState>()(
         const persisted = (persistedState ?? {}) as Partial<CollectionState>;
         const merged = { ...currentState, ...persisted };
         if (!Array.isArray(merged.collections)) return merged;
-        const collections = collectionsClientCertForPlatform(merged.collections);
-        if (collections.some((collection, i) => collection !== merged.collections[i])) {
-          rewriteAfterHydrate.mark();
-        }
+        const collections = rewriteAfterHydrate.scrub(
+          merged.collections,
+          collectionsClientCertForPlatform
+        );
         return { ...merged, collections };
       },
       onRehydrateStorage: () => (state, error) => {

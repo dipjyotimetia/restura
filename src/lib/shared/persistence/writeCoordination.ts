@@ -4,6 +4,7 @@
  * Split out of dexie-storage.ts; that module re-exports the public API.
  */
 
+import { isSideRowName } from './sideRowNames';
 import { signalPeerChanged } from './storageEvents';
 
 /**
@@ -180,15 +181,6 @@ export function peerWriteGeneration(key: string): number {
 /** True while a peer-triggered rehydrate of `key` runs; capture it when a write is issued. */
 export function isPeerRehydrating(key: string): boolean {
   return peerRehydrating.has(key);
-}
-
-/**
- * Rows set aside next to a store's live row (`<persistName>__invalid-…`, see
- * persistence/sideRows). No store hydrates from them, so a peer must never
- * latch one stale or rehydrate for it.
- */
-export function isSideRowName(name: string): boolean {
-  return name.includes('__invalid-') || name.endsWith('__invalid');
 }
 
 /**

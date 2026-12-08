@@ -41,29 +41,63 @@ describe('history: per-request client-cert key material (ADR-0007, http.mtls)', 
     useHistoryStore.getState().clearHistory();
   });
 
-  it('web: a send never writes the key / pfx / inline passphrase to history', () => {
+  const settingsOf = (item: unknown) =>
+    (item as { request: { settings?: Record<string, unknown> } }).request.settings;
+
+  it('web: a send never writes the client certificate to history', () => {
     useHistoryStore.getState().addHistoryItem(certRequest());
     const json = JSON.stringify(useHistoryStore.getState().history);
     for (const leaked of ['history-secret', 'pfx-bytes-secret', 'inline-pass']) {
       expect(json).not.toContain(leaked);
     }
-    expect(json).toContain('BEGIN CERTIFICATE');
+    expect(settingsOf(useHistoryStore.getState().history[0])).not.toHaveProperty('clientCert');
   });
 
-  it('web: a keychain-handle passphrase is kept', () => {
-    const request = certRequest() as unknown as { settings: { clientCert: object } };
-    request.settings.clientCert = {
-      ...request.settings.clientCert,
-      passphrase: { kind: 'handle', id: 'cert-pass-1' },
-    };
-    useHistoryStore.getState().addHistoryItem(request as unknown as Request);
-    expect(JSON.stringify(useHistoryStore.getState().history)).toContain('cert-pass-1');
-  });
-
-  it('desktop: key material is kept (history is encrypted at rest)', () => {
+  it('desktop: the client certificate is dropped too, so a re-send falls back to the host cert', () => {
     platform.electron = true;
     useHistoryStore.getState().addHistoryItem(certRequest());
-    expect(JSON.stringify(useHistoryStore.getState().history)).toContain('history-secret');
+    const json = JSON.stringify(useHistoryStore.getState().history);
+    for (const leaked of [
+      'history-secret',
+      'pfx-bytes-secret',
+      'inline-pass',
+      'BEGIN CERTIFICATE',
+    ]) {
+      expect(json).not.toContain(leaked);
+    }
+    expect(settingsOf(useHistoryStore.getState().history[0])).not.toHaveProperty('clientCert');
+  });
+
+  it('desktop: a same-version row with a client certificate is scrubbed on load', () => {
+    platform.electron = true;
+    const merge = useHistoryStore.persist.getOptions().merge as (p: unknown, c: unknown) => unknown;
+    const merged = merge(
+      { history: [{ id: 'kept', timestamp: 1, request: certRequest() }] },
+      useHistoryStore.getState()
+    ) as { history: unknown[] };
+    expect(JSON.stringify(merged.history)).not.toContain('history-secret');
+    expect(merged.history).toHaveLength(1);
+    expect(settingsOf(merged.history[0])).not.toHaveProperty('clientCert');
+  });
+
+  it('drops entries without a request object on migrate and on load (consumers read item.request)', async () => {
+    const good = { id: 'good', timestamp: 2, request: certRequest() };
+    const broken = [
+      { id: 'missing', timestamp: 0 },
+      { id: 'primitive', timestamp: 1, request: 'https://u:pw@x' },
+    ];
+    const migrate = useHistoryStore.persist.getOptions().migrate as Migrate;
+    const migrated = (await migrate({ history: [...broken, good], favorites: [] }, 4)) as {
+      history: Array<{ id: string }>;
+    };
+    expect(migrated.history.map((h) => h.id)).toEqual(['good']);
+    expect(JSON.stringify(migrated)).not.toContain('pw@');
+
+    const merge = useHistoryStore.persist.getOptions().merge as (p: unknown, c: unknown) => unknown;
+    const merged = merge({ history: [...broken, good] }, useHistoryStore.getState()) as {
+      history: Array<{ id: string }>;
+    };
+    expect(merged.history.map((h) => h.id)).toEqual(['good']);
   });
 
   it('web: migrating an old row removes key material already on disk', async () => {
@@ -109,7 +143,7 @@ describe('history: per-request client-cert key material (ADR-0007, http.mtls)', 
       for (const leaked of ['history-secret', 'pfx-bytes-secret', 'inline-pass']) {
         expect(disk).not.toContain(leaked);
       }
-      expect(disk).toContain('BEGIN CERTIFICATE');
+      expect(disk).not.toContain('BEGIN CERTIFICATE');
 
       // The now-clean row is not rewritten.
       setItem.mockClear();

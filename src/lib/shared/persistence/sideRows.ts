@@ -11,10 +11,14 @@
  *   so every hydration (launch, peer rehydrate) sees the same ones again. The
  *   key is a hash of the rejected state, so identical rejects are written once.
  * - Capped: only the newest `keep` side rows per prefix are kept.
+ * - Recoverable: the app never reads them back. They travel in every backup
+ *   export (Settings → Backup), and {@link listRejectedSideRows} lets startup
+ *   diagnostics say they exist.
  */
 
 import { db } from '../database';
 import { setDexieStorageItemStrict } from '../dexie-storage';
+import { isSideRowName } from './sideRowNames';
 
 type SideRowTable = Parameters<typeof setDexieStorageItemStrict>[0];
 
@@ -24,8 +28,26 @@ export const MAX_SIDE_ROWS_PER_STORE = 10;
 /** Keys known to be on disk this session, so a re-hydration skips even the lookup. */
 const written = new Set<string>();
 
-async function contentHash(json: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(json));
+/** FNV-1a 64-bit, as 16 hex chars: a dedupe key, not a security boundary. */
+function fnv1a64(text: string): string {
+  let hash = 0xcbf29ce484222325n;
+  for (const byte of new TextEncoder().encode(text)) {
+    hash ^= BigInt(byte);
+    hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
+  }
+  return hash.toString(16).padStart(16, '0');
+}
+
+/**
+ * Content key for a side row. SHA-256 where Web Crypto exists; `crypto.subtle`
+ * is undefined outside a secure context (a self-host served over plain HTTP on
+ * a non-localhost name), and there the rejects must still be saved, so FNV-1a
+ * stands in. The key only deduplicates rows, so the weaker hash is fine.
+ */
+export async function contentHash(json: string): Promise<string> {
+  const subtle = globalThis.crypto?.subtle;
+  if (!subtle) return fnv1a64(json);
+  const digest = await subtle.digest('SHA-256', new TextEncoder().encode(json));
   return [...new Uint8Array(digest)]
     .slice(0, 8)
     .map((b) => b.toString(16).padStart(2, '0'))
@@ -74,6 +96,32 @@ export async function saveRejectedSideRow(
     console.error(`[persistence] could not save rejected records under "${prefix}":`, error);
     return null;
   }
+}
+
+/**
+ * Tables whose stores write side rows (useEnvironmentStore, useWorkflowStore).
+ * A new `saveRejectedSideRow` caller must add its table here, or startup
+ * diagnostics will not report its rows.
+ */
+export const SIDE_ROW_TABLES = [
+  'environments',
+  'workflows',
+] as const satisfies readonly SideRowTable[];
+
+/** Side rows on disk, per table. Best-effort: an unreadable table lists nothing. */
+export async function listRejectedSideRows(): Promise<Array<{ table: SideRowTable; key: string }>> {
+  const found: Array<{ table: SideRowTable; key: string }> = [];
+  for (const table of SIDE_ROW_TABLES) {
+    try {
+      const keys = (await db.table(table).toCollection().primaryKeys()) as unknown[];
+      for (const key of keys) {
+        if (typeof key === 'string' && isSideRowName(key)) found.push({ table, key });
+      }
+    } catch {
+      /* best-effort diagnostics */
+    }
+  }
+  return found;
 }
 
 /** Test-only: forget which side rows this session has written. */

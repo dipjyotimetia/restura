@@ -702,12 +702,10 @@ export const useRequestStore = create<RequestState>()(
           ...((persistedState ?? {}) as Partial<RequestState>),
         } as RequestState;
         const tabs = Array.isArray(merged.tabs)
-          ? merged.tabs.map((tab) => {
+          ? rewriteAfterHydrate.scrubEach(merged.tabs, (tab) => {
               if (!tab?.request) return tab;
               const request = requestClientCertForPlatform(tab.request);
-              if (request === tab.request) return tab;
-              rewriteAfterHydrate.mark();
-              return { ...tab, request };
+              return request === tab.request ? tab : { ...tab, request };
             })
           : [];
         if (tabs.length === 0) {

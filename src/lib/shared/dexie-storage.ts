@@ -593,15 +593,6 @@ export async function getDexieStorageStats(): Promise<{
   };
 }
 
-/**
- * Backup rows carry each store's payload as DECRYPTED JSON (older backups held
- * ciphertext under a per-install key and were unrestorable after a reset).
- * Secrets are not in these rows: stores persist `SecretRef` handles (ADR-0007)
- * and real secrets live in the safeStorage/electron-store vaults, which a
- * backup never touches. On Electron the stores are the same Dexie tables as on
- * the web (rows encrypted under the safeStorage key), so this export covers
- * desktop too. File layout, manifest and encryption: ./persistence/backup.
- */
 const isQuarantineRow = (id: unknown): boolean =>
   typeof id === 'string' && (id.includes(QUARANTINE_SUFFIX) || id.includes(UNPARSEABLE_SUFFIX));
 
@@ -609,6 +600,14 @@ const isQuarantineRow = (id: unknown): boolean =>
  * Export all data for backup. Encrypted rows are decrypted with the current
  * key so the file is portable. Without a passphrase the file is plaintext (the
  * caller must warn); with one the whole file is AES-GCM encrypted.
+ *
+ * Backup rows carry each store's payload as DECRYPTED JSON (older backups held
+ * ciphertext under a per-install key and were unrestorable after a reset).
+ * Secrets are not in these rows: stores persist `SecretRef` handles (ADR-0007)
+ * and real secrets live in the safeStorage/electron-store vaults, which a
+ * backup never touches. On Electron the stores are the same Dexie tables as on
+ * the web (rows encrypted under the safeStorage key), so this export covers
+ * desktop too. File layout, manifest and encryption: ./persistence/backup.
  */
 export async function exportDexieData(options: { passphrase?: string } = {}): Promise<string> {
   const raw = await db.exportAllData();

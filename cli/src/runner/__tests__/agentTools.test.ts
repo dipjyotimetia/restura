@@ -152,6 +152,38 @@ describe('resolveCliAgentTools scripted requests', () => {
   );
 });
 
+describe('resolveCliAgentTools keyless client certificate', () => {
+  it('refuses up front a saved request whose client certificate has no key', async () => {
+    const deps = dependencies();
+    deps.loadCollection.mockResolvedValue({
+      requests: [
+        {
+          relativePath: 'Orders/Get orders',
+          folderPath: ['Orders'],
+          type: 'http',
+          request: {
+            id: 'get-orders',
+            method: 'GET',
+            settings: { clientCert: { format: 'pem', cert: '-----BEGIN CERTIFICATE-----' } },
+          },
+        },
+      ],
+    });
+
+    const error = await resolveCliAgentTools(
+      [{ kind: 'restura-request', requestId: 'get-orders' }] satisfies ToolSource[],
+      runtime,
+      { variables: {}, environment: {}, timeoutMs: 5_000, allowLocalhost: false },
+      deps
+    ).catch((cause: unknown) => cause);
+
+    expect(error).toBeInstanceOf(AgentPreflightError);
+    expect((error as Error).message).toMatch(
+      /get-orders.*client certificate without its private key/
+    );
+  });
+});
+
 describe('resolveCliAgentTools MCP annotations', () => {
   const mcpRuntime: AgentRuntimeManifest = {
     schemaVersion: 1,
