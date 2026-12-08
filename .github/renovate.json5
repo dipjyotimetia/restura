@@ -155,6 +155,20 @@
       matchPackageNames: ['@opentelemetry/api'],
       allowedVersions: '<1.10.0',
     },
+    // @hono/node-ws@1.3.2 (latest) peers hono ^4.6, and the self-host Node
+    // entry upgrades WebSockets through it. Drop once node-ws supports hono 5.
+    {
+      matchPackageNames: ['hono'],
+      allowedVersions: '<5.0.0',
+    },
+    // @cloudflare/vite-plugin v2 stops reading wrangler.jsonc and fails the
+    // build until the config moves to cloudflare.config.ts (`cf migrate`).
+    // wrangler deploy, CI and self-host docs all read wrangler.jsonc, so that
+    // migration is its own change. Drop this rule as part of it.
+    {
+      matchPackageNames: ['@cloudflare/vite-plugin'],
+      allowedVersions: '<2.0.0',
+    },
 
     // docs-site has its own package-lock.json and is not a workspace.
     {
