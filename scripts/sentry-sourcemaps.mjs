@@ -16,6 +16,11 @@
  * script) whose `sourcemaps inject|upload` take ONE directory each, so we
  * run the package's bin with this Node once per directory. Org/project still
  * come from SENTRY_ORG / SENTRY_PROJECT.
+ *
+ * `--no-wait`: in CI, `sourcemaps upload` otherwise waits up to five minutes
+ * for Sentry's server-side processing and exits non-zero if it fails, which
+ * would stop the `electron:publish` chain before the installer is published.
+ * Uploads stay best-effort: a Sentry-side failure must not block a release.
  */
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
@@ -51,4 +56,4 @@ function sentryCli(...args) {
 }
 
 for (const dir of paths) sentryCli('sourcemaps', 'inject', dir);
-for (const dir of paths) sentryCli('sourcemaps', 'upload', '--release', release, dir);
+for (const dir of paths) sentryCli('sourcemaps', 'upload', '--no-wait', '--release', release, dir);

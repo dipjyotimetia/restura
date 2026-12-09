@@ -257,7 +257,7 @@
     "cross-env": "^10.1.0",
     "crypto-js": "^4.2.0",
     "csv-parse": "^7.0.3",
-    "electron": "^45.6.1",
+    "electron": "^45.6.2",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
     "fake-indexeddb": "^6.2.9",
@@ -278,7 +278,7 @@
     "vitest": "^5.1.2",
     "vitest-axe": "^0.1.0",
     "wait-on": "^9.5.1",
-    "wrangler": "^4.172.0",
+    "wrangler": "^4.172.1",
     "xml2js": "^0.6.2"
   },
   "optionalDependencies": {
