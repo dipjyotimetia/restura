@@ -129,8 +129,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
   const requestName = useActiveTabField((tab) => tab?.request.name);
   const requestUrl = useActiveTabField((tab) => tab?.request.url ?? '');
-  // pm.visualizer.set captures into ScriptResult.visualization. We check
-  // either script phase; the test phase wins (last writer) if both fired.
+  // pm.visualizer.set output, from either phase; the test phase wins if both fired.
   const visualization =
     scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
   const testResults = scriptResult?.test?.tests ?? [];
@@ -219,15 +218,17 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     if (activeTab === 'errors' && graphqlErrors.length === 0) setActiveTab('body');
   }, [activeTab, graphqlErrors.length]);
 
-  // Contract, Preview (HTML only) and Visualize (pm.visualizer) come and go with
-  // the response: fall back to Body rather than strand the user on a gone tab.
+  // Contract, Preview (HTML) and Visualize come and go with the response: fall
+  // back to Body. Preview/Visualize wait for the send to settle (a send clears
+  // the script result before the new response and its visualization arrive).
   useEffect(() => {
+    const settled = currentResponse !== null && !isLoading;
     const gone =
       (activeTab === 'contract' && !contract) ||
-      (currentResponse !== null && activeTab === 'preview' && language !== 'html') ||
-      (currentResponse !== null && activeTab === 'visualize' && !visualization);
+      (settled && activeTab === 'preview' && language !== 'html') ||
+      (settled && activeTab === 'visualize' && !visualization);
     if (gone) setActiveTab('body');
-  }, [activeTab, contract, currentResponse, language, visualization]);
+  }, [activeTab, contract, currentResponse, isLoading, language, visualization]);
   const showErrorPathInTree = (path: (string | number)[]) => {
     // Same 1 MB cap as the Tree option itself — never force a huge tree render.
     if (!canShowTree) return;

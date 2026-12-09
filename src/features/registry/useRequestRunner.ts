@@ -15,7 +15,7 @@
  * the HTTP protocol simply passes the executor's `scriptResult` through.
  * Protocols that don't have a script pipeline may omit the call entirely.
  */
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
@@ -73,20 +73,23 @@ const NO_TAB_KEY = '';
  */
 const controllers = new Map<string, AbortController>();
 
-export function useRequestRunner() {
-  // Closing a tab aborts its in-flight run: its scripts, history entry and
-  // environment writes must not land for a tab the user already dismissed.
-  useEffect(
-    () =>
-      useRequestStore.subscribe((state) => {
-        for (const [tabId, controller] of controllers) {
-          if (tabId === NO_TAB_KEY) continue;
-          if (!state.tabs.some((tab) => tab.id === tabId)) controller.abort();
-        }
-      }),
-    []
-  );
+// Closing a tab aborts its in-flight run: its scripts, history entry and
+// environment writes must not land for a tab the user already dismissed.
+// Module-scoped (installed once, on the first run) so it also fires while no
+// builder using this hook is mounted — e.g. the tab is closed from an HTTP tab.
+let tabCloseWatcherInstalled = false;
+function ensureTabCloseWatcher(): void {
+  if (tabCloseWatcherInstalled) return;
+  tabCloseWatcherInstalled = true;
+  useRequestStore.subscribe((state) => {
+    for (const [tabId, controller] of controllers) {
+      if (tabId === NO_TAB_KEY) continue;
+      if (!state.tabs.some((tab) => tab.id === tabId)) controller.abort();
+    }
+  });
+}
 
+export function useRequestRunner() {
   const run = useCallback(
     async (
       rawRequest: Request,
@@ -116,6 +119,7 @@ export function useRequestRunner() {
       controllers.get(runKey)?.abort();
       const ctrl = new AbortController();
       controllers.set(runKey, ctrl);
+      ensureTabCloseWatcher();
       // Forget this run's controller once it settles, unless a newer run of
       // the same tab already replaced it.
       const release = () => {

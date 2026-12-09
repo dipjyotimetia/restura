@@ -50,6 +50,20 @@ describe('WorkflowManager names', () => {
     expect(names()).toEqual(['my-flow', 'my-flow-2']);
   });
 
+  it('keeps counting past an existing suffixed slug', async () => {
+    const store = useWorkflowStore.getState();
+    store.addWorkflow(store.createNewWorkflow('my-flow-2', 'c1'));
+    const user = userEvent.setup();
+    render(
+      <WorkflowManager collectionId="c1" onSelectWorkflow={vi.fn()} onRunWorkflow={vi.fn()} />
+    );
+    await user.click(screen.getByRole('button', { name: 'New workflow' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Create workflow' });
+    await user.type(within(dialog).getByRole('textbox', { name: 'Workflow name' }), 'My Flow');
+    await user.click(within(dialog).getByRole('button', { name: 'Create' }));
+    expect(names()).toEqual(['my-flow', 'my-flow-2', 'my-flow-3']);
+  });
+
   it('refuses a rename whose slug collides with another workflow', async () => {
     const user = userEvent.setup();
     const store = useWorkflowStore.getState();

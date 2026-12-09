@@ -20,7 +20,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { isNameTaken, uniqueName } from '@/features/collections/lib/names';
+import { isNameTaken } from '@/features/collections/lib/names';
 import {
   normalizeWorkflowName,
   type OwsStoredWorkflow,
@@ -60,11 +60,13 @@ export function WorkflowManager({
 
   const create = () => {
     if (!workflowName.trim()) return;
-    // Stored names are slugs, so compare and de-duplicate in slug space.
-    const workflow = createNewWorkflow(
-      uniqueName(normalizeWorkflowName(workflowName), workflowNames),
-      collectionId
-    );
+    // Stored names are slugs, so de-duplicate in slug space ("login-2", not
+    // "login 2", which the store would re-slug onto an existing "login-2").
+    const taken = new Set(workflowNames.map(normalizeWorkflowName));
+    const base = normalizeWorkflowName(workflowName);
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+    const workflow = createNewWorkflow(name, collectionId);
     addWorkflow(workflow);
     setWorkflowName('');
     setShowNewDialog(false);

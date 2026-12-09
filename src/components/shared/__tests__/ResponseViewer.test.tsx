@@ -313,6 +313,39 @@ describe('ResponseViewer HTML preview', () => {
     expect(screen.getByRole('tab', { name: /^Body/ })).toHaveAttribute('aria-selected', 'true');
   });
 
+  it('stays on Visualize while a resend is in flight', () => {
+    const scriptResult = {
+      test: {
+        success: true,
+        logs: [],
+        errors: [],
+        variables: {},
+        visualization: { template: '<p>{{a}}</p>', data: { a: 1 } },
+      },
+    };
+    const tab = { id: 'tab-vis', request: htmlRequest, response: htmlResponse, isDirty: false };
+    useRequestStore.setState({
+      tabs: [{ ...tab, scriptResult }],
+      activeTabId: 'tab-vis',
+      isLoading: false,
+    } as never);
+    const { rerender } = render(<ResponseViewer />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Visualize' }));
+
+    // Send start: the script result is cleared, the old response stays shown.
+    act(() => {
+      useRequestStore.setState({ tabs: [tab], isLoading: true } as never);
+    });
+    rerender(<ResponseViewer />);
+    // The new response arrives with its visualization.
+    act(() => {
+      useRequestStore.setState({ tabs: [{ ...tab, scriptResult }], isLoading: false } as never);
+    });
+    rerender(<ResponseViewer />);
+
+    expect(screen.getByRole('tab', { name: 'Visualize' })).toHaveAttribute('aria-selected', 'true');
+  });
+
   it('offers JSONPath only under the pretty-print size cap', () => {
     const big = JSON.stringify({ items: Array.from({ length: 100000 }, (_, i) => ({ i })) });
     const jsonTab = (body: string) => ({
