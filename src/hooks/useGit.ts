@@ -6,12 +6,18 @@ import type {
   GitMergeState,
   GitStatus,
   GitStatusFile,
+  GitSyncResult,
 } from '@shared/git-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { loadCollectionFromDirectory } from '@/store/useFileCollectionStore';
 
-export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
+export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
+
+/** A sync outcome, or an IPC failure carrying its stable error code. */
+export type GitSyncOutcome =
+  | { ok: true; result: GitSyncResult }
+  | { ok: false; error: string; code?: string };
 
 interface GitState {
   status: GitStatus | null;
@@ -289,6 +295,40 @@ export function useGit(directoryPath: string | null) {
     [directoryPath, refresh, reloadCollection]
   );
 
+  /**
+   * One-click Sync. The collection is reloaded from disk after EVERY outcome,
+   * including failures: a sync can fast-forward or merge before a later step
+   * (push, scan) fails, and a stale in-memory copy would overwrite pulled
+   * files on the next save.
+   */
+  const sync = useCallback(
+    async (options?: { message?: string; mergeMessage?: string }): Promise<GitSyncOutcome> => {
+      const api = getElectronAPI();
+      if (!api?.git?.sync || !directoryPath) return { ok: false, error: 'Git unavailable' };
+      let res: GitSyncOutcome;
+      try {
+        res = await api.git.sync(directoryPath, options);
+      } catch (error) {
+        res = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+      await reloadCollection();
+      await refresh();
+      return res;
+    },
+    [directoryPath, refresh, reloadCollection]
+  );
+
+  const setRemote = useCallback(
+    async (url: string): Promise<string | null> => {
+      const api = getElectronAPI();
+      if (!api?.git?.setRemote || !directoryPath) return 'Git unavailable';
+      const res = await api.git.setRemote(directoryPath, url);
+      await refresh();
+      return res.ok ? null : res.error;
+    },
+    [directoryPath, refresh]
+  );
+
   return {
     ...state,
     refresh,
@@ -308,5 +348,7 @@ export function useGit(directoryPath: string | null) {
     resolveMergeConflict,
     abortMerge,
     completeMerge,
+    sync,
+    setRemote,
   };
 }

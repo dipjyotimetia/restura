@@ -25,6 +25,8 @@ const mocks = vi.hoisted(() => ({
     resolveMergeConflict: vi.fn(),
     abortMerge: vi.fn(),
     completeMerge: vi.fn(),
+    sync: vi.fn(),
+    setRemote: vi.fn(),
   },
 }));
 
@@ -339,5 +341,55 @@ describe('useGit', () => {
 
     expect(mocks.git.diff).toHaveBeenCalledWith(DIRECTORY, 'request.yaml', false);
     expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
+  });
+});
+
+describe('useGit sync', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSuccessfulGitResults();
+    mocks.getElectronAPI.mockReturnValue({ git: mocks.git });
+    mocks.loadCollectionFromDirectory.mockResolvedValue(null);
+  });
+
+  it.each([
+    ['a failed sync', { ok: false, error: 'Merge failed', code: 'remote-error' }],
+    [
+      'an up-to-date sync',
+      {
+        ok: true,
+        result: {
+          status: 'synced',
+          branch: 'main',
+          remote: 'origin',
+          committed: null,
+          pulled: 'none',
+          pushed: false,
+          publishedUpstream: false,
+        },
+      },
+    ],
+  ])('reloads the collection from disk after %s', async (_label, response) => {
+    mocks.git.sync.mockResolvedValue(response);
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.loadCollectionFromDirectory.mockClear();
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith(DIRECTORY);
+  });
+
+  it('reloads even when the sync IPC rejects', async () => {
+    mocks.git.sync.mockRejectedValue(new Error('ipc gone'));
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.loadCollectionFromDirectory.mockClear();
+    let outcome: unknown;
+    await act(async () => {
+      outcome = await result.current.sync();
+    });
+    expect(outcome).toEqual({ ok: false, error: 'ipc gone' });
+    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith(DIRECTORY);
   });
 });

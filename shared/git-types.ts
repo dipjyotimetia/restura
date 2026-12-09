@@ -115,3 +115,47 @@ export type GitConflictResolution =
       kind: 'choice';
       choice: 'base' | 'local' | 'incoming' | 'delete';
     };
+
+/** A commit the one-click Sync made from local collection changes. */
+export interface GitSyncCommit {
+  sha: string;
+  abbreviatedSha: string;
+  /** Number of changed paths the commit captured. */
+  changes: number;
+}
+
+export type GitSyncPull = 'none' | 'fast-forward' | 'merged';
+
+/**
+ * Outcome of the desktop one-click Sync (ADR 0047, P2). Hard failures
+ * (detached HEAD, auth, inline secrets, another operation in progress) are
+ * returned as IPC errors with a stable `code` instead.
+ */
+export type GitSyncResult =
+  | {
+      status: 'synced';
+      branch: string;
+      remote: string;
+      committed: GitSyncCommit | null;
+      pulled: GitSyncPull;
+      pushed: boolean;
+      /** True when the push published the branch and set its upstream. */
+      publishedUpstream: boolean;
+    }
+  | { status: 'no-remote'; branch: string }
+  | {
+      status: 'conflicts';
+      branch: string;
+      remote: string | null;
+      committed: GitSyncCommit | null;
+      state: Extract<GitMergeState, { phase: 'conflicted' }>;
+    }
+  | {
+      status: 'push-rejected';
+      branch: string;
+      remote: string;
+      committed: GitSyncCommit | null;
+      pulled: GitSyncPull;
+      /** Commits the remote gained since the push started (after a re-fetch). */
+      behind: number;
+    };
