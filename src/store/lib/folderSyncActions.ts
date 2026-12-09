@@ -1,0 +1,137 @@
+import type { GitConflictResolution, GitMergeConflictDetail } from '@shared/git-types';
+import { toast } from 'sonner';
+import { COLLECTION_SYNC_FLAG, getFlag } from '@/lib/shared/feature-flags';
+import type { ElectronAPI } from '../../../electron/types/electron-api';
+import { useCollectionStore } from '../useCollectionStore';
+import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
+import { useSettingsStore } from '../useSettingsStore';
+
+/** `itemId` of the folder-sync conflict entry (one per collection). */
+export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
+
+interface FileStoreView {
+  fileCollections: Record<string, FileCollectionInfo>;
+  conflicts: ConflictState[];
+  addConflict: (conflict: ConflictState) => void;
+  removeConflict: (collectionId: string, itemId?: string) => void;
+  updateSyncState: (collectionId: string, state: FileSyncUiState, error?: string) => void;
+}
+
+interface FolderSyncDeps {
+  getElectron: () => ElectronAPI['collections'] | null;
+  getFileStore: () => FileStoreView;
+  reload: (directoryPath: string) => Promise<{ success: boolean; error?: string }>;
+}
+
+/** Renderer side of folder sync (ADR 0047, phase 1). */
+export function createFolderSyncActions(deps: FolderSyncDeps) {
+  /**
+   * Folder sync (ADR 0047, phase 1) is on only when the user opted in
+   * (settings.collectionSync.enabled, default off) AND the collections.sync kill
+   * switch allows it. Off means file collections behave exactly as before.
+   */
+  function isFolderSyncActive(): boolean {
+    return (
+      deps.getElectron() !== null &&
+      useSettingsStore.getState().settings.collectionSync?.enabled === true &&
+      getFlag(COLLECTION_SYNC_FLAG)
+    );
+  }
+
+  /** Push the current folder-sync gate to every watched file collection. */
+  async function applyFolderSyncSetting(): Promise<void> {
+    const electron = deps.getElectron();
+    if (!electron?.setFolderSync) return;
+    const active = isFolderSyncActive();
+    const fileStore = deps.getFileStore();
+    for (const info of Object.values(fileStore.fileCollections)) {
+      if (!info.isWatching) continue;
+      await electron.setFolderSync(info.directoryPath, active);
+      if (!active) clearFolderSyncConflict(info.collectionId);
+    }
+  }
+
+  function clearFolderSyncConflict(collectionId: string): void {
+    const fileStore = deps.getFileStore();
+    if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && c.syncConflicts))
+      return;
+    fileStore.removeConflict(collectionId, FOLDER_SYNC_CONFLICT_ID);
+    if (!fileStore.conflicts.some((c) => c.collectionId === collectionId && !c.syncConflicts)) {
+      const info = deps.getFileStore().fileCollections[collectionId];
+      if (info?.syncState === 'conflict') {
+        fileStore.updateSyncState(collectionId, info.hasUnsavedChanges ? 'modified' : 'synced');
+      }
+    }
+  }
+
+  function showFolderSyncConflicts(info: FileCollectionInfo, conflicts: GitMergeConflictDetail[]) {
+    const fileStore = deps.getFileStore();
+    if (conflicts.length === 0) {
+      clearFolderSyncConflict(info.collectionId);
+      return;
+    }
+    fileStore.addConflict({
+      collectionId: info.collectionId,
+      itemId: FOLDER_SYNC_CONFLICT_ID,
+      itemName:
+        conflicts.length === 1 ? (conflicts[0]?.path ?? 'file') : `${conflicts.length} files`,
+      filePath: info.directoryPath,
+      localModified: info.lastSynced,
+      externalModified: Date.now(),
+      message:
+        'Your cloud drive kept two versions of the same file. Changes that do not overlap were merged; pick a version for each conflict below.',
+      syncConflicts: conflicts,
+    });
+    fileStore.updateSyncState(info.collectionId, 'conflict');
+  }
+
+  /**
+   * Resolve one folder-sync conflict. Once none remain the collection reloads
+   * from disk, which now holds the merged result.
+   */
+  async function resolveFolderSyncConflict(
+    collectionId: string,
+    resolution: GitConflictResolution
+  ): Promise<string | null> {
+    const electron = deps.getElectron();
+    const info = deps.getFileStore().fileCollections[collectionId];
+    if (!electron?.resolveSyncConflict || !info) return 'Folder sync is not available';
+    const result = await electron.resolveSyncConflict(info.directoryPath, resolution);
+    if (!result.success) return result.error ?? 'Resolve failed';
+    const entry = deps
+      .getFileStore()
+      .conflicts.find((c) => c.collectionId === collectionId && c.syncConflicts);
+    const remaining = (entry?.syncConflicts ?? []).filter((c) => c.id !== resolution.conflictId);
+    if (remaining.length > 0 && result.remaining !== 0) {
+      showFolderSyncConflicts(info, remaining);
+      return null;
+    }
+    clearFolderSyncConflict(collectionId);
+    const reload = await deps.reload(info.directoryPath);
+    return reload.success ? null : (reload.error ?? 'Reload failed');
+  }
+
+  /** Unsaved local edits + an external change: 3-way merge instead of a whole-collection choice. */
+  async function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<boolean> {
+    const electron = deps.getElectron();
+    const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+    if (!electron?.mergeExternal || !collection) return false;
+    const result = await electron.mergeExternal(collection, info.directoryPath);
+    if (!result.success) return false;
+    if (result.status === 'conflicts') {
+      showFolderSyncConflicts(info, result.conflicts);
+      return true;
+    }
+    const reload = await deps.reload(info.directoryPath);
+    if (reload.success) toast.success('Merged changes from your synced folder');
+    return reload.success;
+  }
+
+  return {
+    isFolderSyncActive,
+    applyFolderSyncSetting,
+    resolveFolderSyncConflict,
+    showFolderSyncConflicts,
+    mergeExternalIntoDirty,
+  };
+}

@@ -5,17 +5,18 @@
  * Works alongside useCollectionStore to sync changes to the file system.
  */
 
-import { readKey, writeKey } from '@shared/object-keys';
+import type { GitMergeConflictDetail } from '@shared/git-types';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { isElectron } from '@/lib/shared/platform';
-import type { Collection, CollectionItem, CollectionRequest, KeyValue } from '@/types';
+import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions } from './lib/fileCollectionPersistence';
+import { createFolderSyncActions } from './lib/folderSyncActions';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -32,7 +33,14 @@ export interface ConflictState {
   localModified: number;
   externalModified: number;
   message?: string;
+  /**
+   * Folder sync (ADR 0047): per-file structured conflicts from a cloud-drive
+   * conflict copy or a diverged external edit, resolved with the 3-way merge UI.
+   */
+  syncConflicts?: GitMergeConflictDetail[];
 }
+
+export { FOLDER_SYNC_CONFLICT_ID } from './lib/folderSyncActions';
 
 // File collection metadata
 export interface FileCollectionInfo {
@@ -281,135 +289,10 @@ async function saveOwsWorkspaceForCollection(
   }
 }
 
+export { reconcileCollectionIds } from './lib/reconcileCollectionIds';
 export { isElectron as isElectronEnvironment };
 
-/**
- * OpenCollection ids are runtime metadata rather than serialized fields. Match
- * a fresh disk parse back to the already-open tree so workflows and request
- * tabs keep pointing at the same logical objects after an external reload.
- */
-export function reconcileCollectionIds(existing: Collection, incoming: Collection): Collection {
-  incoming.id = existing.id;
-  incoming.variables = reconcileKeyValues(existing.variables, incoming.variables);
-
-  const pool: CollectionItem[] = [];
-  const collect = (items: CollectionItem[]): void => {
-    for (const item of items) {
-      pool.push(item);
-      if (item.items) collect(item.items);
-    }
-  };
-  collect(existing.items);
-  const used = new Set<CollectionItem>();
-
-  const reconcileItems = (
-    previousSiblings: CollectionItem[],
-    nextSiblings: CollectionItem[]
-  ): CollectionItem[] => {
-    const matches = new Map<CollectionItem, CollectionItem>();
-
-    // Claim every exact logical match before considering positional rename
-    // fallback. This prevents a newly inserted sibling from stealing an id
-    // that belongs to an unchanged item later in the array.
-    for (const next of nextSiblings) {
-      const exact = previousSiblings.find(
-        (item) => !used.has(item) && item.type === next.type && item.name === next.name
-      );
-      if (exact) {
-        used.add(exact);
-        matches.set(next, exact);
-      }
-    }
-    for (const next of nextSiblings) {
-      if (matches.has(next)) continue;
-      const globalExact = pool.filter(
-        (item) => !used.has(item) && item.type === next.type && item.name === next.name
-      );
-      if (globalExact.length === 1 && globalExact[0]) {
-        used.add(globalExact[0]);
-        matches.set(next, globalExact[0]);
-      }
-    }
-
-    const unmatchedNext = nextSiblings.filter((item) => !matches.has(item));
-    const unmatchedPrevious = previousSiblings.filter((item) => !used.has(item));
-    if (unmatchedNext.length === unmatchedPrevious.length) {
-      unmatchedNext.forEach((next, index) => {
-        const previous = unmatchedPrevious[index];
-        if (previous?.type === next.type) {
-          used.add(previous);
-          matches.set(next, previous);
-        }
-      });
-    }
-
-    return nextSiblings.map((next) => {
-      const previous = matches.get(next);
-      if (!previous) return next;
-
-      next.id = previous.id;
-      if (next.request && previous.request) {
-        next.request = reconcileRequestIds(previous.request, next.request);
-      }
-      if (next.items) next.items = reconcileItems(previous.items ?? [], next.items);
-      return next;
-    });
-  };
-
-  incoming.items = reconcileItems(existing.items, incoming.items);
-  return incoming;
-}
-
-function reconcileRequestIds(
-  existing: CollectionRequest,
-  incoming: CollectionRequest
-): CollectionRequest {
-  incoming.id = existing.id;
-  // `query` / `handshakeAuth`: Socket.IO collection items (#1209). Not every
-  // request kind has every key; an absent one reconciles to `undefined`.
-  for (const key of ['headers', 'params', 'metadata', 'query', 'handshakeAuth']) {
-    writeKey(
-      incoming,
-      key,
-      reconcileKeyValues(
-        readKey(existing, key) as KeyValue[] | undefined,
-        readKey(incoming, key) as KeyValue[] | undefined
-      )
-    );
-  }
-  return incoming;
-}
-
-function reconcileKeyValues(
-  existing: KeyValue[] | undefined,
-  incoming: KeyValue[] | undefined
-): KeyValue[] | undefined {
-  if (!incoming || !existing) return incoming;
-  const used = new Set<KeyValue>();
-  const matches = new Map<KeyValue, KeyValue>();
-  for (const next of incoming) {
-    const exact = existing.find((item) => !used.has(item) && item.key === next.key);
-    if (exact) {
-      used.add(exact);
-      matches.set(next, exact);
-    }
-  }
-  const unmatchedNext = incoming.filter((item) => !matches.has(item));
-  const unmatchedExisting = existing.filter((item) => !used.has(item));
-  if (unmatchedNext.length === unmatchedExisting.length) {
-    unmatchedNext.forEach((next, index) => {
-      const previous = unmatchedExisting[index];
-      if (previous) matches.set(next, previous);
-    });
-  }
-  return incoming.map((next) => {
-    const previous = matches.get(next);
-    if (previous) {
-      next.id = previous.id;
-    }
-    return next;
-  });
-}
+import { reconcileCollectionIds } from './lib/reconcileCollectionIds';
 
 /**
  * Register a main-process file watcher for a collection directory and reflect
@@ -422,7 +305,18 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   if (!electron) return;
   const res = await electron.watchDirectory(directoryPath);
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
+  if (res?.success !== false && isFolderSyncActive()) {
+    await electron.setFolderSync?.(directoryPath, true);
+  }
 }
+
+const folderSync = createFolderSyncActions({
+  getElectron: () => getElectronCollections(),
+  getFileStore: () => useFileCollectionStore.getState(),
+  reload: (directoryPath) => loadCollectionFromDirectory(directoryPath),
+});
+export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConflict } = folderSync;
+const { showFolderSyncConflicts, mergeExternalIntoDirty } = folderSync;
 
 export async function loadCollectionFromDirectory(directoryPath: string): Promise<{
   success: boolean;
@@ -664,6 +558,7 @@ export async function restoreFileCollectionWatchers(): Promise<void> {
 let unsubscribeCollectionChanges: (() => void) | null = null;
 let unsubscribeWorkflowChanges: (() => void) | null = null;
 let unsubscribeFileChanges: (() => void) | null = null;
+let unsubscribeSyncConflicts: (() => void) | null = null;
 const externalReloads = new Map<string, Promise<unknown>>();
 const pendingExternalReloads = new Set<string>();
 const workflowReloadCollections = new Set<string>();
@@ -725,6 +620,15 @@ export function initFileCollectionWatcher(): void {
     }
   });
 
+  unsubscribeSyncConflicts?.();
+  unsubscribeSyncConflicts =
+    electron.onSyncConflicts?.((event) => {
+      const info = Object.values(useFileCollectionStore.getState().fileCollections).find(
+        (candidate) => candidate.directoryPath === event.directoryPath
+      );
+      if (info) showFolderSyncConflicts(info, event.conflicts);
+    }) ?? null;
+
   unsubscribeFileChanges = electron.onFileChanged((event) => {
     const fileStore = useFileCollectionStore.getState();
 
@@ -738,6 +642,26 @@ export function initFileCollectionWatcher(): void {
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
     if (!isCleanFileCollection(fileInfo)) {
+      const raiseConflict = () => {
+        fileStore.addConflict({
+          collectionId: fileInfo.collectionId,
+          itemName: event.filePath.split('/').pop() || 'Unknown',
+          filePath: event.filePath,
+          localModified: fileInfo.lastSynced,
+          externalModified: event.lastModified || Date.now(),
+          message: 'Files changed externally while this collection has unsaved local changes',
+        });
+        fileStore.updateSyncState(fileInfo.collectionId, 'conflict');
+      };
+      // Folder sync: try a per-file 3-way merge first; fall back to the old choice.
+      if (isFolderSyncActive() && fileInfo.syncState !== 'conflict') {
+        void mergeExternalIntoDirty(fileInfo)
+          .then((handled) => {
+            if (!handled) raiseConflict();
+          })
+          .catch(raiseConflict);
+        return;
+      }
       fileStore.addConflict({
         collectionId: fileInfo.collectionId,
         itemName: event.filePath.split('/').pop() || 'Unknown',
@@ -790,6 +714,8 @@ export function cleanupFileCollectionWatcher(): void {
   unsubscribeWorkflowChanges = null;
   unsubscribeFileChanges?.();
   unsubscribeFileChanges = null;
+  unsubscribeSyncConflicts?.();
+  unsubscribeSyncConflicts = null;
   externalReloads.clear();
   pendingExternalReloads.clear();
 }

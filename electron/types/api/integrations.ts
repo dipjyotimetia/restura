@@ -365,6 +365,29 @@ export interface ElectronCollectionsAPI {
     filePath: string
   ) => Promise<{ exists: boolean; lastModified?: number; size?: number; error?: string }>;
   onFileChanged: (callback: (event: FileChangedEvent) => void) => () => void;
+  /** Folder sync (ADR 0047): enable conflict-copy detection and base snapshots for a directory. */
+  setFolderSync: (
+    directoryPath: string,
+    enabled: boolean
+  ) => Promise<{ success: boolean; error?: string }>;
+  /** 3-way merge unsaved local state with external changes on disk. */
+  mergeExternal: (
+    collection: unknown,
+    directoryPath: string
+  ) => Promise<
+    | { success: true; status: 'merged' | 'conflicts'; conflicts: GitMergeConflictDetail[] }
+    | { success: false; error: string }
+  >;
+  resolveSyncConflict: (
+    directoryPath: string,
+    resolution: GitConflictResolution
+  ) => Promise<{ success: boolean; error?: string; remaining?: number }>;
+  onSyncConflicts: (callback: (event: FolderSyncConflictsEvent) => void) => () => void;
+}
+
+export interface FolderSyncConflictsEvent {
+  directoryPath: string;
+  conflicts: GitMergeConflictDetail[];
 }
 
 export interface ElectronOwsWorkspaceAPI {

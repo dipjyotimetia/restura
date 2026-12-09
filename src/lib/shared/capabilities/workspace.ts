@@ -16,7 +16,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'In progress (ADR 0047): opt-in, off by default (Settings > collectionSync, kill switch collections.sync). A filesystem-backed collection in a folder the OS syncs; Restura detects provider conflict copies and resolves them with a base snapshot and the structured 3-way merge (shared/sync/structured-merge.ts). Self-host and web have no filesystem; the CLI reads the folder as a normal OpenCollection directory',
+      'Shipped (ADR 0047 phase 1): opt-in, off by default (Settings > General > Folder sync; kill switch collections.sync). A filesystem-backed collection in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud: conflict copies are detected (shared/sync/conflict-copies.ts), merged against a per-file base snapshot kept in userData with the structured 3-way merge; clean merges apply and archive the copy, overlapping edits go to the resolver and the copy is deleted only after the user resolves. Unsaved edits plus an external change merge per file too. Placeholders and partial downloads are ignored. Self-host and web have no filesystem; the CLI reads the folder as a normal OpenCollection directory and skips sync artefacts in OWS workflow folders',
   },
   'collections.gitSync': {
     label: 'One-click git Sync (commit, fetch, merge, push)',

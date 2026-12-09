@@ -114,6 +114,21 @@ import {
 } from '../ipc/ipc-validators';
 import { authHasPlaintextSecret } from '../security/collection-export-redactor';
 import { debounce } from '../util/debounce';
+import {
+  bindFolderSyncHost,
+  clearFolderSync,
+  disableFolderSync,
+  forgetFolderSyncBase,
+  handleFolderSyncEvent,
+  isFolderSyncOn,
+  mergeExternalChanges,
+  ResolveSyncConflictSchema,
+  recordBase,
+  resolveSyncConflict,
+  SetFolderSyncSchema,
+  setFolderSync,
+  withRootFile,
+} from './collection-folder-sync';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
 
 interface FileKeyValue {
@@ -311,6 +326,7 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
     try {
       const loaded = await loadCollectionDirectory(directoryPath);
       loadedManagedFiles.set(watcherKey(directoryPath), loaded.managedFiles);
+      await recordBase(directoryPath, await withRootFile(directoryPath, loaded.managedFiles));
       const collection = ocToInternal(loaded.collection);
       (collection as Collection & { _filePath?: string })._filePath = directoryPath;
       return { success: true, collection };
@@ -378,6 +394,11 @@ async function saveCollectionToDirectory(
       if (filePath) writeState.expected.set(filePath, null);
     }
     writeState.active = false;
+    await recordBase(
+      directoryPath,
+      await withRootFile(directoryPath, Object.keys(saveResult.fingerprints)),
+      saveResult.removedFiles
+    );
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
     return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
       ? { success: true, redactions }
@@ -415,6 +436,9 @@ async function handleWatchEvent(
     const observedEvent = { ...event, observedFingerprint };
     if (state.active) state.queued.push(observedEvent);
     else await handleWatchEvent(dirKey, directoryPath, observedEvent);
+    return;
+  }
+  if (isFolderSyncOn(dirKey) && (await handleFolderSyncEvent(dirKey, directoryPath, event))) {
     return;
   }
   if (state?.expected.has(event.filePath)) {
@@ -526,6 +550,7 @@ async function watchCollectionDirectory(
 /** Evict a directory's per-directory registries once nobody watches it. */
 function forgetDirectoryState(dirKey: string, directoryPaths: Iterable<string>): void {
   selfWriteStates.delete(dirKey);
+  disableFolderSync(dirKey);
   loadedManagedFiles.delete(dirKey);
   // Evict this directory's debounced senders and file mtimes so the registries
   // don't accumulate entries across repeated watch/unwatch cycles.
@@ -566,6 +591,8 @@ async function unwatchCollectionDirectory(
       await entry.watcher.close();
     }
     forgetDirectoryState(dirKey, entry ? [directoryPath, entry.directoryPath] : [directoryPath]);
+    // Closing a collection drops its base snapshot; a window reload keeps it.
+    await forgetFolderSyncBase(dirKey);
     return { success: true };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) };
@@ -680,6 +707,34 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     )
   );
 
+  ipcMain.handle(
+    IPC.collection.setFolderSync,
+    createValidatedHandler(
+      IPC.collection.setFolderSync,
+      SetFolderSyncSchema,
+      async ([directoryPath, enabled]) => setFolderSync(directoryPath, enabled)
+    )
+  );
+
+  ipcMain.handle(
+    IPC.collection.mergeExternal,
+    createValidatedHandler(
+      IPC.collection.mergeExternal,
+      SaveCollectionSchema,
+      async ([collection, directoryPath]) =>
+        mergeExternalChanges(collection as unknown as Collection, directoryPath)
+    )
+  );
+
+  ipcMain.handle(
+    IPC.collection.resolveSyncConflict,
+    createValidatedHandler(
+      IPC.collection.resolveSyncConflict,
+      ResolveSyncConflictSchema,
+      async ([directoryPath, resolution]) => resolveSyncConflict(directoryPath, resolution)
+    )
+  );
+
   // Get file info for conflict detection
   ipcMain.handle(
     IPC.collection.getFileInfo,
@@ -726,4 +781,16 @@ export function cleanupCollectionWatchers(): void {
   debouncedSenders.clear();
   selfWriteStates.clear();
   loadedManagedFiles.clear();
+  clearFolderSync();
 }
+
+bindFolderSyncHost({
+  watcherKey,
+  selfWriteStates,
+  resolveManagedFile,
+  sendFileChange,
+  ownersOf: (dirKey) => activeWatchers.get(dirKey)?.owners,
+  managedFiles: async (dirKey, directoryPath) =>
+    loadedManagedFiles.get(dirKey) ?? (await managedFilesFromManifest(directoryPath)),
+  isRegistered: isRegisteredCollectionDirectory,
+});

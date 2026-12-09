@@ -178,6 +178,16 @@ export const integrationApi: IntegrationApi = {
     ),
     getFileInfo: invoke<ElectronAPI['collections']['getFileInfo']>(IPC.collection.getFileInfo),
     onFileChanged: (callback) => subscribe(EVENT.collectionFileChanged, callback),
+    setFolderSync: invoke<ElectronAPI['collections']['setFolderSync']>(
+      IPC.collection.setFolderSync
+    ),
+    mergeExternal: invoke<ElectronAPI['collections']['mergeExternal']>(
+      IPC.collection.mergeExternal
+    ),
+    resolveSyncConflict: invoke<ElectronAPI['collections']['resolveSyncConflict']>(
+      IPC.collection.resolveSyncConflict
+    ),
+    onSyncConflicts: (callback) => subscribe(EVENT.collectionSyncConflicts, callback),
   },
   owsWorkspace: {
     list: (directoryPath) => ipcRenderer.invoke(IPC.owsWorkspace.list, { directoryPath }),

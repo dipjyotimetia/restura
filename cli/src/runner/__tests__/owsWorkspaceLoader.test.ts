@@ -51,6 +51,24 @@ describe('discoverOwsWorkspace', () => {
     });
   });
 
+  it('skips cloud-drive conflict copies, placeholders and partial downloads (folder sync parity)', async () => {
+    const root = await createWorkspace();
+    await saveOwsWorkflowArtifact(root, 'billing', workflow, bindings, layout);
+    const dir = join(root, 'workflows');
+    await writeFile(join(dir, 'notes (conflicted copy 2026-12-09).json'), '{}');
+    await writeFile(join(dir, 'notes 2.json'), '{}');
+    await writeFile(join(dir, '.notes.json.icloud'), '');
+    await writeFile(join(dir, 'notes.json.part'), '');
+    await writeFile(join(dir, '.~tmp~billing'), '');
+
+    const discovered = await discoverOwsWorkspace(root);
+    expect(discovered.workflows.map((entry) => entry.id)).toMatchInlineSnapshot(`
+      [
+        "billing",
+      ]
+    `);
+  });
+
   it('accepts an artifact with a removed presentation-only layout', async () => {
     const root = await createWorkspace();
     await saveOwsWorkflowArtifact(root, 'billing', workflow, bindings, layout);

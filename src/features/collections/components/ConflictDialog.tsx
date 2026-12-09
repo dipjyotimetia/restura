@@ -3,6 +3,7 @@
 import { AlertTriangle, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,6 +16,7 @@ import {
 import type { ConflictState } from '@/store/useFileCollectionStore';
 import {
   loadCollectionFromDirectory,
+  resolveFolderSyncConflict,
   syncFileCollection,
   useFileCollectionStore,
 } from '@/store/useFileCollectionStore';
@@ -30,6 +32,35 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
   const getFileInfo = useFileCollectionStore((state) => state.getFileInfo);
 
   if (!conflict) return null;
+
+  if (conflict.syncConflicts?.length) {
+    const details = conflict.syncConflicts;
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent className="sm:max-w-[960px]">
+          <DialogHeader icon={AlertTriangle} tone="warning">
+            <DialogTitle>Synced folder conflict</DialogTitle>
+            <DialogDescription>{conflict.message}</DialogDescription>
+          </DialogHeader>
+          <GitMergeResolver
+            state={{ conflicts: details }}
+            title="Conflicting files"
+            description="Restura keeps the cloud drive's conflict copy until you resolve it; resolving writes the merged file and removes the copy."
+            busy={isLoading}
+            onBusyChange={setIsLoading}
+            getConflict={async (id) =>
+              details.find((detail) => detail.id === id) ?? 'Conflict no longer exists'
+            }
+            resolveConflict={async (resolution) => {
+              const error = await resolveFolderSyncConflict(conflict.collectionId, resolution);
+              if (!error && details.length <= 1) onClose();
+              return error;
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
 
   const handleKeepLocal = async () => {
     setIsLoading(true);

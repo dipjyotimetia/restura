@@ -19,6 +19,10 @@ export const STORAGE_IPC = {
     getFileInfo: 'collection:get-file-info',
     saveBrunoDirectory: 'collection:save-bruno-directory',
     inspectExportTarget: 'collection:inspect-export-target',
+    // Folder sync (ADR 0047, phase 1)
+    setFolderSync: 'collection:set-folder-sync',
+    mergeExternal: 'collection:merge-external',
+    resolveSyncConflict: 'collection:resolve-sync-conflict',
   },
   owsWorkspace: {
     list: 'ows-workspace:list',
@@ -30,4 +34,5 @@ export const STORAGE_IPC = {
 
 export const STORAGE_EVENT = {
   collectionFileChanged: 'collection:file-changed',
+  collectionSyncConflicts: 'collection:sync-conflicts',
 } as const;
