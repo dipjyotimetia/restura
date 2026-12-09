@@ -113,6 +113,18 @@ Restura runs Git with repository hooks disabled (`core.hooksPath` set to the nul
 
 Merging requires a clean working tree and an attached branch. Restura will not start a merge during a rebase, cherry-pick, or revert. **Pull** remains fast-forward-only; use the explicit merge workflow when histories diverge.
 
+### One-click Sync
+
+**Sync** at the top of the Git dialog runs the whole round trip for the current branch:
+
+1. If the collection folder has changes, Restura first scans the collection for inline secrets (tokens, passwords, secret variables stored as plain values). If it finds any, Sync stops and reports how many; move them to the secret vault or an environment and try again. Otherwise it commits the folder's changes as `Sync from Restura: N changes`, plus the optional note you typed.
+2. It fetches the branch's remote. If you are only behind, it fast-forwards. If both sides have new commits, it starts a merge with the same structured resolver described above. When there are conflicts, Sync pauses: resolve them, then choose **Continue sync**, which commits the merge and pushes.
+3. It pushes. A branch without an upstream is published with `--set-upstream`. If the remote moved during the push, Restura fetches again and tells you to sync once more.
+
+If no remote is configured, Sync offers **Add remote and sync**. Only `https://`, `ssh://` and `git@host:path` URLs are accepted; local paths, `file://` and other transports are refused. Sync refuses a detached HEAD and any in-progress rebase, cherry-pick or revert. Authentication errors are reported with any credentials in URLs removed; fix them in your credential manager or SSH agent.
+
+Sync is available in the desktop app only. It does not need the cloud collection-sync setting; it is an extension of the local Git feature. The CLI has no Sync command: it reads a checked-out repository, which you sync with your own `git`.
+
 See [workflows](/guides/workflows/) for portable workflows stored alongside collection files.
 
 ## Related

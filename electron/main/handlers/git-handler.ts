@@ -28,6 +28,8 @@ import {
   GitMergeResolutionSchema,
   GitMergeStartSchema,
   GitRefInputSchema,
+  GitSetRemoteInputSchema,
+  GitSyncInputSchema,
 } from '../ipc/ipc-validators';
 import { isPathRealSafe } from '../storage/file-operations';
 import {
@@ -48,6 +50,7 @@ import {
   sanitiseRemoteUrl,
   withGitLock as withLock,
 } from './git-runtime';
+import { gitSetRemote, gitSync } from './git-sync-handler';
 
 export {
   GitError,
@@ -641,6 +644,15 @@ export function registerGitHandlerIPC(): void {
   handle(IPC.git.mergeComplete, GitMergeCompleteSchema, 'commit', ({ directoryPath, message }) =>
     gitCompleteMerge(directoryPath, message)
   );
+  handle(IPC.git.sync, GitSyncInputSchema, 'result', ({ directoryPath, message, mergeMessage }) =>
+    gitSync(directoryPath, {
+      ...(message !== undefined ? { message } : {}),
+      ...(mergeMessage !== undefined ? { mergeMessage } : {}),
+    })
+  );
+  handle(IPC.git.setRemote, GitSetRemoteInputSchema, 'result', ({ directoryPath, url, name }) =>
+    gitSetRemote(directoryPath, url, name)
+  );
 }
 
 export function unregisterGitHandlerIPC(): void {
@@ -665,6 +677,8 @@ export function unregisterGitHandlerIPC(): void {
   ipcMain.removeHandler(IPC.git.mergeResolve);
   ipcMain.removeHandler(IPC.git.mergeAbort);
   ipcMain.removeHandler(IPC.git.mergeComplete);
+  ipcMain.removeHandler(IPC.git.sync);
+  ipcMain.removeHandler(IPC.git.setRemote);
 }
 
 function errorMessage(err: unknown): string {
