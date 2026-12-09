@@ -8,12 +8,24 @@
 // or more (likely a cached edge response): on PR #1400 four attempts over
 // ~50s all failed for @smithy/core while the same URL served valid JSON
 // elsewhere. So the backoff spans several minutes (15s doubling, 5 attempts,
-// ~4 min worst case; release and extension jobs have 15 min timeouts). Those faults are
-// retried; anything else — including a
+// ~4 min worst case; release and extension jobs have 15 min timeouts).
+//
+// Why the bad body was "sticky": pacote fetches attestations through npm's
+// HTTP cache (make-fetch-happen), which stores the 200 response *before*
+// `res.json()` parses it, and the registry sends `max-age` of a year. So one
+// bad `OK` from the CDN edge was replayed from ~/.npm/_cacache on every retry
+// and the network was never asked again (v1.21.0 release: all 5 attempts
+// failed on electron-publish@26.18.0 while the URL served JSON elsewhere).
+// Each retry therefore runs against a fresh, throwaway npm cache.
+//
+// Those faults are retried; anything else — including a
 // missing or invalid signature/attestation — fails on the first attempt, so
 // the supply-chain check is not weakened.
 
 import { spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
 const MAX_ATTEMPTS = Number(process.env.AUDIT_SIGNATURES_ATTEMPTS ?? 5);
@@ -29,6 +41,14 @@ export function isTransient(output) {
   return TRANSIENT.test(output);
 }
 
+// Env for one attempt. Retries get an empty npm cache so a poisoned cached
+// attestation response cannot be replayed; the first attempt keeps the job's
+// normal cache.
+export function attemptEnv(attempt, baseEnv, cacheDir) {
+  if (attempt === 1 || !cacheDir) return baseEnv;
+  return { ...baseEnv, npm_config_cache: cacheDir };
+}
+
 function sleep(ms) {
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 }
@@ -36,10 +56,18 @@ function sleep(ms) {
 function main() {
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   for (let attempt = 1; attempt <= MAX_ATTEMPTS; attempt++) {
-    const r = spawnSync(npm, ['audit', 'signatures'], {
-      encoding: 'utf8',
-      shell: process.platform === 'win32',
-    });
+    const cacheDir =
+      attempt === 1 ? undefined : mkdtempSync(join(tmpdir(), 'audit-signatures-cache-'));
+    let r;
+    try {
+      r = spawnSync(npm, ['audit', 'signatures'], {
+        encoding: 'utf8',
+        shell: process.platform === 'win32',
+        env: attemptEnv(attempt, process.env, cacheDir),
+      });
+    } finally {
+      if (cacheDir) rmSync(cacheDir, { recursive: true, force: true });
+    }
     process.stdout.write(r.stdout ?? '');
     process.stderr.write(r.stderr ?? '');
     if (r.status === 0) return 0;

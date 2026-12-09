@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { isTransient } from '../audit-signatures.mjs';
+import { attemptEnv, isTransient } from '../audit-signatures.mjs';
 
 test('retries the registry "OK" body fault seen on main', () => {
   assert.equal(
@@ -36,4 +36,13 @@ test('does not retry a real signature or attestation failure', () => {
     false
   );
   assert.equal(isTransient('npm error code EINTEGRITY'), false);
+});
+
+test('retries bypass the npm cache that may hold a poisoned attestation body', () => {
+  const base = { PATH: '/bin', npm_config_cache: '/home/runner/.npm' };
+  assert.equal(attemptEnv(1, base, undefined), base);
+  const retry = attemptEnv(2, base, '/tmp/audit-signatures-cache-x');
+  assert.equal(retry.npm_config_cache, '/tmp/audit-signatures-cache-x');
+  assert.equal(retry.PATH, '/bin');
+  assert.equal(base.npm_config_cache, '/home/runner/.npm');
 });
