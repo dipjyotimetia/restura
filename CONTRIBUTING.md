@@ -532,7 +532,8 @@ Rules enforced in CI:
 - Every lockfile entry resolves from `https://registry.npmjs.org/` with an
   `integrity` hash: no git URLs, tarball URLs or local paths
   (`npm run lockfile:check`).
-- `npm audit signatures` must pass after install.
+- `npm audit signatures` must pass in the release jobs that install
+  dependencies (it is not part of PR CI).
 - Dependency Review blocks high-severity advisories (runtime and development)
   and disallowed licences, and warns on packages with an OpenSSF Scorecard
   below 3.

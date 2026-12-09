@@ -1,7 +1,7 @@
 {
   "lint/a11y/noAutofocus": 2,
   "lint/a11y/noInteractiveElementToNoninteractiveRole": 1,
-  "lint/a11y/noLabelWithoutControl": 10,
+  "lint/a11y/noLabelWithoutControl": 9,
   "lint/a11y/noNoninteractiveElementToInteractiveRole": 4,
   "lint/a11y/noNoninteractiveTabindex": 3,
   "lint/a11y/noStaticElementInteractions": 6,

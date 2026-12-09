@@ -21,7 +21,7 @@ describe('ConfirmDialog', () => {
       'Something happens'
     );
     const confirm = screen.getByRole('button', { name: 'Confirm' });
-    expect(confirm).not.toHaveClass('bg-destructive');
+    expect(confirm).not.toHaveClass('bg-destructive-fill');
     expect(screen.getByRole('button', { name: 'Cancel' })).toBeInTheDocument();
     await user.click(confirm);
     expect(onConfirm).toHaveBeenCalledTimes(1);
@@ -40,7 +40,7 @@ describe('ConfirmDialog', () => {
         onConfirm={() => {}}
       />
     );
-    expect(screen.getByRole('button', { name: 'Delete it' })).toHaveClass('bg-destructive');
+    expect(screen.getByRole('button', { name: 'Delete it' })).toHaveClass('bg-destructive-fill');
     expect(screen.getByRole('button', { name: 'Keep' })).toBeInTheDocument();
   });
 });

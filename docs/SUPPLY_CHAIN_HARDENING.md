@@ -70,8 +70,10 @@ review like any other code.
   lockfile entry that doesn't resolve from `https://registry.npmjs.org/` or
   has no `integrity` hash (git URLs, tarball URLs). Bundled dependencies are
   covered by their parent's hash.
-- **Registry signatures.** `npm audit signatures` runs after install in
-  `validate-static-build` and in every release job that installs dependencies.
+- **Registry signatures.** `npm audit signatures` runs in the release jobs
+  that install dependencies (`preflight` when validate is not skipped,
+  `desktop`, `build-cli`, `deploy-web`). PR/push CI does not run it: the npm
+  attestations endpoint kept returning non-JSON to GitHub runners.
 - **Pinned CI tools.** Tools that run in CI or release jobs (Claude Code,
   OpenWiki, the CycloneDX SBOM generator, the marketplace publishers) install
   from lockfiles under `.github/tools/`, never from a floating `npx` download.

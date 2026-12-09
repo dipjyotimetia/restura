@@ -141,6 +141,22 @@ describe('GraphQLRequestBuilder error routing', () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
+  it('replaces a stale response with an error response when the send fails', async () => {
+    setRequest('{ ok }');
+    useRequestStore.getState().setCurrentResponseForTab('tab-1', response('{"data":{"old":1}}'));
+    mocks.run.mockRejectedValueOnce(new Error('Invalid URL'));
+    render(<GraphQLRequestBuilder />);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Send GraphQL query' }));
+    await screen.findByRole('button', { name: 'Send GraphQL query' });
+
+    const current = useRequestStore.getState().tabs[0]?.response;
+    expect(current).toMatchObject({ status: 0, statusText: 'Error', body: 'Invalid URL' });
+    expect(mocks.toastError).toHaveBeenCalledWith('Request failed', {
+      description: 'Invalid URL',
+    });
+  });
+
   it('publishes errors carried by subscription next payloads', () => {
     const query = 'subscription { tick }';
     setRequest(query);

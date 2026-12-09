@@ -14,6 +14,8 @@
  * resolved by that proxy (outside this process); `NO_PROXY` destinations are
  * dialed directly through the same guarded lookup.
  */
+
+import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Agent, type Dispatcher, EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
 import type { NodeGuardedFetch, NodeGuardedFetchOptions } from '../adapters';
 import { assertNodeHostnameSafe, createGuardedLookup, isNodeDnsGuardError } from './dns-guard-node';
@@ -36,6 +38,9 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
     let dispatcher = dispatchers.get(key);
     if (!dispatcher) {
       const agentOptions = {
+        // undici's 300 s defaults would undercut a longer per-request timeout;
+        // the shared core's AbortController owns the deadline.
+        ...UPSTREAM_IDLE_TIMEOUTS,
         allowH2,
         connect: { lookup: createGuardedLookup({ allowLocalhost, allowPrivateIPs }) },
       };

@@ -3,6 +3,7 @@
 import { FileText } from 'lucide-react';
 import { v4 as uuidv4 } from 'uuid';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
+import { patchFormDataItemOnTab, writeBinaryBodyToTab } from '@/features/http/lib/tabBodyWrites';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { urlEncodedItems } from '@/lib/shared/urlEncodedBody';
@@ -84,11 +85,34 @@ export default function RequestBodyEditor({
   }
 
   if (body.type === 'form-data') {
-    return <FormDataEditor items={body.formData ?? []} onChange={onFormDataChange ?? (() => {})} />;
+    return (
+      <FormDataEditor
+        items={body.formData ?? []}
+        onChange={onFormDataChange ?? (() => {})}
+        // A picked file is read async: write it to THIS tab, even if another is active by then.
+        {...(activeTabId
+          ? {
+              onItemPatch: (id: string, patch: Partial<FormDataItem>) =>
+                patchFormDataItemOnTab(activeTabId, id, patch),
+            }
+          : {})}
+      />
+    );
   }
 
   if (body.type === 'binary') {
-    return <BinaryBodyPicker base64={body.raw || ''} onChange={onBodyContentChange} />;
+    // Keyed per tab (the file name is local state); a picked file is read async,
+    // so it is written to THIS tab even if another is active by then.
+    return (
+      <BinaryBodyPicker
+        key={activeTabId}
+        base64={body.raw || ''}
+        onChange={onBodyContentChange}
+        {...(activeTabId
+          ? { onFilePicked: (raw: string) => writeBinaryBodyToTab(activeTabId, raw) }
+          : {})}
+      />
+    );
   }
 
   const editor = (
@@ -115,6 +139,7 @@ export default function RequestBodyEditor({
 
   return (
     <UrlEncodedEditor
+      key={activeTabId}
       items={urlEncodedItems(body, uuidv4)}
       onChange={onUrlEncodedChange ?? (() => {})}
     />

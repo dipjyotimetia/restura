@@ -59,4 +59,22 @@ describe('useSseStore', () => {
       progress: null,
     });
   });
+
+  it('keeps folding the summary over the whole stream after the log is capped', () => {
+    const id = useSseStore.getState().createConnection();
+    const total = 1205; // past MAX_LOG_PER_CONNECTION (1000)
+    useSseStore.getState().appendEvents(
+      id,
+      Array.from({ length: total }, (_, i) => ({ event: 'token', data: i === 0 ? 'HEAD' : 'x' }))
+    );
+    useSseStore.getState().appendEvent(id, { event: 'token', data: 'TAIL' });
+
+    const conn = useSseStore.getState().connections[id]!;
+    expect(conn.log.length).toBeLessThanOrEqual(1000);
+    const summary = useSseStore.getState().summaries[id]!;
+    expect(summary.eventCount).toBe(total + 1);
+    expect(summary.tokenCount).toBe(total + 1);
+    expect(summary.assembledText.startsWith('HEAD')).toBe(true);
+    expect(summary.assembledText.endsWith('TAIL')).toBe(true);
+  });
 });

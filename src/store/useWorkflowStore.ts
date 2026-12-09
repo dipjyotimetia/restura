@@ -49,7 +49,8 @@ interface WorkflowState {
   createNewWorkflow: (name: string, collectionId: string) => OwsStoredWorkflow;
 }
 
-function workflowName(name: string): string {
+/** Slug a user-entered workflow name the way the store persists it. */
+export function normalizeWorkflowName(name: string): string {
   const normalized = name
     .trim()
     .toLowerCase()
@@ -106,7 +107,7 @@ function createDocument(name: string): OwsWorkflow {
     document: {
       dsl: '1.0.3',
       namespace: 'restura',
-      name: workflowName(name),
+      name: normalizeWorkflowName(name),
       version: '1.0.0',
     },
     // OWS requires a task list entry. A zero-duration wait is a bounded no-op
@@ -219,7 +220,7 @@ export const useWorkflowStore = create<WorkflowState>()(
             if (workflow.id !== id) return workflow;
             const document = {
               ...workflow.document,
-              document: { ...workflow.document.document, name: workflowName(name) },
+              document: { ...workflow.document.document, name: normalizeWorkflowName(name) },
             } as OwsWorkflow;
             return {
               ...workflow,

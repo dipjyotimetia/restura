@@ -23,6 +23,31 @@ describe('pinned MCP fetch', () => {
     );
   });
 
+  it('allows private targets only with --allow-private-ips; loopback still needs localhost', async () => {
+    lookup.mockResolvedValue([{ address: '10.1.2.3', family: 4 }]);
+    await expect(resolvePinnedMcpAddress('https://mcp.corp.test/mcp', false)).rejects.toThrow(
+      /private/i
+    );
+    await expect(
+      resolvePinnedMcpAddress('https://mcp.corp.test/mcp', false, true)
+    ).resolves.toEqual({ host: 'mcp.corp.test', ip: '10.1.2.3' });
+    await expect(resolvePinnedMcpAddress('http://192.168.1.5/mcp', false)).rejects.toThrow(
+      /private/i
+    );
+    await expect(resolvePinnedMcpAddress('http://192.168.1.5/mcp', false, true)).resolves.toEqual({
+      host: '192.168.1.5',
+      ip: '192.168.1.5',
+    });
+
+    lookup.mockResolvedValue([{ address: '127.0.0.1', family: 4 }]);
+    await expect(
+      resolvePinnedMcpAddress('https://rebind.example.test/mcp', false, true)
+    ).rejects.toThrow(/loopback/i);
+    await expect(resolvePinnedMcpAddress('http://127.0.0.1/mcp', false, true)).rejects.toThrow(
+      /localhost|loopback/i
+    );
+  });
+
   it('refuses redirects instead of following a potentially unsafe destination', async () => {
     const server = createServer((_request, response) => {
       response.writeHead(302, { location: 'http://169.254.169.254/latest/meta-data' });

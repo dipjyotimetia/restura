@@ -18,9 +18,11 @@ interface PinnedAddress {
 /** Resolve and validate the target once; the dispatcher below then dials only this IP. */
 export async function resolvePinnedMcpAddress(
   rawUrl: string,
-  allowLocalhost: boolean
+  allowLocalhost: boolean,
+  /** `--allow-private-ips`: RFC 1918 / CGNAT / link-local only; loopback stays behind `allowLocalhost`. */
+  allowPrivateIps = false
 ): Promise<PinnedAddress> {
-  const checked = validateURL(rawUrl, { allowLocalhost });
+  const checked = validateURL(rawUrl, { allowLocalhost, allowPrivateIPs: allowPrivateIps });
   if (!checked.valid) throw new Error(`MCP transport URL rejected: ${checked.error}`);
 
   const host = new URL(rawUrl).hostname;
@@ -30,7 +32,7 @@ export async function resolvePinnedMcpAddress(
   if (isIP(host) !== 0) {
     assertResolvedAddressAllowed(host, host, {
       allowLocalhost,
-      allowPrivateLiteralHost: isPrivateAddress(host) && allowLocalhost,
+      allowPrivateLiteralHost: allowPrivateIps || (isPrivateAddress(host) && allowLocalhost),
       loopbackNeedsLocalhost: true,
     });
     return { host, ip: host };
@@ -44,7 +46,7 @@ export async function resolvePinnedMcpAddress(
   for (const record of records) {
     assertResolvedAddressAllowed(host, record.address, {
       allowLocalhost,
-      allowPrivateLiteralHost: false,
+      allowPrivateLiteralHost: allowPrivateIps,
       loopbackNeedsLocalhost: true,
     });
   }

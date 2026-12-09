@@ -5,7 +5,6 @@ import { migrateLegacySseConfig } from '@/features/sse/lib/legacySseConfig';
 import {
   appendSseEventToSummary,
   createSseStreamSummary,
-  rebuildSseStreamSummary,
   type SseStreamSummary,
 } from '@/features/sse/lib/streamSummary';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
@@ -266,11 +265,7 @@ export const useSseStore = create<SseState>()(
             ...(event.retry !== undefined ? { retry: event.retry } : {}),
             timestamp: Date.now(),
           }));
-          const {
-            log,
-            droppedCount,
-            trimmed: logWasTrimmed,
-          } = capLog(c.log.concat(records), c.droppedCount);
+          const { log, droppedCount } = capLog(c.log.concat(records), c.droppedCount);
           // One console update per batch (not per frame): each addFrame copies the
           // frame log and notifies every console subscriber.
           const consoleFrames: Array<Omit<ConsoleFrame, 'id'>> = [];
@@ -308,12 +303,12 @@ export const useSseStore = create<SseState>()(
               ? { lastEventId: lastWithId.lastEventId }
               : {}),
           };
+          // Always fold incrementally: the summary covers the whole stream, not
+          // the capped log, so a trim must not rebuild it (that would drop the
+          // assembled text's head and stall the counters).
           let summary = s.summaries[connectionId] ?? createSseStreamSummary();
-          if (logWasTrimmed) summary = rebuildSseStreamSummary(log);
-          else {
-            for (const record of records) {
-              summary = appendSseEventToSummary(summary, record);
-            }
+          for (const record of records) {
+            summary = appendSseEventToSummary(summary, record);
           }
           return {
             connections: { ...s.connections, [connectionId]: next },

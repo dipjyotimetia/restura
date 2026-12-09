@@ -119,10 +119,15 @@ describe('applyAuthHeaders', () => {
 });
 
 describe('toProtocolAuth', () => {
-  it('returns undefined for no auth and for header-applied schemes', () => {
+  it('returns undefined for no auth', () => {
     expect(toProtocolAuth(undefined)).toBeUndefined();
-    expect(toProtocolAuth({ type: 'bearer', bearer: { token: 't' } })).toBeUndefined();
     expect(toProtocolAuth({ type: 'none' })).toBeUndefined();
+  });
+
+  // A bare marker (no credentials) tells the shared core auth is configured,
+  // so URL userinfo is not turned into Basic — the same decision as the app.
+  it('returns a bare type marker for header-applied schemes', () => {
+    expect(toProtocolAuth({ type: 'bearer', bearer: { token: 't' } })).toEqual({ type: 'bearer' });
   });
 
   it('projects AWS SigV4 with the secret key resolved', () => {

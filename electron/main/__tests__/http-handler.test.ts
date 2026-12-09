@@ -126,6 +126,15 @@ describe('http-handler (registration/policy surface)', () => {
     }
   });
 
+  it("lifts undici's 300 s header/body timeouts to the 10 min request maximum", async () => {
+    const { event } = makeEvent();
+    await expect(handlerFor(IPC.http.request)(event, validConfig)).rejects.toThrow();
+    expect(mockUndiciRequest).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.objectContaining({ headersTimeout: 600_000, bodyTimeout: 600_000 })
+    );
+  });
+
   it('surfaces an upstream failure as a rejected invoke and logs it via onComplete', async () => {
     const { event } = makeEvent();
     await expect(handlerFor(IPC.http.request)(event, validConfig)).rejects.toThrow(

@@ -124,7 +124,7 @@ export async function executeMcp(
       jsonRpc: { method, id: 0 },
       timeout: opts.timeoutMs,
     },
-    opts.allowLocalhost
+    { allowLocalhost: opts.allowLocalhost, allowPrivateIPs: opts.allowPrivateIps === true }
   );
   if (!validation.ok) {
     return { ...refusedOutcome(validation.error), status: validation.status };
@@ -138,6 +138,7 @@ export async function executeMcp(
       transport,
       headers: validation.headers,
       allowLocalhost: opts.allowLocalhost,
+      allowPrivateIps: opts.allowPrivateIps === true,
       timeoutMs: validation.timeoutMs,
       ...(opts.dispatcher ? { dispatcher: opts.dispatcher } : {}),
       ...(opts.tls ? { tls: opts.tls } : {}),

@@ -137,6 +137,135 @@ describe('initExecutionPolicySync', () => {
     expect(sync.getExecutionPolicySyncState()).toBe('acknowledged');
   });
 
+  it('sanitises in-progress Settings states the main-process schema would reject', async () => {
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: {
+        defaultTimeout: 30_000,
+        verifySsl: true,
+        proxy: { enabled: true, type: 'http', host: '   ', port: 8080, bypassList: ['', 'a.test'] },
+        clientCert: { format: 'pem', cert: 'CERT', key: '' },
+        caCert: { pem: '' },
+        clientCertificates: [
+          { id: 'blank', host: '', cert: { format: 'pfx' } },
+          { id: 'no-material', host: 'api.test', cert: { format: 'pfx', pfx: '' } },
+          {
+            id: 'ok',
+            host: ' api.test ',
+            port: 0,
+            cert: { format: 'pem', cert: 'CERT', key: 'KEY', pfx: '' },
+          },
+        ],
+        caCertificates: [
+          { id: 'blank', host: '', pem: '' },
+          { id: 'no-pem', host: 'api.test', pem: '' },
+          { id: 'ok', host: 'api.test', port: 8443, pem: 'PEM' },
+        ],
+      },
+    });
+    await sync.initExecutionPolicySync();
+    const policy = sync.setExecutionPolicyMock.mock.calls[0]?.[0];
+    expect(policy.proxy).toEqual({
+      enabled: false,
+      type: 'http',
+      host: '',
+      port: 8080,
+      bypassList: ['a.test'],
+    });
+    expect(policy.certificates).toEqual({
+      clientCertificates: [
+        { id: 'ok', host: 'api.test', cert: { format: 'pem', cert: 'CERT', key: 'KEY' } },
+      ],
+      caCertificates: [{ id: 'ok', host: 'api.test', port: 8443, pem: 'PEM' }],
+    });
+  });
+
+  it('drops values over the main-process schema caps instead of sending them', async () => {
+    const longHost = `${'a'.repeat(250)}.test`; // 255 > 253
+    const bigPem = 'x'.repeat(1024 * 1024 + 1);
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: {
+        defaultTimeout: 30_000,
+        verifySsl: true,
+        cipherSuites: 'c'.repeat(16 * 1024 + 1),
+        proxy: {
+          enabled: true,
+          type: 'http',
+          host: longHost,
+          port: 8080,
+          bypassList: [longHost, ...Array.from({ length: 120 }, (_, i) => `h${i}.test`)],
+          auth: { username: 'u'.repeat(257), password: 'p' },
+        },
+        clientCert: { format: 'pfx', pfx: bigPem },
+        caCert: { pem: bigPem },
+        clientCertificates: [
+          { id: 'i'.repeat(129), host: 'api.test', cert: { format: 'pfx', pfx: 'P' } },
+          { id: 'long-host', host: longHost, cert: { format: 'pfx', pfx: 'P' } },
+          { id: 'big', host: 'api.test', cert: { format: 'pem', cert: bigPem, key: 'K' } },
+          {
+            id: 'bad-pass',
+            host: 'api.test',
+            cert: { format: 'pfx', pfx: 'P', passphrase: { kind: 'mystery' } },
+          },
+          { id: 'ok', host: 'api.test', cert: { format: 'pfx', pfx: 'P' } },
+        ],
+        caCertificates: [
+          { id: 'i'.repeat(129), host: 'api.test', pem: 'PEM' },
+          { id: 'long-host', host: longHost, pem: 'PEM' },
+          { id: 'big', host: 'api.test', pem: bigPem },
+          { id: 'ok', host: 'api.test', pem: 'PEM' },
+        ],
+      },
+    });
+    await sync.initExecutionPolicySync();
+    const policy = sync.setExecutionPolicyMock.mock.calls[0]?.[0];
+    expect(policy.proxy.enabled).toBe(false);
+    expect(policy.proxy.host).toBe('');
+    expect(policy.proxy.auth).toBeUndefined();
+    expect(policy.proxy.bypassList).toHaveLength(100);
+    expect(policy.proxy.bypassList[0]).toBe('h0.test');
+    expect(policy.tls.cipherSuites).toBeUndefined();
+    expect(policy.certificates).toEqual({
+      clientCertificates: [{ id: 'ok', host: 'api.test', cert: { format: 'pfx', pfx: 'P' } }],
+      caCertificates: [{ id: 'ok', host: 'api.test', pem: 'PEM' }],
+    });
+  });
+
+  it('keeps proxy credentials main accepts', async () => {
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: {
+        proxy: {
+          enabled: true,
+          type: 'http',
+          host: 'p.test',
+          port: 8080,
+          auth: { username: 'alice', password: { kind: 'handle', id: 'h1' } },
+        },
+      },
+    });
+    await sync.initExecutionPolicySync();
+    expect(sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy).toMatchObject({
+      enabled: true,
+      host: 'p.test',
+      auth: { username: 'alice', password: { kind: 'handle', id: 'h1' } },
+    });
+  });
+
+  it('keeps an enabled proxy only when it has a type and a host', async () => {
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: { proxy: { enabled: true, type: 'none', host: 'p.test', port: 8080 } },
+    });
+    await sync.initExecutionPolicySync();
+    expect(sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy.enabled).toBe(false);
+  });
+
   it('retries a rejected delivery and becomes acknowledged after the retry', async () => {
     vi.useFakeTimers();
     const sync = await load({ isElectron: true, settings: {}, hydrated: true });

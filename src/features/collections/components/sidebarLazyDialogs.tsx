@@ -21,6 +21,14 @@ export const CollectionSettingsDialog = lazyComponent(async () => {
   const module = await import('./CollectionSettingsDialog');
   return { default: module.CollectionSettingsDialog };
 });
+export const CollectionDirectoryPicker = lazyComponent(async () => {
+  const module = await import('./CollectionDirectoryPicker');
+  return { default: module.CollectionDirectoryPicker };
+});
+export const ConflictDialog = lazyComponent(async () => {
+  const module = await import('./ConflictDialog');
+  return { default: module.ConflictDialog };
+});
 export const ExportSecretsDialog = lazyComponent(async () => {
   const module = await import('./ExportSecretsDialog');
   return { default: module.ExportSecretsDialog };

@@ -2,6 +2,7 @@ import { SlidersHorizontal } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
 import { Button } from '@/components/ui/button';
 import {
@@ -77,6 +78,9 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
   const [contractUrl, setContractUrl] = useState('');
   const [contractInline, setContractInline] = useState('');
   const [saving, setSaving] = useState(false);
+  // Snapshot of the seeded drafts; the dialog is dirty when the drafts differ.
+  const [seeded, setSeeded] = useState<string | null>(null);
+  const [discardOpen, setDiscardOpen] = useState(false);
 
   // Re-seed drafts whenever the dialog opens on a new target.
   const targetId = target?.scope === 'collection' ? target.collection.id : target?.item.id;
@@ -91,12 +95,47 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
     setContractInline(source.contractSpec?.inline ?? '');
     setVariables(source.variables ?? []);
     setDocsPreview(false);
-    if (target.scope === 'collection') {
-      setDescription(target.collection.description ?? '');
-    }
+    const seededDescription =
+      target.scope === 'collection' ? (target.collection.description ?? '') : '';
+    setDescription(seededDescription);
+    setDiscardOpen(false);
+    setSeeded(
+      JSON.stringify({
+        auth: source.auth ?? { type: 'none' },
+        variables: source.variables ?? [],
+        preRequestScript: source.preRequestScript ?? '',
+        testScript: source.testScript ?? '',
+        description: seededDescription,
+        contractSource: source.contractSpec?.source ?? 'none',
+        contractUrl: source.contractSpec?.url ?? '',
+        contractInline: source.contractSpec?.inline ?? '',
+      })
+    );
   }, [targetId]);
 
   if (!target) return null;
+
+  const dirty =
+    seeded !== null &&
+    seeded !==
+      JSON.stringify({
+        auth,
+        variables,
+        preRequestScript,
+        testScript,
+        description,
+        contractSource,
+        contractUrl,
+        contractInline,
+      });
+
+  const requestClose = () => {
+    if (dirty) {
+      setDiscardOpen(true);
+      return;
+    }
+    onClose();
+  };
 
   const name = target.scope === 'collection' ? target.collection.name : target.item.name;
 
@@ -173,7 +212,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
   };
 
   return (
-    <Dialog open onOpenChange={(open) => !open && onClose()}>
+    <Dialog open onOpenChange={(open) => !open && requestClose()}>
       <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col">
         <DialogHeader icon={SlidersHorizontal}>
           <DialogTitle>
@@ -339,7 +378,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
         </Tabs>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={onClose}>
+          <Button variant="ghost" onClick={requestClose}>
             Cancel
           </Button>
           <Button onClick={() => void handleSave()} disabled={saving}>
@@ -347,6 +386,18 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
           </Button>
         </DialogFooter>
       </DialogContent>
+      <ConfirmDialog
+        open={discardOpen}
+        onOpenChange={setDiscardOpen}
+        title="Discard unsaved settings changes?"
+        description={`Your edits to the ${isCollection ? 'collection' : 'folder'} settings will be lost.`}
+        confirmText="Discard changes"
+        variant="destructive"
+        onConfirm={() => {
+          setDiscardOpen(false);
+          onClose();
+        }}
+      />
     </Dialog>
   );
 }

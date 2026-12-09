@@ -3,6 +3,7 @@ import {
   appendSseEventToSummary,
   createSseStreamSummary,
   getSseSummaryView,
+  MAX_ASSEMBLED_TEXT_CHARS,
   rebuildSseStreamSummary,
 } from '../streamSummary';
 
@@ -15,6 +16,18 @@ const event = (eventName: string, data: string, timestamp = 100) => ({
 });
 
 describe('SSE stream summaries', () => {
+  it('caps assembledText to its most recent MAX_ASSEMBLED_TEXT_CHARS characters', () => {
+    let summary = createSseStreamSummary();
+    summary = appendSseEventToSummary(
+      summary,
+      event('token', 'a'.repeat(MAX_ASSEMBLED_TEXT_CHARS))
+    );
+    summary = appendSseEventToSummary(summary, event('token', 'END', 200));
+    expect(summary.assembledText).toHaveLength(MAX_ASSEMBLED_TEXT_CHARS);
+    expect(summary.assembledText.endsWith('aEND')).toBe(true);
+    expect(summary.tokenCount).toBe(2);
+  });
+
   it('updates display metrics incrementally as events arrive', () => {
     let summary = createSseStreamSummary();
 

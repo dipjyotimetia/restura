@@ -38,8 +38,9 @@ describe('TabStrip', () => {
     useRequestStore.getState().switchTab(useRequestStore.getState().tabs[0]!.id);
     render(<TabStrip />);
 
-    const tablist = screen.getByRole('tablist');
-    fireEvent.keyDown(tablist, { key: 'ArrowRight' });
+    // Keys must originate on a tab chip (the strip ignores bubbled keys).
+    const activeTab = screen.getByRole('tab', { selected: true });
+    fireEvent.keyDown(activeTab, { key: 'ArrowRight' });
     expect(useRequestStore.getState().activeTabId).toBe(second);
   });
 
@@ -49,8 +50,9 @@ describe('TabStrip', () => {
     useRequestStore.getState().switchTab(first);
     render(<TabStrip />);
 
-    const tablist = screen.getByRole('tablist');
-    fireEvent.keyDown(tablist, { key: 'ArrowLeft' });
+    // Keys must originate on a tab chip (the strip ignores bubbled keys).
+    const activeTab = screen.getByRole('tab', { selected: true });
+    fireEvent.keyDown(activeTab, { key: 'ArrowLeft' });
     expect(useRequestStore.getState().activeTabId).toBe(last);
   });
 
@@ -60,8 +62,9 @@ describe('TabStrip', () => {
     useRequestStore.getState().switchTab(second);
     render(<TabStrip />);
 
-    const tablist = screen.getByRole('tablist');
-    fireEvent.keyDown(tablist, { key: 'Delete' });
+    // Keys must originate on a tab chip (the strip ignores bubbled keys).
+    const activeTab = screen.getByRole('tab', { selected: true });
+    fireEvent.keyDown(activeTab, { key: 'Delete' });
 
     const tabIds = useRequestStore.getState().tabs.map((t) => t.id);
     expect(tabIds).not.toContain(second);

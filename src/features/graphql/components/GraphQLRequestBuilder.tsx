@@ -4,6 +4,7 @@ import { parseJsonLossless } from '@shared/graphql/lossless-json';
 import { CheckCircle } from 'lucide-react';
 import { useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { v4 as uuidv4 } from 'uuid';
 import { CodeEditorSkeleton } from '@/components/shared/CodeEditorSkeleton';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
@@ -398,6 +399,19 @@ function GraphQLRequestBuilder() {
         toast.info('Request cancelled', { duration: 2000 });
       } else {
         const errorMessage = error instanceof Error ? error.message : 'Request failed';
+        // Replace the previous response so it is not mistaken for this send's
+        // (the runner already surfaced any pre-request script output).
+        setCurrentResponseForTab(originTabId, {
+          id: uuidv4(),
+          requestId: httpRequest.id,
+          status: 0,
+          statusText: 'Error',
+          headers: {},
+          body: errorMessage,
+          size: new Blob([errorMessage]).size,
+          time: Date.now() - startedAt,
+          timestamp: Date.now(),
+        });
         toast.error('Request failed', { description: errorMessage });
       }
     } finally {
@@ -684,6 +698,7 @@ function GraphQLRequestBuilder() {
                   tab.
                 </p>
                 <KeyValueTable
+                  key={activeTabId}
                   items={httpRequest.headers}
                   onChange={(headers) => updateRequest({ headers })}
                   itemLabel="header"

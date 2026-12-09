@@ -300,6 +300,9 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               el.scrollLeft += e.deltaY;
             }}
             onKeyDown={(e) => {
+              // Only tab chips: keys bubbling from the rename input or portalled menus must not close tabs.
+              const target = e.target as HTMLElement | null;
+              if (target?.getAttribute?.('role') !== 'tab') return;
               const idx = tabs.findIndex((t) => t.id === activeTabId);
               if (e.key === 'ArrowRight') {
                 e.preventDefault();
@@ -365,6 +368,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           onChange={(e) => setRenameValue(e.target.value)}
                           onBlur={commitRename}
                           onKeyDown={(e) => {
+                            // Keep text-editing keys (Delete, arrows) inside the input.
+                            e.stopPropagation();
                             if (e.key === 'Enter') commitRename();
                             if (e.key === 'Escape') cancelRename();
                           }}

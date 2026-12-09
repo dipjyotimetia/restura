@@ -426,6 +426,18 @@ function normalizeHostForCompare(host: string): string {
   return host.toLowerCase().replace(/^\[(.*)\]$/, '$1');
 }
 
+/**
+ * The part of a request URL the SSRF guard checks: everything before the query
+ * or fragment. The host and scheme the guard binds on end before the first
+ * `?`/`#` in every WHATWG parse; the query (a long GraphQL GET document, say)
+ * is bounded separately by `MAX_PROXY_URL_LENGTH`, not by the guard's
+ * 2048-character cap.
+ */
+export function urlForValidation(url: string): string {
+  const end = url.search(/[?#]/);
+  return end === -1 ? url : url.slice(0, end);
+}
+
 export function validateURL(
   urlString: string,
   options: URLValidationOptions = {}

@@ -12,9 +12,9 @@ export const buttonVariants = cva(
     variants: {
       variant: {
         default:
-          'bg-primary text-primary-foreground hover:bg-primary/90 hover:brightness-110 border border-transparent',
+          'bg-sp-accent-fill text-primary-foreground hover:bg-sp-accent-fill/90 hover:brightness-110 border border-transparent',
         destructive:
-          'bg-destructive text-destructive-foreground hover:bg-destructive/90 hover:brightness-110 border border-transparent',
+          'bg-destructive-fill text-destructive-foreground hover:bg-destructive-fill/90 hover:brightness-110 border border-transparent',
         outline:
           'border border-sp-line bg-sp-surface text-foreground hover:bg-sp-surface-hi hover:border-sp-line-strong',
         secondary:

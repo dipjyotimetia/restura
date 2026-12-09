@@ -161,6 +161,31 @@ describe('deleteCollectionWithCleanup undo', () => {
     expect(useWorkflowStore.getState().workflows.map((w) => w.id)).toEqual(['w']);
   });
 
+  it('re-links open and closed tabs on undo', async () => {
+    const edited = { ...request, url: 'https://edited.example.com' };
+    useRequestStore.setState({
+      tabs: [
+        { id: 'open', request, savedRequestId: 'item', isDirty: false } as RequestTab,
+        { id: 'edited', request, savedRequestId: 'item', isDirty: false } as RequestTab,
+      ],
+      closedTabs: [{ id: 'closed', request, savedRequestId: 'item', isDirty: false } as RequestTab],
+      activeTabId: 'open',
+    });
+    const result = await deleteCollectionWithCleanup('collection', { undoable: true });
+    expect(useRequestStore.getState().tabs[0]?.savedRequestId).toBeUndefined();
+    // Edit one tab during the undo window: it must stay dirty after re-linking.
+    useRequestStore.setState((state) => ({
+      tabs: state.tabs.map((tab) => (tab.id === 'edited' ? { ...tab, request: edited } : tab)),
+    }));
+    result.undo?.restore();
+    const { tabs, closedTabs } = useRequestStore.getState();
+    expect(tabs.map((tab) => [tab.id, tab.savedRequestId, tab.isDirty])).toEqual([
+      ['open', 'item', false],
+      ['edited', 'item', true],
+    ]);
+    expect(closedTabs[0]).toMatchObject({ id: 'closed', savedRequestId: 'item', isDirty: false });
+  });
+
   it('offers no undo for a file-backed collection', async () => {
     useFileCollectionStore.getState().registerFileCollection('collection', '/tmp/collection');
     window.electron = {

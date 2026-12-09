@@ -1,8 +1,9 @@
 import { isSecretFieldName } from '../secrets/key-value-redaction';
 import { extractSetCookies } from './header-policy';
+import { MAX_PROXY_URL_LENGTH } from './proxy-limits';
 import { applyChainCookies, type RedirectCookieChain } from './set-cookie';
 import type { Fetcher, FetcherRequest, FetcherResponse } from './types';
-import { validateURL } from './url-validation';
+import { urlForValidation, validateURL } from './url-validation';
 
 /**
  * Manual redirect follower for the shared HTTP proxy. The Worker and Electron
@@ -262,19 +263,31 @@ function nextHop(
 
   let nextUrl: string;
   try {
-    nextUrl = new URL(location, req.url).toString();
+    const parsed = new URL(location, req.url);
+    // Credentials in a Location never go on the wire (undici drops them,
+    // fetch() refuses the URL and echoes them in its error).
+    parsed.username = '';
+    parsed.password = '';
+    nextUrl = parsed.toString();
   } catch {
-    throw new RedirectPolicyError(`Invalid redirect Location header: ${location}`);
+    throw new RedirectPolicyError('Invalid redirect Location header');
   }
 
-  const nextValidation = validateURL(nextUrl, {
+  // Same rule as the initial request: the whole URL is bounded by the proxy's
+  // URL cap, the SSRF guard (and its 2048-char cap) sees the part before the query.
+  if (nextUrl.length > MAX_PROXY_URL_LENGTH) {
+    throw new RedirectPolicyError(
+      `Redirect blocked: URL exceeds maximum length of ${MAX_PROXY_URL_LENGTH} characters`
+    );
+  }
+  const nextValidation = validateURL(urlForValidation(nextUrl), {
     allowPrivateIPs: options.allowPrivateIPs === true,
     allowLocalhost: options.allowLocalhost,
   });
   if (!nextValidation.valid) {
-    throw new RedirectPolicyError(
-      `Redirect blocked: ${nextValidation.error ?? 'invalid URL'} (private/internal target)`
-    );
+    const reason = nextValidation.error ?? 'invalid URL';
+    const suffix = /maximum length/.test(reason) ? '' : ' (private/internal target)';
+    throw new RedirectPolicyError(`Redirect blocked: ${reason}${suffix}`);
   }
 
   const fromOrigin = new URL(req.url).origin;

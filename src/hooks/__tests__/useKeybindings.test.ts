@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { __test } from '../useKeybindings';
+import { __test, matchesModLetter } from '../useKeybindings';
 
 const { comboMatches, isEditableTarget } = __test;
 
@@ -95,5 +95,24 @@ describe('comboMatches on macOS', () => {
     vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
     expect(comboMatches('ctrl+tab', key({ key: 'Tab', ctrlKey: true }))).toBe(true);
     expect(comboMatches('ctrl+tab', key({ key: 'Tab', metaKey: true }))).toBe(false);
+  });
+});
+
+describe('non-Latin layouts', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('falls back to the physical key for letter combos when e.key is non-ASCII', () => {
+    expect(comboMatches('mod+s', key({ key: 'ы', code: 'KeyS', ctrlKey: true }))).toBe(true);
+    expect(comboMatches('mod+s', key({ key: 'ы', code: 'KeyD', ctrlKey: true }))).toBe(false);
+    // A Latin key elsewhere on the layout (e.g. Dvorak 'o' on KeyS) keeps e.key semantics.
+    expect(comboMatches('mod+s', key({ key: 'o', code: 'KeyS', ctrlKey: true }))).toBe(false);
+  });
+
+  it('matchesModLetter uses Cmd only on macOS and handles non-Latin layouts', () => {
+    expect(matchesModLetter(key({ key: 'л', code: 'KeyK', ctrlKey: true }), 'k')).toBe(true);
+    expect(matchesModLetter(key({ key: 'k' }), 'k')).toBe(false);
+    vi.stubGlobal('navigator', { userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)' });
+    expect(matchesModLetter(key({ key: 'k', ctrlKey: true }), 'k')).toBe(false);
+    expect(matchesModLetter(key({ key: 'k', metaKey: true }), 'k')).toBe(true);
   });
 });

@@ -20,8 +20,12 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
-import { isNameTaken, uniqueName } from '@/features/collections/lib/names';
-import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
+import { isNameTaken } from '@/features/collections/lib/names';
+import {
+  normalizeWorkflowName,
+  type OwsStoredWorkflow,
+  useWorkflowStore,
+} from '@/store/useWorkflowStore';
 import { exportWorkflow, parseWorkflowImport } from '../lib/workflowIO';
 
 interface WorkflowManagerProps {
@@ -56,10 +60,13 @@ export function WorkflowManager({
 
   const create = () => {
     if (!workflowName.trim()) return;
-    const workflow = createNewWorkflow(
-      uniqueName(workflowName.trim(), workflowNames),
-      collectionId
-    );
+    // Stored names are slugs, so de-duplicate in slug space ("login-2", not
+    // "login 2", which the store would re-slug onto an existing "login-2").
+    const taken = new Set(workflowNames.map(normalizeWorkflowName));
+    const base = normalizeWorkflowName(workflowName);
+    let name = base;
+    for (let n = 2; taken.has(name); n++) name = `${base}-${n}`;
+    const workflow = createNewWorkflow(name, collectionId);
     addWorkflow(workflow);
     setWorkflowName('');
     setShowNewDialog(false);
@@ -70,11 +77,19 @@ export function WorkflowManager({
     const otherNames = workflowNames.filter(
       (name) => name !== editingWorkflow.document.document.name
     );
-    if (isNameTaken(workflowName.trim(), otherNames)) {
-      toast.error(`A workflow named "${workflowName.trim()}" already exists`);
+    const nextName = normalizeWorkflowName(workflowName);
+    if (isNameTaken(nextName, otherNames)) {
+      toast.error(`A workflow named "${nextName}" already exists`);
       return;
     }
-    renameWorkflow(editingWorkflow.id, workflowName.trim());
+    try {
+      renameWorkflow(editingWorkflow.id, nextName);
+    } catch (error) {
+      toast.error(
+        `Rename failed — ${error instanceof Error ? error.message : 'invalid workflow name'}`
+      );
+      return;
+    }
     setEditingWorkflow(null);
     setWorkflowName('');
   };

@@ -50,4 +50,19 @@ describe('console toggle shortcut (A13)', () => {
     });
     expect(useConsoleStore.getState().isExpanded).toBe(true);
   });
+
+  it('on web, Option+Shift+C typed in a field inserts Ç instead of toggling', () => {
+    render(<ConsoleDrawer />);
+    const input = document.createElement('input');
+    document.body.appendChild(input);
+    const notPrevented = fireEvent.keyDown(input, {
+      key: 'Ç',
+      code: 'KeyC',
+      altKey: true,
+      shiftKey: true,
+    });
+    expect(notPrevented).toBe(true);
+    expect(useConsoleStore.getState().isExpanded).toBe(false);
+    input.remove();
+  });
 });

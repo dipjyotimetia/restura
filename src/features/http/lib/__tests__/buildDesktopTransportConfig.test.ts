@@ -57,6 +57,26 @@ describe('buildDesktopTransportConfig', () => {
     expect(buildDesktopTransportConfig(settings(), app({ proxy: p }), URL_)?.proxy).toBeUndefined();
   });
 
+  it('trims the proxy host and bypass entries, and drops a blank-host proxy', () => {
+    expect(
+      buildDesktopTransportConfig(
+        settings(),
+        app({ proxy: proxy({ host: ' proxy.example.com ', bypassList: [' other.test ', ' '] }) }),
+        URL_
+      )?.proxy
+    ).toMatchObject({ host: 'proxy.example.com', bypassList: ['other.test'] });
+    expect(
+      buildDesktopTransportConfig(settings(), app({ proxy: proxy({ host: '   ' }) }), URL_)?.proxy
+    ).toBeUndefined();
+    expect(
+      buildDesktopTransportConfig(
+        settings(),
+        app({ proxy: proxy({ bypassList: [' *.example.com '] }) }),
+        URL_
+      )?.proxy
+    ).toBeUndefined();
+  });
+
   it('per-request proxy overrides the global proxy', () => {
     const result = buildDesktopTransportConfig(
       settings({ proxy: proxy({ host: 'req-proxy' }) }),

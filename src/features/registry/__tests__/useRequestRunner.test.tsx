@@ -256,6 +256,95 @@ describe('useRequestRunner', () => {
     await runB;
   });
 
+  it('cancels a run started by an earlier hook instance, and aborts it when its tab closes', async () => {
+    const { protocolRegistry } = await import('../registry');
+    const { defaultRequestForType, useRequestStore } = await import('@/store/useRequestStore');
+    const { createTabFromRequest } = await import('@/store/lib/tabs');
+    const aborted: string[] = [];
+    protocolRegistry.register({
+      id: 'fake-remount-test',
+      label: 'Fake',
+      tabType: 'graphql',
+      defaultRequest: () => ({}) as never,
+      runRequest: async (req, ctx) =>
+        new Promise((_, reject) => {
+          ctx.signal.addEventListener('abort', () => {
+            aborted.push((req as { id: string }).id);
+            reject(new DOMException('aborted', 'AbortError'));
+          });
+        }),
+    });
+    const tab = (id: string) => ({
+      ...createTabFromRequest({ ...defaultRequestForType('grpc'), id }),
+      id,
+    });
+    useRequestStore.setState({ tabs: [tab('A'), tab('B'), tab('C')], activeTabId: 'A' });
+    const { useRequestRunner } = await import('../useRequestRunner');
+    const first = renderHook(() => useRequestRunner());
+    let runA: Promise<unknown> | undefined;
+    let runB: Promise<unknown> | undefined;
+    act(() => {
+      runA = first.result.current.run({ id: 'A' } as never, 'fake-remount-test').catch((e) => e);
+    });
+    useRequestStore.setState({ activeTabId: 'B' });
+    act(() => {
+      runB = first.result.current.run({ id: 'B' } as never, 'fake-remount-test').catch((e) => e);
+    });
+    // The builder unmounts (switch to another protocol's tab) and remounts.
+    first.unmount();
+    const second = renderHook(() => useRequestRunner());
+    useRequestStore.setState({ activeTabId: 'A' });
+    act(() => second.result.current.abort());
+    expect(aborted).toEqual(['A']);
+    // Closing B aborts its in-flight run.
+    act(() => {
+      useRequestStore.setState({ tabs: [tab('A'), tab('C')], activeTabId: 'C' });
+    });
+    expect(aborted).toEqual(['A', 'B']);
+    await runA;
+    await runB;
+  });
+
+  it('surfaces the pre-request script output of a send that failed before the wire', async () => {
+    const { protocolRegistry } = await import('../registry');
+    const { attachScriptOutcome } = await import('@/features/http/lib/requestScriptPhases');
+    const { defaultRequestForType, useRequestStore } = await import('@/store/useRequestStore');
+    const { createTabFromRequest } = await import('@/store/lib/tabs');
+    const preRequest = { success: true, logs: ['before'], errors: [], variables: {} };
+    protocolRegistry.register({
+      id: 'fake-failed-script-test',
+      label: 'Fake',
+      tabType: 'http',
+      defaultRequest: () => ({}) as never,
+      runRequest: async () => {
+        const error = new Error('Invalid URL');
+        attachScriptOutcome(
+          error,
+          preRequest as never,
+          {
+            collectionVarsMutations: {},
+            environmentMutations: {},
+          } as never
+        );
+        throw error;
+      },
+    });
+    useRequestStore.setState({
+      tabs: [{ ...createTabFromRequest({ ...defaultRequestForType('http'), id: 'F' }), id: 'F' }],
+      activeTabId: 'F',
+    });
+    const { useRequestRunner } = await import('../useRequestRunner');
+    const { result } = renderHook(() => useRequestRunner());
+    await act(async () => {
+      await expect(
+        result.current.run({ id: 'F', type: 'http' } as never, 'fake-failed-script-test')
+      ).rejects.toThrow('Invalid URL');
+    });
+    expect(useRequestStore.getState().tabs[0]?.scriptResult?.preRequest).toMatchObject({
+      logs: ['before'],
+    });
+  });
+
   it('forwards script results from ctx.onScriptResult to the active tab and RunResult', async () => {
     const { protocolRegistry } = await import('../registry');
     const { useRequestStore } = await import('@/store/useRequestStore');
@@ -450,8 +539,9 @@ describe('useRequestRunner', () => {
       useRequestStore.getState().closeTab('tab-closing');
       releaseProtocol?.();
     });
+    // Closing the tab aborts its run, so nothing it produced lands anywhere.
     await act(async () => {
-      await runPromise;
+      await expect(runPromise).rejects.toMatchObject({ name: 'AbortError' });
     });
 
     const state = useRequestStore.getState();

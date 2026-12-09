@@ -146,3 +146,54 @@ describe('light-theme accent contrast (WCAG 1.4.3)', () => {
     expect(contrast({ ...raw, l: 0.66 }, WHITE)).toBeLessThan(4.5);
   });
 });
+
+describe('white labels on accent and destructive fills (WCAG 1.4.3)', () => {
+  function darkBranch(token: string): string {
+    const m = new RegExp(`${token}:\\s*light-dark\\(oklch\\([^)]*\\),\\s*(oklch\\([^)]*\\))`).exec(
+      css
+    );
+    if (!m?.[1]) throw new Error(`no light-dark() dark branch for ${token}`);
+    return m[1];
+  }
+  /** The dark-theme lightness ceiling of `--sp-accent-fill`. */
+  function darkFillCeiling(): number {
+    const m =
+      /--sp-accent-fill:\s*light-dark\(\s*oklch\(from var\(--sp-accent\) min\(l,\s*[\d.]+\) c h\),\s*oklch\(from var\(--sp-accent\) min\(l,\s*([\d.]+)\)/.exec(
+        css
+      );
+    if (!m?.[1]) throw new Error('--sp-accent-fill must clamp the dark accent too');
+    return Number(m[1]);
+  }
+  const darkFill = (accent: Oklch): Oklch => ({
+    ...accent,
+    l: Math.min(accent.l, darkFillCeiling()),
+  });
+
+  it('the default dark accent fill gives white >= 4.5:1 (the raw tint would not)', () => {
+    const raw = parseOklch(darkBranch('--sp-accent'));
+    expect(contrast(raw, WHITE)).toBeLessThan(4.5);
+    expect(contrast(darkFill(raw), WHITE)).toBeGreaterThanOrEqual(4.5);
+    expect(
+      contrast(lightInk(parseOklch(lightBranch('--sp-accent'))), WHITE)
+    ).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it.each(SPATIAL_ACCENT_PRESETS)('runtime accent preset %s dark fill passes', (hex) => {
+    expect(contrast(darkFill(hexToOklch(hex)), WHITE)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('the destructive fill gives white >= 4.5:1 in both themes', () => {
+    const m = /--color-destructive-fill:\s*(#[0-9a-f]{6});/.exec(css);
+    expect(m?.[1]).toBeDefined();
+    expect(contrast(hexToOklch(m?.[1] as string), WHITE)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  it('default and destructive Button/Badge fills use the white-label-safe tokens', () => {
+    const button = readFileSync(resolve(__dirname, '../components/ui/button.tsx'), 'utf8');
+    const badge = readFileSync(resolve(__dirname, '../components/ui/badge.tsx'), 'utf8');
+    for (const src of [button, badge]) {
+      expect(src).toMatch(/default:\s*'[^']*\bbg-sp-accent-fill text-primary-foreground/);
+      expect(src).toMatch(/destructive:\s*'[^']*\bbg-destructive-fill text-destructive-foreground/);
+    }
+  });
+});

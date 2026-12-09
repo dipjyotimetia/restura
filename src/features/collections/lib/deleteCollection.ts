@@ -3,7 +3,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { CollectionItem } from '@/types';
+import type { CollectionItem, RequestTab } from '@/types';
 import { reapBrokerPresetSecrets } from './brokerPresets';
 import { countRequests } from './countRequests';
 
@@ -46,6 +46,34 @@ export function describeCollectionDeletion(collectionId: string): string {
     text += ` The files in ${fileInfo.directoryPath} stay on disk; Restura stops tracking them. This cannot be undone.`;
   }
   return text;
+}
+
+/**
+ * Undo for `detachTabsFromSavedRequests`: re-link tabs that still exist and
+ * have not been linked elsewhere meanwhile. A tab whose request was edited
+ * during the undo window stays dirty; an untouched one gets its old flag back.
+ */
+function relinkTabs(
+  tabLinks: ReadonlyMap<
+    string,
+    { savedRequestId: string; isDirty: boolean; request: RequestTab['request'] }
+  >
+): void {
+  if (tabLinks.size === 0) return;
+  const relink = (tab: RequestTab): RequestTab => {
+    const link = tabLinks.get(tab.id);
+    if (!link || tab.savedRequestId) return tab;
+    const untouched = tab.request === link.request;
+    return {
+      ...tab,
+      savedRequestId: link.savedRequestId,
+      isDirty: untouched ? link.isDirty : true,
+    };
+  };
+  useRequestStore.setState((state) => ({
+    tabs: state.tabs.map(relink),
+    closedTabs: state.closedTabs.map(relink),
+  }));
 }
 
 export interface CollectionDeletionUndo {
@@ -93,7 +121,23 @@ export async function deleteCollectionWithCleanup(
   const workflowStore = useWorkflowStore.getState();
   const workflows = workflowStore.getWorkflowsByCollectionId(collectionId);
   const itemIds = collectItemIds(collection.items);
-  useRequestStore.getState().detachTabsFromSavedRequests(itemIds);
+  // Remember each linked tab's link (open and recently-closed) so undo can
+  // re-attach them; detaching strips savedRequestId and marks them dirty.
+  const tabLinks = new Map<
+    string,
+    { savedRequestId: string; isDirty: boolean; request: RequestTab['request'] }
+  >();
+  const requestState = useRequestStore.getState();
+  for (const tab of [...requestState.tabs, ...requestState.closedTabs]) {
+    if (tab.savedRequestId && itemIds.has(tab.savedRequestId)) {
+      tabLinks.set(tab.id, {
+        savedRequestId: tab.savedRequestId,
+        isDirty: tab.isDirty === true,
+        request: tab.request,
+      });
+    }
+  }
+  requestState.detachTabsFromSavedRequests(itemIds);
   workflowStore.removeWorkflowsByCollectionId(collectionId);
   if (fileInfo) fileStore.unregisterFileCollection(collectionId);
   collectionStore.removeCollection(collectionId);
@@ -117,6 +161,7 @@ export async function deleteCollectionWithCleanup(
         if (settled) return;
         settled = true;
         useCollectionStore.getState().addCollection(collection);
+        relinkTabs(tabLinks);
         const { addWorkflow } = useWorkflowStore.getState();
         for (const workflow of workflows) addWorkflow(workflow);
         const envStore = useEnvironmentStore.getState();

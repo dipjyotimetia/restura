@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import { isModalOpen } from '@/lib/shared/modal';
 import { isAppleBrowser, isMac } from '@/lib/shared/platform';
 
 /**
@@ -24,6 +25,11 @@ export interface Keybinding {
   allowInInput?: boolean;
   /** preventDefault on match. Default true. */
   preventDefault?: boolean;
+  /**
+   * Fire while a modal dialog is open. Default false — app shortcuts (save,
+   * sidebar, tab switching) must not act on the workspace behind a modal.
+   */
+  allowInModal?: boolean;
 }
 
 /** macOS in Electron, or a browser on an Apple OS (where `isMac()` is false on web). */
@@ -67,7 +73,34 @@ function comboMatches(combo: string, e: KeyboardEvent): boolean {
     if (!needAlt && e.altKey) return false;
     return e.code.toLowerCase() === key;
   }
-  return e.key.toLowerCase() === key;
+  if (e.key.toLowerCase() === key) return true;
+  // Single-letter combos on non-Latin layouts (Cyrillic, Greek, Hebrew…):
+  // e.key is the layout's character, so fall back to the physical key.
+  return /^[a-z]$/.test(key) && isNonAsciiKey(e.key) && e.code === `Key${key.toUpperCase()}`;
+}
+
+/** True for a single printable character outside ASCII (e.g. 'с' on a Russian layout). */
+function isNonAsciiKey(key: string): boolean {
+  return key.length === 1 && key.charCodeAt(0) > 0x7f;
+}
+
+/**
+ * Match a single-letter Cmd/Ctrl shortcut key (e.g. 'k'), falling back to the
+ * physical key on non-Latin layouts. For ad-hoc listeners outside the registry.
+ */
+export function matchesLetterKey(e: KeyboardEvent, letter: string): boolean {
+  const l = letter.toLowerCase();
+  if (e.key?.toLowerCase() === l) return true;
+  return isNonAsciiKey(e.key ?? '') && e.code === `Key${l.toUpperCase()}`;
+}
+
+/**
+ * `mod+<letter>` for ad-hoc listeners: Cmd on macOS (Ctrl+K etc. are text
+ * editing keys there), Ctrl or Cmd elsewhere; layout-independent letter match.
+ */
+export function matchesModLetter(e: KeyboardEvent, letter: string): boolean {
+  const hasMod = onMac() ? e.metaKey : e.ctrlKey || e.metaKey;
+  return hasMod && matchesLetterKey(e, letter);
 }
 
 export function useKeybindings(bindings: Keybinding[]): void {
@@ -78,10 +111,15 @@ export function useKeybindings(bindings: Keybinding[]): void {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      let modalOpen: boolean | undefined;
       for (const b of ref.current) {
         if (b.enabled === false) continue;
         if (!comboMatches(b.combo, e)) continue;
         if (!b.allowInInput && isEditableTarget(e.target)) continue;
+        if (!b.allowInModal) {
+          modalOpen ??= isModalOpen();
+          if (modalOpen) continue;
+        }
         if (b.preventDefault !== false) e.preventDefault();
         b.handler(e);
         return;

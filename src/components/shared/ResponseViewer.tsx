@@ -129,8 +129,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
   const requestName = useActiveTabField((tab) => tab?.request.name);
   const requestUrl = useActiveTabField((tab) => tab?.request.url ?? '');
-  // pm.visualizer.set captures into ScriptResult.visualization. We check
-  // either script phase; the test phase wins (last writer) if both fired.
+  // pm.visualizer.set output, from either phase; the test phase wins if both fired.
   const visualization =
     scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
   const testResults = scriptResult?.test?.tests ?? [];
@@ -219,10 +218,17 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     if (activeTab === 'errors' && graphqlErrors.length === 0) setActiveTab('body');
   }, [activeTab, graphqlErrors.length]);
 
-  // The Contract tab goes away with the response that had a contract result.
+  // Contract, Preview (HTML) and Visualize come and go with the response: fall
+  // back to Body. Preview/Visualize wait for the send to settle (a send clears
+  // the script result before the new response and its visualization arrive).
   useEffect(() => {
-    if (activeTab === 'contract' && !contract) setActiveTab('body');
-  }, [activeTab, contract]);
+    const settled = currentResponse !== null && !isLoading;
+    const gone =
+      (activeTab === 'contract' && !contract) ||
+      (settled && activeTab === 'preview' && language !== 'html') ||
+      (settled && activeTab === 'visualize' && !visualization);
+    if (gone) setActiveTab('body');
+  }, [activeTab, contract, currentResponse, isLoading, language, visualization]);
   const showErrorPathInTree = (path: (string | number)[]) => {
     // Same 1 MB cap as the Tree option itself — never force a huge tree render.
     if (!canShowTree) return;
@@ -254,8 +260,8 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     return currentResponse.body;
   }, [currentResponse, language, bodyFormat, activeTab, isBase64, forceFormat]);
 
-  // The tree view parses the body, so it's offered under the same size cap as
-  // pretty-printing, and parsed only while it's selected.
+  // The tree view (and JSONPath) parses the body, so it's offered under the same
+  // size cap as pretty-printing, and parsed only while it's selected.
   const canShowTree =
     language === 'json' &&
     !isBase64 &&
@@ -524,7 +530,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                           ariaLabel="Response body format"
                         />
                       )}
-                      {!isBase64 && language === 'json' && (
+                      {canShowTree && (
                         <IconButton
                           icon={<Braces className="h-3.5 w-3.5" />}
                           label="Query with JSONPath"
@@ -612,7 +618,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                             Download file
                           </button>
                         </div>
-                      ) : showJsonPath ? (
+                      ) : showJsonPath && canShowTree ? (
                         <JsonPathQuery
                           body={currentResponse.body}
                           onClose={() => setShowJsonPath(false)}

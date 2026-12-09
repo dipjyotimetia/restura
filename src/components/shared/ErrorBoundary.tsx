@@ -2,7 +2,7 @@
 
 import { AlertTriangle, RefreshCw, X } from 'lucide-react';
 import type { ReactNode } from 'react';
-import { Component } from 'react';
+import { Component, createContext, useContext } from 'react';
 import { Button } from '@/components/ui/button';
 import { recordRuntimeError } from '@/lib/shared/bug-report';
 import { isElectron } from '@/lib/shared/platform';
@@ -140,6 +140,18 @@ export class ErrorBoundary extends Component<Props, State> {
   }
 }
 
+/**
+ * Per-tab reset scope for nested `withErrorBoundary` boundaries. A workspace
+ * component keeps its instance across same-mode tab switches, so without this
+ * an inner boundary's caught error would stick to every tab of that mode.
+ * Provided by the request workspace (see RequestWorkspace's TabErrorBoundary).
+ */
+export interface TabErrorScope {
+  resetKey: string | number | null;
+  onCloseTab?: () => void;
+}
+export const TabErrorScopeContext = createContext<TabErrorScope | null>(null);
+
 // HOC for wrapping components with error boundary
 export function withErrorBoundary<P extends object>(
   WrappedComponent: React.ComponentType<P>,
@@ -147,11 +159,17 @@ export function withErrorBoundary<P extends object>(
 ) {
   const displayName = WrappedComponent.displayName || WrappedComponent.name || 'Component';
 
-  const ComponentWithErrorBoundary = (props: P) => (
-    <ErrorBoundary fallback={fallback}>
-      <WrappedComponent {...props} />
-    </ErrorBoundary>
-  );
+  const ComponentWithErrorBoundary = (props: P) => {
+    const scope = useContext(TabErrorScopeContext);
+    return (
+      <ErrorBoundary
+        fallback={fallback}
+        {...(scope ? { resetKey: scope.resetKey, onCloseTab: scope.onCloseTab } : {})}
+      >
+        <WrappedComponent {...props} />
+      </ErrorBoundary>
+    );
+  };
 
   ComponentWithErrorBoundary.displayName = `withErrorBoundary(${displayName})`;
 

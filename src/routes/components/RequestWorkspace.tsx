@@ -1,5 +1,5 @@
-import type { ReactNode } from 'react';
-import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
+import { type ReactNode, useMemo } from 'react';
+import { ErrorBoundary, TabErrorScopeContext } from '@/components/shared/ErrorBoundary';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import ResponseViewer from '@/components/shared/ResponseViewer';
 import { TargetBarHost } from '@/components/shared/TargetBarSlot';
@@ -33,21 +33,28 @@ const KafkaClient = lazyComponent(() => import('@/features/kafka/components/Kafk
 const MqttClient = lazyComponent(() => import('@/features/mqtt/components/MqttClient'));
 
 /**
- * Per-tab crash containment for workspaces that don't wrap themselves in
- * `withErrorBoundary` (SSE, MCP). The fallback offers "Close this tab" since
- * retrying a deterministic render crash just crashes again; switching tabs
- * clears the error.
+ * Per-tab crash containment for every workspace. The fallback offers "Close
+ * this tab" since retrying a deterministic render crash just crashes again;
+ * switching tabs clears the error. Builders that wrap themselves in
+ * `withErrorBoundary` pick up the same reset key and close action through
+ * `TabErrorScopeContext`, so their inner boundary doesn't stick across tabs.
  */
 function TabErrorBoundary({ children }: { children: ReactNode }) {
   const activeTabId = useRequestStore((s) => s.activeTabId);
   const closeTab = useRequestStore((s) => s.closeTab);
+  const scope = useMemo(
+    () => ({
+      resetKey: activeTabId,
+      ...(activeTabId ? { onCloseTab: () => closeTab(activeTabId) } : {}),
+    }),
+    [activeTabId, closeTab]
+  );
   return (
-    <ErrorBoundary
-      resetKey={activeTabId}
-      onCloseTab={activeTabId ? () => closeTab(activeTabId) : undefined}
-    >
-      {children}
-    </ErrorBoundary>
+    <TabErrorScopeContext.Provider value={scope}>
+      <ErrorBoundary resetKey={scope.resetKey} onCloseTab={scope.onCloseTab}>
+        {children}
+      </ErrorBoundary>
+    </TabErrorScopeContext.Provider>
   );
 }
 
@@ -63,12 +70,15 @@ interface RequestWorkspaceProps {
  * through `TargetBarPortal` into a `TargetBarHost` slot, so it spans the full
  * width above the request/response split like WebSocket / SSE.
  */
-export function RequestWorkspace({
-  mode,
-  orientation,
-  split,
-  onSplitChange,
-}: RequestWorkspaceProps) {
+export function RequestWorkspace(props: RequestWorkspaceProps) {
+  return (
+    <TabErrorBoundary>
+      <WorkspaceForMode {...props} />
+    </TabErrorBoundary>
+  );
+}
+
+function WorkspaceForMode({ mode, orientation, split, onSplitChange }: RequestWorkspaceProps) {
   const splitProps = { orientation, split, onSplitChange };
 
   switch (mode) {
@@ -104,21 +114,15 @@ export function RequestWorkspace({
     case 'socketio':
       return <SocketIOClient />;
     case 'sse':
-      return (
-        <TabErrorBoundary>
-          <SseClient />
-        </TabErrorBoundary>
-      );
+      return <SseClient />;
     case 'mcp':
       return (
-        <TabErrorBoundary>
-          <TargetBarHost>
-            <ResizableLayout {...splitProps}>
-              <McpRequestBuilder />
-              <McpResultPanel />
-            </ResizableLayout>
-          </TargetBarHost>
-        </TabErrorBoundary>
+        <TargetBarHost>
+          <ResizableLayout {...splitProps}>
+            <McpRequestBuilder />
+            <McpResultPanel />
+          </ResizableLayout>
+        </TargetBarHost>
       );
     case 'kafka':
       return <KafkaClient />;

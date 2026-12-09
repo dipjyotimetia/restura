@@ -180,6 +180,23 @@ describe('EnvironmentManager rail', () => {
     expect(within(rail()).getByText('Local')).toBeInTheDocument();
   });
 
+  it('keeps a matching sub-environment visible under its non-matching base', async () => {
+    const user = userEvent.setup();
+    seed([
+      { id: 'local', name: 'Local', variables: [] },
+      { id: 'staging', name: 'Staging', variables: [] },
+      { id: 'eu', name: 'Europe', parentId: 'staging', variables: [] },
+      { id: 'orphan', name: 'Europe orphan', parentId: 'gone', variables: [] },
+    ]);
+    renderManager();
+    await user.type(screen.getByRole('textbox', { name: 'Search environments' }), 'europe');
+    expect(within(rail()).queryByText('Local')).toBeNull();
+    expect(within(rail()).getByText('Staging')).toBeInTheDocument();
+    expect(within(rail()).getByText('Europe')).toBeInTheDocument();
+    expect(within(rail()).getByText('Europe orphan')).toBeInTheDocument();
+    expect(within(rail()).queryByText('No matches')).toBeNull();
+  });
+
   it('hides search below four environments', () => {
     seed([{ id: 'a', name: 'Alpha', variables: [] }]);
     renderManager();

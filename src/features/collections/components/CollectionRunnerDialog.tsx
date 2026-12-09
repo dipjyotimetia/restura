@@ -248,13 +248,14 @@ function CollectionRunnerDialogInner({ scope, onClose, initialConfig }: Props) {
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-medium">
+              <label htmlFor="cr-iterations" className="text-xs font-medium">
                 Iterations{' '}
                 {dataRows.length > 0 && (
                   <span className="text-muted-foreground">(data file overrides)</span>
                 )}
               </label>
               <Input
+                id="cr-iterations"
                 type="number"
                 min={1}
                 value={iterations}

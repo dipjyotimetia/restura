@@ -64,13 +64,13 @@ describe('useSseStore branches', () => {
     expect(get().summaries[id]).toMatchObject({ eventCount: 1 });
   });
 
-  it('trims the event log to the newest 1000 entries and rebuilds the summary', () => {
+  it('trims the event log to the newest 1000 entries while the summary covers the whole stream', () => {
     const id = get().createConnection();
     for (let i = 0; i < 1002; i++) get().appendEvent(id, { event: 'message', data: `d${i}` });
     const log = get().connections[id]!.log;
     expect(log).toHaveLength(1000);
     expect((log[0] as { data: string }).data).toBe('d2');
-    expect(get().summaries[id]?.eventCount).toBe(1000);
+    expect(get().summaries[id]?.eventCount).toBe(1002);
   });
 
   it('trims system messages to 1000 entries', () => {

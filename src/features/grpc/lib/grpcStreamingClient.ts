@@ -575,7 +575,11 @@ function startElectronInteractiveStream<TIn, TOut>(
   const api = getElectronAPI();
   if (!api) throw new Error('Electron API not available');
 
-  const requestId = args.request.id || crypto.randomUUID();
+  // A fresh id per stream, never request.id: main keys active streams by this
+  // id, so two streams on one request (Invoke + Web stream panel) would make
+  // main reject the second on the shared error channel — killing the first
+  // stream's renderer handle while its call keeps running.
+  const requestId = crypto.randomUUID();
   const queue = new AsyncMessageQueue<TOut>();
 
   let doneResolve!: (v: GrpcStreamFinal) => void;

@@ -13,6 +13,12 @@ import type { FormDataItem } from '@/types';
 interface FormDataEditorProps {
   items: FormDataItem[];
   onChange: (items: FormDataItem[]) => void;
+  /**
+   * Applies a picked file to its row. The file is read asynchronously, so the
+   * owner binds this to the request the picker was shown for; without it the
+   * patch goes through `onChange`.
+   */
+  onItemPatch?: (id: string, patch: Partial<FormDataItem>) => void;
 }
 
 const ROW_TYPES = [
@@ -25,7 +31,7 @@ const ROW_TYPES = [
  * a file whose bytes are base64-encoded into `value` (with `fileName`/`contentType`)
  * so the wire body is well-formed and the field survives persistence + IPC.
  */
-export default function FormDataEditor({ items, onChange }: FormDataEditorProps) {
+export default function FormDataEditor({ items, onChange, onItemPatch }: FormDataEditorProps) {
   // Latest items, so an async file read applies its patch to fresh state rather
   // than the rows captured when the picker opened.
   const itemsRef = useRef(items);
@@ -59,7 +65,7 @@ export default function FormDataEditor({ items, onChange }: FormDataEditorProps)
       toast.error(`Could not read ${file.name}`);
       return;
     }
-    update(id, {
+    (onItemPatch ?? update)(id, {
       value,
       fileName: file.name,
       contentType: file.type || 'application/octet-stream',

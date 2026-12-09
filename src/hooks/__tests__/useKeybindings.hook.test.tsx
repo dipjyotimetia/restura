@@ -129,3 +129,34 @@ describe('comboMatches platform and modifiers', () => {
     expect(comboMatches('mod+keyw', ev({ key: 'w', code: 'KeyW', ctrlKey: true }))).toBe(true);
   });
 });
+
+describe('useKeybindings modal guard', () => {
+  it('skips bindings while a modal dialog is open unless allowInModal is set', () => {
+    const blocked = vi.fn();
+    const allowed = vi.fn();
+    renderHook(() =>
+      useKeybindings([
+        { combo: 'mod+s', handler: blocked },
+        { combo: 'mod+b', handler: allowed, allowInModal: true },
+      ])
+    );
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('data-state', 'open');
+    document.body.appendChild(dialog);
+    const notPrevented = press({ key: 's', ctrlKey: true });
+    press({ key: 'b', ctrlKey: true });
+    expect(blocked).not.toHaveBeenCalled();
+    expect(notPrevented).toBe(true);
+    expect(allowed).toHaveBeenCalledTimes(1);
+
+    // A non-modal Radix popover (role=dialog inside a popper wrapper) does not block.
+    const popper = document.createElement('div');
+    popper.setAttribute('data-radix-popper-content-wrapper', '');
+    popper.appendChild(dialog);
+    document.body.appendChild(popper);
+    press({ key: 's', ctrlKey: true });
+    expect(blocked).toHaveBeenCalledTimes(1);
+    popper.remove();
+  });
+});

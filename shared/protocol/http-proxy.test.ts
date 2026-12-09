@@ -947,3 +947,202 @@ describe('413 on an oversize Content-Length releases the upstream body', () => {
     expect(cancelled).toBe(true);
   });
 });
+
+describe('URL userinfo (https://user:pass@host/)', () => {
+  function capturing(responses: FetcherResponse[] = []) {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetcher: Fetcher = vi.fn(async (req): Promise<FetcherResponse> => {
+      calls.push({ url: req.url, headers: asRecord(req.headers) });
+      return (
+        responses.shift() ?? {
+          status: 200,
+          statusText: 'OK',
+          headers: { 'content-type': 'text/plain' },
+          text: async () => 'ok',
+          contentLengthHeader: '2',
+        }
+      );
+    });
+    return { fetcher, calls };
+  }
+  const authHeader = (h: Record<string, string>) =>
+    Object.entries(h).find(([k]) => k.toLowerCase() === 'authorization')?.[1];
+
+  it('strips the credentials from the wire URL and sends them as Basic auth', async () => {
+    const { fetcher, calls } = capturing();
+    const r = await executeHttpProxy(
+      { method: 'GET', url: 'https://al%40ice:p%C3%BC%3Ass@example.com/x?q=1', timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(true);
+    expect(calls[0]?.url).toBe('https://example.com/x?q=1');
+    expect(authHeader(calls[0]?.headers ?? {})).toBe(
+      `Basic ${Buffer.from('al@ice:pü:ss', 'utf8').toString('base64')}`
+    );
+  });
+
+  it('keeps raw bytes when encodeUrl is false', async () => {
+    const { fetcher, calls } = capturing();
+    await executeHttpProxy(
+      { method: 'GET', url: 'https://u:p@example.com/a b?x=[1]', encodeUrl: false, timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(calls[0]?.url).toBe('https://example.com/a b?x=[1]');
+    expect(authHeader(calls[0]?.headers ?? {})).toBe(`Basic ${btoa('u:p')}`);
+  });
+
+  it('does not override an explicit Authorization header or auth config', async () => {
+    const a = capturing();
+    await executeHttpProxy(
+      {
+        method: 'GET',
+        url: 'https://u:p@example.com/',
+        headers: { authorization: 'Bearer t' },
+        timeout: 1000,
+      },
+      a.fetcher,
+      { allowLocalhost: false }
+    );
+    expect(a.calls[0]?.url).toBe('https://example.com/');
+    expect(authHeader(a.calls[0]?.headers ?? {})).toBe('Bearer t');
+
+    const b = capturing();
+    await executeHttpProxy(
+      {
+        method: 'GET',
+        url: 'https://u:p@example.com/',
+        auth: { type: 'bearer' },
+        timeout: 1000,
+      },
+      b.fetcher,
+      { allowLocalhost: false }
+    );
+    expect(b.calls[0]?.url).toBe('https://example.com/');
+    expect(authHeader(b.calls[0]?.headers ?? {})).toBeUndefined();
+  });
+
+  it('treats a bare auth type (CLI / VS Code marker for header- or query-applied auth) as configured', async () => {
+    for (const type of ['basic', 'bearer', 'api-key', 'oauth2'] as const) {
+      const c = capturing();
+      const r = await executeHttpProxy(
+        {
+          method: 'GET',
+          url: 'https://u:p@example.com/',
+          params: { api_key: 'k' },
+          auth: { type },
+          timeout: 1000,
+        },
+        c.fetcher,
+        { allowLocalhost: false }
+      );
+      expect(r.ok).toBe(true);
+      expect(c.calls[0]?.url).toBe('https://example.com/?api_key=k');
+      expect(authHeader(c.calls[0]?.headers ?? {})).toBeUndefined();
+    }
+  });
+
+  it('drops the URL-derived Authorization on a cross-origin redirect, even with followAuthHeader', async () => {
+    const { fetcher, calls } = capturing([
+      {
+        status: 302,
+        statusText: 'Found',
+        headers: { location: 'https://other.example.net/next' },
+        text: async () => '',
+        contentLengthHeader: '0',
+      },
+    ]);
+    const r = await executeHttpProxy(
+      {
+        method: 'GET',
+        url: 'https://u:p@example.com/',
+        redirectPolicy: { followAuthHeader: true },
+        timeout: 1000,
+      },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(true);
+    expect(calls).toHaveLength(2);
+    expect(authHeader(calls[0]?.headers ?? {})).toBeDefined();
+    expect(authHeader(calls[1]?.headers ?? {})).toBeUndefined();
+  });
+
+  it('never echoes the password in a transport error', async () => {
+    const fetcher: Fetcher = vi.fn(async (req) => {
+      throw new TypeError(`fetch failed for ${req.url}`);
+    });
+    const r = await executeHttpProxy(
+      { method: 'GET', url: 'https://u:hunter2@example.com/', timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.payload.error).not.toContain('hunter2');
+  });
+
+  it('strips the credentials on the streaming path too', async () => {
+    const calls: { url: string; headers: Record<string, string> }[] = [];
+    const fetcher: Fetcher = vi.fn(async (req) => {
+      calls.push({ url: req.url, headers: asRecord(req.headers) });
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        text: async () => '',
+        contentLengthHeader: null,
+        body: new ReadableStream<Uint8Array>({ start: (c) => c.close() }),
+      };
+    });
+    const r = await executeHttpProxyStreaming(
+      { method: 'GET', url: 'https://u:p@example.com/s', timeout: 1000 },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    expect(r.ok).toBe(true);
+    expect(calls[0]?.url).toBe('https://example.com/s');
+    expect(authHeader(calls[0]?.headers ?? {})).toBe(`Basic ${btoa('u:p')}`);
+  });
+});
+
+describe('default request headers', () => {
+  async function sentHeaders(headers?: Record<string, string>) {
+    let sent: Record<string, string> = {};
+    const fetcher: Fetcher = vi.fn(async (req): Promise<FetcherResponse> => {
+      sent = asRecord(req.headers);
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        text: async () => '',
+        contentLengthHeader: '0',
+      };
+    });
+    await executeHttpProxy(
+      {
+        method: 'GET',
+        url: 'https://example.com/',
+        timeout: 1000,
+        ...(headers ? { headers } : {}),
+      },
+      fetcher,
+      { allowLocalhost: false }
+    );
+    return sent;
+  }
+
+  it('sends User-Agent and Accept when the user set none, and no Accept-Encoding', async () => {
+    const sent = await sentHeaders();
+    expect(sent['User-Agent']).toBe('Restura');
+    expect(sent.Accept).toBe('*/*');
+    expect(Object.keys(sent).some((k) => k.toLowerCase() === 'accept-encoding')).toBe(false);
+  });
+
+  it('keeps the user’s own values in any casing', async () => {
+    const sent = await sentHeaders({ 'user-agent': 'mine/1', ACCEPT: 'application/json' });
+    expect(sent).toMatchObject({ 'user-agent': 'mine/1', ACCEPT: 'application/json' });
+    expect(Object.keys(sent).filter((k) => k.toLowerCase() === 'user-agent')).toHaveLength(1);
+    expect(Object.keys(sent).filter((k) => k.toLowerCase() === 'accept')).toHaveLength(1);
+  });
+});

@@ -104,3 +104,62 @@ describe('followRedirects — 303 keeps HEAD', () => {
     expect(await methods('POST')).toEqual(['POST', 'GET']);
   });
 });
+
+describe('nextHop URL checks', () => {
+  const ok = (): FetcherResponse => ({
+    status: 200,
+    statusText: 'OK',
+    headers: {},
+    text: async () => '',
+    contentLengthHeader: '0',
+  });
+  const redirectTo = (location: string): FetcherResponse => ({
+    status: 302,
+    statusText: 'Found',
+    headers: { location },
+    text: async () => '',
+    contentLengthHeader: '0',
+  });
+
+  it('follows a redirect whose query makes the URL longer than 2048 characters', async () => {
+    const longQuery = `q=${'a'.repeat(5000)}`;
+    const urls: string[] = [];
+    const fetcher = vi.fn(async (req: FetcherRequest) => {
+      urls.push(req.url);
+      return urls.length === 1 ? redirectTo(`/next?${longQuery}`) : ok();
+    });
+    const final = await followRedirects(start(), fetcher, { allowLocalhost: false });
+    expect(final.status).toBe(200);
+    expect(urls[1]).toBe(`https://api.example.com/next?${longQuery}`);
+  });
+
+  it('refuses a pre-query part over 2048 characters without calling it a private target', async () => {
+    const fetcher = vi.fn(async () => redirectTo(`/${'p'.repeat(3000)}`));
+    const err = await followRedirects(start(), fetcher, { allowLocalhost: false }).catch((e) => e);
+    expect(err.message).toMatch(/maximum length of 2048/);
+    expect(err.message).not.toMatch(/private\/internal/);
+  });
+
+  it('refuses a redirect URL over the proxy URL cap', async () => {
+    const fetcher = vi.fn(async () => redirectTo(`/x?q=${'a'.repeat(70 * 1024)}`));
+    const err = await followRedirects(start(), fetcher, { allowLocalhost: false }).catch((e) => e);
+    expect(err.message).toMatch(/maximum length of 65536/);
+    expect(err.message).not.toMatch(/private\/internal/);
+  });
+
+  it('still labels a private redirect target', async () => {
+    const fetcher = vi.fn(async () => redirectTo('http://10.0.0.1/'));
+    const err = await followRedirects(start(), fetcher, { allowLocalhost: false }).catch((e) => e);
+    expect(err.message).toMatch(/private\/internal target/);
+  });
+
+  it('strips userinfo from the Location before following it', async () => {
+    const urls: string[] = [];
+    const fetcher = vi.fn(async (req: FetcherRequest) => {
+      urls.push(req.url);
+      return urls.length === 1 ? redirectTo('https://u:secret@api.example.com/next') : ok();
+    });
+    await followRedirects(start(), fetcher, { allowLocalhost: false });
+    expect(urls[1]).toBe('https://api.example.com/next');
+  });
+});

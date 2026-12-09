@@ -89,3 +89,45 @@ describe('BinaryBodyPicker', () => {
     expect(onChange).not.toHaveBeenCalled();
   });
 });
+
+describe('file picks finishing after the owner changed (tab switch)', () => {
+  it('BinaryBodyPicker hands the bytes to the onFilePicked bound at pick time', async () => {
+    const onChange = vi.fn();
+    const pickedA = vi.fn();
+    const pickedB = vi.fn();
+    const { rerender } = render(
+      <BinaryBodyPicker base64="" onChange={onChange} onFilePicked={pickedA} />
+    );
+    fireEvent.change(screen.getByLabelText('Choose request body file'), {
+      target: { files: [new File(['x'], 'a.bin')] },
+    });
+    rerender(<BinaryBodyPicker base64="" onChange={onChange} onFilePicked={pickedB} />);
+    await act(async () => reader.resolve('AAEC'));
+    await waitFor(() => expect(pickedA).toHaveBeenCalledWith('AAEC'));
+    expect(pickedB).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('FormDataEditor patches the row through the onItemPatch bound at pick time', async () => {
+    const onChange = vi.fn();
+    const patchA = vi.fn();
+    const { rerender } = render(
+      <FormDataEditor items={[row({})]} onChange={onChange} onItemPatch={patchA} />
+    );
+    fireEvent.change(screen.getByLabelText('Choose file', { selector: 'input' }), {
+      target: { files: [new File(['x'], 'logo.png', { type: 'image/png' })] },
+    });
+    rerender(
+      <FormDataEditor items={[row({ id: 'b' })]} onChange={onChange} onItemPatch={vi.fn()} />
+    );
+    await act(async () => reader.resolve('AAEC'));
+    await waitFor(() =>
+      expect(patchA).toHaveBeenCalledWith('a', {
+        value: 'AAEC',
+        fileName: 'logo.png',
+        contentType: 'image/png',
+      })
+    );
+    expect(onChange).not.toHaveBeenCalled();
+  });
+});
