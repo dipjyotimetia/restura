@@ -192,10 +192,14 @@ function keyedMap(
 }
 
 /**
- * Per-element merge of an array keyed by `id`/`name`. Returns null when the
- * array is not keyed, or when local deleted an element incoming edited (the
- * element has no index in the local-ordered result, so the whole array is
- * reported as one conflict instead).
+ * Per-element merge of an array keyed by `id`/`name`. Returns null (the whole
+ * array becomes one conflict) when the array is not keyed, or when the
+ * local-ordered result cannot represent both sides faithfully:
+ * - local deleted an element incoming edited (no index for it in the result);
+ * - incoming reordered rows into an order local does not share (the result
+ *   keeps local order, so the incoming reorder would be lost silently);
+ * - both sides deleted a row and both added new rows (a rename on both sides:
+ *   merging per row would keep both new names, e.g. a duplicated header).
  */
 function mergeKeyedArrays(
   base: readonly unknown[],
@@ -219,6 +223,22 @@ function mergeKeyedArrays(
       return null;
     }
   }
+
+  const sharedOrder = (map: Map<string, unknown>) =>
+    [...map.keys()].filter((key) => baseMap.has(key) && localMap.has(key) && incomingMap.has(key));
+  const incomingOrder = sharedOrder(incomingMap);
+  if (
+    !valuesEqual(incomingOrder, sharedOrder(baseMap)) &&
+    !valuesEqual(incomingOrder, sharedOrder(localMap))
+  ) {
+    return null;
+  }
+
+  const addsKeys = (map: Map<string, unknown>) => [...map.keys()].some((key) => !baseMap.has(key));
+  const deletedOnBothSides = [...baseMap.keys()].some(
+    (key) => !localMap.has(key) && !incomingMap.has(key)
+  );
+  if (deletedOnBothSides && addsKeys(localMap) && addsKeys(incomingMap)) return null;
 
   const conflicts: StructuredConflict[] = [];
   const value: unknown[] = [];
@@ -295,6 +315,19 @@ function unescapePointerSegment(value: string): string {
 /** Marks an array slot removed by a `delete` choice; stripped after all choices apply. */
 const DELETED: unique symbol = Symbol('deleted');
 
+/**
+ * Writes an own data property. Plain assignment would run inherited setters:
+ * `obj['__proto__'] = value` replaces the prototype instead of storing data.
+ */
+function defineOwn(target: object, key: string, value: unknown): void {
+  Object.defineProperty(target, key, {
+    value,
+    writable: true,
+    enumerable: true,
+    configurable: true,
+  });
+}
+
 /** Mutates `root` in place (the caller owns a fresh clone) and returns the new root. */
 function setPointerValue(root: unknown, pointer: string, selected: StructuredMergeValue): unknown {
   if (pointer === '') return selected.present ? cloneValue(selected.value) : undefined;
@@ -303,9 +336,13 @@ function setPointerValue(root: unknown, pointer: string, selected: StructuredMer
   let cursor = result as Record<string, unknown> | unknown[];
   for (const segment of segments.slice(0, -1)) {
     const container = cursor as Record<string, unknown>;
-    const next = container[segment];
-    if (!isPlainRecord(next) && !Array.isArray(next)) container[segment] = {};
-    cursor = container[segment] as Record<string, unknown> | unknown[];
+    // Own properties only: an inherited `__proto__`/`constructor` must never become the cursor.
+    let next = Object.hasOwn(container, segment) ? container[segment] : undefined;
+    if (!isPlainRecord(next) && !Array.isArray(next)) {
+      next = {};
+      defineOwn(container, segment, next);
+    }
+    cursor = next as Record<string, unknown> | unknown[];
   }
   const leaf = segments.at(-1);
   if (leaf === undefined) return result;
@@ -314,8 +351,8 @@ function setPointerValue(root: unknown, pointer: string, selected: StructuredMer
     if (!Number.isInteger(index) || index < 0) return result;
     cursor[index] = selected.present ? cloneValue(selected.value) : DELETED;
   } else if (selected.present) {
-    cursor[leaf] = cloneValue(selected.value);
-  } else {
+    defineOwn(cursor, leaf, cloneValue(selected.value));
+  } else if (Object.hasOwn(cursor, leaf)) {
     delete cursor[leaf];
   }
   return result;
@@ -326,7 +363,7 @@ function stripDeleted(value: unknown): unknown {
     return value.filter((element) => element !== DELETED).map(stripDeleted);
   }
   if (isPlainRecord(value)) {
-    for (const key of Object.keys(value)) value[key] = stripDeleted(value[key]);
+    for (const key of Object.keys(value)) defineOwn(value, key, stripDeleted(value[key]));
   }
   return value;
 }

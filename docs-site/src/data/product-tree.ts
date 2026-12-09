@@ -1202,11 +1202,13 @@ export const features: Feature[] = [
     [],
     {
       today:
-        'Teams share collections through Git today. The shared sync foundation is in place (ADR 0047): the always-redact export path, an encrypted envelope and a structured 3-way merge that merges header, param and variable rows one by one. No sync channel is wired to the app yet.',
+        'Teams share collections through Git today. The shared sync foundation is in place (ADR 0047): a single export path that redacts secrets by header name and secret slot, an encrypted envelope and a structured 3-way merge that merges header, param and variable rows one by one. Stripping environment-derived values is still pending, and no sync channel is wired to the app yet.',
       milestones: [
         done('Sync design record (ADR 0047)'),
         done('Row-level structured 3-way merge'),
-        done('Always-redact pipeline and encrypted envelope'),
+        done('Encrypted share envelope'),
+        done('Name- and slot-based secret redaction for sync exports'),
+        todo('Strip environment-derived values before sync'),
         todo('Synced-folder conflict-copy detection'),
         todo('One-click git Sync'),
         todo('End-to-end-encrypted share links'),

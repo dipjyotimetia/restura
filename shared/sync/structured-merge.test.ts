@@ -246,6 +246,42 @@ describe('createStructuredMerge keyed arrays', () => {
     expect(merge.result).toEqual({ headers: [h('b', '1')] });
   });
 
+  it('falls back to a whole-array conflict when incoming reorders and local edits', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('a', '1'), h('b', '1'), h('c', '1')] },
+      { headers: [h('a', '2'), h('b', '1'), h('c', '1')] },
+      { headers: [h('c', '1'), h('b', '1'), h('a', '1')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toMatchInlineSnapshot(`
+      [
+        "/headers",
+      ]
+    `);
+  });
+
+  it('keeps an incoming reorder that local already made', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('a', '1'), h('b', '1')] },
+      { headers: [h('b', '1'), h('a', '2')] },
+      { headers: [h('b', '1'), h('a', '1'), h('c', '1')] }
+    );
+    expect(merge.conflicts).toEqual([]);
+    expect(merge.result).toEqual({ headers: [h('b', '1'), h('a', '2'), h('c', '1')] });
+  });
+
+  it('falls back to a whole-array conflict when both sides rename the same row', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('X-A', '1'), h('keep', '1')] },
+      { headers: [h('X-B', '1'), h('keep', '1')] },
+      { headers: [h('X-C', '1'), h('keep', '1')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toMatchInlineSnapshot(`
+      [
+        "/headers",
+      ]
+    `);
+  });
+
   it('treats arrays with duplicate keys as atomic', () => {
     const merge = createStructuredMerge(
       { headers: [h('a', '1')] },
@@ -253,5 +289,45 @@ describe('createStructuredMerge keyed arrays', () => {
       { headers: [h('a', '3')] }
     );
     expect(merge.conflicts.map((c) => c.path)).toEqual(['/headers']);
+  });
+});
+
+describe('applyStructuredChoices pointer safety', () => {
+  it('writes a __proto__ conflict as an own property without touching any prototype', () => {
+    const base = JSON.parse('{"k":{"__proto__":{"polluted":"base"}}}');
+    const local = JSON.parse('{"k":{"__proto__":{"polluted":"local"}}}');
+    const incoming = JSON.parse('{"k":{"__proto__":{"polluted":"incoming"}}}');
+    const merge = createStructuredMerge(base, local, incoming);
+    expect(merge.conflicts.map((c) => c.path)).toMatchInlineSnapshot(`
+      [
+        "/k/__proto__/polluted",
+      ]
+    `);
+    const resolved = applyStructuredChoices(merge, {
+      '/k/__proto__/polluted': 'incoming',
+    }) as { k: Record<string, unknown> };
+    expect(Object.getPrototypeOf(resolved.k)).toBe(Object.prototype);
+    expect(Object.hasOwn(resolved.k, '__proto__')).toBe(true);
+    expect(({} as Record<string, unknown>).polluted).toBeUndefined();
+    expect(JSON.stringify(resolved)).toMatchInlineSnapshot(
+      `"{"k":{"__proto__":{"polluted":"incoming"}}}"`
+    );
+  });
+
+  it('sets a __proto__ value deleted locally as data, not as the prototype', () => {
+    const merge = createStructuredMerge(
+      JSON.parse('{"k":{"__proto__":"base"}}'),
+      JSON.parse('{"k":{}}'),
+      JSON.parse('{"k":{"__proto__":{"polluted":true}}}')
+    );
+    expect(merge.conflicts.map((c) => c.path)).toEqual(['/k/__proto__']);
+    const resolved = applyStructuredChoices(merge, { '/k/__proto__': 'incoming' }) as {
+      k: Record<string, unknown>;
+    };
+    expect(Object.getPrototypeOf(resolved.k)).toBe(Object.prototype);
+    expect((resolved.k as { polluted?: unknown }).polluted).toBeUndefined();
+    expect(JSON.stringify(resolved)).toMatchInlineSnapshot(
+      `"{"k":{"__proto__":{"polluted":true}}}"`
+    );
   });
 });
