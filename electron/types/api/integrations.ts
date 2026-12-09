@@ -4,6 +4,7 @@ import type {
   GitMergeConflictDetail,
   GitMergeOutcome,
   GitMergeState,
+  GitSyncResult,
 } from '@shared/git-types';
 import type { AgentLaunchCommand } from '@shared/mcp-server/control-bridge';
 import type { ProtocolSecretValue } from './protocols';
@@ -174,6 +175,19 @@ export interface ElectronGitAPI {
   ) => Promise<
     | { ok: true; commit: { sha: string; abbreviatedSha: string } }
     | { ok: false; error: string; code?: string }
+  >;
+  /** One-click Sync: commit collection changes, fetch, merge (structured), push. */
+  sync: (
+    directoryPath: string,
+    options?: { message?: string; mergeMessage?: string }
+  ) => Promise<{ ok: true; result: GitSyncResult } | { ok: false; error: string; code?: string }>;
+  /** Add or replace a remote (https://, ssh:// or git@ URLs only). */
+  setRemote: (
+    directoryPath: string,
+    url: string,
+    name?: string
+  ) => Promise<
+    { ok: true; result: { remote: string } } | { ok: false; error: string; code?: string }
   >;
 }
 

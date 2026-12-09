@@ -1,0 +1,80 @@
+---
+title: Share links
+description: Share one collection through an end-to-end encrypted link or file. The server stores ciphertext it cannot read.
+---
+
+A share link sends one collection to someone else without an account. The collection is encrypted on your device; the key is only in the link. Sharing is **off by default**: it needs the collection sync setting (`collectionSync.enabled`) and is vetoed by the `collections.sync` kill switch.
+
+## Create a link
+
+Collection menu → **Share link…**. The dialog shows what will be uploaded and how many secrets were removed, then lets you pick an expiry (1, 7 or 30 days):
+
+- **Create link** uploads the encrypted collection to this deployment's share store and shows the link with a copy button.
+- **Export encrypted share file** works with no server: it downloads `<name>.restura-share.json` and shows the key. Send the key through a different channel than the file.
+
+Links you created are listed in the same dialog with a **Revoke** button. If the server answers that sharing is not enabled, the operator has not configured a share store (see below).
+
+## Open a link
+
+| Where | How |
+|---|---|
+| Web / self-host | Open `https://<host>/#/s/<id>?k=<key>`, or paste it into **Import → URL**. |
+| Desktop | `restura://share?origin=https://<host>&id=<id>&k=<key>`, or paste the link into **Import → URL**. |
+| CLI | `restura import <link> -o collection.yaml`, or `restura run <link>`. A share file: `restura import file.restura-share.json -o collection.yaml` with the key in `RESTURA_SHARE_KEY` (or `--key`). |
+
+Every path downloads, decrypts and then shows the normal import review (the CLI writes or runs the decrypted file). Nothing is imported until you confirm.
+
+### CLI notes
+
+- **Keep the key out of shell history and CI logs.** A link on the command line (`restura run 'https://…?k=…'`) puts the key in your shell history and in any CI log that echoes commands. Pass the link without `k=` and the key in `RESTURA_SHARE_KEY` instead, for example a CI secret: `RESTURA_SHARE_KEY=$SHARE_KEY restura run 'https://restura.dev/#/s/<id>'`. Share files take the same variable.
+- By default the CLI downloads only from public `https` hosts (the same guard as remote import; redirects are re-checked). For a self-hosted share server on your own machine or network, add `--allow-localhost` (loopback, `http` allowed there) or `--allow-private-ips` (RFC 1918 / CGNAT / link-local). With either flag, redirects are not followed.
+
+## Link format
+
+`https://<app>/#/s/<id>?k=<key>`, where `<app>` is the origin that serves the Restura web app. The app uses hash routing, so everything after `#` (id, key) stays in the browser and is never sent in an HTTP request. When the link is opened the address bar is reset to `#/`.
+
+When a deployment answers `/api/*` on a different origin than the app (for example the app on `restura.dev` and the Worker on `api.restura.dev`), the link carries that API origin too: `https://restura.dev/#/s/<id>?a=https%3A%2F%2Fapi.restura.dev&k=<key>`. `a=` must be a public `https` origin. The desktop app has no web origin, so it creates links only when it was built with `VITE_WORKER_URL`, and uses that origin for both; otherwise it offers the encrypted share file.
+
+`https://<host>/s/<id>#k=<key>` is **not a clickable link format** (no server routes `/s/…` to the app). It is accepted only when pasted into **Import → URL** or given to the CLI.
+
+## Privacy
+
+- **What is uploaded:** one OpenCollection file holding the collection's folders, requests and collection variables. Environments are not included.
+- **What is removed:** secrets in auth fields and secret variables are always blanked; there is no "include secrets" option. Keychain handles travel as handles and resolve only on the machine that owns them. Values in custom headers, bodies and scripts are shared as-is, so review them before sharing.
+- **Encryption:** the file is gzip-compressed and encrypted with AES-256-GCM under a new random key per share. A tampered or truncated share fails to decrypt.
+- **What the server stores:** the ciphertext and its size, creation time, expiry and a SHA-256 hash of the delete token. Never the key, never the delete token itself, never an IP address. Restura and the storage provider cannot read the collection.
+- **Who can read it:** anyone with the link, until it expires or is revoked. A lost link cannot be recovered.
+- **Telemetry:** none. Share creation and opening emit no events.
+
+## Run a share server
+
+| Deployment | Store | Turn on |
+|---|---|---|
+| Self-host (Node / Docker) | Files under `SHARE_DIR` (default `./shares`): `<id>.json` + `<id>.meta.json`, expired shares swept hourly. | `SHARE_ENABLED=true` |
+| Cloudflare Worker | R2, metadata in object custom metadata. | Bind an R2 bucket as `SHARE_BUCKET` (commented example in `wrangler.jsonc`) and add a lifecycle rule that deletes objects after 37 days (the longest expiry plus the 7-day tombstone). |
+
+`POST /api/share` needs the same proxy credential as every other `/api` route and is limited to 10 creates per hour per client, counted only for valid requests. On Cloudflare that budget is counted per isolate, because the rate-limit binding only supports 10 s and 60 s periods. `SHARE_MAX_CREATES_PER_DAY` sets an optional global cap on creates per UTC day (per process on self-host, per isolate on Cloudflare).
+
+`GET /api/share/:id` is public: it returns the envelope with `Cache-Control: no-store`, or 404 (unknown) / 410 (expired or blocked). Error bodies carry a `code` (`not-found`, `expired`, `not-enabled`) so a client opening a share on another server reports the same error. An expired share keeps answering 410 for 7 days, then the sweep (self-host, hourly) or the next read after that window (R2) deletes it. `DELETE /api/share/:id` needs `X-Restura-Delete-Token`.
+
+:::caution[Public deployments]
+Anyone who can call `POST /api/share` can store up to 1 MB per request on your storage. Do not enable `SHARE_BUCKET` or `SHARE_ENABLED` on a public deployment without putting `/api/*` behind Cloudflare Access (or another auth layer) or setting `SHARE_MAX_CREATES_PER_DAY` and a storage quota.
+:::
+
+### Block a share
+
+A blocked share answers 410 and is never served again. You need the share id (the `/s/<id>` part of the link; operators never see the key).
+
+- **Self-host:** add `"blocked": true` to `SHARE_DIR/<id>.meta.json` (or delete `<id>.json` and `<id>.meta.json` to make it a 404).
+- **Cloudflare R2:** R2 metadata can only be replaced by rewriting the object. Through R2's S3-compatible API, copy the object onto itself with all its metadata plus `blocked`:
+
+  ```sh
+  aws s3api head-object --endpoint-url https://<account>.r2.cloudflarestorage.com \
+    --bucket restura-shares --key shares/<id>          # note the current Metadata
+  aws s3api copy-object --endpoint-url https://<account>.r2.cloudflarestorage.com \
+    --bucket restura-shares --key shares/<id> --copy-source restura-shares/shares/<id> \
+    --metadata-directive REPLACE --content-type application/json \
+    --metadata size=<size>,createdAt=<createdAt>,expiresAt=<expiresAt>,deleteTokenHash=<hash>,blocked=true
+  ```
+
+  To remove it outright instead: `npx wrangler r2 object delete restura-shares/shares/<id> --remote`.

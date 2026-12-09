@@ -131,4 +131,28 @@ describe('DeepLinkController', () => {
     controller.ready(next);
     expect(next.once).toHaveBeenCalledTimes(1);
   });
+
+  it('queues a share link for the renderer review gate without logging its key', () => {
+    const key = 'Z'.repeat(43);
+    const spies = (['log', 'info', 'warn', 'error', 'debug'] as const).map((m) =>
+      vi.spyOn(console, m).mockImplementation(() => undefined)
+    );
+    const controller = new DeepLinkController();
+    const contents = sender();
+    controller.receive(
+      `restura://share?origin=${encodeURIComponent('https://share.example.com')}&id=AbCdEfGhIjKlMnOpQrStUvWx&k=${key}`
+    );
+    controller.receive(
+      `restura://share?origin=${encodeURIComponent('http://share.example.com')}&id=AbCdEfGhIjKlMnOpQrStUvWx&k=${key}`
+    );
+    controller.ready(contents);
+    expect(contents.send).toHaveBeenCalledTimes(1);
+    const payload = vi.mocked(contents.send).mock.calls[0]?.[1] as { kind: string; key: string };
+    expect(payload.kind).toBe('share');
+    expect(payload.key).toBe(key);
+    for (const spy of spies) {
+      expect(JSON.stringify(spy.mock.calls)).not.toContain(key);
+      spy.mockRestore();
+    }
+  });
 });

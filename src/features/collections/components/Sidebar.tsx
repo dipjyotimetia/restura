@@ -9,6 +9,7 @@ import { ShortcutTooltip } from '@/components/shared/TopBar';
 import { Input } from '@/components/ui/input';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { TooltipProvider } from '@/components/ui/tooltip';
+import { ShareLinkDialogHost } from '@/features/share/components/ShareLinkEntryPoints';
 import { useElectronMenuExport } from '@/hooks/useElectronMenu';
 import { redactCollectionSecrets } from '@/lib/shared/collection-secret-redaction';
 import { selectFavoriteIds, selectHistoryCount } from '@/store/selectors';
@@ -741,6 +742,8 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           onClose={() => commands.setSettingsTarget(null)}
         />
       )}
+
+      <ShareLinkDialogHost />
 
       {commands.exportPrompt && (
         <ExportSecretsDialog

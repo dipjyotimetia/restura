@@ -10,6 +10,9 @@
 
 /** OWASP 2023 floor for PBKDF2-HMAC-SHA256 (same floor as encrypted backups). */
 export const MIN_PBKDF2_ITERATIONS = 600_000;
+/** Ceiling so a hostile stored count cannot pin the CPU (same ceiling as encrypted backups). */
+export const MAX_PBKDF2_ITERATIONS = 10_000_000;
+export const MIN_PBKDF2_SALT_BYTES = 16;
 export const AES_GCM_KEY_BYTES = 32;
 export const AES_GCM_IV_BYTES = 12;
 
@@ -38,15 +41,20 @@ export interface EncryptedEnvelopeV1 {
   ct: string;
 }
 
+// Bare `crypto` below: the Worker's types declare it as a global, not on globalThis.
+function webCrypto(): Crypto {
+  if (typeof crypto === 'undefined' || !crypto?.subtle) {
+    throw new SyncCryptoError('crypto-unavailable', 'WebCrypto is not available.');
+  }
+  return crypto;
+}
+
 function subtle(): SubtleCrypto {
-  // Bare `crypto`: the Worker's types declare it as a global, not on globalThis.
-  const s = typeof crypto === 'undefined' ? undefined : crypto.subtle;
-  if (!s) throw new SyncCryptoError('crypto-unavailable', 'WebCrypto is not available.');
-  return s;
+  return webCrypto().subtle;
 }
 
 export function randomBytes(length: number): Uint8Array<ArrayBuffer> {
-  return crypto.getRandomValues(new Uint8Array(length));
+  return webCrypto().getRandomValues(new Uint8Array(length));
 }
 
 /* --------------------------------- base64url -------------------------------- */
@@ -61,7 +69,11 @@ export function base64UrlEncode(bytes: Uint8Array): string {
 
 const BASE64URL = /^[A-Za-z0-9_-]*$/;
 
-/** Decodes unpadded base64url; rejects padding, `+`, `/` and impossible lengths. */
+/**
+ * Decodes unpadded base64url; rejects padding, `+`, `/`, impossible lengths and
+ * non-canonical encodings (non-zero trailing bits), so each value has exactly
+ * one accepted spelling.
+ */
 export function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> {
   if (typeof value !== 'string' || !BASE64URL.test(value) || value.length % 4 === 1) {
     throw new SyncCryptoError('bad-base64url', 'Value is not unpadded base64url.');
@@ -75,6 +87,9 @@ export function base64UrlDecode(value: string): Uint8Array<ArrayBuffer> {
   }
   const bytes = new Uint8Array(binary.length);
   for (let i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+  if (base64UrlEncode(bytes) !== value) {
+    throw new SyncCryptoError('bad-base64url', 'Value is not canonical base64url.');
+  }
   return bytes;
 }
 
@@ -103,9 +118,35 @@ export async function importRawKey(raw: string, extractable = false): Promise<Cr
 }
 
 export interface DerivePassphraseKeyOptions {
-  /** Defaults to {@link MIN_PBKDF2_ITERATIONS}. Callers reading stored params enforce their own floor. */
+  /** Defaults to {@link MIN_PBKDF2_ITERATIONS}; must pass {@link assertKdfParams}. */
   iterations?: number;
   extractable?: boolean;
+}
+
+/**
+ * Refuses PBKDF2 parameters outside the accepted range: an integer iteration
+ * count in [{@link MIN_PBKDF2_ITERATIONS}, {@link MAX_PBKDF2_ITERATIONS}] and a
+ * salt of at least {@link MIN_PBKDF2_SALT_BYTES} bytes. Call it on stored
+ * parameters before deriving so a tampered file cannot weaken the KDF.
+ */
+export function assertKdfParams(params: { iterations: number; salt: Uint8Array }): void {
+  const { iterations, salt } = params;
+  if (
+    !Number.isInteger(iterations) ||
+    iterations < MIN_PBKDF2_ITERATIONS ||
+    iterations > MAX_PBKDF2_ITERATIONS
+  ) {
+    throw new SyncCryptoError(
+      'bad-kdf-params',
+      `PBKDF2 iterations must be an integer from ${MIN_PBKDF2_ITERATIONS} to ${MAX_PBKDF2_ITERATIONS}.`
+    );
+  }
+  if (!(salt instanceof Uint8Array) || salt.length < MIN_PBKDF2_SALT_BYTES) {
+    throw new SyncCryptoError(
+      'bad-kdf-params',
+      `PBKDF2 salt must be at least ${MIN_PBKDF2_SALT_BYTES} bytes.`
+    );
+  }
 }
 
 /**
@@ -118,9 +159,7 @@ export async function derivePassphraseKey(
   options: DerivePassphraseKeyOptions = {}
 ): Promise<CryptoKey> {
   const iterations = options.iterations ?? MIN_PBKDF2_ITERATIONS;
-  if (!Number.isInteger(iterations) || iterations < 1) {
-    throw new SyncCryptoError('bad-kdf-params', 'PBKDF2 iterations must be a positive integer.');
-  }
+  assertKdfParams({ iterations, salt });
   const material = await subtle().importKey(
     'raw',
     new TextEncoder().encode(passphrase.normalize('NFKC')),
@@ -139,38 +178,59 @@ export async function derivePassphraseKey(
 
 /* --------------------------------- envelope --------------------------------- */
 
+/**
+ * Prefixed to every caller AAD so the envelope header (version + algorithm)
+ * is authenticated: a v1 ciphertext cannot be relabelled as another format.
+ */
+export const ENVELOPE_AAD_PREFIX = 'restura-envelope:v1:A256GCM:';
+
+/** Caller context bound into the ciphertext (e.g. `share:<id>`). Required and non-empty. */
+export type EnvelopeAad = string | Uint8Array<ArrayBuffer>;
+
+function envelopeAad(aad: EnvelopeAad): Uint8Array<ArrayBuffer> {
+  const callerBytes =
+    typeof aad === 'string'
+      ? new TextEncoder().encode(aad)
+      : aad instanceof Uint8Array
+        ? aad
+        : undefined;
+  if (!callerBytes || callerBytes.length === 0) {
+    throw new SyncCryptoError('bad-envelope', 'Envelope AAD must be a non-empty string or bytes.');
+  }
+  const prefix = new TextEncoder().encode(ENVELOPE_AAD_PREFIX);
+  const bound = new Uint8Array(prefix.length + callerBytes.length);
+  bound.set(prefix);
+  bound.set(callerBytes, prefix.length);
+  return bound;
+}
+
 export async function encryptEnvelope(
   key: CryptoKey,
   plaintext: Uint8Array<ArrayBuffer>,
-  aad?: Uint8Array<ArrayBuffer>
+  aad: EnvelopeAad
 ): Promise<EncryptedEnvelopeV1> {
+  const additionalData = envelopeAad(aad);
   const iv = randomBytes(AES_GCM_IV_BYTES);
-  const ct = await subtle().encrypt(
-    { name: 'AES-GCM', iv, ...(aad ? { additionalData: aad } : {}) },
-    key,
-    plaintext
-  );
+  const ct = await subtle().encrypt({ name: 'AES-GCM', iv, additionalData }, key, plaintext);
   return { v: 1, alg: 'A256GCM', iv: base64UrlEncode(iv), ct: base64UrlEncode(new Uint8Array(ct)) };
 }
 
-/** Decrypts and authenticates; any tamper, wrong key or wrong AAD is `decrypt-failed`. */
+/**
+ * Decrypts and authenticates; any tamper, wrong key or wrong AAD is
+ * `decrypt-failed`. A missing WebCrypto stays `crypto-unavailable`.
+ */
 export async function decryptEnvelope(
   key: CryptoKey,
   envelope: EncryptedEnvelopeV1,
-  aad?: Uint8Array<ArrayBuffer>
+  aad: EnvelopeAad
 ): Promise<Uint8Array<ArrayBuffer>> {
   const checked = validateEnvelope(envelope);
+  const additionalData = envelopeAad(aad);
+  const iv = base64UrlDecode(checked.iv);
+  const ct = base64UrlDecode(checked.ct);
+  const s = subtle();
   try {
-    const plain = await subtle().decrypt(
-      {
-        name: 'AES-GCM',
-        iv: base64UrlDecode(checked.iv),
-        ...(aad ? { additionalData: aad } : {}),
-      },
-      key,
-      base64UrlDecode(checked.ct)
-    );
-    return new Uint8Array(plain);
+    return new Uint8Array(await s.decrypt({ name: 'AES-GCM', iv, additionalData }, key, ct));
   } catch {
     throw new SyncCryptoError(
       'decrypt-failed',

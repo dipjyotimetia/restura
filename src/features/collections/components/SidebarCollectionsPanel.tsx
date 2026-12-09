@@ -31,6 +31,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
 import { TabsContent } from '@/components/ui/tabs';
+import { ShareCollectionMenuItem } from '@/features/share/components/ShareLinkEntryPoints';
 import { getPlatform } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
@@ -464,6 +465,7 @@ function CollectionMenu({
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <ShareCollectionMenuItem collectionId={collection.id} />
         {isElectron && (
           <>
             <DropdownMenuSeparator />

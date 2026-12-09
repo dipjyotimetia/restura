@@ -23,14 +23,14 @@ export const WORKSPACE_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'In progress (ADR 0047): one button over collections.git, with the same hook-free system Git (ADR 0043) and structured conflict resolution. No git on web or self-host; the CLI reads a checked-out repository. A git-backed collection cannot also bind another sync channel',
+      "Desktop Git dialog Sync button (ADR 0047): commits only OpenCollection-managed files (other changed paths are refused and listed) after an inline-secret scan, fetches, fast-forwards or merges through the structured conflict resolver, re-scans every outgoing commit for inline secrets, then pushes (publishing the branch on first push). Uses the same hook-free system Git (ADR 0043) and the user's credential manager or SSH agent; Restura stores no Git credentials. Gated by the collections.sync kill switch only, not the cloud-sync opt-in. No git on web or self-host. CLI parity: none needed, the CLI reads a checked-out repository and users sync it with their own git. A git-backed collection cannot also bind another sync channel",
   },
   'collections.shareLink': {
     label: 'End-to-end-encrypted collection share links',
     web: true,
     desktop: true,
     notes:
-      'In progress (ADR 0047): the collection is always redacted (inline secrets blanked, environments excluded), encrypted client-side with AES-256-GCM, and the key travels only in the URL #fragment. Ciphertext goes to an opt-in share store (Worker + R2 on web, the filesystem on self-host) or a file; Restura never sees the key. Import works on web, desktop and the CLI',
+      'Opt-in (ADR 0047; Settings collectionSync + kill switch collections.sync). The collection is always redacted through prepareCollectionForSync (auth fields and secret variables blanked; custom headers, bodies and scripts travel as-is; environments excluded), gzip-compressed and encrypted client-side with AES-256-GCM; the key is only in the link (https://<app>/#/s/<id>?[a=<api>&]k=<key>, all after #, never sent; a= only for split app/API deploys). Ciphertext goes to /api/share: Worker + R2 when the SHARE_BUCKET binding is configured, a filesystem store on self-host with SHARE_ENABLED=true, or 501 when neither; or to an encrypted share file (works with no server). Desktop has no share server of its own (creates links only when VITE_WORKER_URL points at one; share files always) and opens restura://share links through the import review. The CLI imports (restura import, restura run <share-url>)',
   },
   'collections.s3Sync': {
     label: 'Bring-your-own S3-compatible bucket sync',

@@ -45,6 +45,12 @@ const router = createHashRouter([
     errorElement: <RouteErrorBoundary />,
   },
   {
+    // Share links `#/s/<id>?k=<key>` (ADR 0047): Home opens the import review.
+    path: '/s/:id',
+    element: <Home />,
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
     path: '/ai-lab',
     element: <AiLabWorkspace />,
     errorElement: <RouteErrorBoundary />,

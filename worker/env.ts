@@ -35,4 +35,27 @@ export type Env = {
    */
   RATE_LIMITER?: 'binding' | 'binding-shadow' | 'map';
   RATE_LIMITER_BINDING?: { limit(input: { key: string }): Promise<{ success: boolean }> };
+  /**
+   * Optional R2 bucket for share links (ADR 0047 phase 3). Unset by default:
+   * `/api/share` then answers 501. See the commented block in wrangler.jsonc.
+   */
+  SHARE_BUCKET?: R2BucketLike;
+  /**
+   * Optional global cap on share creates per UTC day (per process / isolate).
+   * Unset = no global cap (the per-client 10/hour limit still applies).
+   */
+  SHARE_MAX_CREATES_PER_DAY?: string;
 };
+
+/** The subset of Cloudflare's `R2Bucket` the share store uses. */
+export interface R2BucketLike {
+  put(
+    key: string,
+    value: string,
+    options: { customMetadata: Record<string, string>; httpMetadata?: { contentType?: string } }
+  ): Promise<unknown>;
+  get(
+    key: string
+  ): Promise<{ text(): Promise<string>; customMetadata?: Record<string, string> } | null>;
+  delete(key: string): Promise<void>;
+}

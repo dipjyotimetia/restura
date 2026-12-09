@@ -3,6 +3,7 @@ import type { CollectionItem } from '@shared/types/collection';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { requestShareImport } from '@/features/share/lib/shareClient';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -48,6 +49,15 @@ function applyDeepLink(payload: DeepLinkPayload): boolean {
     }
     case 'settings':
       dispatch('restura:open-settings', payload.section);
+      return true;
+    case 'share':
+      // Review-gated: opens the import dialog; nothing downloads until confirmed.
+      requestShareImport({
+        origin: payload.origin,
+        ...(payload.api ? { api: payload.api } : {}),
+        id: payload.id,
+        key: payload.key,
+      });
       return true;
   }
 }

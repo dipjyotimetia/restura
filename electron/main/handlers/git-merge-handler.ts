@@ -58,7 +58,23 @@ export async function gitStartMerge(
   if (!OBJECT_ID_RE.test(expectedSha)) {
     throw new GitError('The selected branch commit is invalid.', 'invalid-input');
   }
-  return withGitLock(directory, async () => {
+  return withGitLock(directory, () => startMergeInLock(directory, safeRef, expectedSha));
+}
+
+/**
+ * `gitStartMerge` for a caller that already holds the directory's git lock
+ * (the one-click Sync runs its whole sequence under one lock). `safeRef` must
+ * already be sanitised and `directory` allow-listed.
+ */
+export async function startMergeInLock(
+  directory: string,
+  safeRef: string,
+  expectedSha: string
+): Promise<GitMergeOutcome> {
+  if (!OBJECT_ID_RE.test(expectedSha)) {
+    throw new GitError('The selected branch commit is invalid.', 'invalid-input');
+  }
+  {
     const initial = await mergeStateFromGit(directory);
     if (
       initial.phase === 'blocked' ||
@@ -106,7 +122,7 @@ export async function gitStartMerge(
     if (state.phase === 'ready-to-commit') return { kind: 'ready-to-commit', state };
     const head = (await runGit(directory, ['rev-parse', 'HEAD'])).trim();
     return { kind: 'fast-forward', head };
-  });
+  }
 }
 
 export async function gitGetMergeConflict(
@@ -214,7 +230,18 @@ export async function gitCompleteMerge(
   if (!message.trim() || message.length > 5000) {
     throw new GitError('Enter a merge commit message.', 'invalid-input');
   }
-  return withGitLock(directory, async () => {
+  return withGitLock(directory, () => completeMergeInLock(directory, message));
+}
+
+/** `gitCompleteMerge` for a caller that already holds the directory's git lock. */
+export async function completeMergeInLock(
+  directory: string,
+  message: string
+): Promise<{ sha: string; abbreviatedSha: string }> {
+  if (!message.trim() || message.length > 5000) {
+    throw new GitError('Enter a merge commit message.', 'invalid-input');
+  }
+  {
     const state = await mergeStateFromGit(directory);
     if (state.phase !== 'ready-to-commit') {
       throw new GitError('Resolve every conflict before committing the merge.', 'merge-not-ready');
@@ -230,7 +257,12 @@ export async function gitCompleteMerge(
     await runGit(directory, ['commit', '-m', message.trim()]);
     const sha = (await runGit(directory, ['rev-parse', 'HEAD'])).trim();
     return { sha, abbreviatedSha: sha.slice(0, 7) };
-  });
+  }
+}
+
+/** Merge state for a caller that already holds the directory's git lock. */
+export function mergeStateInLock(directory: string): Promise<GitMergeState> {
+  return mergeStateFromGit(directory);
 }
 
 async function mergeStateFromGit(directory: string): Promise<GitMergeState> {

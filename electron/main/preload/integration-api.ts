@@ -76,6 +76,14 @@ export const integrationApi: IntegrationApi = {
     abortMerge: (directoryPath) => ipcRenderer.invoke(IPC.git.mergeAbort, { directoryPath }),
     completeMerge: (directoryPath, message) =>
       ipcRenderer.invoke(IPC.git.mergeComplete, { directoryPath, message }),
+    sync: (directoryPath, options) =>
+      ipcRenderer.invoke(IPC.git.sync, { directoryPath, ...(options ?? {}) }),
+    setRemote: (directoryPath, url, name) =>
+      ipcRenderer.invoke(IPC.git.setRemote, {
+        directoryPath,
+        url,
+        ...(name !== undefined ? { name } : {}),
+      }),
   },
   mock: {
     start: invoke<ElectronAPI['mock']['start']>(IPC.mock.start),
