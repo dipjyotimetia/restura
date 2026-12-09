@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatShareDeepLink, parseDeepLink } from './deep-link';
+import { parseDeepLink } from './deep-link';
 
 const id = 'AbCdEfGhIjKlMnOpQrStUvWx';
 const key = 'K'.repeat(43);
@@ -15,9 +15,21 @@ describe('parseDeepLink: share', () => {
     });
   });
 
-  it('round-trips through formatShareDeepLink', () => {
-    const parts = { origin: 'https://share.example.com:8443', id, key };
-    expect(parseDeepLink(formatShareDeepLink(parts))).toEqual({ kind: 'share', ...parts });
+  it('carries an optional split API origin (a=)', () => {
+    const api = encodeURIComponent('https://api.share.example.com');
+    expect(parseDeepLink(`restura://share?origin=${origin}&a=${api}&id=${id}&k=${key}`)).toEqual({
+      kind: 'share',
+      origin: 'https://share.example.com',
+      api: 'https://api.share.example.com',
+      id,
+      key,
+    });
+    expect(
+      parseDeepLink(
+        `restura://share?origin=${origin}&a=${encodeURIComponent('https://10.0.0.2')}&id=${id}&k=${key}`
+      )
+    ).toBeNull();
+    expect(parseDeepLink(`restura://share?origin=${origin}&a=&id=${id}&k=${key}`)).toBeNull();
   });
 
   it.each([

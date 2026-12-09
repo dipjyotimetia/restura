@@ -4,6 +4,8 @@
  * `customMetadata` (no D1); the filesystem store for self-host is in
  * `share-store-fs.ts` (Node-only imports).
  */
+
+import { SHARE_TOMBSTONE_MS } from '@shared/share/contract';
 import type { ShareMeta, ShareRecord, ShareStore } from '../adapters';
 import type { R2BucketLike } from '../env';
 
@@ -26,7 +28,7 @@ export class MemoryShareStore implements ShareStore {
   async sweepExpired(now: number): Promise<number> {
     let removed = 0;
     for (const [id, record] of this.records) {
-      if (Date.parse(record.meta.expiresAt) <= now) {
+      if (Date.parse(record.meta.expiresAt) + SHARE_TOMBSTONE_MS <= now) {
         this.records.delete(id);
         removed++;
       }
@@ -72,8 +74,9 @@ const R2_PREFIX = 'shares/';
 
 /**
  * Cloudflare R2 store, built per request from `env.SHARE_BUCKET`. Expired
- * objects are refused on read and deleted lazily; configure an R2 lifecycle
- * rule (delete after 30 days) to reclaim the rest.
+ * objects answer 410 and are deleted lazily once the tombstone window has
+ * passed; configure an R2 lifecycle rule (delete after 37 days: the longest
+ * TTL plus the tombstone window) to reclaim the rest.
  */
 export class R2ShareStore implements ShareStore {
   private readonly bucket: R2BucketLike;

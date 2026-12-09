@@ -4,7 +4,13 @@ import path from 'node:path';
 import { createShareBundle, formatShareUrl } from '@shared/share';
 import type { Collection } from '@shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { importShare, isShareUrl, materializeShareCollection, readShareSource } from '../import';
+import {
+  importShare,
+  isShareUrl,
+  materializeShareCollection,
+  readShareSource,
+  resolveRunCollection,
+} from '../import';
 
 const collection = {
   id: 'c1',
@@ -102,5 +108,58 @@ describe('restura import <share-url>', () => {
     expect(readFileSync(tmp.path, 'utf-8')).toContain('CLI Shared');
     tmp.cleanup();
     expect(existsSync(tmp.path)).toBe(false);
+  });
+
+  it('resolves `run <share-url>` to a temporary file and leaves paths alone', async () => {
+    const { fetcher, url } = await served();
+    const deps = { fetcher: fetcher as unknown as typeof fetch };
+    const plain = await resolveRunCollection('./my-collection', {}, deps);
+    expect(plain).toEqual({ path: './my-collection' });
+    expect(fetcher).not.toHaveBeenCalled();
+    const shared = await resolveRunCollection(url, {}, deps);
+    expect(shared.path).not.toBe(url);
+    expect(readFileSync(shared.path, 'utf-8')).toContain('CLI Shared');
+    shared.cleanup?.();
+    expect(existsSync(shared.path)).toBe(false);
+  });
+
+  it('reaches a loopback self-host share only with --allow-localhost', async () => {
+    const { bundle } = await served();
+    const url = formatShareUrl({ origin: 'http://localhost:3000', id, key: bundle.keyFragment });
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(bundle.envelope)));
+    const deps = { fetcher: fetcher as unknown as typeof fetch };
+    await expect(readShareSource(url, {}, deps)).rejects.toThrow();
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(await readShareSource(url, { allowLocalhost: true }, deps)).toContain('CLI Shared');
+    expect(fetcher.mock.calls[0]?.[0]).toBe(`http://localhost:3000/api/share/${id}`);
+  });
+
+  it('reaches a private-network share only with --allow-private-ips', async () => {
+    const { bundle } = await served();
+    const url = formatShareUrl({ origin: 'https://10.1.2.3', id, key: bundle.keyFragment });
+    const fetcher = vi.fn(async () => new Response(JSON.stringify(bundle.envelope)));
+    const deps = { fetcher: fetcher as unknown as typeof fetch };
+    await expect(readShareSource(url, {}, deps)).rejects.toThrow();
+    expect(await readShareSource(url, { allowPrivateIps: true }, deps)).toContain('CLI Shared');
+  });
+
+  it('takes the key from RESTURA_SHARE_KEY so it stays out of shell history', async () => {
+    const { bundle, fetcher } = await served();
+    const keyless = `https://share.example.com/#/s/${id}`;
+    const env = { RESTURA_SHARE_KEY: bundle.keyFragment };
+    const deps = { fetcher: fetcher as unknown as typeof fetch };
+    expect(isShareUrl(keyless, env)).toBe(true);
+    expect(await readShareSource(keyless, {}, deps, env)).toContain('CLI Shared');
+    const file = path.join(dir, 'env.restura-share.json');
+    writeFileSync(file, JSON.stringify(bundle.envelope));
+    expect(await readShareSource(file, {}, {}, env)).toContain('CLI Shared');
+  });
+
+  it('keeps 410 typed as expired', async () => {
+    const url = formatShareUrl({ origin: 'https://share.example.com', id, key: 'K'.repeat(43) });
+    const fetcher = async () => new Response('{"error":"gone","code":"expired"}', { status: 410 });
+    await expect(
+      readShareSource(url, {}, { fetcher: fetcher as unknown as typeof fetch })
+    ).rejects.toMatchObject({ code: 'expired' });
   });
 });

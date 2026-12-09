@@ -453,7 +453,7 @@ export default function ImportDialog({
   const handleRemoteUrlImport = async (input: string) => {
     const remoteUrl = input.trim();
     if (!remoteUrl) return;
-    const share = parseShareUrl(remoteUrl);
+    const share = parseShareUrl(remoteUrl, { allowPathForm: true });
     if (share) return handleShareLinkImport(share);
     try {
       const text = await fetchRemoteArtifact(remoteUrl);

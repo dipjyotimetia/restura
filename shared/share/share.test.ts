@@ -8,6 +8,7 @@ import {
   generateEnvelopeKey,
 } from '../sync/crypto';
 import type { Collection } from '../types';
+import { downloadShareCollection, shareErrorForStatus } from './api';
 import { createShareBundle, openShareBundle, SHARE_AAD, ShareError } from './bundle';
 import { MAX_SHARE_CIPHERTEXT_BYTES, MAX_SHARE_DECOMPRESSED_BYTES } from './contract';
 import { formatShareUrl, parseShareUrl, shareApiUrl } from './url';
@@ -159,12 +160,48 @@ describe('share URLs', () => {
     expect(parseShareUrl(url)).toEqual({ origin: 'https://restura.dev', id, key });
   });
 
-  it('accepts the path form /s/<id>#k=<key>', () => {
-    expect(parseShareUrl(`https://share.example.com:8443/s/${id}#k=${key}`)).toEqual({
+  it('accepts the path form /s/<id>#k=<key> only when pasted (allowPathForm)', () => {
+    const pasted = `https://share.example.com:8443/s/${id}#k=${key}`;
+    expect(parseShareUrl(pasted)).toBeNull();
+    expect(parseShareUrl(pasted, { allowPathForm: true })).toEqual({
       origin: 'https://share.example.com:8443',
       id,
       key,
     });
+  });
+
+  it('carries a split API origin as a=, only when it differs from the app origin', () => {
+    const split = formatShareUrl({
+      origin: 'https://restura.dev',
+      api: 'https://api.restura.dev',
+      id,
+      key,
+    });
+    expect(split).toMatchInlineSnapshot(
+      `"https://restura.dev/#/s/AbCdEfGhIjKlMnOpQrStUv?a=https%3A%2F%2Fapi.restura.dev&k=KKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKKK"`
+    );
+    expect(parseShareUrl(split)).toEqual({
+      origin: 'https://restura.dev',
+      api: 'https://api.restura.dev',
+      id,
+      key,
+    });
+    expect(shareApiUrl(parseShareUrl(split)!)).toBe(`https://api.restura.dev/api/share/${id}`);
+    expect(
+      formatShareUrl({ origin: 'https://restura.dev', api: 'https://restura.dev', id, key })
+    ).not.toContain('a=');
+  });
+
+  it.each([
+    ['http api', 'http://api.example.com'],
+    ['private api', 'https://10.0.0.1'],
+    ['loopback api', 'https://localhost'],
+    ['api with path', 'https://api.example.com/x'],
+    ['api with credentials', 'https://u:p@api.example.com'],
+  ])('rejects a= that is a %s', (_label, api) => {
+    expect(
+      parseShareUrl(`https://restura.dev/#/s/${id}?a=${encodeURIComponent(api)}&k=${key}`)
+    ).toBeNull();
   });
 
   it('allows http only for loopback self-host', () => {
@@ -182,6 +219,7 @@ describe('share URLs', () => {
     `https://example.com/#/s/short?k=${key}`,
     `https://example.com/#/s/${id}?k=bad+key`,
     `https://example.com/#/s/${id}?k=${key}&k=${key}`,
+    `https://example.com/#/s/${id}?k=${key}&x=1`,
     `https://example.com/s/${id}?k=${key}`,
     `https://example.com/other/s/${id}#k=${key}`,
     `https://example.com/#/x/${id}?k=${key}`,
@@ -192,6 +230,43 @@ describe('share URLs', () => {
   it('builds the API URL without the key', () => {
     expect(shareApiUrl({ origin: 'https://restura.dev', id })).toMatchInlineSnapshot(
       `"https://restura.dev/api/share/AbCdEfGhIjKlMnOpQrStUv"`
+    );
+  });
+});
+
+describe('downloadShareCollection error typing', () => {
+  const parts = {
+    origin: 'https://share.example.com',
+    id: 'AbCdEfGhIjKlMnOpQrStUv',
+    key: 'K'.repeat(43),
+  };
+
+  it.each([
+    [404, 'not-found'],
+    [410, 'expired'],
+    [501, 'not-enabled'],
+  ])('maps a remote HTTP %s failure to %s', async (status, code) => {
+    const fetchText = async () => {
+      throw new Error(`Remote import failed with HTTP ${status}.`);
+    };
+    await expect(downloadShareCollection(parts, fetchText)).rejects.toMatchObject({ code });
+  });
+
+  it.each([
+    ['not-found', 'not-found'],
+    ['expired', 'expired'],
+    ['not-enabled', 'not-enabled'],
+  ])('maps a relayed error body with code %s', async (bodyCode, code) => {
+    const fetchText = async () => JSON.stringify({ error: 'x', code: bodyCode });
+    await expect(downloadShareCollection(parts, fetchText)).rejects.toMatchObject({ code });
+  });
+
+  it('gives the same message as a same-origin 410', async () => {
+    const fetchText = async () => {
+      throw new Error('Remote import failed with HTTP 410.');
+    };
+    await expect(downloadShareCollection(parts, fetchText)).rejects.toThrow(
+      shareErrorForStatus(410)?.message ?? 'missing'
     );
   });
 });

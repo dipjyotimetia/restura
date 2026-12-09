@@ -1,8 +1,8 @@
 // @vitest-environment node
-import { mkdtemp, readdir, rm } from 'node:fs/promises';
+import { mkdtemp, readdir, rm, utimes, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { createShareBundle, openShareResponse } from '@shared/share';
+import { createShareBundle, openShareResponse, SHARE_TOMBSTONE_MS } from '@shared/share';
 import type { Collection } from '@shared/types';
 import { Hono } from 'hono';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -65,6 +65,7 @@ describe('/api/share', () => {
     expect(res.status).toBe(501);
     expect(await res.json()).toMatchInlineSnapshot(`
       {
+        "code": "not-enabled",
         "error": "sharing not enabled",
       }
     `);
@@ -192,11 +193,52 @@ describe('/api/share', () => {
       expiresAt: new Date(now + 60_000).toISOString(),
       blocked: true,
     });
+    const expired = await app.request('/api/share/expiredAAAAAAAAAAAAAAAAA', {}, ENV);
+    expect(expired.status).toBe(410);
+    expect(await expired.json()).toMatchObject({ code: 'expired' });
+    // Tombstone: still 410 (not 404) on later reads until the sweep window passes.
     expect((await app.request('/api/share/expiredAAAAAAAAAAAAAAAAA', {}, ENV)).status).toBe(410);
-    expect(await store.get('expiredAAAAAAAAAAAAAAAAA')).toBeNull();
+    expect(await store.get('expiredAAAAAAAAAAAAAAAAA')).not.toBeNull();
     expect((await app.request('/api/share/blockedAAAAAAAAAAAAAAAAA', {}, ENV)).status).toBe(410);
-    expect((await app.request('/api/share/unknownAAAAAAAAAAAAAAAAA', {}, ENV)).status).toBe(404);
+    const unknown = await app.request('/api/share/unknownAAAAAAAAAAAAAAAAA', {}, ENV);
+    expect(unknown.status).toBe(404);
+    expect(await unknown.json()).toMatchObject({ code: 'not-found' });
     expect((await app.request('/api/share/..%2Fetc', {}, ENV)).status).toBe(404);
+  });
+
+  it('does not spend the create budget on invalid bodies', async () => {
+    const app = createApp(deps(new MemoryShareStore()));
+    const bundle = await envelope();
+    for (let i = 0; i < 12; i++) {
+      expect((await create(app, { envelope: bundle.envelope, ttl: 'nope' })).status).toBe(400);
+    }
+    expect((await create(app, { envelope: bundle.envelope, ttl: '1d' })).status).toBe(201);
+  });
+
+  it('enforces SHARE_MAX_CREATES_PER_DAY across all clients', async () => {
+    const app = createApp(deps(new MemoryShareStore()));
+    const bundle = await envelope();
+    const env = { ...ENV, SHARE_MAX_CREATES_PER_DAY: '2' };
+    const from = (ip: string) =>
+      app.request(
+        '/api/share',
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip, ...AUTH },
+          body: JSON.stringify({ envelope: bundle.envelope, ttl: '1d' }),
+        },
+        env
+      );
+    expect((await from('203.0.113.1')).status).toBe(201);
+    expect((await from('203.0.113.2')).status).toBe(201);
+    const over = await from('203.0.113.3');
+    expect(over.status).toBe(429);
+  });
+
+  it('answers 501 with code not-enabled', async () => {
+    const app = createApp(deps());
+    const res = await app.request('/api/share/unknownAAAAAAAAAAAAAAAAA', {}, ENV);
+    expect(await res.json()).toMatchObject({ code: 'not-enabled' });
   });
 
   it('limits creates to 10 per hour per principal', async () => {
@@ -279,11 +321,32 @@ describe('FsShareStore', () => {
         "oldAAAAAAAAAAAAAAAAAAAAA.meta.json",
       ]
     `);
-    expect(await store.sweepExpired(Date.now())).toBe(1);
+    // Within the 7-day tombstone window the expired share stays (served as 410).
+    expect(await store.sweepExpired(Date.now())).toBe(0);
+    expect(await store.get('oldAAAAAAAAAAAAAAAAAAAAA')).not.toBeNull();
+    expect(await store.sweepExpired(Date.now() + SHARE_TOMBSTONE_MS)).toBe(1);
     expect((await store.get('liveAAAAAAAAAAAAAAAAAAAA'))?.envelope).toBe('{}');
     expect(await store.get('oldAAAAAAAAAAAAAAAAAAAAA')).toBeNull();
     await store.delete('liveAAAAAAAAAAAAAAAAAAAA');
     expect(await readdir(dir)).toEqual([]);
     await expect(store.get('../escape')).rejects.toThrow();
+  });
+
+  it('treats corrupt metadata as missing and sweeps orphan bodies older than 1h', async () => {
+    const store = new FsShareStore(dir);
+    await writeFile(path.join(dir, 'corruptAAAAAAAAAAAAAAAAA.json'), '{}');
+    await writeFile(path.join(dir, 'corruptAAAAAAAAAAAAAAAAA.meta.json'), '{not json');
+    expect(await store.get('corruptAAAAAAAAAAAAAAAAA')).toBeNull();
+    const app = createApp(deps(store));
+    expect((await app.request('/api/share/corruptAAAAAAAAAAAAAAAAA', {}, ENV)).status).toBe(404);
+
+    await writeFile(path.join(dir, 'orphanAAAAAAAAAAAAAAAAAA.json'), '{}');
+    await writeFile(path.join(dir, 'freshAAAAAAAAAAAAAAAAAAA.json'), '{}');
+    const old = new Date(Date.now() - 2 * 60 * 60 * 1000);
+    await utimes(path.join(dir, 'orphanAAAAAAAAAAAAAAAAAA.json'), old, old);
+    await store.sweepExpired(Date.now());
+    const left = (await readdir(dir)).sort();
+    expect(left).not.toContain('orphanAAAAAAAAAAAAAAAAAA.json');
+    expect(left).toContain('freshAAAAAAAAAAAAAAAAAAA.json');
   });
 });

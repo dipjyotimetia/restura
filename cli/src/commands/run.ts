@@ -16,7 +16,7 @@ import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
-import { isShareUrl, materializeShareCollection } from './import.js';
+import { resolveRunCollection } from './import.js';
 
 export interface RunOpts {
   env?: string;
@@ -192,20 +192,20 @@ export function registerRunCommand(program: Command): void {
         await executeRun(wiz.collectionPath, { ...opts, ...wiz.opts });
         return;
       }
-      if (isShareUrl(collectionPath)) {
-        // Encrypted share link (ADR 0047): decrypt to a private temp file, run
-        // it, and remove it however the process exits. The key is never printed.
-        let shared: Awaited<ReturnType<typeof materializeShareCollection>>;
-        try {
-          shared = await materializeShareCollection(collectionPath);
-        } catch (err) {
-          console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
-          process.exit(2);
-        }
-        process.once('exit', shared.cleanup);
-        await executeRun(shared.path, opts);
+      // Encrypted share link (ADR 0047): decrypt to a private temp file, run
+      // it, and remove it however the process exits. The key is never printed.
+      let resolved: Awaited<ReturnType<typeof resolveRunCollection>>;
+      try {
+        resolved = await resolveRunCollection(collectionPath, {
+          allowLocalhost: Boolean(opts.allowLocalhost),
+          allowPrivateIps: Boolean(opts.allowPrivateIps),
+        });
+      } catch (err) {
+        console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(2);
       }
-      await executeRun(collectionPath, opts);
+      if (resolved.cleanup) process.once('exit', resolved.cleanup);
+      return executeRun(resolved.path, opts);
     });
 }
 

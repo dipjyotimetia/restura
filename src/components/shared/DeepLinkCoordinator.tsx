@@ -52,7 +52,12 @@ function applyDeepLink(payload: DeepLinkPayload): boolean {
       return true;
     case 'share':
       // Review-gated: opens the import dialog; nothing downloads until confirmed.
-      requestShareImport({ origin: payload.origin, id: payload.id, key: payload.key });
+      requestShareImport({
+        origin: payload.origin,
+        ...(payload.api ? { api: payload.api } : {}),
+        id: payload.id,
+        key: payload.key,
+      });
       return true;
   }
 }

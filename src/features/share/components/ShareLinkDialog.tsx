@@ -21,7 +21,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useShareLinksStore } from '@/store/useShareLinksStore';
-import { downloadShareFile, revokeShare, shareServerOrigin, uploadShare } from '../lib/shareClient';
+import { downloadShareFile, revokeShare, shareApiOrigin, uploadShare } from '../lib/shareClient';
 
 const TTL_LABELS: Record<ShareTtl, string> = { '1d': '1 day', '7d': '7 days', '30d': '30 days' };
 
@@ -82,7 +82,7 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
     () => (collection ? prepareCollectionForSync(collection).redactedCount : 0),
     [collection]
   );
-  const hasServer = shareServerOrigin() !== null;
+  const hasServer = shareApiOrigin() !== null;
 
   const close = () => {
     setOutcome(null);
@@ -113,7 +113,12 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
       });
       setOutcome({
         kind: 'link',
-        url: formatShareUrl({ origin: created.origin, id: created.id, key: bundle.keyFragment }),
+        url: formatShareUrl({
+          origin: created.origin,
+          ...(created.api ? { api: created.api } : {}),
+          id: created.id,
+          key: bundle.keyFragment,
+        }),
         expiresAt: created.expiresAt,
       });
     } catch (err) {

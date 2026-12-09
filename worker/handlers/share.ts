@@ -17,6 +17,7 @@ import {
   SHARE_DELETE_TOKEN_HEADER,
   SHARE_MAX_REQUEST_BYTES,
   SHARE_NOT_ENABLED_ERROR,
+  SHARE_TOMBSTONE_MS,
   SHARE_TTL_VALUES,
   SHARE_TTLS,
   type ShareCreateResponse,
@@ -57,8 +58,25 @@ export const SHARE_CREATE_WINDOW_MS = 60 * 60 * 1000;
 // cannot use it; on Workers this is per isolate (documented in the docs page).
 const createLog = new Map<string, number[]>();
 
+// Optional global budget (SHARE_MAX_CREATES_PER_DAY): one counter per process /
+// isolate, reset at UTC midnight. A cheap abuse cap for public deployments, not
+// an exact distributed quota.
+let daily = { day: '', count: 0 };
+
 export function resetShareCreateLimiter(): void {
   createLog.clear();
+  daily = { day: '', count: 0 };
+}
+
+/** True when the daily budget is spent; otherwise counts this create. */
+function dailyQuotaExceeded(c: ShareContext, now: number): boolean {
+  const max = Number(c.env?.SHARE_MAX_CREATES_PER_DAY);
+  if (!Number.isInteger(max) || max <= 0) return false;
+  const day = new Date(now).toISOString().slice(0, 10);
+  if (daily.day !== day) daily = { day, count: 0 };
+  if (daily.count >= max) return true;
+  daily.count++;
+  return false;
 }
 
 function takeCreateSlot(c: ShareContext, now: number): number | null {
@@ -105,7 +123,10 @@ function randomToken(bytes: number): string {
   return base64UrlEncode(crypto.getRandomValues(new Uint8Array(bytes)));
 }
 
-const notEnabled = (c: ShareContext) => c.json({ error: SHARE_NOT_ENABLED_ERROR }, 501);
+const notEnabled = (c: ShareContext) =>
+  c.json({ error: SHARE_NOT_ENABLED_ERROR, code: 'not-enabled' }, 501);
+const notFound = (c: ShareContext) => c.json({ error: 'Not Found', code: 'not-found' }, 404);
+const gone = (c: ShareContext, error: string) => c.json({ error, code: 'expired' }, 410);
 
 /* ---------------------------------- routes ---------------------------------- */
 
@@ -125,14 +146,6 @@ export function createShareRoutes(
     async create(c) {
       const store = storeFor(c);
       if (!store) return notEnabled(c);
-      const retryAfter = takeCreateSlot(c, Date.now());
-      if (retryAfter !== null) {
-        return c.json(
-          { error: `Share limit reached: at most ${SHARE_CREATE_LIMIT} links per hour.` },
-          429,
-          { 'Retry-After': String(retryAfter) }
-        );
-      }
       const parsed = await parseJsonBody(c.req.raw, CreateSchema, {
         maxBytes: SHARE_MAX_REQUEST_BYTES,
       });
@@ -148,7 +161,21 @@ export function createShareRoutes(
       } catch {
         return c.json({ error: 'Body must carry an encrypted envelope' }, 400);
       }
+      // Budgets are spent only by valid creates (still before storage).
       const now = Date.now();
+      const retryAfter = takeCreateSlot(c, now);
+      if (retryAfter !== null) {
+        return c.json(
+          { error: `Share limit reached: at most ${SHARE_CREATE_LIMIT} links per hour.` },
+          429,
+          { 'Retry-After': String(retryAfter) }
+        );
+      }
+      if (dailyQuotaExceeded(c, now)) {
+        return c.json({ error: 'This server has reached its daily share limit.' }, 429, {
+          'Retry-After': '3600',
+        });
+      }
       const id = randomToken(18);
       const deleteToken = randomToken(32);
       const expiresAt = new Date(now + SHARE_TTLS[parsed.value.ttl]).toISOString();
@@ -167,13 +194,17 @@ export function createShareRoutes(
       const store = storeFor(c);
       if (!store) return notEnabled(c);
       const id = c.req.param('id') ?? '';
-      if (!SHARE_ID_PATTERN.test(id)) return c.json({ error: 'Not Found' }, 404);
+      if (!SHARE_ID_PATTERN.test(id)) return notFound(c);
       const record = await store.get(id);
-      if (!record) return c.json({ error: 'Not Found' }, 404);
-      if (record.meta.blocked) return c.json({ error: 'This share is no longer available' }, 410);
-      if (Date.parse(record.meta.expiresAt) <= Date.now()) {
-        await store.delete(id).catch(() => undefined);
-        return c.json({ error: 'This share has expired' }, 410);
+      if (!record) return notFound(c);
+      if (record.meta.blocked) return gone(c, 'This share is no longer available');
+      const expiresAt = Date.parse(record.meta.expiresAt);
+      if (expiresAt <= Date.now()) {
+        // Tombstone: keep answering 410 (not 404) until the sweep window ends.
+        if (expiresAt + SHARE_TOMBSTONE_MS <= Date.now()) {
+          await store.delete(id).catch(() => undefined);
+        }
+        return gone(c, 'This share has expired');
       }
       return c.body(record.envelope, 200, {
         'Content-Type': 'application/json; charset=utf-8',
@@ -188,9 +219,9 @@ export function createShareRoutes(
       const token = c.req.header(SHARE_DELETE_TOKEN_HEADER);
       if (!token) return c.json({ error: `${SHARE_DELETE_TOKEN_HEADER} is required` }, 401);
       const id = c.req.param('id') ?? '';
-      if (!SHARE_ID_PATTERN.test(id)) return c.json({ error: 'Not Found' }, 404);
+      if (!SHARE_ID_PATTERN.test(id)) return notFound(c);
       const record = await store.get(id);
-      if (!record) return c.json({ error: 'Not Found' }, 404);
+      if (!record) return notFound(c);
       if (!constantTimeEqual(await sha256Hex(token), record.meta.deleteTokenHash)) {
         return c.json({ error: 'Invalid delete token' }, 403);
       }

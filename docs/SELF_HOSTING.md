@@ -86,7 +86,13 @@ history, settings) lives in IndexedDB in the browser — nothing is persisted
 on the server side. The one opt-in exception is share links
 (`SHARE_ENABLED=true`, ADR 0047): the server then stores client-side-encrypted
 collection ciphertext under `SHARE_DIR` with its expiry and a hash of the
-delete token — never the decryption key and never an IP address.
+delete token — never the decryption key and never an IP address. Anyone who can
+call `POST /api/share` can store up to 1 MB per request, so on a deployment
+reachable from the internet keep `/api/*` behind your auth layer (proxy token
+or Cloudflare Access) and set `SHARE_MAX_CREATES_PER_DAY` plus a disk quota for
+`SHARE_DIR`. To block a share, add `"blocked": true` to
+`SHARE_DIR/<id>.meta.json` (it then answers 410); expired shares answer 410 for
+7 days before the hourly sweep removes them.
 
 The self-hosted server collects **no usage analytics** — Restura runs no
 application-level usage instrumentation anywhere (see
@@ -112,6 +118,7 @@ reports.
 | `TRUST_PROXY`        | No              | `false`                     | `true` = honour client-IP forwarding headers for rate limiting. Set only behind a reverse proxy that overwrites them. See _Rate limiting_ below. |
 | `SHARE_ENABLED`      | No              | `false`                     | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = 501.             |
 | `SHARE_DIR`          | No              | `./shares`                  | Directory for share ciphertext + metadata. Expired shares are swept hourly.                          |
+| `SHARE_MAX_CREATES_PER_DAY` | No       | _(unset = no global cap)_   | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies. |
 | `PORT` / `HOST`      | No              | `3000` / `0.0.0.0`          | Bind address inside the container.                                                                  |
 | `VITE_ECHO_*_URL`    | No              | _(public echo.restura.dev)_ | **Build-time `--build-arg` only.** Replace the SPA's placeholder URLs with internal echo endpoints. |
 | `DEV_BYPASS_AUTH`    | _Never in prod_ | _(unset)_                   | Local dev only. With `ENVIRONMENT=development`, bypasses auth + allows localhost upstreams (HTTP, upstream proxy, WebSocket). Ignored without it. |

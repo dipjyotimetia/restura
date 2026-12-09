@@ -1,5 +1,10 @@
 import { validateURL } from './protocol/url-validation';
-import { SHARE_ID_PATTERN, SHARE_KEY_PATTERN, type ShareLinkParts } from './share/url';
+import {
+  isAllowedShareApiOrigin,
+  SHARE_ID_PATTERN,
+  SHARE_KEY_PATTERN,
+  type ShareLinkParts,
+} from './share/url';
 
 export const DEEP_LINK_IMPORT_FORMATS = [
   'postman',
@@ -90,8 +95,11 @@ export function parseDeepLink(url: string): DeepLinkAction | null {
         return validId(id) ? { kind: parsed.hostname, id } : null;
       }
       case 'share': {
-        if (!only(parsed.searchParams, ['origin', 'id', 'k'])) return null;
+        if (!only(parsed.searchParams, ['origin', 'a', 'id', 'k'])) return null;
         const origin = single(parsed.searchParams, 'origin');
+        const hasApi = parsed.searchParams.has('a');
+        const api = hasApi ? single(parsed.searchParams, 'a') : undefined;
+        if (hasApi && (!api || !isAllowedShareApiOrigin(api))) return null;
         const id = single(parsed.searchParams, 'id');
         const key = single(parsed.searchParams, 'k');
         if (!origin || !id || !key || !SHARE_ID_PATTERN.test(id) || !SHARE_KEY_PATTERN.test(key))
@@ -104,7 +112,13 @@ export function parseDeepLink(url: string): DeepLinkAction | null {
         if (!valid.valid) return null;
         const originUrl = new URL(origin);
         if (originUrl.username || originUrl.password || originUrl.origin !== origin) return null;
-        return { kind: 'share', origin, id, key };
+        return {
+          kind: 'share',
+          origin,
+          ...(api && api !== origin ? { api } : {}),
+          id,
+          key,
+        };
       }
       case 'settings': {
         if (!only(parsed.searchParams, ['section'])) return null;
@@ -120,10 +134,4 @@ export function parseDeepLink(url: string): DeepLinkAction | null {
   } catch {
     return null;
   }
-}
-
-/** `restura://share?origin=…&id=…&k=…` — the desktop form of a share link. */
-export function formatShareDeepLink(parts: ShareLinkParts): string {
-  const params = new URLSearchParams({ origin: parts.origin, id: parts.id, k: parts.key });
-  return `restura://share?${params.toString()}`;
 }

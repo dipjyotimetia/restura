@@ -3,44 +3,53 @@
  * live in `@shared/share`; this module only moves ciphertext:
  *
  * - create/revoke talk to this deployment's `/api/share` (Worker or self-host);
- * - opening downloads ciphertext same-origin directly, else through the
+ * - opening this app's own links fetches its API directly, others go through the
  *   existing SSRF-guarded remote-import path (Worker `/api/import/fetch` on
  *   web, the Electron `deepLinks.fetchImport` IPC on desktop). Only the share
  *   id is ever sent; the key stays in this renderer.
  */
 import {
+  downloadShareCollection,
   type EncryptedEnvelopeV1,
   openShareResponse,
   SHARE_DELETE_TOKEN_HEADER,
-  SHARE_NOT_ENABLED_ERROR,
   type ShareCreateResponse,
   ShareError,
   type ShareLinkParts,
   type ShareTtl,
-  shareApiUrl,
+  shareErrorForStatus,
 } from '@shared/share';
 import { fetchRemoteArtifact } from '@/components/shared/import-dialog-data';
 import { isElectron, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 
-/** Origin a share link created here points at (`null` when this app has no share server). */
-export function shareServerOrigin(): string | null {
+function configuredApiOrigin(): string | null {
   const base = workerBaseUrl();
-  if (base) {
-    try {
-      return new URL(base).origin;
-    } catch {
-      return null;
-    }
+  if (!base) return null;
+  try {
+    return new URL(base).origin;
+  } catch {
+    return null;
   }
-  // Desktop without a configured server has nowhere to upload.
-  if (isElectron() || typeof window === 'undefined') return null;
+}
+
+/**
+ * Origin share links created here point at: the origin that serves this web
+ * app. Desktop has no web origin; it uses VITE_WORKER_URL for both app and API
+ * when set, and otherwise has no share server (`null`: share files only).
+ */
+export function shareAppOrigin(): string | null {
+  if (isElectron() || typeof window === 'undefined') return configuredApiOrigin();
   return window.location.origin;
 }
 
-/** API base for an origin: this app's own server uses its configured base URL. */
-function apiBaseFor(origin: string): string | null {
-  if (origin === shareServerOrigin()) return workerBaseUrl();
-  return null;
+/** Origin answering `/api/share` for this app: VITE_WORKER_URL, else same-origin. */
+export function shareApiOrigin(): string | null {
+  return configuredApiOrigin() ?? shareAppOrigin();
+}
+
+/** API base for a link's app origin when it is this app (`''` = same-origin), else null. */
+function ownApiBase(origin: string): string | null {
+  return origin === shareAppOrigin() ? workerBaseUrl() : null;
 }
 
 async function errorFrom(response: Response): Promise<ShareError> {
@@ -51,14 +60,8 @@ async function errorFrom(response: Response): Promise<ShareError> {
   } catch {
     /* non-JSON error body */
   }
-  if (response.status === 501 || message === SHARE_NOT_ENABLED_ERROR) {
-    return new ShareError('not-enabled', 'Sharing is not enabled on this server.');
-  }
-  if (response.status === 404)
-    return new ShareError('not-found', 'This share link does not exist.');
-  if (response.status === 410) {
-    return new ShareError('expired', 'This share link has expired or was revoked.');
-  }
+  const known = shareErrorForStatus(response.status);
+  if (known) return known;
   if (response.status === 413) return new ShareError('too-large', message || 'Too large to share.');
   return new ShareError('network', message || `Share server answered HTTP ${response.status}.`);
 }
@@ -66,9 +69,10 @@ async function errorFrom(response: Response): Promise<ShareError> {
 export async function uploadShare(
   envelope: EncryptedEnvelopeV1,
   ttl: ShareTtl
-): Promise<ShareCreateResponse & { origin: string }> {
-  const origin = shareServerOrigin();
-  if (!origin) {
+): Promise<ShareCreateResponse & { origin: string; api?: string }> {
+  const origin = shareAppOrigin();
+  const api = shareApiOrigin();
+  if (!origin || !api) {
     throw new ShareError(
       'not-enabled',
       'No share server is configured for this app. Use "Export encrypted share file" instead.'
@@ -86,11 +90,11 @@ export async function uploadShare(
   }
   if (response.status !== 201) throw await errorFrom(response);
   const body = (await response.json()) as ShareCreateResponse;
-  return { ...body, origin };
+  return { ...body, origin, ...(api !== origin ? { api } : {}) };
 }
 
 export async function revokeShare(origin: string, id: string, deleteToken: string): Promise<void> {
-  const base = apiBaseFor(origin);
+  const base = ownApiBase(origin);
   if (base === null) {
     throw new ShareError('network', 'This link was created against a different server.');
   }
@@ -103,9 +107,11 @@ export async function revokeShare(origin: string, id: string, deleteToken: strin
   throw await errorFrom(response);
 }
 
-async function fetchShareBody(parts: ShareLinkParts): Promise<string> {
-  const base = apiBaseFor(parts.origin);
+/** Download + decrypt. Returns OpenCollection YAML for the import review; never imports. */
+export async function openShareLink(parts: ShareLinkParts): Promise<string> {
+  const base = ownApiBase(parts.origin);
   if (base !== null) {
+    // This app's own link: its configured API (VITE_WORKER_URL) or same-origin.
     let response: Response;
     try {
       response = await fetch(`${base}/api/share/${encodeURIComponent(parts.id)}`, {
@@ -115,15 +121,11 @@ async function fetchShareBody(parts: ShareLinkParts): Promise<string> {
       throw new ShareError('network', 'Could not reach the share server.');
     }
     if (!response.ok) throw await errorFrom(response);
-    return response.text();
+    return openShareResponse(await response.text(), parts.key);
   }
-  // Another server: the guarded remote-import download (HTTPS, public hosts only).
-  return fetchRemoteArtifact(shareApiUrl(parts));
-}
-
-/** Download + decrypt. Returns OpenCollection YAML for the import review; never imports. */
-export async function openShareLink(parts: ShareLinkParts): Promise<string> {
-  return openShareResponse(await fetchShareBody(parts), parts.key);
+  // Another Restura instance (its a= API origin when split): the guarded
+  // remote-import download (HTTPS, public hosts only). Errors keep their type.
+  return downloadShareCollection(parts, fetchRemoteArtifact);
 }
 
 /** Saves the envelope as `<name>.restura-share.json` (the `{kind:'file'}` share target). */

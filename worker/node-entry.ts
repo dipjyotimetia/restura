@@ -76,6 +76,7 @@ app.use('*', async (c, next) => {
     DEV_BYPASS_ALLOW_REMOTE_PEER: process.env.DEV_BYPASS_ALLOW_REMOTE_PEER,
     ALLOW_PRIVATE_IPS: process.env.ALLOW_PRIVATE_IPS,
     RATE_LIMITER: process.env.RATE_LIMITER as 'binding' | 'binding-shadow' | 'map' | undefined,
+    SHARE_MAX_CREATES_PER_DAY: process.env.SHARE_MAX_CREATES_PER_DAY,
   };
   if (c.env) {
     Object.assign(c.env, additions);

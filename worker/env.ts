@@ -40,6 +40,11 @@ export type Env = {
    * `/api/share` then answers 501. See the commented block in wrangler.jsonc.
    */
   SHARE_BUCKET?: R2BucketLike;
+  /**
+   * Optional global cap on share creates per UTC day (per process / isolate).
+   * Unset = no global cap (the per-client 10/hour limit still applies).
+   */
+  SHARE_MAX_CREATES_PER_DAY?: string;
 };
 
 /** The subset of Cloudflare's `R2Bucket` the share store uses. */

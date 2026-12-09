@@ -21,6 +21,16 @@ export const SHARE_DELETE_TOKEN_HEADER = 'X-Restura-Delete-Token';
 /** POST body cap: a 1 MB ciphertext is ~1.4 MB as base64url, plus JSON framing. */
 export const SHARE_MAX_REQUEST_BYTES = 1_500_000;
 export const SHARE_NOT_ENABLED_ERROR = 'sharing not enabled';
+/** An expired share keeps answering 410 (not 404) for this long before the sweep removes it. */
+export const SHARE_TOMBSTONE_MS = 7 * 24 * 60 * 60 * 1000;
+
+/** Machine-readable `code` on `/api/share` error bodies, so relayed errors keep their type. */
+export type ShareErrorBodyCode = 'not-found' | 'expired' | 'not-enabled';
+export const SHARE_ERROR_STATUS: Record<ShareErrorBodyCode, 404 | 410 | 501> = {
+  'not-found': 404,
+  expired: 410,
+  'not-enabled': 501,
+};
 
 export interface ShareCreateRequest {
   envelope: EncryptedEnvelopeV1;

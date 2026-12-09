@@ -7,13 +7,20 @@ vi.mock('@/components/shared/import-dialog-data', () => ({
 }));
 
 import { fetchRemoteArtifact } from '@/components/shared/import-dialog-data';
-import { openShareLink, revokeShare, shareServerOrigin, uploadShare } from '../shareClient';
+import {
+  openShareLink,
+  revokeShare,
+  shareApiOrigin,
+  shareAppOrigin,
+  uploadShare,
+} from '../shareClient';
 
 const collection = { id: 'c', name: 'Shared', items: [] } as unknown as Collection;
 const id = 'AbCdEfGhIjKlMnOpQrStUvWx';
 
 afterEach(() => {
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
   vi.mocked(fetchRemoteArtifact).mockReset();
 });
 
@@ -41,7 +48,7 @@ describe('shareClient', () => {
     const bundle = await createShareBundle(collection);
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(bundle.envelope)));
     vi.stubGlobal('fetch', fetchMock);
-    const origin = shareServerOrigin() as string;
+    const origin = shareAppOrigin() as string;
     const yaml = await openShareLink({ origin, id, key: bundle.keyFragment });
     expect(yaml).toContain('Shared');
     expect(fetchMock.mock.calls[0]?.[0]).toBe(`/api/share/${id}`);
@@ -66,7 +73,7 @@ describe('shareClient', () => {
       .mockResolvedValueOnce(new Response('{"error":"gone"}', { status: 410 }))
       .mockResolvedValueOnce(new Response(null, { status: 204 }));
     vi.stubGlobal('fetch', fetchMock);
-    const origin = shareServerOrigin() as string;
+    const origin = shareAppOrigin() as string;
     await expect(openShareLink({ origin, id, key: 'K'.repeat(43) })).rejects.toMatchObject({
       code: 'expired',
     });
@@ -74,5 +81,64 @@ describe('shareClient', () => {
     const [, init] = fetchMock.mock.calls[1] as [string, RequestInit];
     expect(init.method).toBe('DELETE');
     expect((init.headers as Record<string, string>)['X-Restura-Delete-Token']).toBe('token-1');
+  });
+
+  describe('with a split API (VITE_WORKER_URL set)', () => {
+    it('links to the app origin and carries the API origin as a=', async () => {
+      vi.stubEnv('VITE_WORKER_URL', 'https://api.example.com');
+      const bundle = await createShareBundle(collection);
+      const fetchMock = vi
+        .fn()
+        .mockResolvedValue(
+          new Response(
+            JSON.stringify({ id, deleteToken: 't', expiresAt: '2030-01-01T00:00:00.000Z' }),
+            { status: 201 }
+          )
+        );
+      vi.stubGlobal('fetch', fetchMock);
+      const created = await uploadShare(bundle.envelope, '1d');
+      expect(fetchMock.mock.calls[0]?.[0]).toBe('https://api.example.com/api/share');
+      expect(created.origin).toBe(window.location.origin);
+      expect(created.api).toBe('https://api.example.com');
+      expect(shareApiOrigin()).toBe('https://api.example.com');
+    });
+
+    it('opens an own-origin link through the configured API, not the page origin', async () => {
+      vi.stubEnv('VITE_WORKER_URL', 'https://api.example.com');
+      const bundle = await createShareBundle(collection);
+      const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(bundle.envelope)));
+      vi.stubGlobal('fetch', fetchMock);
+      await openShareLink({
+        origin: window.location.origin,
+        api: 'https://api.example.com',
+        id,
+        key: bundle.keyFragment,
+      });
+      expect(fetchMock.mock.calls[0]?.[0]).toBe(`https://api.example.com/api/share/${id}`);
+    });
+
+    it('opens another instance via its a= API origin through the guarded download', async () => {
+      vi.stubEnv('VITE_WORKER_URL', 'https://api.example.com');
+      const bundle = await createShareBundle(collection);
+      vi.mocked(fetchRemoteArtifact).mockResolvedValue(JSON.stringify(bundle.envelope));
+      await openShareLink({
+        origin: 'https://other.example.org',
+        api: 'https://api.other.example.org',
+        id,
+        key: bundle.keyFragment,
+      });
+      expect(fetchRemoteArtifact).toHaveBeenCalledWith(
+        `https://api.other.example.org/api/share/${id}`
+      );
+    });
+
+    it('keeps the error type for another instance (410 → expired)', async () => {
+      vi.mocked(fetchRemoteArtifact).mockRejectedValue(
+        new Error('Remote import failed with HTTP 410.')
+      );
+      await expect(
+        openShareLink({ origin: 'https://other.example.org', id, key: 'K'.repeat(43) })
+      ).rejects.toMatchObject({ code: 'expired' });
+    });
   });
 });
