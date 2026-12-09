@@ -10,11 +10,12 @@
 
 import { internalToOC } from '../opencollection/from-internal';
 import { collectionToBundledYAML, collectionToLayoutFiles } from '../opencollection/layout';
+import type { OpenCollection } from '../opencollection/schemas';
 import {
   countCollectionInlineSecrets,
   redactCollectionSecrets,
 } from '../secrets/collection-redaction';
-import type { Collection } from '../types';
+import type { Collection, CollectionItem } from '../types';
 
 export interface PreparedCollection {
   /** The redacted collection (input is not mutated). */
@@ -29,12 +30,54 @@ export interface PreparedCollection {
 
 export function prepareCollectionForSync(collection: Collection): PreparedCollection {
   const redactedCount = countCollectionInlineSecrets(collection);
-  const redacted = redactCollectionSecrets(collection);
-  const oc = internalToOC(redacted);
+  const redacted = withoutPrivateVariables(redactCollectionSecrets(collection));
+  const oc = stripEnvironments(internalToOC(redacted));
   return {
     collection: redacted,
     files: collectionToLayoutFiles(oc),
     bundled: collectionToBundledYAML(oc),
     redactedCount,
   };
+}
+
+/**
+ * ADR 0047 invariant 2: environments never sync. The OpenCollection root keeps
+ * collection variables in `config.environments[0].variables`; anything else
+ * under `config.environments` (extra environments carried by the `_oc`
+ * passthrough of an imported collection) is dropped here.
+ */
+function stripEnvironments(oc: OpenCollection): OpenCollection {
+  const environments = oc.config?.environments;
+  if (!oc.config || environments === undefined) return oc;
+  const first = environments[0];
+  const config = { ...oc.config };
+  if (first?.variables && first.variables.length > 0) {
+    config.environments = [{ name: first.name, variables: first.variables }];
+  } else {
+    delete config.environments;
+  }
+  const next = { ...oc };
+  if (Object.keys(config).length > 0) next.config = config;
+  else delete next.config;
+  return next;
+}
+
+/**
+ * Private variables are per-machine (`variablesFromInternal` never exports
+ * them); drop them from the returned collection too so no channel can upload
+ * one by serialising `PreparedCollection.collection` directly.
+ */
+function withoutPrivateVariables(collection: Collection): Collection {
+  const publicOnly = <T extends { private?: boolean }>(vars: T[] | undefined) =>
+    vars?.filter((v) => !v.private);
+  const stripItems = (items: CollectionItem[]): CollectionItem[] =>
+    items.map((item) => {
+      const next: CollectionItem = { ...item };
+      if (next.variables) next.variables = publicOnly(next.variables);
+      if (next.items) next.items = stripItems(next.items);
+      return next;
+    });
+  const out: Collection = { ...collection, items: stripItems(collection.items) };
+  if (collection.variables) out.variables = publicOnly(collection.variables);
+  return out;
 }

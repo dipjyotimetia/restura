@@ -1,0 +1,320 @@
+import { describe, expect, it } from 'vitest';
+import type { Collection, CollectionItem, HttpRequest } from '../types';
+import {
+  type SyncBase,
+  SyncIntegrityError,
+  SyncRollbackError,
+  type SyncSuccess,
+  syncCollection,
+} from './engine';
+import { deriveSyncKeys, newKdfParams } from './engine-crypto';
+import {
+  type CollectionSyncProvider,
+  type RemoteRef,
+  type SyncBinding,
+  SyncConflictError,
+  type SyncManifest,
+} from './types';
+
+/** In-memory provider with S3 semantics: immutable blobs, CAS manifest. */
+class MemoryProvider implements CollectionSyncProvider {
+  readonly channel = 's3' as const;
+  objects = new Map<string, Uint8Array>();
+  manifest: RemoteRef | null = null;
+  manifestWrites = 0;
+  private n = 0;
+  /** Runs once, right before the next putManifest's CAS check (a racing writer). */
+  beforePut: (() => Promise<void>) | undefined;
+  alwaysConflict = false;
+
+  async getManifest() {
+    return this.manifest
+      ? { value: structuredClone(this.manifest.value), etag: this.manifest.etag }
+      : null;
+  }
+  async getObject(path: string) {
+    const bytes = this.objects.get(path);
+    if (!bytes) throw new Error(`missing ${path}`);
+    return bytes.slice();
+  }
+  async putObject(path: string, bytes: Uint8Array) {
+    if (!this.objects.has(path)) this.objects.set(path, bytes.slice());
+  }
+  async deleteObject(path: string) {
+    this.objects.delete(path);
+  }
+  async putManifest(manifest: SyncManifest, { ifMatch }: { ifMatch: string | null }) {
+    const hook = this.beforePut;
+    this.beforePut = undefined;
+    await hook?.();
+    const current = this.manifest?.etag ?? null;
+    if (this.alwaysConflict || current !== ifMatch) throw new SyncConflictError(ifMatch, current);
+    const etag = `"e${++this.n}"`;
+    this.manifest = { value: structuredClone(manifest), etag };
+    this.manifestWrites++;
+    return etag;
+  }
+  storedText(): string {
+    return [...this.objects.values()].map((b) => new TextDecoder().decode(b)).join('\n');
+  }
+}
+
+function req(id: string, name: string, url: string, token?: string): CollectionItem {
+  const request: HttpRequest = {
+    id,
+    name,
+    type: 'http',
+    method: 'GET',
+    url,
+    headers: [],
+    params: [],
+    body: { type: 'none' },
+    auth: token ? { type: 'bearer', bearer: { token } } : { type: 'none' },
+  } as unknown as HttpRequest;
+  return { id, name, type: 'request', request } as unknown as CollectionItem;
+}
+
+function coll(items: CollectionItem[]): Collection {
+  return { id: 'col-1', name: 'Shared', items } as Collection;
+}
+
+const binding = (patch: Partial<SyncBinding> = {}): SyncBinding => ({
+  collectionId: 'col-1',
+  channel: 's3',
+  location: 's3://bucket/prefix',
+  encrypt: false,
+  ...patch,
+});
+
+/** One client's persisted state between syncs. */
+interface Client {
+  binding: SyncBinding;
+  base: SyncBase;
+  lastRevision?: number;
+}
+
+function fresh(): Client {
+  return { binding: binding(), base: {} };
+}
+
+function remember(client: Client, result: SyncSuccess) {
+  client.base = result.newBase;
+  client.lastRevision = result.revision;
+  client.binding = { ...client.binding, lastSyncedEtag: result.etag };
+}
+
+async function run(
+  provider: MemoryProvider,
+  client: Client,
+  collection: Collection,
+  extra: Partial<Parameters<typeof syncCollection>[0]> = {}
+) {
+  const result = await syncCollection({
+    provider,
+    binding: client.binding,
+    collection,
+    base: client.base,
+    ...(client.lastRevision !== undefined ? { lastRevision: client.lastRevision } : {}),
+    ...extra,
+  });
+  if (result.status === 'synced') remember(client, result);
+  return result;
+}
+
+function names(collection: Collection | undefined): string[] {
+  return (collection?.items ?? []).map((i) => i.name).sort();
+}
+
+describe('syncCollection', () => {
+  it('uploads a first revision and is a no-op when nothing changed', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    const first = await run(provider, a, coll([req('r1', 'List users', 'https://api.test/users')]));
+    expect(first.status).toBe('synced');
+    expect((first as SyncSuccess).revision).toBe(1);
+    expect(provider.manifest?.value.objects.map((o) => o.path).sort()).toEqual([
+      'list-users.yaml',
+      'opencollection.yml',
+    ]);
+    const again = await run(provider, a, coll([req('r1', 'List users', 'https://api.test/users')]));
+    expect(again.status).toBe('synced');
+    expect(provider.manifestWrites).toBe(1);
+    expect((again as SyncSuccess).pulledCollection).toBeUndefined();
+  });
+
+  it('merges two writers that touched different requests', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    const r1 = req('r1', 'List users', 'https://api.test/users');
+    await run(provider, a, coll([r1]));
+    const b: Client = { ...structuredClone(a) };
+
+    await run(provider, a, coll([r1, req('r2', 'From A', 'https://api.test/a')]));
+    const merged = await run(provider, b, coll([r1, req('r3', 'From B', 'https://api.test/b')]));
+
+    expect(merged.status).toBe('synced');
+    expect(names((merged as SyncSuccess).pulledCollection)).toEqual([
+      'From A',
+      'From B',
+      'List users',
+    ]);
+    expect(provider.manifest?.value.revision).toBe(3);
+
+    // A pulls B's addition without writing.
+    const pulled = await run(provider, a, coll([r1, req('r2', 'From A', 'https://api.test/a')]));
+    expect(names((pulled as SyncSuccess).pulledCollection)).toEqual([
+      'From A',
+      'From B',
+      'List users',
+    ]);
+    expect(provider.manifest?.value.revision).toBe(3);
+  });
+
+  it('reports a per-file conflict and applies a decided resolution', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v1')]));
+    const b: Client = structuredClone(a);
+    await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v2-from-a')]));
+
+    const conflicted = await run(
+      provider,
+      b,
+      coll([req('r1', 'Users', 'https://api.test/v2-from-b')])
+    );
+    expect(conflicted.status).toBe('conflicts');
+    if (conflicted.status !== 'conflicts') return;
+    expect(conflicted.conflicts.map((c) => c.path)).toEqual(['users.yaml']);
+    const conflict = conflicted.conflicts[0];
+    expect(conflict?.structured?.conflicts.map((c) => c.path)).toEqual(['/http/url']);
+    expect(provider.manifest?.value.revision).toBe(2);
+
+    const resolved = await run(
+      provider,
+      b,
+      coll([req('r1', 'Users', 'https://api.test/v2-from-b')]),
+      {
+        decide: async (conflicts) =>
+          Object.fromEntries(conflicts.map((c) => [c.path, c.local ?? null])),
+      }
+    );
+    expect(resolved.status).toBe('synced');
+    expect(provider.storedText()).toContain('v2-from-b');
+    expect(provider.manifest?.value.revision).toBe(3);
+  });
+
+  it('treats edit-vs-delete as a whole-file conflict', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    const keep = req('k', 'Keep', 'https://api.test/k');
+    await run(provider, a, coll([keep, req('r1', 'Gone', 'https://api.test/1')]));
+    const b: Client = structuredClone(a);
+    await run(provider, a, coll([keep]));
+    const result = await run(
+      provider,
+      b,
+      coll([keep, req('r1', 'Gone', 'https://api.test/edited')])
+    );
+    expect(result.status).toBe('conflicts');
+    if (result.status !== 'conflicts') return;
+    expect(result.conflicts[0]?.path).toBe('gone.yaml');
+    expect(result.conflicts[0]?.remote).toBeUndefined();
+    expect(result.conflicts[0]?.local).toContain('edited');
+    expect(result.conflicts[0]?.structured).toBeUndefined();
+  });
+
+  it('retries the compare-and-swap after a racing writer, merging their change', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    const r1 = req('r1', 'Base', 'https://api.test/base');
+    await run(provider, a, coll([r1]));
+    const b: Client = structuredClone(a);
+    provider.beforePut = async () => {
+      await run(provider, b, coll([r1, req('rb', 'Racer', 'https://api.test/racer')]));
+    };
+    const result = await run(provider, a, coll([r1, req('ra', 'Mine', 'https://api.test/mine')]));
+    expect(result.status).toBe('synced');
+    expect(names((result as SyncSuccess).pulledCollection)).toEqual(['Base', 'Mine', 'Racer']);
+    expect(provider.manifest?.value.revision).toBe(3);
+  });
+
+  it('gives up with SyncConflictError after the retry budget', async () => {
+    const provider = new MemoryProvider();
+    provider.alwaysConflict = true;
+    await expect(run(provider, fresh(), coll([]), { maxAttempts: 3 })).rejects.toBeInstanceOf(
+      SyncConflictError
+    );
+  });
+
+  it('rejects a remote manifest older than the last seen revision (rollback)', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    await run(provider, a, coll([]));
+    a.lastRevision = 7;
+    await expect(run(provider, a, coll([]))).rejects.toBeInstanceOf(SyncRollbackError);
+    // A vanished manifest after a successful sync is treated the same way.
+    provider.manifest = null;
+    a.lastRevision = 1;
+    await expect(run(provider, a, coll([]))).rejects.toBeInstanceOf(SyncRollbackError);
+  });
+
+  it('refuses a blob whose bytes do not match the manifest hash', async () => {
+    const provider = new MemoryProvider();
+    const a = fresh();
+    await run(provider, a, coll([req('r1', 'One', 'https://api.test/1')]));
+    for (const key of provider.objects.keys()) {
+      provider.objects.set(key, new TextEncoder().encode('tampered: true\n'));
+    }
+    await expect(run(provider, fresh(), coll([]))).rejects.toBeInstanceOf(SyncIntegrityError);
+  });
+
+  it('never uploads inline secrets', async () => {
+    const provider = new MemoryProvider();
+    await run(
+      provider,
+      fresh(),
+      coll([req('r1', 'Auth', 'https://api.test/x', 'SUPERSECRETTOKEN')])
+    );
+    expect(provider.storedText()).not.toContain('SUPERSECRETTOKEN');
+  });
+
+  describe('with client-side encryption', () => {
+    const kdf = { ...newKdfParams(), iterations: 1000 };
+
+    it('stores only ciphertext, hides the object list and round-trips to a second client', async () => {
+      const provider = new MemoryProvider();
+      const keys = await deriveSyncKeys('correct horse battery staple', kdf, { minIterations: 1 });
+      const a: Client = { binding: binding({ encrypt: true }), base: {} };
+      await run(provider, a, coll([req('r1', 'Hidden request', 'https://api.test/hidden')]), {
+        encryption: keys,
+      });
+      expect(provider.storedText()).not.toMatch(/Hidden|api\.test|opencollection/);
+      const manifest = provider.manifest?.value;
+      expect(manifest?.encryption?.kdf).toEqual({ name: 'PBKDF2-SHA256', ...kdf });
+      expect(manifest?.objects).toHaveLength(1);
+      expect(manifest?.objects[0]).toMatchObject({ path: '.restura-index', encrypted: true });
+      expect(JSON.stringify(manifest)).not.toContain('.yaml');
+      for (const key of provider.objects.keys()) expect(key).toMatch(/^blobs\/[A-Za-z0-9_-]{43}$/);
+
+      const b: Client = { binding: binding({ encrypt: true }), base: {} };
+      const keysB = await deriveSyncKeys('correct horse battery staple', kdf, { minIterations: 1 });
+      const pulled = await run(provider, b, coll([]), { encryption: keysB });
+      expect(names((pulled as SyncSuccess).pulledCollection)).toEqual(['Hidden request']);
+    });
+
+    it('fails closed on a wrong passphrase and on a missing key', async () => {
+      const provider = new MemoryProvider();
+      const keys = await deriveSyncKeys('right', kdf, { minIterations: 1 });
+      await run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+        encryption: keys,
+      });
+      const wrong = await deriveSyncKeys('wrong', kdf, { minIterations: 1 });
+      await expect(
+        run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+          encryption: wrong,
+        })
+      ).rejects.toThrow(/decrypt/i);
+      await expect(run(provider, fresh(), coll([]))).rejects.toThrow(/encrypted/i);
+    });
+  });
+});

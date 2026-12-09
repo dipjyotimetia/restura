@@ -1,5 +1,7 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import type { OpenCollection } from '../opencollection/schemas';
+import { ocToInternal } from '../opencollection/to-internal';
 import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '../types';
 import { prepareCollectionForSync } from './prepare-collection';
 
@@ -125,5 +127,114 @@ describe('prepareCollectionForSync', () => {
         "opencollection.yml",
       ]
     `);
+  });
+});
+
+/**
+ * OC-imported collections carry `_oc` passthrough bags. Generators cover the
+ * credential-bearing auth slots (bearer, basic, digest, awsv4, oauth1, ntlm,
+ * apikey), Authorization / Cookie headers and extra environments. Redaction is
+ * slot- and name-based: custom headers, raw bodies, scripts and plain params
+ * are not scanned, so they are deliberately not generated with secrets here.
+ */
+const ocAuth = fc.oneof(
+  secret.map((token) => ({ type: 'bearer', token })),
+  fc.tuple(text, secret).map(([username, password]) => ({ type: 'basic', username, password })),
+  fc.tuple(text, secret).map(([username, password]) => ({ type: 'digest', username, password })),
+  fc.tuple(text, secret).map(([username, password]) => ({ type: 'ntlm', username, password })),
+  fc.tuple(secret, secret).map(([consumerSecret, accessTokenSecret]) => ({
+    type: 'oauth1',
+    consumerKey: 'ck',
+    consumerSecret,
+    accessToken: 'at',
+    accessTokenSecret,
+  })),
+  secret.map((secretAccessKey) => ({
+    type: 'awsv4',
+    accessKeyId: 'AKID',
+    secretAccessKey,
+    region: 'us-east-1',
+    service: 's3',
+  })),
+  secret.map((value) => ({ type: 'apikey', key: 'X-Api-Key', value, placement: 'header' }))
+);
+
+const ocRequest = fc
+  .record({
+    name: text,
+    auth: ocAuth,
+    header: fc.constantFrom('Authorization', 'Cookie'),
+    value: secret,
+  })
+  .map(({ name, auth, header, value }) => ({
+    info: { name: name || 'r', type: 'http' },
+    http: {
+      method: 'GET',
+      url: 'https://api.example.test/x',
+      headers: [{ name: header, value }],
+      auth,
+    },
+  }));
+
+const ocDocument: fc.Arbitrary<OpenCollection> = fc
+  .record({
+    name: text,
+    auth: ocAuth,
+    items: fc.array(ocRequest, { minLength: 1, maxLength: 3 }),
+    envSecret: secret,
+  })
+  .map(
+    ({ name, auth, items, envSecret }) =>
+      ({
+        opencollection: '1.0.0',
+        info: { name: name || 'c' },
+        request: { auth },
+        config: {
+          environments: [
+            {
+              name: 'production',
+              variables: [{ name: 'prodToken', value: `ENVONLY${envSecret}` }],
+            },
+            {
+              name: 'staging',
+              variables: [{ name: 'stagingHost', value: 'ENVONLYstaging.internal' }],
+            },
+          ],
+        },
+        items,
+      }) as unknown as OpenCollection
+  );
+
+describe('prepareCollectionForSync on OpenCollection imports', () => {
+  it('blanks every credential slot and drops non-variable environments', () => {
+    fc.assert(
+      fc.property(ocDocument, (doc) => {
+        const input = ocToInternal(doc) as Collection;
+        const prepared = prepareCollectionForSync(input);
+        const outputs = [...Object.values(prepared.files), prepared.bundled];
+        for (const output of outputs) {
+          expect(output).not.toContain('SECRETVAL');
+          expect(output).not.toContain('ENVONLYstaging');
+          expect(output).not.toContain('staging');
+        }
+        expect(JSON.stringify(prepared.collection)).not.toContain('SECRETVAL');
+      }),
+      runs
+    );
+  });
+
+  it('never returns private variables in the prepared collection', () => {
+    const input: Collection = {
+      id: 'c',
+      name: 'Private',
+      items: [],
+      variables: [
+        { key: 'shared', value: 'ok', enabled: true },
+        { key: 'mine', value: 'PRIVATEVAL', enabled: true, private: true },
+      ],
+    } as unknown as Collection;
+    const prepared = prepareCollectionForSync(input);
+    expect(prepared.collection.variables?.map((v) => v.key)).toEqual(['shared']);
+    expect(JSON.stringify(prepared)).not.toContain('PRIVATEVAL');
   });
 });

@@ -1,0 +1,196 @@
+import { describe, expect, it } from 'vitest';
+import type { Collection, CollectionItem } from '../../types';
+import { syncCollection } from '../engine';
+import { deriveSyncKeys } from '../engine-crypto';
+import { SyncConflictError } from '../types';
+import { createS3Client, type S3Transport, type S3WireRequest } from './client';
+import {
+  collectionRootKey,
+  ensureSyncKdf,
+  normalizeSyncPrefix,
+  readSyncKdf,
+  S3SyncProvider,
+  SYNC_CONFIG_FILE,
+} from './provider';
+import { createWorkerS3Transport, fromWireRequest, toWireResponse } from './wire';
+
+/** In-memory bucket honouring If-Match / If-None-Match like S3. */
+function memoryBucket() {
+  const store = new Map<string, { body: Uint8Array; etag: string }>();
+  const log: S3WireRequest[] = [];
+  let n = 0;
+  const transport: S3Transport = async (req) => {
+    log.push(req);
+    const current = store.get(req.key);
+    const h = req.headers ?? {};
+    if (req.method === 'GET' || req.method === 'HEAD') {
+      if (!current) return { status: 404, body: new Uint8Array(0) };
+      return {
+        status: 200,
+        etag: current.etag,
+        body: req.method === 'GET' ? current.body : new Uint8Array(0),
+      };
+    }
+    if (req.method === 'DELETE') {
+      store.delete(req.key);
+      return { status: 204, body: new Uint8Array(0) };
+    }
+    if (h['if-none-match'] === '*' && current) return { status: 412, body: new Uint8Array(0) };
+    if (h['if-match'] && h['if-match'] !== current?.etag)
+      return { status: 412, body: new Uint8Array(0) };
+    const etag = `"${++n}"`;
+    store.set(req.key, { body: req.body ?? new Uint8Array(0), etag });
+    return { status: 200, etag, body: new Uint8Array(0) };
+  };
+  return { store, log, transport };
+}
+
+const item = (name: string): CollectionItem =>
+  ({
+    id: name,
+    name,
+    type: 'request',
+    request: {
+      id: name,
+      name,
+      type: 'http',
+      method: 'GET',
+      url: `https://api.test/${name}`,
+      headers: [],
+      params: [],
+      body: { type: 'none' },
+      auth: { type: 'none' },
+    },
+  }) as unknown as CollectionItem;
+
+describe('S3SyncProvider', () => {
+  it('keeps every key under <prefix>/collections/<id>/', () => {
+    expect(collectionRootKey('/team//api/', 'col-1')).toBe('team/api/collections/col-1/');
+    expect(normalizeSyncPrefix('')).toBe('');
+    expect(() => normalizeSyncPrefix('a/../b')).toThrow();
+    expect(() => collectionRootKey('p', '../x')).toThrow();
+    const provider = new S3SyncProvider({
+      client: createS3Client({ transport: memoryBucket().transport }),
+      prefix: 'p',
+      collectionId: 'c',
+    });
+    return expect(provider.getObject('../manifest.json')).rejects.toThrow(/outside/);
+  });
+
+  it('creates the manifest with If-None-Match: * and updates it with If-Match', async () => {
+    const bucket = memoryBucket();
+    const provider = new S3SyncProvider({
+      client: createS3Client({ transport: bucket.transport }),
+      prefix: 'team',
+      collectionId: 'col-1',
+    });
+    const binding = {
+      collectionId: 'col-1',
+      channel: 's3' as const,
+      location: 's3://b/team',
+      encrypt: false,
+    };
+    const first = await syncCollection({
+      provider,
+      binding,
+      collection: { id: 'col-1', name: 'C', items: [item('a')] } as Collection,
+      base: {},
+    });
+    expect(first.status).toBe('synced');
+    const manifestPut = bucket.log.find(
+      (r) => r.method === 'PUT' && r.key.endsWith('manifest.json')
+    );
+    expect(manifestPut?.headers?.['if-none-match']).toBe('*');
+    expect([...bucket.store.keys()].every((k) => k.startsWith('team/collections/col-1/'))).toBe(
+      true
+    );
+
+    // A stale etag loses the CAS.
+    await expect(
+      provider.putManifest(
+        {
+          format: 'restura-sync-manifest',
+          version: 1,
+          collectionId: 'col-1',
+          revision: 2,
+          updatedAt: '',
+          objects: [],
+        },
+        { ifMatch: '"stale"' }
+      )
+    ).rejects.toBeInstanceOf(SyncConflictError);
+    // Re-uploading an existing blob is idempotent.
+    const blobKey = [...bucket.store.keys()].find((k) => k.includes('/blobs/')) ?? '';
+    await expect(
+      provider.putObject(blobKey.slice('team/collections/col-1/'.length), new Uint8Array([1]))
+    ).resolves.toBeUndefined();
+  });
+
+  it('round-trips an encrypted collection through the Worker wire format', async () => {
+    const bucket = memoryBucket();
+    const location = {
+      endpoint: 'https://s3.example.com',
+      region: 'us-east-1',
+      bucket: 'b',
+      addressing: 'path' as const,
+    };
+    const credentials = { accessKeyId: 'AK', secretAccessKey: 'SK' };
+    const viaWorker = createWorkerS3Transport({
+      location,
+      credentials,
+      post: async (wire) =>
+        toWireResponse(await bucket.transport(fromWireRequest(JSON.parse(JSON.stringify(wire))))),
+    });
+    const client = createS3Client({ transport: viaWorker });
+    const kdf = await ensureSyncKdf(client, 'p');
+    expect(kdf.iterations).toBe(600000);
+    expect(await ensureSyncKdf(client, 'p')).toEqual(kdf);
+    const keys = await deriveSyncKeys('pass phrase', kdf);
+    const provider = new S3SyncProvider({ client, prefix: 'p', collectionId: 'c' });
+    const binding = {
+      collectionId: 'c',
+      channel: 's3' as const,
+      location: 's3://b/p',
+      encrypt: true,
+    };
+    await syncCollection({
+      provider,
+      binding,
+      collection: { id: 'c', name: 'Secret name', items: [item('hidden')] } as Collection,
+      base: {},
+      encryption: keys,
+    });
+    const stored = [...bucket.store.values()].map((v) => new TextDecoder().decode(v.body)).join();
+    expect(stored).not.toMatch(/hidden|Secret name/);
+    const pulled = await syncCollection({
+      provider,
+      binding,
+      collection: { id: 'c', name: 'Secret name', items: [] } as Collection,
+      base: {},
+      encryption: keys,
+    });
+    expect(pulled.status === 'synced' && pulled.pulledCollection?.items.map((i) => i.name)).toEqual(
+      ['hidden']
+    );
+  }, 20_000);
+
+  it('refuses a hostile restura-sync.json before deriving a key', async () => {
+    for (const kdf of [
+      { name: 'PBKDF2-SHA256', iterations: 1, salt: 'AAAAAAAAAAAAAAAAAAAAAA' },
+      { name: 'PBKDF2-SHA256', iterations: 600000, salt: '' },
+      { name: 'PBKDF2-SHA256', iterations: 600000, salt: 'AAAA' },
+      { name: 'PBKDF2-SHA256', iterations: 1e12, salt: 'AAAAAAAAAAAAAAAAAAAAAA' },
+    ]) {
+      const bucket = memoryBucket();
+      bucket.store.set(`p/${SYNC_CONFIG_FILE}`, {
+        etag: '"x"',
+        body: new TextEncoder().encode(
+          JSON.stringify({ format: 'restura-sync-config', version: 1, kdf })
+        ),
+      });
+      const client = createS3Client({ transport: bucket.transport });
+      await expect(readSyncKdf(client, 'p')).rejects.toThrow(/key settings/);
+      await expect(ensureSyncKdf(client, 'p')).rejects.toThrow(/key settings/);
+    }
+  });
+});
