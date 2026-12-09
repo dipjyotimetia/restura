@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { applyStructuredChoices, createStructuredMerge } from './git-merge';
+import { applyStructuredChoices, createStructuredMerge } from './structured-merge';
 
 describe('createStructuredMerge', () => {
   it('automatically combines independent mapping changes', () => {
@@ -16,24 +16,22 @@ describe('createStructuredMerge', () => {
     });
   });
 
-  it('treats arrays as atomic conflicts and escapes JSON Pointer paths', () => {
+  it('treats unkeyed arrays as atomic conflicts and escapes JSON Pointer paths', () => {
     const merge = createStructuredMerge(
-      { 'a/b': { '~headers': [{ name: 'accept', value: 'json' }] } },
-      { 'a/b': { '~headers': [{ name: 'accept', value: 'yaml' }] } },
-      { 'a/b': { '~headers': [{ name: 'accept', value: 'xml' }] } }
+      { 'a/b': { '~tags': ['json'] } },
+      { 'a/b': { '~tags': ['yaml'] } },
+      { 'a/b': { '~tags': ['xml'] } }
     );
 
     expect(merge.conflicts).toEqual([
       {
-        path: '/a~1b/~0headers',
-        base: { present: true, value: [{ name: 'accept', value: 'json' }] },
-        local: { present: true, value: [{ name: 'accept', value: 'yaml' }] },
-        incoming: { present: true, value: [{ name: 'accept', value: 'xml' }] },
+        path: '/a~1b/~0tags',
+        base: { present: true, value: ['json'] },
+        local: { present: true, value: ['yaml'] },
+        incoming: { present: true, value: ['xml'] },
       },
     ]);
-    expect(merge.result).toEqual({
-      'a/b': { '~headers': [{ name: 'accept', value: 'yaml' }] },
-    });
+    expect(merge.result).toEqual({ 'a/b': { '~tags': ['yaml'] } });
   });
 
   it('reports delete versus edit and applies an explicit incoming choice', () => {
@@ -137,5 +135,123 @@ describe('createStructuredMerge', () => {
       conflicts: [],
       result: { shared: 'base', localOnly: 'local', incomingOnly: 'incoming' },
     });
+  });
+});
+
+describe('createStructuredMerge keyed arrays', () => {
+  const h = (name: string, value: string) => ({ name, value });
+
+  it('merges independent element edits of a name-keyed array', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('accept', 'json'), h('x-a', '1')] },
+      { headers: [h('accept', 'yaml'), h('x-a', '1')] },
+      { headers: [h('accept', 'json'), h('x-a', '2')] }
+    );
+    expect(merge.conflicts).toEqual([]);
+    expect(merge.result).toMatchInlineSnapshot(`
+      {
+        "headers": [
+          {
+            "name": "accept",
+            "value": "yaml",
+          },
+          {
+            "name": "x-a",
+            "value": "2",
+          },
+        ],
+      }
+    `);
+  });
+
+  it('keeps local order and appends incoming additions', () => {
+    const merge = createStructuredMerge(
+      { params: [h('a', '1'), h('b', '2')] },
+      { params: [h('b', '2'), h('a', '1'), h('local', 'L')] },
+      { params: [h('a', '1'), h('b', '2'), h('remote', 'R')] }
+    );
+    expect(merge.conflicts).toEqual([]);
+    expect(
+      (merge.result as { params: Array<{ name: string }> }).params.map((p) => p.name)
+    ).toMatchInlineSnapshot(`
+        [
+          "b",
+          "a",
+          "local",
+          "remote",
+        ]
+      `);
+  });
+
+  it('applies a one-sided deletion when the other side did not edit the element', () => {
+    const merge = createStructuredMerge(
+      {
+        variables: [
+          { id: 'v1', value: 'a' },
+          { id: 'v2', value: 'b' },
+        ],
+      },
+      { variables: [{ id: 'v1', value: 'a' }] },
+      {
+        variables: [
+          { id: 'v1', value: 'z' },
+          { id: 'v2', value: 'b' },
+        ],
+      }
+    );
+    expect(merge.conflicts).toEqual([]);
+    expect(merge.result).toEqual({ variables: [{ id: 'v1', value: 'z' }] });
+  });
+
+  it('reports a same-field edit as a per-element conflict and resolves it', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('accept', 'json'), h('x-a', '1')] },
+      { headers: [h('accept', 'yaml'), h('x-a', '1')] },
+      { headers: [h('accept', 'xml'), h('x-a', '1')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toMatchInlineSnapshot(`
+      [
+        "/headers/0/value",
+      ]
+    `);
+    expect(applyStructuredChoices(merge, { '/headers/0/value': 'incoming' })).toEqual({
+      headers: [h('accept', 'xml'), h('x-a', '1')],
+    });
+  });
+
+  it('lets a delete choice remove an element edited locally but deleted incoming', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('a', '1'), h('b', '1'), h('c', '1')] },
+      { headers: [h('a', '2'), h('b', '2'), h('c', '1')] },
+      { headers: [h('c', '1')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toMatchInlineSnapshot(`
+      [
+        "/headers/0",
+        "/headers/1",
+      ]
+    `);
+    expect(
+      applyStructuredChoices(merge, { '/headers/0': 'delete', '/headers/1': 'incoming' })
+    ).toEqual({ headers: [h('c', '1')] });
+  });
+
+  it('falls back to a whole-array conflict when local deleted what incoming edited', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('a', '1'), h('b', '1')] },
+      { headers: [h('b', '1')] },
+      { headers: [h('a', '2'), h('b', '1')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toEqual(['/headers']);
+    expect(merge.result).toEqual({ headers: [h('b', '1')] });
+  });
+
+  it('treats arrays with duplicate keys as atomic', () => {
+    const merge = createStructuredMerge(
+      { headers: [h('a', '1')] },
+      { headers: [h('a', '1'), h('a', '2')] },
+      { headers: [h('a', '3')] }
+    );
+    expect(merge.conflicts.map((c) => c.path)).toEqual(['/headers']);
   });
 });

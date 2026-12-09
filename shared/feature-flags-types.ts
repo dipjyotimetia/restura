@@ -6,6 +6,13 @@
  * stale renderer caches.
  */
 
+/**
+ * Kill switch for every collection sync / share surface (ADR 0047). Users
+ * still opt in through `settings.collectionSync`; this only lets an incident
+ * turn the feature off. Absent = on (fail-open, like every flag).
+ */
+export const COLLECTION_SYNC_FLAG = 'collections.sync';
+
 export interface FeatureFlags {
   version: number;
   asOf: string;

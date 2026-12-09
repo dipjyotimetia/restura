@@ -12,6 +12,7 @@ import type { FeatureFlags } from '@shared/feature-flags-types';
 import { useEffect, useState } from 'react';
 import { workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 
+export { COLLECTION_SYNC_FLAG } from '@shared/feature-flags-types';
 export type { FeatureFlags };
 
 const DEFAULT_FLAGS: FeatureFlags = {

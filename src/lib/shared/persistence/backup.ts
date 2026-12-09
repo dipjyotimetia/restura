@@ -16,6 +16,7 @@
  * `openBackup`.
  */
 
+import { derivePassphraseKey } from '@shared/sync/crypto';
 import { isSideRowName } from './sideRowNames';
 import type { StoreName } from './types';
 import type { PersistedStoreVersion } from './versionRegistry';
@@ -133,20 +134,8 @@ async function deriveKey(
   salt: Uint8Array<ArrayBuffer>,
   iterations: number
 ): Promise<CryptoKey> {
-  const material = await subtle().importKey(
-    'raw',
-    new TextEncoder().encode(passphrase.normalize('NFKC')),
-    'PBKDF2',
-    false,
-    ['deriveKey']
-  );
-  return subtle().deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
-    material,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
+  subtle(); // surface `crypto-unavailable` as a BackupError
+  return derivePassphraseKey(passphrase, salt, { iterations });
 }
 
 /** Binds the KDF parameters to the ciphertext so they cannot be swapped without detection. */

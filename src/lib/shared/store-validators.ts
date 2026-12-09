@@ -661,6 +661,10 @@ export const appSettingsSchema = z
     nativeAppDownloadBannerDismissedUntil: z.number().int().positive().optional().catch(undefined),
     grpcUnknownFields: z.enum(['warn', 'block', 'off']).optional().catch(undefined),
     mcpServer: McpServerSettingsCatchSchema.optional().catch(undefined),
+    collectionSync: z
+      .object({ enabled: z.boolean().catch(false) })
+      .optional()
+      .catch(undefined),
   })
   .loose();
 

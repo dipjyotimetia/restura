@@ -11,6 +11,34 @@ export const WORKSPACE_CAPABILITIES = {
     notes:
       'System-Git status, diff, staging, commits, branches, fetch/pull/push, and explicit resumable merges for registered OpenCollection directories; structured YAML conflict resolution validates before staging. Repo hooks and diff.external never run (core.hooksPath set to the null device, safe.bareRepository=explicit), and renderer file reads/writes refuse paths inside .git/',
   },
+  'collections.folderSync': {
+    label: 'Collection sync through a synced folder (iCloud / Dropbox / OneDrive)',
+    web: false,
+    desktop: true,
+    notes:
+      'In progress (ADR 0047): opt-in, off by default (Settings > collectionSync, kill switch collections.sync). A filesystem-backed collection in a folder the OS syncs; Restura detects provider conflict copies and resolves them with a base snapshot and the structured 3-way merge (shared/sync/structured-merge.ts). Self-host and web have no filesystem; the CLI reads the folder as a normal OpenCollection directory',
+  },
+  'collections.gitSync': {
+    label: 'One-click git Sync (commit, fetch, merge, push)',
+    web: false,
+    desktop: true,
+    notes:
+      'In progress (ADR 0047): one button over collections.git, with the same hook-free system Git (ADR 0043) and structured conflict resolution. No git on web or self-host; the CLI reads a checked-out repository. A git-backed collection cannot also bind another sync channel',
+  },
+  'collections.shareLink': {
+    label: 'End-to-end-encrypted collection share links',
+    web: true,
+    desktop: true,
+    notes:
+      'In progress (ADR 0047): the collection is always redacted (inline secrets blanked, environments excluded), encrypted client-side with AES-256-GCM, and the key travels only in the URL #fragment. Ciphertext goes to an opt-in share store (Worker + R2 on web, the filesystem on self-host) or a file; Restura never sees the key. Import works on web, desktop and the CLI',
+  },
+  'collections.s3Sync': {
+    label: 'Bring-your-own S3-compatible bucket sync',
+    web: true,
+    desktop: true,
+    notes:
+      'In progress (ADR 0047): opt-in sync to a bucket the user owns (AWS S3, R2, MinIO, …) signed with SigV4 (shared/protocol/auth-signer.ts), a compare-and-swap manifest (If-Match) and content-addressed objects, optionally encrypted client-side. Desktop keeps the access key as a keychain handle; web holds it for the session only and never persists it; self-host behaves as web. No Restura account; the CLI can pull a bucket read-only',
+  },
   'collections.brokerPresets': {
     label: 'Kafka / MQTT connection presets in collections',
     web: false,

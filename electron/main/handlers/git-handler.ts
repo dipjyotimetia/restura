@@ -2,7 +2,8 @@
  * Git-native collections main-process handler. Every operation is allowlist
  * gated, serialised per workspace, shell-free, and neutralises repo-local
  * fsmonitor. System Git handles SSH-agent and credential-manager auth; Restura
- * never accepts, stores, or exposes Git credentials. Hooks remain enabled.
+ * never accepts, stores, or exposes Git credentials. Repo hooks never run
+ * (core.hooksPath is the null device; ADR 0043).
  */
 
 import { existsSync } from 'node:fs';

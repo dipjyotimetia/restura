@@ -703,5 +703,13 @@ describe('store-validators', () => {
       expect(result.followRedirects).toBe(false);
       expect(result.telemetry).toEqual({ errorsEnabled: false });
     });
+
+    it('keeps a valid collectionSync opt-in and drops a corrupt one (ADR 0047)', () => {
+      const read = (raw: unknown) =>
+        (validatePersistedSettings(raw, DEFAULTS) as { collectionSync?: unknown }).collectionSync;
+      expect(read({ collectionSync: { enabled: true } })).toEqual({ enabled: true });
+      expect(read({ collectionSync: { enabled: 'yes' } })).toEqual({ enabled: false });
+      expect(read({ collectionSync: 'on' })).toBeUndefined();
+    });
   });
 });

@@ -8,7 +8,7 @@
  * UI. Bump `version` when the flag shape changes to invalidate stale caches.
  */
 
-import type { FeatureFlags } from '@shared/feature-flags-types';
+import { COLLECTION_SYNC_FLAG, type FeatureFlags } from '@shared/feature-flags-types';
 import type { Context } from 'hono';
 import type { Env } from '../env';
 
@@ -27,6 +27,7 @@ const FLAGS: FeatureFlags = {
     'protocol.kafka': true,
     'protocol.mqtt': true,
     'protocol.socketio': true,
+    [COLLECTION_SYNC_FLAG]: true,
   },
 };
 

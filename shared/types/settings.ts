@@ -79,7 +79,18 @@ export interface AppSettings {
   // per-collection / per-environment consent agents are held to. Absent =
   // DEFAULT_MCP_SERVER_SETTINGS (off, everything hidden).
   mcpServer?: McpServerSettings;
+  // Opt-in collection sync and sharing (ADR 0047). Absent or `enabled: false`
+  // = every sync/share surface stays hidden. Off by default.
+  collectionSync?: CollectionSyncSettings;
 }
+
+/** Collection sync and sharing preferences (ADR 0047). */
+export interface CollectionSyncSettings {
+  /** Master opt-in. Off by default; the `collections.sync` kill switch can still veto it. */
+  enabled: boolean;
+}
+
+export const DEFAULT_COLLECTION_SYNC_SETTINGS: CollectionSyncSettings = { enabled: false };
 
 /** How unknown gRPC request fields are handled. Absent = `warn`. */
 export type GrpcUnknownFieldsMode = 'warn' | 'block' | 'off';

@@ -1,0 +1,86 @@
+# ADR 0047: Opt-in Collection Sync and Sharing Through Storage the User Owns
+
+**Status:** Accepted, 2026-12-09. Phase 0 (shared foundation) landed with this record; phases 1-4 follow. Builds on [ADR 0007](./0007-secret-ref-pattern.md) (SecretRef handles), [ADR 0043](./0043-electron-git-runtime-hardening.md) (hook-free system Git) and the structured merge used by the desktop Git dialog. Revises the "Cloud sync and shared workspaces" non-goal in `docs/ROADMAP.md`.
+
+## Context
+
+Teams that use Restura share collections today by committing an OpenCollection directory to Git, or by exporting a file and sending it. Both work, but:
+
+- non-Git users (QA, support, product) have no way to keep a shared collection current;
+- a synced folder (iCloud Drive, Dropbox, OneDrive) holding a filesystem-backed collection silently produces provider "conflict copies" when two people edit at once;
+- sharing one collection with one person means an export file in chat, with no protection if it leaks;
+- the desktop Git dialog has every step (status, commit, fetch, merge, push) but no single "Sync" action.
+
+`docs/ROADMAP.md` lists "Cloud sync and shared workspaces" as a non-goal because "your data stays on your machine". The product-tree entry `team-sync` was `exploring` an "encrypted relay you host, no cloud account". The constraint is the point of the product: no Restura account, no Restura-held plaintext.
+
+## Decision
+
+Collection sync and sharing is **opt-in (off by default), bring-your-own-storage, client-side encrypted, and account-free**. Restura never stores a collection it can read.
+
+Four channels, delivered as phases on top of a shared Phase 0:
+
+| Phase | Channel | What it is |
+|---|---|---|
+| P0 | Foundation | `shared/sync/`: types, crypto, always-redact preparation, keyed-array structured merge; capability rows, opt-in setting, kill switch. |
+| P1 | Folder sync | Harden filesystem-backed collections in an OS-synced folder: detect provider conflict copies, keep a base snapshot, resolve with the structured 3-way merge UI. |
+| P2 | Git Sync | One desktop button over the existing Git integration: commit all, fetch, merge (structured), push. |
+| P3 | Share links | AES-256-GCM envelope; the key lives only in the URL `#fragment`. Ciphertext goes to an opt-in share store behind a `ShareStore` port (Worker + R2 on web, filesystem on self-host) or to a file. Import on web, desktop and CLI. |
+| P4 | S3 bucket sync | Sync to an S3-compatible bucket the user owns. SigV4 via `signSigV4` (`shared/protocol/auth-signer.ts`), a manifest updated by compare-and-swap (`If-Match`), content-addressed objects, optional client-side encryption. |
+
+### Per-platform matrix
+
+| Channel | Web | Self-host | Desktop | CLI |
+|---|---|---|---|---|
+| Folder sync (`collections.folderSync`) | no (no filesystem) | no | yes | reads the folder as an OpenCollection directory |
+| Git Sync (`collections.gitSync`) | no (no git on web) | no | yes | reads a checked-out repository |
+| Share links (`collections.shareLink`) | create + import; hosted store via Worker + R2 | create + import; filesystem store | create + import | import |
+| S3 sync (`collections.s3Sync`) | yes; credential session-only | as web | yes; credential as keychain handle | read-only pull |
+
+The capability rows are declared in `src/lib/shared/capabilities/workspace.ts`.
+
+### Phase 0 contracts (`shared/sync/`)
+
+- `structured-merge.ts`: the 3-way merge formerly in `shared/git-merge.ts` (which now re-exports it). Arrays whose elements are all plain objects with a unique `id` (or else `name`) merge per element: order follows local, incoming additions append, a one-sided deletion applies when the other side did not edit the element. Local-deleted vs incoming-edited falls back to one whole-array conflict.
+- `types.ts`: `SyncManifest`, `SyncObjectMeta`, `RemoteRef`, `CollectionSyncProvider` (`putManifest` with `ifMatch` CAS, rejecting with `SyncConflictError`), `ShareTarget`, `SyncBinding` (credential is a `SecretRef` handle).
+- `crypto.ts`: WebCrypto only, runtime-neutral. Random AES-256-GCM keys, PBKDF2-SHA256 (default 600,000 iterations, shared with encrypted backups), base64url, and a strictly parsed `{v:1, alg:'A256GCM', iv, ct}` envelope.
+- `prepare-collection.ts`: `prepareCollectionForSync(collection)` is the **only** entry point a sync or share path may upload or encrypt. It runs `redactCollectionSecrets`, then emits the OpenCollection directory layout (`shared/opencollection/layout.ts`, the same serializer the desktop folder writer uses) and the bundled single file, plus the redaction count.
+
+### Invariants
+
+1. **Always redact through `prepareCollectionForSync`.** Never through the export dialog's optional "include secrets" toggle. Inline secrets are blanked; SecretRef handles travel as handles and resolve only on the machine that owns them.
+2. **Environments are excluded from v1.** Only the Collection (including collection variables, redacted) syncs.
+3. **Sync credentials** are SecretRef handles on desktop (`SyncBinding.credential`) and session-only on web: never persisted to Dexie, never exported, never logged.
+4. **No telemetry events** for sync or share activity: no counters, no locations, no share ids.
+5. **One channel per collection.** A git-backed collection refuses a second channel (`SyncChannelInUseError`); sync channels never fight over the same files.
+6. **Off by default.** `settings.collectionSync.enabled` defaults to `false`; the `collections.sync` feature flag is a kill switch that can veto it (fail-open like every flag).
+7. **Parity.** Share-link import must behave the same on web, self-host, desktop and the CLI; platform differences are declared in the capability rows, not discovered.
+
+## Non-goals
+
+- Restura accounts, sign-in, or any identity on the server.
+- Hosted team workspaces, presence, or real-time co-editing.
+- Consumer-drive OAuth APIs (Google Drive, Dropbox, OneDrive APIs). Folder sync uses the OS client already on the machine.
+- Git on web or self-host.
+- Syncing environments or secret values (v1).
+
+## Considered Options
+
+- **Hosted sync service with accounts.** Rejected: contradicts the product's reason to exist, and makes Restura a custodian of user data.
+- **Encrypted relay the user hosts** (the earlier `team-sync` idea). Deferred: a relay is one more service to run; an S3-compatible bucket gives the same property (storage the user controls, ciphertext only) with infrastructure teams already have.
+- **Consumer-drive OAuth integrations.** Rejected: a verified OAuth app per provider, token custody, and scopes that read the user's whole drive, for a result the OS sync client already provides.
+- **Whole-array conflicts** (the previous merge). Rejected for sync: two people adding different headers is the common case and must not conflict.
+
+## Consequences
+
+- One redaction path and one serializer for every channel: a redaction fix lands once.
+- Share links and encrypted buckets are unreadable to Restura and to the storage provider; a lost key or passphrase means lost data (no recovery).
+- The keyed-array merge changes what the desktop Git dialog reports: header/param/variable rows now conflict per element (`/headers/0/value`) instead of as a whole array.
+- The ROADMAP non-goal is narrowed to hosted accounts and workspaces.
+
+## References
+
+- `shared/sync/`, `shared/opencollection/layout.ts`
+- `shared/secrets/collection-redaction.ts`
+- `src/lib/shared/capabilities/workspace.ts`
+- `shared/feature-flags-types.ts` (`COLLECTION_SYNC_FLAG`)
+- `docs-site/src/data/product-tree.ts` (`team-sync`)

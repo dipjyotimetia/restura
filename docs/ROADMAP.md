@@ -112,7 +112,7 @@ These are things that are clearly needed and will happen, roughly in order of ho
 
 ## What we're probably not doing
 
-**Cloud sync and shared workspaces** — the whole point of Restura is that your data stays on your machine. Adding cloud sync would mean becoming the thing we were trying to avoid. If you want to share collections across a team, self-host a Docker instance and share that — that's the intended path.
+**Hosted accounts and shared cloud workspaces** — the whole point of Restura is that your data stays on your machine, so we are not building Restura accounts, a hosted team workspace, or a service that stores your collections for you. What *is* in progress is opt-in, bring-your-own-storage sync and sharing ([ADR 0047](adr/0047-collection-sync-and-sharing.md)): sync a collection through a folder your OS already syncs, a git remote, or an S3-compatible bucket you own, and share it with an end-to-end-encrypted link whose key never reaches a server. It is off by default, inline secrets are always stripped, and environments stay local.
 
 **Plugin marketplace** — a plugin system is interesting but a marketplace is a product in itself. Not something we're taking on.
 
