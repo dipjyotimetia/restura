@@ -49,7 +49,19 @@ export interface LoadedCollectionDirectory {
   managedFiles: string[];
 }
 
-export async function loadCollectionDirectory(dir: string): Promise<LoadedCollectionDirectory> {
+export interface LoadCollectionDirectoryOptions {
+  /**
+   * Skip a request file (relative POSIX path) before it is read. Used by the
+   * desktop folder-sync gate (ADR 0047) to keep cloud-drive conflict copies out
+   * of the collection; with no predicate every file loads as before.
+   */
+  skipFile?: (relativePath: string) => boolean | Promise<boolean>;
+}
+
+export async function loadCollectionDirectory(
+  dir: string,
+  options: LoadCollectionDirectoryOptions = {}
+): Promise<LoadedCollectionDirectory> {
   const rootPath = await findRootFile(dir);
   if (!rootPath) {
     throw new Error(`No opencollection.yml or opencollection.yaml in ${dir}`);
@@ -57,7 +69,7 @@ export async function loadCollectionDirectory(dir: string): Promise<LoadedCollec
   const rootRaw = await readFile(rootPath, 'utf8');
   const root = parseOpenCollectionYAML(rootRaw);
   const managedFiles = [relative(dir, rootPath).split(sep).join('/')];
-  const items = await readItems(dir, dir, managedFiles, basename(rootPath));
+  const items = await readItems(dir, dir, managedFiles, basename(rootPath), options);
   const collection = { ...root, items, bundled: false };
   assertBoundedDocument(collection);
   const validation = openCollectionSchema.safeParse(collection);
@@ -88,7 +100,8 @@ async function readItems(
   dir: string,
   rootDir: string,
   managedFiles: string[],
-  rootFile?: string
+  rootFile?: string,
+  options: LoadCollectionDirectoryOptions = {}
 ): Promise<unknown[]> {
   const entries = await readdir(dir, { withFileTypes: true });
   // Track each item alongside the source filename so we can break sort ties
@@ -100,7 +113,7 @@ async function readItems(
     const fullPath = join(dir, entry.name);
 
     if (entry.isDirectory()) {
-      const folder = await readFolder(fullPath, rootDir, managedFiles);
+      const folder = await readFolder(fullPath, rootDir, managedFiles, options);
       if (folder) indexed.push({ item: folder, sortName: entry.name });
       continue;
     }
@@ -110,6 +123,7 @@ async function readItems(
     if (entry.name === FOLDER_META) continue;
     if (!entry.name.endsWith('.yaml') && !entry.name.endsWith('.yml')) continue;
 
+    if (await options.skipFile?.(relative(rootDir, fullPath).split(sep).join('/'))) continue;
     const raw = await readFile(fullPath, 'utf8');
     const parsed = load(raw, { schema: JSON_SCHEMA });
     if (!isOpenCollectionRequestItem(parsed)) continue;
@@ -133,7 +147,8 @@ async function readItems(
 async function readFolder(
   dir: string,
   rootDir: string,
-  managedFiles: string[]
+  managedFiles: string[],
+  options: LoadCollectionDirectoryOptions = {}
 ): Promise<unknown | null> {
   const metaPath = join(dir, FOLDER_META);
   let meta: unknown = { info: { name: basename(dir) } };
@@ -152,7 +167,7 @@ async function readFolder(
   } catch {
     // _folder.yaml is optional; fall back to dir basename
   }
-  const items = await readItems(dir, rootDir, managedFiles);
+  const items = await readItems(dir, rootDir, managedFiles, undefined, options);
   if (!hasMeta && items.length === 0) return null;
   return { ...(meta as object), items };
 }

@@ -1,10 +1,14 @@
 import type { GitConflictResolution, GitMergeConflictDetail } from '@shared/git-types';
 import { toast } from 'sonner';
 import { COLLECTION_SYNC_FLAG, getFlag } from '@/lib/shared/feature-flags';
+import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../../electron/types/electron-api';
+import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
 import { useSettingsStore } from '../useSettingsStore';
+import { diskReloadUpdates } from './diskReloadUpdates';
+import { reconcileCollectionIds } from './reconcileCollectionIds';
 
 /** `itemId` of the folder-sync conflict entry (one per collection). */
 export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
@@ -46,7 +50,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const fileStore = deps.getFileStore();
     for (const info of Object.values(fileStore.fileCollections)) {
       if (!info.isWatching) continue;
-      await electron.setFolderSync(info.directoryPath, active);
+      await electron.setFolderSync(info.directoryPath, active, isCleanFileCollection(info));
       if (!active) clearFolderSyncConflict(info.collectionId);
     }
   }
@@ -107,24 +111,39 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       return null;
     }
     clearFolderSyncConflict(collectionId);
+    // Unsaved edits must survive: merge in memory instead of reloading over them.
+    const current = deps.getFileStore().fileCollections[collectionId] ?? info;
+    if (!isCleanFileCollection(current)) {
+      if (await mergeExternalIntoDirty(current)) return null;
+      return 'Resolved on disk; your unsaved edits overlap it. Keep local or load the disk version.';
+    }
     const reload = await deps.reload(info.directoryPath);
     return reload.success ? null : (reload.error ?? 'Reload failed');
   }
 
-  /** Unsaved local edits + an external change: 3-way merge instead of a whole-collection choice. */
+  /**
+   * Unsaved local edits + an external change: 3-way merge in memory. The merged
+   * collection replaces the in-memory one and stays unsaved; nothing is written
+   * until the user saves. False means "raise the keep-local / load-disk choice".
+   */
   async function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<boolean> {
     const electron = deps.getElectron();
-    const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+    const collectionStore = useCollectionStore.getState();
+    const collection = collectionStore.getCollectionById(info.collectionId);
     if (!electron?.mergeExternal || !collection) return false;
     const result = await electron.mergeExternal(collection, info.directoryPath);
-    if (!result.success) return false;
-    if (result.status === 'conflicts') {
-      showFolderSyncConflicts(info, result.conflicts);
-      return true;
-    }
-    const reload = await deps.reload(info.directoryPath);
-    if (reload.success) toast.success('Merged changes from your synced folder');
-    return reload.success;
+    if (!result.success || result.status === 'conflicts') return false;
+    if (result.status === 'unchanged' || !result.collection) return true;
+    const merged = result.collection as Collection;
+    const open = useCollectionStore.getState().getCollectionById(info.collectionId);
+    // The renderer changed while main merged: let the user choose instead.
+    if (open !== collection) return false;
+    merged.id = info.collectionId;
+    reconcileCollectionIds(collection, merged);
+    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
+    deps.getFileStore().updateSyncState(info.collectionId, 'modified');
+    toast.success('Merged changes from your synced folder. Save to keep them.');
+    return true;
   }
 
   return {

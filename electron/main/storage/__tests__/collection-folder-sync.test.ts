@@ -118,28 +118,14 @@ describe('folder sync in the collection manager', () => {
     await expect(fsp.stat(path.join(h.userData, 'sync-base'))).rejects.toThrow();
   });
 
-  it('auto-merges a clean conflict copy and archives it outside the synced folder', async () => {
+  it('an iCloud-style " 2" file next to an unmanaged original is an ordinary file', async () => {
     await open(true);
-    await fsp.writeFile(path.join(dir, 'get.yml'), request('https://a.test', 'X-Local'));
     const copy = path.join(dir, 'get 2.yml');
     await fsp.writeFile(copy, request('https://b.test'));
     fire('add', copy);
-    await vi.waitFor(async () => {
-      await expect(fsp.stat(copy)).rejects.toThrow();
-    });
-    const merged = await fsp.readFile(path.join(dir, 'get.yml'), 'utf8');
-    expect({
-      url: merged.includes('https://b.test'),
-      localHeader: merged.includes('X-Local'),
-      archived: (await fsp.readdir(path.join(h.userData, 'sync-conflicts'), { recursive: true }))
-        .length,
-    }).toMatchInlineSnapshot(`
-      {
-        "archived": 2,
-        "localHeader": true,
-        "url": true,
-      }
-    `);
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(await fsp.readFile(copy, 'utf8')).toContain('https://b.test');
+    expect(await fsp.readFile(path.join(dir, 'get.yml'), 'utf8')).toContain('https://a.test');
     expect(syncEvents()).toHaveLength(0);
   });
 

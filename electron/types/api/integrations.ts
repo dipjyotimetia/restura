@@ -368,14 +368,24 @@ export interface ElectronCollectionsAPI {
   /** Folder sync (ADR 0047): enable conflict-copy detection and base snapshots for a directory. */
   setFolderSync: (
     directoryPath: string,
-    enabled: boolean
+    enabled: boolean,
+    /** The renderer mirrors disk, so disk becomes the base snapshot. */
+    rendererClean?: boolean
   ) => Promise<{ success: boolean; error?: string }>;
-  /** 3-way merge unsaved local state with external changes on disk. */
+  /**
+   * 3-way merge unsaved local state with external changes, in memory. Nothing
+   * is written; `merged` returns the collection for the renderer to apply.
+   */
   mergeExternal: (
     collection: unknown,
     directoryPath: string
   ) => Promise<
-    | { success: true; status: 'merged' | 'conflicts'; conflicts: GitMergeConflictDetail[] }
+    | {
+        success: true;
+        status: 'unchanged' | 'merged' | 'conflicts';
+        collection?: unknown;
+        conflictPaths?: string[];
+      }
     | { success: false; error: string }
   >;
   resolveSyncConflict: (

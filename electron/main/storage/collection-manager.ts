@@ -118,16 +118,16 @@ import {
   bindFolderSyncHost,
   clearFolderSync,
   disableFolderSync,
+  folderSyncLoadOptions,
   forgetFolderSyncBase,
   handleFolderSyncEvent,
   isFolderSyncOn,
   mergeExternalChanges,
+  onCollectionLoaded,
   ResolveSyncConflictSchema,
-  recordBase,
   resolveSyncConflict,
   SetFolderSyncSchema,
   setFolderSync,
-  withRootFile,
 } from './collection-folder-sync';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
 
@@ -324,9 +324,12 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
     (await statOrNull(path.join(directoryPath, 'opencollection.yaml'))) !== null;
   if (hasOpenCollection) {
     try {
-      const loaded = await loadCollectionDirectory(directoryPath);
+      const loaded = await loadCollectionDirectory(
+        directoryPath,
+        folderSyncLoadOptions(directoryPath)
+      );
       loadedManagedFiles.set(watcherKey(directoryPath), loaded.managedFiles);
-      await recordBase(directoryPath, await withRootFile(directoryPath, loaded.managedFiles));
+      await onCollectionLoaded(directoryPath, loaded.managedFiles);
       const collection = ocToInternal(loaded.collection);
       (collection as Collection & { _filePath?: string })._filePath = directoryPath;
       return { success: true, collection };
@@ -394,11 +397,6 @@ async function saveCollectionToDirectory(
       if (filePath) writeState.expected.set(filePath, null);
     }
     writeState.active = false;
-    await recordBase(
-      directoryPath,
-      await withRootFile(directoryPath, Object.keys(saveResult.fingerprints)),
-      saveResult.removedFiles
-    );
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
     return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
       ? { success: true, redactions }
@@ -709,10 +707,11 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
 
   ipcMain.handle(
     IPC.collection.setFolderSync,
-    createValidatedHandler(
+    createValidatedEventHandler(
       IPC.collection.setFolderSync,
       SetFolderSyncSchema,
-      async ([directoryPath, enabled]) => setFolderSync(directoryPath, enabled)
+      async ([directoryPath, enabled, clean], event) =>
+        setFolderSync(directoryPath, enabled, clean === true, event.sender.id)
     )
   );
 
@@ -790,7 +789,6 @@ bindFolderSyncHost({
   resolveManagedFile,
   sendFileChange,
   ownersOf: (dirKey) => activeWatchers.get(dirKey)?.owners,
-  managedFiles: async (dirKey, directoryPath) =>
-    loadedManagedFiles.get(dirKey) ?? (await managedFilesFromManifest(directoryPath)),
+  manifestFiles: managedFilesFromManifest,
   isRegistered: isRegisteredCollectionDirectory,
 });

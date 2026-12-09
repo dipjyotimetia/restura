@@ -306,7 +306,8 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   const res = await electron.watchDirectory(directoryPath);
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
   if (res?.success !== false && isFolderSyncActive()) {
-    await electron.setFolderSync?.(directoryPath, true);
+    const info = useFileCollectionStore.getState().fileCollections[collectionId];
+    await electron.setFolderSync?.(directoryPath, true, isCleanFileCollection(info));
   }
 }
 
