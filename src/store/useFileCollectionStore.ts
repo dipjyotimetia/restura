@@ -307,7 +307,10 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
   if (res?.success !== false && isFolderSyncActive()) {
     const info = useFileCollectionStore.getState().fileCollections[collectionId];
-    await electron.setFolderSync?.(directoryPath, true, isCleanFileCollection(info));
+    const clean = isCleanFileCollection(info);
+    const enabled = await electron.setFolderSync?.(directoryPath, true, clean);
+    // A copy that landed while the app was closed loaded as a duplicate: reload gated.
+    if (clean && (enabled?.copiesFound ?? 0) > 0) await loadCollectionFromDirectory(directoryPath);
   }
 }
 

@@ -42,6 +42,39 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
             <DialogTitle>Synced folder conflict</DialogTitle>
             <DialogDescription>{conflict.message}</DialogDescription>
           </DialogHeader>
+          <div className="space-y-1.5">
+            {details.map((detail) => (
+              <div
+                key={detail.id}
+                className="flex items-center justify-between gap-2 text-sp-11-5 text-sp-muted"
+              >
+                <span className="truncate font-mono">
+                  {detail.relatedPaths[0] ?? detail.path} → {detail.path}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoading}
+                  aria-label={`Keep both ${detail.relatedPaths[0] ?? detail.path}`}
+                  onClick={async () => {
+                    setIsLoading(true);
+                    try {
+                      const error = await resolveFolderSyncConflict(conflict.collectionId, {
+                        conflictId: detail.id,
+                        kind: 'keep-both',
+                      });
+                      if (error) toast.error(error);
+                      else if (details.length <= 1) onClose();
+                    } finally {
+                      setIsLoading(false);
+                    }
+                  }}
+                >
+                  Keep both (not a conflict)
+                </Button>
+              </div>
+            ))}
+          </div>
           <GitMergeResolver
             state={{ conflicts: details }}
             title="Conflicting files"

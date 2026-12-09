@@ -371,7 +371,7 @@ export interface ElectronCollectionsAPI {
     enabled: boolean,
     /** The renderer mirrors disk, so disk becomes the base snapshot. */
     rendererClean?: boolean
-  ) => Promise<{ success: boolean; error?: string }>;
+  ) => Promise<{ success: boolean; error?: string; copiesFound?: number }>;
   /**
    * 3-way merge unsaved local state with external changes, in memory. Nothing
    * is written; `merged` returns the collection for the renderer to apply.
@@ -390,7 +390,8 @@ export interface ElectronCollectionsAPI {
   >;
   resolveSyncConflict: (
     directoryPath: string,
-    resolution: GitConflictResolution
+    /** `keep-both`: not a conflict; the copy becomes its own request. */
+    resolution: GitConflictResolution | { conflictId: string; kind: 'keep-both' }
   ) => Promise<{ success: boolean; error?: string; remaining?: number }>;
   onSyncConflicts: (callback: (event: FolderSyncConflictsEvent) => void) => () => void;
 }

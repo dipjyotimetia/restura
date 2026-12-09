@@ -405,4 +405,143 @@ describe('folder sync review round 1 (real save path)', () => {
     });
     expect((await fresh.get(path.resolve(dir), rel))?.sha256).toBe(sha(await disk()));
   });
+
+  // ---- Review round 2 ----
+
+  it('r2-1: mergeExternal does not treat this renderer’s own save as an external change', async () => {
+    const t0 = await openT0();
+    await saveWith(t0, (r) => {
+      r.url = 'https://saved.test/users';
+    });
+    // The user reverts to t0 without saving; an unrelated file changes externally.
+    const dirty = structuredClone(t0);
+    firstRequest(dirty).url = 'https://t0.test/users';
+    const rootPath = path.join(dir, 'opencollection.yml');
+    const root = await fsp.readFile(rootPath, 'utf8');
+    await fsp.writeFile(rootPath, `${root}docs: "external note"\n`);
+    const result = await call(IPC.collection.mergeExternal, [dirty, dir]);
+    expect(result).toMatchObject({ success: true, status: 'merged' });
+    expect(firstRequest(result.collection as Json).url).toBe('https://t0.test/users');
+  });
+
+  it('r2-3: a low-confidence copy can be kept as its own request (non-destructive)', async () => {
+    await openT0();
+    const { name, ext } = path.parse(file);
+    const other = path.join(dir, `${name} 2${ext}`);
+    await fsp.writeFile(other, REQUEST.replace('Users', 'Other'));
+    fire('add', other);
+    await vi.waitFor(() => expect(syncEvents()).toHaveLength(1));
+    const id = (syncEvents()[0]?.[1] as { conflicts: Array<{ id: string }> }).conflicts[0]?.id;
+    // Pending low-confidence copies are not hidden from a load.
+    const pendingLoad = await call(IPC.collection.loadDirectory, dir);
+    const kept = await call(IPC.collection.resolveSyncConflict, [
+      dir,
+      { conflictId: id, kind: 'keep-both' },
+    ]);
+    const manifest = JSON.parse(
+      await fsp.readFile(path.join(dir, '.restura-managed-files.json'), 'utf8')
+    ) as { files: string[] };
+    const reloaded = await call(IPC.collection.loadDirectory, dir);
+    expect({
+      kept,
+      pendingItems: (pendingLoad.collection.items as unknown[]).length,
+      inManifest: manifest.files.includes(path.basename(other)),
+      original: (await disk()).includes('t0.test'),
+      other: (await fsp.readFile(other, 'utf8')).includes('Other'),
+      items: (reloaded.collection.items as unknown[]).length,
+      archived: await archived(),
+    }).toMatchInlineSnapshot(`
+      {
+        "archived": 0,
+        "inManifest": true,
+        "items": 2,
+        "kept": {
+          "remaining": 0,
+          "success": true,
+        },
+        "original": true,
+        "other": true,
+        "pendingItems": 2,
+      }
+    `);
+  });
+
+  it('r2-3: destructive resolution is refused once the copy has become a managed file', async () => {
+    await openT0();
+    const { name, ext } = path.parse(file);
+    const other = path.join(dir, `${name} 2${ext}`);
+    await fsp.writeFile(other, REQUEST.replace('Users', 'Other'));
+    fire('add', other);
+    await vi.waitFor(() => expect(syncEvents()).toHaveLength(1));
+    const id = (syncEvents()[0]?.[1] as { conflicts: Array<{ id: string }> }).conflicts[0]?.id;
+    const manifestPath = path.join(dir, '.restura-managed-files.json');
+    const manifest = JSON.parse(await fsp.readFile(manifestPath, 'utf8')) as { files: string[] };
+    manifest.files.push(path.basename(other));
+    await fsp.writeFile(manifestPath, JSON.stringify(manifest));
+    const result = await call(IPC.collection.resolveSyncConflict, [
+      dir,
+      { conflictId: id, kind: 'choice', choice: 'local' },
+    ]);
+    expect(result.success).toBe(false);
+    expect(await fsp.readFile(other, 'utf8')).toContain('Other');
+  });
+
+  it('r2 nit: with sync on, a save archives disk content changed externally before overwriting it', async () => {
+    const t0 = await openT0();
+    await fsp.writeFile(
+      file,
+      (await disk()).replace('https://t0.test/users', 'https://external.test/users')
+    );
+    // "Keep local": save the in-memory version over the external change.
+    await saveWith(t0, (r) => {
+      r.url = 'https://kept-local.test/users';
+    });
+    expect(await disk()).toContain('kept-local.test');
+    const folder = path.join(base, 'sync-conflicts');
+    const files = (await fsp.readdir(folder, { recursive: true })).filter((f) =>
+      /\.ya?ml$/.test(f)
+    );
+    const contents = await Promise.all(
+      files.map((f) => fsp.readFile(path.join(folder, f), 'utf8'))
+    );
+    expect(contents.some((c) => c.includes('external.test'))).toBe(true);
+  });
+
+  it('r2 nit: mergeExternal and resolveSyncConflict refuse a renderer that does not own the directory', async () => {
+    const t0 = await openT0();
+    const stranger = { ...owner, id: 99, send: vi.fn() };
+    const as = (channel: string, ...args: unknown[]) => {
+      const entry = h.handle.mock.calls.find(([c]) => c === channel);
+      return (entry?.[1] as (e: unknown, ...a: unknown[]) => Promise<{ success: boolean }>)(
+        { ...event, sender: stranger },
+        ...args
+      );
+    };
+    expect((await as(IPC.collection.mergeExternal, [t0, dir])).success).toBe(false);
+    expect(
+      (
+        await as(IPC.collection.resolveSyncConflict, [
+          dir,
+          { conflictId: 'sync-x', kind: 'choice', choice: 'local' },
+        ])
+      ).success
+    ).toBe(false);
+  });
+
+  it('r2 nit: enabling reports copies found so the renderer can reload with the gate on', async () => {
+    let copy = '';
+    await openT0({
+      enable: false,
+      beforeEnable: async () => undefined,
+    });
+    copy = path.join(
+      dir,
+      `${path.parse(file).name} (conflicted copy 2026-12-09)${path.parse(file).ext}`
+    );
+    await fsp.writeFile(copy, (await disk()).replace('"GET"', '"POST"'));
+    expect(await call(IPC.collection.setFolderSync, [dir, true, true])).toMatchObject({
+      success: true,
+      copiesFound: 1,
+    });
+  });
 });

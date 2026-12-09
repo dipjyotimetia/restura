@@ -115,6 +115,7 @@ import {
 import { authHasPlaintextSecret } from '../security/collection-export-redactor';
 import { debounce } from '../util/debounce';
 import {
+  beforeCollectionSave,
   bindFolderSyncHost,
   clearFolderSync,
   disableFolderSync,
@@ -122,12 +123,9 @@ import {
   forgetFolderSyncBase,
   handleFolderSyncEvent,
   isFolderSyncOn,
-  mergeExternalChanges,
   onCollectionLoaded,
-  ResolveSyncConflictSchema,
-  resolveSyncConflict,
-  SetFolderSyncSchema,
-  setFolderSync,
+  onCollectionSaved,
+  registerFolderSyncIPC,
 } from './collection-folder-sync';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
 
@@ -379,6 +377,7 @@ async function saveCollectionToDirectory(
     const writeState: SelfWriteState = { active: true, expected: before, queued: [] };
     selfWriteStates.set(dirKey, writeState);
     const safeCollection = redactCollectionSecrets(collection as Collection);
+    await beforeCollectionSave(directoryPath);
     const saveResult = await saveCollectionToDir(internalToOC(safeCollection), directoryPath, {
       previousManagedFiles,
       expectedPreviousFingerprints,
@@ -397,6 +396,11 @@ async function saveCollectionToDirectory(
       if (filePath) writeState.expected.set(filePath, null);
     }
     writeState.active = false;
+    await onCollectionSaved(
+      directoryPath,
+      Object.keys(saveResult.fingerprints),
+      saveResult.removedFiles
+    );
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
     return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
       ? { success: true, redactions }
@@ -705,34 +709,7 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     )
   );
 
-  ipcMain.handle(
-    IPC.collection.setFolderSync,
-    createValidatedEventHandler(
-      IPC.collection.setFolderSync,
-      SetFolderSyncSchema,
-      async ([directoryPath, enabled, clean], event) =>
-        setFolderSync(directoryPath, enabled, clean === true, event.sender.id)
-    )
-  );
-
-  ipcMain.handle(
-    IPC.collection.mergeExternal,
-    createValidatedHandler(
-      IPC.collection.mergeExternal,
-      SaveCollectionSchema,
-      async ([collection, directoryPath]) =>
-        mergeExternalChanges(collection as unknown as Collection, directoryPath)
-    )
-  );
-
-  ipcMain.handle(
-    IPC.collection.resolveSyncConflict,
-    createValidatedHandler(
-      IPC.collection.resolveSyncConflict,
-      ResolveSyncConflictSchema,
-      async ([directoryPath, resolution]) => resolveSyncConflict(directoryPath, resolution)
-    )
-  );
+  registerFolderSyncIPC();
 
   // Get file info for conflict detection
   ipcMain.handle(

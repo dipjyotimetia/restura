@@ -116,4 +116,50 @@ describe('folder sync renderer actions', () => {
     expect(error).toMatch(/unsaved edits/);
     expect(collections.updateCollection).not.toHaveBeenCalled();
   });
+
+  it('dirty renderer with an inline token: the adopted merge keeps the in-memory secret', async () => {
+    const { actions, electron } = setup({ syncState: 'modified' });
+    collections.current = {
+      id: 'c1',
+      name: 'C',
+      items: [
+        {
+          id: 'i1',
+          name: 'U',
+          type: 'request',
+          request: {
+            id: 'r1',
+            name: 'U',
+            method: 'GET',
+            url: 'https://x.test',
+            headers: [{ id: 'h1', key: 'Authorization', value: 'Bearer secret', enabled: true }],
+            auth: { type: 'bearer', bearer: { token: 'inline-token' } },
+          },
+        },
+      ],
+    };
+    const merged = structuredClone(collections.current) as {
+      items: Array<{ request: Record<string, unknown> }>;
+    };
+    const request = merged.items[0]?.request as Record<string, unknown>;
+    request.method = 'POST';
+    request.headers = [{ id: 'h1', key: 'Authorization', value: '', enabled: true }];
+    request.auth = { type: 'bearer', bearer: { token: '' } };
+    electron.mergeExternal.mockResolvedValueOnce({
+      success: true,
+      status: 'merged',
+      collection: merged as never,
+    });
+    expect(
+      await actions.resolveFolderSyncConflict('c1', { conflictId: 'x', kind: 'keep-both' })
+    ).toBeNull();
+    const applied = collections.updateCollection.mock.calls.at(-1)?.[1] as {
+      items: Array<{ request: Record<string, unknown> }>;
+    };
+    expect(applied.items[0]?.request).toMatchObject({
+      method: 'POST',
+      headers: [{ id: 'h1', value: 'Bearer secret' }],
+      auth: { bearer: { token: 'inline-token' } },
+    });
+  });
 });

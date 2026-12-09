@@ -9,6 +9,7 @@ import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useF
 import { useSettingsStore } from '../useSettingsStore';
 import { diskReloadUpdates } from './diskReloadUpdates';
 import { reconcileCollectionIds } from './reconcileCollectionIds';
+import { regraftLocalSecrets } from './regraftSecrets';
 
 /** `itemId` of the folder-sync conflict entry (one per collection). */
 export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
@@ -95,7 +96,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
    */
   async function resolveFolderSyncConflict(
     collectionId: string,
-    resolution: GitConflictResolution
+    resolution: GitConflictResolution | { conflictId: string; kind: 'keep-both' }
   ): Promise<string | null> {
     const electron = deps.getElectron();
     const info = deps.getFileStore().fileCollections[collectionId];
@@ -140,7 +141,10 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     if (open !== collection) return false;
     merged.id = info.collectionId;
     reconcileCollectionIds(collection, merged);
-    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
+    // Inline secrets exist only in memory: put them back, or let the user choose.
+    const grafted = regraftLocalSecrets(collection, merged);
+    if (!grafted) return false;
+    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(grafted));
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     toast.success('Merged changes from your synced folder. Save to keep them.');
     return true;

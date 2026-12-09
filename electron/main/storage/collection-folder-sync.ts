@@ -32,10 +32,10 @@ import { createLogger } from '@shared/runtime/logger';
 import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import { classifySyncPath, type SyncProvider } from '@shared/sync/conflict-copies';
 import type { Collection } from '@shared/types';
-import { app, type WebContents } from 'electron';
+import { app, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
-import { EVENT } from '../../shared/channels';
-import { FilePathSchema } from '../ipc/ipc-validators';
+import { EVENT, IPC } from '../../shared/channels';
+import { createValidatedEventHandler, FilePathSchema } from '../ipc/ipc-validators';
 import { getAllowedRootForPath, isPathRealSafe } from './file-operations';
 import {
   mergeSyncedFile,
@@ -43,6 +43,15 @@ import {
   resolveSyncedContent,
   type SyncedFileMerge,
 } from './folder-sync';
+import {
+  addToManifest,
+  archive,
+  assertNoSymlinkBetween,
+  exists,
+  isSafeRelative,
+  readOrNull,
+  waitForStableFile,
+} from './folder-sync-fs';
 import { createSyncBaseStore, type SyncBaseStore, sha256Hex } from './sync-base-store';
 
 const log = createLogger('collections');
@@ -88,14 +97,64 @@ export const ResolveSyncConflictSchema = z.tuple([
       kind: z.literal('choice'),
       choice: z.enum(['base', 'local', 'incoming', 'delete']),
     }),
+    z.object({ conflictId: z.string().min(1).max(128), kind: z.literal('keep-both') }),
   ]),
 ]);
+const MergeExternalSchema = z.tuple([
+  z.object({ id: z.string(), name: z.string(), items: z.array(z.unknown()) }).passthrough(),
+  FilePathSchema,
+]);
+
+type SyncResolution = GitConflictResolution | { conflictId: string; kind: 'keep-both' };
+
+/** Folder-sync IPC. Every handler requires the calling renderer to own the directory. */
+export function registerFolderSyncIPC(): void {
+  const owns = (directoryPath: string, senderId: number) =>
+    host.isRegistered(directoryPath) &&
+    host.ownersOf(host.watcherKey(directoryPath))?.has(senderId) === true;
+  const denied = { success: false as const, error: 'Access denied' };
+  ipcMain.handle(
+    IPC.collection.setFolderSync,
+    createValidatedEventHandler(
+      IPC.collection.setFolderSync,
+      SetFolderSyncSchema,
+      async ([directoryPath, enabled, clean], event) =>
+        setFolderSync(directoryPath, enabled, clean === true, event.sender.id)
+    )
+  );
+  ipcMain.handle(
+    IPC.collection.mergeExternal,
+    createValidatedEventHandler(
+      IPC.collection.mergeExternal,
+      MergeExternalSchema,
+      async ([collection, directoryPath], event) =>
+        owns(directoryPath, event.sender.id)
+          ? mergeExternalChanges(collection as unknown as Collection, directoryPath)
+          : denied
+    )
+  );
+  ipcMain.handle(
+    IPC.collection.resolveSyncConflict,
+    createValidatedEventHandler(
+      IPC.collection.resolveSyncConflict,
+      ResolveSyncConflictSchema,
+      async ([directoryPath, resolution], event) =>
+        owns(directoryPath, event.sender.id)
+          ? resolveSyncConflict(directoryPath, resolution)
+          : denied
+    )
+  );
+}
 
 const HIGH_CONFIDENCE: ReadonlySet<SyncProvider> = new Set(['dropbox', 'nextcloud', 'syncthing']);
-const ARCHIVE_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
-const ARCHIVE_MAX_BYTES = 200 * 1024 * 1024;
 
 const folderSyncDirs = new Set<string>();
+/**
+ * What this renderer last loaded or saved, per file: the base for merging its
+ * unsaved edits (mergeExternal). Separate from the conflict-copy sync base,
+ * which a save must not advance. In memory; falls back to the sync base.
+ */
+const selfSnapshots = new Map<string, Map<string, { sha256: string; document?: unknown }>>();
 /** Files the last gated load read as collection content, per directory. */
 const loadedWithGate = new Map<string, Set<string>>();
 let baseStore: SyncBaseStore | null = null;
@@ -127,6 +186,7 @@ export function isFolderSyncOn(dirKey: string): boolean {
 /** Collection closed: drop its base snapshot. */
 export async function forgetFolderSyncBase(dirKey: string): Promise<void> {
   loadedWithGate.delete(dirKey);
+  selfSnapshots.delete(dirKey);
   if (baseStore) await baseStore.forget(dirKey);
 }
 
@@ -140,33 +200,12 @@ export function clearFolderSync(): void {
   folderSyncDirs.clear();
   pendingSyncConflicts.clear();
   loadedWithGate.clear();
+  selfSnapshots.clear();
   baseStore = null;
 }
 
 function toRelative(directoryPath: string, filePath: string): string {
   return path.relative(directoryPath, filePath).split(path.sep).join('/');
-}
-
-function isSafeRelative(relativePath: string): boolean {
-  return (
-    !path.isAbsolute(relativePath) &&
-    !relativePath.split(/[/\\]/).some((segment) => segment === '..' || segment === '')
-  );
-}
-
-async function readOrNull(filePath: string): Promise<string | null> {
-  try {
-    return await fsp.readFile(filePath, 'utf8');
-  } catch {
-    return null;
-  }
-}
-
-async function exists(filePath: string): Promise<boolean> {
-  return fsp.stat(filePath).then(
-    () => true,
-    () => false
-  );
 }
 
 async function withRootFile(directoryPath: string, relativePaths: string[]): Promise<string[]> {
@@ -214,8 +253,9 @@ export function folderSyncLoadOptions(directoryPath: string): LoadCollectionDire
   const dirKey = host.watcherKey(directoryPath);
   if (!folderSyncDirs.has(dirKey)) return {};
   return {
+    // Low-confidence look-alikes (iCloud " N", OneDrive "-HOST") stay visible.
     skipFile: async (relativePath) =>
-      (await asConflictCopy(dirKey, directoryPath, relativePath)) !== null,
+      (await asConflictCopy(dirKey, directoryPath, relativePath))?.highConfidence === true,
   };
 }
 
@@ -227,7 +267,57 @@ export async function onCollectionLoaded(
   const dirKey = host.watcherKey(directoryPath);
   if (!folderSyncDirs.has(dirKey)) return;
   loadedWithGate.set(dirKey, new Set(managedFiles.filter(isSafeRelative)));
-  await recordBase(directoryPath, await withRootFile(directoryPath, managedFiles));
+  const files = await withRootFile(directoryPath, managedFiles);
+  selfSnapshots.delete(dirKey);
+  await recordSelf(directoryPath, files);
+  await recordBase(directoryPath, files);
+}
+
+async function recordSelf(
+  directoryPath: string,
+  relativePaths: string[],
+  removed: string[] = []
+): Promise<void> {
+  const dirKey = host.watcherKey(directoryPath);
+  const map = selfSnapshots.get(dirKey) ?? new Map();
+  selfSnapshots.set(dirKey, map);
+  for (const relativePath of relativePaths) {
+    const raw = await readOrNull(path.join(directoryPath, relativePath));
+    if (raw === null) map.delete(relativePath);
+    else
+      map.set(relativePath, {
+        sha256: sha256Hex(raw),
+        document: parseSyncDocument(relativePath, raw),
+      });
+  }
+  for (const relativePath of removed) map.delete(relativePath);
+}
+
+/** Before a save overwrites the folder: archive whatever changed there externally. */
+export async function beforeCollectionSave(directoryPath: string): Promise<void> {
+  const dirKey = host.watcherKey(directoryPath);
+  if (!folderSyncDirs.has(dirKey)) return;
+  const store = getBaseStore();
+  const files = await withRootFile(directoryPath, await host.manifestFiles(directoryPath));
+  for (const relativePath of files) {
+    const disk = await readOrNull(path.join(directoryPath, relativePath));
+    if (disk === null) continue;
+    const known =
+      selfSnapshots.get(dirKey)?.get(relativePath) ?? (await store.get(dirKey, relativePath));
+    if (known && known.sha256 !== sha256Hex(disk)) {
+      await archive(dirKey, relativePath, disk).catch(() => undefined);
+    }
+  }
+}
+
+/** After a save: this renderer's own write is not an external change. */
+export async function onCollectionSaved(
+  directoryPath: string,
+  written: string[],
+  removed: string[]
+): Promise<void> {
+  if (!folderSyncDirs.has(host.watcherKey(directoryPath))) return;
+  await recordSelf(directoryPath, await withRootFile(directoryPath, written), removed);
 }
 
 async function recordBase(directoryPath: string, relativePaths: string[]): Promise<void> {
@@ -242,17 +332,6 @@ async function recordBase(directoryPath: string, relativePaths: string[]): Promi
       error: error instanceof Error ? error.message : String(error),
     });
   }
-}
-
-async function assertNoSymlinkBetween(root: string, target: string): Promise<void> {
-  const trusted = await fsp.realpath(root);
-  const realParent = await fsp.realpath(path.dirname(target));
-  if (realParent !== trusted && !realParent.startsWith(`${trusted}${path.sep}`)) {
-    throw new Error(`Refusing to write through a symbolic link: ${target}`);
-  }
-  const stat = await fsp.lstat(target).catch(() => null);
-  if (stat?.isSymbolicLink())
-    throw new Error(`Refusing to write through a symbolic link: ${target}`);
 }
 
 /** Write (or delete) one existing collection file the way the save path does. */
@@ -287,34 +366,6 @@ async function writeSyncedFile(
 async function removeCopy(dirKey: string, copyPath: string): Promise<void> {
   host.selfWriteStates.get(dirKey)?.expected.set(copyPath, null);
   await fsp.rm(copyPath, { force: true });
-}
-
-/** Keep what is overwritten or removed under userData (0600), pruned by age and size. */
-async function archive(dirKey: string, name: string, content: string): Promise<void> {
-  const root = path.join(app.getPath('userData'), 'sync-conflicts');
-  const folder = path.join(root, sha256Hex(dirKey).slice(0, 16));
-  await fsp.mkdir(folder, { recursive: true, mode: 0o700 });
-  await fsp.writeFile(path.join(folder, `${Date.now()}-${path.basename(name)}`), content, {
-    mode: 0o600,
-  });
-  await pruneArchive(root).catch(() => undefined);
-}
-
-async function pruneArchive(root: string): Promise<void> {
-  const entries: Array<{ file: string; mtime: number; size: number }> = [];
-  for (const entry of await fsp.readdir(root, { recursive: true })) {
-    const file = path.join(root, entry);
-    const stat = await fsp.stat(file).catch(() => null);
-    if (stat?.isFile()) entries.push({ file, mtime: stat.mtimeMs, size: stat.size });
-  }
-  entries.sort((a, b) => a.mtime - b.mtime);
-  let total = entries.reduce((sum, entry) => sum + entry.size, 0);
-  const cutoff = Date.now() - ARCHIVE_MAX_AGE_MS;
-  for (const entry of entries) {
-    if (entry.mtime >= cutoff && total <= ARCHIVE_MAX_BYTES) break;
-    await fsp.rm(entry.file, { force: true });
-    total -= entry.size;
-  }
 }
 
 function syncConflictDetail(input: {
@@ -480,25 +531,13 @@ export async function handleFolderSyncEvent(
   return true;
 }
 
-async function waitForStableFile(filePath: string): Promise<boolean> {
-  let previous = '';
-  for (let attempt = 0; attempt < 5; attempt += 1) {
-    const stat = await fsp.stat(filePath).catch(() => null);
-    if (!stat) return false;
-    const current = `${stat.size}:${stat.mtimeMs}`;
-    if (current === previous) return true;
-    previous = current;
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  return false;
-}
-
-async function scanForConflictCopies(dirKey: string, directoryPath: string): Promise<void> {
+async function scanForConflictCopies(dirKey: string, directoryPath: string): Promise<number> {
   let entries: string[] = [];
+  let found = 0;
   try {
     entries = await fsp.readdir(directoryPath, { recursive: true });
   } catch {
-    return;
+    return 0;
   }
   for (const entry of entries) {
     const relativePath = entry.split(path.sep).join('/');
@@ -509,7 +548,9 @@ async function scanForConflictCopies(dirKey: string, directoryPath: string): Pro
     if (!(await waitForStableFile(copyPath))) continue;
     // A copy that predates this session has no trustworthy base: resolver only.
     await reconcileConflictCopy(dirKey, directoryPath, copyPath, info, true);
+    found += 1;
   }
+  return found;
 }
 
 export async function setFolderSync(
@@ -517,7 +558,7 @@ export async function setFolderSync(
   enabled: boolean,
   rendererClean: boolean,
   senderId: number
-): Promise<{ success: boolean; error?: string }> {
+): Promise<{ success: boolean; error?: string; copiesFound?: number }> {
   const dirKey = host.watcherKey(directoryPath);
   if (!host.isRegistered(directoryPath) || !host.ownersOf(dirKey)?.has(senderId)) {
     return { success: false, error: 'Access denied' };
@@ -534,6 +575,7 @@ export async function setFolderSync(
     if (rendererClean) {
       // The renderer mirrors disk: disk is the base (fixes a base stale from a past session).
       await recordBase(directoryPath, managed);
+      await recordSelf(directoryPath, managed);
     } else {
       const missing: string[] = [];
       for (const relativePath of managed) {
@@ -541,8 +583,8 @@ export async function setFolderSync(
       }
       await recordBase(directoryPath, missing);
     }
-    await scanForConflictCopies(dirKey, directoryPath);
-    return { success: true };
+    const copiesFound = await scanForConflictCopies(dirKey, directoryPath);
+    return { success: true, copiesFound };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
@@ -594,7 +636,8 @@ export async function mergeExternalChanges(
       }
       const local = localFiles[relativePath] ?? null;
       const disk = await readOrNull(path.join(directoryPath, relativePath));
-      const base = await store.get(dirKey, relativePath);
+      const base =
+        selfSnapshots.get(dirKey)?.get(relativePath) ?? (await store.get(dirKey, relativePath));
       if (disk !== null ? base?.sha256 !== sha256Hex(disk) : base !== undefined) {
         externalChange = true;
       }
@@ -633,7 +676,7 @@ export async function mergeExternalChanges(
 
 export async function resolveSyncConflict(
   directoryPath: string,
-  resolution: GitConflictResolution
+  resolution: SyncResolution
 ): Promise<{ success: boolean; error?: string; remaining?: number }> {
   const dirKey = host.watcherKey(directoryPath);
   const pending = pendingSyncConflicts.get(resolution.conflictId);
@@ -641,6 +684,25 @@ export async function resolveSyncConflict(
     return { success: false, error: 'Conflict not found' };
   }
   const { detail } = pending;
+  const copyRelativePath = toRelative(directoryPath, pending.copyPath);
+  if (resolution.kind === 'keep-both') {
+    try {
+      await addToManifest(directoryPath, copyRelativePath);
+    } catch (error) {
+      return { success: false, error: error instanceof Error ? error.message : String(error) };
+    }
+    pendingSyncConflicts.delete(resolution.conflictId);
+    loadedWithGate.get(dirKey)?.add(copyRelativePath);
+    emitSyncConflicts(dirKey, directoryPath);
+    host.sendFileChange(dirKey, { type: 'added', filePath: pending.copyPath, directoryPath });
+    return { success: true, remaining: conflictsFor(dirKey).length };
+  }
+  // Never destroy a file that has since become a request of its own.
+  if (!(await asConflictCopy(dirKey, directoryPath, copyRelativePath))) {
+    pendingSyncConflicts.delete(resolution.conflictId);
+    emitSyncConflicts(dirKey, directoryPath);
+    return { success: false, error: 'This file is now a request of its own; nothing was changed.' };
+  }
   try {
     const originalPath = host.resolveManagedFile(directoryPath, detail.path);
     if (!originalPath) return { success: false, error: 'Conflict not found' };
