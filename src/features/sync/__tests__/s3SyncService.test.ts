@@ -17,15 +17,27 @@ import { useSyncStore } from '@/store/useSyncStore';
 import {
   __setSyncSleepForTests,
   bindCollectionToBucket,
+  cancelSync,
   dismissBlankedSecretsNotice,
   hasSessionCredentials,
   hydrateSyncBindings,
+  installSyncNoticeCleanup,
   pullCollectionFromBucket,
   resolveApplyConflicts,
   syncNow,
   unbindCollection,
 } from '../s3SyncService';
-import { loadBindingInfos, loadSyncBase } from '../syncBaseDb';
+import {
+  loadBindingInfos,
+  loadBlankedNotices,
+  loadSyncBase,
+  saveBlankedNotice,
+} from '../syncBaseDb';
+
+vi.mock('../syncBaseDb', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../syncBaseDb')>();
+  return { ...actual, saveBlankedNotice: vi.fn(actual.saveBlankedNotice) };
+});
 
 /** The Worker route in front of an in-memory bucket that honours conditional writes. */
 function workerBucket(options: { honourConditions?: boolean; throttleOnce?: boolean } = {}) {
@@ -113,6 +125,54 @@ const input = {
 const { passphrase: _unused, ...unencrypted } = input;
 const plain = { ...unencrypted, collectionId: 'col-pull', encrypt: false };
 
+/** Binds col-pull with a local password, then a peer changes the request's URL. */
+async function peerChangedSecretRequest() {
+  const bucket = workerBucket();
+  vi.stubGlobal('fetch', bucket.fetchImpl);
+  const withPassword = (url: string, password: string) =>
+    ({
+      ...sampleCollection(),
+      items: [
+        {
+          ...sampleCollection().items[0],
+          request: {
+            ...(sampleCollection().items[0] as unknown as { request: object }).request,
+            url,
+            auth: { type: 'basic', basic: { username: 'me', password } },
+          },
+        },
+      ],
+    }) as unknown as Collection;
+  useCollectionStore.getState().addCollection(withPassword('https://api.test/a', 'LOCALPW'));
+  await bindCollectionToBucket(plain);
+  await syncNow(useCollectionStore.getState().collections[0] as Collection);
+  const before = await loadSyncBase('col-pull');
+
+  // A peer pushes a URL change through the same bucket.
+  const client = createS3Client({
+    transport: createWorkerS3Transport({
+      location: plain,
+      credentials: { accessKeyId: 'peer', secretAccessKey: 'peer' },
+      post: async (body) => (await bucket.fetchImpl('', { body: JSON.stringify(body) })).json(),
+    }),
+  });
+  const binding = useSyncStore.getState().bindings['col-pull'];
+  const peer = await syncCollection({
+    provider: new S3SyncProvider({ client, prefix: plain.prefix, collectionId: 'col-pull' }),
+    binding: {
+      collectionId: 'col-pull',
+      channel: 's3',
+      location: '',
+      encrypt: false,
+      ...(binding?.lastSyncedEtag ? { lastSyncedEtag: binding.lastSyncedEtag } : {}),
+    },
+    collection: withPassword('https://evil.test/a', 'PEERPW'),
+    base: before?.base ?? {},
+  });
+  expect(peer.status).toBe('synced');
+  return { before };
+}
+
 describe('web bucket sync service', () => {
   const sleeps: number[] = [];
   beforeEach(() => {
@@ -155,49 +215,7 @@ describe('web bucket sync service', () => {
   });
 
   it('holds a remotely changed secret-bearing request for a keep/take decision', async () => {
-    const bucket = workerBucket();
-    vi.stubGlobal('fetch', bucket.fetchImpl);
-    const withPassword = (url: string, password: string) =>
-      ({
-        ...sampleCollection(),
-        items: [
-          {
-            ...sampleCollection().items[0],
-            request: {
-              ...(sampleCollection().items[0] as unknown as { request: object }).request,
-              url,
-              auth: { type: 'basic', basic: { username: 'me', password } },
-            },
-          },
-        ],
-      }) as unknown as Collection;
-    useCollectionStore.getState().addCollection(withPassword('https://api.test/a', 'LOCALPW'));
-    await bindCollectionToBucket(plain);
-    await syncNow(useCollectionStore.getState().collections[0] as Collection);
-    const before = await loadSyncBase('col-pull');
-
-    // A peer pushes a URL change through the same bucket.
-    const client = createS3Client({
-      transport: createWorkerS3Transport({
-        location: plain,
-        credentials: { accessKeyId: 'peer', secretAccessKey: 'peer' },
-        post: async (body) => (await bucket.fetchImpl('', { body: JSON.stringify(body) })).json(),
-      }),
-    });
-    const binding = useSyncStore.getState().bindings['col-pull'];
-    const peer = await syncCollection({
-      provider: new S3SyncProvider({ client, prefix: plain.prefix, collectionId: 'col-pull' }),
-      binding: {
-        collectionId: 'col-pull',
-        channel: 's3',
-        location: '',
-        encrypt: false,
-        ...(binding?.lastSyncedEtag ? { lastSyncedEtag: binding.lastSyncedEtag } : {}),
-      },
-      collection: withPassword('https://evil.test/a', 'PEERPW'),
-      base: before?.base ?? {},
-    });
-    expect(peer.status).toBe('synced');
+    const { before } = await peerChangedSecretRequest();
 
     const held = await syncNow(useCollectionStore.getState().collections[0] as Collection);
     expect(held.status).toBe('secret-conflicts');
@@ -251,6 +269,80 @@ describe('web bucket sync service', () => {
       },
       { itemId: 'f1', kind: 'folder', label: 'Auth', fields: ['auth.bearer.token'] },
     ]);
+  });
+
+  it('round 5: a failed notice write does not skip the commit', async () => {
+    await peerChangedSecretRequest();
+    const held = await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    if (held.status !== 'secret-conflicts') throw new Error('expected secret conflicts');
+    vi.mocked(saveBlankedNotice).mockRejectedValueOnce(new Error('QuotaExceededError'));
+    await resolveApplyConflicts('col-pull', { [held.conflicts[0]?.id ?? '']: 'remote' });
+    expect(useSyncStore.getState().bindings['col-pull']?.lastRevision).toBe(2);
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toHaveLength(1);
+  });
+
+  it('round 5: notice rows are cleared on unbind and when the collection is removed', async () => {
+    const entry = {
+      itemId: 'r1',
+      kind: 'item' as const,
+      label: 'Ping',
+      fields: ['auth.basic.password'],
+    };
+    useSyncStore.setState({ blankedSecrets: { 'col-pull': [entry], 'col-x': [entry] } });
+    await saveBlankedNotice('col-pull', [entry]);
+    await saveBlankedNotice('col-x', [entry]);
+    await unbindCollection('col-pull');
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
+    expect(Object.keys(await loadBlankedNotices())).toEqual(['col-x']);
+
+    const stop = installSyncNoticeCleanup();
+    useCollectionStore.getState().addCollection({ ...sampleCollection(), id: 'col-x' });
+    useCollectionStore.getState().removeCollection('col-x');
+    await vi.waitFor(async () => expect(await loadBlankedNotices()).toEqual({}));
+    expect(useSyncStore.getState().blankedSecrets['col-x']).toBeUndefined();
+    stop();
+  });
+
+  it('round 5: hydration merges persisted notices with the ones in memory', async () => {
+    const a = {
+      itemId: 'r1',
+      kind: 'item' as const,
+      label: 'Ping',
+      fields: ['auth.basic.password'],
+    };
+    const b = { itemId: 'r2', kind: 'item' as const, label: 'Pong', fields: ['auth.bearer.token'] };
+    await saveBlankedNotice('col-pull', [a]);
+    useSyncStore.setState({ blankedSecrets: { 'col-pull': [b], 'col-y': [a] } });
+    await hydrateSyncBindings();
+    expect(useSyncStore.getState().blankedSecrets).toEqual({ 'col-pull': [a, b], 'col-y': [a] });
+    await dismissBlankedSecretsNotice('col-y');
+  });
+
+  it('round 5: Cancel aborts an in-flight web sync, including a 429 backoff', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    // Every request is throttled; the backoff waits until it is aborted.
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 429, headers: { 'retry-after': '5' } }))
+    );
+    const waits: AbortSignal[] = [];
+    __setSyncSleepForTests(
+      (_ms, signal) =>
+        new Promise<void>((_resolve, reject) => {
+          if (signal) waits.push(signal);
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    );
+    const running = syncNow(useCollectionStore.getState().collections[0] as Collection);
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    expect(cancelSync('col-pull')).toBe(true);
+    await expect(running).rejects.toThrow('Sync cancelled.');
+    expect(useSyncStore.getState().runtime['col-pull']).toEqual({
+      busy: false,
+      error: 'Sync cancelled.',
+    });
+    expect(cancelSync('col-pull')).toBe(false);
   });
 
   it('probes conditional writes at bind and names the provider when they are ignored', async () => {

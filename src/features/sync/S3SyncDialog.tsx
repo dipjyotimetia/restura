@@ -25,6 +25,7 @@ import {
   bindCollectionToBucket,
   hasSessionCredentials,
   hydrateSyncBindings,
+  installSyncNoticeCleanup,
   pullCollectionFromBucket,
   unlockSessionCredentials,
 } from './s3SyncService';
@@ -61,6 +62,8 @@ export function S3SyncDialogHost() {
       hydrated = false;
     });
   }, [enabled]);
+  // A removed collection takes its "re-enter secrets" notice with it.
+  useEffect(() => (enabled ? installSyncNoticeCleanup() : undefined), [enabled]);
   if (!enabled) return null;
   const notice = <BlankedSecretsNotice />;
   if (!target || (target.mode === 'collection' && !collection)) return notice;

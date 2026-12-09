@@ -295,6 +295,34 @@ describe('desktop bucket sync IPC', () => {
     });
   });
 
+  it('cancels an in-flight sync through IPC', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    let started!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    b.fetcher = (req) =>
+      new Promise((_resolve, reject) => {
+        started();
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    const running = ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    await hung;
+    expect(await ipc(IPC.s3Sync.cancel, { collectionId: 'col-1' })).toEqual({
+      ok: true,
+      result: true,
+    });
+    expect(await running).toEqual({ ok: false, error: 'Sync cancelled.' });
+    // Nothing in flight: cancelling again is a no-op.
+    expect(await ipc(IPC.s3Sync.cancel, { collectionId: 'col-1' })).toEqual({
+      ok: true,
+      result: false,
+    });
+  });
+
   it('reports a DNS or connect failure as unreachable, not as a blocked endpoint', async () => {
     __setS3SyncDepsForTests({
       makeFetcher: async () => {

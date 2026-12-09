@@ -36,8 +36,8 @@ interface SyncStore {
   blankedSecrets: Record<string, BlankedSecrets[]>;
   /** Merges entries, deduped by item id and field. */
   addBlankedSecrets: (collectionId: string, entries: BlankedSecrets[]) => void;
-  /** Hydration: the persisted notices (see `syncBaseDb.ts`). */
-  replaceBlankedSecrets: (blankedSecrets: Record<string, BlankedSecrets[]>) => void;
+  /** Hydration: merges the persisted notices (see `syncBaseDb.ts`) into memory. */
+  mergeBlankedSecrets: (persisted: Record<string, BlankedSecrets[]>) => void;
   dismissBlankedSecrets: (collectionId: string) => void;
 }
 
@@ -87,7 +87,14 @@ export const useSyncStore = create<SyncStore>()((set) => ({
             },
           }
     ),
-  replaceBlankedSecrets: (blankedSecrets) => set({ blankedSecrets }),
+  mergeBlankedSecrets: (persisted) =>
+    set((s) => {
+      const merged = { ...s.blankedSecrets };
+      for (const [collectionId, entries] of Object.entries(persisted)) {
+        merged[collectionId] = mergeBlanked(entries, s.blankedSecrets[collectionId] ?? []);
+      }
+      return { blankedSecrets: merged };
+    }),
   dismissBlankedSecrets: (collectionId) =>
     set((s) => {
       const { [collectionId]: _gone, ...rest } = s.blankedSecrets;

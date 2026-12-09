@@ -265,7 +265,7 @@ class Reconciler {
     const seen = new Map<string, number>();
     const out = pulled.map((item, p) => {
       // Names are escaped so crafted names (containing / # :) cannot collide.
-      const base = `${item.type}:${encodeURIComponent(item.name)}`;
+      const base = `${item.type}:${escapeName(item.name)}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const path = `${parent}/${base}#${n}`;
@@ -280,11 +280,15 @@ class Reconciler {
           : match;
       }
       const remote = pair?.ambiguous ? item : withPrivate(setRequestId(item, match.id), match);
+      // An ambiguous twin pairing takes the pulled node as is (no withPrivate),
+      // so the match's own private variables would be dropped silently.
+      const localHoldsSecrets =
+        holdsSecrets(nodeShell(match)) || (pair?.ambiguous === true && ownPrivateVariables(match));
       const chosen = this.decide(
         path,
         isFolder(item) ? 'folder' : 'item',
         item.name,
-        holdsSecrets(nodeShell(match)),
+        localHoldsSecrets,
         match,
         remote
       );
@@ -296,7 +300,7 @@ class Reconciler {
     const gone = new Map<string, number>();
     local.forEach((node, i) => {
       if (used.has(i)) return;
-      const base = `${node.type}:${encodeURIComponent(node.name)}`;
+      const base = `${node.type}:${escapeName(node.name)}`;
       const n = gone.get(base) ?? 0;
       gone.set(base, n + 1);
       // Private variables never sync, so the remote cannot bring them back:
@@ -339,6 +343,28 @@ class Reconciler {
     const { _oc: _dropped, ...rest } = next;
     return rest as unknown as CollectionItem;
   }
+}
+
+/** Lone UTF-16 surrogates, which encodeURIComponent rejects with a URIError. */
+const LONE_SURROGATE = /([\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF])/;
+
+/**
+ * Escapes a name for a conflict-id path segment so `/`, `#` and `:` cannot
+ * collide, without throwing: a lone surrogate becomes `%uXXXX`, which no
+ * escaped name can produce (encodeURIComponent turns a literal `%` into `%25`).
+ */
+function escapeName(name: string): string {
+  return name
+    .split(LONE_SURROGATE)
+    .map((part, i) =>
+      i % 2 === 1 ? `%u${part.charCodeAt(0).toString(16).toUpperCase()}` : encodeURIComponent(part)
+    )
+    .join('');
+}
+
+function ownPrivateVariables(node: CollectionItem): boolean {
+  const variables = (node as CollectionItem & { variables?: Variable[] }).variables ?? [];
+  return variables.some((v) => v.private);
 }
 
 function hasPrivateVariables(node: CollectionItem): boolean {

@@ -231,6 +231,7 @@ describe('IPC channel registry shape', () => {
         "IPC.owsWorkspace.load": "ows-workspace:load",
         "IPC.owsWorkspace.save": "ows-workspace:save",
         "IPC.s3Sync.bind": "s3-sync:bind",
+        "IPC.s3Sync.cancel": "s3-sync:cancel",
         "IPC.s3Sync.commit": "s3-sync:commit",
         "IPC.s3Sync.list": "s3-sync:list",
         "IPC.s3Sync.sync": "s3-sync:sync",

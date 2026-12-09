@@ -27,6 +27,7 @@ export const STORAGE_IPC = {
     sync: 's3-sync:sync',
     unbind: 's3-sync:unbind',
     commit: 's3-sync:commit',
+    cancel: 's3-sync:cancel',
   },
   owsWorkspace: {
     list: 'ows-workspace:list',

@@ -271,6 +271,18 @@ export async function s3SyncUnbind(collectionId: string): Promise<true> {
   });
 }
 
+/** The running sync per collection, so the renderer can cancel it. */
+const inFlight = new Map<string, AbortController>();
+
+/** Aborts the collection's in-flight sync; false when none is running. */
+export function s3SyncCancel(collectionId: string): boolean {
+  const controller = inFlight.get(collectionId);
+  if (!controller) return false;
+  controller.abort(new Error('Sync cancelled.'));
+  inFlight.delete(collectionId);
+  return true;
+}
+
 export async function s3SyncRun(input: {
   collectionId: string;
   collection: Collection;
@@ -280,15 +292,21 @@ export async function s3SyncRun(input: {
 }): Promise<S3SyncRunResult> {
   const network = input.network ?? DEFAULT_NETWORK;
   return serialised(`run:${input.collectionId}`, async () => {
+    const controller = new AbortController();
+    inFlight.set(input.collectionId, controller);
     const connection = pinnedFetcher(network);
     try {
-      return await runWith(connection.fetcher);
+      return await runWith(connection.fetcher, controller.signal);
+    } catch (error) {
+      if (controller.signal.aborted) throw new Error('Sync cancelled.');
+      throw error;
     } finally {
+      if (inFlight.get(input.collectionId) === controller) inFlight.delete(input.collectionId);
       await connection.close();
     }
   });
 
-  async function runWith(fetcher: Fetcher): Promise<S3SyncRunResult> {
+  async function runWith(fetcher: Fetcher, signal: AbortSignal): Promise<S3SyncRunResult> {
     const record = (await loadBindings())[input.collectionId];
     if (!record) throw new Error('This collection is not bound to a bucket.');
     const secretAccessKey = resolveInternalSecretHandle(record.secretKeyHandle, SECRET_SCOPE);
@@ -314,7 +332,10 @@ export async function s3SyncRun(input: {
         ? resolveInternalSecretHandle(record.passphraseHandle, SECRET_SCOPE)
         : undefined;
       if (!passphrase) throw new Error('The sync passphrase is missing; bind again.');
-      encryption = await deriveSyncKeys(passphrase, await ensureSyncKdf(client, record.prefix));
+      encryption = await deriveSyncKeys(
+        passphrase,
+        await ensureSyncKdf(client, record.prefix, signal)
+      );
     }
     const base = await readJson<SyncBase>(baseFile(input.collectionId), {});
     const resolutions = input.resolutions;
@@ -337,6 +358,7 @@ export async function s3SyncRun(input: {
       ...(encryption ? { encryption } : {}),
       ...(resolutions ? { resolutions } : {}),
       ...(input.adoptRemote ? { adoptRemote: true } : {}),
+      signal,
     });
     if (result.status === 'conflicts') {
       return { status: 'conflicts', conflicts: result.conflicts };
@@ -433,6 +455,9 @@ export function registerS3SyncIPC(): void {
   command(IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));
   command(IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
     s3SyncUnbind(collectionId)
+  );
+  command(IPC.s3Sync.cancel, S3SyncCollectionIdSchema, async ({ collectionId }) =>
+    s3SyncCancel(collectionId)
   );
 }
 

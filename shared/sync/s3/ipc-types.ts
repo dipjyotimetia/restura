@@ -77,4 +77,6 @@ export interface ElectronS3SyncAPI {
   }): Promise<S3SyncIpcResult<S3SyncRunResult>>;
   commit(input: { collectionId: string; commitToken: string }): Promise<S3SyncIpcResult<true>>;
   unbind(collectionId: string): Promise<S3SyncIpcResult<true>>;
+  /** Aborts the collection's in-flight sync; `false` when none was running. */
+  cancel(collectionId: string): Promise<S3SyncIpcResult<boolean>>;
 }

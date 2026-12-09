@@ -142,6 +142,14 @@ export function validateS3Endpoint(endpoint: string, validation: URLValidationOp
   // is allowed) or private (RFC 1918 / ULA literals and LAN-only names such as
   // minio.lan, when private networks are allowed). Every public host needs https.
   if (url.protocol === 'http:' && !plainHttpAllowed(url.hostname, validation)) {
+    const host = url.hostname.toLowerCase();
+    // e.g. a docker-compose service name: say how to reach it instead.
+    if (/^[a-z0-9-]+$/.test(host) && !isLoopbackAddress(host)) {
+      throw new S3Error(
+        'invalid-config',
+        `Plain http needs a LAN address: "${host}" is a single-label name. Use its LAN IP, a .internal or .lan alias (e.g. ${host}.internal), or https.`
+      );
+    }
     throw new S3Error('invalid-config', 'The endpoint must use https.');
   }
   if (

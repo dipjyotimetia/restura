@@ -6,6 +6,7 @@ import { useSyncStore } from '@/store/useSyncStore';
 import { SecretConflictChoices } from './SecretConflictChoices';
 import { SyncConflictResolver } from './SyncConflictResolver';
 import {
+  cancelSync,
   hasSessionCredentials,
   resolveApplyConflicts,
   syncNow,
@@ -13,7 +14,8 @@ import {
 } from './s3SyncService';
 
 /**
- * Per-collection bucket sync status: last synced, Sync now, Disconnect, and
+ * Per-collection bucket sync status: last synced, Sync now (Cancel while it
+ * runs), Disconnect, and
  * the conflict resolver when the last attempt stopped on conflicts. The
  * service reconciles any pulled collection into the collection store (local
  * ids, inline secrets and private variables kept) before committing the base.
@@ -83,6 +85,11 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
           <Button size="sm" onClick={() => run()} disabled={runtime?.busy}>
             {runtime?.busy ? 'Syncing…' : 'Sync now'}
           </Button>
+          {runtime?.busy && (
+            <Button size="sm" variant="ghost" onClick={() => cancelSync(collection.id)}>
+              Cancel sync
+            </Button>
+          )}
           <Button size="sm" variant="outline" onClick={disconnect} disabled={runtime?.busy}>
             Disconnect
           </Button>

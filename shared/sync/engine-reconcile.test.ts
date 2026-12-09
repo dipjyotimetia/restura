@@ -452,4 +452,64 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     expect(new Set(ids).size).toBe(ids.length);
     expect(ids.length).toBeGreaterThan(1);
   });
+
+  describe('private variables on ambiguous same-name twins (round 5 M-1)', () => {
+    const priv = [{ id: 'v1', key: 'mine', value: 'PRIVATEVAL', enabled: true, private: true }];
+    const region = [{ id: 'v2', key: 'region', value: 'eu', enabled: true }];
+    const folder = (id: string, variables: unknown[], url = 'https://api.test/x') =>
+      ({
+        id,
+        name: 'Auth',
+        type: 'folder',
+        variables,
+        items: [http(`${id}-r`, 'Get', { url })],
+      }) as unknown as CollectionItem;
+    const keepAll = (local: Collection, remote: Collection) => {
+      const held = reconcilePulledCollection(local, remote);
+      return {
+        held,
+        kept: reconcilePulledCollection(
+          local,
+          remote,
+          Object.fromEntries(held.conflicts.map((c) => [c.id, 'local' as const]))
+        ),
+      };
+    };
+
+    it('probe 1: a peer edits Auth and adds a second Auth sibling', () => {
+      const local = coll([folder('f1', priv)]);
+      // The sibling differs from the local Auth too, so neither is an untouched match.
+      const other = [{ id: 'v3', key: 'other', value: '1', enabled: true }];
+      const remote = pull(coll([folder('f1', region), folder('f2', other, 'https://api.test/y')]));
+      const { held, kept } = keepAll(local, remote);
+      expect(held.conflicts.map((c) => c.kind)).toEqual(['folder']);
+      expect(json(held.collection)).toContain('PRIVATEVAL');
+      expect(json(kept.collection)).toContain('PRIVATEVAL');
+    });
+
+    it('probe 2: two local Auth twins, one with a private variable, both changed remotely', () => {
+      const local = coll([folder('f1', priv), folder('f2', [])]);
+      const remote = pull(
+        coll([
+          folder('f1', region, 'https://api.test/a'),
+          folder('f2', region, 'https://api.test/b'),
+        ])
+      );
+      const { held, kept } = keepAll(local, remote);
+      expect(held.conflicts.map((c) => c.kind)).toEqual(['folder']);
+      expect(json(kept.collection)).toContain('PRIVATEVAL');
+    });
+  });
+
+  it('round 5: names with lone surrogates do not throw and keep distinct ids', () => {
+    const local = coll([
+      http('r1', '\uD800', basic('me', 'PW1')),
+      http('r2', '\uD801', basic('me', 'PW2')),
+      http('r3', '%uD800', basic('me', 'PW3')),
+    ]);
+    const held = reconcilePulledCollection(local, pull(coll([])));
+    const ids = held.conflicts.map((c) => c.id);
+    expect(ids).toHaveLength(3);
+    expect(new Set(ids).size).toBe(3);
+  });
 });

@@ -311,6 +311,16 @@ describe('round 4 client nits', () => {
       return { status, retryAfter: '10', body: new Uint8Array(0) };
     };
 
+  it('names the workaround when a single-label name is refused over plain http', () => {
+    expect(() =>
+      resolveS3ObjectUrl({ ...location, endpoint: 'http://minio:9000', addressing: 'path' }, 'k', {
+        allowPrivateIPs: true,
+      })
+    ).toThrow(
+      'Plain http needs a LAN address: "minio" is a single-label name. Use its LAN IP, a .internal or .lan alias (e.g. minio.internal), or https.'
+    );
+  });
+
   it('allows plain http only for private literals and LAN suffixes, not single-label names', () => {
     for (const endpoint of ['http://ai', 'http://com', 'http://minio']) {
       expect(() =>

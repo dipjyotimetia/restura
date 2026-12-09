@@ -199,12 +199,33 @@ export async function unbindCollection(collectionId: string): Promise<void> {
   await clearSyncBase(collectionId);
   if (!electron) await deleteBindingInfo(collectionId);
   useSyncStore.getState().removeBinding(collectionId);
+  await dismissBlankedSecretsNotice(collectionId).catch(logNoticeWriteFailure);
 }
 
-let sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+type Sleep = (ms: number, signal?: AbortSignal) => Promise<void>;
+
+/** A backoff wait that a cancelled sync interrupts at once. */
+const abortableSleep: Sleep = (ms, signal) =>
+  new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason);
+      return;
+    }
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason);
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
+
+let sleep: Sleep = abortableSleep;
 
 /** Tests replace the backoff timer. */
-export function __setSyncSleepForTests(next: (ms: number) => Promise<void>): void {
+export function __setSyncSleepForTests(next: Sleep): void {
   sleep = next;
 }
 
@@ -234,7 +255,7 @@ async function postToWorker(
       ...(signal ? { signal } : {}),
     });
     if (response.status === 429 && attempt < MAX_THROTTLE_RETRIES) {
-      await sleep(retryDelayMs(response.headers.get('retry-after'), attempt));
+      await sleep(retryDelayMs(response.headers.get('retry-after'), attempt), signal);
       continue;
     }
     const json = (await response.json()) as S3SyncWireResponse & { error?: string };
@@ -277,8 +298,9 @@ async function commitWeb(collectionId: string, token: string): Promise<void> {
 async function runWeb(
   binding: S3SyncBindingInfo,
   collection: Collection,
-  resolutions?: SyncResolutions,
-  adoptRemote?: boolean
+  resolutions: SyncResolutions | undefined,
+  adoptRemote: boolean | undefined,
+  signal: AbortSignal
 ): Promise<S3SyncRunResult> {
   const secrets = sessionSecrets.get(binding.collectionId);
   if (!secrets) throw new Error('Enter the bucket credentials for this session first.');
@@ -293,7 +315,7 @@ async function runWeb(
     if (!secrets.passphrase) throw new Error('Enter the sync passphrase first.');
     secrets.keys = await deriveSyncKeys(
       secrets.passphrase,
-      await ensureSyncKdf(client, binding.prefix)
+      await ensureSyncKdf(client, binding.prefix, signal)
     );
     // Keep only the derived (non-extractable) keys in memory.
     delete secrets.passphrase;
@@ -318,6 +340,7 @@ async function runWeb(
     ...(secrets.keys ? { encryption: secrets.keys } : {}),
     ...(resolutions ? { resolutions } : {}),
     ...(adoptRemote ? { adoptRemote: true } : {}),
+    signal,
   });
   if (result.status === 'conflicts') return { status: 'conflicts', conflicts: result.conflicts };
   const lastSyncedAt = new Date().toISOString();
@@ -379,7 +402,11 @@ async function applyPulledCollection(
   if (reconciled.blanked.length > 0) {
     useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
     // Persisted (web and desktop renderer) so the notice outlives a reload.
-    await saveBlankedNotice(sent.id, useSyncStore.getState().blankedSecrets[sent.id] ?? []);
+    // Best-effort: the collection is already applied, so a storage failure
+    // must not skip the commit (the notice still shows for this session).
+    await saveBlankedNotice(sent.id, useSyncStore.getState().blankedSecrets[sent.id] ?? []).catch(
+      logNoticeWriteFailure
+    );
   }
   return [];
 }
@@ -419,6 +446,8 @@ export async function syncNow(
   store.setRuntime(collection.id, { busy: true });
   pendingApply.delete(collection.id);
   const electron = getElectronAPI();
+  const controller = new AbortController();
+  inFlight.set(collection.id, controller);
   try {
     let result: S3SyncRunResult;
     if (electron) {
@@ -432,8 +461,16 @@ export async function syncNow(
         })
       );
     } else {
-      result = await runWeb(binding, collection, resolutions, options.adoptRemote);
+      result = await runWeb(
+        binding,
+        collection,
+        resolutions,
+        options.adoptRemote,
+        controller.signal
+      );
     }
+    // Cancelled while the result was on its way: apply nothing.
+    controller.signal.throwIfAborted();
     if (result.status === 'synced') {
       // Phase two: apply, then commit. A throw here keeps the previous base.
       if (result.pulledCollection) {
@@ -462,14 +499,37 @@ export async function syncNow(
           : { busy: false }
       );
     return result;
-  } catch (error) {
+  } catch (caught) {
+    const error = controller.signal.aborted ? new Error(SYNC_CANCELLED) : caught;
     if (!electron) pendingWeb.delete(collection.id);
     useSyncStore.getState().setRuntime(collection.id, {
       busy: false,
       error: error instanceof Error ? error.message : 'Sync failed.',
     });
     throw error;
+  } finally {
+    if (inFlight.get(collection.id) === controller) inFlight.delete(collection.id);
   }
+}
+
+const SYNC_CANCELLED = 'Sync cancelled.';
+/** The running syncNow per collection (web and desktop), for Cancel. */
+const inFlight = new Map<string, AbortController>();
+
+/**
+ * Cancels the collection's in-flight sync: aborts the Worker requests and any
+ * throttle backoff on web, and the main-process run on desktop. Nothing is
+ * applied or committed; the next sync starts from the previous base.
+ * Returns false when no sync is running.
+ */
+export function cancelSync(collectionId: string): boolean {
+  const controller = inFlight.get(collectionId);
+  if (!controller) return false;
+  inFlight.delete(collectionId);
+  controller.abort(new Error(SYNC_CANCELLED));
+  const electron = getElectronAPI();
+  if (electron) void electron.s3Sync.cancel(collectionId).catch(() => undefined);
+  return true;
 }
 
 /**
@@ -548,7 +608,31 @@ export async function hydrateSyncBindings(): Promise<void> {
   const electron = getElectronAPI();
   const store = useSyncStore.getState();
   store.replaceBindings(electron ? unwrap(await electron.s3Sync.list()) : await loadBindingInfos());
-  store.replaceBlankedSecrets(await loadBlankedNotices());
+  store.mergeBlankedSecrets(await loadBlankedNotices());
+}
+
+function logNoticeWriteFailure(error: unknown): void {
+  // The error's name only: never entries, labels or values.
+  console.warn(
+    `[sync] could not save the re-enter-secrets notice (${error instanceof Error ? error.name : 'unknown'})`
+  );
+}
+
+/**
+ * Drops a collection's notice (memory and Dexie) when the collection is
+ * removed. Only reacts to a removal (present before, gone now), so an
+ * unhydrated, empty collection list never wipes notices. Returns unsubscribe.
+ */
+export function installSyncNoticeCleanup(): () => void {
+  return useCollectionStore.subscribe((state, previous) => {
+    if (state.collections === previous.collections) return;
+    const now = new Set(state.collections.map((c) => c.id));
+    for (const { id } of previous.collections) {
+      if (!now.has(id) && useSyncStore.getState().blankedSecrets[id]) {
+        void dismissBlankedSecretsNotice(id).catch(logNoticeWriteFailure);
+      }
+    }
+  });
 }
 
 /** Dismisses the "re-enter secrets" notice for a collection, for good. */

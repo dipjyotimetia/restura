@@ -10,6 +10,7 @@ import type { SyncBase } from '@shared/sync/engine';
 import type { BlankedSecrets } from '@shared/sync/engine-reconcile';
 import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
 import Dexie, { type Table } from 'dexie';
+import { signalDbClosed } from '@/lib/shared/persistence/storageEvents';
 
 interface SyncBaseRow {
   collectionId: string;
@@ -33,6 +34,14 @@ class SyncBaseDB extends Dexie {
       bases: 'collectionId',
       bindings: 'collectionId',
       notices: 'collectionId',
+    });
+    // Another tab upgrades this schema: close (so it is not blocked) and raise
+    // the app's "storage closed, reload" signal, as the main database does,
+    // instead of failing later writes with a VersionError.
+    this.on('versionchange', () => {
+      this.close();
+      signalDbClosed();
+      return false;
     });
   }
 }
