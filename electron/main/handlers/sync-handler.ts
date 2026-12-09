@@ -19,6 +19,7 @@ import {
   ensureSyncKdf,
   probeConditionalWrites,
   resolveS3ObjectUrl,
+  S3Error,
   type S3Location,
   S3SyncProvider,
   s3ProviderLabel,
@@ -152,7 +153,15 @@ function pinnedFetcher(network: S3SyncNetwork): { fetcher: Fetcher; close: () =>
   let pinned: Promise<{ fetcher: Fetcher; close: () => Promise<void> }> | undefined;
   return {
     fetcher: async (req) => {
-      pinned ??= deps.makeFetcher(req.url, network);
+      // Keep the SSRF guard's reason (it names the host or address, never a
+      // credential or signed URL); the signing transport would otherwise
+      // replace it with a generic "could not reach".
+      pinned ??= deps.makeFetcher(req.url, network).catch((error: unknown) => {
+        throw new S3Error(
+          'invalid-config',
+          `The endpoint is not allowed: ${error instanceof Error ? error.message : 'blocked'}.`
+        );
+      });
       return (await pinned).fetcher(req);
     },
     close: async () => {

@@ -18,6 +18,7 @@ import { getElectronAPI } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
+import { BlankedSecretsNotice } from './BlankedSecretsNotice';
 import { S3SyncStatus } from './S3SyncStatus';
 import { S3_PRESETS, type S3PresetId } from './s3Presets';
 import {
@@ -60,17 +61,21 @@ export function S3SyncDialogHost() {
       hydrated = false;
     });
   }, [enabled]);
-  if (!enabled || !target) return null;
-  if (target.mode === 'collection' && !collection) return null;
+  if (!enabled) return null;
+  const notice = <BlankedSecretsNotice />;
+  if (!target || (target.mode === 'collection' && !collection)) return notice;
   return (
-    <S3SyncDialog
-      key={target.mode === 'collection' ? target.collectionId : 'pull'}
-      {...(collection ? { collection } : {})}
-      open
-      onOpenChange={(open) => {
-        if (!open) openDialog(null);
-      }}
-    />
+    <>
+      {notice}
+      <S3SyncDialog
+        key={target.mode === 'collection' ? target.collectionId : 'pull'}
+        {...(collection ? { collection } : {})}
+        open
+        onOpenChange={(open) => {
+          if (!open) openDialog(null);
+        }}
+      />
+    </>
   );
 }
 

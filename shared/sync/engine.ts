@@ -118,7 +118,8 @@ export type SyncIntegrityCode =
   | 'index-auth'
   | 'hash-mismatch'
   | 'blob-mismatch'
-  | 'revision';
+  | 'revision'
+  | 'resolution';
 
 export class SyncIntegrityError extends Error {
   readonly code: SyncIntegrityCode;
@@ -205,6 +206,25 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
         for (const [path, content] of answers) {
           if (content === null) merged.delete(path);
           else merged.set(path, content);
+        }
+        // Hand-edited answers bypassed prepareCollectionForSync: run them
+        // through it (parse → always-on redaction → layout) so a secret
+        // typed into the merge editor never reaches the bucket or the base.
+        if ([...answers.values()].some((content) => content !== null)) {
+          const clean = prepareCollectionForSync(
+            layoutFilesToCollection(Object.fromEntries(merged), input.binding.collectionId)
+          ).files;
+          for (const [path, content] of answers) {
+            if (content === null) continue;
+            const redacted = clean[path];
+            if (redacted === undefined) {
+              throw new SyncIntegrityError(
+                `The resolved content for ${path} is not a valid collection file.`,
+                'resolution'
+              );
+            }
+            merged.set(path, redacted);
+          }
         }
       }
     }

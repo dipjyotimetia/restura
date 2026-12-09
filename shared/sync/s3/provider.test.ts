@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem } from '../../types';
 import { syncCollection } from '../engine';
 import { deriveSyncKeys } from '../engine-crypto';
-import { SyncBlobExistsError } from '../engine-types';
+import { isSyncBlobExistsError, SyncBlobExistsError } from '../engine-types';
 import { SyncConflictError } from '../types';
 import { createS3Client, type S3Transport, type S3WireRequest } from './client';
 import {
@@ -230,5 +230,35 @@ describe('S3SyncProvider', () => {
     ).catch((e: unknown) => e);
     expect((err as { code?: string }).code).toBe('cas-unsupported');
     expect((err as Error).message).toMatch(/^Lax Cloud did not honour If-None-Match/);
+  });
+
+  it('does not report a 409 on a blob PUT as an existing blob, and needs an ETag on the manifest PUT', async () => {
+    const methods: string[] = [];
+    const transport: S3Transport = async (req) => {
+      methods.push(req.method);
+      if (req.method === 'PUT' && req.key.includes('/blobs/')) {
+        return { status: 409, body: new Uint8Array(0) };
+      }
+      if (req.method === 'PUT') return { status: 200, body: new Uint8Array(0) };
+      return { status: 200, etag: '"h"', body: new Uint8Array(0) };
+    };
+    const provider = new S3SyncProvider({
+      client: createS3Client({ transport, sleep: async () => {} }),
+      prefix: 'p',
+      collectionId: 'c1',
+    });
+    const blobErr = await provider
+      .putObject(`blobs/${'a'.repeat(64)}`, new Uint8Array(1))
+      .catch((e) => e);
+    expect(isSyncBlobExistsError(blobErr)).toBe(false);
+    expect((blobErr as Error).message).toMatch(/concurrent/i);
+    methods.length = 0;
+    const manifestErr = await provider
+      .putManifest({ version: 1, revision: 1, updatedAt: '', writer: 'w', files: {} } as never, {
+        ifMatch: null,
+      })
+      .catch((e) => e);
+    expect((manifestErr as { code?: string }).code).toBe('bad-response');
+    expect(methods).toEqual(['PUT']);
   });
 });

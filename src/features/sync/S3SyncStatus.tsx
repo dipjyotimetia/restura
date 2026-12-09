@@ -3,6 +3,7 @@ import type { Collection } from '@shared/types';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useSyncStore } from '@/store/useSyncStore';
+import { SecretConflictChoices } from './SecretConflictChoices';
 import { SyncConflictResolver } from './SyncConflictResolver';
 import {
   hasSessionCredentials,
@@ -55,9 +56,6 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
       toast.error(error instanceof Error ? error.message : 'Sync failed.');
     }
   };
-  const chooseAll = (choice: 'local' | 'remote') =>
-    choose(Object.fromEntries((runtime?.secretConflicts ?? []).map((c) => [c.id, choice])));
-
   const disconnect = async () => {
     try {
       await unbindCollection(collection.id);
@@ -96,22 +94,11 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
         </p>
       )}
       {runtime?.secretConflicts && runtime.secretConflicts.length > 0 && (
-        <fieldset className="grid gap-2 rounded border p-2" aria-label="Secret conflicts">
-          <p className="text-xs">
-            These items changed in the bucket while this device holds secrets in them (
-            {runtime.secretConflicts.map((c) => c.label).join(', ')}). Restura never moves a local
-            secret onto a changed item. Keep your local version, or take the remote one; taking it
-            leaves its secret fields blank, so you will need to re-enter them.
-          </p>
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => chooseAll('local')}>
-              Keep local
-            </Button>
-            <Button size="sm" variant="outline" onClick={() => chooseAll('remote')}>
-              Take remote (secrets blank)
-            </Button>
-          </div>
-        </fieldset>
+        <SecretConflictChoices
+          key={runtime.secretConflicts.map((c) => c.id).join('|')}
+          conflicts={runtime.secretConflicts}
+          onApply={(choices) => void choose(choices)}
+        />
       )}
       {runtime?.conflicts && runtime.conflicts.length > 0 && (
         <SyncConflictResolver conflicts={runtime.conflicts} onResolved={(r) => run(r)} />

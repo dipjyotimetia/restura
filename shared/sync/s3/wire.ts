@@ -40,6 +40,7 @@ export interface S3SyncWireRequest {
 export interface S3SyncWireResponse {
   status: number;
   etag?: string;
+  retryAfter?: string;
   /** base64url. */
   body?: string;
 }
@@ -114,6 +115,7 @@ export function toWireResponse(res: S3WireResponse): S3SyncWireResponse {
   return {
     status: res.status,
     ...(res.etag ? { etag: res.etag } : {}),
+    ...(res.retryAfter ? { retryAfter: res.retryAfter } : {}),
     ...(res.body.byteLength > 0 ? { body: base64UrlEncode(res.body) } : {}),
   };
 }
@@ -122,6 +124,7 @@ export function fromWireResponse(wire: S3SyncWireResponse): S3WireResponse {
   return {
     status: wire.status,
     ...(wire.etag ? { etag: wire.etag } : {}),
+    ...(wire.retryAfter ? { retryAfter: wire.retryAfter } : {}),
     body: wire.body ? base64UrlDecode(wire.body) : new Uint8Array(0),
   };
 }

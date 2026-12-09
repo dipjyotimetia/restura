@@ -11,6 +11,7 @@
  * Credentials come from the standard AWS chain (env, shared config/SSO,
  * web identity, container/instance metadata) and are never printed.
  */
+import { rmSync } from 'node:fs';
 import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -168,4 +169,35 @@ export async function materializeS3Collection(
     throw error;
   }
   return { directory, cleanup };
+}
+
+interface CleanupProcess {
+  once(event: 'exit' | 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+  exit(code: number): void;
+}
+
+/**
+ * Removes a pulled collection's temp directory when the run ends, including
+ * on Ctrl-C (SIGINT) and SIGTERM, which skip normal `exit` handling unless
+ * someone listens for them. Signals exit with the conventional 128 + n code.
+ */
+export function registerTempDirCleanup(
+  directory: string,
+  proc: CleanupProcess = process as unknown as CleanupProcess
+): void {
+  let done = false;
+  const cleanup = () => {
+    if (done) return;
+    done = true;
+    rmSync(directory, { recursive: true, force: true });
+  };
+  proc.once('exit', cleanup);
+  proc.once('SIGINT', () => {
+    cleanup();
+    proc.exit(130);
+  });
+  proc.once('SIGTERM', () => {
+    cleanup();
+    proc.exit(143);
+  });
 }

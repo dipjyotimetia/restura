@@ -8,7 +8,10 @@ import {
   resolveS3ObjectUrl,
   S3Error,
   type S3Location,
+  type S3Transport,
+  type S3WireRequest,
 } from './client';
+import { createWorkerS3Transport } from './wire';
 
 const location: S3Location = {
   endpoint: 'https://s3.us-east-1.amazonaws.com',
@@ -200,5 +203,101 @@ describe('parseListObjectsV2', () => {
         }
       )
     ).toBe('http://minio.lan:9000/my-bucket/k');
+    // allowLocalhost / allowPrivateIPs open plain http only for hosts that are
+    // actually local or private, not for every public host.
+    for (const endpoint of ['http://s3.example.com', 'http://8.8.8.8:9000']) {
+      expect(() =>
+        resolveS3ObjectUrl({ ...location, endpoint, addressing: 'path' }, 'k', {
+          allowLocalhost: true,
+          allowPrivateIPs: true,
+        })
+      ).toThrow(/https/);
+    }
+    expect(
+      resolveS3ObjectUrl(
+        { ...location, endpoint: 'http://localhost:9000', addressing: 'path' },
+        'k',
+        { allowLocalhost: true }
+      )
+    ).toBe('http://localhost:9000/my-bucket/k');
+    expect(() =>
+      resolveS3ObjectUrl(
+        { ...location, endpoint: 'http://10.0.0.5:9000', addressing: 'path' },
+        'k',
+        { allowLocalhost: true }
+      )
+    ).toThrow();
+  });
+});
+
+describe('throttling (M3)', () => {
+  const throttled = (statuses: number[]) => {
+    const calls: S3WireRequest[] = [];
+    const transport: S3Transport = async (req) => {
+      calls.push(req);
+      const status = statuses.shift() ?? 200;
+      return status === 200
+        ? { status, etag: '"e"', body: new TextEncoder().encode('ok') }
+        : { status, retryAfter: '1', body: new Uint8Array(0) };
+    };
+    return { calls, transport };
+  };
+
+  it('retries idempotent requests on 429/503 honouring Retry-After, then gives up', async () => {
+    const sleeps: number[] = [];
+    const { calls, transport } = throttled([503, 429]);
+    const client = createS3Client({
+      transport,
+      sleep: async (ms) => void sleeps.push(ms),
+      random: () => 0,
+    });
+    expect((await client.getObject('k'))?.etag).toBe('"e"');
+    expect(calls).toHaveLength(3);
+    expect(sleeps).toEqual([1000, 1000]);
+
+    const conditional = throttled([503]);
+    const c2 = createS3Client({ transport: conditional.transport, sleep: async () => {} });
+    await c2.putObject('m', new Uint8Array(1), { ifMatch: '"x"' });
+    expect(conditional.calls).toHaveLength(2);
+
+    const never = throttled([503, 503, 503, 503, 503]);
+    const c3 = createS3Client({ transport: never.transport, sleep: async () => {} });
+    await expect(c3.headObject('k')).rejects.toThrow();
+    expect(never.calls).toHaveLength(4);
+  });
+
+  it('does not retry a plain PUT that is neither conditional nor content-addressed', async () => {
+    const { calls, transport } = throttled([503]);
+    const client = createS3Client({ transport, sleep: async () => {} });
+    await expect(client.putObject('p/restura-sync.json', new Uint8Array(1))).rejects.toThrow();
+    expect(calls).toHaveLength(1);
+  });
+
+  it('unwraps a throttled status carried inside the Worker wire reply', async () => {
+    let first = true;
+    const transport = createWorkerS3Transport({
+      location: {
+        endpoint: 'https://s3.test',
+        region: 'us-east-1',
+        bucket: 'b',
+        addressing: 'path',
+      },
+      credentials: { accessKeyId: 'a', secretAccessKey: 's' },
+      post: async () => {
+        if (first) {
+          first = false;
+          return { status: 429, retryAfter: '2' };
+        }
+        return { status: 200, etag: '"w"' };
+      },
+    });
+    const sleeps: number[] = [];
+    const client = createS3Client({
+      transport,
+      sleep: async (ms) => void sleeps.push(ms),
+      random: () => 0,
+    });
+    expect(await client.headObject('k')).toEqual({ etag: '"w"' });
+    expect(sleeps).toEqual([2000]);
   });
 });

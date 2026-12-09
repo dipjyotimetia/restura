@@ -212,6 +212,12 @@ describe('web bucket sync service', () => {
     expect(applied).toContain('evil.test');
     expect(applied).not.toMatch(/LOCALPW|PEERPW/);
     expect(useSyncStore.getState().bindings['col-pull']?.lastRevision).toBe(2);
+    // D2: a persistent notice lists what to re-enter until dismissed.
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toEqual([
+      { itemId: 'local-r1', kind: 'item', label: 'Ping', fields: ['auth.basic.password'] },
+    ]);
+    useSyncStore.getState().dismissBlankedSecrets('col-pull');
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
   });
 
   it('probes conditional writes at bind and names the provider when they are ignored', async () => {

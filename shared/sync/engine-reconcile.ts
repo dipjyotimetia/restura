@@ -27,6 +27,7 @@
  */
 import { internalToOC } from '../opencollection/from-internal';
 import { collectionToLayoutFiles } from '../opencollection/layout';
+import { OC_STALE_KEY, staleFolderBag } from '../opencollection/stale-bag';
 import {
   countCollectionInlineSecrets,
   redactCollectionSecrets,
@@ -40,9 +41,24 @@ export type ReconcileChoice = 'local' | 'remote';
 export interface ReconcileConflict {
   /** Stable for the same pulled collection; key of the `choices` record. */
   id: string;
-  kind: 'item' | 'folder' | 'collection';
+  /**
+   * `removed`: the remote renamed, moved or deleted a node that holds a local
+   * secret. `local` keeps the local copy (re-appended where it was);
+   * `remote` accepts the removal.
+   */
+  kind: 'item' | 'folder' | 'collection' | 'removed';
   /** Display name (item or folder name, or the collection name). */
   label: string;
+}
+
+/** A node the user took from the remote although it held local secrets. */
+export interface BlankedSecrets {
+  /** Id of the node in the reconciled collection (the collection id for the root). */
+  itemId: string;
+  kind: 'item' | 'folder' | 'collection';
+  label: string;
+  /** Slots now blank, e.g. `auth.basic.password`, `headers[Authorization].value`. */
+  fields: string[];
 }
 
 export interface ReconcileResult {
@@ -52,6 +68,8 @@ export interface ReconcileResult {
    */
   collection: Collection;
   conflicts: ReconcileConflict[];
+  /** Secret slots left blank by a "take remote" choice; tell the user to re-enter them. */
+  blanked: BlankedSecrets[];
 }
 
 type Rec = Record<string, unknown>;
@@ -126,8 +144,45 @@ function setRequestId(item: CollectionItem, id: string): CollectionItem {
   return out;
 }
 
+/** Leaf paths that redaction changes in `node` (its secret slots). */
+function secretFields(node: unknown): string[] {
+  const raw = node as Rec;
+  const red = redactCollectionSecrets(shell({ items: [raw] })).items[0] as unknown;
+  const out: string[] = [];
+  const walk = (a: unknown, b: unknown, path: string) => {
+    if (Array.isArray(a)) {
+      a.forEach((value, i) => {
+        const row = value as Rec | null;
+        const label =
+          row && typeof row === 'object' && typeof (row.key ?? row.name) === 'string'
+            ? `[${String(row.key ?? row.name)}]`
+            : `.${i}`;
+        walk(value, Array.isArray(b) ? b[i] : undefined, `${path}${label}`);
+      });
+      return;
+    }
+    if (a !== null && typeof a === 'object' && (a as Rec).kind === 'inline') {
+      // An inline SecretRef is one slot, not its `value` field.
+      if (JSON.stringify(a) !== JSON.stringify(b)) out.push(path);
+      return;
+    }
+    if (a !== null && typeof a === 'object') {
+      for (const key of Object.keys(a as Rec)) {
+        if (key === '_oc' || key === 'id') continue;
+        const next = b !== null && typeof b === 'object' ? (b as Rec)[key] : undefined;
+        walk((a as Rec)[key], next, path ? `${path}.${key}` : key);
+      }
+      return;
+    }
+    if (a !== b) out.push(path);
+  };
+  walk(raw, red, '');
+  return out.map((p) => p.replace(/^request\./, ''));
+}
+
 class Reconciler {
   readonly conflicts: ReconcileConflict[] = [];
+  readonly blanked: BlankedSecrets[] = [];
   private readonly choices: Readonly<Record<string, ReconcileChoice>>;
   constructor(choices: Readonly<Record<string, ReconcileChoice>>) {
     this.choices = choices;
@@ -144,7 +199,18 @@ class Reconciler {
   ): T {
     if (!localHoldsSecrets) return remoteVersion;
     const choice = this.choices[id];
-    if (choice === 'remote') return remoteVersion;
+    if (choice === 'remote') {
+      if (kind !== 'removed') {
+        const node = localVersion as unknown as Rec;
+        this.blanked.push({
+          itemId: String((remoteVersion as unknown as Rec).id ?? node.id ?? ''),
+          kind,
+          label,
+          fields: kind === 'collection' ? secretFields({ ...node, items: [] }) : secretFields(node),
+        });
+      }
+      return remoteVersion;
+    }
     if (choice !== 'local') this.conflicts.push({ id, kind, label });
     return localVersion;
   }
@@ -191,30 +257,20 @@ class Reconciler {
     });
 
     const seen = new Map<string, number>();
-    return pulled.map((item, p) => {
+    const out = pulled.map((item, p) => {
       const base = `${item.type}:${item.name}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const path = `${parent}/${base}#${n}`;
       const pair = pairs.get(p);
       const match = pair ? (local[pair.index] as CollectionItem) : undefined;
-      const children = (node: CollectionItem, localChildren: CollectionItem[]) =>
-        isFolder(node)
-          ? ({
-              ...node,
-              items: this.items(
-                ((item as CollectionItem & { items?: CollectionItem[] }).items ??
-                  []) as CollectionItem[],
-                localChildren,
-                path
-              ),
-            } as CollectionItem)
-          : node;
-      if (!match) return children(item, []);
-      const localChildren = ((match as CollectionItem & { items?: CollectionItem[] }).items ??
-        []) as CollectionItem[];
+      const pulledChildren = childrenOf(item);
+      if (!match) return this.withChildren(item, pulledChildren, [], path);
+      const localChildren = childrenOf(match);
       if (pair?.same) {
-        return isFolder(item) ? children({ ...match }, localChildren) : match;
+        return isFolder(item)
+          ? this.withChildren(match, pulledChildren, localChildren, path)
+          : match;
       }
       const remote = pair?.ambiguous ? item : withPrivate(setRequestId(item, match.id), match);
       const chosen = this.decide(
@@ -225,9 +281,74 @@ class Reconciler {
         match,
         remote
       );
-      return children(chosen, localChildren);
+      return this.withChildren(chosen, pulledChildren, localChildren, path);
     });
+
+    // Local nodes the remote renamed, moved or removed: dropping one that
+    // holds a secret needs a decision (keep the local copy / accept removal).
+    const gone = new Map<string, number>();
+    local.forEach((node, i) => {
+      if (used.has(i)) return;
+      const base = `${node.type}:${node.name}`;
+      const n = gone.get(base) ?? 0;
+      gone.set(base, n + 1);
+      if (!holdsSecrets(shell({ items: [node] }))) return;
+      const keep = this.decide(
+        `${parent}/removed:${base}#${n}`,
+        'removed',
+        node.name,
+        true,
+        true,
+        false
+      );
+      if (keep) out.push(node);
+    });
+    return out;
   }
+
+  /**
+   * Reconciles `node`'s children (a folder) and stales its `_oc` bag unless
+   * the result is exactly the child objects that bag was cached with: a
+   * stale bag would make the exporter re-emit the old subtree, and the next
+   * sync would revert the peer's change.
+   */
+  private withChildren(
+    node: CollectionItem,
+    pulledChildren: CollectionItem[],
+    localChildren: CollectionItem[],
+    path: string
+  ): CollectionItem {
+    if (!isFolder(node)) return node;
+    const kids = this.items(pulledChildren, localChildren, path);
+    const own = childrenOf(node);
+    const unchanged = kids.length === own.length && kids.every((kid, i) => kid === own[i]);
+    const next = { ...node, items: kids } as CollectionItem & Rec;
+    if (unchanged || next._oc === undefined) return next;
+    const stale = staleFolderBag(next._oc);
+    if (stale) return { ...next, _oc: stale, [OC_STALE_KEY]: true } as unknown as CollectionItem;
+    const { _oc: _dropped, ...rest } = next;
+    return rest as unknown as CollectionItem;
+  }
+}
+
+function childrenOf(node: CollectionItem): CollectionItem[] {
+  return ((node as CollectionItem & { items?: CollectionItem[] }).items ?? []) as CollectionItem[];
+}
+
+/**
+ * The root `_oc` bag caches the whole tree; when the reconciled children are
+ * not the objects it was built with, rebuild it from them (an empty cached
+ * item list defeats the exporter's verbatim shortcut, keeping root metadata).
+ */
+function refreshRootBag(collection: Collection, cachedWith: CollectionItem[]): Collection {
+  const bag = (collection as Collection & { _oc?: Rec })._oc;
+  if (bag === undefined || bag === null || typeof bag !== 'object') return collection;
+  const items = collection.items;
+  if (items.length === cachedWith.length && items.every((it, i) => it === cachedWith[i])) {
+    return collection;
+  }
+  const fresh = internalToOC({ ...collection, _oc: { ...bag, items: [] } } as Collection);
+  return { ...collection, _oc: fresh } as Collection;
 }
 
 export function reconcilePulledCollection(
@@ -255,6 +376,10 @@ export function reconcilePulledCollection(
       remote
     );
   }
-  const collection = { ...root, id: local.id, items } as unknown as Collection;
-  return { collection, conflicts: reconciler.conflicts };
+  const cachedWith = root === (localRoot as Rec) ? localItems : pulledItems;
+  const collection = refreshRootBag(
+    { ...root, id: local.id, items } as unknown as Collection,
+    cachedWith
+  );
+  return { collection, conflicts: reconciler.conflicts, blanked: reconciler.blanked };
 }

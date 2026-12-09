@@ -1,5 +1,5 @@
 import type { SyncFileConflict } from '@shared/sync/engine';
-import type { ReconcileConflict } from '@shared/sync/engine-reconcile';
+import type { BlankedSecrets, ReconcileConflict } from '@shared/sync/engine-reconcile';
 import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
 import { create } from 'zustand';
 
@@ -32,6 +32,10 @@ interface SyncStore {
   replaceBindings: (bindings: S3SyncBindingInfo[]) => void;
   removeBinding: (collectionId: string) => void;
   setRuntime: (collectionId: string, state: SyncRuntimeState) => void;
+  /** Secret slots left blank by "take remote"; shown until the user dismisses them. */
+  blankedSecrets: Record<string, BlankedSecrets[]>;
+  addBlankedSecrets: (collectionId: string, entries: BlankedSecrets[]) => void;
+  dismissBlankedSecrets: (collectionId: string) => void;
 }
 
 export const useSyncStore = create<SyncStore>()((set) => ({
@@ -51,4 +55,21 @@ export const useSyncStore = create<SyncStore>()((set) => ({
     }),
   setRuntime: (collectionId, state) =>
     set((s) => ({ runtime: { ...s.runtime, [collectionId]: state } })),
+  blankedSecrets: {},
+  addBlankedSecrets: (collectionId, entries) =>
+    set((s) =>
+      entries.length === 0
+        ? s
+        : {
+            blankedSecrets: {
+              ...s.blankedSecrets,
+              [collectionId]: [...(s.blankedSecrets[collectionId] ?? []), ...entries],
+            },
+          }
+    ),
+  dismissBlankedSecrets: (collectionId) =>
+    set((s) => {
+      const { [collectionId]: _gone, ...rest } = s.blankedSecrets;
+      return { blankedSecrets: rest };
+    }),
 }));

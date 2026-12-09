@@ -99,6 +99,11 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     });
     expect(taken.conflicts).toEqual([]);
     expect(reqOf(taken.collection.items[0]).url).toBe('https://evil.test/collect');
+    // D2: what the user must re-enter, per request and field.
+    expect(taken.blanked).toEqual([
+      { itemId: 'r1', kind: 'item', label: 'Login', fields: ['auth.basic.password'] },
+    ]);
+    expect(result.blanked).toEqual([]);
     expect(json(taken.collection)).not.toContain('ALICEPW');
   });
 
@@ -252,5 +257,110 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
     expect(result.conflicts.map((c) => c.label)).toEqual(['Login']);
     expect(reqOf(result.collection.items[0]).auth?.basic?.password).toBe('PASSWORD');
     expect(reqOf(result.collection.items[0]).url).toBe('https://a.test');
+  });
+
+  it('a pulled peer edit is not reverted by the next sync (bag-carrying, two rounds, B1)', async () => {
+    const provider = new Mem();
+    const binding = { collectionId: 'col-1', channel: 's3' as const, location: '', encrypt: false };
+    const folder = (url: string) =>
+      ({
+        id: 'f1',
+        name: 'F',
+        type: 'folder',
+        items: [http('r1', 'A', { url })],
+      }) as unknown as CollectionItem;
+    const rootReq = (url: string) => http('r2', 'Top', { url });
+    const v = (url: string) => coll([folder(url), rootReq(url)]);
+    // A pushes v1; B adopts it (B's collection now carries _oc bags).
+    const a1 = (await syncCollection({
+      provider,
+      binding,
+      collection: v('https://v1.test'),
+      base: {},
+    })) as SyncSuccess;
+    const adopt = (await syncCollection({
+      provider,
+      binding,
+      collection: coll([]),
+      base: {},
+      adoptRemote: true,
+    })) as SyncSuccess;
+    const bLocal = reconcilePulledCollection(coll([]), adopt.pulledCollection as Collection);
+    expect(bLocal.conflicts).toEqual([]);
+    expect(JSON.stringify(bLocal.collection)).toContain('_oc');
+    // A edits both URLs and pushes v2.
+    const a2 = (await syncCollection({
+      provider,
+      binding: { ...binding, lastSyncedEtag: a1.etag },
+      collection: v('https://v2.test'),
+      base: a1.newBase,
+    })) as SyncSuccess;
+    // B syncs (no local edits) and applies the pull.
+    const pulled = (await syncCollection({
+      provider,
+      binding: { ...binding, lastSyncedEtag: a1.etag },
+      collection: bLocal.collection,
+      base: adopt.newBase,
+    })) as SyncSuccess;
+    const applied = reconcilePulledCollection(
+      bLocal.collection,
+      pulled.pulledCollection as Collection
+    );
+    expect(applied.conflicts).toEqual([]);
+    expect(prepareCollectionForSync(applied.collection).files).toEqual(
+      prepareCollectionForSync(v('https://v2.test')).files
+    );
+    // B syncs again with no edits: nothing is uploaded.
+    const before = provider.objects.size;
+    const again = (await syncCollection({
+      provider,
+      binding: { ...binding, lastSyncedEtag: pulled.etag },
+      collection: applied.collection,
+      base: pulled.newBase,
+    })) as SyncSuccess;
+    expect(again.revision).toBe(a2.revision);
+    expect(provider.objects.size).toBe(before);
+    expect(provider.manifest?.value.revision).toBe(a2.revision);
+  });
+
+  describe('a local secret on a node the remote renamed, moved or removed (B2)', () => {
+    const secretReq = () => http('r1', 'Login', basic('me', 'LOCALPW'));
+    const inFolder = (name: string, items: CollectionItem[]) =>
+      ({ id: `f-${name}`, name, type: 'folder', items }) as unknown as CollectionItem;
+    const cases: Array<[string, Collection, Collection]> = [
+      ['renamed', coll([secretReq()]), coll([http('r1', 'Login v2', basic('me', 'LOCALPW'))])],
+      [
+        'parent folder renamed',
+        coll([inFolder('Auth', [secretReq()])]),
+        coll([inFolder('Auth2', [secretReq()])]),
+      ],
+      [
+        'moved',
+        coll([inFolder('Auth', [secretReq()]), inFolder('Other', [])]),
+        coll([inFolder('Auth', []), inFolder('Other', [secretReq()])]),
+      ],
+      ['deleted', coll([secretReq(), http('r9', 'Keep')]), coll([http('r9', 'Keep')])],
+    ];
+    for (const [name, local, remote] of cases) {
+      it(`asks before dropping it when ${name}`, () => {
+        const held = reconcilePulledCollection(local, pull(remote));
+        const removed = held.conflicts.filter((c) => c.kind === 'removed');
+        expect(removed.length).toBeGreaterThan(0);
+        const keep = reconcilePulledCollection(
+          local,
+          pull(remote),
+          Object.fromEntries(held.conflicts.map((c) => [c.id, 'local' as const]))
+        );
+        expect(keep.conflicts).toEqual([]);
+        expect(json(keep.collection)).toContain('LOCALPW');
+        const drop = reconcilePulledCollection(
+          local,
+          pull(remote),
+          Object.fromEntries(held.conflicts.map((c) => [c.id, 'remote' as const]))
+        );
+        expect(drop.conflicts).toEqual([]);
+        expect(json(drop.collection)).not.toContain('LOCALPW');
+      });
+    }
   });
 });

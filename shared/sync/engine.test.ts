@@ -1,4 +1,6 @@
 import { beforeAll, describe, expect, it } from 'vitest';
+import { internalToOC } from '../opencollection/from-internal';
+import { collectionToLayoutFiles } from '../opencollection/layout';
 import type { Collection, CollectionItem, HttpRequest } from '../types';
 import {
   type SyncBase,
@@ -388,6 +390,40 @@ describe('syncCollection', () => {
       });
       expect(again.status).toBe('conflicts');
       expect(provider.manifest?.value.revision).toBe(2);
+    });
+
+    it('redacts hand-edited resolution content before it is pushed (M1)', async () => {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v1')]));
+      const b: Client = structuredClone(a);
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/a1')]));
+      const first = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b1')]));
+      if (first.status !== 'conflicts') throw new Error('expected conflicts');
+      // The user types a token into the merge editor.
+      const typed = collectionToLayoutFiles(
+        internalToOC(coll([req('r1', 'Users', 'https://api.test/merged', 'HANDTYPEDSECRET')]))
+      );
+      const answers = Object.fromEntries(
+        first.conflicts.map((c) => [
+          c.path,
+          {
+            content: typed[c.path] ?? null,
+            remoteSha256: c.remoteSha256,
+            localSha256: c.localSha256,
+          },
+        ])
+      );
+      expect(Object.values(answers).some((x) => x.content?.includes('HANDTYPEDSECRET'))).toBe(true);
+      const done = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b1')]), {
+        resolutions: answers,
+      });
+      expect(done.status).toBe('synced');
+      expect(provider.storedText()).toContain('api.test/merged');
+      expect(provider.storedText()).not.toContain('HANDTYPEDSECRET');
+      if (done.status === 'synced') {
+        expect(JSON.stringify(done.newBase)).not.toContain('HANDTYPEDSECRET');
+      }
     });
 
     it('does not re-upload blobs across CAS retries (I6)', async () => {

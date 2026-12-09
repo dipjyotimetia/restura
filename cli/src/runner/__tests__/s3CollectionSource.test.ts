@@ -1,4 +1,8 @@
-import { readdir, readFile } from 'node:fs/promises';
+import { EventEmitter } from 'node:events';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import type { FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import { syncCollection } from '@shared/sync/engine';
 import { deriveSyncKeys } from '@shared/sync/engine-crypto';
@@ -10,6 +14,7 @@ import {
   materializeS3Collection,
   parseS3CollectionUrl,
   pullS3CollectionFiles,
+  registerTempDirCleanup,
 } from '../s3CollectionSource.js';
 
 const ENDPOINT = 'https://s3.example-storage.test';
@@ -170,5 +175,18 @@ describe('s3 collection source', () => {
     await expect(pullS3CollectionFiles('s3://bkt/team/nope', opts(b))).rejects.toThrow(
       /No synced collection/
     );
+  });
+
+  it('removes the temp directory on exit, SIGINT and SIGTERM', async () => {
+    for (const event of ['exit', 'SIGINT', 'SIGTERM'] as const) {
+      const directory = await mkdtemp(join(tmpdir(), 'restura-s3-test-'));
+      const proc = new EventEmitter() as EventEmitter & { exit: (code: number) => void };
+      const exits: number[] = [];
+      proc.exit = (code) => void exits.push(code);
+      registerTempDirCleanup(directory, proc as never);
+      proc.emit(event, event === 'exit' ? 0 : event);
+      expect(existsSync(directory)).toBe(false);
+      if (event !== 'exit') expect(exits).toEqual([event === 'SIGINT' ? 130 : 143]);
+    }
   });
 });

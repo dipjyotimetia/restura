@@ -373,6 +373,7 @@ function applyPulledCollection(
   if (reconciled.conflicts.length > 0) return reconciled.conflicts;
   const { id: _id, ...updates } = reconciled.collection;
   store.updateCollection(sent.id, updates);
+  useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
   return [];
 }
 

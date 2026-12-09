@@ -282,6 +282,19 @@ describe('desktop bucket sync IPC', () => {
     expect(refused.ok).toBe(false);
   });
 
+  it('keeps the SSRF rejection reason from DNS pinning', async () => {
+    __setS3SyncDepsForTests({
+      makeFetcher: async () => {
+        throw new Error('Host resolves to a blocked address (10.1.2.3)');
+      },
+    });
+    const refused = await ipc(IPC.s3Sync.bind, bindInput);
+    expect(refused).toEqual({
+      ok: false,
+      error: expect.stringContaining('Host resolves to a blocked address (10.1.2.3)'),
+    });
+  });
+
   it('unbind deletes the handles and the base snapshot', async () => {
     await ipc(IPC.s3Sync.bind, { ...bindInput, sessionToken: 'TOKEN' });
     await ipc(IPC.s3Sync.sync, {

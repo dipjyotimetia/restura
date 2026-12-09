@@ -1,4 +1,4 @@
-import { readFileSync, rmSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
@@ -14,7 +14,11 @@ import { loadEnv } from '../runner/envLoader.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
 import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
-import { isS3CollectionUrl, materializeS3Collection } from '../runner/s3CollectionSource.js';
+import {
+  isS3CollectionUrl,
+  materializeS3Collection,
+  registerTempDirCleanup,
+} from '../runner/s3CollectionSource.js';
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
 
@@ -231,7 +235,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         allowLocalhost: Boolean(opts.allowLocalhost),
         allowPrivateIps: Boolean(opts.allowPrivateIps),
       });
-      process.once('exit', () => rmSync(pulled.directory, { recursive: true, force: true }));
+      registerTempDirCleanup(pulled.directory);
       collectionPath = pulled.directory;
     }
     // Globals < env file; --env-var also wins over collection variables.

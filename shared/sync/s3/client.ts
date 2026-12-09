@@ -11,7 +11,12 @@
  */
 import { signSigV4 } from '../../protocol/auth-signer';
 import type { Fetcher, FetcherResponse } from '../../protocol/types';
-import { type URLValidationOptions, validateURL } from '../../protocol/url-validation';
+import {
+  isLoopbackAddress,
+  isPrivateAddress,
+  type URLValidationOptions,
+  validateURL,
+} from '../../protocol/url-validation';
 import { SyncConflictError } from '../types';
 import { parseListObjectsV2, parseS3ErrorCode, type S3ListedObject, type S3ListPage } from './xml';
 
@@ -74,6 +79,8 @@ export interface S3WireRequest {
 export interface S3WireResponse {
   status: number;
   etag?: string;
+  /** `Retry-After` on a throttled (429 / 503 SlowDown) reply. */
+  retryAfter?: string;
   body: Uint8Array;
 }
 
@@ -107,6 +114,18 @@ export function assertValidBucketName(bucket: string, addressing: S3Addressing):
   }
 }
 
+const LAN_SUFFIXES = ['.lan', '.local', '.internal', '.home.arpa', '.localdomain'];
+
+function plainHttpAllowed(hostname: string, validation: URLValidationOptions): boolean {
+  const host = hostname.toLowerCase();
+  if (isLoopbackAddress(host)) return validation.allowLocalhost === true;
+  if (!validation.allowPrivateIPs) return false;
+  const bare = host.replace(/^\[|\]$/g, '');
+  const ipLiteral = /^[\d.]+$/.test(bare) || bare.includes(':');
+  if (ipLiteral) return isPrivateAddress(bare);
+  return !host.includes('.') || LAN_SUFFIXES.some((suffix) => host.endsWith(suffix));
+}
+
 /** Validates the endpoint (SSRF guard included) and returns its origin. */
 export function validateS3Endpoint(endpoint: string, validation: URLValidationOptions = {}): URL {
   const result = validateURL(endpoint, validation);
@@ -117,9 +136,10 @@ export function validateS3Endpoint(endpoint: string, validation: URLValidationOp
     );
   }
   const url = new URL(endpoint);
-  // Plain HTTP only where the caller already allows local or private networks
-  // (desktop, self-host): a hosted deployment talks to buckets over HTTPS only.
-  if (url.protocol === 'http:' && !validation.allowLocalhost && !validation.allowPrivateIPs) {
+  // Plain HTTP only for a host that is actually local (loopback, when local
+  // is allowed) or private (RFC 1918 / ULA literals and LAN-only names such as
+  // minio.lan, when private networks are allowed). Every public host needs https.
+  if (url.protocol === 'http:' && !plainHttpAllowed(url.hostname, validation)) {
     throw new S3Error('invalid-config', 'The endpoint must use https.');
   }
   if (
@@ -272,9 +292,23 @@ export function createSigningTransport(options: SigningTransportOptions): S3Tran
       throw new S3Error('http', 'Could not reach the bucket endpoint.');
     }
     const etag = headerValue(res.headers, 'etag');
+    const retryAfter = headerValue(res.headers, 'retry-after');
     const bytes = req.method === 'HEAD' ? new Uint8Array(0) : await readBody(res, max);
-    return { status: res.status, ...(etag ? { etag } : {}), body: bytes };
+    return {
+      status: res.status,
+      ...(etag ? { etag } : {}),
+      ...(retryAfter ? { retryAfter } : {}),
+      body: bytes,
+    };
   };
+}
+
+/** 409 ConditionalRequestConflict: a concurrent conditional write to the same key. */
+export class S3ConcurrentWriteError extends SyncConflictError {
+  constructor(expected: string | null) {
+    super(expected, null, 'A concurrent write to the same object is in progress; sync again.');
+    this.name = 'S3ConcurrentWriteError';
+  }
 }
 
 /* ---------------------------------- client ---------------------------------- */
@@ -282,6 +316,54 @@ export function createSigningTransport(options: SigningTransportOptions): S3Tran
 export interface S3ClientOptions {
   transport: S3Transport;
   maxObjectBytes?: number;
+  /** Tests replace the backoff timer and the jitter source. */
+  sleep?: (ms: number) => Promise<void>;
+  random?: () => number;
+}
+
+const THROTTLE_RETRIES = 3;
+const THROTTLE_BASE_MS = 500;
+const THROTTLE_MAX_MS = 20_000;
+
+/**
+ * Safe to repeat: reads, and writes that are conditional (a repeat fails its
+ * precondition instead of overwriting) or content-addressed (same bytes).
+ */
+function idempotent(req: S3WireRequest): boolean {
+  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  if (req.method !== 'PUT') return false;
+  const h = req.headers ?? {};
+  return Boolean(h['if-match'] || h['if-none-match'] || /(^|\/)blobs\//.test(req.key));
+}
+
+function retryDelay(retryAfter: string | undefined, attempt: number, random: () => number) {
+  const seconds = retryAfter === undefined ? Number.NaN : Number(retryAfter);
+  const dated = retryAfter === undefined ? Number.NaN : Date.parse(retryAfter) - Date.now();
+  const hinted = Number.isFinite(seconds) ? seconds * 1000 : Number.isFinite(dated) ? dated : NaN;
+  const backoff = THROTTLE_BASE_MS * 2 ** attempt;
+  const wait = Number.isFinite(hinted) && hinted >= 0 ? hinted : backoff;
+  return Math.min(wait + Math.floor(random() * THROTTLE_BASE_MS), THROTTLE_MAX_MS);
+}
+
+/**
+ * Bounded backoff with jitter on 429 / 503 (S3 SlowDown) for idempotent
+ * requests, in the shared client so the Worker route, Electron and the CLI
+ * all get it. A throttled status inside a Worker wire reply arrives here as
+ * that status, so it is unwrapped the same way.
+ */
+function withThrottleRetry(transport: S3Transport, options: S3ClientOptions): S3Transport {
+  const sleep =
+    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const random = options.random ?? Math.random;
+  return async (req) => {
+    for (let attempt = 0; ; attempt++) {
+      const res = await transport(req);
+      const throttled = res.status === 429 || res.status === 503;
+      if (!throttled || attempt >= THROTTLE_RETRIES || !idempotent(req)) return res;
+      if (req.signal?.aborted) return res;
+      await sleep(retryDelay(res.retryAfter, attempt, random));
+    }
+  };
 }
 
 export interface PutObjectOptions {
@@ -315,8 +397,11 @@ export interface S3Client {
 const textDecoder = new TextDecoder();
 
 export function s3ErrorFor(status: number, body: Uint8Array, ifMatch?: string): Error {
-  if (status === 412 || status === 409) {
-    return new SyncConflictError(ifMatch ?? null, null);
+  if (status === 412) return new SyncConflictError(ifMatch ?? null, null);
+  if (status === 409) {
+    // ConditionalRequestConflict: another conditional write to the same key
+    // is in flight. A conflict for the manifest CAS, never "already exists".
+    return new S3ConcurrentWriteError(ifMatch ?? null);
   }
   const code = parseS3ErrorCode(textDecoder.decode(body.subarray(0, 64 * 1024)));
   const tag = code ? `${status} ${code}` : String(status);
@@ -338,7 +423,7 @@ function ok(status: number) {
 }
 
 export function createS3Client(options: S3ClientOptions): S3Client {
-  const { transport } = options;
+  const transport = withThrottleRetry(options.transport, options);
   const max = options.maxObjectBytes ?? DEFAULT_MAX_OBJECT_BYTES;
   const client: S3Client = {
     async getObject(key, signal) {

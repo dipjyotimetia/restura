@@ -20,7 +20,7 @@ import {
   type RemoteRef,
   type SyncManifest,
 } from '../types';
-import { type S3Client, S3Error } from './client';
+import { type S3Client, S3ConcurrentWriteError, S3Error } from './client';
 
 export const SYNC_CONFIG_FILE = 'restura-sync.json';
 const COLLECTION_ID_RE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/;
@@ -98,6 +98,8 @@ export class S3SyncProvider implements CollectionSyncProvider {
         ...(signal ? { signal } : {}),
       });
     } catch (error) {
+      // A 409 is a concurrent write, not proof the blob exists: surface it as is.
+      if (error instanceof S3ConcurrentWriteError) throw error;
       // Immutable, content-addressed: the engine reads it back and verifies it.
       if (isSyncConflictError(error)) throw new SyncBlobExistsError(path);
       throw error;
@@ -125,10 +127,14 @@ export class S3SyncProvider implements CollectionSyncProvider {
         ...(signal ? { signal } : {}),
       }
     );
-    if (etag) return etag;
-    const head = await this.client.headObject(key, signal);
-    if (!head?.etag) throw new S3Error('bad-response', 'The bucket did not return an ETag.');
-    return head.etag;
+    // A HEAD fallback could read a newer writer's ETag and break the CAS chain.
+    if (!etag) {
+      throw new S3Error(
+        'bad-response',
+        'The bucket accepted the manifest but returned no ETag; this provider is not supported.'
+      );
+    }
+    return etag;
   }
 }
 
@@ -232,7 +238,7 @@ export const SYNC_PROBE_FILE = 'restura-sync-probe';
 
 /**
  * Sync is only safe when the store honours conditional writes. At bind time,
- * write a probe object (fixed key, so nothing accumulates) and require:
+ * write a probe object (a random key per probe, deleted afterwards) and require:
  * `If-None-Match: *` on an existing key → 412, `If-Match` with a wrong ETag →
  * 412, and `If-Match` with the right ETag → success. A provider that ignores
  * them would let two writers silently overwrite each other.
