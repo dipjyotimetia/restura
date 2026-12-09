@@ -1,40 +1,575 @@
-import { render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
-import type { Collection } from '@/types';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { AuthConfig, Collection, CollectionItem } from '@/types';
 
-vi.mock('@/features/auth/components/AuthConfig', () => ({ default: () => <div>auth</div> }));
-vi.mock('@/features/scripts/components/ScriptsEditor', () => ({
-  default: () => <div>scripts</div>,
+const mocks = vi.hoisted(() => ({
+  updateCollection: vi.fn(),
+  updateCollectionItem: vi.fn(),
+  loadContractSpec: vi.fn(),
+  toastError: vi.fn(),
+  toastSuccess: vi.fn(),
 }));
 
-import { CollectionSettingsDialog } from '../CollectionSettingsDialog';
+vi.mock('sonner', () => ({ toast: { error: mocks.toastError, success: mocks.toastSuccess } }));
+vi.mock('@/store/useCollectionStore', () => ({
+  useCollectionStore: (
+    selector: (state: { updateCollection: unknown; updateCollectionItem: unknown }) => unknown
+  ) =>
+    selector({
+      updateCollection: mocks.updateCollection,
+      updateCollectionItem: mocks.updateCollectionItem,
+    }),
+}));
+vi.mock('@/features/contracts/lib/specLoader', () => ({
+  loadContractSpec: mocks.loadContractSpec,
+}));
+vi.mock('@/components/shared/MarkdownPreview', () => ({
+  default: ({ source }: { source: string }) => <div data-testid="md-preview">{source}</div>,
+}));
+// The real auth/scripts editors are heavy (Monaco); these stand-ins expose the
+// current draft and a way to change it.
+vi.mock('@/features/auth/components/AuthConfig', () => ({
+  default: ({ auth, onChange }: { auth: AuthConfig; onChange: (a: AuthConfig) => void }) => (
+    <div>
+      <span data-testid="auth-type">{auth.type}</span>
+      <button
+        type="button"
+        onClick={() => onChange({ type: 'bearer', bearer: { token: 't0k' } } as AuthConfig)}
+      >
+        Use bearer
+      </button>
+      <button type="button" onClick={() => onChange({ type: 'none' })}>
+        Use no auth
+      </button>
+    </div>
+  ),
+}));
+vi.mock('@/features/scripts/components/ScriptsEditor', () => ({
+  default: (props: {
+    preRequestScript: string;
+    testScript: string;
+    onPreRequestScriptChange: (v: string) => void;
+    onTestScriptChange: (v: string) => void;
+  }) => (
+    <div>
+      <textarea
+        aria-label="Pre-request script"
+        value={props.preRequestScript}
+        onChange={(e) => props.onPreRequestScriptChange(e.target.value)}
+      />
+      <textarea
+        aria-label="Test script"
+        value={props.testScript}
+        onChange={(e) => props.onTestScriptChange(e.target.value)}
+      />
+    </div>
+  ),
+}));
+vi.mock('@/components/ui/select', async () => {
+  const React = await import('react');
+  const SelectContext = React.createContext<(value: string) => void>(() => {});
+  return {
+    Select: ({
+      children,
+      onValueChange,
+    }: {
+      children: React.ReactNode;
+      onValueChange: (value: string) => void;
+    }) => React.createElement(SelectContext.Provider, { value: onValueChange }, children),
+    SelectContent: ({ children }: { children: React.ReactNode }) =>
+      React.createElement('div', null, children),
+    SelectItem: ({ children, value }: { children: React.ReactNode; value: string }) => {
+      const onValueChange = React.useContext(SelectContext);
+      return React.createElement(
+        'button',
+        { type: 'button', role: 'option', onClick: () => onValueChange(value) },
+        children
+      );
+    },
+    SelectTrigger: ({ children, ...props }: React.ComponentProps<'button'>) =>
+      React.createElement('button', { type: 'button', role: 'combobox', ...props }, children),
+    SelectValue: () => null,
+  };
+});
+
+import { CollectionSettingsDialog, type SettingsTarget } from '../CollectionSettingsDialog';
 
 const collection: Collection = { id: 'c1', name: 'Shop', items: [], description: 'Old' };
 
+const folder = (overrides: Partial<CollectionItem> = {}): CollectionItem =>
+  ({ id: 'f1', name: 'Orders', type: 'folder', items: [], ...overrides }) as CollectionItem;
+
+function renderDialog(target: SettingsTarget | null, onClose = vi.fn()) {
+  const utils = render(<CollectionSettingsDialog target={target} onClose={onClose} />);
+  return { ...utils, onClose };
+}
+
+const user = () => userEvent.setup();
+
 describe('CollectionSettingsDialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders nothing without a target', () => {
+    const { container } = renderDialog(null);
+    expect(container).toBeEmptyDOMElement();
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+  });
+
   it('closes straight away when nothing was edited', async () => {
-    const onClose = vi.fn();
-    render(
-      <CollectionSettingsDialog target={{ scope: 'collection', collection }} onClose={onClose} />
-    );
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await user().click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
   it('asks before discarding edited drafts on Cancel', async () => {
-    const onClose = vi.fn();
-    render(
-      <CollectionSettingsDialog target={{ scope: 'collection', collection }} onClose={onClose} />
-    );
-    await userEvent.click(screen.getByRole('tab', { name: 'Docs' }));
-    await userEvent.type(screen.getByPlaceholderText('What does this API do?'), ' more');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    const u = user();
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await u.click(screen.getByRole('tab', { name: 'Docs' }));
+    await u.type(screen.getByPlaceholderText('What does this API do?'), ' more');
+    await u.click(screen.getByRole('button', { name: 'Cancel' }));
 
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('Discard unsaved settings changes?')).toBeInTheDocument();
+    expect(
+      screen.getByText('Your edits to the collection settings will be lost.')
+    ).toBeInTheDocument();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Discard changes' }));
+    await u.click(screen.getByRole('button', { name: 'Discard changes' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('keeps the dialog and drafts when the discard prompt is cancelled', async () => {
+    const u = user();
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+    // Escape on the main dialog goes through onOpenChange(false) → requestClose.
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(await screen.findByText('Discard unsaved settings changes?')).toBeInTheDocument();
+
+    const prompt = screen.getByRole('alertdialog');
+    await u.click(
+      Array.from(prompt.querySelectorAll('button')).find((b) => b.textContent === 'Cancel')!
+    );
+
+    await waitFor(() =>
+      expect(screen.queryByText('Discard unsaved settings changes?')).not.toBeInTheDocument()
+    );
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByTestId('auth-type')).toHaveTextContent('bearer');
+  });
+
+  it('is not dirty again once an edit is reverted', async () => {
+    const u = user();
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+    await u.click(screen.getByRole('button', { name: 'Use no auth' }));
+    await u.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  describe('collection scope', () => {
+    it('shows all five tabs with collection-specific copy', async () => {
+      const u = user();
+      renderDialog({ scope: 'collection', collection });
+      expect(screen.getByText('Collection settings — Shop')).toBeInTheDocument();
+      expect(
+        screen.getByText(/Default auth for every request in this collection/)
+      ).toBeInTheDocument();
+      for (const tab of ['Auth', 'Variables', 'Scripts', 'Docs', 'Contract']) {
+        expect(screen.getByRole('tab', { name: tab })).toBeInTheDocument();
+      }
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      expect(screen.getByText(/Collection variables are available/)).toBeInTheDocument();
+      expect(screen.getByText(/Mark a variable local/)).toBeInTheDocument();
+      await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+      expect(screen.getByText(/before folder- and request-level scripts/)).toBeInTheDocument();
+      expect(screen.queryByText('Promote to collection')).not.toBeInTheDocument();
+    });
+
+    it('seeds drafts from the stored collection and saves them back unchanged', async () => {
+      const u = user();
+      const seeded: Collection = {
+        ...collection,
+        auth: { type: 'bearer', bearer: { token: 'x' } } as AuthConfig,
+        preRequestScript: 'pre()',
+        testScript: 'test()',
+        variables: [{ id: 'v1', key: 'host', value: 'h', enabled: true }],
+        contractSpec: { kind: 'openapi', source: 'url', url: 'https://s/openapi.yaml' },
+      };
+      mocks.loadContractSpec.mockResolvedValue({ ok: true });
+      const { onClose } = renderDialog({ scope: 'collection', collection: seeded });
+
+      expect(screen.getByTestId('auth-type')).toHaveTextContent('bearer');
+      await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+      expect(screen.getByLabelText('Pre-request script')).toHaveValue('pre()');
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      expect(screen.getByLabelText('OpenAPI spec URL')).toHaveValue('https://s/openapi.yaml');
+
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      expect(mocks.loadContractSpec).toHaveBeenCalledWith(seeded.contractSpec);
+      expect(mocks.updateCollection).toHaveBeenCalledWith('c1', {
+        auth: seeded.auth,
+        preRequestScript: 'pre()',
+        testScript: 'test()',
+        contractSpec: seeded.contractSpec,
+        variables: seeded.variables,
+        description: 'Old',
+      });
+    });
+
+    it('stores empty fields as undefined so they never mask inherited values', async () => {
+      const u = user();
+      const { onClose } = renderDialog({
+        scope: 'collection',
+        collection: { id: 'c2', name: 'Bare', items: [] },
+      });
+      await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+      await u.type(screen.getByLabelText('Pre-request script'), '   ');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.loadContractSpec).not.toHaveBeenCalled();
+      expect(mocks.updateCollection).toHaveBeenCalledWith('c2', {
+        auth: undefined,
+        preRequestScript: undefined,
+        testScript: undefined,
+        contractSpec: undefined,
+        variables: undefined,
+        description: undefined,
+      });
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('writes edited auth, scripts, variables and docs to the store', async () => {
+      const u = user();
+      const { onClose } = renderDialog({ scope: 'collection', collection });
+
+      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      await u.click(screen.getByRole('button', { name: /Add variable/ }));
+      await u.type(screen.getByLabelText('variable key'), 'base');
+      await u.type(screen.getByLabelText('variable value'), 'https://api');
+      await u.click(screen.getByRole('button', { name: 'Keep local (exclude from export)' }));
+
+      await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+      await u.type(screen.getByLabelText('Test script'), 'ok()');
+
+      await u.click(screen.getByRole('tab', { name: 'Docs' }));
+      const docs = screen.getByPlaceholderText('What does this API do?');
+      await u.clear(docs);
+      await u.type(docs, '# Shop API');
+
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.updateCollection).toHaveBeenCalledTimes(1);
+      const [id, updates] = mocks.updateCollection.mock.calls[0] ?? [];
+      expect(id).toBe('c1');
+      expect(updates).toMatchObject({
+        auth: { type: 'bearer' },
+        preRequestScript: undefined,
+        testScript: 'ok()',
+        description: '# Shop API',
+        contractSpec: undefined,
+      });
+      expect(updates.variables).toEqual([
+        expect.objectContaining({ key: 'base', value: 'https://api', private: true }),
+      ]);
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('deletes a variable draft', async () => {
+      const u = user();
+      renderDialog({
+        scope: 'collection',
+        collection: {
+          ...collection,
+          variables: [{ id: 'v1', key: 'host', value: 'h', enabled: true }],
+        },
+      });
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      await u.click(screen.getByRole('button', { name: 'Delete variable' }));
+      await u.click(screen.getByRole('button', { name: 'Delete' }));
+      await waitFor(() => expect(screen.queryByLabelText('variable key')).not.toBeInTheDocument());
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollection).toHaveBeenCalledWith(
+        'c1',
+        expect.objectContaining({ variables: undefined })
+      );
+    });
+
+    it('rejects unnamed variables', async () => {
+      const u = user();
+      const { onClose } = renderDialog({ scope: 'collection', collection });
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      await u.click(screen.getByRole('button', { name: /Add variable/ }));
+      await u.type(screen.getByLabelText('variable key'), '  ');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.toastError).toHaveBeenCalledWith('Collection variables must have a name');
+      expect(mocks.updateCollection).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate variable names after trimming', async () => {
+      const u = user();
+      renderDialog({
+        scope: 'collection',
+        collection: {
+          ...collection,
+          variables: [
+            { id: 'v1', key: 'host', value: 'a', enabled: true },
+            { id: 'v2', key: ' host ', value: 'b', enabled: true },
+          ],
+        },
+      });
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.toastError).toHaveBeenCalledWith('Collection variable names must be unique');
+      expect(mocks.updateCollection).not.toHaveBeenCalled();
+    });
+
+    it('toggles the docs tab between write and preview', async () => {
+      const u = user();
+      renderDialog({ scope: 'collection', collection: { ...collection, description: '# Hi' } });
+      await u.click(screen.getByRole('tab', { name: 'Docs' }));
+      await u.click(screen.getByRole('radio', { name: 'Preview' }));
+
+      expect(await screen.findByTestId('md-preview')).toHaveTextContent('# Hi');
+      expect(screen.queryByPlaceholderText('What does this API do?')).not.toBeInTheDocument();
+
+      await u.click(screen.getByRole('radio', { name: 'Write' }));
+      expect(screen.getByPlaceholderText('What does this API do?')).toHaveValue('# Hi');
+    });
+
+    it('requires a URL before saving a URL contract', async () => {
+      const u = user();
+      const { onClose } = renderDialog({ scope: 'collection', collection });
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      expect(screen.queryByLabelText('OpenAPI spec URL')).not.toBeInTheDocument();
+      await u.click(screen.getByRole('option', { name: 'From URL' }));
+      await u.type(screen.getByLabelText('OpenAPI spec URL'), '   ');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.toastError).toHaveBeenCalledWith('Complete the contract source before saving');
+      expect(mocks.loadContractSpec).not.toHaveBeenCalled();
+      expect(mocks.updateCollection).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+    });
+
+    it('validates a URL contract and saves the trimmed URL', async () => {
+      const u = user();
+      let resolve!: (v: { ok: boolean }) => void;
+      mocks.loadContractSpec.mockReturnValue(new Promise((r) => (resolve = r)));
+      const { onClose } = renderDialog({ scope: 'collection', collection });
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      await u.click(screen.getByRole('option', { name: 'From URL' }));
+      await u.type(screen.getByLabelText('OpenAPI spec URL'), ' https://x/spec.yaml ');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      const validating = screen.getByRole('button', { name: 'Validating…' });
+      expect(validating).toBeDisabled();
+      resolve({ ok: true });
+
+      await waitFor(() => expect(onClose).toHaveBeenCalled());
+      const spec = { kind: 'openapi', source: 'url', url: 'https://x/spec.yaml' };
+      expect(mocks.loadContractSpec).toHaveBeenCalledWith(spec);
+      expect(mocks.updateCollection).toHaveBeenCalledWith(
+        'c1',
+        expect.objectContaining({ contractSpec: spec })
+      );
+    });
+
+    it('does not save when the contract fails to load', async () => {
+      const u = user();
+      mocks.loadContractSpec.mockResolvedValue({ ok: false, error: 'parse error' });
+      const { onClose } = renderDialog({ scope: 'collection', collection });
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      await u.click(screen.getByRole('option', { name: 'Inline (paste)' }));
+      fireEvent.change(screen.getByLabelText('Inline OpenAPI spec'), {
+        target: { value: 'openapi: 3.0.0' },
+      });
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      await waitFor(() =>
+        expect(mocks.toastError).toHaveBeenCalledWith('Contract could not be loaded', {
+          description: 'parse error',
+        })
+      );
+      expect(mocks.loadContractSpec).toHaveBeenCalledWith({
+        kind: 'openapi',
+        source: 'inline',
+        inline: 'openapi: 3.0.0',
+      });
+      expect(mocks.updateCollection).not.toHaveBeenCalled();
+      expect(onClose).not.toHaveBeenCalled();
+      expect(screen.getByRole('button', { name: 'Save' })).toBeEnabled();
+    });
+
+    it('requires inline content before saving an inline contract', async () => {
+      const u = user();
+      renderDialog({ scope: 'collection', collection });
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      await u.click(screen.getByRole('option', { name: 'Inline (paste)' }));
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.toastError).toHaveBeenCalledWith('Complete the contract source before saving');
+    });
+
+    it('removes the contract when switched back to none', async () => {
+      const u = user();
+      const { onClose } = renderDialog({
+        scope: 'collection',
+        collection: {
+          ...collection,
+          contractSpec: { kind: 'openapi', source: 'inline', inline: 'openapi: 3.0.0' },
+        },
+      });
+      await u.click(screen.getByRole('tab', { name: 'Contract' }));
+      expect(screen.getByLabelText('Inline OpenAPI spec')).toHaveValue('openapi: 3.0.0');
+      await u.click(screen.getByRole('option', { name: 'No contract' }));
+      expect(screen.queryByLabelText('Inline OpenAPI spec')).not.toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.loadContractSpec).not.toHaveBeenCalled();
+      expect(mocks.updateCollection).toHaveBeenCalledWith(
+        'c1',
+        expect.objectContaining({ contractSpec: undefined })
+      );
+      expect(onClose).toHaveBeenCalled();
+    });
+  });
+
+  describe('folder scope', () => {
+    it('shows only auth, variables and scripts with folder copy', async () => {
+      const u = user();
+      renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
+      expect(screen.getByText('Folder settings — Orders')).toBeInTheDocument();
+      expect(screen.getByText(/nearest folder wins\)/)).toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Docs' })).not.toBeInTheDocument();
+      expect(screen.queryByRole('tab', { name: 'Contract' })).not.toBeInTheDocument();
+      expect(screen.queryByText('Promote to collection')).not.toBeInTheDocument();
+
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      expect(screen.getByText(/Folder variables are available/)).toBeInTheDocument();
+      expect(screen.queryByText(/Mark a variable local/)).not.toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: /Add variable/ }));
+      expect(
+        screen.queryByRole('button', { name: 'Keep local (exclude from export)' })
+      ).not.toBeInTheDocument();
+
+      await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+      expect(screen.getByText(/after collection-level scripts/)).toBeInTheDocument();
+    });
+
+    it('saves folder drafts to the folder item without docs or contract', async () => {
+      const u = user();
+      const { onClose } = renderDialog({
+        scope: 'folder',
+        collectionId: 'c1',
+        item: folder({ preRequestScript: 'pre()' }),
+      });
+      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      await u.click(screen.getByRole('button', { name: /Add variable/ }));
+      await u.type(screen.getByLabelText('variable key'), 'id');
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+
+      expect(mocks.updateCollection).not.toHaveBeenCalled();
+      expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
+        auth: expect.objectContaining({ type: 'bearer' }),
+        preRequestScript: 'pre()',
+        testScript: undefined,
+        variables: [expect.objectContaining({ key: 'id' })],
+      });
+      expect(onClose).toHaveBeenCalled();
+    });
+
+    it('saves a bare folder with everything cleared', async () => {
+      const u = user();
+      renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
+        auth: undefined,
+        preRequestScript: undefined,
+        testScript: undefined,
+        variables: undefined,
+      });
+    });
+
+    it('rejects unnamed folder variables with a folder-scoped message', async () => {
+      const u = user();
+      renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
+      await u.click(screen.getByRole('tab', { name: 'Variables' }));
+      await u.click(screen.getByRole('button', { name: /Add variable/ }));
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.toastError).toHaveBeenCalledWith('Folder variables must have a name');
+      expect(mocks.updateCollectionItem).not.toHaveBeenCalled();
+    });
+
+    it('rejects duplicate folder variable names', async () => {
+      const u = user();
+      renderDialog({
+        scope: 'folder',
+        collectionId: 'c1',
+        item: folder({
+          variables: [
+            { id: 'a', key: 'x', value: '1', enabled: true },
+            { id: 'b', key: 'x', value: '2', enabled: true },
+          ],
+        }),
+      });
+      await u.click(screen.getByRole('button', { name: 'Save' }));
+      expect(mocks.toastError).toHaveBeenCalledWith('Folder variable names must be unique');
+    });
+
+    it('promotes a legacy folder contract to the collection', async () => {
+      const u = user();
+      const contractSpec = { kind: 'openapi', source: 'url', url: 'https://legacy' } as const;
+      const { onClose } = renderDialog({
+        scope: 'folder',
+        collectionId: 'c1',
+        item: folder({ contractSpec }),
+      });
+      expect(screen.getByText(/legacy contract attachment/)).toBeInTheDocument();
+      await u.click(screen.getByRole('button', { name: 'Promote to collection' }));
+
+      expect(mocks.updateCollection).toHaveBeenCalledWith('c1', { contractSpec });
+      expect(mocks.updateCollectionItem).toHaveBeenCalledWith('c1', 'f1', {
+        contractSpec: undefined,
+      });
+      expect(mocks.toastSuccess).toHaveBeenCalledWith('Folder contract promoted to the collection');
+      expect(onClose).toHaveBeenCalledTimes(1);
+    });
+
+    it('names the folder in the discard prompt', async () => {
+      const u = user();
+      renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
+      await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+      await u.click(screen.getByRole('button', { name: 'Cancel' }));
+      expect(
+        screen.getByText('Your edits to the folder settings will be lost.')
+      ).toBeInTheDocument();
+    });
+  });
+
+  it('re-seeds drafts when the target changes', async () => {
+    const u = user();
+    const onClose = vi.fn();
+    const { rerender } = render(
+      <CollectionSettingsDialog target={{ scope: 'collection', collection }} onClose={onClose} />
+    );
+    await u.click(screen.getByRole('button', { name: 'Use bearer' }));
+    rerender(
+      <CollectionSettingsDialog
+        target={{ scope: 'folder', collectionId: 'c1', item: folder() }}
+        onClose={onClose}
+      />
+    );
+    expect(screen.getByTestId('auth-type')).toHaveTextContent('none');
+    await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });

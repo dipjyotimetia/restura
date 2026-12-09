@@ -71,4 +71,108 @@ describe('ConflictDialog', () => {
     expect(mocks.removeConflict).toHaveBeenCalledWith('col-1', 'item-1');
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
+
+  it('renders nothing without a conflict', () => {
+    const { container } = render(<ConflictDialog conflict={null} onClose={vi.fn()} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('shows the conflicting file and an optional message', () => {
+    render(
+      <ConflictDialog conflict={{ ...conflict, message: 'Renamed upstream' }} onClose={vi.fn()} />
+    );
+    expect(screen.getByText('Get users')).toBeInTheDocument();
+    expect(screen.getByText('/tmp/col/get-users.yml')).toBeInTheDocument();
+    expect(screen.getByText('Renamed upstream')).toBeInTheDocument();
+  });
+
+  it('shows a saving state while keeping the local version', async () => {
+    let resolve!: (v: { success: boolean }) => void;
+    mocks.syncFileCollection.mockReturnValue(new Promise((r) => (resolve = r)));
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    expect(screen.getByRole('button', { name: 'Saving...' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Load external' })).toBeDisabled();
+
+    resolve({ success: true });
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.syncFileCollection).toHaveBeenCalledWith('col-1');
+  });
+
+  it('uses a fallback toast when saving fails without an error message', async () => {
+    mocks.syncFileCollection.mockResolvedValue({ success: false });
+    render(<ConflictDialog conflict={conflict} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to save the local version to disk')
+    );
+    expect(screen.getByRole('button', { name: 'Keep local' })).toBeEnabled();
+  });
+
+  it.each([
+    [new Error('EACCES'), 'EACCES'],
+    ['boom', 'Failed to resolve the conflict'],
+  ])('toasts when saving throws (%s)', async (thrown, message) => {
+    mocks.syncFileCollection.mockRejectedValue(thrown);
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(message));
+    expect(mocks.removeConflict).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Keep local' })).toBeEnabled();
+  });
+
+  it('reloads the collection from disk and resolves the conflict', async () => {
+    mocks.loadCollectionFromDirectory.mockResolvedValue({ success: true });
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Load external' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.getFileInfo).toHaveBeenCalledWith('col-1');
+    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith('/tmp/col');
+    expect(mocks.removeConflict).toHaveBeenCalledWith('col-1', 'item-1');
+  });
+
+  it('resolves without reloading when the collection has no file info', async () => {
+    mocks.getFileInfo.mockReturnValue(undefined);
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Load external' }));
+    await waitFor(() => expect(onClose).toHaveBeenCalled());
+    expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
+    expect(mocks.removeConflict).toHaveBeenCalledWith('col-1', 'item-1');
+  });
+
+  it('uses a fallback toast when loading fails without an error message', async () => {
+    mocks.loadCollectionFromDirectory.mockResolvedValue({ success: false });
+    render(<ConflictDialog conflict={conflict} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Load external' }));
+    await waitFor(() =>
+      expect(mocks.toastError).toHaveBeenCalledWith('Failed to load the version on disk')
+    );
+  });
+
+  it.each([
+    [new Error('ENOENT'), 'ENOENT'],
+    [42, 'Failed to resolve the conflict'],
+  ])('toasts when loading throws (%s)', async (thrown, message) => {
+    mocks.loadCollectionFromDirectory.mockRejectedValue(thrown);
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Load external' }));
+    await waitFor(() => expect(mocks.toastError).toHaveBeenCalledWith(message));
+    expect(mocks.removeConflict).not.toHaveBeenCalled();
+    expect(onClose).not.toHaveBeenCalled();
+  });
+
+  it('closes without resolving when dismissed', async () => {
+    const onClose = vi.fn();
+    render(<ConflictDialog conflict={conflict} onClose={onClose} />);
+    await userEvent.keyboard('{Escape}');
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(mocks.removeConflict).not.toHaveBeenCalled();
+  });
 });
