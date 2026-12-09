@@ -144,11 +144,14 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
   /** Raise the keep-local / load-external choice for an external change. */
   function raiseDirtyConflict(
     info: FileCollectionInfo,
-    unsavedSecrets: boolean,
+    knownSecrets: boolean,
     filePath: string = info.directoryPath,
     externalModified: number = Date.now()
   ): void {
     const fileStore = deps.getFileStore();
+    // Recomputed so a later event never replaces the warning with a generic one.
+    const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+    const unsavedSecrets = knownSecrets || (!!collection && hasLocalOnlySecrets(collection));
     fileStore.addConflict({
       collectionId: info.collectionId,
       itemName: filePath.split('/').pop() || 'Unknown',
@@ -183,7 +186,32 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
    * until the user saves. Anything but 'merged' means "raise the keep-local /
    * load-disk choice". A renderer holding local-only secrets never auto-merges.
    */
-  async function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
+  /**
+   * One merge at a time per collection: file events arrive one per file, and
+   * a second merge must start from what the first one adopted.
+   */
+  const mergeQueues = new Map<string, Promise<DirtyMergeOutcome>>();
+  function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
+    const id = info.collectionId;
+    const previous = mergeQueues.get(id) ?? Promise.resolve('merged' as const);
+    const next = previous.catch(() => 'manual' as const).then(() => mergeWithRetry(info));
+    mergeQueues.set(id, next);
+    void next.finally(() => {
+      if (mergeQueues.get(id) === next) mergeQueues.delete(id);
+    });
+    return next;
+  }
+
+  async function mergeWithRetry(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      const outcome = await mergeOnce(info);
+      // The renderer changed while main merged: merge again from the new state.
+      if (outcome !== 'stale') return outcome;
+    }
+    return 'manual';
+  }
+
+  async function mergeOnce(info: FileCollectionInfo): Promise<DirtyMergeOutcome | 'stale'> {
     const electron = deps.getElectron();
     const collectionStore = useCollectionStore.getState();
     const collection = collectionStore.getCollectionById(info.collectionId);
@@ -196,13 +224,15 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     if (hasLocalOnlySecrets(collection)) return 'local-secrets';
     if (result.status === 'conflicts' || !result.collection) return 'manual';
     const merged = result.collection as Collection;
-    const open = useCollectionStore.getState().getCollectionById(info.collectionId);
-    // The renderer changed while main merged: let the user choose instead.
-    if (open !== collection) return 'manual';
+    if (useCollectionStore.getState().getCollectionById(info.collectionId) !== collection) {
+      return 'stale';
+    }
     merged.id = info.collectionId;
     reconcileCollectionIds(collection, merged);
     collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
+    // Adopted: the disk versions merged are now this window's own.
+    if (result.mergeId) await electron.ackMergeExternal?.(info.directoryPath, result.mergeId);
     toast.success('Merged changes from your synced folder. Save to keep them.');
     return 'merged';
   }

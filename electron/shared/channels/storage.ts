@@ -22,6 +22,7 @@ export const STORAGE_IPC = {
     // Folder sync (ADR 0047, phase 1)
     setFolderSync: 'collection:set-folder-sync',
     mergeExternal: 'collection:merge-external',
+    ackMergeExternal: 'collection:ack-merge-external',
     resolveSyncConflict: 'collection:resolve-sync-conflict',
   },
   owsWorkspace: {

@@ -665,15 +665,7 @@ export function initFileCollectionWatcher(): void {
           .catch(() => raiseConflict());
         return;
       }
-      fileStore.addConflict({
-        collectionId: fileInfo.collectionId,
-        itemName: event.filePath.split('/').pop() || 'Unknown',
-        filePath: event.filePath,
-        localModified: fileInfo.lastSynced,
-        externalModified: event.lastModified || Date.now(),
-        message: 'Files changed externally while this collection has unsaved local changes',
-      });
-      fileStore.updateSyncState(fileInfo.collectionId, 'conflict');
+      raiseConflict();
       return;
     }
 
@@ -684,11 +676,9 @@ export function initFileCollectionWatcher(): void {
       return;
     }
 
+    // Never reload over secret values that exist only in memory: ask instead.
     const scheduleReload = () =>
-      (isFolderSyncActive()
-        ? reloadUnlessLocalSecrets(fileInfo, event.filePath)
-        : loadCollectionFromDirectory(fileInfo.directoryPath)
-      )
+      reloadUnlessLocalSecrets(fileInfo, event.filePath)
         .then((result) => {
           if (!result.success) {
             fileStore.updateSyncState(fileInfo.collectionId, 'error', result.error);

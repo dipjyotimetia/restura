@@ -52,7 +52,11 @@ vi.mock('chokidar', () => ({
 }));
 
 import { EVENT, IPC } from '../../../shared/channels';
-import { cleanupCollectionWatchers, registerCollectionManagerIPC } from '../collection-manager';
+import {
+  cleanupCollectionWatchers,
+  expectSelfWrites,
+  registerCollectionManagerIPC,
+} from '../collection-manager';
 import { resetGrantedCollectionRootsForTests } from '../file-operations';
 import { archive } from '../folder-sync-fs';
 
@@ -178,6 +182,8 @@ describe('folder sync review round 3', () => {
           result = await call(IPC.collection.mergeExternal, [collection, directoryPath]);
           return result;
         },
+        ackMergeExternal: (directoryPath: string, mergeId: string) =>
+          call(IPC.collection.ackMergeExternal, [directoryPath, mergeId]),
       }),
       getFileStore: () => ({
         fileCollections: {},
@@ -351,9 +357,13 @@ describe('folder sync review round 3', () => {
 
   it('enable with a dirty renderer reports files that changed on disk since the base', async () => {
     await openT0();
-    expect(await call(IPC.collection.setFolderSync, [dir, false])).toMatchObject({
-      success: true,
-    });
+    // Restart: the base persists in userData, the watcher and gate state do not.
+    cleanupCollectionWatchers();
+    h.handle.mockClear();
+    h.watchers.length = 0;
+    registerCollectionManagerIPC(() => null);
+    expect((await call(IPC.collection.loadDirectory, dir)).success).toBe(true);
+    expect((await call(IPC.collection.watch, dir)).success).toBe(true);
     await fsp.writeFile(file, (await disk()).replace('https://t0.test/users', 'https://ext.test'));
     owner.send.mockClear();
     expect(await call(IPC.collection.setFolderSync, [dir, true, false])).toMatchObject({
@@ -366,5 +376,91 @@ describe('folder sync review round 3', () => {
         )
       ).toBe(true)
     );
+  });
+  it('turning sync off and on again never reverts an unsaved edit through a stale base', async () => {
+    const t0 = await openT0(); // enabled clean: base v1 (GET)
+    expect(await call(IPC.collection.setFolderSync, [dir, false])).toMatchObject({
+      success: true,
+    });
+    const saved = structuredClone(t0);
+    firstRequest(saved).method = 'POST';
+    expect(await call(IPC.collection.saveDirectory, [saved, dir])).toMatchObject({
+      success: true,
+    }); // v2 on disk, sync off
+    const dirty = structuredClone(saved);
+    firstRequest(dirty).method = 'GET'; // unsaved edit back to the v1 value
+    expect(await call(IPC.collection.setFolderSync, [dir, true, false])).toMatchObject({
+      success: true,
+    });
+    const { result, outcome, grafted } = await rendererMerge(dirty);
+    expect(outcome).toBe('merged');
+    if (result.status === 'merged') expect(firstRequest(grafted as Json).method).toBe('GET');
+  });
+
+  it('a new look-alike file with no original ("Create Order 2.yml") is an external change', async () => {
+    const t0 = await openT0();
+    const d = await disk();
+    await fsp.writeFile(
+      path.join(dir, 'Create Order 2.yml'),
+      d.replace('Users', 'Create Order 2').replace('https://t0.test/users', 'https://t0.test/o')
+    );
+    const dirty = structuredClone(t0);
+    firstRequest(dirty).method = 'PUT';
+    const { result, grafted } = await rendererMerge(dirty);
+    expect(result.status).toBe('merged');
+    expect(((grafted as Json).items as Json[]).map((i) => i.name).sort()).toEqual([
+      'Create Order 2',
+      'Users',
+    ]);
+  });
+
+  it('an adopted merge advances the self snapshot: the next event is not re-merged', async () => {
+    const t0 = await openT0();
+    await fsp.writeFile(file, (await disk()).replace('https://t0.test/users', 'https://e.test/u'));
+    const dirty = structuredClone(t0);
+    firstRequest(dirty).method = 'PUT';
+    const first = await rendererMerge(dirty);
+    expect(first.outcome).toBe('merged');
+    const adopted = { ...dirty, ...(first.grafted as Json) };
+    const second = await call(IPC.collection.mergeExternal, [adopted, dir]);
+    expect(second.status).toBe('unchanged');
+  });
+
+  it('enable with a dirty renderer finds files added on disk before enable', async () => {
+    await openT0({ enable: false });
+    await fsp.writeFile(path.join(dir, 'orders.yml'), (await disk()).replace('Users', 'Orders'));
+    owner.send.mockClear();
+    expect(await call(IPC.collection.setFolderSync, [dir, true, false])).toMatchObject({
+      success: true,
+    });
+    await vi.waitFor(() =>
+      expect(
+        owner.send.mock.calls.some(
+          ([c, e]) =>
+            c === EVENT.collectionFileChanged &&
+            (e as Json).filePath === path.join(dir, 'orders.yml')
+        )
+      ).toBe(true)
+    );
+  });
+
+  it('OWS workflow writes registered as self-writes do not reach the renderer', async () => {
+    await openT0();
+    const wf = path.join(dir, 'workflows', 'w1');
+    await fsp.mkdir(wf, { recursive: true });
+    const own = path.join(wf, 'workflow.ows.json');
+    const other = path.join(wf, 'bindings.json');
+    await fsp.writeFile(own, '{"own":true}\n');
+    await fsp.writeFile(other, '{"external":true}\n');
+    await expectSelfWrites(dir, ['workflows/w1/workflow.ows.json']);
+    owner.send.mockClear();
+    fire('add', own);
+    fire('add', other);
+    const sentFor = (p: string) =>
+      owner.send.mock.calls.some(
+        ([c, e]) => c === EVENT.collectionFileChanged && (e as Json).filePath === p
+      );
+    await vi.waitFor(() => expect(sentFor(other)).toBe(true));
+    expect(sentFor(own)).toBe(false);
   });
 });

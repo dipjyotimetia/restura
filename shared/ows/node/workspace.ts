@@ -29,6 +29,12 @@ const BINDINGS_FILE = 'bindings.restura.json';
 const LAYOUT_FILE = 'layout.restura.json';
 const ARTIFACT_FILES = [WORKFLOW_FILE, BINDINGS_FILE, LAYOUT_FILE] as const;
 const REQUIRED_ARTIFACT_FILES = [WORKFLOW_FILE, BINDINGS_FILE] as const;
+
+/** Collection-relative paths a workflow save writes (for watcher self-write suppression). */
+export function owsArtifactRelativePaths(id: string): string[] {
+  assertWorkflowId(id);
+  return ARTIFACT_FILES.map((file) => `${WORKFLOWS_DIR}/${id}/${file}`);
+}
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
   'prn',

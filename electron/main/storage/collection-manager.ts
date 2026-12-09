@@ -739,6 +739,25 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
  * the git handler) consult this to refuse operations on arbitrary
  * directories, keeping the trust boundary tight.
  */
+/**
+ * Files Restura wrote outside saveDirectory (OWS workflow artefacts): record
+ * their content so the watcher event they cause is not an external change.
+ */
+export async function expectSelfWrites(
+  directoryPath: string,
+  relativePaths: string[]
+): Promise<void> {
+  const dirKey = watcherKey(directoryPath);
+  const active = activeWatchers.get(dirKey);
+  if (!active) return;
+  const state = selfWriteStates.get(dirKey) ?? { active: false, expected: new Map(), queued: [] };
+  selfWriteStates.set(dirKey, state);
+  for (const relativePath of relativePaths) {
+    const filePath = path.join(active.directoryPath, relativePath);
+    state.expected.set(filePath, await fileFingerprint(filePath));
+  }
+}
+
 export function isRegisteredCollectionDirectory(directoryPath: string): boolean {
   return activeWatchers.has(watcherKey(directoryPath));
 }
@@ -771,5 +790,6 @@ bindFolderSyncHost({
   sendFileChange,
   ownersOf: (dirKey) => activeWatchers.get(dirKey)?.owners,
   manifestFiles: managedFilesFromManifest,
+  loadedFiles: (directoryPath) => loadedManagedFiles.get(watcherKey(directoryPath)) ?? [],
   isRegistered: isRegisteredCollectionDirectory,
 });

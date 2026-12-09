@@ -355,6 +355,55 @@ describe('folder sync renderer actions', () => {
       expect(reload).not.toHaveBeenCalled();
     });
 
+    it('two events while dirty merge one after the other: no false conflict, merge acked', async () => {
+      const { actions, electron, store } = setup({ syncState: 'modified' });
+      collections.current = collectionWith({ items: [item()] });
+      collections.updateCollection.mockImplementation((_id: string, updates: Json) => {
+        collections.current = { ...collections.current, ...updates };
+      });
+      const merged = structuredClone(collections.current);
+      (requestOfItem(itemsOf(merged)[0] as Json) as Json).method = 'POST';
+      const ack = vi.fn(async () => ({ success: true }));
+      Object.assign(electron, { ackMergeExternal: ack });
+      electron.mergeExternal
+        .mockResolvedValueOnce({
+          success: true,
+          status: 'merged',
+          collection: merged as never,
+          mergeId: 'm1',
+        } as never)
+        .mockResolvedValueOnce({ success: true, status: 'unchanged' } as never);
+      try {
+        const outcomes = await Promise.all([
+          actions.mergeExternalIntoDirty(dirtyInfo),
+          actions.mergeExternalIntoDirty(dirtyInfo),
+        ]);
+        expect(outcomes).toEqual(['merged', 'merged']);
+        expect((electron.mergeExternal.mock.calls as unknown[][])[1]?.[0]).toBe(
+          collections.current
+        );
+        expect(ack).toHaveBeenCalledWith('/col', 'm1');
+        expect(store.addConflict).not.toHaveBeenCalled();
+      } finally {
+        collections.updateCollection.mockReset();
+      }
+    });
+
+    it('a collection edited while main merged is merged again, not turned into a conflict', async () => {
+      const { actions, electron, store } = setup({ syncState: 'modified' });
+      collections.current = collectionWith({ items: [item()] });
+      const merged = structuredClone(collections.current);
+      electron.mergeExternal
+        .mockImplementationOnce(async () => {
+          collections.current = { ...collections.current, name: 'Edited meanwhile' };
+          return { success: true, status: 'merged', collection: merged } as never;
+        })
+        .mockResolvedValueOnce({ success: true, status: 'merged', collection: merged } as never);
+      expect(await actions.mergeExternalIntoDirty(dirtyInfo)).toBe('merged');
+      expect(electron.mergeExternal).toHaveBeenCalledTimes(2);
+      expect(store.addConflict).not.toHaveBeenCalled();
+    });
+
     it('a dirty renderer without local-only secrets still auto-merges', async () => {
       const { actions, electron, store } = setup({ syncState: 'modified' });
       collections.current = collectionWith({ items: [item()] });

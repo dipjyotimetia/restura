@@ -3,6 +3,7 @@ import {
   deleteOwsWorkflowArtifact,
   listOwsWorkflowArtifactIds,
   loadOwsWorkflowArtifact,
+  owsArtifactRelativePaths,
   saveOwsWorkflowArtifact,
 } from '@shared/ows/node/workspace';
 import type { OwsWorkflow } from '@shared/ows/workflow-profile';
@@ -10,7 +11,7 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedHandler, FilePathSchema } from '../ipc/ipc-validators';
-import { isRegisteredCollectionDirectory } from '../storage/collection-manager';
+import { expectSelfWrites, isRegisteredCollectionDirectory } from '../storage/collection-manager';
 
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
@@ -123,6 +124,8 @@ export function registerOwsWorkspaceHandlerIPC(): void {
             bindings as unknown as OwsBindings,
             layout as unknown as OwsLayout
           );
+          // Our own write: the watcher event it causes is not an external change.
+          await expectSelfWrites(directoryPath, owsArtifactRelativePaths(workflowId));
           return { ok: true as const };
         } catch (error) {
           return errorResult(error);

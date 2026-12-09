@@ -184,6 +184,9 @@ export const integrationApi: IntegrationApi = {
     mergeExternal: invoke<ElectronAPI['collections']['mergeExternal']>(
       IPC.collection.mergeExternal
     ),
+    ackMergeExternal: invoke<ElectronAPI['collections']['ackMergeExternal']>(
+      IPC.collection.ackMergeExternal
+    ),
     resolveSyncConflict: invoke<ElectronAPI['collections']['resolveSyncConflict']>(
       IPC.collection.resolveSyncConflict
     ),

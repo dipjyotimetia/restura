@@ -1027,14 +1027,18 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
     lastModified?: number;
   }) => void;
 
-  async function setup(syncState: 'synced' | 'modified', mergeStatus = 'unchanged') {
+  async function setup(
+    syncState: 'synced' | 'modified',
+    mergeStatus = 'unchanged',
+    folderSync = true
+  ) {
     const { useFileCollectionStore, initFileCollectionWatcher, cleanupFileCollectionWatcher } =
       await import('../useFileCollectionStore');
     const { useCollectionStore } = await import('../useCollectionStore');
     const { useSettingsStore } = await import('../useSettingsStore');
     cleanupFileCollectionWatcher();
     useSettingsStore.setState((s) => ({
-      settings: { ...s.settings, collectionSync: { enabled: true } },
+      settings: { ...s.settings, collectionSync: { enabled: folderSync } },
     }));
     let onFileChanged: Listener | undefined;
     const loadFromDirectory = vi.fn(async () => ({
@@ -1094,6 +1098,45 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
     expect(loadFromDirectory).not.toHaveBeenCalled();
     expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
       filePath: '/tmp/demo/users.yml',
+      unsavedSecrets: true,
+    });
+  });
+
+  it('a second event keeps the unsaved-secrets warning on the conflict', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('synced');
+    const fire = (name: string) =>
+      onFileChanged?.({
+        type: 'modified',
+        filePath: `/tmp/demo/${name}`,
+        directoryPath: '/tmp/demo',
+      });
+    fire('users.yml');
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    fire('orders.yml');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
+      unsavedSecrets: true,
+    });
+  });
+
+  it('without folder sync, a clean reload still never drops in-memory secrets', async () => {
+    const { useFileCollectionStore, onFileChanged, loadFromDirectory } = await setup(
+      'synced',
+      'unchanged',
+      false
+    );
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
       unsavedSecrets: true,
     });
   });

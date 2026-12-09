@@ -124,7 +124,9 @@ When a file changes in the folder while you have unsaved edits, Restura merges t
 - **Keep local** saves your version; the external change is archived, not lost.
 - **Load external** loads the folder's version; the unsaved secret values are lost.
 
-Move secrets into the vault (a secret handle) so later changes merge automatically.
+Move secrets into the vault (a secret handle) so later changes merge automatically. Saving does not help on its own: Restura never writes the secret value to disk, so it stays in this window only.
+
+The same rule applies to every folder-backed collection, with or without folder sync: when a file changes on disk, Restura reloads the collection in place only if that loses nothing. If the window holds secret values that exist only in memory, it asks you to choose instead.
 
 ## Related
 

@@ -20,23 +20,19 @@
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { GitConflictResolution, GitMergeConflictDetail } from '@shared/git-types';
-import { internalToOC } from '@shared/opencollection/from-internal';
-import { collectionToLayoutFiles } from '@shared/opencollection/layout';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
 import {
   type LoadCollectionDirectoryOptions,
   loadCollectionDirectory,
 } from '@shared/opencollection/node/fs-reader';
-import { ocToInternal } from '@shared/opencollection/to-internal';
 import { createLogger } from '@shared/runtime/logger';
-import { redactCollectionSecrets } from '@shared/secrets/collection-redaction';
 import { classifySyncPath, type SyncProvider } from '@shared/sync/conflict-copies';
 import type { Collection } from '@shared/types';
 import { app, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { EVENT, IPC } from '../../shared/channels';
 import { createValidatedEventHandler, FilePathSchema } from '../ipc/ipc-validators';
-import { getAllowedRootForPath, isPathRealSafe } from './file-operations';
+import { getAllowedRootForPath } from './file-operations';
 import {
   mergeSyncedFile,
   parseSyncDocument,
@@ -52,7 +48,10 @@ import {
   readOrNull,
   waitForStableFile,
 } from './folder-sync-fs';
+import { createExternalMerger, type FileSnapshot } from './folder-sync-merge';
 import { createSyncBaseStore, type SyncBaseStore, sha256Hex } from './sync-base-store';
+
+export type { MergeExternalResult } from './folder-sync-merge';
 
 const log = createLogger('collections');
 
@@ -75,6 +74,8 @@ export interface FolderSyncHost {
   ownersOf(dirKey: string): Map<number, WebContents> | undefined;
   /** Durable manifest file list (never the loaded set). */
   manifestFiles(directoryPath: string): Promise<string[]>;
+  /** Files the renderer's last load read (until its first save), if known. */
+  loadedFiles(directoryPath: string): string[];
   isRegistered(directoryPath: string): boolean;
 }
 
@@ -129,7 +130,18 @@ export function registerFolderSyncIPC(): void {
       MergeExternalSchema,
       async ([collection, directoryPath], event) =>
         owns(directoryPath, event.sender.id)
-          ? mergeExternalChanges(collection as unknown as Collection, directoryPath)
+          ? externalMerger.mergeExternalChanges(collection as unknown as Collection, directoryPath)
+          : denied
+    )
+  );
+  ipcMain.handle(
+    IPC.collection.ackMergeExternal,
+    createValidatedEventHandler(
+      IPC.collection.ackMergeExternal,
+      z.tuple([FilePathSchema, z.string().min(1).max(64)]),
+      async ([directoryPath, mergeId], event) =>
+        owns(directoryPath, event.sender.id)
+          ? externalMerger.ackMergeExternal(directoryPath, mergeId)
           : denied
     )
   );
@@ -154,7 +166,13 @@ const folderSyncDirs = new Set<string>();
  * unsaved edits (mergeExternal). Separate from the conflict-copy sync base,
  * which a save must not advance. In memory; falls back to the sync base.
  */
-const selfSnapshots = new Map<string, Map<string, { sha256: string; document?: unknown }>>();
+const selfSnapshots = new Map<string, Map<string, FileSnapshot | null>>();
+/** Own snapshot (null: we know it is gone), else the sync base. */
+async function knownSnapshot(dirKey: string, rel: string): Promise<FileSnapshot | undefined> {
+  const own = selfSnapshots.get(dirKey);
+  if (own?.has(rel)) return own.get(rel) ?? undefined;
+  return getBaseStore().get(dirKey, rel);
+}
 /** Files the last gated load read as collection content, per directory. */
 const loadedWithGate = new Map<string, Set<string>>();
 let baseStore: SyncBaseStore | null = null;
@@ -187,6 +205,7 @@ export function isFolderSyncOn(dirKey: string): boolean {
 export async function forgetFolderSyncBase(dirKey: string): Promise<void> {
   loadedWithGate.delete(dirKey);
   selfSnapshots.delete(dirKey);
+  externalMerger.forget(dirKey);
   if (baseStore) await baseStore.forget(dirKey);
 }
 
@@ -201,6 +220,7 @@ export function clearFolderSync(): void {
   pendingSyncConflicts.clear();
   loadedWithGate.clear();
   selfSnapshots.clear();
+  externalMerger.clear();
   baseStore = null;
 }
 
@@ -259,6 +279,33 @@ export function folderSyncLoadOptions(directoryPath: string): LoadCollectionDire
   };
 }
 
+/** What a gated load would read, plus the files already known. */
+async function syncedFiles(dirKey: string, directoryPath: string): Promise<string[]> {
+  const walked = await loadCollectionDirectory(directoryPath, folderSyncLoadOptions(directoryPath));
+  const known = await managedSet(dirKey, directoryPath);
+  return withRootFile(directoryPath, [...new Set([...known, ...walked.managedFiles])]);
+}
+
+const externalMerger = createExternalMerger({
+  watcherKey: (directoryPath) => host.watcherKey(directoryPath),
+  isOn: (dirKey) => folderSyncDirs.has(dirKey),
+  syncedFiles,
+  // Same rule as the load gate: only a high-confidence copy of an existing
+  // original is not content; a look-alike with no original is a new request.
+  isSkipped: async (dirKey, directoryPath, relativePath) => {
+    const kind = classifySyncPath(relativePath).kind;
+    if (kind === 'normal') return false;
+    if (kind !== 'conflict-copy') return true;
+    return (await asConflictCopy(dirKey, directoryPath, relativePath))?.highConfidence === true;
+  },
+  baseFor: knownSnapshot,
+  recordSelf: (dirKey, relativePath, snapshot) => {
+    const map = selfSnapshots.get(dirKey) ?? new Map();
+    selfSnapshots.set(dirKey, map);
+    map.set(relativePath, snapshot);
+  },
+});
+
 /** After a load: the renderer now mirrors disk, so the base advances to it. */
 export async function onCollectionLoaded(
   directoryPath: string,
@@ -291,14 +338,14 @@ async function recordSelf(
     const raw = await readOrNull(path.join(directoryPath, relativePath));
     const expected = written[relativePath];
     if (raw !== null && expected !== undefined && sha256Hex(raw) !== expected) continue;
-    if (raw === null) map.delete(relativePath);
+    if (raw === null) map.set(relativePath, null);
     else
       map.set(relativePath, {
         sha256: sha256Hex(raw),
         document: parseSyncDocument(relativePath, raw),
       });
   }
-  for (const relativePath of removed) map.delete(relativePath);
+  for (const relativePath of removed) map.set(relativePath, null);
 }
 
 /**
@@ -309,13 +356,11 @@ async function recordSelf(
 export async function beforeCollectionSave(directoryPath: string): Promise<void> {
   const dirKey = host.watcherKey(directoryPath);
   if (!folderSyncDirs.has(dirKey)) return;
-  const store = getBaseStore();
   const files = await withRootFile(directoryPath, await host.manifestFiles(directoryPath));
   for (const relativePath of files) {
     const disk = await readOrNull(path.join(directoryPath, relativePath));
     if (disk === null) continue;
-    const known =
-      selfSnapshots.get(dirKey)?.get(relativePath) ?? (await store.get(dirKey, relativePath));
+    const known = await knownSnapshot(dirKey, relativePath);
     if (known && known.sha256 !== sha256Hex(disk)) {
       await archive(dirKey, relativePath, disk);
     }
@@ -577,8 +622,9 @@ export async function setFolderSync(
     return { success: false, error: 'Access denied' };
   }
   if (!enabled) {
+    // Off is off: a later enable must not merge against a base from before.
     disableFolderSync(dirKey);
-    loadedWithGate.delete(dirKey);
+    await forgetFolderSyncBase(dirKey);
     return { success: true };
   }
   try {
@@ -593,15 +639,19 @@ export async function setFolderSync(
       // Unsaved edits: keep the base, and hand files that changed on disk since
       // it to the renderer's dirty path (in-memory merge or keep/load dialog).
       const missing: string[] = [];
-      for (const relativePath of managed) {
-        const base = await getBaseStore().get(dirKey, relativePath);
-        if (!base) {
-          missing.push(relativePath);
+      const loaded = host.loadedFiles(directoryPath);
+      for (const relativePath of await syncedFiles(dirKey, directoryPath)) {
+        const known = await knownSnapshot(dirKey, relativePath);
+        const filePath = path.join(directoryPath, relativePath);
+        if (!known) {
+          // Unknown, not Restura's and not in the renderer's last load: added on disk.
+          const owned = managed.includes(relativePath) || loaded.includes(relativePath);
+          if (owned) missing.push(relativePath);
+          else host.sendFileChange(dirKey, { type: 'added', filePath, directoryPath });
           continue;
         }
-        const filePath = path.join(directoryPath, relativePath);
         const disk = await readOrNull(filePath);
-        if (disk === null || sha256Hex(disk) !== base.sha256) {
+        if (disk === null || sha256Hex(disk) !== known.sha256) {
           const type = disk === null ? 'deleted' : 'modified';
           host.sendFileChange(dirKey, { type, filePath, directoryPath });
         }
@@ -612,95 +662,6 @@ export async function setFolderSync(
     return { success: true, copiesFound };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) };
-  }
-}
-
-export type MergeExternalResult =
-  | {
-      success: true;
-      status: 'unchanged' | 'merged' | 'conflicts';
-      collection?: unknown;
-      conflictPaths?: string[];
-    }
-  | { success: false; error: string };
-
-/**
- * Unsaved renderer edits + external changes on disk, merged per file against
- * the base in memory. Nothing is written to the collection: the merged
- * collection goes back to the renderer, which stays dirty until the user saves.
- */
-export async function mergeExternalChanges(
-  collection: Collection,
-  directoryPath: string
-): Promise<MergeExternalResult> {
-  const dirKey = host.watcherKey(directoryPath);
-  if (!folderSyncDirs.has(dirKey)) return { success: false, error: 'Folder sync is off' };
-  if (!(await isPathRealSafe(directoryPath))) {
-    return { success: false, error: 'Access denied: Path is outside allowed directories' };
-  }
-  let scratch: string | null = null;
-  try {
-    const localFiles = collectionToLayoutFiles(internalToOC(redactCollectionSecrets(collection)));
-    // A real gated walk, not just what is known: a teammate's new request file is a change.
-    const walked = await loadCollectionDirectory(
-      directoryPath,
-      folderSyncLoadOptions(directoryPath)
-    );
-    const onDisk = await withRootFile(directoryPath, [
-      ...new Set([...(await managedSet(dirKey, directoryPath)), ...walked.managedFiles]),
-    ]);
-    if (onDisk.includes('opencollection.yaml') && !onDisk.includes('opencollection.yml')) {
-      const root = localFiles['opencollection.yml'];
-      if (root !== undefined) {
-        delete localFiles['opencollection.yml'];
-        localFiles['opencollection.yaml'] = root;
-      }
-    }
-    const store = getBaseStore();
-    const merged: Record<string, string> = {};
-    const conflictPaths: string[] = [];
-    let externalChange = false;
-    for (const relativePath of new Set([...Object.keys(localFiles), ...onDisk])) {
-      if (!isSafeRelative(relativePath) || classifySyncPath(relativePath).kind !== 'normal') {
-        continue;
-      }
-      const local = localFiles[relativePath] ?? null;
-      const disk = await readOrNull(path.join(directoryPath, relativePath));
-      const base =
-        selfSnapshots.get(dirKey)?.get(relativePath) ?? (await store.get(dirKey, relativePath));
-      if (disk !== null ? base?.sha256 !== sha256Hex(disk) : base !== undefined) {
-        externalChange = true;
-      }
-      if (local === disk) {
-        if (local !== null) merged[relativePath] = local;
-        continue;
-      }
-      const result = mergeSyncedFile({
-        path: relativePath,
-        base: base?.document,
-        local,
-        incoming: disk,
-      });
-      if (result.status !== 'clean') conflictPaths.push(relativePath);
-      else if (result.content !== null) merged[relativePath] = result.content;
-    }
-    if (conflictPaths.length > 0) return { success: true, status: 'conflicts', conflictPaths };
-    if (!externalChange) return { success: true, status: 'unchanged' };
-    // Assemble in a private scratch directory under userData (redacted content only).
-    const scratchRoot = path.join(app.getPath('userData'), 'sync-tmp');
-    await fsp.mkdir(scratchRoot, { recursive: true, mode: 0o700 });
-    scratch = await fsp.mkdtemp(path.join(scratchRoot, 'merge-'));
-    for (const [relativePath, content] of Object.entries(merged)) {
-      const target = path.join(scratch, relativePath);
-      await fsp.mkdir(path.dirname(target), { recursive: true });
-      await fsp.writeFile(target, content, { mode: 0o600 });
-    }
-    const loaded = await loadCollectionDirectory(scratch);
-    return { success: true, status: 'merged', collection: ocToInternal(loaded.collection) };
-  } catch (error) {
-    return { success: false, error: error instanceof Error ? error.message : String(error) };
-  } finally {
-    if (scratch) await fsp.rm(scratch, { recursive: true, force: true });
   }
 }
 

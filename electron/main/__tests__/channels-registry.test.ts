@@ -103,6 +103,7 @@ describe('IPC channel registry shape', () => {
         "IPC.captureBridge.start": "capture-bridge:start",
         "IPC.captureBridge.status": "capture-bridge:status",
         "IPC.captureBridge.stop": "capture-bridge:stop",
+        "IPC.collection.ackMergeExternal": "collection:ack-merge-external",
         "IPC.collection.getFileInfo": "collection:get-file-info",
         "IPC.collection.inspectExportTarget": "collection:inspect-export-target",
         "IPC.collection.loadDirectory": "collection:load-directory",

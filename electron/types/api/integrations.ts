@@ -385,9 +385,16 @@ export interface ElectronCollectionsAPI {
         status: 'unchanged' | 'merged' | 'conflicts';
         collection?: unknown;
         conflictPaths?: string[];
+        /** Acknowledge with ackMergeExternal once `collection` is adopted. */
+        mergeId?: string;
       }
     | { success: false; error: string }
   >;
+  /** The renderer adopted merge `mergeId`: its disk versions become the renderer's own. */
+  ackMergeExternal: (
+    directoryPath: string,
+    mergeId: string
+  ) => Promise<{ success: boolean; error?: string }>;
   resolveSyncConflict: (
     directoryPath: string,
     /** `keep-both`: not a conflict; the copy becomes its own request. */
