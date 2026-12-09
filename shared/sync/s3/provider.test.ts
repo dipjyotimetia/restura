@@ -201,7 +201,22 @@ describe('S3SyncProvider', () => {
     await expect(
       probeConditionalWrites(createS3Client({ transport: good.transport }), 'p', 'Test S3')
     ).resolves.toBeUndefined();
-    expect([...good.store.keys()]).toEqual(['p/restura-sync-probe']);
+    // The probe object is removed afterwards.
+    expect([...good.store.keys()]).toEqual([]);
+    // Concurrent probes use distinct keys, so one cannot fail the other.
+    const shared = memoryBucket();
+    const keys: string[] = [];
+    const recording: S3Transport = async (req) => {
+      if (req.method === 'PUT') keys.push(req.key);
+      return shared.transport(req);
+    };
+    const client = createS3Client({ transport: recording });
+    await Promise.all([
+      probeConditionalWrites(client, 'p', 'Test S3'),
+      probeConditionalWrites(client, 'p', 'Test S3'),
+    ]);
+    expect(new Set(keys).size).toBe(2);
+    expect(keys.every((k) => /^p\/restura-sync-probe-[0-9a-f]{32}$/.test(k))).toBe(true);
 
     // A store that ignores If-None-Match / If-Match (accepts every PUT).
     const lax: S3Transport = async (req) =>

@@ -26,6 +26,7 @@ import {
 import type {
   S3SyncBindInput,
   S3SyncBindingInfo,
+  S3SyncNetwork,
   S3SyncRunResult,
 } from '@shared/sync/s3/ipc-types';
 import type { Collection } from '@shared/types';
@@ -40,7 +41,7 @@ import {
   S3SyncCommitSchema,
   S3SyncRunSchema,
 } from '../ipc/validators/sync';
-import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
+import { createClosablePinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import {
   deleteSecretHandle,
   resolveInternalSecretHandle,
@@ -49,8 +50,14 @@ import {
 import { makeFetchFetcher } from './fetch-fetcher';
 
 const SECRET_SCOPE = 'internal:s3-sync';
-/** Desktop talks to the user's own network (local MinIO etc.); metadata stays blocked. */
-const DESKTOP_VALIDATION = { allowLocalhost: true, allowPrivateIPs: true };
+/**
+ * The user's Security settings (Allow localhost / Allow private IPs) live in
+ * the renderer's settings store, which main cannot read; the renderer sends
+ * them with each bind / sync, as it does for HTTP requests. Without them the
+ * app defaults apply (localhost yes, private ranges no). Cloud metadata
+ * addresses stay blocked either way.
+ */
+const DEFAULT_NETWORK: S3SyncNetwork = { allowLocalhost: true, allowPrivateIPs: false };
 
 interface BindingRecord extends S3SyncBindingInfo {
   secretKeyHandle: string;
@@ -60,19 +67,23 @@ interface BindingRecord extends S3SyncBindingInfo {
 
 interface Deps {
   dataDir: () => string;
-  makeFetcher: (url: string) => Promise<Fetcher>;
+  makeFetcher: (
+    url: string,
+    network: S3SyncNetwork
+  ) => Promise<{ fetcher: Fetcher; close: () => Promise<void> }>;
 }
 
 let deps: Deps = {
   dataDir: () => path.join(app.getPath('userData'), 's3-sync'),
-  // Pinned to the address resolved here, with private ranges allowed so a
-  // LAN MinIO (minio.lan) works; cloud metadata addresses stay blocked.
-  makeFetcher: async (url) => {
-    const pinned = await resolveSafeAddress(url, DESKTOP_VALIDATION);
-    return makeFetchFetcher({
-      redirect: 'manual',
-      fetchImpl: createPinnedFetch(pinned.host, pinned.ip),
-    });
+  // Pinned to the address resolved here (a LAN MinIO such as minio.lan works
+  // when the user allows private IPs). The undici Agent is closed after use.
+  makeFetcher: async (url, network) => {
+    const pinned = await resolveSafeAddress(url, network);
+    const closable = createClosablePinnedFetch(pinned.host, pinned.ip);
+    return {
+      fetcher: makeFetchFetcher({ redirect: 'manual', fetchImpl: closable.fetch }),
+      close: closable.close,
+    };
   },
 };
 
@@ -136,19 +147,39 @@ function locationOf(record: S3SyncBindingInfo): S3Location {
   };
 }
 
-function pinnedFetcher(): Fetcher {
-  let pinned: Fetcher | undefined;
-  return async (req) => {
-    pinned ??= await deps.makeFetcher(req.url);
-    return pinned(req);
+/** One pinned connection per operation; `close` releases its Agent. */
+function pinnedFetcher(network: S3SyncNetwork): { fetcher: Fetcher; close: () => Promise<void> } {
+  let pinned: Promise<{ fetcher: Fetcher; close: () => Promise<void> }> | undefined;
+  return {
+    fetcher: async (req) => {
+      pinned ??= deps.makeFetcher(req.url, network);
+      return (await pinned).fetcher(req);
+    },
+    close: async () => {
+      if (pinned) await (await pinned.catch(() => undefined))?.close();
+    },
   };
+}
+
+function sameLocation(a: S3SyncBindingInfo, b: S3SyncBindingInfo): boolean {
+  return (
+    a.endpoint === b.endpoint &&
+    a.region === b.region &&
+    a.bucket === b.bucket &&
+    a.prefix === b.prefix &&
+    a.addressing === b.addressing &&
+    a.encrypt === b.encrypt
+  );
 }
 
 function handleId(collectionId: string, what: string): string {
   return `s3-sync:${collectionId}:${what}`;
 }
 
-export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingInfo> {
+export async function s3SyncBind(
+  input: S3SyncBindInput & { network?: S3SyncNetwork }
+): Promise<S3SyncBindingInfo> {
+  const network = input.network ?? DEFAULT_NETWORK;
   const location: S3Location = {
     endpoint: input.endpoint,
     region: input.region,
@@ -156,7 +187,8 @@ export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingI
     addressing: input.addressing,
   };
   // Fail fast on a bad bucket name / endpoint (SSRF guard included).
-  resolveS3ObjectUrl(location, '', DESKTOP_VALIDATION);
+  resolveS3ObjectUrl(location, '', network);
+  const probeConnection = pinnedFetcher(network);
   // Refuse a provider that ignores conditional writes before anything is stored.
   const probeClient = createS3Client({
     transport: createSigningTransport({
@@ -166,11 +198,15 @@ export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingI
         secretAccessKey: input.secretAccessKey,
         ...(input.sessionToken ? { sessionToken: input.sessionToken } : {}),
       },
-      fetcher: pinnedFetcher(),
-      validation: DESKTOP_VALIDATION,
+      fetcher: probeConnection.fetcher,
+      validation: network,
     }),
   });
-  await probeConditionalWrites(probeClient, input.prefix, s3ProviderLabel(input.endpoint));
+  try {
+    await probeConditionalWrites(probeClient, input.prefix, s3ProviderLabel(input.endpoint));
+  } finally {
+    await probeConnection.close();
+  }
   return serialised('bindings', async () => {
     const bindings = await loadBindings();
     const store = (what: string, value: string) => {
@@ -194,10 +230,18 @@ export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingI
     };
     if (!input.sessionToken) deleteSecretHandle(handleId(input.collectionId, 'session-token'));
     if (!record.passphraseHandle) deleteSecretHandle(handleId(input.collectionId, 'passphrase'));
+    // Re-binding the same location (new keys, unlock) keeps the rollback state
+    // and the merge base; a new location starts from scratch.
+    const previous = bindings[input.collectionId];
+    const keep = previous && sameLocation(previous, record);
+    if (keep) {
+      if (previous.lastSyncedAt) record.lastSyncedAt = previous.lastSyncedAt;
+      if (previous.lastSyncedEtag) record.lastSyncedEtag = previous.lastSyncedEtag;
+      if (previous.lastRevision !== undefined) record.lastRevision = previous.lastRevision;
+    }
     bindings[input.collectionId] = record;
     await writeJsonAtomic(bindingsFile(), bindings);
-    // A new location starts from an empty merge base.
-    await rm(baseFile(input.collectionId), { force: true });
+    if (!keep) await rm(baseFile(input.collectionId), { force: true });
     pendingCommits.delete(input.collectionId);
     return toInfo(record);
   });
@@ -226,8 +270,19 @@ export async function s3SyncRun(input: {
   collection: Collection;
   resolutions?: SyncResolutions;
   adoptRemote?: boolean;
+  network?: S3SyncNetwork;
 }): Promise<S3SyncRunResult> {
+  const network = input.network ?? DEFAULT_NETWORK;
   return serialised(`run:${input.collectionId}`, async () => {
+    const connection = pinnedFetcher(network);
+    try {
+      return await runWith(connection.fetcher);
+    } finally {
+      await connection.close();
+    }
+  });
+
+  async function runWith(fetcher: Fetcher): Promise<S3SyncRunResult> {
     const record = (await loadBindings())[input.collectionId];
     if (!record) throw new Error('This collection is not bound to a bucket.');
     const secretAccessKey = resolveInternalSecretHandle(record.secretKeyHandle, SECRET_SCOPE);
@@ -235,7 +290,6 @@ export async function s3SyncRun(input: {
     const sessionToken = record.sessionTokenHandle
       ? resolveInternalSecretHandle(record.sessionTokenHandle, SECRET_SCOPE)
       : undefined;
-    const fetcher = pinnedFetcher();
     const client = createS3Client({
       transport: createSigningTransport({
         location: locationOf(record),
@@ -245,7 +299,7 @@ export async function s3SyncRun(input: {
           ...(sessionToken ? { sessionToken } : {}),
         },
         fetcher,
-        validation: DESKTOP_VALIDATION,
+        validation: network,
       }),
     });
     let encryption: Awaited<ReturnType<typeof deriveSyncKeys>> | undefined;
@@ -298,7 +352,7 @@ export async function s3SyncRun(input: {
       ...(result.pulledCollection ? { pulledCollection: result.pulledCollection } : {}),
       commitToken,
     };
-  });
+  }
 }
 
 /**
@@ -357,7 +411,9 @@ function command<S extends z.ZodType>(
 }
 
 export function registerS3SyncIPC(): void {
-  command(IPC.s3Sync.bind, S3SyncBindSchema, (data) => s3SyncBind(data as S3SyncBindInput));
+  command(IPC.s3Sync.bind, S3SyncBindSchema, (data) =>
+    s3SyncBind(data as S3SyncBindInput & { network?: S3SyncNetwork })
+  );
   command(IPC.s3Sync.list, S3SyncCollectionIdSchema.partial(), () => s3SyncList());
   command(IPC.s3Sync.sync, S3SyncRunSchema, (data) =>
     s3SyncRun({
@@ -365,6 +421,7 @@ export function registerS3SyncIPC(): void {
       collection: data.collection as unknown as Collection,
       ...(data.resolutions ? { resolutions: data.resolutions } : {}),
       ...(data.adoptRemote ? { adoptRemote: true } : {}),
+      ...(data.network ? { network: data.network } : {}),
     })
   );
   command(IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));

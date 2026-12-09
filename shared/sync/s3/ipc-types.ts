@@ -54,10 +54,18 @@ export type S3SyncRunResult =
     }
   | { status: 'conflicts'; conflicts: SyncFileConflict[] };
 
+/** The user's Security settings; main cannot read the renderer's settings store. */
+export interface S3SyncNetwork {
+  allowLocalhost: boolean;
+  allowPrivateIPs: boolean;
+}
+
 export type S3SyncIpcResult<T> = { ok: true; result: T } | { ok: false; error: string };
 
 export interface ElectronS3SyncAPI {
-  bind(input: S3SyncBindInput): Promise<S3SyncIpcResult<S3SyncBindingInfo>>;
+  bind(
+    input: S3SyncBindInput & { network?: S3SyncNetwork }
+  ): Promise<S3SyncIpcResult<S3SyncBindingInfo>>;
   list(): Promise<S3SyncIpcResult<S3SyncBindingInfo[]>>;
   sync(input: {
     collectionId: string;
@@ -65,6 +73,7 @@ export interface ElectronS3SyncAPI {
     resolutions?: SyncResolutions;
     /** Pull flow: take the remote wholesale (empty local collection). */
     adoptRemote?: boolean;
+    network?: S3SyncNetwork;
   }): Promise<S3SyncIpcResult<S3SyncRunResult>>;
   commit(input: { collectionId: string; commitToken: string }): Promise<S3SyncIpcResult<true>>;
   unbind(collectionId: string): Promise<S3SyncIpcResult<true>>;

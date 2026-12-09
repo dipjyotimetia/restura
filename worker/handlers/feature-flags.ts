@@ -31,6 +31,11 @@ const FLAGS: FeatureFlags = {
   },
 };
 
+/** Server-side check of a kill switch (fail-open for unknown names, like the renderer). */
+export function isFeatureFlagEnabled(name: string): boolean {
+  return FLAGS.flags[name] !== false;
+}
+
 export async function featureFlags(c: Context<{ Bindings: Env }>): Promise<Response> {
   // Cache for 5 minutes at the edge to keep cold-isolate latency negligible.
   c.header('Cache-Control', 'public, max-age=300, s-maxage=300');

@@ -4,7 +4,12 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { useSyncStore } from '@/store/useSyncStore';
 import { SyncConflictResolver } from './SyncConflictResolver';
-import { hasSessionCredentials, syncNow, unbindCollection } from './s3SyncService';
+import {
+  hasSessionCredentials,
+  resolveApplyConflicts,
+  syncNow,
+  unbindCollection,
+} from './s3SyncService';
 
 /**
  * Per-collection bucket sync status: last synced, Sync now, Disconnect, and
@@ -24,6 +29,12 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
         toast.warning(`${result.conflicts.length} file(s) changed on both sides. Resolve below.`);
         return;
       }
+      if (result.status === 'secret-conflicts') {
+        toast.warning(
+          `${result.conflicts.length} item(s) holding local secrets changed remotely. Choose below.`
+        );
+        return;
+      }
       toast.success(
         `Synced revision ${result.revision}.${
           result.redactedCount > 0 ? ` ${result.redactedCount} inline secret(s) stayed local.` : ''
@@ -33,6 +44,19 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
       toast.error(error instanceof Error ? error.message : 'Sync failed.');
     }
   };
+
+  const choose = async (choices: Record<string, 'local' | 'remote'>) => {
+    try {
+      await resolveApplyConflicts(collection.id, choices);
+      if (!useSyncStore.getState().runtime[collection.id]?.secretConflicts) {
+        toast.success('Sync finished.');
+      }
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Sync failed.');
+    }
+  };
+  const chooseAll = (choice: 'local' | 'remote') =>
+    choose(Object.fromEntries((runtime?.secretConflicts ?? []).map((c) => [c.id, choice])));
 
   const disconnect = async () => {
     try {
@@ -70,6 +94,24 @@ export function S3SyncStatus({ collection }: { collection: Collection }) {
         <p className="text-xs text-destructive" role="alert">
           {runtime.error}
         </p>
+      )}
+      {runtime?.secretConflicts && runtime.secretConflicts.length > 0 && (
+        <fieldset className="grid gap-2 rounded border p-2" aria-label="Secret conflicts">
+          <p className="text-xs">
+            These items changed in the bucket while this device holds secrets in them (
+            {runtime.secretConflicts.map((c) => c.label).join(', ')}). Restura never moves a local
+            secret onto a changed item. Keep your local version, or take the remote one; taking it
+            leaves its secret fields blank, so you will need to re-enter them.
+          </p>
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => chooseAll('local')}>
+              Keep local
+            </Button>
+            <Button size="sm" variant="outline" onClick={() => chooseAll('remote')}>
+              Take remote (secrets blank)
+            </Button>
+          </div>
+        </fieldset>
       )}
       {runtime?.conflicts && runtime.conflicts.length > 0 && (
         <SyncConflictResolver conflicts={runtime.conflicts} onResolved={(r) => run(r)} />

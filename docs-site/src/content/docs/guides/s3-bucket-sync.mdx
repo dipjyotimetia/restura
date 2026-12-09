@@ -5,9 +5,9 @@ description: Opt-in, account-free collection sync through an S3-compatible bucke
 
 import { Aside } from '@astrojs/starlight/components';
 
-Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → Collection sync**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id: Restura creates the collection locally and takes the bucket copy as is.
+Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → General → Collection sync & sharing**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id: Restura creates the collection locally and takes the bucket copy as is.
 
-A pulled change is applied to your collection first; only then does Restura record the new merge base. If applying fails, or you edit the collection while a sync is in flight, the next sync merges again instead of losing your edit. Local request ids, inline secrets and private variables are kept when a pull brings back their redacted blanks.
+A pulled change is applied to your collection first; only then does Restura record the new merge base. If applying fails, or you edit the collection while a sync is in flight, the next sync merges again instead of losing your edit. A pull never copies a local secret into a changed item. An item, folder or collection root the remote did not change stays exactly as it is locally, secrets and private variables included. If the remote changed one that holds a secret on this device, Restura stops and asks: **Keep local** or **Take remote**. Taking the remote version leaves its secret fields blank, so you will need to re-enter them.
 
 Folder- and Git-backed collections already sync through their own channel and cannot also be bound to a bucket.
 
@@ -33,7 +33,7 @@ Two people syncing at once cannot overwrite each other: the second write fails i
 
 ### Provider support is verified at bind time
 
-Correctness depends on the provider honouring `If-None-Match: *` and `If-Match` on `PutObject`. When you bind, Restura writes `<prefix>/restura-sync-probe` and checks that both conditions are enforced; a provider or bucket configuration that ignores them is refused with a message naming it. AWS S3 and Cloudflare R2 support conditional writes; MinIO does in current releases. Other S3-compatible services (for example Backblaze B2 or Wasabi) work only if the probe passes, so the presets below are conveniences, not a support promise.
+Correctness depends on the provider honouring `If-None-Match: *` and `If-Match` on `PutObject`. When you bind, Restura writes a uniquely named `<prefix>/restura-sync-probe-…` object, checks that both conditions are enforced, then deletes it; a provider or bucket configuration that ignores them is refused with a message naming it. AWS S3 and Cloudflare R2 support conditional writes; MinIO does in current releases. Other S3-compatible services (for example Backblaze B2 or Wasabi) work only if the probe passes, so the presets below are conveniences, not a support promise.
 
 ### No garbage collection
 
@@ -99,7 +99,7 @@ Read-only (CI, the CLI):
 }
 ```
 
-Sync never deletes objects, so `s3:DeleteObject` is not needed. Binding writes the small `restura-sync-probe` object, so the read-write policy is required to bind; the read-only policy is for the CLI. Keep bucket versioning off or add a lifecycle rule if storage cost matters (see *No garbage collection*).
+Sync never deletes objects, so `s3:DeleteObject` is not needed. Binding writes a small probe object, so the read-write policy is required to bind; the read-only policy is for the CLI. Restura deletes the probe afterwards when the policy allows `s3:DeleteObject`; without it, one tiny probe object per bind stays behind. Keep bucket versioning off or add a lifecycle rule if storage cost matters (see *No garbage collection*).
 
 ## CLI
 
@@ -123,4 +123,4 @@ When `RESTURA_SYNC_PASSPHRASE` is set or `--s3-require-encryption` is given, the
 | Backblaze B2 | `https://s3.<region>.backblazeb2.com` | virtual-hosted |
 | Wasabi | `https://s3.<region>.wasabisys.com` | virtual-hosted |
 
-Bucket names with dots need path-style addressing. Endpoints must use `https`, except localhost and (desktop, or self-host with `ALLOW_PRIVATE_IPS=true`) private-network addresses such as a LAN MinIO. Every provider still has to pass the bind-time probe.
+Bucket names with dots need path-style addressing. Endpoints must use `https`, except localhost and private-network addresses such as a LAN MinIO. On desktop those follow your **Settings → Security** choices (allow localhost, allow private IPs); a self-hosted server allows private addresses only with `ALLOW_PRIVATE_IPS=true`. Every provider still has to pass the bind-time probe.

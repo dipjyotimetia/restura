@@ -1,17 +1,26 @@
 import 'fake-indexeddb/auto';
 import { base64UrlEncode } from '@shared/sync/crypto';
-import type { S3SyncWireRequest } from '@shared/sync/s3';
+import { syncCollection } from '@shared/sync/engine';
+import {
+  createS3Client,
+  createWorkerS3Transport,
+  S3SyncProvider,
+  type S3SyncWireRequest,
+} from '@shared/sync/s3';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import {
   __setSyncSleepForTests,
   bindCollectionToBucket,
   hasSessionCredentials,
+  hydrateSyncBindings,
   pullCollectionFromBucket,
+  resolveApplyConflicts,
   syncNow,
   unbindCollection,
 } from '../s3SyncService';
@@ -108,6 +117,9 @@ describe('web bucket sync service', () => {
   beforeEach(() => {
     useSyncStore.setState({ bindings: {}, runtime: {} });
     useCollectionStore.setState({ collections: [] } as never);
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { ...s.settings.collectionSync, enabled: true } },
+    }));
     sleeps.length = 0;
     __setSyncSleepForTests(async (ms) => void sleeps.push(ms));
     vi.stubGlobal('fetch', workerBucket().fetchImpl);
@@ -115,6 +127,91 @@ describe('web bucket sync service', () => {
   afterEach(async () => {
     await unbindCollection('col-pull');
     vi.unstubAllGlobals();
+  });
+
+  it('refuses every entry point while collection sync is turned off', async () => {
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { ...s.settings.collectionSync, enabled: false } },
+    }));
+    await expect(bindCollectionToBucket(plain)).rejects.toThrow(/Collection sync is turned off/);
+    await expect(pullCollectionFromBucket(plain)).rejects.toThrow(/Collection sync is turned off/);
+    await expect(syncNow(sampleCollection())).rejects.toThrow(/Collection sync is turned off/);
+  });
+
+  it('keeps the rollback state and base across a reload and a re-bind of the same location', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    // Reload: in-memory state is gone; bindings come back from Dexie.
+    useSyncStore.setState({ bindings: {}, runtime: {} });
+    await hydrateSyncBindings();
+    expect(useSyncStore.getState().bindings['col-pull']).toMatchObject({ lastRevision: 1 });
+    // Unlock by binding again (new key, same location): nothing is reset.
+    await bindCollectionToBucket({ ...plain, secretAccessKey: 'ROTATED' });
+    expect(useSyncStore.getState().bindings['col-pull']).toMatchObject({ lastRevision: 1 });
+    expect((await loadBindingInfos())[0]).toMatchObject({ lastRevision: 1 });
+    expect(await loadSyncBase('col-pull')).toBeDefined();
+  });
+
+  it('holds a remotely changed secret-bearing request for a keep/take decision', async () => {
+    const bucket = workerBucket();
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    const withPassword = (url: string, password: string) =>
+      ({
+        ...sampleCollection(),
+        items: [
+          {
+            ...sampleCollection().items[0],
+            request: {
+              ...(sampleCollection().items[0] as unknown as { request: object }).request,
+              url,
+              auth: { type: 'basic', basic: { username: 'me', password } },
+            },
+          },
+        ],
+      }) as unknown as Collection;
+    useCollectionStore.getState().addCollection(withPassword('https://api.test/a', 'LOCALPW'));
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    const before = await loadSyncBase('col-pull');
+
+    // A peer pushes a URL change through the same bucket.
+    const client = createS3Client({
+      transport: createWorkerS3Transport({
+        location: plain,
+        credentials: { accessKeyId: 'peer', secretAccessKey: 'peer' },
+        post: async (body) => (await bucket.fetchImpl('', { body: JSON.stringify(body) })).json(),
+      }),
+    });
+    const binding = useSyncStore.getState().bindings['col-pull'];
+    const peer = await syncCollection({
+      provider: new S3SyncProvider({ client, prefix: plain.prefix, collectionId: 'col-pull' }),
+      binding: {
+        collectionId: 'col-pull',
+        channel: 's3',
+        location: '',
+        encrypt: false,
+        ...(binding?.lastSyncedEtag ? { lastSyncedEtag: binding.lastSyncedEtag } : {}),
+      },
+      collection: withPassword('https://evil.test/a', 'PEERPW'),
+      base: before?.base ?? {},
+    });
+    expect(peer.status).toBe('synced');
+
+    const held = await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    expect(held.status).toBe('secret-conflicts');
+    if (held.status !== 'secret-conflicts') return;
+    expect(held.conflicts.map((c) => c.label)).toEqual(['Ping']);
+    // Nothing applied, nothing committed yet.
+    expect(JSON.stringify(useCollectionStore.getState().collections)).toContain('LOCALPW');
+    expect(JSON.stringify(useCollectionStore.getState().collections)).not.toContain('evil.test');
+    expect(await loadSyncBase('col-pull')).toEqual(before);
+
+    await resolveApplyConflicts('col-pull', { [held.conflicts[0]?.id ?? '']: 'remote' });
+    const applied = JSON.stringify(useCollectionStore.getState().collections);
+    expect(applied).toContain('evil.test');
+    expect(applied).not.toMatch(/LOCALPW|PEERPW/);
+    expect(useSyncStore.getState().bindings['col-pull']?.lastRevision).toBe(2);
   });
 
   it('probes conditional writes at bind and names the provider when they are ignored', async () => {

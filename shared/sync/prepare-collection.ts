@@ -68,7 +68,7 @@ function stripEnvironments(oc: OpenCollection): OpenCollection {
  * them); drop them from the returned collection too so no channel can upload
  * one by serialising `PreparedCollection.collection` directly.
  */
-function withoutPrivateVariables(collection: Collection): Collection {
+export function withoutPrivateVariables(collection: Collection): Collection {
   const stripItems = (items: CollectionItem[]): CollectionItem[] =>
     items.map((item) => {
       const next: CollectionItem = { ...item };

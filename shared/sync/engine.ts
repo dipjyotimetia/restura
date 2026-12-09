@@ -186,6 +186,12 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
     } else {
       const result = mergeFiles(input.base, local, remoteFiles, remoteIndex);
       merged = result.merged;
+      for (const conflict of result.conflicts) {
+        conflict.localSha256 =
+          conflict.local === undefined
+            ? null
+            : await sha256Hex(new TextEncoder().encode(conflict.local));
+      }
       if (result.conflicts.length > 0) {
         const answers = applicableResolutions(result.conflicts, input.resolutions);
         if (!answers) {
@@ -261,7 +267,13 @@ function applicableResolutions(
     const answer: SyncResolution | undefined = Object.hasOwn(resolutions, conflict.path)
       ? resolutions[conflict.path]
       : undefined;
-    if (!answer || answer.remoteSha256 !== conflict.remoteSha256) return null;
+    if (
+      !answer ||
+      answer.remoteSha256 !== conflict.remoteSha256 ||
+      answer.localSha256 !== conflict.localSha256
+    ) {
+      return null;
+    }
     out.set(conflict.path, answer.content);
   }
   return out;
@@ -449,12 +461,12 @@ function mergeFiles(
     else if (l === b) result = r;
     else if (r === b) result = l;
     else if (l === undefined || r === undefined) {
-      conflicts.push({ path, ...defined(b, l, r), remoteSha256 });
+      conflicts.push({ path, ...defined(b, l, r), remoteSha256, localSha256: null });
       continue;
     } else {
       const structured = createStructuredMerge(parseYaml(b), parseYaml(l), parseYaml(r));
       if (structured.conflicts.length > 0) {
-        conflicts.push({ path, ...defined(b, l, r), remoteSha256, structured });
+        conflicts.push({ path, ...defined(b, l, r), remoteSha256, localSha256: null, structured });
         continue;
       }
       result = serializeOpenCollectionYAML(structured.result as OpenCollection);

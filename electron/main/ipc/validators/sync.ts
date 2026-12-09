@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const NetworkSchema = z
+  .object({ allowLocalhost: z.boolean(), allowPrivateIPs: z.boolean() })
+  .strict()
+  .optional();
+
 const CollectionIdSchema = z
   .string()
   .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,127}$/, 'Invalid collection id');
@@ -17,6 +22,7 @@ export const S3SyncBindSchema = z
     sessionToken: z.string().min(1).max(8192).optional(),
     encrypt: z.boolean(),
     passphrase: z.string().min(1).max(1024).optional(),
+    network: NetworkSchema,
   })
   .strict()
   .refine((v) => !v.encrypt || Boolean(v.passphrase), 'Encryption needs a passphrase.');
@@ -38,11 +44,16 @@ export const S3SyncRunSchema = z
               .string()
               .regex(/^[0-9a-f]{64}$/)
               .nullable(),
+            localSha256: z
+              .string()
+              .regex(/^[0-9a-f]{64}$/)
+              .nullable(),
           })
           .strict()
       )
       .optional(),
     adoptRemote: z.boolean().optional(),
+    network: NetworkSchema,
   })
   .strict();
 

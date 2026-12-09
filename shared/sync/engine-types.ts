@@ -15,6 +15,12 @@ export interface SyncFileConflict {
    * on, the resolution no longer applies and the conflict is raised again.
    */
   remoteSha256: string | null;
+  /**
+   * SHA-256 of the local file when the conflict was shown (`null` when local
+   * deleted it). A resolution must echo it too, so an answer never overrides
+   * a local edit made after the user saw the conflict.
+   */
+  localSha256: string | null;
   /** Present when both sides edited a YAML document; absent for edit-vs-delete. */
   structured?: StructuredMerge;
 }
@@ -24,6 +30,7 @@ export interface SyncResolution {
   /** `null` deletes the file. */
   content: string | null;
   remoteSha256: string | null;
+  localSha256: string | null;
 }
 
 export type SyncResolutions = Record<string, SyncResolution>;

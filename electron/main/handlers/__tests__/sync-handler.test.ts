@@ -126,13 +126,23 @@ function ipc(channel: string, payload: unknown) {
 
 let dir: string;
 let b: ReturnType<typeof bucket>;
+let closed = 0;
+const validations: Array<{ allowLocalhost: boolean; allowPrivateIPs: boolean }> = [];
 
 beforeEach(async () => {
   memory.clear();
   __setSecretStoreForTests(fakeStore);
   dir = await mkdtemp(path.join(tmpdir(), 's3sync-'));
   b = bucket();
-  __setS3SyncDepsForTests({ dataDir: () => dir, makeFetcher: async () => b.fetcher });
+  closed = 0;
+  validations.length = 0;
+  __setS3SyncDepsForTests({
+    dataDir: () => dir,
+    makeFetcher: async (_url, validation) => {
+      validations.push(validation);
+      return { fetcher: (req) => b.fetcher(req), close: async () => void closed++ };
+    },
+  });
   registerS3SyncIPC();
 });
 
@@ -227,7 +237,6 @@ describe('desktop bucket sync IPC', () => {
 
   it('probes conditional writes at bind and refuses a provider that ignores them', async () => {
     b = bucket(false);
-    __setS3SyncDepsForTests({ makeFetcher: async () => b.fetcher });
     const refused = await ipc(IPC.s3Sync.bind, bindInput);
     expect(refused).toEqual({
       ok: false,
@@ -235,6 +244,42 @@ describe('desktop bucket sync IPC', () => {
     });
     expect(await ipc(IPC.s3Sync.list, {})).toEqual({ ok: true, result: [] });
     expect(memory.size).toBe(0);
+  });
+
+  it('keeps the rollback state and merge base when an existing binding is re-bound', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const first = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: first.result?.commitToken });
+    // e.g. new credentials after a key rotation: same location.
+    await ipc(IPC.s3Sync.bind, { ...bindInput, secretAccessKey: 'ROTATED' });
+    expect((await ipc(IPC.s3Sync.list, {})).result?.[0]).toMatchObject({ lastRevision: 1 });
+    expect(await readFile(path.join(dir, 'base', 'col-1.json'), 'utf8')).toContain('ping.yaml');
+    // A different location starts over.
+    await ipc(IPC.s3Sync.bind, { ...bindInput, prefix: 'elsewhere' });
+    expect((await ipc(IPC.s3Sync.list, {})).result?.[0]?.lastRevision).toBeUndefined();
+  });
+
+  it('uses the network settings the renderer sends and closes the pinned agent', async () => {
+    await ipc(IPC.s3Sync.bind, {
+      ...bindInput,
+      network: { allowLocalhost: true, allowPrivateIPs: false },
+    });
+    await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+      network: { allowLocalhost: true, allowPrivateIPs: false },
+    });
+    expect(validations.every((v) => v.allowPrivateIPs === false)).toBe(true);
+    expect(validations.length).toBeGreaterThan(0);
+    expect(closed).toBe(validations.length);
+    const refused = await ipc(IPC.s3Sync.bind, {
+      ...bindInput,
+      network: { allowLocalhost: false, allowPrivateIPs: false },
+    });
+    expect(refused.ok).toBe(false);
   });
 
   it('unbind deletes the handles and the base snapshot', async () => {

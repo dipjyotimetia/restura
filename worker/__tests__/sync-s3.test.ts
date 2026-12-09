@@ -1,7 +1,17 @@
 // @vitest-environment node
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { NodeGuardedFetch } from '../adapters';
 import { createApp } from '../app';
+
+const flagState = vi.hoisted(() => ({ syncOn: true }));
+vi.mock('../handlers/feature-flags', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../handlers/feature-flags')>();
+  return {
+    ...actual,
+    isFeatureFlagEnabled: (name: string) =>
+      name === 'collections.sync' ? flagState.syncOn : actual.isFeatureFlagEnabled(name),
+  };
+});
 
 const TOKEN = 'test-proxy-token-0123456789-abcdefghij';
 const ENV = { WORKER_PROXY_TOKEN: TOKEN };
@@ -106,6 +116,18 @@ describe('POST /api/sync/s3', () => {
     );
     expect(await res.json()).toEqual({ status: 404 });
     expect(calls[0]?.url).toBe('http://10.1.2.3:9000/team-bucket/k');
+  });
+
+  it('returns 501 without calling upstream when the collections.sync flag is off', async () => {
+    const { app, calls } = appWith(() => new Response(''));
+    flagState.syncOn = false;
+    try {
+      const res = await post(app, { ...base, op: 'get', key: 'k' });
+      expect(res.status).toBe(501);
+    } finally {
+      flagState.syncOn = true;
+    }
+    expect(calls).toHaveLength(0);
   });
 
   it('accepts only the restricted op set and shape', async () => {

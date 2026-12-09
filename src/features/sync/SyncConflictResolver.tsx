@@ -93,7 +93,11 @@ export function SyncConflictResolver({
     // drops it (and asks again) if the remote moved in the meantime.
     const next = {
       ...resolutions,
-      [conflict.path]: { content, remoteSha256: conflict.remoteSha256 },
+      [conflict.path]: {
+        content,
+        remoteSha256: conflict.remoteSha256,
+        localSha256: conflict.localSha256,
+      },
     };
     setResolutions(next);
     if (conflicts.every((c) => c.path in next)) {

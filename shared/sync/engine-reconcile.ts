@@ -1,147 +1,260 @@
 /**
- * Applying a pulled collection without destroying local state (ADR 0047).
+ * Applying a pulled collection without destroying or misplacing local
+ * secrets (ADR 0047).
  *
- * A pulled collection is parsed from redacted layout files, so it has fresh
- * ids, blank inline secrets and no private variables. Every backend's apply
- * path runs it through {@link reconcilePulledCollection} first:
+ * A pulled collection is parsed from redacted layout files: fresh ids, blank
+ * inline secrets, no private variables. This module never tries to work out
+ * which pulled slot a local secret "belongs" to; that identity guessing put
+ * secrets on the wrong request (same-named siblings, renamed items, duplicate
+ * header keys, a URL changed to another host). The rule is fail-closed:
  *
- * - items match local ones by their layout position (folder chain, type and
- *   name, with an occurrence index for same-named siblings: the same key the
- *   layout serializer slugs into a path) and keep the local ids;
- * - a credential slot (auth fields, header values, variable values) that the
- *   pull left blank gets the local value back, so redaction never erases a
- *   secret that only this machine holds;
- * - private variables (never synced) are re-appended.
+ * - Per request item, per folder (its own fields: auth, variables, …) and for
+ *   the collection root, compare redact(local) with the pulled node through
+ *   the same redaction and layout round trip the push uses. Equal means the
+ *   remote did not touch it, so the LOCAL node is kept verbatim: ids, every
+ *   secret slot, private variables.
+ * - Changed remotely and the local node holds anything redaction would blank:
+ *   not applied silently. It is returned as a conflict; the caller offers
+ *   "keep local" or "take remote" (which leaves the secret blank). A local
+ *   secret is never grafted onto a remotely changed node.
+ * - Changed remotely and the local node holds no secrets: the pulled node
+ *   wins. It keeps the local id only when type and name pair one-to-one;
+ *   ambiguous duplicates keep the pulled (fresh) ids.
+ * - Private variables (per machine, never synced) are re-appended to the
+ *   variables of a node that takes the remote version.
  *
- * A slot the peer really changed (non-blank) wins: only blanks are restored.
+ * No value, blank or not, is ever copied from local into a pulled node.
  */
+import { internalToOC } from '../opencollection/from-internal';
+import { collectionToLayoutFiles } from '../opencollection/layout';
+import {
+  countCollectionInlineSecrets,
+  redactCollectionSecrets,
+} from '../secrets/collection-redaction';
 import type { Collection, CollectionItem } from '../types';
+import { layoutFilesToCollection } from './engine-layout';
+import { withoutPrivateVariables } from './prepare-collection';
+
+export type ReconcileChoice = 'local' | 'remote';
+
+export interface ReconcileConflict {
+  /** Stable for the same pulled collection; key of the `choices` record. */
+  id: string;
+  kind: 'item' | 'folder' | 'collection';
+  /** Display name (item or folder name, or the collection name). */
+  label: string;
+}
+
+export interface ReconcileResult {
+  /**
+   * The collection to apply. While `conflicts` is non-empty, each conflicted
+   * node is its local version; do not apply before every conflict is chosen.
+   */
+  collection: Collection;
+  conflicts: ReconcileConflict[];
+}
 
 type Rec = Record<string, unknown>;
+type Variable = NonNullable<Collection['variables']>[number];
 
-function isRec(value: unknown): value is Rec {
-  return value !== null && typeof value === 'object' && !Array.isArray(value);
-}
-
-/** Restore blank strings in `pulled` from the same position in `local`. */
-function restoreBlanks(pulled: unknown, local: unknown): unknown {
-  if (pulled === '' && typeof local === 'string' && local !== '') return local;
-  if (pulled === undefined && local !== undefined && isRec(local) && local.kind === 'handle') {
-    return local;
-  }
-  if (Array.isArray(pulled) && Array.isArray(local)) {
-    return pulled.map((value, i) => restoreBlanks(value, local[i]));
-  }
-  if (isRec(pulled) && isRec(local)) {
-    const out: Rec = { ...pulled };
-    for (const [key, value] of Object.entries(pulled)) out[key] = restoreBlanks(value, local[key]);
-    // A secret value the redactor dropped entirely (inline SecretRef → absent).
-    if (pulled.kind === 'inline' && local.kind === 'inline' && pulled.value === undefined) {
-      out.value = local.value;
-    }
-    return out;
-  }
-  if (pulled === undefined && isRec(local) && local.kind === 'inline') return local;
-  return pulled;
-}
-
-interface KeyedRow {
-  id?: string;
-  key?: string;
-  name?: string;
-  value?: unknown;
-  private?: boolean;
-}
-
-function rowKey(row: KeyedRow): string {
-  return String(row.key ?? row.name ?? '').toLowerCase();
-}
-
-/** Header / param / variable rows: keep local ids, restore blank values. */
-function reconcileRows<T extends KeyedRow>(
-  pulled: T[] | undefined,
-  local: T[] | undefined,
-  options: { keepPrivate?: boolean } = {}
-): T[] | undefined {
-  if (!pulled && !local) return undefined;
-  const localRows = local ?? [];
-  const used = new Set<number>();
-  const out = (pulled ?? []).map((row) => {
-    const index = localRows.findIndex((l, i) => !used.has(i) && rowKey(l) === rowKey(row));
-    if (index === -1) return row;
-    used.add(index);
-    const match = localRows[index] as T;
-    return {
-      ...row,
-      ...(match.id !== undefined ? { id: match.id } : {}),
-      value: restoreBlanks(row.value, match.value),
-    } as T;
-  });
-  if (options.keepPrivate) {
-    for (const row of localRows) {
-      if (row.private && !out.some((r) => rowKey(r) === rowKey(row))) out.push(row);
-    }
+function stripIds(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripIds);
+  if (value === null || typeof value !== 'object') return value;
+  const out: Rec = {};
+  for (const key of Object.keys(value as Rec).sort()) {
+    if (key === 'id') continue;
+    out[key] = stripIds((value as Rec)[key]);
   }
   return out;
 }
 
-function itemKey(item: CollectionItem, seen: Map<string, number>): string {
-  const base = `${item.type}:${item.name}`;
-  const n = seen.get(base) ?? 0;
-  seen.set(base, n + 1);
-  return `${base}#${n}`;
+let opaque = 0;
+/** The pushed form of a one-node collection, ids removed. */
+function canonical(root: Collection): string {
+  try {
+    const files = collectionToLayoutFiles(internalToOC(root));
+    return JSON.stringify(stripIds(layoutFilesToCollection(files, 'canonical')));
+  } catch {
+    // Unserialisable: never equal to anything (fail closed).
+    return `\u0000opaque-${++opaque}`;
+  }
 }
 
-function reconcileRequest(pulled: unknown, local: unknown): unknown {
-  if (!isRec(pulled) || !isRec(local)) return pulled;
-  const out: Rec = { ...pulled };
-  if (local.id !== undefined) out.id = local.id;
-  if ('auth' in pulled || 'auth' in local) out.auth = restoreBlanks(pulled.auth, local.auth);
-  for (const list of ['headers', 'params', 'metadata'] as const) {
-    if (Array.isArray(pulled[list])) {
-      out[list] = reconcileRows(pulled[list] as KeyedRow[], local[list] as KeyedRow[] | undefined);
-    }
-  }
+const redacted = (root: Collection) =>
+  canonical(withoutPrivateVariables(redactCollectionSecrets(root)));
+
+/** Holds a value the redactor would blank (inline secret in any slot). */
+function holdsSecrets(root: Collection): boolean {
+  if (countCollectionInlineSecrets(root) > 0) return true;
+  const plain = withoutPrivateVariables(root);
+  return canonical(plain) !== canonical(redactCollectionSecrets(plain));
+}
+
+const shell = (fields: Rec): Collection =>
+  ({ id: 'canonical', name: 'canonical', items: [], ...fields }) as unknown as Collection;
+
+/** Drop children from an OpenCollection passthrough bag (`_oc.items`). */
+function withoutBagChildren(node: Rec): Rec {
+  const bag = node._oc;
+  if (bag === null || typeof bag !== 'object' || !('items' in (bag as Rec))) return node;
+  return { ...node, _oc: { ...(bag as Rec), items: [] } };
+}
+
+/** A folder's own fields: everything but its children. */
+function ownFields(item: CollectionItem): CollectionItem {
+  const { items: _items, ...own } = item as CollectionItem & { items?: unknown };
+  return withoutBagChildren({ ...own, items: [] }) as unknown as CollectionItem;
+}
+
+const isFolder = (item: CollectionItem) => item.type === 'folder';
+const nodeShell = (item: CollectionItem) =>
+  shell({ items: [isFolder(item) ? ownFields(item) : item] });
+
+function privateVariables(variables: Variable[] | undefined): Variable[] {
+  return (variables ?? []).filter((v) => v.private);
+}
+
+function withPrivate<T extends { variables?: Variable[] }>(pulled: T, local: T): T {
+  const mine = privateVariables(local.variables);
+  if (mine.length === 0) return pulled;
+  return { ...pulled, variables: [...(pulled.variables ?? []), ...mine] };
+}
+
+function setRequestId(item: CollectionItem, id: string): CollectionItem {
+  const out = { ...item, id } as CollectionItem & { request?: Rec };
+  if (out.request && typeof out.request === 'object') out.request = { ...out.request, id };
   return out;
 }
 
-function reconcileItems(pulled: CollectionItem[], local: CollectionItem[]): CollectionItem[] {
-  const localByKey = new Map<string, CollectionItem>();
-  const localSeen = new Map<string, number>();
-  for (const item of local) localByKey.set(itemKey(item, localSeen), item);
-  const pulledSeen = new Map<string, number>();
-  return pulled.map((item) => {
-    const match = localByKey.get(itemKey(item, pulledSeen));
-    if (!match) return item;
-    const out = { ...item, id: match.id } as CollectionItem & Rec;
-    const p = item as unknown as Rec;
-    const l = match as unknown as Rec;
-    if ('request' in p) out.request = reconcileRequest(p.request, l.request) as never;
-    if ('auth' in p || 'auth' in l) out.auth = restoreBlanks(p.auth, l.auth) as never;
-    if (Array.isArray(p.variables) || Array.isArray(l.variables)) {
-      out.variables = reconcileRows(
-        p.variables as KeyedRow[] | undefined,
-        l.variables as KeyedRow[] | undefined,
-        { keepPrivate: true }
-      ) as never;
-    }
-    if (Array.isArray(p.items)) {
-      out.items = reconcileItems(p.items as CollectionItem[], (l.items as CollectionItem[]) ?? []);
-    }
-    return out;
-  });
+class Reconciler {
+  readonly conflicts: ReconcileConflict[] = [];
+  private readonly choices: Readonly<Record<string, ReconcileChoice>>;
+  constructor(choices: Readonly<Record<string, ReconcileChoice>>) {
+    this.choices = choices;
+  }
+
+  /** Decide a changed node: returns the version to use. */
+  decide<T>(
+    id: string,
+    kind: ReconcileConflict['kind'],
+    label: string,
+    localHoldsSecrets: boolean,
+    localVersion: T,
+    remoteVersion: T
+  ): T {
+    if (!localHoldsSecrets) return remoteVersion;
+    const choice = this.choices[id];
+    if (choice === 'remote') return remoteVersion;
+    if (choice !== 'local') this.conflicts.push({ id, kind, label });
+    return localVersion;
+  }
+
+  items(pulled: CollectionItem[], local: CollectionItem[], parent: string): CollectionItem[] {
+    const used = new Set<number>();
+    const pairs = new Map<number, { index: number; same: boolean; ambiguous?: boolean }>();
+    const localKeys = local.map((item) => redacted(nodeShell(item)));
+    // Pass 1: untouched nodes, matched by content (redacted form, no ids).
+    pulled.forEach((item, p) => {
+      const key = redacted(nodeShell(item));
+      const index = local.findIndex(
+        (l, i) => !used.has(i) && l.type === item.type && localKeys[i] === key
+      );
+      if (index === -1) return;
+      used.add(index);
+      pairs.set(p, { index, same: true });
+    });
+    // Pass 2: changed nodes, paired only when type + name is one-to-one.
+    const count = (list: CollectionItem[], item: CollectionItem, skip: (i: number) => boolean) =>
+      list.filter((x, i) => !skip(i) && x.type === item.type && x.name === item.name).length;
+    pulled.forEach((item, p) => {
+      if (pairs.has(p)) return;
+      const remoteDupes = count(pulled, item, (i) => pairs.has(i));
+      const localDupes = count(local, item, (i) => used.has(i));
+      if (remoteDupes !== 1 || localDupes !== 1) return;
+      const index = local.findIndex(
+        (l, i) => !used.has(i) && l.type === item.type && l.name === item.name
+      );
+      used.add(index);
+      pairs.set(p, { index, same: false });
+    });
+    // Pass 3: ambiguous duplicates. Paired by occurrence only to decide whether
+    // a local secret is at stake; the remote version keeps its fresh id and
+    // nothing moves between the two.
+    pulled.forEach((item, p) => {
+      if (pairs.has(p)) return;
+      const index = local.findIndex(
+        (l, i) => !used.has(i) && l.type === item.type && l.name === item.name
+      );
+      if (index === -1) return;
+      used.add(index);
+      pairs.set(p, { index, same: false, ambiguous: true });
+    });
+
+    const seen = new Map<string, number>();
+    return pulled.map((item, p) => {
+      const base = `${item.type}:${item.name}`;
+      const n = seen.get(base) ?? 0;
+      seen.set(base, n + 1);
+      const path = `${parent}/${base}#${n}`;
+      const pair = pairs.get(p);
+      const match = pair ? (local[pair.index] as CollectionItem) : undefined;
+      const children = (node: CollectionItem, localChildren: CollectionItem[]) =>
+        isFolder(node)
+          ? ({
+              ...node,
+              items: this.items(
+                ((item as CollectionItem & { items?: CollectionItem[] }).items ??
+                  []) as CollectionItem[],
+                localChildren,
+                path
+              ),
+            } as CollectionItem)
+          : node;
+      if (!match) return children(item, []);
+      const localChildren = ((match as CollectionItem & { items?: CollectionItem[] }).items ??
+        []) as CollectionItem[];
+      if (pair?.same) {
+        return isFolder(item) ? children({ ...match }, localChildren) : match;
+      }
+      const remote = pair?.ambiguous ? item : withPrivate(setRequestId(item, match.id), match);
+      const chosen = this.decide(
+        path,
+        isFolder(item) ? 'folder' : 'item',
+        item.name,
+        holdsSecrets(nodeShell(match)),
+        match,
+        remote
+      );
+      return children(chosen, localChildren);
+    });
+  }
 }
 
-export function reconcilePulledCollection(local: Collection, pulled: Collection): Collection {
-  const out: Collection = {
-    ...pulled,
-    id: local.id,
-    items: reconcileItems(pulled.items, local.items),
-  };
-  if (pulled.auth || local.auth) {
-    out.auth = restoreBlanks(pulled.auth, local.auth) as Collection['auth'] & object;
+export function reconcilePulledCollection(
+  local: Collection,
+  pulled: Collection,
+  choices: Readonly<Record<string, ReconcileChoice>> = {}
+): ReconcileResult {
+  const reconciler = new Reconciler(choices);
+  const { items: localItems, ...localRoot } = local;
+  const { items: pulledItems, ...pulledRoot } = pulled;
+  const items = reconciler.items(pulledItems, localItems, '');
+  const localRootShell = shell(withoutBagChildren(localRoot as Rec));
+  const pulledRootShell = shell(withoutBagChildren(pulledRoot as Rec));
+  let root: Rec;
+  if (redacted(localRootShell) === redacted(pulledRootShell)) {
+    root = localRoot as Rec;
+  } else {
+    const remote = withPrivate({ ...(pulledRoot as Rec), id: local.id }, localRoot as Rec);
+    root = reconciler.decide(
+      'collection',
+      'collection',
+      local.name,
+      holdsSecrets(localRootShell),
+      localRoot as Rec,
+      remote
+    );
   }
-  const variables = reconcileRows(pulled.variables, local.variables, { keepPrivate: true });
-  if (variables) out.variables = variables;
-  return out;
+  const collection = { ...root, id: local.id, items } as unknown as Collection;
+  return { collection, conflicts: reconciler.conflicts };
 }

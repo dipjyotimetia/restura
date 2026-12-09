@@ -13,9 +13,15 @@
  * only then is the base committed. A failed apply leaves the previous base,
  * so the next sync merges again instead of believing local is up to date.
  */
+
+import { COLLECTION_SYNC_FLAG } from '@shared/feature-flags-types';
 import { type SyncBase, syncCollection } from '@shared/sync/engine';
 import { deriveSyncKeys, type SyncKeys } from '@shared/sync/engine-crypto';
-import { reconcilePulledCollection } from '@shared/sync/engine-reconcile';
+import {
+  type ReconcileChoice,
+  type ReconcileConflict,
+  reconcilePulledCollection,
+} from '@shared/sync/engine-reconcile';
 import type { SyncResolutions } from '@shared/sync/engine-types';
 import {
   createS3Client,
@@ -37,9 +43,11 @@ import type {
 } from '@shared/sync/s3/ipc-types';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
+import { getFlag } from '@/lib/shared/feature-flags';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import {
   clearSyncBase,
@@ -50,9 +58,42 @@ import {
   saveSyncBase,
 } from './syncBaseDb';
 
-function rememberBinding(info: S3SyncBindingInfo): void {
+/**
+ * Every entry point checks the opt-in setting and the kill-switch flag, not
+ * only the UI (the Worker route and main enforce their own side as well).
+ */
+export function assertSyncAllowed(): void {
+  const enabled = useSettingsStore.getState().settings.collectionSync?.enabled === true;
+  if (!enabled || !getFlag(COLLECTION_SYNC_FLAG)) {
+    throw new Error(
+      'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.'
+    );
+  }
+}
+
+/** The user's Security settings, sent to desktop main (it cannot read them). */
+function networkSettings() {
+  const settings = useSettingsStore.getState().settings;
+  return {
+    allowLocalhost: settings.allowLocalhost !== false,
+    allowPrivateIPs: settings.allowPrivateIPs === true,
+  };
+}
+
+async function rememberBinding(info: S3SyncBindingInfo): Promise<void> {
   useSyncStore.getState().setBinding(info);
-  if (!getElectronAPI()) void saveBindingInfo(info);
+  if (!getElectronAPI()) await saveBindingInfo(info);
+}
+
+function sameLocation(a: S3SyncBindingInfo, b: S3SyncBindingInfo): boolean {
+  return (
+    a.endpoint === b.endpoint &&
+    a.region === b.region &&
+    a.bucket === b.bucket &&
+    a.prefix === b.prefix &&
+    a.addressing === b.addressing &&
+    a.encrypt === b.encrypt
+  );
 }
 
 interface SessionSecrets {
@@ -94,11 +135,12 @@ function toInfo(input: S3SyncBindInput): S3SyncBindingInfo {
 }
 
 export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3SyncBindingInfo> {
+  assertSyncAllowed();
   assertCanBindToBucket(input.collectionId);
   const electron = getElectronAPI();
   let info: S3SyncBindingInfo;
   if (electron) {
-    info = unwrap(await electron.s3Sync.bind(input));
+    info = unwrap(await electron.s3Sync.bind({ ...input, network: networkSettings() }));
   } else {
     // Validate early (bucket name, endpoint shape); the Worker re-validates.
     resolveS3ObjectUrl(input, '', { allowLocalhost: true, allowPrivateIPs: true });
@@ -119,10 +161,21 @@ export async function bindCollectionToBucket(input: S3SyncBindInput): Promise<S3
       credentials,
       ...(input.encrypt && input.passphrase ? { passphrase: input.passphrase } : {}),
     });
-    await clearSyncBase(input.collectionId);
+    // Re-binding the same location (unlock after a reload, rotated keys) keeps
+    // the rollback state and the merge base; a new location starts over.
+    const previous =
+      useSyncStore.getState().bindings[input.collectionId] ??
+      (await loadBindingInfos()).find((b) => b.collectionId === input.collectionId);
     info = toInfo(input);
+    if (previous && sameLocation(previous, info)) {
+      if (previous.lastSyncedAt) info.lastSyncedAt = previous.lastSyncedAt;
+      if (previous.lastSyncedEtag) info.lastSyncedEtag = previous.lastSyncedEtag;
+      if (previous.lastRevision !== undefined) info.lastRevision = previous.lastRevision;
+    } else {
+      await clearSyncBase(input.collectionId);
+    }
   }
-  rememberBinding(info);
+  await rememberBinding(info);
   return info;
 }
 
@@ -210,7 +263,7 @@ async function commitWeb(collectionId: string, token: string): Promise<void> {
   }
   pendingWeb.delete(collectionId);
   await saveSyncBase(collectionId, pending.base);
-  rememberBinding({
+  await rememberBinding({
     ...pending.binding,
     lastSyncedAt: pending.lastSyncedAt,
     lastSyncedEtag: pending.etag,
@@ -284,22 +337,61 @@ async function runWeb(
   };
 }
 
+/** Phase two of a sync whose pull is waiting on a keep/take decision. */
+interface PendingApply {
+  sent: Collection;
+  pulled: Collection;
+  result: Extract<S3SyncRunResult, { status: 'synced' }>;
+  binding: S3SyncBindingInfo;
+}
+const pendingApply = new Map<string, PendingApply>();
+
+export type SyncNowResult =
+  | S3SyncRunResult
+  | { status: 'secret-conflicts'; conflicts: ReconcileConflict[] };
+
 /**
- * Reconciles a pulled collection into the local one (local ids kept, local
- * secrets and private variables re-injected where the remote slot is the
- * redacted blank) and writes it to `useCollectionStore`. Refuses when the
- * local collection changed since the sync read it, so an edit made during the
- * round trip is never overwritten.
+ * Reconciles a pulled collection into the local one with the fail-closed rule
+ * in `engine-reconcile` (untouched nodes stay local verbatim; a remotely
+ * changed node that holds a local secret waits for a decision) and writes it
+ * to `useCollectionStore`. Refuses when the local collection changed since the
+ * sync read it, so an edit made during the round trip is never overwritten.
+ * Returns the conflicts still waiting, without applying anything.
  */
-function applyPulledCollection(sent: Collection, pulled: Collection): void {
+function applyPulledCollection(
+  sent: Collection,
+  pulled: Collection,
+  choices: Record<string, ReconcileChoice> = {}
+): ReconcileConflict[] {
   const store = useCollectionStore.getState();
   const current = store.collections.find((c) => c.id === sent.id);
   if (!current) throw new Error('The collection was removed while it was syncing.');
   if (current !== sent) {
     throw new Error('The collection changed while it was syncing; sync again.');
   }
-  const { id: _id, ...updates } = reconcilePulledCollection(current, pulled);
+  const reconciled = reconcilePulledCollection(current, pulled, choices);
+  if (reconciled.conflicts.length > 0) return reconciled.conflicts;
+  const { id: _id, ...updates } = reconciled.collection;
   store.updateCollection(sent.id, updates);
+  return [];
+}
+
+async function commit(
+  collectionId: string,
+  binding: S3SyncBindingInfo,
+  result: Extract<S3SyncRunResult, { status: 'synced' }>
+): Promise<void> {
+  const electron = getElectronAPI();
+  if (electron) {
+    unwrap(await electron.s3Sync.commit({ collectionId, commitToken: result.commitToken }));
+    useSyncStore.getState().setBinding({
+      ...binding,
+      lastSyncedAt: result.lastSyncedAt,
+      lastRevision: result.revision,
+    });
+  } else {
+    await commitWeb(collectionId, result.commitToken);
+  }
 }
 
 export interface SyncNowOptions {
@@ -311,11 +403,13 @@ export async function syncNow(
   collection: Collection,
   resolutions?: SyncResolutions,
   options: SyncNowOptions = {}
-): Promise<S3SyncRunResult> {
+): Promise<SyncNowResult> {
+  assertSyncAllowed();
   const store = useSyncStore.getState();
   const binding = store.bindings[collection.id];
   if (!binding) throw new Error('This collection is not bound to a bucket.');
   store.setRuntime(collection.id, { busy: true });
+  pendingApply.delete(collection.id);
   const electron = getElectronAPI();
   try {
     let result: S3SyncRunResult;
@@ -326,6 +420,7 @@ export async function syncNow(
           collection,
           ...(resolutions ? { resolutions } : {}),
           ...(options.adoptRemote ? { adoptRemote: true } : {}),
+          network: networkSettings(),
         })
       );
     } else {
@@ -333,22 +428,22 @@ export async function syncNow(
     }
     if (result.status === 'synced') {
       // Phase two: apply, then commit. A throw here keeps the previous base.
-      if (result.pulledCollection) applyPulledCollection(collection, result.pulledCollection);
-      if (electron) {
-        unwrap(
-          await electron.s3Sync.commit({
-            collectionId: collection.id,
-            commitToken: result.commitToken,
-          })
-        );
-        useSyncStore.getState().setBinding({
-          ...binding,
-          lastSyncedAt: result.lastSyncedAt,
-          lastRevision: result.revision,
-        });
-      } else {
-        await commitWeb(collection.id, result.commitToken);
+      if (result.pulledCollection) {
+        const conflicts = applyPulledCollection(collection, result.pulledCollection);
+        if (conflicts.length > 0) {
+          pendingApply.set(collection.id, {
+            sent: collection,
+            pulled: result.pulledCollection,
+            result,
+            binding,
+          });
+          useSyncStore
+            .getState()
+            .setRuntime(collection.id, { busy: false, secretConflicts: conflicts });
+          return { status: 'secret-conflicts', conflicts };
+        }
       }
+      await commit(collection.id, binding, result);
     }
     useSyncStore
       .getState()
@@ -370,12 +465,45 @@ export async function syncNow(
 }
 
 /**
+ * Finishes a sync held on secret-bearing conflicts: "local" keeps the local
+ * item verbatim, "remote" takes the peer's version with its secret slots
+ * blank. Then the pending base is committed.
+ */
+export async function resolveApplyConflicts(
+  collectionId: string,
+  choices: Record<string, ReconcileChoice>
+): Promise<void> {
+  assertSyncAllowed();
+  const pending = pendingApply.get(collectionId);
+  if (!pending) throw new Error('This sync result is out of date; sync again.');
+  try {
+    const remaining = applyPulledCollection(pending.sent, pending.pulled, choices);
+    if (remaining.length > 0) {
+      useSyncStore.getState().setRuntime(collectionId, { busy: false, secretConflicts: remaining });
+      return;
+    }
+    pendingApply.delete(collectionId);
+    await commit(collectionId, pending.binding, pending.result);
+    useSyncStore.getState().setRuntime(collectionId, { busy: false });
+  } catch (error) {
+    pendingApply.delete(collectionId);
+    if (!getElectronAPI()) pendingWeb.delete(collectionId);
+    useSyncStore.getState().setRuntime(collectionId, {
+      busy: false,
+      error: error instanceof Error ? error.message : 'Sync failed.',
+    });
+    throw error;
+  }
+}
+
+/**
  * "Pull a collection from a bucket": create an empty local collection under
  * the remote collection id, bind it, and take the remote wholesale (nothing
  * local exists, so there is no root conflict). On failure the empty
  * collection and the binding are removed again.
  */
-export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<S3SyncRunResult> {
+export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<SyncNowResult> {
+  assertSyncAllowed();
   const collections = useCollectionStore.getState();
   if (collections.collections.some((c) => c.id === input.collectionId)) {
     throw new Error('A collection with this id already exists here; bind it instead.');
@@ -393,6 +521,7 @@ export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<
     if (!empty) throw new Error('The collection was removed while it was syncing.');
     const result = await syncNow(empty, undefined, { adoptRemote: true });
     if (result.status !== 'synced' || !result.pulledCollection) {
+      if (result.status === 'secret-conflicts') return result;
       throw new Error('Nothing to pull: the bucket holds no collection with this id.');
     }
     return result;

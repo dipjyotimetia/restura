@@ -1,3 +1,4 @@
+import { COLLECTION_SYNC_FLAG } from '@shared/feature-flags-types';
 import type { Fetcher, FetcherResponse } from '@shared/protocol/types';
 import {
   createSigningTransport,
@@ -12,6 +13,7 @@ import { type NodeGuardedFetch, upstreamFetch } from '../adapters';
 import type { Env } from '../env';
 import { nodeDnsGuardOptions } from '../shared/env';
 import { parseJsonBody } from '../shared/validate-body';
+import { isFeatureFlagEnabled } from './feature-flags';
 
 /** base64url of an 8 MiB object plus JSON framing. */
 const MAX_ROUTE_BODY_BYTES = Math.ceil((DEFAULT_MAX_OBJECT_BYTES * 4) / 3) + 16 * 1024;
@@ -56,6 +58,10 @@ const SyncS3Schema = z
  */
 export function createSyncS3Handler(nodeFetch?: NodeGuardedFetch) {
   return async function syncS3Handler(c: Context<{ Bindings: Env }>) {
+    // The collections.sync kill switch is enforced here too, not only in the UI.
+    if (!isFeatureFlagEnabled(COLLECTION_SYNC_FLAG)) {
+      return c.json({ error: 'Collection sync is turned off on this server.' }, 501);
+    }
     const parsed = await parseJsonBody(c.req.raw, SyncS3Schema, {
       maxBytes: MAX_ROUTE_BODY_BYTES + 32 * 1024,
     });

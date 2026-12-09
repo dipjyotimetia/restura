@@ -1,4 +1,5 @@
 import type { SyncFileConflict } from '@shared/sync/engine';
+import type { ReconcileConflict } from '@shared/sync/engine-reconcile';
 import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
 import { create } from 'zustand';
 
@@ -15,6 +16,8 @@ export interface SyncRuntimeState {
   busy: boolean;
   error?: string;
   conflicts?: SyncFileConflict[];
+  /** A pull that would change items holding local secrets: keep or take each. */
+  secretConflicts?: ReconcileConflict[];
 }
 
 /** Which bucket sync dialog is open: bind/manage one collection, or pull a new one. */

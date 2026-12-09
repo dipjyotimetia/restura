@@ -1,5 +1,5 @@
 import type { Collection } from '@shared/types';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -23,6 +23,7 @@ import { S3_PRESETS, type S3PresetId } from './s3Presets';
 import {
   bindCollectionToBucket,
   hasSessionCredentials,
+  hydrateSyncBindings,
   pullCollectionFromBucket,
   unlockSessionCredentials,
 } from './s3SyncService';
@@ -39,6 +40,8 @@ export function useCollectionSyncEnabled(): boolean {
  * ("Sync to bucket…") or the panel menu ("Pull a collection from a bucket…").
  * Renders nothing unless bucket sync is enabled in settings AND by the flag.
  */
+let hydrated = false;
+
 export function S3SyncDialogHost() {
   const enabled = useCollectionSyncEnabled();
   const target = useSyncStore((s) => s.dialog);
@@ -48,6 +51,15 @@ export function S3SyncDialogHost() {
       ? s.collections.find((c) => c.id === target.collectionId)
       : undefined
   );
+  // Load bindings (and their rollback state) once sync is on, so menus, the
+  // unlock path and Sync now work after a restart or a reload.
+  useEffect(() => {
+    if (!enabled || hydrated) return;
+    hydrated = true;
+    hydrateSyncBindings().catch(() => {
+      hydrated = false;
+    });
+  }, [enabled]);
   if (!enabled || !target) return null;
   if (target.mode === 'collection' && !collection) return null;
   return (

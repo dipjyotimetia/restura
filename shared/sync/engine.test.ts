@@ -207,7 +207,7 @@ describe('syncCollection', () => {
         resolutions: Object.fromEntries(
           conflicted.conflicts.map((c) => [
             c.path,
-            { content: c.local ?? null, remoteSha256: c.remoteSha256 },
+            { content: c.local ?? null, remoteSha256: c.remoteSha256, localSha256: c.localSha256 },
           ])
         ),
       }
@@ -353,7 +353,7 @@ describe('syncCollection', () => {
       const stale = Object.fromEntries(
         first.conflicts.map((c) => [
           c.path,
-          { content: c.local ?? null, remoteSha256: c.remoteSha256 },
+          { content: c.local ?? null, remoteSha256: c.remoteSha256, localSha256: c.localSha256 },
         ])
       );
       expect(first.conflicts[0]?.remoteSha256).toMatch(/^[0-9a-f]{64}$/);
@@ -365,6 +365,29 @@ describe('syncCollection', () => {
       expect(again.status).toBe('conflicts');
       expect(provider.storedText()).toContain('a2');
       expect(provider.manifest?.value.revision).toBe(3);
+    });
+
+    it('re-raises a conflict when the local file changed after the user resolved it', async () => {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v1')]));
+      const b: Client = structuredClone(a);
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/a1')]));
+      const first = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b1')]));
+      if (first.status !== 'conflicts') throw new Error('expected conflicts');
+      expect(first.conflicts[0]?.localSha256).toMatch(/^[0-9a-f]{64}$/);
+      const answers = Object.fromEntries(
+        first.conflicts.map((c) => [
+          c.path,
+          { content: c.remote ?? null, remoteSha256: c.remoteSha256, localSha256: c.localSha256 },
+        ])
+      );
+      // The user edits the same request again before the answer is applied.
+      const again = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b2')]), {
+        resolutions: answers,
+      });
+      expect(again.status).toBe('conflicts');
+      expect(provider.manifest?.value.revision).toBe(2);
     });
 
     it('does not re-upload blobs across CAS retries (I6)', async () => {

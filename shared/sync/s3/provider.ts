@@ -243,7 +243,12 @@ export async function probeConditionalWrites(
   providerLabel: string,
   signal?: AbortSignal
 ): Promise<void> {
-  const key = `${normalizeSyncPrefix(prefix)}${SYNC_PROBE_FILE}`;
+  // A random key per probe: two people binding at once must not see each
+  // other's object (that would look like a broken If-None-Match).
+  const nonce = Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) =>
+    b.toString(16).padStart(2, '0')
+  ).join('');
+  const key = `${normalizeSyncPrefix(prefix)}${SYNC_PROBE_FILE}-${nonce}`;
   const body = () =>
     new TextEncoder().encode(JSON.stringify({ probe: 'restura-sync', at: Date.now() }));
   const opts = { contentType: 'application/json', ...(signal ? { signal } : {}) };
@@ -252,24 +257,29 @@ export async function probeConditionalWrites(
       'cas-unsupported',
       `${providerLabel} did not honour ${what} on this bucket. Bucket sync needs conditional writes so two people cannot overwrite each other; this provider or configuration is not supported.`
     );
-  const first = await client.putObject(key, body(), opts);
-  if (!first.etag) throw unsupported('ETags');
-  const rejects = async (extra: { ifNoneMatch?: '*'; ifMatch?: string }) => {
+  try {
+    const first = await client.putObject(key, body(), opts);
+    if (!first.etag) throw unsupported('ETags');
+    const rejects = async (extra: { ifNoneMatch?: '*'; ifMatch?: string }) => {
+      try {
+        await client.putObject(key, body(), { ...opts, ...extra });
+        return false;
+      } catch (error) {
+        if (isSyncConflictError(error)) return true;
+        throw error;
+      }
+    };
+    if (!(await rejects({ ifNoneMatch: '*' }))) throw unsupported('If-None-Match: *');
+    if (!(await rejects({ ifMatch: '"restura-probe-mismatch"' }))) throw unsupported('If-Match');
     try {
-      await client.putObject(key, body(), { ...opts, ...extra });
-      return false;
+      await client.putObject(key, body(), { ...opts, ifMatch: first.etag });
     } catch (error) {
-      if (isSyncConflictError(error)) return true;
+      if (isSyncConflictError(error)) throw unsupported('If-Match with a current ETag');
       throw error;
     }
-  };
-  if (!(await rejects({ ifNoneMatch: '*' }))) throw unsupported('If-None-Match: *');
-  if (!(await rejects({ ifMatch: '"restura-probe-mismatch"' }))) throw unsupported('If-Match');
-  try {
-    await client.putObject(key, body(), { ...opts, ifMatch: first.etag });
-  } catch (error) {
-    if (isSyncConflictError(error)) throw unsupported('If-Match with a current ETag');
-    throw error;
+  } finally {
+    // Best effort: a policy without s3:DeleteObject leaves one tiny object.
+    await client.deleteObject(key, signal).catch(() => undefined);
   }
 }
 
