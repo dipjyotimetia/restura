@@ -461,7 +461,15 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
   const filteredEnvs = useMemo(() => {
     if (!searchQuery.trim()) return environments;
     const q = searchQuery.trim().toLowerCase();
-    return environments.filter((e) => e.name.toLowerCase().includes(q));
+    const matches = new Set(
+      environments.filter((e) => e.name.toLowerCase().includes(q)).map((e) => e.id)
+    );
+    // Keep a matching sub-environment's base in the list so the child renders
+    // under it instead of vanishing from the tree.
+    for (const environment of environments) {
+      if (matches.has(environment.id) && environment.parentId) matches.add(environment.parentId);
+    }
+    return environments.filter((e) => matches.has(e.id));
   }, [environments, searchQuery]);
   const orderedEnvs = useMemo(() => {
     const byParent = new Map<string, Environment[]>();
@@ -471,9 +479,12 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
       children.push(environment);
       byParent.set(environment.parentId, children);
     }
-    return filteredEnvs.flatMap((environment) =>
+    const ordered = filteredEnvs.flatMap((environment) =>
       environment.parentId ? [] : [environment, ...(byParent.get(environment.id) ?? [])]
     );
+    // Sub-environments whose base is not listed (dangling parentId) still show.
+    const placed = new Set(ordered.map((environment) => environment.id));
+    return [...ordered, ...filteredEnvs.filter((environment) => !placed.has(environment.id))];
   }, [filteredEnvs]);
 
   const createEnv = (name: string) => {

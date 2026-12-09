@@ -9,6 +9,16 @@
 export const MAX_RESPONSE_SIZE = 10 * 1024 * 1024;
 
 /**
+ * Longest request URL the proxy accepts, query included — the initial request
+ * (`ProxyRequestBodySchema.url`) and every redirect hop alike. The SSRF guard's
+ * own 2048-character cap applies only to the part before the query.
+ */
+export const MAX_PROXY_URL_LENGTH = 64 * 1024;
+
+/** Longest per-request timeout the proxy accepts (10 min, the UI's maximum). */
+export const MAX_PROXY_TIMEOUT_MS = 600_000;
+
+/**
  * Set by the proxy on a streamed pass-through response that came from the
  * upstream. A streamed `/api/proxy` reply without it is the proxy's own JSON
  * error (validation, SSRF refusal, auth gate), which otherwise looks exactly

@@ -52,6 +52,24 @@ vi.mock('@/features/grpc/hooks/useGrpcReflection', () => ({
   }),
 }));
 
+const panelLifecycle = vi.hoisted(() => ({ mounts: [] as string[], unmounts: [] as string[] }));
+
+// Track the Web stream panel's lifecycle: its unmount cancels the live stream.
+vi.mock('../GrpcStreamingPanel', async () => {
+  const { useEffect } = await import('react');
+  return {
+    GrpcStreamingPanel: ({ request }: { request: GrpcRequest }) => {
+      useEffect(() => {
+        panelLifecycle.mounts.push(request.id);
+        return () => {
+          panelLifecycle.unmounts.push(request.id);
+        };
+      }, []);
+      return <div data-testid="web-stream-panel">{request.id}</div>;
+    },
+  };
+});
+
 // Monaco can't load in jsdom; the editor surface is irrelevant here.
 vi.mock('@/components/shared/CodeEditor', () => ({ default: () => null }));
 
@@ -325,5 +343,47 @@ describe('GrpcRequestBuilder request completion routing', () => {
     fireEvent.click(screen.getAllByRole('button', { name: /Cancel/ }).at(-1) as Element);
     expect(cancels[1]).toHaveBeenCalled();
     expect(cancels[0]).not.toHaveBeenCalled();
+  });
+});
+
+describe('GrpcRequestBuilder Web stream panel lifetime', () => {
+  beforeEach(() => {
+    panelLifecycle.mounts.length = 0;
+    panelLifecycle.unmounts.length = 0;
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-a',
+          request: { ...makeRequest('request-a', 'A'), methodType: 'server-streaming' },
+          isDirty: false,
+        },
+        {
+          id: 'tab-b',
+          request: { ...makeRequest('request-b', 'B'), methodType: 'server-streaming' },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-a',
+      isLoading: false,
+    });
+  });
+
+  it('keeps the panel mounted across sub-tab switches and remounts it per gRPC tab', () => {
+    render(<GrpcRequestBuilder />);
+
+    fireEvent.click(screen.getByRole('tab', { name: /Web stream/ }));
+    expect(screen.getByTestId('web-stream-panel').parentElement).not.toHaveClass('hidden');
+
+    fireEvent.click(screen.getByRole('tab', { name: /Message/ }));
+    // Hidden, not unmounted: the stream keeps running and its log survives.
+    expect(screen.getByTestId('web-stream-panel').parentElement).toHaveClass('hidden');
+    expect(panelLifecycle.unmounts).toEqual([]);
+
+    act(() => {
+      useRequestStore.getState().switchTab('tab-b');
+    });
+    // A different gRPC tab gets its own panel instance (no bleed-through).
+    expect(panelLifecycle.unmounts).toEqual(['request-a']);
+    expect(panelLifecycle.mounts).toEqual(['request-a', 'request-b']);
   });
 });

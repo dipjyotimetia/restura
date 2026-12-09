@@ -35,6 +35,9 @@
   /* Alias of --color-danger (same pair): the old red-500 read at ~3.9:1 on white. */
   --color-destructive: light-dark(#b23737, #de5f5a);
   --color-destructive-foreground: oklch(100% 0 0);
+  /* Fill behind white labels (destructive Button/Badge): the light danger shade
+     in BOTH themes — white on the dark text shade #de5f5a is only ~3.6:1. */
+  --color-destructive-fill: #b23737;
   --color-muted: var(--sp-surface-lo);
   --color-muted-foreground: var(--sp-text-muted);
   --color-accent: var(--sp-hover-bg);

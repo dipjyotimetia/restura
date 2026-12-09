@@ -21,7 +21,11 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { isNameTaken, uniqueName } from '@/features/collections/lib/names';
-import { type OwsStoredWorkflow, useWorkflowStore } from '@/store/useWorkflowStore';
+import {
+  normalizeWorkflowName,
+  type OwsStoredWorkflow,
+  useWorkflowStore,
+} from '@/store/useWorkflowStore';
 import { exportWorkflow, parseWorkflowImport } from '../lib/workflowIO';
 
 interface WorkflowManagerProps {
@@ -56,8 +60,9 @@ export function WorkflowManager({
 
   const create = () => {
     if (!workflowName.trim()) return;
+    // Stored names are slugs, so compare and de-duplicate in slug space.
     const workflow = createNewWorkflow(
-      uniqueName(workflowName.trim(), workflowNames),
+      uniqueName(normalizeWorkflowName(workflowName), workflowNames),
       collectionId
     );
     addWorkflow(workflow);
@@ -70,11 +75,19 @@ export function WorkflowManager({
     const otherNames = workflowNames.filter(
       (name) => name !== editingWorkflow.document.document.name
     );
-    if (isNameTaken(workflowName.trim(), otherNames)) {
-      toast.error(`A workflow named "${workflowName.trim()}" already exists`);
+    const nextName = normalizeWorkflowName(workflowName);
+    if (isNameTaken(nextName, otherNames)) {
+      toast.error(`A workflow named "${nextName}" already exists`);
       return;
     }
-    renameWorkflow(editingWorkflow.id, workflowName.trim());
+    try {
+      renameWorkflow(editingWorkflow.id, nextName);
+    } catch (error) {
+      toast.error(
+        `Rename failed — ${error instanceof Error ? error.message : 'invalid workflow name'}`
+      );
+      return;
+    }
     setEditingWorkflow(null);
     setWorkflowName('');
   };

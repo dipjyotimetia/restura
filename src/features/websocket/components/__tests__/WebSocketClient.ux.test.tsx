@@ -1,4 +1,4 @@
-import { render, screen } from '@testing-library/react';
+import { act, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -72,5 +72,49 @@ describe('WebSocketClient target bar', () => {
     seed({ status: 'disconnected', protocols: ['graphql-transport-ws'] });
     render(<WebSocketClient />);
     expect(screen.getByLabelText('Subprotocols')).toHaveValue('graphql-transport-ws');
+  });
+});
+
+describe('WebSocketClient selected message', () => {
+  it('sizes a binary frame by its payload bytes, not its display text', async () => {
+    seed({
+      status: 'connected',
+      messages: [
+        {
+          id: 'bin-1',
+          type: 'received',
+          dataType: 'binary',
+          content: '[Binary data: 0a 0b 0c 0d 0e 0f 10 11 12 13]',
+          binaryData: new ArrayBuffer(4),
+          timestamp: 0,
+        },
+      ],
+    });
+    render(<WebSocketClient />);
+    await userEvent.click(screen.getByRole('button', { name: /Binary data/ }));
+    expect(screen.getByText(/· 4 B/)).toBeTruthy();
+  });
+
+  it('clears selection and the filter/search when switching to another tab', async () => {
+    seed({
+      status: 'connected',
+      messages: [{ id: 'm1', type: 'received', dataType: 'text', content: 'hello', timestamp: 0 }],
+    });
+    useWebSocketStore.getState().ensureConnectionForTab('ws-tab-2');
+    render(<WebSocketClient />);
+    await userEvent.click(screen.getByRole('button', { name: /hello/ }));
+    expect(screen.getByRole('button', { name: 'Close selected message' })).toBeTruthy();
+    act(() => {
+      useWebSocketStore.getState().setSearchQuery('needle');
+      useWebSocketStore.getState().setMessageFilter('sent');
+    });
+
+    act(() => {
+      useRequestStore.setState({ activeTabId: 'ws-tab-2' });
+    });
+
+    expect(screen.queryByRole('button', { name: 'Close selected message' })).toBeNull();
+    expect(useWebSocketStore.getState().searchQuery).toBe('');
+    expect(useWebSocketStore.getState().messageFilter).toBe('all');
   });
 });

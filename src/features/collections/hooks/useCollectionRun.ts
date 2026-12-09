@@ -143,7 +143,12 @@ export function useCollectionRun() {
       }
     )
       .then((result: CollectionRunResult) => {
-        if (isCurrent()) useCollectionRunStore.getState().addRun(result);
+        // Persist any run that produced results even after the dialog closed
+        // ("Stop & close" unmounts before the aborted run settles); the
+        // isCurrent guard only protects UI state and toasts.
+        if (isCurrent() || result.requests.length > 0) {
+          useCollectionRunStore.getState().addRun(result);
+        }
       })
       .catch((error: unknown) => {
         if (isCurrent()) {

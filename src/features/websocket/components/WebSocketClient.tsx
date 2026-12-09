@@ -42,8 +42,8 @@ import {
 import { WebSocketCodeButton } from '@/features/websocket/components/WebSocketCodeDialog';
 import { WsDisconnectControl } from '@/features/websocket/components/WsDisconnectControl';
 import { WsPingControl } from '@/features/websocket/components/WsPingControl';
+import { useSelectedFrame } from '@/features/websocket/hooks/useSelectedFrame';
 import { startFrameAssertionWatcher } from '@/features/websocket/lib/frameAssertions';
-import { tryPrettyJson } from '@/features/websocket/lib/prettyJson';
 import {
   sendComposedWebSocketMessage,
   sendFormatToTemplateFormat,
@@ -237,6 +237,16 @@ function WebSocketClient() {
     if (activeTabId) ensureConnectionForTab(activeTabId);
   }, [activeTabId, ensureConnectionForTab]);
 
+  // Selection, freeze and the (store-level) filter/search belong to one
+  // connection: never carry tab A's view state onto tab B's log.
+  // biome-ignore lint/correctness/useExhaustiveDependencies: activeConnectionId is the reset trigger
+  useEffect(() => {
+    setSelectedMessageId(null);
+    setFrozen(false);
+    setMessageFilter('all');
+    setSearchQuery('');
+  }, [activeConnectionId, setMessageFilter, setSearchQuery]);
+
   // App-wide and idempotent: per-frame assertion scripts (#931) keep running
   // for background tabs, so the watcher is never torn down on unmount.
   useEffect(() => {
@@ -267,6 +277,12 @@ function WebSocketClient() {
     [activeConnectionId, connectionMessages, getFilteredMessages, messageFilter, searchQuery]
   );
   const { visible: visibleMessages, newCount } = useFrozenView(filteredMessages, frozen);
+  const {
+    message: selectedMessage,
+    pretty: selectedPretty,
+    size: selectedSize,
+  } = useSelectedFrame(connectionMessages, selectedMessageId);
+  const byteCount = useMemo(() => new Blob([message]).size, [message]);
   const stick = useStickToBottom<HTMLDivElement>(
     appendedVersion(visibleMessages.length, connection?.droppedCount)
   );
@@ -337,10 +353,6 @@ function WebSocketClient() {
     setSelectedMessageId(null);
   };
 
-  const selectedMessage =
-    (selectedMessageId && connection.messages.find((m) => m.id === selectedMessageId)) || null;
-
-  const byteCount = new Blob([message]).size;
   const sendDisabled = !isConnected || !message.trim();
 
   const configPanel = (
@@ -580,8 +592,7 @@ function WebSocketClient() {
               <span className="text-sp-13 font-medium text-sp-text">Selected message</span>
               {selectedMessage && (
                 <span className="text-sp-11 text-sp-dim font-mono">
-                  {formatClockTime(selectedMessage.timestamp)} ·{' '}
-                  {formatSize(selectedMessage.content)}
+                  {formatClockTime(selectedMessage.timestamp)} · {selectedSize}
                 </span>
               )}
               <div className="flex-1" />
@@ -601,7 +612,7 @@ function WebSocketClient() {
                 <CodeEditorFrame gutter={false} className="h-full">
                   <FrameAssertionDetails result={selectedMessage.assertion} />
                   <pre className="whitespace-pre-wrap break-words text-sp-12 text-sp-text">
-                    {tryPrettyJson(selectedMessage.content)}
+                    {selectedPretty}
                   </pre>
                 </CodeEditorFrame>
               ) : (

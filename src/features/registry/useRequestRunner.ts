@@ -15,7 +15,7 @@
  * the HTTP protocol simply passes the executor's `scriptResult` through.
  * Protocols that don't have a script pipeline may omit the call entirely.
  */
-import { useCallback, useRef } from 'react';
+import { useCallback, useEffect } from 'react';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
@@ -23,6 +23,7 @@ import {
   saveScriptEnvironmentWrites,
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { buildValueMap } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -64,12 +65,27 @@ export interface RegistryRunOptions {
 const NO_TAB_KEY = '';
 
 /**
- * One runner instance is shared by every tab of a protocol (the Builder is not
- * keyed per tab), so in-flight runs are tracked PER TAB: a send from tab B must
- * not abort tab A's request, and cancelling A must not cancel B.
+ * In-flight runs, tracked PER TAB: a send from tab B must not abort tab A's
+ * request, and cancelling A must not cancel B. Module-scoped (like
+ * `inFlightSends` in useHttpRequestPage) so a run keeps its controller across a
+ * builder remount: switching to another protocol's tab and back must still let
+ * Cancel reach the run, and closing the tab must still abort it.
  */
+const controllers = new Map<string, AbortController>();
+
 export function useRequestRunner() {
-  const controllersRef = useRef(new Map<string, AbortController>());
+  // Closing a tab aborts its in-flight run: its scripts, history entry and
+  // environment writes must not land for a tab the user already dismissed.
+  useEffect(
+    () =>
+      useRequestStore.subscribe((state) => {
+        for (const [tabId, controller] of controllers) {
+          if (tabId === NO_TAB_KEY) continue;
+          if (!state.tabs.some((tab) => tab.id === tabId)) controller.abort();
+        }
+      }),
+    []
+  );
 
   const run = useCallback(
     async (
@@ -97,7 +113,6 @@ export function useRequestRunner() {
       // Cancel any prior in-flight request from THIS TAB. A tab that fires a
       // second `run()` before the first resolves gets the latest result; the
       // older promise rejects with AbortError. Other tabs' runs are untouched.
-      const controllers = controllersRef.current;
       controllers.get(runKey)?.abort();
       const ctrl = new AbortController();
       controllers.set(runKey, ctrl);
@@ -178,6 +193,27 @@ export function useRequestRunner() {
           ...(Object.keys(protocolOptions).length > 0 ? { protocolOptions } : {}),
           ...(options?.stream ? { stream: options.stream } : {}),
         });
+      } catch (error) {
+        // A send that failed before the wire (URL validation, refused secret…)
+        // still ran its pre-request script: surface its logs on the origin tab
+        // and persist its variable writes, as the HTTP page does.
+        const failed = ctrl.signal.aborted ? undefined : scriptOutcomeOf(error);
+        if (failed) {
+          if (originTabId && failed.scriptResult?.preRequest) {
+            useRequestStore.getState().setScriptResultForTab(originTabId, failed.scriptResult);
+          }
+          saveScriptEnvironmentWrites({
+            environmentId: scriptEnvironmentId,
+            collectionId: scriptCollectionId,
+            mutations: failed.environmentMutations,
+          });
+          if (scriptCollectionId && failed.collectionVarsMutations) {
+            useCollectionStore
+              .getState()
+              .applyCollectionVarMutations(scriptCollectionId, failed.collectionVarsMutations);
+          }
+        }
+        throw error;
       } finally {
         release();
       }
@@ -236,7 +272,6 @@ export function useRequestRunner() {
    */
   const abort = useCallback((tabId?: string) => {
     const key = tabId ?? useRequestStore.getState().activeTabId ?? NO_TAB_KEY;
-    const controllers = controllersRef.current;
     controllers.get(key)?.abort();
     controllers.delete(key);
   }, []);

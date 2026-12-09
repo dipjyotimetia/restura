@@ -98,7 +98,7 @@ describe('KafkaAdminPanel', () => {
 
     await user.click(screen.getByRole('button', { name: 'List topics' }));
     const deleteButton = await screen.findByRole('button', { name: 'Delete topic orders' });
-    expect(deleteButton).toHaveClass('bg-destructive');
+    expect(deleteButton).toHaveClass('bg-destructive-fill');
     expect(screen.getByRole('button', { name: 'Inspect topic orders' })).toBeVisible();
   });
 

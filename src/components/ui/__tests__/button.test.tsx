@@ -127,12 +127,12 @@ describe('Button', () => {
   describe('buttonVariants', () => {
     it('returns correct classes for default variant', () => {
       const classes = buttonVariants({ variant: 'default', size: 'default' });
-      expect(classes).toContain('bg-primary');
+      expect(classes).toContain('bg-sp-accent-fill');
     });
 
     it('returns correct classes for destructive variant', () => {
       const classes = buttonVariants({ variant: 'destructive' });
-      expect(classes).toContain('bg-destructive');
+      expect(classes).toContain('bg-destructive-fill');
     });
   });
 });

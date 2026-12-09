@@ -40,6 +40,8 @@ export interface CliMcpSessionOptions {
   /** Already sanitised by `validateMcpSpec`. */
   headers: Record<string, string>;
   allowLocalhost: boolean;
+  /** `--allow-private-ips`: RFC 1918 / CGNAT / link-local targets (loopback still needs `allowLocalhost`). */
+  allowPrivateIps?: boolean;
   timeoutMs: number;
   /**
    * Run-level dispatcher. Used only when an explicit `proxy` is set (the proxy
@@ -97,7 +99,7 @@ export type GuardedMcpFetch = typeof globalThis.fetch & {
 export function createGuardedMcpFetch(
   options: Pick<
     CliMcpSessionOptions,
-    'allowLocalhost' | 'dispatcher' | 'tls' | 'proxy' | 'dialAddress'
+    'allowLocalhost' | 'allowPrivateIps' | 'dispatcher' | 'tls' | 'proxy' | 'dialAddress'
   >,
   maxBytes = MAX_MCP_RESPONSE_BYTES
 ): GuardedMcpFetch {
@@ -125,7 +127,11 @@ export function createGuardedMcpFetch(
     const rawUrl = typeof input === 'string' || input instanceof URL ? input.toString() : input.url;
     let address: Awaited<ReturnType<typeof resolvePinnedMcpAddress>>;
     try {
-      address = await resolvePinnedMcpAddress(rawUrl, options.allowLocalhost);
+      address = await resolvePinnedMcpAddress(
+        rawUrl,
+        options.allowLocalhost,
+        options.allowPrivateIps === true
+      );
     } catch (err) {
       // A DNS failure is "no answer" (as on the HTTP path); a guard rejection is not.
       if (!isDnsLookupFailure(err)) throw err;

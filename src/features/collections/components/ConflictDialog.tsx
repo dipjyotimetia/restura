@@ -2,6 +2,7 @@
 
 import { AlertTriangle, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -33,10 +34,17 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
   const handleKeepLocal = async () => {
     setIsLoading(true);
     try {
-      // Save local version to disk
-      await syncFileCollection(conflict.collectionId);
+      // Save local version to disk. On failure keep the conflict and the
+      // dialog open so the user can retry or choose the disk version instead.
+      const result = await syncFileCollection(conflict.collectionId);
+      if (!result.success) {
+        toast.error(result.error ?? 'Failed to save the local version to disk');
+        return;
+      }
       removeConflict(conflict.collectionId, conflict.itemId);
       onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to resolve the conflict');
     } finally {
       setIsLoading(false);
     }
@@ -49,10 +57,16 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
       if (fileInfo) {
         // Reload replaces the existing collection in place, preserving tab and
         // file-registry identity.
-        await loadCollectionFromDirectory(fileInfo.directoryPath);
+        const result = await loadCollectionFromDirectory(fileInfo.directoryPath);
+        if (!result.success) {
+          toast.error(result.error ?? 'Failed to load the version on disk');
+          return;
+        }
       }
       removeConflict(conflict.collectionId, conflict.itemId);
       onClose();
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Failed to resolve the conflict');
     } finally {
       setIsLoading(false);
     }

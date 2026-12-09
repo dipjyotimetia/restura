@@ -43,7 +43,27 @@ export function createSseStreamSummary(): SseStreamSummary {
   };
 }
 
+/**
+ * Cap on the assembled text kept in memory (characters). The summary is folded
+ * over the whole stream, so a long-lived token stream would otherwise grow
+ * without bound; past the cap only the tail is kept.
+ */
+export const MAX_ASSEMBLED_TEXT_CHARS = 1_000_000;
+
+function capAssembledText(summary: SseStreamSummary): SseStreamSummary {
+  return summary.assembledText.length > MAX_ASSEMBLED_TEXT_CHARS
+    ? { ...summary, assembledText: summary.assembledText.slice(-MAX_ASSEMBLED_TEXT_CHARS) }
+    : summary;
+}
+
 export function appendSseEventToSummary(
+  summary: SseStreamSummary,
+  entry: Extract<SseLogEntry, { kind: 'event' }>
+): SseStreamSummary {
+  return capAssembledText(foldSseEvent(summary, entry));
+}
+
+function foldSseEvent(
   summary: SseStreamSummary,
   entry: Extract<SseLogEntry, { kind: 'event' }>
 ): SseStreamSummary {

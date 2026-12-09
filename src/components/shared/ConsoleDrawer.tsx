@@ -72,7 +72,9 @@ export default function ConsoleDrawer({
       ? [
           {
             combo: consoleCombo,
-            allowInInput: true,
+            // Option+Shift+C types 'Ç' on macOS, so the web alt+ combo must
+            // not fire while typing (matches the tab shortcuts in routes/index).
+            allowInInput: !consoleCombo.startsWith('alt+'),
             handler: () => setExpanded(!useConsoleStore.getState().isExpanded),
           },
         ]

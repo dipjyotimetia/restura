@@ -213,6 +213,7 @@ export function RequestBuilderTabs({
         {activeTab === 'params' && (
           <div className={cn('flex flex-col', pathVariableRows.length === 0 && 'h-full min-h-0')}>
             <ParamHeaderTable
+              key={request.id}
               layout={pathVariableRows.length > 0 ? 'auto' : 'fill'}
               rows={request.params.map(toParamRow)}
               onRowChange={(row) =>
@@ -240,6 +241,7 @@ export function RequestBuilderTabs({
 
         {activeTab === 'headers' && (
           <ParamHeaderTable
+            key={request.id}
             rows={request.headers.map(toParamRow)}
             onRowChange={(row) =>
               handlers.updateHeader(row.id, {
@@ -382,6 +384,8 @@ export function RequestBuilderTabs({
         {activeTab === 'settings' && (
           <div className="p-4">
             <RequestSettingsEditor
+              // Per-request: the certificate pickers keep file names in local state.
+              key={request.id}
               settings={request.settings}
               globalSettings={globalSettings}
               onSettingsChange={handlers.changeSettings}

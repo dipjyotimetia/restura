@@ -1,3 +1,4 @@
+import { encodeBasicCredentials } from '../auth/basic-credentials';
 import {
   applyAuth,
   inlineOnlySecretResolver,
@@ -30,7 +31,8 @@ import type {
   RequestSpec,
   ResponseTimings,
 } from './types';
-import { validateURL } from './url-validation';
+import { splitUrlUserinfo } from './url-userinfo';
+import { urlForValidation, validateURL } from './url-validation';
 
 export { MAX_RESPONSE_SIZE, PROXY_STREAM_MARKER_HEADER } from './proxy-limits';
 
@@ -74,14 +76,26 @@ function buildTargetUrl(spec: RequestSpec): string {
 }
 
 /**
- * The URL the SSRF guard sees: everything before the query. The host and scheme
- * the guard binds on end before the first `?`/`#` in every WHATWG parse, and
- * the query — which used to travel in `spec.params`, outside the guard's
- * length cap — is now folded into `spec.url` by the renderer and CLI.
+ * Take `user:pass@` out of the wire URL. undici `request()` (Electron, CLI)
+ * would drop it silently and `fetch()` (self-host) refuses the URL with an
+ * error that echoes the password, so no backend ever sends it in the URL.
+ * When nothing else authenticates the request (no Authorization header, no
+ * auth config) the credentials become `Authorization: Basic`, as curl and
+ * Postman send them.
  */
-function urlForValidation(url: string): string {
-  const end = url.search(/[?#]/);
-  return end === -1 ? url : url.slice(0, end);
+function moveUrlUserinfo(
+  url: string,
+  spec: RequestSpec,
+  headers: Record<string, string>
+): { wireUrl: string; basicFromUrl: boolean } {
+  const userinfo = splitUrlUserinfo(url);
+  if (!userinfo) return { wireUrl: url, basicFromUrl: false };
+  const hasAuthConfig = spec.auth !== undefined && spec.auth.type !== 'none';
+  if (hasAuthConfig || getHeaderCI(headers, 'authorization') !== undefined) {
+    return { wireUrl: userinfo.url, basicFromUrl: false };
+  }
+  headers.Authorization = `Basic ${encodeBasicCredentials(`${userinfo.username}:${userinfo.password}`)}`;
+  return { wireUrl: userinfo.url, basicFromUrl: true };
 }
 
 /** Headers auth added, for the redirect follower. Authorization has its own `followAuthHeader` rule. */
@@ -168,6 +182,24 @@ function dropDecodedBodyHeaders(
 const BODY_HEADER_NAMES = new Set(['content-type', 'content-length', 'content-encoding']);
 
 /**
+ * Headers every backend sends when the user set none. fetch()-based hosts
+ * (self-host undici) would otherwise add their own (`user-agent: node`,
+ * `accept: *\/*`) while undici `request()` (Electron, CLI) adds nothing, so
+ * one request looked different per backend. Accept-Encoding is deliberately
+ * not defaulted: not every fetcher decodes every coding.
+ */
+const DEFAULT_REQUEST_HEADERS: ReadonlyArray<readonly [string, string]> = [
+  ['User-Agent', 'Restura'],
+  ['Accept', '*/*'],
+];
+
+function applyDefaultRequestHeaders(headers: Record<string, string>): void {
+  for (const [name, value] of DEFAULT_REQUEST_HEADERS) {
+    if (getHeaderCI(headers, name) === undefined) headers[name] = value;
+  }
+}
+
+/**
  * Sanitized headers and the body that goes on the wire.
  *
  * - A user's body is sent whatever the method, GET included (Postman
@@ -184,6 +216,7 @@ function prepareRequest(
   method: string
 ): { headers: Record<string, string>; body: BodyInit | undefined } {
   const headers = sanitizeRequestHeaders(spec.headers);
+  applyDefaultRequestHeaders(headers);
   const { body, contentType } = buildRequestBody(bodyArgs(spec));
 
   if (typeof FormData !== 'undefined' && body instanceof FormData) {
@@ -252,9 +285,8 @@ export async function executeHttpProxy(
     return { ok: false, status: 400, payload: { error: `Invalid URL: ${validation.error}` } };
   }
 
-  const wireUrl = buildTargetUrl(spec);
-
   const { headers, body } = prepareRequest(spec, method);
+  const { wireUrl, basicFromUrl } = moveUrlUserinfo(buildTargetUrl(spec), spec, headers);
 
   const timeout = spec.timeout ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
@@ -323,6 +355,8 @@ export async function executeHttpProxy(
         stripOnOriginChange: [
           ...(spec.redirectPolicy?.stripOnOriginChange ?? []),
           ...authAppliedHeaders,
+          // URL credentials belong to the URL's origin, whatever followAuthHeader says.
+          ...(basicFromUrl ? ['authorization'] : []),
         ],
         cookieChain,
       },
@@ -512,9 +546,8 @@ export async function executeHttpProxyStreaming(
     return { ok: false, status: 400, payload: { error: `Invalid URL: ${validation.error}` } };
   }
 
-  const wireUrl = buildTargetUrl(spec);
-
   const { headers, body: requestBody } = prepareRequest(spec, method);
+  const { wireUrl, basicFromUrl } = moveUrlUserinfo(buildTargetUrl(spec), spec, headers);
 
   const timeout = spec.timeout ?? DEFAULT_TIMEOUT_MS;
   const controller = new AbortController();
@@ -586,6 +619,8 @@ export async function executeHttpProxyStreaming(
         stripOnOriginChange: [
           ...(spec.redirectPolicy?.stripOnOriginChange ?? []),
           ...authAppliedHeaders,
+          // URL credentials belong to the URL's origin, whatever followAuthHeader says.
+          ...(basicFromUrl ? ['authorization'] : []),
         ],
         cookieChain,
       },

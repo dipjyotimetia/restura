@@ -97,3 +97,26 @@ describe('TabBar keyboard reordering', () => {
     expect(tabNames()).toEqual(['A', 'C', 'B']);
   });
 });
+
+describe('TabBar tablist key handling', () => {
+  beforeEach(() => {
+    useRequestStore.setState({ tabs: [], activeTabId: null, isLoading: false });
+    for (const n of ['A', 'B']) useRequestStore.getState().openTab(makeHttp(n));
+  });
+
+  it('does not close or switch tabs on keys typed in the rename input', () => {
+    render(<TabBar />);
+    fireEvent.doubleClick(screen.getByText('B'));
+    const input = screen.getByRole('textbox', { name: 'Rename request' });
+    fireEvent.keyDown(input, { key: 'Delete' });
+    fireEvent.keyDown(input, { key: 'ArrowLeft' });
+    expect(tabNames()).toEqual(['A', 'B']);
+    expect(useRequestStore.getState().activeTabId).toBe(useRequestStore.getState().tabs[1]!.id);
+  });
+
+  it('still closes the active tab on Delete from a tab chip', () => {
+    render(<TabBar />);
+    fireEvent.keyDown(screen.getByRole('tab', { name: /^B/ }), { key: 'Delete' });
+    expect(tabNames()).toEqual(['A']);
+  });
+});

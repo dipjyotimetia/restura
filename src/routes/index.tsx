@@ -21,7 +21,7 @@ import {
   saveTabBackToCollection,
 } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
-import { type Keybinding, useKeybindings } from '@/hooks/useKeybindings';
+import { type Keybinding, matchesModLetter, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
 import {
@@ -37,6 +37,7 @@ import {
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
+import { isModalOpen } from '@/lib/shared/modal';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
 import { useActiveTabField } from '@/store/selectors';
@@ -120,7 +121,8 @@ export default function Home() {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'k' && (event.metaKey || event.ctrlKey)) {
+      // Cmd+K on macOS (Ctrl+K is kill-line there); Ctrl/Cmd+K elsewhere.
+      if (matchesModLetter(event, 'k')) {
         // Monaco owns its ⌘K chords (e.g. ⌘K ⌘C); don't hijack them.
         if (event.target instanceof Element && event.target.closest('.monaco-editor')) return;
         event.preventDefault();
@@ -622,6 +624,8 @@ export default function Home() {
 }
 
 function closeActiveTab() {
+  // The desktop menu accelerator bypasses useKeybindings' modal guard.
+  if (isModalOpen()) return;
   window.dispatchEvent(new Event(CLOSE_ACTIVE_TAB_EVENT));
 }
 

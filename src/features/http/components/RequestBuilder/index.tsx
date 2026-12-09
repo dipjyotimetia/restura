@@ -11,6 +11,7 @@ import { findUnresolvedVariables } from '@/features/http/lib/unresolvedVariables
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { isEventInsideModal } from '@/lib/shared/modal';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
 import { RequestBuilderTabs } from './RequestBuilderTabs';
@@ -72,7 +73,12 @@ function RequestBuilder() {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       // Skip keystrokes another handler (AI composer, modal) already consumed.
-      if ((e.metaKey || e.ctrlKey) && e.key === 'Enter' && !e.defaultPrevented) {
+      if (
+        (e.metaKey || e.ctrlKey) &&
+        e.key === 'Enter' &&
+        !e.defaultPrevented &&
+        !isEventInsideModal(e)
+      ) {
         e.preventDefault();
         if (isLoading) cancelRequest();
         else sendRequest();

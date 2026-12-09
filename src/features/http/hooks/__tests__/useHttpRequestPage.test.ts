@@ -953,6 +953,60 @@ describe('useHttpRequestPage — clearing a settings override key', () => {
   });
 });
 
+describe('useHttpRequestPage — cURL import Undo', () => {
+  beforeEach(() => vi.resetModules());
+
+  it('restores the tab the command was imported into, even after switching tabs', async () => {
+    const toastSuccess = vi.fn();
+    vi.doMock('sonner', () => ({
+      toast: Object.assign(vi.fn(), {
+        success: toastSuccess,
+        error: vi.fn(),
+        info: vi.fn(),
+        loading: vi.fn(),
+        dismiss: vi.fn(),
+        warning: vi.fn(),
+      }),
+    }));
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const httpTab = (tabId: string, url: string) => ({
+      id: tabId,
+      isDirty: false,
+      request: {
+        id: `req-${tabId}`,
+        name: tabId,
+        type: 'http' as const,
+        method: 'GET' as const,
+        url,
+        headers: [],
+        params: [],
+        body: { type: 'none' as const },
+        auth: { type: 'none' as const },
+      },
+    });
+    useRequestStore.setState({
+      tabs: [httpTab('tab1', 'https://one.dev'), httpTab('tab2', 'https://two.dev')],
+      activeTabId: 'tab1',
+      isLoading: false,
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result } = renderHook(() => useHttpRequestPage());
+    const url = (id: string) =>
+      (useRequestStore.getState().tabs.find((t) => t.id === id)?.request as { url: string }).url;
+
+    act(() => {
+      expect(result.current.handlers.importCurl("curl 'https://new.dev/x'")).toBe(true);
+    });
+    expect(url('tab1')).toBe('https://new.dev/x');
+    type UndoToast = [string, { action: { label: string; onClick: () => void } }];
+    const [, options] = toastSuccess.mock.calls.at(-1) as UndoToast;
+    act(() => useRequestStore.getState().switchTab('tab2'));
+    act(() => options.action.onClick());
+    expect(url('tab1')).toBe('https://one.dev');
+    expect(url('tab2')).toBe('https://two.dev');
+  });
+});
+
 describe('useHttpRequestPage — removing a param / header', () => {
   beforeEach(() => vi.resetModules());
 

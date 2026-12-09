@@ -228,6 +228,48 @@ describe('mqttManager (Electron path)', () => {
     });
   });
 
+  it('unsubscribing while not connected removes the row locally', async () => {
+    const { emit, mqtt } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    await mqttManager.subscribe({ connectionId: id, topicFilter: 'a/#', qos: 1 });
+    emit(`mqtt:subscribed:${id}`, { topicFilter: 'a/#', grantedQos: 1 });
+    await mqttManager.disconnect(id);
+    mqtt.unsubscribe.mockResolvedValueOnce({ success: false, error: 'Not connected' } as never);
+
+    await expect(mqttManager.unsubscribe(id, 'a/#')).resolves.toEqual({ ok: true });
+    expect(useMqttStore.getState().connections[id]!.subscriptions).toEqual([]);
+  });
+
+  it('re-issues stored subscriptions on a new client without a resumed session', async () => {
+    const { emit, mqtt } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    emit(`mqtt:connected:${id}`, { sessionPresent: false });
+    await mqttManager.subscribe({ connectionId: id, topicFilter: 'a/#', qos: 1 });
+    emit(`mqtt:subscribed:${id}`, { topicFilter: 'a/#', grantedQos: 1 });
+    expect(mqtt.subscribe).toHaveBeenCalledTimes(1);
+
+    // An mqtt.js auto-reconnect on the same client: mqtt.js re-subscribes itself.
+    emit(`mqtt:connected:${id}`, { sessionPresent: false });
+    expect(mqtt.subscribe).toHaveBeenCalledTimes(1);
+
+    // User disconnect + connect = a new client with no subscriptions.
+    await mqttManager.disconnect(id);
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    emit(`mqtt:connected:${id}`, { sessionPresent: false });
+    await vi.waitFor(() => expect(mqtt.subscribe).toHaveBeenCalledTimes(2));
+    expect(mqtt.subscribe).toHaveBeenLastCalledWith(
+      expect.objectContaining({ connectionId: id, topicFilter: 'a/#', qos: 1 })
+    );
+
+    // A resumed session keeps its subscriptions broker-side: nothing re-issued.
+    await mqttManager.disconnect(id);
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    emit(`mqtt:connected:${id}`, { sessionPresent: true });
+    expect(mqtt.subscribe).toHaveBeenCalledTimes(2);
+  });
+
   it('an unsubscribe IPC rejection is reported, not thrown', async () => {
     const { mqtt } = installElectronMock();
     const id = useMqttStore.getState().createConnection();

@@ -9,6 +9,12 @@ interface BinaryBodyPickerProps {
   /** base64-encoded body bytes (lives in request.body.raw). */
   base64: string;
   onChange: (base64: string) => void;
+  /**
+   * Receives a picked file's bytes. The file is read asynchronously, so the
+   * owner binds this to the request the picker was shown for; defaults to
+   * `onChange`.
+   */
+  onFilePicked?: (base64: string) => void;
 }
 
 /**
@@ -17,7 +23,11 @@ interface BinaryBodyPickerProps {
  * at send time. The filename is display-only (not persisted) — the wire body is
  * just the bytes.
  */
-export default function BinaryBodyPicker({ base64, onChange }: BinaryBodyPickerProps) {
+export default function BinaryBodyPicker({
+  base64,
+  onChange,
+  onFilePicked,
+}: BinaryBodyPickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [fileName, setFileName] = useState<string | null>(null);
   const size = base64 ? formatBytes(base64ByteLength(base64)) : null;
@@ -33,7 +43,7 @@ export default function BinaryBodyPicker({ base64, onChange }: BinaryBodyPickerP
     try {
       const encoded = await readFileAsBase64(file);
       setFileName(file.name);
-      onChange(encoded);
+      (onFilePicked ?? onChange)(encoded);
     } catch {
       toast.error(`Could not read ${file.name}`);
     }

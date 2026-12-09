@@ -244,6 +244,31 @@ describe('useCollectionRun lifecycle', () => {
     expect(mocks.toastError).not.toHaveBeenCalled();
   });
 
+  it('persists a partial run that settles after "Stop & close" unmounted the dialog', async () => {
+    const pending = deferred<CollectionRunResult>();
+    mocks.runCollection.mockReturnValue(pending.promise);
+    const { result, unmount } = renderHook(() => useCollectionRun());
+
+    act(() => {
+      result.current.start(startArgs());
+      result.current.stop();
+    });
+    unmount();
+
+    const partial = {
+      ...runResult('aborted'),
+      requests: [{} as CollectionRunResult['requests'][number]],
+    };
+    await act(async () => {
+      pending.resolve(partial);
+      await pending.promise;
+      await Promise.resolve();
+    });
+
+    expect(mocks.addRun).toHaveBeenCalledWith(partial);
+    expect(mocks.toastError).not.toHaveBeenCalled();
+  });
+
   it('does not surface a late runner rejection after unmount', async () => {
     const pending = deferred<CollectionRunResult>();
     mocks.runCollection.mockReturnValue(pending.promise);

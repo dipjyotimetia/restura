@@ -685,10 +685,10 @@ export function useHttpRequestPage() {
     },
     // Path-variable rows (key derived from the URL; value / description / enabled edited).
     replacePathVariables: (pathVariables: KeyValue[]) => updateRequest({ pathVariables }),
-    // Paste a whole cURL command into the URL bar → fill the request. Returns
-    // false when it can't be parsed so the caller lets the plain paste through.
+    // Paste a cURL command into the URL bar → fill the request (false: paste it as text).
     importCurl: (command: string): boolean => {
-      if (!httpRequest) return false;
+      const tabId = useRequestStore.getState().activeTabId; // Undo targets this tab.
+      if (!httpRequest || !tabId) return false;
       let imported: HttpRequest | undefined;
       let explicitSettings: Partial<RequestSettings> = {};
       try {
@@ -731,7 +731,7 @@ export function useHttpRequestPage() {
         return false;
       }
       toast.success('Imported cURL command', {
-        action: { label: 'Undo', onClick: () => updateRequest(previous) },
+        action: { label: 'Undo', onClick: () => updateRequestForTab(tabId, previous) },
       });
       return true;
     },

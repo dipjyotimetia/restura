@@ -257,6 +257,14 @@ class MqttManager {
   /** Per-connection attempt token: a result from an older connect/disconnect must not touch the current one. */
   private attempts = new Map<string, number>();
 
+  /**
+   * Connections whose next CONNACK belongs to a brand-new client (a `connect()`
+   * call, not an mqtt.js auto-reconnect). mqtt.js re-subscribes on its own
+   * auto-reconnects; a new client starts with no subscriptions, so the stored
+   * rows must be re-issued unless the broker resumed the session.
+   */
+  private freshClients = new Set<string>();
+
   private nextAttempt(connectionId: string): number {
     const n = (this.attempts.get(connectionId) ?? 0) + 1;
     this.attempts.set(connectionId, n);
@@ -318,6 +326,7 @@ class MqttManager {
     // on this connectionId may have left handlers bound, and binding again
     // would double-handle every subsequent event.
     this.bindListeners(connection.id);
+    this.freshClients.add(connection.id);
 
     let result: Awaited<ReturnType<typeof api.mqtt.connect>>;
     try {
@@ -542,10 +551,18 @@ class MqttManager {
       result = { success: false, error: err instanceof Error ? err.message : 'Unsubscribe failed' };
     }
     if (!result.success) {
+      const msg = result.error ?? 'Unsubscribe failed';
+      const store = useMqttStore.getState();
+      if (msg === 'Not connected') {
+        // No live client holds it, so there is nothing to unsubscribe from:
+        // drop the row locally (like kafkaManager.unsubscribe) instead of
+        // leaving it stuck — and re-issued on the next connect.
+        store.removeSubscription(connectionId, topicFilter);
+        return { ok: true };
+      }
       // The broker never confirmed it, so the subscription stays listed (it is
       // still active); the failure is logged where the user sees it.
-      const msg = result.error ?? 'Unsubscribe failed';
-      useMqttStore.getState().addMessage(connectionId, {
+      store.addMessage(connectionId, {
         direction: 'system',
         topic: topicFilter,
         payload: `Unsubscribe from ${topicFilter} failed: ${msg}`,
@@ -557,6 +574,22 @@ class MqttManager {
     }
     // UNSUBSCRIBED channel removes the subscription from the store.
     return { ok: true };
+  }
+
+  /** Re-issue every stored subscription on a new client (see `freshClients`). */
+  private resubscribeAll(connectionId: string): void {
+    const subs = useMqttStore.getState().connections[connectionId]?.subscriptions ?? [];
+    for (const sub of subs) {
+      void this.subscribe({
+        connectionId,
+        topicFilter: sub.topicFilter,
+        qos: sub.requestedQos,
+        ...(sub.options ? { options: sub.options } : {}),
+        ...(sub.subscriptionIdentifier !== undefined
+          ? { subscriptionIdentifier: sub.subscriptionIdentifier }
+          : {}),
+      });
+    }
   }
 
   /** Log a client-side refusal (invalid topic) the way a broker/IPC failure is logged. */
@@ -582,6 +615,7 @@ class MqttManager {
     if (!api) return;
     // Invalidate any in-flight connect so its late result is ignored.
     this.nextAttempt(connectionId);
+    this.freshClients.delete(connectionId);
     try {
       await api.mqtt.disconnect({ connectionId });
     } finally {
@@ -620,6 +654,12 @@ class MqttManager {
           p.serverKeepAlive !== undefined ? `server keep-alive ${p.serverKeepAlive}s` : '',
         ].filter(Boolean);
         systemMessage(connectionId, `Connected${notes.length ? ` (${notes.join(', ')})` : ''}`);
+        // A new client starts with no subscriptions: unless the broker resumed
+        // the session, re-issue the stored ones so a row shown as subscribed
+        // really is. (mqtt.js re-subscribes on its own auto-reconnects.)
+        if (this.freshClients.delete(connectionId) && !p.sessionPresent) {
+          this.resubscribeAll(connectionId);
+        }
       },
 
       // Broker-initiated MQTT 5 DISCONNECT — explain why before CLOSE arrives.

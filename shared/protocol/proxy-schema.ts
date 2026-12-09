@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { MAX_PROXY_TIMEOUT_MS, MAX_PROXY_URL_LENGTH } from './proxy-limits';
 import { isProtocolSecretHandle, protocolSecretValueSchema } from './secret-value-schema';
 
 /**
@@ -163,10 +164,7 @@ export const ProxyRequestBodySchema = z.object({
   // `params` keeps only auth-added / main-materialized values), so the cap covers
   // a long query too — e.g. a GraphQL GET document. The SSRF guard still applies
   // its own 2048-char limit to the part before the query (http-proxy.ts).
-  url: z
-    .string()
-    .min(1)
-    .max(64 * 1024),
+  url: z.string().min(1).max(MAX_PROXY_URL_LENGTH),
   headers: z.record(z.string(), z.string()).optional(),
   params: z.record(z.string(), z.string()).optional(),
   bodyType: BodyTypeSchema.optional(),
@@ -177,7 +175,9 @@ export const ProxyRequestBodySchema = z.object({
     .max(50 * 1024 * 1024)
     .optional(),
   formData: z.array(FormFieldSchema).optional(),
-  timeout: z.number().int().min(0).max(300_000).optional(),
+  // Same 10-minute ceiling as the request settings UI and the stored-settings
+  // validator; the Worker's fetch() has no wall-clock limit while the client waits.
+  timeout: z.number().int().min(0).max(MAX_PROXY_TIMEOUT_MS).optional(),
   upstreamProxy: UpstreamProxyConfigSchema.optional(),
   auth: ProtocolAuthConfigSchema.optional(),
   streamingMode: z.boolean().optional(),

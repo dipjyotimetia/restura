@@ -281,6 +281,68 @@ describe('ResponseViewer HTML preview', () => {
     expect(screen.getAllByRole('button', { name: 'Download file' }).length).toBeGreaterThan(0);
   });
 
+  it('falls back to Body when the shown response has no HTML preview', () => {
+    useRequestStore.setState({
+      tabs: [
+        { id: 'tab-html', request: htmlRequest, response: htmlResponse, isDirty: false },
+        {
+          id: 'tab-json',
+          request: { ...htmlRequest, id: 'request-json' },
+          response: {
+            ...htmlResponse,
+            id: 'response-json',
+            headers: { 'content-type': 'application/json' },
+            body: '{"a":1}',
+          },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-html',
+      isLoading: false,
+    });
+    const { rerender } = render(<ResponseViewer />);
+    fireEvent.click(screen.getByRole('tab', { name: 'Preview' }));
+    expect(screen.getByTitle('HTML Preview')).toBeInTheDocument();
+
+    act(() => {
+      useRequestStore.setState({ activeTabId: 'tab-json' });
+    });
+    rerender(<ResponseViewer />);
+
+    expect(screen.queryByRole('tab', { name: 'Preview' })).not.toBeInTheDocument();
+    expect(screen.getByRole('tab', { name: /^Body/ })).toHaveAttribute('aria-selected', 'true');
+  });
+
+  it('offers JSONPath only under the pretty-print size cap', () => {
+    const big = JSON.stringify({ items: Array.from({ length: 100000 }, (_, i) => ({ i })) });
+    const jsonTab = (body: string) => ({
+      id: 'tab-json',
+      request: htmlRequest,
+      response: {
+        ...htmlResponse,
+        id: `response-${body.length}`,
+        headers: { 'content-type': 'application/json' },
+        body,
+        size: body.length,
+      },
+      isDirty: false,
+    });
+    useRequestStore.setState({
+      tabs: [jsonTab('{"a":1}')],
+      activeTabId: 'tab-json',
+      isLoading: false,
+    });
+    const { rerender } = render(<ResponseViewer />);
+    expect(screen.getByRole('button', { name: 'Query with JSONPath' })).toBeInTheDocument();
+
+    act(() => {
+      useRequestStore.setState({ tabs: [jsonTab(big)] });
+    });
+    rerender(<ResponseViewer />);
+
+    expect(screen.queryByRole('button', { name: 'Query with JSONPath' })).not.toBeInTheDocument();
+  });
+
   it('flags an oversized JSON body as unformatted and formats it on request', () => {
     // 1,000,001+ chars of compact JSON: over the pretty-print cap.
     const big = JSON.stringify({ items: Array.from({ length: 100000 }, (_, i) => ({ i })) });

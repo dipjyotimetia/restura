@@ -42,11 +42,11 @@ import { openCollectionItem } from '@/features/collections/lib/openCollectionIte
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
+import { matchesModLetter } from '@/hooks/useKeybindings';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
 import { fuzzyScore } from '@/lib/shared/fuzzy';
 import { isElectron } from '@/lib/shared/platform';
-import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useActiveResponse, useActiveTab } from '@/store/selectors';
@@ -180,7 +180,7 @@ export default function CommandPalette({
   useEffect(() => {
     if (isControlled) return;
     const down = (e: KeyboardEvent) => {
-      if (e.key === 'k' && (e.metaKey || e.ctrlKey)) {
+      if (matchesModLetter(e, 'k')) {
         e.preventDefault();
         setOpen((o) => !o);
       }
@@ -754,10 +754,6 @@ export default function CommandPalette({
                 <span className="inline-flex items-center gap-1">
                   <Kbd size="xs">↵</Kbd>
                   <span>select</span>
-                </span>
-                <span className="inline-flex items-center gap-1">
-                  <Kbd size="xs">{modLabel('↵')}</Kbd>
-                  <span>in new tab</span>
                 </span>
               </div>
               <div className="font-mono tabular-nums text-sp-dim">

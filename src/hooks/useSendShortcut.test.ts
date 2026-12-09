@@ -41,4 +41,26 @@ describe('useSendShortcut', () => {
     fireEvent.keyDown(window, { key: 'Enter', metaKey: true });
     expect(action).not.toHaveBeenCalled();
   });
+
+  it('ignores Cmd/Ctrl+Enter typed inside a modal dialog but not a popover', () => {
+    const { result } = renderHook(() => useSendShortcut());
+    const action = vi.fn();
+    result.current.current = action;
+
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    const input = document.createElement('input');
+    dialog.appendChild(input);
+    document.body.appendChild(dialog);
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    expect(action).not.toHaveBeenCalled();
+
+    const popper = document.createElement('div');
+    popper.setAttribute('data-radix-popper-content-wrapper', '');
+    popper.appendChild(dialog);
+    document.body.appendChild(popper);
+    fireEvent.keyDown(input, { key: 'Enter', metaKey: true });
+    expect(action).toHaveBeenCalledTimes(1);
+    popper.remove();
+  });
 });

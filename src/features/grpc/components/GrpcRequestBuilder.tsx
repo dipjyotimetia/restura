@@ -47,6 +47,7 @@ import {
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
+import { cn } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
 import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -70,9 +71,9 @@ import { GrpcReflectionErrorBanner } from './GrpcReflectionErrorBanner';
 import { GrpcSchemaDriftBanner } from './GrpcSchemaDriftBanner';
 import { GrpcSettingsPanel } from './GrpcSettingsPanel';
 import { GrpcStreamingMessages } from './GrpcStreamingControls';
-import { GrpcStreamingPanel } from './GrpcStreamingPanel';
 import { GrpcUnknownFieldsLint } from './GrpcUnknownFieldsLint';
 import { GrpcUnsupportedAuthNotice } from './GrpcUnsupportedAuthNotice';
+import { GrpcWebStreamSlot } from './GrpcWebStreamSlot';
 import { runBuilderStream } from './runBuilderStream';
 
 type GrpcSubTab =
@@ -158,11 +159,8 @@ function GrpcRequestBuilder() {
     [activeTabId, updateRequestForTab, validateService, schemaDrift.onServiceReflected]
   );
 
-  // Apply parent-side effects when the reflection hook surfaces a method
-  // selection — push name/methodType to the store, generate a request
-  // template if the schema is known, and re-run validators. Template
-  // generation lives here (not in the hook) because we own validateMessage
-  // and the request store.
+  // Reflection method picked: write name/methodType, template the request and
+  // re-validate (here, not in the hook: we own validateMessage + the store).
   const handleReflectionMethodSelected = useCallback(
     (method: ReflectionMethodInfo) => {
       // Snapshot the request *before* writing — the same-method check below
@@ -285,6 +283,7 @@ function GrpcRequestBuilder() {
   }
 
   const grpcRequest: GrpcRequest = currentRequest;
+  const showWebStream = activeTab === 'web-stream' && grpcRequest.methodType !== 'unary';
   // 0 = no deadline (streaming opt-out); unary always gets one.
   const timeoutMs = grpcDeadlineMs(grpcRequest);
   const protoSnapshot = grpcRequest.schema?.kind === 'proto' ? grpcRequest.schema : null;
@@ -444,12 +443,9 @@ function GrpcRequestBuilder() {
       };
 
       if (grpcRequest.methodType !== 'unary') {
-        // Streams (#917): live messages + outbound controls via stream hooks;
-        // the runner resolves after the stream ends with the aggregated
-        // response. The web supports server streams only — client / bidi
-        // fail with a desktop-only error from the streaming client.
-        // The shared stream log shows the latest send from any tab; the tab's
-        // own response / spinner follow the latest send from THAT tab.
+        // Streams (#917): the runner resolves with the aggregated response at
+        // stream end; web runs server streams only (client/bidi are desktop-only).
+        // The shared log follows the latest send; the tab's spinner, its own.
         const current = () => sendRunRef.current === runId;
         const currentInTab = () => tabRunRef.current.get(originTabId) === runId;
         void runBuilderStream({
@@ -677,7 +673,10 @@ function GrpcRequestBuilder() {
             {getMethodTypeDescription(grpcRequest.methodType)}
           </div>
 
-          <SubTabPanel tabKey={activeTab} className="flex-1 min-h-0 overflow-auto">
+          <SubTabPanel
+            tabKey={activeTab}
+            className={cn('flex-1 min-h-0 overflow-auto', showWebStream && 'hidden')}
+          >
             {activeTab === 'message' && (
               <div className="p-3">
                 <GrpcUnknownFieldsLint onMessageChange={handleMessageChange} />
@@ -774,22 +773,21 @@ function GrpcRequestBuilder() {
                   />
                 </div>
               )}
-
-            {activeTab === 'web-stream' && grpcRequest.methodType !== 'unary' && (
-              <GrpcStreamingPanel
-                request={grpcRequest}
-                {...(streamSchema.protoContent ? { protoContent: streamSchema.protoContent } : {})}
-                {...(streamSchema.protoFileName
-                  ? { protoFileName: streamSchema.protoFileName }
-                  : {})}
-                descriptors={
-                  streamSchema.descriptors ??
-                  uploaded?.descriptors ??
-                  reflection.selectedService?.descriptors
-                }
-              />
-            )}
           </SubTabPanel>
+
+          {grpcRequest.methodType !== 'unary' && (
+            <GrpcWebStreamSlot
+              key={activeTabId ?? 'no-active-tab'}
+              hidden={!showWebStream}
+              request={grpcRequest}
+              runOptions={streamSchema}
+              descriptors={
+                streamSchema.descriptors ??
+                uploaded?.descriptors ??
+                reflection.selectedService?.descriptors
+              }
+            />
+          )}
         </Floater>
       </div>
       <GrpcCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={grpcRequest} />

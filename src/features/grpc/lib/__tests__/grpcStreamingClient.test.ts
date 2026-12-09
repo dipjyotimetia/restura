@@ -470,9 +470,10 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
       writable: true,
       configurable: true,
     });
+    const streamId = () => (grpc.startStream.mock.calls.at(-1)?.[0] as { id: string }).id;
     const emit = (suffix: string, payload: unknown) =>
-      listeners.get(`grpc:${suffix}:r1`)?.(payload);
-    return { grpc, emit };
+      listeners.get(`grpc:${suffix}:${streamId()}`)?.(payload);
+    return { grpc, emit, streamId };
   }
 
   function uninstallElectronMock() {
@@ -497,7 +498,7 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
       });
 
       expect(grpc.startStream).toHaveBeenCalledWith(
-        expect.objectContaining({ id: 'r1', methodType: 'server-streaming', timeoutMs: 12345 })
+        expect.objectContaining({ methodType: 'server-streaming', timeoutMs: 12345 })
       );
       expect(grpc.on).toHaveBeenCalledTimes(3);
 
@@ -589,7 +590,7 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
   });
 
   it('send / closeSend / cancel delegate to the IPC bridge', async () => {
-    const { grpc } = installElectronMock();
+    const { grpc, streamId } = installElectronMock();
     try {
       const handle = await startGrpcStream({
         request: { ...baseRequest, methodType: 'client-streaming' },
@@ -599,13 +600,35 @@ describe('startGrpcStream — Electron interactive (IPC) path', () => {
       });
 
       await handle.send({ chunk: 1 });
-      expect(grpc.sendMessage).toHaveBeenCalledWith('r1', { chunk: 1 });
+      expect(grpc.sendMessage).toHaveBeenCalledWith(streamId(), { chunk: 1 });
 
       handle.closeSend();
-      expect(grpc.endStream).toHaveBeenCalledWith('r1');
+      expect(grpc.endStream).toHaveBeenCalledWith(streamId());
 
       handle.cancel();
-      expect(grpc.cancelStream).toHaveBeenCalledWith('r1');
+      expect(grpc.cancelStream).toHaveBeenCalledWith(streamId());
+    } finally {
+      uninstallElectronMock();
+    }
+  });
+
+  it('gives each stream on the same request its own IPC stream id', async () => {
+    const { grpc } = installElectronMock();
+    try {
+      const args = {
+        request: baseRequest,
+        resolveVariables: (s: string) => s,
+        protoContent: proto,
+        protoFileName: 'f.proto',
+      };
+      const a = await startGrpcStream(args);
+      const b = await startGrpcStream(args);
+      const ids = grpc.startStream.mock.calls.map((c) => (c[0] as { id: string }).id);
+      expect(ids).toHaveLength(2);
+      expect(ids[0]).not.toBe(ids[1]);
+      expect(ids).not.toContain(baseRequest.id);
+      a.cancel();
+      b.cancel();
     } finally {
       uninstallElectronMock();
     }

@@ -137,6 +137,60 @@ describe('initExecutionPolicySync', () => {
     expect(sync.getExecutionPolicySyncState()).toBe('acknowledged');
   });
 
+  it('sanitises in-progress Settings states the main-process schema would reject', async () => {
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: {
+        defaultTimeout: 30_000,
+        verifySsl: true,
+        proxy: { enabled: true, type: 'http', host: '   ', port: 8080, bypassList: ['', 'a.test'] },
+        clientCert: { format: 'pem', cert: 'CERT', key: '' },
+        caCert: { pem: '' },
+        clientCertificates: [
+          { id: 'blank', host: '', cert: { format: 'pfx' } },
+          { id: 'no-material', host: 'api.test', cert: { format: 'pfx', pfx: '' } },
+          {
+            id: 'ok',
+            host: ' api.test ',
+            port: 0,
+            cert: { format: 'pem', cert: 'CERT', key: 'KEY', pfx: '' },
+          },
+        ],
+        caCertificates: [
+          { id: 'blank', host: '', pem: '' },
+          { id: 'no-pem', host: 'api.test', pem: '' },
+          { id: 'ok', host: 'api.test', port: 8443, pem: 'PEM' },
+        ],
+      },
+    });
+    await sync.initExecutionPolicySync();
+    const policy = sync.setExecutionPolicyMock.mock.calls[0]?.[0];
+    expect(policy.proxy).toEqual({
+      enabled: false,
+      type: 'http',
+      host: '',
+      port: 8080,
+      bypassList: ['a.test'],
+    });
+    expect(policy.certificates).toEqual({
+      clientCertificates: [
+        { id: 'ok', host: 'api.test', cert: { format: 'pem', cert: 'CERT', key: 'KEY' } },
+      ],
+      caCertificates: [{ id: 'ok', host: 'api.test', port: 8443, pem: 'PEM' }],
+    });
+  });
+
+  it('keeps an enabled proxy only when it has a type and a host', async () => {
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: { proxy: { enabled: true, type: 'none', host: 'p.test', port: 8080 } },
+    });
+    await sync.initExecutionPolicySync();
+    expect(sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy.enabled).toBe(false);
+  });
+
   it('retries a rejected delivery and becomes acknowledged after the retry', async () => {
     vi.useFakeTimers();
     const sync = await load({ isElectron: true, settings: {}, hydrated: true });

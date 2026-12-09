@@ -19,7 +19,7 @@ vi.mock('@sentry/electron/renderer', () => ({
 import * as SentryRenderer from '@sentry/electron/renderer';
 import { isElectron } from '@/lib/shared/platform';
 import { reportError } from '@/lib/shared/telemetry';
-import { ErrorBoundary } from '../ErrorBoundary';
+import { ErrorBoundary, TabErrorScopeContext, withErrorBoundary } from '../ErrorBoundary';
 
 function Bomb({ shouldThrow }: { shouldThrow: boolean }) {
   if (shouldThrow) throw new Error('test render error');
@@ -169,5 +169,31 @@ describe('ErrorBoundary — tab recovery', () => {
       </ErrorBoundary>
     );
     expect(screen.getByText('ok')).toBeInTheDocument();
+  });
+});
+
+describe('withErrorBoundary — tab scope', () => {
+  const Wrapped = withErrorBoundary(Bomb);
+
+  it('clears a caught error and offers Close tab when the tab scope changes', () => {
+    const onCloseTab = vi.fn();
+    const { rerender } = render(
+      <TabErrorScopeContext.Provider value={{ resetKey: 'a', onCloseTab }}>
+        <Wrapped shouldThrow />
+      </TabErrorScopeContext.Provider>
+    );
+    expect(screen.getByRole('button', { name: /close this tab/i })).toBeInTheDocument();
+    rerender(
+      <TabErrorScopeContext.Provider value={{ resetKey: 'b', onCloseTab }}>
+        <Wrapped shouldThrow={false} />
+      </TabErrorScopeContext.Provider>
+    );
+    expect(screen.getByText('ok')).toBeInTheDocument();
+  });
+
+  it('keeps the plain boundary outside a tab scope', () => {
+    render(<Wrapped shouldThrow />);
+    expect(screen.getByText(/something went wrong/i)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /close this tab/i })).toBeNull();
   });
 });
