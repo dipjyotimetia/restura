@@ -18,14 +18,20 @@ vi.mock('../CollectionRunnerDialog', () => ({
 vi.mock('../CollectionSettingsDialog', () => ({
   CollectionSettingsDialog: () => <div>collection settings</div>,
 }));
+vi.mock('../CollectionDirectoryPicker', () => ({
+  CollectionDirectoryPicker: () => <div>directory picker</div>,
+}));
+vi.mock('../ConflictDialog', () => ({ ConflictDialog: () => <div>conflict dialog</div> }));
 vi.mock('../ExportSecretsDialog', () => ({
   ExportSecretsDialog: () => <div>export secrets</div>,
 }));
 vi.mock('../DocsViewer', () => ({ default: () => <div>docs viewer</div> }));
 
 import {
+  CollectionDirectoryPicker,
   CollectionRunnerDialog,
   CollectionSettingsDialog,
+  ConflictDialog,
   DocsViewer,
   ExportSecretsDialog,
   GitDialog,
@@ -41,6 +47,8 @@ const dialogs = {
   WorkflowManager,
   CollectionRunnerDialog,
   CollectionSettingsDialog,
+  CollectionDirectoryPicker,
+  ConflictDialog,
   ExportSecretsDialog,
   DocsViewer,
 } as unknown as Record<string, ComponentType<Record<string, never>>>;
@@ -53,6 +61,8 @@ describe('sidebarLazyDialogs', () => {
     ['WorkflowManager', 'workflow manager'],
     ['CollectionRunnerDialog', 'collection runner'],
     ['CollectionSettingsDialog', 'collection settings'],
+    ['CollectionDirectoryPicker', 'directory picker'],
+    ['ConflictDialog', 'conflict dialog'],
     ['ExportSecretsDialog', 'export secrets'],
     ['DocsViewer', 'docs viewer'],
   ] as const)('%s lazily loads its named or default export', async (name, text) => {

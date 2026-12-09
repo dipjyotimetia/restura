@@ -25,7 +25,11 @@ void initElectronSentry();
 // Electron-only: push hydrated execution settings to main. Dynamically imported
 // (like Sentry above) so the web entry does not carry the policy sanitiser.
 if (isElectron()) {
-  void import('@/lib/electron-execution-policy').then((m) => m.initExecutionPolicySync());
+  void import('@/lib/electron-execution-policy')
+    .then((m) => m.initExecutionPolicySync())
+    .catch((error: unknown) => {
+      console.error('[execution-policy] failed to start policy sync', error);
+    });
 }
 // Kick off the feature-flag fetch immediately. UI uses `useFlag()` which
 // re-renders when this resolves; default is fail-open so nothing is blocked.

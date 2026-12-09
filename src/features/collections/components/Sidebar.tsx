@@ -694,12 +694,14 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           />
         )}
         {/* File Collection Dialogs */}
-        <CollectionDirectoryPicker
-          open={commands.directoryPickerOpen}
-          onOpenChange={commands.setDirectoryPickerOpen}
-          mode={commands.directoryPickerMode}
-          collectionId={commands.saveCollectionId}
-        />
+        {commands.directoryPickerOpen && (
+          <CollectionDirectoryPicker
+            open
+            onOpenChange={commands.setDirectoryPickerOpen}
+            mode={commands.directoryPickerMode}
+            collectionId={commands.saveCollectionId}
+          />
+        )}
         {/* Lazy (desktop file collections only): mounted only while a conflict exists. */}
         {activeConflict && (
           <ConflictDialog
