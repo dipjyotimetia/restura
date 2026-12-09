@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { text as streamText } from 'node:stream/consumers';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { checkHttpMethod } from '@shared/protocol/http-method';
+import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
 import {
@@ -267,6 +268,9 @@ export function createUndiciFetcher(dispatcher?: Dispatcher): Fetcher {
       body,
       signal: req.signal,
       ...(dispatcher ? { dispatcher } : {}),
+      // undici's 300 s defaults would undercut a longer per-request timeout;
+      // the shared core's AbortController owns the deadline.
+      ...UPSTREAM_IDLE_TIMEOUTS,
     });
 
     // Decode Content-Encoding (ordered list) like the Electron fetcher; once

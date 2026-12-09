@@ -7,7 +7,7 @@ import {
 import type { FormField, ProxyBodyType } from '@shared/protocol/body-builder';
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { flattenHeaders } from '@shared/protocol/header-utils';
-import { executeHttpProxy } from '@shared/protocol/http-proxy';
+import { executeHttpProxy, UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/http-proxy';
 import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import type {
   ConnectionTimings,
@@ -541,10 +541,9 @@ export function buildElectronFetcher(
     // h2 multiplexing benefits and slowly leaking sockets under high load.
     //
     // Note: we deliberately do NOT pool the dispatcher at module scope.
-    // connect.lookup is per-host (createSecureLookup closes over the
-    // request hostname for the DNS-rebind guard), so a shared Agent would
-    // leak the wrong lookup function across hosts. Closing per-request is
-    // the correct trade-off for this codebase.
+    // connect.lookup is per-host (createSecureLookup closes over the request
+    // hostname for the DNS-rebind guard), so a shared Agent would leak the
+    // wrong lookup across hosts. Closing per-request is the right trade-off.
     let cleaned = false;
     const cleanup = (): void => {
       if (cleaned) return;
@@ -565,8 +564,8 @@ export function buildElectronFetcher(
 
     let response: Awaited<ReturnType<typeof undiciRequest>>;
     try {
-      // No auto-follow: the shared followRedirects owns redirects (and strips
-      // credentials cross-origin). Every NTLM leg reuses this one dispatcher.
+      // No auto-follow (the shared follower owns redirects); every NTLM leg reuses this
+      // dispatcher; the core's deadline (≤ 10 min) applies, not undici's 300 s idle caps.
       const send = (headers: Record<string, string>) =>
         undiciRequest(req.url, {
           method: req.method as Dispatcher.HttpMethod,
@@ -574,6 +573,7 @@ export function buildElectronFetcher(
           body: undiciBody,
           signal,
           dispatcher,
+          ...UPSTREAM_IDLE_TIMEOUTS,
         });
       response = ntlm ? await dispatchWithNtlm(send, outHeaders, ntlm) : await send(outHeaders);
     } catch (err) {

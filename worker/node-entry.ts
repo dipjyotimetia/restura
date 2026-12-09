@@ -12,6 +12,7 @@ import { serve } from '@hono/node-server';
 import { getConnInfo } from '@hono/node-server/conninfo';
 import { serveStatic } from '@hono/node-server/serve-static';
 import { createNodeWebSocket } from '@hono/node-ws';
+import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Hono } from 'hono';
 import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { createApp } from './app';
@@ -45,7 +46,7 @@ const hasEnvProxy = Boolean(
     process.env.https_proxy
 );
 if (hasEnvProxy) {
-  setGlobalDispatcher(new EnvHttpProxyAgent());
+  setGlobalDispatcher(new EnvHttpProxyAgent({ ...UPSTREAM_IDLE_TIMEOUTS }));
 }
 
 // DNS-pinned upstream fetch shared by every HTTP-shaped route (proxy, gRPC,

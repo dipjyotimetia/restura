@@ -434,13 +434,17 @@ function withAccessToken(
 
 /**
  * Project an `AuthConfig` into the `ProtocolAuthConfig` the shared HTTP proxy
- * expects, but ONLY for the wire-signed schemes (the renderer-applied schemes
- * are already in headers via `applyAuthHeaders`). Returns undefined otherwise.
+ * expects. Wire-signed schemes carry their config. Header/query schemes (basic,
+ * bearer, api-key, oauth2) are already applied by `applyAuthHeaders`, so they
+ * go as the bare type: the shared core's `applyAuth` adds nothing for them, but
+ * it still sees that auth is configured and so never turns `user:pass@` in the
+ * URL into `Authorization: Basic` — as for the app, which always sends
+ * `spec.auth` for any configured type. Undefined only for no auth / `none`.
  */
 export function toProtocolAuth(auth: AuthConfig | undefined): ProtocolAuthConfig | undefined {
-  if (!auth) return undefined;
+  if (!auth || auth.type === 'none') return undefined;
   const wireTypes: ProtocolAuthType[] = ['aws-signature', 'oauth1', 'ntlm', 'wsse', 'digest'];
-  if (!wireTypes.includes(auth.type as ProtocolAuthType)) return undefined;
+  if (!wireTypes.includes(auth.type as ProtocolAuthType)) return { type: auth.type };
   const out: ProtocolAuthConfig = { type: auth.type as ProtocolAuthType };
   if (auth.awsSignature) {
     out.awsSignature = {

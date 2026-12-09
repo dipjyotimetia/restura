@@ -43,6 +43,22 @@ describe('mapHttpElementToSpec', () => {
     ).toBeUndefined();
   });
 
+  it('marks header/query auth as configured so URL userinfo is not sent as Basic', () => {
+    expect(mapHttpElementToSpec(withAuth({ type: 'bearer', token: 't' }), {}).spec.auth).toEqual({
+      type: 'bearer',
+    });
+    expect(
+      mapHttpElementToSpec(withAuth({ type: 'basic', username: 'u', password: 'p' }), {}).spec.auth
+    ).toEqual({ type: 'basic' });
+    expect(
+      mapHttpElementToSpec(
+        withAuth({ type: 'apikey', key: 'k', value: 'v', placement: 'query' }),
+        {}
+      ).spec.auth
+    ).toEqual({ type: 'api-key' });
+    expect(mapHttpElementToSpec(withAuth({ type: 'none' }), {}).spec.auth).toBeUndefined();
+  });
+
   it('maps method, url, enabled headers/params with var resolution', () => {
     const doc = {
       info: { type: 'http', name: 'r' },

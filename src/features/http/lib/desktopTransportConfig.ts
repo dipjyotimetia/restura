@@ -24,13 +24,23 @@ export function buildDesktopTransportConfig(
   const out: DesktopTransportConfig = {};
 
   const proxy = getEffectiveProxy(effectiveSettings, globalSettings.proxy);
+  // Trimmed like the execution-policy mirror, so a stray space in Settings
+  // neither yields a blank-host proxy nor misses a bypass match.
+  const proxyHost = proxy?.host?.trim();
+  const bypassList = proxy?.bypassList
+    ?.map((entry) => entry.trim())
+    .filter((entry) => entry.length > 0);
   if (
     proxy?.enabled &&
     proxy.type !== 'none' &&
-    proxy.host &&
-    !shouldBypassProxy(resolvedUrl, proxy.bypassList)
+    proxyHost &&
+    !shouldBypassProxy(resolvedUrl, bypassList)
   ) {
-    out.proxy = proxy;
+    out.proxy = {
+      ...proxy,
+      host: proxyHost,
+      ...(bypassList !== undefined ? { bypassList } : {}),
+    };
   }
 
   const verifySsl = effectiveSettings.verifySsl ?? globalSettings.verifySsl;

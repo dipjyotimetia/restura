@@ -1023,6 +1023,26 @@ describe('URL userinfo (https://user:pass@host/)', () => {
     expect(authHeader(b.calls[0]?.headers ?? {})).toBeUndefined();
   });
 
+  it('treats a bare auth type (CLI / VS Code marker for header- or query-applied auth) as configured', async () => {
+    for (const type of ['basic', 'bearer', 'api-key', 'oauth2'] as const) {
+      const c = capturing();
+      const r = await executeHttpProxy(
+        {
+          method: 'GET',
+          url: 'https://u:p@example.com/',
+          params: { api_key: 'k' },
+          auth: { type },
+          timeout: 1000,
+        },
+        c.fetcher,
+        { allowLocalhost: false }
+      );
+      expect(r.ok).toBe(true);
+      expect(c.calls[0]?.url).toBe('https://example.com/?api_key=k');
+      expect(authHeader(c.calls[0]?.headers ?? {})).toBeUndefined();
+    }
+  });
+
   it('drops the URL-derived Authorization on a cross-origin redirect, even with followAuthHeader', async () => {
     const { fetcher, calls } = capturing([
       {

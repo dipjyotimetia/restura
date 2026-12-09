@@ -86,8 +86,11 @@ function buildBody(body: unknown, vars: Record<string, string>): BuiltBody {
   return { warning: 'Unrecognized body shape; body omitted.' };
 }
 
-/** Apply header/query auth that doesn't need wire signing; return any
- *  wire-signed `ProtocolAuthConfig` for executeHttpProxy plus warnings. */
+/** Apply header/query auth that doesn't need wire signing; return the
+ *  `ProtocolAuthConfig` for executeHttpProxy plus warnings. Header/query
+ *  schemes go as the bare type (the shared core applies nothing for them) so
+ *  the core knows auth is configured and leaves `user:pass@` in the URL out of
+ *  `Authorization`, as the app does. */
 function applyAuth(
   auth: unknown,
   headers: Record<string, string>,
@@ -104,17 +107,20 @@ function applyAuth(
     case 'basic': {
       const token = Buffer.from(`${v(auth.username)}:${v(auth.password)}`).toString('base64');
       headers['Authorization'] = `Basic ${token}`;
-      return { warnings };
+      return { warnings, wireAuth: { type: 'basic' } };
     }
     case 'bearer':
       headers['Authorization'] = `Bearer ${v(auth.token)}`;
-      return { warnings };
+      return { warnings, wireAuth: { type: 'bearer' } };
     case 'apikey': {
       const key = v(auth.key);
       const value = v(auth.value);
       if (auth.placement === 'query') params[key] = value;
       else headers[key] = value;
-      return auth.placement === 'query' ? { warnings } : { warnings, authHeaders: [key] };
+      const wireAuth: ProtocolAuthConfig = { type: 'api-key' };
+      return auth.placement === 'query'
+        ? { warnings, wireAuth }
+        : { warnings, wireAuth, authHeaders: [key] };
     }
     case 'awsv4':
       return {

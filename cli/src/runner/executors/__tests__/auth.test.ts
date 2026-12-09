@@ -98,3 +98,23 @@ describe('auth header vs a same-name header row (app parity)', () => {
     expect(keyed).toEqual({ 'X-API-Key': 'k' });
   });
 });
+
+describe('toProtocolAuth marks header/query auth as configured (URL userinfo parity)', () => {
+  it('sends the bare type for schemes the CLI applies itself', () => {
+    expect(toProtocolAuth({ type: 'bearer', bearer: { token: 't' } })).toEqual({ type: 'bearer' });
+    expect(toProtocolAuth({ type: 'basic', basic: { username: '', password: '' } })).toEqual({
+      type: 'basic',
+    });
+    expect(
+      toProtocolAuth({ type: 'api-key', apiKey: { key: 'k', value: 'v', in: 'query' } })
+    ).toEqual({ type: 'api-key' });
+    expect(toProtocolAuth({ type: 'oauth2', oauth2: { accessToken: 'a' } })).toEqual({
+      type: 'oauth2',
+    });
+  });
+
+  it('sends nothing for no auth or none', () => {
+    expect(toProtocolAuth(undefined)).toBeUndefined();
+    expect(toProtocolAuth({ type: 'none' })).toBeUndefined();
+  });
+});

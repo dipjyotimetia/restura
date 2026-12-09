@@ -19,6 +19,18 @@ export const MAX_PROXY_URL_LENGTH = 64 * 1024;
 export const MAX_PROXY_TIMEOUT_MS = 600_000;
 
 /**
+ * Header / body-idle timeouts for the Node backends' undici dispatchers and
+ * requests (Electron, CLI, self-host). undici defaults both to 300 s, which
+ * would cut a request the user gave up to `MAX_PROXY_TIMEOUT_MS` short with
+ * "Headers Timeout Error". The shared core owns the real deadline (an
+ * AbortController per request); these only stay as an outer safety bound.
+ */
+export const UPSTREAM_IDLE_TIMEOUTS = {
+  headersTimeout: MAX_PROXY_TIMEOUT_MS,
+  bodyTimeout: MAX_PROXY_TIMEOUT_MS,
+} as const;
+
+/**
  * Set by the proxy on a streamed pass-through response that came from the
  * upstream. A streamed `/api/proxy` reply without it is the proxy's own JSON
  * error (validation, SSRF refusal, auth gate), which otherwise looks exactly

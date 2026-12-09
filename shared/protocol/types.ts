@@ -138,6 +138,9 @@ export interface RequestSpec {
    *
    * Bearer / Basic / API-key / OAuth2 are still applied by the renderer before
    * the request reaches the proxy; they don't depend on wire-byte fidelity.
+   * Callers still send them, as a bare `{ type }` at least: any non-`none`
+   * type tells the core that auth is configured, so `user:pass@` in the URL
+   * is never turned into `Authorization: Basic` (see `moveUrlUserinfo`).
    */
   auth?: ProtocolAuthConfig;
   /**

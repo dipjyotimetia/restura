@@ -1,3 +1,4 @@
+import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AppSettings, ProxyConfig } from '@/types';
@@ -55,12 +56,53 @@ export function getExecutionPolicySyncState(): ExecutionPolicySyncState {
   return syncState;
 }
 
+// Caps of main's `ExecutionPolicySchema` (electron/main/ipc/validators/core.ts).
+// A value over one is dropped here — never truncated, which would change a
+// host or corrupt key material — so one over-long row cannot make main reject
+// the whole policy.
+const MAX_HOST_LEN = 253;
+const MAX_BYPASS_ENTRIES = 100;
+const MAX_PROXY_USERNAME_LEN = 256;
+const MAX_CERT_ID_LEN = 128;
+const MAX_CERT_ROWS = 100;
+const MAX_CERT_MATERIAL_LEN = 1024 * 1024;
+const MAX_CIPHER_SUITES_LEN = 16 * 1024;
+
 function isValidPort(port: unknown): port is number {
   return typeof port === 'number' && Number.isInteger(port) && port >= 1 && port <= 65535;
 }
 
 function nonEmpty(value: string | undefined): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/** Non-empty certificate material within main's size cap. */
+function material(value: string | undefined): string | undefined {
+  const v = nonEmpty(value);
+  return v !== undefined && v.length <= MAX_CERT_MATERIAL_LEN ? v : undefined;
+}
+
+function isValidSecret(value: unknown): boolean {
+  return protocolSecretValueSchema.safeParse(value).success;
+}
+
+function validCertId(id: unknown): id is string {
+  return typeof id === 'string' && id.length > 0 && id.length <= MAX_CERT_ID_LEN;
+}
+
+/** A trimmed host main accepts (1..253 chars), else undefined. */
+function validHost(value: unknown): string | undefined {
+  const host = typeof value === 'string' ? value.trim() : '';
+  return host.length > 0 && host.length <= MAX_HOST_LEN ? host : undefined;
+}
+
+/** Proxy credentials main accepts, else undefined (the proxy then answers 407). */
+function sanitizeProxyAuth(auth: ProxyConfig['auth']): ProxyConfig['auth'] | undefined {
+  if (!auth || typeof auth.username !== 'string') return undefined;
+  if (auth.username.length > MAX_PROXY_USERNAME_LEN || !isValidSecret(auth.password)) {
+    return undefined;
+  }
+  return { username: auth.username, password: auth.password };
 }
 
 /**
@@ -72,9 +114,11 @@ function sanitizeClientCert(
   cert: AppSettings['clientCert'] | undefined
 ): AppSettings['clientCert'] | undefined {
   if (!cert) return undefined;
-  const pfx = nonEmpty(cert.pfx);
-  const pem = nonEmpty(cert.cert);
-  const key = nonEmpty(cert.key);
+  // Material over main's cap counts as missing, so the cert is dropped whole.
+  const pfx = material(cert.pfx);
+  const pem = material(cert.cert);
+  const key = material(cert.key);
+  if (cert.passphrase !== undefined && !isValidSecret(cert.passphrase)) return undefined;
   if (cert.format === 'pfx' && !pfx) return undefined;
   if (cert.format === 'pem' && (!pem || !key)) return undefined;
   if (cert.format !== 'pfx' && cert.format !== 'pem') return undefined;
@@ -97,27 +141,29 @@ function sanitizeClientCert(
  */
 function readExecutionPolicy(settings = useSettingsStore.getState().settings): ExecutionPolicy {
   const proxy = settings.proxy ?? defaultProxy;
-  const host = typeof proxy.host === 'string' ? proxy.host.trim() : '';
+  const host = validHost(proxy.host) ?? '';
   const portValid = isValidPort(proxy.port);
+  const proxyAuth = sanitizeProxyAuth(proxy.auth);
   const nextProxy: ExecutionPolicy['proxy'] = {
     enabled: proxy.enabled === true && proxy.type !== 'none' && host !== '' && portValid,
     type: proxy.type,
     host,
     port: portValid ? proxy.port : defaultProxy.port,
     bypassList: (proxy.bypassList ?? [])
-      .map((entry) => entry.trim())
-      .filter((entry) => entry.length > 0),
-    ...(proxy.auth ? { auth: { ...proxy.auth } } : {}),
+      .map((entry) => (typeof entry === 'string' ? entry.trim() : ''))
+      .filter((entry) => entry.length > 0 && entry.length <= MAX_HOST_LEN)
+      .slice(0, MAX_BYPASS_ENTRIES),
+    ...(proxyAuth ? { auth: proxyAuth } : {}),
   };
 
   const clientCert = sanitizeClientCert(settings.clientCert);
-  const caPem = nonEmpty(settings.caCert?.pem);
+  const caPem = material(settings.caCert?.pem);
 
   const clientCertificates: ExecutionPolicy['certificates']['clientCertificates'] = [];
   for (const entry of settings.clientCertificates ?? []) {
-    const entryHost = entry.host?.trim();
+    const entryHost = validHost(entry.host);
     const cert = sanitizeClientCert(entry.cert);
-    if (!entry.id || !entryHost || !cert) continue;
+    if (!validCertId(entry.id) || !entryHost || !cert) continue;
     clientCertificates.push({
       id: entry.id,
       host: entryHost,
@@ -128,9 +174,9 @@ function readExecutionPolicy(settings = useSettingsStore.getState().settings): E
 
   const caCertificates: ExecutionPolicy['certificates']['caCertificates'] = [];
   for (const entry of settings.caCertificates ?? []) {
-    const entryHost = entry.host?.trim();
-    const pem = nonEmpty(entry.pem);
-    if (!entry.id || !entryHost || !pem) continue;
+    const entryHost = validHost(entry.host);
+    const pem = material(entry.pem);
+    if (!validCertId(entry.id) || !entryHost || !pem) continue;
     caCertificates.push({
       id: entry.id,
       host: entryHost,
@@ -150,13 +196,15 @@ function readExecutionPolicy(settings = useSettingsStore.getState().settings): E
       verifySsl: settings.verifySsl,
       serverCipherOrder: settings.serverCipherOrder === true,
       ...(settings.minTlsVersion ? { minTlsVersion: settings.minTlsVersion } : {}),
-      ...(settings.cipherSuites ? { cipherSuites: settings.cipherSuites } : {}),
+      ...(settings.cipherSuites && settings.cipherSuites.length <= MAX_CIPHER_SUITES_LEN
+        ? { cipherSuites: settings.cipherSuites }
+        : {}),
     },
     certificates: {
       ...(clientCert ? { clientCert } : {}),
       ...(caPem ? { caCert: { pem: caPem } } : {}),
-      clientCertificates: clientCertificates.slice(0, 100),
-      caCertificates: caCertificates.slice(0, 100),
+      clientCertificates: clientCertificates.slice(0, MAX_CERT_ROWS),
+      caCertificates: caCertificates.slice(0, MAX_CERT_ROWS),
     },
   };
 }

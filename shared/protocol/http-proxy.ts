@@ -34,7 +34,11 @@ import type {
 import { splitUrlUserinfo } from './url-userinfo';
 import { urlForValidation, validateURL } from './url-validation';
 
-export { MAX_RESPONSE_SIZE, PROXY_STREAM_MARKER_HEADER } from './proxy-limits';
+export {
+  MAX_RESPONSE_SIZE,
+  PROXY_STREAM_MARKER_HEADER,
+  UPSTREAM_IDLE_TIMEOUTS,
+} from './proxy-limits';
 
 const DEFAULT_TIMEOUT_MS = 30_000;
 
@@ -82,6 +86,11 @@ function buildTargetUrl(spec: RequestSpec): string {
  * When nothing else authenticates the request (no Authorization header, no
  * auth config) the credentials become `Authorization: Basic`, as curl and
  * Postman send them.
+ *
+ * "Auth config" is any `spec.auth` whose type is not `none`, even a bare
+ * `{ type }`: the app sends `spec.auth` for every configured type, and the CLI
+ * and VS Code send the bare type for the header/query schemes they apply
+ * themselves, so all backends make the same call.
  */
 function moveUrlUserinfo(
   url: string,
