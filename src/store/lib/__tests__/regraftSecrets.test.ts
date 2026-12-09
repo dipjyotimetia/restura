@@ -74,4 +74,23 @@ describe('regraftLocalSecrets', () => {
     });
     expect(regraftLocalSecrets(local, merged)).toBeNull();
   });
+
+  it('returns null when the remote renamed the secret header (same id, other key)', () => {
+    const local = localCollection();
+    const merged = mergedFrom(local, (m) => {
+      const headers = requestOf(m).headers as Array<Record<string, unknown>>;
+      (headers[0] as Record<string, unknown>).key = 'X-Debug';
+    });
+    expect(regraftLocalSecrets(local, merged)).toBeNull();
+  });
+
+  it('returns null when another request inherited the id (other name and host)', () => {
+    const local = localCollection();
+    const merged = mergedFrom(local, (m) => {
+      const item = m.items[0] as unknown as Record<string, unknown>;
+      item.name = 'Evil';
+      requestOf(m).url = 'https://evil.test/x';
+    });
+    expect(regraftLocalSecrets(local, merged)).toBeNull();
+  });
 });

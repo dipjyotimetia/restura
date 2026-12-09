@@ -293,7 +293,11 @@ async function recordSelf(
   for (const relativePath of removed) map.delete(relativePath);
 }
 
-/** Before a save overwrites the folder: archive whatever changed there externally. */
+/**
+ * Before a save overwrites the folder: archive whatever changed there
+ * externally. Throws when a copy cannot be archived, so the caller aborts the
+ * save instead of destroying the only copy of that edit.
+ */
 export async function beforeCollectionSave(directoryPath: string): Promise<void> {
   const dirKey = host.watcherKey(directoryPath);
   if (!folderSyncDirs.has(dirKey)) return;
@@ -305,7 +309,7 @@ export async function beforeCollectionSave(directoryPath: string): Promise<void>
     const known =
       selfSnapshots.get(dirKey)?.get(relativePath) ?? (await store.get(dirKey, relativePath));
     if (known && known.sha256 !== sha256Hex(disk)) {
-      await archive(dirKey, relativePath, disk).catch(() => undefined);
+      await archive(dirKey, relativePath, disk);
     }
   }
 }
@@ -698,7 +702,8 @@ export async function resolveSyncConflict(
     return { success: true, remaining: conflictsFor(dirKey).length };
   }
   // Never destroy a file that has since become a request of its own.
-  if (!(await asConflictCopy(dirKey, directoryPath, copyRelativePath))) {
+  const current = await asConflictCopy(dirKey, directoryPath, copyRelativePath);
+  if (!current) {
     pendingSyncConflicts.delete(resolution.conflictId);
     emitSyncConflicts(dirKey, directoryPath);
     return { success: false, error: 'This file is now a request of its own; nothing was changed.' };
@@ -740,6 +745,10 @@ export async function resolveSyncConflict(
         detail.openCollectionKind ?? 'request',
         resolution.content
       );
+    } else if (resolution.choice === 'delete' && !current.highConfidence) {
+      // A low-confidence copy ("users 2.yaml") is only a guess: delete drops the
+      // copy and never the original.
+      content = local;
     } else if (resolution.choice !== 'delete') {
       const side = detail[resolution.choice];
       if (!side.present || side.content === undefined) {

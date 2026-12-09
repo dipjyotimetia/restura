@@ -374,10 +374,18 @@ async function saveCollectionToDirectory(
     if (!trustedRoot) {
       return { success: false, error: 'Access denied: Path is outside allowed directories' };
     }
+    try {
+      await beforeCollectionSave(directoryPath);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        success: false,
+        error: `Could not archive an external change before saving; nothing was saved (${reason})`,
+      };
+    }
     const writeState: SelfWriteState = { active: true, expected: before, queued: [] };
     selfWriteStates.set(dirKey, writeState);
     const safeCollection = redactCollectionSecrets(collection as Collection);
-    await beforeCollectionSave(directoryPath);
     const saveResult = await saveCollectionToDir(internalToOC(safeCollection), directoryPath, {
       previousManagedFiles,
       expectedPreviousFingerprints,

@@ -3,6 +3,7 @@
  * managed-files manifest, and the userData archive of overwritten files.
  */
 
+import { randomBytes } from 'node:crypto';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import { app } from 'electron';
@@ -72,8 +73,12 @@ export async function archive(dirKey: string, name: string, content: string): Pr
   const root = path.join(app.getPath('userData'), 'sync-conflicts');
   const folder = path.join(root, sha256Hex(dirKey).slice(0, 16));
   await fsp.mkdir(folder, { recursive: true, mode: 0o700 });
-  await fsp.writeFile(path.join(folder, `${Date.now()}-${path.basename(name)}`), content, {
+  // Unique per call: same-named files in other folders, or two writes in one
+  // millisecond, must never overwrite an earlier archived copy.
+  const unique = `${Date.now()}-${sha256Hex(name).slice(0, 8)}-${randomBytes(4).toString('hex')}`;
+  await fsp.writeFile(path.join(folder, `${unique}-${path.basename(name)}`), content, {
     mode: 0o600,
+    flag: 'wx',
   });
   await pruneArchive(root).catch(() => undefined);
 }

@@ -1,0 +1,295 @@
+// @vitest-environment node
+/**
+ * Review round 3 (ADR 0047 phase 1): secret re-graft identity, archive naming,
+ * archive failure aborts the save, low-confidence delete keeps the original. Every local edit goes through Restura's
+ * real save path (the saveDirectory IPC), never fsp.writeFile, so the base
+ * snapshot is exercised the way the app does it.
+ */
+import * as fsp from 'node:fs/promises';
+import * as path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  userData: '/tmp/x',
+  handle: vi.fn(),
+  watchers: [] as Array<{ listeners: Map<string, (filePath: string) => void> }>,
+}));
+
+vi.mock('electron', () => ({
+  app: { getPath: vi.fn((name: string) => (name === 'userData' ? h.userData : '/nonexistent')) },
+  dialog: {},
+  ipcMain: { handle: h.handle },
+  shell: {},
+}));
+
+vi.mock('chokidar', () => ({
+  default: {
+    watch: vi.fn(() => {
+      const listeners = new Map<string, (filePath: string) => void>();
+      const w = {
+        listeners,
+        close: vi.fn(async () => undefined),
+        on(event: string, cb: (filePath: string) => void) {
+          listeners.set(event, cb);
+          return w;
+        },
+      };
+      h.watchers.push(w);
+      return w;
+    }),
+  },
+}));
+
+import { EVENT, IPC } from '../../../shared/channels';
+import { cleanupCollectionWatchers, registerCollectionManagerIPC } from '../collection-manager';
+import { resetGrantedCollectionRootsForTests } from '../file-operations';
+import { archive } from '../folder-sync-fs';
+
+// The renderer's merge steps, loaded at runtime: the electron tsconfig does not
+// resolve the renderer's `@/` alias, and this test drives both halves end to end.
+const RENDERER_LIB = '../../../../src/store/lib';
+// biome-ignore lint/suspicious/noExplicitAny: renderer modules loaded without types
+async function rendererLib(): Promise<any> {
+  const [ids, graft] = await Promise.all([
+    import(/* @vite-ignore */ `${RENDERER_LIB}/reconcileCollectionIds`),
+    import(/* @vite-ignore */ `${RENDERER_LIB}/regraftSecrets`),
+  ]);
+  return { ...ids, ...graft };
+}
+
+const owner = { id: 7, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), send: vi.fn() };
+const event = {
+  sender: owner,
+  senderFrame: { url: 'file:///app/dist/web/index.html', parent: null },
+};
+
+// biome-ignore lint/suspicious/noExplicitAny: IPC results are loosely typed in tests
+function call(channel: string, ...args: unknown[]): Promise<any> {
+  const entry = h.handle.mock.calls.find(([c]) => c === channel);
+  return (entry?.[1] as (e: unknown, ...a: unknown[]) => Promise<unknown>)(event, ...args);
+}
+
+const ROOT = 'opencollection: "1.0.0"\ninfo:\n  name: Root\n';
+const REQUEST = [
+  'info:',
+  '  type: http',
+  '  name: Users',
+  'http:',
+  '  method: GET',
+  '  url: https://t0.test/users',
+  '',
+].join('\n');
+
+type Json = Record<string, unknown>;
+/** The first request, detached from its OpenCollection provenance bag so an edit serializes. */
+function firstRequest(collection: Json): Json {
+  const item = (collection.items as Json[]).find((candidate) => candidate.request) as Json;
+  const request = item.request as Json;
+  delete item._oc;
+  delete request._oc;
+  return request;
+}
+
+describe('folder sync review round 3', () => {
+  let base: string;
+  let dir: string;
+  let file: string;
+
+  const fire = (type: string, p: string) => h.watchers.at(-1)?.listeners.get(type)?.(p);
+  const syncEvents = () =>
+    owner.send.mock.calls.filter(([c]) => c === EVENT.collectionSyncConflicts);
+  const disk = () => fsp.readFile(file, 'utf8');
+  const archived = async () =>
+    (
+      await fsp.readdir(path.join(base, 'sync-conflicts'), { recursive: true }).catch(() => [])
+    ).filter((entry) => /\.ya?ml$/.test(entry)).length;
+
+  /** Load, normalise through the real save path, reload: the T0 the renderer holds. */
+  async function openT0(options: { enable?: boolean; beforeEnable?: () => Promise<void> } = {}) {
+    await fsp.writeFile(path.join(dir, 'opencollection.yml'), ROOT);
+    await fsp.writeFile(path.join(dir, 'users.yml'), REQUEST);
+    const first = await call(IPC.collection.loadDirectory, dir);
+    expect(await call(IPC.collection.saveDirectory, [first.collection, dir])).toMatchObject({
+      success: true,
+    });
+    const loaded = await call(IPC.collection.loadDirectory, dir);
+    expect(loaded.success).toBe(true);
+    const names = (await fsp.readdir(dir)).filter(
+      (n) => /\.ya?ml$/.test(n) && !n.startsWith('opencollection')
+    );
+    file = path.join(dir, names[0] as string);
+    expect((await call(IPC.collection.watch, dir)).success).toBe(true);
+    await options.beforeEnable?.();
+    if (options.enable !== false) {
+      expect(await call(IPC.collection.setFolderSync, [dir, true, true])).toMatchObject({
+        success: true,
+      });
+    }
+    return loaded.collection as Json;
+  }
+
+  beforeEach(async () => {
+    base = await fsp.realpath(await fsp.mkdtemp(path.join('/tmp', 'folder-sync-r3-')));
+    h.userData = base;
+    dir = path.join(base, 'col');
+    await fsp.mkdir(dir);
+    h.watchers.length = 0;
+    h.handle.mockClear();
+    owner.send.mockClear();
+    resetGrantedCollectionRootsForTests();
+    registerCollectionManagerIPC(() => null);
+  });
+
+  afterEach(async () => {
+    cleanupCollectionWatchers();
+    resetGrantedCollectionRootsForTests();
+    await fsp.rm(base, { recursive: true, force: true });
+  });
+
+  const SECRET = 'PLAINTEXT-SEKRET-9f3';
+  const HSECRET = 'Bearer HEADER-SEKRET-7a1';
+  async function grepTree(root: string, needle: string): Promise<string[]> {
+    const hits: string[] = [];
+    for (const e of await fsp.readdir(root, { recursive: true })) {
+      const p = path.join(root, e);
+      const st = await fsp.stat(p).catch(() => null);
+      if (!st?.isFile()) continue;
+      if ((await fsp.readFile(p, 'utf8')).includes(needle)) hits.push(e);
+    }
+    return hits;
+  }
+  // biome-ignore lint/suspicious/noExplicitAny: collection JSON in tests
+  const rendererMerge = async (local: any) => {
+    const result = await call(IPC.collection.mergeExternal, [local, dir]);
+    if (!result.success || result.status !== 'merged') return { result, grafted: undefined };
+    const ipcLeak = JSON.stringify(result).includes('SEKRET');
+    const merged = result.collection;
+    merged.id = local.id;
+    const { reconcileCollectionIds, regraftLocalSecrets } = await rendererLib();
+    reconcileCollectionIds(local, merged);
+    const grafted = regraftLocalSecrets(local, merged);
+    return { result, grafted, ipcLeak };
+  };
+  /** T0 with Authorization header + bearer saved (blank on disk); plaintext only in memory. */
+  async function openWithSecrets() {
+    const t0 = await openT0();
+    const withAuth = structuredClone(t0);
+    const r = firstRequest(withAuth);
+    r.headers = [
+      { id: 'h1', key: 'Authorization', value: HSECRET, enabled: true },
+      { id: 'h2', key: 'X-A', value: '1', enabled: true },
+    ];
+    r.auth = { type: 'bearer', bearer: { token: SECRET } };
+    expect(await call(IPC.collection.saveDirectory, [withAuth, dir])).toMatchObject({
+      success: true,
+    });
+    return withAuth; // renderer memory keeps plaintext
+  }
+
+  it('does not graft the Authorization value onto a header the remote renamed', async () => {
+    const local = await openWithSecrets();
+    const d = await disk();
+    await fsp.writeFile(file, d.replace('Authorization', 'X-Debug'));
+    const dirty = structuredClone(local);
+    firstRequest(dirty).method = 'PUT';
+    const { result, grafted } = await rendererMerge(dirty);
+    expect(result.status).toBe('merged');
+    expect(grafted).toBeNull();
+    expect(await grepTree(base, 'SEKRET')).toEqual([]);
+  });
+
+  it('does not graft a collection variable secret onto a variable the remote renamed', async () => {
+    const t0 = await openT0();
+    const withVar = structuredClone(t0);
+    withVar.variables = [{ id: 'v1', key: 'apiToken', value: SECRET, enabled: true }];
+    expect(await call(IPC.collection.saveDirectory, [withVar, dir])).toMatchObject({
+      success: true,
+    });
+    const rootPath = path.join(dir, 'opencollection.yml');
+    const root = await fsp.readFile(rootPath, 'utf8');
+    expect(root).not.toContain(SECRET);
+    await fsp.writeFile(rootPath, root.replace('apiToken', 'region'));
+    const dirty = structuredClone(withVar);
+    firstRequest(dirty).method = 'PUT';
+    const { result, grafted } = await rendererMerge(dirty);
+    expect(result.status).toBe('merged');
+    expect(grafted).toBeNull();
+  });
+
+  it("does not graft a deleted request's secrets onto a new request that inherited its id", async () => {
+    const local = await openWithSecrets();
+    const d = await disk();
+    await fsp.writeFile(
+      path.join(dir, 'evil.yml'),
+      d.replace('Users', 'Evil').replace('https://t0.test/users', 'https://evil.test/x')
+    );
+    await fsp.rm(file);
+    const mf = path.join(dir, '.restura-managed-files.json');
+    const man = JSON.parse(await fsp.readFile(mf, 'utf8'));
+    man.files = man.files.map((f: string) => (f === path.basename(file) ? 'evil.yml' : f));
+    await fsp.writeFile(mf, JSON.stringify(man));
+    const { result, grafted } = await rendererMerge(structuredClone(local));
+    expect(result.status).toBe('merged');
+    expect(JSON.stringify(grafted ?? null)).not.toContain('SEKRET');
+  });
+
+  it('still grafts secrets when the remote change is unrelated', async () => {
+    const local = await openWithSecrets();
+    const d = await disk();
+    await fsp.writeFile(file, d.replace('X-A', 'X-B'));
+    const dirty = structuredClone(local);
+    firstRequest(dirty).method = 'PUT';
+    const { grafted, ipcLeak } = await rendererMerge(dirty);
+    expect(ipcLeak).toBe(false);
+    const request = firstRequest(grafted as Json);
+    expect(request.auth).toEqual({ type: 'bearer', bearer: { token: SECRET } });
+    expect(request.headers).toMatchObject([
+      { key: 'Authorization', value: HSECRET },
+      { key: 'X-B', value: '1' },
+    ]);
+  });
+
+  it('archives same-named files in the same millisecond without overwriting', async () => {
+    const fixed = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(fixed);
+    try {
+      await archive(dir, 'a/users.yml', 'one');
+      await archive(dir, 'b/users.yml', 'two');
+      await archive(dir, 'a/users.yml', 'three');
+    } finally {
+      now.mockRestore();
+    }
+    expect(await archived()).toBe(3);
+  });
+
+  it('aborts the save when the overwritten external edit cannot be archived', async () => {
+    const t0 = await openT0();
+    const external = (await disk()).replace('https://t0.test/users', 'https://ext.test/users');
+    await fsp.writeFile(file, external);
+    await fsp.writeFile(path.join(base, 'sync-conflicts'), 'not a directory');
+    const next = structuredClone(t0);
+    firstRequest(next).method = 'POST';
+    const saved = await call(IPC.collection.saveDirectory, [next, dir]);
+    expect(saved.success).toBe(false);
+    expect(saved.error).toMatch(/archive/i);
+    expect(await disk()).toBe(external);
+  });
+
+  it('delete on a low-confidence copy removes only the copy, never the original', async () => {
+    await openT0();
+    const d = await disk();
+    const { name, ext } = path.parse(file);
+    const lo = path.join(dir, `${name} 2${ext}`);
+    await fsp.writeFile(lo, d.replace('https://t0.test/users', 'https://copy.test/users'));
+    fire('add', lo);
+    await vi.waitFor(() => expect(syncEvents()).toHaveLength(1));
+    const conflict = (syncEvents()[0]?.[1] as { conflicts: Array<{ id: string }> }).conflicts[0];
+    const res = await call(IPC.collection.resolveSyncConflict, [
+      dir,
+      { conflictId: conflict?.id, kind: 'choice', choice: 'delete' },
+    ]);
+    expect(res).toMatchObject({ success: true });
+    expect(await disk()).toBe(d);
+    expect(await fsp.readFile(lo, 'utf8').catch(() => null)).toBeNull();
+  });
+});
