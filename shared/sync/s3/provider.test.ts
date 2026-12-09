@@ -2,12 +2,14 @@ import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem } from '../../types';
 import { syncCollection } from '../engine';
 import { deriveSyncKeys } from '../engine-crypto';
+import { SyncBlobExistsError } from '../engine-types';
 import { SyncConflictError } from '../types';
 import { createS3Client, type S3Transport, type S3WireRequest } from './client';
 import {
   collectionRootKey,
   ensureSyncKdf,
   normalizeSyncPrefix,
+  probeConditionalWrites,
   readSyncKdf,
   S3SyncProvider,
   SYNC_CONFIG_FILE,
@@ -119,11 +121,11 @@ describe('S3SyncProvider', () => {
         { ifMatch: '"stale"' }
       )
     ).rejects.toBeInstanceOf(SyncConflictError);
-    // Re-uploading an existing blob is idempotent.
+    // An existing blob is reported to the engine, which verifies its content.
     const blobKey = [...bucket.store.keys()].find((k) => k.includes('/blobs/')) ?? '';
     await expect(
       provider.putObject(blobKey.slice('team/collections/col-1/'.length), new Uint8Array([1]))
-    ).resolves.toBeUndefined();
+    ).rejects.toBeInstanceOf(SyncBlobExistsError);
   });
 
   it('round-trips an encrypted collection through the Worker wire format', async () => {
@@ -192,5 +194,26 @@ describe('S3SyncProvider', () => {
       await expect(readSyncKdf(client, 'p')).rejects.toThrow(/key settings/);
       await expect(ensureSyncKdf(client, 'p')).rejects.toThrow(/key settings/);
     }
+  });
+
+  it('probes conditional writes at bind time (I5)', async () => {
+    const good = memoryBucket();
+    await expect(
+      probeConditionalWrites(createS3Client({ transport: good.transport }), 'p', 'Test S3')
+    ).resolves.toBeUndefined();
+    expect([...good.store.keys()]).toEqual(['p/restura-sync-probe']);
+
+    // A store that ignores If-None-Match / If-Match (accepts every PUT).
+    const lax: S3Transport = async (req) =>
+      req.method === 'PUT'
+        ? { status: 200, etag: '"same"', body: new Uint8Array(0) }
+        : { status: 404, body: new Uint8Array(0) };
+    const err = await probeConditionalWrites(
+      createS3Client({ transport: lax }),
+      'p',
+      'Lax Cloud'
+    ).catch((e: unknown) => e);
+    expect((err as { code?: string }).code).toBe('cas-unsupported');
+    expect((err as Error).message).toMatch(/^Lax Cloud did not honour If-None-Match/);
   });
 });

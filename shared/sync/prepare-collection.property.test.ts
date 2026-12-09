@@ -1,5 +1,6 @@
 import fc from 'fast-check';
 import { describe, expect, it } from 'vitest';
+import { internalToOC } from '../opencollection/from-internal';
 import type { OpenCollection } from '../opencollection/schemas';
 import { ocToInternal } from '../opencollection/to-internal';
 import type { AuthConfig, Collection, CollectionItem, HttpRequest } from '../types';
@@ -236,5 +237,88 @@ describe('prepareCollectionForSync on OpenCollection imports', () => {
     const prepared = prepareCollectionForSync(input);
     expect(prepared.collection.variables?.map((v) => v.key)).toEqual(['shared']);
     expect(JSON.stringify(prepared)).not.toContain('PRIVATEVAL');
+  });
+});
+
+/**
+ * Review round 1 widening: credential headers, plain params and URLs (which
+ * must survive), private variables, `_oc` bags from an OC round trip, and the
+ * returned collection's own `_oc` bag must not carry extra environments.
+ */
+const widened: fc.Arbitrary<Collection> = fc
+  .record({
+    name: text,
+    auth,
+    header: fc.constantFrom('Authorization', 'Cookie', 'Proxy-Authorization'),
+    headerSecret: secret,
+    param: text,
+    privateValue: secret,
+  })
+  .map(({ name, auth: a, header, headerSecret, param, privateValue }) => {
+    const base = {
+      id: 'w',
+      name: name || 'w',
+      auth: a,
+      variables: [
+        { id: 'pub', key: 'pub', value: 'PUBLICVAL', enabled: true },
+        { id: 'priv', key: 'priv', value: privateValue, enabled: true, private: true },
+      ],
+      items: [
+        {
+          id: 'r',
+          name: 'r',
+          type: 'request',
+          request: {
+            id: 'r',
+            name: 'r',
+            type: 'http',
+            method: 'GET',
+            url: `https://api.example.test/PLAINURL/${param.replaceAll(' ', '')}`,
+            headers: [{ id: 'h', key: header, value: headerSecret, enabled: true }],
+            params: [{ id: 'p', key: 'q', value: 'PLAINPARAM', enabled: true }],
+            body: { type: 'none' },
+            auth: a,
+          },
+        },
+      ],
+    } as unknown as Collection;
+    // Round-trip through OpenCollection so the `_oc` bags are populated too.
+    const viaOc = ocToInternal(internalToOC(base));
+    return { ...base, _oc: (viaOc as { _oc?: unknown })._oc } as Collection;
+  });
+
+describe('prepareCollectionForSync widened (review round 1)', () => {
+  it('blanks credential headers and private variables, keeps plain params and URLs', () => {
+    fc.assert(
+      fc.property(widened, (input) => {
+        const prepared = prepareCollectionForSync(input);
+        const outputs = [
+          ...Object.values(prepared.files),
+          prepared.bundled,
+          JSON.stringify(prepared.collection),
+        ];
+        for (const output of outputs) expect(output).not.toContain('SECRETVAL');
+        const files = Object.values(prepared.files).join('\n');
+        expect(files).toContain('PLAINPARAM');
+        expect(files).toContain('PLAINURL');
+        expect(files).toContain('PUBLICVAL');
+      }),
+      runs
+    );
+  });
+
+  it('does not return extra environments in the prepared collection', () => {
+    const input = ocToInternal({
+      opencollection: '1.0.0',
+      info: { name: 'E' },
+      config: {
+        environments: [
+          { name: 'default', variables: [{ name: 'a', value: '1' }] },
+          { name: 'prod', variables: [{ name: 'p', value: 'ENVONLYPROD' }] },
+        ],
+      },
+      items: [],
+    } as unknown as OpenCollection) as Collection;
+    expect(JSON.stringify(prepareCollectionForSync(input).collection)).not.toContain('ENVONLYPROD');
   });
 });

@@ -32,8 +32,9 @@ export function prepareCollectionForSync(collection: Collection): PreparedCollec
   const redactedCount = countCollectionInlineSecrets(collection);
   const redacted = withoutPrivateVariables(redactCollectionSecrets(collection));
   const oc = stripEnvironments(internalToOC(redacted));
+  const bag = (redacted as { _oc?: OpenCollection })._oc;
   return {
-    collection: redacted,
+    collection: bag ? ({ ...redacted, _oc: stripEnvironments(bag) } as Collection) : redacted,
     files: collectionToLayoutFiles(oc),
     bundled: collectionToBundledYAML(oc),
     redactedCount,

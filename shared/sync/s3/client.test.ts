@@ -181,4 +181,24 @@ describe('parseListObjectsV2', () => {
       }
     `);
   });
+
+  it('rejects dot segments and plain http on hosted (nits)', () => {
+    expect(() => resolveS3ObjectUrl(location, 'p/../manifest.json')).toThrow(/segments/);
+    expect(() => resolveS3ObjectUrl(location, './x')).toThrow(/segments/);
+    expect(() =>
+      resolveS3ObjectUrl(
+        { ...location, endpoint: 'http://s3.example.com', addressing: 'path' },
+        'k'
+      )
+    ).toThrow(/https/);
+    expect(
+      resolveS3ObjectUrl(
+        { ...location, endpoint: 'http://minio.lan:9000', addressing: 'path' },
+        'k',
+        {
+          allowPrivateIPs: true,
+        }
+      )
+    ).toBe('http://minio.lan:9000/my-bucket/k');
+  });
 });

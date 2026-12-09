@@ -8,17 +8,25 @@
  *    synced base are downloaded, verified against their hash and decrypted.
  * 3. Each file merges with `createStructuredMerge(base, local, remote)`.
  *    Unresolved conflicts return `{ status: 'conflicts' }`; nothing is written.
+ *    A resolution is bound to the remote hash it answered, so a remote that
+ *    moved on re-raises the conflict instead of being overwritten.
  * 4. New blobs are uploaded (content-addressed, immutable), then the manifest
  *    is written with `ifMatch`. A concurrent writer makes that CAS fail with
  *    `SyncConflictError`; the engine re-pulls, re-merges and retries.
  *
+ * `newBase` is a PENDING base: callers persist it only after the local store
+ * has applied `pulledCollection` (two-phase), so a failed apply re-pulls on
+ * the next sync instead of pushing stale content over the peer's change.
+ *
  * Encrypted layout: blob names are keyed HMACs, every blob is an AES-GCM
  * envelope whose AAD is its object key, and the plaintext object list (paths
- * and plaintext hashes) lives in an encrypted index blob. The visible manifest
- * holds only the revision, KDF params and the index's opaque address.
+ * and plaintext hashes) lives in an encrypted index that also carries the
+ * collection id and revision (bound into its AAD), so an old manifest cannot
+ * be replayed under a newer revision.
  *
  * Rollback guard: a remote revision lower than the last one this client saw,
- * or a manifest that vanished after a successful sync, is refused.
+ * the same revision under a different etag, or a manifest that vanished after
+ * a successful sync, is refused.
  */
 import { JSON_SCHEMA, load } from 'js-yaml';
 import type { OpenCollection } from '../opencollection/schemas';
@@ -27,6 +35,12 @@ import type { Collection } from '../types';
 import { decryptEnvelope, encryptEnvelope, parseEnvelope, serializeEnvelope } from './crypto';
 import { blobAddress, type SyncKeys, sameKdf, sha256Hex } from './engine-crypto';
 import { isSafeLayoutPath, layoutFilesToCollection } from './engine-layout';
+import {
+  isSyncBlobExistsError,
+  type SyncFileConflict,
+  type SyncResolution,
+  type SyncResolutions,
+} from './engine-types';
 import { prepareCollectionForSync } from './prepare-collection';
 import { createStructuredMerge } from './structured-merge';
 import {
@@ -39,27 +53,30 @@ import {
   type SyncObjectMeta,
 } from './types';
 
+export type { SyncFileConflict, SyncResolution, SyncResolutions };
+
 /** Last synced content per layout path: the 3-way merge base. */
 export type SyncBase = Record<string, { sha256: string; content: string }>;
 
-import type { SyncFileConflict, SyncResolutions } from './engine-types';
-
-export type { SyncFileConflict, SyncResolutions };
+/** Revisions are bounded so a hostile manifest cannot jump to "infinity". */
+export const MAX_SYNC_REVISION = 2 ** 31;
 
 export interface SyncCollectionInput {
   provider: CollectionSyncProvider;
   binding: SyncBinding;
   collection: Collection;
   base: SyncBase;
-  /** Highest remote revision this client has seen (rollback guard). */
+  /** Highest remote revision this client has committed (rollback guard). */
   lastRevision?: number;
   /** Present when the binding encrypts. */
   encryption?: SyncKeys;
+  /** Answers to conflicts from an earlier call, each bound to the remote hash it saw. */
+  resolutions?: SyncResolutions;
   /**
-   * Asked once per attempt when files conflict. Return content for every
-   * conflicting path to continue, or `undefined` to stop with the conflicts.
+   * Joining device: take the remote wholesale (no merge with the placeholder
+   * local collection, no push). Requires an existing remote.
    */
-  decide?: (conflicts: SyncFileConflict[]) => Promise<SyncResolutions | undefined>;
+  adoptRemote?: boolean;
   /** Total CAS attempts. Default 3. */
   maxAttempts?: number;
   writer?: string;
@@ -69,6 +86,7 @@ export interface SyncCollectionInput {
 
 export interface SyncSuccess {
   status: 'synced';
+  /** Pending: persist only after `pulledCollection` (if any) is applied locally. */
   newBase: SyncBase;
   etag: string;
   revision: number;
@@ -95,10 +113,19 @@ export class SyncRollbackError extends Error {
   }
 }
 
+export type SyncIntegrityCode =
+  | 'manifest'
+  | 'index-auth'
+  | 'hash-mismatch'
+  | 'blob-mismatch'
+  | 'revision';
+
 export class SyncIntegrityError extends Error {
-  constructor(message: string) {
+  readonly code: SyncIntegrityCode;
+  constructor(message: string, code: SyncIntegrityCode = 'manifest') {
     super(message);
     this.name = 'SyncIntegrityError';
+    this.code = code;
   }
 }
 
@@ -125,54 +152,65 @@ const decoder = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false });
 
 export async function syncCollection(input: SyncCollectionInput): Promise<SyncResult> {
   const prepared = prepareCollectionForSync(input.collection);
-  const local = prepared.files;
+  const local = new Map(Object.entries(prepared.files));
   const maxAttempts = input.maxAttempts ?? 3;
+  /** Blobs this call already wrote: never re-uploaded across CAS retries. */
+  const uploadedBlobs = new Set<string>();
   let lastConflict: unknown;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     input.signal?.throwIfAborted();
     const remote = await input.provider.getManifest(input.signal);
     guardRollback(input, remote);
-    const remoteIndex = remote ? await readIndex(input, remote.value) : new Map();
+    const remoteIndex: Map<string, IndexEntry> = remote
+      ? await readIndex(input, remote.value)
+      : new Map();
 
     // Remote text per path: reuse the base when the hash is unchanged.
-    const remoteFiles: Record<string, string> = {};
+    const remoteFiles = new Map<string, string>();
     let downloaded = 0;
     for (const [path, entry] of remoteIndex) {
-      const known = input.base[path];
+      const known = Object.hasOwn(input.base, path) ? input.base[path] : undefined;
       if (known && known.sha256 === entry.sha256) {
-        remoteFiles[path] = known.content;
+        remoteFiles.set(path, known.content);
       } else {
-        remoteFiles[path] = await fetchFile(input, entry);
+        remoteFiles.set(path, await fetchFile(input, entry));
         downloaded++;
       }
     }
 
-    const { merged, conflicts } = mergeFiles(input.base, local, remoteFiles);
-    if (conflicts.length > 0) {
-      const resolutions = input.decide ? await input.decide(conflicts) : undefined;
-      if (!resolutions || conflicts.some((c) => !(c.path in resolutions))) {
-        return {
-          status: 'conflicts',
-          conflicts,
-          remoteEtag: remote?.etag ?? null,
-          remoteRevision: remote?.value.revision ?? 0,
-        };
-      }
-      for (const conflict of conflicts) {
-        const content = resolutions[conflict.path];
-        if (content === null || content === undefined) delete merged[conflict.path];
-        else merged[conflict.path] = content;
+    let merged: Map<string, string>;
+    if (input.adoptRemote) {
+      if (!remote) throw new SyncIntegrityError('There is no collection at this bucket location.');
+      merged = new Map(remoteFiles);
+    } else {
+      const result = mergeFiles(input.base, local, remoteFiles, remoteIndex);
+      merged = result.merged;
+      if (result.conflicts.length > 0) {
+        const answers = applicableResolutions(result.conflicts, input.resolutions);
+        if (!answers) {
+          return {
+            status: 'conflicts',
+            conflicts: result.conflicts,
+            remoteEtag: remote?.etag ?? null,
+            remoteRevision: remote?.value.revision ?? 0,
+          };
+        }
+        for (const [path, content] of answers) {
+          if (content === null) merged.delete(path);
+          else merged.set(path, content);
+        }
       }
     }
 
-    const newBase: SyncBase = {};
-    for (const [path, content] of Object.entries(merged)) {
+    const newBase: SyncBase = Object.create(null) as SyncBase;
+    for (const [path, content] of merged) {
       newBase[path] = { sha256: await sha256Hex(encoder.encode(content)), content };
     }
+    const mergedRecord = Object.fromEntries(merged);
     const pulledCollection = sameFiles(merged, local)
       ? undefined
-      : layoutFilesToCollection(merged, input.binding.collectionId);
+      : layoutFilesToCollection(mergedRecord, input.binding.collectionId);
     const done = (etag: string, revision: number, uploaded: number): SyncSuccess => ({
       status: 'synced',
       newBase,
@@ -189,7 +227,13 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
     }
 
     try {
-      const { manifest, uploaded } = await pushFiles(input, newBase, remoteIndex, remote);
+      const { manifest, uploaded } = await pushFiles(
+        input,
+        newBase,
+        remoteIndex,
+        remote,
+        uploadedBlobs
+      );
       const etag = await input.provider.putManifest(
         manifest,
         { ifMatch: remote?.etag ?? null },
@@ -206,6 +250,23 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
     : new SyncConflictError(null, null, 'The remote kept changing; try again.');
 }
 
+/** Every conflict needs an answer bound to the remote hash it still has; else none apply. */
+function applicableResolutions(
+  conflicts: SyncFileConflict[],
+  resolutions: SyncResolutions | undefined
+): Map<string, string | null> | null {
+  if (!resolutions) return null;
+  const out = new Map<string, string | null>();
+  for (const conflict of conflicts) {
+    const answer: SyncResolution | undefined = Object.hasOwn(resolutions, conflict.path)
+      ? resolutions[conflict.path]
+      : undefined;
+    if (!answer || answer.remoteSha256 !== conflict.remoteSha256) return null;
+    out.set(conflict.path, answer.content);
+  }
+  return out;
+}
+
 function guardRollback(input: SyncCollectionInput, remote: RemoteRef | null) {
   if (!remote) {
     if (input.binding.lastSyncedEtag || (input.lastRevision ?? 0) > 0) {
@@ -215,23 +276,62 @@ function guardRollback(input: SyncCollectionInput, remote: RemoteRef | null) {
     }
     return;
   }
-  if (input.lastRevision !== undefined && remote.value.revision < input.lastRevision) {
+  const { revision } = remote.value;
+  if (!Number.isInteger(revision) || revision < 1 || revision > MAX_SYNC_REVISION) {
+    throw new SyncIntegrityError('The remote manifest has an invalid revision.', 'revision');
+  }
+  const last = input.lastRevision;
+  if (last !== undefined && revision < last) {
     throw new SyncRollbackError(
-      `The remote collection went back to revision ${remote.value.revision} (last seen ${input.lastRevision}). Refusing a rollback.`
+      `The remote collection went back to revision ${revision} (last seen ${last}). Refusing a rollback.`
+    );
+  }
+  if (
+    last !== undefined &&
+    revision === last &&
+    input.binding.lastSyncedEtag &&
+    remote.etag !== input.binding.lastSyncedEtag
+  ) {
+    throw new SyncRollbackError(
+      `The remote collection was replaced at revision ${revision} without a new revision. Refusing it; check the bucket.`
     );
   }
 }
 
-function aadFor(collectionId: string, blob: string) {
+function blobAad(collectionId: string, blob: string) {
   return encoder.encode(`collections/${collectionId}/blobs/${blob}`);
 }
 
-async function readBlob(input: SyncCollectionInput, blob: string): Promise<Uint8Array> {
+function indexAad(collectionId: string, revision: number, blob: string) {
+  return encoder.encode(`collections/${collectionId}/index/${revision}/blobs/${blob}`);
+}
+
+async function readStored(input: SyncCollectionInput, blob: string): Promise<Uint8Array> {
   if (!/^[A-Za-z0-9_-]{16,128}$/.test(blob)) throw new SyncIntegrityError('Invalid blob address.');
-  const bytes = await input.provider.getObject(`blobs/${blob}`, input.signal);
+  return input.provider.getObject(`blobs/${blob}`, input.signal);
+}
+
+async function readBlob(
+  input: SyncCollectionInput,
+  blob: string,
+  aad?: Uint8Array<ArrayBuffer>
+): Promise<Uint8Array> {
+  const bytes = await readStored(input, blob);
   if (!input.encryption) return bytes;
   const envelope = parseEnvelope(decoder.decode(bytes));
-  return decryptEnvelope(input.encryption.enc, envelope, aadFor(input.binding.collectionId, blob));
+  return decryptEnvelope(
+    input.encryption.enc,
+    envelope,
+    aad ?? blobAad(input.binding.collectionId, blob)
+  );
+}
+
+interface EncryptedIndex {
+  format: 'restura-sync-index';
+  version: 1;
+  collectionId: string;
+  revision: number;
+  objects: IndexEntry[];
 }
 
 async function readIndex(
@@ -255,14 +355,31 @@ async function readIndex(
     if (!pointer || manifest.objects.length !== 1) {
       throw new SyncIntegrityError('Encrypted manifest has no object index.');
     }
-    const raw = JSON.parse(decoder.decode(await readBlob(input, pointer.sha256))) as {
-      format?: unknown;
-      objects?: unknown;
-    };
-    if (raw.format !== 'restura-sync-index' || !Array.isArray(raw.objects)) {
-      throw new SyncIntegrityError('Encrypted object index is malformed.');
+    let plain: Uint8Array;
+    try {
+      plain = await readBlob(
+        input,
+        pointer.sha256,
+        indexAad(input.binding.collectionId, manifest.revision, pointer.sha256)
+      );
+    } catch (error) {
+      if (error instanceof SyncIntegrityError) throw error;
+      throw new SyncIntegrityError(
+        'Could not decrypt the object index: wrong passphrase, or the manifest was replayed or modified.',
+        'index-auth'
+      );
     }
-    entries = raw.objects as IndexEntry[];
+    const raw = JSON.parse(decoder.decode(plain)) as Partial<EncryptedIndex>;
+    if (raw.format !== 'restura-sync-index' || !Array.isArray(raw.objects)) {
+      throw new SyncIntegrityError('Encrypted object index is malformed.', 'index-auth');
+    }
+    if (raw.collectionId !== manifest.collectionId || raw.revision !== manifest.revision) {
+      throw new SyncIntegrityError(
+        'The encrypted index does not match the manifest revision (replayed manifest).',
+        'index-auth'
+      );
+    }
+    entries = raw.objects;
   } else {
     if (input.encryption) {
       throw new SyncEncryptionError(
@@ -292,7 +409,10 @@ async function readIndex(
 async function fetchFile(input: SyncCollectionInput, entry: IndexEntry): Promise<string> {
   const plain = await readBlob(input, entry.blob);
   if ((await sha256Hex(plain)) !== entry.sha256) {
-    throw new SyncIntegrityError(`The remote copy of ${entry.path} does not match its hash.`);
+    throw new SyncIntegrityError(
+      `The remote copy of ${entry.path} does not match its hash.`,
+      'hash-mismatch'
+    );
   }
   try {
     return decoder.decode(plain);
@@ -308,74 +428,100 @@ function parseYaml(text: string | undefined): unknown {
 
 function mergeFiles(
   base: SyncBase,
-  local: Record<string, string>,
-  remote: Record<string, string>
-): { merged: Record<string, string>; conflicts: SyncFileConflict[] } {
-  const merged: Record<string, string> = {};
+  local: Map<string, string>,
+  remote: Map<string, string>,
+  remoteIndex: Map<string, IndexEntry>
+): { merged: Map<string, string>; conflicts: SyncFileConflict[] } {
+  const merged = new Map<string, string>();
   const conflicts: SyncFileConflict[] = [];
-  const paths = new Set([...Object.keys(base), ...Object.keys(local), ...Object.keys(remote)]);
-  // Keep local emission order first so the layout stays stable.
-  const ordered = [...Object.keys(local), ...[...paths].filter((p) => !(p in local)).sort()];
+  const baseOf = (path: string) => (Object.hasOwn(base, path) ? base[path]?.content : undefined);
+  // Local emission order first so the layout stays stable.
+  const ordered = [...local.keys()];
+  const rest = new Set<string>([...Object.keys(base), ...remote.keys()]);
+  for (const path of [...rest].filter((p) => !local.has(p)).sort()) ordered.push(path);
   for (const path of ordered) {
-    const b = base[path]?.content;
-    const l = local[path];
-    const r = remote[path];
+    const b = baseOf(path);
+    const l = local.get(path);
+    const r = remote.get(path);
+    const remoteSha256 = remoteIndex.get(path)?.sha256 ?? null;
     let result: string | undefined;
     if (l === r) result = l;
     else if (l === b) result = r;
     else if (r === b) result = l;
     else if (l === undefined || r === undefined) {
-      conflicts.push({ path, ...defined({ base: b, local: l, remote: r }) });
+      conflicts.push({ path, ...defined(b, l, r), remoteSha256 });
       continue;
     } else {
       const structured = createStructuredMerge(parseYaml(b), parseYaml(l), parseYaml(r));
       if (structured.conflicts.length > 0) {
-        conflicts.push({ path, ...defined({ base: b, local: l, remote: r }), structured });
+        conflicts.push({ path, ...defined(b, l, r), remoteSha256, structured });
         continue;
       }
       result = serializeOpenCollectionYAML(structured.result as OpenCollection);
     }
-    if (result !== undefined) merged[path] = result;
+    if (result !== undefined) merged.set(path, result);
   }
   return { merged, conflicts };
 }
 
-function defined(value: {
-  base: string | undefined;
-  local: string | undefined;
-  remote: string | undefined;
-}) {
+function defined(base: string | undefined, local: string | undefined, remote: string | undefined) {
   return {
-    ...(value.base !== undefined ? { base: value.base } : {}),
-    ...(value.local !== undefined ? { local: value.local } : {}),
-    ...(value.remote !== undefined ? { remote: value.remote } : {}),
+    ...(base !== undefined ? { base } : {}),
+    ...(local !== undefined ? { local } : {}),
+    ...(remote !== undefined ? { remote } : {}),
   };
 }
 
-function sameFiles(a: Record<string, string>, b: Record<string, string>): boolean {
-  const ak = Object.keys(a);
-  if (ak.length !== Object.keys(b).length) return false;
-  return ak.every((k) => b[k] === a[k]);
+function sameFiles(a: Map<string, string>, b: Map<string, string>): boolean {
+  if (a.size !== b.size) return false;
+  for (const [k, v] of a) if (b.get(k) !== v) return false;
+  return true;
+}
+
+/** An existing object answered our `If-None-Match: *`: check it holds this content. */
+async function verifyExistingBlob(
+  input: SyncCollectionInput,
+  blob: string,
+  aad: Uint8Array<ArrayBuffer>
+): Promise<void> {
+  let ok = false;
+  try {
+    const plain = await readBlob(input, blob, aad);
+    ok = (await blobAddress(input.encryption, plain)) === blob;
+  } catch {
+    ok = false;
+  }
+  if (!ok) {
+    throw new SyncIntegrityError(
+      'An object in the bucket does not match its content address. Someone wrote to the bucket outside Restura.',
+      'blob-mismatch'
+    );
+  }
 }
 
 async function putBlob(
   input: SyncCollectionInput,
   plaintext: Uint8Array<ArrayBuffer>,
-  known: Set<string>
+  known: Set<string>,
+  uploadedBlobs: Set<string>,
+  aadFor: (blob: string) => Uint8Array<ArrayBuffer>
 ): Promise<{ blob: string; size: number; uploaded: boolean }> {
   const blob = await blobAddress(input.encryption, plaintext);
   let stored: Uint8Array = plaintext;
   if (input.encryption) {
-    const envelope = await encryptEnvelope(
-      input.encryption.enc,
-      plaintext,
-      aadFor(input.binding.collectionId, blob)
-    );
+    const envelope = await encryptEnvelope(input.encryption.enc, plaintext, aadFor(blob));
     stored = encoder.encode(serializeEnvelope(envelope));
   }
-  if (known.has(blob)) return { blob, size: stored.length, uploaded: false };
-  await input.provider.putObject(`blobs/${blob}`, stored, input.signal);
-  known.add(blob);
+  if (known.has(blob) || uploadedBlobs.has(blob)) {
+    return { blob, size: stored.length, uploaded: false };
+  }
+  try {
+    await input.provider.putObject(`blobs/${blob}`, stored, input.signal);
+  } catch (error) {
+    if (!isSyncBlobExistsError(error)) throw error;
+    await verifyExistingBlob(input, blob, aadFor(blob));
+  }
+  uploadedBlobs.add(blob);
   return { blob, size: stored.length, uploaded: true };
 }
 
@@ -383,21 +529,29 @@ async function pushFiles(
   input: SyncCollectionInput,
   newBase: SyncBase,
   remoteIndex: Map<string, IndexEntry>,
-  remote: RemoteRef | null
+  remote: RemoteRef | null,
+  uploadedBlobs: Set<string>
 ): Promise<{ manifest: SyncManifest; uploaded: number }> {
   const known = new Set([...remoteIndex.values()].map((e) => e.blob));
+  const collectionId = input.binding.collectionId;
+  const revision = (remote?.value.revision ?? 0) + 1;
+  if (revision > MAX_SYNC_REVISION) {
+    throw new SyncIntegrityError('The collection reached the maximum revision.', 'revision');
+  }
   let uploaded = 0;
   const entries: IndexEntry[] = [];
   for (const [path, { sha256, content }] of Object.entries(newBase)) {
-    const put = await putBlob(input, encoder.encode(content), known);
+    const put = await putBlob(input, encoder.encode(content), known, uploadedBlobs, (blob) =>
+      blobAad(collectionId, blob)
+    );
     if (put.uploaded) uploaded++;
     entries.push({ path, sha256, blob: put.blob, size: put.size });
   }
   const base = {
     format: 'restura-sync-manifest' as const,
     version: 1 as const,
-    collectionId: input.binding.collectionId,
-    revision: (remote?.value.revision ?? 0) + 1,
+    collectionId,
+    revision,
     updatedAt: (input.now?.() ?? new Date()).toISOString(),
     ...(input.writer ? { writer: input.writer } : {}),
   };
@@ -410,10 +564,20 @@ async function pushFiles(
     }));
     return { manifest: { ...base, objects }, uploaded };
   }
-  const index = encoder.encode(
-    JSON.stringify({ format: 'restura-sync-index', version: 1, objects: entries })
+  const index: EncryptedIndex = {
+    format: 'restura-sync-index',
+    version: 1,
+    collectionId,
+    revision,
+    objects: entries,
+  };
+  const put = await putBlob(
+    input,
+    encoder.encode(JSON.stringify(index)),
+    known,
+    uploadedBlobs,
+    (blob) => indexAad(collectionId, revision, blob)
   );
-  const put = await putBlob(input, index, known);
   if (put.uploaded) uploaded++;
   return {
     manifest: {
@@ -458,8 +622,9 @@ export async function pullRemoteFiles(
     ...(input.encryption ? { encryption: input.encryption } : {}),
     ...(input.signal ? { signal: input.signal } : {}),
   };
+  guardRollback(syncInput, remote);
   const index = await readIndex(syncInput, remote.value);
-  const files: Record<string, string> = {};
+  const files: Record<string, string> = Object.create(null) as Record<string, string>;
   for (const [path, entry] of index) files[path] = await fetchFile(syncInput, entry);
   return { files, revision: remote.value.revision, etag: remote.etag };
 }

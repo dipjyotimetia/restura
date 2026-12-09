@@ -8,6 +8,7 @@ import {
   syncCollection,
 } from './engine';
 import { deriveSyncKeys, newKdfParams } from './engine-crypto';
+import { SyncBlobExistsError } from './engine-types';
 import {
   type CollectionSyncProvider,
   type RemoteRef,
@@ -37,8 +38,16 @@ class MemoryProvider implements CollectionSyncProvider {
     if (!bytes) throw new Error(`missing ${path}`);
     return bytes.slice();
   }
+  puts: string[] = [];
+  /** S3 semantics: an existing blob answers like If-None-Match: * does (412). */
+  strictBlobs = false;
   async putObject(path: string, bytes: Uint8Array) {
-    if (!this.objects.has(path)) this.objects.set(path, bytes.slice());
+    this.puts.push(path);
+    if (this.objects.has(path)) {
+      if (this.strictBlobs) throw new SyncBlobExistsError(path);
+      return;
+    }
+    this.objects.set(path, bytes.slice());
   }
   async deleteObject(path: string) {
     this.objects.delete(path);
@@ -194,8 +203,12 @@ describe('syncCollection', () => {
       b,
       coll([req('r1', 'Users', 'https://api.test/v2-from-b')]),
       {
-        decide: async (conflicts) =>
-          Object.fromEntries(conflicts.map((c) => [c.path, c.local ?? null])),
+        resolutions: Object.fromEntries(
+          conflicted.conflicts.map((c) => [
+            c.path,
+            { content: c.local ?? null, remoteSha256: c.remoteSha256 },
+          ])
+        ),
       }
     );
     expect(resolved.status).toBe('synced');
@@ -324,6 +337,127 @@ describe('syncCollection', () => {
         })
       ).rejects.toThrow(/decrypt/i);
       await expect(run(provider, fresh(), coll([]))).rejects.toThrow(/encrypted/i);
+    });
+  });
+
+  describe('review round 1', () => {
+    it('re-raises a conflict when the remote changed after the user resolved it (I3)', async () => {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v1')]));
+      const b: Client = structuredClone(a);
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/a1')]));
+      const first = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b1')]));
+      if (first.status !== 'conflicts') throw new Error('expected conflicts');
+      const stale = Object.fromEntries(
+        first.conflicts.map((c) => [
+          c.path,
+          { content: c.local ?? null, remoteSha256: c.remoteSha256 },
+        ])
+      );
+      expect(first.conflicts[0]?.remoteSha256).toMatch(/^[0-9a-f]{64}$/);
+      // The peer edits again while the user is resolving.
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/a2')]));
+      const again = await run(provider, b, coll([req('r1', 'Users', 'https://api.test/b1')]), {
+        resolutions: stale,
+      });
+      expect(again.status).toBe('conflicts');
+      expect(provider.storedText()).toContain('a2');
+      expect(provider.manifest?.value.revision).toBe(3);
+    });
+
+    it('does not re-upload blobs across CAS retries (I6)', async () => {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      const r1 = req('r1', 'Base', 'https://api.test/base');
+      await run(provider, a, coll([r1]));
+      const b: Client = structuredClone(a);
+      provider.beforePut = async () => {
+        await run(provider, b, coll([r1, req('rb', 'Racer', 'https://api.test/racer')]));
+      };
+      provider.puts = [];
+      await run(provider, a, coll([r1, req('ra', 'Mine', 'https://api.test/mine')]));
+      const dupes = provider.puts.filter((p, i) => provider.puts.indexOf(p) !== i);
+      expect(dupes).toEqual([]);
+    });
+
+    it('verifies an existing blob on a 412 and refuses a mismatch', async () => {
+      const provider = new MemoryProvider();
+      provider.strictBlobs = true;
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'One', 'https://api.test/1')]));
+      // Same content again from a fresh client: existing blobs verify fine.
+      const again = await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      expect(again.status).toBe('synced');
+      // A squatted blob under the address of new content is refused.
+      const other = new MemoryProvider();
+      other.strictBlobs = true;
+      const c = fresh();
+      await run(other, c, coll([]));
+      const probe = fresh();
+      const victim = coll([req('r9', 'Nine', 'https://api.test/9')]);
+      const { prepareCollectionForSync } = await import('./prepare-collection');
+      const { sha256Hex } = await import('./engine-crypto');
+      const text = prepareCollectionForSync(victim).files['nine.yaml'] ?? '';
+      const addr = await sha256Hex(new TextEncoder().encode(text));
+      other.objects.set(`blobs/${addr}`, new TextEncoder().encode('squatted'));
+      void probe;
+      const err = await run(other, c, victim).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SyncIntegrityError);
+      expect((err as SyncIntegrityError).code).toBe('blob-mismatch');
+    });
+
+    it('rejects a same-revision manifest with a different etag, and absurd revisions (I2)', async () => {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'One', 'https://api.test/1')]));
+      const manifest = provider.manifest as RemoteRef;
+      provider.manifest = { value: manifest.value, etag: '"forged"' };
+      await expect(run(provider, a, coll([]))).rejects.toBeInstanceOf(SyncRollbackError);
+      provider.manifest = { value: { ...manifest.value, revision: 2 ** 31 + 1 }, etag: '"x"' };
+      await expect(run(provider, a, coll([]))).rejects.toBeInstanceOf(SyncIntegrityError);
+    });
+
+    it('adopts the remote wholesale for a joining device (pull flow)', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'Remote one', 'https://api.test/1')]));
+      const writes = provider.manifestWrites;
+      const joiner = fresh();
+      const result = await run(
+        provider,
+        joiner,
+        { id: 'col-1', name: 'Placeholder', items: [] } as Collection,
+        {
+          adoptRemote: true,
+        }
+      );
+      expect(result.status).toBe('synced');
+      expect(names((result as SyncSuccess).pulledCollection)).toEqual(['Remote one']);
+      expect((result as SyncSuccess).pulledCollection?.name).toBe('Shared');
+      expect(provider.manifestWrites).toBe(writes);
+    });
+  });
+
+  describe('encrypted rollback (I2)', () => {
+    const kdf = newKdfParams();
+    let keys: Awaited<ReturnType<typeof deriveSyncKeys>>;
+    beforeAll(async () => {
+      keys = await deriveSyncKeys('rollback test passphrase', kdf);
+    }, 30_000);
+
+    it('refuses an old encrypted manifest relabelled with a newer revision', async () => {
+      const provider = new MemoryProvider();
+      const a: Client = { binding: binding({ encrypt: true }), base: {} };
+      await run(provider, a, coll([req('r1', 'V1', 'https://api.test/1')]), { encryption: keys });
+      const rev1 = provider.manifest as RemoteRef;
+      await run(provider, a, coll([req('r1', 'V1', 'https://api.test/2')]), { encryption: keys });
+      await run(provider, a, coll([req('r1', 'V1', 'https://api.test/3')]), { encryption: keys });
+      expect(a.lastRevision).toBe(3);
+      provider.manifest = { value: { ...rev1.value, revision: 4 }, etag: '"replayed"' };
+      const err = await run(provider, a, coll([req('r1', 'V1', 'https://api.test/3')]), {
+        encryption: keys,
+      }).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SyncIntegrityError);
     });
   });
 });

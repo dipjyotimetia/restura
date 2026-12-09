@@ -39,6 +39,7 @@ export type S3ErrorCode =
   | 'not-found'
   | 'too-large'
   | 'bad-response'
+  | 'cas-unsupported'
   | 'http';
 
 export class S3Error extends Error {
@@ -116,6 +117,11 @@ export function validateS3Endpoint(endpoint: string, validation: URLValidationOp
     );
   }
   const url = new URL(endpoint);
+  // Plain HTTP only where the caller already allows local or private networks
+  // (desktop, self-host): a hosted deployment talks to buckets over HTTPS only.
+  if (url.protocol === 'http:' && !validation.allowLocalhost && !validation.allowPrivateIPs) {
+    throw new S3Error('invalid-config', 'The endpoint must use https.');
+  }
   if (
     url.username ||
     url.password ||
@@ -132,8 +138,11 @@ export function validateS3Endpoint(endpoint: string, validation: URLValidationOp
 }
 
 function encodeKey(key: string): string {
-  return key
-    .split('/')
+  const segments = key.split('/');
+  if (segments.some((seg) => seg === '.' || seg === '..')) {
+    throw new S3Error('invalid-config', 'Object keys cannot contain "." or ".." segments.');
+  }
+  return segments
     .map((seg) =>
       encodeURIComponent(seg).replace(
         /[!'()*]/g,

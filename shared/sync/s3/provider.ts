@@ -12,6 +12,7 @@
  * surfaces as `SyncConflictError` for the engine to re-merge.
  */
 import { assertKdfParamsSafe, newKdfParams, type SyncKdfParams } from '../engine-crypto';
+import { SyncBlobExistsError } from '../engine-types';
 import {
   type CollectionSyncProvider,
   isSyncConflictError,
@@ -97,8 +98,8 @@ export class S3SyncProvider implements CollectionSyncProvider {
         ...(signal ? { signal } : {}),
       });
     } catch (error) {
-      // Immutable, content-addressed: an existing object holds these bytes.
-      if (isSyncConflictError(error)) return;
+      // Immutable, content-addressed: the engine reads it back and verifies it.
+      if (isSyncConflictError(error)) throw new SyncBlobExistsError(path);
       throw error;
     }
   }
@@ -146,6 +147,7 @@ function parseManifest(bytes: Uint8Array, collectionId: string): SyncManifest {
     typeof m.revision !== 'number' ||
     !Number.isInteger(m.revision) ||
     m.revision < 1 ||
+    m.revision > 2 ** 31 ||
     typeof m.updatedAt !== 'string' ||
     !Array.isArray(m.objects) ||
     !m.objects.every(
@@ -221,5 +223,52 @@ export async function ensureSyncKdf(
     const raced = await readSyncKdf(client, prefix, signal);
     if (!raced) throw error;
     return raced;
+  }
+}
+
+/* ------------------------------ capability probe ------------------------------ */
+
+export const SYNC_PROBE_FILE = 'restura-sync-probe';
+
+/**
+ * Sync is only safe when the store honours conditional writes. At bind time,
+ * write a probe object (fixed key, so nothing accumulates) and require:
+ * `If-None-Match: *` on an existing key → 412, `If-Match` with a wrong ETag →
+ * 412, and `If-Match` with the right ETag → success. A provider that ignores
+ * them would let two writers silently overwrite each other.
+ */
+export async function probeConditionalWrites(
+  client: S3Client,
+  prefix: string,
+  providerLabel: string,
+  signal?: AbortSignal
+): Promise<void> {
+  const key = `${normalizeSyncPrefix(prefix)}${SYNC_PROBE_FILE}`;
+  const body = () =>
+    new TextEncoder().encode(JSON.stringify({ probe: 'restura-sync', at: Date.now() }));
+  const opts = { contentType: 'application/json', ...(signal ? { signal } : {}) };
+  const unsupported = (what: string) =>
+    new S3Error(
+      'cas-unsupported',
+      `${providerLabel} did not honour ${what} on this bucket. Bucket sync needs conditional writes so two people cannot overwrite each other; this provider or configuration is not supported.`
+    );
+  const first = await client.putObject(key, body(), opts);
+  if (!first.etag) throw unsupported('ETags');
+  const rejects = async (extra: { ifNoneMatch?: '*'; ifMatch?: string }) => {
+    try {
+      await client.putObject(key, body(), { ...opts, ...extra });
+      return false;
+    } catch (error) {
+      if (isSyncConflictError(error)) return true;
+      throw error;
+    }
+  };
+  if (!(await rejects({ ifNoneMatch: '*' }))) throw unsupported('If-None-Match: *');
+  if (!(await rejects({ ifMatch: '"restura-probe-mismatch"' }))) throw unsupported('If-Match');
+  try {
+    await client.putObject(key, body(), { ...opts, ifMatch: first.etag });
+  } catch (error) {
+    if (isSyncConflictError(error)) throw unsupported('If-Match with a current ETag');
+    throw error;
   }
 }
