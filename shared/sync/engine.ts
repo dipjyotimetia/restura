@@ -428,3 +428,38 @@ async function pushFiles(
     uploaded,
   };
 }
+
+export interface PullRemoteInput {
+  provider: CollectionSyncProvider;
+  collectionId: string;
+  encryption?: SyncKeys;
+  signal?: AbortSignal;
+}
+
+/**
+ * Read-only pull (CLI `restura run s3://…`): every file of the current
+ * revision, hash-verified and decrypted. Never writes to the provider.
+ */
+export async function pullRemoteFiles(
+  input: PullRemoteInput
+): Promise<{ files: Record<string, string>; revision: number; etag: string } | null> {
+  const remote = await input.provider.getManifest(input.signal);
+  if (!remote) return null;
+  const syncInput: SyncCollectionInput = {
+    provider: input.provider,
+    binding: {
+      collectionId: input.collectionId,
+      channel: input.provider.channel,
+      location: '',
+      encrypt: Boolean(input.encryption),
+    },
+    collection: { id: input.collectionId, name: '', items: [] },
+    base: {},
+    ...(input.encryption ? { encryption: input.encryption } : {}),
+    ...(input.signal ? { signal: input.signal } : {}),
+  };
+  const index = await readIndex(syncInput, remote.value);
+  const files: Record<string, string> = {};
+  for (const [path, entry] of index) files[path] = await fetchFile(syncInput, entry);
+  return { files, revision: remote.value.revision, etag: remote.etag };
+}

@@ -31,6 +31,7 @@ import { createMcpHandler } from './handlers/mcp';
 import { createMcpTerminateHandler } from './handlers/mcp-terminate';
 import { createProxyHandler } from './handlers/proxy';
 import { createRemoteImportHandler } from './handlers/remote-import';
+import { createSyncS3Handler } from './handlers/sync-s3';
 import { telemetryError } from './handlers/telemetry';
 import { wsTicket } from './handlers/ws-ticket';
 import {
@@ -360,6 +361,7 @@ export function createApp(
 
   app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch));
   app.post('/api/import/fetch', createRemoteImportHandler(deps.nodeFetch));
+  app.post('/api/sync/s3', createSyncS3Handler(deps.nodeFetch));
   app.post('/api/grpc', grpcBodyLimit, createGrpcHandler(deps.nodeFetch));
   app.post(
     '/api/grpc/reflection',
