@@ -13,4 +13,5 @@ export * from './mcp-import';
 export * from './mcp-stdio';
 export * from './mqtt';
 export * from './socketio';
+export * from './sync';
 export * from './websocket-control';

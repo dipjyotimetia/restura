@@ -20,6 +20,13 @@ export const STORAGE_IPC = {
     saveBrunoDirectory: 'collection:save-bruno-directory',
     inspectExportTarget: 'collection:inspect-export-target',
   },
+  // Bring-your-own bucket sync (ADR 0047, phase 4).
+  s3Sync: {
+    bind: 's3-sync:bind',
+    list: 's3-sync:list',
+    sync: 's3-sync:sync',
+    unbind: 's3-sync:unbind',
+  },
   owsWorkspace: {
     list: 'ows-workspace:list',
     load: 'ows-workspace:load',

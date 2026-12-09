@@ -2,6 +2,7 @@
 // The preload object must satisfy this interface, so IPC surface drift remains a
 // compile-time error in both the renderer and Electron main projects.
 
+import type { ElectronS3SyncAPI } from '@shared/sync/s3/ipc-types';
 import type {
   ElectronAiAPI,
   ElectronAiLabAPI,
@@ -75,6 +76,7 @@ export interface ElectronAPI {
   keychain: ElectronKeychainAPI;
   collections: ElectronCollectionsAPI;
   owsWorkspace: ElectronOwsWorkspaceAPI;
+  s3Sync: ElectronS3SyncAPI;
   bugReport: ElectronBugReportAPI;
   telemetry: ElectronTelemetryAPI;
   security: ElectronSecurityAPI;

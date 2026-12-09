@@ -1,0 +1,222 @@
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { FetcherRequest, FetcherResponse } from '@shared/protocol/types';
+import type { Collection } from '@shared/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+type IpcHandler = (event: unknown, payload: unknown) => Promise<unknown>;
+const registered = new Map<string, IpcHandler>();
+vi.mock('electron', () => ({
+  app: { getPath: () => '/nonexistent' },
+  ipcMain: {
+    handle: (channel: string, fn: IpcHandler) => registered.set(channel, fn),
+    removeHandler: (channel: string) => registered.delete(channel),
+  },
+}));
+
+import { IPC } from '../../../shared/channels';
+import { __setSecretStoreForTests } from '../../security/secret-handle-store';
+import { __setS3SyncDepsForTests, registerS3SyncIPC, unregisterS3SyncIPC } from '../sync-handler';
+
+const memory = new Map<string, { value: string; scope?: string; createdAt: number }>();
+const fakeStore = {
+  get: (key: string) => memory.get(key) as never,
+  set: (key: string, value: unknown) => void memory.set(key, value as never),
+  delete: (key: string) => void memory.delete(key),
+  clear: () => memory.clear(),
+  has: (key: string) => memory.has(key),
+  get store() {
+    return Object.fromEntries(memory.entries()) as never;
+  },
+};
+const trustedEvent = {
+  sender: { id: 11, isDestroyed: () => false, once: vi.fn() },
+  senderFrame: { url: 'file:///app/dist/web/index.html' },
+};
+
+/** Path-style in-memory bucket behind a Fetcher, honouring conditional writes. */
+function bucket() {
+  const store = new Map<string, { body: Uint8Array; etag: string }>();
+  const seen: FetcherRequest[] = [];
+  let n = 0;
+  const fetcher = async (req: FetcherRequest): Promise<FetcherResponse> => {
+    seen.push(req);
+    const url = new URL(req.url);
+    const key = decodeURIComponent(url.pathname.replace(/^\/bkt\//, ''));
+    const h = req.headers as Record<string, string>;
+    const current = store.get(key);
+    let status = 200;
+    let body: Uint8Array = new Uint8Array(0);
+    let etag: string | undefined;
+    if (req.method === 'GET') {
+      if (current) ({ body, etag } = current);
+      else status = 404;
+    } else if (req.method === 'PUT') {
+      if (
+        (h['if-none-match'] === '*' && current) ||
+        (h['if-match'] && h['if-match'] !== current?.etag)
+      ) {
+        status = 412;
+      } else {
+        etag = `"${++n}"`;
+        store.set(key, { body: new Uint8Array(req.body as Uint8Array), etag });
+      }
+    }
+    return {
+      status,
+      statusText: '',
+      headers: new Headers(etag ? { etag } : {}),
+      contentLengthHeader: String(body.byteLength),
+      text: async () => new TextDecoder().decode(body),
+      arrayBuffer: async () => body.slice().buffer,
+    };
+  };
+  return { store, seen, fetcher };
+}
+
+const collection = (url: string) =>
+  ({
+    id: 'col-1',
+    name: 'Desk',
+    items: [
+      {
+        id: 'r1',
+        name: 'Ping',
+        type: 'request',
+        request: {
+          id: 'r1',
+          name: 'Ping',
+          type: 'http',
+          method: 'GET',
+          url,
+          headers: [],
+          params: [],
+          body: { type: 'none' },
+          auth: { type: 'none' },
+        },
+      },
+    ],
+  }) as unknown as Collection;
+
+const bindInput = {
+  collectionId: 'col-1',
+  endpoint: 'http://127.0.0.1:9000',
+  region: 'us-east-1',
+  bucket: 'bkt',
+  prefix: 'team',
+  addressing: 'path',
+  accessKeyId: 'AKIDDESK',
+  secretAccessKey: 'DESKTOPSECRET',
+  encrypt: false,
+};
+
+function ipc(channel: string, payload: unknown) {
+  const handler = registered.get(channel);
+  if (!handler) throw new Error(`no handler ${channel}`);
+  return handler(trustedEvent, payload) as Promise<{
+    ok: boolean;
+    result?: Array<Record<string, unknown>>;
+    error?: string;
+  }>;
+}
+
+let dir: string;
+let b: ReturnType<typeof bucket>;
+
+beforeEach(async () => {
+  memory.clear();
+  __setSecretStoreForTests(fakeStore);
+  dir = await mkdtemp(path.join(tmpdir(), 's3sync-'));
+  b = bucket();
+  __setS3SyncDepsForTests({ dataDir: () => dir, makeFetcher: async () => b.fetcher });
+  registerS3SyncIPC();
+});
+
+afterEach(async () => {
+  unregisterS3SyncIPC();
+  __setSecretStoreForTests(null);
+  await rm(dir, { recursive: true, force: true });
+});
+
+describe('desktop bucket sync IPC', () => {
+  it('stores the secret as a main-owned handle and never returns it', async () => {
+    const bound = await ipc(IPC.s3Sync.bind, bindInput);
+    expect(bound.ok).toBe(true);
+    expect(JSON.stringify(bound)).not.toContain('DESKTOPSECRET');
+    expect(JSON.stringify(bound)).not.toContain('s3-sync:col-1');
+    const onDisk = await readFile(path.join(dir, 'bindings.json'), 'utf8');
+    expect(onDisk).not.toContain('DESKTOPSECRET');
+    expect(
+      [...memory.values()].some(
+        (r) => r.value === 'DESKTOPSECRET' && r.scope === 'internal:s3-sync'
+      )
+    ).toBe(true);
+    const listed = await ipc(IPC.s3Sync.list, {});
+    expect(JSON.stringify(listed)).not.toMatch(/DESKTOPSECRET|Handle/);
+  });
+
+  it('syncs, persists the merge base in userData and signs every request', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const first = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    expect(first).toMatchObject({ ok: true, result: { status: 'synced', revision: 1 } });
+    const base = JSON.parse(await readFile(path.join(dir, 'base', 'col-1.json'), 'utf8'));
+    expect(Object.keys(base).sort()).toEqual(['opencollection.yml', 'ping.yaml']);
+    expect(
+      b.seen.every((r) =>
+        /^AWS4-HMAC-SHA256 Credential=AKIDDESK\//.test(
+          (r.headers as Record<string, string>).Authorization ?? ''
+        )
+      )
+    ).toBe(true);
+
+    const second = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/b'),
+    });
+    expect(second).toMatchObject({ ok: true, result: { status: 'synced', revision: 2 } });
+    const list = await ipc(IPC.s3Sync.list, {});
+    expect(list.result?.[0]).toMatchObject({ collectionId: 'col-1', lastRevision: 2 });
+  });
+
+  it('rejects invalid input and unknown bindings without leaking', async () => {
+    expect(await ipc(IPC.s3Sync.bind, { ...bindInput, bucket: 'Bad Bucket' })).toEqual({
+      ok: false,
+      error: 'The bucket name is not a valid S3 bucket name.',
+    });
+    expect(await ipc(IPC.s3Sync.bind, { ...bindInput, extra: 1 })).toEqual({
+      ok: false,
+      error: 'Invalid bucket sync request.',
+    });
+    expect(await ipc(IPC.s3Sync.bind, { ...bindInput, encrypt: true })).toMatchObject({
+      ok: false,
+    });
+    const missing = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'nope',
+      collection: collection('x'),
+    });
+    expect(missing).toMatchObject({ ok: false, error: expect.stringMatching(/not bound/) });
+    const metadata = await ipc(IPC.s3Sync.bind, {
+      ...bindInput,
+      endpoint: 'http://169.254.169.254',
+    });
+    expect(metadata.ok).toBe(false);
+  });
+
+  it('unbind deletes the handles and the base snapshot', async () => {
+    await ipc(IPC.s3Sync.bind, { ...bindInput, sessionToken: 'TOKEN' });
+    await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    expect(await ipc(IPC.s3Sync.unbind, { collectionId: 'col-1' })).toEqual({
+      ok: true,
+      result: true,
+    });
+    expect(memory.size).toBe(0);
+    await expect(readFile(path.join(dir, 'base', 'col-1.json'), 'utf8')).rejects.toThrow();
+  });
+});
