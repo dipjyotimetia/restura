@@ -6,6 +6,7 @@ import {
   createSigningTransport,
   parseListObjectsV2,
   resolveS3ObjectUrl,
+  S3ConcurrentWriteError,
   S3Error,
   type S3Location,
   type S3Transport,
@@ -299,5 +300,61 @@ describe('throttling (M3)', () => {
     });
     expect(await client.headObject('k')).toEqual({ etag: '"w"' });
     expect(sleeps).toEqual([2000]);
+  });
+});
+
+describe('round 4 client nits', () => {
+  const statusTransport =
+    (status: number, calls: S3WireRequest[]): S3Transport =>
+    async (req) => {
+      calls.push(req);
+      return { status, retryAfter: '10', body: new Uint8Array(0) };
+    };
+
+  it('allows plain http only for private literals and LAN suffixes, not single-label names', () => {
+    for (const endpoint of ['http://ai', 'http://com', 'http://minio']) {
+      expect(() =>
+        resolveS3ObjectUrl({ ...location, endpoint, addressing: 'path' }, 'k', {
+          allowPrivateIPs: true,
+        })
+      ).toThrow(/https/);
+    }
+  });
+
+  it('stops backing off when aborted, and retries DELETE', async () => {
+    const calls: S3WireRequest[] = [];
+    const client = createS3Client({ transport: statusTransport(503, calls) });
+    const controller = new AbortController();
+    const started = Date.now();
+    setTimeout(() => controller.abort(), 20);
+    await expect(client.getObject('k', controller.signal)).rejects.toThrow();
+    expect(Date.now() - started).toBeLessThan(2000);
+
+    const deletes: S3WireRequest[] = [];
+    const c2 = createS3Client({ transport: statusTransport(503, deletes), sleep: async () => {} });
+    await expect(c2.deleteObject('k')).rejects.toThrow();
+    expect(deletes).toHaveLength(4);
+  });
+
+  it('treats only collection blob keys as content-addressed', async () => {
+    const stray: S3WireRequest[] = [];
+    const c1 = createS3Client({ transport: statusTransport(503, stray), sleep: async () => {} });
+    await expect(c1.putObject('p/other/blobs/x', new Uint8Array(1))).rejects.toThrow();
+    expect(stray).toHaveLength(1);
+    const blob: S3WireRequest[] = [];
+    const c2 = createS3Client({ transport: statusTransport(503, blob), sleep: async () => {} });
+    await expect(
+      c2.putObject(`p/collections/c1/blobs/${'a'.repeat(64)}`, new Uint8Array(1))
+    ).rejects.toThrow();
+    expect(blob).toHaveLength(4);
+  });
+
+  it('maps 409 to a concurrent write only for PUT', async () => {
+    const calls: S3WireRequest[] = [];
+    const client = createS3Client({ transport: statusTransport(409, calls) });
+    const err = await client.getObject('k').catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(S3Error);
+    const put = await client.putObject('k', new Uint8Array(1), { ifMatch: '"x"' }).catch((e) => e);
+    expect(put).toBeInstanceOf(S3ConcurrentWriteError);
   });
 });

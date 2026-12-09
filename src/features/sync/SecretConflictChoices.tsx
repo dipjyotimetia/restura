@@ -39,30 +39,39 @@ export function SecretConflictChoices({
                 ['local', `Keep local for ${conflict.label}`],
                 ['remote', `Take remote for ${conflict.label}`],
               ];
+          // Conflict ids escape names already; encode again so the radio name
+          // is a plain token unique per conflict (twin labels never share one).
+          const radioName = encodeURIComponent(conflict.id);
           return (
             <li key={conflict.id} className="flex flex-wrap items-center gap-2">
               <span className="font-medium">{conflict.label}</span>
               <span className="text-muted-foreground">
                 {removed ? 'renamed, moved or removed remotely' : 'changed remotely'}
               </span>
-              {options.map(([choice, label]) => (
-                <label key={choice} className="flex items-center gap-1">
-                  <input
-                    type="radio"
-                    name={conflict.id}
-                    aria-label={label}
-                    checked={choices[conflict.id] === choice}
-                    onChange={() => setChoices((prev) => ({ ...prev, [conflict.id]: choice }))}
-                  />
-                  {choice === 'local'
-                    ? removed
-                      ? 'Keep local copy'
-                      : 'Keep local'
-                    : removed
-                      ? 'Accept removal'
-                      : 'Take remote (secrets blank)'}
-                </label>
-              ))}
+              <div
+                role="radiogroup"
+                aria-label={`Choice for ${conflict.label}`}
+                className="flex flex-wrap items-center gap-2"
+              >
+                {options.map(([choice, label]) => (
+                  <label key={choice} className="flex items-center gap-1">
+                    <input
+                      type="radio"
+                      name={radioName}
+                      aria-label={label}
+                      checked={choices[conflict.id] === choice}
+                      onChange={() => setChoices((prev) => ({ ...prev, [conflict.id]: choice }))}
+                    />
+                    {choice === 'local'
+                      ? removed
+                        ? 'Keep local copy'
+                        : 'Keep local'
+                      : removed
+                        ? 'Accept removal'
+                        : 'Take remote (secrets blank)'}
+                  </label>
+                ))}
+              </div>
             </li>
           );
         })}

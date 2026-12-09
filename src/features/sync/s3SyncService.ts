@@ -50,11 +50,14 @@ import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import {
+  clearBlankedNotice,
   clearSyncBase,
   deleteBindingInfo,
   loadBindingInfos,
+  loadBlankedNotices,
   loadSyncBase,
   saveBindingInfo,
+  saveBlankedNotice,
   saveSyncBase,
 } from './syncBaseDb';
 
@@ -358,11 +361,11 @@ export type SyncNowResult =
  * sync read it, so an edit made during the round trip is never overwritten.
  * Returns the conflicts still waiting, without applying anything.
  */
-function applyPulledCollection(
+async function applyPulledCollection(
   sent: Collection,
   pulled: Collection,
   choices: Record<string, ReconcileChoice> = {}
-): ReconcileConflict[] {
+): Promise<ReconcileConflict[]> {
   const store = useCollectionStore.getState();
   const current = store.collections.find((c) => c.id === sent.id);
   if (!current) throw new Error('The collection was removed while it was syncing.');
@@ -373,7 +376,11 @@ function applyPulledCollection(
   if (reconciled.conflicts.length > 0) return reconciled.conflicts;
   const { id: _id, ...updates } = reconciled.collection;
   store.updateCollection(sent.id, updates);
-  useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
+  if (reconciled.blanked.length > 0) {
+    useSyncStore.getState().addBlankedSecrets(sent.id, reconciled.blanked);
+    // Persisted (web and desktop renderer) so the notice outlives a reload.
+    await saveBlankedNotice(sent.id, useSyncStore.getState().blankedSecrets[sent.id] ?? []);
+  }
   return [];
 }
 
@@ -430,7 +437,7 @@ export async function syncNow(
     if (result.status === 'synced') {
       // Phase two: apply, then commit. A throw here keeps the previous base.
       if (result.pulledCollection) {
-        const conflicts = applyPulledCollection(collection, result.pulledCollection);
+        const conflicts = await applyPulledCollection(collection, result.pulledCollection);
         if (conflicts.length > 0) {
           pendingApply.set(collection.id, {
             sent: collection,
@@ -478,7 +485,7 @@ export async function resolveApplyConflicts(
   const pending = pendingApply.get(collectionId);
   if (!pending) throw new Error('This sync result is out of date; sync again.');
   try {
-    const remaining = applyPulledCollection(pending.sent, pending.pulled, choices);
+    const remaining = await applyPulledCollection(pending.sent, pending.pulled, choices);
     if (remaining.length > 0) {
       useSyncStore.getState().setRuntime(collectionId, { busy: false, secretConflicts: remaining });
       return;
@@ -533,10 +540,19 @@ export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<
   }
 }
 
-/** Loads bindings: from main on desktop, from the sync Dexie database on web. */
+/**
+ * Loads bindings (from main on desktop, from the sync Dexie database on web)
+ * and the blanked-secret notices (the sync Dexie database on both).
+ */
 export async function hydrateSyncBindings(): Promise<void> {
   const electron = getElectronAPI();
-  useSyncStore
-    .getState()
-    .replaceBindings(electron ? unwrap(await electron.s3Sync.list()) : await loadBindingInfos());
+  const store = useSyncStore.getState();
+  store.replaceBindings(electron ? unwrap(await electron.s3Sync.list()) : await loadBindingInfos());
+  store.replaceBlankedSecrets(await loadBlankedNotices());
+}
+
+/** Dismisses the "re-enter secrets" notice for a collection, for good. */
+export async function dismissBlankedSecretsNotice(collectionId: string): Promise<void> {
+  useSyncStore.getState().dismissBlankedSecrets(collectionId);
+  await clearBlankedNotice(collectionId);
 }

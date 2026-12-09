@@ -157,10 +157,7 @@ function pinnedFetcher(network: S3SyncNetwork): { fetcher: Fetcher; close: () =>
       // credential or signed URL); the signing transport would otherwise
       // replace it with a generic "could not reach".
       pinned ??= deps.makeFetcher(req.url, network).catch((error: unknown) => {
-        throw new S3Error(
-          'invalid-config',
-          `The endpoint is not allowed: ${error instanceof Error ? error.message : 'blocked'}.`
-        );
+        throw pinningError(error);
       });
       return (await pinned).fetcher(req);
     },
@@ -441,4 +438,23 @@ export function registerS3SyncIPC(): void {
 
 export function unregisterS3SyncIPC(): void {
   for (const channel of Object.values(IPC.s3Sync)) ipcMain.removeHandler(channel);
+}
+
+/**
+ * DNS pinning fails two ways. A guard rejection (metadata, private or blocked
+ * address) is a plain Error with no `code`: that is "not allowed". A DNS or
+ * socket failure carries a Node error code (ENOTFOUND, EAI_AGAIN, ECONNREFUSED…),
+ * or resolves to no records: that is an unreachable endpoint, not a policy
+ * decision. Only the code is reported for those, never the host or URL.
+ */
+function pinningError(error: unknown): S3Error {
+  const code = (error as { code?: unknown } | null)?.code;
+  if (typeof code === 'string' && /^E[A-Z_]+$/.test(code)) {
+    return new S3Error('http', `Could not reach the bucket endpoint (${code}).`);
+  }
+  const message = error instanceof Error ? error.message : '';
+  if (/^DNS resolution returned no records/.test(message)) {
+    return new S3Error('http', 'Could not reach the bucket endpoint (no DNS records).');
+  }
+  return new S3Error('invalid-config', `The endpoint is not allowed: ${message || 'blocked'}.`);
 }

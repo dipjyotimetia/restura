@@ -3,6 +3,7 @@ import { Button } from '@/components/ui/button';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
+import { dismissBlankedSecretsNotice } from './s3SyncService';
 
 function findItem(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {
@@ -17,11 +18,11 @@ function findItem(items: CollectionItem[], id: string): CollectionItem | undefin
 /**
  * Persistent, non-blocking notice after "take remote" left secret fields
  * blank: each affected request and field, with a link that opens the request
- * so the user can re-enter them. Stays until dismissed.
+ * so the user can re-enter them. Persisted in the sync Dexie database, so it
+ * stays across reloads until dismissed.
  */
 export function BlankedSecretsNotice() {
   const blanked = useSyncStore((s) => s.blankedSecrets);
-  const dismiss = useSyncStore((s) => s.dismissBlankedSecrets);
   const collections = useCollectionStore((s) => s.collections);
   const entries = Object.entries(blanked).filter(([, list]) => list.length > 0);
   if (entries.length === 0) return null;
@@ -64,7 +65,13 @@ export function BlankedSecretsNotice() {
               })}
             </ul>
             <div>
-              <Button size="sm" variant="ghost" onClick={() => dismiss(collectionId)}>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() =>
+                  void dismissBlankedSecretsNotice(collectionId).catch(() => undefined)
+                }
+              >
                 Dismiss
               </Button>
             </div>

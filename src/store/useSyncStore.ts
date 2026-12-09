@@ -34,8 +34,28 @@ interface SyncStore {
   setRuntime: (collectionId: string, state: SyncRuntimeState) => void;
   /** Secret slots left blank by "take remote"; shown until the user dismisses them. */
   blankedSecrets: Record<string, BlankedSecrets[]>;
+  /** Merges entries, deduped by item id and field. */
   addBlankedSecrets: (collectionId: string, entries: BlankedSecrets[]) => void;
+  /** Hydration: the persisted notices (see `syncBaseDb.ts`). */
+  replaceBlankedSecrets: (blankedSecrets: Record<string, BlankedSecrets[]>) => void;
   dismissBlankedSecrets: (collectionId: string) => void;
+}
+
+/** One entry per node (kind + item id), each field listed once, first-seen order. */
+function mergeBlanked(current: BlankedSecrets[], added: BlankedSecrets[]): BlankedSecrets[] {
+  const merged = current.map((entry) => ({ ...entry, fields: [...entry.fields] }));
+  for (const entry of added) {
+    const existing = merged.find((e) => e.kind === entry.kind && e.itemId === entry.itemId);
+    if (!existing) {
+      merged.push({ ...entry, fields: [...new Set(entry.fields)] });
+      continue;
+    }
+    existing.label = entry.label;
+    for (const field of entry.fields) {
+      if (!existing.fields.includes(field)) existing.fields.push(field);
+    }
+  }
+  return merged;
 }
 
 export const useSyncStore = create<SyncStore>()((set) => ({
@@ -63,10 +83,11 @@ export const useSyncStore = create<SyncStore>()((set) => ({
         : {
             blankedSecrets: {
               ...s.blankedSecrets,
-              [collectionId]: [...(s.blankedSecrets[collectionId] ?? []), ...entries],
+              [collectionId]: mergeBlanked(s.blankedSecrets[collectionId] ?? [], entries),
             },
           }
     ),
+  replaceBlankedSecrets: (blankedSecrets) => set({ blankedSecrets }),
   dismissBlankedSecrets: (collectionId) =>
     set((s) => {
       const { [collectionId]: _gone, ...rest } = s.blankedSecrets;

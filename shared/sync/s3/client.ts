@@ -123,7 +123,9 @@ function plainHttpAllowed(hostname: string, validation: URLValidationOptions): b
   const bare = host.replace(/^\[|\]$/g, '');
   const ipLiteral = /^[\d.]+$/.test(bare) || bare.includes(':');
   if (ipLiteral) return isPrivateAddress(bare);
-  return !host.includes('.') || LAN_SUFFIXES.some((suffix) => host.endsWith(suffix));
+  // Single-label names (http://minio, but also http://ai or http://com) are not
+  // provably private, so only reserved LAN suffixes qualify.
+  return LAN_SUFFIXES.some((suffix) => host.endsWith(suffix));
 }
 
 /** Validates the endpoint (SSRF guard included) and returns its origin. */
@@ -317,7 +319,7 @@ export interface S3ClientOptions {
   transport: S3Transport;
   maxObjectBytes?: number;
   /** Tests replace the backoff timer and the jitter source. */
-  sleep?: (ms: number) => Promise<void>;
+  sleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   random?: () => number;
 }
 
@@ -329,11 +331,32 @@ const THROTTLE_MAX_MS = 20_000;
  * Safe to repeat: reads, and writes that are conditional (a repeat fails its
  * precondition instead of overwriting) or content-addressed (same bytes).
  */
+/** `<prefix>collections/<id>/blobs/<64 hex>`: the only content-addressed keys. */
+const BLOB_KEY = /(^|\/)collections\/[^/]+\/blobs\/[0-9a-f]{64}$/;
+
 function idempotent(req: S3WireRequest): boolean {
-  if (req.method === 'GET' || req.method === 'HEAD') return true;
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'DELETE') return true;
   if (req.method !== 'PUT') return false;
   const h = req.headers ?? {};
-  return Boolean(h['if-match'] || h['if-none-match'] || /(^|\/)blobs\//.test(req.key));
+  return Boolean(h['if-match'] || h['if-none-match'] || BLOB_KEY.test(req.key));
+}
+
+function abortableSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    if (signal?.aborted) {
+      reject(signal.reason ?? new Error('Aborted'));
+      return;
+    }
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', onAbort);
+      resolve();
+    }, ms);
+    const onAbort = () => {
+      clearTimeout(timer);
+      reject(signal?.reason ?? new Error('Aborted'));
+    };
+    signal?.addEventListener('abort', onAbort, { once: true });
+  });
 }
 
 function retryDelay(retryAfter: string | undefined, attempt: number, random: () => number) {
@@ -352,8 +375,7 @@ function retryDelay(retryAfter: string | undefined, attempt: number, random: () 
  * that status, so it is unwrapped the same way.
  */
 function withThrottleRetry(transport: S3Transport, options: S3ClientOptions): S3Transport {
-  const sleep =
-    options.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+  const sleep = options.sleep ?? abortableSleep;
   const random = options.random ?? Math.random;
   return async (req) => {
     for (let attempt = 0; ; attempt++) {
@@ -361,7 +383,7 @@ function withThrottleRetry(transport: S3Transport, options: S3ClientOptions): S3
       const throttled = res.status === 429 || res.status === 503;
       if (!throttled || attempt >= THROTTLE_RETRIES || !idempotent(req)) return res;
       if (req.signal?.aborted) return res;
-      await sleep(retryDelay(res.retryAfter, attempt, random));
+      await sleep(retryDelay(res.retryAfter, attempt, random), req.signal);
     }
   };
 }
@@ -396,9 +418,14 @@ export interface S3Client {
 
 const textDecoder = new TextDecoder();
 
-export function s3ErrorFor(status: number, body: Uint8Array, ifMatch?: string): Error {
+export function s3ErrorFor(
+  status: number,
+  body: Uint8Array,
+  ifMatch?: string,
+  method: S3Method = 'GET'
+): Error {
   if (status === 412) return new SyncConflictError(ifMatch ?? null, null);
-  if (status === 409) {
+  if (status === 409 && method === 'PUT') {
     // ConditionalRequestConflict: another conditional write to the same key
     // is in flight. A conflict for the manifest CAS, never "already exists".
     return new S3ConcurrentWriteError(ifMatch ?? null);
@@ -455,7 +482,7 @@ export function createS3Client(options: S3ClientOptions): S3Client {
         body: bytes,
         ...(opts.signal ? { signal: opts.signal } : {}),
       });
-      if (!ok(res.status)) throw s3ErrorFor(res.status, res.body, opts.ifMatch);
+      if (!ok(res.status)) throw s3ErrorFor(res.status, res.body, opts.ifMatch, 'PUT');
       return { etag: res.etag };
     },
     async deleteObject(key, signal) {

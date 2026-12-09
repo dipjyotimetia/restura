@@ -206,7 +206,13 @@ class Reconciler {
           itemId: String((remoteVersion as unknown as Rec).id ?? node.id ?? ''),
           kind,
           label,
-          fields: kind === 'collection' ? secretFields({ ...node, items: [] }) : secretFields(node),
+          // Own slots only: a folder's or the root's children are decided separately.
+          fields:
+            kind === 'collection'
+              ? secretFields({ ...node, items: [] })
+              : kind === 'folder'
+                ? secretFields(ownFields(node as unknown as CollectionItem))
+                : secretFields(node),
         });
       }
       return remoteVersion;
@@ -258,7 +264,8 @@ class Reconciler {
 
     const seen = new Map<string, number>();
     const out = pulled.map((item, p) => {
-      const base = `${item.type}:${item.name}`;
+      // Names are escaped so crafted names (containing / # :) cannot collide.
+      const base = `${item.type}:${encodeURIComponent(item.name)}`;
       const n = seen.get(base) ?? 0;
       seen.set(base, n + 1);
       const path = `${parent}/${base}#${n}`;
@@ -289,10 +296,12 @@ class Reconciler {
     const gone = new Map<string, number>();
     local.forEach((node, i) => {
       if (used.has(i)) return;
-      const base = `${node.type}:${node.name}`;
+      const base = `${node.type}:${encodeURIComponent(node.name)}`;
       const n = gone.get(base) ?? 0;
       gone.set(base, n + 1);
-      if (!holdsSecrets(shell({ items: [node] }))) return;
+      // Private variables never sync, so the remote cannot bring them back:
+      // dropping a node that holds one needs a decision as much as a secret.
+      if (!holdsSecrets(shell({ items: [node] })) && !hasPrivateVariables(node)) return;
       const keep = this.decide(
         `${parent}/removed:${base}#${n}`,
         'removed',
@@ -323,12 +332,18 @@ class Reconciler {
     const own = childrenOf(node);
     const unchanged = kids.length === own.length && kids.every((kid, i) => kid === own[i]);
     const next = { ...node, items: kids } as CollectionItem & Rec;
-    if (unchanged || next._oc === undefined) return next;
+    if (unchanged) return node;
+    if (next._oc === undefined) return next;
     const stale = staleFolderBag(next._oc);
     if (stale) return { ...next, _oc: stale, [OC_STALE_KEY]: true } as unknown as CollectionItem;
     const { _oc: _dropped, ...rest } = next;
     return rest as unknown as CollectionItem;
   }
+}
+
+function hasPrivateVariables(node: CollectionItem): boolean {
+  const variables = (node as CollectionItem & { variables?: Variable[] }).variables ?? [];
+  return variables.some((v) => v.private) || childrenOf(node).some(hasPrivateVariables);
 }
 
 function childrenOf(node: CollectionItem): CollectionItem[] {

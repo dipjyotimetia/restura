@@ -363,4 +363,93 @@ describe('reconcilePulledCollection: fail-closed secret handling', () => {
       });
     }
   });
+
+  describe('private variables on a node the remote renamed (round 4 M-1)', () => {
+    for (const secret of [false, true]) {
+      it(`asks before dropping a private${secret ? ' secret' : ''} variable`, () => {
+        const folder = (name: string, withPrivate: boolean) =>
+          ({
+            id: 'f1',
+            name,
+            type: 'folder',
+            variables: withPrivate
+              ? [
+                  {
+                    id: 'v1',
+                    key: 'mine',
+                    value: 'PRIVATEVAL',
+                    enabled: true,
+                    private: true,
+                    secret,
+                  },
+                ]
+              : [],
+            items: [http('r1', 'Get')],
+          }) as unknown as CollectionItem;
+        const local = coll([folder('Auth', true)]);
+        const remote = coll([folder('Auth2', false)]);
+        const held = reconcilePulledCollection(local, pull(remote));
+        expect(held.conflicts.map((c) => c.kind)).toEqual(['removed']);
+        const keep = reconcilePulledCollection(
+          local,
+          pull(remote),
+          Object.fromEntries(held.conflicts.map((c) => [c.id, 'local' as const]))
+        );
+        expect(json(keep.collection)).toContain('PRIVATEVAL');
+      });
+    }
+  });
+
+  it('round 4 nits: folder notice lists only its own slots; crafted names do not collide; unchanged folders keep their node', () => {
+    const folder = (name: string, token: string, items: CollectionItem[], id = `f-${name}`) =>
+      ({
+        id,
+        name,
+        type: 'folder',
+        auth: { type: 'bearer', bearer: { token } },
+        items,
+      }) as unknown as CollectionItem;
+    const local = coll([folder('F', 'FOLDERTOKEN', [http('r1', 'Child', basic('me', 'CHILDPW'))])]);
+    const remote = coll([
+      folder('F', 'FOLDERTOKEN', [http('r1', 'Child', basic('me', 'CHILDPW'))]),
+    ]);
+    const changedRemote = coll([
+      {
+        ...folder('F', 'FOLDERTOKEN', [http('r1', 'Child', basic('me', 'CHILDPW'))]),
+        variables: [{ id: 'v1', key: 'region', value: 'eu', enabled: true }],
+      } as unknown as CollectionItem,
+    ]);
+    const held = reconcilePulledCollection(local, pull(changedRemote));
+    const folderConflict = held.conflicts.find((c) => c.kind === 'folder');
+    expect(folderConflict).toBeDefined();
+    const taken = reconcilePulledCollection(local, pull(changedRemote), {
+      [folderConflict?.id ?? '']: 'remote',
+    });
+    expect(taken.blanked.find((b) => b.kind === 'folder')?.fields).toEqual(['auth.bearer.token']);
+
+    // Unchanged pull: the folder node itself is kept (bags not staled).
+    const same = reconcilePulledCollection(local, pull(remote));
+    expect(same.collection.items[0]).toBe(local.items[0]);
+
+    // Crafted names must not produce colliding conflict ids.
+    const crafted = coll([
+      folder('a', 'T1', [http('r1', 'b', basic('x', 'PW1'))], 'fa'),
+      folder('a#0/request:b', 'T2', [], 'fb'),
+    ]);
+    const craftedRemote = coll([
+      folder(
+        'a',
+        'T1-changed',
+        [http('r1', 'b', { ...basic('x', 'PW1'), url: 'https://c.test' })],
+        'fa'
+      ),
+      {
+        ...folder('a#0/request:b', 'T2', [], 'fb'),
+        variables: [{ id: 'v1', key: 'region', value: 'eu', enabled: true }],
+      } as unknown as CollectionItem,
+    ]);
+    const ids = reconcilePulledCollection(crafted, pull(craftedRemote)).conflicts.map((c) => c.id);
+    expect(new Set(ids).size).toBe(ids.length);
+    expect(ids.length).toBeGreaterThan(1);
+  });
 });

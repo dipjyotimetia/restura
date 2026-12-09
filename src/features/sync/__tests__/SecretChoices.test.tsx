@@ -1,5 +1,5 @@
 import type { Collection } from '@shared/types';
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
@@ -33,6 +33,26 @@ describe('secret conflict choices (D1)', () => {
       '/request:Login#0': 'remote',
       '/removed:request:Old#0': 'local',
     });
+  });
+
+  it('groups each item in its own labelled radiogroup with an escaped radio name', () => {
+    const twins = [
+      { id: '/folder:a/request:b#0', kind: 'item' as const, label: 'Login' },
+      { id: '/folder:a%2Frequest%3Ab#0', kind: 'item' as const, label: 'Login' },
+    ];
+    render(<SecretConflictChoices conflicts={twins} onApply={vi.fn()} />);
+    const groups = screen.getAllByRole('radiogroup', { name: 'Choice for Login' });
+    expect(groups).toHaveLength(2);
+    const [first, second] = groups.map((g) => within(g).getAllByRole('radio'));
+    expect(first?.map((r) => r.getAttribute('name'))).toEqual([
+      encodeURIComponent('/folder:a/request:b#0'),
+      encodeURIComponent('/folder:a/request:b#0'),
+    ]);
+    expect(second?.[0]?.getAttribute('name')).toBe(encodeURIComponent('/folder:a%2Frequest%3Ab#0'));
+    fireEvent.click(first?.[1] as HTMLElement);
+    fireEvent.click(second?.[0] as HTMLElement);
+    expect(first?.[1]).toBeChecked();
+    expect(second?.[0]).toBeChecked();
   });
 
   it('offers keep-all and take-all', () => {

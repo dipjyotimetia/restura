@@ -295,6 +295,19 @@ describe('desktop bucket sync IPC', () => {
     });
   });
 
+  it('reports a DNS or connect failure as unreachable, not as a blocked endpoint', async () => {
+    __setS3SyncDepsForTests({
+      makeFetcher: async () => {
+        throw Object.assign(new Error('getaddrinfo ENOTFOUND minio.lan'), { code: 'ENOTFOUND' });
+      },
+    });
+    const res = await ipc(IPC.s3Sync.bind, bindInput);
+    expect(res).toEqual({
+      ok: false,
+      error: 'Could not reach the bucket endpoint (ENOTFOUND).',
+    });
+  });
+
   it('unbind deletes the handles and the base snapshot', async () => {
     await ipc(IPC.s3Sync.bind, { ...bindInput, sessionToken: 'TOKEN' });
     await ipc(IPC.s3Sync.sync, {

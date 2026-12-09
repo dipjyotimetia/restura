@@ -17,6 +17,7 @@ import { useSyncStore } from '@/store/useSyncStore';
 import {
   __setSyncSleepForTests,
   bindCollectionToBucket,
+  dismissBlankedSecretsNotice,
   hasSessionCredentials,
   hydrateSyncBindings,
   pullCollectionFromBucket,
@@ -216,8 +217,40 @@ describe('web bucket sync service', () => {
     expect(useSyncStore.getState().blankedSecrets['col-pull']).toEqual([
       { itemId: 'local-r1', kind: 'item', label: 'Ping', fields: ['auth.basic.password'] },
     ]);
-    useSyncStore.getState().dismissBlankedSecrets('col-pull');
+    // Round 4: the notice survives a reload until dismissed, and dismissal sticks.
+    useSyncStore.setState({ blankedSecrets: {} });
+    await hydrateSyncBindings();
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toEqual([
+      { itemId: 'local-r1', kind: 'item', label: 'Ping', fields: ['auth.basic.password'] },
+    ]);
+    await dismissBlankedSecretsNotice('col-pull');
     expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
+    await hydrateSyncBindings();
+    expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
+  });
+
+  it('dedupes blanked-secret entries by item and field', () => {
+    useSyncStore.setState({ blankedSecrets: {} });
+    const add = useSyncStore.getState().addBlankedSecrets;
+    add('c', [{ itemId: 'r1', kind: 'item', label: 'Ping', fields: ['auth.basic.password'] }]);
+    add('c', [
+      {
+        itemId: 'r1',
+        kind: 'item',
+        label: 'Ping',
+        fields: ['auth.basic.password', 'headers[X].value'],
+      },
+      { itemId: 'f1', kind: 'folder', label: 'Auth', fields: ['auth.bearer.token'] },
+    ]);
+    expect(useSyncStore.getState().blankedSecrets.c).toEqual([
+      {
+        itemId: 'r1',
+        kind: 'item',
+        label: 'Ping',
+        fields: ['auth.basic.password', 'headers[X].value'],
+      },
+      { itemId: 'f1', kind: 'folder', label: 'Auth', fields: ['auth.bearer.token'] },
+    ]);
   });
 
   it('probes conditional writes at bind and names the provider when they are ignored', async () => {
