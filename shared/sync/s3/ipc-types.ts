@@ -5,8 +5,9 @@
  * them only when it signs a request.
  */
 import type { Collection } from '../../types';
-import type { SyncFileConflict, SyncResolutions } from '../engine';
-import type { S3Addressing } from './client';
+import type { SyncFileConflict, SyncResolutions } from '../engine-types';
+
+type S3Addressing = 'path' | 'virtual';
 
 export interface S3SyncBindInput {
   collectionId: string;

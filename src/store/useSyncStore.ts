@@ -1,0 +1,44 @@
+import type { SyncFileConflict } from '@shared/sync/engine';
+import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
+import { create } from 'zustand';
+
+/**
+ * Bucket sync bindings (ADR 0047, phase 4). Only non-secret metadata lives
+ * here and is persisted: endpoint, bucket, prefix, access key id, encrypt
+ * flag, last sync. Secret keys, session tokens and passphrases are never in
+ * this store: desktop keeps them as main-owned handles, web holds them in
+ * memory for the session (`src/features/sync/s3SyncService.ts`).
+ * Binding metadata is persisted by the service in its own Dexie database
+ * (`src/features/sync/syncBaseDb.ts`) on web, and by main on desktop.
+ */
+export interface SyncRuntimeState {
+  busy: boolean;
+  error?: string;
+  conflicts?: SyncFileConflict[];
+}
+
+interface SyncStore {
+  bindings: Record<string, S3SyncBindingInfo>;
+  runtime: Record<string, SyncRuntimeState>;
+  setBinding: (binding: S3SyncBindingInfo) => void;
+  replaceBindings: (bindings: S3SyncBindingInfo[]) => void;
+  removeBinding: (collectionId: string) => void;
+  setRuntime: (collectionId: string, state: SyncRuntimeState) => void;
+}
+
+export const useSyncStore = create<SyncStore>()((set) => ({
+  bindings: {},
+  runtime: {},
+  setBinding: (binding) =>
+    set((s) => ({ bindings: { ...s.bindings, [binding.collectionId]: binding } })),
+  replaceBindings: (bindings) =>
+    set({ bindings: Object.fromEntries(bindings.map((b) => [b.collectionId, b])) }),
+  removeBinding: (collectionId) =>
+    set((s) => {
+      const { [collectionId]: _b, ...bindings } = s.bindings;
+      const { [collectionId]: _r, ...runtime } = s.runtime;
+      return { bindings, runtime };
+    }),
+  setRuntime: (collectionId, state) =>
+    set((s) => ({ runtime: { ...s.runtime, [collectionId]: state } })),
+}));

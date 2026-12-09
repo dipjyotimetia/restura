@@ -28,7 +28,7 @@ import { decryptEnvelope, encryptEnvelope, parseEnvelope, serializeEnvelope } fr
 import { blobAddress, type SyncKeys, sameKdf, sha256Hex } from './engine-crypto';
 import { isSafeLayoutPath, layoutFilesToCollection } from './engine-layout';
 import { prepareCollectionForSync } from './prepare-collection';
-import { createStructuredMerge, type StructuredMerge } from './structured-merge';
+import { createStructuredMerge } from './structured-merge';
 import {
   type CollectionSyncProvider,
   isSyncConflictError,
@@ -42,17 +42,9 @@ import {
 /** Last synced content per layout path: the 3-way merge base. */
 export type SyncBase = Record<string, { sha256: string; content: string }>;
 
-export interface SyncFileConflict {
-  path: string;
-  base?: string;
-  local?: string;
-  remote?: string;
-  /** Present when both sides edited a YAML document; absent for edit-vs-delete. */
-  structured?: StructuredMerge;
-}
+import type { SyncFileConflict, SyncResolutions } from './engine-types';
 
-/** Final content per conflicting path; `null` deletes the file. */
-export type SyncResolutions = Record<string, string | null>;
+export type { SyncFileConflict, SyncResolutions };
 
 export interface SyncCollectionInput {
   provider: CollectionSyncProvider;
@@ -348,8 +340,16 @@ function mergeFiles(
   return { merged, conflicts };
 }
 
-function defined<T extends Record<string, unknown>>(value: T): Partial<T> {
-  return Object.fromEntries(Object.entries(value).filter(([, v]) => v !== undefined)) as Partial<T>;
+function defined(value: {
+  base: string | undefined;
+  local: string | undefined;
+  remote: string | undefined;
+}) {
+  return {
+    ...(value.base !== undefined ? { base: value.base } : {}),
+    ...(value.local !== undefined ? { local: value.local } : {}),
+    ...(value.remote !== undefined ? { remote: value.remote } : {}),
+  };
 }
 
 function sameFiles(a: Record<string, string>, b: Record<string, string>): boolean {

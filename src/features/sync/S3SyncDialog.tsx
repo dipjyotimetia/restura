@@ -1,0 +1,212 @@
+import type { Collection } from '@shared/types';
+import { useState } from 'react';
+import { toast } from 'sonner';
+import { Button } from '@/components/ui/button';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
+import { getElectronAPI } from '@/lib/shared/platform';
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { S3_PRESETS, type S3PresetId } from './s3Presets';
+import { bindCollectionToBucket } from './s3SyncService';
+
+/** Bucket sync is opt-in (settings) and can be vetoed by the kill-switch flag. */
+export function useCollectionSyncEnabled(): boolean {
+  const enabled = useSettingsStore((s) => s.settings.collectionSync?.enabled === true);
+  const flag = useFlag(COLLECTION_SYNC_FLAG);
+  return enabled && flag;
+}
+
+export function S3SyncDialog({
+  collection,
+  open,
+  onOpenChange,
+}: {
+  collection: Collection;
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+}) {
+  const [presetId, setPresetId] = useState<S3PresetId>('aws');
+  const preset = S3_PRESETS.find((p) => p.id === presetId) ?? S3_PRESETS[0];
+  const [region, setRegion] = useState(preset?.defaultRegion ?? 'us-east-1');
+  const [endpoint, setEndpoint] = useState(preset?.endpoint(region) ?? '');
+  const [bucket, setBucket] = useState('');
+  const [prefix, setPrefix] = useState('restura');
+  const [accessKeyId, setAccessKeyId] = useState('');
+  const [secretAccessKey, setSecretAccessKey] = useState('');
+  const [sessionToken, setSessionToken] = useState('');
+  const [encrypt, setEncrypt] = useState(true);
+  const [passphrase, setPassphrase] = useState('');
+  const [confirm, setConfirm] = useState('');
+  const [busy, setBusy] = useState(false);
+  const desktop = Boolean(getElectronAPI());
+
+  const choosePreset = (id: S3PresetId) => {
+    const next = S3_PRESETS.find((p) => p.id === id);
+    if (!next) return;
+    setPresetId(id);
+    setRegion(next.defaultRegion);
+    setEndpoint(next.endpoint(next.id === 'r2' ? '' : next.defaultRegion));
+  };
+
+  const passphraseOk = !encrypt || (passphrase.length >= 8 && passphrase === confirm);
+  const canSubmit =
+    bucket && endpoint && region && accessKeyId && secretAccessKey && passphraseOk && !busy;
+
+  const submit = async () => {
+    if (!preset) return;
+    setBusy(true);
+    try {
+      await bindCollectionToBucket({
+        collectionId: collection.id,
+        endpoint: endpoint.trim(),
+        region: region.trim(),
+        bucket: bucket.trim(),
+        prefix: prefix.trim(),
+        addressing: preset.addressing,
+        accessKeyId: accessKeyId.trim(),
+        secretAccessKey,
+        ...(sessionToken ? { sessionToken } : {}),
+        encrypt,
+        ...(encrypt ? { passphrase } : {}),
+      });
+      setSecretAccessKey('');
+      setSessionToken('');
+      setPassphrase('');
+      setConfirm('');
+      toast.success(`"${collection.name}" is bound to ${bucket}. Use Sync now to upload.`);
+      onOpenChange(false);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not bind the bucket.');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-lg">
+        <DialogHeader>
+          <DialogTitle>Sync to bucket</DialogTitle>
+          <DialogDescription>
+            Sync "{collection.name}" to an S3-compatible bucket you own. Inline secrets and
+            environments never leave this device.{' '}
+            {desktop
+              ? 'The secret key is kept in the system keychain.'
+              : 'Credentials stay in memory for this session only; you will enter them again after a reload.'}
+          </DialogDescription>
+        </DialogHeader>
+        <div className="grid gap-3">
+          <div className="flex flex-wrap gap-1" role="radiogroup" aria-label="Storage provider">
+            {S3_PRESETS.map((p) => (
+              <Button
+                key={p.id}
+                type="button"
+                size="sm"
+                variant={p.id === presetId ? 'default' : 'outline'}
+                role="radio"
+                aria-checked={p.id === presetId}
+                onClick={() => choosePreset(p.id)}
+              >
+                {p.label}
+              </Button>
+            ))}
+          </div>
+          <p className="text-xs text-muted-foreground">{preset?.hint}</p>
+          <Field id="s3-endpoint" label="Endpoint" value={endpoint} onChange={setEndpoint} />
+          <div className="grid grid-cols-2 gap-2">
+            <Field id="s3-region" label="Region" value={region} onChange={setRegion} />
+            <Field id="s3-bucket" label="Bucket" value={bucket} onChange={setBucket} />
+          </div>
+          <Field id="s3-prefix" label="Prefix" value={prefix} onChange={setPrefix} />
+          <Field id="s3-akid" label="Access key ID" value={accessKeyId} onChange={setAccessKeyId} />
+          <Field
+            id="s3-secret"
+            label="Secret access key"
+            type="password"
+            value={secretAccessKey}
+            onChange={setSecretAccessKey}
+          />
+          <Field
+            id="s3-token"
+            label="Session token (optional)"
+            type="password"
+            value={sessionToken}
+            onChange={setSessionToken}
+          />
+          <div className="flex items-center gap-2">
+            <Switch id="s3-encrypt" checked={encrypt} onCheckedChange={setEncrypt} />
+            <Label htmlFor="s3-encrypt">Encrypt on this device (AES-256-GCM)</Label>
+          </div>
+          {encrypt && (
+            <>
+              <Field
+                id="s3-passphrase"
+                label="Passphrase (8+ characters)"
+                type="password"
+                value={passphrase}
+                onChange={setPassphrase}
+              />
+              <Field
+                id="s3-passphrase-confirm"
+                label="Confirm passphrase"
+                type="password"
+                value={confirm}
+                onChange={setConfirm}
+              />
+              <p className="text-xs text-destructive" role="note">
+                Restura cannot recover this passphrase. If you lose it, the synced data is lost.
+                Share it with teammates out of band.
+              </p>
+            </>
+          )}
+        </div>
+        <DialogFooter>
+          <Button variant="outline" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
+          <Button onClick={submit} disabled={!canSubmit}>
+            {busy ? 'Binding…' : 'Bind bucket'}
+          </Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function Field({
+  id,
+  label,
+  value,
+  onChange,
+  type = 'text',
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  type?: 'text' | 'password';
+}) {
+  return (
+    <div className="grid gap-1">
+      <Label htmlFor={id}>{label}</Label>
+      <Input
+        id={id}
+        type={type}
+        value={value}
+        autoComplete="off"
+        spellCheck={false}
+        onChange={(e) => onChange(e.target.value)}
+      />
+    </div>
+  );
+}

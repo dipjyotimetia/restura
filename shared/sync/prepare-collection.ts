@@ -68,16 +68,14 @@ function stripEnvironments(oc: OpenCollection): OpenCollection {
  * one by serialising `PreparedCollection.collection` directly.
  */
 function withoutPrivateVariables(collection: Collection): Collection {
-  const publicOnly = <T extends { private?: boolean }>(vars: T[] | undefined) =>
-    vars?.filter((v) => !v.private);
   const stripItems = (items: CollectionItem[]): CollectionItem[] =>
     items.map((item) => {
       const next: CollectionItem = { ...item };
-      if (next.variables) next.variables = publicOnly(next.variables);
+      if (next.variables) next.variables = next.variables.filter((v) => !v.private);
       if (next.items) next.items = stripItems(next.items);
       return next;
     });
   const out: Collection = { ...collection, items: stripItems(collection.items) };
-  if (collection.variables) out.variables = publicOnly(collection.variables);
+  if (collection.variables) out.variables = collection.variables.filter((v) => !v.private);
   return out;
 }

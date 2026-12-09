@@ -37,7 +37,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'In progress (ADR 0047): opt-in sync to a bucket the user owns (AWS S3, R2, MinIO, …) signed with SigV4 (shared/protocol/auth-signer.ts), a compare-and-swap manifest (If-Match) and content-addressed objects, optionally encrypted client-side. Desktop keeps the access key as a keychain handle; web holds it for the session only and never persists it; self-host behaves as web. No Restura account; the CLI can pull a bucket read-only',
+      'Opt-in (ADR 0047, Settings > collectionSync, kill switch collections.sync): sync an app-stored collection to a bucket the user owns (AWS S3, R2, MinIO, B2, Wasabi). SigV4 via shared/sync/s3, a compare-and-swap manifest (If-Match / If-None-Match), immutable content-addressed blobs, per-file structured 3-way merge, rollback guard; client-side encryption on by default (PBKDF2 + AES-256-GCM, keyed blob names, encrypted file list). Desktop signs in main with the key as a keychain handle; web and self-host keep the key in memory for the session and sign through the narrow /api/sync/s3 Worker route (no bucket CORS; hosted refuses private endpoints, self-host honours ALLOW_PRIVATE_IPS). The CLI pulls read-only: restura run s3://bucket/prefix/<id>. Folder/git-backed collections refuse a second channel',
   },
   'collections.brokerPresets': {
     label: 'Kafka / MQTT connection presets in collections',

@@ -10,6 +10,7 @@
  * derivation so a hostile bucket cannot downgrade the work factor.
  */
 import {
+  assertKdfParams,
   base64UrlDecode,
   base64UrlEncode,
   derivePassphraseKey,
@@ -18,7 +19,6 @@ import {
   SyncCryptoError,
 } from './crypto';
 
-export const MAX_SYNC_PBKDF2_ITERATIONS = 10_000_000;
 export const MIN_SYNC_SALT_BYTES = 16;
 const MAX_SYNC_SALT_BYTES = 64;
 
@@ -43,27 +43,18 @@ export function newKdfParams(): SyncKdfParams {
   };
 }
 
-export interface KdfFloorOptions {
-  /** Defaults to the 600,000 floor. Lowered only by tests. */
-  minIterations?: number;
-}
-
-/** Throws unless `raw` is a well-formed KDF param set within the safe bounds. */
-export function assertKdfParamsSafe(raw: unknown, options: KdfFloorOptions = {}): SyncKdfParams {
-  const min = options.minIterations ?? MIN_PBKDF2_ITERATIONS;
+/**
+ * Throws unless `raw` is a well-formed KDF param set within the shared bounds
+ * (`assertKdfParams`: 600,000 to 10,000,000 iterations, salt of 16+ bytes).
+ * Remote params are attacker-controlled; this runs before every derivation.
+ */
+export function assertKdfParamsSafe(raw: unknown): SyncKdfParams {
   const fail = (why: string): never => {
     throw new SyncCryptoError('bad-kdf-params', `Refusing the bucket's key settings: ${why}.`);
   };
   if (!raw || typeof raw !== 'object') return fail('missing');
   const { iterations, salt } = raw as Record<string, unknown>;
-  if (
-    typeof iterations !== 'number' ||
-    !Number.isInteger(iterations) ||
-    iterations < min ||
-    iterations > MAX_SYNC_PBKDF2_ITERATIONS
-  ) {
-    fail(`PBKDF2 iterations must be between ${min} and ${MAX_SYNC_PBKDF2_ITERATIONS}`);
-  }
+  if (typeof iterations !== 'number') return fail('iterations is not a number');
   if (typeof salt !== 'string') return fail('salt is not a string');
   let bytes: Uint8Array;
   try {
@@ -71,20 +62,19 @@ export function assertKdfParamsSafe(raw: unknown, options: KdfFloorOptions = {})
   } catch {
     return fail('salt is not base64url');
   }
-  if (bytes.length < MIN_SYNC_SALT_BYTES || bytes.length > MAX_SYNC_SALT_BYTES) {
-    fail(`salt must be ${MIN_SYNC_SALT_BYTES}-${MAX_SYNC_SALT_BYTES} bytes`);
+  if (bytes.length > MAX_SYNC_SALT_BYTES) fail(`salt is longer than ${MAX_SYNC_SALT_BYTES} bytes`);
+  try {
+    assertKdfParams({ iterations, salt: bytes });
+  } catch (error) {
+    fail(error instanceof Error ? error.message.replace(/\.$/, '') : 'invalid');
   }
-  return { iterations: iterations as number, salt };
+  return { iterations, salt };
 }
 
 const encoder = new TextEncoder();
 
-export async function deriveSyncKeys(
-  passphrase: string,
-  params: SyncKdfParams,
-  options: KdfFloorOptions = {}
-): Promise<SyncKeys> {
-  const kdf = assertKdfParamsSafe(params, options);
+export async function deriveSyncKeys(passphrase: string, params: SyncKdfParams): Promise<SyncKeys> {
+  const kdf = assertKdfParamsSafe(params);
   if (!passphrase) throw new SyncCryptoError('bad-key', 'A passphrase is required.');
   const master = await derivePassphraseKey(passphrase, base64UrlDecode(kdf.salt), {
     iterations: kdf.iterations,

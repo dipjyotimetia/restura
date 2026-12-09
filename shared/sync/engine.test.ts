@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem, HttpRequest } from '../types';
 import {
   type SyncBase,
@@ -279,11 +279,20 @@ describe('syncCollection', () => {
   });
 
   describe('with client-side encryption', () => {
-    const kdf = { ...newKdfParams(), iterations: 1000 };
+    const kdf = newKdfParams();
+    // PBKDF2 at the 600k floor is slow: derive each passphrase once per file.
+    const derived: Record<string, Awaited<ReturnType<typeof deriveSyncKeys>>> = {};
+    beforeAll(async () => {
+      for (const phrase of ['correct horse battery staple', 'right', 'wrong']) {
+        derived[phrase] = await deriveSyncKeys(phrase, kdf);
+      }
+    }, 30_000);
+    const keysFor = (phrase: string) =>
+      derived[phrase] as Awaited<ReturnType<typeof deriveSyncKeys>>;
 
     it('stores only ciphertext, hides the object list and round-trips to a second client', async () => {
       const provider = new MemoryProvider();
-      const keys = await deriveSyncKeys('correct horse battery staple', kdf, { minIterations: 1 });
+      const keys = keysFor('correct horse battery staple');
       const a: Client = { binding: binding({ encrypt: true }), base: {} };
       await run(provider, a, coll([req('r1', 'Hidden request', 'https://api.test/hidden')]), {
         encryption: keys,
@@ -297,18 +306,18 @@ describe('syncCollection', () => {
       for (const key of provider.objects.keys()) expect(key).toMatch(/^blobs\/[A-Za-z0-9_-]{43}$/);
 
       const b: Client = { binding: binding({ encrypt: true }), base: {} };
-      const keysB = await deriveSyncKeys('correct horse battery staple', kdf, { minIterations: 1 });
+      const keysB = keysFor('correct horse battery staple');
       const pulled = await run(provider, b, coll([]), { encryption: keysB });
       expect(names((pulled as SyncSuccess).pulledCollection)).toEqual(['Hidden request']);
     });
 
     it('fails closed on a wrong passphrase and on a missing key', async () => {
       const provider = new MemoryProvider();
-      const keys = await deriveSyncKeys('right', kdf, { minIterations: 1 });
+      const keys = keysFor('right');
       await run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
         encryption: keys,
       });
-      const wrong = await deriveSyncKeys('wrong', kdf, { minIterations: 1 });
+      const wrong = keysFor('wrong');
       await expect(
         run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
           encryption: wrong,

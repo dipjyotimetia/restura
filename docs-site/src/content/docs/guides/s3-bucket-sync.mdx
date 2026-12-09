@@ -1,0 +1,107 @@
+---
+title: Sync collections to your own S3 bucket
+description: Opt-in, account-free collection sync through an S3-compatible bucket you own (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi), with optional client-side encryption.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → Collection sync**, then use **Sync to bucket…** on an app-stored collection.
+
+Folder- and Git-backed collections already sync through their own channel and cannot also be bound to a bucket.
+
+## What travels
+
+- The collection in the OpenCollection directory layout, after the same always-on redaction every sync channel uses: inline secrets are blanked; secret handles travel as handles and resolve only on the machine that owns them.
+- Collection variables (not private ones). **Environments never sync.**
+- Redaction is by slot and header name (auth fields, `Authorization`, `Cookie` and similar). Custom headers, raw bodies, scripts and plain query params are not scanned: keep secrets in variables or the secret store, not inline.
+
+## Bucket layout
+
+```
+<prefix>/restura-sync.json                       encryption settings (salt, iterations; no key)
+<prefix>/collections/<collectionId>/manifest.json   updated with If-Match (compare-and-swap)
+<prefix>/collections/<collectionId>/blobs/<addr>    immutable, written with If-None-Match: *
+```
+
+Two people syncing at once cannot overwrite each other: the second write fails its compare-and-swap, Restura pulls, merges per file (headers, params and variables merge per row) and retries. Real conflicts open the merge resolver.
+
+## Encryption
+
+Encryption is on by default. A passphrase is stretched with PBKDF2-SHA256 (600,000+ iterations) and every object is an AES-256-GCM envelope bound to its object key. Blob names are keyed HMACs and the file list is encrypted, so the bucket sees only opaque names, sizes and a revision number.
+
+<Aside type="caution">
+Restura cannot recover the passphrase. Lose it and the synced data is lost. Share it with teammates out of band.
+</Aside>
+
+Without encryption, the bucket can read the redacted collection and the manifest is not authenticated: anyone who can write to the bucket can change it. Use encryption for anything shared.
+
+## Credentials
+
+| Platform | Where the key lives |
+|---|---|
+| Desktop | System keychain (a main-process secret handle); requests are signed in the main process. |
+| Web and self-host | Memory for the current session only; never stored. Each request goes to the Restura server route `/api/sync/s3`, which validates the endpoint, signs, and forwards one restricted operation. |
+| CLI | The standard AWS credential chain (env vars, `AWS_PROFILE`, SSO, web identity, instance roles). |
+
+Because the server route talks to the bucket, **no bucket CORS configuration is needed**. The hosted web app refuses private-network endpoints; a self-hosted server allows them only with `ALLOW_PRIVATE_IPS=true`.
+
+## IAM policies
+
+Read-write, limited to one prefix (replace `BUCKET` and `PREFIX`):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": ["s3:GetObject", "s3:PutObject"],
+      "Resource": "arn:aws:s3:::BUCKET/PREFIX/*"
+    },
+    {
+      "Effect": "Allow",
+      "Action": "s3:ListBucket",
+      "Resource": "arn:aws:s3:::BUCKET",
+      "Condition": { "StringLike": { "s3:prefix": ["PREFIX/*"] } }
+    }
+  ]
+}
+```
+
+Read-only (CI, the CLI):
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [
+    {
+      "Effect": "Allow",
+      "Action": "s3:GetObject",
+      "Resource": "arn:aws:s3:::BUCKET/PREFIX/*"
+    }
+  ]
+}
+```
+
+Sync never deletes objects, so `s3:DeleteObject` is not needed.
+
+## CLI
+
+```bash
+# Read-only pull, then run like any collection
+restura run s3://BUCKET/PREFIX/<collectionId>
+RESTURA_SYNC_PASSPHRASE=… restura run s3://BUCKET/PREFIX/<collectionId>   # encrypted
+restura run s3://BUCKET/PREFIX/<id> --s3-endpoint https://<account>.r2.cloudflarestorage.com --s3-region auto --s3-path-style
+```
+
+## Endpoint presets
+
+| Provider | Endpoint | Addressing |
+|---|---|---|
+| Amazon S3 | `https://s3.<region>.amazonaws.com` | virtual-hosted |
+| Cloudflare R2 | `https://<account-id>.r2.cloudflarestorage.com` (region `auto`) | path-style |
+| MinIO | your server, e.g. `http://localhost:9000` | path-style |
+| Backblaze B2 | `https://s3.<region>.backblazeb2.com` | virtual-hosted |
+| Wasabi | `https://s3.<region>.wasabisys.com` | virtual-hosted |
+
+Bucket names with dots need path-style addressing.

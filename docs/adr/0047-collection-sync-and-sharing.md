@@ -47,7 +47,7 @@ The capability rows are declared in `src/lib/shared/capabilities/workspace.ts`.
 
 ### Invariants
 
-1. **Always redact through `prepareCollectionForSync`.** Never through the export dialog's optional "include secrets" toggle. Inline secrets are blanked; SecretRef handles travel as handles and resolve only on the machine that owns them.
+1. **Always redact through `prepareCollectionForSync`.** Never through the export dialog's optional "include secrets" toggle. Inline secrets are blanked; SecretRef handles travel as handles and resolve only on the machine that owns them. Redaction is slot- and name-based: auth fields, credential-named headers (`Authorization`, `Cookie`, …) and secret variables are blanked, and `_oc` / `_postman` passthrough bags are sanitised; custom headers, raw bodies, scripts and plain params are **not** scanned. `prepareCollectionForSync` also drops non-variable `config.environments` and private variables. An unencrypted bucket manifest is not authenticated; encrypted buckets authenticate every object (AES-GCM with the object key as AAD).
 2. **Environments are excluded from v1.** Only the Collection (including collection variables, redacted) syncs.
 3. **Sync credentials** are SecretRef handles on desktop (`SyncBinding.credential`) and session-only on web: never persisted to Dexie, never exported, never logged.
 4. **No telemetry events** for sync or share activity: no counters, no locations, no share ids.

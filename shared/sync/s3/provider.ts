@@ -11,12 +11,7 @@
  * addressing), so it is success. A 412 on the manifest is a lost race and
  * surfaces as `SyncConflictError` for the engine to re-merge.
  */
-import {
-  assertKdfParamsSafe,
-  type KdfFloorOptions,
-  newKdfParams,
-  type SyncKdfParams,
-} from '../engine-crypto';
+import { assertKdfParamsSafe, newKdfParams, type SyncKdfParams } from '../engine-crypto';
 import {
   type CollectionSyncProvider,
   isSyncConflictError,
@@ -179,7 +174,6 @@ interface SyncConfigFile {
 export async function readSyncKdf(
   client: S3Client,
   prefix: string,
-  floor: KdfFloorOptions = {},
   signal?: AbortSignal
 ): Promise<SyncKdfParams | null> {
   const res = await client.getObject(`${normalizeSyncPrefix(prefix)}${SYNC_CONFIG_FILE}`, signal);
@@ -198,17 +192,16 @@ export async function readSyncKdf(
     throw new S3Error('bad-response', `${SYNC_CONFIG_FILE} is not a Restura sync config.`);
   }
   // Hostile-bucket guard: refuse weak or malformed params before deriving.
-  return assertKdfParamsSafe(raw.kdf, floor);
+  return assertKdfParamsSafe(raw.kdf);
 }
 
 /** Returns the bucket's KDF params, creating them (If-None-Match: *) when absent. */
 export async function ensureSyncKdf(
   client: S3Client,
   prefix: string,
-  floor: KdfFloorOptions = {},
   signal?: AbortSignal
 ): Promise<SyncKdfParams> {
-  const existing = await readSyncKdf(client, prefix, floor, signal);
+  const existing = await readSyncKdf(client, prefix, signal);
   if (existing) return existing;
   const kdf = newKdfParams();
   const file: SyncConfigFile = {
@@ -225,7 +218,7 @@ export async function ensureSyncKdf(
     return kdf;
   } catch (error) {
     if (!isSyncConflictError(error)) throw error;
-    const raced = await readSyncKdf(client, prefix, floor, signal);
+    const raced = await readSyncKdf(client, prefix, signal);
     if (!raced) throw error;
     return raced;
   }
