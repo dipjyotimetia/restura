@@ -35,15 +35,15 @@ import {
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
-import { CollectionDirectoryPicker } from './CollectionDirectoryPicker';
 import { selectionKey, type TreeActions, type TreeState } from './CollectionTree';
-import { ConflictDialog } from './ConflictDialog';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
 import { SidebarWorkflowsPanel } from './SidebarWorkflowsPanel';
 import {
+  CollectionDirectoryPicker,
   CollectionRunnerDialog,
   CollectionSettingsDialog,
+  ConflictDialog,
   DocsViewer,
   ExportSecretsDialog,
   GitDialog,
@@ -700,16 +700,17 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
           mode={commands.directoryPickerMode}
           collectionId={commands.saveCollectionId}
         />
-        <ConflictDialog
-          conflict={activeConflict ?? null}
-          onClose={() => {
-            if (activeConflict) {
+        {/* Lazy (desktop file collections only): mounted only while a conflict exists. */}
+        {activeConflict && (
+          <ConflictDialog
+            conflict={activeConflict}
+            onClose={() =>
               useFileCollectionStore
                 .getState()
-                .removeConflict(activeConflict.collectionId, activeConflict.itemId);
+                .removeConflict(activeConflict.collectionId, activeConflict.itemId)
             }
-          }}
-        />
+          />
+        )}
 
         <ConfirmDialog
           open={itemToDelete !== null}
