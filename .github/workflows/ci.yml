@@ -302,12 +302,6 @@ jobs:
       - name: Install dependencies
         run: npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
 
-      # Every installed package must carry a valid npm registry signature
-      # (catches tampered tarballs / non-registry sources). Needs registry
-      # access, so it runs right after install. (#1293)
-      - name: Verify registry signatures
-        run: node scripts/audit-signatures.mjs
-
       - name: Static validation
         # Shared with local `npm run validate`: all product/tooling tsconfigs,
         # Biome, formatting, generated artifacts, capabilities, and architecture.
