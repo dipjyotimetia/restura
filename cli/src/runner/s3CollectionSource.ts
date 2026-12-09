@@ -63,6 +63,12 @@ export interface S3SourceOptions {
   allowPrivateIps?: boolean;
   /** Defaults to `process.env.RESTURA_SYNC_PASSPHRASE`. */
   passphrase?: string;
+  /**
+   * `--s3-require-encryption`. Also implied by a passphrase: a run that
+   * expects an encrypted bucket must not silently accept a plaintext one
+   * (an attacker with write access could swap the manifest for plaintext).
+   */
+  requireEncryption?: boolean;
   /** Tests inject these; production uses the AWS chain and the guarded undici fetcher. */
   credentials?: S3Credentials;
   fetcher?: Fetcher;
@@ -117,8 +123,15 @@ export async function pullS3CollectionFiles(
   const manifest = await provider.getManifest();
   if (!manifest) throw new Error(`No synced collection at ${target}.`);
   let encryption: Awaited<ReturnType<typeof deriveSyncKeys>> | undefined;
+  const passphrase = options.passphrase ?? env.RESTURA_SYNC_PASSPHRASE;
+  if (!manifest.value.encryption && (options.requireEncryption || passphrase)) {
+    throw new Error(
+      `The bucket collection at ${target} is not encrypted, but encryption was required (${
+        options.requireEncryption ? '--s3-require-encryption' : 'a sync passphrase is set'
+      }). Refusing to run it.`
+    );
+  }
   if (manifest.value.encryption) {
-    const passphrase = options.passphrase ?? env.RESTURA_SYNC_PASSPHRASE;
     if (!passphrase) {
       throw new Error('This bucket collection is encrypted. Set RESTURA_SYNC_PASSPHRASE.');
     }

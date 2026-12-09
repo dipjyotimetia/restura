@@ -148,6 +148,23 @@ describe('s3 collection source', () => {
     ).rejects.toThrow(/decrypt/i);
   }, 20_000);
 
+  it('refuses an unencrypted manifest when a passphrase or --s3-require-encryption is given (I4)', async () => {
+    const b = bucket();
+    await seed(b);
+    await expect(
+      pullS3CollectionFiles('s3://bkt/team/col-1', { ...opts(b), passphrase: 'expected' })
+    ).rejects.toThrow(/not encrypted/);
+    await expect(
+      pullS3CollectionFiles('s3://bkt/team/col-1', {
+        ...opts(b),
+        env: { RESTURA_SYNC_PASSPHRASE: 'expected' },
+      })
+    ).rejects.toThrow(/not encrypted/);
+    await expect(
+      pullS3CollectionFiles('s3://bkt/team/col-1', { ...opts(b), requireEncryption: true })
+    ).rejects.toThrow(/not encrypted/);
+  });
+
   it('reports a missing collection', async () => {
     const b = bucket();
     await expect(pullS3CollectionFiles('s3://bkt/team/nope', opts(b))).rejects.toThrow(

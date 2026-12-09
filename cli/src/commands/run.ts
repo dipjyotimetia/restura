@@ -22,6 +22,7 @@ export interface RunOpts {
   s3Endpoint?: string;
   s3Region?: string;
   s3PathStyle?: boolean;
+  s3RequireEncryption?: boolean;
   env?: string;
   globals?: string;
   envVar?: string[];
@@ -134,6 +135,10 @@ export function registerRunCommand(program: Command): void {
       's3:// collections: bucket region (default AWS_REGION or us-east-1)'
     )
     .option('--s3-path-style', 's3:// collections: path-style addressing (MinIO, dotted buckets)')
+    .option(
+      '--s3-require-encryption',
+      's3:// collections: refuse a bucket collection that is not encrypted'
+    )
     .option('--folder <path>', 'Only run requests under this folder path')
     .option('--include <pattern...>', 'Include requests matching pattern (repeatable)')
     .option('--exclude <pattern...>', 'Exclude requests matching pattern (repeatable)')
@@ -222,6 +227,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(opts.s3Endpoint ? { endpoint: opts.s3Endpoint } : {}),
         ...(opts.s3Region ? { region: opts.s3Region } : {}),
         pathStyle: Boolean(opts.s3PathStyle),
+        requireEncryption: Boolean(opts.s3RequireEncryption),
         allowLocalhost: Boolean(opts.allowLocalhost),
         allowPrivateIps: Boolean(opts.allowPrivateIps),
       });

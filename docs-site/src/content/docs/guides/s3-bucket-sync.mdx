@@ -1,11 +1,13 @@
 ---
 title: Sync collections to your own S3 bucket
-description: Opt-in, account-free collection sync through an S3-compatible bucket you own (AWS S3, Cloudflare R2, MinIO, Backblaze B2, Wasabi), with optional client-side encryption.
+description: Opt-in, account-free collection sync through an S3-compatible bucket you own, with optional client-side encryption. Conditional-write support is verified when you bind.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → Collection sync**, then use **Sync to bucket…** on an app-stored collection.
+Bucket sync keeps one collection in step across people and machines through a bucket **you** own. There is no Restura account and Restura never stores your collection. It is off by default: turn on **Settings → Collection sync**, then use **Sync to bucket…** in an app-stored collection's menu. To start from a collection someone else synced, use **Pull a collection from a bucket** (the cloud icon next to **New collection**) and enter its collection id: Restura creates the collection locally and takes the bucket copy as is.
+
+A pulled change is applied to your collection first; only then does Restura record the new merge base. If applying fails, or you edit the collection while a sync is in flight, the next sync merges again instead of losing your edit. Local request ids, inline secrets and private variables are kept when a pull brings back their redacted blanks.
 
 Folder- and Git-backed collections already sync through their own channel and cannot also be bound to a bucket.
 
@@ -15,6 +17,10 @@ Folder- and Git-backed collections already sync through their own channel and ca
 - Collection variables (not private ones). **Environments never sync.**
 - Redaction is by slot and header name (auth fields, `Authorization`, `Cookie` and similar). Custom headers, raw bodies, scripts and plain query params are not scanned: keep secrets in variables or the secret store, not inline.
 
+<Aside type="caution">
+Bucket sync widens who can read literal values in request bodies and scripts: everyone with read access to the bucket (or, with encryption, everyone who has the passphrase) sees them. Move tokens and passwords out of bodies and scripts before you bind.
+</Aside>
+
 ## Bucket layout
 
 ```
@@ -23,11 +29,21 @@ Folder- and Git-backed collections already sync through their own channel and ca
 <prefix>/collections/<collectionId>/blobs/<addr>    immutable, written with If-None-Match: *
 ```
 
-Two people syncing at once cannot overwrite each other: the second write fails its compare-and-swap, Restura pulls, merges per file (headers, params and variables merge per row) and retries. Real conflicts open the merge resolver.
+Two people syncing at once cannot overwrite each other: the second write fails its compare-and-swap, Restura pulls, merges per file (headers, params and variables merge per row) and retries. Real conflicts open the merge resolver; an answer you give is bound to the remote version you saw, so if the remote changes again before the retry, Restura asks again rather than reusing it.
+
+### Provider support is verified at bind time
+
+Correctness depends on the provider honouring `If-None-Match: *` and `If-Match` on `PutObject`. When you bind, Restura writes `<prefix>/restura-sync-probe` and checks that both conditions are enforced; a provider or bucket configuration that ignores them is refused with a message naming it. AWS S3 and Cloudflare R2 support conditional writes; MinIO does in current releases. Other S3-compatible services (for example Backblaze B2 or Wasabi) work only if the probe passes, so the presets below are conveniences, not a support promise.
+
+### No garbage collection
+
+Blobs are immutable and Restura never deletes objects, so superseded blobs stay in the bucket. Storage grows with edit history. To reclaim space, delete the collection prefix when nobody uses it any more, or add a lifecycle rule on your side; Restura has no cleanup action yet.
 
 ## Encryption
 
-Encryption is on by default. A passphrase is stretched with PBKDF2-SHA256 (600,000+ iterations) and every object is an AES-256-GCM envelope bound to its object key. Blob names are keyed HMACs and the file list is encrypted, so the bucket sees only opaque names, sizes and a revision number.
+Encryption is on by default. A passphrase is stretched with PBKDF2-SHA256 (600,000+ iterations) and every object is an AES-256-GCM envelope bound to its object key. Blob names are keyed HMACs and the file list (with the collection id and revision, which the index authenticates) is encrypted.
+
+What the bucket owner can still see in encrypted mode: the prefix and collection id (they are in object keys), the number and sizes of objects, the manifest's revision, update time and writer label, the KDF settings (salt and iteration count) in `restura-sync.json`, and request timing. The collection's names, URLs and contents are not visible.
 
 <Aside type="caution">
 Restura cannot recover the passphrase. Lose it and the synced data is lost. Share it with teammates out of band.
@@ -40,7 +56,7 @@ Without encryption, the bucket can read the redacted collection and the manifest
 | Platform | Where the key lives |
 |---|---|
 | Desktop | System keychain (a main-process secret handle); requests are signed in the main process. |
-| Web and self-host | Memory for the current session only; never stored. Each request goes to the Restura server route `/api/sync/s3`, which validates the endpoint, signs, and forwards one restricted operation. |
+| Web and self-host | Memory for the current session only; never stored (re-enter them after a reload via **Bucket sync…**). Each request goes to the Restura server route `/api/sync/s3`, which validates the endpoint, signs, and forwards one restricted operation. |
 | CLI | The standard AWS credential chain (env vars, `AWS_PROFILE`, SSO, web identity, instance roles). |
 
 Because the server route talks to the bucket, **no bucket CORS configuration is needed**. The hosted web app refuses private-network endpoints; a self-hosted server allows them only with `ALLOW_PRIVATE_IPS=true`.
@@ -83,7 +99,7 @@ Read-only (CI, the CLI):
 }
 ```
 
-Sync never deletes objects, so `s3:DeleteObject` is not needed.
+Sync never deletes objects, so `s3:DeleteObject` is not needed. Binding writes the small `restura-sync-probe` object, so the read-write policy is required to bind; the read-only policy is for the CLI. Keep bucket versioning off or add a lifecycle rule if storage cost matters (see *No garbage collection*).
 
 ## CLI
 
@@ -92,7 +108,10 @@ Sync never deletes objects, so `s3:DeleteObject` is not needed.
 restura run s3://BUCKET/PREFIX/<collectionId>
 RESTURA_SYNC_PASSPHRASE=… restura run s3://BUCKET/PREFIX/<collectionId>   # encrypted
 restura run s3://BUCKET/PREFIX/<id> --s3-endpoint https://<account>.r2.cloudflarestorage.com --s3-region auto --s3-path-style
+restura run s3://BUCKET/PREFIX/<id> --s3-require-encryption   # refuse a plaintext bucket copy
 ```
+
+When `RESTURA_SYNC_PASSPHRASE` is set or `--s3-require-encryption` is given, the CLI refuses a collection whose manifest is not encrypted, so someone with write access cannot swap in a plaintext copy. The CLI keeps no rollback state between runs: each run trusts the newest manifest it can authenticate, so it cannot detect a bucket rolled back to an older (validly encrypted) revision.
 
 ## Endpoint presets
 
@@ -104,4 +123,4 @@ restura run s3://BUCKET/PREFIX/<id> --s3-endpoint https://<account>.r2.cloudflar
 | Backblaze B2 | `https://s3.<region>.backblazeb2.com` | virtual-hosted |
 | Wasabi | `https://s3.<region>.wasabisys.com` | virtual-hosted |
 
-Bucket names with dots need path-style addressing.
+Bucket names with dots need path-style addressing. Endpoints must use `https`, except localhost and (desktop, or self-host with `ALLOW_PRIVATE_IPS=true`) private-network addresses such as a LAN MinIO. Every provider still has to pass the bind-time probe.
