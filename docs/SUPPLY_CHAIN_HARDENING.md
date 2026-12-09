@@ -22,7 +22,7 @@ or the credential that publishes it.
 
 | # | Attack path | Example | Defences in place |
 |---|---|---|---|
-| A1 | Malicious dependency version | A compromised upstream release adds an install script that steals CI secrets | Renovate `minimumReleaseAge` cooldowns; `--ignore-scripts` on every CI/release install; `allowScripts` decisions enforced by `lockfile:check`; `npm audit signatures`; registry-only lockfile sources; dependency intake checklist |
+| A1 | Malicious dependency version | A compromised upstream release adds an install script that steals CI secrets | Renovate `minimumReleaseAge` cooldowns; `--ignore-scripts` on every CI/release install; `allowScripts` decisions enforced by `lockfile:check`; registry-only lockfile sources; dependency intake checklist |
 | A2 | Stolen publish credential | `NPM_TOKEN` used from a laptop to publish `restura-cli` | npm trusted publishing (no npm token exists); marketplace tokens only in the `extensions` environment, never next to dependency code |
 | A3 | Maintainer account takeover | A phished session pushes to `main` or edits a workflow | Phishing-resistant 2FA, rulesets, signed commits (account settings, §3) |
 | A4 | Workflow abuse | Script injection via a PR title, a moved tag, cache poisoning | SHA-pinned actions; zizmor + CodeQL; `persist-credentials: false`; job-scoped write permissions; no dependency caches in release jobs |
@@ -70,10 +70,10 @@ review like any other code.
   lockfile entry that doesn't resolve from `https://registry.npmjs.org/` or
   has no `integrity` hash (git URLs, tarball URLs). Bundled dependencies are
   covered by their parent's hash.
-- **Registry signatures.** `npm audit signatures` runs in the release jobs
-  that install dependencies (`preflight` when validate is not skipped,
-  `desktop`, `build-cli`, `deploy-web`). PR/push CI does not run it: the npm
-  attestations endpoint kept returning non-JSON to GitHub runners.
+- **Registry signatures.** No workflow runs `npm audit signatures`: the npm
+  attestations endpoint kept returning non-JSON to GitHub runners, so the
+  check was removed from CI and release jobs. Integrity hashes in the
+  lockfile still pin every tarball.
 - **Pinned CI tools.** Tools that run in CI or release jobs (Claude Code,
   OpenWiki, the CycloneDX SBOM generator, the marketplace publishers) install
   from lockfiles under `.github/tools/`, never from a floating `npx` download.

@@ -54,7 +54,6 @@ verification steps are in [`SECURITY.md`](../SECURITY.md#verifying-downloads).
 | **No install scripts in CI**   | `npm ci --ignore-scripts` for repo deps | A dependency's install script never runs in CI or release jobs; jobs `npm rebuild` only the approved packages they need. Pinned tools under `.github/tools/` follow their own `allowScripts`. |
 | **Install-script review**      | `allowScripts` + `npm run lockfile:check` | Every lockfile entry with an install script needs a reviewed `true`/`false` decision in `package.json`. |
 | **Lockfile sources**           | `npm run lockfile:check`               | Every committed lockfile resolves only from `registry.npmjs.org` with an `integrity` hash. |
-| **Registry signatures**        | `npm audit signatures`                 | Release `preflight` (when validate is not skipped), `desktop`, `build-cli`, and `deploy-web`. PR/push CI (`ci.yml`) no longer runs it: the npm attestations endpoint kept returning non-JSON to runners. `prepare-stable` installs and does not run it. |
 | **Imported skill integrity**   | `npm run skills:check`                 | `.agents/skills/*` must match the hashes in `skills-lock.json`.                      |
 | **Build provenance (npm)**     | npm trusted publishing (OIDC)          | `restura-cli` published without any npm token; provenance attached automatically.    |
 | **Build provenance (desktop)** | `actions/attest-build-provenance`      | Signed provenance for every installer, minted in `attest-desktop` (no npm code).     |

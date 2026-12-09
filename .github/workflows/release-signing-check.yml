@@ -75,7 +75,6 @@ jobs:
         run: |
           set -euo pipefail
           npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          node scripts/audit-signatures.mjs
 
       - name: Build app
         run: npm run electron:build:all
