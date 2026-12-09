@@ -17,7 +17,12 @@ export interface SyncRuntimeState {
   conflicts?: SyncFileConflict[];
 }
 
+/** Which bucket sync dialog is open: bind/manage one collection, or pull a new one. */
+export type SyncDialogTarget = { mode: 'collection'; collectionId: string } | { mode: 'pull' };
+
 interface SyncStore {
+  dialog: SyncDialogTarget | null;
+  openDialog: (target: SyncDialogTarget | null) => void;
   bindings: Record<string, S3SyncBindingInfo>;
   runtime: Record<string, SyncRuntimeState>;
   setBinding: (binding: S3SyncBindingInfo) => void;
@@ -27,6 +32,8 @@ interface SyncStore {
 }
 
 export const useSyncStore = create<SyncStore>()((set) => ({
+  dialog: null,
+  openDialog: (dialog) => set({ dialog }),
   bindings: {},
   runtime: {},
   setBinding: (binding) =>

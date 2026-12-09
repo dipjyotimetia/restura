@@ -99,7 +99,7 @@ describe('reconcilePulledCollection (I1)', () => {
     expect(pulledCollection).toBeDefined();
 
     const applied = reconcilePulledCollection(local('https://api.test/v1'), pulledCollection);
-    const folder = applied.items[0] as {
+    const folder = applied.items[0] as unknown as {
       id: string;
       items: Array<{
         id: string;

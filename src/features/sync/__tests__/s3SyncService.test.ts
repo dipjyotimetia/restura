@@ -1,10 +1,91 @@
 import 'fake-indexeddb/auto';
+import { base64UrlEncode } from '@shared/sync/crypto';
+import type { S3SyncWireRequest } from '@shared/sync/s3';
 import { SyncChannelInUseError } from '@shared/sync/types';
-import { beforeEach, describe, expect, it } from 'vitest';
+import type { Collection } from '@shared/types';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
-import { bindCollectionToBucket, hasSessionCredentials, unbindCollection } from '../s3SyncService';
-import { loadBindingInfos } from '../syncBaseDb';
+import {
+  __setSyncSleepForTests,
+  bindCollectionToBucket,
+  hasSessionCredentials,
+  pullCollectionFromBucket,
+  syncNow,
+  unbindCollection,
+} from '../s3SyncService';
+import { loadBindingInfos, loadSyncBase } from '../syncBaseDb';
+
+/** The Worker route in front of an in-memory bucket that honours conditional writes. */
+function workerBucket(options: { honourConditions?: boolean; throttleOnce?: boolean } = {}) {
+  const store = new Map<string, { body: string; etag: string }>();
+  let n = 0;
+  let throttled = false;
+  const reply = (status: number, json: unknown, headers: Record<string, string> = {}) =>
+    new Response(JSON.stringify(json), {
+      status,
+      headers: { 'content-type': 'application/json', ...headers },
+    });
+  const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+    if (options.throttleOnce && !throttled) {
+      throttled = true;
+      return reply(429, { error: 'Too many requests' }, { 'retry-after': '2' });
+    }
+    const wire = JSON.parse(String(init.body)) as S3SyncWireRequest;
+    const current = store.get(wire.key);
+    if (wire.op === 'get' || wire.op === 'head') {
+      if (!current) return reply(200, { status: 404 });
+      return reply(200, {
+        status: 200,
+        etag: current.etag,
+        ...(wire.op === 'get' && current.body ? { body: current.body } : {}),
+      });
+    }
+    if (wire.op === 'put') {
+      const conflict =
+        (wire.ifNoneMatch === '*' && current) ||
+        (wire.ifMatch !== undefined && wire.ifMatch !== current?.etag);
+      if (conflict && options.honourConditions !== false) return reply(200, { status: 412 });
+      const etag = `"${++n}"`;
+      store.set(wire.key, { body: wire.body ?? '', etag });
+      return reply(200, { status: 200, etag });
+    }
+    if (wire.op === 'delete') {
+      store.delete(wire.key);
+      return reply(200, { status: 204 });
+    }
+    return reply(200, {
+      status: 200,
+      body: base64UrlEncode(new TextEncoder().encode('<ListBucketResult></ListBucketResult>')),
+    });
+  });
+  return { store, fetchImpl };
+}
+
+const sampleCollection = (): Collection =>
+  ({
+    id: 'col-pull',
+    name: 'Team API',
+    items: [
+      {
+        id: 'local-r1',
+        name: 'Ping',
+        type: 'request',
+        request: {
+          id: 'local-r1',
+          name: 'Ping',
+          type: 'http',
+          method: 'GET',
+          url: 'https://api.test/ping',
+          headers: [],
+          params: [],
+          body: { type: 'none' },
+          auth: { type: 'none' },
+        },
+      },
+    ],
+  }) as unknown as Collection;
 
 const input = {
   collectionId: 'col-web',
@@ -19,9 +100,81 @@ const input = {
   passphrase: 'correct horse',
 };
 
+const { passphrase: _unused, ...unencrypted } = input;
+const plain = { ...unencrypted, collectionId: 'col-pull', encrypt: false };
+
 describe('web bucket sync service', () => {
+  const sleeps: number[] = [];
   beforeEach(() => {
     useSyncStore.setState({ bindings: {}, runtime: {} });
+    useCollectionStore.setState({ collections: [] } as never);
+    sleeps.length = 0;
+    __setSyncSleepForTests(async (ms) => void sleeps.push(ms));
+    vi.stubGlobal('fetch', workerBucket().fetchImpl);
+  });
+  afterEach(async () => {
+    await unbindCollection('col-pull');
+    vi.unstubAllGlobals();
+  });
+
+  it('probes conditional writes at bind and names the provider when they are ignored', async () => {
+    const bucket = workerBucket({ honourConditions: false });
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    await expect(bindCollectionToBucket(plain)).rejects.toThrow(
+      /^AWS S3 did not honour If-None-Match/
+    );
+    expect(useSyncStore.getState().bindings).toEqual({});
+    expect(hasSessionCredentials('col-pull')).toBe(false);
+  });
+
+  it('backs off on 429 using Retry-After', async () => {
+    const bucket = workerBucket({ throttleOnce: true });
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    await bindCollectionToBucket(plain);
+    expect(sleeps).toEqual([2000]);
+  });
+
+  it('applies the pulled collection before committing the base, and pulls a bucket into an empty collection', async () => {
+    const bucket = workerBucket();
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    const pushed = await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    expect(pushed.status).toBe('synced');
+    expect(Object.keys((await loadSyncBase('col-pull'))?.base ?? {}).sort()).toEqual([
+      'opencollection.yml',
+      'ping.yaml',
+    ]);
+
+    // A second device: nothing local, takes the remote wholesale.
+    await unbindCollection('col-pull');
+    useCollectionStore.setState({ collections: [] } as never);
+    const pulled = await pullCollectionFromBucket(plain);
+    expect(pulled.status).toBe('synced');
+    const local = useCollectionStore.getState().collections;
+    expect(local.map((c) => [c.id, c.name, c.items.map((i) => i.name)])).toEqual([
+      ['col-pull', 'Team API', ['Ping']],
+    ]);
+    expect(await loadSyncBase('col-pull')).toBeDefined();
+  });
+
+  it('does not commit the base when the collection changed while syncing', async () => {
+    const bucket = workerBucket();
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    const before = await loadSyncBase('col-pull');
+    // Local diverges from the bucket, so taking the remote yields a pull to apply.
+    useCollectionStore.getState().updateCollection('col-pull', { items: [] });
+    const snapshot = useCollectionStore.getState().collections[0] as Collection;
+    useCollectionStore.getState().updateCollection('col-pull', { name: 'Edited meanwhile' });
+    await expect(syncNow(snapshot, undefined, { adoptRemote: true })).rejects.toThrow(
+      /changed while it was syncing/
+    );
+    expect(useCollectionStore.getState().collections[0]?.name).toBe('Edited meanwhile');
+    expect(await loadSyncBase('col-pull')).toEqual(before);
+    expect(useSyncStore.getState().bindings['col-pull']?.lastRevision).toBe(1);
   });
 
   it('keeps credentials in session memory only, never in the store or Dexie', async () => {

@@ -185,6 +185,7 @@ export const integrationApi: IntegrationApi = {
     list: () => ipcRenderer.invoke(IPC.s3Sync.list, {}),
     sync: (input) => ipcRenderer.invoke(IPC.s3Sync.sync, input),
     unbind: (collectionId) => ipcRenderer.invoke(IPC.s3Sync.unbind, { collectionId }),
+    commit: (input) => ipcRenderer.invoke(IPC.s3Sync.commit, input),
   },
   owsWorkspace: {
     list: (directoryPath) => ipcRenderer.invoke(IPC.owsWorkspace.list, { directoryPath }),

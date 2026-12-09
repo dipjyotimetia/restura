@@ -272,3 +272,20 @@ export async function probeConditionalWrites(
     throw error;
   }
 }
+
+/** A human name for the provider behind an endpoint, for refusal messages. */
+export function s3ProviderLabel(endpoint: string): string {
+  let host = endpoint;
+  try {
+    host = new URL(endpoint).hostname.toLowerCase();
+  } catch {
+    return 'This S3 endpoint';
+  }
+  if (host.endsWith('amazonaws.com')) return 'AWS S3';
+  if (host.endsWith('r2.cloudflarestorage.com')) return 'Cloudflare R2';
+  if (host.endsWith('backblazeb2.com')) return 'Backblaze B2';
+  if (host.endsWith('wasabisys.com')) return 'Wasabi';
+  if (host.endsWith('storage.googleapis.com')) return 'Google Cloud Storage';
+  if (host.endsWith('digitaloceanspaces.com')) return 'DigitalOcean Spaces';
+  return `The S3 endpoint at ${host}`;
+}

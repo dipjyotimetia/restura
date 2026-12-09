@@ -15,9 +15,17 @@ import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useSyncStore } from '@/store/useSyncStore';
+import { S3SyncStatus } from './S3SyncStatus';
 import { S3_PRESETS, type S3PresetId } from './s3Presets';
-import { bindCollectionToBucket } from './s3SyncService';
+import {
+  bindCollectionToBucket,
+  hasSessionCredentials,
+  pullCollectionFromBucket,
+  unlockSessionCredentials,
+} from './s3SyncService';
 
 /** Bucket sync is opt-in (settings) and can be vetoed by the kill-switch flag. */
 export function useCollectionSyncEnabled(): boolean {
@@ -26,15 +34,50 @@ export function useCollectionSyncEnabled(): boolean {
   return enabled && flag;
 }
 
+/**
+ * Mounted once (collections sidebar). Opened from a collection's menu
+ * ("Sync to bucket…") or the panel menu ("Pull a collection from a bucket…").
+ * Renders nothing unless bucket sync is enabled in settings AND by the flag.
+ */
+export function S3SyncDialogHost() {
+  const enabled = useCollectionSyncEnabled();
+  const target = useSyncStore((s) => s.dialog);
+  const openDialog = useSyncStore((s) => s.openDialog);
+  const collection = useCollectionStore((s) =>
+    target?.mode === 'collection'
+      ? s.collections.find((c) => c.id === target.collectionId)
+      : undefined
+  );
+  if (!enabled || !target) return null;
+  if (target.mode === 'collection' && !collection) return null;
+  return (
+    <S3SyncDialog
+      key={target.mode === 'collection' ? target.collectionId : 'pull'}
+      {...(collection ? { collection } : {})}
+      open
+      onOpenChange={(open) => {
+        if (!open) openDialog(null);
+      }}
+    />
+  );
+}
+
+/**
+ * With `collection`: bind it (or, once bound, show status / Sync now; on web
+ * re-enter the session credentials after a reload). Without: the pull flow,
+ * which creates the collection from the bucket under its remote id.
+ */
 export function S3SyncDialog({
   collection,
   open,
   onOpenChange,
 }: {
-  collection: Collection;
+  collection?: Collection;
   open: boolean;
   onOpenChange: (open: boolean) => void;
 }) {
+  const binding = useSyncStore((s) => (collection ? s.bindings[collection.id] : undefined));
+  const [remoteId, setRemoteId] = useState('');
   const [presetId, setPresetId] = useState<S3PresetId>('aws');
   const preset = S3_PRESETS.find((p) => p.id === presetId) ?? S3_PRESETS[0];
   const [region, setRegion] = useState(preset?.defaultRegion ?? 'us-east-1');
@@ -60,14 +103,39 @@ export function S3SyncDialog({
 
   const passphraseOk = !encrypt || (passphrase.length >= 8 && passphrase === confirm);
   const canSubmit =
-    bucket && endpoint && region && accessKeyId && secretAccessKey && passphraseOk && !busy;
+    bucket &&
+    endpoint &&
+    region &&
+    accessKeyId &&
+    secretAccessKey &&
+    passphraseOk &&
+    (collection || remoteId.trim()) &&
+    !busy;
+  const locked = Boolean(binding && collection && !hasSessionCredentials(collection.id));
 
   const submit = async () => {
     if (!preset) return;
     setBusy(true);
     try {
-      await bindCollectionToBucket({
-        collectionId: collection.id,
+      if (locked && binding && collection) {
+        unlockSessionCredentials(
+          collection.id,
+          {
+            accessKeyId: accessKeyId.trim(),
+            secretAccessKey,
+            ...(sessionToken ? { sessionToken } : {}),
+          },
+          binding.encrypt ? passphrase : undefined
+        );
+        setSecretAccessKey('');
+        setSessionToken('');
+        setPassphrase('');
+        setConfirm('');
+        toast.success('Credentials entered for this session.');
+        return;
+      }
+      const input = {
+        collectionId: collection ? collection.id : remoteId.trim(),
         endpoint: endpoint.trim(),
         region: region.trim(),
         bucket: bucket.trim(),
@@ -78,13 +146,19 @@ export function S3SyncDialog({
         ...(sessionToken ? { sessionToken } : {}),
         encrypt,
         ...(encrypt ? { passphrase } : {}),
-      });
+      };
+      if (collection) await bindCollectionToBucket(input);
+      else await pullCollectionFromBucket(input);
       setSecretAccessKey('');
       setSessionToken('');
       setPassphrase('');
       setConfirm('');
-      toast.success(`"${collection.name}" is bound to ${bucket}. Use Sync now to upload.`);
-      onOpenChange(false);
+      toast.success(
+        collection
+          ? `"${collection.name}" is bound to ${bucket}. Use Sync now to upload.`
+          : `Pulled the collection from ${bucket}.`
+      );
+      if (!collection) onOpenChange(false);
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not bind the bucket.');
     } finally {
@@ -92,14 +166,32 @@ export function S3SyncDialog({
     }
   };
 
+  if (binding && collection && !locked) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        <DialogContent className="max-w-lg">
+          <DialogHeader>
+            <DialogTitle>Bucket sync</DialogTitle>
+            <DialogDescription>"{collection.name}" is bound to a bucket.</DialogDescription>
+          </DialogHeader>
+          <S3SyncStatus collection={collection} />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-lg">
         <DialogHeader>
-          <DialogTitle>Sync to bucket</DialogTitle>
+          <DialogTitle>
+            {collection ? 'Sync to bucket' : 'Pull a collection from a bucket'}
+          </DialogTitle>
           <DialogDescription>
-            Sync "{collection.name}" to an S3-compatible bucket you own. Inline secrets and
-            environments never leave this device.{' '}
+            {collection
+              ? `Sync "${collection.name}" to an S3-compatible bucket you own.`
+              : 'Create a local copy of a collection someone synced to a bucket.'}{' '}
+            Inline secrets and environments never leave this device.{' '}
             {desktop
               ? 'The secret key is kept in the system keychain.'
               : 'Credentials stay in memory for this session only; you will enter them again after a reload.'}
@@ -122,6 +214,14 @@ export function S3SyncDialog({
             ))}
           </div>
           <p className="text-xs text-muted-foreground">{preset?.hint}</p>
+          {!collection && (
+            <Field
+              id="s3-remote-id"
+              label="Collection id (shown in the binding of the device that synced it)"
+              value={remoteId}
+              onChange={setRemoteId}
+            />
+          )}
           <Field id="s3-endpoint" label="Endpoint" value={endpoint} onChange={setEndpoint} />
           <div className="grid grid-cols-2 gap-2">
             <Field id="s3-region" label="Region" value={region} onChange={setRegion} />
@@ -175,7 +275,7 @@ export function S3SyncDialog({
             Cancel
           </Button>
           <Button onClick={submit} disabled={!canSubmit}>
-            {busy ? 'Binding…' : 'Bind bucket'}
+            {busy ? 'Working…' : locked ? 'Unlock' : collection ? 'Bind bucket' : 'Pull'}
           </Button>
         </DialogFooter>
       </DialogContent>

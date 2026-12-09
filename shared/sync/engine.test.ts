@@ -7,8 +7,9 @@ import {
   type SyncSuccess,
   syncCollection,
 } from './engine';
-import { deriveSyncKeys, newKdfParams } from './engine-crypto';
+import { deriveSyncKeys, newKdfParams, sha256Hex } from './engine-crypto';
 import { SyncBlobExistsError } from './engine-types';
+import { prepareCollectionForSync } from './prepare-collection';
 import {
   type CollectionSyncProvider,
   type RemoteRef,
@@ -396,8 +397,6 @@ describe('syncCollection', () => {
       await run(other, c, coll([]));
       const probe = fresh();
       const victim = coll([req('r9', 'Nine', 'https://api.test/9')]);
-      const { prepareCollectionForSync } = await import('./prepare-collection');
-      const { sha256Hex } = await import('./engine-crypto');
       const text = prepareCollectionForSync(victim).files['nine.yaml'] ?? '';
       const addr = await sha256Hex(new TextEncoder().encode(text));
       other.objects.set(`blobs/${addr}`, new TextEncoder().encode('squatted'));

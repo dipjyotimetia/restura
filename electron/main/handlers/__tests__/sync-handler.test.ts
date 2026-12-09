@@ -36,7 +36,7 @@ const trustedEvent = {
 };
 
 /** Path-style in-memory bucket behind a Fetcher, honouring conditional writes. */
-function bucket() {
+function bucket(honourConditions = true) {
   const store = new Map<string, { body: Uint8Array; etag: string }>();
   const seen: FetcherRequest[] = [];
   let n = 0;
@@ -54,13 +54,16 @@ function bucket() {
       else status = 404;
     } else if (req.method === 'PUT') {
       if (
-        (h['if-none-match'] === '*' && current) ||
-        (h['if-match'] && h['if-match'] !== current?.etag)
+        !honourConditions ||
+        !(
+          (h['if-none-match'] === '*' && current) ||
+          (h['if-match'] && h['if-match'] !== current?.etag)
+        )
       ) {
-        status = 412;
-      } else {
         etag = `"${++n}"`;
         store.set(key, { body: new Uint8Array(req.body as Uint8Array), etag });
+      } else {
+        status = 412;
       }
     }
     return {
@@ -116,7 +119,7 @@ function ipc(channel: string, payload: unknown) {
   if (!handler) throw new Error(`no handler ${channel}`);
   return handler(trustedEvent, payload) as Promise<{
     ok: boolean;
-    result?: Array<Record<string, unknown>>;
+    result?: Array<Record<string, unknown>> & Record<string, unknown>;
     error?: string;
   }>;
 }
@@ -163,6 +166,13 @@ describe('desktop bucket sync IPC', () => {
       collection: collection('https://api.test/a'),
     });
     expect(first).toMatchObject({ ok: true, result: { status: 'synced', revision: 1 } });
+    await expect(readFile(path.join(dir, 'base', 'col-1.json'), 'utf8')).rejects.toThrow();
+    expect(
+      await ipc(IPC.s3Sync.commit, {
+        collectionId: 'col-1',
+        commitToken: first.result?.commitToken,
+      })
+    ).toEqual({ ok: true, result: true });
     const base = JSON.parse(await readFile(path.join(dir, 'base', 'col-1.json'), 'utf8'));
     expect(Object.keys(base).sort()).toEqual(['opencollection.yml', 'ping.yaml']);
     expect(
@@ -178,6 +188,15 @@ describe('desktop bucket sync IPC', () => {
       collection: collection('https://api.test/b'),
     });
     expect(second).toMatchObject({ ok: true, result: { status: 'synced', revision: 2 } });
+    // Not acknowledged yet: the binding still reports revision 1.
+    expect((await ipc(IPC.s3Sync.list, {})).result?.[0]).toMatchObject({ lastRevision: 1 });
+    expect(
+      await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: '0'.repeat(32) })
+    ).toEqual({ ok: false, error: 'This sync result is out of date; sync again.' });
+    await ipc(IPC.s3Sync.commit, {
+      collectionId: 'col-1',
+      commitToken: second.result?.commitToken,
+    });
     const list = await ipc(IPC.s3Sync.list, {});
     expect(list.result?.[0]).toMatchObject({ collectionId: 'col-1', lastRevision: 2 });
   });
@@ -204,6 +223,18 @@ describe('desktop bucket sync IPC', () => {
       endpoint: 'http://169.254.169.254',
     });
     expect(metadata.ok).toBe(false);
+  });
+
+  it('probes conditional writes at bind and refuses a provider that ignores them', async () => {
+    b = bucket(false);
+    __setS3SyncDepsForTests({ makeFetcher: async () => b.fetcher });
+    const refused = await ipc(IPC.s3Sync.bind, bindInput);
+    expect(refused).toEqual({
+      ok: false,
+      error: expect.stringMatching(/^The S3 endpoint at 127\.0\.0\.1 did not honour If-None-Match/),
+    });
+    expect(await ipc(IPC.s3Sync.list, {})).toEqual({ ok: true, result: [] });
+    expect(memory.size).toBe(0);
   });
 
   it('unbind deletes the handles and the base snapshot', async () => {

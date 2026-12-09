@@ -89,7 +89,12 @@ export function SyncConflictResolver({
             : conflict.remote;
       content = picked ?? null;
     }
-    const next = { ...resolutions, [conflict.path]: content };
+    // Each answer is bound to the remote bytes it was made against; the engine
+    // drops it (and asks again) if the remote moved in the meantime.
+    const next = {
+      ...resolutions,
+      [conflict.path]: { content, remoteSha256: conflict.remoteSha256 },
+    };
     setResolutions(next);
     if (conflicts.every((c) => c.path in next)) {
       setBusy(true);

@@ -46,6 +46,11 @@ export type S3SyncRunResult =
       lastSyncedAt: string;
       redactedCount: number;
       pulledCollection?: Collection;
+      /**
+       * Two-phase base: the new merge base is held pending until the renderer
+       * has applied `pulledCollection` and calls `commit` with this token.
+       */
+      commitToken: string;
     }
   | { status: 'conflicts'; conflicts: SyncFileConflict[] };
 
@@ -58,6 +63,9 @@ export interface ElectronS3SyncAPI {
     collectionId: string;
     collection: Collection;
     resolutions?: SyncResolutions;
+    /** Pull flow: take the remote wholesale (empty local collection). */
+    adoptRemote?: boolean;
   }): Promise<S3SyncIpcResult<S3SyncRunResult>>;
+  commit(input: { collectionId: string; commitToken: string }): Promise<S3SyncIpcResult<true>>;
   unbind(collectionId: string): Promise<S3SyncIpcResult<true>>;
 }

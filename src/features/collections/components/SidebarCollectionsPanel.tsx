@@ -31,6 +31,8 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Stagger, StaggerItem } from '@/components/ui/motion';
 import { TabsContent } from '@/components/ui/tabs';
+import { BucketSyncMenuItem, PullFromBucketButton } from '@/features/sync/BucketSyncMenu';
+import { S3SyncDialogHost } from '@/features/sync/S3SyncDialog';
 import { getPlatform } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
@@ -168,7 +170,9 @@ export function SidebarCollectionsPanel({
           {isElectron && (
             <CollectionWorkspaceActions onOpen={onOpenFromFolder} onClone={onCloneWorkspace} />
           )}
+          <PullFromBucketButton />
         </div>
+        <S3SyncDialogHost />
 
         {collections.length === 0 ? (
           <SidebarEmptyState
@@ -464,6 +468,7 @@ function CollectionMenu({
             ))}
           </DropdownMenuSubContent>
         </DropdownMenuSub>
+        <BucketSyncMenuItem collectionId={collection.id} isFileCollection={isFileCollection} />
         {isElectron && (
           <>
             <DropdownMenuSeparator />

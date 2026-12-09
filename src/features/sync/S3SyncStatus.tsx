@@ -1,3 +1,4 @@
+import type { SyncResolutions } from '@shared/sync/engine-types';
 import type { Collection } from '@shared/types';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -7,29 +8,22 @@ import { hasSessionCredentials, syncNow, unbindCollection } from './s3SyncServic
 
 /**
  * Per-collection bucket sync status: last synced, Sync now, Disconnect, and
- * the conflict resolver when the last attempt stopped on conflicts.
- * `onPulled` applies a pulled collection to the local store (the caller
- * owns how: it is redacted, so local inline secrets must be kept).
+ * the conflict resolver when the last attempt stopped on conflicts. The
+ * service reconciles any pulled collection into the collection store (local
+ * ids, inline secrets and private variables kept) before committing the base.
  */
-export function S3SyncStatus({
-  collection,
-  onPulled,
-}: {
-  collection: Collection;
-  onPulled: (pulled: Collection) => void;
-}) {
+export function S3SyncStatus({ collection }: { collection: Collection }) {
   const binding = useSyncStore((s) => s.bindings[collection.id]);
   const runtime = useSyncStore((s) => s.runtime[collection.id]);
   if (!binding) return null;
 
-  const run = async (resolutions?: Record<string, string | null>) => {
+  const run = async (resolutions?: SyncResolutions) => {
     try {
       const result = await syncNow(collection, resolutions);
       if (result.status === 'conflicts') {
         toast.warning(`${result.conflicts.length} file(s) changed on both sides. Resolve below.`);
         return;
       }
-      if (result.pulledCollection) onPulled(result.pulledCollection);
       toast.success(
         `Synced revision ${result.revision}.${
           result.redactedCount > 0 ? ` ${result.redactedCount} inline secret(s) stayed local.` : ''

@@ -4,20 +4,24 @@
  * become main-owned secret handles (`internal:` scope, so a renderer can never
  * splice one into a request) and are resolved only here, when signing. The
  * 3-way merge base per binding lives in userData, never in the renderer.
- * Requests go through a DNS-pinned fetcher (`makePinnedFetcher`).
+ * Requests go through a DNS-pinned fetcher.
  */
+import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Fetcher } from '@shared/protocol/types';
 import { type SyncBase, syncCollection } from '@shared/sync/engine';
 import { deriveSyncKeys } from '@shared/sync/engine-crypto';
+import type { SyncResolutions } from '@shared/sync/engine-types';
 import {
   createS3Client,
   createSigningTransport,
   ensureSyncKdf,
+  probeConditionalWrites,
   resolveS3ObjectUrl,
   type S3Location,
   S3SyncProvider,
+  s3ProviderLabel,
 } from '@shared/sync/s3';
 import type {
   S3SyncBindInput,
@@ -33,14 +37,16 @@ import { assertTrustedSender } from '../ipc/validators/boundary';
 import {
   S3SyncBindSchema,
   S3SyncCollectionIdSchema,
+  S3SyncCommitSchema,
   S3SyncRunSchema,
 } from '../ipc/validators/sync';
+import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import {
   deleteSecretHandle,
   resolveInternalSecretHandle,
   storeInternalSecretHandle,
 } from '../security/secret-handle-store';
-import { makePinnedFetcher } from './fetch-fetcher';
+import { makeFetchFetcher } from './fetch-fetcher';
 
 const SECRET_SCOPE = 'internal:s3-sync';
 /** Desktop talks to the user's own network (local MinIO etc.); metadata stays blocked. */
@@ -59,8 +65,26 @@ interface Deps {
 
 let deps: Deps = {
   dataDir: () => path.join(app.getPath('userData'), 's3-sync'),
-  makeFetcher: (url) => makePinnedFetcher(url, { allowLocalhost: true }),
+  // Pinned to the address resolved here, with private ranges allowed so a
+  // LAN MinIO (minio.lan) works; cloud metadata addresses stay blocked.
+  makeFetcher: async (url) => {
+    const pinned = await resolveSafeAddress(url, DESKTOP_VALIDATION);
+    return makeFetchFetcher({
+      redirect: 'manual',
+      fetchImpl: createPinnedFetch(pinned.host, pinned.ip),
+    });
+  },
 };
+
+interface PendingCommit {
+  token: string;
+  base: SyncBase;
+  etag: string;
+  revision: number;
+  lastSyncedAt: string;
+}
+/** Two-phase base: held in memory until the renderer acknowledges the apply. */
+const pendingCommits = new Map<string, PendingCommit>();
 
 /** Tests inject a temp directory and a fake fetcher. */
 export function __setS3SyncDepsForTests(next: Partial<Deps>): void {
@@ -112,6 +136,14 @@ function locationOf(record: S3SyncBindingInfo): S3Location {
   };
 }
 
+function pinnedFetcher(): Fetcher {
+  let pinned: Fetcher | undefined;
+  return async (req) => {
+    pinned ??= await deps.makeFetcher(req.url);
+    return pinned(req);
+  };
+}
+
 function handleId(collectionId: string, what: string): string {
   return `s3-sync:${collectionId}:${what}`;
 }
@@ -125,6 +157,20 @@ export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingI
   };
   // Fail fast on a bad bucket name / endpoint (SSRF guard included).
   resolveS3ObjectUrl(location, '', DESKTOP_VALIDATION);
+  // Refuse a provider that ignores conditional writes before anything is stored.
+  const probeClient = createS3Client({
+    transport: createSigningTransport({
+      location,
+      credentials: {
+        accessKeyId: input.accessKeyId,
+        secretAccessKey: input.secretAccessKey,
+        ...(input.sessionToken ? { sessionToken: input.sessionToken } : {}),
+      },
+      fetcher: pinnedFetcher(),
+      validation: DESKTOP_VALIDATION,
+    }),
+  });
+  await probeConditionalWrites(probeClient, input.prefix, s3ProviderLabel(input.endpoint));
   return serialised('bindings', async () => {
     const bindings = await loadBindings();
     const store = (what: string, value: string) => {
@@ -152,6 +198,7 @@ export async function s3SyncBind(input: S3SyncBindInput): Promise<S3SyncBindingI
     await writeJsonAtomic(bindingsFile(), bindings);
     // A new location starts from an empty merge base.
     await rm(baseFile(input.collectionId), { force: true });
+    pendingCommits.delete(input.collectionId);
     return toInfo(record);
   });
 }
@@ -169,6 +216,7 @@ export async function s3SyncUnbind(collectionId: string): Promise<true> {
       deleteSecretHandle(handleId(collectionId, what));
     }
     await rm(baseFile(collectionId), { force: true });
+    pendingCommits.delete(collectionId);
     return true as const;
   });
 }
@@ -176,7 +224,8 @@ export async function s3SyncUnbind(collectionId: string): Promise<true> {
 export async function s3SyncRun(input: {
   collectionId: string;
   collection: Collection;
-  resolutions?: Record<string, string | null>;
+  resolutions?: SyncResolutions;
+  adoptRemote?: boolean;
 }): Promise<S3SyncRunResult> {
   return serialised(`run:${input.collectionId}`, async () => {
     const record = (await loadBindings())[input.collectionId];
@@ -186,11 +235,7 @@ export async function s3SyncRun(input: {
     const sessionToken = record.sessionTokenHandle
       ? resolveInternalSecretHandle(record.sessionTokenHandle, SECRET_SCOPE)
       : undefined;
-    let pinned: Fetcher | undefined;
-    const fetcher: Fetcher = async (req) => {
-      pinned ??= await deps.makeFetcher(req.url);
-      return pinned(req);
-    };
+    const fetcher = pinnedFetcher();
     const client = createS3Client({
       transport: createSigningTransport({
         location: locationOf(record),
@@ -230,24 +275,20 @@ export async function s3SyncRun(input: {
       base,
       ...(record.lastRevision !== undefined ? { lastRevision: record.lastRevision } : {}),
       ...(encryption ? { encryption } : {}),
-      ...(resolutions ? { decide: async () => resolutions } : {}),
+      ...(resolutions ? { resolutions } : {}),
+      ...(input.adoptRemote ? { adoptRemote: true } : {}),
     });
     if (result.status === 'conflicts') {
       return { status: 'conflicts', conflicts: result.conflicts };
     }
     const lastSyncedAt = new Date().toISOString();
-    await writeJsonAtomic(baseFile(input.collectionId), result.newBase);
-    await serialised('bindings', async () => {
-      const bindings = await loadBindings();
-      const current = bindings[input.collectionId];
-      if (!current) return;
-      bindings[input.collectionId] = {
-        ...current,
-        lastSyncedAt,
-        lastSyncedEtag: result.etag,
-        lastRevision: result.revision,
-      };
-      await writeJsonAtomic(bindingsFile(), bindings);
+    const commitToken = randomBytes(16).toString('hex');
+    pendingCommits.set(input.collectionId, {
+      token: commitToken,
+      base: result.newBase,
+      etag: result.etag,
+      revision: result.revision,
+      lastSyncedAt,
     });
     return {
       status: 'synced',
@@ -255,7 +296,40 @@ export async function s3SyncRun(input: {
       lastSyncedAt,
       redactedCount: result.redactedCount,
       ...(result.pulledCollection ? { pulledCollection: result.pulledCollection } : {}),
+      commitToken,
     };
+  });
+}
+
+/**
+ * Second phase: the renderer applied the pulled collection, so the merge base
+ * and the binding's rollback state may advance. An unknown or superseded
+ * token is refused; the next sync then merges against the previous base.
+ */
+export async function s3SyncCommit(input: {
+  collectionId: string;
+  commitToken: string;
+}): Promise<true> {
+  return serialised(`run:${input.collectionId}`, async () => {
+    const pending = pendingCommits.get(input.collectionId);
+    if (!pending || pending.token !== input.commitToken) {
+      throw new Error('This sync result is out of date; sync again.');
+    }
+    pendingCommits.delete(input.collectionId);
+    await writeJsonAtomic(baseFile(input.collectionId), pending.base);
+    await serialised('bindings', async () => {
+      const bindings = await loadBindings();
+      const current = bindings[input.collectionId];
+      if (!current) return;
+      bindings[input.collectionId] = {
+        ...current,
+        lastSyncedAt: pending.lastSyncedAt,
+        lastSyncedEtag: pending.etag,
+        lastRevision: pending.revision,
+      };
+      await writeJsonAtomic(bindingsFile(), bindings);
+    });
+    return true as const;
   });
 }
 
@@ -290,8 +364,10 @@ export function registerS3SyncIPC(): void {
       collectionId: data.collectionId,
       collection: data.collection as unknown as Collection,
       ...(data.resolutions ? { resolutions: data.resolutions } : {}),
+      ...(data.adoptRemote ? { adoptRemote: true } : {}),
     })
   );
+  command(IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));
   command(IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
     s3SyncUnbind(collectionId)
   );
