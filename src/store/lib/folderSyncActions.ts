@@ -30,10 +30,12 @@ export function localSecretsMessage(origin: DiskChangeOrigin, folderSync: boolea
   const held = 'This collection holds secret values that exist only in this window, so ';
   const vault = 'Move them to the vault (a secret handle) to avoid this.';
   if (origin === 'git') {
+    // Keep local never re-saves after git: that would push a revert of what was pulled.
     return (
-      `${held}it was not reloaded. Git already changed the files on disk. Keep local saves ` +
-      'your version (secrets redacted) over the new files; Load external loads the new ' +
-      `version and loses the unsaved secrets. ${vault}`
+      `${held}it was not reloaded. Git already changed the files on disk. Keep local keeps ` +
+      'your unsaved version in the app: saving it overwrites what git just brought in, and ' +
+      "your next Sync commits that as a revert. Load git's version loses the in-memory " +
+      'secrets; move them to the vault to keep them.'
     );
   }
   if (folderSync) {
@@ -92,9 +94,21 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const fileStore = deps.getFileStore();
     for (const info of Object.values(fileStore.fileCollections)) {
       if (!info.isWatching) continue;
-      await electron.setFolderSync(info.directoryPath, active, isCleanFileCollection(info));
+      const result = await electron.setFolderSync(
+        info.directoryPath,
+        active,
+        isCleanFileCollection(info)
+      );
+      if (active && result && !result.success) reportEnableFailure(info, result.error);
       if (!active) clearFolderSyncConflict(info.collectionId);
     }
+  }
+
+  /** Main could not turn folder sync on: say so, never look on while it is off. */
+  function reportEnableFailure(info: FileCollectionInfo, error?: string): void {
+    const reason = `Folder sync is off for this collection: ${error ?? 'unknown error'}`;
+    toast.error(reason);
+    deps.getFileStore().updateSyncState(info.collectionId, 'error', reason);
   }
 
   function clearFolderSyncConflict(collectionId: string): void {
@@ -178,6 +192,11 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     // Recomputed so a later event never replaces the warning with a generic one.
     const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
     const unsavedSecrets = knownSecrets || (!!collection && hasLocalOnlySecrets(collection));
+    // Watcher events after a git operation must not downgrade its wording.
+    const gitOpen = fileStore.conflicts.some(
+      (c) => c.collectionId === info.collectionId && !c.syncConflicts && c.origin === 'git'
+    );
+    const effective: DiskChangeOrigin = gitOpen ? 'git' : origin;
     fileStore.addConflict({
       collectionId: info.collectionId,
       itemName: filePath.split('/').pop() || 'Unknown',
@@ -185,8 +204,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       localModified: info.lastSynced,
       externalModified,
       message: unsavedSecrets
-        ? localSecretsMessage(origin, isFolderSyncActive())
+        ? localSecretsMessage(effective, isFolderSyncActive())
         : DIRTY_CONFLICT_MESSAGE,
+      ...(effective === 'git' ? { origin: effective } : {}),
       ...(unsavedSecrets ? { unsavedSecrets } : {}),
     });
     fileStore.updateSyncState(info.collectionId, 'conflict');
@@ -281,5 +301,6 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     mergeExternalIntoDirty,
     raiseDirtyConflict,
     reloadUnlessLocalSecrets,
+    reportEnableFailure,
   };
 }

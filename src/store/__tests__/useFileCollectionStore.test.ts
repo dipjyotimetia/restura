@@ -1144,12 +1144,12 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
   it('after a git operation, in-memory secrets get the dialog with git wording, not a reload', async () => {
     const { useFileCollectionStore, loadFromDirectory } = await setup('synced');
     const { reloadAfterGitChange } = await import('../useFileCollectionStore');
-    await reloadAfterGitChange('/tmp/demo');
+    await reloadAfterGitChange('/tmp/demo', true);
     expect(loadFromDirectory).not.toHaveBeenCalled();
     const conflict = useFileCollectionStore.getState().conflicts.at(-1);
     expect(conflict).toMatchObject({ unsavedSecrets: true });
     expect(conflict?.message).toMatch(/Git already changed the files on disk/);
-    expect(conflict?.message).toMatch(/Keep local saves your version/);
+    expect(conflict?.message).toMatch(/Keep local keeps your unsaved version/);
   });
 
   it('after a git operation, a collection without in-memory secrets reloads', async () => {
@@ -1157,7 +1157,31 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
     const { loadFromDirectory } = await setup('synced');
     useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
     const { reloadAfterGitChange } = await import('../useFileCollectionStore');
-    await reloadAfterGitChange('/tmp/demo').catch(() => null);
+    await reloadAfterGitChange('/tmp/demo', true).catch(() => null);
     expect(loadFromDirectory).toHaveBeenCalledWith('/tmp/demo');
+  });
+
+  it('a git operation that changed nothing neither reloads nor raises the dialog', async () => {
+    const { useFileCollectionStore, loadFromDirectory } = await setup('synced');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', false);
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('synced');
+  });
+
+  it('Keep local after git keeps the version unsaved in the app and writes nothing', async () => {
+    const { useFileCollectionStore } = await setup('synced');
+    const saveDirectory = vi.fn(async () => ({ success: true }));
+    const win = window as unknown as { electron: { collections: Record<string, unknown> } };
+    win.electron.collections.saveDirectory = saveDirectory;
+    const { reloadAfterGitChange, keepLocalVersion } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(conflict).toMatchObject({ origin: 'git' });
+    expect(await keepLocalVersion(conflict as never)).toEqual({ success: true });
+    expect(saveDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
   });
 });

@@ -439,6 +439,39 @@ describe('folder sync renderer actions', () => {
       expect(electron.mergeExternal).not.toHaveBeenCalled();
     });
 
+    it('a later watcher event keeps the git origin of an open conflict', async () => {
+      const { actions, store } = setup({ syncState: 'synced' });
+      collections.current = (cases[3]?.[1] as () => Json)();
+      await actions.reloadUnlessLocalSecrets(dirtyInfo, undefined, 'git');
+      store.conflicts.push(store.addConflict.mock.calls.at(-1)?.[0] as ConflictState);
+      await actions.reloadUnlessLocalSecrets(dirtyInfo, '/col/users.yml');
+      const last = store.addConflict.mock.calls.at(-1)?.[0] as ConflictState;
+      expect(last).toMatchObject({ origin: 'git' });
+      expect(String(last.message)).toMatch(/git/i);
+    });
+
+    it('a failed enable is surfaced: error state and a toast, never silently off', async () => {
+      const { useSettingsStore } = await import('../../useSettingsStore');
+      const { toast } = await import('sonner');
+      const previous = useSettingsStore.getState().settings;
+      useSettingsStore.setState({ settings: { ...previous, collectionSync: { enabled: true } } });
+      try {
+        const { actions, electron, store } = setup({ syncState: 'synced' });
+        Object.assign(electron, {
+          setFolderSync: vi.fn(async () => ({ success: false, error: 'bad yaml' })),
+        });
+        await actions.applyFolderSyncSetting();
+        expect(store.updateSyncState).toHaveBeenCalledWith(
+          'c1',
+          'error',
+          expect.stringContaining('bad yaml')
+        );
+        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('bad yaml'));
+      } finally {
+        useSettingsStore.setState({ settings: previous });
+      }
+    });
+
     it('a dirty renderer without local-only secrets still auto-merges', async () => {
       const { actions, electron, store } = setup({ syncState: 'modified' });
       collections.current = collectionWith({ items: [item()] });

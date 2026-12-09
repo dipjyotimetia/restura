@@ -263,7 +263,7 @@ describe('useGit', () => {
     await act(async () => {
       await expect(result.current.pull()).resolves.toBeNull();
     });
-    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, expect.any(Boolean));
 
     mocks.git.status.mockClear();
     unmount();
@@ -305,10 +305,11 @@ describe('useGit', () => {
     expect(mocks.git.pull).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.push).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(2);
-    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(1, DIRECTORY);
-    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(2, DIRECTORY);
-    // Every successful mutating/sync action except diff refreshes the read model.
-    expect(mocks.git.status).toHaveBeenCalledTimes(10);
+    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(1, DIRECTORY, expect.any(Boolean));
+    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(2, DIRECTORY, expect.any(Boolean));
+    // Every successful mutating/sync action except diff refreshes the read model; checkout
+    // and pull also snapshot HEAD + status before and after (worktree-changed check).
+    expect(mocks.git.status).toHaveBeenCalledTimes(14);
   });
 
   it('returns action errors and does not reload collections for failed syncs', async () => {
@@ -371,7 +372,7 @@ describe('useGit sync', () => {
         },
       },
     ],
-  ])('reloads the collection from disk after %s', async (_label, response) => {
+  ])('reports an unchanged worktree after %s (no reload, no dialog)', async (_label, response) => {
     mocks.git.sync.mockResolvedValue(response);
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).not.toBeNull());
@@ -379,7 +380,42 @@ describe('useGit sync', () => {
     await act(async () => {
       await result.current.sync();
     });
-    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, false);
+  });
+
+  it.each([
+    ['pulled a fast-forward', { status: 'synced', pulled: 'fast-forward' }],
+    ['merged the remote', { status: 'push-rejected', pulled: 'merged', behind: 1 }],
+    ['stopped on conflicts', { status: 'conflicts', state: { phase: 'conflicted' } }],
+  ])('reports a changed worktree when sync %s', async (_label, partial) => {
+    mocks.git.sync.mockResolvedValue({
+      ok: true,
+      result: { branch: 'main', remote: 'origin', committed: null, pushed: false, ...partial },
+    });
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, true);
+  });
+
+  it('other git actions compare HEAD and status before and after', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    await act(async () => {
+      await result.current.checkout('main');
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, false);
+    mocks.git.log
+      .mockResolvedValueOnce({ ok: true, commits: COMMITS })
+      .mockResolvedValue({ ok: true, commits: [{ ...COMMITS[0], sha: 'e'.repeat(40) }] });
+    await act(async () => {
+      await result.current.pull();
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, true);
   });
 
   it('reloads even when the sync IPC rejects', async () => {
@@ -392,7 +428,7 @@ describe('useGit sync', () => {
       outcome = await result.current.sync();
     });
     expect(outcome).toEqual({ ok: false, error: 'ipc gone' });
-    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, expect.any(Boolean));
   });
 
   it('reloads after git only through the in-memory-secrets guard, never the raw load', async () => {
@@ -402,7 +438,10 @@ describe('useGit sync', () => {
     mocks.reloadAfterGitChange.mockClear();
     mocks.git.checkoutBranch.mockResolvedValueOnce({ ok: true });
     mocks.git.pull.mockResolvedValueOnce({ ok: true });
-    mocks.git.sync.mockResolvedValueOnce({ ok: true, outcome: { kind: 'up-to-date' } });
+    mocks.git.sync.mockResolvedValueOnce({
+      ok: true,
+      result: { status: 'synced', branch: 'main', remote: 'origin', pulled: 'none' },
+    });
     await act(async () => {
       await result.current.checkout('main');
       await result.current.pull();
@@ -410,6 +449,6 @@ describe('useGit sync', () => {
     });
     expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(3);
-    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, expect.any(Boolean));
   });
 });

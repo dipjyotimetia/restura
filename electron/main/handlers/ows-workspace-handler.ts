@@ -11,7 +11,11 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedHandler, FilePathSchema } from '../ipc/ipc-validators';
-import { expectSelfWrites, isRegisteredCollectionDirectory } from '../storage/collection-manager';
+import {
+  expectSelfWrites,
+  forgetSelfWrites,
+  isRegisteredCollectionDirectory,
+} from '../storage/collection-manager';
 
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
@@ -61,15 +65,15 @@ export function registerOwsWorkspaceHandlerIPC(): void {
       async ({ directoryPath, workflowId }) => {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
+        const files = owsArtifactRelativePaths(workflowId);
         try {
           // Before the rm: the unlink events it causes are ours, not external.
-          expectSelfWrites(
-            directoryPath,
-            Object.fromEntries(owsArtifactRelativePaths(workflowId).map((file) => [file, null]))
-          );
+          expectSelfWrites(directoryPath, Object.fromEntries(files.map((file) => [file, null])));
           await deleteOwsWorkflowArtifact(directoryPath, workflowId);
           return { ok: true as const };
         } catch (error) {
+          // Nothing was deleted: a later external delete must still be reported.
+          forgetSelfWrites(directoryPath, files);
           return errorResult(error);
         }
       }

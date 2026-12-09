@@ -546,4 +546,60 @@ describe('folder sync review round 3', () => {
       for (const p of written) expect(sentFor(p)).toBe(false);
     });
   });
+
+  describe('self-write expectations are used once', () => {
+    const sentFor = (p: string) =>
+      owner.send.mock.calls.some(
+        ([c, e]) => c === EVENT.collectionFileChanged && (e as Json).filePath === p
+      );
+    const settle = () => new Promise((resolve) => setTimeout(resolve, 400));
+
+    it('A: our write H, external X, external revert to H is reported', async () => {
+      await openT0();
+      const target = path.join(dir, 'workflows', 'w1', 'workflow.ows.json');
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, 'H');
+      expectSelfWrites(dir, { 'workflows/w1/workflow.ows.json': 'H' });
+      owner.send.mockClear();
+      fire('add', target);
+      await settle();
+      expect(sentFor(target)).toBe(false);
+      await fsp.writeFile(target, 'X');
+      fire('add', target);
+      await vi.waitFor(() => expect(sentFor(target)).toBe(true));
+      owner.send.mockClear();
+      await fsp.writeFile(target, 'H');
+      fire('add', target);
+      await vi.waitFor(() => expect(sentFor(target)).toBe(true));
+    });
+
+    it('B: our delete, external re-add, external delete is reported', async () => {
+      await openT0();
+      const target = path.join(dir, 'workflows', 'w1', 'workflow.ows.json');
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      expectSelfWrites(dir, { 'workflows/w1/workflow.ows.json': null });
+      owner.send.mockClear();
+      fire('unlink', target);
+      await settle();
+      expect(sentFor(target)).toBe(false);
+      await fsp.writeFile(target, 'again');
+      fire('add', target);
+      await vi.waitFor(() => expect(sentFor(target)).toBe(true));
+      owner.send.mockClear();
+      await fsp.rm(target);
+      fire('unlink', target);
+      await vi.waitFor(() => expect(sentFor(target)).toBe(true));
+    });
+
+    it('a failed workflow delete leaves no expectation behind', async () => {
+      await openT0();
+      registerOwsWorkspaceHandlerIPC();
+      const result = await call(IPC.owsWorkspace.delete, { directoryPath: dir, workflowId: 'w9' });
+      expect(result.ok).toBe(false);
+      const target = path.join(dir, 'workflows', 'w9', 'workflow.ows.json');
+      owner.send.mockClear();
+      fire('unlink', target);
+      await vi.waitFor(() => expect(sentFor(target)).toBe(true));
+    });
+  });
 });

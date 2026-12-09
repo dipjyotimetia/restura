@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/store/useFileCollectionStore', () => ({
   syncFileCollection: mocks.syncFileCollection,
+  // The real keepLocalVersion saves (non-git origin) and removes the conflict on success.
+  keepLocalVersion: async (c: { collectionId: string; itemId?: string }) => {
+    const result = await mocks.syncFileCollection(c.collectionId);
+    if (result.success) mocks.removeConflict(c.collectionId, c.itemId);
+    return result;
+  },
   loadCollectionFromDirectory: mocks.loadCollectionFromDirectory,
   useFileCollectionStore: (
     selector: (state: { removeConflict: unknown; getFileInfo: unknown }) => unknown
@@ -34,6 +40,22 @@ describe('ConflictDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getFileInfo.mockReturnValue({ directoryPath: '/tmp/col' });
+  });
+
+  it("after git, offers Load git's version and shows the git wording", () => {
+    render(
+      <ConflictDialog
+        conflict={{
+          ...conflict,
+          origin: 'git',
+          unsavedSecrets: true,
+          message: 'Git already changed',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: "Load git's version" })).toBeTruthy();
+    expect(screen.getAllByText(/Git already changed/).length).toBeGreaterThan(0);
   });
 
   it('keeps the conflict open and toasts when saving the local version fails', async () => {

@@ -15,9 +15,9 @@ import {
 } from '@/components/ui/dialog';
 import type { ConflictState } from '@/store/useFileCollectionStore';
 import {
+  keepLocalVersion,
   loadCollectionFromDirectory,
   resolveFolderSyncConflict,
-  syncFileCollection,
   useFileCollectionStore,
 } from '@/store/useFileCollectionStore';
 
@@ -98,14 +98,13 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
   const handleKeepLocal = async () => {
     setIsLoading(true);
     try {
-      // Save local version to disk. On failure keep the conflict and the
-      // dialog open so the user can retry or choose the disk version instead.
-      const result = await syncFileCollection(conflict.collectionId);
+      // Save the local version (after git: keep it unsaved, never re-save). On
+      // failure keep the conflict and the dialog open so the user can retry.
+      const result = await keepLocalVersion(conflict);
       if (!result.success) {
         toast.error(result.error ?? 'Failed to save the local version to disk');
         return;
       }
-      removeConflict(conflict.collectionId, conflict.itemId);
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to resolve the conflict');
@@ -186,7 +185,7 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
 
         <DialogFooter className="gap-2 sm:gap-0">
           <Button variant="outline" onClick={handleLoadExternal} disabled={isLoading}>
-            Load external
+            {conflict.origin === 'git' ? "Load git's version" : 'Load external'}
           </Button>
           <Button onClick={handleKeepLocal} disabled={isLoading}>
             {isLoading ? 'Saving...' : 'Keep local'}

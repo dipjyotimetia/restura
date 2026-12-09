@@ -40,6 +40,8 @@ export interface ConflictState {
   syncConflicts?: GitMergeConflictDetail[];
   /** Folder sync: not auto-merged because unsaved secrets exist only in memory. */
   unsavedSecrets?: boolean;
+  /** 'git': an in-app git operation already changed the files on disk. */
+  origin?: 'external' | 'git';
 }
 
 export { FOLDER_SYNC_CONFLICT_ID } from './lib/folderSyncActions';
@@ -311,6 +313,7 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
     const info = useFileCollectionStore.getState().fileCollections[collectionId];
     const clean = isCleanFileCollection(info);
     const enabled = await electron.setFolderSync?.(directoryPath, true, clean);
+    if (info && enabled && !enabled.success) reportEnableFailure(info, enabled.error);
     // A copy that landed while the app was closed loaded as a duplicate: reload gated.
     if (clean && info && (enabled?.copiesFound ?? 0) > 0) await reloadUnlessLocalSecrets(info);
   }
@@ -323,7 +326,7 @@ const folderSync = createFolderSyncActions({
 });
 export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConflict } = folderSync;
 const { showFolderSyncConflicts, mergeExternalIntoDirty, raiseDirtyConflict } = folderSync;
-const { reloadUnlessLocalSecrets } = folderSync;
+const { reloadUnlessLocalSecrets, reportEnableFailure } = folderSync;
 
 /**
  * Reload after an in-app git operation changed the files (checkout, pull,
@@ -332,8 +335,11 @@ const { reloadUnlessLocalSecrets } = folderSync;
  * load stays for first open, watcher restore and the dialog's Load external.
  */
 export async function reloadAfterGitChange(
-  directoryPath: string
+  directoryPath: string,
+  worktreeChanged: boolean
 ): Promise<{ success: boolean; error?: string }> {
+  // Git changed nothing on disk (up-to-date Sync, push only): nothing to reload or ask.
+  if (!worktreeChanged) return { success: true };
   const info = Object.values(useFileCollectionStore.getState().fileCollections).find(
     (candidate) => candidate.directoryPath === directoryPath
   );
@@ -459,6 +465,26 @@ export async function saveCollectionToDirectory(
   }
 
   return result;
+}
+
+/**
+ * The conflict dialog's Keep local. After an in-app git operation it never
+ * writes: re-saving would overwrite what git just brought in and the next Sync
+ * would push that as a revert. The version stays in the app, unsaved, and a
+ * later save goes through the normal save path. Otherwise it saves now.
+ */
+export async function keepLocalVersion(
+  conflict: ConflictState
+): Promise<{ success: boolean; error?: string }> {
+  const store = useFileCollectionStore.getState();
+  if (conflict.origin === 'git') {
+    store.removeConflict(conflict.collectionId, conflict.itemId);
+    store.updateSyncState(conflict.collectionId, 'modified');
+    return { success: true };
+  }
+  const result = await syncFileCollection(conflict.collectionId);
+  if (result.success) store.removeConflict(conflict.collectionId, conflict.itemId);
+  return result.success ? { success: true } : { success: false, error: result.error };
 }
 
 // Sync a file collection (save current state to disk)

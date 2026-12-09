@@ -450,6 +450,8 @@ async function handleWatchEvent(
     if (expected === actual) {
       return;
     }
+    // Used once: a stale expectation must never hide a later external revert.
+    state.expected.delete(event.filePath);
   }
 
   if (event.type === 'change') {
@@ -733,6 +735,14 @@ export function expectSelfWrites(directoryPath: string, files: Record<string, st
   const dirKey = watcherKey(directoryPath);
   const active = activeWatchers.get(dirKey);
   if (active) recordSelfWrites(dirKey, active.directoryPath, files);
+}
+
+/** Drop expectations for a write that did not happen. */
+export function forgetSelfWrites(directoryPath: string, relativePaths: string[]) {
+  const active = activeWatchers.get(watcherKey(directoryPath));
+  const state = selfWriteStates.get(watcherKey(directoryPath));
+  for (const rel of relativePaths)
+    state?.expected.delete(path.join(active?.directoryPath ?? directoryPath, rel));
 }
 
 /**
