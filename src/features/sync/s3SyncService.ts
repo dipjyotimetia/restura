@@ -609,6 +609,7 @@ export async function hydrateSyncBindings(): Promise<void> {
   const store = useSyncStore.getState();
   store.replaceBindings(electron ? unwrap(await electron.s3Sync.list()) : await loadBindingInfos());
   store.mergeBlankedSecrets(await loadBlankedNotices());
+  await removeOrphanedSyncState();
 }
 
 function logNoticeWriteFailure(error: unknown): void {
@@ -618,19 +619,61 @@ function logNoticeWriteFailure(error: unknown): void {
   );
 }
 
+function logCleanupFailure(error: unknown): void {
+  console.warn(
+    `[sync] could not unbind a deleted collection (${error instanceof Error ? error.name : 'unknown'})`
+  );
+}
+
+/** Waits for the collection store's persisted state, when it has one. */
+async function collectionsHydrated(): Promise<void> {
+  const persistApi = (
+    useCollectionStore as unknown as {
+      persist?: { hasHydrated: () => boolean; onFinishHydration: (fn: () => void) => () => void };
+    }
+  ).persist;
+  if (!persistApi || persistApi.hasHydrated()) return;
+  await new Promise<void>((resolve) => {
+    const stop = persistApi.onFinishHydration(() => {
+      stop();
+      resolve();
+    });
+  });
+}
+
 /**
- * Drops a collection's notice (memory and Dexie) when the collection is
- * removed. Only reacts to a removal (present before, gone now), so an
- * unhydrated, empty collection list never wipes notices. Returns unsubscribe.
+ * Bindings and notices whose collection no longer exists (deleted while sync
+ * was off, or before this tab subscribed) are fully unbound: binding, base,
+ * notice and, on desktop, the main-owned credential handles. The bucket is
+ * never touched. An empty collection list is treated as "not known yet" and
+ * removes nothing, so a failed or slow load can never wipe every binding.
  */
-export function installSyncNoticeCleanup(): () => void {
+async function removeOrphanedSyncState(): Promise<void> {
+  await collectionsHydrated();
+  const collections = useCollectionStore.getState().collections;
+  if (collections.length === 0) return;
+  const present = new Set(collections.map((c) => c.id));
+  const { bindings, blankedSecrets } = useSyncStore.getState();
+  const orphans = new Set(
+    [...Object.keys(bindings), ...Object.keys(blankedSecrets)].filter((id) => !present.has(id))
+  );
+  for (const id of orphans) await unbindCollection(id).catch(logCleanupFailure);
+}
+
+/**
+ * Deleting a collection fully unbinds it: binding, merge base, notice and
+ * session credentials (web) or main-owned handles (desktop). The bucket's
+ * objects stay. Only reacts to a removal (present before, gone now), so an
+ * unhydrated, empty collection list never unbinds anything. Returns unsubscribe.
+ */
+export function installSyncCollectionCleanup(): () => void {
   return useCollectionStore.subscribe((state, previous) => {
     if (state.collections === previous.collections) return;
     const now = new Set(state.collections.map((c) => c.id));
+    const sync = useSyncStore.getState();
     for (const { id } of previous.collections) {
-      if (!now.has(id) && useSyncStore.getState().blankedSecrets[id]) {
-        void dismissBlankedSecretsNotice(id).catch(logNoticeWriteFailure);
-      }
+      if (now.has(id) || (!sync.bindings[id] && !sync.blankedSecrets[id])) continue;
+      void unbindCollection(id).catch(logCleanupFailure);
     }
   });
 }

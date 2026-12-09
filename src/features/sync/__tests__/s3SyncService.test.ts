@@ -21,7 +21,7 @@ import {
   dismissBlankedSecretsNotice,
   hasSessionCredentials,
   hydrateSyncBindings,
-  installSyncNoticeCleanup,
+  installSyncCollectionCleanup,
   pullCollectionFromBucket,
   resolveApplyConflicts,
   syncNow,
@@ -295,12 +295,89 @@ describe('web bucket sync service', () => {
     expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
     expect(Object.keys(await loadBlankedNotices())).toEqual(['col-x']);
 
-    const stop = installSyncNoticeCleanup();
+    const stop = installSyncCollectionCleanup();
     useCollectionStore.getState().addCollection({ ...sampleCollection(), id: 'col-x' });
     useCollectionStore.getState().removeCollection('col-x');
     await vi.waitFor(async () => expect(await loadBlankedNotices()).toEqual({}));
     expect(useSyncStore.getState().blankedSecrets['col-x']).toBeUndefined();
     stop();
+  });
+
+  it('deleting a bound collection fully unbinds it (bucket untouched)', async () => {
+    const bucket = workerBucket();
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    const entry = { itemId: 'r1', kind: 'item' as const, label: 'Ping', fields: ['x'] };
+    useSyncStore.getState().addBlankedSecrets('col-pull', [entry]);
+    await saveBlankedNotice('col-pull', [entry]);
+    const objects = [...bucket.store.keys()].sort();
+
+    const stop = installSyncCollectionCleanup();
+    useCollectionStore.getState().removeCollection('col-pull');
+    await vi.waitFor(async () => expect(await loadBindingInfos()).toEqual([]));
+    stop();
+    expect(useSyncStore.getState().bindings).toEqual({});
+    expect(hasSessionCredentials('col-pull')).toBe(false);
+    expect(await loadSyncBase('col-pull')).toBeUndefined();
+    expect(await loadBlankedNotices()).toEqual({});
+    expect([...bucket.store.keys()].sort()).toEqual(objects);
+  });
+
+  it('hydration removes bindings whose collection no longer exists, never on an empty list', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    // Reload with an empty collection list (not loaded yet, or all deleted): keep everything.
+    useCollectionStore.setState({ collections: [] } as never);
+    useSyncStore.setState({ bindings: {}, runtime: {} });
+    await hydrateSyncBindings();
+    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+    // Deleted while sync was off: another collection exists, col-pull does not.
+    useCollectionStore.setState({
+      collections: [{ ...sampleCollection(), id: 'col-other' }],
+    } as never);
+    useSyncStore.setState({ bindings: {}, runtime: {} });
+    await hydrateSyncBindings();
+    expect(useSyncStore.getState().bindings).toEqual({});
+    expect(await loadBindingInfos()).toEqual([]);
+    expect(await loadSyncBase('col-pull')).toBeUndefined();
+  });
+
+  it('desktop: deleting a collection, or finding it gone at hydration, unbinds it in main', async () => {
+    const binding = {
+      collectionId: 'col-desk',
+      endpoint: 'https://s3.us-east-1.amazonaws.com',
+      region: 'us-east-1',
+      bucket: 'team-bucket',
+      prefix: 'restura',
+      addressing: 'virtual' as const,
+      accessKeyId: 'AKIDDESK',
+      encrypt: false,
+    };
+    const unbound: string[] = [];
+    let listed = [binding, { ...binding, collectionId: 'col-gone' }];
+    vi.stubGlobal('electron', {
+      s3Sync: {
+        list: async () => ({ ok: true, result: listed }),
+        unbind: async (id: string) => {
+          unbound.push(id);
+          listed = listed.filter((b) => b.collectionId !== id);
+          return { ok: true, result: true };
+        },
+      },
+    });
+    useCollectionStore.getState().addCollection({ ...sampleCollection(), id: 'col-desk' });
+    await hydrateSyncBindings();
+    expect(unbound).toEqual(['col-gone']);
+    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-desk']);
+
+    const stop = installSyncCollectionCleanup();
+    useCollectionStore.getState().removeCollection('col-desk');
+    await vi.waitFor(() => expect(useSyncStore.getState().bindings).toEqual({}));
+    stop();
+    expect(unbound).toEqual(['col-gone', 'col-desk']);
   });
 
   it('round 5: hydration merges persisted notices with the ones in memory', async () => {
