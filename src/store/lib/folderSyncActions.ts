@@ -19,8 +19,13 @@ import { reconcileCollectionIds } from './reconcileCollectionIds';
 export type DirtyMergeOutcome = 'merged' | 'manual' | 'local-secrets';
 
 export const LOCAL_SECRETS_MESSAGE =
-  'This collection has unsaved secrets, so external changes cannot be merged automatically. ' +
-  'Save first, or move the secret to the vault, then load the external version.';
+  'This collection holds secret values that exist only in this window, so the external change ' +
+  'cannot be merged automatically. Move them to the vault (a secret handle) to merge next time. ' +
+  'Keep local saves your version and archives the external change; Load external loses the ' +
+  'unsaved secrets.';
+
+const DIRTY_CONFLICT_MESSAGE =
+  'Files changed externally while this collection has unsaved local changes';
 
 /** `itemId` of the folder-sync conflict entry (one per collection). */
 export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
@@ -126,13 +131,50 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     // Unsaved edits must survive: merge in memory instead of reloading over them.
     const current = deps.getFileStore().fileCollections[collectionId] ?? info;
     if (!isCleanFileCollection(current)) {
+      // Not adopted: the ordinary keep-local / load-external conflict, so the
+      // next save cannot silently overwrite the resolved file.
       const outcome = await mergeExternalIntoDirty(current);
-      if (outcome === 'merged') return null;
-      if (outcome === 'local-secrets') return `Resolved on disk. ${LOCAL_SECRETS_MESSAGE}`;
-      return 'Resolved on disk; your unsaved edits overlap it. Keep local or load the disk version.';
+      if (outcome !== 'merged') raiseDirtyConflict(current, outcome === 'local-secrets');
+      return null;
     }
-    const reload = await deps.reload(info.directoryPath);
+    const reload = await reloadUnlessLocalSecrets(info);
     return reload.success ? null : (reload.error ?? 'Reload failed');
+  }
+
+  /** Raise the keep-local / load-external choice for an external change. */
+  function raiseDirtyConflict(
+    info: FileCollectionInfo,
+    unsavedSecrets: boolean,
+    filePath: string = info.directoryPath,
+    externalModified: number = Date.now()
+  ): void {
+    const fileStore = deps.getFileStore();
+    fileStore.addConflict({
+      collectionId: info.collectionId,
+      itemName: filePath.split('/').pop() || 'Unknown',
+      filePath,
+      localModified: info.lastSynced,
+      externalModified,
+      message: unsavedSecrets ? LOCAL_SECRETS_MESSAGE : DIRTY_CONFLICT_MESSAGE,
+      ...(unsavedSecrets ? { unsavedSecrets } : {}),
+    });
+    fileStore.updateSyncState(info.collectionId, 'conflict');
+  }
+
+  /**
+   * A clean in-place reload would drop secret values that exist only in memory:
+   * with folder sync on, ask instead (keep local / load external).
+   */
+  async function reloadUnlessLocalSecrets(
+    info: FileCollectionInfo,
+    filePath?: string
+  ): Promise<{ success: boolean; error?: string }> {
+    const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+    if (collection && hasLocalOnlySecrets(collection)) {
+      raiseDirtyConflict(info, true, filePath);
+      return { success: true };
+    }
+    return deps.reload(info.directoryPath);
   }
 
   /**
@@ -171,5 +213,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     resolveFolderSyncConflict,
     showFolderSyncConflicts,
     mergeExternalIntoDirty,
+    raiseDirtyConflict,
+    reloadUnlessLocalSecrets,
   };
 }

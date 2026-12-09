@@ -151,8 +151,10 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
             {conflict.unsavedSecrets ? (
               <>
                 {' '}
-                It can't be merged automatically while this collection has unsaved secrets. Save
-                first, or move the secret to the vault, then load the external version.
+                It can't be merged automatically: this collection holds secret values that exist
+                only in this window. Move them to the vault (a secret handle) so future changes
+                merge. Keep local saves your version and archives the external change; Load external
+                loses the unsaved secrets.
               </>
             ) : null}
           </DialogDescription>

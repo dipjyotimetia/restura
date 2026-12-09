@@ -273,16 +273,24 @@ export async function onCollectionLoaded(
   await recordBase(directoryPath, files);
 }
 
+/**
+ * `written` maps a file to the sha256 this renderer wrote (save fingerprints):
+ * a file whose disk hash no longer matches changed externally since, so it is
+ * not recorded as our own.
+ */
 async function recordSelf(
   directoryPath: string,
   relativePaths: string[],
-  removed: string[] = []
+  removed: string[] = [],
+  written: Record<string, string> = {}
 ): Promise<void> {
   const dirKey = host.watcherKey(directoryPath);
   const map = selfSnapshots.get(dirKey) ?? new Map();
   selfSnapshots.set(dirKey, map);
   for (const relativePath of relativePaths) {
     const raw = await readOrNull(path.join(directoryPath, relativePath));
+    const expected = written[relativePath];
+    if (raw !== null && expected !== undefined && sha256Hex(raw) !== expected) continue;
     if (raw === null) map.delete(relativePath);
     else
       map.set(relativePath, {
@@ -317,11 +325,12 @@ export async function beforeCollectionSave(directoryPath: string): Promise<void>
 /** After a save: this renderer's own write is not an external change. */
 export async function onCollectionSaved(
   directoryPath: string,
-  written: string[],
+  fingerprints: Record<string, string>,
   removed: string[]
 ): Promise<void> {
   if (!folderSyncDirs.has(host.watcherKey(directoryPath))) return;
-  await recordSelf(directoryPath, await withRootFile(directoryPath, written), removed);
+  const files = await withRootFile(directoryPath, Object.keys(fingerprints));
+  await recordSelf(directoryPath, files, removed, fingerprints);
 }
 
 async function recordBase(directoryPath: string, relativePaths: string[]): Promise<void> {
@@ -581,9 +590,21 @@ export async function setFolderSync(
       await recordBase(directoryPath, managed);
       await recordSelf(directoryPath, managed);
     } else {
+      // Unsaved edits: keep the base, and hand files that changed on disk since
+      // it to the renderer's dirty path (in-memory merge or keep/load dialog).
       const missing: string[] = [];
       for (const relativePath of managed) {
-        if (!(await getBaseStore().get(dirKey, relativePath))) missing.push(relativePath);
+        const base = await getBaseStore().get(dirKey, relativePath);
+        if (!base) {
+          missing.push(relativePath);
+          continue;
+        }
+        const filePath = path.join(directoryPath, relativePath);
+        const disk = await readOrNull(filePath);
+        if (disk === null || sha256Hex(disk) !== base.sha256) {
+          const type = disk === null ? 'deleted' : 'modified';
+          host.sendFileChange(dirKey, { type, filePath, directoryPath });
+        }
       }
       await recordBase(directoryPath, missing);
     }
@@ -620,8 +641,13 @@ export async function mergeExternalChanges(
   let scratch: string | null = null;
   try {
     const localFiles = collectionToLayoutFiles(internalToOC(redactCollectionSecrets(collection)));
+    // A real gated walk, not just what is known: a teammate's new request file is a change.
+    const walked = await loadCollectionDirectory(
+      directoryPath,
+      folderSyncLoadOptions(directoryPath)
+    );
     const onDisk = await withRootFile(directoryPath, [
-      ...(await managedSet(dirKey, directoryPath)),
+      ...new Set([...(await managedSet(dirKey, directoryPath)), ...walked.managedFiles]),
     ]);
     if (onDisk.includes('opencollection.yaml') && !onDisk.includes('opencollection.yml')) {
       const root = localFiles['opencollection.yml'];

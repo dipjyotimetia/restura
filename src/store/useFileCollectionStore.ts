@@ -312,7 +312,7 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
     const clean = isCleanFileCollection(info);
     const enabled = await electron.setFolderSync?.(directoryPath, true, clean);
     // A copy that landed while the app was closed loaded as a duplicate: reload gated.
-    if (clean && (enabled?.copiesFound ?? 0) > 0) await loadCollectionFromDirectory(directoryPath);
+    if (clean && info && (enabled?.copiesFound ?? 0) > 0) await reloadUnlessLocalSecrets(info);
   }
 }
 
@@ -322,7 +322,8 @@ const folderSync = createFolderSyncActions({
   reload: (directoryPath) => loadCollectionFromDirectory(directoryPath),
 });
 export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConflict } = folderSync;
-const { showFolderSyncConflicts, mergeExternalIntoDirty } = folderSync;
+const { showFolderSyncConflicts, mergeExternalIntoDirty, raiseDirtyConflict } = folderSync;
+const { reloadUnlessLocalSecrets } = folderSync;
 
 export async function loadCollectionFromDirectory(directoryPath: string): Promise<{
   success: boolean;
@@ -648,18 +649,13 @@ export function initFileCollectionWatcher(): void {
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
     if (!isCleanFileCollection(fileInfo)) {
-      const raiseConflict = (unsavedSecrets = false) => {
-        fileStore.addConflict({
-          collectionId: fileInfo.collectionId,
-          itemName: event.filePath.split('/').pop() || 'Unknown',
-          filePath: event.filePath,
-          localModified: fileInfo.lastSynced,
-          externalModified: event.lastModified || Date.now(),
-          message: 'Files changed externally while this collection has unsaved local changes',
-          ...(unsavedSecrets ? { unsavedSecrets } : {}),
-        });
-        fileStore.updateSyncState(fileInfo.collectionId, 'conflict');
-      };
+      const raiseConflict = (unsavedSecrets = false) =>
+        raiseDirtyConflict(
+          fileInfo,
+          unsavedSecrets,
+          event.filePath,
+          event.lastModified || Date.now()
+        );
       // Folder sync: try a per-file 3-way merge first; fall back to the old choice.
       if (isFolderSyncActive() && fileInfo.syncState !== 'conflict') {
         void mergeExternalIntoDirty(fileInfo)
@@ -689,7 +685,10 @@ export function initFileCollectionWatcher(): void {
     }
 
     const scheduleReload = () =>
-      loadCollectionFromDirectory(fileInfo.directoryPath)
+      (isFolderSyncActive()
+        ? reloadUnlessLocalSecrets(fileInfo, event.filePath)
+        : loadCollectionFromDirectory(fileInfo.directoryPath)
+      )
         .then((result) => {
           if (!result.success) {
             fileStore.updateSyncState(fileInfo.collectionId, 'error', result.error);

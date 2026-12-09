@@ -5,11 +5,13 @@
  * them, the client keeps both and writes the loser next to the original under
  * a provider-specific "conflict copy" name. Clients also leave placeholders
  * (iCloud `.name.icloud` for files not downloaded yet) and partial/temporary
- * files while transferring. Readers must never load any of these as a
- * collection item: a conflict copy is merged into its original, a placeholder
- * or partial file is skipped until the real file lands.
+ * files while transferring. With folder sync on, the Electron loader never
+ * loads these as collection items: a conflict copy is merged into its original,
+ * a placeholder or partial file is skipped until the real file lands.
  *
  * Pure and runtime-neutral: used by the Electron folder watcher and the CLI.
+ * The CLI only filters these out of OWS `workflows/` folders; it reads request
+ * files (conflict copies included) as an ordinary OpenCollection directory.
  * Paths are relative POSIX paths (Windows separators are normalised).
  */
 

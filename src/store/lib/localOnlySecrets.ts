@@ -10,13 +10,12 @@ import type { Collection } from '@/types';
  * So while such a value exists the merge is never adopted automatically; the
  * user chooses keep local / load external instead (fail closed).
  *
- * True when redaction would change anything outside the `_oc` provenance bag
- * (which mirrors disk and is redacted on every save anyway).
+ * True when redaction would change anything, `_oc` provenance bags included:
+ * after an import and a save the bag still holds plaintext in memory (WebSocket
+ * or opaque auth, nested OAuth2 credentials, passphrases, proxy passwords) that
+ * disk no longer has. A plaintext value that is also on disk counts too (fail
+ * closed); saving once rewrites it redacted and clears the condition.
  */
 export function hasLocalOnlySecrets(local: Collection): boolean {
-  return stableJson(local) !== stableJson(redactCollectionSecrets(local));
-}
-
-function stableJson(value: unknown): string {
-  return JSON.stringify(value, (key, inner) => (key === '_oc' ? undefined : inner));
+  return JSON.stringify(local) !== JSON.stringify(redactCollectionSecrets(local));
 }

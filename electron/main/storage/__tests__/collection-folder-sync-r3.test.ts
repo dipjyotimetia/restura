@@ -14,6 +14,16 @@ const h = vi.hoisted(() => ({
   userData: '/tmp/x',
   handle: vi.fn(),
   watchers: [] as Array<{ listeners: Map<string, (filePath: string) => void> }>,
+  current: null as unknown,
+  update: vi.fn(),
+}));
+
+// The renderer half: the real mergeExternalIntoDirty against a stub collection store.
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('../../../../src/store/useCollectionStore', () => ({
+  useCollectionStore: {
+    getState: () => ({ getCollectionById: () => h.current, updateCollection: h.update }),
+  },
 }));
 
 vi.mock('electron', () => ({
@@ -46,16 +56,12 @@ import { cleanupCollectionWatchers, registerCollectionManagerIPC } from '../coll
 import { resetGrantedCollectionRootsForTests } from '../file-operations';
 import { archive } from '../folder-sync-fs';
 
-// The renderer's merge steps, loaded at runtime: the electron tsconfig does not
-// resolve the renderer's `@/` alias, and this test drives both halves end to end.
+// The renderer's folder-sync actions, loaded at runtime: the electron tsconfig
+// does not resolve the renderer's `@/` alias, and this test drives both halves.
 const RENDERER_LIB = '../../../../src/store/lib';
-// biome-ignore lint/suspicious/noExplicitAny: renderer modules loaded without types
+// biome-ignore lint/suspicious/noExplicitAny: renderer module loaded without types
 async function rendererLib(): Promise<any> {
-  const [ids, secrets] = await Promise.all([
-    import(/* @vite-ignore */ `${RENDERER_LIB}/reconcileCollectionIds`),
-    import(/* @vite-ignore */ `${RENDERER_LIB}/localOnlySecrets`),
-  ]);
-  return { ...ids, ...secrets };
+  return import(/* @vite-ignore */ `${RENDERER_LIB}/folderSyncActions`);
 }
 
 const owner = { id: 7, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), send: vi.fn() };
@@ -161,16 +167,38 @@ describe('folder sync review round 3', () => {
   }
   // biome-ignore lint/suspicious/noExplicitAny: collection JSON in tests
   const rendererMerge = async (local: any) => {
-    const result = await call(IPC.collection.mergeExternal, [local, dir]);
-    if (!result.success || result.status !== 'merged') return { result, grafted: undefined };
+    h.current = local;
+    h.update.mockClear();
+    // biome-ignore lint/suspicious/noExplicitAny: IPC result
+    let result: any;
+    const { createFolderSyncActions } = await rendererLib();
+    const actions = createFolderSyncActions({
+      getElectron: () => ({
+        mergeExternal: async (collection: unknown, directoryPath: string) => {
+          result = await call(IPC.collection.mergeExternal, [collection, directoryPath]);
+          return result;
+        },
+      }),
+      getFileStore: () => ({
+        fileCollections: {},
+        conflicts: [],
+        addConflict: vi.fn(),
+        removeConflict: vi.fn(),
+        updateSyncState: vi.fn(),
+      }),
+      reload: vi.fn(),
+    });
+    const outcome = await actions.mergeExternalIntoDirty({
+      collectionId: local.id,
+      directoryPath: dir,
+      syncState: 'modified',
+      lastSynced: 0,
+      isWatching: true,
+    });
     const ipcLeak = JSON.stringify(result).includes('SEKRET');
-    const merged = result.collection;
-    merged.id = local.id;
-    const { reconcileCollectionIds, hasLocalOnlySecrets } = await rendererLib();
-    reconcileCollectionIds(local, merged);
-    // What the renderer would adopt; null = the keep-local / load-external dialog.
-    const grafted = hasLocalOnlySecrets(local) ? null : merged;
-    return { result, grafted, ipcLeak };
+    // What the renderer adopted; null = the keep-local / load-external dialog.
+    const grafted = outcome === 'merged' ? (h.update.mock.calls.at(-1)?.[1] ?? null) : null;
+    return { result, outcome, grafted, ipcLeak };
   };
   /** T0 with Authorization header + bearer saved (blank on disk); plaintext only in memory. */
   async function openWithSecrets() {
@@ -302,5 +330,41 @@ describe('folder sync review round 3', () => {
     expect(res).toMatchObject({ success: true });
     expect(await disk()).toBe(d);
     expect(await fsp.readFile(lo, 'utf8').catch(() => null)).toBeNull();
+  });
+  it('a new external file while the renderer is dirty is an external change, not an echo', async () => {
+    const t0 = await openT0();
+    const d = await disk();
+    await fsp.writeFile(
+      path.join(dir, 'orders.yml'),
+      d.replace('Users', 'Orders').replace('https://t0.test/users', 'https://t0.test/orders')
+    );
+    const dirty = structuredClone(t0);
+    firstRequest(dirty).method = 'PUT';
+    const { result, outcome, grafted } = await rendererMerge(dirty);
+    expect(result.status).toBe('merged');
+    expect(outcome).toBe('merged');
+    expect(((grafted as Json).items as Json[]).map((i) => i.name).sort()).toEqual([
+      'Orders',
+      'Users',
+    ]);
+  });
+
+  it('enable with a dirty renderer reports files that changed on disk since the base', async () => {
+    await openT0();
+    expect(await call(IPC.collection.setFolderSync, [dir, false])).toMatchObject({
+      success: true,
+    });
+    await fsp.writeFile(file, (await disk()).replace('https://t0.test/users', 'https://ext.test'));
+    owner.send.mockClear();
+    expect(await call(IPC.collection.setFolderSync, [dir, true, false])).toMatchObject({
+      success: true,
+    });
+    await vi.waitFor(() =>
+      expect(
+        owner.send.mock.calls.some(
+          ([c, e]) => c === EVENT.collectionFileChanged && (e as Json).filePath === file
+        )
+      ).toBe(true)
+    );
   });
 });

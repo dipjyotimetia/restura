@@ -115,6 +115,17 @@ Merging requires a clean working tree and an attached branch. Restura will not s
 
 See [workflows](/guides/workflows/) for portable workflows stored alongside collection files.
 
+## Folder sync on desktop
+
+Turn on **Settings > General > Folder sync** to keep an OpenCollection directory in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura detects the sync client's conflict copies and resolves them with the same field-level merge view as Git. Ambiguous names (for example `users 2.yaml`) always ask first, and **Keep both** keeps a hand-made file as its own request.
+
+When a file changes in the folder while you have unsaved edits, Restura merges the change into your edits in memory; nothing is written until you save. This automatic merge is turned off while the window holds values that Restura never writes to disk: an auth token or password, a secret-like header, query parameter or variable (such as `Authorization`, `token` or `apiToken`), even when its value is a `{{token}}` reference, or a plaintext secret in an imported file. Restura then asks you to choose:
+
+- **Keep local** saves your version; the external change is archived, not lost.
+- **Load external** loads the folder's version; the unsaved secret values are lost.
+
+Move secrets into the vault (a secret handle) so later changes merge automatically.
+
 ## Related
 
 - [Environments](/guides/environments/) — scope variables independently of collections.

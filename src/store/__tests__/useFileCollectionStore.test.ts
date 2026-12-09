@@ -997,3 +997,104 @@ describe('file collection operations', () => {
     expect(useFileCollectionStore.getState().getFileInfo('c1')?.isWatching).toBe(false);
   });
 });
+
+describe('folder sync: the onFileChanged handler with local-only secrets (ADR 0047)', () => {
+  const secretCollection = () => ({
+    id: 'c1',
+    name: 'Demo',
+    items: [
+      {
+        id: 'i1',
+        name: 'Users',
+        type: 'request' as const,
+        request: {
+          id: 'r1',
+          name: 'Users',
+          method: 'GET',
+          url: 'https://t0.test/users',
+          headers: [],
+          params: [],
+          body: { type: 'none' },
+          auth: { type: 'bearer', bearer: { token: 'IN-MEMORY-SEKRET' } },
+        },
+      },
+    ],
+  });
+  type Listener = (event: {
+    type: 'modified' | 'added' | 'deleted';
+    filePath: string;
+    directoryPath: string;
+    lastModified?: number;
+  }) => void;
+
+  async function setup(syncState: 'synced' | 'modified', mergeStatus = 'unchanged') {
+    const { useFileCollectionStore, initFileCollectionWatcher, cleanupFileCollectionWatcher } =
+      await import('../useFileCollectionStore');
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { useSettingsStore } = await import('../useSettingsStore');
+    cleanupFileCollectionWatcher();
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { enabled: true } },
+    }));
+    let onFileChanged: Listener | undefined;
+    const loadFromDirectory = vi.fn(async () => ({
+      success: true,
+      collection: secretCollection(),
+    }));
+    const mergeExternal = vi.fn(async () => ({ success: true, status: mergeStatus }));
+    installElectronCollections({
+      onFileChanged: vi.fn((listener: Listener) => {
+        onFileChanged = listener;
+        return vi.fn();
+      }),
+      loadFromDirectory,
+      mergeExternal,
+    } as never);
+    useFileCollectionStore.setState({ fileCollections: {}, conflicts: [], defaultDirectory: null });
+    useCollectionStore.setState({ collections: [secretCollection() as never] });
+    useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
+    useFileCollectionStore.getState().updateSyncState('c1', syncState);
+    initFileCollectionWatcher();
+    return { useFileCollectionStore, onFileChanged, loadFromDirectory, mergeExternal };
+  }
+
+  afterEach(async () => {
+    const { cleanupFileCollectionWatcher } = await import('../useFileCollectionStore');
+    const { useSettingsStore } = await import('../useSettingsStore');
+    cleanupFileCollectionWatcher();
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { enabled: false } },
+    }));
+    delete (window as unknown as WindowWithElectron).electron;
+  });
+
+  it('an echo of our own write ("unchanged") with secrets present raises nothing', async () => {
+    const { useFileCollectionStore, onFileChanged, mergeExternal } = await setup('modified');
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() => expect(mergeExternal).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+  });
+
+  it('a clean collection holding in-memory secrets is not reloaded over: it gets the dialog', async () => {
+    const { useFileCollectionStore, onFileChanged, loadFromDirectory } = await setup('synced');
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
+      filePath: '/tmp/demo/users.yml',
+      unsavedSecrets: true,
+    });
+  });
+});

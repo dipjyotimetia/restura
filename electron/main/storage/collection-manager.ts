@@ -404,11 +404,7 @@ async function saveCollectionToDirectory(
       if (filePath) writeState.expected.set(filePath, null);
     }
     writeState.active = false;
-    await onCollectionSaved(
-      directoryPath,
-      Object.keys(saveResult.fingerprints),
-      saveResult.removedFiles
-    );
+    await onCollectionSaved(directoryPath, saveResult.fingerprints, saveResult.removedFiles);
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
     return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
       ? { success: true, redactions }

@@ -63,7 +63,10 @@ function setup(info: Partial<FileCollectionInfo>) {
 }
 
 describe('folder sync renderer actions', () => {
-  beforeEach(() => collections.updateCollection.mockClear());
+  beforeEach(() => {
+    collections.updateCollection.mockClear();
+    collections.current = { id: 'c1', name: 'C', items: [] };
+  });
 
   it('resolving while the collection has unsaved edits merges in memory instead of reloading', async () => {
     const { actions, electron, reload, store } = setup({ syncState: 'modified' });
@@ -103,7 +106,7 @@ describe('folder sync renderer actions', () => {
   });
 
   it('overlapping unsaved edits are not merged silently', async () => {
-    const { actions, electron } = setup({ syncState: 'modified' });
+    const { actions, electron, store } = setup({ syncState: 'modified' });
     electron.mergeExternal.mockResolvedValueOnce({
       success: true,
       status: 'conflicts',
@@ -114,8 +117,14 @@ describe('folder sync renderer actions', () => {
       kind: 'choice',
       choice: 'incoming',
     });
-    expect(error).toMatch(/unsaved edits/);
+    expect(error).toBeNull();
     expect(collections.updateCollection).not.toHaveBeenCalled();
+    // The ordinary keep-local / load-external conflict, so a save cannot silently win.
+    expect(store.addConflict).toHaveBeenLastCalledWith(
+      expect.objectContaining({ collectionId: 'c1', filePath: '/col' })
+    );
+    expect(store.addConflict.mock.calls.at(-1)?.[0]).not.toHaveProperty('unsavedSecrets');
+    expect(store.updateSyncState).toHaveBeenLastCalledWith('c1', 'conflict');
   });
 
   describe('dirty renderer holding local-only secrets: never auto-merge (fail closed)', () => {
@@ -139,6 +148,13 @@ describe('folder sync renderer actions', () => {
       ...extra,
     });
     const collectionWith = (extra: Json): Json => ({ id: 'c1', name: 'C', items: [], ...extra });
+    const dirtyInfo = {
+      collectionId: 'c1',
+      directoryPath: '/col',
+      syncState: 'modified' as const,
+      lastSynced: 0,
+      isWatching: true,
+    };
     const itemsOf = (c: Json) => c.items as Json[];
     const requestOfItem = (i: Json) => i.request as Json;
 
@@ -279,8 +295,8 @@ describe('folder sync renderer actions', () => {
       }
     );
 
-    it('resolve explains why the merge was not applied', async () => {
-      const { actions, electron } = setup({ syncState: 'modified' });
+    it('resolve raises the conflict and explains why the merge was not applied', async () => {
+      const { actions, electron, store } = setup({ syncState: 'modified' });
       collections.current = (cases[3]?.[1] as () => Json)();
       electron.mergeExternal.mockResolvedValueOnce({
         success: true,
@@ -291,8 +307,52 @@ describe('folder sync renderer actions', () => {
         conflictId: 'x',
         kind: 'keep-both',
       });
-      expect(error).toMatch(/unsaved secrets/);
+      expect(error).toBeNull();
       expect(collections.updateCollection).not.toHaveBeenCalled();
+      expect(store.addConflict).toHaveBeenLastCalledWith(
+        expect.objectContaining({ collectionId: 'c1', unsavedSecrets: true })
+      );
+      expect(store.updateSyncState).toHaveBeenLastCalledWith('c1', 'conflict');
+    });
+
+    it('a secret that lives only in an `_oc` bag (WebSocket token) also blocks the merge', async () => {
+      const { actions, electron } = setup({ syncState: 'modified' });
+      collections.current = collectionWith({
+        items: [
+          item({
+            _oc: {
+              info: { type: 'websocket', name: 'Users' },
+              websocket: { url: 'wss://t0.test', auth: { type: 'bearer', token: 'WS-SEKRET' } },
+            },
+          }),
+        ],
+      });
+      const merged = structuredClone(collections.current);
+      (requestOfItem(itemsOf(merged)[0] as Json) as Json).method = 'POST';
+      electron.mergeExternal.mockResolvedValueOnce({
+        success: true,
+        status: 'merged',
+        collection: merged as never,
+      });
+      expect(await actions.mergeExternalIntoDirty(dirtyInfo)).toBe('local-secrets');
+      expect(collections.updateCollection).not.toHaveBeenCalled();
+    });
+
+    it('a clean renderer holding local-only secrets is not reloaded over: it gets the dialog', async () => {
+      const { actions, reload, store } = setup({ syncState: 'synced' });
+      collections.current = (cases[3]?.[1] as () => Json)();
+      const error = await actions.resolveFolderSyncConflict('c1', {
+        conflictId: 'x',
+        kind: 'choice',
+        choice: 'incoming',
+      });
+      expect(error).toBeNull();
+      expect(reload).not.toHaveBeenCalled();
+      expect(store.addConflict).toHaveBeenLastCalledWith(
+        expect.objectContaining({ collectionId: 'c1', unsavedSecrets: true })
+      );
+      expect(await actions.reloadUnlessLocalSecrets(dirtyInfo)).toMatchObject({ success: true });
+      expect(reload).not.toHaveBeenCalled();
     });
 
     it('a dirty renderer without local-only secrets still auto-merges', async () => {
