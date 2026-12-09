@@ -633,4 +633,26 @@ describe('folder sync renderer actions', () => {
       });
     });
   });
+
+  it('words the merge toast for git while a git op runs', async () => {
+    const { toast } = await import('sonner');
+    const { actions } = setup({ syncState: 'modified' });
+    const info = {
+      collectionId: 'c1',
+      directoryPath: '/col',
+      syncState: 'modified' as const,
+      lastSynced: 0,
+      isWatching: true,
+    };
+    vi.mocked(toast.success).mockClear();
+    beginGitOp('/col');
+    try {
+      expect(await actions.mergeExternalIntoDirty(info)).toBe('merged');
+    } finally {
+      endGitOp('/col', 0);
+    }
+    expect(String(vi.mocked(toast.success).mock.calls.at(-1)?.[0])).toMatch(/git/i);
+    expect(await actions.mergeExternalIntoDirty(info)).toBe('merged');
+    expect(String(vi.mocked(toast.success).mock.calls.at(-1)?.[0])).toMatch(/synced folder/);
+  });
 });

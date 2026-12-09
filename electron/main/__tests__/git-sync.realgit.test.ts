@@ -7,6 +7,7 @@ import {
   rmSync,
   symlinkSync,
   unlinkSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -485,6 +486,33 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       write('users/new.yaml', requestYaml('https://x.example/new'));
       expect(await gitWorktreeFingerprint(dir)).not.toBe(edited);
     });
+
+    it('past the file-count cap the fingerprint is unknown', async () => {
+      expect(await gitWorktreeFingerprint(dir, { maxFiles: 1 })).toBeNull();
+      expect(await gitWorktreeFingerprint(dir)).toEqual(expect.any(String));
+    });
+
+    it('a file above the size cap is hashed by size and mtime, not read', async () => {
+      const big = path.join(dir, 'users/big.bin');
+      const when = new Date('2026-01-01T00:00:00Z');
+      write('users/big.bin', 'AAAAAAAA');
+      utimesSync(big, when, when);
+      const first = await gitWorktreeFingerprint(dir, { maxHashBytes: 4 });
+      write('users/big.bin', 'BBBBBBBB');
+      utimesSync(big, when, when);
+      expect(await gitWorktreeFingerprint(dir, { maxHashBytes: 4 })).toBe(first);
+      utimesSync(big, when, new Date('2026-01-02T00:00:00Z'));
+      expect(await gitWorktreeFingerprint(dir, { maxHashBytes: 4 })).not.toBe(first);
+    });
+
+    it.skipIf(process.platform === 'win32')(
+      'a FIFO in the folder is skipped, never opened',
+      async () => {
+        execFileSync('mkfifo', [path.join(dir, 'users/pipe')]);
+        await expect(gitWorktreeFingerprint(dir)).resolves.toEqual(expect.any(String));
+      },
+      5000
+    );
 
     it('refuses before committing when a merge is needed and outside files are dirty', async () => {
       remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });

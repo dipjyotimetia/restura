@@ -189,10 +189,12 @@ export interface ElectronGitAPI {
   ) => Promise<
     { ok: true; result: { remote: string } } | { ok: false; error: string; code?: string }
   >;
-  /** Hash of the collection folder's files (path + content); never the content itself. */
+  /** Hash of the collection folder's files (path + content); null when too large to tell. */
   worktreeFingerprint: (
     directoryPath: string
-  ) => Promise<{ ok: true; fingerprint: string } | { ok: false; error: string; code?: string }>;
+  ) => Promise<
+    { ok: true; fingerprint: string | null } | { ok: false; error: string; code?: string }
+  >;
 }
 
 export interface ElectronMockStatus {

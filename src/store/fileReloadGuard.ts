@@ -1,3 +1,4 @@
+import { isGitOpActive } from './lib/gitOpMarker';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from './useFileCollectionStore';
 
 /** Sync states that mean in-memory edits are not (yet) on disk. */
@@ -44,6 +45,8 @@ export function raiseReloadConflict(
     localModified: info.lastSynced,
     externalModified: Date.now(),
     message: 'Files changed externally while this collection has unsaved local changes',
+    // Git rewrote the files mid-load: Keep local must not re-save over them.
+    ...(isGitOpActive(directoryPath) ? { origin: 'git' as const } : {}),
   });
   store.updateSyncState(info.collectionId, 'conflict');
   return { success: false, error: 'Collection was edited while reloading; resolve the conflict' };

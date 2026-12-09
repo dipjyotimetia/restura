@@ -397,49 +397,47 @@ export function useGit(directoryPath: string | null) {
     [directoryPath, refresh]
   );
 
-  // Every git write runs with the directory marked (asGitOp).
-  const writes = useMemo(() => {
+  // Only operations that can rewrite collection files are marked (asGitOp).
+  const marked = useMemo(() => {
     const wrap =
       <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
       (...args: A) =>
         asGitOp(() => fn(...args));
     return {
-      init: wrap(init),
-      stage: wrap(stage),
-      unstage: wrap(unstage),
       discard: wrap(discard),
-      commit: wrap(commit),
-      createBranch: wrap(createBranch),
       checkout: wrap(checkout),
-      fetch: wrap(fetch),
       pull: wrap(pull),
-      push: wrap(push),
       startMerge: wrap(startMerge),
       resolveMergeConflict: wrap(resolveMergeConflict),
       abortMerge: wrap(abortMerge),
       completeMerge: wrap(completeMerge),
       sync: wrap(sync),
-      setRemote: wrap(setRemote),
     };
   }, [
     asGitOp,
-    init,
-    stage,
-    unstage,
     discard,
-    commit,
-    createBranch,
     checkout,
-    fetch,
     pull,
-    push,
     startMerge,
     resolveMergeConflict,
     abortMerge,
     completeMerge,
     sync,
-    setRemote,
   ]);
 
-  return { ...state, refresh, diff, getMergeConflict, ...writes };
+  return {
+    ...state,
+    refresh,
+    diff,
+    getMergeConflict,
+    init,
+    stage,
+    unstage,
+    commit,
+    createBranch,
+    fetch,
+    push,
+    setRemote,
+    ...marked,
+  };
 }

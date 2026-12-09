@@ -380,7 +380,11 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       // A lost ack is harmless: the next event merges the same change again.
       await electron.ackMergeExternal?.(info.directoryPath, result.mergeId).catch(() => null);
     }
-    toast.success('Merged changes from your synced folder. Save to keep them.');
+    toast.success(
+      isGitOpActive(info.directoryPath)
+        ? 'Merged the changes git brought in into your unsaved edits. Save to keep them.'
+        : 'Merged changes from your synced folder. Save to keep them.'
+    );
     return 'merged';
   }
 

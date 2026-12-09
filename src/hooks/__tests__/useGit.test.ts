@@ -558,4 +558,43 @@ describe('useGit worktree detection and the git-op marker (round 9)', () => {
     });
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, true);
   });
+
+  it('marks only operations that change the worktree', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    const seen: Record<string, boolean> = {};
+    const record = (name: string, value: unknown) =>
+      vi.fn(async () => {
+        seen[name] = isGitOpActive(DIRECTORY);
+        return value;
+      });
+    mocks.git.fetch = record('fetch', { ok: true, remote: { remote: 'origin' } });
+    mocks.git.push = record('push', { ok: true, result: {} });
+    mocks.git.add = record('stage', { ok: true, staged: true });
+    mocks.git.commit = record('commit', { ok: true, commit: {} });
+    mocks.git.discard = record('discard', { ok: true, discarded: true });
+    mocks.git.checkoutBranch = record('checkout', { ok: true, branch: 'main' });
+    const run = async (name: string, op: () => Promise<unknown>) => {
+      endGitOp(DIRECTORY, 0);
+      await act(async () => {
+        await op();
+      });
+      return name;
+    };
+    await run('fetch', () => result.current.fetch());
+    await run('push', () => result.current.push());
+    await run('stage', () => result.current.stage(['a']));
+    await run('commit', () => result.current.commit('m'));
+    await run('discard', () => result.current.discard(['a']));
+    await run('checkout', () => result.current.checkout('main'));
+    endGitOp(DIRECTORY, 0);
+    expect(seen).toEqual({
+      fetch: false,
+      push: false,
+      stage: false,
+      commit: false,
+      discard: true,
+      checkout: true,
+    });
+  });
 });
