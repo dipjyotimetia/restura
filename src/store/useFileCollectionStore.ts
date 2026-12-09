@@ -56,6 +56,8 @@ export interface FileCollectionInfo {
   error?: string;
   /** In-memory edits not on disk that `syncState` can't show (an `error` after a failed save or edit). */
   hasUnsavedChanges?: boolean;
+  /** Main could not turn folder sync on; only a successful enable clears it. */
+  folderSyncError?: string;
 }
 
 interface FileCollectionState {
@@ -75,6 +77,7 @@ interface FileCollectionState {
   markAsSynced: (collectionId: string) => void;
   setWatching: (collectionId: string, isWatching: boolean) => void;
   markUnsavedChanges: (collectionId: string) => void;
+  setFolderSyncError: (collectionId: string, error: string | undefined) => void;
   addConflict: (conflict: ConflictState) => void;
   removeConflict: (collectionId: string, itemId?: string) => void;
   clearConflicts: (collectionId: string) => void;
@@ -140,9 +143,10 @@ export const useFileCollectionStore = create<FileCollectionState>()(
               ...state.fileCollections,
               [collectionId]: {
                 ...existing,
-                syncState: 'synced',
+                // Saved, but folder sync is still off in main: keep saying so.
+                syncState: existing.folderSyncError ? 'error' : 'synced',
                 lastSynced: Date.now(),
-                error: undefined,
+                error: existing.folderSyncError,
                 hasUnsavedChanges: undefined,
               },
             },
@@ -169,6 +173,14 @@ export const useFileCollectionStore = create<FileCollectionState>()(
           const existing = state.fileCollections[collectionId];
           if (!existing || existing.hasUnsavedChanges) return state;
           const next = { ...existing, hasUnsavedChanges: true };
+          return { fileCollections: { ...state.fileCollections, [collectionId]: next } };
+        }),
+
+      setFolderSyncError: (collectionId, folderSyncError) =>
+        set((state) => {
+          const existing = state.fileCollections[collectionId];
+          if (!existing) return state;
+          const next = { ...existing, folderSyncError };
           return { fileCollections: { ...state.fileCollections, [collectionId]: next } };
         }),
 
@@ -314,6 +326,7 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
     const clean = isCleanFileCollection(info);
     const enabled = await electron.setFolderSync?.(directoryPath, true, clean);
     if (info && enabled && !enabled.success) reportEnableFailure(info, enabled.error);
+    else if (enabled?.success) clearEnableFailure(collectionId);
     // A copy that landed while the app was closed loaded as a duplicate: reload gated.
     if (clean && info && (enabled?.copiesFound ?? 0) > 0) await reloadUnlessLocalSecrets(info);
   }
@@ -326,7 +339,8 @@ const folderSync = createFolderSyncActions({
 });
 export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConflict } = folderSync;
 const { showFolderSyncConflicts, mergeExternalIntoDirty, raiseDirtyConflict } = folderSync;
-const { reloadUnlessLocalSecrets, reportEnableFailure } = folderSync;
+const { reloadUnlessLocalSecrets, reportEnableFailure, clearEnableFailure, applyGitChange } =
+  folderSync;
 
 /**
  * Reload after an in-app git operation changed the files (checkout, pull,
@@ -344,7 +358,7 @@ export async function reloadAfterGitChange(
     (candidate) => candidate.directoryPath === directoryPath
   );
   if (!info) return loadCollectionFromDirectory(directoryPath);
-  return reloadUnlessLocalSecrets(info, undefined, 'git');
+  return applyGitChange(info);
 }
 
 export async function loadCollectionFromDirectory(directoryPath: string): Promise<{

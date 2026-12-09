@@ -197,4 +197,19 @@ describe('ConflictDialog', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mocks.removeConflict).not.toHaveBeenCalled();
   });
+
+  it('Keep local after git never shows a saving state', async () => {
+    let release: (value: { success: boolean }) => void = () => {};
+    mocks.syncFileCollection.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    render(<ConflictDialog conflict={{ ...conflict, origin: 'git' }} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    expect(screen.queryByText(/Saving/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Keep local' })).toBeDisabled();
+    release({ success: true });
+  });
 });

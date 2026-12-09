@@ -28,6 +28,7 @@ const mocks = vi.hoisted(() => ({
     completeMerge: vi.fn(),
     sync: vi.fn(),
     setRemote: vi.fn(),
+    worktreeFingerprint: vi.fn(),
   },
 }));
 
@@ -40,6 +41,7 @@ vi.mock('@/store/useFileCollectionStore', () => ({
   reloadAfterGitChange: mocks.reloadAfterGitChange,
 }));
 
+import { endGitOp, isGitOpActive } from '@/store/lib/gitOpMarker';
 import { useGit } from '../useGit';
 
 const DIRECTORY = '/collections/example';
@@ -67,6 +69,7 @@ const COMMITS = [
 
 function useSuccessfulGitResults(): void {
   mocks.git.init.mockResolvedValue({ ok: true, initialized: true });
+  mocks.git.worktreeFingerprint.mockResolvedValue({ ok: true, fingerprint: 'fp-1' });
   mocks.git.status.mockResolvedValue({ ok: true, status: STATUS });
   mocks.git.log.mockResolvedValue({ ok: true, commits: COMMITS });
   mocks.git.diff.mockResolvedValue({ ok: true, diff: 'diff --git a/request.yaml b/request.yaml' });
@@ -304,12 +307,13 @@ describe('useGit', () => {
     expect(mocks.git.fetch).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.pull).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.push).toHaveBeenCalledWith(DIRECTORY);
-    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(2);
-    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(1, DIRECTORY, expect.any(Boolean));
-    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(2, DIRECTORY, expect.any(Boolean));
-    // Every successful mutating/sync action except diff refreshes the read model; checkout
-    // and pull also snapshot HEAD + status before and after (worktree-changed check).
-    expect(mocks.git.status).toHaveBeenCalledTimes(14);
+    // discard, checkout and pull can rewrite files: each goes through the git reload.
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(3);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, expect.any(Boolean));
+    // Every successful mutating/sync action except diff refreshes the read model once;
+    // the worktree-changed check uses the file fingerprint, not status.
+    expect(mocks.git.status).toHaveBeenCalledTimes(10);
+    expect(mocks.git.worktreeFingerprint).toHaveBeenCalledTimes(6);
   });
 
   it('returns action errors and does not reload collections for failed syncs', async () => {
@@ -395,13 +399,16 @@ describe('useGit sync', () => {
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).not.toBeNull());
     mocks.reloadAfterGitChange.mockClear();
+    mocks.git.worktreeFingerprint
+      .mockResolvedValueOnce({ ok: true, fingerprint: 'before' })
+      .mockResolvedValue({ ok: true, fingerprint: 'after' });
     await act(async () => {
       await result.current.sync();
     });
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, true);
   });
 
-  it('other git actions compare HEAD and status before and after', async () => {
+  it('other git actions compare the worktree files before and after', async () => {
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).not.toBeNull());
     mocks.reloadAfterGitChange.mockClear();
@@ -409,9 +416,9 @@ describe('useGit sync', () => {
       await result.current.checkout('main');
     });
     expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, false);
-    mocks.git.log
-      .mockResolvedValueOnce({ ok: true, commits: COMMITS })
-      .mockResolvedValue({ ok: true, commits: [{ ...COMMITS[0], sha: 'e'.repeat(40) }] });
+    mocks.git.worktreeFingerprint
+      .mockResolvedValueOnce({ ok: true, fingerprint: 'before' })
+      .mockResolvedValue({ ok: true, fingerprint: 'after' });
     await act(async () => {
       await result.current.pull();
     });
@@ -450,5 +457,105 @@ describe('useGit sync', () => {
     expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(3);
     expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, expect.any(Boolean));
+  });
+});
+
+describe('useGit worktree detection and the git-op marker (round 9)', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    useSuccessfulGitResults();
+    mocks.getElectronAPI.mockReturnValue({ git: mocks.git });
+    mocks.reloadAfterGitChange.mockResolvedValue(null);
+  });
+
+  const changingFingerprint = () =>
+    mocks.git.worktreeFingerprint
+      .mockResolvedValueOnce({ ok: true, fingerprint: 'before' })
+      .mockResolvedValue({ ok: true, fingerprint: 'after' });
+
+  it.each([
+    ['ready-to-commit', { kind: 'ready-to-commit', state: { phase: 'ready-to-commit' } }],
+    ['conflicted', { kind: 'conflicted', state: { phase: 'conflicted' } }],
+  ])('a diverged startMerge (%s) reloads through the git path', async (_label, outcome) => {
+    mocks.git.startMerge.mockResolvedValue({ ok: true, outcome });
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    changingFingerprint();
+    await act(async () => {
+      await result.current.startMerge('origin/main', 'a'.repeat(40));
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, true);
+  });
+
+  it('marks the directory as in a git op for the whole Sync, including the reload', async () => {
+    const seen: boolean[] = [];
+    mocks.git.sync.mockImplementation(async () => {
+      seen.push(isGitOpActive(DIRECTORY));
+      return {
+        ok: true,
+        result: { status: 'synced', branch: 'main', remote: 'origin', pulled: 'fast-forward' },
+      };
+    });
+    mocks.reloadAfterGitChange.mockImplementation(async () => {
+      seen.push(isGitOpActive(DIRECTORY));
+      return null;
+    });
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    endGitOp(DIRECTORY, 0); // an earlier test's grace period
+    expect(isGitOpActive(DIRECTORY)).toBe(false);
+    changingFingerprint();
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(seen).toEqual([true, true]);
+    // Grace period after the op: a late watcher event is still git's.
+    expect(isGitOpActive(DIRECTORY)).toBe(true);
+    endGitOp(DIRECTORY, 0);
+    expect(isGitOpActive(DIRECTORY)).toBe(false);
+  });
+
+  it('a failed worktree snapshot counts as changed', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    mocks.git.worktreeFingerprint.mockResolvedValue({ ok: false, error: 'boom' });
+    await act(async () => {
+      await result.current.checkout('main');
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, true);
+  });
+
+  it('a commit-only step (HEAD moves, files do not) raises nothing', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    mocks.git.log
+      .mockResolvedValueOnce({ ok: true, commits: COMMITS })
+      .mockResolvedValue({ ok: true, commits: [{ ...COMMITS[0], sha: 'e'.repeat(40) }] });
+    await act(async () => {
+      await result.current.completeMerge('Merge incoming');
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, false);
+    mocks.git.sync.mockResolvedValue({
+      ok: true,
+      result: { status: 'synced', branch: 'main', remote: 'origin', pulled: 'merged' },
+    });
+    await act(async () => {
+      await result.current.sync();
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenLastCalledWith(DIRECTORY, false);
+  });
+
+  it('discard reloads through the git path when it changed files', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.status).not.toBeNull());
+    mocks.reloadAfterGitChange.mockClear();
+    changingFingerprint();
+    await act(async () => {
+      await result.current.discard(['request.yaml']);
+    });
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY, true);
   });
 });

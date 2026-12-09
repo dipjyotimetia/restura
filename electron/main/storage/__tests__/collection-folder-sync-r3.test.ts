@@ -591,6 +591,51 @@ describe('folder sync review round 3', () => {
       await vi.waitFor(() => expect(sentFor(target)).toBe(true));
     });
 
+    it('undoing a delete expectation keeps it when the file really is gone', async () => {
+      await openT0();
+      const rel = 'workflows/w2/workflow.ows.json';
+      const target = path.join(dir, rel);
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, 'H');
+      const undo = expectSelfWrites(dir, { [rel]: null });
+      await fsp.rm(target);
+      undo();
+      owner.send.mockClear();
+      fire('unlink', target);
+      await settle();
+      expect(sentFor(target)).toBe(false);
+    });
+
+    it('undoing restores the expectation the delete replaced', async () => {
+      await openT0();
+      const rel = 'workflows/w3/workflow.ows.json';
+      const target = path.join(dir, rel);
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, 'H');
+      expectSelfWrites(dir, { [rel]: 'H' });
+      const undo = expectSelfWrites(dir, { [rel]: null });
+      undo();
+      owner.send.mockClear();
+      fire('add', target);
+      await settle();
+      expect(sentFor(target)).toBe(false);
+    });
+
+    it('undoing leaves a later expectation alone', async () => {
+      await openT0();
+      const rel = 'workflows/w4/workflow.ows.json';
+      const target = path.join(dir, rel);
+      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await fsp.writeFile(target, 'K');
+      const undo = expectSelfWrites(dir, { [rel]: null });
+      expectSelfWrites(dir, { [rel]: 'K' });
+      undo();
+      owner.send.mockClear();
+      fire('add', target);
+      await settle();
+      expect(sentFor(target)).toBe(false);
+    });
+
     it('a failed workflow delete leaves no expectation behind', async () => {
       await openT0();
       registerOwsWorkspaceHandlerIPC();

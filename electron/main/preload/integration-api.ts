@@ -84,6 +84,8 @@ export const integrationApi: IntegrationApi = {
         url,
         ...(name !== undefined ? { name } : {}),
       }),
+    worktreeFingerprint: (directoryPath) =>
+      ipcRenderer.invoke(IPC.git.worktreeFingerprint, { directoryPath }),
   },
   mock: {
     start: invoke<ElectronAPI['mock']['start']>(IPC.mock.start),

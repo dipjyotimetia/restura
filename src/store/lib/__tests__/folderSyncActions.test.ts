@@ -6,7 +6,7 @@ const collections = vi.hoisted(() => ({
   updateCollection: vi.fn(),
 }));
 
-vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
+vi.mock('sonner', () => ({ toast: { success: vi.fn(), error: vi.fn(), dismiss: vi.fn() } }));
 vi.mock('../../useCollectionStore', () => ({
   useCollectionStore: {
     getState: () => ({
@@ -18,6 +18,7 @@ vi.mock('../../useCollectionStore', () => ({
 
 import type { ConflictState, FileCollectionInfo } from '../../useFileCollectionStore';
 import { createFolderSyncActions, FOLDER_SYNC_CONFLICT_ID } from '../folderSyncActions';
+import { beginGitOp, endGitOp } from '../gitOpMarker';
 
 function setup(info: Partial<FileCollectionInfo>) {
   const fileInfo: FileCollectionInfo = {
@@ -44,6 +45,8 @@ function setup(info: Partial<FileCollectionInfo>) {
     addConflict: vi.fn(),
     removeConflict: vi.fn(),
     updateSyncState: vi.fn(),
+    markUnsavedChanges: vi.fn(),
+    setFolderSyncError: vi.fn(),
   };
   const electron = {
     resolveSyncConflict: vi.fn(async () => ({ success: true, remaining: 0 })),
@@ -466,7 +469,10 @@ describe('folder sync renderer actions', () => {
           'error',
           expect.stringContaining('bad yaml')
         );
-        expect(toast.error).toHaveBeenCalledWith(expect.stringContaining('bad yaml'));
+        expect(toast.error).toHaveBeenCalledWith(
+          expect.stringContaining('bad yaml'),
+          expect.anything()
+        );
       } finally {
         useSettingsStore.setState({ settings: previous });
       }
@@ -493,6 +499,138 @@ describe('folder sync renderer actions', () => {
       const applied = collections.updateCollection.mock.calls.at(-1)?.[1] as Json;
       expect(requestOfItem(itemsOf(applied)[0] as Json).method).toBe('POST');
       expect(store.updateSyncState).toHaveBeenLastCalledWith('c1', 'modified');
+    });
+  });
+
+  describe('round 9: failed enable and the git-op marker', () => {
+    async function withSyncOn<T>(fn: () => Promise<T>): Promise<T> {
+      const { useSettingsStore } = await import('../../useSettingsStore');
+      const previous = useSettingsStore.getState().settings;
+      useSettingsStore.setState({ settings: { ...previous, collectionSync: { enabled: true } } });
+      try {
+        return await fn();
+      } finally {
+        useSettingsStore.setState({ settings: previous });
+      }
+    }
+    const failing = () => vi.fn(async () => ({ success: false, error: 'bad yaml' }));
+
+    it('a failed enable keeps a dirty collection dirty', () =>
+      withSyncOn(async () => {
+        const { actions, electron, store } = setup({ syncState: 'modified' });
+        Object.assign(electron, { setFolderSync: failing() });
+        await actions.applyFolderSyncSetting();
+        expect(store.markUnsavedChanges).toHaveBeenCalledWith('c1');
+        expect(store.setFolderSyncError).toHaveBeenCalledWith(
+          'c1',
+          expect.stringContaining('bad yaml')
+        );
+      }));
+
+    it('a failed enable leaves a conflict state alone', () =>
+      withSyncOn(async () => {
+        const { actions, electron, store } = setup({ syncState: 'conflict' });
+        Object.assign(electron, { setFolderSync: failing() });
+        await actions.applyFolderSyncSetting();
+        expect(store.updateSyncState).not.toHaveBeenCalledWith('c1', 'error', expect.anything());
+        expect(store.setFolderSyncError).toHaveBeenCalledWith(
+          'c1',
+          expect.stringContaining('bad yaml')
+        );
+      }));
+
+    it('several failed enables share one toast', () =>
+      withSyncOn(async () => {
+        const { toast } = await import('sonner');
+        vi.mocked(toast.error).mockClear();
+        const { actions, electron, store } = setup({ syncState: 'synced' });
+        store.fileCollections.c2 = {
+          ...(store.fileCollections.c1 as FileCollectionInfo),
+          collectionId: 'c2',
+          directoryPath: '/col2',
+        };
+        Object.assign(electron, { setFolderSync: failing() });
+        await actions.applyFolderSyncSetting();
+        expect(vi.mocked(toast.error).mock.calls).toHaveLength(1);
+        expect(String(vi.mocked(toast.error).mock.calls[0]?.[0])).toMatch(/2 collections/);
+      }));
+
+    it('a successful enable clears the failure', () =>
+      withSyncOn(async () => {
+        const reason = 'Folder sync is off for this collection: bad yaml';
+        const { actions, electron, store } = setup({
+          syncState: 'error',
+          error: reason,
+          folderSyncError: reason,
+        } as Partial<FileCollectionInfo>);
+        Object.assign(electron, { setFolderSync: vi.fn(async () => ({ success: true })) });
+        await actions.applyFolderSyncSetting();
+        expect(store.setFolderSyncError).toHaveBeenCalledWith('c1', undefined);
+        expect(store.updateSyncState).toHaveBeenCalledWith('c1', 'synced');
+      }));
+
+    it('a watcher conflict raised while a git op runs is git-origin', () => {
+      const { actions, store } = setup({ syncState: 'modified' });
+      beginGitOp('/col');
+      try {
+        actions.raiseDirtyConflict(store.fileCollections.c1 as FileCollectionInfo, false);
+      } finally {
+        endGitOp('/col', 0);
+      }
+      expect(store.addConflict.mock.calls.at(-1)?.[0]).toMatchObject({ origin: 'git' });
+      actions.raiseDirtyConflict(store.fileCollections.c1 as FileCollectionInfo, false);
+      expect(store.addConflict.mock.calls.at(-1)?.[0]).not.toHaveProperty('origin');
+    });
+
+    it('the git-op marker outlives the op by a grace period', () => {
+      vi.useFakeTimers();
+      try {
+        const { actions, store } = setup({ syncState: 'modified' });
+        beginGitOp('/col');
+        endGitOp('/col');
+        vi.advanceTimersByTime(1000);
+        actions.raiseDirtyConflict(store.fileCollections.c1 as FileCollectionInfo, false);
+        expect(store.addConflict.mock.calls.at(-1)?.[0]).toMatchObject({ origin: 'git' });
+        vi.advanceTimersByTime(1000);
+        actions.raiseDirtyConflict(store.fileCollections.c1 as FileCollectionInfo, false);
+        expect(store.addConflict.mock.calls.at(-1)?.[0]).not.toHaveProperty('origin');
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('the clean-reload guard words the dialog for git while a git op runs', async () => {
+      const { actions, store } = setup({ syncState: 'synced' });
+      collections.current = {
+        id: 'c1',
+        name: 'C',
+        items: [],
+        auth: { type: 'bearer', bearer: { token: 'IN-MEMORY' } },
+      };
+      beginGitOp('/col');
+      try {
+        await actions.reloadUnlessLocalSecrets(store.fileCollections.c1 as FileCollectionInfo);
+      } finally {
+        endGitOp('/col', 0);
+      }
+      expect(store.addConflict.mock.calls.at(-1)?.[0]).toMatchObject({ origin: 'git' });
+    });
+
+    it('a git change upgrades an open external conflict to git', () => {
+      const { actions, store } = setup({ syncState: 'conflict' });
+      store.conflicts.push({
+        collectionId: 'c1',
+        itemName: 'users.yml',
+        filePath: '/col/users.yml',
+        localModified: 0,
+        externalModified: 0,
+        message: 'Files changed externally while this collection has unsaved local changes',
+      });
+      actions.noteGitChange(store.fileCollections.c1 as FileCollectionInfo);
+      expect(store.addConflict.mock.calls.at(-1)?.[0]).toMatchObject({
+        origin: 'git',
+        filePath: '/col/users.yml',
+      });
     });
   });
 });

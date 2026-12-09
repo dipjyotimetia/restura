@@ -8,6 +8,7 @@ import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
 import { useSettingsStore } from '../useSettingsStore';
 import { diskReloadUpdates } from './diskReloadUpdates';
+import { isGitOpActive } from './gitOpMarker';
 import { hasLocalOnlySecrets } from './localOnlySecrets';
 import { reconcileCollectionIds } from './reconcileCollectionIds';
 
@@ -53,6 +54,13 @@ export function localSecretsMessage(origin: DiskChangeOrigin, folderSync: boolea
 
 const DIRTY_CONFLICT_MESSAGE =
   'Files changed externally while this collection has unsaved local changes';
+const GIT_DIRTY_CONFLICT_MESSAGE =
+  'Git changed the files on disk while this collection has unsaved local changes. Keep local ' +
+  'keeps your unsaved version in the app: saving it overwrites what git brought in, and your ' +
+  "next Sync commits that as a revert. Load git's version discards the unsaved changes.";
+
+/** One toast for every collection whose folder sync could not be turned on. */
+const ENABLE_FAILED_TOAST_ID = 'folder-sync-enable-failed';
 
 /** `itemId` of the folder-sync conflict entry (one per collection). */
 export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
@@ -63,6 +71,8 @@ interface FileStoreView {
   addConflict: (conflict: ConflictState) => void;
   removeConflict: (collectionId: string, itemId?: string) => void;
   updateSyncState: (collectionId: string, state: FileSyncUiState, error?: string) => void;
+  markUnsavedChanges: (collectionId: string) => void;
+  setFolderSyncError: (collectionId: string, error: string | undefined) => void;
 }
 
 interface FolderSyncDeps {
@@ -92,6 +102,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     if (!electron?.setFolderSync) return;
     const active = isFolderSyncActive();
     const fileStore = deps.getFileStore();
+    const failures: string[] = [];
     for (const info of Object.values(fileStore.fileCollections)) {
       if (!info.isWatching) continue;
       const result = await electron.setFolderSync(
@@ -99,16 +110,52 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
         active,
         isCleanFileCollection(info)
       );
-      if (active && result && !result.success) reportEnableFailure(info, result.error);
+      if (active && result && !result.success) {
+        failures.push(reportEnableFailure(info, result.error, false));
+      } else {
+        // On, or off by choice: either way main is not failing to enable it.
+        clearEnableFailure(info.collectionId);
+      }
       if (!active) clearFolderSyncConflict(info.collectionId);
     }
+    announceEnableFailures(failures);
   }
 
-  /** Main could not turn folder sync on: say so, never look on while it is off. */
-  function reportEnableFailure(info: FileCollectionInfo, error?: string): void {
+  /**
+   * Main could not turn folder sync on: say so, never look on while it is off.
+   * Unsaved edits stay marked (an 'error' badge alone counts as clean) and an
+   * open conflict keeps its state. The flag survives saves until an enable works.
+   */
+  function reportEnableFailure(info: FileCollectionInfo, error?: string, announce = true): string {
     const reason = `Folder sync is off for this collection: ${error ?? 'unknown error'}`;
-    toast.error(reason);
-    deps.getFileStore().updateSyncState(info.collectionId, 'error', reason);
+    const store = deps.getFileStore();
+    const current = store.fileCollections[info.collectionId] ?? info;
+    store.setFolderSyncError(info.collectionId, reason);
+    if (current.syncState !== 'conflict') {
+      if (!isCleanFileCollection(current)) store.markUnsavedChanges(info.collectionId);
+      store.updateSyncState(info.collectionId, 'error', reason);
+    }
+    if (announce) announceEnableFailures([reason]);
+    return reason;
+  }
+
+  function announceEnableFailures(reasons: string[]): void {
+    if (reasons.length === 0) return;
+    const message =
+      reasons.length === 1
+        ? (reasons[0] as string)
+        : `Folder sync is off for ${reasons.length} collections. Check each collection's status for the reason.`;
+    toast.error(message, { id: ENABLE_FAILED_TOAST_ID });
+  }
+
+  function clearEnableFailure(collectionId: string): void {
+    const store = deps.getFileStore();
+    const info = store.fileCollections[collectionId];
+    if (!info?.folderSyncError) return;
+    store.setFolderSyncError(collectionId, undefined);
+    if (info.syncState === 'error' && info.error === info.folderSyncError) {
+      store.updateSyncState(collectionId, info.hasUnsavedChanges ? 'modified' : 'synced');
+    }
   }
 
   function clearFolderSyncConflict(collectionId: string): void {
@@ -192,11 +239,13 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     // Recomputed so a later event never replaces the warning with a generic one.
     const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
     const unsavedSecrets = knownSecrets || (!!collection && hasLocalOnlySecrets(collection));
-    // Watcher events after a git operation must not downgrade its wording.
+    // Watcher events during or after a git operation are git's, and must not
+    // downgrade an open git conflict's wording.
     const gitOpen = fileStore.conflicts.some(
       (c) => c.collectionId === info.collectionId && !c.syncConflicts && c.origin === 'git'
     );
-    const effective: DiskChangeOrigin = gitOpen ? 'git' : origin;
+    const effective: DiskChangeOrigin =
+      gitOpen || isGitOpActive(info.directoryPath) ? 'git' : origin;
     fileStore.addConflict({
       collectionId: info.collectionId,
       itemName: filePath.split('/').pop() || 'Unknown',
@@ -205,7 +254,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       externalModified,
       message: unsavedSecrets
         ? localSecretsMessage(effective, isFolderSyncActive())
-        : DIRTY_CONFLICT_MESSAGE,
+        : effective === 'git'
+          ? GIT_DIRTY_CONFLICT_MESSAGE
+          : DIRTY_CONFLICT_MESSAGE,
       ...(effective === 'git' ? { origin: effective } : {}),
       ...(unsavedSecrets ? { unsavedSecrets } : {}),
     });
@@ -224,10 +275,50 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
   ): Promise<{ success: boolean; error?: string }> {
     const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
     if (collection && hasLocalOnlySecrets(collection)) {
-      raiseDirtyConflict(info, true, filePath, Date.now(), origin);
+      const effective = isGitOpActive(info.directoryPath) ? 'git' : origin;
+      raiseDirtyConflict(info, true, filePath, Date.now(), effective);
       return { success: true };
     }
     return deps.reload(info.directoryPath);
+  }
+
+  /**
+   * An in-app git operation changed the files. A clean collection reloads
+   * (unless it holds in-memory secrets); unsaved edits are never reloaded over:
+   * with folder sync they merge in memory, otherwise git's conflict is raised.
+   */
+  async function applyGitChange(
+    info: FileCollectionInfo
+  ): Promise<{ success: boolean; error?: string }> {
+    if (isCleanFileCollection(info)) return reloadUnlessLocalSecrets(info, undefined, 'git');
+    const open = deps
+      .getFileStore()
+      .conflicts.some((c) => c.collectionId === info.collectionId && !c.syncConflicts);
+    if (!open && info.syncState !== 'conflict' && isFolderSyncActive()) {
+      const outcome = await mergeExternalIntoDirty(info).catch(() => 'manual' as const);
+      if (outcome === 'merged') return { success: true };
+    }
+    noteGitChange(info);
+    return { success: true };
+  }
+
+  /**
+   * Git changed the files while the collection has unsaved edits: never reload
+   * over them. An open conflict (raised by the watcher before git finished) is
+   * re-worded for git, so Keep local cannot re-save over what git brought in;
+   * otherwise the git conflict is raised now.
+   */
+  function noteGitChange(info: FileCollectionInfo): void {
+    const open = deps
+      .getFileStore()
+      .conflicts.find((c) => c.collectionId === info.collectionId && !c.syncConflicts);
+    raiseDirtyConflict(
+      info,
+      open?.unsavedSecrets === true,
+      open?.filePath ?? info.directoryPath,
+      open?.externalModified ?? Date.now(),
+      'git'
+    );
   }
 
   /**
@@ -301,6 +392,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     mergeExternalIntoDirty,
     raiseDirtyConflict,
     reloadUnlessLocalSecrets,
+    applyGitChange,
+    noteGitChange,
     reportEnableFailure,
+    clearEnableFailure,
   };
 }

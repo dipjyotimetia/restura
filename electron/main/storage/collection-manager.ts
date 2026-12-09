@@ -131,7 +131,7 @@ import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './fi
 import {
   beginCollectionSave,
   type PendingWatchEvent,
-  recordSelfWrites,
+  recordSelfWritesUndoable,
   type SelfWriteState,
   selfWriteStates,
   settleCollectionSave,
@@ -731,18 +731,13 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
  * Files Restura wrote outside saveDirectory (OWS workflow artefacts), relative
  * path to the content written or null for a delete: not external changes.
  */
-export function expectSelfWrites(directoryPath: string, files: Record<string, string | null>) {
+export function expectSelfWrites(
+  directoryPath: string,
+  files: Record<string, string | null>
+): () => void {
   const dirKey = watcherKey(directoryPath);
   const active = activeWatchers.get(dirKey);
-  if (active) recordSelfWrites(dirKey, active.directoryPath, files);
-}
-
-/** Drop expectations for a write that did not happen. */
-export function forgetSelfWrites(directoryPath: string, relativePaths: string[]) {
-  const active = activeWatchers.get(watcherKey(directoryPath));
-  const state = selfWriteStates.get(watcherKey(directoryPath));
-  for (const rel of relativePaths)
-    state?.expected.delete(path.join(active?.directoryPath ?? directoryPath, rel));
+  return active ? recordSelfWritesUndoable(dirKey, active.directoryPath, files) : () => {};
 }
 
 /**

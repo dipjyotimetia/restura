@@ -1154,11 +1154,24 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
 
   it('after a git operation, a collection without in-memory secrets reloads', async () => {
     const { useCollectionStore } = await import('../useCollectionStore');
-    const { loadFromDirectory } = await setup('synced');
+    const { loadFromDirectory, useFileCollectionStore } = await setup('synced');
     useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    useFileCollectionStore.getState().updateSyncState('c1', 'synced');
     const { reloadAfterGitChange } = await import('../useFileCollectionStore');
     await reloadAfterGitChange('/tmp/demo', true).catch(() => null);
     expect(loadFromDirectory).toHaveBeenCalledWith('/tmp/demo');
+  });
+
+  it('after a git operation, unsaved edits without secrets get the git dialog, not a reload', async () => {
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { loadFromDirectory, useFileCollectionStore } = await setup('synced', 'unchanged', false);
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Edited', items: [] }] });
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' });
+    expect(useFileCollectionStore.getState().conflicts.at(-1)?.message).toMatch(/^Git changed/);
   });
 
   it('a git operation that changed nothing neither reloads nor raises the dialog', async () => {
@@ -1183,5 +1196,60 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
     expect(saveDirectory).not.toHaveBeenCalled();
     expect(useFileCollectionStore.getState().conflicts).toEqual([]);
     expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+  });
+
+  it('a watcher event mid git op raises a git conflict, and Keep local writes nothing', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('modified', 'unchanged', false);
+    const saveDirectory = vi.fn(async () => ({ success: true }));
+    const win = window as unknown as { electron: { collections: Record<string, unknown> } };
+    win.electron.collections.saveDirectory = saveDirectory;
+    const { beginGitOp, endGitOp } = await import('../lib/gitOpMarker');
+    const { keepLocalVersion } = await import('../useFileCollectionStore');
+    beginGitOp('/tmp/demo');
+    try {
+      onFileChanged?.({
+        type: 'modified',
+        filePath: '/tmp/demo/users.yml',
+        directoryPath: '/tmp/demo',
+      });
+      await vi.waitFor(() =>
+        expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' })
+      );
+    } finally {
+      endGitOp('/tmp/demo', 0);
+    }
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(await keepLocalVersion(conflict as never)).toEqual({ success: true });
+    expect(saveDirectory).not.toHaveBeenCalled();
+  });
+
+  it('an external conflict raised before the git reload is upgraded to git', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('modified', 'unchanged', false);
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(useFileCollectionStore.getState().conflicts.at(-1)?.origin).toBeUndefined();
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' });
+  });
+
+  it('markAsSynced keeps a failed folder-sync enable visible until an enable succeeds', async () => {
+    const { useFileCollectionStore } = await setup('synced');
+    const store = useFileCollectionStore.getState();
+    store.setFolderSyncError('c1', 'Folder sync is off for this collection: bad yaml');
+    store.markAsSynced('c1');
+    expect(useFileCollectionStore.getState().getFileInfo('c1')).toMatchObject({
+      syncState: 'error',
+      error: 'Folder sync is off for this collection: bad yaml',
+    });
+    store.setFolderSyncError('c1', undefined);
+    store.markAsSynced('c1');
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('synced');
   });
 });

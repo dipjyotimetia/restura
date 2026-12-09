@@ -6,7 +6,9 @@
  * (core.hooksPath is the null device; ADR 0043).
  */
 
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
+import { lstat, readFile, readlink } from 'node:fs/promises';
 import * as path from 'node:path';
 import type { GitBranch, GitCommit, GitStatus, GitStatusFile } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
@@ -202,6 +204,33 @@ export async function gitStatus(directoryPath: string): Promise<GitStatus> {
 async function statusFromGit(dir: string): Promise<GitStatus> {
   const raw = await runGit(dir, ['status', '--porcelain=v2', '--branch', '-z']);
   return parsePorcelainV2(raw);
+}
+
+/**
+ * A hash of every tracked or untracked (not ignored) file under the collection
+ * folder: path plus content. Whether a git operation changed the worktree; a
+ * commit that moves HEAD without touching a file leaves it unchanged. Read-only.
+ */
+export async function gitWorktreeFingerprint(directoryPath: string): Promise<string> {
+  const dir = ensureDirectoryAllowed(directoryPath);
+  return withLock(dir, async () => {
+    const raw = await runGit(dir, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+    const files = [...new Set(raw.split('\0').filter(Boolean))].sort();
+    const hash = createHash('sha256');
+    for (const rel of files) {
+      const abs = path.join(dir, rel);
+      hash.update(`${rel}\0`);
+      try {
+        const stat = await lstat(abs);
+        // Never follow a link out of the folder: hash where it points instead.
+        hash.update(stat.isSymbolicLink() ? `link:${await readlink(abs)}` : await readFile(abs));
+      } catch {
+        hash.update('<missing>');
+      }
+      hash.update('\0');
+    }
+    return hash.digest('hex');
+  });
 }
 
 export async function gitLog(directoryPath: string, limit = 50): Promise<GitCommit[]> {
@@ -650,6 +679,9 @@ export function registerGitHandlerIPC(): void {
       ...(mergeMessage !== undefined ? { mergeMessage } : {}),
     })
   );
+  handle(IPC.git.worktreeFingerprint, GitDirectoryInputSchema, 'fingerprint', ({ directoryPath }) =>
+    gitWorktreeFingerprint(directoryPath)
+  );
   handle(IPC.git.setRemote, GitSetRemoteInputSchema, 'result', ({ directoryPath, url, name }) =>
     gitSetRemote(directoryPath, url, name)
   );
@@ -679,6 +711,7 @@ export function unregisterGitHandlerIPC(): void {
   ipcMain.removeHandler(IPC.git.mergeComplete);
   ipcMain.removeHandler(IPC.git.sync);
   ipcMain.removeHandler(IPC.git.setRemote);
+  ipcMain.removeHandler(IPC.git.worktreeFingerprint);
 }
 
 function errorMessage(err: unknown): string {

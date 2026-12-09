@@ -39,7 +39,7 @@ vi.mock('../handlers/git-runtime', async (importOriginal) => {
 
 import { loadCollectionFromDir } from '@shared/opencollection/node/fs-reader';
 import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
-import { setGitDirectoryAllowlist } from '../handlers/git-handler';
+import { gitWorktreeFingerprint, setGitDirectoryAllowlist } from '../handlers/git-handler';
 import { GitError } from '../handlers/git-runtime';
 import { gitSync } from '../handlers/git-sync-handler';
 
@@ -469,6 +469,21 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       write('users/get-users.yaml', requestYaml('https://edited.example/users'));
       await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
       expect(git(['status', '--porcelain'])).toBe('?? notes.txt');
+    });
+
+    it('the worktree fingerprint follows the folder files, not HEAD or outside files', async () => {
+      const start = await gitWorktreeFingerprint(dir);
+      writeFileSync(path.join(root, 'notes.txt'), 'scratch\n');
+      expect(await gitWorktreeFingerprint(dir)).toBe(start);
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      const edited = await gitWorktreeFingerprint(dir);
+      expect(edited).not.toBe(start);
+      // Commit only: HEAD moves, the files do not.
+      git(['add', '-A', '--', 'api']);
+      git(['commit', '-q', '-m', 'commit only']);
+      expect(await gitWorktreeFingerprint(dir)).toBe(edited);
+      write('users/new.yaml', requestYaml('https://x.example/new'));
+      expect(await gitWorktreeFingerprint(dir)).not.toBe(edited);
     });
 
     it('refuses before committing when a merge is needed and outside files are dirty', async () => {

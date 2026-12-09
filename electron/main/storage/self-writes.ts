@@ -6,6 +6,7 @@
  */
 
 import { createHash } from 'node:crypto';
+import { existsSync } from 'node:fs';
 import * as path from 'node:path';
 
 export type WatchEventType = 'change' | 'add' | 'unlink';
@@ -73,4 +74,32 @@ export function recordSelfWrites(
       content === null ? null : createHash('sha256').update(content, 'utf8').digest('hex')
     );
   }
+}
+
+/**
+ * recordSelfWrites, plus an undo for a write that failed. The undo drops only
+ * what this call registered and is still in place (restoring what it
+ * replaced), and keeps a delete that did happen on disk: its event is ours.
+ */
+export function recordSelfWritesUndoable(
+  dirKey: string,
+  watchedDirectory: string,
+  files: Record<string, string | null>
+): () => void {
+  const expected = () => selfWriteStates.get(dirKey)?.expected;
+  const paths = Object.keys(files).map((rel) => path.join(watchedDirectory, rel));
+  const previous = new Map(paths.map((p) => [p, expected()?.get(p)]));
+  const existed = new Set(paths.filter((p) => existsSync(p)));
+  recordSelfWrites(dirKey, watchedDirectory, files);
+  const registered = new Map(paths.map((p) => [p, expected()?.get(p)]));
+  return () => {
+    const map = expected();
+    for (const p of paths) {
+      if (!map?.has(p) || map.get(p) !== registered.get(p)) continue;
+      if (registered.get(p) === null && existed.has(p) && !existsSync(p)) continue;
+      const before = previous.get(p);
+      if (before === undefined) map.delete(p);
+      else map.set(p, before);
+    }
+  };
 }

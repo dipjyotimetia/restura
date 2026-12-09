@@ -11,11 +11,7 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedHandler, FilePathSchema } from '../ipc/ipc-validators';
-import {
-  expectSelfWrites,
-  forgetSelfWrites,
-  isRegisteredCollectionDirectory,
-} from '../storage/collection-manager';
+import { expectSelfWrites, isRegisteredCollectionDirectory } from '../storage/collection-manager';
 
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
@@ -66,14 +62,17 @@ export function registerOwsWorkspaceHandlerIPC(): void {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
         const files = owsArtifactRelativePaths(workflowId);
+        // Before the rm: the unlink events it causes are ours, not external.
+        const undo = expectSelfWrites(
+          directoryPath,
+          Object.fromEntries(files.map((file) => [file, null]))
+        );
         try {
-          // Before the rm: the unlink events it causes are ours, not external.
-          expectSelfWrites(directoryPath, Object.fromEntries(files.map((file) => [file, null])));
           await deleteOwsWorkflowArtifact(directoryPath, workflowId);
           return { ok: true as const };
         } catch (error) {
-          // Nothing was deleted: a later external delete must still be reported.
-          forgetSelfWrites(directoryPath, files);
+          // What was not deleted: a later external delete must still be reported.
+          undo();
           return errorResult(error);
         }
       }

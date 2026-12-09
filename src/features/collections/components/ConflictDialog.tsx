@@ -188,7 +188,8 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
             {conflict.origin === 'git' ? "Load git's version" : 'Load external'}
           </Button>
           <Button onClick={handleKeepLocal} disabled={isLoading}>
-            {isLoading ? 'Saving...' : 'Keep local'}
+            {/* After git, Keep local saves nothing: no "Saving" state. */}
+            {isLoading && conflict.origin !== 'git' ? 'Saving...' : 'Keep local'}
           </Button>
         </DialogFooter>
       </DialogContent>

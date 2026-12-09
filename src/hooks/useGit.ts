@@ -8,8 +8,9 @@ import type {
   GitStatusFile,
   GitSyncResult,
 } from '@shared/git-types';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { beginGitOp, endGitOp } from '@/store/lib/gitOpMarker';
 import { reloadAfterGitChange } from '@/store/useFileCollectionStore';
 
 export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
@@ -36,6 +37,11 @@ interface GitState {
  * Desktop-only — `api.git` is undefined on web,
  * surfaced as an error rather than throwing.
  */
+/** Unknown (null) on either side counts as changed: fail safe. */
+function differs(before: string | null, after: string | null): boolean {
+  return before === null || after === null || before !== after;
+}
+
 export function useGit(directoryPath: string | null) {
   const [state, setState] = useState<GitState>({
     status: null,
@@ -116,6 +122,51 @@ export function useGit(directoryPath: string | null) {
     if (directoryPath) void refresh();
   }, [directoryPath, refresh]);
 
+  /**
+   * Run a git write with the directory marked as "git is changing it" (see
+   * gitOpMarker): watcher events it causes, even ones that beat the reload,
+   * are git's, so Keep local never re-saves over them.
+   */
+  const asGitOp = useCallback(
+    async <T>(run: () => Promise<T>): Promise<T> => {
+      if (!directoryPath) return run();
+      const dir = directoryPath;
+      beginGitOp(dir);
+      try {
+        return await run();
+      } finally {
+        endGitOp(dir);
+      }
+    },
+    [directoryPath]
+  );
+
+  /**
+   * A hash of the collection folder's files (path + content): whether a git
+   * action changed the worktree. HEAD alone is not enough (a merge commit moves
+   * HEAD without touching a file). Null when unknown, which counts as changed.
+   */
+  const worktreeSnapshot = useCallback(async (): Promise<string | null> => {
+    const api = getElectronAPI();
+    if (!api?.git?.worktreeFingerprint || !directoryPath) return null;
+    try {
+      const res = await api.git.worktreeFingerprint(directoryPath);
+      return res.ok ? res.fingerprint : null;
+    } catch {
+      return null;
+    }
+  }, [directoryPath]);
+
+  /** Reload when the worktree differs from `before` (unknown counts as changed). */
+  const reloadIfChanged = useCallback(
+    async (before: string | null) => {
+      if (!directoryPath) return;
+      const changed = differs(before, await worktreeSnapshot());
+      await reloadAfterGitChange(directoryPath, changed).catch(() => null);
+    },
+    [directoryPath, worktreeSnapshot]
+  );
+
   const init = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
@@ -150,11 +201,13 @@ export function useGit(directoryPath: string | null) {
     async (filePaths: string[]): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.discard(directoryPath, filePaths);
+      if (res.ok) await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
 
   const diff = useCallback(
@@ -189,38 +242,6 @@ export function useGit(directoryPath: string | null) {
       return res.ok ? null : res.error;
     },
     [directoryPath, refresh]
-  );
-
-  /**
-   * HEAD plus porcelain status: whether a git action changed the worktree. A
-   * reload (and the in-memory-secrets dialog) only follows a real change.
-   */
-  const worktreeSnapshot = useCallback(async (): Promise<string | null> => {
-    const api = getElectronAPI();
-    if (!api?.git || !directoryPath) return null;
-    try {
-      const [log, status] = await Promise.all([
-        api.git.log(directoryPath, 1),
-        api.git.status(directoryPath),
-      ]);
-      return JSON.stringify([
-        log.ok ? (log.commits[0]?.sha ?? null) : null,
-        status.ok ? status.status.files : null,
-      ]);
-    } catch {
-      return null;
-    }
-  }, [directoryPath]);
-
-  /** Reload when the worktree differs from `before` (unknown counts as changed). */
-  const reloadIfChanged = useCallback(
-    async (before: string | null) => {
-      if (!directoryPath) return;
-      const after = await worktreeSnapshot();
-      const changed = before === null || after === null || before !== after;
-      await reloadAfterGitChange(directoryPath, changed).catch(() => null);
-    },
-    [directoryPath, worktreeSnapshot]
   );
 
   const checkout = useCallback(
@@ -276,7 +297,8 @@ export function useGit(directoryPath: string | null) {
       if (!api?.git || !directoryPath) return 'Git unavailable';
       const before = await worktreeSnapshot();
       const res = await api.git.startMerge(directoryPath, sourceRef, expectedSha);
-      if (res.ok && res.outcome.kind === 'fast-forward') await reloadIfChanged(before);
+      // Any outcome may rewrite files: a fast-forward, a clean merge, or one left in conflict.
+      if (res.ok) await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
@@ -349,8 +371,10 @@ export function useGit(directoryPath: string | null) {
       }
       if (res.ok) {
         // The result says whether files changed: a commit or push alone does not.
+        // A continued merge reports 'merged' but may only commit: check the files too.
         const r = res.result;
-        const changed = r.status === 'conflicts' || ('pulled' in r && r.pulled !== 'none');
+        const pulled = r.status === 'conflicts' || ('pulled' in r && r.pulled !== 'none');
+        const changed = pulled && differs(before, await worktreeSnapshot());
         await reloadAfterGitChange(directoryPath, changed).catch(() => null);
       } else {
         // A failure may follow a fast-forward or merge: compare the worktree.
@@ -373,14 +397,36 @@ export function useGit(directoryPath: string | null) {
     [directoryPath, refresh]
   );
 
-  return {
-    ...state,
-    refresh,
+  // Every git write runs with the directory marked (asGitOp).
+  const writes = useMemo(() => {
+    const wrap =
+      <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+      (...args: A) =>
+        asGitOp(() => fn(...args));
+    return {
+      init: wrap(init),
+      stage: wrap(stage),
+      unstage: wrap(unstage),
+      discard: wrap(discard),
+      commit: wrap(commit),
+      createBranch: wrap(createBranch),
+      checkout: wrap(checkout),
+      fetch: wrap(fetch),
+      pull: wrap(pull),
+      push: wrap(push),
+      startMerge: wrap(startMerge),
+      resolveMergeConflict: wrap(resolveMergeConflict),
+      abortMerge: wrap(abortMerge),
+      completeMerge: wrap(completeMerge),
+      sync: wrap(sync),
+      setRemote: wrap(setRemote),
+    };
+  }, [
+    asGitOp,
     init,
     stage,
     unstage,
     discard,
-    diff,
     commit,
     createBranch,
     checkout,
@@ -388,11 +434,12 @@ export function useGit(directoryPath: string | null) {
     pull,
     push,
     startMerge,
-    getMergeConflict,
     resolveMergeConflict,
     abortMerge,
     completeMerge,
     sync,
     setRemote,
-  };
+  ]);
+
+  return { ...state, refresh, diff, getMergeConflict, ...writes };
 }
