@@ -271,15 +271,20 @@ export async function s3SyncUnbind(collectionId: string): Promise<true> {
   });
 }
 
-/** The running sync per collection, so the renderer can cancel it. */
-const inFlight = new Map<string, AbortController>();
+/**
+ * Running and queued syncs, keyed by the window (webContents id) that started
+ * them and the collection: a window can cancel only its own runs.
+ */
+const inFlight = new Map<string, Set<AbortController>>();
+const runKey = (owner: number, collectionId: string) => `${owner}:${collectionId}`;
 
-/** Aborts the collection's in-flight sync; false when none is running. */
-export function s3SyncCancel(collectionId: string): boolean {
-  const controller = inFlight.get(collectionId);
-  if (!controller) return false;
-  controller.abort(new Error('Sync cancelled.'));
-  inFlight.delete(collectionId);
+/** Aborts this window's running and queued syncs of the collection; false when none. */
+export function s3SyncCancel(collectionId: string, owner = 0): boolean {
+  const key = runKey(owner, collectionId);
+  const controllers = inFlight.get(key);
+  if (!controllers || controllers.size === 0) return false;
+  for (const controller of controllers) controller.abort(new Error('Sync cancelled.'));
+  inFlight.delete(key);
   return true;
 }
 
@@ -289,11 +294,23 @@ export async function s3SyncRun(input: {
   resolutions?: SyncResolutions;
   adoptRemote?: boolean;
   network?: S3SyncNetwork;
+  /** The webContents id that asked; only it may cancel this run. */
+  owner?: number;
 }): Promise<S3SyncRunResult> {
   const network = input.network ?? DEFAULT_NETWORK;
+  // Registered before queueing, so a run still waiting behind another can be cancelled.
+  const key = runKey(input.owner ?? 0, input.collectionId);
+  const controller = new AbortController();
+  const controllers = inFlight.get(key) ?? new Set<AbortController>();
+  controllers.add(controller);
+  inFlight.set(key, controllers);
+  const release = () => {
+    const current = inFlight.get(key);
+    current?.delete(controller);
+    if (current?.size === 0) inFlight.delete(key);
+  };
   return serialised(`run:${input.collectionId}`, async () => {
-    const controller = new AbortController();
-    inFlight.set(input.collectionId, controller);
+    if (controller.signal.aborted) throw new Error('Sync cancelled.');
     const connection = pinnedFetcher(network);
     try {
       return await runWith(connection.fetcher, controller.signal);
@@ -301,10 +318,9 @@ export async function s3SyncRun(input: {
       if (controller.signal.aborted) throw new Error('Sync cancelled.');
       throw error;
     } finally {
-      if (inFlight.get(input.collectionId) === controller) inFlight.delete(input.collectionId);
       await connection.close();
     }
-  });
+  }).finally(release);
 
   async function runWith(fetcher: Fetcher, signal: AbortSignal): Promise<S3SyncRunResult> {
     const record = (await loadBindings())[input.collectionId];
@@ -398,11 +414,12 @@ export async function s3SyncCommit(input: {
       throw new Error('This sync result is out of date; sync again.');
     }
     pendingCommits.delete(input.collectionId);
-    await writeJsonAtomic(baseFile(input.collectionId), pending.base);
     await serialised('bindings', async () => {
       const bindings = await loadBindings();
       const current = bindings[input.collectionId];
+      // Unbound meanwhile: no-op, and never recreate base/<id>.json.
       if (!current) return;
+      await writeJsonAtomic(baseFile(input.collectionId), pending.base);
       bindings[input.collectionId] = {
         ...current,
         lastSyncedAt: pending.lastSyncedAt,
@@ -420,7 +437,7 @@ const s3SyncRateLimiter = createKeyedRateLimiter(120, 60_000);
 function command<S extends z.ZodType>(
   channel: string,
   schema: S,
-  run: (data: z.infer<S>) => Promise<unknown>
+  run: (data: z.infer<S>, event: Electron.IpcMainInvokeEvent) => Promise<unknown>
 ) {
   ipcMain.handle(
     channel,
@@ -429,7 +446,7 @@ function command<S extends z.ZodType>(
       const parsed = schema.safeParse(payload);
       if (!parsed.success) return { ok: false, error: 'Invalid bucket sync request.' };
       try {
-        return { ok: true, result: await run(parsed.data) };
+        return { ok: true, result: await run(parsed.data, e) };
       } catch (error) {
         // Messages from the shared client never carry credentials or signed URLs.
         return { ok: false, error: error instanceof Error ? error.message : 'Bucket sync failed.' };
@@ -443,8 +460,9 @@ export function registerS3SyncIPC(): void {
     s3SyncBind(data as S3SyncBindInput & { network?: S3SyncNetwork })
   );
   command(IPC.s3Sync.list, S3SyncCollectionIdSchema.partial(), () => s3SyncList());
-  command(IPC.s3Sync.sync, S3SyncRunSchema, (data) =>
+  command(IPC.s3Sync.sync, S3SyncRunSchema, (data, event) =>
     s3SyncRun({
+      owner: event.sender.id,
       collectionId: data.collectionId,
       collection: data.collection as unknown as Collection,
       ...(data.resolutions ? { resolutions: data.resolutions } : {}),
@@ -456,8 +474,8 @@ export function registerS3SyncIPC(): void {
   command(IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
     s3SyncUnbind(collectionId)
   );
-  command(IPC.s3Sync.cancel, S3SyncCollectionIdSchema, async ({ collectionId }) =>
-    s3SyncCancel(collectionId)
+  command(IPC.s3Sync.cancel, S3SyncCollectionIdSchema, async ({ collectionId }, event) =>
+    s3SyncCancel(collectionId, event.sender.id)
   );
 }
 

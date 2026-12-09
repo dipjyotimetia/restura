@@ -1,5 +1,5 @@
 import type { Collection } from '@shared/types';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
@@ -13,37 +13,26 @@ import {
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import { BlankedSecretsNotice } from './BlankedSecretsNotice';
+import { DisconnectedBindingsCleanup } from './DisconnectedBindingsCleanup';
 import { S3SyncStatus } from './S3SyncStatus';
 import { S3_PRESETS, type S3PresetId } from './s3Presets';
 import {
   bindCollectionToBucket,
   hasSessionCredentials,
-  hydrateSyncBindings,
-  installSyncCollectionCleanup,
   pullCollectionFromBucket,
   unlockSessionCredentials,
 } from './s3SyncService';
-
-/** Bucket sync is opt-in (settings) and can be vetoed by the kill-switch flag. */
-export function useCollectionSyncEnabled(): boolean {
-  const enabled = useSettingsStore((s) => s.settings.collectionSync?.enabled === true);
-  const flag = useFlag(COLLECTION_SYNC_FLAG);
-  return enabled && flag;
-}
+import { useCollectionSyncEnabled } from './useCollectionSyncEnabled';
 
 /**
  * Mounted once (collections sidebar). Opened from a collection's menu
  * ("Sync to bucket…") or the panel menu ("Pull a collection from a bucket…").
  * Renders nothing unless bucket sync is enabled in settings AND by the flag.
  */
-let hydrated = false;
-
 export function S3SyncDialogHost() {
   const enabled = useCollectionSyncEnabled();
   const target = useSyncStore((s) => s.dialog);
@@ -53,17 +42,8 @@ export function S3SyncDialogHost() {
       ? s.collections.find((c) => c.id === target.collectionId)
       : undefined
   );
-  // Load bindings (and their rollback state) once sync is on, so menus, the
-  // unlock path and Sync now work after a restart or a reload.
-  useEffect(() => {
-    if (!enabled || hydrated) return;
-    hydrated = true;
-    hydrateSyncBindings().catch(() => {
-      hydrated = false;
-    });
-  }, [enabled]);
-  // Deleting a collection unbinds it (binding, base, notice, credential handles).
-  useEffect(() => (enabled ? installSyncCollectionCleanup() : undefined), [enabled]);
+  // Bindings are hydrated at app level (SyncBootstrap); deleting a collection
+  // unbinds it from the delete flow (deleteCollection.ts), after its undo window.
   if (!enabled) return null;
   const notice = <BlankedSecretsNotice />;
   if (!target || (target.mode === 'collection' && !collection)) return notice;
@@ -291,6 +271,11 @@ export function S3SyncDialog({
           )}
         </div>
         <DialogFooter>
+          {!collection && (
+            <div className="mr-auto">
+              <DisconnectedBindingsCleanup />
+            </div>
+          )}
           <Button variant="outline" onClick={() => onOpenChange(false)}>
             Cancel
           </Button>

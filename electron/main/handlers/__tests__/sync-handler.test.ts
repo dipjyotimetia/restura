@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FetcherRequest, FetcherResponse } from '@shared/protocol/types';
@@ -114,10 +114,10 @@ const bindInput = {
   encrypt: false,
 };
 
-function ipc(channel: string, payload: unknown) {
+function ipc(channel: string, payload: unknown, event: unknown = trustedEvent) {
   const handler = registered.get(channel);
   if (!handler) throw new Error(`no handler ${channel}`);
-  return handler(trustedEvent, payload) as Promise<{
+  return handler(event, payload) as Promise<{
     ok: boolean;
     result?: Array<Record<string, unknown>> & Record<string, unknown>;
     error?: string;
@@ -321,6 +321,48 @@ describe('desktop bucket sync IPC', () => {
       ok: true,
       result: false,
     });
+  });
+
+  it('only lets the window that started a sync cancel it, and cancels queued runs too', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    let started!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    b.fetcher = (req) =>
+      new Promise((_resolve, reject) => {
+        started();
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    const payload = { collectionId: 'col-1', collection: collection('https://api.test/a') };
+    const first = ipc(IPC.s3Sync.sync, payload);
+    const queued = ipc(IPC.s3Sync.sync, payload);
+    await hung;
+    const otherWindow = { ...trustedEvent, sender: { ...trustedEvent.sender, id: 99 } };
+    expect(await ipc(IPC.s3Sync.cancel, { collectionId: 'col-1' }, otherWindow)).toEqual({
+      ok: true,
+      result: false,
+    });
+    expect(await ipc(IPC.s3Sync.cancel, { collectionId: 'col-1' })).toEqual({
+      ok: true,
+      result: true,
+    });
+    expect(await first).toEqual({ ok: false, error: 'Sync cancelled.' });
+    expect(await queued).toEqual({ ok: false, error: 'Sync cancelled.' });
+  });
+
+  it('commit is a no-op for a collection that was unbound meanwhile', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const run = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    // The binding disappears between the run and its commit.
+    await writeFile(path.join(dir, 'bindings.json'), '{}');
+    expect(
+      await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: run.result?.commitToken })
+    ).toEqual({ ok: true, result: true });
+    await expect(readFile(path.join(dir, 'base', 'col-1.json'), 'utf8')).rejects.toThrow();
   });
 
   it('reports a DNS or connect failure as unreachable, not as a blocked endpoint', async () => {

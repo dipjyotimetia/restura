@@ -2,7 +2,7 @@ import { CloudDownload, CloudUpload } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { useSyncStore } from '@/store/useSyncStore';
-import { useCollectionSyncEnabled } from './S3SyncDialog';
+import { useCollectionSyncEnabled } from './useCollectionSyncEnabled';
 
 /**
  * "Sync to bucket…" in a collection's menu. Hidden unless bucket sync is on in

@@ -44,6 +44,7 @@ import type {
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
 import { getFlag } from '@/lib/shared/feature-flags';
+import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -192,6 +193,10 @@ export function unlockSessionCredentials(
 }
 
 export async function unbindCollection(collectionId: string): Promise<void> {
+  // Stop a running sync first, and drop a held apply, so nothing commits
+  // (or re-creates the binding) after the unbind.
+  cancelSync(collectionId);
+  pendingApply.delete(collectionId);
   const electron = getElectronAPI();
   if (electron) unwrap(await electron.s3Sync.unbind(collectionId));
   sessionSecrets.delete(collectionId);
@@ -416,6 +421,8 @@ async function commit(
   binding: S3SyncBindingInfo,
   result: Extract<S3SyncRunResult, { status: 'synced' }>
 ): Promise<void> {
+  // Unbound meanwhile: nothing to commit, and never re-add the binding.
+  if (!useSyncStore.getState().bindings[collectionId]) return;
   const electron = getElectronAPI();
   if (electron) {
     unwrap(await electron.s3Sync.commit({ collectionId, commitToken: result.commitToken }));
@@ -602,14 +609,18 @@ export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<
 
 /**
  * Loads bindings (from main on desktop, from the sync Dexie database on web)
- * and the blanked-secret notices (the sync Dexie database on both).
+ * and the blanked-secret notices (the sync Dexie database on both). Never
+ * unbinds anything: this window's collection list can be stale (another tab
+ * or window may hold the collection), so bindings, bases and credential
+ * handles go only through an explicit delete, Disconnect, or the confirmed
+ * "Remove disconnected sync bindings" action.
  */
 export async function hydrateSyncBindings(): Promise<void> {
   const electron = getElectronAPI();
   const store = useSyncStore.getState();
   store.replaceBindings(electron ? unwrap(await electron.s3Sync.list()) : await loadBindingInfos());
   store.mergeBlankedSecrets(await loadBlankedNotices());
-  await removeOrphanedSyncState();
+  await dropOrphanedNotices();
 }
 
 function logNoticeWriteFailure(error: unknown): void {
@@ -642,40 +653,92 @@ async function collectionsHydrated(): Promise<void> {
 }
 
 /**
- * Bindings and notices whose collection no longer exists (deleted while sync
- * was off, or before this tab subscribed) are fully unbound: binding, base,
- * notice and, on desktop, the main-owned credential handles. The bucket is
- * never touched. An empty collection list is treated as "not known yet" and
- * removes nothing, so a failed or slow load can never wipe every binding.
+ * Drops renderer-local notice rows whose collection is gone. Notices hold no
+ * credentials, so a stale view costs at most a reminder. An empty collection
+ * list is read as "not loaded" and removes nothing.
  */
-async function removeOrphanedSyncState(): Promise<void> {
+async function dropOrphanedNotices(): Promise<void> {
   await collectionsHydrated();
   const collections = useCollectionStore.getState().collections;
   if (collections.length === 0) return;
   const present = new Set(collections.map((c) => c.id));
-  const { bindings, blankedSecrets } = useSyncStore.getState();
-  const orphans = new Set(
-    [...Object.keys(bindings), ...Object.keys(blankedSecrets)].filter((id) => !present.has(id))
-  );
-  for (const id of orphans) await unbindCollection(id).catch(logCleanupFailure);
+  for (const id of Object.keys(useSyncStore.getState().blankedSecrets)) {
+    if (!present.has(id)) await dismissBlankedSecretsNotice(id).catch(logNoticeWriteFailure);
+  }
 }
 
 /**
- * Deleting a collection fully unbinds it: binding, merge base, notice and
- * session credentials (web) or main-owned handles (desktop). The bucket's
- * objects stay. Only reacts to a removal (present before, gone now), so an
- * unhydrated, empty collection list never unbinds anything. Returns unsubscribe.
+ * Removes a deleted collection's sync state: binding, merge base, notice and
+ * session credentials (web) or main-owned handles (desktop). Called by the
+ * collection delete flow (after the undo window closes, or at once when the
+ * delete cannot be undone). The bucket's objects are never touched.
  */
-export function installSyncCollectionCleanup(): () => void {
-  return useCollectionStore.subscribe((state, previous) => {
-    if (state.collections === previous.collections) return;
-    const now = new Set(state.collections.map((c) => c.id));
-    const sync = useSyncStore.getState();
-    for (const { id } of previous.collections) {
-      if (now.has(id) || (!sync.bindings[id] && !sync.blankedSecrets[id])) continue;
-      void unbindCollection(id).catch(logCleanupFailure);
-    }
-  });
+export async function forgetDeletedCollection(collectionId: string): Promise<void> {
+  await unbindCollection(collectionId).catch(logCleanupFailure);
+}
+
+type PersistedCollectionIdsReader = () => Promise<string[] | null>;
+
+/** A fresh read of the persisted collections row (shared by every tab and window). */
+const readPersistedCollectionIds: PersistedCollectionIdsReader = async () => {
+  try {
+    // The collection store's own persist storage (Dexie): read without rehydrating.
+    const persistApi = (
+      useCollectionStore as unknown as {
+        persist?: { getOptions: () => { name?: string; storage?: unknown } };
+      }
+    ).persist;
+    const options = persistApi?.getOptions();
+    if (!options?.storage || !options.name) return null;
+    const row = await readPersistedItem(
+      options.storage as Parameters<typeof readPersistedItem>[0],
+      options.name
+    );
+    const collections = (row?.state as { collections?: Array<{ id?: unknown }> } | undefined)
+      ?.collections;
+    if (!Array.isArray(collections)) return null;
+    return collections.map((c) => String(c.id));
+  } catch {
+    return null;
+  }
+};
+let collectionIdsReader: PersistedCollectionIdsReader = readPersistedCollectionIds;
+
+/** Tests replace the persisted-collections read; null restores the real one. */
+export function __setPersistedCollectionIdsReaderForTests(
+  next: PersistedCollectionIdsReader | null
+): void {
+  collectionIdsReader = next ?? readPersistedCollectionIds;
+}
+
+/**
+ * Bindings whose collection exists neither in this window nor in the freshly
+ * read persisted collections. An unreadable row yields none: never remove
+ * credentials on a view that may be stale.
+ */
+export async function findDisconnectedBindings(): Promise<S3SyncBindingInfo[]> {
+  const persisted = await collectionIdsReader();
+  if (persisted === null) return [];
+  const live = new Set([
+    ...persisted,
+    ...useCollectionStore.getState().collections.map((c) => c.id),
+  ]);
+  return Object.values(useSyncStore.getState().bindings).filter((b) => !live.has(b.collectionId));
+}
+
+/**
+ * Unbinds the confirmed ids that are still disconnected after another fresh
+ * read (a collection may have come back meanwhile). Returns the ids removed.
+ */
+export async function removeDisconnectedBindings(collectionIds: string[]): Promise<string[]> {
+  const still = new Set((await findDisconnectedBindings()).map((b) => b.collectionId));
+  const removed: string[] = [];
+  for (const id of collectionIds) {
+    if (!still.has(id)) continue;
+    await unbindCollection(id);
+    removed.push(id);
+  }
+  return removed;
 }
 
 /** Dismisses the "re-enter secrets" notice for a collection, for good. */

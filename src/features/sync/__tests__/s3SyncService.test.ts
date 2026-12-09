@@ -10,19 +10,22 @@ import {
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { deleteCollectionWithCleanup } from '@/features/collections/lib/deleteCollection';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import {
+  __setPersistedCollectionIdsReaderForTests,
   __setSyncSleepForTests,
   bindCollectionToBucket,
   cancelSync,
   dismissBlankedSecretsNotice,
+  findDisconnectedBindings,
   hasSessionCredentials,
   hydrateSyncBindings,
-  installSyncCollectionCleanup,
   pullCollectionFromBucket,
+  removeDisconnectedBindings,
   resolveApplyConflicts,
   syncNow,
   unbindCollection,
@@ -281,7 +284,7 @@ describe('web bucket sync service', () => {
     expect(useSyncStore.getState().blankedSecrets['col-pull']).toHaveLength(1);
   });
 
-  it('round 5: notice rows are cleared on unbind and when the collection is removed', async () => {
+  it('round 5: notice rows are cleared on unbind', async () => {
     const entry = {
       itemId: 'r1',
       kind: 'item' as const,
@@ -294,58 +297,133 @@ describe('web bucket sync service', () => {
     await unbindCollection('col-pull');
     expect(useSyncStore.getState().blankedSecrets['col-pull']).toBeUndefined();
     expect(Object.keys(await loadBlankedNotices())).toEqual(['col-x']);
-
-    const stop = installSyncCollectionCleanup();
-    useCollectionStore.getState().addCollection({ ...sampleCollection(), id: 'col-x' });
-    useCollectionStore.getState().removeCollection('col-x');
-    await vi.waitFor(async () => expect(await loadBlankedNotices()).toEqual({}));
-    expect(useSyncStore.getState().blankedSecrets['col-x']).toBeUndefined();
-    stop();
+    await dismissBlankedSecretsNotice('col-x');
   });
 
-  it('deleting a bound collection fully unbinds it (bucket untouched)', async () => {
-    const bucket = workerBucket();
-    vi.stubGlobal('fetch', bucket.fetchImpl);
-    useCollectionStore.getState().addCollection(sampleCollection());
-    await bindCollectionToBucket(plain);
-    await syncNow(useCollectionStore.getState().collections[0] as Collection);
-    const entry = { itemId: 'r1', kind: 'item' as const, label: 'Ping', fields: ['x'] };
-    useSyncStore.getState().addBlankedSecrets('col-pull', [entry]);
-    await saveBlankedNotice('col-pull', [entry]);
-    const objects = [...bucket.store.keys()].sort();
+  describe('deleting a bound collection (round 6 M-A)', () => {
+    async function boundAndSynced() {
+      const bucket = workerBucket();
+      vi.stubGlobal('fetch', bucket.fetchImpl);
+      useCollectionStore.getState().addCollection(sampleCollection());
+      await bindCollectionToBucket(plain);
+      await syncNow(useCollectionStore.getState().collections[0] as Collection);
+      const entry = { itemId: 'r1', kind: 'item' as const, label: 'Ping', fields: ['x'] };
+      useSyncStore.getState().addBlankedSecrets('col-pull', [entry]);
+      await saveBlankedNotice('col-pull', [entry]);
+      return { bucket, objects: [...bucket.store.keys()].sort() };
+    }
+    async function expectUnbound(bucket: { store: Map<string, unknown> }, objects: string[]) {
+      await vi.waitFor(async () => expect(await loadBindingInfos()).toEqual([]));
+      expect(useSyncStore.getState().bindings).toEqual({});
+      expect(hasSessionCredentials('col-pull')).toBe(false);
+      expect(await loadSyncBase('col-pull')).toBeUndefined();
+      expect(await loadBlankedNotices()).toEqual({});
+      // Nothing in the bucket is deleted.
+      expect([...bucket.store.keys()].sort()).toEqual(objects);
+    }
 
-    const stop = installSyncCollectionCleanup();
-    useCollectionStore.getState().removeCollection('col-pull');
-    await vi.waitFor(async () => expect(await loadBindingInfos()).toEqual([]));
-    stop();
-    expect(useSyncStore.getState().bindings).toEqual({});
-    expect(hasSessionCredentials('col-pull')).toBe(false);
-    expect(await loadSyncBase('col-pull')).toBeUndefined();
-    expect(await loadBlankedNotices()).toEqual({});
-    expect([...bucket.store.keys()].sort()).toEqual(objects);
+    it('delete then Undo keeps the binding, base, credentials and notice', async () => {
+      await boundAndSynced();
+      const deleted = await deleteCollectionWithCleanup('col-pull', { undoable: true });
+      expect(deleted.undo).toBeDefined();
+      deleted.undo?.restore();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(useCollectionStore.getState().collections.map((c) => c.id)).toEqual(['col-pull']);
+      expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+      expect(hasSessionCredentials('col-pull')).toBe(true);
+      expect(await loadBindingInfos()).toHaveLength(1);
+      expect(await loadSyncBase('col-pull')).toBeDefined();
+      expect(Object.keys(await loadBlankedNotices())).toEqual(['col-pull']);
+      // Still syncs after the undo.
+      const again = await syncNow(useCollectionStore.getState().collections[0] as Collection);
+      expect(again.status).toBe('synced');
+      await dismissBlankedSecretsNotice('col-pull');
+    });
+
+    it('unbinds when the undo window closes', async () => {
+      const { bucket, objects } = await boundAndSynced();
+      const deleted = await deleteCollectionWithCleanup('col-pull', { undoable: true });
+      expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+      deleted.undo?.finalize();
+      await expectUnbound(bucket, objects);
+    });
+
+    it('unbinds at once on a non-undoable delete', async () => {
+      const { bucket, objects } = await boundAndSynced();
+      await deleteCollectionWithCleanup('col-pull');
+      await expectUnbound(bucket, objects);
+    });
   });
 
-  it('hydration removes bindings whose collection no longer exists, never on an empty list', async () => {
+  it('unbinding cancels an in-flight sync and nothing re-creates the binding', async () => {
     useCollectionStore.getState().addCollection(sampleCollection());
     await bindCollectionToBucket(plain);
-    await syncNow(useCollectionStore.getState().collections[0] as Collection);
-    // Reload with an empty collection list (not loaded yet, or all deleted): keep everything.
-    useCollectionStore.setState({ collections: [] } as never);
-    useSyncStore.setState({ bindings: {}, runtime: {} });
-    await hydrateSyncBindings();
-    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
-    // Deleted while sync was off: another collection exists, col-pull does not.
-    useCollectionStore.setState({
-      collections: [{ ...sampleCollection(), id: 'col-other' }],
-    } as never);
-    useSyncStore.setState({ bindings: {}, runtime: {} });
-    await hydrateSyncBindings();
+    let started = false;
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(
+        (_url: string, init: RequestInit) =>
+          new Promise((_resolve, reject) => {
+            started = true;
+            init.signal?.addEventListener('abort', () => reject(init.signal?.reason), {
+              once: true,
+            });
+          })
+      )
+    );
+    const running = syncNow(useCollectionStore.getState().collections[0] as Collection);
+    const outcome = expect(running).rejects.toThrow('Sync cancelled.');
+    await vi.waitFor(() => expect(started).toBe(true));
+    await unbindCollection('col-pull');
+    await outcome;
     expect(useSyncStore.getState().bindings).toEqual({});
     expect(await loadBindingInfos()).toEqual([]);
     expect(await loadSyncBase('col-pull')).toBeUndefined();
   });
 
-  it('desktop: deleting a collection, or finding it gone at hydration, unbinds it in main', async () => {
+  it('hydration never unbinds; it only drops notices whose collection is gone (M-B)', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    await syncNow(useCollectionStore.getState().collections[0] as Collection);
+    const entry = { itemId: 'r1', kind: 'item' as const, label: 'Ping', fields: ['x'] };
+    await saveBlankedNotice('col-gone', [entry]);
+    // A stale view: col-pull may be live in another tab or window.
+    useCollectionStore.setState({
+      collections: [{ ...sampleCollection(), id: 'col-other' }],
+    } as never);
+    useSyncStore.setState({ bindings: {}, runtime: {}, blankedSecrets: {} });
+    await hydrateSyncBindings();
+    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+    expect(await loadBindingInfos()).toHaveLength(1);
+    expect(await loadSyncBase('col-pull')).toBeDefined();
+    expect(hasSessionCredentials('col-pull')).toBe(true);
+    expect(await loadBlankedNotices()).toEqual({});
+  });
+
+  it('lists disconnected bindings after a fresh read and removes only the confirmed ones', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    useCollectionStore.setState({
+      collections: [{ ...sampleCollection(), id: 'col-other' }],
+    } as never);
+    // Persisted collections say col-pull is gone too (a collection in either keeps its binding).
+    __setPersistedCollectionIdsReaderForTests(async () => ['col-other']);
+    const orphans = await findDisconnectedBindings();
+    expect(orphans.map((b) => b.collectionId)).toEqual(['col-pull']);
+    // Live again elsewhere before the user confirms: the fresh re-read keeps it.
+    __setPersistedCollectionIdsReaderForTests(async () => ['col-pull']);
+    expect(await removeDisconnectedBindings(['col-pull'])).toEqual([]);
+    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+    // An unreadable row removes nothing.
+    __setPersistedCollectionIdsReaderForTests(async () => null);
+    expect(await findDisconnectedBindings()).toEqual([]);
+    __setPersistedCollectionIdsReaderForTests(async () => ['col-other']);
+    expect(await removeDisconnectedBindings(['col-pull'])).toEqual(['col-pull']);
+    expect(useSyncStore.getState().bindings).toEqual({});
+    __setPersistedCollectionIdsReaderForTests(null);
+  });
+
+  it('desktop: hydration does not unbind; an explicit delete unbinds in main', async () => {
     const binding = {
       collectionId: 'col-desk',
       endpoint: 'https://s3.us-east-1.amazonaws.com',
@@ -366,18 +444,18 @@ describe('web bucket sync service', () => {
           listed = listed.filter((b) => b.collectionId !== id);
           return { ok: true, result: true };
         },
+        cancel: async () => ({ ok: true, result: false }),
       },
     });
     useCollectionStore.getState().addCollection({ ...sampleCollection(), id: 'col-desk' });
     await hydrateSyncBindings();
-    expect(unbound).toEqual(['col-gone']);
-    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-desk']);
+    expect(unbound).toEqual([]);
+    expect(Object.keys(useSyncStore.getState().bindings).sort()).toEqual(['col-desk', 'col-gone']);
 
-    const stop = installSyncCollectionCleanup();
-    useCollectionStore.getState().removeCollection('col-desk');
-    await vi.waitFor(() => expect(useSyncStore.getState().bindings).toEqual({}));
-    stop();
-    expect(unbound).toEqual(['col-gone', 'col-desk']);
+    await deleteCollectionWithCleanup('col-desk');
+    await vi.waitFor(() => expect(unbound).toEqual(['col-desk']));
+    expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-gone']);
+    useSyncStore.setState({ bindings: {} });
   });
 
   it('round 5: hydration merges persisted notices with the ones in memory', async () => {
