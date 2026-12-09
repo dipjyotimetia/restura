@@ -1,5 +1,14 @@
 import { execFileSync } from 'node:child_process';
-import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  renameSync,
+  rmSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -28,6 +37,8 @@ vi.mock('../handlers/git-runtime', async (importOriginal) => {
   };
 });
 
+import { loadCollectionFromDir } from '@shared/opencollection/node/fs-reader';
+import { saveCollectionToDir } from '@shared/opencollection/node/fs-writer';
 import { setGitDirectoryAllowlist } from '../handlers/git-handler';
 import { GitError } from '../handlers/git-runtime';
 import { gitSync } from '../handlers/git-sync-handler';
@@ -252,8 +263,78 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       git(['commit', '-q', '-am', 'remove leak']);
       const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
       expect(error.code).toBe('inline-secrets');
+      expect(error.message).toMatch(/rewrite|reset --soft/i);
+      expect(error.message).not.toMatch(/secret vault/);
       expect(error.message).not.toContain('plain-secret-token');
       expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('never writes a crafted ../ tree path outside the repo while scanning', async () => {
+      const marker = `PWNED-${process.pid}-${Date.now()}.yml`;
+      const escaped = path.join(tmpdir(), marker);
+      const blob = execFileSync('git', ['hash-object', '-w', '--stdin'], {
+        cwd: root,
+        input: requestYaml('https://x.example', 'plain-secret-token'),
+        encoding: 'utf8',
+      }).trim();
+      const mktree = (entries: string) =>
+        execFileSync('git', ['mktree'], { cwd: root, input: entries, encoding: 'utf8' }).trim();
+      let tree = mktree(`100644 blob ${blob}\t${marker}\n`);
+      tree = mktree(`040000 tree ${tree}\t..\n`);
+      tree = mktree(`040000 tree ${tree}\t..\n`);
+      tree = mktree(`040000 tree ${tree}\ta\n`);
+      const rootTree = mktree(
+        `${git(['ls-tree', 'HEAD'])}\n040000 tree ${tree}\ta\n`.replace(/\n\n/g, '\n')
+      );
+      const base = git(['rev-parse', 'HEAD']);
+      const baseTree = git(['rev-parse', 'HEAD^{tree}']);
+      const evil = git(['commit-tree', rootTree, '-p', base, '-m', 'evil']);
+      const clean = git(['commit-tree', baseTree, '-p', evil, '-m', 'remove evil']);
+      git(['update-ref', 'refs/heads/main', clean]);
+      git(['reset', '-q', '--hard']);
+      try {
+        const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+        expect(existsSync(escaped)).toBe(false);
+        expect(error.code).toBe('unsafe-path');
+        expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+      } finally {
+        rmSync(escaped, { force: true });
+      }
+    });
+
+    it('refuses an unpushed collection file too large to scan', async () => {
+      write(
+        'users/big.yaml',
+        `${requestYaml('https://x.example')}# ${'a'.repeat(3 * 1024 * 1024)}\n`
+      );
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'big']);
+      unlinkSync(path.join(dir, 'users/big.yaml'));
+      git(['commit', '-q', '-am', 'drop big']);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'blob-too-large' });
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('refuses a dangling symlink named like YAML instead of staging it as a deletion', async () => {
+      symlinkSync('/nonexistent/target.yml', path.join(dir, 'users/evil.yml'));
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('unmanaged-changes');
+      expect(error.message).toContain('users/evil.yml');
+      expect(subjects()).toEqual(['baseline']);
+    });
+
+    it('syncs a collection saved by the real directory writer, manifest included', async () => {
+      const oc = await loadCollectionFromDir(dir);
+      // Hand the collection to the writer: it only overwrites files it owns.
+      rmSync(path.join(dir, 'opencollection.yml'));
+      rmSync(path.join(dir, 'users'), { recursive: true });
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'hand over to writer']);
+      await saveCollectionToDir({ ...oc, info: { ...oc.info, name: 'Written' } }, dir);
+      expect(existsSync(path.join(dir, '.restura-managed-files.json'))).toBe(true);
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
+      expect(git(['ls-files', '.restura-managed-files.json'])).toBe('.restura-managed-files.json');
+      expect(git(['status', '--porcelain'])).toBe('');
     });
 
     it('unstages and reports a failed commit', async () => {

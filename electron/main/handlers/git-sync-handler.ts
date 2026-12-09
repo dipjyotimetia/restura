@@ -21,18 +21,29 @@
  *   rejected (non-fast-forward) → re-fetch → {push-rejected}
  */
 
-import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import type { Stats } from 'node:fs';
+import { lstat } from 'node:fs/promises';
 import path from 'node:path';
 import type { GitSyncCommit, GitSyncPull, GitSyncResult } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
+import {
+  assertBoundedDocument,
+  folderSchema,
+  graphqlRequestSchema,
+  grpcRequestSchema,
+  httpRequestSchema,
+  type OpenCollection,
+  websocketRequestSchema,
+} from '@shared/opencollection/schemas';
+import { parseOpenCollectionYAML } from '@shared/opencollection/serializer';
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { countCollectionInlineSecrets } from '@shared/secrets/collection-redaction';
+import { JSON_SCHEMA, load } from 'js-yaml';
 import { completeMergeInLock, mergeStateInLock, startMergeInLock } from './git-merge-handler';
 import {
   ensureDirectoryAllowed,
   GitError,
+  MAX_GIT_OUTPUT_BYTES,
   runGit,
   sanitiseRefName,
   sanitiseRemoteUrl,
@@ -161,9 +172,11 @@ function parseChangedPaths(raw: string): ChangedPath[] {
   return out;
 }
 
-async function countSecretsIn(collectionDir: string): Promise<number> {
-  const { collection } = await loadCollectionDirectory(collectionDir);
-  return countCollectionInlineSecrets(ocToInternal(collection));
+interface Layout {
+  /** Absolute repository root. */
+  top: string;
+  /** Collection directory relative to the root, with trailing '/', or ''. */
+  prefix: string;
 }
 
 function inlineSecretsError(count: number, where: string): GitError {
@@ -173,11 +186,110 @@ function inlineSecretsError(count: number, where: string): GitError {
   );
 }
 
-interface Layout {
-  /** Absolute repository root. */
-  top: string;
-  /** Collection directory relative to the root, with trailing '/', or ''. */
-  prefix: string;
+/** A secret in an already-made commit is not fixed by a later commit removing it. */
+function historySecretsError(count: number, rev: string): GitError {
+  return new GitError(
+    `Sync blocked: unpushed commit ${rev.slice(0, 7)} contains ${count} inline secret${count === 1 ? '' : 's'}. Removing it in a later commit is not enough, because that commit would still be pushed. Rewrite the unpushed history first (amend or interactive rebase, or "git reset --soft" to the remote branch and sync again), with the secret moved out of the collection.`,
+    'inline-secrets'
+  );
+}
+
+/** The writer's ownership manifest: file names and hashes only, safe to commit. */
+const MANIFEST_FILE = '.restura-managed-files.json';
+const ROOT_FILES = ['opencollection.yml', 'opencollection.yaml'];
+const FOLDER_META = '_folder.yaml';
+
+function isRequestItem(value: unknown): boolean {
+  try {
+    assertBoundedDocument(value);
+  } catch {
+    return false;
+  }
+  return [httpRequestSchema, grpcRequestSchema, graphqlRequestSchema, websocketRequestSchema].some(
+    (schema) => schema.safeParse(value).success
+  );
+}
+
+/** Reject tree paths git can store (via mktree) but no checkout should produce. */
+function assertSafeTreePath(file: string, rev: string): void {
+  const segments = file.split('/');
+  if (
+    file.startsWith('/') ||
+    segments.some((segment) => segment === '' || segment === '.' || segment === '..')
+  ) {
+    throw new GitError(
+      `Sync blocked: unpushed commit ${rev.slice(0, 7)} contains an unsafe path (${JSON.stringify(file)}). Rewrite that history before syncing.`,
+      'unsafe-path'
+    );
+  }
+}
+
+/** Read one blob into memory; fail closed when it is too large to scan. */
+async function readBlob(dir: string, rev: string, file: string): Promise<string | null> {
+  const size = await tryGit(dir, ['cat-file', '-s', `${rev}:${file}`]);
+  if (size === null) return null; // not in this commit (deleted)
+  if (Number(size.trim()) > MAX_GIT_OUTPUT_BYTES) {
+    throw new GitError(
+      `Sync blocked: ${file} in unpushed commit ${rev.slice(0, 7)} is too large to scan for secrets.`,
+      'blob-too-large'
+    );
+  }
+  return runGit(dir, ['cat-file', '-p', `${rev}:${file}`]);
+}
+
+/**
+ * Count inline secrets in a commit's collection files, entirely in memory:
+ * the root document plus the given YAML files are parsed and assembled the
+ * way the directory reader does, then counted. Nothing is written to disk.
+ */
+async function countSecretsAtRevision(
+  dir: string,
+  layout: Layout,
+  rev: string,
+  files: string[]
+): Promise<number> {
+  for (const file of files) assertSafeTreePath(file, rev);
+  const unreadable = (file: string, error: unknown) =>
+    new GitError(
+      `Sync blocked: ${file} in unpushed commit ${rev.slice(0, 7)} cannot be read as a collection file (${error instanceof Error ? error.message : String(error)}).`,
+      'invalid-collection-file'
+    );
+  const items: unknown[] = [];
+  for (const file of files) {
+    const rel = file.slice(layout.prefix.length);
+    if (ROOT_FILES.includes(rel)) continue;
+    const blob = await readBlob(dir, rev, file);
+    if (blob === null) continue;
+    let parsed: unknown;
+    try {
+      parsed = load(blob, { schema: JSON_SCHEMA });
+    } catch (error) {
+      throw unreadable(file, error);
+    }
+    if (path.posix.basename(rel) === FOLDER_META) {
+      if (folderSchema.safeParse(parsed).success) items.push({ ...(parsed as object), items: [] });
+    } else if (isRequestItem(parsed)) {
+      items.push(parsed);
+    }
+  }
+  let root: OpenCollection | null = null;
+  for (const name of ROOT_FILES) {
+    const blob = await readBlob(dir, rev, `${layout.prefix}${name}`);
+    if (blob === null) continue;
+    try {
+      root = parseOpenCollectionYAML(blob);
+    } catch (error) {
+      throw unreadable(`${layout.prefix}${name}`, error);
+    }
+    break;
+  }
+  if (!root) {
+    if (items.length === 0) return 0;
+    throw unreadable(`${layout.prefix}opencollection.yml`, 'missing root document');
+  }
+  return countCollectionInlineSecrets(
+    ocToInternal({ ...root, items, bundled: false } as OpenCollection)
+  );
 }
 
 /**
@@ -208,9 +320,16 @@ async function collectCommittablePaths(
   const unmanaged: string[] = [];
   const committable: string[] = [];
   for (const rel of inside) {
-    const onDisk = existsSync(path.join(layout.top, layout.prefix, rel));
-    if (onDisk ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
-    else if (onDisk && YAML_RE.test(rel)) invalidYaml.push(rel);
+    let entry: Stats | null = null;
+    try {
+      entry = await lstat(path.join(layout.top, layout.prefix, rel));
+    } catch {
+      entry = null; // deleted
+    }
+    if (entry?.isSymbolicLink()) unmanaged.push(rel);
+    else if (entry && rel === MANIFEST_FILE && entry.isFile()) committable.push(rel);
+    else if (entry ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
+    else if (entry && YAML_RE.test(rel)) invalidYaml.push(rel);
     else unmanaged.push(rel);
   }
   if (invalidYaml.length > 0) {
@@ -231,9 +350,8 @@ async function collectCommittablePaths(
 
 /**
  * Scan the collection files of every commit about to be pushed (including a
- * merge commit's own resolution) for inline secrets. Each commit's changed
- * collection files are materialised with the collection root file into a
- * temporary directory and loaded through the same reader as the desktop app.
+ * merge commit's own resolution) for inline secrets, in memory. Fails closed:
+ * an unreadable, oversized or unsafely named file blocks the push.
  */
 async function assertOutgoingCommitsClean(
   dir: string,
@@ -252,8 +370,15 @@ async function assertOutgoingCommitsClean(
     .split('\n')
     .map((s) => s.trim())
     .filter(Boolean);
+  const collectionYaml = (raw: string) =>
+    raw.split('\0').filter((p) => p.startsWith(layout.prefix) && YAML_RE.test(p));
   if (revs.length > MAX_SCANNED_COMMITS) {
-    const count = await countSecretsIn(dir).catch(() => 0);
+    // Too much history to walk: scan the whole collection in HEAD's tree.
+    const head = (await runGit(dir, ['rev-parse', 'HEAD'])).trim();
+    const files = collectionYaml(
+      await runGit(dir, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', head])
+    );
+    const count = await countSecretsAtRevision(dir, layout, head, files);
     if (count > 0) throw inlineSecretsError(count, 'the collection at HEAD');
     return;
   }
@@ -262,7 +387,7 @@ async function assertOutgoingCommitsClean(
       .trim()
       .split(' ')
       .slice(1);
-    const changed = (
+    const changed = collectionYaml(
       await runGit(dir, [
         'diff-tree',
         '-r',
@@ -274,37 +399,10 @@ async function assertOutgoingCommitsClean(
         '--',
         '.',
       ])
-    )
-      .split('\0')
-      .filter((p) => p.startsWith(layout.prefix) && YAML_RE.test(p));
+    );
     if (changed.length === 0) continue;
-
-    const scratch = await mkdtemp(path.join(tmpdir(), 'restura-sync-scan-'));
-    try {
-      const files = new Set(changed);
-      for (const rootName of ['opencollection.yml', 'opencollection.yaml']) {
-        files.add(`${layout.prefix}${rootName}`);
-      }
-      for (const file of files) {
-        const blob = await tryGit(dir, ['cat-file', '-p', `${rev}:${file}`]);
-        if (blob === null) continue; // deleted in this commit, or no such root file
-        const target = path.join(scratch, file.slice(layout.prefix.length));
-        await mkdir(path.dirname(target), { recursive: true });
-        await writeFile(target, blob);
-      }
-      let count: number;
-      try {
-        count = await countSecretsIn(scratch);
-      } catch (error) {
-        throw new GitError(
-          `Sync blocked: unpushed commit ${rev.slice(0, 7)} has collection files that cannot be read (${error instanceof Error ? error.message : String(error)}).`,
-          'invalid-collection-file'
-        );
-      }
-      if (count > 0) throw inlineSecretsError(count, `unpushed commit ${rev.slice(0, 7)}`);
-    } finally {
-      await rm(scratch, { recursive: true, force: true });
-    }
+    const count = await countSecretsAtRevision(dir, layout, rev, changed);
+    if (count > 0) throw historySecretsError(count, rev);
   }
 }
 
