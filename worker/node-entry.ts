@@ -22,6 +22,7 @@ import { socketClientIpMiddleware } from './middleware/rateLimiter';
 import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
 import { createNodeGuardedFetch } from './shared/guarded-fetch-node';
+import { FsShareStore } from './shared/share-store-fs';
 import { createHttpsViaConnectProxy, createHttpViaProxy } from './shared/tcp-proxy-node';
 
 // The Node bundle lives at `dist/server/index.mjs`; the SPA at `dist/web/`.
@@ -135,6 +136,25 @@ if (rateLimiterMode === 'binding' || rateLimiterMode === 'binding-shadow') {
   process.exit(1);
 }
 
+// Opt-in share links (ADR 0047 phase 3): ciphertext-only filesystem store,
+// off unless the operator sets SHARE_ENABLED=true. Expired shares are swept
+// hourly (and refused on read regardless).
+const shareStore =
+  process.env.SHARE_ENABLED === 'true'
+    ? new FsShareStore(path.resolve(process.env.SHARE_DIR ?? path.join(process.cwd(), 'shares')))
+    : undefined;
+if (shareStore) {
+  const sweep = () => {
+    shareStore.sweepExpired(Date.now()).catch((err: unknown) => {
+      console.warn(
+        `[restura] share sweep failed: ${err instanceof Error ? err.message : 'unknown error'}`
+      );
+    });
+  };
+  sweep();
+  setInterval(sweep, 60 * 60 * 1000).unref();
+}
+
 // Register all API + health routes on the same Hono instance so the WS
 // upgrade hook (bound to `app` above) can intercept `/api/ws`.
 createApp(
@@ -152,6 +172,7 @@ createApp(
       dnsGuardOpts
     ),
     nodeFetch,
+    ...(shareStore ? { shareStore } : {}),
   },
   app
 );

@@ -30,7 +30,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'In progress (ADR 0047): the collection is always redacted (inline secrets blanked, environments excluded), encrypted client-side with AES-256-GCM, and the key travels only in the URL #fragment. Ciphertext goes to an opt-in share store (Worker + R2 on web, the filesystem on self-host) or a file; Restura never sees the key. Import works on web, desktop and the CLI',
+      'Opt-in (ADR 0047; Settings collectionSync + kill switch collections.sync). The collection is always redacted through prepareCollectionForSync (auth fields and secret variables blanked; custom headers, bodies and scripts travel as-is; environments excluded), gzip-compressed and encrypted client-side with AES-256-GCM; the key is only in the link (https://<host>/#/s/<id>?k=<key> — after #, never sent). Ciphertext goes to /api/share: Worker + R2 when the SHARE_BUCKET binding is configured, a filesystem store on self-host with SHARE_ENABLED=true, or 501 when neither; or to an encrypted share file (works with no server). Desktop has no share server of its own (creates links only when VITE_WORKER_URL points at one; share files always) and opens restura://share links through the import review. The CLI imports (restura import, restura run <share-url>)',
   },
   'collections.s3Sync': {
     label: 'Bring-your-own S3-compatible bucket sync',

@@ -158,6 +158,7 @@ export default defineConfig({
             { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
             { label: 'Import & export', slug: 'guides/import-export' },
             { label: 'Backup & restore', slug: 'guides/backup' },
+            { label: 'Share links', slug: 'guides/share-links' },
           ],
         },
         {

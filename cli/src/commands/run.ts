@@ -16,6 +16,7 @@ import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
+import { isShareUrl, materializeShareCollection } from './import.js';
 
 export interface RunOpts {
   env?: string;
@@ -90,7 +91,7 @@ export function registerRunCommand(program: Command): void {
     )
     .argument(
       '[collection]',
-      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, or a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml). Omit in a TTY to pick one interactively.'
+      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml), or an encrypted Restura share link (https://<host>/#/s/<id>?k=<key>). Omit in a TTY to pick one interactively.'
     )
     .option(
       '-e, --env <file>',
@@ -190,6 +191,19 @@ export function registerRunCommand(program: Command): void {
         const wiz = await runWizard();
         await executeRun(wiz.collectionPath, { ...opts, ...wiz.opts });
         return;
+      }
+      if (isShareUrl(collectionPath)) {
+        // Encrypted share link (ADR 0047): decrypt to a private temp file, run
+        // it, and remove it however the process exits. The key is never printed.
+        let shared: Awaited<ReturnType<typeof materializeShareCollection>>;
+        try {
+          shared = await materializeShareCollection(collectionPath);
+        } catch (err) {
+          console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+          process.exit(2);
+        }
+        process.once('exit', shared.cleanup);
+        await executeRun(shared.path, opts);
       }
       await executeRun(collectionPath, opts);
     });

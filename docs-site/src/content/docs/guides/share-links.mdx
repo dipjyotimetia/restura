@@ -1,0 +1,47 @@
+---
+title: Share links
+description: Share one collection through an end-to-end encrypted link or file. The server stores ciphertext it cannot read.
+---
+
+A share link sends one collection to someone else without an account. The collection is encrypted on your device; the key is only in the link. Sharing is **off by default**: it needs the collection sync setting (`collectionSync.enabled`) and is vetoed by the `collections.sync` kill switch.
+
+## Create a link
+
+Collection menu → **Share link…**. The dialog shows what will be uploaded and how many secrets were removed, then lets you pick an expiry (1, 7 or 30 days):
+
+- **Create link** uploads the encrypted collection to this deployment's share store and shows the link with a copy button.
+- **Export encrypted share file** works with no server: it downloads `<name>.restura-share.json` and shows the key. Send the key through a different channel than the file.
+
+Links you created are listed in the same dialog with a **Revoke** button. If the server answers that sharing is not enabled, the operator has not configured a share store (see below).
+
+## Open a link
+
+| Where | How |
+|---|---|
+| Web / self-host | Open `https://<host>/#/s/<id>?k=<key>`, or paste it into **Import → URL**. |
+| Desktop | `restura://share?origin=https://<host>&id=<id>&k=<key>`, or paste the link into **Import → URL**. |
+| CLI | `restura import <link> -o collection.yaml`, or `restura run <link>`. A share file: `restura import file.restura-share.json --key <key> -o collection.yaml`. |
+
+Every path downloads, decrypts and then shows the normal import review. Nothing is imported until you confirm.
+
+## Link format
+
+`https://<host>/#/s/<id>?k=<key>`. The app uses hash routing, so everything after `#` (the id and the key) stays in the browser and is never sent in an HTTP request. When the link is opened the address bar is reset to `#/`. `https://<host>/s/<id>#k=<key>` is also accepted.
+
+## Privacy
+
+- **What is uploaded:** one OpenCollection file holding the collection's folders, requests and collection variables. Environments are not included.
+- **What is removed:** secrets in auth fields and secret variables are always blanked; there is no "include secrets" option. Keychain handles travel as handles and resolve only on the machine that owns them. Values in custom headers, bodies and scripts are shared as-is, so review them before sharing.
+- **Encryption:** the file is gzip-compressed and encrypted with AES-256-GCM under a new random key per share. A tampered or truncated share fails to decrypt.
+- **What the server stores:** the ciphertext and its size, creation time, expiry and a SHA-256 hash of the delete token. Never the key, never the delete token itself, never an IP address. Restura and the storage provider cannot read the collection.
+- **Who can read it:** anyone with the link, until it expires or is revoked. A lost link cannot be recovered.
+- **Telemetry:** none. Share creation and opening emit no events.
+
+## Run a share server
+
+| Deployment | Store | Turn on |
+|---|---|---|
+| Self-host (Node / Docker) | Files under `SHARE_DIR` (default `./shares`): `<id>.json` + `<id>.meta.json`, expired shares swept hourly. | `SHARE_ENABLED=true` |
+| Cloudflare Worker | R2, metadata in object custom metadata. | Bind an R2 bucket as `SHARE_BUCKET` (commented example in `wrangler.jsonc`) and add a lifecycle rule that deletes objects after 30 days. |
+
+`POST /api/share` needs the same proxy credential as every other `/api` route and is limited to 10 creates per hour per client. On Cloudflare that budget is counted per isolate, because the rate-limit binding only supports 10 s and 60 s periods. `GET /api/share/:id` is public: it returns the envelope with `Cache-Control: no-store`, or 404 (unknown) / 410 (expired or blocked). `DELETE /api/share/:id` needs `X-Restura-Delete-Token`.

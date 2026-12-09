@@ -31,6 +31,7 @@ import { createMcpHandler } from './handlers/mcp';
 import { createMcpTerminateHandler } from './handlers/mcp-terminate';
 import { createProxyHandler } from './handlers/proxy';
 import { createRemoteImportHandler } from './handlers/remote-import';
+import { isPublicShareRead, shareRoutesFor } from './handlers/share';
 import { telemetryError } from './handlers/telemetry';
 import { wsTicket } from './handlers/ws-ticket';
 import {
@@ -218,7 +219,12 @@ export async function proxyAuthMiddleware(
   c: Context<{ Bindings: Env }>,
   next: Next
 ): Promise<Response | void> {
-  if (c.req.method === 'OPTIONS' || PUBLIC_API_PATHS.has(c.req.path)) {
+  if (
+    c.req.method === 'OPTIONS' ||
+    PUBLIC_API_PATHS.has(c.req.path) ||
+    // Share-link ciphertext is public by design: the key is in the URL fragment.
+    isPublicShareRead(c.req.method, c.req.path)
+  ) {
     return next();
   }
   if (isLocalDevBypass(c.env)) {
@@ -373,6 +379,10 @@ export function createApp(
   app.get('/api/feature-flags', featureFlags);
   app.post('/api/ws-ticket', wsTicket);
   app.get('/api/ws', deps.websocketHandler);
+  const share = shareRoutesFor(deps);
+  app.post('/api/share', share.create);
+  app.get('/api/share/:id', share.read);
+  app.delete('/api/share/:id', share.remove);
 
   // Unknown API routes answer a JSON 404 on both entries. Scoped to /api/* so
   // the Node entry's SPA fallback (mounted after this) keeps serving the rest

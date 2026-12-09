@@ -31,6 +31,12 @@
       }
     ]
   },
+  // Opt-in share links (ADR 0047 phase 3) — DISABLED. Uncommenting this binds
+  // an R2 bucket and turns on /api/share (ciphertext only; keys never reach the
+  // Worker). Add an R2 lifecycle rule that deletes objects after 30 days.
+  // "r2_buckets": [
+  //   { "binding": "SHARE_BUCKET", "bucket_name": "restura-shares" }
+  // ],
   "observability": {
     "enabled": true
   },

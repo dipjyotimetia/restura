@@ -83,7 +83,10 @@ anything other machines can reach.
 
 The container is **stateless**. All user data (collections, environments,
 history, settings) lives in IndexedDB in the browser — nothing is persisted
-on the server side.
+on the server side. The one opt-in exception is share links
+(`SHARE_ENABLED=true`, ADR 0047): the server then stores client-side-encrypted
+collection ciphertext under `SHARE_DIR` with its expiry and a hash of the
+delete token — never the decryption key and never an IP address.
 
 The self-hosted server collects **no usage analytics** — Restura runs no
 application-level usage instrumentation anywhere (see
@@ -107,6 +110,8 @@ reports.
 | `ALLOW_PRIVATE_IPS`  | No              | `false`                     | Permit RFC 1918 / link-local / CGNAT upstreams. See _Internal-network access_ below.                |
 | `RATE_LIMITER`       | No              | `map`                       | Always `map` in self-hosted (per-process limiter).                                                  |
 | `TRUST_PROXY`        | No              | `false`                     | `true` = honour client-IP forwarding headers for rate limiting. Set only behind a reverse proxy that overwrites them. See _Rate limiting_ below. |
+| `SHARE_ENABLED`      | No              | `false`                     | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = 501.             |
+| `SHARE_DIR`          | No              | `./shares`                  | Directory for share ciphertext + metadata. Expired shares are swept hourly.                          |
 | `PORT` / `HOST`      | No              | `3000` / `0.0.0.0`          | Bind address inside the container.                                                                  |
 | `VITE_ECHO_*_URL`    | No              | _(public echo.restura.dev)_ | **Build-time `--build-arg` only.** Replace the SPA's placeholder URLs with internal echo endpoints. |
 | `DEV_BYPASS_AUTH`    | _Never in prod_ | _(unset)_                   | Local dev only. With `ENVIRONMENT=development`, bypasses auth + allows localhost upstreams (HTTP, upstream proxy, WebSocket). Ignored without it. |
@@ -458,7 +463,7 @@ Compose's `env_file` is runtime-only and `.dockerignore` excludes `.env`.
 ## Out of scope (for v1)
 
 - **Distributed rate limiting** — single-replica or load-balancer rate-limit only.
-- **Server-side persistence** — no shared collections / shared workspaces; storage is browser-local.
+- **Server-side persistence** — no shared workspaces; storage is browser-local. Only opt-in encrypted share links (`SHARE_ENABLED`) store ciphertext.
 - **Helm chart** — drop the Dockerfile into your existing Helm/K8s tooling.
 - **mTLS for upstreams** — Electron-only; not exposed in the web build.
 
