@@ -144,7 +144,7 @@
       matchUpdateTypes: ['major', 'minor'],
       enabled: false,
     },
-    // @langfuse/otel@6.1.1 peers exporter-trace-otlp-http <0.300 and (through
+    // @langfuse/otel@6.2.0 peers exporter-trace-otlp-http <0.300 and (through
     // @opentelemetry/core) api <1.10. Newer versions make `npm ci` fail with
     // ERESOLVE. Drop both rules once @langfuse/otel widens those ranges.
     {
@@ -168,6 +168,14 @@
     {
       matchPackageNames: ['@cloudflare/vite-plugin'],
       allowedVersions: '<2.0.0',
+    },
+    // .github/tools/cyclonedx: @cyclonedx/cyclonedx-library peers
+    // xmlbuilder2 ^3.0.2 || ^4.0.0, so xmlbuilder2 5 breaks `npm ci` there.
+    // Drop once cyclonedx-library widens that range.
+    {
+      matchFileNames: ['.github/tools/cyclonedx/**'],
+      matchPackageNames: ['xmlbuilder2'],
+      allowedVersions: '<5.0.0',
     },
 
     // docs-site has its own package-lock.json and is not a workspace.
