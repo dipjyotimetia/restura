@@ -23,7 +23,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      "Desktop Git dialog Sync button (ADR 0047): commits the collection's changes after an inline-secret scan (blocked if any), fetches, fast-forwards or merges through the structured conflict resolver, then pushes (publishing the branch on first push). Uses the same hook-free system Git (ADR 0043) and the user's credential manager or SSH agent; Restura stores no Git credentials. Gated by the collections.sync kill switch only, not the cloud-sync opt-in. No git on web or self-host. CLI parity: none needed, the CLI reads a checked-out repository and users sync it with their own git. A git-backed collection cannot also bind another sync channel",
+      "Desktop Git dialog Sync button (ADR 0047): commits only OpenCollection-managed files (other changed paths are refused and listed) after an inline-secret scan, fetches, fast-forwards or merges through the structured conflict resolver, re-scans every outgoing commit for inline secrets, then pushes (publishing the branch on first push). Uses the same hook-free system Git (ADR 0043) and the user's credential manager or SSH agent; Restura stores no Git credentials. Gated by the collections.sync kill switch only, not the cloud-sync opt-in. No git on web or self-host. CLI parity: none needed, the CLI reads a checked-out repository and users sync it with their own git. A git-backed collection cannot also bind another sync channel",
   },
   'collections.shareLink': {
     label: 'End-to-end-encrypted collection share links',

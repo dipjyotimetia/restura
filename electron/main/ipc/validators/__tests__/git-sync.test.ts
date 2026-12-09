@@ -21,5 +21,9 @@ describe('git sync validators', () => {
     expect(parse('  -oProxyCommand=evil')).toBe(false);
     expect(parse('https://example.com/r.git', '-origin')).toBe(false);
     expect(parse('https://example.com/r.git', 'up/stream')).toBe(false);
+    expect(parse('https://example.com/r .git')).toBe(false);
+    expect(parse('https://example.com/r.git\n--upload-pack=x')).toBe(false);
+    expect(parse('https://example.com/\u0000r.git')).toBe(false);
+    expect(parse('https://example.com/r.git\t')).toBe(true); // trimmed
   });
 });

@@ -1,25 +1,35 @@
 /**
  * One-click Git Sync for a git-backed file collection (ADR 0047, phase 2).
  *
- * Orchestrates the existing hardened primitives (ADR 0043): every command goes
- * through `runGit`, remotes are validated with `sanitiseRemoteUrl` before any
- * network call, and diverged history is merged through the resumable
- * structured-merge machinery in git-merge-handler.ts. Credentials stay with
- * the user's credential manager / SSH agent; Restura stores none.
+ * Orchestrates the existing hardened primitives (ADR 0043) under ONE directory
+ * lock: every command goes through `runGit`, every remote URL is validated
+ * with `sanitiseRemoteUrl` before anything is committed or fetched, and
+ * diverged history is merged through the resumable structured-merge machinery
+ * (git-merge-handler.ts, in-lock variants). Credentials stay with the user's
+ * credential manager / SSH agent; Restura stores none.
  *
- *   merge in progress? ─ conflicted → {conflicts}
- *                      └ ready      → commit merge, continue
- *   detached → refuse · no remote → {no-remote}
- *   dirty → secret scan → commit collection files
- *   fetch → behind only → ff · diverged → structured merge (conflicts → stop)
- *   ahead / unpublished → push (rejected → re-fetch → {push-rejected})
+ *   merge in progress? ─ blocked → refuse · conflicted → {conflicts}
+ *                      └ ready-to-commit → commit merge ("Continue sync")
+ *   detached → refuse · no remote → {no-remote} · local upstream → refuse
+ *   validate every fetch/push URL
+ *   changed paths in the collection must be OpenCollection-managed files
+ *   (or deleted YAML); inline-secret scan over the collection on disk
+ *   fetch → if a merge will be needed, refuse dirty paths outside the collection
+ *   commit only those paths (failure → unstage, coded error)
+ *   behind only → ff · diverged → structured merge (conflicts → stop)
+ *   re-scan every outgoing commit's collection files → push
+ *   rejected (non-fast-forward) → re-fetch → {push-rejected}
  */
 
-import type { GitMergeState, GitSyncCommit, GitSyncPull, GitSyncResult } from '@shared/git-types';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import type { GitSyncCommit, GitSyncPull, GitSyncResult } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
 import { ocToInternal } from '@shared/opencollection/to-internal';
 import { countCollectionInlineSecrets } from '@shared/secrets/collection-redaction';
-import { gitCompleteMerge, gitMergeState, gitStartMerge } from './git-merge-handler';
+import { completeMergeInLock, mergeStateInLock, startMergeInLock } from './git-merge-handler';
 import {
   ensureDirectoryAllowed,
   GitError,
@@ -36,7 +46,11 @@ export interface GitSyncOptions {
   mergeMessage?: string;
 }
 
-const MAX_ERROR_SUMMARY = 600;
+const MAX_ERROR_SUMMARY = 800;
+const MAX_LISTED_PATHS = 20;
+/** Beyond this many outgoing commits, only the collection at HEAD is scanned. */
+const MAX_SCANNED_COMMITS = 200;
+const YAML_RE = /\.ya?ml$/i;
 
 export function buildSyncCommitMessage(changes: number, userMessage?: string): string {
   const head = `Sync from Restura: ${changes} change${changes === 1 ? '' : 's'}`;
@@ -44,10 +58,19 @@ export function buildSyncCommitMessage(changes: number, userMessage?: string): s
   return note ? `${head}\n\n${note}` : head;
 }
 
-/** Strip `user[:password]@` from any URL in git output and cap its length. */
+/**
+ * Remove credentials from git output: `user[:password]@` in URLs (up to the
+ * last `@` before the host, so a password containing `@` does not leak) and
+ * bare GitHub / GitLab tokens. Caps the length.
+ */
 export function scrubGitOutput(text: string): string {
   const scrubbed = text
-    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/@'"]+@/gi, '$1***@')
+    .replace(/([a-z][a-z0-9+.-]*:\/\/)[^\s/'"]*@/gi, '$1***@')
+    .replace(/(x-access-token:)[^@\s'"]+/gi, '$1***')
+    .replace(
+      /\b(?:gh[pousr]_[A-Za-z0-9]{10,}|github_pat_[A-Za-z0-9_]+|glpat-[A-Za-z0-9_-]+)/g,
+      '***'
+    )
     .split('\n')
     .map((line) => line.trimEnd())
     .filter(Boolean)
@@ -59,105 +82,258 @@ export function scrubGitOutput(text: string): string {
 
 const AUTH_FAILURE_RE =
   /authentication failed|could not read (username|password)|permission denied \(publickey|terminal prompts disabled|invalid username or password|returned error: 40[13]|access denied/i;
-const PUSH_REJECTED_RE = /non-fast-forward|\[rejected\]|fetch first|failed to push some refs/i;
+const PUSH_REJECTED_RE = /\((?:non-fast-forward|fetch first)\)|\bnon-fast-forward\b/i;
 
-/** Run a network command, turning raw git failures into scrubbed, coded errors. */
+function listPaths(paths: string[]): string {
+  const shown = paths.slice(0, MAX_LISTED_PATHS).join(', ');
+  return paths.length > MAX_LISTED_PATHS
+    ? `${shown} and ${paths.length - MAX_LISTED_PATHS} more`
+    : shown;
+}
+
+/** Run a network command, turning raw git failures into coded errors. */
 async function networkGit(dir: string, args: string[]): Promise<string> {
   try {
     return await runGit(dir, args);
   } catch (error) {
     if (!(error instanceof GitError) || error.code !== 'git-error') throw error;
-    const summary = scrubGitOutput(error.message);
     if (AUTH_FAILURE_RE.test(error.message)) {
       throw new GitError(
-        `Authentication with the remote failed. Check your Git credential manager or SSH agent, then try again.\n${summary}`,
+        `Authentication with the remote failed. Check your Git credential manager or SSH agent, then try again.\n${error.message}`,
         'auth-failed'
       );
     }
     if (args[0] === 'push' && PUSH_REJECTED_RE.test(error.message)) {
-      throw new GitError(summary, 'push-rejected');
+      throw new GitError(error.message, 'push-rejected');
     }
-    throw new GitError(summary, 'remote-error');
+    throw new GitError(error.message, 'remote-error');
   }
 }
 
-async function currentBranch(dir: string): Promise<string> {
-  const branch = (await runGit(dir, ['branch', '--show-current'])).trim();
-  if (!branch) {
-    throw new GitError(
-      'Cannot sync while HEAD is detached. Check out a branch first.',
-      'detached-head'
-    );
-  }
-  return sanitiseRefName(branch);
-}
-
-async function listRemotes(dir: string): Promise<string[]> {
-  return (await runGit(dir, ['remote']))
-    .split('\n')
-    .map((remote) => remote.trim())
-    .filter(Boolean);
-}
-
-async function upstreamOf(dir: string): Promise<string | null> {
+async function tryGit(dir: string, args: string[]): Promise<string | null> {
   try {
-    const upstream = (
-      await runGit(dir, ['rev-parse', '--abbrev-ref', '--symbolic-full-name', '@{u}'])
-    ).trim();
-    return upstream ? sanitiseRefName(upstream) : null;
+    return await runGit(dir, args);
   } catch (error) {
     if (error instanceof GitError && error.code === 'git-error') return null;
     throw error;
   }
 }
 
-async function assertRemoteUrl(dir: string, remote: string, push = false): Promise<void> {
-  sanitiseRemoteUrl(
-    (await runGit(dir, ['remote', 'get-url', ...(push ? ['--push'] : []), remote])).trim()
-  );
+async function configGet(dir: string, key: string): Promise<string | null> {
+  const value = (await tryGit(dir, ['config', '--get', key]))?.trim();
+  return value ? value : null;
 }
 
-/** Count changed paths under the collection directory (porcelain v2, NUL-separated). */
-async function changedPathCount(dir: string): Promise<number> {
-  const raw = await runGit(dir, ['status', '--porcelain=v2', '-z', '--', '.']);
-  return raw.split('\0').filter((record) => /^[12u?] /.test(record)).length;
+async function refExists(dir: string, ref: string): Promise<boolean> {
+  return (await tryGit(dir, ['rev-parse', '--verify', '--quiet', ref])) !== null;
 }
 
-async function aheadBehind(dir: string, track: string): Promise<{ ahead: number; behind: number }> {
-  const raw = (
-    await runGit(dir, ['rev-list', '--left-right', '--count', `HEAD...${track}`])
-  ).trim();
+async function aheadBehind(dir: string, ref: string): Promise<{ ahead: number; behind: number }> {
+  const raw = (await runGit(dir, ['rev-list', '--left-right', '--count', `HEAD...${ref}`])).trim();
   const [ahead, behind] = raw.split(/\s+/).map((n) => Number(n) || 0);
   return { ahead: ahead ?? 0, behind: behind ?? 0 };
 }
 
-async function assertNoInlineSecrets(dir: string): Promise<void> {
-  let count: number;
+interface ChangedPath {
+  /** Repo-root-relative path (git's porcelain output). */
+  path: string;
+}
+
+/** `git status --porcelain=v2 -z --untracked-files=all` → every changed path. */
+function parseChangedPaths(raw: string): ChangedPath[] {
+  const out: ChangedPath[] = [];
+  const records = raw.split('\0');
+  for (let i = 0; i < records.length; i++) {
+    const line = records[i] ?? '';
+    if (line.startsWith('1 ') || line.startsWith('2 ') || line.startsWith('u ')) {
+      const fields = line.split(' ');
+      const isRename = line.startsWith('2 ');
+      const p = fields.slice(isRename ? 9 : line.startsWith('u ') ? 10 : 8).join(' ');
+      if (p) out.push({ path: p });
+      if (isRename) {
+        const orig = records[++i];
+        if (orig) out.push({ path: orig });
+      }
+    } else if (line.startsWith('? ')) {
+      out.push({ path: line.slice(2) });
+    }
+  }
+  return out;
+}
+
+async function countSecretsIn(collectionDir: string): Promise<number> {
+  const { collection } = await loadCollectionDirectory(collectionDir);
+  return countCollectionInlineSecrets(ocToInternal(collection));
+}
+
+function inlineSecretsError(count: number, where: string): GitError {
+  return new GitError(
+    `Sync blocked: ${where} contains ${count} inline secret${count === 1 ? '' : 's'} (tokens, passwords or secret variables stored as plain values). Move them to the secret vault or an environment, then sync again.`,
+    'inline-secrets'
+  );
+}
+
+interface Layout {
+  /** Absolute repository root. */
+  top: string;
+  /** Collection directory relative to the root, with trailing '/', or ''. */
+  prefix: string;
+}
+
+/**
+ * Check the collection's working-tree changes before anything is staged and
+ * return the paths to commit (relative to the collection directory). Only
+ * OpenCollection-managed files, or deleted YAML files, may be committed; any
+ * other change is refused with its path so it never reaches the remote.
+ */
+async function collectCommittablePaths(
+  dir: string,
+  layout: Layout,
+  inside: string[]
+): Promise<string[]> {
+  if (inside.length === 0) return [];
+  let managed: Set<string>;
+  let secrets: number;
   try {
-    const { collection } = await loadCollectionDirectory(dir);
-    count = countCollectionInlineSecrets(ocToInternal(collection));
+    const loaded = await loadCollectionDirectory(dir);
+    managed = new Set(loaded.managedFiles);
+    secrets = countCollectionInlineSecrets(ocToInternal(loaded.collection));
   } catch (error) {
     throw new GitError(
-      `Sync could not read the collection to check it for secrets: ${error instanceof Error ? error.message : String(error)}`,
-      'invalid-workspace'
+      `Sync blocked: the collection could not be read as OpenCollection files (${error instanceof Error ? error.message : String(error)}). Fix or remove the invalid file, then sync again.`,
+      'invalid-collection-file'
     );
   }
-  if (count > 0) {
+  const invalidYaml: string[] = [];
+  const unmanaged: string[] = [];
+  const committable: string[] = [];
+  for (const rel of inside) {
+    const onDisk = existsSync(path.join(layout.top, layout.prefix, rel));
+    if (onDisk ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
+    else if (onDisk && YAML_RE.test(rel)) invalidYaml.push(rel);
+    else unmanaged.push(rel);
+  }
+  if (invalidYaml.length > 0) {
     throw new GitError(
-      `Sync blocked: the collection contains ${count} inline secret${count === 1 ? '' : 's'} (tokens, passwords or secret variables stored as plain values). Move them to the secret vault or an environment, then sync again.`,
-      'inline-secrets'
+      `Sync blocked: these YAML files are not valid collection files, so Sync will not commit them: ${listPaths(invalidYaml)}. Move, fix or commit them yourself.`,
+      'invalid-collection-file'
     );
+  }
+  if (unmanaged.length > 0) {
+    throw new GitError(
+      `Sync blocked: these changed files are not part of the collection, so Sync will not commit them: ${listPaths(unmanaged)}. Remove them, add them to .gitignore, or commit them yourself.`,
+      'unmanaged-changes'
+    );
+  }
+  if (secrets > 0) throw inlineSecretsError(secrets, 'the collection');
+  return committable;
+}
+
+/**
+ * Scan the collection files of every commit about to be pushed (including a
+ * merge commit's own resolution) for inline secrets. Each commit's changed
+ * collection files are materialised with the collection root file into a
+ * temporary directory and loaded through the same reader as the desktop app.
+ */
+async function assertOutgoingCommitsClean(
+  dir: string,
+  layout: Layout,
+  pushRemote: string
+): Promise<void> {
+  const revs = (
+    await runGit(dir, [
+      'rev-list',
+      `--max-count=${MAX_SCANNED_COMMITS + 1}`,
+      'HEAD',
+      '--not',
+      `--remotes=${pushRemote}`,
+    ])
+  )
+    .split('\n')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  if (revs.length > MAX_SCANNED_COMMITS) {
+    const count = await countSecretsIn(dir).catch(() => 0);
+    if (count > 0) throw inlineSecretsError(count, 'the collection at HEAD');
+    return;
+  }
+  for (const rev of revs) {
+    const parents = (await runGit(dir, ['rev-list', '--parents', '-n', '1', rev]))
+      .trim()
+      .split(' ')
+      .slice(1);
+    const changed = (
+      await runGit(dir, [
+        'diff-tree',
+        '-r',
+        '-z',
+        '--name-only',
+        '--no-commit-id',
+        ...(parents.length > 1 ? ['-c'] : parents.length === 0 ? ['--root'] : []),
+        rev,
+        '--',
+        '.',
+      ])
+    )
+      .split('\0')
+      .filter((p) => p.startsWith(layout.prefix) && YAML_RE.test(p));
+    if (changed.length === 0) continue;
+
+    const scratch = await mkdtemp(path.join(tmpdir(), 'restura-sync-scan-'));
+    try {
+      const files = new Set(changed);
+      for (const rootName of ['opencollection.yml', 'opencollection.yaml']) {
+        files.add(`${layout.prefix}${rootName}`);
+      }
+      for (const file of files) {
+        const blob = await tryGit(dir, ['cat-file', '-p', `${rev}:${file}`]);
+        if (blob === null) continue; // deleted in this commit, or no such root file
+        const target = path.join(scratch, file.slice(layout.prefix.length));
+        await mkdir(path.dirname(target), { recursive: true });
+        await writeFile(target, blob);
+      }
+      let count: number;
+      try {
+        count = await countSecretsIn(scratch);
+      } catch (error) {
+        throw new GitError(
+          `Sync blocked: unpushed commit ${rev.slice(0, 7)} has collection files that cannot be read (${error instanceof Error ? error.message : String(error)}).`,
+          'invalid-collection-file'
+        );
+      }
+      if (count > 0) throw inlineSecretsError(count, `unpushed commit ${rev.slice(0, 7)}`);
+    } finally {
+      await rm(scratch, { recursive: true, force: true });
+    }
   }
 }
 
-interface LocalPhase {
-  branch: string;
-  remote: string;
-  track: string | null;
-  hasUpstream: boolean;
-  committed: GitSyncCommit | null;
-  pulled: GitSyncPull;
-  mergeFrom: { ref: string; sha: string } | null;
+function resolveRemote(remotes: string[], configured: string | null): string {
+  if (configured === '.') {
+    throw new GitError(
+      'This branch tracks a local branch, not a remote. Set an upstream on a remote to sync.',
+      'local-upstream'
+    );
+  }
+  const remote = configured ?? (remotes.includes('origin') ? 'origin' : remotes[0]);
+  if (!remote || !remotes.includes(remote)) {
+    throw new GitError(
+      `The branch's remote "${configured ?? ''}" is not a configured remote. Use a named remote to sync.`,
+      'invalid-remote-url'
+    );
+  }
+  return sanitiseRefName(remote);
+}
+
+async function assertRemoteUrls(dir: string, remote: string, push: boolean): Promise<void> {
+  const urls = (
+    await runGit(dir, ['remote', 'get-url', ...(push ? ['--push'] : []), '--all', remote])
+  )
+    .split('\n')
+    .map((u) => u.trim())
+    .filter(Boolean);
+  if (urls.length === 0) throw new GitError('The remote has no URL.', 'invalid-remote-url');
+  for (const url of urls) sanitiseRemoteUrl(url);
 }
 
 export async function gitSync(
@@ -165,11 +341,21 @@ export async function gitSync(
   options: GitSyncOptions = {}
 ): Promise<GitSyncResult> {
   const dir = ensureDirectoryAllowed(directoryPath);
+  try {
+    return await withGitLock(dir, () => syncInLock(dir, options));
+  } catch (error) {
+    // Every error that reaches the renderer is scrubbed, not only network ones.
+    if (error instanceof GitError) throw new GitError(scrubGitOutput(error.message), error.code);
+    throw new GitError(
+      scrubGitOutput(error instanceof Error ? error.message : String(error)),
+      'git-error'
+    );
+  }
+}
 
-  // Resume an interrupted sync: a conflicted merge goes back to the resolver;
-  // a resolved one is committed and the sync carries on.
+async function syncInLock(dir: string, options: GitSyncOptions): Promise<GitSyncResult> {
   let pulled: GitSyncPull = 'none';
-  const merge: GitMergeState = await gitMergeState(dir);
+  const merge = await mergeStateInLock(dir);
   if (merge.phase === 'blocked') {
     throw new GitError(
       `Finish the active ${merge.operation} before syncing.`,
@@ -185,140 +371,175 @@ export async function gitSync(
       state: merge,
     };
   }
+
+  const rawBranch = (await runGit(dir, ['branch', '--show-current'])).trim();
+  if (!rawBranch) {
+    throw new GitError(
+      'Cannot sync while HEAD is detached. Check out a branch first.',
+      'detached-head'
+    );
+  }
+  const branch = sanitiseRefName(rawBranch);
+  const remotes = (await runGit(dir, ['remote']))
+    .split('\n')
+    .map((r) => r.trim())
+    .filter(Boolean);
+  if (remotes.length === 0) return { status: 'no-remote', branch };
+
+  // Remotes come from the branch's own config, never from parsing "origin/x".
+  const fetchRemote = resolveRemote(remotes, await configGet(dir, `branch.${branch}.remote`));
+  const mergeRef = await configGet(dir, `branch.${branch}.merge`);
+  const pushRemote = resolveRemote(
+    remotes,
+    (await configGet(dir, `branch.${branch}.pushRemote`)) ??
+      (await configGet(dir, 'remote.pushDefault')) ??
+      fetchRemote
+  );
+  await assertRemoteUrls(dir, fetchRemote, false);
+  await assertRemoteUrls(dir, pushRemote, true);
+
   if (merge.phase === 'ready-to-commit') {
-    await gitCompleteMerge(dir, options.mergeMessage?.trim() || merge.suggestedMessage);
+    await completeMergeInLock(dir, options.mergeMessage?.trim() || merge.suggestedMessage);
     pulled = 'merged';
   }
 
-  const local = await withGitLock(dir, async (): Promise<LocalPhase | { noRemote: string }> => {
-    const branch = await currentBranch(dir);
-    const remotes = await listRemotes(dir);
-    if (remotes.length === 0) return { noRemote: branch };
+  const layout: Layout = {
+    top: (await runGit(dir, ['rev-parse', '--show-toplevel'])).trim(),
+    prefix: (await runGit(dir, ['rev-parse', '--show-prefix'])).trim(),
+  };
+  const changed = parseChangedPaths(
+    await runGit(dir, ['status', '--porcelain=v2', '-z', '--untracked-files=all'])
+  );
+  const inside = [
+    ...new Set(
+      changed
+        .filter((c) => c.path.startsWith(layout.prefix))
+        .map((c) => c.path.slice(layout.prefix.length))
+    ),
+  ];
+  const outside = [
+    ...new Set(changed.filter((c) => !c.path.startsWith(layout.prefix)).map((c) => c.path)),
+  ];
+  const toCommit = await collectCommittablePaths(dir, layout, inside);
 
-    let committed: GitSyncCommit | null = null;
-    const changes = await changedPathCount(dir);
-    if (changes > 0) {
-      await assertNoInlineSecrets(dir);
-      await runGit(dir, ['add', '-A', '--', '.']);
+  await networkGit(dir, ['fetch', '--prune', fetchRemote]);
+  if (pushRemote !== fetchRemote) await networkGit(dir, ['fetch', '--prune', pushRemote]);
+
+  const upstreamName = mergeRef?.startsWith('refs/heads/')
+    ? mergeRef.slice('refs/heads/'.length)
+    : null;
+  const trackName = upstreamName ?? branch;
+  const track = (await refExists(dir, `refs/remotes/${fetchRemote}/${trackName}`))
+    ? `refs/remotes/${fetchRemote}/${sanitiseRefName(trackName)}`
+    : null;
+
+  const before = track ? await aheadBehind(dir, track) : { ahead: 0, behind: 0 };
+  const needsMerge = before.behind > 0 && (before.ahead > 0 || toCommit.length > 0);
+  if (needsMerge && outside.length > 0) {
+    throw new GitError(
+      `Sync needs to merge remote changes, but files outside this collection have uncommitted changes: ${listPaths(outside)}. Commit, stash or discard them first. Nothing was committed.`,
+      'outside-changes'
+    );
+  }
+
+  let committed: GitSyncCommit | null = null;
+  if (toCommit.length > 0) {
+    await runGit(dir, ['add', '-A', '--', ...toCommit]);
+    try {
       await runGit(dir, [
         'commit',
         '-m',
-        buildSyncCommitMessage(changes, options.message),
+        buildSyncCommitMessage(toCommit.length, options.message),
         '--',
-        '.',
+        ...toCommit,
       ]);
-      const sha = (await runGit(dir, ['rev-parse', 'HEAD'])).trim();
-      committed = { sha, abbreviatedSha: sha.slice(0, 7), changes };
+    } catch (error) {
+      await tryGit(dir, ['reset', '-q', '--', ...toCommit]);
+      throw new GitError(
+        `Sync could not commit (check your Git user.name / user.email and signing setup): ${error instanceof Error ? error.message : String(error)}`,
+        'commit-failed'
+      );
     }
+    const sha = (await runGit(dir, ['rev-parse', 'HEAD'])).trim();
+    committed = { sha, abbreviatedSha: sha.slice(0, 7), changes: toCommit.length };
+  }
 
-    const upstream = await upstreamOf(dir);
-    const remote = sanitiseRefName(
-      upstream
-        ? (upstream.split('/')[0] ?? '')
-        : remotes.includes('origin')
-          ? 'origin'
-          : (remotes[0] ?? '')
-    );
-    await assertRemoteUrl(dir, remote);
-    await networkGit(dir, ['fetch', '--prune', remote]);
-
-    let track = upstream;
-    if (!track) {
-      // No upstream yet: integrate a same-named remote branch if one exists.
-      const candidate = `refs/remotes/${remote}/${branch}`;
-      const exists = await runGit(dir, ['rev-parse', '--verify', '--quiet', candidate])
-        .then(() => true)
-        .catch(() => false);
-      track = exists ? `${remote}/${branch}` : null;
-    }
-
-    let localPulled = pulled;
-    let mergeFrom: LocalPhase['mergeFrom'] = null;
-    if (track) {
-      const { ahead, behind } = await aheadBehind(dir, track);
-      if (behind > 0 && ahead === 0) {
-        await runGit(dir, ['merge', '--ff-only', track]);
-        localPulled = 'fast-forward';
-      } else if (behind > 0) {
-        const sha = (await runGit(dir, ['rev-parse', '--verify', `${track}^{commit}`])).trim();
-        mergeFrom = { ref: track, sha };
-      }
-    }
-    return {
-      branch,
-      remote,
-      track,
-      hasUpstream: upstream !== null,
-      committed,
-      pulled: localPulled,
-      mergeFrom,
-    };
-  });
-
-  if ('noRemote' in local) return { status: 'no-remote', branch: local.noRemote };
-  const { branch, remote, track, hasUpstream, committed } = local;
-  pulled = local.pulled;
-
-  if (local.mergeFrom) {
-    // The merge machinery takes its own lock and re-checks the ref's SHA, so a
-    // concurrent ref move between the phases is refused as `stale-ref`.
-    const outcome = await gitStartMerge(dir, local.mergeFrom.ref, local.mergeFrom.sha);
-    if (outcome.kind === 'conflicted') {
-      if (outcome.state.phase !== 'conflicted') {
-        throw new GitError('The merge stopped in an unexpected state.', 'git-error');
-      }
-      return { status: 'conflicts', branch, remote, committed, state: outcome.state };
-    }
-    if (outcome.kind === 'ready-to-commit') {
-      const suggested =
-        outcome.state.phase === 'ready-to-commit'
-          ? outcome.state.suggestedMessage
-          : `Merge ${local.mergeFrom.ref}`;
-      await gitCompleteMerge(dir, options.mergeMessage?.trim() || suggested);
-      pulled = 'merged';
-    } else {
+  if (track && before.behind > 0) {
+    if (!needsMerge) {
+      await runGit(dir, ['merge', '--ff-only', track]);
       pulled = 'fast-forward';
+    } else {
+      const sha = (await runGit(dir, ['rev-parse', '--verify', `${track}^{commit}`])).trim();
+      const outcome = await startMergeInLock(dir, track, sha);
+      if (outcome.kind === 'conflicted') {
+        if (outcome.state.phase !== 'conflicted') {
+          throw new GitError('The merge stopped in an unexpected state.', 'git-error');
+        }
+        return {
+          status: 'conflicts',
+          branch,
+          remote: fetchRemote,
+          committed,
+          state: outcome.state,
+        };
+      }
+      if (outcome.kind === 'ready-to-commit') {
+        const suggested =
+          outcome.state.phase === 'ready-to-commit'
+            ? outcome.state.suggestedMessage
+            : `Merge ${fetchRemote}/${trackName}`;
+        await completeMergeInLock(dir, options.mergeMessage?.trim() || suggested);
+        pulled = 'merged';
+      } else {
+        pulled = 'fast-forward';
+      }
     }
   }
 
-  return withGitLock(dir, async (): Promise<GitSyncResult> => {
-    const needsPublish = !hasUpstream;
-    const ahead = track ? (await aheadBehind(dir, track)).ahead : 0;
-    if (!needsPublish && ahead === 0) {
-      return {
-        status: 'synced',
-        branch,
-        remote,
-        committed,
-        pulled,
-        pushed: false,
-        publishedUpstream: false,
-      };
-    }
-    await assertRemoteUrl(dir, remote, true);
-    try {
-      if (needsPublish) {
-        await networkGit(dir, ['push', '--set-upstream', remote, branch]);
-      } else {
-        const remoteBranch = sanitiseRefName((track ?? '').slice(remote.length + 1));
-        await networkGit(dir, ['push', remote, `refs/heads/${branch}:refs/heads/${remoteBranch}`]);
-      }
-    } catch (error) {
-      if (!(error instanceof GitError) || error.code !== 'push-rejected') throw error;
-      await networkGit(dir, ['fetch', '--prune', remote]);
-      const behind = track ? (await aheadBehind(dir, track)).behind : 0;
-      return { status: 'push-rejected', branch, remote, committed, pulled, behind };
-    }
+  // Push target: the upstream branch when pushing to the fetch remote,
+  // otherwise the same-named branch on the push remote.
+  const publish = mergeRef === null;
+  const pushBranch = !publish && pushRemote === fetchRemote && upstreamName ? upstreamName : branch;
+  const pushTrack = (await refExists(dir, `refs/remotes/${pushRemote}/${pushBranch}`))
+    ? `refs/remotes/${pushRemote}/${sanitiseRefName(pushBranch)}`
+    : null;
+  const ahead = pushTrack ? (await aheadBehind(dir, pushTrack)).ahead : 1;
+  if (!publish && ahead === 0) {
     return {
       status: 'synced',
       branch,
-      remote,
+      remote: pushRemote,
       committed,
       pulled,
-      pushed: true,
-      publishedUpstream: needsPublish,
+      pushed: false,
+      publishedUpstream: false,
     };
-  });
+  }
+
+  await assertOutgoingCommitsClean(dir, layout, pushRemote);
+  try {
+    await networkGit(
+      dir,
+      publish
+        ? ['push', '--set-upstream', pushRemote, branch]
+        : ['push', pushRemote, `refs/heads/${branch}:refs/heads/${sanitiseRefName(pushBranch)}`]
+    );
+  } catch (error) {
+    if (!(error instanceof GitError) || error.code !== 'push-rejected') throw error;
+    await networkGit(dir, ['fetch', '--prune', pushRemote]);
+    const behind = pushTrack ? (await aheadBehind(dir, pushTrack)).behind : 0;
+    if (behind === 0) throw new GitError(error.message, 'remote-error');
+    return { status: 'push-rejected', branch, remote: pushRemote, committed, pulled, behind };
+  }
+  return {
+    status: 'synced',
+    branch,
+    remote: pushRemote,
+    committed,
+    pulled,
+    pushed: true,
+    publishedUpstream: publish,
+  };
 }
 
 /**
@@ -333,14 +554,17 @@ export async function gitSetRemote(
 ): Promise<{ remote: string }> {
   const dir = ensureDirectoryAllowed(directoryPath);
   const trimmed = url.trim();
-  if (trimmed.startsWith('-')) {
+  if (trimmed.startsWith('-') || /[\s\x00-\x1f\x7f]/.test(trimmed)) {
     throw new GitError('Remote URL must be a valid HTTPS or SSH Git URL.', 'invalid-remote-url');
   }
   const safeUrl = sanitiseRemoteUrl(trimmed);
   const remote = sanitiseRefName(name);
   if (remote.includes('/')) throw new GitError(`Invalid remote name: ${name}`, 'invalid-input');
   return withGitLock(dir, async () => {
-    const remotes = await listRemotes(dir);
+    const remotes = (await runGit(dir, ['remote']))
+      .split('\n')
+      .map((r) => r.trim())
+      .filter(Boolean);
     await runGit(
       dir,
       remotes.includes(remote)

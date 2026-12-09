@@ -1,0 +1,326 @@
+import { execFileSync } from 'node:child_process';
+import { mkdirSync, mkdtempSync, renameSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import path from 'node:path';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+
+// Real git for every local step; only `fetch` and `push` are replaced, because
+// local-path remotes are refused by design (ADR 0043). "The remote" is the
+// refs/remotes/origin/* namespace, seeded with update-ref.
+const net = vi.hoisted(() => ({
+  calls: [] as string[][],
+  push: null as null | ((args: string[]) => void),
+  fetch: null as null | ((args: string[]) => void),
+}));
+
+vi.mock('../handlers/git-runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../handlers/git-runtime')>();
+  return {
+    ...actual,
+    runGit: async (cwd: string, args: string[]) => {
+      if (args[0] === 'fetch' || args[0] === 'push') {
+        net.calls.push(args);
+        (args[0] === 'fetch' ? net.fetch : net.push)?.(args);
+        return '';
+      }
+      return actual.runGit(cwd, args);
+    },
+  };
+});
+
+import { setGitDirectoryAllowlist } from '../handlers/git-handler';
+import { GitError } from '../handlers/git-runtime';
+import { gitSync } from '../handlers/git-sync-handler';
+
+let gitAvailable = true;
+try {
+  execFileSync('git', ['--version'], { stdio: 'ignore' });
+} catch {
+  gitAvailable = false;
+}
+
+function requestYaml(url: string, token?: string): string {
+  return [
+    'info:',
+    '  type: "http"',
+    '  name: "Get users"',
+    'http:',
+    '  method: "GET"',
+    `  url: "${url}"`,
+    ...(token ? ['  auth:', '    type: "bearer"', `    token: "${token}"`] : []),
+    '',
+  ].join('\n');
+}
+
+describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', () => {
+  let root: string;
+  let dir: string;
+  const git = (args: string[], cwd = root) =>
+    execFileSync('git', args, { cwd, encoding: 'utf8' }).trim();
+  const write = (rel: string, content: string) => {
+    mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
+    writeFileSync(path.join(dir, rel), content);
+  };
+  const subjects = () => git(['log', '--format=%s']).split('\n');
+
+  /** Commit on top of origin/main without touching the local worktree. */
+  function remoteCommit(files: Record<string, string>, message = 'remote change'): string {
+    const tmp = mkdtempSync(path.join(tmpdir(), 'restura-sync-peer-'));
+    try {
+      git(['worktree', 'add', '-q', '--detach', tmp, 'refs/remotes/origin/main']);
+      const prefix = path.relative(root, dir);
+      for (const [rel, content] of Object.entries(files)) {
+        const target = path.join(tmp, prefix, rel);
+        mkdirSync(path.dirname(target), { recursive: true });
+        writeFileSync(target, content);
+      }
+      git(['add', '-A'], tmp);
+      git(['commit', '-q', '-m', message], tmp);
+      const sha = git(['rev-parse', 'HEAD'], tmp);
+      git(['update-ref', 'refs/remotes/origin/main', sha]);
+      return sha;
+    } finally {
+      git(['worktree', 'remove', '--force', tmp]);
+    }
+  }
+
+  function setup(subdir: string | null): void {
+    root = mkdtempSync(path.join(tmpdir(), 'restura-sync-real-'));
+    dir = subdir ? path.join(root, subdir) : root;
+    mkdirSync(dir, { recursive: true });
+    git(['init', '-q', '-b', 'main']);
+    git(['config', 'user.email', 'test@restura.dev']);
+    git(['config', 'user.name', 'Restura Test']);
+    git(['config', 'commit.gpgsign', 'false']);
+    write(
+      'opencollection.yml',
+      ['opencollection: "1.0.0"', 'info:', '  name: "Sync"', 'bundled: false', ''].join('\n')
+    );
+    write('users/get-users.yaml', requestYaml('https://base.example/users'));
+    write('users/list.yaml', requestYaml('https://base.example/list').replace('Get users', 'List'));
+    git(['add', '-A']);
+    git(['commit', '-q', '-m', 'baseline']);
+    git(['remote', 'add', 'origin', 'https://git.example.com/acme/r.git']);
+    git(['update-ref', 'refs/remotes/origin/main', 'HEAD']);
+    git(['config', 'branch.main.remote', 'origin']);
+    git(['config', 'branch.main.merge', 'refs/heads/main']);
+    setGitDirectoryAllowlist((candidate) => candidate === dir);
+  }
+
+  beforeEach(() => {
+    net.calls = [];
+    net.fetch = null;
+    // A successful push moves the remote-tracking ref, as real git does.
+    net.push = (args) => {
+      const spec = args.find((a) => a.startsWith('refs/heads/'));
+      const branch = spec ? spec.split(':')[1]?.replace('refs/heads/', '') : args.at(-1);
+      git(['update-ref', `refs/remotes/origin/${branch}`, 'HEAD']);
+      if (args.includes('--set-upstream')) {
+        git(['config', `branch.${branch}.remote`, 'origin']);
+        git(['config', `branch.${branch}.merge`, `refs/heads/${branch}`]);
+      }
+    };
+  });
+
+  afterEach(() => {
+    setGitDirectoryAllowlist(() => false);
+    rmSync(root, { recursive: true, force: true, maxRetries: 5 });
+  });
+
+  describe('collection at the repo root', () => {
+    beforeEach(() => setup(null));
+
+    it('commits managed changes and pushes', async () => {
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir, { message: 'note' })).resolves.toMatchObject({
+        status: 'synced',
+        committed: { changes: 1 },
+        pulled: 'none',
+        pushed: true,
+      });
+      expect(subjects()[0]).toBe('Sync from Restura: 1 change');
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(git(['rev-parse', 'HEAD']));
+      expect(git(['status', '--porcelain'])).toBe('');
+    });
+
+    it('fast-forwards when only behind', async () => {
+      const incoming = remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        pulled: 'fast-forward',
+        pushed: false,
+      });
+      expect(git(['rev-parse', 'HEAD'])).toBe(incoming);
+    });
+
+    it('merges diverged history and pushes the merge', async () => {
+      remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        pulled: 'merged',
+        pushed: true,
+      });
+      expect(git(['rev-list', '--parents', '-n', '1', 'HEAD']).split(' ')).toHaveLength(3);
+      expect(git(['rev-parse', 'refs/remotes/origin/main'])).toBe(git(['rev-parse', 'HEAD']));
+    });
+
+    it('pauses on conflicts, then Continue sync commits the merge and pushes', async () => {
+      remoteCommit({ 'users/get-users.yaml': requestYaml('https://remote.example/users') });
+      write('users/get-users.yaml', requestYaml('https://local.example/users'));
+      const paused = await gitSync(dir);
+      expect(paused.status).toBe('conflicts');
+      write('users/get-users.yaml', requestYaml('https://resolved.example/users'));
+      git(['add', 'users/get-users.yaml']);
+      await expect(gitSync(dir, { mergeMessage: 'Merge resolved' })).resolves.toMatchObject({
+        status: 'synced',
+        pulled: 'merged',
+        pushed: true,
+      });
+      expect(subjects()[0]).toBe('Merge resolved');
+    });
+
+    it('commits renames and deletions', async () => {
+      renameSync(path.join(dir, 'users/get-users.yaml'), path.join(dir, 'users/all-users.yaml'));
+      unlinkSync(path.join(dir, 'users/list.yaml'));
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        committed: { changes: 3 },
+      });
+      expect(git(['ls-files', 'users'])).toBe('users/all-users.yaml');
+      expect(git(['status', '--porcelain'])).toBe('');
+    });
+
+    it('publishes a branch without upstream', async () => {
+      git(['checkout', '-q', '-b', 'feature']);
+      write('users/get-users.yaml', requestYaml('https://feature.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({
+        status: 'synced',
+        branch: 'feature',
+        pushed: true,
+        publishedUpstream: true,
+      });
+      expect(net.calls.at(-1)).toEqual(['push', '--set-upstream', 'origin', 'feature']);
+    });
+
+    it('refuses a local upstream', async () => {
+      git(['config', 'branch.main.remote', '.']);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'local-upstream' });
+    });
+
+    it('refuses any invalid remote URL before committing', async () => {
+      git(['remote', 'set-url', '--add', 'origin', root]);
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'invalid-remote-url' });
+      expect(subjects()).toEqual(['baseline']);
+    });
+
+    // --- Important 1: only managed collection files are committed ---
+    it.each([
+      ['.env', 'API_TOKEN=plain\n', 'unmanaged-changes'],
+      [
+        'prod.env.yml',
+        'variables:\n  - name: token\n    value: plain\n',
+        'invalid-collection-file',
+      ],
+      [
+        'broken.yml',
+        'info:\n  name: broken\nhttp:\n  auth:\n    type: bearer\n    token: plain\n',
+        'invalid-collection-file',
+      ],
+    ])('refuses to commit %s and lists it', async (file, content, code) => {
+      write(file, content);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error).toBeInstanceOf(GitError);
+      expect(error.code).toBe(code);
+      expect(error.message).toContain(file);
+      expect(error.message).not.toContain('plain');
+      expect(subjects()).toEqual(['baseline']);
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('blocks inline secrets in a managed request file', async () => {
+      write('users/get-users.yaml', requestYaml('https://x.example', 'plain-secret-token'));
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'inline-secrets' });
+      expect(subjects()).toEqual(['baseline']);
+    });
+
+    it('re-scans unpushed commits made outside Restura before pushing', async () => {
+      write('users/get-users.yaml', requestYaml('https://x.example', 'plain-secret-token'));
+      git(['commit', '-q', '-am', 'leak']);
+      write('users/get-users.yaml', requestYaml('https://x.example'));
+      git(['commit', '-q', '-am', 'remove leak']);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('inline-secrets');
+      expect(error.message).not.toContain('plain-secret-token');
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('unstages and reports a failed commit', async () => {
+      git(['config', 'user.name', '']); // git refuses an empty committer name
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'commit-failed' });
+      expect(git(['diff', '--cached', '--name-only'])).toBe('');
+      expect(subjects()).toEqual(['baseline']);
+    });
+
+    // --- Important 3: only real rejections are push-rejected ---
+    it('reports a non-fast-forward push as push-rejected after re-fetching', async () => {
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      net.push = () => {
+        remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });
+        throw new GitError(' ! [rejected]        main -> main (fetch first)', 'git-error');
+      };
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'push-rejected', behind: 1 });
+    });
+
+    it.each([
+      [
+        "remote: Permission to acme/r.git denied.\nfatal: unable to access 'https://git.example.com/acme/r.git/': The requested URL returned error: 500",
+      ],
+      [' ! [rejected]        main -> main (fetch first)'],
+    ])('reports other push failures as remote-error: %s', async (stderr) => {
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      net.push = () => {
+        throw new GitError(stderr, 'git-error');
+      };
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('remote-error');
+    });
+
+    it('scrubs credentials, including passwords containing @, and bare tokens', async () => {
+      net.fetch = () => {
+        throw new GitError(
+          "fatal: Authentication failed for 'https://bob:p@ss@word@git.example.com/r.git/' using ghp_abcdefghijklmnopqrstuvwxyz0123456789",
+          'git-error'
+        );
+      };
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('auth-failed');
+      expect(error.message).toContain('https://***@git.example.com/r.git/');
+      expect(error.message).not.toMatch(/ss@word|p@ss|ghp_abc/);
+    });
+  });
+
+  // --- Important 2: collection in a subdirectory of a dirty repo ---
+  describe('collection in a subdirectory', () => {
+    beforeEach(() => setup('api'));
+
+    it('commits and pushes, leaving outside files alone, when no merge is needed', async () => {
+      writeFileSync(path.join(root, 'notes.txt'), 'scratch\n');
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
+      expect(git(['status', '--porcelain'])).toBe('?? notes.txt');
+    });
+
+    it('refuses before committing when a merge is needed and outside files are dirty', async () => {
+      remoteCommit({ 'users/new.yaml': requestYaml('https://x.example/new') });
+      writeFileSync(path.join(root, 'notes.txt'), 'scratch\n');
+      write('users/get-users.yaml', requestYaml('https://edited.example/users'));
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('outside-changes');
+      expect(error.message).toContain('notes.txt');
+      expect(subjects()).toEqual(['baseline']);
+    });
+  });
+});

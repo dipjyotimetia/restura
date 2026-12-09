@@ -83,7 +83,8 @@ export const GitSetRemoteInputSchema = GitDirectoryInputSchema.extend({
     .trim()
     .min(1)
     .max(2048)
-    .refine((value) => !value.startsWith('-'), 'Remote URL must not start with "-"'),
+    .refine((value) => !value.startsWith('-'), 'Remote URL must not start with "-"')
+    .refine((value) => !/[\s\x00-\x1f\x7f]/.test(value), 'Remote URL must not contain whitespace'),
   name: z
     .string()
     .regex(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)

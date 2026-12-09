@@ -296,21 +296,22 @@ export function useGit(directoryPath: string | null) {
   );
 
   /**
-   * One-click Sync. Reloads the collection whenever the sync may have changed
-   * files on disk (pulled, merged, or stopped in a merge with conflicts).
+   * One-click Sync. The collection is reloaded from disk after EVERY outcome,
+   * including failures: a sync can fast-forward or merge before a later step
+   * (push, scan) fails, and a stale in-memory copy would overwrite pulled
+   * files on the next save.
    */
   const sync = useCallback(
     async (options?: { message?: string; mergeMessage?: string }): Promise<GitSyncOutcome> => {
       const api = getElectronAPI();
       if (!api?.git?.sync || !directoryPath) return { ok: false, error: 'Git unavailable' };
-      const res = await api.git.sync(directoryPath, options);
-      if (
-        res.ok &&
-        (res.result.status === 'conflicts' ||
-          ('pulled' in res.result && res.result.pulled !== 'none'))
-      ) {
-        await reloadCollection();
+      let res: GitSyncOutcome;
+      try {
+        res = await api.git.sync(directoryPath, options);
+      } catch (error) {
+        res = { ok: false, error: error instanceof Error ? error.message : String(error) };
       }
+      await reloadCollection();
       await refresh();
       return res;
     },
