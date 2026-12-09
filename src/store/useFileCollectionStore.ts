@@ -38,6 +38,8 @@ export interface ConflictState {
    * conflict copy or a diverged external edit, resolved with the 3-way merge UI.
    */
   syncConflicts?: GitMergeConflictDetail[];
+  /** Folder sync: not auto-merged because unsaved secrets exist only in memory. */
+  unsavedSecrets?: boolean;
 }
 
 export { FOLDER_SYNC_CONFLICT_ID } from './lib/folderSyncActions';
@@ -646,7 +648,7 @@ export function initFileCollectionWatcher(): void {
     // Unsaved edits (incl. an existing conflict) raise a conflict; only a
     // collection that mirrors disk may be reloaded in place.
     if (!isCleanFileCollection(fileInfo)) {
-      const raiseConflict = () => {
+      const raiseConflict = (unsavedSecrets = false) => {
         fileStore.addConflict({
           collectionId: fileInfo.collectionId,
           itemName: event.filePath.split('/').pop() || 'Unknown',
@@ -654,16 +656,17 @@ export function initFileCollectionWatcher(): void {
           localModified: fileInfo.lastSynced,
           externalModified: event.lastModified || Date.now(),
           message: 'Files changed externally while this collection has unsaved local changes',
+          ...(unsavedSecrets ? { unsavedSecrets } : {}),
         });
         fileStore.updateSyncState(fileInfo.collectionId, 'conflict');
       };
       // Folder sync: try a per-file 3-way merge first; fall back to the old choice.
       if (isFolderSyncActive() && fileInfo.syncState !== 'conflict') {
         void mergeExternalIntoDirty(fileInfo)
-          .then((handled) => {
-            if (!handled) raiseConflict();
+          .then((outcome) => {
+            if (outcome !== 'merged') raiseConflict(outcome === 'local-secrets');
           })
-          .catch(raiseConflict);
+          .catch(() => raiseConflict());
         return;
       }
       fileStore.addConflict({

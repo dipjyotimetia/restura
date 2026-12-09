@@ -1,6 +1,7 @@
 // @vitest-environment node
 /**
- * Review round 3 (ADR 0047 phase 1): secret re-graft identity, archive naming,
+ * Review rounds 3-4 (ADR 0047 phase 1): a renderer holding local-only secrets
+ * never adopts an auto-merge (fail closed), archive naming,
  * archive failure aborts the save, low-confidence delete keeps the original. Every local edit goes through Restura's
  * real save path (the saveDirectory IPC), never fsp.writeFile, so the base
  * snapshot is exercised the way the app does it.
@@ -50,11 +51,11 @@ import { archive } from '../folder-sync-fs';
 const RENDERER_LIB = '../../../../src/store/lib';
 // biome-ignore lint/suspicious/noExplicitAny: renderer modules loaded without types
 async function rendererLib(): Promise<any> {
-  const [ids, graft] = await Promise.all([
+  const [ids, secrets] = await Promise.all([
     import(/* @vite-ignore */ `${RENDERER_LIB}/reconcileCollectionIds`),
-    import(/* @vite-ignore */ `${RENDERER_LIB}/regraftSecrets`),
+    import(/* @vite-ignore */ `${RENDERER_LIB}/localOnlySecrets`),
   ]);
-  return { ...ids, ...graft };
+  return { ...ids, ...secrets };
 }
 
 const owner = { id: 7, isDestroyed: () => false, on: vi.fn(), once: vi.fn(), send: vi.fn() };
@@ -165,9 +166,10 @@ describe('folder sync review round 3', () => {
     const ipcLeak = JSON.stringify(result).includes('SEKRET');
     const merged = result.collection;
     merged.id = local.id;
-    const { reconcileCollectionIds, regraftLocalSecrets } = await rendererLib();
+    const { reconcileCollectionIds, hasLocalOnlySecrets } = await rendererLib();
     reconcileCollectionIds(local, merged);
-    const grafted = regraftLocalSecrets(local, merged);
+    // What the renderer would adopt; null = the keep-local / load-external dialog.
+    const grafted = hasLocalOnlySecrets(local) ? null : merged;
     return { result, grafted, ipcLeak };
   };
   /** T0 with Authorization header + bearer saved (blank on disk); plaintext only in memory. */
@@ -186,7 +188,7 @@ describe('folder sync review round 3', () => {
     return withAuth; // renderer memory keeps plaintext
   }
 
-  it('does not graft the Authorization value onto a header the remote renamed', async () => {
+  it('remote renames the Authorization header: dialog, nothing in plaintext', async () => {
     const local = await openWithSecrets();
     const d = await disk();
     await fsp.writeFile(file, d.replace('Authorization', 'X-Debug'));
@@ -198,7 +200,7 @@ describe('folder sync review round 3', () => {
     expect(await grepTree(base, 'SEKRET')).toEqual([]);
   });
 
-  it('does not graft a collection variable secret onto a variable the remote renamed', async () => {
+  it('remote renames the secret collection variable: dialog', async () => {
     const t0 = await openT0();
     const withVar = structuredClone(t0);
     withVar.variables = [{ id: 'v1', key: 'apiToken', value: SECRET, enabled: true }];
@@ -216,7 +218,7 @@ describe('folder sync review round 3', () => {
     expect(grafted).toBeNull();
   });
 
-  it("does not graft a deleted request's secrets onto a new request that inherited its id", async () => {
+  it('remote replaces the request with another host: dialog, no secret on it', async () => {
     const local = await openWithSecrets();
     const d = await disk();
     await fsp.writeFile(
@@ -233,20 +235,29 @@ describe('folder sync review round 3', () => {
     expect(JSON.stringify(grafted ?? null)).not.toContain('SEKRET');
   });
 
-  it('still grafts secrets when the remote change is unrelated', async () => {
+  it('even an unrelated remote change goes to the dialog while local-only secrets exist', async () => {
     const local = await openWithSecrets();
     const d = await disk();
     await fsp.writeFile(file, d.replace('X-A', 'X-B'));
     const dirty = structuredClone(local);
     firstRequest(dirty).method = 'PUT';
-    const { grafted, ipcLeak } = await rendererMerge(dirty);
+    const { result, grafted, ipcLeak } = await rendererMerge(dirty);
     expect(ipcLeak).toBe(false);
-    const request = firstRequest(grafted as Json);
-    expect(request.auth).toEqual({ type: 'bearer', bearer: { token: SECRET } });
-    expect(request.headers).toMatchObject([
-      { key: 'Authorization', value: HSECRET },
-      { key: 'X-B', value: '1' },
-    ]);
+    expect(result.status).toBe('merged');
+    expect(grafted).toBeNull();
+  });
+
+  it('without local-only secrets the merged collection is adopted as-is', async () => {
+    const t0 = await openT0();
+    const d = await disk();
+    await fsp.writeFile(file, d.replace('https://t0.test/users', 'https://ext.test/users'));
+    const dirty = structuredClone(t0);
+    firstRequest(dirty).method = 'PUT';
+    const { grafted } = await rendererMerge(dirty);
+    expect(firstRequest(grafted as Json)).toMatchObject({
+      method: 'PUT',
+      url: 'https://ext.test/users',
+    });
   });
 
   it('archives same-named files in the same millisecond without overwriting', async () => {

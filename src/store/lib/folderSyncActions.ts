@@ -8,8 +8,19 @@ import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
 import { useSettingsStore } from '../useSettingsStore';
 import { diskReloadUpdates } from './diskReloadUpdates';
+import { hasLocalOnlySecrets } from './localOnlySecrets';
 import { reconcileCollectionIds } from './reconcileCollectionIds';
-import { regraftLocalSecrets } from './regraftSecrets';
+
+/**
+ * How an external change met unsaved local edits: adopted ('merged'), needs the
+ * keep-local / load-external choice ('manual'), or needs it because the
+ * renderer holds secret values that exist only in memory ('local-secrets').
+ */
+export type DirtyMergeOutcome = 'merged' | 'manual' | 'local-secrets';
+
+export const LOCAL_SECRETS_MESSAGE =
+  'This collection has unsaved secrets, so external changes cannot be merged automatically. ' +
+  'Save first, or move the secret to the vault, then load the external version.';
 
 /** `itemId` of the folder-sync conflict entry (one per collection). */
 export const FOLDER_SYNC_CONFLICT_ID = 'folder-sync';
@@ -115,7 +126,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     // Unsaved edits must survive: merge in memory instead of reloading over them.
     const current = deps.getFileStore().fileCollections[collectionId] ?? info;
     if (!isCleanFileCollection(current)) {
-      if (await mergeExternalIntoDirty(current)) return null;
+      const outcome = await mergeExternalIntoDirty(current);
+      if (outcome === 'merged') return null;
+      if (outcome === 'local-secrets') return `Resolved on disk. ${LOCAL_SECRETS_MESSAGE}`;
       return 'Resolved on disk; your unsaved edits overlap it. Keep local or load the disk version.';
     }
     const reload = await deps.reload(info.directoryPath);
@@ -125,29 +138,31 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
   /**
    * Unsaved local edits + an external change: 3-way merge in memory. The merged
    * collection replaces the in-memory one and stays unsaved; nothing is written
-   * until the user saves. False means "raise the keep-local / load-disk choice".
+   * until the user saves. Anything but 'merged' means "raise the keep-local /
+   * load-disk choice". A renderer holding local-only secrets never auto-merges.
    */
-  async function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<boolean> {
+  async function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
     const electron = deps.getElectron();
     const collectionStore = useCollectionStore.getState();
     const collection = collectionStore.getCollectionById(info.collectionId);
-    if (!electron?.mergeExternal || !collection) return false;
+    if (!electron?.mergeExternal || !collection) return 'manual';
     const result = await electron.mergeExternal(collection, info.directoryPath);
-    if (!result.success || result.status === 'conflicts') return false;
-    if (result.status === 'unchanged' || !result.collection) return true;
+    if (!result.success) return 'manual';
+    if (result.status === 'unchanged') return 'merged';
+    // The merge is built from redacted content: adopting it would blank (or,
+    // re-grafted, misdirect) a secret that exists only in memory. Fail closed.
+    if (hasLocalOnlySecrets(collection)) return 'local-secrets';
+    if (result.status === 'conflicts' || !result.collection) return 'manual';
     const merged = result.collection as Collection;
     const open = useCollectionStore.getState().getCollectionById(info.collectionId);
     // The renderer changed while main merged: let the user choose instead.
-    if (open !== collection) return false;
+    if (open !== collection) return 'manual';
     merged.id = info.collectionId;
     reconcileCollectionIds(collection, merged);
-    // Inline secrets exist only in memory: put them back, or let the user choose.
-    const grafted = regraftLocalSecrets(collection, merged);
-    if (!grafted) return false;
-    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(grafted));
+    collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     toast.success('Merged changes from your synced folder. Save to keep them.');
-    return true;
+    return 'merged';
   }
 
   return {

@@ -148,6 +148,13 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           <DialogDescription>
             The file has been modified externally while you were editing. Choose how to resolve this
             conflict.
+            {conflict.unsavedSecrets ? (
+              <>
+                {' '}
+                It can't be merged automatically while this collection has unsaved secrets. Save
+                first, or move the secret to the vault, then load the external version.
+              </>
+            ) : null}
           </DialogDescription>
         </DialogHeader>
 
