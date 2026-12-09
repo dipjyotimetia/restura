@@ -22,7 +22,7 @@
  */
 
 import type { Stats } from 'node:fs';
-import { lstat } from 'node:fs/promises';
+import { lstat, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { GitSyncCommit, GitSyncPull, GitSyncResult } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
@@ -186,6 +186,9 @@ function inlineSecretsError(count: number, where: string): GitError {
   );
 }
 
+const REWRITE_HINT =
+  'Rewrite the unpushed history first (amend or interactive rebase, or "git reset --soft" to the remote branch and sync again).';
+
 /** A secret in an already-made commit is not fixed by a later commit removing it. */
 function historySecretsError(count: number, rev: string): GitError {
   return new GitError(
@@ -251,13 +254,28 @@ async function countSecretsAtRevision(
   for (const file of files) assertSafeTreePath(file, rev);
   const unreadable = (file: string, error: unknown) =>
     new GitError(
-      `Sync blocked: ${file} in unpushed commit ${rev.slice(0, 7)} cannot be read as a collection file (${error instanceof Error ? error.message : String(error)}).`,
+      `Sync blocked: ${file} in unpushed commit ${rev.slice(0, 7)} cannot be read as a collection file (${error instanceof Error ? error.message : String(error)}). Fixing it in a later commit is not enough, because this commit would still be pushed. ${REWRITE_HINT}`,
       'invalid-collection-file'
     );
+  // Resolve the root exactly like the reader: .yml first, then .yaml. Only the
+  // chosen file is the root; a sibling opencollection.yaml is a request file.
+  let root: OpenCollection | null = null;
+  let rootRel: string | null = null;
+  for (const name of ROOT_FILES) {
+    const blob = await readBlob(dir, rev, `${layout.prefix}${name}`);
+    if (blob === null) continue;
+    try {
+      root = parseOpenCollectionYAML(blob);
+    } catch (error) {
+      throw unreadable(`${layout.prefix}${name}`, error);
+    }
+    rootRel = name;
+    break;
+  }
   const items: unknown[] = [];
   for (const file of files) {
     const rel = file.slice(layout.prefix.length);
-    if (ROOT_FILES.includes(rel)) continue;
+    if (rel === rootRel) continue;
     const blob = await readBlob(dir, rev, file);
     if (blob === null) continue;
     let parsed: unknown;
@@ -267,29 +285,79 @@ async function countSecretsAtRevision(
       throw unreadable(file, error);
     }
     if (path.posix.basename(rel) === FOLDER_META) {
-      if (folderSchema.safeParse(parsed).success) items.push({ ...(parsed as object), items: [] });
+      if (isFolderMeta(parsed)) items.push({ ...(parsed as object), items: [] });
     } else if (isRequestItem(parsed)) {
       items.push(parsed);
     }
-  }
-  let root: OpenCollection | null = null;
-  for (const name of ROOT_FILES) {
-    const blob = await readBlob(dir, rev, `${layout.prefix}${name}`);
-    if (blob === null) continue;
-    try {
-      root = parseOpenCollectionYAML(blob);
-    } catch (error) {
-      throw unreadable(`${layout.prefix}${name}`, error);
-    }
-    break;
   }
   if (!root) {
     if (items.length === 0) return 0;
     throw unreadable(`${layout.prefix}opencollection.yml`, 'missing root document');
   }
+  return countWithRootItems(root, items);
+}
+
+/**
+ * The directory reader replaces the root document's own `items:` with the
+ * item files, so inline root items would never be counted. Count them too.
+ */
+function countWithRootItems(root: OpenCollection, fileItems: unknown[]): number {
+  const inline = Array.isArray(root.items) ? (root.items as unknown[]) : [];
   return countCollectionInlineSecrets(
-    ocToInternal({ ...root, items, bundled: false } as OpenCollection)
+    ocToInternal({ ...root, items: [...inline, ...fileItems], bundled: false } as OpenCollection)
   );
+}
+
+/** Same checks as the reader's folder metadata (bounded first, then schema). */
+function isFolderMeta(value: unknown): boolean {
+  try {
+    assertBoundedDocument(value);
+  } catch {
+    return false;
+  }
+  return folderSchema.safeParse(value).success;
+}
+
+/** Root document on disk, resolved like the reader (.yml first, then .yaml). */
+async function readWorkingRoot(dir: string): Promise<OpenCollection> {
+  for (const name of ROOT_FILES) {
+    const target = path.join(dir, name);
+    try {
+      if (!(await lstat(target)).isFile()) continue;
+    } catch {
+      continue;
+    }
+    return parseOpenCollectionYAML(await readFile(target, 'utf8'));
+  }
+  throw new Error('No opencollection.yml or opencollection.yaml');
+}
+
+/**
+ * The writer's manifest is `{ "version": 1, "files": string[] }` (fs-writer.ts).
+ * Accept exactly that shape with safe relative paths, nothing else.
+ */
+async function isWriterManifest(target: string): Promise<boolean> {
+  try {
+    const parsed = JSON.parse(await readFile(target, 'utf8')) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return false;
+    const keys = Object.keys(parsed).sort();
+    if (keys.join(',') !== 'files,version') return false;
+    const { version, files } = parsed as { version: unknown; files: unknown };
+    return (
+      version === 1 &&
+      Array.isArray(files) &&
+      files.every(
+        (f) =>
+          typeof f === 'string' &&
+          f.length > 0 &&
+          f.length <= 1024 &&
+          !f.startsWith('/') &&
+          !f.split('/').some((seg) => seg === '' || seg === '.' || seg === '..')
+      )
+    );
+  } catch {
+    return false;
+  }
 }
 
 /**
@@ -309,7 +377,7 @@ async function collectCommittablePaths(
   try {
     const loaded = await loadCollectionDirectory(dir);
     managed = new Set(loaded.managedFiles);
-    secrets = countCollectionInlineSecrets(ocToInternal(loaded.collection));
+    secrets = countWithRootItems(await readWorkingRoot(dir), loaded.collection.items ?? []);
   } catch (error) {
     throw new GitError(
       `Sync blocked: the collection could not be read as OpenCollection files (${error instanceof Error ? error.message : String(error)}). Fix or remove the invalid file, then sync again.`,
@@ -327,7 +395,13 @@ async function collectCommittablePaths(
       entry = null; // deleted
     }
     if (entry?.isSymbolicLink()) unmanaged.push(rel);
-    else if (entry && rel === MANIFEST_FILE && entry.isFile()) committable.push(rel);
+    else if (rel === MANIFEST_FILE && !entry) committable.push(rel);
+    else if (
+      rel === MANIFEST_FILE &&
+      entry?.isFile() &&
+      (await isWriterManifest(path.join(layout.top, layout.prefix, rel)))
+    )
+      committable.push(rel);
     else if (entry ? managed.has(rel) : YAML_RE.test(rel)) committable.push(rel);
     else if (entry && YAML_RE.test(rel)) invalidYaml.push(rel);
     else unmanaged.push(rel);
@@ -373,14 +447,10 @@ async function assertOutgoingCommitsClean(
   const collectionYaml = (raw: string) =>
     raw.split('\0').filter((p) => p.startsWith(layout.prefix) && YAML_RE.test(p));
   if (revs.length > MAX_SCANNED_COMMITS) {
-    // Too much history to walk: scan the whole collection in HEAD's tree.
-    const head = (await runGit(dir, ['rev-parse', 'HEAD'])).trim();
-    const files = collectionYaml(
-      await runGit(dir, ['ls-tree', '-r', '-z', '--name-only', '--full-tree', head])
+    throw new GitError(
+      `Sync blocked: more than ${MAX_SCANNED_COMMITS} commits would be pushed, which is more than Sync scans for secrets. Push this history yourself from a terminal (after checking it), then use Sync again.`,
+      'too-many-commits'
     );
-    const count = await countSecretsAtRevision(dir, layout, head, files);
-    if (count > 0) throw inlineSecretsError(count, 'the collection at HEAD');
-    return;
   }
   for (const rev of revs) {
     const parents = (await runGit(dir, ['rev-list', '--parents', '-n', '1', rev]))

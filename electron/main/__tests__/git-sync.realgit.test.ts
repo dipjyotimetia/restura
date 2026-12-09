@@ -335,6 +335,83 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
       expect(git(['ls-files', '.restura-managed-files.json'])).toBe('.restura-managed-files.json');
       expect(git(['status', '--porcelain'])).toBe('');
+      // A deleted manifest is committable too.
+      rmSync(path.join(dir, '.restura-managed-files.json'));
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
+      expect(git(['ls-files', '.restura-managed-files.json'])).toBe('');
+    });
+
+    it('counts a request file named opencollection.yaml next to the .yml root (history)', async () => {
+      write(
+        'opencollection.yaml',
+        requestYaml('https://x.example', 'plain-secret-token').replace(
+          'Get users',
+          'OpenCollection'
+        )
+      );
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'legacy slug']);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'inline-secrets' });
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    const rootWithInlineItem = [
+      'opencollection: "1.0.0"',
+      'info:',
+      '  name: "Sync"',
+      'bundled: false',
+      'items:',
+      '  - info:',
+      '      type: "http"',
+      '      name: "Inline"',
+      '    http:',
+      '      method: "GET"',
+      '      url: "https://x.example/inline"',
+      '      auth:',
+      '        type: "bearer"',
+      '        token: "plain-secret-token"',
+      '',
+    ].join('\n');
+
+    it('counts secrets in the root document inline items (working tree)', async () => {
+      write('opencollection.yml', rootWithInlineItem);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'inline-secrets' });
+      expect(subjects()).toEqual(['baseline']);
+    });
+
+    it('counts secrets in the root document inline items (history)', async () => {
+      write('opencollection.yml', rootWithInlineItem);
+      git(['commit', '-q', '-am', 'inline item']);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'inline-secrets' });
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('explains history rewriting for an unreadable file in an unpushed commit', async () => {
+      write('users/get-users.yaml', 'info: [unclosed\n');
+      git(['commit', '-q', '-am', 'broken']);
+      write('users/get-users.yaml', requestYaml('https://fixed.example/users'));
+      git(['commit', '-q', '-am', 'fixed']);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('invalid-collection-file');
+      expect(error.message).toMatch(/rewrite|reset --soft/i);
+    });
+
+    it('refuses outright when there are too many unpushed commits to scan', async () => {
+      let head = git(['rev-parse', 'HEAD']);
+      const tree = git(['rev-parse', 'HEAD^{tree}']);
+      for (let i = 0; i < 201; i++) {
+        head = git(['commit-tree', tree, '-p', head, '-m', `c${i}`]);
+      }
+      git(['update-ref', 'refs/heads/main', head]);
+      await expect(gitSync(dir)).rejects.toMatchObject({ code: 'too-many-commits' });
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('refuses a manifest that is not the shape the writer produces', async () => {
+      write('.restura-managed-files.json', '{"version":1,"files":["a.yml"],"token":"x"}\n');
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('unmanaged-changes');
+      expect(error.message).toContain('.restura-managed-files.json');
     });
 
     it('unstages and reports a failed commit', async () => {
