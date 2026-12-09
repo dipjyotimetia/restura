@@ -29,12 +29,6 @@ const BINDINGS_FILE = 'bindings.restura.json';
 const LAYOUT_FILE = 'layout.restura.json';
 const ARTIFACT_FILES = [WORKFLOW_FILE, BINDINGS_FILE, LAYOUT_FILE] as const;
 const REQUIRED_ARTIFACT_FILES = [WORKFLOW_FILE, BINDINGS_FILE] as const;
-
-/** Collection-relative paths a workflow save writes (for watcher self-write suppression). */
-export function owsArtifactRelativePaths(id: string): string[] {
-  assertWorkflowId(id);
-  return ARTIFACT_FILES.map((file) => `${WORKFLOWS_DIR}/${id}/${file}`);
-}
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
   'prn',
@@ -297,13 +291,20 @@ async function withSaveLock<T>(key: string, operation: () => Promise<T>): Promis
   }
 }
 
+/** Collection-relative paths a workflow save writes (for watcher self-write suppression). */
+export function owsArtifactRelativePaths(id: string): string[] {
+  assertWorkflowId(id);
+  return ARTIFACT_FILES.map((file) => `${WORKFLOWS_DIR}/${id}/${file}`);
+}
+
+/** Returns what was written: collection-relative path to file content. */
 export async function saveOwsWorkflowArtifact(
   root: string,
   id: string,
   input: OwsWorkflow,
   bindings: OwsBindings,
   layout: OwsLayout
-): Promise<void> {
+): Promise<Record<string, string>> {
   assertWorkflowId(id);
   const workflow = normalizeOwsWorkflowWithSdk(input);
   validateArtifact(workflow, bindings, layout);
@@ -334,6 +335,9 @@ export async function saveOwsWorkflowArtifact(
       ]);
     }
   });
+  return Object.fromEntries(
+    ARTIFACT_FILES.map((file) => [`${WORKFLOWS_DIR}/${id}/${file}`, contents[file]])
+  );
 }
 
 /** Lists portable workflow artifact directory identifiers without dereferencing links. */

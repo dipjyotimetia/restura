@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   getElectronAPI: vi.fn(),
   loadCollectionFromDirectory: vi.fn(),
+  reloadAfterGitChange: vi.fn(),
   git: {
     init: vi.fn(),
     status: vi.fn(),
@@ -36,6 +37,7 @@ vi.mock('@/lib/shared/platform', () => ({
 
 vi.mock('@/store/useFileCollectionStore', () => ({
   loadCollectionFromDirectory: mocks.loadCollectionFromDirectory,
+  reloadAfterGitChange: mocks.reloadAfterGitChange,
 }));
 
 import { useGit } from '../useGit';
@@ -126,7 +128,7 @@ function useSuccessfulGitResults(): void {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.getElectronAPI.mockReturnValue({ git: mocks.git });
-  mocks.loadCollectionFromDirectory.mockResolvedValue(undefined);
+  mocks.reloadAfterGitChange.mockResolvedValue(undefined);
   useSuccessfulGitResults();
 });
 
@@ -178,13 +180,13 @@ describe('useGit', () => {
   it('starts, inspects, resolves, aborts, and completes merges through the desktop API', async () => {
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.mergeState?.phase).toBe('idle'));
-    mocks.loadCollectionFromDirectory.mockClear();
+    mocks.reloadAfterGitChange.mockClear();
 
     await act(async () => {
       await expect(result.current.startMerge('origin/main', 'a'.repeat(40))).resolves.toBeNull();
     });
     expect(mocks.git.startMerge).toHaveBeenCalledWith(DIRECTORY, 'origin/main', 'a'.repeat(40));
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledTimes(1);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(1);
 
     await act(async () => {
       await expect(result.current.getMergeConflict('c'.repeat(64))).resolves.toMatchObject({
@@ -209,7 +211,7 @@ describe('useGit', () => {
     });
     expect(mocks.git.abortMerge).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.completeMerge).toHaveBeenCalledWith(DIRECTORY, 'Merge incoming');
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledTimes(4);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(4);
   });
 
   it('turns the stable not-a-repo result into initialization state', async () => {
@@ -256,12 +258,12 @@ describe('useGit', () => {
   it('ignores a retained refresh after unmount and swallows a failed pull reload', async () => {
     const { result, unmount } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).toEqual(STATUS));
-    mocks.loadCollectionFromDirectory.mockRejectedValueOnce(new Error('disk changed'));
+    mocks.reloadAfterGitChange.mockRejectedValueOnce(new Error('disk changed'));
 
     await act(async () => {
       await expect(result.current.pull()).resolves.toBeNull();
     });
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
 
     mocks.git.status.mockClear();
     unmount();
@@ -275,7 +277,7 @@ describe('useGit', () => {
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).toEqual(STATUS));
     mocks.git.status.mockClear();
-    mocks.loadCollectionFromDirectory.mockRejectedValueOnce(new Error('watcher race'));
+    mocks.reloadAfterGitChange.mockRejectedValueOnce(new Error('watcher race'));
 
     await act(async () => {
       await expect(result.current.init()).resolves.toBeNull();
@@ -302,9 +304,9 @@ describe('useGit', () => {
     expect(mocks.git.fetch).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.pull).toHaveBeenCalledWith(DIRECTORY);
     expect(mocks.git.push).toHaveBeenCalledWith(DIRECTORY);
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledTimes(2);
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenNthCalledWith(1, DIRECTORY);
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenNthCalledWith(2, DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(2);
+    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(1, DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenNthCalledWith(2, DIRECTORY);
     // Every successful mutating/sync action except diff refreshes the read model.
     expect(mocks.git.status).toHaveBeenCalledTimes(10);
   });
@@ -340,7 +342,7 @@ describe('useGit', () => {
     });
 
     expect(mocks.git.diff).toHaveBeenCalledWith(DIRECTORY, 'request.yaml', false);
-    expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
+    expect(mocks.reloadAfterGitChange).not.toHaveBeenCalled();
   });
 });
 
@@ -349,7 +351,7 @@ describe('useGit sync', () => {
     vi.clearAllMocks();
     useSuccessfulGitResults();
     mocks.getElectronAPI.mockReturnValue({ git: mocks.git });
-    mocks.loadCollectionFromDirectory.mockResolvedValue(null);
+    mocks.reloadAfterGitChange.mockResolvedValue(null);
   });
 
   it.each([
@@ -373,23 +375,41 @@ describe('useGit sync', () => {
     mocks.git.sync.mockResolvedValue(response);
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).not.toBeNull());
-    mocks.loadCollectionFromDirectory.mockClear();
+    mocks.reloadAfterGitChange.mockClear();
     await act(async () => {
       await result.current.sync();
     });
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
   });
 
   it('reloads even when the sync IPC rejects', async () => {
     mocks.git.sync.mockRejectedValue(new Error('ipc gone'));
     const { result } = renderHook(() => useGit(DIRECTORY));
     await waitFor(() => expect(result.current.status).not.toBeNull());
-    mocks.loadCollectionFromDirectory.mockClear();
+    mocks.reloadAfterGitChange.mockClear();
     let outcome: unknown;
     await act(async () => {
       outcome = await result.current.sync();
     });
     expect(outcome).toEqual({ ok: false, error: 'ipc gone' });
-    expect(mocks.loadCollectionFromDirectory).toHaveBeenCalledWith(DIRECTORY);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
+  });
+
+  it('reloads after git only through the in-memory-secrets guard, never the raw load', async () => {
+    const { result } = renderHook(() => useGit(DIRECTORY));
+    await waitFor(() => expect(result.current.loading).toBe(false));
+    mocks.loadCollectionFromDirectory.mockClear();
+    mocks.reloadAfterGitChange.mockClear();
+    mocks.git.checkoutBranch.mockResolvedValueOnce({ ok: true });
+    mocks.git.pull.mockResolvedValueOnce({ ok: true });
+    mocks.git.sync.mockResolvedValueOnce({ ok: true, outcome: { kind: 'up-to-date' } });
+    await act(async () => {
+      await result.current.checkout('main');
+      await result.current.pull();
+      await result.current.sync();
+    });
+    expect(mocks.loadCollectionFromDirectory).not.toHaveBeenCalled();
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledTimes(3);
+    expect(mocks.reloadAfterGitChange).toHaveBeenCalledWith(DIRECTORY);
   });
 });

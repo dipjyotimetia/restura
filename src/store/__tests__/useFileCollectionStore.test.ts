@@ -1140,4 +1140,24 @@ describe('folder sync: the onFileChanged handler with local-only secrets (ADR 00
       unsavedSecrets: true,
     });
   });
+
+  it('after a git operation, in-memory secrets get the dialog with git wording, not a reload', async () => {
+    const { useFileCollectionStore, loadFromDirectory } = await setup('synced');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo');
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(conflict).toMatchObject({ unsavedSecrets: true });
+    expect(conflict?.message).toMatch(/Git already changed the files on disk/);
+    expect(conflict?.message).toMatch(/Keep local saves your version/);
+  });
+
+  it('after a git operation, a collection without in-memory secrets reloads', async () => {
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { loadFromDirectory } = await setup('synced');
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo').catch(() => null);
+    expect(loadFromDirectory).toHaveBeenCalledWith('/tmp/demo');
+  });
 });

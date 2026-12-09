@@ -206,7 +206,7 @@ export async function forgetFolderSyncBase(dirKey: string): Promise<void> {
   loadedWithGate.delete(dirKey);
   selfSnapshots.delete(dirKey);
   externalMerger.forget(dirKey);
-  if (baseStore) await baseStore.forget(dirKey);
+  await getBaseStore().forget(dirKey);
 }
 
 /** Watchers released (window gone): stop syncing, keep the base snapshot. */
@@ -644,7 +644,9 @@ export async function setFolderSync(
         const known = await knownSnapshot(dirKey, relativePath);
         const filePath = path.join(directoryPath, relativePath);
         if (!known) {
-          // Unknown, not Restura's and not in the renderer's last load: added on disk.
+          // Unknown, not Restura's and not in the renderer's last load (kept until
+          // its first save, after which the manifest lists everything it saved):
+          // the renderer never had it, so it cannot be a local delete. Added on disk.
           const owned = managed.includes(relativePath) || loaded.includes(relativePath);
           if (owned) missing.push(relativePath);
           else host.sendFileChange(dirKey, { type: 'added', filePath, directoryPath });
@@ -661,6 +663,8 @@ export async function setFolderSync(
     const copiesFound = await scanForConflictCopies(dirKey, directoryPath);
     return { success: true, copiesFound };
   } catch (error) {
+    // Not half on: a retry must run the enable again.
+    folderSyncDirs.delete(dirKey);
     return { success: false, error: error instanceof Error ? error.message : String(error) };
   }
 }

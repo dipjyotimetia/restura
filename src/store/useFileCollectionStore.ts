@@ -325,6 +325,22 @@ export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConf
 const { showFolderSyncConflicts, mergeExternalIntoDirty, raiseDirtyConflict } = folderSync;
 const { reloadUnlessLocalSecrets } = folderSync;
 
+/**
+ * Reload after an in-app git operation changed the files (checkout, pull,
+ * merge, Sync). Never silently drops secret values that exist only in memory:
+ * those get the keep-local / load-external dialog, worded for git. The raw
+ * load stays for first open, watcher restore and the dialog's Load external.
+ */
+export async function reloadAfterGitChange(
+  directoryPath: string
+): Promise<{ success: boolean; error?: string }> {
+  const info = Object.values(useFileCollectionStore.getState().fileCollections).find(
+    (candidate) => candidate.directoryPath === directoryPath
+  );
+  if (!info) return loadCollectionFromDirectory(directoryPath);
+  return reloadUnlessLocalSecrets(info, undefined, 'git');
+}
+
 export async function loadCollectionFromDirectory(directoryPath: string): Promise<{
   success: boolean;
   collection?: Collection;

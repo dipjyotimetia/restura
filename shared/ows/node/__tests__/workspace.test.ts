@@ -301,7 +301,10 @@ describe('OWS workspace artifacts', () => {
         saveOwsWorkflowArtifact(root, 'billing', first.workflow, first.bindings, first.layout),
         saveOwsWorkflowArtifact(root, 'billing', second.workflow, second.bindings, second.layout),
       ])
-    ).resolves.toEqual([undefined, undefined]);
+    ).resolves.toEqual([
+      expect.objectContaining({ 'workflows/billing/workflow.ows.json': expect.any(String) }),
+      expect.objectContaining({ 'workflows/billing/workflow.ows.json': expect.any(String) }),
+    ]);
 
     const saved = await loadOwsWorkflowArtifact(root, 'billing');
     const name = saved.workflow.document.name;

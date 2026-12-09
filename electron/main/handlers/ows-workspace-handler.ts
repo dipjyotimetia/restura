@@ -62,6 +62,11 @@ export function registerOwsWorkspaceHandlerIPC(): void {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
         try {
+          // Before the rm: the unlink events it causes are ours, not external.
+          expectSelfWrites(
+            directoryPath,
+            Object.fromEntries(owsArtifactRelativePaths(workflowId).map((file) => [file, null]))
+          );
           await deleteOwsWorkflowArtifact(directoryPath, workflowId);
           return { ok: true as const };
         } catch (error) {
@@ -117,7 +122,7 @@ export function registerOwsWorkspaceHandlerIPC(): void {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
         try {
-          await saveOwsWorkflowArtifact(
+          const written = await saveOwsWorkflowArtifact(
             directoryPath,
             workflowId,
             workflow as OwsWorkflow,
@@ -125,7 +130,7 @@ export function registerOwsWorkspaceHandlerIPC(): void {
             layout as unknown as OwsLayout
           );
           // Our own write: the watcher event it causes is not an external change.
-          await expectSelfWrites(directoryPath, owsArtifactRelativePaths(workflowId));
+          expectSelfWrites(directoryPath, written);
           return { ok: true as const };
         } catch (error) {
           return errorResult(error);

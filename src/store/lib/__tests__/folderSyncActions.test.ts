@@ -404,6 +404,41 @@ describe('folder sync renderer actions', () => {
       expect(store.addConflict).not.toHaveBeenCalled();
     });
 
+    it('with folder sync off the dialog never promises an archive', async () => {
+      const { actions, store } = setup({ syncState: 'synced' });
+      collections.current = (cases[3]?.[1] as () => Json)();
+      await actions.reloadUnlessLocalSecrets(dirtyInfo);
+      const message = String(store.addConflict.mock.calls.at(-1)?.[0]?.message);
+      expect(message).toMatch(/Keep local overwrites the external change/);
+      expect(message).not.toMatch(/archive|merge/i);
+    });
+
+    it('with folder sync on the dialog mentions the archive', async () => {
+      const { useSettingsStore } = await import('../../useSettingsStore');
+      const previous = useSettingsStore.getState().settings;
+      useSettingsStore.setState({ settings: { ...previous, collectionSync: { enabled: true } } });
+      try {
+        const { actions, store } = setup({ syncState: 'synced' });
+        collections.current = (cases[3]?.[1] as () => Json)();
+        await actions.reloadUnlessLocalSecrets(dirtyInfo);
+        const message = String(store.addConflict.mock.calls.at(-1)?.[0]?.message);
+        expect(message).toMatch(/archives the external change/);
+      } finally {
+        useSettingsStore.setState({ settings: previous });
+      }
+    });
+
+    it('a merge queued behind an open conflict is skipped', async () => {
+      const { actions, electron, store } = setup({ syncState: 'modified' });
+      store.fileCollections.c1 = {
+        ...(store.fileCollections.c1 as FileCollectionInfo),
+        syncState: 'conflict',
+      };
+      collections.current = collectionWith({ items: [item()] });
+      expect(await actions.mergeExternalIntoDirty(dirtyInfo)).toBe('manual');
+      expect(electron.mergeExternal).not.toHaveBeenCalled();
+    });
+
     it('a dirty renderer without local-only secrets still auto-merges', async () => {
       const { actions, electron, store } = setup({ syncState: 'modified' });
       collections.current = collectionWith({ items: [item()] });

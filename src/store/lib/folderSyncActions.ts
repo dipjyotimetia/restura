@@ -18,11 +18,36 @@ import { reconcileCollectionIds } from './reconcileCollectionIds';
  */
 export type DirtyMergeOutcome = 'merged' | 'manual' | 'local-secrets';
 
-export const LOCAL_SECRETS_MESSAGE =
-  'This collection holds secret values that exist only in this window, so the external change ' +
-  'cannot be merged automatically. Move them to the vault (a secret handle) to merge next time. ' +
-  'Keep local saves your version and archives the external change; Load external loses the ' +
-  'unsaved secrets.';
+/** What changed the files on disk: a sync client or editor, or an in-app git operation. */
+export type DiskChangeOrigin = 'external' | 'git';
+
+/**
+ * The dialog text for a collection holding secret values that exist only in
+ * memory. Honest about what each choice does: only folder sync archives what
+ * Keep local overwrites, and after git the disk already has the new version.
+ */
+export function localSecretsMessage(origin: DiskChangeOrigin, folderSync: boolean): string {
+  const held = 'This collection holds secret values that exist only in this window, so ';
+  const vault = 'Move them to the vault (a secret handle) to avoid this.';
+  if (origin === 'git') {
+    return (
+      `${held}it was not reloaded. Git already changed the files on disk. Keep local saves ` +
+      'your version (secrets redacted) over the new files; Load external loads the new ' +
+      `version and loses the unsaved secrets. ${vault}`
+    );
+  }
+  if (folderSync) {
+    return (
+      `${held}the external change cannot be merged automatically. Keep local saves your ` +
+      'version and archives the external change; Load external loses the unsaved secrets. ' +
+      'Move them to the vault (a secret handle) so future changes merge.'
+    );
+  }
+  return (
+    `${held}it was not reloaded. Keep local overwrites the external change; Load external ` +
+    `loses the unsaved secrets. ${vault}`
+  );
+}
 
 const DIRTY_CONFLICT_MESSAGE =
   'Files changed externally while this collection has unsaved local changes';
@@ -146,7 +171,8 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     info: FileCollectionInfo,
     knownSecrets: boolean,
     filePath: string = info.directoryPath,
-    externalModified: number = Date.now()
+    externalModified: number = Date.now(),
+    origin: DiskChangeOrigin = 'external'
   ): void {
     const fileStore = deps.getFileStore();
     // Recomputed so a later event never replaces the warning with a generic one.
@@ -158,7 +184,9 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
       filePath,
       localModified: info.lastSynced,
       externalModified,
-      message: unsavedSecrets ? LOCAL_SECRETS_MESSAGE : DIRTY_CONFLICT_MESSAGE,
+      message: unsavedSecrets
+        ? localSecretsMessage(origin, isFolderSyncActive())
+        : DIRTY_CONFLICT_MESSAGE,
       ...(unsavedSecrets ? { unsavedSecrets } : {}),
     });
     fileStore.updateSyncState(info.collectionId, 'conflict');
@@ -166,15 +194,17 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
 
   /**
    * A clean in-place reload would drop secret values that exist only in memory:
-   * with folder sync on, ask instead (keep local / load external).
+   * for every file collection (folder sync on or off), ask instead (keep local
+   * / load external). `origin` words the dialog for what changed the disk.
    */
   async function reloadUnlessLocalSecrets(
     info: FileCollectionInfo,
-    filePath?: string
+    filePath?: string,
+    origin: DiskChangeOrigin = 'external'
   ): Promise<{ success: boolean; error?: string }> {
     const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
     if (collection && hasLocalOnlySecrets(collection)) {
-      raiseDirtyConflict(info, true, filePath);
+      raiseDirtyConflict(info, true, filePath, Date.now(), origin);
       return { success: true };
     }
     return deps.reload(info.directoryPath);
@@ -185,10 +215,8 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
    * collection replaces the in-memory one and stays unsaved; nothing is written
    * until the user saves. Anything but 'merged' means "raise the keep-local /
    * load-disk choice". A renderer holding local-only secrets never auto-merges.
-   */
-  /**
-   * One merge at a time per collection: file events arrive one per file, and
-   * a second merge must start from what the first one adopted.
+   * One merge at a time per collection: file events arrive one per file, and a
+   * second merge must start from what the first one adopted.
    */
   const mergeQueues = new Map<string, Promise<DirtyMergeOutcome>>();
   function mergeExternalIntoDirty(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
@@ -196,14 +224,19 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     const previous = mergeQueues.get(id) ?? Promise.resolve('merged' as const);
     const next = previous.catch(() => 'manual' as const).then(() => mergeWithRetry(info));
     mergeQueues.set(id, next);
-    void next.finally(() => {
-      if (mergeQueues.get(id) === next) mergeQueues.delete(id);
-    });
+    void next
+      .finally(() => {
+        if (mergeQueues.get(id) === next) mergeQueues.delete(id);
+      })
+      .catch(() => {});
     return next;
   }
 
   async function mergeWithRetry(info: FileCollectionInfo): Promise<DirtyMergeOutcome> {
     for (let attempt = 0; attempt < 3; attempt += 1) {
+      // A conflict raised while this merge waited in the queue: the user decides.
+      const current = deps.getFileStore().fileCollections[info.collectionId];
+      if (current?.syncState === 'conflict') return 'manual';
       const outcome = await mergeOnce(info);
       // The renderer changed while main merged: merge again from the new state.
       if (outcome !== 'stale') return outcome;
@@ -232,7 +265,10 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     collectionStore.updateCollection(info.collectionId, diskReloadUpdates(merged));
     deps.getFileStore().updateSyncState(info.collectionId, 'modified');
     // Adopted: the disk versions merged are now this window's own.
-    if (result.mergeId) await electron.ackMergeExternal?.(info.directoryPath, result.mergeId);
+    if (result.mergeId) {
+      // A lost ack is harmless: the next event merges the same change again.
+      await electron.ackMergeExternal?.(info.directoryPath, result.mergeId).catch(() => null);
+    }
     toast.success('Merged changes from your synced folder. Save to keep them.');
     return 'merged';
   }

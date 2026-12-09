@@ -10,7 +10,7 @@ import type {
 } from '@shared/git-types';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { getElectronAPI } from '@/lib/shared/platform';
-import { loadCollectionFromDirectory } from '@/store/useFileCollectionStore';
+import { reloadAfterGitChange } from '@/store/useFileCollectionStore';
 
 export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
 
@@ -203,7 +203,7 @@ export function useGit(directoryPath: string | null) {
         // Best-effort: the branch already switched, so a reload failure must not
         // turn a successful checkout into an error (or escape and stick the
         // caller's spinner). `refresh()` below re-reads git state regardless.
-        await loadCollectionFromDirectory(directoryPath).catch(() => null);
+        await reloadAfterGitChange(directoryPath).catch(() => null);
       }
       await refresh();
       return res.ok ? null : res.error;
@@ -212,7 +212,7 @@ export function useGit(directoryPath: string | null) {
   );
 
   const reloadCollection = useCallback(async () => {
-    if (directoryPath) await loadCollectionFromDirectory(directoryPath).catch(() => null);
+    if (directoryPath) await reloadAfterGitChange(directoryPath).catch(() => null);
   }, [directoryPath]);
 
   const fetch = useCallback(async (): Promise<string | null> => {

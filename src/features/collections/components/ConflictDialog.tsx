@@ -148,15 +148,8 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           <DialogDescription>
             The file has been modified externally while you were editing. Choose how to resolve this
             conflict.
-            {conflict.unsavedSecrets ? (
-              <>
-                {' '}
-                It can't be merged automatically: this collection holds secret values that exist
-                only in this window. Move them to the vault (a secret handle) so future changes
-                merge. Keep local saves your version and archives the external change; Load external
-                loses the unsaved secrets.
-              </>
-            ) : null}
+            {/* The store words this for what changed the disk and whether sync archives. */}
+            {conflict.unsavedSecrets && conflict.message ? <> {conflict.message}</> : null}
           </DialogDescription>
         </DialogHeader>
 

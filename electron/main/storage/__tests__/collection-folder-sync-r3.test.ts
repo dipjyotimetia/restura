@@ -52,6 +52,7 @@ vi.mock('chokidar', () => ({
 }));
 
 import { EVENT, IPC } from '../../../shared/channels';
+import { registerOwsWorkspaceHandlerIPC } from '../../handlers/ows-workspace-handler';
 import {
   cleanupCollectionWatchers,
   expectSelfWrites,
@@ -452,7 +453,7 @@ describe('folder sync review round 3', () => {
     const other = path.join(wf, 'bindings.json');
     await fsp.writeFile(own, '{"own":true}\n');
     await fsp.writeFile(other, '{"external":true}\n');
-    await expectSelfWrites(dir, ['workflows/w1/workflow.ows.json']);
+    expectSelfWrites(dir, { 'workflows/w1/workflow.ows.json': '{"own":true}\n' });
     owner.send.mockClear();
     fire('add', own);
     fire('add', other);
@@ -462,5 +463,87 @@ describe('folder sync review round 3', () => {
       );
     await vi.waitFor(() => expect(sentFor(other)).toBe(true));
     expect(sentFor(own)).toBe(false);
+  });
+  it('a failed enable (unreadable folder) leaves sync off so a retry runs again', async () => {
+    await openT0({ enable: false });
+    const bad = path.join(dir, 'broken.yml');
+    await fsp.writeFile(bad, 'info: [unclosed\n  - : :\n');
+    const first = await call(IPC.collection.setFolderSync, [dir, true, false]);
+    if (first.success) return; // the reader tolerated the file: nothing to retry
+    expect(
+      await call(IPC.collection.mergeExternal, [{ id: 'c', name: 'n', items: [] }, dir])
+    ).toMatchObject({ success: false, error: 'Folder sync is off' });
+  });
+
+  it('enable with a dirty renderer does not report a request it deleted only in memory', async () => {
+    await openT0({ enable: false }); // users.yml is in the renderer's last load
+    owner.send.mockClear();
+    expect(await call(IPC.collection.setFolderSync, [dir, true, false])).toMatchObject({
+      success: true,
+    });
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(
+      owner.send.mock.calls.some(
+        ([c, e]) => c === EVENT.collectionFileChanged && (e as Json).filePath === file
+      )
+    ).toBe(false);
+  });
+
+  describe('OWS workflow artefacts are Restura writes, not external changes', () => {
+    const owsWorkflow = {
+      document: { dsl: '1.0.3', namespace: 'restura', name: 'w1', version: '1.0.0' },
+      do: [{ seed: { set: { source: 'workspace' } } }],
+    };
+    const files = ['workflow.ows.json', 'bindings.restura.json', 'layout.restura.json'];
+    const sentFor = (p: string) =>
+      owner.send.mock.calls.some(
+        ([c, e]) => c === EVENT.collectionFileChanged && (e as Json).filePath === p
+      );
+
+    async function saveWorkflow() {
+      registerOwsWorkspaceHandlerIPC();
+      expect(
+        await call(IPC.owsWorkspace.save, {
+          directoryPath: dir,
+          workflowId: 'w1',
+          workflow: owsWorkflow,
+          bindings: { version: 1, tasks: {} },
+          layout: { version: 1, nodes: {} },
+        })
+      ).toMatchObject({ ok: true });
+      return files.map((f) => path.join(dir, 'workflows', 'w1', f));
+    }
+
+    it("a workflow delete's unlink events do not reach the renderer", async () => {
+      await openT0();
+      await saveWorkflow();
+      const control = path.join(dir, 'workflows', 'other.txt');
+      await fsp.writeFile(control, 'x');
+      expect(
+        await call(IPC.owsWorkspace.delete, { directoryPath: dir, workflowId: 'w1' })
+      ).toMatchObject({ ok: true });
+      owner.send.mockClear();
+      for (const f of files) fire('unlink', path.join(dir, 'workflows', 'w1', f));
+      fire('change', control);
+      await vi.waitFor(() => expect(sentFor(control)).toBe(true));
+      for (const f of files) expect(sentFor(path.join(dir, 'workflows', 'w1', f))).toBe(false);
+    });
+
+    it('a collection save right after a workflow save keeps the workflow expectations', async () => {
+      const t0 = await openT0();
+      const written = await saveWorkflow();
+      const next = structuredClone(t0);
+      firstRequest(next).method = 'POST';
+      expect(await call(IPC.collection.saveDirectory, [next, dir])).toMatchObject({
+        success: true,
+      });
+      const control = path.join(dir, 'workflows', 'other.txt');
+      await fsp.writeFile(control, 'x');
+      owner.send.mockClear();
+      for (const p of written) fire('change', p);
+      fire('add', control);
+      await vi.waitFor(() => expect(sentFor(control)).toBe(true));
+      for (const p of written) expect(sentFor(p)).toBe(false);
+    });
   });
 });

@@ -128,6 +128,14 @@ import {
   registerFolderSyncIPC,
 } from './collection-folder-sync';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
+import {
+  beginCollectionSave,
+  type PendingWatchEvent,
+  recordSelfWrites,
+  type SelfWriteState,
+  selfWriteStates,
+  settleCollectionSave,
+} from './self-writes';
 
 interface FileKeyValue {
   id: string;
@@ -181,22 +189,6 @@ const activeWatchers = new Map<string, ActiveWatcher>();
 // Ownership established during a load is used only to bootstrap the first
 // manifest-backed save. Subsequent saves read the durable manifest directly.
 const loadedManagedFiles = new Map<string, string[]>();
-type WatchEventType = 'change' | 'add' | 'unlink';
-interface PendingWatchEvent {
-  type: WatchEventType;
-  filePath: string;
-  /** Content observed when the event arrived, before a later write can replace it. */
-  observedFingerprint?: string | null;
-}
-interface SelfWriteState {
-  active: boolean;
-  /** Expected post-save content hash, or null when Restura deleted the file. */
-  expected: Map<string, string | null>;
-  queued: PendingWatchEvent[];
-}
-// Suppression is content-based: concurrent external edits never disappear just
-// because they happen during a Restura save.
-const selfWriteStates = new Map<string, SelfWriteState>();
 
 /**
  * Canonical key for the active-watcher set. The git handler (and
@@ -383,8 +375,7 @@ async function saveCollectionToDirectory(
         error: `Could not archive an external change before saving; nothing was saved (${reason})`,
       };
     }
-    const writeState: SelfWriteState = { active: true, expected: before, queued: [] };
-    selfWriteStates.set(dirKey, writeState);
+    const writeState = beginCollectionSave(dirKey, before);
     const safeCollection = redactCollectionSecrets(collection as Collection);
     const saveResult = await saveCollectionToDir(internalToOC(safeCollection), directoryPath, {
       previousManagedFiles,
@@ -393,7 +384,7 @@ async function saveCollectionToDirectory(
       trustedRoot,
     });
     loadedManagedFiles.delete(dirKey);
-    writeState.expected = new Map(
+    const written = new Map<string, string | null>(
       Object.entries(saveResult.fingerprints).map(([relativePath, fingerprint]) => [
         resolveManagedFile(directoryPath, relativePath)!,
         fingerprint,
@@ -401,8 +392,9 @@ async function saveCollectionToDirectory(
     );
     for (const relativePath of saveResult.removedFiles) {
       const filePath = resolveManagedFile(directoryPath, relativePath);
-      if (filePath) writeState.expected.set(filePath, null);
+      if (filePath) written.set(filePath, null);
     }
+    settleCollectionSave(writeState, written);
     writeState.active = false;
     await onCollectionSaved(directoryPath, saveResult.fingerprints, saveResult.removedFiles);
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
@@ -449,12 +441,12 @@ async function handleWatchEvent(
   }
   if (state?.expected.has(event.filePath)) {
     const expected = state.expected.get(event.filePath);
+    // Compare with what is on disk now, even for an unlink: an atomic replace
+    // (OWS artefacts) emits unlink + add for a file that ends up as written.
     const actual =
       'observedFingerprint' in event
         ? event.observedFingerprint
-        : event.type === 'unlink'
-          ? null
-          : await fileFingerprint(event.filePath);
+        : await fileFingerprint(event.filePath);
     if (expected === actual) {
       return;
     }
@@ -734,30 +726,21 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
 }
 
 /**
+ * Files Restura wrote outside saveDirectory (OWS workflow artefacts), relative
+ * path to the content written or null for a delete: not external changes.
+ */
+export function expectSelfWrites(directoryPath: string, files: Record<string, string | null>) {
+  const dirKey = watcherKey(directoryPath);
+  const active = activeWatchers.get(dirKey);
+  if (active) recordSelfWrites(dirKey, active.directoryPath, files);
+}
+
+/**
  * True iff `directoryPath` is registered as a file-backed collection root
  * (i.e. has an active chokidar watcher). Other main-process modules (e.g.
  * the git handler) consult this to refuse operations on arbitrary
  * directories, keeping the trust boundary tight.
  */
-/**
- * Files Restura wrote outside saveDirectory (OWS workflow artefacts): record
- * their content so the watcher event they cause is not an external change.
- */
-export async function expectSelfWrites(
-  directoryPath: string,
-  relativePaths: string[]
-): Promise<void> {
-  const dirKey = watcherKey(directoryPath);
-  const active = activeWatchers.get(dirKey);
-  if (!active) return;
-  const state = selfWriteStates.get(dirKey) ?? { active: false, expected: new Map(), queued: [] };
-  selfWriteStates.set(dirKey, state);
-  for (const relativePath of relativePaths) {
-    const filePath = path.join(active.directoryPath, relativePath);
-    state.expected.set(filePath, await fileFingerprint(filePath));
-  }
-}
-
 export function isRegisteredCollectionDirectory(directoryPath: string): boolean {
   return activeWatchers.has(watcherKey(directoryPath));
 }
