@@ -1,6 +1,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { Check, Download, Link, Lock, Upload, X } from 'lucide-react';
+import { parseShareUrl, type ShareLinkParts } from '@shared/share';
+import { Check, Download, Lock, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { Checkbox } from '@/components/ui/checkbox';
@@ -31,6 +32,7 @@ import {
   parseImportPastedContent,
 } from '@/features/collections/lib/importers/safeText';
 import { uniqueName } from '@/features/collections/lib/names';
+import { openShareLink } from '@/features/share/lib/shareClient';
 import { useResettableTimeout } from '@/hooks/useResettableTimeout';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
@@ -41,6 +43,7 @@ import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { HarImportReview } from './HarImportReview';
 import { ImportFolderPicker } from './ImportFolderPicker';
 import { ImportDropZone, ImportFormatCard } from './ImportFormatPicker';
+import { ImportLinkReview, ImportRemoteUrlPanel } from './ImportLinkReview';
 import { ImportFormatMismatch, ImportStatusBanner } from './ImportStatusBanner';
 import {
   DIRECTORY_DROP_MESSAGE,
@@ -67,12 +70,15 @@ interface ImportDialogProps {
   deepLinkSource?: { url: string; format?: DeepLinkImportFormat };
   /** A file dropped on the window: its format is detected and it is staged for review. */
   droppedFile?: File | null;
+  /** An encrypted share link (ADR 0047): downloaded + decrypted only after confirmation. */
+  shareSource?: ShareLinkParts;
 }
 export default function ImportDialog({
   open,
   onOpenChange,
   deepLinkSource,
   droppedFile,
+  shareSource,
 }: ImportDialogProps) {
   const addCollection = useCollectionStore((s) => s.addCollection);
   const existingCollectionNames = useCollectionStore(
@@ -89,7 +95,6 @@ export default function ImportDialog({
   const [storeSecretsAsHandles, setStoreSecretsAsHandles] = useState(false);
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState('');
-  const [remoteUrl, setRemoteUrl] = useState('');
   const [pendingOutcome, setPendingOutcome] = useState<PendingOutcome | null>(null);
   const [reviewFormat, setReviewFormat] = useState<ParsedImportType | null>(null);
   const [harPreview, setHarPreview] = useState<HarImportPreview | null>(null);
@@ -431,15 +436,32 @@ export default function ImportDialog({
     }
   };
 
-  const handleRemoteUrlImport = async () => {
-    if (!remoteUrl.trim()) return;
+  const stageShareYaml = async (yaml: string) =>
+    stageImport(
+      await processImportData(parsePastedContent(yaml, 'opencollection'), 'opencollection'),
+      'opencollection'
+    );
+
+  const handleShareLinkImport = async (parts: ShareLinkParts) => {
     try {
-      const text = await fetchRemoteArtifact(remoteUrl.trim());
-      const detected = detectRemoteFormat(text, remoteUrl.trim());
+      await stageShareYaml(await openShareLink(parts));
+    } catch (error) {
+      handleImportError(error);
+    }
+  };
+
+  const handleRemoteUrlImport = async (input: string) => {
+    const remoteUrl = input.trim();
+    if (!remoteUrl) return;
+    const share = parseShareUrl(remoteUrl, { allowPathForm: true });
+    if (share) return handleShareLinkImport(share);
+    try {
+      const text = await fetchRemoteArtifact(remoteUrl);
+      const detected = detectRemoteFormat(text, remoteUrl);
       const outcome = await processImportData(
         parsePastedContent(text, detected),
         detected,
-        remoteUrl.trim()
+        remoteUrl
       );
       stageImport(outcome, detected);
     } catch (error) {
@@ -610,21 +632,22 @@ export default function ImportDialog({
             )}
 
             {deepLinkSource && (
-              <section className="rounded-sp-btn border border-sp-line bg-sp-surface-lo p-4">
-                <div className="sp-label">Review deep-link import</div>
-                <p className="mt-1 break-all text-sp-12 text-sp-muted">{deepLinkSource.url}</p>
-                <p className="mt-2 text-sp-12 text-sp-muted">
-                  This source has not been downloaded. Choose a format below, then confirm the
-                  import.
-                </p>
-                <button
-                  type="button"
-                  onClick={() => void handleDeepLinkImport()}
-                  className="mt-3 rounded-sp-btn bg-sp-accent px-3 py-2 text-sp-12 font-semibold text-white focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                >
-                  Download preview
-                </button>
-              </section>
+              <ImportLinkReview
+                title="Review deep-link import"
+                detail={deepLinkSource.url}
+                note="This source has not been downloaded. Choose a format below, then confirm the import."
+                action="Download preview"
+                onConfirm={handleDeepLinkImport}
+              />
+            )}
+            {shareSource && (
+              <ImportLinkReview
+                title="Review shared collection"
+                detail={`Encrypted share from ${new URL(shareSource.origin).host}`}
+                note="Nothing has been downloaded yet. It is decrypted on this device and shown for review before anything is saved."
+                action="Download and decrypt"
+                onConfirm={() => handleShareLinkImport(shareSource)}
+              />
             )}
 
             {/* Format grid */}
@@ -645,33 +668,11 @@ export default function ImportDialog({
             {/* Source input */}
             <section>
               {activeFormat === 'url' ? (
-                <div className="rounded-sp-panel border border-sp-line bg-sp-surface-lo p-4">
-                  <label htmlFor="remote-import-url" className="sp-label">
-                    HTTPS URL
-                  </label>
-                  <div className="mt-2 flex gap-2">
-                    <input
-                      id="remote-import-url"
-                      value={remoteUrl}
-                      onChange={(event) => setRemoteUrl(event.target.value)}
-                      placeholder="https://example.com/collection.json"
-                      inputMode="url"
-                      className="h-9 min-w-0 flex-1 rounded-sp-btn border border-sp-line bg-sp-surface px-3 text-sp-12 text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => void handleRemoteUrlImport()}
-                      disabled={!remoteUrl.trim()}
-                      className="inline-flex items-center gap-1.5 rounded-sp-btn bg-sp-accent px-3 text-sp-12 font-semibold text-white disabled:opacity-50"
-                    >
-                      <Link size={12} aria-hidden="true" /> Fetch preview
-                    </button>
-                  </div>
-                  <p className="mt-2 text-sp-12 text-sp-muted">
-                    Only public, credential-free HTTPS text artifacts are fetched. The result is
-                    parsed for review before any data is saved.
-                  </p>
-                </div>
+                <ImportRemoteUrlPanel
+                  onFetch={handleRemoteUrlImport}
+                  onShareYaml={stageShareYaml}
+                  onError={handleImportError}
+                />
               ) : (
                 <>
                   <ImportDropZone

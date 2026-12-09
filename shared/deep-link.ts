@@ -1,4 +1,10 @@
 import { validateURL } from './protocol/url-validation';
+import {
+  isAllowedShareApiOrigin,
+  SHARE_ID_PATTERN,
+  SHARE_KEY_PATTERN,
+  type ShareLinkParts,
+} from './share/url';
 
 export const DEEP_LINK_IMPORT_FORMATS = [
   'postman',
@@ -30,7 +36,13 @@ export type DeepLinkAction =
   | { kind: 'environment'; id: string }
   | { kind: 'collection'; id: string }
   | { kind: 'request'; id: string }
-  | { kind: 'settings'; section: DeepLinkSettingsSection };
+  | { kind: 'settings'; section: DeepLinkSettingsSection }
+  /**
+   * Encrypted share link (ADR 0047). The key is a query param because a
+   * deep link with a fragment is refused; the renderer still gates it
+   * behind the import review dialog. Never log this payload.
+   */
+  | ({ kind: 'share' } & ShareLinkParts);
 export type DeepLinkPayload = DeepLinkAction & { id: string };
 
 function single(params: URLSearchParams, key: string): string | null {
@@ -81,6 +93,32 @@ export function parseDeepLink(url: string): DeepLinkAction | null {
         if (!only(parsed.searchParams, ['id'])) return null;
         const id = single(parsed.searchParams, 'id');
         return validId(id) ? { kind: parsed.hostname, id } : null;
+      }
+      case 'share': {
+        if (!only(parsed.searchParams, ['origin', 'a', 'id', 'k'])) return null;
+        const origin = single(parsed.searchParams, 'origin');
+        const hasApi = parsed.searchParams.has('a');
+        const api = hasApi ? single(parsed.searchParams, 'a') : undefined;
+        if (hasApi && (!api || !isAllowedShareApiOrigin(api))) return null;
+        const id = single(parsed.searchParams, 'id');
+        const key = single(parsed.searchParams, 'k');
+        if (!origin || !id || !key || !SHARE_ID_PATTERN.test(id) || !SHARE_KEY_PATTERN.test(key))
+          return null;
+        const valid = validateURL(origin, {
+          allowedSchemes: ['https:'],
+          allowPrivateIPs: false,
+          allowLocalhost: false,
+        });
+        if (!valid.valid) return null;
+        const originUrl = new URL(origin);
+        if (originUrl.username || originUrl.password || originUrl.origin !== origin) return null;
+        return {
+          kind: 'share',
+          origin,
+          ...(api && api !== origin ? { api } : {}),
+          id,
+          key,
+        };
       }
       case 'settings': {
         if (!only(parsed.searchParams, ['section'])) return null;
