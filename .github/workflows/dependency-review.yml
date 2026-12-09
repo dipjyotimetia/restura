@@ -96,7 +96,9 @@ jobs:
             pkg:npm/%40img/sharp-win32-x64,
             pkg:npm/elkjs,
             pkg:npm/%40sentry/cli,
-            pkg:npm/sentry
+            pkg:npm/sentry,
+            pkg:npm/%40fontsource-variable/geist,
+            pkg:npm/%40fontsource/jetbrains-mono
           # Beyond the CI-only tools above, these were already in the tree
           # and are accepted by owner decision (#1400), not as CI-only tools:
           # - @anthropic-ai/claude-code*: proprietary; the eval harness CLI in
@@ -109,3 +111,7 @@ jobs:
           #   Apache/MIT after two years). @sentry/cli is the build-time
           #   source-map uploader. `sentry` also arrives as a production dep via
           #   @sentry/electron -> @sentry/node -> @sentry/bundler-plugins.
+          # - @fontsource-variable/geist, @fontsource/jetbrains-mono: OFL-1.1,
+          #   the standard open font licence; the app and docs-site UI fonts,
+          #   bundled as font files. Accepted per package by owner decision
+          #   (#1418) rather than adding OFL-1.1 to allow-licenses.
