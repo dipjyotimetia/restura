@@ -141,7 +141,7 @@ describe('UpdateNotification', () => {
     expect(screen.getByRole('status')).not.toHaveClass('pl-20');
   });
 
-  it('offers release notes and Restart Restura when the update is downloaded', async () => {
+  it('offers release notes and Restart to update when the update is downloaded', async () => {
     const onOpenReleaseNotes = vi.fn();
     window.addEventListener('restura:open-release-notes', onOpenReleaseNotes);
     render(<UpdateNotification />);
@@ -151,7 +151,7 @@ describe('UpdateNotification', () => {
     await userEvent.click(screen.getByRole('button', { name: /what's new/i }));
     expect(onOpenReleaseNotes).toHaveBeenCalledOnce();
 
-    await userEvent.click(screen.getByRole('button', { name: /restart restura/i }));
+    await userEvent.click(screen.getByRole('button', { name: /restart to update/i }));
     expect(updater.restart).toHaveBeenCalledOnce();
     window.removeEventListener('restura:open-release-notes', onOpenReleaseNotes);
   });
@@ -161,11 +161,11 @@ describe('UpdateNotification', () => {
 
     emit({ state: 'validating', version: '2.1.0' });
     expect(screen.getByText(/verifying update/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /restart restura/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
 
     emit({ state: 'installing', version: '2.1.0' });
     expect(screen.getByText(/restarting to install/i)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /restart restura/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
   });
 
   it('Not now dismisses the downloaded banner', async () => {
@@ -173,6 +173,26 @@ describe('UpdateNotification', () => {
     emit({ state: 'downloaded', version: '2.1.0' });
     await userEvent.click(screen.getByRole('button', { name: /not now/i }));
     expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('Not now survives a repeat push of the same version but not a new one', async () => {
+    render(<UpdateNotification />);
+    emit({ state: 'downloaded', version: '2.1.0' });
+    await userEvent.click(screen.getByRole('button', { name: /not now/i }));
+    emit({ state: 'downloaded', version: '2.1.0' });
+    expect(screen.queryByRole('status')).toBeNull();
+    emit({ state: 'downloaded', version: '2.2.0' });
+    expect(screen.getByRole('status')).toBeInTheDocument();
+  });
+
+  it('lets the user put off an available update and dismiss an error', async () => {
+    render(<UpdateNotification />);
+    emit({ state: 'available', version: '2.1.0' });
+    await userEvent.click(screen.getByRole('button', { name: /later/i }));
+    expect(screen.queryByRole('status')).toBeNull();
+    emit({ state: 'error', phase: 'download', message: 'nope' });
+    await userEvent.click(screen.getByRole('button', { name: /dismiss update error/i }));
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('stays silent (no banner, no toast) on an automatic background check failure', () => {
@@ -213,7 +233,7 @@ describe('UpdateNotification', () => {
     });
 
     expect(screen.getByRole('alert')).toHaveTextContent(/update verification failed/i);
-    expect(screen.queryByRole('button', { name: /restart restura/i })).toBeNull();
+    expect(screen.queryByRole('button', { name: /restart to update/i })).toBeNull();
 
     await userEvent.click(screen.getByRole('button', { name: /retry/i }));
     expect(updater.check).toHaveBeenCalledOnce();

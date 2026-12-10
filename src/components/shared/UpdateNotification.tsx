@@ -5,6 +5,7 @@ import {
   ExternalLink,
   RefreshCw,
   RotateCw,
+  X,
 } from 'lucide-react';
 import { type ReactElement, useEffect, useState } from 'react';
 import { toast } from 'sonner';
@@ -37,7 +38,10 @@ function updaterErrorTitle(status: UpdaterStatus): string {
  */
 export function UpdateNotification(): ReactElement | null {
   const [status, setStatus] = useState<UpdaterStatus>({ state: 'idle' });
-  const [dismissed, setDismissed] = useState(false);
+  // "Not now" sticks to the state+version it was clicked on: a repeat push of
+  // the same status (the updater re-announces) doesn't bring the banner back,
+  // but a new version or a new state (e.g. a download error) does.
+  const [dismissedKey, setDismissedKey] = useState<string | null>(null);
   const autoUpdate = useSettingsStore((s) => s.settings.autoUpdate) ?? DEFAULT_AUTO_UPDATE_SETTINGS;
 
   // Subscribe to status pushes + wire the tray menu's check action.
@@ -47,7 +51,6 @@ export function UpdateNotification(): ReactElement | null {
     if (!api) return;
     const applyStatus = (next: UpdaterStatus) => {
       setStatus(next);
-      setDismissed(false); // a fresh push is worth showing again
       // Automatic background checks remain quiet. Failures after an update is
       // discovered are active operations and stay visible until recovery.
       if (next.state === 'error' && next.phase && next.phase !== 'check') {
@@ -97,7 +100,9 @@ export function UpdateNotification(): ReactElement | null {
     void api.updater.setConfig(autoUpdate);
   }, [autoUpdate]);
 
-  if (!isElectron() || dismissed) return null;
+  const statusKey = `${status.state}:${status.version ?? ''}`;
+  const dismiss = () => setDismissedKey(statusKey);
+  if (!isElectron() || dismissedKey === statusKey) return null;
 
   const api = getElectronAPI();
   if (!api) return null;
@@ -164,6 +169,13 @@ export function UpdateNotification(): ReactElement | null {
               >
                 What's new
               </button>
+              <button
+                type="button"
+                onClick={dismiss}
+                className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-info/10"
+              >
+                Later
+              </button>
             </div>
           </>
         )}
@@ -218,6 +230,9 @@ export function UpdateNotification(): ReactElement | null {
               <span className="font-medium">
                 Version{status.version ? ` v${status.version}` : ''} is ready to install.
               </span>
+              <span className="ml-2 text-xs text-sp-muted">
+                Your open tabs reopen after restart.
+              </span>
             </div>
             <div className="ml-auto flex shrink-0 items-center gap-1">
               <button
@@ -229,7 +244,7 @@ export function UpdateNotification(): ReactElement | null {
               </button>
               <button
                 type="button"
-                onClick={() => setDismissed(true)}
+                onClick={dismiss}
                 className="rounded-md px-2.5 py-1 text-xs font-medium text-sp-muted transition hover:bg-success/10"
               >
                 Not now
@@ -240,7 +255,7 @@ export function UpdateNotification(): ReactElement | null {
                 className="inline-flex items-center gap-1.5 rounded-md border border-success/50 bg-success/15 px-2.5 py-1 text-xs font-semibold text-sp-text transition hover:bg-success/25"
               >
                 <RotateCw className="h-3 w-3" aria-hidden />
-                Restart Restura
+                Restart to update
               </button>
             </div>
           </>
@@ -279,6 +294,14 @@ export function UpdateNotification(): ReactElement | null {
               >
                 <ExternalLink className="h-3 w-3" aria-hidden />
                 Manual download
+              </button>
+              <button
+                type="button"
+                onClick={dismiss}
+                aria-label="Dismiss update error"
+                className="rounded-md p-1 text-sp-muted transition hover:bg-danger/10"
+              >
+                <X className="h-3.5 w-3.5" aria-hidden />
               </button>
             </div>
           </>
