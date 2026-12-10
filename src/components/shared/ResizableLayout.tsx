@@ -140,19 +140,22 @@ export default function ResizableLayout({
         onDoubleClick={() => commitSplit(defaultSplit)}
         title="Drag to resize · double-click to reset"
         onKeyDown={(e) => {
-          const step = 5;
-          if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') {
-            e.preventDefault();
-            commitSplit(splitPosition - step);
-          } else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') {
-            e.preventDefault();
-            commitSplit(splitPosition + step);
-          }
+          // Shift for a coarse step; Home/End jump to the limits (WAI-ARIA splitter).
+          const step = e.shiftKey ? 15 : 5;
+          let next: number | null = null;
+          if (e.key === 'ArrowLeft' || e.key === 'ArrowUp') next = splitPosition - step;
+          else if (e.key === 'ArrowRight' || e.key === 'ArrowDown') next = splitPosition + step;
+          else if (e.key === 'Home') next = minSplit;
+          else if (e.key === 'End') next = maxSplit;
+          if (next === null) return;
+          e.preventDefault();
+          commitSplit(next);
         }}
         role="separator"
         aria-orientation={isHorizontal ? 'vertical' : 'horizontal'}
         aria-label="Resize panels"
         aria-valuenow={Math.round(splitPosition)}
+        aria-valuetext={`${Math.round(splitPosition)}% / ${Math.round(100 - splitPosition)}%`}
         aria-valuemin={minSplit}
         aria-valuemax={maxSplit}
         tabIndex={0}

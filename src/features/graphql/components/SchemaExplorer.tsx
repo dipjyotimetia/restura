@@ -72,10 +72,11 @@ interface SchemaExplorerProps {
 
 type Kind = 'OBJECT' | 'ENUM' | 'SCALAR' | 'INPUT' | 'INTERFACE';
 
-// Kind badge palette per design handoff §6.
+// Kind badge palette per design handoff §6, on theme tokens so light mode
+// gets a contrast-checked pair (the old hexes were dark-theme only).
 const KIND_COLOR: Record<Kind, string> = {
-  OBJECT: '#79b8ff',
-  ENUM: '#ffab70',
+  OBJECT: 'var(--color-proto-sse)',
+  ENUM: 'var(--color-proto-mcp)',
   SCALAR: 'var(--color-success)',
   INPUT: 'var(--color-proto-ws)',
   INTERFACE: 'var(--color-info)',

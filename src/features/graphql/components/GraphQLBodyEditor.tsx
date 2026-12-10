@@ -245,7 +245,7 @@ export default function GraphQLBodyEditor({
           style={{
             background: 'color-mix(in srgb, var(--color-danger) 8%, transparent)',
             borderColor: 'color-mix(in srgb, var(--color-danger) 25%, transparent)',
-            color: '#fca5a5',
+            color: 'var(--color-danger)',
           }}
         >
           {validationErrors.slice(0, 3).map((error, i) => (
