@@ -242,6 +242,26 @@ describe('collection edits: refusals', () => {
     }
   });
 
+  it('undoing an agent-created collection is refused once it is bucket-synced', async () => {
+    const { collectionId } = data<{ collectionId: string }>(
+      await run('create_collection', { name: 'Scratch', description: 'tmp' })
+    );
+    const activity = latestActivity().id;
+    useSyncStore.setState({
+      bindings: { [collectionId]: { collectionId } as never },
+    });
+    try {
+      expect(await undoActivity(activity)).toEqual({
+        ok: false,
+        error: 'This collection is now synced to a bucket; delete it in Restura.',
+      });
+      expect(useCollectionStore.getState().getCollectionById(collectionId)).toBeDefined();
+    } finally {
+      useSyncStore.setState({ bindings: {} });
+      useCollectionStore.getState().removeCollection(collectionId);
+    }
+  });
+
   it('Kafka/MQTT presets are never deleted by an agent', async () => {
     expect(error(await run('delete_item', { itemId: 'req-kafka' }))).toMatch(/Kafka\/MQTT/);
     expect(error(await run('delete_collection', { collectionId: BROKER.id }))).toMatch(

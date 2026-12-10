@@ -78,6 +78,11 @@ function restoreCollection(
     }
     const store = useCollectionStore.getState();
     if (!before) {
+      // Bound since the agent created it: removing it would also remove the
+      // stored bucket credentials, which this undo could not bring back.
+      if (useSyncStore.getState().bindings[id]) {
+        throw new Error('This collection is now synced to a bucket; delete it in Restura.');
+      }
       const result = await deleteCollectionWithCleanup(id);
       if (!result.success) throw new Error(result.error ?? 'Could not remove the collection.');
     } else if (store.getCollectionById(id)) {
@@ -489,7 +494,10 @@ const deleteCollection: ToolImpl<ControlToolInput<'delete_collection'>> = (input
     );
   }
   // Deleting a bucket-synced collection also removes its stored bucket
-  // credentials, which an agent's undo could not bring back.
+  // credentials, which an agent's undo could not bring back. With sync turned
+  // off, or before the bindings are hydrated, the store holds no binding: the
+  // delete is then intentionally allowed and leaves an orphaned binding, which
+  // "Remove disconnected sync bindings…" cleans up.
   const sync = useSyncStore.getState();
   if (sync.bindings[collection.id]) {
     return refuse('This collection is synced to a bucket; ask the user to delete it in Restura.');
