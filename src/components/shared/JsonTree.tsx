@@ -315,7 +315,7 @@ function JsonNode({
         {/* Out of the Tab order: the focused item copies with c / Shift+C. */}
         <span
           data-actions
-          className="ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100"
+          className="ml-auto flex shrink-0 gap-1 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
         >
           <button
             type="button"

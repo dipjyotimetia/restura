@@ -142,7 +142,7 @@ function EnvRow({ env, isSubEnvironment, isSelected, isActive, onSelect, onDelet
         aria-label={`Delete ${env.name}`}
         onClick={onDelete}
         className={cn(
-          'opacity-0 group-hover:opacity-100 transition-opacity shrink-0 mr-1',
+          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity shrink-0 mr-1',
           'inline-flex items-center justify-center size-6 rounded-sp-btn',
           'text-sp-muted hover:text-danger hover:bg-sp-surface',
           'focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
@@ -317,7 +317,7 @@ function EnvDetailHeader({
             <span className="truncate">{env.name}</span>
             <PencilLine
               size={12}
-              className="text-sp-muted opacity-0 group-hover:opacity-100 transition-opacity"
+              className="text-sp-muted opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
             />
           </button>
         )}
