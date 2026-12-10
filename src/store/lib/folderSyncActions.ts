@@ -79,7 +79,9 @@ interface FileStoreView {
 interface FolderSyncDeps {
   getElectron: () => ElectronAPI['collections'] | null;
   getFileStore: () => FileStoreView;
-  reload: (directoryPath: string) => Promise<{ success: boolean; error?: string }>;
+  reload: (
+    directoryPath: string
+  ) => Promise<{ success: boolean; collection?: Collection; error?: string }>;
 }
 
 /** Renderer side of folder sync (ADR 0047, phase 1). */
@@ -287,6 +289,36 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
   }
 
   /**
+   * The "Open folder" action. A first open loads the folder. A folder already
+   * open is never raw-reloaded over memory: a clean one goes through the
+   * guarded reload (secret values that exist only in memory get the keep-local
+   * / load-external choice instead of being dropped), and one with unsaved
+   * edits gets that choice directly.
+   */
+  async function reopenDirectory(
+    directoryPath: string
+  ): Promise<{ success: boolean; collection?: Collection; error?: string }> {
+    const info = Object.values(deps.getFileStore().fileCollections).find(
+      (candidate) => candidate.directoryPath === directoryPath
+    );
+    const collections = useCollectionStore.getState();
+    // Not open (or its collection is gone): nothing in memory to lose.
+    if (!info || !collections.getCollectionById(info.collectionId)) {
+      return deps.reload(directoryPath);
+    }
+    if (isCleanFileCollection(info)) {
+      const reloaded = await reloadUnlessLocalSecrets(info);
+      if (!reloaded.success) return reloaded;
+    } else if (info.syncState !== 'conflict') {
+      raiseDirtyConflict(info, false);
+    }
+    const collection = useCollectionStore.getState().getCollectionById(info.collectionId);
+    return collection
+      ? { success: true, collection }
+      : { success: false, error: 'Failed to load collection' };
+  }
+
+  /**
    * An in-app git operation changed the files. A clean collection reloads
    * (unless it holds in-memory secrets); unsaved edits are never reloaded over:
    * with folder sync they merge in memory, otherwise git's conflict is raised.
@@ -400,6 +432,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
     mergeExternalIntoDirty,
     raiseDirtyConflict,
     reloadUnlessLocalSecrets,
+    reopenDirectory,
     applyGitChange,
     noteGitChange,
     reportEnableFailure,

@@ -6,6 +6,7 @@
  */
 
 import type { GitMergeConflictDetail } from '@shared/git-types';
+import { SyncChannelInUseError } from '@shared/sync/types';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
@@ -18,6 +19,7 @@ import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
+import { whenSettingsHydrated } from './lib/whenSettingsHydrated';
 import { useCollectionStore } from './useCollectionStore';
 import { useWorkflowStore } from './useWorkflowStore';
 
@@ -322,9 +324,12 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   if (!electron) return;
   const res = await electron.watchDirectory(directoryPath);
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
+  if (res?.success === false) return;
+  // The opt-in lives in settings: never decide from the pre-hydration default.
+  await whenSettingsHydrated();
   // Main's sync gate starts closed: never ask it to enable before the first push.
-  if (res?.success !== false && isFolderSyncActive()) await whenCollectionSyncGateReady();
-  if (res?.success !== false && isFolderSyncActive()) {
+  if (isFolderSyncActive()) await whenCollectionSyncGateReady();
+  if (isFolderSyncActive()) {
     const info = useFileCollectionStore.getState().fileCollections[collectionId];
     const clean = isCleanFileCollection(info);
     const enabled = await electron.setFolderSync?.(directoryPath, true, clean);
@@ -341,6 +346,8 @@ const folderSync = createFolderSyncActions({
   reload: (directoryPath) => loadCollectionFromDirectory(directoryPath),
 });
 export const { isFolderSyncActive, applyFolderSyncSetting, resolveFolderSyncConflict } = folderSync;
+/** The "Open folder" action: guarded when the folder is already open (see reopenDirectory). */
+export const openCollectionFromDirectory = folderSync.reopenDirectory;
 const { showFolderSyncConflicts, mergeExternalIntoDirty, raiseDirtyConflict } = folderSync;
 const { reloadUnlessLocalSecrets, reportEnableFailure, clearEnableFailure, applyGitChange } =
   folderSync;
@@ -557,7 +564,13 @@ export async function selectCollectionDirectory(): Promise<string | null> {
   return null;
 }
 
-/** Persist a localStorage-backed collection into a file directory. */
+/**
+ * Persist a localStorage-backed collection into a file directory.
+ *
+ * Throws `SyncChannelInUseError('s3')` for a bucket-bound collection (ADR 0047
+ * invariant 5), read from main / the sync database so it holds while sync is
+ * off; a failed read throws too.
+ */
 export async function exportCollectionToFiles(
   collectionId: string,
   directoryPath: string
@@ -567,6 +580,8 @@ export async function exportCollectionToFiles(
   if (!collection) {
     return { success: false, error: 'Collection not found' };
   }
+  const { hasBucketBinding } = await import('@/features/sync/persistedBindings');
+  if (await hasBucketBinding(collectionId)) throw new SyncChannelInUseError('s3');
 
   const result = await saveCollectionToDirectory(collection, directoryPath);
   if (result.success) {

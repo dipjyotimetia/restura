@@ -1,12 +1,12 @@
 import * as path from 'node:path';
-import { type DeepLinkPayload, parseDeepLink } from '@shared/deep-link';
+import { type DeepLinkAction, type DeepLinkPayload, parseDeepLink } from '@shared/deep-link';
 import type { BrowserWindow, WebContents } from 'electron';
 import { app, ipcMain } from 'electron';
 import { z } from 'zod';
 import { EVENT, IPC } from '../../shared/channels';
 import { createValidatedEventHandler, NoInputSchema } from '../ipc/ipc-validators';
 
-const AcknowledgeSchema = z.object({ id: z.string().min(1).max(128) }).strict();
+const AcknowledgeSchema = z.object({ deliveryId: z.string().min(1).max(128) }).strict();
 const MAX_PENDING_DEEP_LINKS = 32;
 
 /**
@@ -29,7 +29,7 @@ export class DeepLinkController {
     if (!action || this.pending.length >= MAX_PENDING_DEEP_LINKS) return;
     const fingerprint = JSON.stringify(action);
     if (this.fingerprints.has(fingerprint)) return;
-    const payload = { ...action, id: `deep-link-${this.nextId++}` } as DeepLinkPayload;
+    const payload: DeepLinkPayload = { ...action, deliveryId: `deep-link-${this.nextId++}` };
     this.pending.push(payload);
     this.fingerprints.add(fingerprint);
     this.flush();
@@ -56,10 +56,10 @@ export class DeepLinkController {
     this.flush(sender);
   }
 
-  acknowledge(sender: WebContents, id: string): void {
-    if (this.deliveredTo !== sender.id || this.pending[0]?.id !== id) return;
+  acknowledge(sender: WebContents, deliveryId: string): void {
+    if (this.deliveredTo !== sender.id || this.pending[0]?.deliveryId !== deliveryId) return;
     const delivered = this.pending.shift();
-    if (delivered) this.fingerprints.delete(JSON.stringify(withoutId(delivered)));
+    if (delivered) this.fingerprints.delete(JSON.stringify(withoutDeliveryId(delivered)));
     this.deliveredTo = null;
     this.flush();
   }
@@ -85,8 +85,8 @@ export class DeepLinkController {
   }
 }
 
-function withoutId(payload: DeepLinkPayload) {
-  const { id: _id, ...action } = payload;
+function withoutDeliveryId(payload: DeepLinkPayload): DeepLinkAction {
+  const { deliveryId: _deliveryId, ...action } = payload;
   return action;
 }
 
@@ -143,10 +143,14 @@ export function registerDeepLinkHandler(
   );
   ipcMain.handle(
     IPC.deepLink.acknowledge,
-    createValidatedEventHandler(IPC.deepLink.acknowledge, AcknowledgeSchema, ({ id }, event) => {
-      controller.acknowledge(event.sender, id);
-      return { ok: true as const };
-    })
+    createValidatedEventHandler(
+      IPC.deepLink.acknowledge,
+      AcknowledgeSchema,
+      ({ deliveryId }, event) => {
+        controller.acknowledge(event.sender, deliveryId);
+        return { ok: true as const };
+      }
+    )
   );
   return controller;
 }

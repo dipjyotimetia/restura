@@ -7,7 +7,8 @@ import { findDisconnectedBindings, removeDisconnectedBindings } from './s3SyncSe
 /**
  * "Remove disconnected sync bindings…": bindings whose collection is gone
  * everywhere (this window and a fresh read of the saved collections), e.g.
- * after a delete made while bucket sync was off. Lists them and removes them
+ * when app data was cleared or restored without going through the delete flow
+ * (a delete removes its binding itself, even while bucket sync is off). Lists them and removes them
  * (binding, base, stored credentials) only after the user confirms; the
  * bucket is never touched. Nothing is removed automatically.
  */

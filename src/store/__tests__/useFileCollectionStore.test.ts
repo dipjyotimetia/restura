@@ -691,6 +691,10 @@ describe('file collection operations', () => {
     await expect(selectCollectionDirectory()).resolves.toBe('/tmp/chosen');
     await openCollectionInExplorer('c1');
     expect(openInExplorer).toHaveBeenCalledWith('/tmp/demo');
+    // Export first asks main for bucket bindings (ADR 0047 invariant 5): none here.
+    (window as unknown as { electron: { s3Sync: unknown } }).electron.s3Sync = {
+      list: vi.fn(async () => ({ ok: true, result: [] })),
+    };
     await expect(exportCollectionToFiles('c1', '/tmp/export')).resolves.toMatchObject({
       success: true,
     });

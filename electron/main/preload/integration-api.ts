@@ -113,7 +113,7 @@ export const integrationApi: IntegrationApi = {
       void ipcRenderer.invoke(IPC.deepLink.ready);
       return unsubscribe;
     },
-    acknowledge: (id) => ipcRenderer.invoke(IPC.deepLink.acknowledge, { id }),
+    acknowledge: (deliveryId) => ipcRenderer.invoke(IPC.deepLink.acknowledge, { deliveryId }),
     fetchImport: (url) => ipcRenderer.invoke(IPC.deepLink.fetchImport, { url }),
   },
   secrets: {

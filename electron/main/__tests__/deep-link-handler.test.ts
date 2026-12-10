@@ -80,9 +80,12 @@ describe('DeepLinkController', () => {
     expect(contents.send).not.toHaveBeenCalled();
     controller.ready(contents);
     expect(contents.send).toHaveBeenCalledTimes(1);
-    const first = vi.mocked(contents.send).mock.calls[0]![1] as { id: string; kind: string };
+    const first = vi.mocked(contents.send).mock.calls[0]![1] as {
+      deliveryId: string;
+      kind: string;
+    };
     expect(first.kind).toBe('settings');
-    controller.acknowledge(contents, first.id);
+    controller.acknowledge(contents, first.deliveryId);
     expect(contents.send).toHaveBeenCalledTimes(2);
     expect((vi.mocked(contents.send).mock.calls[1]![1] as { kind: string }).kind).toBe(
       'collection'
@@ -110,7 +113,7 @@ describe('DeepLinkController', () => {
     const other = sender(2);
     controller.receive('restura://settings?section=data');
     controller.ready(primary);
-    const id = (vi.mocked(primary.send).mock.calls[0]![1] as { id: string }).id;
+    const id = (vi.mocked(primary.send).mock.calls[0]![1] as { deliveryId: string }).deliveryId;
     controller.acknowledge(other, id);
     controller.ready(primary);
     expect(primary.send).toHaveBeenCalledTimes(2);
@@ -154,5 +157,36 @@ describe('DeepLinkController', () => {
       expect(JSON.stringify(spy.mock.calls)).not.toContain(key);
       spy.mockRestore();
     }
+  });
+
+  it.each([
+    [
+      'share',
+      `restura://share?origin=${encodeURIComponent('https://share.example.com')}&id=AbCdEfGhIjKlMnOpQrStUvWx&k=${'Z'.repeat(43)}`,
+      'AbCdEfGhIjKlMnOpQrStUvWx',
+    ],
+    ['collection', 'restura://collection?id=collection_1', 'collection_1'],
+    ['environment', 'restura://environment?id=environment_1', 'environment_1'],
+    ['request', 'restura://request?id=request_1', 'request_1'],
+  ])('keeps the %s target id separate from the delivery id', (kind, url, targetId) => {
+    const controller = new DeepLinkController();
+    const contents = sender();
+    controller.receive(url);
+    controller.ready(contents);
+    const payload = vi.mocked(contents.send).mock.calls[0]![1] as {
+      kind: string;
+      id: string;
+      deliveryId: string;
+    };
+    expect(payload.kind).toBe(kind);
+    expect(payload.id).toBe(targetId);
+    expect(payload.deliveryId).toMatch(/^deep-link-\d+$/);
+
+    // Acknowledging by delivery id clears the fingerprint, so the same link
+    // can be received again later.
+    controller.acknowledge(contents, payload.deliveryId);
+    controller.receive(url);
+    expect(contents.send).toHaveBeenCalledTimes(2);
+    expect((vi.mocked(contents.send).mock.calls[1]![1] as { id: string }).id).toBe(targetId);
   });
 });

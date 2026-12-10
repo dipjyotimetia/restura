@@ -299,7 +299,8 @@ export interface ElectronMcpControlAPI {
 
 export interface ElectronDeepLinkAPI {
   subscribe: (callback: (payload: DeepLinkPayload) => void) => () => void;
-  acknowledge: (id: string) => Promise<{ ok: true }>;
+  /** Acknowledge by the envelope's `deliveryId`, never the target `id`. */
+  acknowledge: (deliveryId: string) => Promise<{ ok: true }>;
   fetchImport: (
     url: string
   ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;

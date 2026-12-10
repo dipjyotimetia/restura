@@ -43,7 +43,12 @@ export type DeepLinkAction =
    * behind the import review dialog. Never log this payload.
    */
   | ({ kind: 'share' } & ShareLinkParts);
-export type DeepLinkPayload = DeepLinkAction & { id: string };
+/**
+ * Delivery envelope main sends to the renderer. `deliveryId` names this one
+ * delivery (dedupe + acknowledgement); it must never reuse `id`, which the
+ * collection, environment, request and share kinds carry as their target.
+ */
+export type DeepLinkPayload = DeepLinkAction & { deliveryId: string };
 
 function single(params: URLSearchParams, key: string): string | null {
   const values = params.getAll(key);

@@ -44,6 +44,7 @@ import { rateLimitMiddleware } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId';
 import { checkCfAccessAssertion, readCfAccessConfig } from './shared/cf-access';
 import { isLocalDevBypass, isLoopbackAddress, MIN_PROXY_TOKEN_LENGTH } from './shared/env';
+import { timingSafeEqual } from './shared/timing-safe-equal';
 import { isJsonContentType } from './shared/validate-body';
 
 // Build-time substituted by:
@@ -113,20 +114,6 @@ function resolveCorsOrigin(origin: string | undefined, env: Env): string {
     );
   }
   return '';
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  const encoder = new TextEncoder();
-  const aBytes = encoder.encode(a);
-  const bBytes = encoder.encode(b);
-  const length = Math.max(aBytes.length, bBytes.length);
-  let diff = aBytes.length ^ bBytes.length;
-
-  for (let i = 0; i < length; i++) {
-    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
-  }
-
-  return diff === 0;
 }
 
 /**

@@ -70,11 +70,11 @@ export function DeepLinkCoordinator() {
     const api = getElectronAPI();
     if (!api?.deepLinks) return;
     return api.deepLinks.subscribe((payload) => {
-      if (seen.current.has(payload.id)) {
-        void api.deepLinks.acknowledge(payload.id);
+      if (seen.current.has(payload.deliveryId)) {
+        void api.deepLinks.acknowledge(payload.deliveryId);
         return;
       }
-      seen.current.add(payload.id);
+      seen.current.add(payload.deliveryId);
       // The root is mounted after Router initialization. Persisted state may
       // still hydrate, so wait until EVERY store a link resolves against
       // (collections, environments, request tabs) has hydrated rather than
@@ -97,7 +97,7 @@ export function DeepLinkCoordinator() {
             description: 'The target no longer exists or has not been imported on this device.',
           });
         }
-        void api.deepLinks.acknowledge(payload.id);
+        void api.deepLinks.acknowledge(payload.deliveryId);
       };
       for (const store of stores) unsubs.push(store.persist.onFinishHydration(deliver));
       deliver();

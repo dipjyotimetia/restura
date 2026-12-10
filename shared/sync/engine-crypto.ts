@@ -9,6 +9,7 @@
  * bucket can edit them): {@link assertKdfParamsSafe} runs before every
  * derivation so a hostile bucket cannot downgrade the work factor.
  */
+import { bytesToHex } from '../protocol/crypto-utils';
 import {
   assertKdfParams,
   base64UrlDecode,
@@ -108,7 +109,7 @@ export async function deriveSyncKeys(passphrase: string, params: SyncKdfParams):
 
 export async function sha256Hex(bytes: Uint8Array): Promise<string> {
   const digest = await crypto.subtle.digest('SHA-256', bytes.slice());
-  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
+  return bytesToHex(new Uint8Array(digest));
 }
 
 /** Blob address: keyed HMAC (base64url, 43 chars) when encrypted, else SHA-256 hex. */

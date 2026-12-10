@@ -11,6 +11,7 @@
  * or the `collections.sync` kill switch off → 501.
  */
 import { COLLECTION_SYNC_FLAG } from '@shared/feature-flags-types';
+import { sha256Hex } from '@shared/protocol/crypto-utils';
 import { buildBucketKey } from '@shared/protocol/rate-limiter';
 import {
   MAX_SHARE_CIPHERTEXT_BYTES,
@@ -30,6 +31,7 @@ import { z } from 'zod';
 import type { AppDeps, ShareStore } from '../adapters';
 import type { Env } from '../env';
 import { R2ShareStore } from '../shared/share-store';
+import { timingSafeEqual } from '../shared/timing-safe-equal';
 import { parseJsonBody } from '../shared/validate-body';
 import { isFeatureFlagOn } from './feature-flags';
 
@@ -105,19 +107,6 @@ const CreateSchema = z
     ttl: z.enum(SHARE_TTL_VALUES as [ShareTtl, ...ShareTtl[]]),
   })
   .strict();
-
-async function sha256Hex(value: string): Promise<string> {
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
-  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, '0')).join('');
-}
-
-function constantTimeEqual(a: string, b: string): boolean {
-  let diff = a.length ^ b.length;
-  for (let i = 0; i < Math.max(a.length, b.length); i++) {
-    diff |= (a.charCodeAt(i) || 0) ^ (b.charCodeAt(i) || 0);
-  }
-  return diff === 0;
-}
 
 function randomToken(bytes: number): string {
   return base64UrlEncode(crypto.getRandomValues(new Uint8Array(bytes)));
@@ -222,7 +211,7 @@ export function createShareRoutes(
       if (!SHARE_ID_PATTERN.test(id)) return notFound(c);
       const record = await store.get(id);
       if (!record) return notFound(c);
-      if (!constantTimeEqual(await sha256Hex(token), record.meta.deleteTokenHash)) {
+      if (!timingSafeEqual(await sha256Hex(token), record.meta.deleteTokenHash)) {
         return c.json({ error: 'Invalid delete token' }, 403);
       }
       await store.delete(id);
