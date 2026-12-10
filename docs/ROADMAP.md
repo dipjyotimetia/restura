@@ -28,6 +28,17 @@ Basic, Bearer, API Key, OAuth 2.0 (auth code with PKCE, client credentials, devi
 
 Folder hierarchy, environment variables with `{{variable}}` substitution, collection-level auth inheritance, multi-tab request model, request history with favorites.
 
+### Collection sync and sharing
+
+Opt-in and off by default ([ADR 0047](adr/0047-collection-sync-and-sharing.md)): one **Settings → General → Collection sync & sharing** toggle, with the `collections.sync` kill switch able to veto it. No Restura account, and Restura never holds a collection it can read. Inline secrets never leave the machine: share links and bucket sync upload only what the always-redact `prepareCollectionForSync` returns, folder-backed collections are saved through the same secret redaction, and git Sync refuses to commit or push inline secrets. Four channels:
+
+- **Folder sync** (desktop) — a filesystem-backed collection in an iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud folder; provider conflict copies are detected and resolved with the structured 3-way merge.
+- **Git Sync** (desktop) — one button in the Git dialog: commit collection files, fetch, merge (structured), push, with an inline-secret scan of every outgoing commit.
+- **Share links** (web, self-host, desktop; CLI import) — AES-256-GCM encrypted client-side, the key only in the URL fragment; ciphertext goes to `/api/share` (Worker + R2, or a filesystem store on self-host with `SHARE_ENABLED`) or to an encrypted share file. `restura import` and `restura run <share-link>` open them; desktop opens `restura://share` links.
+- **S3 bucket sync** (web, self-host, desktop; CLI read-only pull) — a bucket you own, a compare-and-swap manifest, optional client-side encryption (on by default); `restura run s3://bucket/[prefix/]<collectionId>` pulls it in CI.
+
+Environments are not synced in v1.
+
 ### Import / export
 
 Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; export v3 folder / zip (default) or v2.1 single file with an export report; `restura run` runs the same Postman inputs), Insomnia (import + export), OpenAPI / Swagger (import), Bruno (import), Hoppscotch (import), OpenCollection (import + export), and one POSIX-shell cURL command (import). Public, credential-free HTTPS URLs can import the existing text collection/spec formats through a bounded backend fetch and mandatory preview. HAR import with mandatory review and OpenAPI 3.0 export are also available. Planned Postman follow-ups: CLI export to Postman (`--format postman-v2.1|postman-v3`, #1204), a saved responses / examples model (today only the `_postman` sidecar keeps them, #1205), and opening Postman v3 folders as live git-native collections (#1206). Shipped: Postman v3 WebSocket / Socket.IO items import and export as native collection items, which the CLI skips like Kafka / MQTT presets (#1209); requests that inherit keychain-handle auth export as `inherit` (#1226); and secret variables in imported Postman, Hoppscotch and Bruno environments keep their value on desktop but are dropped with a re-enter warning on web and self-host (#1231).
@@ -112,7 +123,7 @@ These are things that are clearly needed and will happen, roughly in order of ho
 
 ## What we're probably not doing
 
-**Hosted accounts and shared cloud workspaces** — the whole point of Restura is that your data stays on your machine, so we are not building Restura accounts, a hosted team workspace, or a service that stores your collections for you. What *is* in progress is opt-in, bring-your-own-storage sync and sharing ([ADR 0047](adr/0047-collection-sync-and-sharing.md)): sync a collection through a folder your OS already syncs, a git remote, or an S3-compatible bucket you own, and share it with an end-to-end-encrypted link whose key never reaches a server. It is off by default, inline secrets are always stripped, and environments stay local.
+**Hosted accounts and shared cloud workspaces** — the whole point of Restura is that your data stays on your machine, so we are not building Restura accounts, a hosted team workspace, or a service that stores your collections for you. What *has shipped* instead is opt-in, bring-your-own-storage sync and sharing ([ADR 0047](adr/0047-collection-sync-and-sharing.md), see *Collection sync and sharing* above): sync a collection through a folder your OS already syncs, a git remote, or an S3-compatible bucket you own, and share it with an end-to-end-encrypted link whose key never reaches a server. It is off by default, inline secrets are always stripped, and environments stay local.
 
 **Plugin marketplace** — a plugin system is interesting but a marketplace is a product in itself. Not something we're taking on.
 

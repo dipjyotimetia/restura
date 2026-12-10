@@ -77,6 +77,15 @@ All global state lives in **Zustand** stores with the `persist` middleware. Zod 
 
 Secret-bearing fields use the **`SecretRef` handle pattern** — see [ADR 0007](/architecture/adrs/0007-secret-ref-pattern/) — so plaintext never enters the Zustand store, the persistence layer, or exported collections.
 
+## Collection sync and sharing
+
+Opt-in sync and sharing ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)) follows the same pattern: the logic lives once in `shared/`, and each backend adds a thin adapter.
+
+- **`shared/sync/`** — `prepareCollectionForSync` (the single always-redact path every upload goes through), the keyed-array structured 3-way merge, the AES-256-GCM envelope, synced-folder conflict-copy detection, and the bucket-sync engine with its SigV4 S3 client (`shared/sync/s3/`).
+- **`shared/share/`** — the share-link URL format, wire contract and bundle encryption, used by the renderer, the Worker and the CLI.
+- **Worker `ShareStore` port** — `/api/share` stores ciphertext through `ShareStore` (`worker/adapters.ts`): R2 on Cloudflare when `SHARE_BUCKET` is bound, a filesystem store on self-host when `SHARE_ENABLED=true`, otherwise `501`.
+- **`/api/sync/s3`** — the web and self-host bucket transport: it signs one S3 operation per request and sends it through the SSRF guard. Desktop signs in Electron main; the CLI pulls read-only from `s3://` URLs.
+
 ## Capability parity is data-driven
 
 `src/lib/shared/capabilities.ts` is the **single source of truth** for what works on web vs. desktop. It feeds:

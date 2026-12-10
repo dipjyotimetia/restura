@@ -14,6 +14,31 @@ Older tags are not copied here. `main` is v1.19.0; changes since then are listed
 
 ### Added
 
+- **Collection sync and sharing** (ADR 0047), opt-in and off by default behind
+  one **Settings → General → Collection sync & sharing** toggle (shown while
+  the `collections.sync` kill switch is on; Electron main enforces the same
+  gate). No account, and Restura never holds a collection it can read:
+  - **Folder sync** (desktop): keep a collection in an iCloud Drive, Dropbox,
+    OneDrive, Syncthing or Nextcloud folder; conflict copies are detected and
+    resolved with the structured 3-way merge.
+  - **Git Sync** (desktop): one button in the Git dialog commits collection
+    files, fetches, merges and pushes, and refuses to commit or push inline
+    secrets.
+  - **Share links**: end-to-end-encrypted links (AES-256-GCM, key only in the
+    URL fragment) stored by `/api/share` on Cloudflare R2 (`SHARE_BUCKET`) or a
+    self-host filesystem store (`SHARE_ENABLED`, `SHARE_DIR`,
+    `SHARE_MAX_CREATES_PER_DAY`), or exported as an encrypted share file.
+  - **S3 bucket sync**: sync a collection to an S3-compatible bucket you own,
+    with optional client-side encryption (on by default); web and self-host
+    sign through `/api/sync/s3`.
+- **`restura import`** decrypts a share link or share file to OpenCollection
+  YAML (`--key` / `RESTURA_SHARE_KEY`, `--force`).
+- **`restura run` remote sources**: a share link, and
+  `s3://bucket/[prefix/]collectionId` (read-only pull; `--s3-endpoint`,
+  `--s3-region`, `--s3-path-style`, `--s3-require-encryption`, the AWS
+  credential chain, `RESTURA_SYNC_PASSPHRASE`).
+- **`restura://share` deep link** opens an encrypted share link in the desktop
+  import review.
 - **Contract validation.** An OpenAPI spec attached to a collection now
   validates HTTP responses on send (a **Contract** tab in the response pane), in
   app collection runs (a violation fails the row) and in `restura run`

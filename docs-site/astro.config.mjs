@@ -159,6 +159,7 @@ export default defineConfig({
             { label: 'Import & export', slug: 'guides/import-export' },
             { label: 'Backup & restore', slug: 'guides/backup' },
             { label: 'Share links', slug: 'guides/share-links' },
+            { label: 'S3 bucket sync', slug: 'guides/s3-bucket-sync' },
           ],
         },
         {
