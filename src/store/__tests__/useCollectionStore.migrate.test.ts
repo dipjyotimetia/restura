@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '../useCollectionStore';
 
-type Migrate = (state: unknown, version: number) => { collections: unknown[] };
+type Migrate = (state: unknown, version: number) => Promise<{ collections: unknown[] }>;
 
 function migrate(): Migrate {
   const fn = useCollectionStore.persist.getOptions().migrate;
@@ -12,13 +12,13 @@ function migrate(): Migrate {
 describe('useCollectionStore migrate (legacy auth, version < 3)', () => {
   afterEach(() => vi.restoreAllMocks());
 
-  it('keeps every collection when one legacy collection is malformed', () => {
+  it('keeps every collection when one legacy collection is malformed', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const good = { id: 'good', name: 'Good', items: [] };
     const malformed = { id: 'bad', name: 'Bad', items: 'not-an-array' };
     const nullish = null;
 
-    const result = migrate()(
+    const result = await migrate()(
       { collections: [good, malformed, nullish], activeCollectionId: 'good' },
       2
     );

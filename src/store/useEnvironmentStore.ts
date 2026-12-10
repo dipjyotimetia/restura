@@ -2,10 +2,11 @@ import { expandVariablesInOrder } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
-import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { saveRejectedSideRow } from '@/lib/shared/persistence/sideRows';
+import { passthroughStep } from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { isValidEnvironment } from '@/lib/shared/store-validators';
 import { secretVariableNames } from '@/lib/shared/variableScopes';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -47,10 +48,23 @@ interface EnvironmentState {
   ) => Environment;
 }
 
-const environmentStorage = dexieStorageAdapters.environments();
-
-/** Persisted schema version: `persist`, the newer-row guard and side rows read it. */
+/** Persisted schema version: one step per bump below; the newer-row guard and side rows read it. */
 const ENVIRONMENT_STORE_VERSION = 3;
+
+/**
+ * One step per version bump. Neither changes data: malformed environments
+ * pass through untouched so `merge` (keepValidEnvironments) sets them aside in
+ * an encrypted side row. A step that threw would quarantine the row in
+ * plaintext metadata, and environment values can be secrets.
+ * __tests__/storeUpgrades.test.ts hydrates a fixture of every released version.
+ */
+export const environmentMigrationSteps: MigrationStep[] = [
+  // v1 rows lived in localStorage; the Dexie move kept the shape.
+  passthroughStep(1, 'dexie-storage'),
+  // v3: optional collectionId / parentId (hierarchical scopes). Older rows are
+  // global base environments as they are.
+  passthroughStep(2, 'scoped-environments'),
+];
 
 /**
  * Prefix of the side rows holding environments rejected on rehydration, in the
@@ -60,10 +74,6 @@ const ENVIRONMENT_STORE_VERSION = 3;
  * earlier backup; `__invalid-` marks it as a quarantine row for backup counts.
  */
 const INVALID_ENVIRONMENTS_PREFIX = 'environment-storage__invalid-';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 /**
  * Rehydration gate: keep the persisted environments that pass the schema and
@@ -249,36 +259,11 @@ export const useEnvironmentStore = create<EnvironmentState>()(
         ...(scope?.parentId !== undefined ? { parentId: scope.parentId } : {}),
       }),
     }),
-    {
-      name: 'environment-storage',
+    createPersistedStore<EnvironmentState>({
+      store: 'environments',
+      persistName: 'environment-storage',
       version: ENVIRONMENT_STORE_VERSION,
-      storage: environmentStorage,
-      migrate: (persistedState, version) => {
-        if (
-          holdNewerRow('environments', 'environment-storage', version, ENVIRONMENT_STORE_VERSION)
-        ) {
-          return persistedState as EnvironmentState;
-        }
-        const state = persistedState as Partial<EnvironmentState> | null;
-        const environments: unknown = state?.environments;
-        if (!state || !Array.isArray(environments)) return state as EnvironmentState;
-        // Persisted data is unvalidated here. A malformed environment passes
-        // through untouched so `merge` (keepValidEnvironments) sets it aside,
-        // instead of throwing and resetting the whole store to defaults.
-        return {
-          ...state,
-          environments: environments.map((environment: unknown) =>
-            isRecord(environment) && Array.isArray(environment.variables)
-              ? {
-                  ...environment,
-                  variables: environment.variables.map((variable: unknown) =>
-                    isRecord(variable) ? { ...variable } : variable
-                  ),
-                }
-              : environment
-          ),
-        } as EnvironmentState;
-      },
+      steps: environmentMigrationSteps,
       merge: (persistedState, currentState) => {
         if (!persistedState || typeof persistedState !== 'object') return currentState;
         const persisted: Partial<EnvironmentState> = persistedState;
@@ -291,14 +276,11 @@ export const useEnvironmentStore = create<EnvironmentState>()(
             : currentState.environments,
         };
       },
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('Environment store rehydration failed:', error);
-        }
+      onRehydrate: (state) => {
         if (state) {
           console.debug('Environment store rehydrated from Dexie successfully');
         }
       },
-    }
+    })
   )
 );

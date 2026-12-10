@@ -1,0 +1,31 @@
+{
+  "version": 4,
+  "state": {
+    "settings": {
+      "proxy": {
+        "enabled": false,
+        "type": "http",
+        "host": "",
+        "port": 8080
+      },
+      "defaultTimeout": 45000,
+      "followRedirects": true,
+      "maxRedirects": 10,
+      "verifySsl": true,
+      "autoSaveHistory": true,
+      "maxHistoryItems": 250,
+      "theme": "light",
+      "layoutOrientation": "vertical",
+      "autoUpdate": {
+        "autoDownload": false,
+        "channel": "beta"
+      },
+      "clientCert": {
+        "format": "pem",
+        "cert": "-----BEGIN CERTIFICATE-----\nPUBLIC\n-----END CERTIFICATE-----",
+        "key": "-----BEGIN PRIVATE KEY-----\nPRIVATE\n-----END PRIVATE KEY-----",
+        "passphrase": "cert-pass"
+      }
+    }
+  }
+}

@@ -217,11 +217,11 @@ describe('useEnvironmentStore', () => {
   });
 
   describe('persist migration', () => {
-    it('normalizes legacy variables and safely accepts an empty persisted state', () => {
+    it('normalizes legacy variables and safely accepts an empty persisted state', async () => {
       const migrate = useEnvironmentStore.persist.getOptions().migrate!;
-      expect(migrate(null, 2)).toBeNull();
+      expect(await migrate(null, 2)).toBeNull();
       expect(
-        migrate(
+        await migrate(
           {
             environments: [
               {
@@ -236,7 +236,7 @@ describe('useEnvironmentStore', () => {
       ).toMatchObject({ environments: [{ id: 'env', variables: [{ key: 'x', value: '1' }] }] });
     });
 
-    it('passes a malformed environment through so merge sets it aside instead of resetting the store', () => {
+    it('passes a malformed environment through so merge sets it aside instead of resetting the store', async () => {
       const { migrate, merge } = useEnvironmentStore.persist.getOptions();
       if (!migrate || !merge) throw new Error('expected migrate and merge options');
       const valid = {
@@ -244,7 +244,7 @@ describe('useEnvironmentStore', () => {
         name: 'Prod',
         variables: [{ id: 'v', key: 'x', value: '1', enabled: true }],
       };
-      const migrated = migrate(
+      const migrated = await migrate(
         {
           environments: [
             valid,

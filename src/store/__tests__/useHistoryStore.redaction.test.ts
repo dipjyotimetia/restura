@@ -134,7 +134,7 @@ describe('history redaction: re-send, resolved secrets, grpc metadata (#924)', (
     };
     const migrated = (await useHistoryStore.persist
       .getOptions()
-      .migrate?.(structuredClone(legacy), 3)) as typeof legacy;
+      .migrate?.(structuredClone(legacy), 3)) as unknown as typeof legacy;
     const json = JSON.stringify(migrated);
     for (const leaked of ['Bearer secret', 'pw@', 'abc', '"sid=1"']) {
       expect(json).not.toContain(leaked);
@@ -191,7 +191,7 @@ describe('history redaction: structured auth block', () => {
     };
     const migrated = (await useHistoryStore.persist
       .getOptions()
-      .migrate?.(structuredClone(legacy), 4)) as typeof legacy;
+      .migrate?.(structuredClone(legacy), 4)) as unknown as typeof legacy;
     const json = JSON.stringify(migrated);
     expect(json).not.toContain('tok-plaintext');
     expect(json).toContain('"aws-1"');

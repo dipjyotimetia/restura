@@ -1,9 +1,10 @@
 /**
  * Current persisted-schema version per store table, used by the backup restore
  * preview to say whether a migration will run. Stores built with
- * `createPersistedStore` register themselves; the hand-written ones (see the
- * `hand-wired persist storage` ratchet) are listed here and pinned to their
- * real `persist` options by a test, so the table cannot drift.
+ * `createPersistedStore` register themselves when their module loads. The core
+ * stores are also listed here, so the preview knows them before (or without)
+ * that load; a test pins the table to their real `persist` options, so it
+ * cannot drift.
  */
 
 import type { StoreName } from './types';
@@ -15,8 +16,8 @@ export interface PersistedStoreVersion {
 
 const registry = new Map<StoreName, PersistedStoreVersion>();
 
-/** Stores that still hand-write `persist`. Verified in versionRegistry.test.ts. */
-export const HAND_WRITTEN_STORE_VERSIONS: Partial<Record<StoreName, PersistedStoreVersion>> = {
+/** Core stores listed statically. Verified in versionRegistry.test.ts. */
+export const STATIC_STORE_VERSIONS: Partial<Record<StoreName, PersistedStoreVersion>> = {
   collections: { persistName: 'collection-storage', version: 5 },
   environments: { persistName: 'environment-storage', version: 3 },
   history: { persistName: 'history-storage', version: 5 },
@@ -34,5 +35,5 @@ export function registerPersistedStoreVersion(
 
 /** Versions of every store known to this renderer; absent when its module has not loaded. */
 export function getPersistedStoreVersions(): Partial<Record<StoreName, PersistedStoreVersion>> {
-  return { ...HAND_WRITTEN_STORE_VERSIONS, ...Object.fromEntries(registry) };
+  return { ...STATIC_STORE_VERSIONS, ...Object.fromEntries(registry) };
 }

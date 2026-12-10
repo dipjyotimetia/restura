@@ -1,0 +1,51 @@
+{
+  "version": 3,
+  "state": {
+    "environments": [
+      {
+        "id": "env-1",
+        "name": "Staging",
+        "variables": [
+          {
+            "id": "var-host",
+            "key": "host",
+            "value": "staging.example.com",
+            "enabled": true
+          }
+        ]
+      },
+      {
+        "id": "env-base",
+        "name": "Base",
+        "collectionId": "col-1",
+        "variables": [
+          {
+            "id": "var-host",
+            "key": "host",
+            "value": "api.example.com",
+            "enabled": true
+          }
+        ]
+      },
+      {
+        "id": "env-sub",
+        "name": "Local",
+        "collectionId": "col-1",
+        "parentId": "env-base",
+        "variables": [
+          {
+            "id": "var-host",
+            "key": "host",
+            "value": "localhost:8080",
+            "enabled": true
+          }
+        ]
+      },
+      {
+        "id": "env-bad",
+        "name": 42
+      }
+    ],
+    "activeEnvironmentId": "env-sub"
+  }
+}

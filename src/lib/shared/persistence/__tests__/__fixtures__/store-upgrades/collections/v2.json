@@ -1,0 +1,59 @@
+{
+  "version": 2,
+  "state": {
+    "collections": [
+      {
+        "id": "col-1",
+        "name": "Users API",
+        "auth": {
+          "type": "basic",
+          "basic": {
+            "username": "admin",
+            "password": "v2-pass"
+          }
+        },
+        "items": [
+          {
+            "id": "fold-1",
+            "name": "Users",
+            "type": "folder",
+            "auth": {
+              "type": "apikey",
+              "apiKey": {
+                "key": "X-Api-Key",
+                "value": "v2-key",
+                "in": "header"
+              }
+            },
+            "items": [
+              {
+                "id": "req-1",
+                "name": "Get user",
+                "type": "request",
+                "request": {
+                  "id": "req-1",
+                  "name": "Get user",
+                  "type": "http",
+                  "method": "GET",
+                  "url": "https://{{host}}/users/1",
+                  "headers": [],
+                  "params": [],
+                  "body": {
+                    "type": "none"
+                  },
+                  "auth": {
+                    "type": "bearer",
+                    "bearer": {
+                      "token": "v2-token"
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        ]
+      }
+    ],
+    "activeCollectionId": "col-1"
+  }
+}

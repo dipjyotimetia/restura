@@ -8,8 +8,9 @@ import { hasStaticPricing, isLocalProvider, type Provider } from '@shared/protoc
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
-import { guardNewerRows } from '@/lib/shared/persistence/newerVersionGuard';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import { isPersistedRecord } from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { AiLabStateSchema } from '@/lib/shared/store-validators';
 import { normalizeDesktopCapabilities } from '../lib/agentModelCapabilities';
 import { type AiLabReportEnvelope, AiLabReportEnvelopeSchema } from '../run-engine/reportEnvelope';
@@ -116,8 +117,51 @@ const DEFAULT_STATE: PersistedAiLabState = {
   agentUnredactedSuites: {},
 };
 
-/** Persisted schema version: `persist` and the newer-row guard both read it. */
+/** Persisted schema version: one step per bump below; the newer-row guard reads it too. */
 const AI_LAB_STORE_VERSION = 4;
+
+/** Fill `state[field]` with `fallback` when it is missing; anything else passes through. */
+function withDefault(state: unknown, field: string, fallback: unknown): unknown {
+  if (!isPersistedRecord(state)) return state;
+  return state[field] === undefined ? { ...state, [field]: fallback } : state;
+}
+
+/**
+ * One step per version bump; each is total. Record-level normalisation
+ * (`migrateAiLabState`) and recovery run in `merge` on every hydration.
+ * __tests__/storeUpgrades.test.ts hydrates a fixture of every released version.
+ */
+export const aiLabMigrationSteps: MigrationStep[] = [
+  // v2: agent evaluation suites.
+  {
+    name: 'agent-suites',
+    fromVersion: 1,
+    apply: (state) => ({ state: withDefault(state, 'agentSuites', {}) }),
+  },
+  // v3: provider cost policy; providers saved before it read as unknown cost.
+  {
+    name: 'provider-cost-policy',
+    fromVersion: 2,
+    apply: (state) => {
+      if (!isPersistedRecord(state) || !isPersistedRecord(state.providers)) return { state };
+      const providers = Object.fromEntries(
+        Object.entries(state.providers).map(([id, config]) => [
+          id,
+          isPersistedRecord(config)
+            ? { ...config, costPolicy: config.costPolicy ?? 'unknown' }
+            : config,
+        ])
+      );
+      return { state: { ...state, providers } };
+    },
+  },
+  // v4: run reports.
+  {
+    name: 'run-reports',
+    fromVersion: 3,
+    apply: (state) => ({ state: withDefault(state, 'runReports', {}) }),
+  },
+];
 
 const RECENT_MODEL_LIMIT = 20;
 let reportMutationQueue: Promise<void> = Promise.resolve();
@@ -529,11 +573,11 @@ export const useAiLabStore = create<AiLabState>()(
           set({ runReports: next });
         }),
     }),
-    {
-      name: 'ai-lab-store',
-      storage: dexieStorageAdapters.aiLab(),
+    createPersistedStore<AiLabState>({
+      store: 'aiLab',
+      persistName: 'ai-lab-store',
       version: AI_LAB_STORE_VERSION,
-      migrate: guardNewerRows('aiLab', 'ai-lab-store', AI_LAB_STORE_VERSION, migrateAiLabState),
+      steps: aiLabMigrationSteps,
       partialize: (state) => ({
         providers: state.providers,
         prompts: state.prompts,
@@ -546,12 +590,14 @@ export const useAiLabStore = create<AiLabState>()(
         ...(state.agentTelemetry ? { agentTelemetry: state.agentTelemetry } : {}),
         agentUnredactedSuites: state.agentUnredactedSuites ?? {},
       }),
+      // Runs on every hydration, after the steps when the version changed: the
+      // idempotent record normalisation, then per-record recovery.
       merge: (persisted, current) => {
         const { state, invalid } = recoverAiLabRecords(migrateAiLabState(persisted ?? {}));
         void quarantineInvalid('aiLab', 'ai-lab-store', 'AI Lab', invalid);
         return { ...current, ...state };
       },
-      onRehydrateStorage: () => (state) => {
+      onRehydrate: (state) => {
         if (!state) return;
         const parsed = AiLabStateSchema.safeParse(state);
         if (!parsed.success) {
@@ -567,6 +613,6 @@ export const useAiLabStore = create<AiLabState>()(
           console.warn('[ai-lab] report hydration failed', cause);
         });
       },
-    }
+    })
   )
 );
