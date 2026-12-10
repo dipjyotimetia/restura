@@ -18,9 +18,10 @@ export async function forgetDeletedCollectionSync(collectionId: string): Promise
   if (useCollectionStore.getState().getCollectionById(collectionId)) return;
   const sync = useSyncStore.getState();
   if (!sync.bindings[collectionId] && !sync.blankedSecrets[collectionId]) {
-    const persisted = await import('./persistedBindings')
-      .then(({ readPersistedBindingIds }) => readPersistedBindingIds())
-      .catch(() => new Set<string>());
+    // A failed chunk load propagates (the caller logs it); only a failed
+    // read counts as "no binding".
+    const { readPersistedBindingIds } = await import('./persistedBindings');
+    const persisted = await readPersistedBindingIds().catch(() => new Set<string>());
     if (!persisted.has(collectionId)) return;
     // The read is async: the collection may have come back meanwhile.
     if (useCollectionStore.getState().getCollectionById(collectionId)) return;

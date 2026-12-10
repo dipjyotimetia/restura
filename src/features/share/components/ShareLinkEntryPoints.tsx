@@ -9,6 +9,9 @@ import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { useCollectionSyncAllowed } from '@/store/lib/collectionSyncAllowed';
 import { useCollectionStore } from '@/store/useCollectionStore';
+// Eager on purpose: importing the store registers the `shareLinks` persisted
+// version, which backup restore needs before the lazy dialog has ever opened.
+import '@/store/useShareLinksStore';
 import { SHARE_COLLECTION_EVENT } from '../lib/shareEvents';
 import type { ShareLinkDialog as ShareLinkDialogComponent } from './ShareLinkDialog';
 
