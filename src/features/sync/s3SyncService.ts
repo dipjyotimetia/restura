@@ -52,6 +52,7 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
+import { readPersistedBindingInfos } from './persistedBindings';
 import {
   clearBlankedNotice,
   clearSyncBase,
@@ -745,9 +746,7 @@ export function __setPersistedCollectionIdsReaderForTests(
  */
 async function readPersistedBindings(): Promise<S3SyncBindingInfo[]> {
   try {
-    const electron = getElectronAPI();
-    if (electron) return unwrap(await electron.s3Sync.list());
-    return await loadBindingInfos();
+    return await readPersistedBindingInfos();
   } catch {
     return [];
   }
