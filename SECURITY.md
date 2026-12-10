@@ -56,13 +56,13 @@ The commands below use the [GitHub CLI](https://cli.github.com/) (`gh`), which v
 
 ### Desktop installers
 
-Every installer (`.dmg`, `.zip`, `.exe`, `.AppImage`, `.deb`, `.rpm`) on a GitHub release has a SLSA build provenance attestation, created by the `attest-desktop` job of `.github/workflows/release.yml`:
+Every installer (`.dmg`, `.zip`, `.exe`, `.AppImage`, `.deb`, `.rpm`) on a GitHub release has a SLSA build provenance attestation, created by the `attest-desktop` job of `.github/workflows/release-desktop.yml` (called from `release.yml`):
 
 ```bash
 gh attestation verify <downloaded-file> --repo dipjyotimetia/restura
 ```
 
-A successful check proves the file was built by that workflow in this repository and has not been altered since.
+A successful check proves the file was built by that workflow in this repository and has not been altered since. Releases before the per-target split were attested by `release.yml` itself, and newer ones by `release-desktop.yml`. `--repo` accepts both. If you pin `--signer-workflow`, accept `release.yml` for older releases and `release-desktop.yml` for newer ones.
 
 **macOS** installers are also code signed and notarized. After copying the app to `/Applications`:
 
@@ -80,6 +80,8 @@ spctl --assess --type execute --verbose /Applications/Restura.app
 ```bash
 gh attestation verify oci://ghcr.io/dipjyotimetia/restura:<version> --repo dipjyotimetia/restura
 ```
+
+Images from releases after the per-target split are attested by `.github/workflows/release-docker.yml` (called from `release.yml`); older ones by `release.yml`. The `--repo` check accepts both.
 
 Tags can move; digests cannot. Pin deployments by digest (`ghcr.io/dipjyotimetia/restura@sha256:...`) and verify before upgrading. See [docs/SELF_HOSTING.md](docs/SELF_HOSTING.md#pinning-and-verifying-the-image).
 
