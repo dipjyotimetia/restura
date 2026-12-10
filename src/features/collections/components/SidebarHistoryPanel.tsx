@@ -139,7 +139,7 @@ export function SidebarHistoryPanel({
           hint={
             searchQuery || methodFilter
               ? 'Try adjusting your filters'
-              : 'Send a request to see it here'
+              : 'Requests you send appear here, newest first'
           }
         />
       ) : (

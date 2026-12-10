@@ -26,13 +26,16 @@ import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  chipForRequest,
   GROUP_ORDER,
   hint,
   LISTBOX_ID,
+  openTabItems,
   optionId,
   type PaletteItem,
   PaletteRow,
   shellActionItems,
+  treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
@@ -57,7 +60,7 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { Collection, CollectionItem, CollectionRequest, RequestMode } from '@/types';
+import type { Collection, CollectionItem, RequestMode } from '@/types';
 import { isConnectionMode } from '@/types';
 
 interface CommandPaletteProps {
@@ -86,16 +89,6 @@ interface CommandPaletteProps {
  * every other protocol shows its ProtoChip — an HTTP MethodChip on a gRPC or
  * WebSocket entry would be wrong (and used to render a misleading "GET").
  */
-function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
-  method?: string;
-  proto?: string;
-} {
-  if (req.type === 'http' && typeof req.method === 'string') {
-    return { method: req.method };
-  }
-  return { proto: req.type };
-}
-
 function flattenCollectionRequests(
   collection: Collection,
   out: Array<{ method?: string; proto?: string; name: string; path: string; id: string }> = [],
@@ -159,6 +152,8 @@ export default function CommandPalette({
   const updateThemeSetting = useSettingsStore((s) => s.updateSettings);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const openTab = useRequestStore((s) => s.openTab);
+  const tabs = useRequestStore((s) => s.tabs);
+  const switchTab = useRequestStore((s) => s.switchTab);
   const collections = useCollectionStore((s) => s.collections);
   const clearHistory = useHistoryStore((s) => s.clearHistory);
   const history = useHistoryStore((s) => s.history);
@@ -241,6 +236,8 @@ export default function CommandPalette({
       if (seenRecent.size >= 5) break;
     }
 
+    items.push(...openTabItems(tabs, activeTab?.id, switchTab));
+
     // Requests group — flattened from collections
     for (const collection of collections) {
       const flat = flattenCollectionRequests(collection);
@@ -285,6 +282,7 @@ export default function CommandPalette({
         onSelect: onSendRequest,
       });
     }
+    if (collections.length > 0) items.push(...treeActionItems());
     if (currentResponse) {
       items.push({
         id: 'copy-response',
@@ -534,6 +532,8 @@ export default function CommandPalette({
     return items;
   }, [
     collections,
+    tabs,
+    switchTab,
     recentRequestIds,
     history,
     environments,
