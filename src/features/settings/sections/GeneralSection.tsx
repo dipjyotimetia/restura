@@ -2,7 +2,6 @@ import { Sliders } from 'lucide-react';
 import { Segmented, ToggleField } from '@/components/ui/spatial';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
-import { isElectron } from '@/lib/shared/platform';
 import { applyFolderSyncSetting } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { FieldGroup, FieldRow, SectionHeader } from '../components/SettingsSectionPrimitives';
@@ -11,8 +10,9 @@ export function GeneralSection() {
   const settings = useSettingsStore((s) => s.settings);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const isNarrowWorkspace = useNarrowWorkspace();
-  // Desktop only (capability collections.folderSync); hidden when the kill switch is off.
-  const folderSyncAvailable = useFlag(COLLECTION_SYNC_FLAG) && isElectron();
+  // Every platform (share links, bucket sync; folder sync on desktop); hidden
+  // when the collections.sync kill switch is off (ADR 0047).
+  const collectionSyncAvailable = useFlag(COLLECTION_SYNC_FLAG);
 
   return (
     <>
@@ -57,11 +57,11 @@ export function GeneralSection() {
           }
         />
       </FieldGroup>
-      {folderSyncAvailable && (
-        <FieldGroup label="Folder sync">
+      {collectionSyncAvailable && (
+        <FieldGroup label="Collection sync & sharing">
           <FieldRow
-            label="Merge cloud-drive conflict copies"
-            hint="For file collections in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura detects the conflict copies these clients create when two people edit at once, merges changes that do not overlap, and asks you about the rest. It keeps the last-synced version of each file on this computer only. Off by default."
+            label="Turn on collection sync & sharing"
+            hint="Turns on encrypted share links and syncing a collection with your own S3-compatible bucket. On desktop it also merges changes and conflict copies in folders synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Nothing is uploaded until you use one of these; secrets are stripped, and bucket sync is end-to-end encrypted. Off by default."
             control={
               <ToggleField
                 checked={settings.collectionSync?.enabled ?? false}
@@ -69,9 +69,10 @@ export function GeneralSection() {
                   updateSettings({
                     collectionSync: { ...settings.collectionSync, enabled: value },
                   });
+                  // Desktop: re-applies folder sync per collection. Web: returns at once.
                   void applyFolderSyncSetting();
                 }}
-                ariaLabel="Merge cloud-drive conflict copies"
+                ariaLabel="Turn on collection sync & sharing"
               />
             }
           />
