@@ -664,14 +664,14 @@ button:not(:disabled):active,
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
-    scroll-behavior: auto !important;
   }
   /* Short durations still let transforms jump; drop the hover nudge and the
-     pressed-state settle entirely. */
+     pressed-state settle entirely. Unlayered, so it beats the layered
+     Tailwind hover:translate utilities without !important. */
   button:not(:disabled):active,
   [role="button"]:not([aria-disabled="true"]):active,
   [role="menuitem"]:hover {
-    translate: none !important;
+    translate: none;
   }
 }
 
