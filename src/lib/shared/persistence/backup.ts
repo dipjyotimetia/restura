@@ -16,7 +16,6 @@
  * `openBackup`.
  */
 
-import { derivePassphraseKey } from '@shared/sync/crypto';
 import { isSideRowName } from './sideRowNames';
 import type { StoreName } from './types';
 import type { PersistedStoreVersion } from './versionRegistry';
@@ -135,6 +134,8 @@ async function deriveKey(
   iterations: number
 ): Promise<CryptoKey> {
   subtle(); // surface `crypto-unavailable` as a BackupError
+  // Loaded on use: the envelope crypto module stays out of the entry chunk.
+  const { derivePassphraseKey } = await import('@shared/sync/crypto');
   return derivePassphraseKey(passphrase, salt, { iterations });
 }
 

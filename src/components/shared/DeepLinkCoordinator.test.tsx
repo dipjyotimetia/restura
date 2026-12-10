@@ -36,7 +36,7 @@ vi.mock('@/lib/shared/platform', () => ({
     },
   }),
 }));
-vi.mock('@/features/share/lib/shareClient', () => ({
+vi.mock('@/features/share/lib/shareEvents', () => ({
   requestShareImport: (...a: unknown[]) => h.requestShareImport(...a),
 }));
 vi.mock('@/features/collections/lib/openCollectionItem', () => ({ openCollectionItem: vi.fn() }));

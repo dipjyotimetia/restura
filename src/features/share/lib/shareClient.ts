@@ -18,7 +18,6 @@ import {
   SHARE_DELETE_TOKEN_HEADER,
   type ShareCreateResponse,
   ShareError,
-  type ShareImportRequest,
   type ShareLinkParts,
   type ShareLinkSource,
   type ShareTtl,
@@ -180,13 +179,4 @@ export function downloadShareFile(envelope: EncryptedEnvelopeV1, collectionName:
   anchor.download = `${safe}.restura-share.json`;
   anchor.click();
   setTimeout(() => URL.revokeObjectURL(url), 0);
-}
-
-/** Renderer events that route a share link into the import review dialog. */
-export const SHARE_LINK_IMPORT_EVENT = 'restura:share-link-import';
-export const SHARE_COLLECTION_EVENT = 'restura:share-collection';
-
-export function requestShareImport(parts: ShareLinkParts, source: ShareLinkSource): void {
-  const detail: ShareImportRequest = { parts, source };
-  window.dispatchEvent(new CustomEvent(SHARE_LINK_IMPORT_EVENT, { detail }));
 }

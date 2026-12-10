@@ -52,9 +52,9 @@ import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
+import { dismissBlankedSecretsNotice } from './dismissBlankedNotice';
 import { readPersistedBindingInfos } from './persistedBindings';
 import {
-  clearBlankedNotice,
   clearSyncBase,
   deleteBindingInfo,
   loadBindingInfos,
@@ -64,6 +64,8 @@ import {
   saveBlankedNotice,
   saveSyncBase,
 } from './syncBaseDb';
+
+export { dismissBlankedSecretsNotice };
 
 /**
  * Every entry point checks the opt-in setting and the kill-switch flag, not
@@ -781,10 +783,4 @@ export async function removeDisconnectedBindings(collectionIds: string[]): Promi
     removed.push(id);
   }
   return removed;
-}
-
-/** Dismisses the "re-enter secrets" notice for a collection, for good. */
-export async function dismissBlankedSecretsNotice(collectionId: string): Promise<void> {
-  useSyncStore.getState().dismissBlankedSecrets(collectionId);
-  await clearBlankedNotice(collectionId);
 }

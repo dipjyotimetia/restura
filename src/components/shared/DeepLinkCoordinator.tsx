@@ -3,7 +3,7 @@ import type { CollectionItem } from '@shared/types/collection';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
-import { requestShareImport } from '@/features/share/lib/shareClient';
+import { requestShareImport } from '@/features/share/lib/shareEvents';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';

@@ -14,9 +14,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { getElectronAPI } from '@/lib/shared/platform';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
-import { BlankedSecretsNotice } from './BlankedSecretsNotice';
 import { DisconnectedBindingsCleanup } from './DisconnectedBindingsCleanup';
 import { S3SyncStatus } from './S3SyncStatus';
 import { S3_PRESETS, type S3PresetId } from './s3Presets';
@@ -26,41 +24,6 @@ import {
   pullCollectionFromBucket,
   unlockSessionCredentials,
 } from './s3SyncService';
-import { useCollectionSyncEnabled } from './useCollectionSyncEnabled';
-
-/**
- * Mounted once (collections sidebar). Opened from a collection's menu
- * ("Sync to bucket…") or the panel menu ("Pull a collection from a bucket…").
- * Renders nothing unless bucket sync is enabled in settings AND by the flag.
- */
-export function S3SyncDialogHost() {
-  const enabled = useCollectionSyncEnabled();
-  const target = useSyncStore((s) => s.dialog);
-  const openDialog = useSyncStore((s) => s.openDialog);
-  const collection = useCollectionStore((s) =>
-    target?.mode === 'collection'
-      ? s.collections.find((c) => c.id === target.collectionId)
-      : undefined
-  );
-  // Bindings are hydrated at app level (SyncBootstrap); deleting a collection
-  // unbinds it from the delete flow (deleteCollection.ts), after its undo window.
-  if (!enabled) return null;
-  const notice = <BlankedSecretsNotice />;
-  if (!target || (target.mode === 'collection' && !collection)) return notice;
-  return (
-    <>
-      {notice}
-      <S3SyncDialog
-        key={target.mode === 'collection' ? target.collectionId : 'pull'}
-        {...(collection ? { collection } : {})}
-        open
-        onOpenChange={(open) => {
-          if (!open) openDialog(null);
-        }}
-      />
-    </>
-  );
-}
 
 /**
  * With `collection`: bind it (or, once bound, show status / Sync now; on web

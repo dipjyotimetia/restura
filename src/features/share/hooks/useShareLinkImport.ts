@@ -1,7 +1,7 @@
-import { parseShareUrl, type ShareImportRequest, type ShareLinkParts } from '@shared/share';
+import { parseShareUrl, type ShareImportRequest, type ShareLinkParts } from '@shared/share/url';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { SHARE_LINK_IMPORT_EVENT } from '../lib/shareClient';
+import { SHARE_LINK_IMPORT_EVENT } from '../lib/shareEvents';
 
 // Survives the `/s/:id` → `/` navigation even if the route change remounts Home.
 let pendingFromLocation: ShareLinkParts | undefined;

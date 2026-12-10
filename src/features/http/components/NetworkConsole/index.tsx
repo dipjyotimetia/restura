@@ -39,7 +39,6 @@ import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
 import FramesTab from './FramesTab';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
-import TimelineTab from './TimelineTab';
 
 const CLEAR_LABELS: Record<ConsoleTabId, string> = {
   network: 'network logs',
@@ -52,6 +51,14 @@ const CLEAR_LABELS: Record<ConsoleTabId, string> = {
 // Disk tab is Electron-only — lazy so the web bundle never imports it.
 const DiskTab = lazyComponent(
   () => import('./DiskTab'),
+  <div className="h-full flex items-center justify-center text-muted-foreground text-xs">
+    Loading…
+  </div>
+);
+
+// Loaded when the tab is first opened, keeping it out of the entry chunk.
+const TimelineTab = lazyComponent(
+  () => import('./TimelineTab'),
   <div className="h-full flex items-center justify-center text-muted-foreground text-xs">
     Loading…
   </div>

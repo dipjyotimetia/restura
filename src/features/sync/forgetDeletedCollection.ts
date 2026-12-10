@@ -1,10 +1,9 @@
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
-import { readPersistedBindingIds } from './persistedBindings';
 
 /**
- * Entry point for the collection delete flow (kept light: the sync service and
- * its S3 stack load only when the deleted collection was actually synced).
+ * Entry point for the collection delete flow (kept light: the binding reader,
+ * the sync service and its S3 stack load only when needed).
  * Removes the binding, merge base, notice and credentials (session memory on
  * web, main-owned handles on desktop). The bucket is never touched.
  *
@@ -19,7 +18,9 @@ export async function forgetDeletedCollectionSync(collectionId: string): Promise
   if (useCollectionStore.getState().getCollectionById(collectionId)) return;
   const sync = useSyncStore.getState();
   if (!sync.bindings[collectionId] && !sync.blankedSecrets[collectionId]) {
-    const persisted = await readPersistedBindingIds().catch(() => new Set<string>());
+    const persisted = await import('./persistedBindings')
+      .then(({ readPersistedBindingIds }) => readPersistedBindingIds())
+      .catch(() => new Set<string>());
     if (!persisted.has(collectionId)) return;
     // The read is async: the collection may have come back meanwhile.
     if (useCollectionStore.getState().getCollectionById(collectionId)) return;

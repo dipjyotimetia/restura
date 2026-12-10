@@ -3,7 +3,7 @@ import { Button } from '@/components/ui/button';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useSyncStore } from '@/store/useSyncStore';
-import { dismissBlankedSecretsNotice } from './s3SyncService';
+import { dismissBlankedSecretsNotice } from './dismissBlankedNotice';
 
 function findItem(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {
