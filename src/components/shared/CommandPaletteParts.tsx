@@ -1,6 +1,8 @@
 import {
   Bug,
   Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Code2,
   Download,
   FlaskConical,
@@ -11,10 +13,13 @@ import {
   Wifi,
 } from 'lucide-react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
+import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
 import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
+import type { CollectionRequest, RequestTab } from '@/types';
+import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 /** Row model, grouping and rendering for the command palette. */
@@ -224,4 +229,59 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
       </div>
     </div>
   );
+}
+
+export function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
+  method?: string;
+  proto?: string;
+} {
+  if (req.type === 'http' && typeof req.method === 'string') {
+    return { method: req.method };
+  }
+  return { proto: req.type };
+}
+
+/** Every open tab except the active one, so unsaved scratch tabs are reachable from ⌘K. */
+export function openTabItems(
+  tabs: readonly RequestTab[],
+  activeTabId: string | undefined,
+  switchTab: (id: string) => void
+): PaletteItem[] {
+  return tabs
+    .filter((tab) => tab.id !== activeTabId)
+    .map((tab) => {
+      const url = tab.request.url?.trim() ?? '';
+      const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
+      return {
+        id: `tab-${tab.id}`,
+        kind: 'request',
+        group: 'Open tabs',
+        name: tabDisplayName(tab),
+        ...(path && { path }),
+        ...(tab.modeOverride ? { proto: tab.modeOverride } : chipForRequest(tab.request)),
+        onSelect: () => switchTab(tab.id),
+      };
+    });
+}
+
+/** Collapse / expand every folder in the sidebar tree. */
+export function treeActionItems(): PaletteItem[] {
+  return [
+    {
+      id: 'tree-collapse-all',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Collapse all folders',
+      icon: ChevronsDownUp,
+      onSelect: collapseAllTree,
+    },
+    {
+      id: 'tree-expand-all',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Expand all folders',
+      icon: ChevronsUpDown,
+      onSelect: expandAllTree,
+    },
+  ];
 }

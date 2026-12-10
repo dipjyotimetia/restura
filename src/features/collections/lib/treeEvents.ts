@@ -1,3 +1,4 @@
+import { type Dispatch, type SetStateAction, useEffect, useRef } from 'react';
 import type { Collection, CollectionItem } from '@/types';
 
 /** Window events the sidebar tree listens for (palette actions, header buttons). */
@@ -23,4 +24,33 @@ export function allFolderIds(collections: readonly Collection[]): string[] {
     }
   }
   return ids;
+}
+
+type SetIds = Dispatch<SetStateAction<Set<string>>>;
+
+/** Wires the collapse/expand-all events to the sidebar's session-local collapse sets. */
+export function useCollapseAllTree(
+  collections: readonly Collection[],
+  setCollapsedCollections: SetIds,
+  setCollapsedFolders: SetIds
+): void {
+  const collectionsRef = useRef(collections);
+  collectionsRef.current = collections;
+  useEffect(() => {
+    const collapse = () => {
+      const all = collectionsRef.current;
+      setCollapsedCollections(new Set(all.map((c) => c.id)));
+      setCollapsedFolders(new Set(allFolderIds(all)));
+    };
+    const expand = () => {
+      setCollapsedCollections(new Set());
+      setCollapsedFolders(new Set());
+    };
+    window.addEventListener(COLLAPSE_ALL_TREE_EVENT, collapse);
+    window.addEventListener(EXPAND_ALL_TREE_EVENT, expand);
+    return () => {
+      window.removeEventListener(COLLAPSE_ALL_TREE_EVENT, collapse);
+      window.removeEventListener(EXPAND_ALL_TREE_EVENT, expand);
+    };
+  }, [setCollapsedCollections, setCollapsedFolders]);
 }

@@ -2,8 +2,6 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
-  ChevronsDownUp,
-  ChevronsUpDown,
   Columns,
   Copy,
   FileCode2,
@@ -28,20 +26,22 @@ import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  chipForRequest,
   GROUP_ORDER,
   hint,
   LISTBOX_ID,
+  openTabItems,
   optionId,
   type PaletteItem,
   PaletteRow,
   shellActionItems,
+  treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { CLOSE_ACTIVE_TAB_EVENT, tabDisplayName } from '@/components/shared/TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
-import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -60,7 +60,7 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { Collection, CollectionItem, CollectionRequest, RequestMode } from '@/types';
+import type { Collection, CollectionItem, RequestMode } from '@/types';
 import { isConnectionMode } from '@/types';
 
 interface CommandPaletteProps {
@@ -89,16 +89,6 @@ interface CommandPaletteProps {
  * every other protocol shows its ProtoChip — an HTTP MethodChip on a gRPC or
  * WebSocket entry would be wrong (and used to render a misleading "GET").
  */
-function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
-  method?: string;
-  proto?: string;
-} {
-  if (req.type === 'http' && typeof req.method === 'string') {
-    return { method: req.method };
-  }
-  return { proto: req.type };
-}
-
 function flattenCollectionRequests(
   collection: Collection,
   out: Array<{ method?: string; proto?: string; name: string; path: string; id: string }> = [],
@@ -246,23 +236,7 @@ export default function CommandPalette({
       if (seenRecent.size >= 5) break;
     }
 
-    // Open tabs — jump to any other open tab, including unsaved scratch tabs
-    // that no collection or history entry can reach.
-    for (const tab of tabs) {
-      if (tab.id === activeTab?.id) continue;
-      const chip = tab.modeOverride ? { proto: tab.modeOverride } : chipForRequest(tab.request);
-      const url = tab.request.url?.trim() ?? '';
-      const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
-      items.push({
-        id: `tab-${tab.id}`,
-        kind: 'request',
-        group: 'Open tabs',
-        name: tabDisplayName(tab),
-        ...(path && { path }),
-        ...chip,
-        onSelect: () => switchTab(tab.id),
-      });
-    }
+    items.push(...openTabItems(tabs, activeTab?.id, switchTab));
 
     // Requests group — flattened from collections
     for (const collection of collections) {
@@ -308,26 +282,7 @@ export default function CommandPalette({
         onSelect: onSendRequest,
       });
     }
-    if (collections.length > 0) {
-      items.push(
-        {
-          id: 'tree-collapse-all',
-          kind: 'action',
-          group: 'Actions',
-          name: 'Collapse all folders',
-          icon: ChevronsDownUp,
-          onSelect: collapseAllTree,
-        },
-        {
-          id: 'tree-expand-all',
-          kind: 'action',
-          group: 'Actions',
-          name: 'Expand all folders',
-          icon: ChevronsUpDown,
-          onSelect: expandAllTree,
-        }
-      );
-    }
+    if (collections.length > 0) items.push(...treeActionItems());
     if (currentResponse) {
       items.push({
         id: 'copy-response',

@@ -36,7 +36,7 @@ import {
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
-import { allFolderIds, COLLAPSE_ALL_TREE_EVENT, EXPAND_ALL_TREE_EVENT } from '../lib/treeEvents';
+import { useCollapseAllTree } from '../lib/treeEvents';
 import { selectionKey, type TreeActions, type TreeState } from './CollectionTree';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
@@ -157,27 +157,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
     setCollapsedCollections((prev) => toggledSet(prev, collectionId));
   }, []);
 
-  // Collapse/expand everything at once (palette actions and the panel header).
-  const collectionsRef = useRef(collections);
-  collectionsRef.current = collections;
-  useEffect(() => {
-    const collapse = () => {
-      const all = collectionsRef.current;
-      setCollapsedCollections(new Set(all.map((c) => c.id)));
-      setCollapsedFolders(new Set(allFolderIds(all)));
-    };
-    const expand = () => {
-      setCollapsedCollections(new Set());
-      setCollapsedFolders(new Set());
-    };
-    window.addEventListener(COLLAPSE_ALL_TREE_EVENT, collapse);
-    window.addEventListener(EXPAND_ALL_TREE_EVENT, expand);
-    return () => {
-      window.removeEventListener(COLLAPSE_ALL_TREE_EVENT, collapse);
-      window.removeEventListener(EXPAND_ALL_TREE_EVENT, expand);
-    };
-  }, []);
-
+  useCollapseAllTree(collections, setCollapsedCollections, setCollapsedFolders);
   // Collapsed per-collection workflow groups in the Workflows tab (session-local).
   const [collapsedWorkflowGroups, setCollapsedWorkflowGroups] = useState<Set<string>>(new Set());
 
