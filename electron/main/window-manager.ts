@@ -263,6 +263,18 @@ function attachRendererRecovery(win: BrowserWindow): void {
   const tracker = createReloadTracker();
   win.webContents.on('did-finish-load', () => tracker.markLoaded());
   win.on('closed', () => tracker.reset());
+  // Renderer warnings/errors (incl. uncaught errors and unhandled rejections)
+  // land in the main log; info/debug stay out to avoid noise and leaking data.
+  // Redaction happens in the electron-log hook.
+  win.webContents.on('console-message', (details) => {
+    if (details.level !== 'warning' && details.level !== 'error') return;
+    const rendererLog = details.level === 'error' ? log.error : log.warn;
+    rendererLog('renderer console', {
+      message: details.message,
+      source: details.sourceId,
+      line: details.lineNumber,
+    });
+  });
   win.webContents.on('render-process-gone', (_event, details) => {
     tracker.markCrashed();
     const previous = tracker.count();

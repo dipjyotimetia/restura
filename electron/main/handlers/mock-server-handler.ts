@@ -7,10 +7,13 @@
  */
 import http from 'node:http';
 import type { MockRoute, MockServerStatus } from '@shared/mock-types';
+import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { assertTrustedSender } from '../ipc/ipc-validators';
+
+const log = createLogger('mock-server');
 
 export type { MockRoute, MockServerStatus };
 
@@ -167,7 +170,9 @@ async function startMockServerNow(opts: {
         // A user-configured header with invalid characters throws ERR_INVALID_CHAR
         // from writeHead — without this the response hangs open. Surface a 500
         // instead (headers may be partially unsendable, so guard that too).
-        console.error('[mock-server] Invalid mock route response', err);
+        log.error('invalid mock route response', {
+          error: err instanceof Error ? err.message : String(err),
+        });
         if (!res.headersSent) {
           try {
             res.writeHead(500, { 'content-type': 'application/json' });

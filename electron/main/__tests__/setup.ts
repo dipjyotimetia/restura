@@ -34,6 +34,7 @@ vi.mock('electron', () => {
       handle: vi.fn(),
       on: vi.fn(),
       removeAllListeners: vi.fn(),
+      removeHandler: vi.fn(),
     },
     BrowserWindow: BrowserWindowMock,
     dialog: {

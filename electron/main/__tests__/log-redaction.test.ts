@@ -1,0 +1,38 @@
+import { describe, expect, it } from 'vitest';
+import { redactLogString, redactLogValue } from '../lifecycle/log-redaction';
+
+describe('log redaction', () => {
+  it('strips URL userinfo, query and fragment inside free text', () => {
+    expect(redactLogString('GET https://u:p@h.test/a?api_key=1234567890#x -> 500')).toBe(
+      'GET https://h.test/a -> 500'
+    );
+  });
+
+  it('masks bearer tokens and control characters', () => {
+    expect(redactLogString('Bearer abcdefghijklmnop')).toBe('[REDACTED]');
+    expect(redactLogString('a\u001b[31mb')).not.toContain('\u001b');
+  });
+
+  it('redacts sensitive keys, nested values and errors, and survives cycles', () => {
+    const cyclic: Record<string, unknown> = { ok: 1 };
+    cyclic.self = cyclic;
+    const out = redactLogValue({
+      headers: { a: 'b' },
+      clientSecret: 'x',
+      nested: { password: 'p', status: 200 },
+      err: new Error('failed https://h.test/?token=abcdefghijk'),
+      cyclic,
+    }) as {
+      headers: unknown;
+      clientSecret: unknown;
+      nested: unknown;
+      err: { message: string };
+      cyclic: { self: unknown };
+    };
+    expect(out.headers).toBe('[REDACTED]');
+    expect(out.clientSecret).toBe('[REDACTED]');
+    expect(out.nested).toEqual({ password: '[REDACTED]', status: 200 });
+    expect(out.err.message).toBe('failed https://h.test/');
+    expect(out.cyclic.self).toBe('[Circular]');
+  });
+});

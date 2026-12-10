@@ -15,6 +15,7 @@ const { scopedLogger, mockLog } = vi.hoisted(() => {
     mockLog: {
       scope: vi.fn(() => scoped),
       initialize: vi.fn(),
+      hooks: [] as Array<(m: { data: unknown[] }) => unknown>,
       transports: {
         file: { level: 'silly' as unknown, maxSize: 0, format: undefined as unknown },
         console: { level: 'silly' as unknown },
@@ -115,5 +116,21 @@ describe('initLogging', () => {
       msg: 'hello',
       a: 1,
     });
+  });
+});
+
+describe('log redaction hook', () => {
+  it('scrubs secrets from fields and strings', () => {
+    initLogging(false);
+    const hook = mockLog.hooks[mockLog.hooks.length - 1];
+    const msg = {
+      data: [
+        'fetch https://u:p@api.test/x?token=abc123456789 failed',
+        { authorization: 'Bearer abcdefghijkl', body: 'secret', status: 500 },
+      ],
+    };
+    hook?.(msg);
+    expect(msg.data[0]).toBe('fetch https://api.test/x failed');
+    expect(msg.data[1]).toEqual({ authorization: '[REDACTED]', body: '[REDACTED]', status: 500 });
   });
 });
