@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PROTOCOL_ACCENT_TOKENS, PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
 import { SPATIAL_ACCENT_PRESETS } from '@/types';
 
 /**
@@ -132,6 +133,25 @@ describe('light-theme accent contrast (WCAG 1.4.3)', () => {
     expect(contrast(ink, WHITE)).toBeGreaterThanOrEqual(4.5);
     expect(contrast(ink, surfaceHi)).toBeGreaterThanOrEqual(4.5);
   });
+
+  it.each(Object.entries(PROTOCOL_ACCENTS))(
+    'protocol accent %s (%s) passes once clamped',
+    (_mode, hex) => {
+      const ink = lightInk(hexToOklch(hex));
+      expect(contrast(ink, WHITE)).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(ink, surfaceHi)).toBeGreaterThanOrEqual(4.5);
+    }
+  );
+
+  it.each(Object.entries(PROTOCOL_ACCENT_TOKENS))(
+    'protocol accent %s mirrors the dark branch of %s',
+    (mode, token) => {
+      const m = new RegExp(`${token}:\\s*light-dark\\(#[0-9a-f]{6},\\s*(#[0-9a-f]{6})\\)`).exec(
+        css
+      );
+      expect(m?.[1]).toBe(PROTOCOL_ACCENTS[mode as keyof typeof PROTOCOL_ACCENTS]);
+    }
+  );
 
   it('text, primary and CTA fills use the text-safe ink, not the raw accent', () => {
     expect(css).toMatch(/--color-sp-accent:\s*var\(--sp-accent-ink\)/);
