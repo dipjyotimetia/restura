@@ -93,6 +93,16 @@ export interface MigrationDescriptor<T = unknown> {
    */
   onRehydrate?: (state: T | undefined, error: unknown) => void;
   /**
+   * Optional custom merge of the persisted row over the store's current state,
+   * run on every hydration (zustand only calls `migrate` on a version change, so
+   * per-hydration fix-ups such as platform scrubs live here). It runs after the
+   * `schema` gate and gets `undefined` when there is no usable row (missing,
+   * not an object, or rejected by the schema), so it can still repair the
+   * current state (e.g. ensure one request tab). Without it the row overlays
+   * current state like zustand's default shallow merge.
+   */
+  merge?: (persistedState: unknown, currentState: T) => T;
+  /**
    * Optional wrapper around the store's Dexie adapter, e.g. `debouncedStorage`
    * for stores that write on every streamed frame. Keeps the adapter lookup
    * inside the factory so no store wires `dexieStorageAdapters` itself.

@@ -105,12 +105,14 @@ describe('persist migrate', () => {
   const migrate = (state: unknown, version: number) =>
     useSettingsStore.persist.getOptions().migrate?.(state, version);
 
-  it('flips a pre-v4 vertical layout and validates the blob', async () => {
+  it('flips a pre-v4 vertical layout, and merge fills the rest of the blob', async () => {
     const out = (await migrate({ settings: { layoutOrientation: 'vertical' } }, 3)) as {
       settings: AppSettings;
     };
     expect(out.settings.layoutOrientation).toBe('horizontal');
-    expect(out.settings.proxy).toBeDefined();
+    const merged = useSettingsStore.persist.getOptions().merge?.(out, useSettingsStore.getState());
+    expect(merged?.settings.layoutOrientation).toBe('horizontal');
+    expect(merged?.settings.proxy).toBeDefined();
   });
 
   it('keeps a vertical layout chosen since v4, and a non-object blob as is', async () => {

@@ -132,6 +132,19 @@ function hooksOf<T>(storage: PersistStorage<T>): GatedStorageHooks<T> | undefine
   return hooksByStorage.get(storage) as unknown as GatedStorageHooks<T> | undefined;
 }
 
+/**
+ * Give a pass-through wrapper the hooks of the storage it wraps, so gated
+ * writes and side-effect-free reads (`readPersistedItem`) still reach the Dexie
+ * adapter through it. No-op when `inner` has none.
+ */
+export function forwardGatedStorageHooks<T>(
+  inner: PersistStorage<T>,
+  outer: PersistStorage<T>
+): void {
+  const hooks = hooksOf(inner);
+  if (hooks) registerGatedStorage(outer, hooks);
+}
+
 /** Capture the write gate for a snapshot received now (undefined for non-Dexie storage). */
 export function captureStorageWriteGate<T>(
   storage: PersistStorage<T>,

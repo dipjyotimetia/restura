@@ -1,0 +1,31 @@
+{
+  "version": 2,
+  "state": {
+    "providers": {
+      "local": {
+        "id": "local",
+        "provider": "ollama",
+        "label": "Local Ollama",
+        "baseUrl": "http://localhost:11434",
+        "pricingKnown": false,
+        "isLocal": true,
+        "createdAt": 1750000000000,
+        "models": ["llama3"]
+      }
+    },
+    "prompts": {},
+    "datasets": {
+      "d1": {
+        "id": "d1",
+        "name": "Smoke",
+        "cases": [],
+        "createdAt": 1,
+        "updatedAt": 1
+      }
+    },
+    "evalConfigs": {},
+    "favoriteModelKeys": ["local::llama3"],
+    "recentModelKeys": [],
+    "agentSuites": {}
+  }
+}

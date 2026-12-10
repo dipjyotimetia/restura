@@ -9,17 +9,15 @@
  * Stores consume it via:
  *   create(persist((set,get) => ({ ... }), createPersistedStore<State>(descriptor)))
  *
- * Adopted by the connection-protocol, graphql/proto, console, collectionRuns,
- * globals, workflow, cookies, ai-chat, eval-runs, arena and file-collection
- * stores. The stores that still hand-roll `persist` (collections, history,
- * settings, request, environment, ai-lab) have a monolithic `migrate`; adopting
- * them requires decomposing it into version-keyed `steps`, which is
- * data-sensitive and done deliberately per store. The `hand-wired persist
- * storage` ratchet in scripts/architecture.config.mts caps that list.
+ * Every persisted store uses it. Each version bump is one `MigrationStep`, and
+ * __tests__/storeUpgrades.test.ts hydrates a fixture of every released version
+ * of the core stores through the real pipeline. The `hand-wired persist
+ * storage` ratchet in scripts/architecture.config.mts keeps new stores on it.
  */
 
 import type { PersistOptions, PersistStorage } from 'zustand/middleware';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
+import { forwardGatedStorageHooks } from './hydrationGate';
 import { holdNewerRow } from './newerVersionGuard';
 import { quarantineState } from './quarantine';
 import { runMigrations, validatePersistedState } from './runMigrations';
@@ -76,6 +74,8 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
     setItem: (name, value) => wrapped.setItem(name, value),
     removeItem: (name) => wrapped.removeItem(name),
   };
+  // Keep the adapter's peek/gated-write hooks reachable through the wrapper.
+  forwardGatedStorageHooks(wrapped, storage);
   rowOfStorage.set(storage, { table: descriptor.store, name: descriptor.persistName });
   const opts: PersistOptions<T> = {
     name: descriptor.persistName,
@@ -107,15 +107,20 @@ export function createPersistedStore<T>(descriptor: MigrationDescriptor<T>): Per
     // The validated row overlays current state exactly like zustand's default
     // shallow merge (the parsed copy is not used, so a partial schema never
     // strips fields on every launch).
+    // A descriptor `merge` takes over the overlay (it still gets `undefined`
+    // for a missing or rejected row, so it can repair current state).
     merge: (persistedState: unknown, currentState: T): T => {
-      if (typeof persistedState !== 'object' || persistedState === null) return currentState;
+      const custom = descriptor.merge;
+      if (typeof persistedState !== 'object' || persistedState === null) {
+        return custom ? custom(undefined, currentState) : currentState;
+      }
       const validated = validatePersistedState(descriptor, persistedState, descriptor.version);
       if (validated.kind === 'quarantined') {
         migrationTelemetry.emit(validated);
         void quarantineState(validated.quarantineKey, persistedState, validated.reason);
-        return currentState;
+        return custom ? custom(undefined, currentState) : currentState;
       }
-      return { ...currentState, ...persistedState };
+      return custom ? custom(persistedState, currentState) : { ...currentState, ...persistedState };
     },
     onRehydrateStorage: () => (state, error) => {
       if (error) {

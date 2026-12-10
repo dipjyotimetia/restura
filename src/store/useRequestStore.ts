@@ -6,12 +6,13 @@ import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { protocolRegistry } from '@/features/registry/registry';
 import { cleanupConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
 import { debouncedStorage } from '@/lib/shared/debouncedStorage';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { redactMcpRequestForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { disposeRetainedMonacoModelsForOwner } from '@/lib/shared/monacoModelLifecycle';
-import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
+import { isPersistedRecord, passthroughStep } from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateRequestUpdate } from '@/lib/shared/store-validators';
 import type {
@@ -40,7 +41,7 @@ import {
 import {
   createTabFromRequest,
   findTabIndex,
-  type MigratedRequestState,
+  type LegacyRequestState,
   migrateLegacyStateToTabs,
 } from './lib/tabs';
 
@@ -270,8 +271,62 @@ function dispatchTabCleanup(closedTabIds: string[]): void {
   }
 }
 
-/** Persisted schema version: `persist` and the newer-row guard both read it. */
+/** Persisted schema version: one step per bump below; the newer-row guard reads it too. */
 const REQUEST_STORE_VERSION = 5;
+
+/**
+ * One step per version bump over the persisted slice (see `partialize`), not
+ * the whole store. Each step is total; `merge` repairs what is left (no tabs,
+ * a dangling activeTabId). __tests__/storeUpgrades.test.ts hydrates a fixture
+ * of every released version.
+ */
+export const requestMigrationSteps: MigrationStep[] = [
+  // v0/v1 rows lived in localStorage; the Dexie move kept the shape.
+  passthroughStep(1, 'dexie-storage'),
+  // v3: per-protocol slots → tabs[] + activeTabId. Only the current request
+  // (and its response) carried over.
+  {
+    name: 'legacy-slots-to-tabs',
+    fromVersion: 2,
+    apply: (state) => {
+      if (!isPersistedRecord(state)) return { state };
+      const legacy = state as Partial<LegacyRequestState>;
+      return {
+        state: migrateLegacyStateToTabs({
+          currentRequest: legacy.currentRequest ?? null,
+          httpRequest: legacy.httpRequest ?? null,
+          grpcRequest: legacy.grpcRequest ?? null,
+          sseRequest: legacy.sseRequest ?? null,
+          mcpRequest: legacy.mcpRequest ?? null,
+          currentResponse: legacy.currentResponse ?? null,
+        }),
+      };
+    },
+  },
+  // v4: AuthConfig sensitive fields widened to SecretValue (ADR-0007).
+  {
+    name: 'auth-secret-values',
+    fromVersion: 3,
+    apply: (state) => {
+      if (!isPersistedRecord(state) || !Array.isArray(state.tabs)) return { state };
+      return {
+        state: {
+          ...state,
+          tabs: state.tabs.map((tab: unknown) => {
+            const request = (tab as { request?: { auth?: unknown } } | null)?.request;
+            if (!request || typeof request !== 'object' || !('auth' in request)) return tab;
+            const auth = migrateAuthConfigToSecretRef(request.auth);
+            if (!auth) return tab;
+            return { ...(tab as object), request: { ...request, auth } };
+          }),
+        },
+      };
+    },
+  },
+  // v5: per-request client-cert key material dropped on web. The scrub is in
+  // `merge`; the bump makes zustand rewrite rows stored before it.
+  passthroughStep(4, 'web-client-cert-rewrite'),
+];
 
 /**
  * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
@@ -635,15 +690,15 @@ export const useRequestStore = create<RequestState>()(
         },
       };
     },
-    {
-      name: 'request-storage',
-      // v5: per-request client-cert key material dropped on web (see `merge`;
-      // the bump makes zustand rewrite the stored row).
+    createPersistedStore<RequestState>({
+      store: 'requestTabs',
+      persistName: 'request-storage',
       version: REQUEST_STORE_VERSION,
+      steps: requestMigrationSteps,
       // Coalesce writes: every keystroke in a URL/body/header field is a `set`,
       // and each persist write re-serializes (and on desktop re-encrypts) every
       // tab. The wrapper flushes on page hide so the last edit isn't lost.
-      storage: debouncedStorage(dexieStorageAdapters.requestTabs(), 400, 2000),
+      wrapStorage: (storage) => debouncedStorage(storage, 400, 2000),
       partialize: (state) => ({
         // streamingEvents: AsyncIterables can't serialize, and active streams
         // are intentionally aborted on page reload.
@@ -661,50 +716,6 @@ export const useRequestStore = create<RequestState>()(
         ),
         activeTabId: state.activeTabId,
       }),
-      migrate: (persistedState: unknown, version) => {
-        if (holdNewerRow('requestTabs', 'request-storage', version, REQUEST_STORE_VERSION)) {
-          return persistedState as never;
-        }
-        // v0/v1: pre-Dexie shape lived in localStorage
-        // v2:    Dexie-backed but still per-protocol slots
-        // v3:    tabs[] + activeTabId
-        // v4:    AuthConfig sensitive fields widened to SecretValue (ADR-0007)
-        // The persisted slice (see `partialize`), not the whole store.
-        let state: MigratedRequestState | null = null;
-        if (version < 3 && persistedState && typeof persistedState === 'object') {
-          const legacy = persistedState as {
-            currentRequest?: Request | null;
-            httpRequest?: Request | null;
-            grpcRequest?: Request | null;
-            sseRequest?: Request | null;
-            mcpRequest?: Request | null;
-            currentResponse?: Response | null;
-          };
-          state = migrateLegacyStateToTabs({
-            currentRequest: legacy.currentRequest ?? null,
-            httpRequest: legacy.httpRequest ?? null,
-            grpcRequest: legacy.grpcRequest ?? null,
-            sseRequest: legacy.sseRequest ?? null,
-            mcpRequest: legacy.mcpRequest ?? null,
-            currentResponse: legacy.currentResponse ?? null,
-          });
-        } else {
-          state = persistedState as MigratedRequestState;
-        }
-        if (version < 4 && state?.tabs) {
-          state = {
-            ...state,
-            tabs: state.tabs.map((tab) => {
-              const request = tab.request as { auth?: unknown } | undefined;
-              if (!request || !('auth' in request)) return tab;
-              const migrated = migrateAuthConfigToSecretRef(request.auth);
-              if (!migrated) return tab;
-              return { ...tab, request: { ...request, auth: migrated } as typeof tab.request };
-            }),
-          };
-        }
-        return state;
-      },
       // Fix-ups run inside `merge` so the repaired slice is part of the
       // hydrated state itself (a proper set), not an in-place mutation that
       // subscribers never see.
@@ -731,9 +742,9 @@ export const useRequestStore = create<RequestState>()(
         }
         return { ...merged, tabs };
       },
-      onRehydrateStorage: () => (state) => {
+      onRehydrate: (state) => {
         if (state) rewriteAfterHydrate.onHydrated(useRequestStore);
       },
-    }
+    })
   )
 );
