@@ -1,0 +1,31 @@
+{
+  "version": 3,
+  "state": {
+    "tabs": [
+      {
+        "id": "tab-1",
+        "request": {
+          "id": "req-1",
+          "name": "Get user",
+          "type": "http",
+          "method": "GET",
+          "url": "https://{{host}}/users/1",
+          "headers": [],
+          "params": [],
+          "body": {
+            "type": "none"
+          },
+          "auth": {
+            "type": "bearer",
+            "bearer": {
+              "token": "v3-token"
+            }
+          }
+        },
+        "response": null,
+        "isDirty": false
+      }
+    ],
+    "activeTabId": "tab-1"
+  }
+}

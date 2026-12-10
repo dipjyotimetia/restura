@@ -9,9 +9,14 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
-import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
+import {
+  isPersistedRecord,
+  mapPersistedArray,
+  passthroughStep,
+} from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
@@ -295,6 +300,47 @@ export function toHistoryResponse(response: Response): Response {
   };
 }
 
+/**
+ * One step per version bump; each is total, so an upgrade never quarantines the
+ * history. __tests__/storeUpgrades.test.ts hydrates a fixture of every released
+ * version.
+ */
+export const historyMigrationSteps: MigrationStep[] = [
+  // v1 rows lived in localStorage; the Dexie move kept the shape.
+  passthroughStep(1, 'dexie-storage'),
+  // v3: auth secrets widened to SecretValue (ADR-0007).
+  {
+    name: 'auth-secret-values',
+    fromVersion: 2,
+    apply: (state) => ({
+      state: mapPersistedArray(state, 'history', (entry) => {
+        const request = (entry as { request?: { auth?: unknown } } | null)?.request;
+        if (!request || typeof request !== 'object' || !('auth' in request)) return entry;
+        const auth = migrateAuthConfigToSecretRef(request.auth);
+        if (!auth) return entry;
+        return { ...(entry as HistoryItem), request: { ...request, auth } };
+      }),
+    }),
+  },
+  // v4 scrubbed entries persisted before write-time redaction (#924). The v5
+  // scrub below supersedes it (it covers the same fields and more), so a v3 row
+  // takes both in one pass there.
+  passthroughStep(3, 'write-time-redaction'),
+  // v5: also scrub inline auth secrets (handles kept). An entry without a
+  // request object is dropped: nothing to scrub, and consumers dereference
+  // `item.request`.
+  {
+    name: 'scrub-persisted-entries',
+    fromVersion: 4,
+    apply: (state) => {
+      if (!isPersistedRecord(state) || !Array.isArray(state.history)) return { state };
+      return {
+        state: { ...state, history: state.history.filter(hasRequest).map(scrubHistoryItem) },
+      };
+    },
+  },
+];
+
 export const useHistoryStore = create<HistoryState>()(
   persist(
     (set, get) => ({
@@ -401,36 +447,11 @@ export const useHistoryStore = create<HistoryState>()(
           .slice(0, limit);
       },
     }),
-    {
-      name: 'history-storage',
-      // v3: SecretValue widening (ADR-0007); v4: scrub entries persisted before write-time
-      // redaction (#924); v5: also scrub inline auth secrets (handles kept).
+    createPersistedStore<HistoryState>({
+      store: 'history',
+      persistName: 'history-storage',
       version: HISTORY_STORE_VERSION,
-      storage: dexieStorageAdapters.history(),
-      migrate: (persistedState, version) => {
-        if (holdNewerRow('history', 'history-storage', version, HISTORY_STORE_VERSION)) {
-          return persistedState as HistoryState;
-        }
-        let state = persistedState as HistoryState | null;
-        if (state && version < 3 && Array.isArray(state.history)) {
-          state = {
-            ...state,
-            history: state.history.map((entry) => {
-              const request = (entry as { request?: { auth?: unknown } }).request;
-              if (!request || !('auth' in request)) return entry;
-              const auth = migrateAuthConfigToSecretRef(request.auth);
-              if (!auth) return entry;
-              return { ...entry, request: { ...request, auth } } as HistoryItem;
-            }),
-          };
-        }
-        if (state && version < 5 && Array.isArray(state.history)) {
-          // An entry without a request object is dropped: nothing to scrub, and
-          // consumers dereference `item.request`.
-          state = { ...state, history: state.history.filter(hasRequest).map(scrubHistoryItem) };
-        }
-        return state as HistoryState;
-      },
+      steps: historyMigrationSteps,
       // Runs on every rehydrate (after `migrate` when the version changed), like
       // the collection / request-tab / settings stores.
       merge: (persistedState, currentState) => {
@@ -442,10 +463,7 @@ export const useHistoryStore = create<HistoryState>()(
         const history = rewriteAfterHydrate.scrubEach(valid, historyItemWithoutClientCert);
         return { ...merged, history };
       },
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('History store rehydration failed:', error);
-        }
+      onRehydrate: (state) => {
         if (state) {
           console.debug('History store rehydrated from Dexie successfully');
           rewriteAfterHydrate.onHydrated(useHistoryStore);
@@ -457,6 +475,6 @@ export const useHistoryStore = create<HistoryState>()(
         favorites: state.favorites.filter((id) => state.history.some((item) => item.id === id)),
         pageSize: state.pageSize,
       }),
-    }
+    })
   )
 );

@@ -41,6 +41,16 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 - **`restura://share` deep link** opens an encrypted share link in the desktop
   import review.
 
+### Changed
+
+- **Store upgrades are step by step and tested against every released
+  version.** Collections, history, settings, request tabs, environments and
+  AI Lab now upgrade through one small step per version on the shared
+  persistence factory instead of one migration each, and a fixture of every
+  released version of those stores is loaded in the test suite on each run, so
+  a future change that breaks an older user's saved data fails CI (ADR 0014
+  amendment, 2026-12-10).
+
 ### Fixed
 
 - UI/UX and correctness fixes from a multi-area review (#1422).

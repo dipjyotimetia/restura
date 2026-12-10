@@ -1,0 +1,82 @@
+{
+  "version": 5,
+  "state": {
+    "collections": [
+      {
+        "id": "col-1",
+        "name": "Users API",
+        "auth": {
+          "type": "basic",
+          "basic": {
+            "username": "admin",
+            "password": {
+              "kind": "inline",
+              "value": "v5-pass"
+            }
+          }
+        },
+        "items": [
+          {
+            "id": "fold-1",
+            "name": "Users",
+            "type": "folder",
+            "auth": {
+              "type": "apikey",
+              "apiKey": {
+                "key": "X-Api-Key",
+                "value": {
+                  "kind": "inline",
+                  "value": "v5-key"
+                },
+                "in": "header"
+              }
+            },
+            "items": [
+              {
+                "id": "req-1",
+                "name": "Get user",
+                "type": "request",
+                "request": {
+                  "id": "req-1",
+                  "name": "Get user",
+                  "type": "http",
+                  "method": "GET",
+                  "url": "https://{{host}}/users/1",
+                  "headers": [],
+                  "params": [],
+                  "body": {
+                    "type": "none"
+                  },
+                  "auth": {
+                    "type": "bearer",
+                    "bearer": {
+                      "token": {
+                        "kind": "inline",
+                        "value": "v5-token"
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          },
+          {
+            "id": "ws-1",
+            "name": "Feed",
+            "type": "request",
+            "request": {
+              "id": "ws-1",
+              "name": "Feed",
+              "type": "websocket",
+              "url": "wss://{{host}}/feed",
+              "headers": [],
+              "params": [],
+              "messages": []
+            }
+          }
+        ]
+      }
+    ],
+    "activeCollectionId": "col-1"
+  }
+}

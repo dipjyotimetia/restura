@@ -1,0 +1,47 @@
+{
+  "version": 4,
+  "state": {
+    "history": [
+      {
+        "id": "h-1",
+        "timestamp": 1760000000001,
+        "request": {
+          "id": "r-1",
+          "name": "Get user",
+          "type": "http",
+          "method": "GET",
+          "url": "https://{{host}}/users/1",
+          "headers": [],
+          "params": [],
+          "body": {
+            "type": "none"
+          },
+          "auth": {
+            "type": "bearer",
+            "bearer": {
+              "token": {
+                "kind": "inline",
+                "value": "v4-token"
+              }
+            }
+          }
+        },
+        "response": {
+          "id": "resp-1",
+          "requestId": "r-1",
+          "status": 200,
+          "statusText": "OK",
+          "headers": {
+            "content-type": "application/json"
+          },
+          "body": "{\"id\":1}",
+          "size": 8,
+          "time": 12,
+          "timestamp": 1760000000001
+        }
+      }
+    ],
+    "favorites": ["h-1"],
+    "pageSize": 20
+  }
+}
