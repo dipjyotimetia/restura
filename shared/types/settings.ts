@@ -9,6 +9,9 @@ import type {
   ProxyConfig,
 } from './security';
 
+export const UI_DENSITIES = ['comfortable', 'compact'] as const;
+export type UiDensity = (typeof UI_DENSITIES)[number];
+
 export interface AppSettings {
   proxy: ProxyConfig;
   defaultTimeout: number;
@@ -63,6 +66,9 @@ export interface AppSettings {
   };
   // Spatial Depth accent preset; drives --sp-accent CSS variable
   accent?: SpatialAccent;
+  // UI density. `compact` tightens Tailwind's spacing scale so more fits on
+  // screen; text size is unchanged. Absent = comfortable.
+  density?: UiDensity;
   // Desktop auto-updater preferences (Electron only). Synced to the main
   // process via window.electron.updater.setConfig. `beta` maps to prerelease.
   autoUpdate?: AutoUpdateSettings;

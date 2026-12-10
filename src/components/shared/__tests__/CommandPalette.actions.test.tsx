@@ -396,6 +396,14 @@ describe('CommandPalette new + environments + settings', () => {
     expect(themeMock.setTheme).toHaveBeenCalledWith('dark');
   });
 
+  it('toggles compact density', async () => {
+    const user = setupUser();
+    useSettingsStore.setState((state) => ({ settings: { ...state.settings, density: undefined } }));
+    renderControlled();
+    await user.click(option(/switch to compact density/i));
+    expect(useSettingsStore.getState().settings.density).toBe('compact');
+  });
+
   it('opens shortcuts, environments and the welcome tour', async () => {
     const user = setupUser();
     const onOpenShortcuts = vi.fn();

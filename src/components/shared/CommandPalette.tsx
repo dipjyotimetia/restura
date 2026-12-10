@@ -27,6 +27,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
   chipForRequest,
+  densityToggleItem,
   GROUP_ORDER,
   hint,
   LISTBOX_ID,
@@ -150,6 +151,7 @@ export default function CommandPalette({
   // which would make the binary toggle mislabel and no-op on first click.
   const { resolvedTheme, setTheme } = useTheme();
   const updateThemeSetting = useSettingsStore((s) => s.updateSettings);
+  const density = useSettingsStore((s) => s.settings.density);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const openTab = useRequestStore((s) => s.openTab);
   const tabs = useRequestStore((s) => s.tabs);
@@ -488,6 +490,7 @@ export default function CommandPalette({
           updateThemeSetting({ theme: next });
         }),
     });
+    items.push(densityToggleItem(density, updateThemeSetting));
     if (onOpenShortcuts) {
       items.push({
         id: 'shortcuts',
@@ -557,6 +560,7 @@ export default function CommandPalette({
     resolvedTheme,
     setTheme,
     updateThemeSetting,
+    density,
     isNarrowWorkspace,
   ]);
 

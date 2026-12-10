@@ -4,7 +4,7 @@ import { Floater, Segmented } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import { SPATIAL_ACCENT_PRESETS, type SpatialAccent } from '@/types';
+import { SPATIAL_ACCENT_PRESETS, type SpatialAccent, type UiDensity } from '@/types';
 import {
   FieldGroup,
   FieldRow,
@@ -15,6 +15,7 @@ import {
 export function AppearanceSection() {
   const accent = useSettingsStore((s) => s.settings.accent ?? '#2e91ff');
   const updateSettings = useSettingsStore((s) => s.updateSettings);
+  const density = useSettingsStore((s) => s.settings.density ?? 'comfortable');
   const { theme, setTheme } = useTheme();
   const currentTheme = (theme ?? 'system') as 'light' | 'dark' | 'system';
 
@@ -23,7 +24,7 @@ export function AppearanceSection() {
       <SectionHeader
         icon={Palette}
         title="Appearance"
-        description="Pick your accent color and theme."
+        description="Pick your accent color, theme and density."
       />
       <section className="mt-5 first:mt-0">
         <SectionLabel>Accent</SectionLabel>
@@ -79,6 +80,20 @@ export function AppearanceSection() {
                 { value: 'light', label: 'Light' },
                 { value: 'dark', label: 'Dark' },
                 { value: 'system', label: 'System' },
+              ]}
+            />
+          }
+        />
+        <FieldRow
+          label="Density"
+          hint="Compact tightens padding and spacing so more fits on screen."
+          control={
+            <Segmented<UiDensity>
+              value={density}
+              onChange={(value) => updateSettings({ density: value })}
+              options={[
+                { value: 'comfortable', label: 'Comfortable' },
+                { value: 'compact', label: 'Compact' },
               ]}
             />
           }

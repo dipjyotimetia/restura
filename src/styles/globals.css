@@ -678,6 +678,17 @@ button:not(:disabled):active,
   }
 }
 
+/* Compact density (Settings → Appearance; AccentProvider sets the attribute).
+   Tailwind v4 spacing utilities are calc(var(--spacing) * n), so shrinking the
+   base unit from 4px to 3.5px tightens padding, gaps and icon boxes across the
+   app at once. Type size stays put: that's what zoom is for. */
+:root[data-density="compact"] {
+  --spacing: 0.21875rem;
+  --spacing-control-sm: 22px;
+  --spacing-control-md: 24px;
+  --spacing-control-lg: 28px;
+}
+
 /* Theme switch cross-fade (View Transitions API; see lib/shared/viewTransition).
    Quick + calm; disabled under reduced motion (JS helper also guards). */
 ::view-transition-old(root),
