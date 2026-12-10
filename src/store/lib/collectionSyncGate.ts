@@ -7,6 +7,7 @@
  * have hydrated and flags have loaded (or the flag wait ran out: flags fail
  * open), then again on every change.
  *
+ * After a change has been pushed, `onGateChange` re-applies folder sync.
  * Folder-sync startup awaits `whenCollectionSyncGateReady()` before asking main
  * to enable anything, so the default-closed gate never races restore.
  * On web and self-host there is no main process: this is a no-op.
@@ -87,8 +88,13 @@ export function whenCollectionSyncGateReady(): Promise<void> {
 
 export interface StartCollectionSyncGateOptions {
   deps?: Partial<CollectionSyncGateDeps>;
-  /** Runs after a kill-switch change was pushed (e.g. re-apply folder sync). */
-  onFlagChange?: () => void;
+  /**
+   * Runs once main has answered a push that changed the opt-in or the kill
+   * switch (not the startup push): re-applies folder sync. The opt-in can
+   * change outside the Settings toggle (a settings restore or import), so the
+   * toggle itself does not re-apply.
+   */
+  onGateChange?: () => void;
   flagWaitMs?: number;
 }
 
@@ -112,14 +118,12 @@ export function startCollectionSyncGateSync(
   // Pushes run one after another, so main sees them in order.
   let chain: Promise<void> = Promise.resolve();
   let last: CollectionSyncGateState | null = null;
-  let lastFlag: boolean | null = null;
 
   const push = (): Promise<void> => {
     const next = { optIn: deps.readOptIn(), flag: deps.readFlag() };
     if (last && last.optIn === next.optIn && last.flag === next.flag) return chain;
-    const flagChanged = lastFlag !== null && lastFlag !== next.flag;
+    const changed = last !== null;
     last = next;
-    lastFlag = next.flag;
     chain = chain
       .then(() => setGate(next))
       .then(
@@ -127,7 +131,7 @@ export function startCollectionSyncGateSync(
         () => undefined
       )
       .then(() => {
-        if (flagChanged && !stopped) options.onFlagChange?.();
+        if (changed && !stopped) options.onGateChange?.();
       });
     // `ready` now means "main has answered the latest push".
     ready = chain;

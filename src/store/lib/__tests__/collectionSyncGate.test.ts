@@ -127,8 +127,8 @@ describe('collection sync gate push (renderer → main)', () => {
 
   it('pushes again on every change of the opt-in or the kill switch, and only on a change', async () => {
     const w = world({ optIn: false, flag: true });
-    const onFlagChange = vi.fn();
-    stop = startCollectionSyncGateSync({ deps: w.deps, onFlagChange });
+    const onGateChange = vi.fn();
+    stop = startCollectionSyncGateSync({ deps: w.deps, onGateChange });
     w.settings.resolve();
     w.flags.resolve();
     await vi.waitFor(() => expect(w.pushes).toHaveLength(1));
@@ -136,13 +136,59 @@ describe('collection sync gate push (renderer → main)', () => {
     w.setOptIn(true);
     await vi.waitFor(() => expect(w.pushes).toHaveLength(2));
     expect(w.pushes[1]).toEqual({ optIn: true, flag: true });
-    expect(onFlagChange).not.toHaveBeenCalled();
+    // An opt-in change re-applies folder sync too (toggle, settings restore or import).
+    await vi.waitFor(() => expect(onGateChange).toHaveBeenCalledTimes(1));
     w.setFlag(false);
     await vi.waitFor(() => expect(w.pushes).toHaveLength(3));
     expect(w.pushes[2]).toEqual({ optIn: true, flag: false });
-    await vi.waitFor(() => expect(onFlagChange).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(onGateChange).toHaveBeenCalledTimes(2));
     await flush();
     expect(w.pushes).toHaveLength(3);
+    expect(onGateChange).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-applies after main has the new gate, not before, and not for the startup push', async () => {
+    const w = world({ optIn: false });
+    const answer = deferred<unknown>();
+    const onGateChange = vi.fn();
+    stop = startCollectionSyncGateSync({ deps: w.deps, onGateChange });
+    w.settings.resolve();
+    w.flags.resolve();
+    await vi.waitFor(() => expect(w.pushes).toHaveLength(1));
+    await flush();
+    expect(onGateChange).not.toHaveBeenCalled();
+    w.setPushResult(() => answer.promise);
+    w.setOptIn(true);
+    await vi.waitFor(() => expect(w.pushes).toHaveLength(2));
+    await flush();
+    expect(onGateChange).not.toHaveBeenCalled();
+    answer.resolve({ ok: true });
+    await vi.waitFor(() => expect(onGateChange).toHaveBeenCalledTimes(1));
+  });
+
+  it('a settings write that flips the opt-in (restore, import, toggle) re-applies exactly once', async () => {
+    const { useSettingsStore } = await import('../../useSettingsStore');
+    const w = world();
+    const onGateChange = vi.fn();
+    const deps = { ...w.deps } as Partial<CollectionSyncGateDeps>;
+    // The real settings store drives the opt-in.
+    delete deps.readOptIn;
+    delete deps.subscribeOptIn;
+    deps.waitForSettings = async () => undefined;
+    const setOptIn = (enabled: boolean) =>
+      useSettingsStore.getState().updateSettings({ collectionSync: { enabled } });
+    setOptIn(false);
+    stop = startCollectionSyncGateSync({ deps, onGateChange });
+    w.flags.resolve();
+    await vi.waitFor(() => expect(w.pushes).toHaveLength(1));
+    setOptIn(true);
+    await vi.waitFor(() => expect(onGateChange).toHaveBeenCalledTimes(1));
+    // Unrelated settings writes do not re-apply.
+    useSettingsStore.getState().updateSettings({ collectionSync: { enabled: true } });
+    await flush();
+    expect(onGateChange).toHaveBeenCalledTimes(1);
+    setOptIn(false);
+    await vi.waitFor(() => expect(onGateChange).toHaveBeenCalledTimes(2));
   });
 
   it('a change during startup is pushed after the first push, never before it', async () => {

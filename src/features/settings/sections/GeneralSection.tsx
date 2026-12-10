@@ -2,7 +2,6 @@ import { Sliders } from 'lucide-react';
 import { Segmented, ToggleField } from '@/components/ui/spatial';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
-import { applyFolderSyncSetting } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { FieldGroup, FieldRow, SectionHeader } from '../components/SettingsSectionPrimitives';
 
@@ -66,11 +65,11 @@ export function GeneralSection() {
               <ToggleField
                 checked={settings.collectionSync?.enabled ?? false}
                 onChange={(value) => {
+                  // Desktop: the sync gate's opt-in subscriber (App.tsx)
+                  // re-applies folder sync once main has the new gate.
                   updateSettings({
                     collectionSync: { ...settings.collectionSync, enabled: value },
                   });
-                  // Desktop: re-applies folder sync per collection. Web: returns at once.
-                  void applyFolderSyncSetting();
                 }}
                 ariaLabel="Turn on collection sync & sharing"
               />
