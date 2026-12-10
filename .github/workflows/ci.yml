@@ -507,15 +507,24 @@ jobs:
       - name: Disable broken Microsoft apt repos
         uses: ./.github/actions/fix-apt-microsoft-repos
 
-      - name: Install Playwright Chromium + system deps
+      - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
-      # Browsers are cached but the OS-level libs aren't — rerun the deps step
-      # on cache hit too. `--with-deps` is idempotent and fast when libs exist.
-      - name: Install Chromium system deps (cache hit path)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      # Browsers are cached but the OS-level libs aren't, so this runs on every
+      # job. On the ubuntu-26.04 image the apt index is sometimes empty when the
+      # step starts (apt-get update fetches nothing and every font package is
+      # "Unable to locate"), so refresh it and retry instead of failing the shard.
+      - name: Install Chromium system deps
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update -o Acquire::Retries=3 && npx playwright install-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Chromium system deps install failed (attempt $attempt of 3); retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       - name: Run Playwright shard
         # Whole spec files per shard, balanced by measured duration (see
@@ -584,13 +593,24 @@ jobs:
       - name: Disable broken Microsoft apt repos
         uses: ./.github/actions/fix-apt-microsoft-repos
 
-      - name: Install Playwright Chromium + system deps
+      - name: Install Playwright Chromium
         if: steps.playwright-cache.outputs.cache-hit != 'true'
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
-      - name: Install Chromium system deps (cache hit path)
-        if: steps.playwright-cache.outputs.cache-hit == 'true'
-        run: npx playwright install-deps chromium
+      # Browsers are cached but the OS-level libs aren't, so this runs on every
+      # job. On the ubuntu-26.04 image the apt index is sometimes empty when the
+      # step starts (apt-get update fetches nothing and every font package is
+      # "Unable to locate"), so refresh it and retry instead of failing the shard.
+      - name: Install Chromium system deps
+        run: |
+          for attempt in 1 2 3; do
+            if sudo apt-get update -o Acquire::Retries=3 && npx playwright install-deps chromium; then
+              exit 0
+            fi
+            echo "::warning::Chromium system deps install failed (attempt $attempt of 3); retrying"
+            sleep $((attempt * 15))
+          done
+          exit 1
 
       # Explicit build gate: fail the job if the extension bundle doesn't build,
       # independent of the e2e (which would otherwise self-build in beforeAll).
