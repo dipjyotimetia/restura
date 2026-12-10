@@ -2,6 +2,8 @@
 
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import {
+  ChevronsDownUp,
+  ChevronsUpDown,
   Columns,
   Copy,
   FileCode2,
@@ -35,10 +37,11 @@ import {
   shellActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
-import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
+import { CLOSE_ACTIVE_TAB_EVENT, tabDisplayName } from '@/components/shared/TabBar';
 import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -159,6 +162,8 @@ export default function CommandPalette({
   const updateThemeSetting = useSettingsStore((s) => s.updateSettings);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const openTab = useRequestStore((s) => s.openTab);
+  const tabs = useRequestStore((s) => s.tabs);
+  const switchTab = useRequestStore((s) => s.switchTab);
   const collections = useCollectionStore((s) => s.collections);
   const clearHistory = useHistoryStore((s) => s.clearHistory);
   const history = useHistoryStore((s) => s.history);
@@ -241,6 +246,24 @@ export default function CommandPalette({
       if (seenRecent.size >= 5) break;
     }
 
+    // Open tabs — jump to any other open tab, including unsaved scratch tabs
+    // that no collection or history entry can reach.
+    for (const tab of tabs) {
+      if (tab.id === activeTab?.id) continue;
+      const chip = tab.modeOverride ? { proto: tab.modeOverride } : chipForRequest(tab.request);
+      const url = tab.request.url?.trim() ?? '';
+      const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
+      items.push({
+        id: `tab-${tab.id}`,
+        kind: 'request',
+        group: 'Open tabs',
+        name: tabDisplayName(tab),
+        ...(path && { path }),
+        ...chip,
+        onSelect: () => switchTab(tab.id),
+      });
+    }
+
     // Requests group — flattened from collections
     for (const collection of collections) {
       const flat = flattenCollectionRequests(collection);
@@ -284,6 +307,26 @@ export default function CommandPalette({
         shortcut: hint('send'),
         onSelect: onSendRequest,
       });
+    }
+    if (collections.length > 0) {
+      items.push(
+        {
+          id: 'tree-collapse-all',
+          kind: 'action',
+          group: 'Actions',
+          name: 'Collapse all folders',
+          icon: ChevronsDownUp,
+          onSelect: collapseAllTree,
+        },
+        {
+          id: 'tree-expand-all',
+          kind: 'action',
+          group: 'Actions',
+          name: 'Expand all folders',
+          icon: ChevronsUpDown,
+          onSelect: expandAllTree,
+        }
+      );
     }
     if (currentResponse) {
       items.push({
@@ -534,6 +577,8 @@ export default function CommandPalette({
     return items;
   }, [
     collections,
+    tabs,
+    switchTab,
     recentRequestIds,
     history,
     environments,

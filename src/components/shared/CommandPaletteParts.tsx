@@ -37,7 +37,7 @@ export interface PaletteItem {
   /** When kind === 'environment' — currently-active marker. */
   activeMarker?: boolean;
   shortcut?: string;
-  group: 'Recent' | 'Requests' | 'Actions' | 'New' | 'Environments' | 'Settings';
+  group: 'Open tabs' | 'Recent' | 'Requests' | 'Actions' | 'New' | 'Environments' | 'Settings';
   /**
    * Leave the palette mounted after selecting — for actions that open their
    * own confirm dialog, which lives in (and unmounts with) the palette.
@@ -54,6 +54,7 @@ export interface PaletteItem {
 
 export const GROUP_ORDER: ReadonlyArray<PaletteItem['group']> = [
   'Recent',
+  'Open tabs',
   'Requests',
   'Actions',
   'New',
