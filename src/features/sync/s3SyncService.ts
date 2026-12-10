@@ -680,7 +680,7 @@ export async function forgetDeletedCollection(collectionId: string): Promise<voi
 type PersistedCollectionIdsReader = () => Promise<string[] | null>;
 
 /** A fresh read of the persisted collections row (shared by every tab and window). */
-const readPersistedCollectionIds: PersistedCollectionIdsReader = async () => {
+export const readPersistedCollectionIds: PersistedCollectionIdsReader = async () => {
   try {
     // The collection store's own persist storage (Dexie): read without rehydrating.
     const persistApi = (

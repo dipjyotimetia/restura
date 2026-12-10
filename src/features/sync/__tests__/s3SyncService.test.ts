@@ -348,6 +348,19 @@ describe('web bucket sync service', () => {
       await expectUnbound(bucket, objects);
     });
 
+    it('finalize leaves a collection with the same id that exists again alone', async () => {
+      await boundAndSynced();
+      const deleted = await deleteCollectionWithCleanup('col-pull', { undoable: true });
+      // e.g. pulled again from the bucket under the same id before the toast closed.
+      useCollectionStore.getState().addCollection(sampleCollection());
+      deleted.undo?.finalize();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(Object.keys(useSyncStore.getState().bindings)).toEqual(['col-pull']);
+      expect(await loadBindingInfos()).toHaveLength(1);
+      expect(hasSessionCredentials('col-pull')).toBe(true);
+      await dismissBlankedSecretsNotice('col-pull');
+    });
+
     it('unbinds at once on a non-undoable delete', async () => {
       const { bucket, objects } = await boundAndSynced();
       await deleteCollectionWithCleanup('col-pull');

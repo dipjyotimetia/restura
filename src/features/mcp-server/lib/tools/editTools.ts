@@ -25,6 +25,7 @@ import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrat
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import { useSyncStore } from '@/store/useSyncStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
 import type { Collection, CollectionItem } from '@/types';
 import { isBrokerRequest } from '@/types';
@@ -486,6 +487,12 @@ const deleteCollection: ToolImpl<ControlToolInput<'delete_collection'>> = (input
     return refuse(
       'This collection contains Kafka/MQTT presets with stored credentials; ask the user to delete it in Restura.'
     );
+  }
+  // Deleting a bucket-synced collection also removes its stored bucket
+  // credentials, which an agent's undo could not bring back.
+  const sync = useSyncStore.getState();
+  if (sync.bindings[collection.id]) {
+    return refuse('This collection is synced to a bucket; ask the user to delete it in Restura.');
   }
   // A file-backed collection is unlinked from its folder on delete; undo
   // could not re-link it, so it is offered without one and the card says so.

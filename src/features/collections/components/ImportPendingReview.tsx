@@ -1,5 +1,6 @@
 import { describeWarning } from '@/components/shared/ImportStatusBanner';
 import type { ImportResult, ImportWarning } from '@/features/collections/lib/importers';
+import { useCollectionNameIsBucketSynced } from '@/features/sync/useCollectionNameIsBucketSynced';
 import { countFolders, countRequests } from '../lib/countRequests';
 import { uniqueName } from '../lib/names';
 
@@ -48,6 +49,10 @@ export function ImportPendingReview({
   onConfirm,
   onCancel,
 }: ImportPendingReviewProps) {
+  // Replacing a bucket-synced collection unbinds it (deleteCollectionWithCleanup): say so.
+  const clashIsBucketSynced = useCollectionNameIsBucketSynced(
+    'collection' in outcome ? outcome.collection.name : undefined
+  );
   return (
     <section
       className="rounded-sp-btn border border-sp-accent/50 bg-sp-active p-4"
@@ -96,6 +101,12 @@ export function ImportPendingReview({
                 />
                 Replace the existing collection (its linked workflows are removed)
               </label>
+              {clashIsBucketSynced && (
+                <p className="mt-1 text-sp-muted">
+                  The existing collection is synced to a bucket: replacing it disconnects it and
+                  removes its stored bucket credentials on this device. The bucket is not changed.
+                </p>
+              )}
             </fieldset>
           )}
           <p className="mt-1 text-sp-12 text-sp-muted">
