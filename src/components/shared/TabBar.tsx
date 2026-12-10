@@ -41,6 +41,7 @@ import { cn } from '@/lib/shared/utils';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
+import { SaveToCollectionDialog } from './LazySaveToCollectionDialog';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
 import {
   type BulkClose,
@@ -51,7 +52,6 @@ import {
   tabsClosedBy,
 } from './lib/tabStrip';
 import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
-import { SaveToCollectionDialog } from './SaveToCollectionDialog';
 import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
 import { ShortcutTooltip } from './TopBar';
 
