@@ -1,0 +1,45 @@
+---
+title: Deep links
+description: The restura:// URL scheme registered by the desktop app. Supported routes, the import and share-link rules, and why a link never imports or sends anything without confirmation.
+---
+
+The desktop app registers the `restura://` scheme. A deep link only opens an existing, reviewed screen. It never sends a request or imports data without your confirmation. Deep links are desktop only; on web use a [share link](/guides/share-links/) in the browser instead.
+
+## Routes
+
+| Link | Opens |
+|---|---|
+| `restura://import?url=<https-url>&format=<format>` | The import dialog for a remote collection or spec. |
+| `restura://environment?id=<environment-id>` | An environment. |
+| `restura://collection?id=<collection-id>` | A collection. |
+| `restura://request?id=<saved-request-id>` | A saved request. |
+| `restura://settings?section=security` | A settings section. |
+| `restura://share?origin=<https-origin>&id=<share-id>&k=<key>` | The import review for an encrypted share link. Add `a=<api-origin>` for a split app/API deployment. |
+
+URL-encode parameter values, for example `restura://import?url=https%3A%2F%2Fexample.com%2Fcollection.json&format=postman`. Opening a link while the app is running, or launching the app with one, queues it until the window is ready; a link is not lost on a renderer reload.
+
+## Import links
+
+`format` is optional and may be `postman`, `insomnia`, `openapi`, `opencollection`, `hoppscotch`, `bruno` or `http`.
+
+- The source must be a public URL without embedded credentials. The parser accepts `http:` and `https:`, but the download itself is HTTPS only, so an `http:` source is refused when fetched.
+- Nothing is fetched until you choose **Download preview** in Restura.
+- Redirects and every target pass the normal URL, DNS and response-size policy, so loopback, private and cloud-metadata addresses are blocked.
+- The downloaded file goes through the normal import review before anything is saved.
+
+## Share links
+
+`restura://share` is the desktop form of the web link `https://<app>/#/s/<id>?[a=<api>&]k=<key>`. It accepts exactly these parameters, each at most once. Anything else makes the link invalid.
+
+| Parameter | Meaning |
+|---|---|
+| `origin` | The `https:` origin of the Restura app the link was created on. It must be a public host: no credentials, path, loopback or private address. |
+| `a` | Optional. The API origin that stores the ciphertext, only when it differs from `origin`. Public `https:` only. |
+| `id` | The share id (22 to 64 base64url characters). |
+| `k` | The decryption key (43 base64url characters). It is a query parameter here because deep links with a fragment are refused. |
+
+The link only opens the import dialog. Nothing is downloaded until you confirm, the ciphertext is then decrypted on your device, and the result goes through the normal import review. The key is never sent to the server.
+
+The download is limited to `<origin>/api/share/<id>`, never follows redirects, and for a deep link stays public HTTPS only. The Settings option **Allow localhost / Allow private IPs** does not apply to deep links, so to open a share on a LAN or localhost server, paste the link into **Import → URL** instead.
+
+Treat a `restura://share` link like the key itself: anyone holding it can read the shared collection until it expires or is revoked. See [Share links](/guides/share-links/) for how they are created and what is uploaded.
