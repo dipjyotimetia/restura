@@ -7,12 +7,13 @@ import {
   RotateCw,
   X,
 } from 'lucide-react';
-import { type ReactElement, useEffect, useState } from 'react';
+import { type ReactElement, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { getElectronAPI, getPlatform, isElectron } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { DEFAULT_AUTO_UPDATE_SETTINGS } from '@/types';
 import type { UpdaterStatus } from '../../../electron/types/electron-api';
+import { updateDismissKey } from './lib/updateDismissal';
 
 const MANUAL_DOWNLOAD_URL = 'https://github.com/dipjyotimetia/restura/releases/latest';
 
@@ -38,10 +39,16 @@ function updaterErrorTitle(status: UpdaterStatus): string {
  */
 export function UpdateNotification(): ReactElement | null {
   const [status, setStatus] = useState<UpdaterStatus>({ state: 'idle' });
-  // "Not now" sticks to the state+version it was clicked on: a repeat push of
-  // the same status (the updater re-announces) doesn't bring the banner back,
-  // but a new version or a new state (e.g. a download error) does.
+  // "Later" / "Not now" stick to the banner they were clicked on (see
+  // updateDismissKey): a repeat push of the same status doesn't bring it back,
+  // a new version, a new step or a new error does.
+  const [statusKey, setStatusKey] = useState(() =>
+    updateDismissKey({ state: 'idle' }, undefined, 0)
+  );
   const [dismissedKey, setDismissedKey] = useState<string | null>(null);
+  // `downloading` pushes carry no version, so remember the last one seen.
+  const lastVersionRef = useRef<string | undefined>(undefined);
+  const errorSeqRef = useRef(0);
   const autoUpdate = useSettingsStore((s) => s.settings.autoUpdate) ?? DEFAULT_AUTO_UPDATE_SETTINGS;
 
   // Subscribe to status pushes + wire the tray menu's check action.
@@ -50,7 +57,10 @@ export function UpdateNotification(): ReactElement | null {
     const api = getElectronAPI();
     if (!api) return;
     const applyStatus = (next: UpdaterStatus) => {
+      if (next.version) lastVersionRef.current = next.version;
+      if (next.state === 'error') errorSeqRef.current += 1;
       setStatus(next);
+      setStatusKey(updateDismissKey(next, lastVersionRef.current, errorSeqRef.current));
       // Automatic background checks remain quiet. Failures after an update is
       // discovered are active operations and stay visible until recovery.
       if (next.state === 'error' && next.phase && next.phase !== 'check') {
@@ -100,7 +110,6 @@ export function UpdateNotification(): ReactElement | null {
     void api.updater.setConfig(autoUpdate);
   }, [autoUpdate]);
 
-  const statusKey = `${status.state}:${status.version ?? ''}`;
   const dismiss = () => setDismissedKey(statusKey);
   if (!isElectron() || dismissedKey === statusKey) return null;
 

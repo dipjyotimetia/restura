@@ -53,6 +53,33 @@ describe('TabBar pinned tabs', () => {
     expect(screen.queryByTestId('tab-pin-icon')).toBeNull();
   });
 
+  it('disables Close others when every other tab is pinned', async () => {
+    const { tabs, togglePinTab } = useRequestStore.getState();
+    togglePinTab(tabs[0]!.id);
+    togglePinTab(tabs[1]!.id);
+    render(<TabBar />);
+
+    fireEvent.contextMenu(screen.getByRole('tab', { name: /^C/ }));
+    expect(await screen.findByRole('menuitem', { name: 'Close others' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+    expect(screen.getByRole('menuitem', { name: 'Close all' })).not.toHaveAttribute(
+      'aria-disabled'
+    );
+  });
+
+  it('disables Close all when every tab is pinned', async () => {
+    for (const t of useRequestStore.getState().tabs) useRequestStore.getState().togglePinTab(t.id);
+    render(<TabBar />);
+
+    fireEvent.contextMenu(screen.getByRole('tab', { name: 'A, pinned' }));
+    expect(await screen.findByRole('menuitem', { name: 'Close all' })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
+  });
+
   it('does not offer to move a tab across the pinned boundary', async () => {
     useRequestStore.getState().togglePinTab(useRequestStore.getState().tabs[0]!.id);
     render(<TabBar />);
