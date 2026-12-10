@@ -36,6 +36,7 @@ import {
 import { openCollectionItem } from '../lib/openCollectionItem';
 import { openHistoryEntry } from '../lib/openHistoryEntry';
 import { filterCollectionTree } from '../lib/sidebarSearch';
+import { useCollapseAllTree } from '../lib/treeEvents';
 import { selectionKey, type TreeActions, type TreeState } from './CollectionTree';
 import { SidebarCollectionsPanel } from './SidebarCollectionsPanel';
 import { SidebarHistoryPanel } from './SidebarHistoryPanel';
@@ -156,6 +157,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
     setCollapsedCollections((prev) => toggledSet(prev, collectionId));
   }, []);
 
+  useCollapseAllTree(collections, setCollapsedCollections, setCollapsedFolders);
   // Collapsed per-collection workflow groups in the Workflows tab (session-local).
   const [collapsedWorkflowGroups, setCollapsedWorkflowGroups] = useState<Set<string>>(new Set());
 
