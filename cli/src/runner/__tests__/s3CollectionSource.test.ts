@@ -186,7 +186,25 @@ describe('s3 collection source', () => {
       registerTempDirCleanup(directory, proc as never);
       proc.emit(event, event === 'exit' ? 0 : event);
       expect(existsSync(directory)).toBe(false);
+      // Nobody else handles the signal yet: keep the default (exit 128 + n).
       if (event !== 'exit') expect(exits).toEqual([event === 'SIGINT' ? 130 : 143]);
+    }
+  });
+
+  it("leaves a signal to run's cooperative cancel instead of exiting", async () => {
+    for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+      const directory = await mkdtemp(join(tmpdir(), 'restura-s3-test-'));
+      const proc = new EventEmitter() as EventEmitter & { exit: (code: number) => void };
+      const exits: number[] = [];
+      proc.exit = (code) => void exits.push(code);
+      registerTempDirCleanup(directory, proc as never);
+      // run.ts registers its own first-signal-cancels handler afterwards.
+      const cancelled: string[] = [];
+      proc.on(signal, () => void cancelled.push(signal));
+      proc.emit(signal, signal);
+      expect(existsSync(directory)).toBe(false);
+      expect(cancelled).toEqual([signal]);
+      expect(exits).toEqual([]);
     }
   });
 });
