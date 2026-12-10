@@ -23,9 +23,14 @@ import {
 } from '@/components/ui/dialog';
 import { ToggleField } from '@/components/ui/spatial/ToggleField';
 import { isElectron, isMac } from '@/lib/shared/platform';
-import { secureStorage } from '@/lib/shared/secure-storage';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import {
+  hasCompletedOnboarding,
+  markOnboardingComplete,
+  ONBOARDING_KEY,
+  REPLAY_ONBOARDING_EVENT,
+} from './onboardingState';
 
 interface OnboardingStep {
   icon: React.ReactNode;
@@ -98,30 +103,26 @@ const onboardingSteps: OnboardingStep[] = [
   },
 ];
 
-export const ONBOARDING_KEY = 'restura-onboarding-completed';
+export { hasCompletedOnboarding, markOnboardingComplete, ONBOARDING_KEY, REPLAY_ONBOARDING_EVENT };
 
-/** True once the user has finished (or skipped past) first-run onboarding. */
-export function hasCompletedOnboarding(): boolean {
-  return secureStorage.get(ONBOARDING_KEY) !== null;
-}
-
-/** Persist first-run completion so neither the tour nor the welcome screen reappears. */
-export function markOnboardingComplete(): void {
-  secureStorage.set(ONBOARDING_KEY, 'true');
-}
-/** Window event that reopens the tour from the start (e.g. from the command palette). */
-export const REPLAY_ONBOARDING_EVENT = 'restura:replay-onboarding';
-
-interface WelcomeOnboardingProps {
+export interface WelcomeOnboardingProps {
   /**
    * Open on its own for a first-time user. The web build shows the
    * FirstRunWelcome screen instead and keeps this tour replay-only.
    */
   autoOpen?: boolean;
+  /**
+   * Open as soon as it mounts. The shell mounts the tour lazily on the first
+   * replay request, after that event has already fired.
+   */
+  openOnMount?: boolean;
 }
 
-export default function WelcomeOnboarding({ autoOpen = true }: WelcomeOnboardingProps = {}) {
-  const [isOpen, setIsOpen] = useState(false);
+export default function WelcomeOnboarding({
+  autoOpen = true,
+  openOnMount = false,
+}: WelcomeOnboardingProps = {}) {
+  const [isOpen, setIsOpen] = useState(openOnMount);
   const [currentStep, setCurrentStep] = useState(0);
   const telemetryEnabled = useSettingsStore((s) => s.settings.telemetry?.errorsEnabled ?? true);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
