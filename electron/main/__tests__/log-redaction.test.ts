@@ -53,3 +53,15 @@ describe('log redaction extras', () => {
     });
   });
 });
+
+describe('renderer-controlled input', () => {
+  it('redacts bearer/token messages and bounds huge input', () => {
+    expect(
+      redactLogString('Unhandled: Bearer abcdefghijklmnop at https://a.test/?token=zzzzzzzzzz')
+    ).toBe('Unhandled: [REDACTED] at https://a.test/');
+    const t0 = Date.now();
+    const out = redactLogString('eyJ'.repeat(500_000));
+    expect(Date.now() - t0).toBeLessThan(1000);
+    expect(out.length).toBeLessThan(2100);
+  });
+});

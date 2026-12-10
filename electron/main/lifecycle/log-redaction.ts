@@ -12,6 +12,7 @@ import { bodyTokenPatterns } from '@shared/protocol/secret-patterns';
 
 const REDACTED = '[REDACTED]';
 const MAX_STRING = 2000;
+const MAX_INPUT = 16_000;
 const MAX_DEPTH = 5;
 const MAX_KEYS = 50;
 
@@ -39,7 +40,9 @@ function stripUrlSecrets(text: string): string {
 }
 
 export function redactLogString(input: string): string {
-  let out = stripUrlSecrets(input);
+  // Bound the regex input first: renderer-controlled strings can be huge.
+  const bounded = input.length > MAX_INPUT ? input.slice(0, MAX_INPUT) : input;
+  let out = stripUrlSecrets(bounded);
   for (const pattern of bodyTokenPatterns()) out = out.replace(pattern, REDACTED);
   // Control characters (CR/LF/ANSI) would let a value forge extra log lines.
   out = out.replace(/[\u0000-\u0008\u000b-\u001f\u007f]/g, ' ');
