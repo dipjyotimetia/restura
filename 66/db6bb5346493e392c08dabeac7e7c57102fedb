@@ -1,0 +1,21 @@
+.github/tools/publish/package-lock.json
+  s_7675afcdbd370f::t_05f61b5f4c2d11 2174-2176
+scripts/ablation-eval.mjs
+  s_7675afcdbd370f::t_6baccfc1c536fd 288-292
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "66db6bb5346493e392c08dabeac7e7c57102fedb",
+  "prompts": {},
+  "sessions": {
+    "s_7675afcdbd370f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dfaa076e-55cb-41f3-bf77-d483c294baf6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
