@@ -2,6 +2,8 @@
 
 import { useTheme } from 'next-themes';
 import { type ReactNode, useEffect } from 'react';
+import { PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
+import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { SpatialAccent } from '@/types';
 
@@ -48,13 +50,23 @@ const ALPHAS_DARK = [
 
 /**
  * Watches useSettingsStore.settings.accent and the resolved theme; writes the
- * corresponding Spatial Depth accent CSS variables to :root. Also mirrors the
- * density setting onto `<html data-density>`. The glow alpha
+ * corresponding Spatial Depth accent CSS variables to :root. With
+ * `accentFollowsProtocol` on, the active tab's protocol colour replaces the
+ * preset. Also mirrors the density setting onto `<html data-density>`. The glow alpha
  * curve is tuned per theme so dark mode doesn't dim focus rings after an
  * accent change.
  */
 export function AccentProvider({ children }: { children: ReactNode }) {
-  const accent = useSettingsStore((s) => s.settings.accent) ?? ('#2e91ff' as SpatialAccent);
+  const preset = useSettingsStore((s) => s.settings.accent) ?? ('#2e91ff' as SpatialAccent);
+  const followProtocol = useSettingsStore((s) => s.settings.accentFollowsProtocol ?? false);
+  // Only subscribe to the active tab's mode while the option is on, so tab
+  // switches don't re-render the app root for users who left it off.
+  const activeMode = useRequestStore((s) => {
+    if (!followProtocol) return null;
+    const tab = s.tabs.find((t) => t.id === s.activeTabId);
+    return tab ? (tab.modeOverride ?? tab.request.type) : null;
+  });
+  const accent = activeMode ? PROTOCOL_ACCENTS[activeMode] : preset;
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {

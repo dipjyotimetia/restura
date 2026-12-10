@@ -66,6 +66,9 @@ export interface AppSettings {
   };
   // Spatial Depth accent preset; drives --sp-accent CSS variable
   accent?: SpatialAccent;
+  // When on, the accent follows the active tab's protocol colour instead of
+  // `accent` (which stays the fallback). Absent = off.
+  accentFollowsProtocol?: boolean;
   // UI density. `compact` tightens Tailwind's spacing scale so more fits on
   // screen; text size is unchanged. Absent = comfortable.
   density?: UiDensity;
