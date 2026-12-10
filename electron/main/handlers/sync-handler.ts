@@ -31,9 +31,10 @@ import type {
   S3SyncRunResult,
 } from '@shared/sync/s3/ipc-types';
 import type { Collection } from '@shared/types';
-import { app, ipcMain } from 'electron';
+import { app, ipcMain, type WebContents } from 'electron';
 import type { z } from 'zod';
 import { IPC } from '../../shared/channels';
+import { bindRendererCleanup } from '../ipc/connection-cleanup';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import { assertTrustedSender } from '../ipc/validators/boundary';
 import {
@@ -98,6 +99,8 @@ interface PendingCommit {
   etag: string;
   revision: number;
   lastSyncedAt: string;
+  /** The webContents id that ran the sync; its window closing drops the entry. */
+  owner: number;
 }
 /** Two-phase base: held in memory until the renderer acknowledges the apply. */
 const pendingCommits = new Map<string, PendingCommit>();
@@ -301,6 +304,23 @@ export function s3SyncCancelAll(): void {
 }
 onCollectionSyncGateClosed(s3SyncCancelAll);
 
+/**
+ * The window that started runs went away (closed, reloaded, crashed): abort
+ * its running and queued syncs and forget the results it never acknowledged,
+ * so nothing outlives the renderer that would apply them.
+ */
+export function s3SyncDisposeOwner(owner: number): void {
+  const prefix = `${owner}:`;
+  for (const [key, controllers] of inFlight) {
+    if (!key.startsWith(prefix)) continue;
+    for (const controller of controllers) controller.abort(new Error('Sync cancelled.'));
+    inFlight.delete(key);
+  }
+  for (const [collectionId, pending] of pendingCommits) {
+    if (pending.owner === owner) pendingCommits.delete(collectionId);
+  }
+}
+
 export async function s3SyncRun(input: {
   collectionId: string;
   collection: Collection;
@@ -400,6 +420,7 @@ export async function s3SyncRun(input: {
       etag: result.etag,
       revision: result.revision,
       lastSyncedAt,
+      owner: input.owner ?? 0,
     });
     return {
       status: 'synced',
@@ -485,16 +506,17 @@ export function registerS3SyncIPC(): void {
     s3SyncBind(data as S3SyncBindInput & { network?: S3SyncNetwork })
   );
   command(IPC.s3Sync.list, S3SyncCollectionIdSchema.partial(), () => s3SyncList());
-  command(IPC.s3Sync.sync, S3SyncRunSchema, (data, event) =>
-    s3SyncRun({
+  command(IPC.s3Sync.sync, S3SyncRunSchema, (data, event) => {
+    bindRendererCleanup(inFlight, event.sender as WebContents, s3SyncDisposeOwner);
+    return s3SyncRun({
       owner: event.sender.id,
       collectionId: data.collectionId,
       collection: data.collection as unknown as Collection,
       ...(data.resolutions ? { resolutions: data.resolutions } : {}),
       ...(data.adoptRemote ? { adoptRemote: true } : {}),
       ...(data.network ? { network: data.network } : {}),
-    })
-  );
+    });
+  });
   command(IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));
   command(IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
     s3SyncUnbind(collectionId)

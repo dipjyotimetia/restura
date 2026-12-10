@@ -354,6 +354,43 @@ describe('desktop bucket sync IPC', () => {
     expect(await queued).toEqual({ ok: false, error: 'Sync cancelled.' });
   });
 
+  it('a closed window cancels its runs and drops its uncommitted results', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const destroyed: Array<() => void> = [];
+    const windowEvent = (id: number) => ({
+      ...trustedEvent,
+      sender: {
+        id,
+        isDestroyed: () => false,
+        once: (name: string, fn: () => void) => {
+          if (name === 'destroyed') destroyed.push(fn);
+        },
+      },
+    });
+    const payload = { collectionId: 'col-1', collection: collection('https://api.test/a') };
+    // Window 21 finishes a sync but never acknowledges it.
+    const done = await ipc(IPC.s3Sync.sync, payload, windowEvent(21));
+    expect(done.ok).toBe(true);
+    // Then starts another that hangs.
+    let started!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    b.fetcher = (req) =>
+      new Promise((_resolve, reject) => {
+        started();
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    const running = ipc(IPC.s3Sync.sync, payload, windowEvent(21));
+    await hung;
+    expect(destroyed.length).toBeGreaterThan(0);
+    for (const fn of destroyed) fn();
+    expect(await running).toEqual({ ok: false, error: 'Sync cancelled.' });
+    expect(
+      await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: done.result?.commitToken })
+    ).toEqual({ ok: false, error: 'This sync result is out of date; sync again.' });
+  });
+
   it('commit is a no-op for a collection that was unbound meanwhile', async () => {
     await ipc(IPC.s3Sync.bind, bindInput);
     const run = await ipc(IPC.s3Sync.sync, {
