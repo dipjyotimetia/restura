@@ -14,7 +14,7 @@ The app supports distribution on:
 
 ### Required Software
 
-- Node.js 24.18.0 (`.nvmrc`; `npm ci` refuses any other version)
+- Node.js 26.15.0 (`.nvmrc`; `npm ci` refuses any other version)
 - npm 12.1.0
 - Git
 

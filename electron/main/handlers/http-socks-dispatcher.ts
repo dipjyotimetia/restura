@@ -1,4 +1,4 @@
-import type * as net from 'node:net';
+import * as net from 'node:net';
 import * as tls from 'node:tls';
 import { Agent, type buildConnector } from 'undici';
 import { tlsGroupOptions } from '../security/tls-groups';
@@ -47,7 +47,10 @@ export function createSocksDispatcher(
           // protocol, server cipher order) plus mTLS client cert + custom CA.
           const tlsSocket = tls.connect({
             socket: socksSocket,
-            servername: targetUrl.hostname,
+            // Node 26 throws on an IP-literal servername (RFC 6066); omit SNI for IP hosts.
+            ...(net.isIP(targetUrl.hostname.replace(/^\[|\]$/g, '')) === 0 && {
+              servername: targetUrl.hostname,
+            }),
             rejectUnauthorized: verifySsl,
             ...tlsGroupOptions(),
             ALPNProtocols: allowH2 ? ['h2', 'http/1.1'] : ['http/1.1'],

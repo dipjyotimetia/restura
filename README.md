@@ -88,7 +88,7 @@ Open [restura.dev](https://restura.dev/app/) to send HTTP, GraphQL, WebSocket, S
 
 ### Develop locally
 
-**Prerequisites:** Node.js **24.18.0** (`.nvmrc`) and npm **12.1.0**. `npm ci` runs `scripts/verify-toolchain.mjs` and refuses any other version, including a newer Node 24. The published CLI's own `engines` field is `>=24`.
+**Prerequisites:** Node.js **26.15.0** (`.nvmrc`) and npm **12.1.0**. `npm ci` runs `scripts/verify-toolchain.mjs` and refuses any other version, including a newer Node 26. The published CLI's own `engines` field is `>=24`.
 
 ```bash
 git clone https://github.com/dipjyotimetia/restura.git

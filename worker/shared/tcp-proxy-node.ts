@@ -265,7 +265,10 @@ function upgradeToTls(
     if (signal.aborted) return reject(new Error('Aborted'));
     const tlsSocket = tls.connect({
       socket,
-      servername: expectedServerHostname,
+      // Node 26 throws on an IP-literal servername; omit SNI for IP hosts.
+      ...(net.isIP(expectedServerHostname.replace(/^\[|\]$/g, '')) === 0 && {
+        servername: expectedServerHostname,
+      }),
       // Trust the system CA bundle by default. Enterprises with internal CAs
       // can supply NODE_EXTRA_CA_CERTS at process startup.
     });

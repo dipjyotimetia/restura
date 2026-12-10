@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1.7
 # ──────────────────────────────────────────────────────────────────────────────
-# Restura self-hosted image — single Node 24 process serving the SPA and the
+# Restura self-hosted image — single Node 26 process serving the SPA and the
 # /api/* Worker endpoints from one port. Multi-stage build keeps the runtime
 # image small; only the compiled output + production node_modules ship.
 # ──────────────────────────────────────────────────────────────────────────────
@@ -10,7 +10,7 @@
 # the esbuild server bundle, which keeps packages external) is plain JS, so a
 # multi-arch build compiles it once natively instead of under emulation. Only
 # the runtime stage installs target-platform node_modules.
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS deps
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS deps
 WORKDIR /app
 
 # Copy lockfile + manifest only so this layer caches across source changes.
@@ -24,7 +24,7 @@ RUN npm ci --ignore-scripts
 
 
 # ──────── Stage 2: build ─────────────────────────────────────────────────────
-FROM --platform=$BUILDPLATFORM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS build
+FROM --platform=$BUILDPLATFORM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS build
 WORKDIR /app
 ENV NODE_ENV=production
 ENV VITE_IS_DOCKER_BUILD=true
@@ -50,7 +50,7 @@ RUN npm run build:server
 
 
 # ──────── Stage 3: runtime ───────────────────────────────────────────────────
-FROM node:24-alpine@sha256:116b800c3754b440ee0aa3ed2f20f5bf3d99a554bfd9adeea09ea8017f6e85f5 AS runtime
+FROM node:26-alpine@sha256:86e5f875d14818ce8131f24a3e8936c20694140045b8f03b645e60534852424e AS runtime
 WORKDIR /app
 ENV NODE_ENV=production
 ENV PORT=3000
@@ -67,7 +67,7 @@ RUN npm ci --omit=dev --ignore-scripts \
 COPY --from=build /app/dist/server ./dist/server
 COPY --from=build /app/dist/web ./dist/web
 
-# Drop privileges. node:24-alpine ships a `node` user (uid 1000) already.
+# Drop privileges. node:26-alpine ships a `node` user (uid 1000) already.
 # /app/shares is the opt-in share store (SHARE_ENABLED=true); creating it here
 # lets a named volume mounted there start out owned by `node`.
 RUN mkdir -p /app/shares && chown -R node:node /app
@@ -75,7 +75,7 @@ USER node
 
 EXPOSE 3000
 
-# Liveness probe — wget is part of busybox in node:24-alpine. Falls through
+# Liveness probe — wget is part of busybox in node:26-alpine. Falls through
 # to docker-compose `healthcheck:` when set.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD wget -qO- "http://127.0.0.1:${PORT}/health" >/dev/null || exit 1

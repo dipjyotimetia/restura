@@ -23,7 +23,7 @@ By participating in this project, you agree to abide by our [Code of Conduct](CO
 
 ### Prerequisites
 
-- **Node.js** 24.18.0 (`.nvmrc`). `scripts/verify-toolchain.mjs` compares with `!==`, so a newer 24.x is refused too. `package.json` `engines.node` is `>=24`, which is the runtime floor, not the install gate.
+- **Node.js** 26.15.0 (`.nvmrc`). `scripts/verify-toolchain.mjs` compares with `!==`, so a newer 26.x is refused too. `package.json` `engines.node` is `>=24`, which is the runtime floor, not the install gate.
 - **npm** 12.1.0 (the same check; `npm ci` runs it from `preinstall`)
 - **Git**
 
