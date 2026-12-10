@@ -46,6 +46,18 @@ describe('ResizableLayout', () => {
       expect(handle).toHaveAttribute('aria-valuenow', '70');
     });
 
+    it('takes a coarse step with Shift and jumps to the limits with Home/End', () => {
+      renderLayout();
+      const handle = screen.getByRole('separator');
+      fireEvent.keyDown(handle, { key: 'ArrowRight', shiftKey: true });
+      expect(handle).toHaveAttribute('aria-valuenow', '65');
+      expect(handle).toHaveAttribute('aria-valuetext', '65% / 35%');
+      fireEvent.keyDown(handle, { key: 'Home' });
+      expect(handle).toHaveAttribute('aria-valuenow', '30');
+      fireEvent.keyDown(handle, { key: 'End' });
+      expect(handle).toHaveAttribute('aria-valuenow', '70');
+    });
+
     it('honours custom min/max bounds', () => {
       renderLayout({ minSplit: 20, maxSplit: 80, defaultSplit: 50 });
       const handle = screen.getByRole('separator');
