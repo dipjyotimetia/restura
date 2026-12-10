@@ -70,13 +70,16 @@ By default an interactive run shows the live `tui` dashboard; piped output and C
 
 ## Supported collection formats
 
-The loader auto-detects three layouts:
+The loader auto-detects these layouts and sources:
 
 | Layout | Detected when… |
 |---|---|
 | **OpenCollection directory** (preferred) | the target directory contains `opencollection.yml` (or `.yaml`) |
 | **OpenCollection bundled file** | the target path ends in `.yaml` / `.yml` |
 | **Legacy file-collection** (deprecated) | the target directory contains `_collection.yaml` |
+| **Postman collection** | a Postman v2.0 / v2.1 `.json`, or a Postman v3 file, folder or `.zip` (details in the [CLI README](https://github.com/dipjyotimetia/restura/blob/main/cli/README.md#postman-collections)) |
+| **Encrypted share link** | the argument is a Restura share link: `https://<host>/#/s/<id>?k=<key>`, or `https://<host>/s/<id>#k=<key>`; with the key in `RESTURA_SHARE_KEY` the link can omit `k=` (see [Remote sources](#remote-sources-share-links-and-s3-buckets)) |
+| **S3 bucket collection** | the argument starts with `s3://`: `s3://<bucket>/[prefix/]<collectionId>`, a collection synced with the app's bucket sync (read-only pull) |
 
 The legacy format prints a stderr deprecation warning the first time it's loaded.
 
@@ -116,7 +119,7 @@ The CLI has no HTTP/2 gRPC transport. Requests on auto / Connect use **Connect-o
 restura run [collection] [options]
 ```
 
-`[collection]` accepts a directory (any supported layout) or a bundled `.yaml` / `.yml` file. Omit it in a terminal to pick one via the [interactive wizard](#interactive-mode); in CI it is required.
+`[collection]` accepts a directory (any supported layout), a bundled `.yaml` / `.yml` file, a Postman file, an encrypted share link, or `s3://<bucket>/[prefix/]<collectionId>` (see [Remote sources](#remote-sources-share-links-and-s3-buckets)). Omit it in a terminal to pick one via the [interactive wizard](#interactive-mode); in CI it is required.
 
 ### Flags
 
@@ -133,6 +136,7 @@ restura run [collection] [options]
 | `--bail` | `false` | Stop on first failure. |
 | `--timeout <ms>` | `30000` | Per-request timeout. |
 | `--allow-localhost` | `false` | Permit requests to `localhost` / `127.0.0.1`. Off by default (SSRF guard). The guard also checks every address a host name resolves to when the CLI dials it directly (no proxy): a name resolving to cloud metadata (`169.254.169.254`, e.g. `169.254.169.254.nip.io`) or a private range is refused, and one resolving to loopback only with this flag. Through `--proxy` / `HTTP(S)_PROXY` the proxy resolves the target. |
+| `--allow-private-ips` | `false` | Permit private-network targets (RFC 1918, CGNAT, link-local), such as docker-compose service hosts. Loopback still needs `--allow-localhost`; cloud metadata stays blocked. Also applies to share-link downloads and `--s3-endpoint`. |
 | `--folder <path>` | | Only run requests under this folder path (slash-joined). |
 | `--include <pattern...>` | | Substring or glob (e.g. `users/*`). Repeatable. |
 | `--exclude <pattern...>` | | Same syntax as `--include`. Applied after. |
@@ -151,6 +155,10 @@ restura run [collection] [options]
 | `--client-key <file>` | | PEM client private key for mutual TLS. |
 | `--cert-passphrase <value>` | | Passphrase for an encrypted `--client-key`. |
 | `--proxy <url>` | | HTTP(S) proxy URL. Overrides `HTTP_PROXY` / `HTTPS_PROXY`; composes with the TLS flags. Not applied to WebSocket items (stderr warning). |
+| `--s3-endpoint <url>` | | `s3://` collections: S3-compatible endpoint (R2, MinIO, B2, Wasabi). See [Remote sources](#remote-sources-share-links-and-s3-buckets). |
+| `--s3-region <region>` | `AWS_REGION` or `us-east-1` | `s3://` collections: bucket region. |
+| `--s3-path-style` | `false` | `s3://` collections: path-style addressing (MinIO, dotted bucket names). |
+| `--s3-require-encryption` | `false` | `s3://` collections: refuse a bucket collection that is not encrypted. |
 | `--external-secrets-config <file>` | | YAML/JSON profiles (AWS Secrets Manager, Google Secret Manager, Azure Key Vault) for resolving external secret references. Identity metadata only — never credentials. Without it, a request that uses an external reference errors instead of being sent unauthenticated. Validated strictly: unknown keys are rejected. |
 
 **Per-request TLS and proxy.** An HTTP/GraphQL request's own TLS and proxy settings (the desktop app's request **Settings**: `verifySsl: false`, `caCert`, `clientCert` PEM or PFX, `minTlsVersion`, `cipherSuites`, `serverCipherOrder`, and an HTTP(S) `proxy` with its `bypassList` and Basic proxy auth) are applied to that request on a dedicated connection, layered over the run's TLS flags (`verifySsl: true` is the default and does not undo `--insecure`); a request-level proxy replaces `--proxy` for that request. Settings the CLI cannot apply refuse the request instead of sending it differently: a SOCKS proxy, or a client-cert passphrase / proxy password held in the desktop keychain or an external secret store. Without `--proxy`, a request with its own TLS options connects directly rather than through the `HTTP_PROXY` / `HTTPS_PROXY` env vars, and `restura run` prints one warning for the run when that applies. A request whose saved client certificate has no private key (only the desktop app stores one; a collection saved on web or self-host never has it) is sent without mTLS, and `restura run` prints one warning before anything is sent, naming the request (`--client-cert` / `--client-key` supply a certificate for the whole run); `restura workflow run` prints the same warning but has no run-level certificate. The CLI agent tools (DNS-pinned transport) refuse requests that carry such settings, including a saved client certificate without its key. Other protocols (gRPC, SSE, WebSocket, MCP) use the run's flags only.
@@ -269,13 +277,65 @@ The `live` reporter — also what CI logs get — prints one line per request:
 
 Combine with a comma: `--reporter live,junit --reporter-output junit=results.xml`.
 
+## Remote sources: share links and S3 buckets
+
+`restura run` also accepts two remote sources from the app's opt-in collection sync and sharing ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)). Both are read-only: the CLI downloads to a private temporary file or directory, runs it, and deletes it when the process exits.
+
+**Share links.** `restura run 'https://<host>/#/s/<id>?k=<key>'` downloads the ciphertext, decrypts it locally and runs the collection. Only the share id is requested; the key never leaves the process and is never printed. A key on the command line ends up in shell history and CI logs, so pass the link without `k=` and put the key in `RESTURA_SHARE_KEY` instead, for example from a CI secret:
+
+```bash
+RESTURA_SHARE_KEY=$SHARE_KEY restura run 'https://restura.dev/#/s/<id>'
+```
+
+By default the download goes only to public `https` hosts, with every redirect re-checked (the same guard as remote import). For a self-hosted share server on loopback add `--allow-localhost` (`http` is allowed there); on a private network add `--allow-private-ips`. With either flag, redirects are not followed.
+
+**S3 buckets.** `restura run s3://<bucket>/[prefix/]<collectionId>` pulls the current revision of a collection the app synced to an S3-compatible bucket, verifies every file against the manifest hash, and runs it. It never writes to the bucket.
+
+- Credentials come from the standard AWS credential chain: `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (and `AWS_SESSION_TOKEN`), `AWS_PROFILE` and the shared config / SSO files, web identity, or container and instance metadata. They are never printed.
+- The region is `--s3-region`, else `AWS_REGION`, else `AWS_DEFAULT_REGION`, else `us-east-1`. Without `--s3-endpoint` the endpoint is `https://s3.<region>.amazonaws.com`.
+- An encrypted bucket needs its passphrase in `RESTURA_SYNC_PASSPHRASE`. When a passphrase is set, or with `--s3-require-encryption`, a bucket collection that is not encrypted is refused rather than run.
+- The endpoint passes the same SSRF guard as requests: a MinIO on loopback needs `--allow-localhost`, one on a private network `--allow-private-ips`.
+
+| Flag | Default | Description |
+|---|---|---|
+| `--s3-endpoint <url>` | AWS for the region | S3-compatible endpoint (Cloudflare R2, MinIO, Backblaze B2, Wasabi). |
+| `--s3-region <region>` | `AWS_REGION` or `us-east-1` | Bucket region used for signing. |
+| `--s3-path-style` | `false` | Path-style addressing (MinIO, bucket names with dots). |
+| `--s3-require-encryption` | `false` | Refuse a bucket collection that is not encrypted. |
+
+| Environment variable | Used by | Meaning |
+|---|---|---|
+| `RESTURA_SHARE_KEY` | `run`, `import` | Share key, kept off the command line. Used when the link has no `k=`, and for share files. |
+| `RESTURA_SYNC_PASSPHRASE` | `run s3://…` | Passphrase of an encrypted bucket. Setting it also refuses an unencrypted bucket. |
+| `AWS_*` | `run s3://…` | The AWS credential chain, and `AWS_REGION` / `AWS_DEFAULT_REGION`. |
+
+A source that cannot be opened (a bad link, a wrong key, no credentials, nothing synced at that prefix) exits `2` before any request is sent.
+
+## `restura import`
+
+```bash
+restura import <share-link|share-file> -o <file> [--key <key>] [--force]
+```
+
+Opens an encrypted share link, or a `.restura-share.json` share file, and writes the decrypted collection as bundled OpenCollection YAML. A share file needs its key in `--key` or `RESTURA_SHARE_KEY`; prefer the variable in CI. The written collection is what the sender shared: secrets in auth fields and secret variables were blanked before encryption, and environments are not included.
+
+| Flag | Default | Description |
+|---|---|---|
+| `-o, --output <file>` | _required_ | Where to write the decrypted OpenCollection YAML. |
+| `--key <key>` | `RESTURA_SHARE_KEY` | Decryption key for a share file. |
+| `--force` | `false` | Overwrite the output file. Without it an existing file is an error. |
+| `--allow-localhost` | `false` | Allow a share server on localhost (self-host). |
+| `--allow-private-ips` | `false` | Allow a share server on a private network address. |
+
+Exit codes: `0` when the collection was written, `2` on any error (not a share link, no key, a wrong key or a tampered share, an expired or unknown share, a download the SSRF guard refuses, or an existing output file without `--force`). Error messages never contain the key.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | `0` | Every request passed AND at least one request ran |
 | `1` | One or more requests failed or errored (or no requests matched after filtering), `--fail-on-skip` was set and an item was skipped, or the run was interrupted: the first SIGINT / SIGTERM (Ctrl-C) cancels cooperatively — in-flight requests are aborted, no further request or retry starts, and reporters still write the partial result (`interrupted: true` in JSON; the interactive dashboard only restores the terminal and prints the partial summary); a second signal force-quits with `130` |
-| `2` | Internal error: missing collection, bad reporter name, IO failure, … |
+| `2` | Internal error: missing collection, bad reporter name, IO failure, a share link or `s3://` source that cannot be opened, … |
 
 ## Agent eval
 
@@ -366,6 +426,8 @@ jobs:
 | `Invalid URL` | URL after `{{var}}` resolution isn't a valid absolute URL. Check `--env` is loaded and names match. |
 | `Localhost URLs are not allowed` | Add `--allow-localhost` for local upstreams. Off by default to prevent SSRF in shared CI. |
 | gRPC fails with "sends \"auto\" requests over the Connect protocol only" (`UNIMPLEMENTED`, `UNKNOWN` or `UNAVAILABLE`) | Upstream doesn't speak the Connect protocol (404 / 415, or an HTTP/2-only native gRPC server). The CLI sends auto / Connect requests as Connect-over-HTTP and has no HTTP/2 gRPC transport; switch the request to gRPC-Web if the server supports it. |
+| `No AWS credentials found for the bucket` | `restura run s3://…` found nothing in the AWS credential chain. Set `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` (plus `AWS_SESSION_TOKEN` for temporary credentials) or `AWS_PROFILE`, or run where web identity or instance / container metadata supplies them. |
+| `This bucket collection is encrypted. Set RESTURA_SYNC_PASSPHRASE.` | The bucket was synced with encryption on; export the passphrase used in the app. |
 | `auth uses a desktop-only secret handle…` | Your auth references a secret handle only the desktop app can decrypt. The request errors (it is not sent unauthenticated); re-export with inline values for CI use. |
 
 ## Development

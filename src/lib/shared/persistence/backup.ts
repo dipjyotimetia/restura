@@ -133,20 +133,25 @@ async function deriveKey(
   salt: Uint8Array<ArrayBuffer>,
   iterations: number
 ): Promise<CryptoKey> {
-  const material = await subtle().importKey(
-    'raw',
-    new TextEncoder().encode(passphrase.normalize('NFKC')),
-    'PBKDF2',
-    false,
-    ['deriveKey']
-  );
-  return subtle().deriveKey(
-    { name: 'PBKDF2', hash: 'SHA-256', salt, iterations },
-    material,
-    { name: 'AES-GCM', length: 256 },
-    false,
-    ['encrypt', 'decrypt']
-  );
+  subtle(); // surface `crypto-unavailable` as a BackupError
+  const derivePassphraseKey = await loadKdf();
+  return derivePassphraseKey(passphrase, salt, { iterations });
+}
+
+/**
+ * Loaded on use: the envelope crypto module stays out of the entry chunk. A
+ * failed chunk load (offline, or a deploy since the page loaded) is reported
+ * as such, never as a wrong passphrase.
+ */
+async function loadKdf(): Promise<typeof import('@shared/sync/crypto').derivePassphraseKey> {
+  try {
+    return (await import('@shared/sync/crypto')).derivePassphraseKey;
+  } catch {
+    throw new BackupError(
+      'crypto-unavailable',
+      'Could not load the backup encryption module. Check your connection or reload the app, then try again.'
+    );
+  }
 }
 
 /** Binds the KDF parameters to the ciphertext so they cannot be swapped without detection. */
@@ -315,6 +320,8 @@ async function decryptEnvelope(
   if (iv.length !== IV_BYTES || salt.length < SALT_BYTES) {
     throw new BackupError('not-a-backup', 'This file is not a valid Restura backup (bad header).');
   }
+  // Outside the try below: a module that fails to load is not a wrong passphrase.
+  await loadKdf();
   try {
     const key = await deriveKey(passphrase, salt, iterations);
     const plain = await subtle().decrypt(

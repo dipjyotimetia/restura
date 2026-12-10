@@ -19,6 +19,24 @@ export const STORAGE_IPC = {
     getFileInfo: 'collection:get-file-info',
     saveBrunoDirectory: 'collection:save-bruno-directory',
     inspectExportTarget: 'collection:inspect-export-target',
+    // Folder sync (ADR 0047, phase 1)
+    setFolderSync: 'collection:set-folder-sync',
+    mergeExternal: 'collection:merge-external',
+    ackMergeExternal: 'collection:ack-merge-external',
+    resolveSyncConflict: 'collection:resolve-sync-conflict',
+  },
+  // Collection sync gate (ADR 0047): the renderer pushes { optIn, flag } to main.
+  collectionSync: {
+    setGate: 'collection-sync:set-gate',
+  },
+  // Bring-your-own bucket sync (ADR 0047, phase 4).
+  s3Sync: {
+    bind: 's3-sync:bind',
+    list: 's3-sync:list',
+    sync: 's3-sync:sync',
+    unbind: 's3-sync:unbind',
+    commit: 's3-sync:commit',
+    cancel: 's3-sync:cancel',
   },
   owsWorkspace: {
     list: 'ows-workspace:list',
@@ -30,4 +48,5 @@ export const STORAGE_IPC = {
 
 export const STORAGE_EVENT = {
   collectionFileChanged: 'collection:file-changed',
+  collectionSyncConflicts: 'collection:sync-conflicts',
 } as const;

@@ -3,6 +3,7 @@
 import { AlertTriangle, Clock, FileText } from 'lucide-react';
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,8 +15,9 @@ import {
 } from '@/components/ui/dialog';
 import type { ConflictState } from '@/store/useFileCollectionStore';
 import {
+  keepLocalVersion,
   loadCollectionFromDirectory,
-  syncFileCollection,
+  resolveFolderSyncConflict,
   useFileCollectionStore,
 } from '@/store/useFileCollectionStore';
 
@@ -31,17 +33,78 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
 
   if (!conflict) return null;
 
+  if (conflict.syncConflicts?.length) {
+    const details = conflict.syncConflicts;
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent className="sm:max-w-[960px]">
+          <DialogHeader icon={AlertTriangle} tone="warning">
+            <DialogTitle>Synced folder conflict</DialogTitle>
+            <DialogDescription>{conflict.message}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-1.5">
+            {details.map((detail) => (
+              <div
+                key={detail.id}
+                className="flex items-center justify-between gap-2 text-sp-11-5 text-sp-muted"
+              >
+                <span className="truncate font-mono">
+                  {detail.relatedPaths[0] ?? detail.path} → {detail.path}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={isLoading}
+                  aria-label={`Keep both ${detail.relatedPaths[0] ?? detail.path}`}
+                  onClick={async () => {
+                    setIsLoading(true);
+                    try {
+                      const error = await resolveFolderSyncConflict(conflict.collectionId, {
+                        conflictId: detail.id,
+                        kind: 'keep-both',
+                      });
+                      if (error) toast.error(error);
+                      else if (details.length <= 1) onClose();
+                    } finally {
+                      setIsLoading(false);
+                    }
+                  }}
+                >
+                  Keep both (not a conflict)
+                </Button>
+              </div>
+            ))}
+          </div>
+          <GitMergeResolver
+            state={{ conflicts: details }}
+            title="Conflicting files"
+            description="Restura keeps the cloud drive's conflict copy until you resolve it; resolving writes the merged file and removes the copy."
+            busy={isLoading}
+            onBusyChange={setIsLoading}
+            getConflict={async (id) =>
+              details.find((detail) => detail.id === id) ?? 'Conflict no longer exists'
+            }
+            resolveConflict={async (resolution) => {
+              const error = await resolveFolderSyncConflict(conflict.collectionId, resolution);
+              if (!error && details.length <= 1) onClose();
+              return error;
+            }}
+          />
+        </DialogContent>
+      </Dialog>
+    );
+  }
+
   const handleKeepLocal = async () => {
     setIsLoading(true);
     try {
-      // Save local version to disk. On failure keep the conflict and the
-      // dialog open so the user can retry or choose the disk version instead.
-      const result = await syncFileCollection(conflict.collectionId);
+      // Save the local version (after git: keep it unsaved, never re-save). On
+      // failure keep the conflict and the dialog open so the user can retry.
+      const result = await keepLocalVersion(conflict);
       if (!result.success) {
         toast.error(result.error ?? 'Failed to save the local version to disk');
         return;
       }
-      removeConflict(conflict.collectionId, conflict.itemId);
       onClose();
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Failed to resolve the conflict');
@@ -84,6 +147,8 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
           <DialogDescription>
             The file has been modified externally while you were editing. Choose how to resolve this
             conflict.
+            {/* The store words this for what changed the disk and whether sync archives. */}
+            {conflict.unsavedSecrets && conflict.message ? <> {conflict.message}</> : null}
           </DialogDescription>
         </DialogHeader>
 
@@ -120,10 +185,11 @@ export function ConflictDialog({ conflict, onClose }: ConflictDialogProps) {
 
         <DialogFooter className="gap-2 sm:gap-0">
           <Button variant="outline" onClick={handleLoadExternal} disabled={isLoading}>
-            Load external
+            {conflict.origin === 'git' ? "Load git's version" : 'Load external'}
           </Button>
           <Button onClick={handleKeepLocal} disabled={isLoading}>
-            {isLoading ? 'Saving...' : 'Keep local'}
+            {/* After git, Keep local saves nothing: no "Saving" state. */}
+            {isLoading && conflict.origin !== 'git' ? 'Saving...' : 'Keep local'}
           </Button>
         </DialogFooter>
       </DialogContent>

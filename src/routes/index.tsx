@@ -21,6 +21,7 @@ import {
   saveTabBackToCollection,
 } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
+import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
 import { type Keybinding, matchesModLetter, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
 import { useStoreHydration } from '@/hooks/useStoreHydration';
@@ -177,6 +178,7 @@ export default function Home() {
     setImportDialogLoaded(true);
     setImportDialogOpen(true);
   }, []);
+  const { shareSource, clearShareSource } = useShareLinkImport(openImportDialog);
 
   // Persisted request/response split (shared by every split protocol view).
   const sidebarCollapsed = settings.sidebarCollapsed === true;
@@ -587,9 +589,11 @@ export default function Home() {
             if (!open) {
               setDeepLinkImport(undefined);
               setDroppedImportFile(null);
+              clearShareSource();
             }
           }}
           deepLinkSource={deepLinkImport}
+          shareSource={shareSource}
           droppedFile={droppedImportFile}
         />
       )}

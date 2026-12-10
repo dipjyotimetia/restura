@@ -16,7 +16,11 @@ import type {
   JudgeSettings,
   ProxyConfig,
 } from '@/types';
-import { DEFAULT_AUTO_UPDATE_SETTINGS, DEFAULT_JUDGE_SETTINGS } from '@/types';
+import {
+  DEFAULT_AUTO_UPDATE_SETTINGS,
+  DEFAULT_COLLECTION_SYNC_SETTINGS,
+  DEFAULT_JUDGE_SETTINGS,
+} from '@/types';
 
 interface SettingsState {
   settings: AppSettings;
@@ -80,6 +84,8 @@ const defaultSettings: AppSettings = {
   autoUpdate: DEFAULT_AUTO_UPDATE_SETTINGS,
   // Semantic-assertion judge (rs.judge). Safe-by-default; see DEFAULT_JUDGE_SETTINGS.
   judge: DEFAULT_JUDGE_SETTINGS,
+  // Collection sync and sharing (ADR 0047): opt-in, off by default.
+  collectionSync: DEFAULT_COLLECTION_SYNC_SETTINGS,
   // clientCert and caCert intentionally omitted (optional under EOPT)
 };
 

@@ -14,8 +14,8 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { collectionToBundledYAML, collectionToLayoutFiles } from '../layout';
 import type { OpenCollection } from '../schemas';
-import { serializeOpenCollectionYAML } from '../serializer';
 import { loadCollectionFromDir } from './fs-reader';
 
 const MANIFEST_FILE = '.restura-managed-files.json';
@@ -27,9 +27,7 @@ const MANIFEST_FILE = '.restura-managed-files.json';
  * function does no path-traversal checking. See `electron/main/storage/file-operations.ts:isPathSafe`.
  */
 export async function saveCollectionToFile(oc: OpenCollection, path: string): Promise<void> {
-  const compacted = (compact(oc) ?? {}) as Record<string, unknown>;
-  const yaml = serializeOpenCollectionYAML({ ...compacted, bundled: true } as OpenCollection);
-  await writeFile(path, yaml, 'utf8');
+  await writeFile(path, collectionToBundledYAML(oc), 'utf8');
 }
 
 /**
@@ -90,15 +88,11 @@ export async function saveCollectionToDir(
 }
 
 async function writeCollectionLayout(oc: OpenCollection, dir: string): Promise<void> {
-  const { items, ...rootRest } = oc;
-  // Root file holds metadata + config; items live as nested files
-  const root = (compact({ ...rootRest, bundled: false }) ?? {}) as Record<string, unknown>;
-  await writeFile(
-    join(dir, 'opencollection.yml'),
-    serializeOpenCollectionYAML(root as OpenCollection),
-    'utf8'
-  );
-  await writeItems((items ?? []) as unknown[], dir);
+  for (const [relativePath, contents] of Object.entries(collectionToLayoutFiles(oc))) {
+    const target = join(dir, ...relativePath.split('/'));
+    await mkdir(dirname(target), { recursive: true });
+    await writeFile(target, contents, 'utf8');
+  }
 }
 
 async function reconcileManagedFiles(
@@ -370,118 +364,4 @@ async function assertNoSymlinkPath(root: string, relativePath: string): Promise<
     current = join(current, segment);
     await assertNotSymlink(current);
   }
-}
-
-async function writeItems(items: unknown[], dir: string): Promise<void> {
-  // Track names already used in this directory so two items with similar
-  // names ("User", "User !") don't both slug to the same filename and
-  // silently overwrite each other.
-  const usedSlugs = new Set<string>();
-
-  for (const [index, it] of items.entries()) {
-    const item = it as Record<string, unknown>;
-    // Directory order is not sibling order: stamp every item's position so the
-    // reader (which sorts by `info.seq`) restores it. The array position always
-    // wins over a cached seq: a moved item loses its bag but its siblings keep
-    // theirs, and a stale value would otherwise re-sort the edited order.
-    const { name } = item.info as { name: string };
-    const info: unknown = { ...(item.info as object), seq: index + 1 };
-    if (isFolder(item)) {
-      const slug = uniqueSlug(name, usedSlugs);
-      const folderDir = join(dir, slug);
-      await mkdir(folderDir, { recursive: true });
-      const folderMeta = compact({ info, request: item.request, docs: item.docs });
-      if (folderMeta && Object.keys(folderMeta as object).length > 0) {
-        await writeFile(
-          join(folderDir, '_folder.yaml'),
-          serializeOpenCollectionYAML(folderMeta as OpenCollection),
-          'utf8'
-        );
-      }
-      await writeItems((item.items as unknown[]) ?? [], folderDir);
-    } else {
-      const slug = uniqueSlug(name, usedSlugs, RESERVED_FILE_SLUGS);
-      const filename = `${slug}.yaml`;
-      await writeFile(
-        join(dir, filename),
-        serializeOpenCollectionYAML(compact({ ...item, info }) as OpenCollection),
-        'utf8'
-      );
-    }
-  }
-}
-
-/**
- * Request-file slugs that would collide with a collection root document
- * (`opencollection.yaml`). The reader skips the root document, so a request
- * written there would silently vanish on reload.
- */
-const RESERVED_FILE_SLUGS: ReadonlySet<string> = new Set(['opencollection']);
-const NO_RESERVED_SLUGS: ReadonlySet<string> = new Set();
-
-function isFolder(item: Record<string, unknown>): boolean {
-  const info = item.info as { type?: string } | undefined;
-  return !info?.type && Array.isArray(item.items);
-}
-
-/**
- * Convert a human-readable name to a filesystem-safe slug.
- * Collisions ("User" and "User & Me" both → "user") are deduplicated
- * by the caller via {@link uniqueSlug}.
- */
-function slugify(name: string): string {
-  return (
-    name
-      .toLowerCase()
-      // NFKD splits accented characters into base letter + combining mark.
-      .normalize('NFKD')
-      // Strip combining diacritical marks (Unicode block U+0300–U+036F)
-      // so e.g. "Café" → "cafe", "Müller" → "muller". The literal range
-      // characters are present in the regex source for portability across
-      // older minifiers that don't support `\u{...}` escapes.
-      .replace(/[̀-ͯ]/g, '')
-      .replace(/[^a-z0-9]+/g, '-')
-      .replace(/^-+|-+$/g, '') || 'item'
-  );
-}
-
-/**
- * Produce a slug guaranteed to be unique within `used` and outside
- * `reserved`. If the base slug is taken, appends `-2`, `-3`, ... until a free
- * name is found. Mutates `used` to reserve the chosen slug.
- */
-function uniqueSlug(
-  name: string,
-  used: Set<string>,
-  reserved: ReadonlySet<string> = NO_RESERVED_SLUGS
-): string {
-  const taken = (slug: string) => used.has(slug) || reserved.has(slug);
-  const base = slugify(name);
-  if (!taken(base)) {
-    used.add(base);
-    return base;
-  }
-  let n = 2;
-  while (taken(`${base}-${n}`)) n++;
-  const slug = `${base}-${n}`;
-  used.add(slug);
-  return slug;
-}
-
-function compact<T>(obj: T): T | undefined {
-  if (Array.isArray(obj)) {
-    const out = obj.map((v) => compact(v)).filter((v) => v !== undefined);
-    return (out.length === 0 ? undefined : out) as unknown as T;
-  }
-  if (obj && typeof obj === 'object') {
-    const out: Record<string, unknown> = {};
-    for (const [k, v] of Object.entries(obj)) {
-      const c = compact(v);
-      if (c !== undefined && !(Array.isArray(c) && c.length === 0)) {
-        out[k] = c;
-      }
-    }
-    return out as T;
-  }
-  return obj;
 }

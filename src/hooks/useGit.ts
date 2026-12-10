@@ -6,12 +6,19 @@ import type {
   GitMergeState,
   GitStatus,
   GitStatusFile,
+  GitSyncResult,
 } from '@shared/git-types';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { getElectronAPI } from '@/lib/shared/platform';
-import { loadCollectionFromDirectory } from '@/store/useFileCollectionStore';
+import { beginGitOp, endGitOp } from '@/store/lib/gitOpMarker';
+import { reloadAfterGitChange } from '@/store/useFileCollectionStore';
 
-export type { GitBranch, GitCommit, GitStatus, GitStatusFile };
+export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
+
+/** A sync outcome, or an IPC failure carrying its stable error code. */
+export type GitSyncOutcome =
+  | { ok: true; result: GitSyncResult }
+  | { ok: false; error: string; code?: string };
 
 interface GitState {
   status: GitStatus | null;
@@ -30,6 +37,11 @@ interface GitState {
  * Desktop-only — `api.git` is undefined on web,
  * surfaced as an error rather than throwing.
  */
+/** Unknown (null) on either side counts as changed: fail safe. */
+function differs(before: string | null, after: string | null): boolean {
+  return before === null || after === null || before !== after;
+}
+
 export function useGit(directoryPath: string | null) {
   const [state, setState] = useState<GitState>({
     status: null,
@@ -110,6 +122,51 @@ export function useGit(directoryPath: string | null) {
     if (directoryPath) void refresh();
   }, [directoryPath, refresh]);
 
+  /**
+   * Run a git write with the directory marked as "git is changing it" (see
+   * gitOpMarker): watcher events it causes, even ones that beat the reload,
+   * are git's, so Keep local never re-saves over them.
+   */
+  const asGitOp = useCallback(
+    async <T>(run: () => Promise<T>): Promise<T> => {
+      if (!directoryPath) return run();
+      const dir = directoryPath;
+      beginGitOp(dir);
+      try {
+        return await run();
+      } finally {
+        endGitOp(dir);
+      }
+    },
+    [directoryPath]
+  );
+
+  /**
+   * A hash of the collection folder's files (path + content): whether a git
+   * action changed the worktree. HEAD alone is not enough (a merge commit moves
+   * HEAD without touching a file). Null when unknown, which counts as changed.
+   */
+  const worktreeSnapshot = useCallback(async (): Promise<string | null> => {
+    const api = getElectronAPI();
+    if (!api?.git?.worktreeFingerprint || !directoryPath) return null;
+    try {
+      const res = await api.git.worktreeFingerprint(directoryPath);
+      return res.ok ? res.fingerprint : null;
+    } catch {
+      return null;
+    }
+  }, [directoryPath]);
+
+  /** Reload when the worktree differs from `before` (unknown counts as changed). */
+  const reloadIfChanged = useCallback(
+    async (before: string | null) => {
+      if (!directoryPath) return;
+      const changed = differs(before, await worktreeSnapshot());
+      await reloadAfterGitChange(directoryPath, changed).catch(() => null);
+    },
+    [directoryPath, worktreeSnapshot]
+  );
+
   const init = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
@@ -144,11 +201,13 @@ export function useGit(directoryPath: string | null) {
     async (filePaths: string[]): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.discard(directoryPath, filePaths);
+      if (res.ok) await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
 
   const diff = useCallback(
@@ -189,6 +248,7 @@ export function useGit(directoryPath: string | null) {
     async (name: string): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.checkoutBranch(directoryPath, name);
       if (res.ok) {
         // A branch switch rewrites the collection files on disk. Reload from
@@ -197,17 +257,13 @@ export function useGit(directoryPath: string | null) {
         // Best-effort: the branch already switched, so a reload failure must not
         // turn a successful checkout into an error (or escape and stick the
         // caller's spinner). `refresh()` below re-reads git state regardless.
-        await loadCollectionFromDirectory(directoryPath).catch(() => null);
+        await reloadIfChanged(before);
       }
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
-
-  const reloadCollection = useCallback(async () => {
-    if (directoryPath) await loadCollectionFromDirectory(directoryPath).catch(() => null);
-  }, [directoryPath]);
 
   const fetch = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
@@ -220,11 +276,12 @@ export function useGit(directoryPath: string | null) {
   const pull = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
+    const before = await worktreeSnapshot();
     const res = await api.git.pull(directoryPath);
-    if (res.ok) await reloadCollection();
+    if (res.ok) await reloadIfChanged(before);
     await refresh();
     return res.ok ? null : res.error;
-  }, [directoryPath, refresh, reloadCollection]);
+  }, [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]);
 
   const push = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
@@ -238,12 +295,14 @@ export function useGit(directoryPath: string | null) {
     async (sourceRef: string, expectedSha: string): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.startMerge(directoryPath, sourceRef, expectedSha);
-      if (res.ok && res.outcome.kind === 'fast-forward') await reloadCollection();
+      // Any outcome may rewrite files: a fast-forward, a clean merge, or one left in conflict.
+      if (res.ok) await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh, reloadCollection]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
 
   const getMergeConflict = useCallback(
@@ -260,53 +319,125 @@ export function useGit(directoryPath: string | null) {
     async (resolution: GitConflictResolution): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.resolveMergeConflict(directoryPath, resolution);
-      if (res.ok && res.state.phase === 'ready-to-commit') await reloadCollection();
+      if (res.ok && res.state.phase === 'ready-to-commit') await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh, reloadCollection]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
 
   const abortMerge = useCallback(async (): Promise<string | null> => {
     const api = getElectronAPI();
     if (!api?.git || !directoryPath) return 'Git unavailable';
+    const before = await worktreeSnapshot();
     const res = await api.git.abortMerge(directoryPath);
-    if (res.ok) await reloadCollection();
+    if (res.ok) await reloadIfChanged(before);
     await refresh();
     return res.ok ? null : res.error;
-  }, [directoryPath, refresh, reloadCollection]);
+  }, [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]);
 
   const completeMerge = useCallback(
     async (message: string): Promise<string | null> => {
       const api = getElectronAPI();
       if (!api?.git || !directoryPath) return 'Git unavailable';
+      const before = await worktreeSnapshot();
       const res = await api.git.completeMerge(directoryPath, message);
-      if (res.ok) await reloadCollection();
+      if (res.ok) await reloadIfChanged(before);
       await refresh();
       return res.ok ? null : res.error;
     },
-    [directoryPath, refresh, reloadCollection]
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
   );
+
+  /**
+   * One-click Sync. The collection is reloaded whenever the worktree changed,
+   * including on failures: a sync can fast-forward or merge before a later
+   * step (push, scan) fails, and a stale in-memory copy would overwrite pulled
+   * files on the next save. A sync that only committed or pushed, or found
+   * nothing, reloads nothing (and raises no in-memory-secrets dialog).
+   */
+  const sync = useCallback(
+    async (options?: { message?: string; mergeMessage?: string }): Promise<GitSyncOutcome> => {
+      const api = getElectronAPI();
+      if (!api?.git?.sync || !directoryPath) return { ok: false, error: 'Git unavailable' };
+      const before = await worktreeSnapshot();
+      let res: GitSyncOutcome;
+      try {
+        res = await api.git.sync(directoryPath, options);
+      } catch (error) {
+        res = { ok: false, error: error instanceof Error ? error.message : String(error) };
+      }
+      if (res.ok) {
+        // The result says whether files changed: a commit or push alone does not.
+        // A continued merge reports 'merged' but may only commit: check the files too.
+        const r = res.result;
+        const pulled = r.status === 'conflicts' || ('pulled' in r && r.pulled !== 'none');
+        const changed = pulled && differs(before, await worktreeSnapshot());
+        await reloadAfterGitChange(directoryPath, changed).catch(() => null);
+      } else {
+        // A failure may follow a fast-forward or merge: compare the worktree.
+        await reloadIfChanged(before);
+      }
+      await refresh();
+      return res;
+    },
+    [directoryPath, refresh, reloadIfChanged, worktreeSnapshot]
+  );
+
+  const setRemote = useCallback(
+    async (url: string): Promise<string | null> => {
+      const api = getElectronAPI();
+      if (!api?.git?.setRemote || !directoryPath) return 'Git unavailable';
+      const res = await api.git.setRemote(directoryPath, url);
+      await refresh();
+      return res.ok ? null : res.error;
+    },
+    [directoryPath, refresh]
+  );
+
+  // Only operations that can rewrite collection files are marked (asGitOp).
+  const marked = useMemo(() => {
+    const wrap =
+      <A extends unknown[], R>(fn: (...args: A) => Promise<R>) =>
+      (...args: A) =>
+        asGitOp(() => fn(...args));
+    return {
+      discard: wrap(discard),
+      checkout: wrap(checkout),
+      pull: wrap(pull),
+      startMerge: wrap(startMerge),
+      resolveMergeConflict: wrap(resolveMergeConflict),
+      abortMerge: wrap(abortMerge),
+      completeMerge: wrap(completeMerge),
+      sync: wrap(sync),
+    };
+  }, [
+    asGitOp,
+    discard,
+    checkout,
+    pull,
+    startMerge,
+    resolveMergeConflict,
+    abortMerge,
+    completeMerge,
+    sync,
+  ]);
 
   return {
     ...state,
     refresh,
+    diff,
+    getMergeConflict,
     init,
     stage,
     unstage,
-    discard,
-    diff,
     commit,
     createBranch,
-    checkout,
     fetch,
-    pull,
     push,
-    startMerge,
-    getMergeConflict,
-    resolveMergeConflict,
-    abortMerge,
-    completeMerge,
+    setRemote,
+    ...marked,
   };
 }

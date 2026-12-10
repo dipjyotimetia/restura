@@ -282,6 +282,81 @@ export async function signSigV4(
   };
 }
 
+/** SigV4 query-string presigning caps `X-Amz-Expires` at 7 days. */
+export const MAX_PRESIGN_EXPIRES_SECONDS = 7 * 24 * 60 * 60;
+
+export interface PresignSigV4Options {
+  /** Lifetime in seconds, 1 to {@link MAX_PRESIGN_EXPIRES_SECONDS}. */
+  expiresIn: number;
+  /** Signing time; defaults to now. Injected by tests (AWS example vectors). */
+  now?: Date;
+}
+
+/**
+ * Query-string (presigned URL) SigV4: the signature and credential scope go
+ * in the query, only `host` is signed and the payload is `UNSIGNED-PAYLOAD`,
+ * as the S3 "Authenticating Requests: Using Query Parameters" spec defines.
+ * The returned URL is a bearer credential for its lifetime: never log it.
+ */
+export async function presignSigV4Url(
+  args: { method: string; url: string },
+  creds: SigV4Credentials,
+  options: PresignSigV4Options
+): Promise<string> {
+  if (!creds.accessKey || !creds.secretKey || !creds.region || !creds.service) {
+    throw new Error('AWS SigV4 requires accessKey, secretKey, region, and service');
+  }
+  const { expiresIn } = options;
+  if (!Number.isInteger(expiresIn) || expiresIn < 1 || expiresIn > MAX_PRESIGN_EXPIRES_SECONDS) {
+    throw new Error('Presigned URL expiry must be between 1 second and 7 days');
+  }
+  const parsedUrl = new URL(args.url);
+  const amzDate = (options.now ?? new Date()).toISOString().replace(/[:-]|\.\d{3}/g, '');
+  const dateStamp = amzDate.slice(0, 8);
+  const credentialScope = `${dateStamp}/${creds.region}/${creds.service}/aws4_request`;
+
+  const params: Array<[string, string]> = Array.from(parsedUrl.searchParams);
+  params.push(
+    ['X-Amz-Algorithm', 'AWS4-HMAC-SHA256'],
+    ['X-Amz-Credential', `${creds.accessKey}/${credentialScope}`],
+    ['X-Amz-Date', amzDate],
+    ['X-Amz-Expires', String(expiresIn)],
+    ['X-Amz-SignedHeaders', 'host']
+  );
+  if (creds.sessionToken) params.push(['X-Amz-Security-Token', creds.sessionToken]);
+  const canonicalQuery = params
+    .map(([k, v]): [string, string] => [encodeRfc3986(k), encodeRfc3986(v)])
+    .sort(([ak, av], [bk, bv]) => compareCodeUnits(ak, bk) || compareCodeUnits(av, bv))
+    .map(([k, v]) => `${k}=${v}`)
+    .join('&');
+
+  const canonicalRequest = [
+    args.method,
+    canonicalSigV4Uri(
+      parsedUrl.pathname || '/',
+      creds.doubleEncodePath ?? !isS3SigningService(creds.service)
+    ),
+    canonicalQuery,
+    `host:${parsedUrl.host}\n`,
+    'host',
+    UNSIGNED_PAYLOAD_HASH,
+  ].join('\n');
+  const stringToSign = [
+    'AWS4-HMAC-SHA256',
+    amzDate,
+    credentialScope,
+    await sha256HexFromString(canonicalRequest),
+  ].join('\n');
+  const signingKey = await deriveSigningKey(
+    creds.secretKey,
+    dateStamp,
+    creds.region,
+    creds.service
+  );
+  const signature = bufToHex(await hmacSha256(signingKey, stringToSign));
+  return `${parsedUrl.origin}${parsedUrl.pathname}?${canonicalQuery}&X-Amz-Signature=${signature}`;
+}
+
 /**
  * Services whose SigV4 canonical URI is the request path as sent: encoded
  * once, not normalised (S3 object keys may legitimately contain `//` or `..`).

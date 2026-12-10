@@ -6,6 +6,7 @@ export const APP_IPC = {
     ready: 'deep-link:ready',
     acknowledge: 'deep-link:acknowledge',
     fetchImport: 'deep-link:fetch-import',
+    fetchShare: 'deep-link:fetch-share',
   },
   app: {
     checkForUpdates: 'app:checkForUpdates',

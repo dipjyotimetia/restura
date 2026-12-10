@@ -50,10 +50,44 @@ export type NodeGuardedFetch = (
   options: NodeGuardedFetchOptions
 ) => Promise<Response>;
 
+/**
+ * Opt-in share-link store (ADR 0047 phase 3). Holds opaque
+ * `EncryptedEnvelopeV1` JSON plus this metadata; never a key, never an IP.
+ */
+export interface ShareMeta {
+  /** Stored envelope size in bytes. */
+  size: number;
+  createdAt: string;
+  expiresAt: string;
+  /** Hex SHA-256 of the delete token; the token itself is never stored. */
+  deleteTokenHash: string;
+  /** Operator takedown: a blocked share is never served (410). */
+  blocked?: boolean;
+}
+
+export interface ShareRecord {
+  envelope: string;
+  meta: ShareMeta;
+}
+
+export interface ShareStore {
+  put(id: string, envelope: string, meta: ShareMeta): Promise<void>;
+  get(id: string): Promise<ShareRecord | null>;
+  delete(id: string): Promise<void>;
+  /** Remove shares whose `expiresAt` is before `now`; resolves with the count. */
+  sweepExpired?(now: number): Promise<number>;
+}
+
 export interface AppDeps {
   tcpProxy: TcpProxyAdapter;
   websocketHandler: WebSocketHandler;
   nodeFetch?: NodeGuardedFetch;
+  /**
+   * Self-host share store (FsShareStore, only when SHARE_ENABLED=true). On
+   * Cloudflare it is omitted and built per request from `env.SHARE_BUCKET`.
+   * Neither present → `/api/share` answers 501.
+   */
+  shareStore?: ShareStore;
 }
 
 /** Upstream fetch for a handler: the pinned Node fetch when injected, else the runtime's. */

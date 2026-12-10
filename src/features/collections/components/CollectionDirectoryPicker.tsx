@@ -1,7 +1,9 @@
 'use client';
 
+import { SyncChannelInUseError } from '@shared/sync/types';
 import { FolderOpen, FolderPlus, GitBranch } from 'lucide-react';
 import { useState } from 'react';
+import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -18,8 +20,30 @@ import {
   exportCollectionToFiles,
   isElectronEnvironment,
   loadCollectionFromDirectory,
+  openCollectionFromDirectory,
   selectCollectionDirectory,
 } from '@/store/useFileCollectionStore';
+
+/** Shown when "Save as files" meets a bucket-bound collection (ADR 0047 invariant 5). */
+export const BUCKET_BOUND_EXPORT_MESSAGE =
+  'This collection syncs to a bucket. Disconnect it from the bucket first.';
+
+/** Export, translating a refusal (bucket-bound, unreadable binding state) into a result. */
+async function exportToFiles(
+  collectionId: string,
+  directoryPath: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    return await exportCollectionToFiles(collectionId, directoryPath);
+  } catch (error) {
+    const message =
+      error instanceof SyncChannelInUseError && error.existing === 's3'
+        ? BUCKET_BOUND_EXPORT_MESSAGE
+        : `Could not save the collection: ${error instanceof Error ? error.message : String(error)}`;
+    toast.error(message);
+    return { success: false, error: message };
+  }
+}
 
 interface CollectionDirectoryPickerProps {
   open: boolean;
@@ -71,7 +95,8 @@ export function CollectionDirectoryPicker({
 
     try {
       if (mode === 'open') {
-        const result = await loadCollectionFromDirectory(directoryPath);
+        // Guarded: a folder already open is never raw-reloaded over memory.
+        const result = await openCollectionFromDirectory(directoryPath);
         if (result.success && result.collection) {
           onSuccess?.(result.collection.id);
           onOpenChange(false);
@@ -101,7 +126,7 @@ export function CollectionDirectoryPicker({
           setError(result.error || 'Cloned workspace could not be opened');
         }
       } else if (mode === 'save' && collectionId) {
-        const result = await exportCollectionToFiles(collectionId, directoryPath);
+        const result = await exportToFiles(collectionId, directoryPath);
         if (result.success) {
           onSuccess?.(collectionId);
           onOpenChange(false);
@@ -133,7 +158,7 @@ export function CollectionDirectoryPicker({
       const collection = createNewCollection(collectionName.trim());
       addCollection(collection);
 
-      const result = await exportCollectionToFiles(collection.id, directoryPath);
+      const result = await exportToFiles(collection.id, directoryPath);
       if (result.success) {
         onSuccess?.(collection.id);
         onOpenChange(false);

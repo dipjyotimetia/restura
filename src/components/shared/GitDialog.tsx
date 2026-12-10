@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { GitMergeResolver } from '@/components/shared/GitMergeResolver';
+import { GitSyncBar } from '@/components/shared/GitSyncBar';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -17,6 +18,9 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useGit } from '@/hooks/useGit';
+import { isCapableHere } from '@/lib/shared/capabilities';
+import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
+import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 
 interface GitDialogProps {
@@ -59,7 +63,14 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
     resolveMergeConflict,
     abortMerge,
     completeMerge,
+    sync,
+    setRemote,
   } = useGit(activeDirectoryPath);
+  // Git Sync extends the local git feature, so it is gated only by the
+  // collections.sync kill switch and the desktop capability, not by the
+  // cloud-sync opt-in (settings.collectionSync.enabled). ADR 0047.
+  const syncFlag = useFlag(COLLECTION_SYNC_FLAG);
+  const gitSyncAvailable = syncFlag && isCapableHere('collections.gitSync', isElectron());
   const [message, setMessage] = useState('');
   const [newBranch, setNewBranch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -293,6 +304,17 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                     Abort merge
                   </Button>
                 </section>
+              )}
+
+              {gitSyncAvailable && (
+                <GitSyncBar
+                  mergeState={mergeState}
+                  busy={busy}
+                  mergeMessage={mergeMessage}
+                  onBusyChange={setBusy}
+                  sync={sync}
+                  setRemote={setRemote}
+                />
               )}
 
               <section className="rounded-sp-btn border border-sp-line p-2.5 flex items-center gap-3 text-sp-12 font-mono">

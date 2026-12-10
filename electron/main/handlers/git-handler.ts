@@ -2,7 +2,8 @@
  * Git-native collections main-process handler. Every operation is allowlist
  * gated, serialised per workspace, shell-free, and neutralises repo-local
  * fsmonitor. System Git handles SSH-agent and credential-manager auth; Restura
- * never accepts, stores, or exposes Git credentials. Hooks remain enabled.
+ * never accepts, stores, or exposes Git credentials. Repo hooks never run
+ * (core.hooksPath is the null device; ADR 0043).
  */
 
 import { existsSync } from 'node:fs';
@@ -27,8 +28,16 @@ import {
   GitMergeResolutionSchema,
   GitMergeStartSchema,
   GitRefInputSchema,
+  GitSetRemoteInputSchema,
+  GitSyncInputSchema,
 } from '../ipc/ipc-validators';
 import { isPathRealSafe } from '../storage/file-operations';
+import {
+  COLLECTION_SYNC_OFF_CODE,
+  collectionSyncOffMessage,
+  isCollectionSyncAllowed,
+} from '../sync/collection-sync-gate';
+import { type FingerprintLimits, fingerprintFiles } from './git-fingerprint';
 import {
   gitAbortMerge,
   gitCompleteMerge,
@@ -47,6 +56,7 @@ import {
   sanitiseRemoteUrl,
   withGitLock as withLock,
 } from './git-runtime';
+import { gitSetRemote, gitSync } from './git-sync-handler';
 
 export {
   GitError,
@@ -198,6 +208,23 @@ export async function gitStatus(directoryPath: string): Promise<GitStatus> {
 async function statusFromGit(dir: string): Promise<GitStatus> {
   const raw = await runGit(dir, ['status', '--porcelain=v2', '--branch', '-z']);
   return parsePorcelainV2(raw);
+}
+
+/**
+ * A hash of every tracked or untracked (not ignored) file under the collection
+ * folder: path plus content. Whether a git operation changed the worktree; a
+ * commit that moves HEAD without touching a file leaves it unchanged. Null when
+ * the folder is too large to fingerprint (the caller treats that as changed).
+ */
+export async function gitWorktreeFingerprint(
+  directoryPath: string,
+  limits?: FingerprintLimits
+): Promise<string | null> {
+  const dir = ensureDirectoryAllowed(directoryPath);
+  return withLock(dir, async () => {
+    const raw = await runGit(dir, ['ls-files', '-z', '--cached', '--others', '--exclude-standard']);
+    return fingerprintFiles(dir, [...new Set(raw.split('\0').filter(Boolean))], limits);
+  });
 }
 
 export async function gitLog(directoryPath: string, limit = 50): Promise<GitCommit[]> {
@@ -640,6 +667,22 @@ export function registerGitHandlerIPC(): void {
   handle(IPC.git.mergeComplete, GitMergeCompleteSchema, 'commit', ({ directoryPath, message }) =>
     gitCompleteMerge(directoryPath, message)
   );
+  // git Sync and its remote setup need only the collections.sync kill switch
+  // (ADR 0047: no opt-in, the user drives every step).
+  handle(IPC.git.sync, GitSyncInputSchema, 'result', ({ directoryPath, message, mergeMessage }) => {
+    assertSyncKillSwitchOn();
+    return gitSync(directoryPath, {
+      ...(message !== undefined ? { message } : {}),
+      ...(mergeMessage !== undefined ? { mergeMessage } : {}),
+    });
+  });
+  handle(IPC.git.worktreeFingerprint, GitDirectoryInputSchema, 'fingerprint', ({ directoryPath }) =>
+    gitWorktreeFingerprint(directoryPath)
+  );
+  handle(IPC.git.setRemote, GitSetRemoteInputSchema, 'result', ({ directoryPath, url, name }) => {
+    assertSyncKillSwitchOn();
+    return gitSetRemote(directoryPath, url, name);
+  });
 }
 
 export function unregisterGitHandlerIPC(): void {
@@ -664,12 +707,22 @@ export function unregisterGitHandlerIPC(): void {
   ipcMain.removeHandler(IPC.git.mergeResolve);
   ipcMain.removeHandler(IPC.git.mergeAbort);
   ipcMain.removeHandler(IPC.git.mergeComplete);
+  ipcMain.removeHandler(IPC.git.sync);
+  ipcMain.removeHandler(IPC.git.setRemote);
+  ipcMain.removeHandler(IPC.git.worktreeFingerprint);
 }
 
 function errorMessage(err: unknown): string {
   if (err instanceof GitError) return err.message;
   if (err instanceof Error) return err.message;
   return String(err);
+}
+
+/** Refuse with a coded GitError (the dialog shows its message) while the kill switch is off. */
+function assertSyncKillSwitchOn(): void {
+  if (!isCollectionSyncAllowed('flag')) {
+    throw new GitError(collectionSyncOffMessage('flag'), COLLECTION_SYNC_OFF_CODE);
+  }
 }
 
 function errorCode(err: unknown): string | undefined {

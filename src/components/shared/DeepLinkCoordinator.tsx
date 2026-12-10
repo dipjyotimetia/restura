@@ -3,6 +3,7 @@ import type { CollectionItem } from '@shared/types/collection';
 import { useEffect, useRef } from 'react';
 import { toast } from 'sonner';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { requestShareImport } from '@/features/share/lib/shareEvents';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
@@ -49,6 +50,19 @@ function applyDeepLink(payload: DeepLinkPayload): boolean {
     case 'settings':
       dispatch('restura:open-settings', payload.section);
       return true;
+    case 'share':
+      // Review-gated: opens the import dialog; nothing downloads until confirmed.
+      // A deep link downloads from public HTTPS origins only.
+      requestShareImport(
+        {
+          origin: payload.origin,
+          ...(payload.api ? { api: payload.api } : {}),
+          id: payload.id,
+          key: payload.key,
+        },
+        'deep-link'
+      );
+      return true;
   }
 }
 
@@ -60,11 +74,11 @@ export function DeepLinkCoordinator() {
     const api = getElectronAPI();
     if (!api?.deepLinks) return;
     return api.deepLinks.subscribe((payload) => {
-      if (seen.current.has(payload.id)) {
-        void api.deepLinks.acknowledge(payload.id);
+      if (seen.current.has(payload.deliveryId)) {
+        void api.deepLinks.acknowledge(payload.deliveryId);
         return;
       }
-      seen.current.add(payload.id);
+      seen.current.add(payload.deliveryId);
       // The root is mounted after Router initialization. Persisted state may
       // still hydrate, so wait until EVERY store a link resolves against
       // (collections, environments, request tabs) has hydrated rather than
@@ -87,7 +101,7 @@ export function DeepLinkCoordinator() {
             description: 'The target no longer exists or has not been imported on this device.',
           });
         }
-        void api.deepLinks.acknowledge(payload.id);
+        void api.deepLinks.acknowledge(payload.deliveryId);
       };
       for (const store of stores) unsubs.push(store.persist.onFinishHydration(deliver));
       deliver();

@@ -4,8 +4,10 @@ import type {
   GitMergeConflictDetail,
   GitMergeOutcome,
   GitMergeState,
+  GitSyncResult,
 } from '@shared/git-types';
 import type { AgentLaunchCommand } from '@shared/mcp-server/control-bridge';
+import type { ShareLinkSource } from '@shared/share/url';
 import type { ProtocolSecretValue } from './protocols';
 
 export interface ElectronNotificationAPI {
@@ -175,6 +177,25 @@ export interface ElectronGitAPI {
     | { ok: true; commit: { sha: string; abbreviatedSha: string } }
     | { ok: false; error: string; code?: string }
   >;
+  /** One-click Sync: commit collection changes, fetch, merge (structured), push. */
+  sync: (
+    directoryPath: string,
+    options?: { message?: string; mergeMessage?: string }
+  ) => Promise<{ ok: true; result: GitSyncResult } | { ok: false; error: string; code?: string }>;
+  /** Add or replace a remote (https://, ssh:// or git@ URLs only). */
+  setRemote: (
+    directoryPath: string,
+    url: string,
+    name?: string
+  ) => Promise<
+    { ok: true; result: { remote: string } } | { ok: false; error: string; code?: string }
+  >;
+  /** Hash of the collection folder's files (path + content); null when too large to tell. */
+  worktreeFingerprint: (
+    directoryPath: string
+  ) => Promise<
+    { ok: true; fingerprint: string | null } | { ok: false; error: string; code?: string }
+  >;
 }
 
 export interface ElectronMockStatus {
@@ -279,9 +300,21 @@ export interface ElectronMcpControlAPI {
 
 export interface ElectronDeepLinkAPI {
   subscribe: (callback: (payload: DeepLinkPayload) => void) => () => void;
-  acknowledge: (id: string) => Promise<{ ok: true }>;
+  /** Acknowledge by the envelope's `deliveryId`, never the target `id`. */
+  acknowledge: (deliveryId: string) => Promise<{ ok: true }>;
   fetchImport: (
     url: string
+  ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
+  /**
+   * Share-link ciphertext (`<origin>/api/share/<id>`, ADR 0047). A link the
+   * user pasted honours their Security settings (`network`), so a self-host
+   * share on the LAN or localhost opens; a `deep-link` source is public HTTPS
+   * only, whatever `network` says (main enforces it).
+   */
+  fetchShare: (
+    url: string,
+    network: { allowLocalhost: boolean; allowPrivateIPs: boolean },
+    source?: ShareLinkSource
   ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
 }
 
@@ -365,6 +398,53 @@ export interface ElectronCollectionsAPI {
     filePath: string
   ) => Promise<{ exists: boolean; lastModified?: number; size?: number; error?: string }>;
   onFileChanged: (callback: (event: FileChangedEvent) => void) => () => void;
+  /**
+   * Collection sync gate (ADR 0047): tell main the user's opt-in
+   * (settings.collectionSync.enabled) and the collections.sync kill switch.
+   * Main refuses folder sync, git Sync and bucket sync while it is closed.
+   */
+  setSyncGate: (state: { optIn: boolean; flag: boolean }) => Promise<{ ok: true }>;
+  /** Folder sync (ADR 0047): enable conflict-copy detection and base snapshots for a directory. */
+  setFolderSync: (
+    directoryPath: string,
+    enabled: boolean,
+    /** The renderer mirrors disk, so disk becomes the base snapshot. */
+    rendererClean?: boolean
+  ) => Promise<{ success: boolean; error?: string; copiesFound?: number }>;
+  /**
+   * 3-way merge unsaved local state with external changes, in memory. Nothing
+   * is written; `merged` returns the collection for the renderer to apply.
+   */
+  mergeExternal: (
+    collection: unknown,
+    directoryPath: string
+  ) => Promise<
+    | {
+        success: true;
+        status: 'unchanged' | 'merged' | 'conflicts';
+        collection?: unknown;
+        conflictPaths?: string[];
+        /** Acknowledge with ackMergeExternal once `collection` is adopted. */
+        mergeId?: string;
+      }
+    | { success: false; error: string }
+  >;
+  /** The renderer adopted merge `mergeId`: its disk versions become the renderer's own. */
+  ackMergeExternal: (
+    directoryPath: string,
+    mergeId: string
+  ) => Promise<{ success: boolean; error?: string }>;
+  resolveSyncConflict: (
+    directoryPath: string,
+    /** `keep-both`: not a conflict; the copy becomes its own request. */
+    resolution: GitConflictResolution | { conflictId: string; kind: 'keep-both' }
+  ) => Promise<{ success: boolean; error?: string; remaining?: number }>;
+  onSyncConflicts: (callback: (event: FolderSyncConflictsEvent) => void) => () => void;
+}
+
+export interface FolderSyncConflictsEvent {
+  directoryPath: string;
+  conflicts: GitMergeConflictDetail[];
 }
 
 export interface ElectronOwsWorkspaceAPI {

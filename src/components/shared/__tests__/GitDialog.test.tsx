@@ -5,11 +5,17 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 const toastMock = vi.hoisted(() => ({ error: vi.fn(), success: vi.fn() }));
 const electronApiMock = vi.hoisted(() => ({ current: null as unknown }));
 const useGitMock = vi.hoisted(() => vi.fn());
+const platformMock = vi.hoisted(() => ({ electron: false, syncFlag: true }));
 
 vi.mock('sonner', () => ({ toast: toastMock }));
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
   getElectronAPI: () => electronApiMock.current,
+  isElectron: () => platformMock.electron,
+}));
+vi.mock('@/lib/shared/feature-flags', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/feature-flags')>()),
+  useFlag: () => platformMock.syncFlag,
 }));
 
 const git = {
@@ -57,6 +63,8 @@ const git = {
   resolveMergeConflict: vi.fn().mockResolvedValue(null),
   abortMerge: vi.fn().mockResolvedValue(null),
   completeMerge: vi.fn().mockResolvedValue(null),
+  sync: vi.fn(),
+  setRemote: vi.fn().mockResolvedValue(null),
 };
 
 vi.mock('@/hooks/useGit', async (importOriginal) => ({
@@ -69,6 +77,8 @@ import { GitDialog } from '../GitDialog';
 describe('GitDialog', () => {
   beforeEach(() => {
     electronApiMock.current = null;
+    platformMock.electron = false;
+    platformMock.syncFlag = true;
     useGitMock.mockReset().mockImplementation(() => git);
     toastMock.error.mockReset();
     toastMock.success.mockReset();
@@ -132,6 +142,28 @@ describe('GitDialog', () => {
     ])
       fn.mockReset().mockResolvedValue(null);
     git.getMergeConflict.mockReset();
+  });
+
+  it('shows one-click Sync only on desktop with the kill switch on', () => {
+    const { unmount } = render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull();
+    unmount();
+
+    platformMock.electron = true;
+    platformMock.syncFlag = false;
+    const second = render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.queryByRole('button', { name: 'Sync' })).toBeNull();
+    second.unmount();
+
+    platformMock.syncFlag = true;
+    render(
+      <GitDialog collectionName="Workspace" directoryPath="/workspace" open onClose={vi.fn()} />
+    );
+    expect(screen.getByRole('button', { name: 'Sync' })).toBeEnabled();
   });
 
   it('separates index and working-tree changes and exposes guarded sync controls', async () => {

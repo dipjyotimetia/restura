@@ -82,6 +82,7 @@ const STORAGE_TABLES = [
   'arenaRuns',
   'collectionRuns',
   'globals',
+  'shareLinks',
 ] as const;
 
 /** Valid table names for storage */

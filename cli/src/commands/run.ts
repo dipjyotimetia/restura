@@ -14,10 +14,20 @@ import { loadEnv } from '../runner/envLoader.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
 import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
+import {
+  isS3CollectionUrl,
+  materializeS3Collection,
+  registerTempDirCleanup,
+} from '../runner/s3CollectionSource.js';
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
+import { resolveRunCollection } from './import.js';
 
 export interface RunOpts {
+  s3Endpoint?: string;
+  s3Region?: string;
+  s3PathStyle?: boolean;
+  s3RequireEncryption?: boolean;
   env?: string;
   globals?: string;
   envVar?: string[];
@@ -90,7 +100,7 @@ export function registerRunCommand(program: Command): void {
     )
     .argument(
       '[collection]',
-      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, or a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml). Omit in a TTY to pick one interactively.'
+      'Path to a collection: OpenCollection directory or bundled YAML, legacy `_collection.yaml` directory, a Postman collection (v2.x .json; v3 folder, .zip or .json/.yaml), or an encrypted Restura share link (https://<host>/#/s/<id>?k=<key>). Omit in a TTY to pick one interactively.'
     )
     .option(
       '-e, --env <file>',
@@ -120,6 +130,19 @@ export function registerRunCommand(program: Command): void {
       '--allow-private-ips',
       'Permit private-network targets (RFC1918, CGNAT, link-local; e.g. docker-compose service hosts). Loopback still needs --allow-localhost; cloud metadata is always blocked',
       false
+    )
+    .option(
+      '--s3-endpoint <url>',
+      's3:// collections: S3-compatible endpoint (R2, MinIO, B2, Wasabi)'
+    )
+    .option(
+      '--s3-region <region>',
+      's3:// collections: bucket region (default AWS_REGION or us-east-1)'
+    )
+    .option('--s3-path-style', 's3:// collections: path-style addressing (MinIO, dotted buckets)')
+    .option(
+      '--s3-require-encryption',
+      's3:// collections: refuse a bucket collection that is not encrypted'
     )
     .option('--folder <path>', 'Only run requests under this folder path')
     .option('--include <pattern...>', 'Include requests matching pattern (repeatable)')
@@ -191,8 +214,34 @@ export function registerRunCommand(program: Command): void {
         await executeRun(wiz.collectionPath, { ...opts, ...wiz.opts });
         return;
       }
-      await executeRun(collectionPath, opts);
+      // Encrypted share link (ADR 0047): decrypt to a private temp file, run
+      // it, and remove it however the process exits. The key is never printed.
+      let resolved: Awaited<ReturnType<typeof resolveRunCollection>>;
+      try {
+        resolved = await resolveRunCollection(collectionPath, {
+          allowLocalhost: Boolean(opts.allowLocalhost),
+          allowPrivateIps: Boolean(opts.allowPrivateIps),
+        });
+      } catch (err) {
+        console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
+        process.exit(2);
+      }
+      registerRunCollectionCleanup(resolved);
+      return executeRun(resolved.path, opts);
     });
+}
+
+/**
+ * A share-link run decrypts into a private temp directory: remove it on exit
+ * and on Ctrl-C / SIGTERM (as `s3://` runs do), without pre-empting run's
+ * cooperative first-signal cancel. A plain path has nothing to clean.
+ */
+export function registerRunCollectionCleanup(
+  resolved: { path: string; tempDir?: string },
+  proc?: Parameters<typeof registerTempDirCleanup>[1]
+): void {
+  if (!resolved.tempDir) return;
+  registerTempDirCleanup(resolved.tempDir, proc);
 }
 
 /**
@@ -203,6 +252,19 @@ export function registerRunCommand(program: Command): void {
  */
 export async function executeRun(collectionPath: string, opts: RunOpts): Promise<never> {
   try {
+    // s3://bucket/prefix/<collectionId>: read-only pull into a temp directory.
+    if (isS3CollectionUrl(collectionPath)) {
+      const pulled = await materializeS3Collection(collectionPath, {
+        ...(opts.s3Endpoint ? { endpoint: opts.s3Endpoint } : {}),
+        ...(opts.s3Region ? { region: opts.s3Region } : {}),
+        pathStyle: Boolean(opts.s3PathStyle),
+        requireEncryption: Boolean(opts.s3RequireEncryption),
+        allowLocalhost: Boolean(opts.allowLocalhost),
+        allowPrivateIps: Boolean(opts.allowPrivateIps),
+      });
+      registerTempDirCleanup(pulled.directory);
+      collectionPath = pulled.directory;
+    }
     // Globals < env file; --env-var also wins over collection variables.
     // `pm.environment` sees the --env file only, never the --globals values.
     const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};

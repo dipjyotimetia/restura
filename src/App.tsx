@@ -15,11 +15,14 @@ import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnava
 import { UpdateNotification } from '@/components/shared/UpdateNotification';
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
+import { SyncBootstrap } from '@/features/sync/SyncBootstrap';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
+import { startCollectionSyncGateSync } from '@/store/lib/collectionSyncGate';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
+  applyFolderSyncSetting,
   cleanupFileCollectionWatcher,
   initFileCollectionWatcher,
   isElectronEnvironment,
@@ -41,6 +44,12 @@ const McpControlBridge = lazyComponent(async () => {
 const router = createHashRouter([
   {
     path: '/',
+    element: <Home />,
+    errorElement: <RouteErrorBoundary />,
+  },
+  {
+    // Share links `#/s/<id>?k=<key>` (ADR 0047): Home opens the import review.
+    path: '/s/:id',
     element: <Home />,
     errorElement: <RouteErrorBoundary />,
   },
@@ -95,6 +104,13 @@ export default function App() {
   //
   useEffect(() => {
     if (!isElectronEnvironment()) return;
+    // Main's collection sync gate (ADR 0047) starts closed: push { optIn, flag }
+    // first. Folder-sync startup awaits that push (whenCollectionSyncGateReady),
+    // and an opt-in or kill-switch change (Settings toggle, settings restore or
+    // import) re-applies folder sync to every collection, once main has it.
+    const stopSyncGate = startCollectionSyncGateSync({
+      onGateChange: () => void applyFolderSyncSetting(),
+    });
     let ran = false;
     const run = () => {
       if (
@@ -111,6 +127,7 @@ export default function App() {
     const unsubCollections = useCollectionStore.persist.onFinishHydration(run);
     run();
     return () => {
+      stopSyncGate();
       unsubFiles();
       unsubCollections();
       cleanupFileCollectionWatcher();
@@ -139,6 +156,7 @@ export default function App() {
               <PlatformProvider>
                 <StorageKeyUnavailableNotice />
                 <CaptureImportListener />
+                <SyncBootstrap />
                 {isElectronEnvironment() && <McpControlBridge />}
                 <DeepLinkCoordinator />
                 {/* Banners share one viewport-height column with the app so

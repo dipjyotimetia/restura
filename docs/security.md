@@ -358,6 +358,48 @@ NTFS aliases (`.git.`, `GIT~1`) and symlinks that resolve into one
 (`hasGitMetadataSegment` in `electron/main/storage/file-operations.ts`). See
 ADR-0043.
 
+## Collection sync and share links
+
+Opt-in and off by default (ADR-0047): one **Settings → General → Collection
+sync & sharing** toggle, which the `collections.sync` kill switch can veto.
+
+- **One always-redact path.** Share links and bucket sync upload or encrypt
+  only what `prepareCollectionForSync` (`shared/sync/prepare-collection.ts`)
+  returns. It always runs `redactCollectionSecrets`, never the export dialog's
+  "include secrets" toggle: auth fields, credential-named headers and secret
+  variables are blanked, `SecretRef` handles travel as handles, private
+  variables and environments are dropped. Custom headers, raw bodies and
+  scripts are not scanned.
+- **Ciphertext only on the server.** Share links are encrypted on the client
+  (AES-256-GCM, a fresh random key per share). The key lives only in the URL
+  fragment (`#/s/<id>?k=<key>`), which browsers never send. `POST /api/share`
+  accepts only a strictly parsed `{v, alg, iv, ct}` envelope and stores it with
+  its size, timestamps and the SHA-256 of the delete token: never a key, the
+  delete token itself or an IP. `GET /api/share/:id` is **public by design**,
+  because the ciphertext is useless without the key; creates need the proxy
+  credential and are rate-limited.
+- **Bucket signer behind the SSRF guard.** `POST /api/sync/s3` (web and
+  self-host) signs one of five S3 operations with SigV4 and sends it through
+  the same SSRF guard and DNS-pinned fetch as `/api/proxy` (hosted refuses
+  private networks, self-host follows `ALLOW_PRIVATE_IPS`), never follows
+  redirects, and uses the per-request credentials once without storing,
+  logging or echoing them. Desktop signs in main with the key as a keychain
+  handle; web keeps it in memory for the session only.
+- **Main-side gate (Electron).** The renderer pushes `{ optIn, flag }` over
+  `collection-sync:set-gate`; main starts closed and refuses folder-sync enable
+  and merge, and bucket bind, sync and commit, unless both are on (git Sync and
+  set-remote need the kill switch only). Closing the gate turns folder sync off
+  and cancels running bucket syncs. This is defence in depth, not a security
+  boundary: a compromised renderer can open it
+  (`electron/main/sync/collection-sync-gate.ts`).
+- **git Sync secret scan.** Before committing, git Sync scans the collection
+  for inline secrets and stops if it finds any (reporting a count, never the
+  values). Before pushing it scans the collection files in every outgoing
+  commit, including commits made outside Restura and the merge commit, and
+  refuses the push if any holds an inline secret; more than 200 outgoing
+  commits are refused rather than partly scanned
+  (`electron/main/handlers/git-sync-handler.ts`).
+
 ## Long-lived connection cleanup (Electron)
 
 `electron/main/ipc/connection-cleanup.ts` is the shared bookkeeping for

@@ -3,6 +3,7 @@ import {
   deleteOwsWorkflowArtifact,
   listOwsWorkflowArtifactIds,
   loadOwsWorkflowArtifact,
+  owsArtifactRelativePaths,
   saveOwsWorkflowArtifact,
 } from '@shared/ows/node/workspace';
 import type { OwsWorkflow } from '@shared/ows/workflow-profile';
@@ -10,7 +11,7 @@ import { ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedHandler, FilePathSchema } from '../ipc/ipc-validators';
-import { isRegisteredCollectionDirectory } from '../storage/collection-manager';
+import { expectSelfWrites, isRegisteredCollectionDirectory } from '../storage/collection-manager';
 
 const WINDOWS_RESERVED_NAMES = new Set([
   'con',
@@ -60,10 +61,18 @@ export function registerOwsWorkspaceHandlerIPC(): void {
       async ({ directoryPath, workflowId }) => {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
+        const files = owsArtifactRelativePaths(workflowId);
+        // Before the rm: the unlink events it causes are ours, not external.
+        const undo = expectSelfWrites(
+          directoryPath,
+          Object.fromEntries(files.map((file) => [file, null]))
+        );
         try {
           await deleteOwsWorkflowArtifact(directoryPath, workflowId);
           return { ok: true as const };
         } catch (error) {
+          // What was not deleted: a later external delete must still be reported.
+          undo();
           return errorResult(error);
         }
       }
@@ -116,13 +125,15 @@ export function registerOwsWorkspaceHandlerIPC(): void {
         const denied = accessDenied(directoryPath);
         if (denied) return denied;
         try {
-          await saveOwsWorkflowArtifact(
+          const written = await saveOwsWorkflowArtifact(
             directoryPath,
             workflowId,
             workflow as OwsWorkflow,
             bindings as unknown as OwsBindings,
             layout as unknown as OwsLayout
           );
+          // Our own write: the watcher event it causes is not an external change.
+          expectSelfWrites(directoryPath, written);
           return { ok: true as const };
         } catch (error) {
           return errorResult(error);

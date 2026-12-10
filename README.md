@@ -28,7 +28,7 @@
 
 Restura lets you debug an HTTP API, inspect a gRPC service, keep a WebSocket transcript, and work with Kafka or MQTT without switching tools—or surrendering your collections to a hosted account. Run it in your browser, as a native desktop app for macOS, Windows, and Linux, or self-host it in Docker behind your firewall.
 
-No account. No cloud sync. Your collections, history, and environments stay on your machine, in browser storage or encrypted desktop storage. Crash reporting is scrubbed and can be turned off. Native networking and AI features are deliberately desktop-only where browser security boundaries make them impossible.
+No account and no Restura-hosted sync. Your collections, history, and environments stay on your machine, in browser storage or encrypted desktop storage. Optional, off-by-default sync and sharing go through storage you own (a synced folder, git, end-to-end-encrypted share links, your own S3 bucket); Restura never holds a collection it can read. Crash reporting is scrubbed and can be turned off. Native networking and AI features are deliberately desktop-only where browser security boundaries make them impossible.
 
 > **Try it your way:** [open the web app](https://restura.dev/app/) for HTTP-first workflows, [download desktop](https://github.com/dipjyotimetia/restura/releases/latest) for native protocols and OS-backed secrets, or [self-host with Docker](docs/SELF_HOSTING.md) for a controlled deployment.
 
@@ -48,7 +48,7 @@ Desktop installers for macOS, Windows, and Linux are on the [latest release](htt
 | | Restura | Postman / Insomnia |
 | --- | --- | --- |
 | **Account** | None. The web app, desktop app, and Docker image run without a sign-up. | A signed-in workspace is the default way to keep your work. |
-| **Where data lives** | Local-first. Collections, history, and environments stay in browser storage or in encrypted desktop storage. There is no cloud sync. | Hosted sync is the path those products are built around. |
+| **Where data lives** | Local-first. Collections, history, and environments stay in browser storage or in encrypted desktop storage. No Restura-hosted sync; optional, off-by-default sync through storage you own (folder, git, encrypted share links, your S3 bucket). | Hosted sync is the path those products are built around. |
 | **Protocols** | One client for HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, and MCP. Desktop adds Kafka, MQTT, native gRPC streaming, and Restura as an MCP server. | HTTP-first clients, with a narrower set of protocols around that. |
 
 Platform limits for the protocol row are in the [table below](#everything-your-api-stack-speaks) and the [capability matrix](docs/CAPABILITY_MATRIX.md).

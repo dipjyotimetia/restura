@@ -691,6 +691,10 @@ describe('file collection operations', () => {
     await expect(selectCollectionDirectory()).resolves.toBe('/tmp/chosen');
     await openCollectionInExplorer('c1');
     expect(openInExplorer).toHaveBeenCalledWith('/tmp/demo');
+    // Export first asks main for bucket bindings (ADR 0047 invariant 5): none here.
+    (window as unknown as { electron: { s3Sync: unknown } }).electron.s3Sync = {
+      list: vi.fn(async () => ({ ok: true, result: [] })),
+    };
     await expect(exportCollectionToFiles('c1', '/tmp/export')).resolves.toMatchObject({
       success: true,
     });
@@ -995,5 +999,261 @@ describe('file collection operations', () => {
       expect(useCollectionStore.getState().collections[0]?.name).toBe('After burst')
     );
     expect(useFileCollectionStore.getState().getFileInfo('c1')?.isWatching).toBe(false);
+  });
+});
+
+describe('folder sync: the onFileChanged handler with local-only secrets (ADR 0047)', () => {
+  const secretCollection = () => ({
+    id: 'c1',
+    name: 'Demo',
+    items: [
+      {
+        id: 'i1',
+        name: 'Users',
+        type: 'request' as const,
+        request: {
+          id: 'r1',
+          name: 'Users',
+          method: 'GET',
+          url: 'https://t0.test/users',
+          headers: [],
+          params: [],
+          body: { type: 'none' },
+          auth: { type: 'bearer', bearer: { token: 'IN-MEMORY-SEKRET' } },
+        },
+      },
+    ],
+  });
+  type Listener = (event: {
+    type: 'modified' | 'added' | 'deleted';
+    filePath: string;
+    directoryPath: string;
+    lastModified?: number;
+  }) => void;
+
+  async function setup(
+    syncState: 'synced' | 'modified',
+    mergeStatus = 'unchanged',
+    folderSync = true
+  ) {
+    const { useFileCollectionStore, initFileCollectionWatcher, cleanupFileCollectionWatcher } =
+      await import('../useFileCollectionStore');
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { useSettingsStore } = await import('../useSettingsStore');
+    cleanupFileCollectionWatcher();
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { enabled: folderSync } },
+    }));
+    let onFileChanged: Listener | undefined;
+    const loadFromDirectory = vi.fn(async () => ({
+      success: true,
+      collection: secretCollection(),
+    }));
+    const mergeExternal = vi.fn(async () => ({ success: true, status: mergeStatus }));
+    installElectronCollections({
+      onFileChanged: vi.fn((listener: Listener) => {
+        onFileChanged = listener;
+        return vi.fn();
+      }),
+      loadFromDirectory,
+      mergeExternal,
+    } as never);
+    useFileCollectionStore.setState({ fileCollections: {}, conflicts: [], defaultDirectory: null });
+    useCollectionStore.setState({ collections: [secretCollection() as never] });
+    useFileCollectionStore.getState().registerFileCollection('c1', '/tmp/demo');
+    useFileCollectionStore.getState().updateSyncState('c1', syncState);
+    initFileCollectionWatcher();
+    return { useFileCollectionStore, onFileChanged, loadFromDirectory, mergeExternal };
+  }
+
+  afterEach(async () => {
+    const { cleanupFileCollectionWatcher } = await import('../useFileCollectionStore');
+    const { useSettingsStore } = await import('../useSettingsStore');
+    cleanupFileCollectionWatcher();
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionSync: { enabled: false } },
+    }));
+    delete (window as unknown as WindowWithElectron).electron;
+  });
+
+  it('an echo of our own write ("unchanged") with secrets present raises nothing', async () => {
+    const { useFileCollectionStore, onFileChanged, mergeExternal } = await setup('modified');
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() => expect(mergeExternal).toHaveBeenCalledTimes(1));
+    await Promise.resolve();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+  });
+
+  it('a clean collection holding in-memory secrets is not reloaded over: it gets the dialog', async () => {
+    const { useFileCollectionStore, onFileChanged, loadFromDirectory } = await setup('synced');
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
+      filePath: '/tmp/demo/users.yml',
+      unsavedSecrets: true,
+    });
+  });
+
+  it('a second event keeps the unsaved-secrets warning on the conflict', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('synced');
+    const fire = (name: string) =>
+      onFileChanged?.({
+        type: 'modified',
+        filePath: `/tmp/demo/${name}`,
+        directoryPath: '/tmp/demo',
+      });
+    fire('users.yml');
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    fire('orders.yml');
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
+      unsavedSecrets: true,
+    });
+  });
+
+  it('without folder sync, a clean reload still never drops in-memory secrets', async () => {
+    const { useFileCollectionStore, onFileChanged, loadFromDirectory } = await setup(
+      'synced',
+      'unchanged',
+      false
+    );
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({
+      unsavedSecrets: true,
+    });
+  });
+
+  it('after a git operation, in-memory secrets get the dialog with git wording, not a reload', async () => {
+    const { useFileCollectionStore, loadFromDirectory } = await setup('synced');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(conflict).toMatchObject({ unsavedSecrets: true });
+    expect(conflict?.message).toMatch(/Git already changed the files on disk/);
+    expect(conflict?.message).toMatch(/Keep local keeps your unsaved version/);
+  });
+
+  it('after a git operation, a collection without in-memory secrets reloads', async () => {
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { loadFromDirectory, useFileCollectionStore } = await setup('synced');
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Demo', items: [] }] });
+    useFileCollectionStore.getState().updateSyncState('c1', 'synced');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true).catch(() => null);
+    expect(loadFromDirectory).toHaveBeenCalledWith('/tmp/demo');
+  });
+
+  it('after a git operation, unsaved edits without secrets get the git dialog, not a reload', async () => {
+    const { useCollectionStore } = await import('../useCollectionStore');
+    const { loadFromDirectory, useFileCollectionStore } = await setup('synced', 'unchanged', false);
+    useCollectionStore.setState({ collections: [{ id: 'c1', name: 'Edited', items: [] }] });
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' });
+    expect(useFileCollectionStore.getState().conflicts.at(-1)?.message).toMatch(/^Git changed/);
+  });
+
+  it('a git operation that changed nothing neither reloads nor raises the dialog', async () => {
+    const { useFileCollectionStore, loadFromDirectory } = await setup('synced');
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', false);
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('synced');
+  });
+
+  it('Keep local after git keeps the version unsaved in the app and writes nothing', async () => {
+    const { useFileCollectionStore } = await setup('synced');
+    const saveDirectory = vi.fn(async () => ({ success: true }));
+    const win = window as unknown as { electron: { collections: Record<string, unknown> } };
+    win.electron.collections.saveDirectory = saveDirectory;
+    const { reloadAfterGitChange, keepLocalVersion } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(conflict).toMatchObject({ origin: 'git' });
+    expect(await keepLocalVersion(conflict as never)).toEqual({ success: true });
+    expect(saveDirectory).not.toHaveBeenCalled();
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('modified');
+  });
+
+  it('a watcher event mid git op raises a git conflict, and Keep local writes nothing', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('modified', 'unchanged', false);
+    const saveDirectory = vi.fn(async () => ({ success: true }));
+    const win = window as unknown as { electron: { collections: Record<string, unknown> } };
+    win.electron.collections.saveDirectory = saveDirectory;
+    const { beginGitOp, endGitOp } = await import('../lib/gitOpMarker');
+    const { keepLocalVersion } = await import('../useFileCollectionStore');
+    beginGitOp('/tmp/demo');
+    try {
+      onFileChanged?.({
+        type: 'modified',
+        filePath: '/tmp/demo/users.yml',
+        directoryPath: '/tmp/demo',
+      });
+      await vi.waitFor(() =>
+        expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' })
+      );
+    } finally {
+      endGitOp('/tmp/demo', 0);
+    }
+    const conflict = useFileCollectionStore.getState().conflicts.at(-1);
+    expect(await keepLocalVersion(conflict as never)).toEqual({ success: true });
+    expect(saveDirectory).not.toHaveBeenCalled();
+  });
+
+  it('an external conflict raised before the git reload is upgraded to git', async () => {
+    const { useFileCollectionStore, onFileChanged } = await setup('modified', 'unchanged', false);
+    onFileChanged?.({
+      type: 'modified',
+      filePath: '/tmp/demo/users.yml',
+      directoryPath: '/tmp/demo',
+    });
+    await vi.waitFor(() =>
+      expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('conflict')
+    );
+    expect(useFileCollectionStore.getState().conflicts.at(-1)?.origin).toBeUndefined();
+    const { reloadAfterGitChange } = await import('../useFileCollectionStore');
+    await reloadAfterGitChange('/tmp/demo', true);
+    expect(useFileCollectionStore.getState().conflicts.at(-1)).toMatchObject({ origin: 'git' });
+  });
+
+  it('markAsSynced keeps a failed folder-sync enable visible until an enable succeeds', async () => {
+    const { useFileCollectionStore } = await setup('synced');
+    const store = useFileCollectionStore.getState();
+    store.setFolderSyncError('c1', 'Folder sync is off for this collection: bad yaml');
+    store.markAsSynced('c1');
+    expect(useFileCollectionStore.getState().getFileInfo('c1')).toMatchObject({
+      syncState: 'error',
+      error: 'Folder sync is off for this collection: bad yaml',
+    });
+    store.setFolderSyncError('c1', undefined);
+    store.markAsSynced('c1');
+    expect(useFileCollectionStore.getState().getFileInfo('c1')?.syncState).toBe('synced');
   });
 });

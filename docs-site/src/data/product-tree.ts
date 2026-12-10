@@ -1195,19 +1195,10 @@ export const features: Feature[] = [
     'collections',
     'team-sync',
     'Account-free team sync',
-    'Share collections and environments with teammates through an encrypted relay you host, with no cloud account.',
-    'exploring',
-    ['Desktop', 'Self-hosted'],
-    undefined,
-    [],
-    {
-      today: 'Teams share collections through Git today; there is no live sync.',
-      milestones: [
-        todo('Sync design record'),
-        todo('Encrypted relay'),
-        todo('Conflict resolution view'),
-      ],
-    }
+    'Opt-in, off-by-default collection sync and sharing through storage you own: a synced folder and one-click git Sync on desktop, end-to-end-encrypted share links and your own S3-compatible bucket everywhere. No Restura account; inline secrets never leave your machine and environments stay local.',
+    'shipped',
+    all,
+    '/architecture/adrs/0047-collection-sync-and-sharing/'
   ),
   entry(
     'automation',

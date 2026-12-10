@@ -114,7 +114,28 @@ import {
 } from '../ipc/ipc-validators';
 import { authHasPlaintextSecret } from '../security/collection-export-redactor';
 import { debounce } from '../util/debounce';
+import {
+  beforeCollectionSave,
+  bindFolderSyncHost,
+  clearFolderSync,
+  disableFolderSync,
+  folderSyncLoadOptions,
+  forgetFolderSyncBase,
+  handleFolderSyncEvent,
+  isFolderSyncOn,
+  onCollectionLoaded,
+  onCollectionSaved,
+  registerFolderSyncIPC,
+} from './collection-folder-sync';
 import { getAllowedRootForPath, grantCollectionRoot, isPathRealSafe } from './file-operations';
+import {
+  beginCollectionSave,
+  type PendingWatchEvent,
+  recordSelfWritesUndoable,
+  type SelfWriteState,
+  selfWriteStates,
+  settleCollectionSave,
+} from './self-writes';
 
 interface FileKeyValue {
   id: string;
@@ -168,22 +189,6 @@ const activeWatchers = new Map<string, ActiveWatcher>();
 // Ownership established during a load is used only to bootstrap the first
 // manifest-backed save. Subsequent saves read the durable manifest directly.
 const loadedManagedFiles = new Map<string, string[]>();
-type WatchEventType = 'change' | 'add' | 'unlink';
-interface PendingWatchEvent {
-  type: WatchEventType;
-  filePath: string;
-  /** Content observed when the event arrived, before a later write can replace it. */
-  observedFingerprint?: string | null;
-}
-interface SelfWriteState {
-  active: boolean;
-  /** Expected post-save content hash, or null when Restura deleted the file. */
-  expected: Map<string, string | null>;
-  queued: PendingWatchEvent[];
-}
-// Suppression is content-based: concurrent external edits never disappear just
-// because they happen during a Restura save.
-const selfWriteStates = new Map<string, SelfWriteState>();
 
 /**
  * Canonical key for the active-watcher set. The git handler (and
@@ -309,8 +314,12 @@ async function loadCollectionFromDirectory(directoryPath: string): Promise<{
     (await statOrNull(path.join(directoryPath, 'opencollection.yaml'))) !== null;
   if (hasOpenCollection) {
     try {
-      const loaded = await loadCollectionDirectory(directoryPath);
+      const loaded = await loadCollectionDirectory(
+        directoryPath,
+        folderSyncLoadOptions(directoryPath)
+      );
       loadedManagedFiles.set(watcherKey(directoryPath), loaded.managedFiles);
+      await onCollectionLoaded(directoryPath, loaded.managedFiles);
       const collection = ocToInternal(loaded.collection);
       (collection as Collection & { _filePath?: string })._filePath = directoryPath;
       return { success: true, collection };
@@ -357,8 +366,16 @@ async function saveCollectionToDirectory(
     if (!trustedRoot) {
       return { success: false, error: 'Access denied: Path is outside allowed directories' };
     }
-    const writeState: SelfWriteState = { active: true, expected: before, queued: [] };
-    selfWriteStates.set(dirKey, writeState);
+    try {
+      await beforeCollectionSave(directoryPath);
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : String(error);
+      return {
+        success: false,
+        error: `Could not archive an external change before saving; nothing was saved (${reason})`,
+      };
+    }
+    const writeState = beginCollectionSave(dirKey, before);
     const safeCollection = redactCollectionSecrets(collection as Collection);
     const saveResult = await saveCollectionToDir(internalToOC(safeCollection), directoryPath, {
       previousManagedFiles,
@@ -367,7 +384,7 @@ async function saveCollectionToDirectory(
       trustedRoot,
     });
     loadedManagedFiles.delete(dirKey);
-    writeState.expected = new Map(
+    const written = new Map<string, string | null>(
       Object.entries(saveResult.fingerprints).map(([relativePath, fingerprint]) => [
         resolveManagedFile(directoryPath, relativePath)!,
         fingerprint,
@@ -375,9 +392,11 @@ async function saveCollectionToDirectory(
     );
     for (const relativePath of saveResult.removedFiles) {
       const filePath = resolveManagedFile(directoryPath, relativePath);
-      if (filePath) writeState.expected.set(filePath, null);
+      if (filePath) written.set(filePath, null);
     }
+    settleCollectionSave(writeState, written);
     writeState.active = false;
+    await onCollectionSaved(directoryPath, saveResult.fingerprints, saveResult.removedFiles);
     await flushQueuedWatchEvents(dirKey, directoryPath, writeState);
     return redactions.credentialsRemovedFrom.length > 0 || redactions.addressesBlankedIn.length > 0
       ? { success: true, redactions }
@@ -417,17 +436,22 @@ async function handleWatchEvent(
     else await handleWatchEvent(dirKey, directoryPath, observedEvent);
     return;
   }
+  if (isFolderSyncOn(dirKey) && (await handleFolderSyncEvent(dirKey, directoryPath, event))) {
+    return;
+  }
   if (state?.expected.has(event.filePath)) {
     const expected = state.expected.get(event.filePath);
+    // Compare with what is on disk now, even for an unlink: an atomic replace
+    // (OWS artefacts) emits unlink + add for a file that ends up as written.
     const actual =
       'observedFingerprint' in event
         ? event.observedFingerprint
-        : event.type === 'unlink'
-          ? null
-          : await fileFingerprint(event.filePath);
+        : await fileFingerprint(event.filePath);
     if (expected === actual) {
       return;
     }
+    // Used once: a stale expectation must never hide a later external revert.
+    state.expected.delete(event.filePath);
   }
 
   if (event.type === 'change') {
@@ -526,6 +550,7 @@ async function watchCollectionDirectory(
 /** Evict a directory's per-directory registries once nobody watches it. */
 function forgetDirectoryState(dirKey: string, directoryPaths: Iterable<string>): void {
   selfWriteStates.delete(dirKey);
+  disableFolderSync(dirKey);
   loadedManagedFiles.delete(dirKey);
   // Evict this directory's debounced senders and file mtimes so the registries
   // don't accumulate entries across repeated watch/unwatch cycles.
@@ -566,6 +591,8 @@ async function unwatchCollectionDirectory(
       await entry.watcher.close();
     }
     forgetDirectoryState(dirKey, entry ? [directoryPath, entry.directoryPath] : [directoryPath]);
+    // Closing a collection drops its base snapshot; a window reload keeps it.
+    await forgetFolderSyncBase(dirKey);
     return { success: true };
   } catch (error) {
     return { success: false, error: error instanceof Error ? error.message : String(error) };
@@ -680,6 +707,8 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
     )
   );
 
+  registerFolderSyncIPC();
+
   // Get file info for conflict detection
   ipcMain.handle(
     IPC.collection.getFileInfo,
@@ -696,6 +725,19 @@ export function registerCollectionManagerIPC(getMainWindow: () => BrowserWindow 
       };
     })
   );
+}
+
+/**
+ * Files Restura wrote outside saveDirectory (OWS workflow artefacts), relative
+ * path to the content written or null for a delete: not external changes.
+ */
+export function expectSelfWrites(
+  directoryPath: string,
+  files: Record<string, string | null>
+): () => void {
+  const dirKey = watcherKey(directoryPath);
+  const active = activeWatchers.get(dirKey);
+  return active ? recordSelfWritesUndoable(dirKey, active.directoryPath, files) : () => {};
 }
 
 /**
@@ -726,4 +768,16 @@ export function cleanupCollectionWatchers(): void {
   debouncedSenders.clear();
   selfWriteStates.clear();
   loadedManagedFiles.clear();
+  clearFolderSync();
 }
+
+bindFolderSyncHost({
+  watcherKey,
+  selfWriteStates,
+  resolveManagedFile,
+  sendFileChange,
+  ownersOf: (dirKey) => activeWatchers.get(dirKey)?.owners,
+  manifestFiles: managedFilesFromManifest,
+  loadedFiles: (directoryPath) => loadedManagedFiles.get(watcherKey(directoryPath)) ?? [],
+  isRegistered: isRegisteredCollectionDirectory,
+});

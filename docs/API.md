@@ -13,6 +13,8 @@ The Zod schemas named below are the source of truth for request shapes; this pag
 - [`POST /api/import/fetch`](#post-apiimportfetch)
 - [gRPC and MCP](#grpc-and-mcp)
 - [WebSocket: `/api/ws-ticket` + `/api/ws`](#websocket-apiws-ticket--apiws)
+- [Share links: `/api/share`](#share-links-apishare)
+- [Bucket sync: `POST /api/sync/s3`](#bucket-sync-post-apisyncs3)
 - [Health, feature flags, and telemetry](#health-feature-flags-and-telemetry)
 - [Where the internal APIs are documented](#where-the-internal-apis-are-documented)
 
@@ -31,6 +33,10 @@ The Zod schemas named below are the source of truth for request shapes; this pag
 | `POST` | `/api/mcp/terminate`   | yes    | End an MCP session (upstream `DELETE` with `Mcp-Session-Id`)               | `worker/handlers/mcp-terminate.ts`                                  |
 | `POST` | `/api/ws-ticket`       | yes    | Mint a one-shot ticket for the WebSocket proxy                             | `worker/handlers/ws-ticket.ts`                                      |
 | `GET`  | `/api/ws?ticket=<id>`  | ticket | WebSocket upgrade to the upstream named by the ticket                      | `worker/handlers/websocket.ts` (Worker), `websocket-node.ts` (Node) |
+| `POST` | `/api/share`           | yes    | Store an encrypted share-link envelope (opt-in; `501` when off)            | `worker/handlers/share.ts`                                          |
+| `GET`  | `/api/share/:id`       | public | Read a share's ciphertext envelope (the key is never sent)                 | `worker/handlers/share.ts`                                          |
+| `DELETE` | `/api/share/:id`     | yes + delete token | Revoke a share                                                 | `worker/handlers/share.ts`                                          |
+| `POST` | `/api/sync/s3`         | yes    | Sign and send one S3 operation for bucket sync (opt-in; `501` when off)    | `worker/handlers/sync-s3.ts`                                        |
 | `GET`  | `/api/feature-flags`   | public | Protocol kill-switch flags                                                 | `worker/handlers/feature-flags.ts`                                  |
 | `POST` | `/api/telemetry/error` | public | Scrubbed renderer error reports (opt-out)                                  | `worker/handlers/telemetry.ts`                                      |
 
@@ -38,7 +44,7 @@ The self-hosted server also serves the SPA from `RESTURA_STATIC_ROOT` on the sam
 
 ## Authentication
 
-`/api/*` routes (except the two public ones above and CORS preflights) go through `proxyAuthMiddleware` in `worker/app.ts`:
+`/api/*` routes (except the two public ones above, `GET`/`HEAD /api/share/:id`, and CORS preflights) go through `proxyAuthMiddleware` in `worker/app.ts`:
 
 1. If `WORKER_PROXY_TOKEN` is set, the request must carry it as `X-Restura-Proxy-Token: <token>` or `Authorization: Bearer <token>` (constant-time compare). Otherwise `401`.
 2. Else, if `REQUIRE_CF_ACCESS=true`, a valid signed `Cf-Access-Jwt-Assertion` is required (`401` otherwise). `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD` must be set (`503` otherwise). If the Access signing keys cannot be fetched, the answer is `503` ("Cloudflare Access signing keys are unavailable; try again") and is not counted as a failed login.
@@ -53,7 +59,7 @@ Local development bypasses the gate only under Miniflare (auto-detected) or with
 - **CORS** — `ALLOWED_ORIGIN` is a comma-separated allow-list (supports `*` wildcards). In production with no `ALLOWED_ORIGIN`, no cross-origin access is granted (same-origin SPA requests still work); local dev allows the Vite/localhost origins. `exposeHeaders` is `*` plus the explicit `x-restura-*` side-channel names (for browsers without the wildcard), so a cross-origin SPA can read the upstream headers the streaming proxy forwards (ETag, `X-RateLimit-*`, custom `X-*`); the CORS is never credentialed.
 - **Unknown routes** — any unmatched `/api/*` path answers `404 {"error":"Not Found"}` on both the Worker and the Node entry (the Node SPA fallback serves only non-API paths).
 - **Request IDs** — every `/api/*` request gets an `x-restura-request-id` (a valid incoming one is kept, otherwise one is minted) that is propagated across redirects and echoed on the response (`worker/middleware/requestId.ts`).
-- **Rate limiting** — `worker/middleware/rateLimiter.ts`, keyed by client IP plus the authenticated principal (`shared/protocol/rate-limiter.ts`) — `proxy-token` or `access:<sub|email>`, set by the auth middleware from a verified credential, never from a client header. Self-hosted Node uses the socket peer as the IP unless `TRUST_PROXY=true`. Cloudflare uses the Workers rate-limiting binding; self-hosted uses a per-process in-memory limiter (`RATE_LIMITER=map`), so put a shared limiter in your reverse proxy when running multiple replicas. See [Self-hosting § Rate limiting](SELF_HOSTING.md#rate-limiting) and [ADR 0018](adr/0018-rate-limiting-strategy.md).
+- **Rate limiting** — `worker/middleware/rateLimiter.ts`, keyed by client IP plus the authenticated principal (`shared/protocol/rate-limiter.ts`) — `proxy-token` or `access:<sub|email>`, set by the auth middleware from a verified credential, never from a client header. Self-hosted Node uses the socket peer as the IP unless `TRUST_PROXY=true`. Cloudflare uses the Workers rate-limiting binding; self-hosted uses a per-process in-memory limiter (`RATE_LIMITER=map`), so put a shared limiter in your reverse proxy when running multiple replicas. Exception: `POST /api/sync/s3` has its own budget of 600 requests a minute per client, separate from the proxy's 100/min, counted in memory per isolate on Cloudflare and per process on self-host. It never uses the `RATE_LIMITER` setting or the `RATE_LIMITER_BINDING`, whatever mode is configured. See [Bucket sync](#bucket-sync-post-apisyncs3). See [Self-hosting § Rate limiting](SELF_HOSTING.md#rate-limiting) and [ADR 0018](adr/0018-rate-limiting-strategy.md).
 
 ## `POST /api/proxy`
 
@@ -131,6 +137,28 @@ Browsers can't set headers on a WebSocket handshake, so the web client uses a ti
 On self-host the Node relay dials the upstream at the IP address the DNS guard validated (Host and SNI keep the original name), so a DNS rebind between check and connect cannot redirect it; the desktop app pins the same way.
 
 Tickets live in process memory, so a ticket minted on one Worker isolate or self-hosted replica is unknown to another — run a single replica or use sticky sessions. See [Self-hosting § WebSocket tickets](SELF_HOSTING.md#websocket-tickets--single-replica-only).
+
+## Share links: `/api/share`
+
+Opt-in, end-to-end-encrypted share links ([ADR 0047](adr/0047-collection-sync-and-sharing.md), `worker/handlers/share.ts`, wire contract in `shared/share/contract.ts`). The client compresses and encrypts the collection with AES-256-GCM before upload; the key lives only in the link's URL fragment and never reaches the server. The store is a `ShareStore` port (`worker/adapters.ts`): R2 on Cloudflare when the `SHARE_BUCKET` binding is set (`worker/shared/share-store.ts`), a filesystem store on self-host when `SHARE_ENABLED=true` (`SHARE_DIR`, `worker/shared/share-store-fs.ts`). With no store, or with the `collections.sync` kill switch off, all three routes answer `501 {"error":"sharing not enabled","code":"not-enabled"}`. The server stores the ciphertext plus `size`, `createdAt`, `expiresAt` and the SHA-256 of the delete token: never a key, never the delete token itself, never an IP address.
+
+- **`POST /api/share`** (proxy auth). Body `{ "envelope": {v, alg, iv, ct}, "ttl": "1d" | "7d" | "30d" }`, strict, ≤ 1.5 MB. The envelope is parsed strictly as an encrypted envelope, so a plaintext collection cannot be stored. Answers `201 { id, deleteToken, expiresAt }` with `Cache-Control: no-store`; the delete token is shown once. Errors: `400` (invalid body or not an envelope), `413` (body over 1.5 MB, or ciphertext over 1 MB), `429` with `Retry-After` (more than 10 valid creates per hour per client, keyed like the rate limiter; or the optional `SHARE_MAX_CREATES_PER_DAY` global daily cap). The hourly budget is in memory, per process on self-host and per isolate on Cloudflare.
+- **`GET /api/share/:id`** (**public on purpose**: no proxy credential, because the ciphertext is useless without the key in the link; the shared rate limiter still applies). Answers `200` with the envelope JSON (`Cache-Control: no-store`, `X-Content-Type-Options: nosniff`), `404 {"code":"not-found"}` for an unknown or malformed id, or `410 {"code":"expired"}` for an expired or operator-blocked share. An expired share keeps answering `410` for 7 days before it is deleted.
+- **`DELETE /api/share/:id`** (proxy auth plus `X-Restura-Delete-Token: <token>`). Answers `204`; `401` without the header, `403` for a wrong token (constant-time compare of its SHA-256), `404` for an unknown id.
+
+Error bodies carry a machine-readable `code` (`not-found`, `expired`, `not-enabled`) so a client opening a share on another server reports the same error.
+
+## Bucket sync: `POST /api/sync/s3`
+
+The web and self-host transport for bring-your-own S3 bucket sync ([ADR 0047](adr/0047-collection-sync-and-sharing.md), `worker/handlers/sync-s3.ts`). Desktop signs in Electron main and the CLI signs locally, so neither uses this route. It is deliberately narrower than `/api/proxy`: one of five S3 operations on one object key, signed here with SigV4 (`shared/sync/s3`).
+
+Body (strict): `{ op: "get" | "head" | "put" | "delete" | "list", location: { endpoint, region, bucket, addressing: "path" | "virtual" }, credentials: { accessKeyId, secretAccessKey, sessionToken? }, key, ifMatch?, ifNoneMatch?: "*", contentType?, body?, prefix?, continuationToken? }`. `body` is base64url and only allowed on `put` (an 8 MiB object at most); `key` must be empty for `list` and non-empty otherwise. Credentials arrive per request, are used once, and are never stored, logged or echoed.
+
+The endpoint (and, for virtual-hosted addressing, the bucket host) passes the same SSRF guard as `/api/proxy`: the hosted Worker refuses private networks, and self-host follows `ALLOW_PRIVATE_IPS`. Public endpoints must use `https`. Redirects are never followed.
+
+Answers `200` with the upstream result as JSON, `{ status, etag?, retryAfter?, body? }` (`status` is the bucket's HTTP status, a 3xx included; `body` is base64url), so the client sees S3 errors such as `412` on a failed compare-and-swap. Route errors: `400` (invalid body, or an endpoint, bucket or key the S3 client refuses), `413` (body over the route's cap), `415` (not JSON), `429` with `Retry-After: 60` (rate limit, below), `501` (the `collections.sync` kill switch is off), `502` (the bucket request itself failed).
+
+**Rate limit.** One sync makes a few dozen small signed calls, so this route has its own limit of 600 requests a minute per client (keyed like the shared limiter: client IP plus authenticated principal), separate from the 100/min budget of the other `/api/*` routes. It is in memory, per isolate on Cloudflare and per process on self-host, and does not use the `RATE_LIMITER` mode or the Cloudflare `RATE_LIMITER_BINDING`, even when they are configured. Over the limit it answers `429 {"error":"Rate limit exceeded. Maximum 600 requests per minute."}` with `Retry-After: 60`; the web client waits out the full `Retry-After` (capped at 60 s) before retrying.
 
 ## Health, feature flags, and telemetry
 

@@ -8,7 +8,7 @@
  * UI. Bump `version` when the flag shape changes to invalidate stale caches.
  */
 
-import type { FeatureFlags } from '@shared/feature-flags-types';
+import { COLLECTION_SYNC_FLAG, type FeatureFlags } from '@shared/feature-flags-types';
 import type { Context } from 'hono';
 import type { Env } from '../env';
 
@@ -27,8 +27,14 @@ const FLAGS: FeatureFlags = {
     'protocol.kafka': true,
     'protocol.mqtt': true,
     'protocol.socketio': true,
+    [COLLECTION_SYNC_FLAG]: true,
   },
 };
+
+/** Server-side read of the same kill switches the renderer fetches. */
+export function isFeatureFlagOn(name: string): boolean {
+  return FLAGS.flags[name] !== false;
+}
 
 export async function featureFlags(c: Context<{ Bindings: Env }>): Promise<Response> {
   // Cache for 5 minutes at the edge to keep cold-isolate latency negligible.

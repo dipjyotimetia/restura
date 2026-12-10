@@ -31,6 +31,8 @@ import { createMcpHandler } from './handlers/mcp';
 import { createMcpTerminateHandler } from './handlers/mcp-terminate';
 import { createProxyHandler } from './handlers/proxy';
 import { createRemoteImportHandler } from './handlers/remote-import';
+import { isPublicShareRead, shareRoutesFor } from './handlers/share';
+import { createSyncS3Handler } from './handlers/sync-s3';
 import { telemetryError } from './handlers/telemetry';
 import { wsTicket } from './handlers/ws-ticket';
 import {
@@ -42,6 +44,7 @@ import { rateLimitMiddleware } from './middleware/rateLimiter';
 import { requestIdMiddleware } from './middleware/requestId';
 import { checkCfAccessAssertion, readCfAccessConfig } from './shared/cf-access';
 import { isLocalDevBypass, isLoopbackAddress, MIN_PROXY_TOKEN_LENGTH } from './shared/env';
+import { timingSafeEqual } from './shared/timing-safe-equal';
 import { isJsonContentType } from './shared/validate-body';
 
 // Build-time substituted by:
@@ -111,20 +114,6 @@ function resolveCorsOrigin(origin: string | undefined, env: Env): string {
     );
   }
   return '';
-}
-
-function timingSafeEqual(a: string, b: string): boolean {
-  const encoder = new TextEncoder();
-  const aBytes = encoder.encode(a);
-  const bBytes = encoder.encode(b);
-  const length = Math.max(aBytes.length, bBytes.length);
-  let diff = aBytes.length ^ bBytes.length;
-
-  for (let i = 0; i < length; i++) {
-    diff |= (aBytes[i] ?? 0) ^ (bBytes[i] ?? 0);
-  }
-
-  return diff === 0;
 }
 
 /**
@@ -218,7 +207,12 @@ export async function proxyAuthMiddleware(
   c: Context<{ Bindings: Env }>,
   next: Next
 ): Promise<Response | void> {
-  if (c.req.method === 'OPTIONS' || PUBLIC_API_PATHS.has(c.req.path)) {
+  if (
+    c.req.method === 'OPTIONS' ||
+    PUBLIC_API_PATHS.has(c.req.path) ||
+    // Share-link ciphertext is public by design: the key is in the URL fragment.
+    isPublicShareRead(c.req.method, c.req.path)
+  ) {
     return next();
   }
   if (isLocalDevBypass(c.env)) {
@@ -360,6 +354,7 @@ export function createApp(
 
   app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch));
   app.post('/api/import/fetch', createRemoteImportHandler(deps.nodeFetch));
+  app.post('/api/sync/s3', createSyncS3Handler(deps.nodeFetch));
   app.post('/api/grpc', grpcBodyLimit, createGrpcHandler(deps.nodeFetch));
   app.post(
     '/api/grpc/reflection',
@@ -373,6 +368,10 @@ export function createApp(
   app.get('/api/feature-flags', featureFlags);
   app.post('/api/ws-ticket', wsTicket);
   app.get('/api/ws', deps.websocketHandler);
+  const share = shareRoutesFor(deps);
+  app.post('/api/share', share.create);
+  app.get('/api/share/:id', share.read);
+  app.delete('/api/share/:id', share.remove);
 
   // Unknown API routes answer a JSON 404 on both entries. Scoped to /api/* so
   // the Node entry's SPA fallback (mounted after this) keeps serving the rest

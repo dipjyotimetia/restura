@@ -111,6 +111,13 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m = require('../notifications') as typeof import('../notifications');
       m.registerNotificationIPC(getMainWindow, isDev);
     }),
+    // Before the sync features it gates: the renderer pushes it at startup.
+    feature('collection-sync-gate', () => {
+      const m =
+        require('../sync/collection-sync-gate') as typeof import('../sync/collection-sync-gate');
+      m.registerCollectionSyncGateIPC();
+      return () => m.unregisterCollectionSyncGateIPC();
+    }),
     feature('collections', () => {
       const m =
         require('../storage/collection-manager') as typeof import('../storage/collection-manager');
@@ -154,6 +161,11 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const git = require('../handlers/git-handler') as typeof import('../handlers/git-handler');
       git.setGitDirectoryAllowlist(collections.isRegisteredCollectionDirectory);
       git.registerGitHandlerIPC();
+    }),
+    feature('s3-sync', () => {
+      const m = require('../handlers/sync-handler') as typeof import('../handlers/sync-handler');
+      m.registerS3SyncIPC();
+      return () => m.unregisterS3SyncIPC();
     }),
     feature('telemetry-consent', () => {
       const m = require('./telemetry-consent') as typeof import('./telemetry-consent');

@@ -68,7 +68,9 @@ COPY --from=build /app/dist/server ./dist/server
 COPY --from=build /app/dist/web ./dist/web
 
 # Drop privileges. node:24-alpine ships a `node` user (uid 1000) already.
-RUN chown -R node:node /app
+# /app/shares is the opt-in share store (SHARE_ENABLED=true); creating it here
+# lets a named volume mounted there start out owned by `node`.
+RUN mkdir -p /app/shares && chown -R node:node /app
 USER node
 
 EXPOSE 3000

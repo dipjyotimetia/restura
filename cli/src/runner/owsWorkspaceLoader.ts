@@ -2,6 +2,7 @@ import { lstat, readdir } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { loadCollectionFromFile } from '@shared/opencollection/node/fs-reader';
 import { loadOwsWorkflowArtifact, type OwsWorkflowArtifact } from '@shared/ows/node/workspace';
+import { isIgnorableSyncEntry } from '@shared/sync/conflict-copies';
 
 const WORKFLOWS_DIRECTORY = 'workflows';
 const REQUIRED_ARTIFACTS = new Set(['workflow.ows.json', 'bindings.restura.json']);
@@ -46,6 +47,17 @@ async function hasDirectory(path: string): Promise<boolean> {
     if ((error as NodeJS.ErrnoException).code === 'ENOENT') return false;
     throw error;
   }
+}
+
+/**
+ * Cloud-drive artefacts (conflict copies, iCloud placeholders, partial
+ * downloads) are never workspace content. Skipped with the same detector the
+ * desktop folder watcher uses (ADR 0047), so a workspace in a synced folder
+ * reads the same on the CLI as on desktop. Applies to the workflows folder;
+ * an artifact folder is validated strictly by `loadOwsWorkflowArtifact`.
+ */
+function withoutSyncArtefacts<T extends { name: string; isFile(): boolean }>(entries: T[]): T[] {
+  return entries.filter((entry) => !(entry.isFile() && isIgnorableSyncEntry(entry.name)));
 }
 
 async function assertArtifactDirectory(path: string, id: string): Promise<void> {
@@ -98,7 +110,7 @@ export async function discoverOwsWorkspace(target: string): Promise<OwsWorkspace
   const workflowsPath = join(root, WORKFLOWS_DIRECTORY);
   if (!(await hasDirectory(workflowsPath))) return { root, workflows: [] };
 
-  const entries = await readdir(workflowsPath, { withFileTypes: true });
+  const entries = withoutSyncArtefacts(await readdir(workflowsPath, { withFileTypes: true }));
   const ids = entries.map((entry) => entry.name).sort((left, right) => left.localeCompare(right));
   const workflows: DiscoveredOwsWorkflow[] = [];
 

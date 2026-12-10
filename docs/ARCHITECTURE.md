@@ -100,6 +100,11 @@ Three sibling directories hold logic every harness shares but that is not a prot
 - `src/features/registry/modes.ts` — data-only descriptor per `RequestMode` (labels, chips, gating, run traits); a `Record` over the union, so a missing mode doesn't compile.
 - `electron/main/ipc/validators/ipc-payload-parity.ts` — compile-time assertions that hand-written IPC payload types match their Zod schemas. Types stay hand-written; add an assertion for each new payload.
 
+Collection sync and sharing (ADR 0047, opt-in) has two runtime-neutral modules every backend imports:
+
+- `shared/sync/` — `prepare-collection.ts` (`prepareCollectionForSync`, the only entry point a sync or share path may upload or encrypt: always redacts, drops private variables and environments, emits the OpenCollection layout and bundled file), `structured-merge.ts` (keyed-array 3-way merge, also behind the desktop Git dialog via `shared/git-merge.ts`), `crypto.ts` (WebCrypto AES-256-GCM envelope, PBKDF2), `conflict-copies.ts` (synced-folder provider conflict copies), `engine*.ts` (bucket sync: compare-and-swap manifest, content-addressed objects, reconcile without grafting local secrets onto remote changes) and `s3/` (SigV4 S3 client and transport over `signSigV4` in `shared/protocol/auth-signer.ts`).
+- `shared/share/` — share-link URL format (`url.ts`), the wire contract and size caps (`contract.ts`), and bundle encryption / opening (`bundle.ts`, `api.ts`), used by the renderer, the Worker and the CLI's `restura import`.
+
 The browser-capture extension's pipeline lives in a sibling module, `shared/capture/` (normalizer, classifier, secret-extractor, HAR / OpenCollection exporters — ADR 0024).
 
 | Module                              | Responsibility                                                                                                      |
@@ -417,6 +422,12 @@ The Worker is a Hono application deployed on its own (`wrangler deploy --config 
 - Compatibility flag: `nodejs_compat`
 - SSRF protection: `shared/protocol/url-validation.ts` blocks private/loopback IPs in production; the `ENVIRONMENT` var gates `allowLocalhost`. The same module runs on the Electron side — see [Shared Protocol Layer](#shared-protocol-layer)
 
+### Share store port and bucket sync route
+
+Share links (ADR 0047) store ciphertext behind a `ShareStore` port (`worker/adapters.ts`: `put`, `get`, `delete`, optional `sweepExpired`). On Cloudflare, `shareRoutesFor` builds an `R2ShareStore` (`worker/shared/share-store.ts`) per request from the optional `SHARE_BUCKET` binding, with metadata in R2 custom metadata. The self-hosted Node entry injects an `FsShareStore` (`worker/shared/share-store-fs.ts`, `<id>.json` + `<id>.meta.json` under `SHARE_DIR`, swept hourly) only when `SHARE_ENABLED=true`. With no store, or the `collections.sync` kill switch off, `/api/share` answers `501`. `GET /api/share/:id` is exempt from proxy auth (`isPublicShareRead`) because it serves ciphertext only.
+
+`POST /api/sync/s3` (`worker/handlers/sync-s3.ts`) is the web and self-host transport for bucket sync. It is not the generic proxy: it signs one of five S3 operations with `createSigningTransport` from `shared/sync/s3`, sends it through `upstreamFetch` with the same SSRF / DNS guard options as `/api/proxy` (`ALLOW_PRIVATE_IPS` on self-host), never follows redirects, and returns the bucket's status, ETag and body as JSON. Desktop signs the same requests in Electron main (`electron/main/handlers/sync-handler.ts`); the CLI pulls read-only (`cli/src/runner/s3CollectionSource.ts`).
+
 ### Route Map
 
 | Route                       | Handler              | Purpose                     |
@@ -427,6 +438,8 @@ The Worker is a Hono application deployed on its own (`wrangler deploy --config 
 | `POST /api/grpc-web`        | `grpc-web.ts`        | gRPC-Web unary + streaming  |
 | `POST /api/mcp`             | `mcp.ts`             | MCP server proxy            |
 | `POST /api/mcp/terminate`   | `mcp-terminate.ts`   | MCP session DELETE          |
+| `POST /api/share`, `GET`/`DELETE /api/share/:id` | `share.ts` | Opt-in encrypted share links (ciphertext only) |
+| `POST /api/sync/s3`         | `sync-s3.ts`         | Opt-in bucket sync: signs one S3 operation |
 
 ---
 

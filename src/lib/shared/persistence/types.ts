@@ -40,7 +40,8 @@ export type StoreName =
   | 'evalRuns'
   | 'arenaRuns'
   | 'collectionRuns'
-  | 'globals';
+  | 'globals'
+  | 'shareLinks';
 
 /** A single field that a migration dropped or coerced. */
 export interface LossyEvent {

@@ -2,7 +2,7 @@ import { applyStructuredChoices, type StructuredChoice } from '@shared/git-merge
 import type {
   GitConflictResolution,
   GitMergeConflictDetail,
-  GitMergeState,
+  GitMergeConflictSummary,
 } from '@shared/git-types';
 import { serializeOpenCollectionMergeFile } from '@shared/opencollection/merge-file';
 import { useEffect, useState } from 'react';
@@ -10,10 +10,17 @@ import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 
-type ConflictedState = Extract<GitMergeState, { phase: 'conflicted' }>;
-
+/**
+ * Provider-neutral 3-way conflict resolver. Git passes its conflicted merge
+ * state; folder sync (ADR 0047) passes conflict copies from a synced folder.
+ * Only `conflicts` is read from `state`.
+ */
 interface GitMergeResolverProps {
-  state: ConflictedState;
+  state: { conflicts: readonly GitMergeConflictSummary[] };
+  /** Heading; defaults to Git wording. */
+  title?: string;
+  /** Explanation under the heading; defaults to Git wording. */
+  description?: string;
   busy: boolean;
   getConflict: (conflictId: string) => Promise<GitMergeConflictDetail | string>;
   resolveConflict: (resolution: GitConflictResolution) => Promise<string | null>;
@@ -22,6 +29,8 @@ interface GitMergeResolverProps {
 
 export function GitMergeResolver({
   state,
+  title = 'Merge interrupted',
+  description = 'Resolve every file below. Restura reconstructs this list from Git’s index, so it remains available after closing and reopening the dialog.',
   busy,
   getConflict,
   resolveConflict,
@@ -75,11 +84,8 @@ export function GitMergeResolver({
   return (
     <section className="space-y-3 rounded-sp-btn border border-warning/30 bg-warning/5 p-3">
       <div>
-        <div className="text-sp-12 font-medium text-warning">Merge interrupted</div>
-        <p className="mt-1 text-sp-11-5 text-sp-muted">
-          Resolve every file below. Restura reconstructs this list from Git’s index, so it remains
-          available after closing and reopening the dialog.
-        </p>
+        <div className="text-sp-12 font-medium text-warning">{title}</div>
+        <p className="mt-1 text-sp-11-5 text-sp-muted">{description}</p>
       </div>
       <div className="grid min-h-64 gap-3 md:grid-cols-[minmax(12rem,0.36fr)_minmax(0,1fr)]">
         <div className="space-y-1">

@@ -97,4 +97,16 @@ describe('integrationApi Git merge bridge', () => {
       ['git:merge:complete', { directoryPath: '/workspace', message: 'Merge origin/main' }],
     ]);
   });
+
+  it('passes sync and set-remote as single validated payloads', async () => {
+    await integrationApi.git.sync('/workspace');
+    await integrationApi.git.sync('/workspace', { message: 'note', mergeMessage: 'Merge' });
+    await integrationApi.git.setRemote('/workspace', 'git@example.com:acme/r.git');
+
+    expect(invoke.mock.calls).toEqual([
+      ['git:sync', { directoryPath: '/workspace' }],
+      ['git:sync', { directoryPath: '/workspace', message: 'note', mergeMessage: 'Merge' }],
+      ['git:remote:set', { directoryPath: '/workspace', url: 'git@example.com:acme/r.git' }],
+    ]);
+  });
 });

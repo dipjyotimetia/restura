@@ -19,6 +19,7 @@ type IntegrationApi = Pick<
   | 'aiLab'
   | 'collections'
   | 'owsWorkspace'
+  | 's3Sync'
 >;
 
 function subscribe<TPayload>(channel: string, callback: (payload: TPayload) => void): () => void {
@@ -76,6 +77,16 @@ export const integrationApi: IntegrationApi = {
     abortMerge: (directoryPath) => ipcRenderer.invoke(IPC.git.mergeAbort, { directoryPath }),
     completeMerge: (directoryPath, message) =>
       ipcRenderer.invoke(IPC.git.mergeComplete, { directoryPath, message }),
+    sync: (directoryPath, options) =>
+      ipcRenderer.invoke(IPC.git.sync, { directoryPath, ...(options ?? {}) }),
+    setRemote: (directoryPath, url, name) =>
+      ipcRenderer.invoke(IPC.git.setRemote, {
+        directoryPath,
+        url,
+        ...(name !== undefined ? { name } : {}),
+      }),
+    worktreeFingerprint: (directoryPath) =>
+      ipcRenderer.invoke(IPC.git.worktreeFingerprint, { directoryPath }),
   },
   mock: {
     start: invoke<ElectronAPI['mock']['start']>(IPC.mock.start),
@@ -102,8 +113,10 @@ export const integrationApi: IntegrationApi = {
       void ipcRenderer.invoke(IPC.deepLink.ready);
       return unsubscribe;
     },
-    acknowledge: (id) => ipcRenderer.invoke(IPC.deepLink.acknowledge, { id }),
+    acknowledge: (deliveryId) => ipcRenderer.invoke(IPC.deepLink.acknowledge, { deliveryId }),
     fetchImport: (url) => ipcRenderer.invoke(IPC.deepLink.fetchImport, { url }),
+    fetchShare: (url, network, source) =>
+      ipcRenderer.invoke(IPC.deepLink.fetchShare, { url, network, ...(source ? { source } : {}) }),
   },
   secrets: {
     store: invoke<ElectronAPI['secrets']['store']>(IPC.secret.store),
@@ -178,6 +191,28 @@ export const integrationApi: IntegrationApi = {
     ),
     getFileInfo: invoke<ElectronAPI['collections']['getFileInfo']>(IPC.collection.getFileInfo),
     onFileChanged: (callback) => subscribe(EVENT.collectionFileChanged, callback),
+    setFolderSync: invoke<ElectronAPI['collections']['setFolderSync']>(
+      IPC.collection.setFolderSync
+    ),
+    mergeExternal: invoke<ElectronAPI['collections']['mergeExternal']>(
+      IPC.collection.mergeExternal
+    ),
+    ackMergeExternal: invoke<ElectronAPI['collections']['ackMergeExternal']>(
+      IPC.collection.ackMergeExternal
+    ),
+    resolveSyncConflict: invoke<ElectronAPI['collections']['resolveSyncConflict']>(
+      IPC.collection.resolveSyncConflict
+    ),
+    onSyncConflicts: (callback) => subscribe(EVENT.collectionSyncConflicts, callback),
+    setSyncGate: invoke<ElectronAPI['collections']['setSyncGate']>(IPC.collectionSync.setGate),
+  },
+  s3Sync: {
+    bind: (input) => ipcRenderer.invoke(IPC.s3Sync.bind, input),
+    list: () => ipcRenderer.invoke(IPC.s3Sync.list, {}),
+    sync: (input) => ipcRenderer.invoke(IPC.s3Sync.sync, input),
+    unbind: (collectionId) => ipcRenderer.invoke(IPC.s3Sync.unbind, { collectionId }),
+    commit: (input) => ipcRenderer.invoke(IPC.s3Sync.commit, input),
+    cancel: (collectionId) => ipcRenderer.invoke(IPC.s3Sync.cancel, { collectionId }),
   },
   owsWorkspace: {
     list: (directoryPath) => ipcRenderer.invoke(IPC.owsWorkspace.list, { directoryPath }),

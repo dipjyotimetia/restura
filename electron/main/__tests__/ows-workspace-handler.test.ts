@@ -11,12 +11,14 @@ const mockDelete = vi.hoisted(() => vi.fn());
 vi.mock('electron', () => ({ ipcMain: { handle: mockHandle } }));
 vi.mock('../storage/collection-manager', () => ({
   isRegisteredCollectionDirectory: mockIsRegisteredCollectionDirectory,
+  expectSelfWrites: vi.fn(() => () => {}),
 }));
 vi.mock('@shared/ows/node/workspace', () => ({
   listOwsWorkflowArtifactIds: mockList,
   loadOwsWorkflowArtifact: mockLoad,
   saveOwsWorkflowArtifact: mockSave,
   deleteOwsWorkflowArtifact: mockDelete,
+  owsArtifactRelativePaths: (id: string) => [`workflows/${id}/workflow.ows.json`],
 }));
 
 import { registerOwsWorkspaceHandlerIPC } from '../handlers/ows-workspace-handler';

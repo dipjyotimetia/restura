@@ -13,6 +13,12 @@ const mocks = vi.hoisted(() => ({
 vi.mock('sonner', () => ({ toast: { error: mocks.toastError } }));
 vi.mock('@/store/useFileCollectionStore', () => ({
   syncFileCollection: mocks.syncFileCollection,
+  // The real keepLocalVersion saves (non-git origin) and removes the conflict on success.
+  keepLocalVersion: async (c: { collectionId: string; itemId?: string }) => {
+    const result = await mocks.syncFileCollection(c.collectionId);
+    if (result.success) mocks.removeConflict(c.collectionId, c.itemId);
+    return result;
+  },
   loadCollectionFromDirectory: mocks.loadCollectionFromDirectory,
   useFileCollectionStore: (
     selector: (state: { removeConflict: unknown; getFileInfo: unknown }) => unknown
@@ -34,6 +40,22 @@ describe('ConflictDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.getFileInfo.mockReturnValue({ directoryPath: '/tmp/col' });
+  });
+
+  it("after git, offers Load git's version and shows the git wording", () => {
+    render(
+      <ConflictDialog
+        conflict={{
+          ...conflict,
+          origin: 'git',
+          unsavedSecrets: true,
+          message: 'Git already changed',
+        }}
+        onClose={vi.fn()}
+      />
+    );
+    expect(screen.getByRole('button', { name: "Load git's version" })).toBeTruthy();
+    expect(screen.getAllByText(/Git already changed/).length).toBeGreaterThan(0);
   });
 
   it('keeps the conflict open and toasts when saving the local version fails', async () => {
@@ -174,5 +196,20 @@ describe('ConflictDialog', () => {
     await userEvent.keyboard('{Escape}');
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(mocks.removeConflict).not.toHaveBeenCalled();
+  });
+
+  it('Keep local after git never shows a saving state', async () => {
+    let release: (value: { success: boolean }) => void = () => {};
+    mocks.syncFileCollection.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = resolve;
+        })
+    );
+    render(<ConflictDialog conflict={{ ...conflict, origin: 'git' }} onClose={vi.fn()} />);
+    await userEvent.click(screen.getByRole('button', { name: 'Keep local' }));
+    expect(screen.queryByText(/Saving/)).toBeNull();
+    expect(screen.getByRole('button', { name: 'Keep local' })).toBeDisabled();
+    release({ success: true });
   });
 });

@@ -125,6 +125,7 @@ export class ResturaDB extends Dexie {
   evalRuns!: Table<NamedEncryptedRecord, string>;
   arenaRuns!: Table<NamedEncryptedRecord, string>;
   collectionRuns!: Table<NamedEncryptedRecord, string>;
+  shareLinks!: Table<NamedEncryptedRecord, string>;
   metadata!: Table<MetadataRecord, string>;
 
   constructor() {
@@ -236,6 +237,13 @@ export class ResturaDB extends Dexie {
       // The legacy Flow execution history was not an OWS artifact and has no
       // clean-slate compatibility path.
       workflowExecutions: null,
+    });
+
+    this.version(15).stores({
+      // Share links this device created (ADR 0047 phase 3): id, origin,
+      // expiry and the delete token needed to revoke. Never the decryption
+      // key. Encrypted like every other table. Additive only.
+      shareLinks: 'id, name, updatedAt',
     });
 
     // Another tab is upgrading the schema (or deleting the DB). Dexie would
