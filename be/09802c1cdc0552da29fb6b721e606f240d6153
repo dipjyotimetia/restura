@@ -1,0 +1,14 @@
+electron-builder.json
+  h_70b7304f5619c3 75
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "be09802c1cdc0552da29fb6b721e606f240d6153",
+  "prompts": {},
+  "humans": {
+    "h_70b7304f5619c3": {
+      "author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
