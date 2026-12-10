@@ -65,6 +65,9 @@ export interface AppSettings {
   };
   // Spatial Depth accent preset; drives --sp-accent CSS variable
   accent?: SpatialAccent;
+  // When on, the accent follows the active tab's protocol colour instead of
+  // `accent` (which stays the fallback). Absent = off.
+  accentFollowsProtocol?: boolean;
   // Desktop auto-updater preferences (Electron only). Synced to the main
   // process via window.electron.updater.setConfig. `beta` maps to prerelease.
   autoUpdate?: AutoUpdateSettings;
