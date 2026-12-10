@@ -199,6 +199,7 @@ function installMqttElectronBridge(): void {
       subscribe: () => () => {},
       acknowledge: async () => ({ ok: true as const }),
       fetchImport: async () => ({ ok: false as const, error: 'Not available in MQTT fixture.' }),
+      fetchShare: async () => ({ ok: false as const, error: 'Not available in MQTT fixture.' }),
     },
     on: () => {},
     removeListener: () => {},

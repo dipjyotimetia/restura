@@ -55,9 +55,12 @@ export function makeFetchFetcher(
  */
 export async function makePinnedFetcher(
   url: string,
-  options: { allowLocalhost: boolean }
+  options: { allowLocalhost: boolean; allowPrivateIPs?: boolean }
 ): Promise<Fetcher> {
-  const pinned = await resolveSafeAddress(url, { allowLocalhost: options.allowLocalhost });
+  const pinned = await resolveSafeAddress(url, {
+    allowLocalhost: options.allowLocalhost,
+    ...(options.allowPrivateIPs ? { allowPrivateIPs: true } : {}),
+  });
   return makeFetchFetcher({
     redirect: 'manual',
     fetchImpl: createPinnedFetch(pinned.host, pinned.ip),

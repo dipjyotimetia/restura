@@ -87,7 +87,7 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     expect(hint).toMatch(/conflict copies/i);
     expect(hint).toMatch(/nothing is uploaded until/i);
     expect(hint).toMatch(/secrets are stripped/i);
-    expect(hint).toMatch(/end-to-end encrypted/i);
+    expect(hint).toMatch(/can encrypt everything on your device before upload/i);
     expect(hint).toMatch(/off by default/i);
   });
 
@@ -102,14 +102,22 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     expect(screen.queryByRole('switch', { name: 'Turn on collection sync & sharing' })).toBeNull();
   });
 
-  it('writes settings.collectionSync.enabled and re-applies folder sync', () => {
+  it('does not promise end-to-end encryption for bucket sync, where it is a per-bucket choice', () => {
+    render(<GeneralSection />);
+    const text = group().textContent ?? '';
+    expect(text).not.toMatch(/bucket sync is end-to-end encrypted/i);
+    expect(text).toMatch(/bucket sync can encrypt everything on your device before upload/i);
+  });
+
+  it('writes settings.collectionSync.enabled; the sync gate (not the toggle) re-applies folder sync', () => {
     render(<GeneralSection />);
     fireEvent.click(toggle());
     expect(useSettingsStore.getState().settings.collectionSync?.enabled).toBe(true);
-    expect(h.applyFolderSyncSetting).toHaveBeenCalledTimes(1);
+    // One apply per click, from the gate's opt-in subscriber (App.tsx), never here too.
+    expect(h.applyFolderSyncSetting).not.toHaveBeenCalled();
     expect(toggle()).toHaveAttribute('aria-checked', 'true');
     fireEvent.click(toggle());
     expect(useSettingsStore.getState().settings.collectionSync?.enabled).toBe(false);
-    expect(h.applyFolderSyncSetting).toHaveBeenCalledTimes(2);
+    expect(h.applyFolderSyncSetting).not.toHaveBeenCalled();
   });
 });

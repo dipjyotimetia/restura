@@ -35,7 +35,7 @@ Four channels, delivered as phases on top of a shared Phase 0:
 |---|---|---|---|---|
 | Folder sync (`collections.folderSync`) | no (no filesystem) | no | yes | reads the folder as an OpenCollection directory |
 | Git Sync (`collections.gitSync`) | no (no git on web) | no | yes | reads a checked-out repository |
-| Share links (`collections.shareLink`) | create + import; hosted store via Worker + R2 | create + import; filesystem store | create + import | import |
+| Share links (`collections.shareLink`) | create + import; hosted store via Worker + R2 | create + import; filesystem store | share files always; links only when built with `VITE_WORKER_URL`; import | import |
 | S3 sync (`collections.s3Sync`) | yes; credential session-only | as web | yes; credential as keychain handle | read-only pull |
 
 The capability rows are declared in `src/lib/shared/capabilities/workspace.ts`.

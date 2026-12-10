@@ -173,13 +173,18 @@ export async function materializeS3Collection(
 
 interface CleanupProcess {
   once(event: 'exit' | 'SIGINT' | 'SIGTERM', listener: () => void): unknown;
+  listenerCount(event: 'SIGINT' | 'SIGTERM'): number;
   exit(code: number): void;
 }
 
 /**
- * Removes a pulled collection's temp directory when the run ends, including
- * on Ctrl-C (SIGINT) and SIGTERM, which skip normal `exit` handling unless
- * someone listens for them. Signals exit with the conventional 128 + n code.
+ * Removes a pulled collection's temp directory when the run ends. 'exit'
+ * covers normal completion and `run`'s own exits; Ctrl-C (SIGINT) and SIGTERM
+ * also remove it right away but do not exit: `run` cancels cooperatively on
+ * the first signal so reporters still write their partial output. Only when
+ * nothing else handles the signal (it arrived before `run` registered its
+ * handlers) does this exit, with the conventional 128 + n code, since a
+ * listener disables Node's default signal exit.
  */
 export function registerTempDirCleanup(
   directory: string,
@@ -192,12 +197,10 @@ export function registerTempDirCleanup(
     rmSync(directory, { recursive: true, force: true });
   };
   proc.once('exit', cleanup);
-  proc.once('SIGINT', () => {
+  const onSignal = (signal: 'SIGINT' | 'SIGTERM', code: number) => () => {
     cleanup();
-    proc.exit(130);
-  });
-  proc.once('SIGTERM', () => {
-    cleanup();
-    proc.exit(143);
-  });
+    if (proc.listenerCount(signal) === 0) proc.exit(code);
+  };
+  proc.once('SIGINT', onSignal('SIGINT', 130));
+  proc.once('SIGTERM', onSignal('SIGTERM', 143));
 }

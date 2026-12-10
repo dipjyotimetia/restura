@@ -43,7 +43,9 @@ vi.mock('../syncBaseDb', async (importOriginal) => {
 });
 
 /** The Worker route in front of an in-memory bucket that honours conditional writes. */
-function workerBucket(options: { honourConditions?: boolean; throttleOnce?: boolean } = {}) {
+function workerBucket(
+  options: { honourConditions?: boolean; throttleOnce?: boolean; retryAfter?: string } = {}
+) {
   const store = new Map<string, { body: string; etag: string }>();
   let n = 0;
   let throttled = false;
@@ -55,7 +57,11 @@ function workerBucket(options: { honourConditions?: boolean; throttleOnce?: bool
   const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
     if (options.throttleOnce && !throttled) {
       throttled = true;
-      return reply(429, { error: 'Too many requests' }, { 'retry-after': '2' });
+      return reply(
+        429,
+        { error: 'Too many requests' },
+        { 'retry-after': options.retryAfter ?? '2' }
+      );
     }
     const wire = JSON.parse(String(init.body)) as S3SyncWireRequest;
     const current = store.get(wire.key);
@@ -413,6 +419,57 @@ describe('web bucket sync service', () => {
     expect(await loadBlankedNotices()).toEqual({});
   });
 
+  it('finds disconnected bindings that are persisted but not in memory (sync off or not hydrated)', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    // Sync turned off before hydration: the in-memory store is empty.
+    useSyncStore.setState({ bindings: {}, runtime: {} });
+    useCollectionStore.setState({ collections: [] } as never);
+    __setPersistedCollectionIdsReaderForTests(async () => []);
+    try {
+      expect((await findDisconnectedBindings()).map((b) => b.collectionId)).toEqual(['col-pull']);
+      expect(await removeDisconnectedBindings(['col-pull'])).toEqual(['col-pull']);
+      expect(await loadBindingInfos()).toEqual([]);
+    } finally {
+      __setPersistedCollectionIdsReaderForTests(null);
+    }
+  });
+
+  it('a failed persisted-bindings read adds nothing (desktop list rejects)', async () => {
+    vi.stubGlobal('electron', {
+      isElectron: true,
+      s3Sync: { list: vi.fn(async () => Promise.reject(new Error('No handler registered'))) },
+    });
+    useSyncStore.setState({
+      bindings: { 'col-mem': { ...plain, collectionId: 'col-mem' } },
+      runtime: {},
+    } as never);
+    __setPersistedCollectionIdsReaderForTests(async () => []);
+    try {
+      expect((await findDisconnectedBindings()).map((b) => b.collectionId)).toEqual(['col-mem']);
+    } finally {
+      __setPersistedCollectionIdsReaderForTests(null);
+      useSyncStore.setState({ bindings: {}, runtime: {} });
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('desktop: reads persisted bindings from main', async () => {
+    const list = vi.fn(async () => ({
+      ok: true,
+      result: [{ ...plain, collectionId: 'col-main' }],
+    }));
+    vi.stubGlobal('electron', { isElectron: true, s3Sync: { list } });
+    __setPersistedCollectionIdsReaderForTests(async () => []);
+    try {
+      expect((await findDisconnectedBindings()).map((b) => b.collectionId)).toEqual(['col-main']);
+      expect(list).toHaveBeenCalled();
+    } finally {
+      __setPersistedCollectionIdsReaderForTests(null);
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('lists disconnected bindings after a fresh read and removes only the confirmed ones', async () => {
     useCollectionStore.getState().addCollection(sampleCollection());
     await bindCollectionToBucket(plain);
@@ -513,6 +570,28 @@ describe('web bucket sync service', () => {
     expect(cancelSync('col-pull')).toBe(false);
   });
 
+  it('turning the opt-in off cancels an in-flight web sync, as desktop main does', async () => {
+    useCollectionStore.getState().addCollection(sampleCollection());
+    await bindCollectionToBucket(plain);
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => new Response('{}', { status: 429, headers: { 'retry-after': '5' } }))
+    );
+    const waits: AbortSignal[] = [];
+    __setSyncSleepForTests(
+      (_ms, signal) =>
+        new Promise<void>((_resolve, reject) => {
+          if (signal) waits.push(signal);
+          signal?.addEventListener('abort', () => reject(signal.reason), { once: true });
+        })
+    );
+    const running = syncNow(useCollectionStore.getState().collections[0] as Collection);
+    await vi.waitFor(() => expect(waits).toHaveLength(1));
+    useSettingsStore.getState().updateSettings({ collectionSync: { enabled: false } });
+    await expect(running).rejects.toThrow('Sync cancelled.');
+    expect(cancelSync('col-pull')).toBe(false);
+  });
+
   it('probes conditional writes at bind and names the provider when they are ignored', async () => {
     const bucket = workerBucket({ honourConditions: false });
     vi.stubGlobal('fetch', bucket.fetchImpl);
@@ -528,6 +607,16 @@ describe('web bucket sync service', () => {
     vi.stubGlobal('fetch', bucket.fetchImpl);
     await bindCollectionToBucket(plain);
     expect(sleeps).toEqual([2000]);
+  });
+
+  it.each([
+    ['60', 60_000],
+    ['120', 60_000],
+  ])('honours the full Retry-After (%s s), capped at 60 s', async (retryAfter, expected) => {
+    const bucket = workerBucket({ throttleOnce: true, retryAfter });
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    await bindCollectionToBucket(plain);
+    expect(sleeps).toEqual([expected]);
   });
 
   it('applies the pulled collection before committing the base, and pulls a bucket into an empty collection', async () => {

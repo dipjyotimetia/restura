@@ -1,7 +1,8 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FetcherRequest, FetcherResponse } from '@shared/protocol/types';
+import { consoleSink, type LogRecord, setLogSink } from '@shared/runtime/logger';
 import type { Collection } from '@shared/types';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -352,6 +353,80 @@ describe('desktop bucket sync IPC', () => {
     });
     expect(await first).toEqual({ ok: false, error: 'Sync cancelled.' });
     expect(await queued).toEqual({ ok: false, error: 'Sync cancelled.' });
+  });
+
+  it('a closed window cancels its runs and drops its uncommitted results', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const destroyed: Array<() => void> = [];
+    const windowEvent = (id: number) => ({
+      ...trustedEvent,
+      sender: {
+        id,
+        isDestroyed: () => false,
+        once: (name: string, fn: () => void) => {
+          if (name === 'destroyed') destroyed.push(fn);
+        },
+      },
+    });
+    const payload = { collectionId: 'col-1', collection: collection('https://api.test/a') };
+    // Window 21 finishes a sync but never acknowledges it.
+    const done = await ipc(IPC.s3Sync.sync, payload, windowEvent(21));
+    expect(done.ok).toBe(true);
+    // Then starts another that hangs.
+    let started!: () => void;
+    const hung = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    b.fetcher = (req) =>
+      new Promise((_resolve, reject) => {
+        started();
+        req.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
+      });
+    const running = ipc(IPC.s3Sync.sync, payload, windowEvent(21));
+    await hung;
+    expect(destroyed.length).toBeGreaterThan(0);
+    for (const fn of destroyed) fn();
+    expect(await running).toEqual({ ok: false, error: 'Sync cancelled.' });
+    expect(
+      await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: done.result?.commitToken })
+    ).toEqual({ ok: false, error: 'This sync result is out of date; sync again.' });
+  });
+
+  it('ignores an invalid persisted binding and treats an invalid base as no base', async () => {
+    const logs: LogRecord[] = [];
+    setLogSink((record) => void logs.push(record));
+    try {
+      await ipc(IPC.s3Sync.bind, bindInput);
+      const bindings = JSON.parse(await readFile(path.join(dir, 'bindings.json'), 'utf8'));
+      bindings.broken = { collectionId: 'broken', bucket: 'SENTINEL-VALUE-123' };
+      await writeFile(path.join(dir, 'bindings.json'), JSON.stringify(bindings));
+      const listed = await ipc(IPC.s3Sync.list, {});
+      expect((listed.result ?? []).map((b) => b.collectionId)).toEqual(['col-1']);
+
+      // A corrupted merge base: the run is a 2-way merge, not a crash.
+      await mkdir(path.join(dir, 'base'), { recursive: true });
+      await writeFile(
+        path.join(dir, 'base', 'col-1.json'),
+        JSON.stringify({ 'a.yaml': { sha256: 1, content: 'SENTINEL-VALUE-123' } })
+      );
+      const run = await ipc(IPC.s3Sync.sync, {
+        collectionId: 'col-1',
+        collection: collection('https://api.test/a'),
+      });
+      expect(run).toMatchObject({ ok: true, result: { status: 'synced' } });
+      expect(logs.length).toBeGreaterThan(0);
+      expect(JSON.stringify(logs)).not.toContain('SENTINEL-VALUE-123');
+    } finally {
+      setLogSink(consoleSink);
+    }
+  });
+
+  it('refuses an untrusted frame outright and answers a bad payload with the envelope', async () => {
+    const untrusted = { ...trustedEvent, senderFrame: { url: 'https://evil.example/' } };
+    await expect(ipc(IPC.s3Sync.list, {}, untrusted)).rejects.toThrow(/untrusted frame/);
+    const bad = await ipc(IPC.s3Sync.bind, { ...bindInput, secretAccessKey: 7 });
+    expect(bad).toEqual({ ok: false, error: 'Invalid bucket sync request.' });
+    expect(JSON.stringify(bad)).not.toContain('DESKTOPSECRET');
   });
 
   it('commit is a no-op for a collection that was unbound meanwhile', async () => {

@@ -106,9 +106,10 @@ export default function App() {
     if (!isElectronEnvironment()) return;
     // Main's collection sync gate (ADR 0047) starts closed: push { optIn, flag }
     // first. Folder-sync startup awaits that push (whenCollectionSyncGateReady),
-    // and a kill-switch change re-applies folder sync to every collection.
+    // and an opt-in or kill-switch change (Settings toggle, settings restore or
+    // import) re-applies folder sync to every collection, once main has it.
     const stopSyncGate = startCollectionSyncGateSync({
-      onFlagChange: () => void applyFolderSyncSetting(),
+      onGateChange: () => void applyFolderSyncSetting(),
     });
     let ran = false;
     const run = () => {
