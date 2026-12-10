@@ -209,7 +209,7 @@ export function SidebarCollectionsPanel({
             hint={
               searchQuery
                 ? 'Try a different search term'
-                : 'Create one, import one, or start from a ready-to-run sample'
+                : 'Use New collection above, import from Postman or cURL, or start from a sample'
             }
             {...(!searchQuery &&
               offerSample && {
