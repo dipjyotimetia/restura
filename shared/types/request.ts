@@ -103,6 +103,8 @@ export interface RequestTab {
    * underlying `request` is an HTTP scaffold acting as a placeholder.
    */
   modeOverride?: TabModeOverride;
+  /** Pinned tabs sit at the front of the strip and survive bulk closes. */
+  pinned?: boolean;
   /**
    * In-flight or recently completed streaming response. NOT persisted —
    * AsyncIterables aren't JSON-serializable and streams are inherently

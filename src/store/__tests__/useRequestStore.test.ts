@@ -436,6 +436,34 @@ describe('useRequestStore — tabs', () => {
     });
   });
 
+  describe('togglePinTab', () => {
+    it('moves a pinned tab to the front and keeps it through bulk closes', () => {
+      const store = useRequestStore.getState;
+      const a = store().openTab(makeHttp());
+      const b = store().openTab(makeGrpc());
+      const c = store().openTab(makeHttp());
+      store().togglePinTab(c);
+      expect(store().tabs.map((t) => t.id)).toEqual([c, a, b]);
+
+      store().closeOtherTabs(a);
+      expect(store().tabs.map((t) => t.id)).toEqual([c, a]);
+      expect(store().activeTabId).toBe(a);
+
+      store().closeAllTabs();
+      expect(store().tabs.map((t) => t.id)).toEqual([c]);
+      expect(store().activeTabId).toBe(c);
+    });
+
+    it('reorderTabs cannot move an unpinned tab ahead of a pinned one', () => {
+      const store = useRequestStore.getState;
+      const a = store().openTab(makeHttp());
+      const b = store().openTab(makeGrpc());
+      store().togglePinTab(b);
+      store().reorderTabs([a, b]);
+      expect(store().tabs.map((t) => t.id)).toEqual([b, a]);
+    });
+  });
+
   describe('createNewRequest', () => {
     it('opens a new HTTP tab with default values', () => {
       const id = useRequestStore.getState().createNewRequest('http');

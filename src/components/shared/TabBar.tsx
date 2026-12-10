@@ -1,4 +1,4 @@
-import { ChevronDown, Plus, X } from 'lucide-react';
+import { ChevronDown, Pin, PinOff, Plus, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import {
   AlertDialog,
@@ -38,14 +38,18 @@ import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
-import {
-  DEFAULT_REQUEST_NAMES,
-  DEFAULT_REQUEST_URLS,
-  useRequestStore,
-} from '@/store/useRequestStore';
+import { useRequestStore } from '@/store/useRequestStore';
 import type { RequestMode, RequestTab, TabModeOverride } from '@/types';
 import { isConnectionMode } from '@/types';
 import { carriesUrl, seedUrl, sourceUrlOf, tabMode } from './lib/openAs';
+import {
+  type BulkClose,
+  CLOSE_ACTIVE_TAB_EVENT,
+  canMoveTab,
+  moveTab,
+  tabDisplayName,
+  tabsClosedBy,
+} from './lib/tabStrip';
 import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
 import { SaveToCollectionDialog } from './SaveToCollectionDialog';
 import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
@@ -53,64 +57,7 @@ import { ShortcutTooltip } from './TopBar';
 
 type NewRequestMode = RequestMode;
 
-/**
- * Move a tab one place left (-1) or right (+1); a no-op at either edge. The
- * keyboard alternative to dragging (context menu + the move-tab shortcuts).
- */
-export function moveTab(tabId: string, step: 1 | -1): void {
-  const { tabs, reorderTabs } = useRequestStore.getState();
-  const ids = tabs.map((t) => t.id);
-  const from = ids.indexOf(tabId);
-  const to = from + step;
-  if (from === -1 || to < 0 || to >= ids.length) return;
-  ids.splice(from, 1);
-  ids.splice(to, 0, tabId);
-  reorderTabs(ids);
-}
-
-// When a tab still carries a default auto-assigned name ("New Request",
-// "New gRPC Request", …), several open tabs become indistinguishable — fall
-// back to the request's host+path once the user has actually pointed it
-// somewhere. Several request types pre-fill a non-empty echo URL rather than
-// starting blank, so "has a URL" alone can't signal user intent — compare
-// against that type's own default URL instead, and only swap once it diverges.
-//
-// Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
-// placeholder request named "New Request"; title them after their mode
-// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request".
-export function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>): string {
-  const { request } = tab;
-  const name = request.name.trim();
-  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
-  const mode = tab.modeOverride;
-  if (name === 'New Request' && mode && isConnectionMode(mode)) {
-    return `New ${MODE_DESCRIPTORS[mode].label} Request`;
-  }
-  const url = request.url?.trim() ?? '';
-  const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
-  if (url && url !== defaultUrl) {
-    try {
-      const u = new URL(url);
-      return `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
-    } catch {
-      // Not parseable yet (partial input or {{var}} prefix) — show it raw.
-      return url;
-    }
-  }
-  return name;
-}
-
-/** Window event asking the strip to close the active tab (with the unsaved-changes prompt). */
-export const CLOSE_ACTIVE_TAB_EVENT = 'restura:close-active-tab';
-
-type BulkClose = { kind: 'others' | 'right'; id: string } | { kind: 'all' };
-
-function tabsClosedBy<T extends { id: string }>(tabs: T[], bulk: BulkClose): T[] {
-  if (bulk.kind === 'all') return tabs;
-  if (bulk.kind === 'others') return tabs.filter((t) => t.id !== bulk.id);
-  const idx = tabs.findIndex((t) => t.id === bulk.id);
-  return idx === -1 ? [] : tabs.slice(idx + 1);
-}
+export { CLOSE_ACTIVE_TAB_EVENT, moveTab, tabDisplayName };
 
 interface TabStripProps {
   onSaveToCollection?: (tabId: string) => void;
@@ -146,6 +93,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
   const closeOtherTabs = useRequestStore((s) => s.closeOtherTabs);
   const closeAllTabs = useRequestStore((s) => s.closeAllTabs);
   const closeTabsToRight = useRequestStore((s) => s.closeTabsToRight);
+  const togglePinTab = useRequestStore((s) => s.togglePinTab);
   const duplicateTab = useRequestStore((s) => s.duplicateTab);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
   const reorderTabs = useRequestStore((s) => s.reorderTabs);
@@ -333,6 +281,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               // The visible dots are aria-hidden; their meaning rides the tab's name.
               const accessibleName = [
                 displayName,
+                tab.pinned ? 'pinned' : null,
                 tab.isDirty ? 'unsaved changes' : null,
                 isLive ? 'live connection' : null,
               ]
@@ -416,6 +365,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           onDragEnd={() => setDraggingId(null)}
                           className="inline-flex min-w-0 items-center gap-2 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                         >
+                          {tab.pinned && (
+                            <Pin
+                              aria-hidden="true"
+                              data-testid="tab-pin-icon"
+                              className="size-3 shrink-0 -rotate-45 text-sp-accent"
+                            />
+                          )}
                           {!isActive && (
                             <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
                           )}
@@ -491,23 +447,27 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         </button>
                       )}
 
-                      <button
-                        type="button"
-                        aria-label={`close ${displayName}`}
-                        // Out of the tab order: Delete closes the focused tab, and a
-                        // close stop per tab makes the strip slow to tab through.
-                        tabIndex={-1}
-                        onClick={() => requestClose(tab.id)}
-                        className={cn(
-                          'inline-flex items-center justify-center size-4 rounded-[5px]',
-                          'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
-                          'hover:bg-sp-hover text-sp-muted hover:text-sp-text',
-                          'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                          isActive && 'opacity-70'
-                        )}
-                      >
-                        <X className="size-3" aria-hidden="true" />
-                      </button>
+                      {/* Pinned tabs drop the hover X so a stray click can't close
+                        them; Close stays in the context menu and on middle-click. */}
+                      {!tab.pinned && (
+                        <button
+                          type="button"
+                          aria-label={`close ${displayName}`}
+                          // Out of the tab order: Delete closes the focused tab, and a
+                          // close stop per tab makes the strip slow to tab through.
+                          tabIndex={-1}
+                          onClick={() => requestClose(tab.id)}
+                          className={cn(
+                            'inline-flex items-center justify-center size-4 rounded-[5px]',
+                            'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                            'hover:bg-sp-hover text-sp-muted hover:text-sp-text',
+                            'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
+                            isActive && 'opacity-70'
+                          )}
+                        >
+                          <X className="size-3" aria-hidden="true" />
+                        </button>
+                      )}
                     </div>
                   </ContextMenuTrigger>
                   <ContextMenuContent>
@@ -557,6 +517,14 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       </ContextMenuItem>
                     )}
                     <ContextMenuSeparator />
+                    <ContextMenuItem className="gap-2" onClick={() => togglePinTab(tab.id)}>
+                      {tab.pinned ? (
+                        <PinOff className="size-3.5" aria-hidden="true" />
+                      ) : (
+                        <Pin className="size-3.5" aria-hidden="true" />
+                      )}
+                      {tab.pinned ? 'Unpin tab' : 'Pin tab'}
+                    </ContextMenuItem>
                     <ContextMenuItem onClick={() => duplicateTab(tab.id)}>
                       Duplicate
                     </ContextMenuItem>
@@ -578,12 +546,15 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       </ContextMenuSubContent>
                     </ContextMenuSub>
                     <ContextMenuSeparator />
-                    <ContextMenuItem disabled={tabIndex === 0} onClick={() => moveTab(tab.id, -1)}>
+                    <ContextMenuItem
+                      disabled={!canMoveTab(tabs, tabIndex, -1)}
+                      onClick={() => moveTab(tab.id, -1)}
+                    >
                       Move left
                       <MenuShortcut id="move-tab-left" />
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={tabIndex === tabs.length - 1}
+                      disabled={!canMoveTab(tabs, tabIndex, 1)}
                       onClick={() => moveTab(tab.id, 1)}
                     >
                       Move right
@@ -597,7 +568,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       Close others
                     </ContextMenuItem>
                     <ContextMenuItem
-                      disabled={tabs[tabs.length - 1]?.id === tab.id}
+                      disabled={tabsClosedBy(tabs, { kind: 'right', id: tab.id }).length === 0}
                       onClick={() => requestBulkClose({ kind: 'right', id: tab.id })}
                     >
                       Close tabs to the right
