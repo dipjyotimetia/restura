@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import {
   hasCompletedOnboarding,
   markOnboardingComplete,
-} from '@/components/shared/WelcomeOnboarding';
+} from '@/components/shared/onboardingState';
 import { useWelcomeAutoDismiss } from './useWelcomeAutoDismiss';
 
 /**

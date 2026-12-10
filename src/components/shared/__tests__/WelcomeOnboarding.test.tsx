@@ -116,4 +116,9 @@ describe('WelcomeOnboarding privacy step', () => {
     });
     expect(await screen.findByText('Send your first request')).toBeInTheDocument();
   });
+
+  it('opens immediately with openOnMount (lazily mounted after the replay event)', () => {
+    render(<WelcomeOnboarding autoOpen={false} openOnMount />);
+    expect(screen.getByText('Send your first request')).toBeInTheDocument();
+  });
 });
