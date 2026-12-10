@@ -387,6 +387,33 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
       expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
     });
 
+    // A root name that differs only in case is the root on a case-insensitive
+    // disk (macOS, Windows) and a stray file on Linux: never guess, fail closed.
+    it('refuses a case-variant root file in the working tree', async () => {
+      write('OpenCollection.yml', rootWithInlineItem);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error).toBeInstanceOf(GitError);
+      expect(error.code).toBe('invalid-collection-file');
+      expect(error.message).toMatch(/OpenCollection\.yml/);
+      expect(error.message).toMatch(/lower-case/i);
+      expect(subjects()).toEqual(['baseline']);
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
+    it('refuses a case-variant root file in an unpushed commit (history)', async () => {
+      write('OpenCollection.YAML', rootWithInlineItem);
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'case variant root']);
+      git(['rm', '-q', 'OpenCollection.YAML']);
+      git(['commit', '-q', '-m', 'drop it']);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error).toBeInstanceOf(GitError);
+      expect(error.code).toBe('invalid-collection-file');
+      expect(error.message).toMatch(/OpenCollection\.YAML/);
+      expect(error.message).toMatch(/rewrite|reset --soft/i);
+      expect(net.calls.some((c) => c[0] === 'push')).toBe(false);
+    });
+
     it('explains history rewriting for an unreadable file in an unpushed commit', async () => {
       write('users/get-users.yaml', 'info: [unclosed\n');
       git(['commit', '-q', '-am', 'broken']);
@@ -464,6 +491,21 @@ describe.skipIf(!gitAvailable)('git sync against real git (network stubbed)', ()
   // --- Important 2: collection in a subdirectory of a dirty repo ---
   describe('collection in a subdirectory', () => {
     beforeEach(() => setup('api'));
+
+    it('refuses a case-variant root in an unpushed commit, but not one outside the collection', async () => {
+      writeFileSync(path.join(root, 'OpenCollection.yml'), 'outside: true\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'outside file']);
+      await expect(gitSync(dir)).resolves.toMatchObject({ status: 'synced', pushed: true });
+      write('Opencollection.yml', 'info: {}\n');
+      git(['add', '-A']);
+      git(['commit', '-q', '-m', 'case variant root']);
+      git(['rm', '-q', 'api/Opencollection.yml']);
+      git(['commit', '-q', '-m', 'drop it']);
+      const error = (await gitSync(dir).catch((e: unknown) => e)) as GitError;
+      expect(error.code).toBe('invalid-collection-file');
+      expect(error.message).toContain('api/Opencollection.yml');
+    });
 
     it('commits and pushes, leaving outside files alone, when no merge is needed', async () => {
       writeFileSync(path.join(root, 'notes.txt'), 'scratch\n');

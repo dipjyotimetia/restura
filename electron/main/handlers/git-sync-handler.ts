@@ -22,7 +22,7 @@
  */
 
 import type { Stats } from 'node:fs';
-import { lstat, readFile } from 'node:fs/promises';
+import { lstat, readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { GitSyncCommit, GitSyncPull, GitSyncResult } from '@shared/git-types';
 import { loadCollectionDirectory } from '@shared/opencollection/node/fs-reader';
@@ -202,6 +202,22 @@ const MANIFEST_FILE = '.restura-managed-files.json';
 const ROOT_FILES = ['opencollection.yml', 'opencollection.yaml'];
 const FOLDER_META = '_folder.yaml';
 
+/**
+ * A name that is a root file name in another letter case (OpenCollection.yml).
+ * On a case-insensitive disk (macOS, Windows) the reader takes it as the root;
+ * on Linux it is a stray file. Sync never guesses which: it fails closed.
+ */
+function caseVariantRoot(names: Iterable<string>): string | null {
+  for (const name of names) {
+    if (!ROOT_FILES.includes(name) && ROOT_FILES.includes(name.toLowerCase())) return name;
+  }
+  return null;
+}
+
+function caseVariantRootMessage(name: string): string {
+  return `${name} differs from a collection root file name only in letter case. Rename it to the lower-case opencollection.yml (or remove it)`;
+}
+
 function isRequestItem(value: unknown): boolean {
   try {
     assertBoundedDocument(value);
@@ -257,6 +273,25 @@ async function countSecretsAtRevision(
       `Sync blocked: ${file} in unpushed commit ${rev.slice(0, 7)} cannot be read as a collection file (${error instanceof Error ? error.message : String(error)}). Fixing it in a later commit is not enough, because this commit would still be pushed. ${REWRITE_HINT}`,
       'invalid-collection-file'
     );
+  // Every root-level name in this commit, not only the changed ones.
+  const listed = await tryGit(dir, [
+    'ls-tree',
+    '-z',
+    '--name-only',
+    rev,
+    ...(layout.prefix ? ['--', layout.prefix] : []),
+  ]);
+  const variant = caseVariantRoot(
+    [...(listed ?? '').split('\0'), ...files]
+      .filter((p) => p.startsWith(layout.prefix))
+      .map((p) => p.slice(layout.prefix.length))
+  );
+  if (variant !== null) {
+    throw new GitError(
+      `Sync blocked: unpushed commit ${rev.slice(0, 7)} contains ${layout.prefix}${variant}. ${caseVariantRootMessage(variant)}. Fixing it in a later commit is not enough, because this commit would still be pushed. ${REWRITE_HINT}`,
+      'invalid-collection-file'
+    );
+  }
   // Resolve the root exactly like the reader: .yml first, then .yaml. Only the
   // chosen file is the root; a sibling opencollection.yaml is a request file.
   let root: OpenCollection | null = null;
@@ -318,8 +353,16 @@ function isFolderMeta(value: unknown): boolean {
   return folderSchema.safeParse(value).success;
 }
 
+class CaseVariantRootError extends Error {
+  constructor(fileName: string) {
+    super(caseVariantRootMessage(fileName));
+  }
+}
+
 /** Root document on disk, resolved like the reader (.yml first, then .yaml). */
 async function readWorkingRoot(dir: string): Promise<OpenCollection> {
+  const variant = caseVariantRoot(await readdir(dir));
+  if (variant !== null) throw new CaseVariantRootError(variant);
   for (const name of ROOT_FILES) {
     const target = path.join(dir, name);
     try {
@@ -375,10 +418,18 @@ async function collectCommittablePaths(
   let managed: Set<string>;
   let secrets: number;
   try {
+    // Root first: a case-variant root fails closed before the reader can guess.
+    const root = await readWorkingRoot(dir);
     const loaded = await loadCollectionDirectory(dir);
     managed = new Set(loaded.managedFiles);
-    secrets = countWithRootItems(await readWorkingRoot(dir), loaded.collection.items ?? []);
+    secrets = countWithRootItems(root, loaded.collection.items ?? []);
   } catch (error) {
+    if (error instanceof CaseVariantRootError) {
+      throw new GitError(
+        `Sync blocked: ${error.message}, then sync again.`,
+        'invalid-collection-file'
+      );
+    }
     throw new GitError(
       `Sync blocked: the collection could not be read as OpenCollection files (${error instanceof Error ? error.message : String(error)}). Fix or remove the invalid file, then sync again.`,
       'invalid-collection-file'
