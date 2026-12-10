@@ -211,9 +211,24 @@ export async function syncCollection(input: SyncCollectionInput): Promise<SyncRe
         // through it (parse → always-on redaction → layout) so a secret
         // typed into the merge editor never reaches the bucket or the base.
         if ([...answers.values()].some((content) => content !== null)) {
-          const clean = prepareCollectionForSync(
-            layoutFilesToCollection(Object.fromEntries(merged), input.binding.collectionId)
-          ).files;
+          let clean: Record<string, string>;
+          try {
+            clean = prepareCollectionForSync(
+              layoutFilesToCollection(Object.fromEntries(merged), input.binding.collectionId)
+            ).files;
+          } catch (error) {
+            // A hand-edited answer the layout reader accepts but the collection
+            // parser cannot read (e.g. a mapping with no `info`) throws a raw
+            // TypeError deep in the parser. Report it as the bad resolution it is.
+            if (error instanceof SyncIntegrityError) throw error;
+            const edited = [...answers]
+              .filter(([, content]) => content !== null)
+              .map(([path]) => path);
+            throw new SyncIntegrityError(
+              `The resolved content for ${edited.join(', ')} is not a valid collection file.`,
+              'resolution'
+            );
+          }
           for (const [path, content] of answers) {
             if (content === null) continue;
             const redacted = clean[path];

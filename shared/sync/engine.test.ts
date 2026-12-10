@@ -566,6 +566,17 @@ describe('syncCollection', () => {
       expect((err as SyncIntegrityError).code).toBe('resolution');
     });
 
+    it('refuses a resolved YAML object with no info section instead of crashing', async () => {
+      const { provider, b, local, answer } = await conflicted();
+      // A mapping the layout reader accepts but the collection parser cannot read.
+      const err = await run(provider, b, local, { resolutions: answer('just: text\n') }).catch(
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(SyncIntegrityError);
+      expect((err as SyncIntegrityError).code).toBe('resolution');
+      expect((err as Error).message).toMatch(/is not a valid collection file/);
+    });
+
     it('keeps asking when a resolution is missing for a conflicted path', async () => {
       const { provider, b, local } = await conflicted();
       const again = await run(provider, b, local, { resolutions: {} });
