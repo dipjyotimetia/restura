@@ -29,6 +29,15 @@ import type {
 } from '@/types';
 import { requestClientCertForPlatform } from './lib/clientCertPersistence';
 import {
+  type BulkCloseSplit,
+  nextActiveAfter,
+  pinnedFirst,
+  splitCloseAll,
+  splitCloseOthers,
+  splitCloseToRight,
+  togglePinned,
+} from './lib/tabPinning';
+import {
   createTabFromRequest,
   findTabIndex,
   type MigratedRequestState,
@@ -61,6 +70,8 @@ interface RequestState {
   closeOtherTabs: (id: string) => void;
   closeAllTabs: () => void;
   closeTabsToRight: (id: string) => void;
+  /** Pin or unpin a tab; pinned tabs sit first and survive bulk closes. */
+  togglePinTab: (id: string) => void;
   /**
    * Recently closed tabs, newest last. In-memory only (not persisted) and
    * capped, so a reload starts fresh. Feeds `reopenClosedTab`.
@@ -275,6 +286,22 @@ export const useRequestStore = create<RequestState>()(
       const initialTab = createTabFromRequest(createDefaultHttpRequest());
       // The tab an untagged `setLoading(true)` started on (legacy callers).
       let untaggedLoadingTabId: string | null = null;
+      /** Commit a bulk close (others / all / to the right); pinned tabs are already in `kept`. */
+      const applyBulkClose = (
+        state: RequestState,
+        { kept, removed }: BulkCloseSplit,
+        fallbackActive?: string
+      ): void => {
+        if (removed.length === 0) return;
+        const activeTabId = nextActiveAfter(kept, state.activeTabId, fallbackActive);
+        set({
+          tabs: kept,
+          activeTabId,
+          ...activeLoadingPatch(state.loadingTabIds, kept, activeTabId),
+          closedTabs: rememberClosed(state.closedTabs, removed),
+        });
+        dispatchTabCleanup(removed.map((t) => t.id));
+      };
       return {
         tabs: [initialTab],
         activeTabId: initialTab.id,
@@ -354,51 +381,32 @@ export const useRequestStore = create<RequestState>()(
             .map((id) => byId.get(id))
             .filter((t): t is RequestTab => Boolean(t));
           if (reordered.length !== state.tabs.length) return;
-          set({ tabs: reordered });
+          // A drag can't move an unpinned tab ahead of a pinned one.
+          set({ tabs: pinnedFirst(reordered) });
+        },
+
+        togglePinTab: (id) => {
+          const tabs = togglePinned(get().tabs, id);
+          if (tabs) set({ tabs });
         },
 
         closeOtherTabs: (id) => {
           const state = get();
-          const keep = state.tabs.find((t) => t.id === id);
-          if (!keep) return;
-          const removedTabs = state.tabs.filter((t) => t.id !== id);
-          set({
-            tabs: [keep],
-            activeTabId: keep.id,
-            ...activeLoadingPatch(state.loadingTabIds, [keep], keep.id),
-            closedTabs: rememberClosed(state.closedTabs, removedTabs),
-          });
-          dispatchTabCleanup(removedTabs.map((t) => t.id));
+          if (findTabIndex(state.tabs, id) === -1) return;
+          // "Close others" always lands on the tab it was invoked on.
+          applyBulkClose({ ...state, activeTabId: id }, splitCloseOthers(state.tabs, id));
         },
 
         closeAllTabs: () => {
           const state = get();
-          set({
-            tabs: [],
-            activeTabId: null,
-            loadingTabIds: [],
-            isLoading: false,
-            closedTabs: rememberClosed(state.closedTabs, state.tabs),
-          });
-          dispatchTabCleanup(state.tabs.map((t) => t.id));
+          applyBulkClose(state, splitCloseAll(state.tabs));
         },
 
         closeTabsToRight: (id) => {
           const state = get();
           const idx = findTabIndex(state.tabs, id);
           if (idx === -1) return;
-          const removedTabs = state.tabs.slice(idx + 1);
-          if (removedTabs.length === 0) return;
-          const kept = state.tabs.slice(0, idx + 1);
-          const activeKept = kept.some((t) => t.id === state.activeTabId);
-          const nextActive = activeKept ? state.activeTabId : id;
-          set({
-            tabs: kept,
-            activeTabId: nextActive,
-            ...activeLoadingPatch(state.loadingTabIds, kept, nextActive),
-            closedTabs: rememberClosed(state.closedTabs, removedTabs),
-          });
-          dispatchTabCleanup(removedTabs.map((t) => t.id));
+          applyBulkClose(state, splitCloseToRight(state.tabs, idx), id);
         },
 
         reopenClosedTab: () => {
@@ -408,7 +416,7 @@ export const useRequestStore = create<RequestState>()(
           // Fresh tab id: cleanup listeners already tore down the old one.
           const tab: RequestTab = { ...last, id: uuidv4() };
           set({
-            tabs: [...state.tabs, tab],
+            tabs: pinnedFirst([...state.tabs, tab]),
             activeTabId: tab.id,
             isLoading: false,
             closedTabs: state.closedTabs.slice(0, -1),
