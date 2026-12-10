@@ -6,6 +6,8 @@ The full CLI reference lives in [`cli/README.md`](../../cli/README.md) — the s
 - `restura workflow run` — binding-only OWS workflows from an OpenCollection workspace
 - `restura agent eval` — headless AI Lab Agent Suites and Agent Bundles
 - the interactive wizard, supported collection formats and protocols, scripts, variables, and exit codes
+- remote sources for `restura run` ([ADR 0047](../adr/0047-collection-sync-and-sharing.md)): an end-to-end-encrypted share link (key in the link or in `RESTURA_SHARE_KEY`; `--allow-localhost` / `--allow-private-ips` for a self-hosted share server) and `s3://<bucket>/[prefix/]<collectionId>`, a read-only pull of a bucket-synced collection (`--s3-endpoint`, `--s3-region`, `--s3-path-style`, `--s3-require-encryption`; credentials from the AWS credential chain; `RESTURA_SYNC_PASSPHRASE` for an encrypted bucket)
+- `restura import <share-link|share-file> -o <file>` — decrypt a share to OpenCollection YAML (`--key` or `RESTURA_SHARE_KEY` for a share file, `--force` to overwrite); exits `0` when written, `2` on any error
 
 ```bash
 npm install -g restura-cli   # Node.js 24+; the binary is `restura`
@@ -22,7 +24,7 @@ Supported protocols in collection runs: HTTP, GraphQL, gRPC (unary), SSE, WebSoc
 |---|---|
 | `0` | Every request passed and at least one request ran. Skipped items (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds) are not requests: they neither fail the run nor count as "a request ran" |
 | `1` | A request failed or errored; no request ran (empty collection or filter, or only skipped items); the run was interrupted (first SIGINT / SIGTERM cancels cooperatively and the partial result is reported); or `--fail-on-skip` was set and an item was skipped |
-| `2` | Internal error or invalid input: missing collection, bad flag or reporter name, I/O failure, a Postman input over the caps, `--strict-import` with a non-empty import report |
+| `2` | Internal error or invalid input: missing collection, bad flag or reporter name, I/O failure, a Postman input over the caps, `--strict-import` with a non-empty import report, a share link or `s3://` source that cannot be opened (bad link or key, no AWS credentials, missing passphrase, nothing synced at that prefix) |
 | `130` | A second SIGINT / SIGTERM while the first is still cancelling (forced exit) |
 
 `--reporter json --output run.json` writes the run as one JSON document. Its contract is [`run-result.schema.json`](./run-result.schema.json) (JSON Schema 2020-12):

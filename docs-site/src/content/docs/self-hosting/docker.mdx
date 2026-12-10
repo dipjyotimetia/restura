@@ -15,7 +15,7 @@ docker run -p 3000:3000 \
   ghcr.io/dipjyotimetia/restura:latest
 ```
 
-All user data lives in the browser's IndexedDB — the server is **stateless**.
+All user data lives in the browser's IndexedDB — the server is **stateless**. The one opt-in exception is [share links](/guides/share-links/) (`SHARE_ENABLED=true`): the server then stores client-side-encrypted collection ciphertext under `SHARE_DIR`, with its expiry and a SHA-256 hash of the delete token. It never stores the decryption key or an IP address. Mount a volume at `SHARE_DIR` if shares must survive a container restart.
 
 <Aside type="caution" title="Browser access needs reverse-proxy auth">
 The token protects `/api/*` for scripted callers, but the stock image's web UI can't send it, so requests from the page are rejected with `401`. For browser use, put Cloudflare Access in front and set `REQUIRE_CF_ACCESS=true`, or have another authenticating proxy add the token header — see [Reverse proxy](/self-hosting/reverse-proxy/).
@@ -52,7 +52,10 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 | `CF_ACCESS_TEAM_DOMAIN` | Access team name, or `<team>.cloudflareaccess.com`. Required with `REQUIRE_CF_ACCESS` | |
 | `CF_ACCESS_AUD` | Access application audience (AUD) tag. Required with `REQUIRE_CF_ACCESS` | |
 | `ENVIRONMENT` | Anything other than `development` enforces the full SSRF guard. `development` alone does **not** allow localhost upstreams on Node: loopback targets (requests, upstream proxy, WebSocket) also need `DEV_BYPASS_AUTH=true` | unset (treated as production) |
-| `ALLOW_PRIVATE_IPS` | Allow RFC 1918 / link-local upstreams (still blocks cloud-metadata / credential endpoints and loopback) | `false` |
+| `ALLOW_PRIVATE_IPS` | Allow RFC 1918 / link-local upstreams (still blocks cloud-metadata / credential endpoints and loopback). Also governs the bucket endpoint of [S3 bucket sync](/guides/s3-bucket-sync/) (`/api/sync/s3`), so a MinIO on your network needs it | `false` |
+| `SHARE_ENABLED` | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = `501` | `false` |
+| `SHARE_DIR` | Directory for share ciphertext + metadata. Expired shares are swept hourly | `./shares` (relative to the working directory) |
+| `SHARE_MAX_CREATES_PER_DAY` | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies | unset = no global cap |
 | `ALLOWED_ORIGIN` | Comma-separated `Origin` allowlist (supports `*` wildcards). Under `DEV_BYPASS_AUTH` it is also the list of cross-origin browsers the bypass admits | unset = no cross-origin access (same-origin only) |
 | `RESTURA_STATIC_ROOT` | Path to the SPA bundle | `/app/dist/web` |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | Outbound proxy for upstream requests (lowercase variants also work); `NO_PROXY` hosts bypass it. A per-request upstream proxy set in the app takes precedence | unset = direct |

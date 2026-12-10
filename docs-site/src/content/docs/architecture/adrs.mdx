@@ -55,6 +55,7 @@ timeline
   2026-11-07 : 0043 — Electron Git runtime hardening
   2026-12-04 : 0045 — Execution event schema
              : 0046 — Policy decision layer
+  2026-12-09 : 0047 — Collection sync and sharing
 ```
 
 <CardGrid>
@@ -282,6 +283,11 @@ timeline
     title="0046 — Policy decision layer"
     description="A pure decide() function, a single-use Approval ledger and rule builders give agents, MCP and the assistant one testable policy decision above the unchanged SSRF and broker enforcers."
     href="/architecture/adrs/0046-policy-decision-layer/"
+  />
+  <LinkCard
+    title="0047 — Collection sync and sharing"
+    description="Opt-in, account-free sync and sharing through storage the user owns (synced folder, one-click git Sync, end-to-end-encrypted share links, an S3-compatible bucket). One always-redact path; Restura never stores a collection it can read."
+    href="/architecture/adrs/0047-collection-sync-and-sharing/"
   />
 </CardGrid>
 

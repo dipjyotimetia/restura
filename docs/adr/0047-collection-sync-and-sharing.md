@@ -1,8 +1,10 @@
 # ADR 0047: Opt-in Collection Sync and Sharing Through Storage the User Owns
 
-**Status:** Accepted, 2026-12-09. Phase 0 (shared foundation) landed with this record; phases 1-4 follow. Builds on [ADR 0007](./0007-secret-ref-pattern.md) (SecretRef handles), [ADR 0043](./0043-electron-git-runtime-hardening.md) (hook-free system Git) and the structured merge used by the desktop Git dialog. Revises the "Cloud sync and shared workspaces" non-goal in `docs/ROADMAP.md`.
+**Status:** Accepted, 2026-12-09. Implemented 2026-12-10: phases 0-4 (shared foundation, folder sync, git Sync, share links, S3 bucket sync), the **Settings → General → Collection sync & sharing** toggle and the Electron main-side gate (invariant 6). Everything stays opt-in and off by default. Builds on [ADR 0007](./0007-secret-ref-pattern.md) (SecretRef handles), [ADR 0043](./0043-electron-git-runtime-hardening.md) (hook-free system Git) and the structured merge used by the desktop Git dialog. Revises the "Cloud sync and shared workspaces" non-goal in `docs/ROADMAP.md`.
 
 ## Context
+
+_This section records the situation before the decision; it is kept as written. Everything described in **Decision** has since shipped._
 
 Teams that use Restura share collections today by committing an OpenCollection directory to Git, or by exporting a file and sending it. Both work, but:
 
@@ -11,7 +13,7 @@ Teams that use Restura share collections today by committing an OpenCollection d
 - sharing one collection with one person means an export file in chat, with no protection if it leaks;
 - the desktop Git dialog has every step (status, commit, fetch, merge, push) but no single "Sync" action.
 
-`docs/ROADMAP.md` lists "Cloud sync and shared workspaces" as a non-goal because "your data stays on your machine". The product-tree entry `team-sync` was `exploring` an "encrypted relay you host, no cloud account". The constraint is the point of the product: no Restura account, no Restura-held plaintext.
+`docs/ROADMAP.md` listed "Cloud sync and shared workspaces" as a non-goal because "your data stays on your machine". The product-tree entry `team-sync` was then `exploring` an "encrypted relay you host, no cloud account" (it now describes the four shipped channels). The constraint is the point of the product: no Restura account, no Restura-held plaintext.
 
 ## Decision
 

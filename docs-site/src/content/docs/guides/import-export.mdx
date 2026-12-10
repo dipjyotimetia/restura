@@ -78,6 +78,14 @@ and DNS safety policy. The result goes through the usual import review, so
 nothing is added until you confirm it. See [Deep links](/guides/debugging-tools/#deep-links)
 for the other `restura://` routes.
 
+An encrypted [share link](/guides/share-links/) opens the same way on desktop:
+`restura://share?origin=https%3A%2F%2F<host>&id=<id>&k=<key>`, with an optional
+`a=<api-origin>` when the share is stored on a different API origin than the
+app. `origin` and `a` must be public `https` origins. The link opens the import
+dialog and downloads nothing until you confirm; the share is then decrypted on
+this device (the key is never sent) and goes through the usual import review. On web and self-host, open the `https://<host>/#/s/<id>?k=<key>` link
+directly or paste it into **Import → URL**.
+
 ## Export
 
 From the collection menu:

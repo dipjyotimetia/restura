@@ -43,6 +43,7 @@ The template runs in a sandboxed iframe with scripts allowed, but with no same-o
 | `restura://collection?id=<collection-id>` | Selects that collection in the sidebar |
 | `restura://request?id=<saved-request-id>` | Opens that saved request in a tab |
 | `restura://settings?section=security` | Opens Settings at that section |
+| `restura://share?origin=<app origin>&[a=<api origin>&]id=<share-id>&k=<key>` | Opens an encrypted [share link](/guides/share-links/) in the import review; it is decrypted on this device |
 
 For `import`, `format` is optional and may be `postman`, `insomnia`, `openapi`, `opencollection`, `hoppscotch`, `bruno` or `http`. The source must be a public URL without embedded credentials, and the download is HTTPS-only. Nothing is downloaded until you choose **Download preview** in the import dialog; every redirect and target passes the normal URL and DNS checks, and the result goes through the usual import review before anything is saved. See [Desktop deep-link imports](/guides/import-export/#desktop-deep-link-imports).
 

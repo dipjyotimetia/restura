@@ -149,6 +149,16 @@ When Restura acts as an MCP server ([ADR 0041](/architecture/adrs/0041-mcp-contr
 - **No secrets in, no self-escalation.** Credential fields accept only `{{variable}}` references, secrets are typed by the user, and no tool can read or change MCP settings, keys, the vault, or proxy and TLS configuration.
 - **Residual risk.** Response bodies are third-party data: pattern-based redaction can miss an unusually named credential, and a response can attempt prompt injection. Sends are always approved by the user for that reason.
 
+## Collection sync and share links
+
+Opt-in and off by default ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)): one **Settings → General → Collection sync & sharing** toggle, which the `collections.sync` kill switch can veto. Restura never holds a collection it can read.
+
+- **One always-redact path.** Share links and bucket sync upload only what `prepareCollectionForSync` returns: auth fields, credential-named headers and secret variables are always blanked (there is no "include secrets" option), secret handles travel as handles, private variables and environments are dropped. Custom headers, bodies and scripts are not scanned.
+- **Ciphertext only, key in the fragment.** A share is encrypted on your device with AES-256-GCM under a fresh key that lives only in the link's `#` fragment, which is never sent to a server. The server accepts only an encrypted envelope and stores no key, no delete token (only its SHA-256) and no IP. Reading a share (`GET /api/share/:id`) is public on purpose: without the key the ciphertext is useless.
+- **The bucket signer follows the SSRF guard.** `/api/sync/s3` signs one S3 operation per request and sends it through the same SSRF guard as `/api/proxy` (self-host follows `ALLOW_PRIVATE_IPS`), never follows redirects, and never stores the per-request credentials. Desktop keeps the bucket key as a keychain handle; web keeps it in memory for the session.
+- **Main-side gate (desktop).** Electron main starts closed and refuses folder-sync and bucket-sync operations until the renderer reports both the opt-in and the kill switch on; git Sync needs the kill switch. It is defence in depth, not a security boundary.
+- **git Sync secret scan.** git Sync refuses to commit inline secrets, and scans every outgoing commit before it pushes, including commits made outside Restura. It reports a count, never the values.
+
 ## Worker auth gate
 
 The deployed Cloudflare Worker requires one of:
@@ -172,6 +182,7 @@ CSRF defences that hold even with the bypass on:
 - [ADR 0027 — Telemetry and privacy-preserving usage signal](/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics/)
 - [ADR 0029 — Digest auth via challenge-retry](/architecture/adrs/0029-digest-auth-challenge-retry/)
 - [ADR 0036 — NTLM as a desktop-only fetcher handshake](/architecture/adrs/0036-ntlm-desktop-fetcher-handshake/)
+- [ADR 0047 — Collection sync and sharing](/architecture/adrs/0047-collection-sync-and-sharing/)
 </Aside>
 
 ## Reporting

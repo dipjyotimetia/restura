@@ -14,7 +14,7 @@ Legend: ✅ supported · ⚠️ partial / paid / behind sign-in · ❌ not suppo
 | Feature | **Restura** | Postman | Hoppscotch | Bruno | Insomnia | Thunder Client | Yaak | HTTPie Desktop |
 |---|:---:|:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 | **No account required** | ✅ | ❌ | ✅ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
-| **Local-only data (no cloud sync)** | ✅ | ❌ | ⚠️ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
+| **Local-only data (no vendor-hosted sync)** | ✅ | ❌ | ⚠️ | ✅ | ⚠️ | ✅ | ✅ | ✅ |
 | **Open source** | ✅ (MIT) | ❌ | ✅ (MIT) | ✅ (MIT) | ❌ since 2023 | ❌ | ✅ | ⚠️ |
 | **Web app** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ (VS Code) | ❌ | ❌ |
 | **Native desktop app** | ✅ Mac/Win/Linux | ✅ | ⚠️ (Tauri) | ✅ | ✅ | ❌ | ✅ | ✅ |
@@ -49,7 +49,7 @@ This table reflects feature availability **in the free / open-source tier** of e
 
 <CardGrid>
   <Card title="You care about privacy" icon="seti:lock">
-    No account. No cloud sync. No behavioural tracking. Opt-out crash and error reports (redacted, disable in Settings) and desktop session health (a random install ID, same setting) are the telemetry. Desktop AI chat and AI Lab also send request context to the provider you configure. Collections, history, and secrets stay on your machine — plaintext IndexedDB on web, encrypted Dexie plus the OS keychain on desktop. Same goes for self-hosted Docker.
+    No account. No Restura-hosted sync: optional, off-by-default sync and sharing use storage you own (a synced folder, git, encrypted share links, your S3 bucket). No behavioural tracking. Opt-out crash and error reports (redacted, disable in Settings) and desktop session health (a random install ID, same setting) are the telemetry. Desktop AI chat and AI Lab also send request context to the provider you configure. Collections, history, and secrets stay on your machine — plaintext IndexedDB on web, encrypted Dexie plus the OS keychain on desktop. Same goes for self-hosted Docker.
   </Card>
   <Card title="You work with multiple protocols" icon="puzzle">
     HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, **Kafka**, **MQTT**, and **MCP** in one tool. Most clients give you 2–4 of these. Restura is the broadest free option.

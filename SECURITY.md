@@ -204,6 +204,10 @@ Restura implements comprehensive URL validation to prevent Server-Side Request F
 
 **Recommendation**: Be cautious with sensitive data in requests. Consider using environment variables for secrets and clearing history regularly. Store desktop credentials as secret handles rather than inline values.
 
+### Collection Sync and Share Links
+
+Opt-in and off by default (Settings → General → Collection sync & sharing; ADR-0047). Share links and bucket sync always go through one redaction path (`prepareCollectionForSync`), so inline auth secrets and secret variables never leave the machine; custom headers, bodies and scripts are not scanned, so review them before sharing. Share links are encrypted client-side and the key lives only in the URL fragment: anyone holding the full link can read the collection until it expires or is revoked. `GET /api/share/:id` is public by design because it serves ciphertext only. Operators who enable a share store (`SHARE_BUCKET` / `SHARE_ENABLED`) on an internet-facing deployment should keep `/api/*` behind auth and set `SHARE_MAX_CREATES_PER_DAY` plus a storage quota. See [docs/security.md](docs/security.md#collection-sync-and-share-links).
+
 ### Proxy Support
 
 Restura supports proxy configuration which can be used to route requests through corporate proxies or testing tools. Be aware that:

@@ -1195,26 +1195,10 @@ export const features: Feature[] = [
     'collections',
     'team-sync',
     'Account-free team sync',
-    'Opt-in collection sync and sharing through storage you own: a synced folder, one-click git Sync, end-to-end-encrypted share links and your own S3-compatible bucket. No Restura account; inline secrets never leave your machine.',
-    'in-progress',
+    'Opt-in, off-by-default collection sync and sharing through storage you own: a synced folder and one-click git Sync on desktop, end-to-end-encrypted share links and your own S3-compatible bucket everywhere. No Restura account; inline secrets never leave your machine and environments stay local.',
+    'shipped',
     all,
-    undefined,
-    [],
-    {
-      today:
-        'Teams share collections through Git today. The shared sync foundation is in place (ADR 0047): a single export path that redacts secrets by header name and secret slot, an encrypted envelope and a structured 3-way merge that merges header, param and variable rows one by one. Stripping environment-derived values is still pending, and no sync channel is wired to the app yet.',
-      milestones: [
-        done('Sync design record (ADR 0047)'),
-        done('Row-level structured 3-way merge'),
-        done('Encrypted share envelope'),
-        done('Name- and slot-based secret redaction for sync exports'),
-        todo('Strip environment-derived values before sync'),
-        todo('Synced-folder conflict-copy detection'),
-        todo('One-click git Sync'),
-        todo('End-to-end-encrypted share links'),
-        todo('Bring-your-own S3 bucket sync'),
-      ],
-    }
+    '/architecture/adrs/0047-collection-sync-and-sharing/'
   ),
   entry(
     'automation',
