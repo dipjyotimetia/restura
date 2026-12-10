@@ -41,6 +41,8 @@ export interface PrimaryActionProps {
   liveIcon?: React.ReactNode;
   /** Disables the idle action (e.g. empty URL). Never disables Cancel/Disconnect. */
   disabled?: boolean;
+  /** Why the action is disabled; shown as a hover hint while `disabled` (idle state only). */
+  disabledReason?: string;
   /** Accessible names per state; default to the visible label + protocol noun. */
   ariaLabel?: Partial<Record<PrimaryActionState, string>>;
   className?: string;
@@ -59,6 +61,7 @@ export function PrimaryAction({
   liveLabel = 'Disconnect',
   liveIcon,
   disabled,
+  disabledReason,
   ariaLabel,
   className,
   'data-testid': testId,
@@ -107,7 +110,7 @@ export function PrimaryAction({
     );
   }
 
-  return (
+  const button = (
     <Button
       type="button"
       variant="cta"
@@ -127,6 +130,14 @@ export function PrimaryAction({
         </Kbd>
       )}
     </Button>
+  );
+  // A disabled <button> swallows pointer events, so the hint lives on a wrapper.
+  return disabled && disabledReason ? (
+    <span title={disabledReason} className="inline-flex shrink-0">
+      {button}
+    </span>
+  ) : (
+    button
   );
 }
 PrimaryAction.displayName = 'PrimaryAction';
