@@ -1,0 +1,20 @@
+{
+  "version": 2,
+  "state": {
+    "environments": [
+      {
+        "id": "env-1",
+        "name": "Staging",
+        "variables": [
+          {
+            "id": "var-host",
+            "key": "host",
+            "value": "staging.example.com",
+            "enabled": true
+          }
+        ]
+      }
+    ],
+    "activeEnvironmentId": "env-1"
+  }
+}

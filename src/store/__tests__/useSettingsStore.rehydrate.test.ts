@@ -57,16 +57,19 @@ describe('useSettingsStore — migrate', () => {
     if (!fn) throw new Error('settings store has no migrate');
     return fn;
   };
-  const orientationAfter = (version: number) => {
+  const orientationAfter = async (version: number) => {
     const settings = { ...fresh().settings, layoutOrientation: 'vertical' };
-    const migrated = migrate()({ settings }, version) as {
+    const migrated = (await migrate()({ settings }, version)) as {
       settings: { layoutOrientation: string };
     };
     return migrated.settings.layoutOrientation;
   };
 
-  it('flips vertical to horizontal only for stores from before v4', () => {
-    expect([3, 4, 5].map((version) => [version, orientationAfter(version)])).toMatchInlineSnapshot(`
+  it('flips vertical to horizontal only for stores from before v4', async () => {
+    const results = await Promise.all(
+      [3, 4, 5].map(async (version) => [version, await orientationAfter(version)])
+    );
+    expect(results).toMatchInlineSnapshot(`
       [
         [
           3,

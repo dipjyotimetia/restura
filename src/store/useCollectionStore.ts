@@ -10,10 +10,11 @@ import { materializeLegacySocketIo } from '@shared/opencollection/stream-items';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
-import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
+import { mapPersistedArray, passthroughStep } from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { validateCollection } from '@/lib/shared/store-validators';
 import type { Collection, CollectionItem } from '@/types';
@@ -166,8 +167,39 @@ interface CollectionState {
   ) => void;
 }
 
-/** Persisted schema version: `persist` and the newer-row guard both read it. */
+/** Persisted schema version: one step per bump below; the newer-row guard reads it too. */
 const COLLECTION_STORE_VERSION = 5;
+
+/**
+ * One step per version bump. Each step is total (a malformed collection is
+ * kept as it was), so an upgrade never quarantines a user's collections.
+ * __tests__/storeUpgrades.test.ts hydrates a fixture of every released version.
+ */
+export const collectionMigrationSteps: MigrationStep[] = [
+  // v1 rows lived in localStorage; the Dexie move kept the shape.
+  passthroughStep(1, 'dexie-storage'),
+  // v3: auth secrets widened to SecretValue (ADR-0007).
+  {
+    name: 'auth-secret-values',
+    fromVersion: 2,
+    apply: (state) => ({
+      state: mapPersistedArray(state, 'collections', (c) =>
+        migrateCollectionAuthSafely(c as Collection)
+      ),
+    }),
+  },
+  // v4: WebSocket / Socket.IO placeholder folders became native items (#1209).
+  {
+    name: 'native-stream-items',
+    fromVersion: 3,
+    apply: (state) => ({
+      state: mapPersistedArray(state, 'collections', (c) => migrateCollectionToV4(c as Collection)),
+    }),
+  },
+  // v5: per-request client-cert key material dropped on web. The scrub is in
+  // `merge`; the bump makes zustand rewrite rows stored before it.
+  passthroughStep(4, 'web-client-cert-rewrite'),
+];
 
 /**
  * `merge` only scrubs memory: a same-version row (e.g. a restored backup) would
@@ -293,14 +325,11 @@ export const useCollectionStore = create<CollectionState>()(
           }),
         })),
     }),
-    {
-      name: 'collection-storage',
-      // v3: SecretValue widening (ADR-0007); v4: WebSocket / Socket.IO
-      // placeholder folders → native items (#1209); v5: per-request client-cert
-      // key material dropped on web (the bump makes zustand rewrite the row so
-      // plaintext stored before v5 leaves disk; the scrub itself is in `merge`).
+    createPersistedStore<CollectionState>({
+      store: 'collections',
+      persistName: 'collection-storage',
       version: COLLECTION_STORE_VERSION,
-      storage: dexieStorageAdapters.collections(),
+      steps: collectionMigrationSteps,
       // #896: saved MCP credentials never reach the browser's unencrypted
       // IndexedDB (desktop passes through — its store is keychain-encrypted).
       // Pick data fields explicitly: spreading `state` would hand every action
@@ -312,22 +341,6 @@ export const useCollectionStore = create<CollectionState>()(
         ),
         activeCollectionId: state.activeCollectionId,
       }),
-      migrate: (persistedState, version) => {
-        if (holdNewerRow('collections', 'collection-storage', version, COLLECTION_STORE_VERSION)) {
-          return persistedState as CollectionState;
-        }
-        let state = persistedState as CollectionState | null;
-        if (state && version < 3 && Array.isArray(state.collections)) {
-          state = {
-            ...state,
-            collections: state.collections.map(migrateCollectionAuthSafely),
-          };
-        }
-        if (state && version < 4 && Array.isArray(state.collections)) {
-          state = { ...state, collections: state.collections.map(migrateCollectionToV4) };
-        }
-        return state as CollectionState;
-      },
       // Runs on every rehydrate (after `migrate` when the version changed):
       // web drops client-cert key material already sitting in IndexedDB.
       merge: (persistedState, currentState) => {
@@ -340,15 +353,12 @@ export const useCollectionStore = create<CollectionState>()(
         );
         return { ...merged, collections };
       },
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('Collection store rehydration failed:', error);
-        }
+      onRehydrate: (state) => {
         if (state) {
           console.debug('Collection store rehydrated from Dexie successfully');
           rewriteAfterHydrate.onHydrated(useCollectionStore);
         }
       },
-    }
+    })
   )
 );

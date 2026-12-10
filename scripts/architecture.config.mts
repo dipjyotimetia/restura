@@ -91,19 +91,17 @@ export const architecturePolicy: ArchitecturePolicy = {
       pattern: String.raw`\b(?:text|bg|border|ring|fill|stroke|from|to|via|outline|divide|shadow|decoration|accent|caret)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b`,
       max: 5,
     },
-    // RS-05: a persisted store gets its Dexie adapter, versioned migrate,
-    // quarantine and merge gate from createPersistedStore
+    // RS-05: a persisted store gets its Dexie adapter, versioned migration
+    // steps, quarantine and merge gate from createPersistedStore
     // (src/lib/shared/persistence/). Looking up `dexieStorageAdapters.<table>()`
-    // outside the factory means a hand-written zustand persist() block. The cap
-    // grandfathers the six multi-version stores whose monolithic migrate has not
-    // been split into steps yet (collections, history, settings, requestTabs,
-    // environments, aiLab); it may only go down.
+    // outside the factory means a hand-written zustand persist() block with a
+    // monolithic migrate. Every store is on the factory; keep it at zero.
     {
       name: 'hand-wired persist storage (dexieStorageAdapters.<table>() outside createPersistedStore)',
       pathPrefix: 'src/',
       extension: ['.ts', '.tsx'],
       pattern: String.raw`\bdexieStorageAdapters\.[A-Za-z]+\(`,
-      max: 6,
+      max: 0,
       hint: 'persist(..., createPersistedStore<State>({ store, persistName, version, steps })) from src/lib/shared/persistence/createPersistedStore.ts',
     },
     // CLAUDE.md "Secrets": no new persistence through window.localStorage —

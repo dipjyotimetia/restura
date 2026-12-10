@@ -984,21 +984,23 @@ extensions:
   });
 
   describe('migrate', () => {
-    it('passes a current-version blob through (with v<3 auth migration applied)', () => {
+    it('passes a current-version blob through (with v<3 auth migration applied)', async () => {
       const opts = useCollectionStore.persist.getOptions();
-      const result = (opts.migrate as (s: unknown, v: number) => unknown)(
+      const result = await (opts.migrate as (s: unknown, v: number) => unknown)(
         { collections: [{ id: 'fresh', name: 'F', items: [] }] },
         3
       );
       expect((result as { collections: Array<{ id: string }> }).collections[0]!.id).toBe('fresh');
     });
 
-    it('handles an empty/first-run blob without throwing', () => {
+    it('handles an empty/first-run blob without throwing', async () => {
       const opts = useCollectionStore.persist.getOptions();
-      expect(() => (opts.migrate as (s: unknown, v: number) => unknown)({}, 3)).not.toThrow();
+      await expect(
+        (opts.migrate as (s: unknown, v: number) => Promise<unknown>)({}, 3)
+      ).resolves.toBeDefined();
     });
 
-    it('v3 → v4 never rejects on a malformed collection: the others survive intact (#1209)', () => {
+    it('v3 → v4 never rejects on a malformed collection: the others survive intact (#1209)', async () => {
       const opts = useCollectionStore.persist.getOptions();
       const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
       const placeholder = {
@@ -1023,14 +1025,12 @@ extensions:
           throw new Error('corrupt');
         },
       });
-      const migrate = opts.migrate as (s: unknown, v: number) => unknown;
-      let result: { collections: Array<Collection | null> } | undefined;
-      expect(() => {
-        result = migrate({ collections: [good, nullItems, nested, exploding, null] }, 3) as {
-          collections: Array<Collection | null>;
-        };
-      }).not.toThrow();
-      const [g, n, ne, boom, nil] = result!.collections;
+      const migrate = opts.migrate as (s: unknown, v: number) => Promise<unknown>;
+      const result = (await migrate(
+        { collections: [good, nullItems, nested, exploding, null] },
+        3
+      )) as { collections: Array<Collection | null> };
+      const [g, n, ne, boom, nil] = result.collections;
       expect(g!.items[0]).toMatchObject({ name: 'Feed', type: 'request' });
       // Null entries are tolerated; the placeholder next to them is still upgraded.
       expect(n!.items[0]).toBeNull();
@@ -1085,10 +1085,10 @@ extensions:
           },
         },
       };
-      const result = (opts.migrate as (s: unknown, v: number) => unknown)(
+      const result = (await (opts.migrate as (s: unknown, v: number) => unknown)(
         { collections: [legacy] },
         3
-      ) as { collections: Array<Collection & { _oc?: { extensions?: object } }> };
+      )) as { collections: Array<Collection & { _oc?: { extensions?: object } }> };
       const col = result.collections[0]!;
       expect(col.items.map((i) => i.name)).toEqual(['Live', 'Root']);
       expect(col.items[0]!.items![0]).toMatchObject({
@@ -1102,10 +1102,10 @@ extensions:
       expect(out.extensions['x-other']).toEqual({ keep: true });
       // A collection without the legacy list is untouched (same reference).
       const fresh = { id: 'n', name: 'N', items: [] };
-      const again = (opts.migrate as (s: unknown, v: number) => unknown)(
+      const again = (await (opts.migrate as (s: unknown, v: number) => unknown)(
         { collections: [fresh] },
         3
-      ) as { collections: unknown[] };
+      )) as { collections: unknown[] };
       expect(again.collections[0]).toBe(fresh);
     });
   });
