@@ -22,8 +22,8 @@ test('accepts the pinned Node and npm versions', () => {
 });
 
 test('reports each mismatched tool separately', () => {
-  assert.deepEqual(verifyToolchain({ nodeVersion: '24.18.1', npmVersion: '12.0.1' }), [
-    'Node.js 24.18.0 is required; found 24.18.1.',
+  assert.deepEqual(verifyToolchain({ nodeVersion: '26.15.1', npmVersion: '12.0.1' }), [
+    'Node.js 26.15.0 is required; found 26.15.1.',
     'npm 12.1.0 is required; found 12.0.1.',
   ]);
 });
