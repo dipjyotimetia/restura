@@ -354,7 +354,7 @@ Selectors at `src/store/selectors.ts` expose tab-aware hooks: `useActiveTab()`, 
 
 ### Streaming and HTTP/2
 
-Restura streams `text/event-stream`, `application/x-ndjson`, and `application/jsonl` responses end-to-end instead of buffering. The shared protocol layer (Plan 1) was extended in Plan 4 with:
+Restura streams `text/event-stream`, `application/x-ndjson`, and `application/jsonl` responses end-to-end instead of buffering. The shared protocol layer (the HTTP core that moved the protocol logic into `shared/protocol/`) was later extended with streaming support:
 
 - `executeHttpProxyStreaming(spec, fetcher, options)` returns a `StreamingResponseHandle` whose `body: ReadableStream<Uint8Array>` is handed to the caller without buffering. Does NOT enforce `MAX_RESPONSE_SIZE` — streaming is unbounded by intent.
 - `shared/protocol/sse-parser.ts` — canonical W3C SSE event-frame parser (consumed by worker MCP, Electron SSE, and renderer SSE)
@@ -365,7 +365,7 @@ Restura streams `text/event-stream`, `application/x-ndjson`, and `application/js
 
 **Renderer:** `src/features/http/lib/streamingResponseReader.ts` consumes a `Response` as an `AsyncIterable<StreamEvent>` (sse | ndjson | raw + terminating end/error). The new `StreamingResponseViewer` (`src/components/shared/StreamingResponseViewer.tsx`) renders events incrementally via a tiny windowed-list helper (no `react-window` dep) with auto-scroll, pause/resume, and a "Jump to latest" pill.
 
-**Electron HTTP:** Migrated from `node:http`/`https` to `undici.request`. undici negotiates ALPN automatically, exposes `negotiatedProtocol` for HTTP/2 detection, and gives us streaming response bodies via `Readable.toWeb`. All Plan 1 features preserved: PAC resolution, HTTP/HTTPS proxy via `ProxyAgent`, SOCKS4/5 via a custom dispatcher that opens a fresh tunnel for every fetcher call (so a Digest retry or redirect hop targets its own SSRF-validated URL instead of reusing a closed tunnel bound to the first host), mTLS / CA via `Agent.connect`, DNS-rebind guard via `Agent.connect.lookup`. Redirects are owned solely by the shared `followRedirects` (the fetcher sends with `redirect: 'manual'`); Electron no longer wraps it in an outer redirect loop, so the 3xx statuses the follower doesn't follow (300, 304, 305, 306) are returned as-is, matching web and self-host, and Digest credentials or cookies are never re-sent outside the follower's cross-origin stripping.
+**Electron HTTP:** Migrated from `node:http`/`https` to `undici.request`. undici negotiates ALPN automatically, exposes `negotiatedProtocol` for HTTP/2 detection, and gives us streaming response bodies via `Readable.toWeb`. All features of the shared protocol layer are preserved: PAC resolution, HTTP/HTTPS proxy via `ProxyAgent`, SOCKS4/5 via a custom dispatcher that opens a fresh tunnel for every fetcher call (so a Digest retry or redirect hop targets its own SSRF-validated URL instead of reusing a closed tunnel bound to the first host), mTLS / CA via `Agent.connect`, DNS-rebind guard via `Agent.connect.lookup`. Redirects are owned solely by the shared `followRedirects` (the fetcher sends with `redirect: 'manual'`); Electron no longer wraps it in an outer redirect loop, so the 3xx statuses the follower doesn't follow (300, 304, 305, 306) are returned as-is, matching web and self-host, and Digest credentials or cookies are never re-sent outside the follower's cross-origin stripping.
 
 **Response decoding (desktop):** undici returns compressed bytes as-is, so `electron/main/handlers/http-response-stream.ts` removes `Content-Encoding` itself: `gzip`/`x-gzip`, `br`, `deflate` and `zstd`, including stacked codings decoded in reverse order of application. Limits against decompression amplification: at most 3 stacked codings (a longer list is left raw); zstd frames are refused above an 8 MB window (`ZSTD_d_windowLogMax` 23, per RFC 9659) instead of zstd's 128 MB default; and the 10 MB `MAX_RESPONSE_SIZE` cap runs after **every** decode stage, so an intermediate layer that inflates past it fails the request even if the next layer would shrink it. When the body can't be decoded (unknown coding, or too many), the raw bytes are returned with `Content-Encoding` kept and a human-readable `bodyNotice` on the response, which the response viewer shows above the body. HEAD, 204 and 304 responses — and empty bodies — are never run through a decoder. The Worker and self-host paths rely on the runtime's `fetch`, which decodes on its own and never sets `bodyNotice`.
 
@@ -546,7 +546,7 @@ Auth that requires byte-for-byte signature fidelity (AWS SigV4, OAuth 1.0a, and 
 
 ### Sandbox
 
-User pre-request/test scripts run in a QuickJS WASM sandbox (`shared/scripts/script-executor.ts`) with a 64 MB memory limit and a 5 s execution-time limit for sync-only scripts (30 s when a host bridge — `pm.sendRequest`/`pm.vault`/`pm.cookies`/`rs.judge` — is in use, since a sub-request or keychain unwrap legitimately takes longer). No capability is ambient; each is an explicit, audited host bridge (no filesystem, no raw network). The renderer path is a compatibility re-export. The previous source-level regex blocklist (`dangerousPatterns`) was deleted in Plan 3 — it provided no security (the sandbox is the boundary) but broke legitimate user code.
+User pre-request/test scripts run in a QuickJS WASM sandbox (`shared/scripts/script-executor.ts`) with a 64 MB memory limit and a 5 s execution-time limit for sync-only scripts (30 s when a host bridge — `pm.sendRequest`/`pm.vault`/`pm.cookies`/`rs.judge` — is in use, since a sub-request or keychain unwrap legitimately takes longer). No capability is ambient; each is an explicit, audited host bridge (no filesystem, no raw network). The renderer path is a compatibility re-export. The previous source-level regex blocklist (`dangerousPatterns`) was deleted when scripts moved to the sandbox-only model — it provided no security (the sandbox is the boundary) but broke legitimate user code.
 
 ### Network — SSRF prevention
 
@@ -566,7 +566,7 @@ Stores built with `createPersistedStore` (`src/lib/shared/persistence/createPers
 
 - Hardened runtime enabled (macOS notarization)
 - Context isolation prevents renderer from accessing Node.js
-- IPC payloads validated with Zod before any processing (including the recursive `AuthConfigSchema` introduced in Plan 3 for sign-at-wire)
+- IPC payloads validated with Zod before any processing (including the recursive `AuthConfigSchema` introduced with sign-at-wire auth)
 - Rate limiting on all IPC handlers via per-handler keyed limiters (`createKeyedRateLimiter` in `electron/main/ipc/ipc-rate-limiter.ts`, buckets keyed on `webContents.id` and evicted eagerly on renderer destroy); the legacy single-bucket API has been removed
 - `webSecurity` is not disabled
 - Web permissions are default-deny: `session.defaultSession.setPermissionRequestHandler` / `setPermissionCheckHandler` reject every permission except `clipboard-sanitized-write` (used by copy buttons); any new permission requires an explicit allowlist change in `electron/main/main.ts` (see ADR-0026)

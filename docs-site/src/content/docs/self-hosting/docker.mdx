@@ -62,6 +62,9 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 | `RATE_LIMITER` | Rate-limiter backend. Use `map` (the Node default) or omit it. `binding` and `binding-shadow` need Cloudflare's Rate Limiting binding, so the Node server **exits at startup** if you set them | `map` |
 | `TRUST_PROXY` | If `true`, rate limiting keys on the client-IP header (`CF-Connecting-IP` / `True-Client-IP`) instead of the socket peer. Set only behind a reverse proxy that overwrites that header | `false` |
 | `DEV_BYPASS_AUTH` | Local development only — skips auth when `ENVIRONMENT=development`. Requests addressed to any host other than `localhost` / `127.0.0.1` / `[::1]` (DNS-rebinding defence), and browser requests from a foreign `Origin` (not same-origin, not in `ALLOWED_ORIGIN`), are still refused with `403`. **Never set this in production** | unset |
+| `DEV_BYPASS_ALLOW_REMOTE_PEER` | Local development only, and only with `DEV_BYPASS_AUTH=true` + `ENVIRONMENT=development`. The bypass normally admits only a loopback socket peer; a containerised dev stack sees the Docker bridge gateway as its peer, so this accepts a non-loopback peer. Use it only when the published port is bound to `127.0.0.1` (as `docker-compose.local.yml` does). **Never set this in production**: with the bypass on it removes the last network check | unset |
+
+`SHARE_BUCKET` (a Cloudflare R2 bucket binding for share links) and `RATE_LIMITER_BINDING` (Cloudflare's Rate Limiting binding) also appear in `worker/env.ts`, but they are **Cloudflare Worker bindings configured in `wrangler.jsonc`, not environment variables**, so they do nothing in this container. Self-host stores shares on the filesystem (`SHARE_ENABLED`, `SHARE_DIR`) and rate-limits with the in-process `map` limiter.
 
 ## Auth modes
 

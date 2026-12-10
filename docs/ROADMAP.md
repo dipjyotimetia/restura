@@ -1,6 +1,6 @@
 # Restura — Roadmap
 
-Current package version: **v1.19.0**
+Current package version: **v1.21.0**
 
 This is an honest picture of what's done, what's being worked on, and what's next. It's not a commitment or a sprint board — things move around based on what surfaces as the most painful problem.
 
@@ -73,7 +73,7 @@ Restura as an MCP server (desktop) — Claude Code, Codex, Claude Desktop and ot
 
 ### Contract specs
 
-Attach an OpenAPI spec to a collection and generate mock-server routes from it. Validating live responses against the spec is in progress (see below).
+Attach an OpenAPI spec to a collection and generate mock-server routes from it. The same spec validates HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). The CLI reads inline and file specs only: it does not yet fetch URL-sourced specs or honour folder-level spec overrides.
 
 ### Platforms
 
@@ -90,7 +90,7 @@ Web app (Cloudflare Pages + Worker), desktop app (Electron — macOS, Windows, L
 
 - **Test coverage** — currently patchy in places, working toward meaningful coverage on the protocol core and IPC layer.
 - **Accessibility** — keyboard navigation and screen reader support needs work, particularly in the workflow builder and response viewer.
-- **Contract testing** — shipped: a collection's attached OpenAPI spec validates HTTP responses on send (response pane *Contract* tab), in app collection runs (a violation fails the row) and in the CLI (`contract` field in the JSON report, JUnit failure, `--no-contract` to opt out). Remaining: fetch URL-sourced specs in the CLI and honour folder-level spec overrides there.
+- **Contract testing in the CLI** — fetch URL-sourced specs and honour folder-level spec overrides (see Contract specs above).
 - **Secret handle management** — migrate the remaining credential fields to desktop secret handles, offer conversion on import, and list handles in Settings ([ADR 0007](adr/0007-secret-ref-pattern.md)).
 
 ---

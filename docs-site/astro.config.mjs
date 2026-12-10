@@ -160,6 +160,9 @@ export default defineConfig({
             { label: 'Backup & restore', slug: 'guides/backup' },
             { label: 'Share links', slug: 'guides/share-links' },
             { label: 'S3 bucket sync', slug: 'guides/s3-bucket-sync' },
+            { label: 'Folder sync & Git Sync', slug: 'guides/folder-and-git-sync' },
+            { label: 'Proxy & TLS settings', slug: 'guides/network-settings' },
+            { label: 'Deep links', slug: 'guides/deep-links' },
           ],
         },
         {

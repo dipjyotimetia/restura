@@ -122,6 +122,9 @@ reports.
 | `PORT` / `HOST`      | No              | `3000` / `0.0.0.0`          | Bind address inside the container.                                                                  |
 | `VITE_ECHO_*_URL`    | No              | _(public echo.restura.dev)_ | **Build-time `--build-arg` only.** Replace the SPA's placeholder URLs with internal echo endpoints. |
 | `DEV_BYPASS_AUTH`    | _Never in prod_ | _(unset)_                   | Local dev only. With `ENVIRONMENT=development`, bypasses auth + allows localhost upstreams (HTTP, upstream proxy, WebSocket). Ignored without it. |
+| `DEV_BYPASS_ALLOW_REMOTE_PEER` | _Never in prod_ | _(unset)_            | Local dev only, with `DEV_BYPASS_AUTH=true` + `ENVIRONMENT=development`. The bypass otherwise admits only a loopback socket peer; this accepts a non-loopback one (a containerised dev stack sees the Docker bridge gateway). Use only with a `127.0.0.1`-only published port, as `docker-compose.local.yml` does. |
+
+`SHARE_BUCKET` (Cloudflare R2 binding for share links) and `RATE_LIMITER_BINDING` (Cloudflare Rate Limiting binding) also appear in `worker/env.ts`, but they are Cloudflare Worker bindings set in `wrangler.jsonc`, not environment variables, and have no effect in the Node container. Self-host uses the filesystem share store (`SHARE_ENABLED`, `SHARE_DIR`) and the in-process `map` limiter.
 
 ¹ At least one of `WORKER_PROXY_TOKEN` or `REQUIRE_CF_ACCESS=true` MUST be
 set. The Worker fails-closed with HTTP 503 otherwise.

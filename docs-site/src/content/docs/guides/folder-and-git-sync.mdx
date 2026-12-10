@@ -1,0 +1,59 @@
+---
+title: Folder sync and Git Sync
+description: Desktop-only collection sync. Keep a file-backed collection in a cloud-synced folder with conflict-copy merging, or sync it through Git with one button and an inline-secret check.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+Two desktop channels keep a **filesystem-backed collection** (an OpenCollection directory) in step across machines and people without a Restura account. Neither runs on web or self-host, which have no filesystem or system Git. For sharing and bucket sync see [Share links](/guides/share-links/) and [S3 bucket sync](/guides/s3-bucket-sync/).
+
+Sync is **off by default**. Turn on **Settings → General → Collection sync & sharing** (the `collections.sync` kill switch can turn it off for everyone, and the setting is then hidden). The desktop main process enforces the same gate. Git Sync needs only the kill switch to be on, not the opt-in.
+
+A collection uses **one channel**: a git-backed collection cannot also bind another sync channel (such as a bucket). Environments are not synced.
+
+## Folder sync
+
+Put the collection's folder inside a folder that an OS sync client already keeps up to date: iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Restura does not talk to those services; it watches the folder on disk. Once the opt-in is on, folder sync applies to your filesystem-backed collections.
+
+When two machines edit at once, the sync client leaves a **conflict copy** next to the original file. Restura recognises those copies and merges them against the version it last loaded from disk, using the same structured 3-way merge as the Git dialog. Lists such as headers, params and variables merge per row, so two people adding different headers do not conflict.
+
+| Provider | What happens |
+|---|---|
+| Dropbox, Nextcloud, Syncthing | The copy is applied automatically when only one side changed or the merge combines both cleanly. |
+| iCloud, OneDrive | Look-alike copies always go to the resolver. |
+| Copies found when sync is first enabled | Always go to the resolver. |
+
+Anything that is not applied automatically opens the **Synced folder conflict** dialog, where you resolve conflicting fields. For a file that is not really a conflict, **Keep both (not a conflict)** leaves both files alone. Resolving writes the merged file and removes the copy.
+
+Safety behaviour:
+
+- Before Restura overwrites the original or removes a copy, it archives both in the app's `sync-conflicts` data folder.
+- If you have unsaved edits when an external change arrives, the merge happens in memory and stays unsaved. Nothing unsaved is written to disk.
+- If the window holds secret values that exist only in memory (an inline token, a credential-like header, param or variable), Restura does not merge into them. You choose **Keep local** or **Load external**. Secret values held only in memory do not survive a restart; after one, the files on disk are authoritative. Move such values to the [vault](/guides/secrets/) to avoid the prompt.
+- Placeholder files and partial downloads from sync clients are ignored.
+
+Restura also asks before reloading a collection from disk when an in-app Git operation (checkout, pull, merge, discard or Sync) changed the files and the reload would drop in-memory secret values. This applies to every file collection, with or without folder sync.
+
+<Aside type="caution">
+The CLI reads a synced folder as it is. A conflict copy that desktop would merge, for example `ping (conflicted copy).yaml`, loads in the CLI as an extra request. Resolve conflicts on desktop before a CLI run.
+</Aside>
+
+## Git Sync
+
+For a git-backed collection, the **Sync** button in the desktop Git dialog does the routine in one step. It uses your system Git, with hooks disabled, and your own credential manager or SSH agent. Restura stores no Git credentials.
+
+In order, Sync:
+
+1. Checks that the changed paths are collection files. Other changed paths are refused and listed, so Sync never commits them for you.
+2. Scans the collection for inline secrets.
+3. Commits the collection files (the optional **Sync note** becomes part of the commit message).
+4. Fetches, then fast-forwards, or merges through the structured conflict resolver when history diverged.
+5. Scans every commit that is about to be pushed, then pushes. The first push publishes the branch.
+
+If there is no remote, Sync asks for a remote URL and then continues. If the merge has conflicts, Sync pauses; resolve them in the dialog and choose **Continue sync**. If the push is rejected because the remote moved, sync again to merge the new commits. Sync also refuses a detached HEAD.
+
+### Secret refusal
+
+Sync **refuses to commit or push inline secrets**: tokens, passwords or secret variables stored as plain values. The error says how many it found; move them to the [vault](/guides/secrets/) or an environment, then sync again. The check also covers commits you made earlier but have not pushed. Removing a secret in a later commit is not enough, because the earlier commit would still be pushed. Rewrite the unpushed history first (for example amend, or `git reset --soft` to the remote branch), then sync again.
+
+Sync also stops when an unpushed commit contains an unsafe path or a file too large to scan, or when more commits would be pushed than it scans. In that last case, push from a terminal after checking the history yourself.
