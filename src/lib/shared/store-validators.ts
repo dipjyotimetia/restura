@@ -609,6 +609,7 @@ export const appSettingsSchema = z
     requestResponseSplit: z.number().min(0).max(100).optional().catch(undefined),
     streamSplit: z.number().min(0).max(100).optional().catch(undefined),
     sidebarCollapsed: z.boolean().optional().catch(undefined),
+    sidebarWidth: z.number().min(0).max(4000).optional().catch(undefined),
     codegenLanguage: z.string().max(32).optional().catch(undefined),
     allowLocalhost: z.boolean().optional().catch(undefined),
     allowPrivateIPs: z.boolean().optional().catch(undefined),

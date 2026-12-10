@@ -49,6 +49,7 @@ import { isConnectionMode } from '@/types';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from './components/FirstRunWelcome';
 import { NoOpenTabs } from './components/NoOpenTabs';
 import { RequestWorkspace } from './components/RequestWorkspace';
+import { clampSidebarWidth, SidebarResizeHandle } from './components/SidebarResizeHandle';
 import { WindowFileDrop } from './components/WindowFileDrop';
 import { useFirstRunWelcome } from './useFirstRunWelcome';
 
@@ -191,6 +192,17 @@ export default function Home() {
     if (!isSidebarOverlay) setOverlayOpen(false);
   }, [isSidebarOverlay]);
   const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
+  // Persisted column width; `liveSidebarWidth` tracks an in-progress drag.
+  const savedSidebarWidth = clampSidebarWidth(settings.sidebarWidth);
+  const [liveSidebarWidth, setLiveSidebarWidth] = useState<number | null>(null);
+  const sidebarWidth = liveSidebarWidth ?? savedSidebarWidth;
+  const commitSidebarWidth = useCallback(
+    (width: number) => {
+      setLiveSidebarWidth(null);
+      updateSettings({ sidebarWidth: width });
+    },
+    [updateSettings]
+  );
   const toggleSidebar = useCallback(() => {
     if (isSidebarOverlay) {
       setOverlayOpen((o) => !o);
@@ -474,12 +486,17 @@ export default function Home() {
           <motion.div
             key="sidebar-panel"
             initial={{ width: 0, opacity: 0 }}
-            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: 268, opacity: 1 }}
-            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: sidebarWidth, opacity: 1 }}
+            // Follow the pointer 1:1 while dragging; animate collapse/expand.
+            transition={
+              liveSidebarWidth === null
+                ? { duration: 0.18, ease: [0.4, 0, 0.2, 1] }
+                : { duration: 0 }
+            }
             className={
               isSidebarOverlay
                 ? 'absolute inset-y-0 left-0 z-40 overflow-hidden bg-sp-surface shadow-elevation-2'
-                : 'shrink-0 overflow-hidden'
+                : 'relative shrink-0 overflow-hidden'
             }
             data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
             // Collapsed: out of the tab order and the accessibility tree.
@@ -491,6 +508,13 @@ export default function Home() {
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
             />
+            {!isSidebarOverlay && !sidebarHidden && (
+              <SidebarResizeHandle
+                width={sidebarWidth}
+                onResize={setLiveSidebarWidth}
+                onCommit={commitSidebarWidth}
+              />
+            )}
           </motion.div>
         </ClientHydration>
 
