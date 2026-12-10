@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { dirname, resolve as resolvePath } from 'node:path';
+import { resolve as resolvePath } from 'node:path';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
 import { HtmlReporter } from '../reporters/html.js';
@@ -237,11 +237,11 @@ export function registerRunCommand(program: Command): void {
  * cooperative first-signal cancel. A plain path has nothing to clean.
  */
 export function registerRunCollectionCleanup(
-  resolved: { path: string; cleanup?: () => void },
+  resolved: { path: string; tempDir?: string },
   proc?: Parameters<typeof registerTempDirCleanup>[1]
 ): void {
-  if (!resolved.cleanup) return;
-  registerTempDirCleanup(dirname(resolved.path), proc);
+  if (!resolved.tempDir) return;
+  registerTempDirCleanup(resolved.tempDir, proc);
 }
 
 /**

@@ -735,11 +735,6 @@ export function __setPersistedCollectionIdsReaderForTests(
 }
 
 /**
- * Bindings whose collection exists neither in this window nor in the freshly
- * read persisted collections. An unreadable row yields none: never remove
- * credentials on a view that may be stale.
- */
-/**
  * Bindings stored outside the in-memory store: main's list on desktop, the
  * Dexie bindings table on web. They exist even while sync is off or before the
  * store hydrates. A failed read adds nothing.
@@ -752,6 +747,11 @@ async function readPersistedBindings(): Promise<S3SyncBindingInfo[]> {
   }
 }
 
+/**
+ * Bindings whose collection exists neither in this window nor in the freshly
+ * read persisted collections. An unreadable row yields none: never remove
+ * credentials on a view that may be stale.
+ */
 export async function findDisconnectedBindings(): Promise<S3SyncBindingInfo[]> {
   const persisted = await collectionIdsReader();
   if (persisted === null) return [];

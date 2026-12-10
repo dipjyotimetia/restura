@@ -115,7 +115,8 @@ export const integrationApi: IntegrationApi = {
     },
     acknowledge: (deliveryId) => ipcRenderer.invoke(IPC.deepLink.acknowledge, { deliveryId }),
     fetchImport: (url) => ipcRenderer.invoke(IPC.deepLink.fetchImport, { url }),
-    fetchShare: (url, network) => ipcRenderer.invoke(IPC.deepLink.fetchShare, { url, network }),
+    fetchShare: (url, network, source) =>
+      ipcRenderer.invoke(IPC.deepLink.fetchShare, { url, network, ...(source ? { source } : {}) }),
   },
   secrets: {
     store: invoke<ElectronAPI['secrets']['store']>(IPC.secret.store),

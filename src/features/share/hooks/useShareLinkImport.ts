@@ -1,4 +1,4 @@
-import { parseShareUrl, type ShareLinkParts } from '@shared/share';
+import { parseShareUrl, type ShareImportRequest, type ShareLinkParts } from '@shared/share';
 import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { SHARE_LINK_IMPORT_EVENT } from '../lib/shareClient';
@@ -12,15 +12,16 @@ let pendingFromLocation: ShareLinkParts | undefined;
  *
  * - the web URL `https://<host>/#/s/<id>?k=<key>` (hash router path `/s/:id`):
  *   parsed from `window.location`, then the address bar is reset to `#/` so
- *   the key does not linger in the URL or the back/forward history entry;
+ *   the key does not linger in the URL or the back/forward history entry
+ *   (source `user`: the user opened it);
  * - the `restura:share-link-import` event (desktop `restura://share` deep
- *   links, via DeepLinkCoordinator).
+ *   links, via DeepLinkCoordinator, source `deep-link`: public HTTPS only).
  */
 export function useShareLinkImport(openImportDialog: () => void): {
-  shareSource: ShareLinkParts | undefined;
+  shareSource: ShareImportRequest | undefined;
   clearShareSource: () => void;
 } {
-  const [shareSource, setShareSource] = useState<ShareLinkParts | undefined>();
+  const [shareSource, setShareSource] = useState<ShareImportRequest | undefined>();
   const location = useLocation();
   const navigate = useNavigate();
 
@@ -31,7 +32,7 @@ export function useShareLinkImport(openImportDialog: () => void): {
       return;
     }
     if (pendingFromLocation) {
-      setShareSource(pendingFromLocation);
+      setShareSource({ parts: pendingFromLocation, source: 'user' });
       pendingFromLocation = undefined;
       openImportDialog();
     }
@@ -39,7 +40,7 @@ export function useShareLinkImport(openImportDialog: () => void): {
 
   useEffect(() => {
     const onShare = (event: Event) => {
-      setShareSource((event as CustomEvent<ShareLinkParts>).detail);
+      setShareSource((event as CustomEvent<ShareImportRequest>).detail);
       openImportDialog();
     };
     window.addEventListener(SHARE_LINK_IMPORT_EVENT, onShare);

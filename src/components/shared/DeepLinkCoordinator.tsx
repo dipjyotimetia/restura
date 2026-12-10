@@ -52,12 +52,16 @@ function applyDeepLink(payload: DeepLinkPayload): boolean {
       return true;
     case 'share':
       // Review-gated: opens the import dialog; nothing downloads until confirmed.
-      requestShareImport({
-        origin: payload.origin,
-        ...(payload.api ? { api: payload.api } : {}),
-        id: payload.id,
-        key: payload.key,
-      });
+      // A deep link downloads from public HTTPS origins only.
+      requestShareImport(
+        {
+          origin: payload.origin,
+          ...(payload.api ? { api: payload.api } : {}),
+          id: payload.id,
+          key: payload.key,
+        },
+        'deep-link'
+      );
       return true;
   }
 }

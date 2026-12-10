@@ -21,6 +21,7 @@ import {
 } from '@/lib/shared/feature-flags';
 import { useSettingsStore } from '../useSettingsStore';
 import { isCollectionSyncOptedIn } from './collectionSyncAllowed';
+import { whenSettingsHydrated } from './whenSettingsHydrated';
 
 export interface CollectionSyncGateState {
   optIn: boolean;
@@ -41,29 +42,13 @@ export interface CollectionSyncGateDeps {
 /** How long startup waits for /api/feature-flags before pushing the fail-open value. */
 export const FLAG_WAIT_MS = 3000;
 
-function waitForSettingsHydration(): Promise<void> {
-  const persist = useSettingsStore.persist;
-  if (!persist || persist.hasHydrated()) return Promise.resolve();
-  return new Promise((resolve) => {
-    const unsubscribe = persist.onFinishHydration(() => {
-      unsubscribe();
-      resolve();
-    });
-    // Hydration may have finished between the check and the subscription.
-    if (persist.hasHydrated()) {
-      unsubscribe();
-      resolve();
-    }
-  });
-}
-
 function defaultDeps(): CollectionSyncGateDeps {
   const bridge =
     typeof window !== 'undefined' ? window.electron?.collections?.setSyncGate : undefined;
   const readOptIn = () => isCollectionSyncOptedIn();
   return {
     setGate: bridge ? (state) => bridge(state) : null,
-    waitForSettings: waitForSettingsHydration,
+    waitForSettings: whenSettingsHydrated,
     waitForFlags: fetchFlags,
     readOptIn,
     readFlag: () => getFlag(COLLECTION_SYNC_FLAG),

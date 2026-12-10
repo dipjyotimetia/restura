@@ -5,10 +5,11 @@
  * - create/revoke talk to this deployment's `/api/share` (Worker or self-host);
  * - opening this app's own links fetches its API directly; others go through an
  *   SSRF-guarded download: on web the Worker's `/api/import/fetch` (public
- *   origins only), on desktop the `deepLinks.fetchShare` IPC, which honours
- *   the user's Security settings (Allow localhost / Allow private IPs) so a
- *   self-host share on the LAN opens, as with the CLI's --allow-* flags. Only
- *   the share id is ever sent; the key stays in this renderer.
+ *   origins only), on desktop the `deepLinks.fetchShare` IPC. A link the user
+ *   pasted honours their Security settings (Allow localhost / Allow private
+ *   IPs) so a self-host share on the LAN opens, as with the CLI's --allow-*
+ *   flags; a `restura://share` deep link stays public HTTPS only. Only the
+ *   share id is ever sent; the key stays in this renderer.
  */
 import {
   downloadShareCollection,
@@ -17,7 +18,9 @@ import {
   SHARE_DELETE_TOKEN_HEADER,
   type ShareCreateResponse,
   ShareError,
+  type ShareImportRequest,
   type ShareLinkParts,
+  type ShareLinkSource,
   type ShareTtl,
   shareErrorForStatus,
 } from '@shared/share';
@@ -115,8 +118,15 @@ export async function revokeShare(origin: string, id: string, deleteToken: strin
   throw await errorFrom(response);
 }
 
-/** Download + decrypt. Returns OpenCollection YAML for the import review; never imports. */
-export async function openShareLink(parts: ShareLinkParts): Promise<string> {
+/**
+ * Download + decrypt. Returns OpenCollection YAML for the import review; never
+ * imports. `source` is where the link came from: a deep link downloads from
+ * public HTTPS origins only, a link the user pasted honours their settings.
+ */
+export async function openShareLink(
+  parts: ShareLinkParts,
+  source: ShareLinkSource = 'user'
+): Promise<string> {
   const base = ownApiBase(parts.origin);
   if (base !== null) {
     // This app's own link: its configured API (VITE_WORKER_URL) or same-origin.
@@ -132,22 +142,29 @@ export async function openShareLink(parts: ShareLinkParts): Promise<string> {
     return openShareResponse(await response.text(), parts.key);
   }
   // Another Restura instance (its a= API origin when split). Errors keep their type.
-  return downloadShareCollection(parts, fetchShareCiphertext);
+  return downloadShareCollection(parts, (url) => fetchShareCiphertext(url, source));
 }
+
+const PUBLIC_ONLY = { allowLocalhost: false, allowPrivateIPs: false } as const;
 
 /**
  * Desktop: main's share download, with the user's Security settings (same
- * defaults as HTTP requests and bucket sync). Web: the Worker's remote import,
- * public origins only.
+ * defaults as HTTP requests and bucket sync) for a link they pasted, public
+ * HTTPS only for a deep link (main enforces it too). Web: the Worker's remote
+ * import, public origins only.
  */
-async function fetchShareCiphertext(url: string): Promise<string> {
+async function fetchShareCiphertext(url: string, source: ShareLinkSource): Promise<string> {
   const fetchShare = getElectronAPI()?.deepLinks?.fetchShare;
   if (!fetchShare) return fetchRemoteArtifact(url);
   const settings = useSettingsStore.getState().settings;
-  const result = await fetchShare(url, {
-    allowLocalhost: settings.allowLocalhost !== false,
-    allowPrivateIPs: settings.allowPrivateIPs === true,
-  });
+  const network =
+    source === 'deep-link'
+      ? PUBLIC_ONLY
+      : {
+          allowLocalhost: settings.allowLocalhost !== false,
+          allowPrivateIPs: settings.allowPrivateIPs === true,
+        };
+  const result = await fetchShare(url, { ...network }, source);
   if (!result.ok) throw new Error(result.error);
   return result.text;
 }
@@ -169,6 +186,7 @@ export function downloadShareFile(envelope: EncryptedEnvelopeV1, collectionName:
 export const SHARE_LINK_IMPORT_EVENT = 'restura:share-link-import';
 export const SHARE_COLLECTION_EVENT = 'restura:share-collection';
 
-export function requestShareImport(parts: ShareLinkParts): void {
-  window.dispatchEvent(new CustomEvent(SHARE_LINK_IMPORT_EVENT, { detail: parts }));
+export function requestShareImport(parts: ShareLinkParts, source: ShareLinkSource): void {
+  const detail: ShareImportRequest = { parts, source };
+  window.dispatchEvent(new CustomEvent(SHARE_LINK_IMPORT_EVENT, { detail }));
 }

@@ -108,8 +108,16 @@ export function assertTrustedSender(
 }
 
 /**
+ * A payload failed its channel's schema. Lets a caller tell a schema
+ * rejection from an untrusted frame or a handler failure.
+ */
+export class IpcValidationError extends Error {
+  override name = 'IpcValidationError';
+}
+
+/**
  * Validates IPC input using a Zod schema
- * Throws a descriptive error if validation fails
+ * Throws a descriptive IpcValidationError if validation fails
  */
 export function validateIpcInput<T>(schema: z.ZodType<T>, data: unknown, channel: string): T {
   try {
@@ -129,7 +137,7 @@ export function validateIpcInput<T>(schema: z.ZodType<T>, data: unknown, channel
         receivedType: data === null ? 'null' : Array.isArray(data) ? 'array' : typeof data,
       });
 
-      throw new Error(`Invalid IPC payload for ${channel}: ${errorMessages}`);
+      throw new IpcValidationError(`Invalid IPC payload for ${channel}: ${errorMessages}`);
     }
     throw error;
   }

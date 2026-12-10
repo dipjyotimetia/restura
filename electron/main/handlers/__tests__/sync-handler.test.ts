@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import type { FetcherRequest, FetcherResponse } from '@shared/protocol/types';
@@ -419,6 +419,58 @@ describe('desktop bucket sync IPC', () => {
     } finally {
       setLogSink(consoleSink);
     }
+  });
+
+  it('keeps a corrupted binding and unknown fields byte-for-byte across writes (ADR 0014)', async () => {
+    await ipc(IPC.s3Sync.bind, bindInput);
+    const file = path.join(dir, 'bindings.json');
+    const stored = JSON.parse(await readFile(file, 'utf8'));
+    stored['col-1'].futureField = { nested: [1, 'two'] };
+    stored.broken = { collectionId: 'broken', bucket: 'SENTINEL', secretKeyHandle: 's3-sync:x' };
+    stored.mismatched = { ...stored['col-1'], collectionId: 'other' };
+    await writeFile(file, JSON.stringify(stored));
+    const before = JSON.parse(await readFile(file, 'utf8'));
+
+    expect(await ipc(IPC.s3Sync.bind, { ...bindInput, collectionId: 'col-2' })).toMatchObject({
+      ok: true,
+    });
+    const run = await ipc(IPC.s3Sync.sync, {
+      collectionId: 'col-1',
+      collection: collection('https://api.test/a'),
+    });
+    await ipc(IPC.s3Sync.commit, { collectionId: 'col-1', commitToken: run.result?.commitToken });
+    await ipc(IPC.s3Sync.unbind, { collectionId: 'col-2' });
+    // Re-binding the same location (new keys) keeps fields this build does not know.
+    await ipc(IPC.s3Sync.bind, { ...bindInput, secretAccessKey: 'ROTATED' });
+
+    const after = JSON.parse(await readFile(file, 'utf8'));
+    expect(JSON.stringify(after.broken)).toBe(JSON.stringify(before.broken));
+    expect(JSON.stringify(after.mismatched)).toBe(JSON.stringify(before.mismatched));
+    expect(after['col-1'].futureField).toEqual({ nested: [1, 'two'] });
+    expect(after['col-1'].lastRevision).toBeGreaterThan(0);
+    expect(after['col-2']).toBeUndefined();
+    const listed = await ipc(IPC.s3Sync.list, {});
+    expect((listed.result ?? []).map((b) => b.collectionId)).toEqual(['col-1']);
+    expect(listed.result?.[0]).not.toHaveProperty('futureField');
+  });
+
+  it('backs up an unreadable bindings file before a bind replaces it', async () => {
+    const file = path.join(dir, 'bindings.json');
+    await writeFile(file, '{not json');
+    expect(await ipc(IPC.s3Sync.bind, bindInput)).toMatchObject({ ok: true });
+    const names = await readdir(dir);
+    const backup = names.find((n) => n.startsWith('bindings.json.unreadable-'));
+    expect(backup).toBeDefined();
+    expect(await readFile(path.join(dir, backup as string), 'utf8')).toBe('{not json');
+    expect(Object.keys(JSON.parse(await readFile(file, 'utf8')))).toEqual(['col-1']);
+  });
+
+  it('gives the read-only list its own, larger rate budget', async () => {
+    for (let i = 0; i < 200; i++) {
+      expect(await ipc(IPC.s3Sync.list, {})).toMatchObject({ ok: true });
+    }
+    // Listing did not spend the budget bind / sync / commit share.
+    expect(await ipc(IPC.s3Sync.bind, bindInput)).toMatchObject({ ok: true });
   });
 
   it('refuses an untrusted frame outright and answers a bad payload with the envelope', async () => {

@@ -152,27 +152,41 @@ export async function importShare(
   }
 }
 
+/** A share link decrypted for `run`: the file, the private temp dir holding it, and its removal. */
+export interface MaterializedShareCollection {
+  path: string;
+  tempDir: string;
+  cleanup: () => void;
+}
+
 /** Decrypts a share URL to a temporary bundled OpenCollection file for `run`. */
 export async function materializeShareCollection(
   url: string,
   deps: ShareFetchDeps = {},
   net: ShareNetOpts = {},
   env: Env = process.env
-): Promise<{ path: string; cleanup: () => void }> {
+): Promise<MaterializedShareCollection> {
   const yaml = await readShareSource(url, net, deps, env);
   const dir = mkdtempSync(path.join(tmpdir(), 'restura-share-'));
   const file = path.join(dir, 'collection.yaml');
   writeFileSync(file, yaml, { mode: 0o600 });
-  return { path: file, cleanup: () => rmSync(dir, { recursive: true, force: true }) };
+  return {
+    path: file,
+    tempDir: dir,
+    cleanup: () => rmSync(dir, { recursive: true, force: true }),
+  };
 }
 
-/** `restura run <arg>`: a share link becomes a private temp file; anything else is a path. */
+/**
+ * `restura run <arg>`: a share link becomes a private temp file (with the temp
+ * dir to remove on exit); anything else is a path, with nothing to clean.
+ */
 export async function resolveRunCollection(
   arg: string,
   net: ShareNetOpts = {},
   deps: ShareFetchDeps = {},
   env: Env = process.env
-): Promise<{ path: string; cleanup?: () => void }> {
+): Promise<{ path: string } | MaterializedShareCollection> {
   if (!isShareUrl(arg, env)) return { path: arg };
   return materializeShareCollection(arg, deps, net, env);
 }

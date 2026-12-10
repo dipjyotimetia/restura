@@ -118,8 +118,9 @@ describe('restura import <share-url>', () => {
     expect(fetcher).not.toHaveBeenCalled();
     const shared = await resolveRunCollection(url, {}, deps);
     expect(shared.path).not.toBe(url);
+    expect('tempDir' in shared && shared.path.startsWith(shared.tempDir)).toBe(true);
     expect(readFileSync(shared.path, 'utf-8')).toContain('CLI Shared');
-    shared.cleanup?.();
+    if ('cleanup' in shared) shared.cleanup();
     expect(existsSync(shared.path)).toBe(false);
   });
 

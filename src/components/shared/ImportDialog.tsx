@@ -1,6 +1,6 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import type { DeepLinkImportFormat } from '@shared/deep-link';
-import { parseShareUrl, type ShareLinkParts } from '@shared/share';
+import { parseShareUrl, type ShareImportRequest } from '@shared/share';
 import { Check, Download, Lock, Upload, X } from 'lucide-react';
 import { type ChangeEvent, type DragEvent, useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
@@ -70,8 +70,8 @@ interface ImportDialogProps {
   deepLinkSource?: { url: string; format?: DeepLinkImportFormat };
   /** A file dropped on the window: its format is detected and it is staged for review. */
   droppedFile?: File | null;
-  /** An encrypted share link (ADR 0047): downloaded + decrypted only after confirmation. */
-  shareSource?: ShareLinkParts;
+  /** An encrypted share link (ADR 0047), fetched only after confirmation; deep links public-only. */
+  shareSource?: ShareImportRequest;
 }
 export default function ImportDialog({
   open,
@@ -442,9 +442,9 @@ export default function ImportDialog({
       'opencollection'
     );
 
-  const handleShareLinkImport = async (parts: ShareLinkParts) => {
+  const handleShareLinkImport = async ({ parts, source }: ShareImportRequest) => {
     try {
-      await stageShareYaml(await openShareLink(parts));
+      await stageShareYaml(await openShareLink(parts, source));
     } catch (error) {
       handleImportError(error);
     }
@@ -454,7 +454,7 @@ export default function ImportDialog({
     const remoteUrl = input.trim();
     if (!remoteUrl) return;
     const share = parseShareUrl(remoteUrl, { allowPathForm: true });
-    if (share) return handleShareLinkImport(share);
+    if (share) return handleShareLinkImport({ parts: share, source: 'user' });
     try {
       const text = await fetchRemoteArtifact(remoteUrl);
       const detected = detectRemoteFormat(text, remoteUrl);
@@ -643,7 +643,7 @@ export default function ImportDialog({
             {shareSource && (
               <ImportLinkReview
                 title="Review shared collection"
-                detail={`Encrypted share from ${new URL(shareSource.origin).host}`}
+                detail={`Encrypted share from ${new URL(shareSource.parts.origin).host}`}
                 note="Nothing has been downloaded yet. It is decrypted on this device and shown for review before anything is saved."
                 action="Download and decrypt"
                 onConfirm={() => handleShareLinkImport(shareSource)}

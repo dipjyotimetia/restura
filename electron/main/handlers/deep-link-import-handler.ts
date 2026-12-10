@@ -13,6 +13,8 @@ const ShareDownloadSchema = z
   .object({
     url: z.string().min(1).max(4096),
     network: z.object({ allowLocalhost: z.boolean(), allowPrivateIPs: z.boolean() }).strict(),
+    /** `deep-link`: a restura://share link, public HTTPS only whatever `network` says. */
+    source: z.enum(['deep-link', 'user']).optional(),
   })
   .strict();
 
@@ -93,13 +95,15 @@ function isShareCiphertextUrl(url: string): boolean {
 
 /**
  * Confirmation-gated downloader for a reviewed deep-link import (public HTTPS
- * only), and the share-link ciphertext download (ADR 0047). Share downloads
- * honour the user's desktop Security settings (Allow localhost / Allow private
- * IPs, sent by the renderer as S3 sync does), so a share on a self-host
- * instance on the LAN or on this machine can be opened, like the CLI's
- * --allow-localhost / --allow-private-ips. They are limited to the
- * `/api/share/<id>` path, `http:` only when localhost is allowed (as the CLI),
- * and never follow redirects.
+ * only), and the share-link ciphertext download (ADR 0047). A share link the
+ * user pasted honours their desktop Security settings (Allow localhost / Allow
+ * private IPs, sent by the renderer as S3 sync does), so a share on a
+ * self-host instance on the LAN or on this machine can be opened, like the
+ * CLI's --allow-localhost / --allow-private-ips. A `restura://share` deep link
+ * (source `deep-link`) stays public HTTPS only, as the generic deep-link
+ * import does. Share downloads are limited to the `/api/share/<id>` path,
+ * `http:` only when localhost is allowed (as the CLI), and never follow
+ * redirects.
  */
 export function registerDeepLinkImportIPC(): void {
   ipcMain.handle(
@@ -115,10 +119,12 @@ export function registerDeepLinkImportIPC(): void {
   );
   ipcMain.handle(
     IPC.deepLink.fetchShare,
-    createValidatedHandler(IPC.deepLink.fetchShare, ShareDownloadSchema, ({ url, network }) => {
+    createValidatedHandler(IPC.deepLink.fetchShare, ShareDownloadSchema, (input) => {
+      const { url } = input;
       if (!isShareCiphertextUrl(url)) {
         return Promise.resolve({ ok: false as const, error: 'Not a share download URL.' });
       }
+      const network = input.source === 'deep-link' ? PUBLIC_ONLY : input.network;
       return guardedDownload(url, network, {
         schemes: network.allowLocalhost ? ['https:', 'http:'] : ['https:'],
         accept: 'application/json',

@@ -52,7 +52,7 @@ describe('registerRunCollectionCleanup (share-link runs)', () => {
     const proc = new EventEmitter() as EventEmitter & { exit: (code: number) => void };
     const exits: number[] = [];
     proc.exit = (code) => void exits.push(code);
-    registerRunCollectionCleanup({ path: file, cleanup: () => undefined }, proc as never);
+    registerRunCollectionCleanup({ path: file, tempDir: dir }, proc as never);
     const cancelled: string[] = [];
     proc.on('SIGINT', () => void cancelled.push('SIGINT'));
     proc.emit('SIGINT', 'SIGINT');

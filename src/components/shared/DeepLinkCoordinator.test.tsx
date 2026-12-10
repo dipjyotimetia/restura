@@ -91,11 +91,11 @@ describe('DeepLinkCoordinator', () => {
       id: 'AbCdEfGhIjKlMnOpQrStUvWx',
       key,
     });
-    expect(h.requestShareImport).toHaveBeenCalledWith({
-      origin: 'https://share.example.com',
-      id: 'AbCdEfGhIjKlMnOpQrStUvWx',
-      key,
-    });
+    // Marked as a deep link, so its download stays public-HTTPS-only.
+    expect(h.requestShareImport).toHaveBeenCalledWith(
+      { origin: 'https://share.example.com', id: 'AbCdEfGhIjKlMnOpQrStUvWx', key },
+      'deep-link'
+    );
     expect(h.acknowledge).toHaveBeenCalledWith('deep-link-1');
     // A redelivery of the same envelope is deduped by delivery id.
     h.handler?.({

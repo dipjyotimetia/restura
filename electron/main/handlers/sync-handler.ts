@@ -41,8 +41,12 @@ import { app, ipcMain, type WebContents } from 'electron';
 import type { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { bindRendererCleanup } from '../ipc/connection-cleanup';
-import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
-import { assertTrustedSender, createValidatedEventHandler } from '../ipc/validators/boundary';
+import {
+  createKeyedRateLimiter,
+  type KeyedRateLimiter,
+  rateLimited,
+} from '../ipc/ipc-rate-limiter';
+import { createValidatedEventHandler, IpcValidationError } from '../ipc/validators/boundary';
 import {
   S3SyncBindSchema,
   S3SyncCollectionIdSchema,
@@ -161,16 +165,45 @@ const bindingsFile = () => path.join(deps.dataDir(), 'bindings.json');
 const baseFile = (collectionId: string) =>
   path.join(deps.dataDir(), 'base', `${collectionId}.json`);
 
-/** Bindings by collection id; an invalid entry (or a mismatched key) is ignored. */
-async function loadBindings(): Promise<Record<string, BindingRecord>> {
-  const raw = await readJson(bindingsFile());
-  if (raw === undefined) return {};
+/**
+ * bindings.json as read: `raw` is every entry exactly as stored, `valid` the
+ * entries that pass the schema under their own key (the only ones used or
+ * listed). Writes go back through `raw`, so an entry this build cannot read
+ * (corrupted, hand-edited, from a newer build) keeps its bytes, and a valid
+ * entry keeps fields this build does not know (ADR 0014: a schema is a gate,
+ * never a transform). `unreadable` marks a file that exists but is not a JSON
+ * object; it is backed up before the first write replaces it.
+ */
+interface BindingsState {
+  raw: Record<string, unknown>;
+  valid: Record<string, BindingRecord>;
+  unreadable: boolean;
+}
+
+async function loadBindingsState(): Promise<BindingsState> {
+  let text: string;
+  try {
+    text = await readFile(bindingsFile(), 'utf8');
+  } catch (error) {
+    // Missing is "no bindings"; any other read failure must not lead to a rewrite.
+    if ((error as NodeJS.ErrnoException).code === 'ENOENT') {
+      return { raw: {}, valid: {}, unreadable: false };
+    }
+    throw error;
+  }
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text) as unknown;
+  } catch {
+    raw = undefined;
+  }
   if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
     log.warn('Skipped invalid bucket sync state', { what: 'bindings', issues: ['invalid_type'] });
-    return {};
+    return { raw: {}, valid: {}, unreadable: true };
   }
-  const out: Record<string, BindingRecord> = {};
-  for (const [collectionId, entry] of Object.entries(raw)) {
+  const entries = raw as Record<string, unknown>;
+  const valid: Record<string, BindingRecord> = {};
+  for (const [collectionId, entry] of Object.entries(entries)) {
     const parsed = S3SyncBindingRecordSchema.safeParse(entry);
     if (!parsed.success) {
       logInvalid('binding', parsed.error);
@@ -180,9 +213,35 @@ async function loadBindings(): Promise<Record<string, BindingRecord>> {
       log.warn('Skipped invalid bucket sync state', { what: 'binding', issues: ['key_mismatch'] });
       continue;
     }
-    out[collectionId] = parsed.data;
+    valid[collectionId] = parsed.data;
   }
-  return out;
+  return { raw: entries, valid, unreadable: false };
+}
+
+/** Bindings by collection id; an invalid entry (or a mismatched key) is ignored. */
+async function loadBindings(): Promise<Record<string, BindingRecord>> {
+  return (await loadBindingsState()).valid;
+}
+
+const KNOWN_RECORD_FIELDS: ReadonlySet<string> = new Set(
+  Object.keys(S3SyncBindingRecordSchema.shape)
+);
+
+/** The fields of a stored record this build's schema does not know. */
+function unknownFields(entry: unknown): Record<string, unknown> {
+  if (entry === null || typeof entry !== 'object') return {};
+  return Object.fromEntries(Object.entries(entry).filter(([key]) => !KNOWN_RECORD_FIELDS.has(key)));
+}
+
+/** Writes `raw` back; an unreadable file is first moved aside, never overwritten. */
+async function saveBindings(state: BindingsState): Promise<void> {
+  if (state.unreadable) {
+    const backup = `${bindingsFile()}.unreadable-${Date.now()}`;
+    await rename(bindingsFile(), backup);
+    log.warn('Backed up unreadable bucket sync state', { what: 'bindings' });
+    state.unreadable = false;
+  }
+  await writeJsonAtomic(bindingsFile(), state.raw);
 }
 
 function toInfo(record: BindingRecord): S3SyncBindingInfo {
@@ -265,7 +324,8 @@ export async function s3SyncBind(
     await probeConnection.close();
   }
   return serialised('bindings', async () => {
-    const bindings = await loadBindings();
+    const state = await loadBindingsState();
+    const bindings = state.valid;
     const store = (what: string, value: string) => {
       const id = handleId(input.collectionId, what);
       storeInternalSecretHandle({ id, value, scope: SECRET_SCOPE, label: `Bucket sync ${what}` });
@@ -296,8 +356,11 @@ export async function s3SyncBind(
       if (previous.lastSyncedEtag) record.lastSyncedEtag = previous.lastSyncedEtag;
       if (previous.lastRevision !== undefined) record.lastRevision = previous.lastRevision;
     }
-    bindings[input.collectionId] = record;
-    await writeJsonAtomic(bindingsFile(), bindings);
+    // Same location: fields a newer build added to the stored record stay.
+    state.raw[input.collectionId] = keep
+      ? { ...unknownFields(state.raw[input.collectionId]), ...record }
+      : record;
+    await saveBindings(state);
     if (!keep) await rm(baseFile(input.collectionId), { force: true });
     pendingCommits.delete(input.collectionId);
     return toInfo(record);
@@ -310,9 +373,9 @@ export async function s3SyncList(): Promise<S3SyncBindingInfo[]> {
 
 export async function s3SyncUnbind(collectionId: string): Promise<true> {
   return serialised('bindings', async () => {
-    const bindings = await loadBindings();
-    delete bindings[collectionId];
-    await writeJsonAtomic(bindingsFile(), bindings);
+    const state = await loadBindingsState();
+    delete state.raw[collectionId];
+    await saveBindings(state);
     for (const what of ['secret-key', 'session-token', 'passphrase']) {
       deleteSecretHandle(handleId(collectionId, what));
     }
@@ -493,24 +556,30 @@ export async function s3SyncCommit(input: {
     }
     pendingCommits.delete(input.collectionId);
     await serialised('bindings', async () => {
-      const bindings = await loadBindings();
-      const current = bindings[input.collectionId];
+      const state = await loadBindingsState();
       // Unbound meanwhile: no-op, and never recreate base/<id>.json.
-      if (!current) return;
+      if (!state.valid[input.collectionId]) return;
       await writeJsonAtomic(baseFile(input.collectionId), pending.base);
-      bindings[input.collectionId] = {
-        ...current,
+      // The stored record, unknown fields included, with the rollback state advanced.
+      state.raw[input.collectionId] = {
+        ...(state.raw[input.collectionId] as Record<string, unknown>),
         lastSyncedAt: pending.lastSyncedAt,
         lastSyncedEtag: pending.etag,
         lastRevision: pending.revision,
       };
-      await writeJsonAtomic(bindingsFile(), bindings);
+      await saveBindings(state);
     });
     return true as const;
   });
 }
 
-const s3SyncRateLimiter = createKeyedRateLimiter(120, 60_000);
+/**
+ * Per-window budgets, made fresh at each registration. `list` is read-only and
+ * runs on export, delete and disconnected-binding cleanup bursts, so it has
+ * its own, larger budget and never spends the one bind / sync / commit share.
+ */
+const S3_SYNC_RATE = { max: 120, windowMs: 60_000 };
+const S3_SYNC_LIST_RATE = { max: 600, windowMs: 60_000 };
 
 /**
  * Main's collection sync gate (ADR 0047): bind, sync and commit need the
@@ -528,9 +597,11 @@ type Envelope = { ok: true; result: unknown } | { ok: false; error: string };
 /**
  * One bucket sync channel: rate limit, then the repo's validated handler
  * (trusted sender + Zod), then the gate. Every outcome is an `{ok, error}`
- * envelope except an untrusted frame, which is refused outright.
+ * envelope except an untrusted frame (or a rate-limit refusal), which is
+ * refused outright.
  */
 function command<S extends z.ZodType>(
+  limiter: KeyedRateLimiter,
   channel: string,
   schema: S,
   run: (data: z.infer<S>, event: Electron.IpcMainInvokeEvent) => Promise<unknown>
@@ -550,12 +621,13 @@ function command<S extends z.ZodType>(
   );
   ipcMain.handle(
     channel,
-    rateLimited(s3SyncRateLimiter, async (event: Electron.IpcMainInvokeEvent, payload: unknown) => {
-      assertTrustedSender(channel, event);
+    rateLimited(limiter, async (event: Electron.IpcMainInvokeEvent, payload: unknown) => {
       try {
         return await validated(event, payload);
-      } catch {
-        // Schema rejection: the issues are logged without values; say nothing more.
+      } catch (error) {
+        // Only a schema rejection becomes the envelope (its issues are logged
+        // without values); an untrusted frame and anything else propagate.
+        if (!(error instanceof IpcValidationError)) throw error;
         const refused: Envelope = { ok: false, error: 'Invalid bucket sync request.' };
         return refused;
       }
@@ -564,11 +636,13 @@ function command<S extends z.ZodType>(
 }
 
 export function registerS3SyncIPC(): void {
-  command(IPC.s3Sync.bind, S3SyncBindSchema, (data) =>
+  const limiter = createKeyedRateLimiter(S3_SYNC_RATE.max, S3_SYNC_RATE.windowMs);
+  const listLimiter = createKeyedRateLimiter(S3_SYNC_LIST_RATE.max, S3_SYNC_LIST_RATE.windowMs);
+  command(limiter, IPC.s3Sync.bind, S3SyncBindSchema, (data) =>
     s3SyncBind(data as S3SyncBindInput & { network?: S3SyncNetwork })
   );
-  command(IPC.s3Sync.list, S3SyncCollectionIdSchema.partial(), () => s3SyncList());
-  command(IPC.s3Sync.sync, S3SyncRunSchema, (data, event) => {
+  command(listLimiter, IPC.s3Sync.list, S3SyncCollectionIdSchema.partial(), () => s3SyncList());
+  command(limiter, IPC.s3Sync.sync, S3SyncRunSchema, (data, event) => {
     bindRendererCleanup(inFlight, event.sender as WebContents, s3SyncDisposeOwner);
     return s3SyncRun({
       owner: event.sender.id,
@@ -579,11 +653,11 @@ export function registerS3SyncIPC(): void {
       ...(data.network ? { network: data.network } : {}),
     });
   });
-  command(IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));
-  command(IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
+  command(limiter, IPC.s3Sync.commit, S3SyncCommitSchema, (data) => s3SyncCommit(data));
+  command(limiter, IPC.s3Sync.unbind, S3SyncCollectionIdSchema, ({ collectionId }) =>
     s3SyncUnbind(collectionId)
   );
-  command(IPC.s3Sync.cancel, S3SyncCollectionIdSchema, async ({ collectionId }, event) =>
+  command(limiter, IPC.s3Sync.cancel, S3SyncCollectionIdSchema, async ({ collectionId }, event) =>
     s3SyncCancel(collectionId, event.sender.id)
   );
 }

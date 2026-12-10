@@ -84,10 +84,11 @@ describe('shareClient', () => {
         key: bundle.keyFragment,
       });
       expect(yaml).toContain('Shared');
-      expect(fetchShare).toHaveBeenCalledWith(`https://192.168.1.20:8443/api/share/${id}`, {
-        allowLocalhost: true,
-        allowPrivateIPs: true,
-      });
+      expect(fetchShare).toHaveBeenCalledWith(
+        `https://192.168.1.20:8443/api/share/${id}`,
+        { allowLocalhost: true, allowPrivateIPs: true },
+        'user'
+      );
       expect(fetchImport).not.toHaveBeenCalled();
       expect(fetchRemoteArtifact).not.toHaveBeenCalled();
       expect(JSON.stringify(fetchShare.mock.calls)).not.toContain(bundle.keyFragment);
@@ -97,6 +98,38 @@ describe('shareClient', () => {
       await expect(
         openShareLink({ origin: 'https://192.168.1.20:8443', id, key: bundle.keyFragment })
       ).rejects.toMatchObject({ code: 'expired' });
+    } finally {
+      useSettingsStore.setState({ settings: previous });
+    }
+  });
+
+  it('desktop: a restura://share deep link stays public-HTTPS-only whatever the Security settings', async () => {
+    const bundle = await createShareBundle(collection);
+    const fetchShare = vi
+      .fn()
+      .mockResolvedValue({ ok: true, text: JSON.stringify(bundle.envelope) });
+    vi.stubGlobal('electron', {
+      isElectron: true,
+      deepLinks: { fetchShare, fetchImport: vi.fn() },
+    });
+    const { useSettingsStore } = await import('@/store/useSettingsStore');
+    const previous = useSettingsStore.getState().settings;
+    useSettingsStore.getState().updateSettings({ allowLocalhost: true, allowPrivateIPs: true });
+    try {
+      const parts = { origin: 'https://share.example.com', id, key: bundle.keyFragment };
+      expect(await openShareLink(parts, 'deep-link')).toContain('Shared');
+      expect(fetchShare).toHaveBeenLastCalledWith(
+        `https://share.example.com/api/share/${id}`,
+        { allowLocalhost: false, allowPrivateIPs: false },
+        'deep-link'
+      );
+      // The same link pasted by the user keeps the Security settings.
+      await openShareLink(parts);
+      expect(fetchShare).toHaveBeenLastCalledWith(
+        `https://share.example.com/api/share/${id}`,
+        { allowLocalhost: true, allowPrivateIPs: true },
+        'user'
+      );
     } finally {
       useSettingsStore.setState({ settings: previous });
     }

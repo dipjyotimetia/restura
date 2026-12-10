@@ -88,6 +88,29 @@ describe('share download (desktop, ADR 0047)', () => {
     expect(pinnedWith).toEqual([]);
   });
 
+  it('keeps a restura://share deep link public-HTTPS-only even when the settings allow more', async () => {
+    for (const url of [privateShare, localShare]) {
+      const result = await ipc(IPC.deepLink.fetchShare, {
+        url,
+        network: open,
+        source: 'deep-link',
+      });
+      expect(result.ok).toBe(false);
+    }
+    expect(pinnedWith).toEqual([]);
+    const publicShare = `https://share.example.com/api/share/${SHARE_ID}`;
+    expect(
+      await ipc(IPC.deepLink.fetchShare, { url: publicShare, network: open, source: 'deep-link' })
+    ).toMatchObject({ ok: true, text: ENVELOPE });
+    expect(pinnedWith).toEqual([
+      { url: publicShare, allowLocalhost: false, allowPrivateIPs: false },
+    ]);
+    // A link the user pasted keeps the settings.
+    expect(
+      await ipc(IPC.deepLink.fetchShare, { url: privateShare, network: open, source: 'user' })
+    ).toMatchObject({ ok: true });
+  });
+
   it('only fetches a share ciphertext path, never an arbitrary URL', async () => {
     for (const url of [
       'https://192.168.1.20:8443/admin',

@@ -29,6 +29,20 @@ export interface ShareLinkParts {
   key: string;
 }
 
+/**
+ * Where a share link came from. A `restura://share` deep link (any app or web
+ * page can open one) downloads from public HTTPS origins only; a link the user
+ * pasted, typed or opened in the address bar honours their Security settings
+ * (desktop: Allow localhost / Allow private IPs).
+ */
+export type ShareLinkSource = 'deep-link' | 'user';
+
+/** A share link waiting in the import review, with where it came from. */
+export interface ShareImportRequest {
+  parts: ShareLinkParts;
+  source: ShareLinkSource;
+}
+
 export interface ParseShareUrlOptions {
   /** Also accept `https://<host>/s/<id>#k=<key>` (pasted text, CLI). */
   allowPathForm?: boolean;

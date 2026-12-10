@@ -1,7 +1,9 @@
+import type { Collection } from '@shared/types';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
+import { useSettingsStore } from '@/store/useSettingsStore';
 
 const platform = vi.hoisted(() => ({
   getElectronAPI: vi.fn(),
@@ -124,5 +126,51 @@ describe('ImportDialog deep links', () => {
     await user.click(screen.getByRole('button', { name: /download preview/i }));
     expect(screen.queryByRole('region', { name: 'Import preview' })).not.toBeInTheDocument();
     expect(useCollectionStore.getState().collections).toHaveLength(0);
+  });
+});
+
+describe('ImportDialog share links (ADR 0047)', () => {
+  const id = 'AbCdEfGhIjKlMnOpQrStUvWx';
+
+  beforeEach(() => {
+    useCollectionStore.setState({ collections: [] });
+    platform.getElectronAPI.mockReset();
+  });
+
+  it('downloads a restura://share deep link public-only, ignoring the Security settings', async () => {
+    const { createShareBundle } = await import('@shared/share');
+    const bundle = await createShareBundle({
+      id: 'c',
+      name: 'Shared',
+      items: [],
+    } as unknown as Collection);
+    const fetchShare = vi
+      .fn()
+      .mockResolvedValue({ ok: true, text: JSON.stringify(bundle.envelope) });
+    platform.getElectronAPI.mockReturnValue({ deepLinks: { fetchShare, fetchImport: vi.fn() } });
+    const previous = useSettingsStore.getState().settings;
+    useSettingsStore.getState().updateSettings({ allowLocalhost: true, allowPrivateIPs: true });
+    try {
+      const user = userEvent.setup();
+      render(
+        <ImportDialog
+          open
+          onOpenChange={vi.fn()}
+          shareSource={{
+            parts: { origin: 'https://share.example.com', id, key: bundle.keyFragment },
+            source: 'deep-link',
+          }}
+        />
+      );
+      await user.click(screen.getByRole('button', { name: /download and decrypt/i }));
+      expect(await screen.findByRole('region', { name: 'Import preview' })).toBeInTheDocument();
+      expect(fetchShare).toHaveBeenCalledWith(
+        `https://share.example.com/api/share/${id}`,
+        { allowLocalhost: false, allowPrivateIPs: false },
+        'deep-link'
+      );
+    } finally {
+      useSettingsStore.setState({ settings: previous });
+    }
   });
 });

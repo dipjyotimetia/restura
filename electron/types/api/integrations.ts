@@ -7,6 +7,7 @@ import type {
   GitSyncResult,
 } from '@shared/git-types';
 import type { AgentLaunchCommand } from '@shared/mcp-server/control-bridge';
+import type { ShareLinkSource } from '@shared/share/url';
 import type { ProtocolSecretValue } from './protocols';
 
 export interface ElectronNotificationAPI {
@@ -305,12 +306,15 @@ export interface ElectronDeepLinkAPI {
     url: string
   ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
   /**
-   * Share-link ciphertext (`<origin>/api/share/<id>`, ADR 0047). Honours the
-   * user's Security settings, so a self-host share on the LAN or localhost opens.
+   * Share-link ciphertext (`<origin>/api/share/<id>`, ADR 0047). A link the
+   * user pasted honours their Security settings (`network`), so a self-host
+   * share on the LAN or localhost opens; a `deep-link` source is public HTTPS
+   * only, whatever `network` says (main enforces it).
    */
   fetchShare: (
     url: string,
-    network: { allowLocalhost: boolean; allowPrivateIPs: boolean }
+    network: { allowLocalhost: boolean; allowPrivateIPs: boolean },
+    source?: ShareLinkSource
   ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
 }
 
