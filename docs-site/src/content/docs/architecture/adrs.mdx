@@ -15,7 +15,7 @@ timeline
              : 0003 — Streaming + HTTP/2
              : 0004 — Security hardening
              : 0005 — CLI runner
-  2025-12-03 : 0006 — Connection + DNS hardening
+  2025-12-03 : 0006 — Electron connection and DNS hardening
   2025-12-17 : 0007 — SecretRef pattern
   2026-01-14 : 0008 — OpenCollection native format
              : 0009 — Shared Hono app factory
@@ -53,6 +53,7 @@ timeline
   2026-11-03 : 0041 — Desktop MCP control server
              : 0042 — Rate-limit principal and trusted proxy
   2026-11-07 : 0043 — Electron Git runtime hardening
+  2026-12-03 : 0044 — Fail closed on an undecryptable store key
   2026-12-04 : 0045 — Execution event schema
              : 0046 — Policy decision layer
   2026-12-09 : 0047 — Collection sync and sharing
@@ -85,7 +86,7 @@ timeline
     href="/architecture/adrs/0005-cli-runner/"
   />
   <LinkCard
-    title="0006 — Connection + DNS hardening"
+    title="0006 — Electron connection and DNS hardening"
     description="Idempotent renderer-cleanup, walk-and-dispose helper, pre-flight DNS guard, connect-time IP pinning for ws/sse/grpc."
     href="/architecture/adrs/0006-connection-and-dns-hardening/"
   />
@@ -273,6 +274,11 @@ timeline
     title="0043 — Electron Git runtime hardening"
     description="Desktop Git runs with repo hooks and diff.external disabled and safe.bareRepository=explicit, and the renderer file API refuses paths inside .git/, so an untrusted collection repo or a compromised renderer cannot make main execute a program."
     href="/architecture/adrs/0043-electron-git-runtime-hardening/"
+  />
+  <LinkCard
+    title="0044 — Fail closed on an undecryptable store key"
+    description="When the OS keychain cannot decrypt a sealed store key, the store stays unopened and the key file is never rewritten, so a transient keychain error cannot permanently destroy stored secrets."
+    href="/architecture/adrs/0044-fail-closed-on-undecryptable-store-key/"
   />
   <LinkCard
     title="0045 — Execution event schema"

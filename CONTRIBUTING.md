@@ -120,6 +120,8 @@ restura/
 │   │   ├── registry/    # Service/schema registry
 │   │   ├── contracts/   # OpenAPI contract testing
 │   │   ├── auth/        # Authentication config
+│   │   ├── sync/        # S3-compatible bucket sync of collections
+│   │   ├── share/       # Encrypted share links for collections
 │   │   ├── settings/    # Settings drawer and its sections
 │   │   └── scripts/     # Pre/post scripts (QuickJS sandbox)
 │   ├── components/
@@ -133,6 +135,14 @@ restura/
 ├── electron/            # Electron main process
 ├── extension/           # Browser capture (chrome/) + VS Code (vscode/) extensions
 ├── cli/                 # restura-cli — run collections, workflows, and agent suites in CI
+├── e2e/                 # Playwright suite for the web app
+├── e2e-electron/        # Playwright suite for the desktop app
+├── echo/                # Echo test server (Cloudflare Worker)
+├── echo-local/          # Local full-protocol test stack used by e2e and desktop testing
+├── evals/               # Harness, routing and build evals (ADR 0033)
+├── docs-site/           # Public docs site (Astro, own install)
+├── site/                # Landing page
+├── vendor/              # Vendored OpenCollection and Postman schemas (type-generator inputs)
 ├── tests/               # Test setup and fixtures
 ├── scripts/             # Build utilities
 └── docs/                # Documentation
