@@ -288,7 +288,8 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
         console.error(
           `[dexie-storage] rehydration JSON parse failed for ${name}; quarantining to ` +
             `"${name}${UNPARSEABLE_SUFFIX}" and resetting to defaults:`,
-          err
+          // Name only: a SyntaxError message can quote a snippet of the stored state.
+          err instanceof Error ? err.name : 'unknown error'
         );
         // Back up the row as stored (ciphertext when encrypted), never the
         // decrypted text: the backup must not be less protected than the row.

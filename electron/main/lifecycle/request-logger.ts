@@ -8,6 +8,7 @@ import {
   LogHistoryLimitSchema,
   validateIpcInput,
 } from '../ipc/ipc-validators';
+import { redactLogString } from './log-redaction';
 
 /**
  * Set of protocols the request logger knows how to record. Streaming
@@ -50,7 +51,7 @@ const LogEntrySchema = z.object({
   error: z.string().optional(),
 });
 
-const MAX_LOG_SIZE = 10 * 1024 * 1024; // 10MB
+const MAX_LOG_SIZE = 5 * 1024 * 1024; // 5MB, rotated to requests.old.jsonl (≈10MB total)
 let logFilePath: string | null = null;
 // Serialise appends — concurrent logRequest() calls would otherwise
 // interleave bytes mid-line.
@@ -76,6 +77,10 @@ async function getLogFilePath(): Promise<string> {
  * `host:port`) is returned with any `?…`/`#…` suffix dropped.
  */
 function redactLogUrl(url: string): string {
+  return redactLogString(stripUrlParts(url));
+}
+
+function stripUrlParts(url: string): string {
   try {
     const u = new URL(url);
     u.search = '';
@@ -89,20 +94,31 @@ function redactLogUrl(url: string): string {
   }
 }
 
+function oldLogPath(filePath: string): string {
+  return filePath.replace(/\.jsonl$/, '.old.jsonl');
+}
+
 export function logRequest(entry: LogEntry): void {
   // Redact at the single choke point so every protocol caller is covered and a
   // secret in a query param / userinfo never reaches the plaintext log file.
-  const safeEntry: LogEntry = { ...entry, url: redactLogUrl(entry.url) };
+  const safeEntry: LogEntry = {
+    ...entry,
+    url: redactLogUrl(entry.url),
+    ...(entry.error !== undefined && { error: redactLogString(entry.error) }),
+  };
   writeChain = writeChain.then(async () => {
     try {
       const filePath = await getLogFilePath();
       try {
         const { size } = await fsp.stat(filePath);
-        if (size >= MAX_LOG_SIZE) await fsp.writeFile(filePath, '');
+        if (size >= MAX_LOG_SIZE) await fsp.rename(filePath, oldLogPath(filePath));
       } catch (e) {
         if ((e as NodeJS.ErrnoException).code !== 'ENOENT') throw e;
       }
-      await fsp.appendFile(filePath, `${JSON.stringify(safeEntry)}\n`, 'utf8');
+      await fsp.appendFile(filePath, `${JSON.stringify(safeEntry)}\n`, {
+        encoding: 'utf8',
+        mode: 0o600,
+      });
     } catch {
       // Silently ignore logging errors — never crash the app
     }
@@ -112,8 +128,14 @@ export function logRequest(entry: LogEntry): void {
 export async function getRequestLogHistory(limit = 100): Promise<LogEntry[]> {
   try {
     const filePath = await getLogFilePath();
-    const content = await fsp.readFile(filePath, 'utf8');
-    const lines = content.trim().split('\n').filter(Boolean);
+    const readLines = async (p: string): Promise<string[]> => {
+      try {
+        return (await fsp.readFile(p, 'utf8')).trim().split('\n').filter(Boolean);
+      } catch {
+        return [];
+      }
+    };
+    const lines = [...(await readLines(oldLogPath(filePath))), ...(await readLines(filePath))];
     const entries: LogEntry[] = [];
     for (const line of lines.slice(-limit)) {
       let parsed: unknown;
@@ -141,7 +163,9 @@ export function registerRequestLoggerIPC(): void {
   ipcMain.handle(IPC.log.clear, async (event) => {
     assertTrustedSender(IPC.log.clear, event);
     try {
-      await fsp.writeFile(await getLogFilePath(), '');
+      const filePath = await getLogFilePath();
+      await fsp.writeFile(filePath, '');
+      await fsp.rm(oldLogPath(filePath), { force: true });
     } catch {
       // ignore
     }

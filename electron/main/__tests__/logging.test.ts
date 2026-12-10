@@ -15,6 +15,7 @@ const { scopedLogger, mockLog } = vi.hoisted(() => {
     mockLog: {
       scope: vi.fn(() => scoped),
       initialize: vi.fn(),
+      hooks: [] as Array<(m: { data: unknown[] }) => unknown>,
       transports: {
         file: { level: 'silly' as unknown, maxSize: 0, format: undefined as unknown },
         console: { level: 'silly' as unknown },
@@ -115,5 +116,52 @@ describe('initLogging', () => {
       msg: 'hello',
       a: 1,
     });
+  });
+});
+
+describe('log redaction hook', () => {
+  it('scrubs secrets from fields and strings', () => {
+    initLogging(false);
+    const hook = mockLog.hooks[mockLog.hooks.length - 1];
+    const msg = {
+      data: [
+        'fetch https://u:p@api.test/x?token=abc123456789 failed',
+        { authorization: 'Bearer abcdefghijkl', body: 'secret', status: 500 },
+      ],
+    };
+    hook?.(msg);
+    expect(msg.data[0]).toBe('fetch https://api.test/x failed');
+    expect(msg.data[1]).toEqual({ authorization: '[REDACTED]', body: '[REDACTED]', status: 500 });
+  });
+});
+
+describe('file format and hook safety', () => {
+  it('does not let fields forge reserved keys and keeps extra args', () => {
+    initLogging(false);
+    const fmt = mockLog.transports.file.format as (a: { message: unknown }) => string[];
+    const line = JSON.parse(
+      fmt({
+        message: {
+          date: new Date(5),
+          level: 'info',
+          scope: 's',
+          data: ['hi', { level: 'fake', ts: 1 }, 'extra'],
+        },
+      })[0] as string
+    );
+    expect(line).toMatchObject({ ts: 5, level: 'info', msg: 'hi', args: ['extra'] });
+  });
+
+  it('survives a throwing getter in the hook', () => {
+    initLogging(false);
+    const hook = mockLog.hooks[mockLog.hooks.length - 1];
+    const bad = {
+      get boom(): string {
+        throw new Error('x');
+      },
+    };
+    const msg = { data: [bad] as unknown[] };
+    hook?.(msg);
+    expect(msg.data).toEqual(['[unserializable log record]']);
   });
 });
