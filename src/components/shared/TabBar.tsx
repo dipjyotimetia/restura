@@ -563,6 +563,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     <ContextMenuSeparator />
                     <ContextMenuItem onClick={() => requestClose(tab.id)}>Close</ContextMenuItem>
                     <ContextMenuItem
+                      disabled={tabsClosedBy(tabs, { kind: 'others', id: tab.id }).length === 0}
                       onClick={() => requestBulkClose({ kind: 'others', id: tab.id })}
                     >
                       Close others
@@ -573,7 +574,10 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                     >
                       Close tabs to the right
                     </ContextMenuItem>
-                    <ContextMenuItem onClick={() => requestBulkClose({ kind: 'all' })}>
+                    <ContextMenuItem
+                      disabled={tabsClosedBy(tabs, { kind: 'all' }).length === 0}
+                      onClick={() => requestBulkClose({ kind: 'all' })}
+                    >
                       Close all
                     </ContextMenuItem>
                   </ContextMenuContent>

@@ -195,6 +195,29 @@ describe('UpdateNotification', () => {
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
+  it('Later on an available update also hides its download', async () => {
+    render(<UpdateNotification />);
+    emit({ state: 'available', version: '2.1.0' });
+    await userEvent.click(screen.getByRole('button', { name: /later/i }));
+    emit({ state: 'downloading', percent: 5 });
+    expect(screen.queryByRole('status')).toBeNull();
+    emit({ state: 'validating', version: '2.1.0' });
+    expect(screen.queryByRole('status')).toBeNull();
+    emit({ state: 'downloaded', version: '2.1.0' });
+    expect(screen.getByText('Version v2.1.0 is ready to install.')).toBeInTheDocument();
+  });
+
+  it('shows a later error after an earlier one was dismissed', async () => {
+    render(<UpdateNotification />);
+    emit({ state: 'error', phase: 'download', message: 'first' });
+    await userEvent.click(screen.getByRole('button', { name: /dismiss update error/i }));
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    emit({ state: 'downloading', percent: 10 });
+    emit({ state: 'error', phase: 'download', message: 'second' });
+    expect(screen.getByRole('alert')).toHaveTextContent(/update download failed/i);
+  });
+
   it('stays silent (no banner, no toast) on an automatic background check failure', () => {
     render(<UpdateNotification />);
     emit({ state: 'error', phase: 'check', message: 'Unable to check for updates.' });

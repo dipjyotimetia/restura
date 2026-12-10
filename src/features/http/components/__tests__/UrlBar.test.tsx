@@ -38,7 +38,9 @@ describe('UrlBar', () => {
     it('is disabled when url is empty', () => {
       renderUrlBar({ url: '' });
       const send = screen.getByRole('button', { name: /send request/i });
-      expect(send).toBeDisabled();
+      // Focusable but blocked, so the reason reaches keyboard users.
+      expect(send).toHaveAttribute('aria-disabled', 'true');
+      expect(send).toHaveAccessibleDescription('Enter a URL to send');
     });
 
     it('becomes an enabled Cancel button while loading and calls onCancel', async () => {
@@ -55,6 +57,7 @@ describe('UrlBar', () => {
       renderUrlBar({ url: 'https://example.com' });
       const send = screen.getByRole('button', { name: /send request/i });
       expect(send).not.toBeDisabled();
+      expect(send).not.toHaveAttribute('aria-disabled');
     });
 
     it('calls onSend when clicked', async () => {
