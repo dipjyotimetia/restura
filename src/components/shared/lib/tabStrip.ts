@@ -1,0 +1,82 @@
+import { MODE_DESCRIPTORS } from '@/features/registry/modes';
+import { splitCloseAll, splitCloseOthers, splitCloseToRight } from '@/store/lib/tabPinning';
+import {
+  DEFAULT_REQUEST_NAMES,
+  DEFAULT_REQUEST_URLS,
+  useRequestStore,
+} from '@/store/useRequestStore';
+import type { RequestTab } from '@/types';
+import { isConnectionMode } from '@/types';
+
+// Tab strip model: pure helpers the strip, the command palette and the
+// workspace shortcuts share. Kept out of TabBar.tsx so the component stays small.
+
+/**
+ * Move a tab one place left (-1) or right (+1); a no-op at either edge. The
+ * keyboard alternative to dragging (context menu + the move-tab shortcuts).
+ */
+export function moveTab(tabId: string, step: 1 | -1): void {
+  const { tabs, reorderTabs } = useRequestStore.getState();
+  const ids = tabs.map((t) => t.id);
+  const from = ids.indexOf(tabId);
+  const to = from + step;
+  if (from === -1 || to < 0 || to >= ids.length) return;
+  ids.splice(from, 1);
+  ids.splice(to, 0, tabId);
+  reorderTabs(ids);
+}
+
+/** Whether `moveTab` can shift the tab at `index` by `step`: not past an edge or the pinned boundary. */
+export function canMoveTab(
+  tabs: readonly Pick<RequestTab, 'pinned'>[],
+  index: number,
+  step: 1 | -1
+): boolean {
+  const neighbour = tabs[index + step];
+  return neighbour !== undefined && Boolean(neighbour.pinned) === Boolean(tabs[index]?.pinned);
+}
+
+// When a tab still carries a default auto-assigned name ("New Request",
+// "New gRPC Request", …), several open tabs become indistinguishable — fall
+// back to the request's host+path once the user has actually pointed it
+// somewhere. Several request types pre-fill a non-empty echo URL rather than
+// starting blank, so "has a URL" alone can't signal user intent — compare
+// against that type's own default URL instead, and only swap once it diverges.
+//
+// Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
+// placeholder request named "New Request"; title them after their mode
+// ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request".
+export function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>): string {
+  const { request } = tab;
+  const name = request.name.trim();
+  if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
+  const mode = tab.modeOverride;
+  if (name === 'New Request' && mode && isConnectionMode(mode)) {
+    return `New ${MODE_DESCRIPTORS[mode].label} Request`;
+  }
+  const url = request.url?.trim() ?? '';
+  const defaultUrl = DEFAULT_REQUEST_URLS.get(name) ?? '';
+  if (url && url !== defaultUrl) {
+    try {
+      const u = new URL(url);
+      return `${u.host}${u.pathname === '/' ? '' : u.pathname}`;
+    } catch {
+      // Not parseable yet (partial input or {{var}} prefix) — show it raw.
+      return url;
+    }
+  }
+  return name;
+}
+
+/** Window event asking the strip to close the active tab (with the unsaved-changes prompt). */
+export const CLOSE_ACTIVE_TAB_EVENT = 'restura:close-active-tab';
+
+export type BulkClose = { kind: 'others' | 'right'; id: string } | { kind: 'all' };
+
+/** The tabs a bulk close would remove: the same rules the store applies, pinned tabs stay. */
+export function tabsClosedBy(tabs: RequestTab[], bulk: BulkClose): RequestTab[] {
+  if (bulk.kind === 'all') return splitCloseAll(tabs).removed;
+  if (bulk.kind === 'others') return splitCloseOthers(tabs, bulk.id).removed;
+  const idx = tabs.findIndex((t) => t.id === bulk.id);
+  return idx === -1 ? [] : splitCloseToRight(tabs, idx).removed;
+}
