@@ -36,3 +36,20 @@ describe('log redaction', () => {
     expect(out.cyclic.self).toBe('[Circular]');
   });
 });
+
+describe('log redaction extras', () => {
+  it('masks wider key variants and marks truncated keys', () => {
+    const big = Object.fromEntries(Array.from({ length: 60 }, (_, i) => [`k${i}`, i]));
+    const out = redactLogValue({ ...big, sessionId: 's', jwt: 'j', xAuthorization: 'a' }) as Record<
+      string,
+      unknown
+    >;
+    expect(out['_truncatedKeys']).toBe(13);
+    const small = redactLogValue({ sessionId: 's', jwt: 'j', xAuthorization: 'a' });
+    expect(small).toEqual({
+      sessionId: '[REDACTED]',
+      jwt: '[REDACTED]',
+      xAuthorization: '[REDACTED]',
+    });
+  });
+});

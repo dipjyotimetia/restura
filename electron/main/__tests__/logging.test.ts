@@ -134,3 +134,34 @@ describe('log redaction hook', () => {
     expect(msg.data[1]).toEqual({ authorization: '[REDACTED]', body: '[REDACTED]', status: 500 });
   });
 });
+
+describe('file format and hook safety', () => {
+  it('does not let fields forge reserved keys and keeps extra args', () => {
+    initLogging(false);
+    const fmt = mockLog.transports.file.format as (a: { message: unknown }) => string[];
+    const line = JSON.parse(
+      fmt({
+        message: {
+          date: new Date(5),
+          level: 'info',
+          scope: 's',
+          data: ['hi', { level: 'fake', ts: 1 }, 'extra'],
+        },
+      })[0] as string
+    );
+    expect(line).toMatchObject({ ts: 5, level: 'info', msg: 'hi', args: ['extra'] });
+  });
+
+  it('survives a throwing getter in the hook', () => {
+    initLogging(false);
+    const hook = mockLog.hooks[mockLog.hooks.length - 1];
+    const bad = {
+      get boom(): string {
+        throw new Error('x');
+      },
+    };
+    const msg = { data: [bad] as unknown[] };
+    hook?.(msg);
+    expect(msg.data).toEqual(['[unserializable log record]']);
+  });
+});

@@ -24,6 +24,20 @@ export { ConsoleEntrySchema, ConsoleFrameSchema } from './console-store-schemas'
 /**
  * Validates a request object and returns validated data or throws
  */
+/** Reduce Zod issues to path+code so rejected input values never reach the console. */
+function summarizeIssues(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map((i) => ({
+      path: (i as { path?: unknown }).path,
+      code: (i as { code?: unknown }).code,
+    }));
+  }
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, summarizeIssues(v)]));
+  }
+  return value;
+}
+
 export function validateRequest(request: unknown): Request {
   const httpResult = httpRequestSchema.safeParse(request);
   if (httpResult.success) {
@@ -52,7 +66,8 @@ export function validateRequest(request: unknown): Request {
     mcpErrors: mcpResult.error?.issues,
   };
 
-  console.error('Request validation failed:', errorDetails);
+  // Issue paths/codes only: Zod issues can embed the rejected input.
+  console.error('Request validation failed:', summarizeIssues(errorDetails));
 
   throw new Error(
     `Request validation failed. No schema matched (http/grpc/sse/mcp). ` +
@@ -95,7 +110,7 @@ export function validateEnvironment(env: unknown): Environment {
     };
   }
 
-  console.error('Environment validation failed:', result.error?.issues);
+  console.error('Environment validation failed:', summarizeIssues(result.error?.issues));
 
   // Throw error to prevent invalid data from entering the store
   throw new Error(
@@ -133,7 +148,7 @@ export function validateCollection(collection: unknown): Collection {
     return result.data as Collection;
   }
 
-  console.error('Collection validation failed:', result.error?.issues);
+  console.error('Collection validation failed:', summarizeIssues(result.error?.issues));
 
   // Throw error to prevent invalid data from entering the store
   throw new Error(

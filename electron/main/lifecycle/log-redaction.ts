@@ -17,7 +17,7 @@ const MAX_KEYS = 50;
 
 /** Field names whose values are never written, whatever they contain. */
 const SENSITIVE_KEY =
-  /^(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|passphrase|secret|token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|private[-_]?key|client[-_]?secret|credentials?|session|body|requestbody|responsebody|payload|headers)$|(?:token|secret|password|api[-_]?key)$/i;
+  /^(?:authorization|proxy-authorization|cookie|set-cookie|password|passwd|passphrase|secret|token|access[-_]?token|refresh[-_]?token|id[-_]?token|api[-_]?key|private[-_]?key|client[-_]?secret|credentials?|session|sessionid|jwt|bearer|auth|cookies|signature|body|requestbody|responsebody|payload|headers)$|(?:token|secret|password|api[-_]?key|authorization|credentials?|signature)$/i;
 
 const URL_IN_TEXT = /\b(?:https?|wss?):\/\/[^\s"'<>]+/gi;
 
@@ -66,10 +66,12 @@ export function redactLogValue(value: unknown, depth = 0, seen = new WeakSet<obj
     return value.slice(0, MAX_KEYS).map((v) => redactLogValue(v, depth + 1, seen));
   }
   const out: Record<string, unknown> = {};
-  for (const key of Object.keys(value).slice(0, MAX_KEYS)) {
+  const keys = Object.keys(value);
+  for (const key of keys.slice(0, MAX_KEYS)) {
     out[key] = SENSITIVE_KEY.test(key)
       ? REDACTED
       : redactLogValue((value as Record<string, unknown>)[key], depth + 1, seen);
   }
+  if (keys.length > MAX_KEYS) out['_truncatedKeys'] = keys.length - MAX_KEYS;
   return out;
 }

@@ -78,21 +78,30 @@ export function initLogging(isDev: boolean, options: InitLoggingOptions = {}): v
   // Scrub secrets from every record (createLogger, autoUpdater.logger, direct
   // electron-log calls) right before transports run.
   log.hooks.push((message) => {
-    message.data = message.data.map((item) => redactLogValue(item));
+    try {
+      message.data = message.data.map((item) => redactLogValue(item));
+    } catch {
+      // A throwing getter must not break logging or leak the raw value.
+      message.data = ['[unserializable log record]'];
+    }
     return message;
   });
 
   // Single-line JSON, mirroring the shared logger's consoleSink convention so
   // the file stays grep/parse-friendly: {"ts","level","scope","msg",...fields}.
   log.transports.file.format = ({ message }) => {
-    const [msg, fields] = message.data as [unknown, unknown];
-    const line: Record<string, unknown> = {
+    const [msg, fields, ...rest] = message.data as unknown[];
+    const line: Record<string, unknown> = {};
+    // Fields first, reserved keys last: a field named `ts`/`level`/`msg` must not forge them.
+    if (fields && typeof fields === 'object') Object.assign(line, fields);
+    else if (fields !== undefined) rest.unshift(fields);
+    Object.assign(line, {
       ts: message.date.getTime(),
       level: message.level,
       scope: message.scope ?? '',
       msg,
-    };
-    if (fields && typeof fields === 'object') Object.assign(line, fields);
+    });
+    if (rest.length > 0) line['args'] = rest;
     return [JSON.stringify(line)];
   };
 
