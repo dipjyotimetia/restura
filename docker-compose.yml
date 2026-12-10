@@ -27,6 +27,15 @@ services:
       NODE_ENV: production
       PORT: '3000'
       HOST: 0.0.0.0
+      # Encrypted collection share links (ADR 0047), off by default. The server
+      # stores ciphertext only. To opt in, uncomment both lines (or set them in
+      # .env) and keep the `restura-shares` volume below, so shares survive
+      # container recreation. Needs the collections.sync kill switch on.
+      # SHARE_ENABLED: 'true'
+      # SHARE_DIR: /app/shares
+    volumes:
+      # Share store (used only with SHARE_ENABLED=true; harmless otherwise).
+      - restura-shares:/app/shares
     healthcheck:
       test: ['CMD', 'wget', '-qO-', 'http://127.0.0.1:3000/health']
       interval: 30s
@@ -41,3 +50,6 @@ services:
       false # Node writes nothing to disk in production, but
       # `tmp` for streaming + npm cache need to be writable.
       # Flip to true after validating in your environment.
+
+volumes:
+  restura-shares:
