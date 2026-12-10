@@ -385,6 +385,12 @@ export interface ElectronCollectionsAPI {
     filePath: string
   ) => Promise<{ exists: boolean; lastModified?: number; size?: number; error?: string }>;
   onFileChanged: (callback: (event: FileChangedEvent) => void) => () => void;
+  /**
+   * Collection sync gate (ADR 0047): tell main the user's opt-in
+   * (settings.collectionSync.enabled) and the collections.sync kill switch.
+   * Main refuses folder sync, git Sync and bucket sync while it is closed.
+   */
+  setSyncGate: (state: { optIn: boolean; flag: boolean }) => Promise<{ ok: true }>;
   /** Folder sync (ADR 0047): enable conflict-copy detection and base snapshots for a directory. */
   setFolderSync: (
     directoryPath: string,

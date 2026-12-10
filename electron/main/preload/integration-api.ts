@@ -201,6 +201,7 @@ export const integrationApi: IntegrationApi = {
       IPC.collection.resolveSyncConflict
     ),
     onSyncConflicts: (callback) => subscribe(EVENT.collectionSyncConflicts, callback),
+    setSyncGate: invoke<ElectronAPI['collections']['setSyncGate']>(IPC.collectionSync.setGate),
   },
   owsWorkspace: {
     list: (directoryPath) => ipcRenderer.invoke(IPC.owsWorkspace.list, { directoryPath }),

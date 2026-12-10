@@ -116,6 +116,7 @@ describe('IPC channel registry shape', () => {
         "IPC.collection.setFolderSync": "collection:set-folder-sync",
         "IPC.collection.unwatch": "collection:unwatch",
         "IPC.collection.watch": "collection:watch",
+        "IPC.collectionSync.setGate": "collection-sync:set-gate",
         "IPC.deepLink.acknowledge": "deep-link:acknowledge",
         "IPC.deepLink.fetchImport": "deep-link:fetch-import",
         "IPC.deepLink.ready": "deep-link:ready",

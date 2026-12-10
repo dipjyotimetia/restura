@@ -111,6 +111,13 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m = require('../notifications') as typeof import('../notifications');
       m.registerNotificationIPC(getMainWindow, isDev);
     }),
+    // Before the sync features it gates: the renderer pushes it at startup.
+    feature('collection-sync-gate', () => {
+      const m =
+        require('../sync/collection-sync-gate') as typeof import('../sync/collection-sync-gate');
+      m.registerCollectionSyncGateIPC();
+      return () => m.unregisterCollectionSyncGateIPC();
+    }),
     feature('collections', () => {
       const m =
         require('../storage/collection-manager') as typeof import('../storage/collection-manager');

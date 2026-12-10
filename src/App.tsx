@@ -18,8 +18,10 @@ import { MotionProvider } from '@/components/ui/motion';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
+import { startCollectionSyncGateSync } from '@/store/lib/collectionSyncGate';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import {
+  applyFolderSyncSetting,
   cleanupFileCollectionWatcher,
   initFileCollectionWatcher,
   isElectronEnvironment,
@@ -101,6 +103,12 @@ export default function App() {
   //
   useEffect(() => {
     if (!isElectronEnvironment()) return;
+    // Main's collection sync gate (ADR 0047) starts closed: push { optIn, flag }
+    // first. Folder-sync startup awaits that push (whenCollectionSyncGateReady),
+    // and a kill-switch change re-applies folder sync to every collection.
+    const stopSyncGate = startCollectionSyncGateSync({
+      onFlagChange: () => void applyFolderSyncSetting(),
+    });
     let ran = false;
     const run = () => {
       if (
@@ -117,6 +125,7 @@ export default function App() {
     const unsubCollections = useCollectionStore.persist.onFinishHydration(run);
     run();
     return () => {
+      stopSyncGate();
       unsubFiles();
       unsubCollections();
       cleanupFileCollectionWatcher();

@@ -53,6 +53,7 @@ vi.mock('chokidar', () => ({
 
 import { EVENT, IPC } from '../../../shared/channels';
 import { registerOwsWorkspaceHandlerIPC } from '../../handlers/ows-workspace-handler';
+import { setCollectionSyncGate } from '../../sync/collection-sync-gate';
 import {
   cleanupCollectionWatchers,
   expectSelfWrites,
@@ -149,6 +150,8 @@ describe('folder sync review round 3', () => {
     h.handle.mockClear();
     owner.send.mockClear();
     resetGrantedCollectionRootsForTests();
+    // Main's sync gate (opt-in + kill switch), as the renderer pushes it.
+    setCollectionSyncGate({ optIn: true, flag: true });
     registerCollectionManagerIPC(() => null);
   });
 
@@ -362,6 +365,8 @@ describe('folder sync review round 3', () => {
     cleanupCollectionWatchers();
     h.handle.mockClear();
     h.watchers.length = 0;
+    // Main's sync gate (opt-in + kill switch), as the renderer pushes it.
+    setCollectionSyncGate({ optIn: true, flag: true });
     registerCollectionManagerIPC(() => null);
     expect((await call(IPC.collection.loadDirectory, dir)).success).toBe(true);
     expect((await call(IPC.collection.watch, dir)).success).toBe(true);

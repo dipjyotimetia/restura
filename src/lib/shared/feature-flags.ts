@@ -46,6 +46,14 @@ function notify(): void {
   }
 }
 
+/** Called whenever a fetch finishes (success or fail-open). Returns an unsubscribe. */
+export function subscribeFlags(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
 export async function fetchFlags(): Promise<FeatureFlags> {
   if (cached && !isStale(Date.now())) return cached.value;
   if (inflight) return inflight;

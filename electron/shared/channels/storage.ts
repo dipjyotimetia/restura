@@ -25,6 +25,10 @@ export const STORAGE_IPC = {
     ackMergeExternal: 'collection:ack-merge-external',
     resolveSyncConflict: 'collection:resolve-sync-conflict',
   },
+  // Collection sync gate (ADR 0047): the renderer pushes { optIn, flag } to main.
+  collectionSync: {
+    setGate: 'collection-sync:set-gate',
+  },
   owsWorkspace: {
     list: 'ows-workspace:list',
     load: 'ows-workspace:load',

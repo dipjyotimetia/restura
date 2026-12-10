@@ -35,6 +35,7 @@ vi.mock('chokidar', () => ({
 }));
 
 import { EVENT, IPC } from '../../../shared/channels';
+import { setCollectionSyncGate } from '../../sync/collection-sync-gate';
 import { cleanupCollectionWatchers, registerCollectionManagerIPC } from '../collection-manager';
 import { resetGrantedCollectionRootsForTests } from '../file-operations';
 
@@ -98,6 +99,8 @@ describe('folder sync in the collection manager', () => {
     h.handle.mockClear();
     owner.send.mockClear();
     resetGrantedCollectionRootsForTests();
+    // Main's sync gate (opt-in + kill switch), as the renderer pushes it.
+    setCollectionSyncGate({ optIn: true, flag: true });
     registerCollectionManagerIPC(() => null);
   });
 
@@ -116,6 +119,57 @@ describe('folder sync in the collection manager', () => {
     expect(await fsp.readFile(copy, 'utf8')).toContain('https://b.test');
     expect(syncEvents()).toHaveLength(0);
     await expect(fsp.stat(path.join(h.userData, 'sync-base'))).rejects.toThrow();
+  });
+
+  describe("main's collection sync gate", () => {
+    const OFF = /Collection sync is turned off/;
+
+    it('closed: enable and merge-external are refused; turning off still works', async () => {
+      setCollectionSyncGate({ optIn: false, flag: true });
+      await open(false);
+      await expect(call(IPC.collection.setFolderSync, [dir, true])).resolves.toMatchObject({
+        success: false,
+        error: expect.stringMatching(OFF),
+      });
+      await expect(
+        call(IPC.collection.mergeExternal, [{ id: 'c', name: 'n', items: [] }, dir])
+      ).resolves.toMatchObject({ success: false, error: expect.stringMatching(OFF) });
+      await expect(call(IPC.collection.setFolderSync, [dir, false])).resolves.toMatchObject({
+        success: true,
+      });
+      await expect(fsp.stat(path.join(h.userData, 'sync-base'))).rejects.toThrow();
+    });
+
+    it('the kill switch alone closes it, even when opted in', async () => {
+      setCollectionSyncGate({ optIn: true, flag: false });
+      await open(false);
+      await expect(call(IPC.collection.setFolderSync, [dir, true])).resolves.toMatchObject({
+        success: false,
+        error: expect.stringMatching(OFF),
+      });
+    });
+
+    it('closing at runtime turns folder sync off like disabling it does', async () => {
+      await open(true);
+      setCollectionSyncGate({ optIn: true, flag: false });
+      await vi.waitFor(async () =>
+        expect(
+          await call(IPC.collection.mergeExternal, [{ id: 'c', name: 'n', items: [] }, dir])
+        ).toMatchObject({ success: false })
+      );
+      // A conflict copy is now left alone, as with folder sync off.
+      const copy = path.join(dir, 'get.sync-conflict-20261209-123456-ABCDEFG.yml');
+      await fsp.writeFile(copy, request('https://remote.test'));
+      fire('add', copy);
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      expect(await fsp.readFile(copy, 'utf8')).toContain('https://remote.test');
+      expect(syncEvents()).toHaveLength(0);
+      // Reopened: a later enable starts from disk again (the base was forgotten).
+      setCollectionSyncGate({ optIn: true, flag: true });
+      await expect(call(IPC.collection.setFolderSync, [dir, true, true])).resolves.toMatchObject({
+        success: true,
+      });
+    });
   });
 
   it('an iCloud-style " 2" file next to an unmanaged original is an ordinary file', async () => {

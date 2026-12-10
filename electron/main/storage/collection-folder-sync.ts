@@ -32,6 +32,7 @@ import { app, ipcMain, type WebContents } from 'electron';
 import { z } from 'zod';
 import { EVENT, IPC } from '../../shared/channels';
 import { createValidatedEventHandler, FilePathSchema } from '../ipc/ipc-validators';
+import { collectionSyncRefusal, onCollectionSyncGateClosed } from '../sync/collection-sync-gate';
 import { getAllowedRootForPath } from './file-operations';
 import {
   mergeSyncedFile,
@@ -119,7 +120,9 @@ export function registerFolderSyncIPC(): void {
     createValidatedEventHandler(
       IPC.collection.setFolderSync,
       SetFolderSyncSchema,
+      // Main's sync gate (opt-in + kill switch, ADR 0047); turning off is always allowed.
       async ([directoryPath, enabled, clean], event) =>
+        (enabled && collectionSyncRefusal('optIn')) ||
         setFolderSync(directoryPath, enabled, clean === true, event.sender.id)
     )
   );
@@ -130,7 +133,8 @@ export function registerFolderSyncIPC(): void {
       MergeExternalSchema,
       async ([collection, directoryPath], event) =>
         owns(directoryPath, event.sender.id)
-          ? externalMerger.mergeExternalChanges(collection as unknown as Collection, directoryPath)
+          ? (collectionSyncRefusal('optIn') ??
+            externalMerger.mergeExternalChanges(collection as unknown as Collection, directoryPath))
           : denied
     )
   );
@@ -214,6 +218,13 @@ export function disableFolderSync(dirKey: string): void {
   folderSyncDirs.delete(dirKey);
   dropSyncConflicts(dirKey);
 }
+
+/** Gate closed at runtime: off everywhere, as setFolderSync(dir, false) does (watchers stay). */
+onCollectionSyncGateClosed(() => {
+  const dirKeys = [...folderSyncDirs];
+  for (const dirKey of dirKeys) disableFolderSync(dirKey);
+  void Promise.allSettled(dirKeys.map((dirKey) => forgetFolderSyncBase(dirKey)));
+});
 
 export function clearFolderSync(): void {
   folderSyncDirs.clear();
@@ -661,6 +672,12 @@ export async function setFolderSync(
       await recordBase(directoryPath, missing);
     }
     const copiesFound = await scanForConflictCopies(dirKey, directoryPath);
+    const refused = collectionSyncRefusal('optIn');
+    if (refused) {
+      disableFolderSync(dirKey); // The gate closed while this ran: off, not half on.
+      await forgetFolderSyncBase(dirKey);
+      return refused;
+    }
     return { success: true, copiesFound };
   } catch (error) {
     // Not half on: a retry must run the enable again.

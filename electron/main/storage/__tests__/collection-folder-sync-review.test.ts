@@ -41,6 +41,7 @@ vi.mock('chokidar', () => ({
 }));
 
 import { EVENT, IPC } from '../../../shared/channels';
+import { setCollectionSyncGate } from '../../sync/collection-sync-gate';
 import { cleanupCollectionWatchers, registerCollectionManagerIPC } from '../collection-manager';
 import { resetGrantedCollectionRootsForTests } from '../file-operations';
 
@@ -139,6 +140,8 @@ describe('folder sync review round 1 (real save path)', () => {
     h.handle.mockClear();
     owner.send.mockClear();
     resetGrantedCollectionRootsForTests();
+    // Main's sync gate (opt-in + kill switch), as the renderer pushes it.
+    setCollectionSyncGate({ optIn: true, flag: true });
     registerCollectionManagerIPC(() => null);
   });
 

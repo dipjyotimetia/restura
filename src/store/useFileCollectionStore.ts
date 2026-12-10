@@ -14,6 +14,7 @@ import { isElectron } from '@/lib/shared/platform';
 import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
+import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
 import { fileCollectionPersistOptions } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
@@ -321,6 +322,8 @@ async function startWatching(collectionId: string, directoryPath: string): Promi
   if (!electron) return;
   const res = await electron.watchDirectory(directoryPath);
   useFileCollectionStore.getState().setWatching(collectionId, res?.success !== false);
+  // Main's sync gate starts closed: never ask it to enable before the first push.
+  if (res?.success !== false && isFolderSyncActive()) await whenCollectionSyncGateReady();
   if (res?.success !== false && isFolderSyncActive()) {
     const info = useFileCollectionStore.getState().fileCollections[collectionId];
     const clean = isCleanFileCollection(info);

@@ -7,6 +7,7 @@ import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
 import { useSettingsStore } from '../useSettingsStore';
+import { whenCollectionSyncGateReady } from './collectionSyncGate';
 import { diskReloadUpdates } from './diskReloadUpdates';
 import { isGitOpActive } from './gitOpMarker';
 import { hasLocalOnlySecrets } from './localOnlySecrets';
@@ -99,7 +100,10 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
   /** Push the current folder-sync gate to every watched file collection. */
   async function applyFolderSyncSetting(): Promise<void> {
     const electron = deps.getElectron();
+    // Web and self-host: no main process, no folder sync. Nothing to apply.
     if (!electron?.setFolderSync) return;
+    // Main refuses an enable until it has the current gate (ADR 0047).
+    await whenCollectionSyncGateReady();
     const active = isFolderSyncActive();
     const fileStore = deps.getFileStore();
     const failures: string[] = [];

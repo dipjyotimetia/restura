@@ -32,6 +32,11 @@ import {
   GitSyncInputSchema,
 } from '../ipc/ipc-validators';
 import { isPathRealSafe } from '../storage/file-operations';
+import {
+  COLLECTION_SYNC_OFF_CODE,
+  collectionSyncOffMessage,
+  isCollectionSyncAllowed,
+} from '../sync/collection-sync-gate';
 import { type FingerprintLimits, fingerprintFiles } from './git-fingerprint';
 import {
   gitAbortMerge,
@@ -662,18 +667,22 @@ export function registerGitHandlerIPC(): void {
   handle(IPC.git.mergeComplete, GitMergeCompleteSchema, 'commit', ({ directoryPath, message }) =>
     gitCompleteMerge(directoryPath, message)
   );
-  handle(IPC.git.sync, GitSyncInputSchema, 'result', ({ directoryPath, message, mergeMessage }) =>
-    gitSync(directoryPath, {
+  // git Sync and its remote setup need only the collections.sync kill switch
+  // (ADR 0047: no opt-in, the user drives every step).
+  handle(IPC.git.sync, GitSyncInputSchema, 'result', ({ directoryPath, message, mergeMessage }) => {
+    assertSyncKillSwitchOn();
+    return gitSync(directoryPath, {
       ...(message !== undefined ? { message } : {}),
       ...(mergeMessage !== undefined ? { mergeMessage } : {}),
-    })
-  );
+    });
+  });
   handle(IPC.git.worktreeFingerprint, GitDirectoryInputSchema, 'fingerprint', ({ directoryPath }) =>
     gitWorktreeFingerprint(directoryPath)
   );
-  handle(IPC.git.setRemote, GitSetRemoteInputSchema, 'result', ({ directoryPath, url, name }) =>
-    gitSetRemote(directoryPath, url, name)
-  );
+  handle(IPC.git.setRemote, GitSetRemoteInputSchema, 'result', ({ directoryPath, url, name }) => {
+    assertSyncKillSwitchOn();
+    return gitSetRemote(directoryPath, url, name);
+  });
 }
 
 export function unregisterGitHandlerIPC(): void {
@@ -707,6 +716,13 @@ function errorMessage(err: unknown): string {
   if (err instanceof GitError) return err.message;
   if (err instanceof Error) return err.message;
   return String(err);
+}
+
+/** Refuse with a coded GitError (the dialog shows its message) while the kill switch is off. */
+function assertSyncKillSwitchOn(): void {
+  if (!isCollectionSyncAllowed('flag')) {
+    throw new GitError(collectionSyncOffMessage('flag'), COLLECTION_SYNC_OFF_CODE);
+  }
 }
 
 function errorCode(err: unknown): string | undefined {
