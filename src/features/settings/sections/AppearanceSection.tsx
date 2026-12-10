@@ -1,6 +1,6 @@
 import { Check, Palette } from 'lucide-react';
 import { useTheme } from 'next-themes';
-import { Floater, Segmented } from '@/components/ui/spatial';
+import { Floater, Segmented, ToggleField } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -14,6 +14,7 @@ import {
 
 export function AppearanceSection() {
   const accent = useSettingsStore((s) => s.settings.accent ?? '#2e91ff');
+  const followProtocol = useSettingsStore((s) => s.settings.accentFollowsProtocol ?? false);
   const updateSettings = useSettingsStore((s) => s.updateSettings);
   const { theme, setTheme } = useTheme();
   const currentTheme = (theme ?? 'system') as 'light' | 'dark' | 'system';
@@ -59,6 +60,20 @@ export function AppearanceSection() {
                 </button>
               );
             })}
+          </div>
+          <div className="mt-4 flex items-center justify-between gap-4 border-t border-sp-line pt-4">
+            <div>
+              <div className="text-sp-12-5 font-medium text-sp-text">Match accent to protocol</div>
+              <div className="text-sp-11-5 text-sp-muted">
+                Use the active tab's protocol color (HTTP blue, gRPC green, …) so you always know
+                which protocol you're in. The color above stays the fallback.
+              </div>
+            </div>
+            <ToggleField
+              checked={followProtocol}
+              onChange={(value) => updateSettings({ accentFollowsProtocol: value })}
+              ariaLabel="Match accent to protocol"
+            />
           </div>
         </Floater>
       </section>

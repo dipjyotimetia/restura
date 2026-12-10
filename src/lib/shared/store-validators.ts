@@ -653,6 +653,7 @@ export const appSettingsSchema = z
       .optional()
       .catch(undefined),
     accent: z.enum(SPATIAL_ACCENT_PRESETS).optional().catch(undefined),
+    accentFollowsProtocol: z.boolean().optional().catch(undefined),
     autoUpdate: z
       .object({
         autoDownload: z.boolean().catch(true),
