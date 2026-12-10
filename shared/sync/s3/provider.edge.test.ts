@@ -336,6 +336,14 @@ describe('s3ProviderLabel', () => {
     ['https://nyc3.digitaloceanspaces.com', 'DigitalOcean Spaces'],
     ['https://MinIO.Example.com:9000', 'The S3 endpoint at minio.example.com'],
     ['not a url', 'This S3 endpoint'],
+    // Look-alike hosts must not borrow a provider's name.
+    ['https://evilamazonaws.com', 'The S3 endpoint at evilamazonaws.com'],
+    ['https://amazonaws.com.attacker.example', 'The S3 endpoint at amazonaws.com.attacker.example'],
+    [
+      'https://notr2.cloudflarestorage.com.evil',
+      'The S3 endpoint at notr2.cloudflarestorage.com.evil',
+    ],
+    ['https://xdigitaloceanspaces.com', 'The S3 endpoint at xdigitaloceanspaces.com'],
   ])('%s → %s', (endpoint, label) => {
     expect(s3ProviderLabel(endpoint)).toBe(label);
   });

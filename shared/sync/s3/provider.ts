@@ -289,6 +289,20 @@ export async function probeConditionalWrites(
   }
 }
 
+const PROVIDER_DOMAINS: ReadonlyArray<readonly [string, string]> = [
+  ['amazonaws.com', 'AWS S3'],
+  ['r2.cloudflarestorage.com', 'Cloudflare R2'],
+  ['backblazeb2.com', 'Backblaze B2'],
+  ['wasabisys.com', 'Wasabi'],
+  ['storage.googleapis.com', 'Google Cloud Storage'],
+  ['digitaloceanspaces.com', 'DigitalOcean Spaces'],
+];
+
+/** True when `host` is `domain` itself or a subdomain of it (`evilamazonaws.com` is not). */
+function isHostOrSubdomain(host: string, domain: string): boolean {
+  return host === domain || host.endsWith(`.${domain}`);
+}
+
 /** A human name for the provider behind an endpoint, for refusal messages. */
 export function s3ProviderLabel(endpoint: string): string {
   let host = endpoint;
@@ -297,11 +311,8 @@ export function s3ProviderLabel(endpoint: string): string {
   } catch {
     return 'This S3 endpoint';
   }
-  if (host.endsWith('amazonaws.com')) return 'AWS S3';
-  if (host.endsWith('r2.cloudflarestorage.com')) return 'Cloudflare R2';
-  if (host.endsWith('backblazeb2.com')) return 'Backblaze B2';
-  if (host.endsWith('wasabisys.com')) return 'Wasabi';
-  if (host.endsWith('storage.googleapis.com')) return 'Google Cloud Storage';
-  if (host.endsWith('digitaloceanspaces.com')) return 'DigitalOcean Spaces';
+  for (const [domain, label] of PROVIDER_DOMAINS) {
+    if (isHostOrSubdomain(host, domain)) return label;
+  }
   return `The S3 endpoint at ${host}`;
 }
