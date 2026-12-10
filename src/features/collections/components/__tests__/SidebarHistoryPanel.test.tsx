@@ -97,7 +97,7 @@ describe('SidebarHistoryPanel', () => {
     );
 
     expect(screen.getByText('No history yet')).toBeInTheDocument();
-    expect(screen.getByText('Send a request to see it here')).toBeInTheDocument();
+    expect(screen.getByText('Requests you send appear here, newest first')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'GET' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /load more/i })).not.toBeInTheDocument();
   });
