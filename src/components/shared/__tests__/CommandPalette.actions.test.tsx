@@ -514,3 +514,27 @@ describe('CommandPalette search + keyboard', () => {
     expect(onOpenEnvironments).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('CommandPalette open tabs', () => {
+  it('lists other open tabs and switches to the chosen one', async () => {
+    const user = setupUser();
+    const first = useRequestStore.getState().createNewRequest('http');
+    useRequestStore.setState((s) => ({
+      tabs: s.tabs.map((t) =>
+        t.id === first
+          ? {
+              ...t,
+              isDirty: true,
+              request: { ...t.request, url: 'https://api.example.com/orders' },
+            }
+          : t
+      ),
+    }));
+    useRequestStore.getState().createNewRequest('http');
+    renderControlled();
+    const row = option(/api\.example\.com\/orders/i);
+    expect(row).toHaveTextContent(/unsaved/);
+    await user.click(row);
+    expect(useRequestStore.getState().activeTabId).toBe(first);
+  });
+});
