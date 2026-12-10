@@ -3,7 +3,9 @@ import { internalToOC } from '../opencollection/from-internal';
 import { collectionToLayoutFiles } from '../opencollection/layout';
 import type { Collection, CollectionItem, HttpRequest } from '../types';
 import {
+  pullRemoteFiles,
   type SyncBase,
+  SyncEncryptionError,
   SyncIntegrityError,
   SyncRollbackError,
   type SyncSuccess,
@@ -516,6 +518,202 @@ describe('syncCollection', () => {
         encryption: keys,
       }).catch((e: unknown) => e);
       expect(err).toBeInstanceOf(SyncIntegrityError);
+    });
+  });
+
+  describe('integrity and resolution edge cases', () => {
+    /** Two clients diverge on the same request, so the second sees one conflict. */
+    async function conflicted() {
+      const provider = new MemoryProvider();
+      const a = fresh();
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/v1')]));
+      const b: Client = structuredClone(a);
+      await run(provider, a, coll([req('r1', 'Users', 'https://api.test/from-a')]));
+      const local = coll([req('r1', 'Users', 'https://api.test/from-b')]);
+      const first = await run(provider, b, local);
+      if (first.status !== 'conflicts') throw new Error('expected conflicts');
+      const answer = (content: string | null) =>
+        Object.fromEntries(
+          first.conflicts.map((c) => [
+            c.path,
+            { content, remoteSha256: c.remoteSha256, localSha256: c.localSha256 },
+          ])
+        );
+      return { provider, b, local, first, answer };
+    }
+
+    it('refuses to adopt a remote that does not exist', async () => {
+      await expect(
+        run(new MemoryProvider(), fresh(), coll([]), { adoptRemote: true })
+      ).rejects.toThrow('There is no collection at this bucket location.');
+    });
+
+    it('a delete resolution removes the file from the merged result', async () => {
+      const { provider, b, local, answer } = await conflicted();
+      const done = await run(provider, b, local, { resolutions: answer(null) });
+      expect(done.status).toBe('synced');
+      expect(Object.keys((done as SyncSuccess).newBase)).toEqual(['opencollection.yml']);
+      expect(names((done as SyncSuccess).pulledCollection)).toEqual([]);
+    });
+
+    it('refuses resolved content that is not a collection file', async () => {
+      const { provider, b, local, answer } = await conflicted();
+      // A scalar document is skipped by the layout reader, so it never comes back redacted.
+      const err = await run(provider, b, local, { resolutions: answer('42\n') }).catch(
+        (e: unknown) => e
+      );
+      expect(err).toBeInstanceOf(SyncIntegrityError);
+      expect((err as SyncIntegrityError).code).toBe('resolution');
+    });
+
+    it('keeps asking when a resolution is missing for a conflicted path', async () => {
+      const { provider, b, local } = await conflicted();
+      const again = await run(provider, b, local, { resolutions: {} });
+      expect(again.status).toBe('conflicts');
+    });
+
+    it('refuses a manifest written for another collection', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      provider.manifest = {
+        value: { ...(provider.manifest as RemoteRef).value, collectionId: 'col-other' },
+        etag: (provider.manifest as RemoteRef).etag,
+      };
+      await expect(run(provider, fresh(), coll([]))).rejects.toThrow(
+        'belongs to a different collection'
+      );
+    });
+
+    it.each([
+      ['an unsafe path', { path: '../x.yml' }],
+      ['a non-hex hash', { sha256: 'Z'.repeat(64) }],
+    ])('refuses a manifest entry with %s', async (_label, patch) => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      const ref = provider.manifest as RemoteRef;
+      provider.manifest = {
+        value: { ...ref.value, objects: ref.value.objects.map((o) => ({ ...o, ...patch })) },
+        etag: ref.etag,
+      };
+      await expect(run(provider, fresh(), coll([]))).rejects.toThrow('invalid entry');
+    });
+
+    it('refuses a manifest listing the same path twice', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      const ref = provider.manifest as RemoteRef;
+      provider.manifest = {
+        value: { ...ref.value, objects: [...ref.value.objects, ref.value.objects[0] as never] },
+        etag: ref.etag,
+      };
+      await expect(run(provider, fresh(), coll([]))).rejects.toThrow('invalid entry');
+    });
+
+    it('rethrows blob write failures that are not "already exists"', async () => {
+      const provider = new MemoryProvider();
+      provider.putObject = async () => {
+        throw new Error('access denied');
+      };
+      await expect(
+        run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]))
+      ).rejects.toThrow('access denied');
+    });
+
+    it('stops at the maximum revision', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      const ref = provider.manifest as RemoteRef;
+      provider.manifest = { value: { ...ref.value, revision: 2 ** 31 }, etag: ref.etag };
+      const err = await run(
+        provider,
+        fresh(),
+        coll([req('r2', 'Two', 'https://api.test/2')])
+      ).catch((e: unknown) => e);
+      expect(err).toBeInstanceOf(SyncIntegrityError);
+    });
+
+    it('stamps the writer and the injected clock on the manifest', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]), {
+        writer: 'laptop',
+        now: () => new Date('2026-05-05T00:00:00.000Z'),
+      });
+      expect(provider.manifest?.value).toMatchObject({
+        writer: 'laptop',
+        updatedAt: '2026-05-05T00:00:00.000Z',
+      });
+    });
+  });
+
+  describe('pullRemoteFiles', () => {
+    it('returns null for an empty location and every file of the current revision', async () => {
+      const provider = new MemoryProvider();
+      expect(await pullRemoteFiles({ provider, collectionId: 'col-1' })).toBeNull();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      const pulled = await pullRemoteFiles({ provider, collectionId: 'col-1' });
+      expect(pulled?.revision).toBe(1);
+      expect(Object.keys(pulled?.files ?? {}).sort()).toEqual(['one.yaml', 'opencollection.yml']);
+      expect(pulled?.files['one.yaml']).toContain('https://api.test/1');
+      expect(provider.manifestWrites).toBe(1);
+    });
+  });
+
+  describe('encryption mismatches', () => {
+    const kdf = newKdfParams();
+    let keys: Awaited<ReturnType<typeof deriveSyncKeys>>;
+    beforeAll(async () => {
+      keys = await deriveSyncKeys('mismatch passphrase', kdf);
+    }, 30_000);
+
+    it('refuses a plain bucket for an encrypted binding', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, fresh(), coll([req('r1', 'One', 'https://api.test/1')]));
+      await expect(
+        run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+          encryption: keys,
+        })
+      ).rejects.toBeInstanceOf(SyncEncryptionError);
+    });
+
+    it('refuses keys derived for other KDF settings', async () => {
+      const provider = new MemoryProvider();
+      const enc: Client = { binding: binding({ encrypt: true }), base: {} };
+      await run(provider, enc, coll([]), { encryption: keys });
+      const other = { ...keys, kdf: { ...keys.kdf, iterations: keys.kdf.iterations + 1 } };
+      await expect(
+        run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+          encryption: other,
+        })
+      ).rejects.toThrow('different encryption settings');
+    });
+
+    it('refuses an encrypted manifest that lists more than its index', async () => {
+      const provider = new MemoryProvider();
+      await run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+        encryption: keys,
+      });
+      const ref = provider.manifest as RemoteRef;
+      provider.manifest = {
+        value: { ...ref.value, objects: [...ref.value.objects, ref.value.objects[0] as never] },
+        etag: ref.etag,
+      };
+      await expect(
+        run(provider, { binding: binding({ encrypt: true }), base: {} }, coll([]), {
+          encryption: keys,
+        })
+      ).rejects.toThrow('Encrypted manifest has no object index.');
+    });
+
+    it('pulls and decrypts read-only', async () => {
+      const provider = new MemoryProvider();
+      await run(
+        provider,
+        { binding: binding({ encrypt: true }), base: {} },
+        coll([req('r1', 'Secret name', 'https://api.test/s')]),
+        { encryption: keys }
+      );
+      const pulled = await pullRemoteFiles({ provider, collectionId: 'col-1', encryption: keys });
+      expect(Object.values(pulled?.files ?? {}).join('\n')).toContain('Secret name');
     });
   });
 });
