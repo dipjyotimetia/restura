@@ -43,7 +43,9 @@ vi.mock('../syncBaseDb', async (importOriginal) => {
 });
 
 /** The Worker route in front of an in-memory bucket that honours conditional writes. */
-function workerBucket(options: { honourConditions?: boolean; throttleOnce?: boolean } = {}) {
+function workerBucket(
+  options: { honourConditions?: boolean; throttleOnce?: boolean; retryAfter?: string } = {}
+) {
   const store = new Map<string, { body: string; etag: string }>();
   let n = 0;
   let throttled = false;
@@ -55,7 +57,11 @@ function workerBucket(options: { honourConditions?: boolean; throttleOnce?: bool
   const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
     if (options.throttleOnce && !throttled) {
       throttled = true;
-      return reply(429, { error: 'Too many requests' }, { 'retry-after': '2' });
+      return reply(
+        429,
+        { error: 'Too many requests' },
+        { 'retry-after': options.retryAfter ?? '2' }
+      );
     }
     const wire = JSON.parse(String(init.body)) as S3SyncWireRequest;
     const current = store.get(wire.key);
@@ -528,6 +534,16 @@ describe('web bucket sync service', () => {
     vi.stubGlobal('fetch', bucket.fetchImpl);
     await bindCollectionToBucket(plain);
     expect(sleeps).toEqual([2000]);
+  });
+
+  it.each([
+    ['60', 60_000],
+    ['120', 60_000],
+  ])('honours the full Retry-After (%s s), capped at 60 s', async (retryAfter, expected) => {
+    const bucket = workerBucket({ throttleOnce: true, retryAfter });
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    await bindCollectionToBucket(plain);
+    expect(sleeps).toEqual([expected]);
   });
 
   it('applies the pulled collection before committing the base, and pulls a bucket into an empty collection', async () => {

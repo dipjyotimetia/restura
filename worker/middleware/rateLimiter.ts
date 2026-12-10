@@ -51,7 +51,23 @@ export function socketClientIpMiddleware(
 }
 
 const isolateLimiter = createIsolateRateLimiter();
-export const resetRateLimiter = isolateLimiter.reset;
+
+/**
+ * Bucket sync (`POST /api/sync/s3`, ADR 0047) gets its own budget: one sync
+ * makes a few dozen small signed calls (manifest, chunks, conditional writes),
+ * so sharing the proxy's 100/min would stall a larger collection. Per client
+ * (same `buildBucketKey`), per isolate on Workers and per process on
+ * self-host; the Cloudflare `RATE_LIMITER_BINDING`, configured at the proxy's
+ * limit, never meters it.
+ */
+export const SYNC_RATE_LIMIT_PER_MINUTE = 600;
+const SYNC_RATE_LIMITED_PATH = '/api/sync/s3';
+const syncLimiter = createIsolateRateLimiter(SYNC_RATE_LIMIT_PER_MINUTE, 60_000);
+
+export function resetRateLimiter(): void {
+  isolateLimiter.reset();
+  syncLimiter.reset();
+}
 
 // Per-isolate memoisation: the binding limiter is a thin closure over the
 // binding handle, so we instantiate it once per (binding, mode) pair instead
@@ -82,6 +98,7 @@ export async function rateLimitMiddleware(
   c: Context<{ Bindings: Env }>,
   next: Next
 ): Promise<Response | void> {
+  if (c.req.path === SYNC_RATE_LIMITED_PATH) return syncLimiter.middleware(c, next);
   const mode = c.env.RATE_LIMITER ?? 'map';
   const binding = c.env.RATE_LIMITER_BINDING;
 

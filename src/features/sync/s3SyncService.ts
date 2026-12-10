@@ -235,7 +235,8 @@ export function __setSyncSleepForTests(next: Sleep): void {
 }
 
 const MAX_THROTTLE_RETRIES = 3;
-const MAX_RETRY_AFTER_MS = 30_000;
+/** The Worker answers a full window (`Retry-After: 60`); wait it out, never longer. */
+const MAX_RETRY_AFTER_MS = 60_000;
 
 /** `Retry-After` as seconds or an HTTP date; exponential fallback; capped. */
 function retryDelayMs(header: string | null, attempt: number): number {

@@ -1,7 +1,10 @@
 // @vitest-environment node
-import { describe, expect, it, vi } from 'vitest';
+import { Hono } from 'hono';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { NodeGuardedFetch } from '../adapters';
 import { createApp } from '../app';
+import type { Env } from '../env';
+import { resetRateLimiter, socketClientIpMiddleware } from '../middleware/rateLimiter';
 
 const flagState = vi.hoisted(() => ({ syncOn: true }));
 vi.mock('../handlers/feature-flags', async (importOriginal) => {
@@ -15,6 +18,8 @@ vi.mock('../handlers/feature-flags', async (importOriginal) => {
 
 const TOKEN = 'test-proxy-token-0123456789-abcdefghij';
 const ENV = { WORKER_PROXY_TOKEN: TOKEN };
+/** One client address, so the rate-limit bucket is stable across requests. */
+const CLIENT = { 'CF-Connecting-IP': '203.0.113.50' };
 
 function appWith(reply: (url: string, init: RequestInit) => Response) {
   const calls: Array<{ url: string; init: RequestInit; options: unknown }> = [];
@@ -49,7 +54,7 @@ function post(
     '/api/sync/s3',
     {
       method: 'POST',
-      headers: { 'content-type': 'application/json', 'x-restura-proxy-token': TOKEN },
+      headers: { 'content-type': 'application/json', 'x-restura-proxy-token': TOKEN, ...CLIENT },
       body: JSON.stringify(body),
     },
     env
@@ -152,4 +157,58 @@ describe('POST /api/sync/s3', () => {
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'Could not reach the bucket endpoint.' });
   });
+});
+
+describe('POST /api/sync/s3 rate limit (own bucket, ADR 0047)', () => {
+  beforeEach(() => resetRateLimiter());
+  const getBody = { ...base, op: 'get', key: 'k' };
+  type AnyApp = ReturnType<typeof appWith>['app'];
+
+  /** The Worker app as Cloudflare runs it, and the self-host composition (node-entry). */
+  const variants: Array<[string, () => AnyApp]> = [
+    ['worker', () => appWith(() => new Response('', { status: 404 })).app],
+    [
+      'self-host',
+      () => {
+        const outer = new Hono<{ Bindings: Env }>();
+        outer.use(
+          '*',
+          socketClientIpMiddleware(() => '198.51.100.9', false)
+        );
+        outer.route('/', appWith(() => new Response('', { status: 404 })).app);
+        return outer as unknown as AnyApp;
+      },
+    ],
+  ];
+
+  it.each(variants)(
+    '%s: allows 600 sync calls a minute, separate from the proxy budget',
+    async (_name, make) => {
+      const app = make();
+      for (let i = 0; i < 600; i++) {
+        const res = await post(app, getBody);
+        expect(res.status).toBe(200);
+      }
+      const limited = await post(app, getBody);
+      expect(limited.status).toBe(429);
+      expect(Number(limited.headers.get('retry-after'))).toBeGreaterThan(0);
+      expect(((await limited.json()) as { error: string }).error).toMatch(/600/);
+      // The proxy's 100/min budget is untouched by sync traffic.
+      const other = await app.request(
+        '/api/import/fetch',
+        {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            'x-restura-proxy-token': TOKEN,
+            ...CLIENT,
+          },
+          body: JSON.stringify({ url: 'not a url' }),
+        },
+        ENV
+      );
+      expect(other.status).not.toBe(429);
+    },
+    60_000
+  );
 });
