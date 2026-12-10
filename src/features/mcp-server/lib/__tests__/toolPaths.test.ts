@@ -17,6 +17,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
+import { useSyncStore } from '@/store/useSyncStore';
 import type { Collection, Environment } from '@/types';
 import {
   settleApproval,
@@ -214,6 +215,51 @@ describe('collection edits: refusals', () => {
     expect(error(await run('move_item', { itemId: 'req-a', targetFolderId: 'req-root' }))).toMatch(
       /Folder not found/
     );
+  });
+
+  it('a bucket-synced collection is never deleted by an agent', async () => {
+    useSyncStore.setState({
+      bindings: {
+        [API.id]: {
+          collectionId: API.id,
+          endpoint: 'https://s3.us-east-1.amazonaws.com',
+          region: 'us-east-1',
+          bucket: 'team-bucket',
+          prefix: 'restura',
+          addressing: 'virtual',
+          accessKeyId: 'AKID',
+          encrypt: false,
+        },
+      },
+    });
+    try {
+      expect(error(await run('delete_collection', { collectionId: API.id }))).toBe(
+        'This collection is synced to a bucket; ask the user to delete it in Restura.'
+      );
+      expect(useCollectionStore.getState().getCollectionById(API.id)).toBeDefined();
+    } finally {
+      useSyncStore.setState({ bindings: {} });
+    }
+  });
+
+  it('undoing an agent-created collection is refused once it is bucket-synced', async () => {
+    const { collectionId } = data<{ collectionId: string }>(
+      await run('create_collection', { name: 'Scratch', description: 'tmp' })
+    );
+    const activity = latestActivity().id;
+    useSyncStore.setState({
+      bindings: { [collectionId]: { collectionId } as never },
+    });
+    try {
+      expect(await undoActivity(activity)).toEqual({
+        ok: false,
+        error: 'This collection is now synced to a bucket; delete it in Restura.',
+      });
+      expect(useCollectionStore.getState().getCollectionById(collectionId)).toBeDefined();
+    } finally {
+      useSyncStore.setState({ bindings: {} });
+      useCollectionStore.getState().removeCollection(collectionId);
+    }
   });
 
   it('Kafka/MQTT presets are never deleted by an agent', async () => {
