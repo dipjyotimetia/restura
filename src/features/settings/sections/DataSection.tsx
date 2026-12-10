@@ -219,9 +219,9 @@ export function DataSection() {
 
   const levelColor =
     status.level === 'critical'
-      ? '#f43f5e'
+      ? 'var(--color-danger)'
       : status.level === 'warning'
-        ? '#f59e0b'
+        ? 'var(--color-warning)'
         : 'var(--sp-accent)';
 
   return (
