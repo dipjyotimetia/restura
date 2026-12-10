@@ -1,0 +1,73 @@
+cli/README.md
+  s_7675afcdbd370f::t_1ce744e2e61ade 173
+cli/src/runner/__tests__/agentTools.test.ts
+  s_7675afcdbd370f::t_ddc0b9812cf65a 155-186
+cli/src/runner/__tests__/owsWorkspaceRunner.test.ts
+  s_7675afcdbd370f::t_0502cc53cb093b 194-223
+cli/src/runner/agentTools.ts
+  s_7675afcdbd370f::t_18ae738e0c5950 17,119-127
+cli/src/runner/executors/__tests__/http-request-settings.test.ts
+  s_7675afcdbd370f::t_2bb5c8babcf2e8 271-274,276-278,280-285,289,291-299,303,307-308,313-323
+cli/src/runner/executors/http-transport.ts
+  s_7675afcdbd370f::t_3d60304ea42809 167-173,179-187,190,194-197,199-200
+cli/src/runner/executors/http.ts
+  s_7675afcdbd370f::t_879e655b4fa6a8 29,118-125
+cli/src/runner/owsWorkspaceRunner.ts
+  s_7675afcdbd370f::t_239438a90373bb 11,25-26,194-220
+cli/src/runner/runner.ts
+  s_7675afcdbd370f::t_d7643649af1589 26-29,288-292,294-297,299,303-304
+docs-site/src/content/docs/reference/cli.mdx
+  s_7675afcdbd370f::t_04adcdb1c5644d 156
+docs/ARCHITECTURE.md
+  s_7675afcdbd370f::t_bc8d023252058a 548,550
+docs/CHANGELOG.md
+  s_7675afcdbd370f::t_330e9f9bb4e3fb 59-67,143-153
+docs/adr/0014-zustand-persistence.md
+  s_7675afcdbd370f::t_69b029afd0526e 41
+src/lib/shared/dexie-storage.ts
+  s_7675afcdbd370f::t_cb000b69c02998 596-598,600-603
+src/lib/shared/persistence/__tests__/registerMigrationLogging.test.ts
+  s_7675afcdbd370f::t_365dfb0c166807 6-10,92-107
+src/lib/shared/persistence/__tests__/sideRows.test.ts
+  s_7675afcdbd370f::t_7e6fe9a696e30b 6-11,86-123
+src/lib/shared/persistence/createPersistedStore.ts
+  s_7675afcdbd370f::t_69316ba5e98397 37
+src/lib/shared/persistence/quarantine.ts
+  s_7675afcdbd370f::t_7cf8abed7105a7 5-6
+src/lib/shared/persistence/registerMigrationLogging.ts
+  s_7675afcdbd370f::t_d14e5e59a3513b 8-11,16,64-75
+src/lib/shared/persistence/rewriteAfterHydrate.ts
+  s_7675afcdbd370f::t_f2ceaad5940034 8-11,19-22,33-48
+src/lib/shared/persistence/sideRowNames.ts
+  s_7675afcdbd370f::t_9d28d1f8318c76 1-9
+src/lib/shared/persistence/sideRows.ts
+  s_7675afcdbd370f::t_27c61888679409 14-16,21,31-50,101-126
+src/lib/shared/persistence/writeCoordination.ts
+  s_7675afcdbd370f::t_a25168fd6e8407 7
+src/store/__tests__/useHistoryStore.clientCert.test.ts
+  s_7675afcdbd370f::t_b11fe11597e050 44-47,53,56-68,71,73-100,146
+src/store/lib/clientCertPersistence.ts
+  s_7675afcdbd370f::t_bf2a6a315c5d49 20,45-46,49-51,53-54
+src/store/useCollectionStore.ts
+  s_7675afcdbd370f::t_3dfe723186919d 337-340
+src/store/useHistoryStore.ts
+  s_7675afcdbd370f::t_6c1545d358f4d2 61-78,81-87,116-119,428-430,440-442
+src/store/useRequestStore.ts
+  s_7675afcdbd370f::t_e59c60a0241346 705,708
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.5",
+  "base_commit_sha": "b43cdffddb18f7cf7a0e53f52032565298cab798",
+  "prompts": {},
+  "sessions": {
+    "s_7675afcdbd370f": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dfaa076e-55cb-41f3-bf77-d483c294baf6",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
