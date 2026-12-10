@@ -1,6 +1,8 @@
 import {
   ChevronDown,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Copy,
   Download,
   FilePlus,
@@ -40,6 +42,7 @@ import type { Collection, MockServerStatus } from '@/types';
 import { useRevealActiveCollection } from '../hooks/useRevealActiveCollection';
 import { addSampleCollection } from '../lib/addSampleCollection';
 import { countRequests } from '../lib/countRequests';
+import { collapseAllTree, expandAllTree } from '../lib/treeEvents';
 import {
   CollectionTreeItems,
   handleTreeKeyDown,
@@ -168,6 +171,30 @@ export function SidebarCollectionsPanel({
           >
             <FolderPlus className="mr-1.5 h-3.5 w-3.5" /> New collection
           </Button>
+          {collections.length > 0 && (
+            <>
+              <Button
+                onClick={expandAllTree}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                aria-label="Expand all"
+                title="Expand all"
+              >
+                <ChevronsUpDown className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+              <Button
+                onClick={collapseAllTree}
+                variant="ghost"
+                size="icon"
+                className="h-7 w-7 text-muted-foreground hover:text-foreground"
+                aria-label="Collapse all"
+                title="Collapse all"
+              >
+                <ChevronsDownUp className="h-3.5 w-3.5" aria-hidden="true" />
+              </Button>
+            </>
+          )}
           {isElectron && (
             <CollectionWorkspaceActions onOpen={onOpenFromFolder} onClone={onCloneWorkspace} />
           )}
@@ -182,7 +209,7 @@ export function SidebarCollectionsPanel({
             hint={
               searchQuery
                 ? 'Try a different search term'
-                : 'Create one, import one, or start from a ready-to-run sample'
+                : 'Use New collection above, import from Postman or cURL, or start from a sample'
             }
             {...(!searchQuery &&
               offerSample && {

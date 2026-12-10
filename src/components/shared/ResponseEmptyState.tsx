@@ -40,10 +40,16 @@ export function SendPromptState() {
       icon={<Zap className="h-4 w-4 text-sp-muted" />}
       message="Send a request to see the response"
       hint={
-        <div className="flex items-center justify-center gap-1.5 text-sp-11 text-sp-dim">
-          <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
-          <Kbd size="sm">↵</Kbd>
-          <span className="font-mono">to send</span>
+        <div className="flex flex-col items-center gap-1.5 text-sp-11 text-sp-dim">
+          <div className="flex items-center justify-center gap-1.5">
+            <Kbd size="sm">{isMac() ? '⌘' : 'Ctrl'}</Kbd>
+            <Kbd size="sm">↵</Kbd>
+            <span className="font-mono">to send</span>
+          </div>
+          <span>
+            Tip: use <code className="font-mono">{'{{name}}'}</code> to pull in environment
+            variables.
+          </span>
         </div>
       }
     />

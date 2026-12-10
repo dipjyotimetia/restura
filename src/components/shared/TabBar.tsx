@@ -78,7 +78,7 @@ export function moveTab(tabId: string, step: 1 | -1): void {
 // Connection-mode tabs (WebSocket, Socket.IO, Kafka, MQTT) ride a default HTTP
 // placeholder request named "New Request"; title them after their mode
 // ("New WebSocket Request"), matching "New SSE Request" / "New gRPC Request".
-function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>): string {
+export function tabDisplayName(tab: Pick<RequestTab, 'request' | 'modeOverride'>): string {
   const { request } = tab;
   const name = request.name.trim();
   if (!name || !DEFAULT_REQUEST_NAMES.has(name)) return name || 'New Request';
