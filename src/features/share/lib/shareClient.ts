@@ -3,10 +3,12 @@
  * live in `@shared/share`; this module only moves ciphertext:
  *
  * - create/revoke talk to this deployment's `/api/share` (Worker or self-host);
- * - opening this app's own links fetches its API directly, others go through the
- *   existing SSRF-guarded remote-import path (Worker `/api/import/fetch` on
- *   web, the Electron `deepLinks.fetchImport` IPC on desktop). Only the share
- *   id is ever sent; the key stays in this renderer.
+ * - opening this app's own links fetches its API directly; others go through an
+ *   SSRF-guarded download: on web the Worker's `/api/import/fetch` (public
+ *   origins only), on desktop the `deepLinks.fetchShare` IPC, which honours
+ *   the user's Security settings (Allow localhost / Allow private IPs) so a
+ *   self-host share on the LAN opens, as with the CLI's --allow-* flags. Only
+ *   the share id is ever sent; the key stays in this renderer.
  */
 import {
   downloadShareCollection,
@@ -20,7 +22,13 @@ import {
   shareErrorForStatus,
 } from '@shared/share';
 import { fetchRemoteArtifact } from '@/components/shared/import-dialog-data';
-import { isElectron, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
+import {
+  getElectronAPI,
+  isElectron,
+  workerAuthHeaders,
+  workerBaseUrl,
+} from '@/lib/shared/platform';
+import { useSettingsStore } from '@/store/useSettingsStore';
 
 function configuredApiOrigin(): string | null {
   const base = workerBaseUrl();
@@ -123,9 +131,25 @@ export async function openShareLink(parts: ShareLinkParts): Promise<string> {
     if (!response.ok) throw await errorFrom(response);
     return openShareResponse(await response.text(), parts.key);
   }
-  // Another Restura instance (its a= API origin when split): the guarded
-  // remote-import download (HTTPS, public hosts only). Errors keep their type.
-  return downloadShareCollection(parts, fetchRemoteArtifact);
+  // Another Restura instance (its a= API origin when split). Errors keep their type.
+  return downloadShareCollection(parts, fetchShareCiphertext);
+}
+
+/**
+ * Desktop: main's share download, with the user's Security settings (same
+ * defaults as HTTP requests and bucket sync). Web: the Worker's remote import,
+ * public origins only.
+ */
+async function fetchShareCiphertext(url: string): Promise<string> {
+  const fetchShare = getElectronAPI()?.deepLinks?.fetchShare;
+  if (!fetchShare) return fetchRemoteArtifact(url);
+  const settings = useSettingsStore.getState().settings;
+  const result = await fetchShare(url, {
+    allowLocalhost: settings.allowLocalhost !== false,
+    allowPrivateIPs: settings.allowPrivateIPs === true,
+  });
+  if (!result.ok) throw new Error(result.error);
+  return result.text;
 }
 
 /** Saves the envelope as `<name>.restura-share.json` (the `{kind:'file'}` share target). */

@@ -119,6 +119,7 @@ describe('IPC channel registry shape', () => {
         "IPC.collectionSync.setGate": "collection-sync:set-gate",
         "IPC.deepLink.acknowledge": "deep-link:acknowledge",
         "IPC.deepLink.fetchImport": "deep-link:fetch-import",
+        "IPC.deepLink.fetchShare": "deep-link:fetch-share",
         "IPC.deepLink.ready": "deep-link:ready",
         "IPC.dialog.openFile": "dialog:openFile",
         "IPC.dialog.saveFile": "dialog:saveFile",

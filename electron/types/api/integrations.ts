@@ -303,6 +303,14 @@ export interface ElectronDeepLinkAPI {
   fetchImport: (
     url: string
   ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
+  /**
+   * Share-link ciphertext (`<origin>/api/share/<id>`, ADR 0047). Honours the
+   * user's Security settings, so a self-host share on the LAN or localhost opens.
+   */
+  fetchShare: (
+    url: string,
+    network: { allowLocalhost: boolean; allowPrivateIPs: boolean }
+  ) => Promise<{ ok: true; text: string; contentType?: string } | { ok: false; error: string }>;
 }
 
 export interface LogEntry {

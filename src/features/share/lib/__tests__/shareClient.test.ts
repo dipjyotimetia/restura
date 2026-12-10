@@ -67,6 +67,41 @@ describe('shareClient', () => {
     expect(fetchRemoteArtifact).toHaveBeenCalledWith(`https://share.example.com/api/share/${id}`);
   });
 
+  it('desktop: opens a LAN / localhost share through the settings-aware share download', async () => {
+    const bundle = await createShareBundle(collection);
+    const fetchShare = vi
+      .fn()
+      .mockResolvedValue({ ok: true, text: JSON.stringify(bundle.envelope) });
+    const fetchImport = vi.fn();
+    vi.stubGlobal('electron', { isElectron: true, deepLinks: { fetchShare, fetchImport } });
+    const { useSettingsStore } = await import('@/store/useSettingsStore');
+    const previous = useSettingsStore.getState().settings;
+    useSettingsStore.getState().updateSettings({ allowLocalhost: true, allowPrivateIPs: true });
+    try {
+      const yaml = await openShareLink({
+        origin: 'https://192.168.1.20:8443',
+        id,
+        key: bundle.keyFragment,
+      });
+      expect(yaml).toContain('Shared');
+      expect(fetchShare).toHaveBeenCalledWith(`https://192.168.1.20:8443/api/share/${id}`, {
+        allowLocalhost: true,
+        allowPrivateIPs: true,
+      });
+      expect(fetchImport).not.toHaveBeenCalled();
+      expect(fetchRemoteArtifact).not.toHaveBeenCalled();
+      expect(JSON.stringify(fetchShare.mock.calls)).not.toContain(bundle.keyFragment);
+
+      // A refusal keeps its share error type (410 → expired).
+      fetchShare.mockResolvedValueOnce({ ok: false, error: 'Remote import failed with HTTP 410.' });
+      await expect(
+        openShareLink({ origin: 'https://192.168.1.20:8443', id, key: bundle.keyFragment })
+      ).rejects.toMatchObject({ code: 'expired' });
+    } finally {
+      useSettingsStore.setState({ settings: previous });
+    }
+  });
+
   it('maps 410 to an expired error and revokes with the delete token header', async () => {
     const fetchMock = vi
       .fn()
