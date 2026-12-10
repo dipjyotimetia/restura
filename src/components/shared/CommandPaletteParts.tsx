@@ -8,6 +8,8 @@ import {
   FlaskConical,
   Keyboard,
   type LucideIcon,
+  Maximize2,
+  Minimize2,
   Server,
   Sparkles,
   Wifi,
@@ -18,7 +20,7 @@ import { isCapableHere } from '@/lib/shared/capabilities';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
-import type { CollectionRequest, RequestTab } from '@/types';
+import type { CollectionRequest, RequestTab, UiDensity } from '@/types';
 import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
@@ -284,4 +286,20 @@ export function treeActionItems(): PaletteItem[] {
       onSelect: expandAllTree,
     },
   ];
+}
+
+/** Settings row that flips UI density (Settings → Appearance holds the same switch). */
+export function densityToggleItem(
+  density: UiDensity | undefined,
+  update: (patch: { density: UiDensity }) => void
+): PaletteItem {
+  const compact = density === 'compact';
+  return {
+    id: 'toggle-density',
+    kind: 'setting',
+    group: 'Settings',
+    name: compact ? 'Switch to comfortable density' : 'Switch to compact density',
+    icon: compact ? Maximize2 : Minimize2,
+    onSelect: () => update({ density: compact ? 'comfortable' : 'compact' }),
+  };
 }

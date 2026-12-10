@@ -7,7 +7,7 @@ import {
   ArenaRunReportSchema,
 } from '@/features/ai-lab/run-engine/reportEnvelope';
 import type { Collection, Environment, Request } from '@/types';
-import { SPATIAL_ACCENT_PRESETS } from '@/types';
+import { SPATIAL_ACCENT_PRESETS, UI_DENSITIES } from '@/types';
 import {
   collectionSchema,
   environmentSchema,
@@ -655,6 +655,7 @@ export const appSettingsSchema = z
       .catch(undefined),
     accent: z.enum(SPATIAL_ACCENT_PRESETS).optional().catch(undefined),
     accentFollowsProtocol: z.boolean().optional().catch(undefined),
+    density: z.enum(UI_DENSITIES).optional().catch(undefined),
     autoUpdate: z
       .object({
         autoDownload: z.boolean().catch(true),

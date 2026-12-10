@@ -52,7 +52,7 @@ const ALPHAS_DARK = [
  * Watches useSettingsStore.settings.accent and the resolved theme; writes the
  * corresponding Spatial Depth accent CSS variables to :root. With
  * `accentFollowsProtocol` on, the active tab's protocol colour replaces the
- * preset. The glow alpha
+ * preset. Also mirrors the density setting onto `<html data-density>`. The glow alpha
  * curve is tuned per theme so dark mode doesn't dim focus rings after an
  * accent change.
  */
@@ -78,6 +78,14 @@ export function AccentProvider({ children }: { children: ReactNode }) {
       root.style.setProperty(name, rgbaString(rgb, alpha));
     }
   }, [accent, resolvedTheme]);
+
+  // UI density rides a root attribute; globals.css rescales --spacing for it.
+  const density = useSettingsStore((s) => s.settings.density);
+  useEffect(() => {
+    const root = document.documentElement;
+    if (density === 'compact') root.dataset.density = 'compact';
+    else delete root.dataset.density;
+  }, [density]);
 
   return <>{children}</>;
 }
