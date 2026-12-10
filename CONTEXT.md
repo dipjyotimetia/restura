@@ -11,21 +11,21 @@ One of the nine things Restura can talk: HTTP, GraphQL, gRPC, WebSocket, Socket.
 _Avoid_: Mode, type, transport
 
 **Request**:
-A Protocol interaction that can be saved to a collection: HTTP, gRPC, SSE, MCP, GraphQL and WebSocket. GraphQL is stored as an HTTP Request with a GraphQL body.
+A one-shot Protocol interaction that is saved to a collection and can be re-sent from it: HTTP, gRPC, SSE, MCP and GraphQL. GraphQL is stored as an HTTP Request with a GraphQL body.
 _Avoid_: Call, message
 
 **Session**:
-A Protocol interaction that is never saved to a collection: Socket.IO, Kafka and MQTT. Its state lives only in its own protocol store.
+A long-lived connection Protocol interaction: WebSocket, Socket.IO, Kafka and MQTT. Only its connection setup is saved to a collection (a connection item for WebSocket and Socket.IO, a connection preset for Kafka and MQTT, desktop-only to save), and it reopens prefilled; the live connection and its messages stay in the protocol store and are never saved. The collection runner skips saved Sessions; the CLI runs only WebSocket ones.
 _Avoid_: Connection (when meaning the whole user-facing interaction)
 
 ### Workspace
 
 **Tab**:
-An open, editable working copy of a Request. It is dirty when it differs from its saved original; a Tab with no saved original is unsaved until first saved.
+An open, editable working copy of a Request or saved Session setup. It is dirty when it differs from its saved original; a Tab with no saved original is unsaved until first saved.
 _Avoid_: Request (for the editable copy), draft
 
 **Collection**:
-A saved, named tree of folders and Requests, with shared auth, variables and scripts inherited by the Requests beneath.
+A saved, named tree of folders, Requests and Session setups, with shared auth, variables and scripts inherited by the Requests beneath.
 _Avoid_: Project, workspace
 
 **History entry**:
