@@ -78,7 +78,7 @@ export function ResponseHeadersPanel({ entries }: { entries: HeaderEntry[] }) {
                     type="button"
                     onClick={() => void copy(rowId, headersToText([[key, value]]), 'Header')}
                     aria-label={copied === rowId ? 'Copied!' : 'Copy header'}
-                    className="size-5 inline-flex items-center justify-center text-sp-dim hover:text-sp-text opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity rounded-sp-chip hover:bg-sp-hover"
+                    className="size-5 inline-flex items-center justify-center text-sp-dim hover:text-sp-text opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 focus-visible:opacity-100 transition-opacity rounded-sp-chip hover:bg-sp-hover"
                   >
                     {copied === rowId ? (
                       <Check className="h-3 w-3 text-success" />

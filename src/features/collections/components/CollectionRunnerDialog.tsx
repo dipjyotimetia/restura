@@ -559,7 +559,7 @@ function RunList({
                 fallback={r.request.type.toUpperCase()}
               />
               <span className="flex-1 truncate">{r.name}</span>
-              <div className="flex items-center opacity-0 group-hover:opacity-100">
+              <div className="flex items-center opacity-0 group-hover:opacity-100 group-focus-within:opacity-100">
                 <button
                   type="button"
                   className="p-0.5 text-muted-foreground hover:text-foreground disabled:opacity-50"
