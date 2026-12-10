@@ -67,7 +67,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
     <Button
       variant="ghost"
       size="icon"
-      className="h-5 w-5 opacity-0 group-hover:opacity-100 transition-opacity"
+      className="h-5 w-5 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100 transition-opacity"
       onClick={handleCopy}
       aria-label={`Copy ${label}`}
     >
