@@ -60,7 +60,7 @@ export function GeneralSection() {
         <FieldGroup label="Collection sync & sharing">
           <FieldRow
             label="Turn on collection sync & sharing"
-            hint="Turns on encrypted share links and syncing a collection with your own S3-compatible bucket. On desktop it also merges changes and conflict copies in folders synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Nothing is uploaded until you use one of these; secrets are stripped, and bucket sync is end-to-end encrypted. Off by default."
+            hint="Turns on encrypted share links and syncing a collection with your own S3-compatible bucket. On desktop it also merges changes and conflict copies in folders synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud. Nothing is uploaded until you use one of these; secrets are stripped, and bucket sync can encrypt everything on your device before upload. Off by default."
             control={
               <ToggleField
                 checked={settings.collectionSync?.enabled ?? false}

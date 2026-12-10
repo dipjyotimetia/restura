@@ -14,7 +14,6 @@
  * so the next sync merges again instead of believing local is up to date.
  */
 
-import { COLLECTION_SYNC_FLAG } from '@shared/feature-flags-types';
 import { type SyncBase, syncCollection } from '@shared/sync/engine';
 import { deriveSyncKeys, type SyncKeys } from '@shared/sync/engine-crypto';
 import {
@@ -43,9 +42,12 @@ import type {
 } from '@shared/sync/s3/ipc-types';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
-import { getFlag } from '@/lib/shared/feature-flags';
 import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
+import {
+  isCollectionSyncAllowed,
+  subscribeCollectionSyncAllowed,
+} from '@/store/lib/collectionSyncAllowed';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -67,8 +69,7 @@ import {
  * only the UI (the Worker route and main enforce their own side as well).
  */
 export function assertSyncAllowed(): void {
-  const enabled = useSettingsStore.getState().settings.collectionSync?.enabled === true;
-  if (!enabled || !getFlag(COLLECTION_SYNC_FLAG)) {
+  if (!isCollectionSyncAllowed()) {
     throw new Error(
       'Collection sync is turned off. Turn it on in Settings → General → Collection sync & sharing.'
     );
@@ -448,6 +449,7 @@ export async function syncNow(
   options: SyncNowOptions = {}
 ): Promise<SyncNowResult> {
   assertSyncAllowed();
+  watchSyncGate();
   const store = useSyncStore.getState();
   const binding = store.bindings[collection.id];
   if (!binding) throw new Error('This collection is not bound to a bucket.');
@@ -538,6 +540,25 @@ export function cancelSync(collectionId: string): boolean {
   const electron = getElectronAPI();
   if (electron) void electron.s3Sync.cancel(collectionId).catch(() => undefined);
   return true;
+}
+
+/** Cancels every running sync (the opt-in or the kill switch turned off). */
+export function cancelAllSyncs(): void {
+  for (const collectionId of [...inFlight.keys()]) cancelSync(collectionId);
+}
+
+let syncGateWatched = false;
+/**
+ * Turning the opt-in or the kill switch off cancels running syncs, on web and
+ * self-host too (desktop main also cancels its runs when its gate closes).
+ * Started by the first sync; stays for the page's lifetime.
+ */
+function watchSyncGate(): void {
+  if (syncGateWatched) return;
+  syncGateWatched = true;
+  subscribeCollectionSyncAllowed((allowed) => {
+    if (!allowed) cancelAllSyncs();
+  });
 }
 
 /**
@@ -717,6 +738,21 @@ export function __setPersistedCollectionIdsReaderForTests(
  * read persisted collections. An unreadable row yields none: never remove
  * credentials on a view that may be stale.
  */
+/**
+ * Bindings stored outside the in-memory store: main's list on desktop, the
+ * Dexie bindings table on web. They exist even while sync is off or before the
+ * store hydrates. A failed read adds nothing.
+ */
+async function readPersistedBindings(): Promise<S3SyncBindingInfo[]> {
+  try {
+    const electron = getElectronAPI();
+    if (electron) return unwrap(await electron.s3Sync.list());
+    return await loadBindingInfos();
+  } catch {
+    return [];
+  }
+}
+
 export async function findDisconnectedBindings(): Promise<S3SyncBindingInfo[]> {
   const persisted = await collectionIdsReader();
   if (persisted === null) return [];
@@ -724,7 +760,13 @@ export async function findDisconnectedBindings(): Promise<S3SyncBindingInfo[]> {
     ...persisted,
     ...useCollectionStore.getState().collections.map((c) => c.id),
   ]);
-  return Object.values(useSyncStore.getState().bindings).filter((b) => !live.has(b.collectionId));
+  // In-memory bindings plus persisted ones (in memory wins for the same id).
+  const all = new Map<string, S3SyncBindingInfo>();
+  for (const binding of await readPersistedBindings()) all.set(binding.collectionId, binding);
+  for (const binding of Object.values(useSyncStore.getState().bindings)) {
+    all.set(binding.collectionId, binding);
+  }
+  return [...all.values()].filter((b) => !live.has(b.collectionId));
 }
 
 /**

@@ -87,7 +87,7 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     expect(hint).toMatch(/conflict copies/i);
     expect(hint).toMatch(/nothing is uploaded until/i);
     expect(hint).toMatch(/secrets are stripped/i);
-    expect(hint).toMatch(/end-to-end encrypted/i);
+    expect(hint).toMatch(/can encrypt everything on your device before upload/i);
     expect(hint).toMatch(/off by default/i);
   });
 
@@ -100,6 +100,13 @@ describe('GeneralSection collection sync & sharing (ADR 0047)', () => {
     render(<GeneralSection />);
     expect(screen.queryByText('Collection sync & sharing')).toBeNull();
     expect(screen.queryByRole('switch', { name: 'Turn on collection sync & sharing' })).toBeNull();
+  });
+
+  it('does not promise end-to-end encryption for bucket sync, where it is a per-bucket choice', () => {
+    render(<GeneralSection />);
+    const text = group().textContent ?? '';
+    expect(text).not.toMatch(/bucket sync is end-to-end encrypted/i);
+    expect(text).toMatch(/bucket sync can encrypt everything on your device before upload/i);
   });
 
   it('writes settings.collectionSync.enabled; the sync gate (not the toggle) re-applies folder sync', () => {

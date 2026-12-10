@@ -6,11 +6,33 @@
  * blanked-secret notices on web and desktop (item ids, labels and field paths
  * only: which slots to re-enter, never their values).
  */
+import { createLogger } from '@shared/runtime/logger';
+import {
+  BlankedNoticeRowSchema,
+  describeIssues,
+  S3SyncBindingInfoSchema,
+  SyncBaseRowSchema,
+} from '@shared/schemas/sync-persisted';
 import type { SyncBase } from '@shared/sync/engine';
 import type { BlankedSecrets } from '@shared/sync/engine-reconcile';
 import type { S3SyncBindingInfo } from '@shared/sync/s3/ipc-types';
 import Dexie, { type Table } from 'dexie';
+import type { z } from 'zod';
 import { signalDbClosed } from '@/lib/shared/persistence/storageEvents';
+
+const log = createLogger('sync-base-db');
+
+/**
+ * A row read back from IndexedDB, checked before use: a corrupted or
+ * hand-edited row is skipped and logged by table and issue codes only.
+ */
+function validRow<T>(table: string, schema: z.ZodType<T>, row: unknown): T | undefined {
+  if (row === undefined) return undefined;
+  const parsed = schema.safeParse(row);
+  if (parsed.success) return parsed.data;
+  log.warn('Skipped an invalid sync row', { table, issues: describeIssues(parsed.error) });
+  return undefined;
+}
 
 interface SyncBaseRow {
   collectionId: string;
@@ -52,8 +74,9 @@ function getDb(): SyncBaseDB {
   return db;
 }
 
+/** An invalid row reads as "no base": the next sync is a 2-way merge. */
 export async function loadSyncBase(collectionId: string): Promise<SyncBaseRow | undefined> {
-  return getDb().bases.get(collectionId);
+  return validRow('bases', SyncBaseRowSchema, await getDb().bases.get(collectionId));
 }
 
 export async function saveSyncBase(collectionId: string, base: SyncBase): Promise<void> {
@@ -66,7 +89,8 @@ export async function clearSyncBase(collectionId: string): Promise<void> {
 
 /** Web binding metadata (no secrets: the type has no secret fields). */
 export async function loadBindingInfos(): Promise<S3SyncBindingInfo[]> {
-  return getDb().bindings.toArray();
+  const rows = await getDb().bindings.toArray();
+  return rows.flatMap((row) => validRow('bindings', S3SyncBindingInfoSchema, row) ?? []);
 }
 
 export async function saveBindingInfo(info: S3SyncBindingInfo): Promise<void> {
@@ -79,7 +103,9 @@ export async function deleteBindingInfo(collectionId: string): Promise<void> {
 
 /** Blanked-secret notices, kept until the user dismisses them. */
 export async function loadBlankedNotices(): Promise<Record<string, BlankedSecrets[]>> {
-  const rows = await getDb().notices.toArray();
+  const rows = (await getDb().notices.toArray()).flatMap(
+    (row) => validRow('notices', BlankedNoticeRowSchema, row) ?? []
+  );
   return Object.fromEntries(rows.map((row) => [row.collectionId, row.entries]));
 }
 

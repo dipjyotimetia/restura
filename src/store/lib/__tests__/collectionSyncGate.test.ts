@@ -114,6 +114,45 @@ describe('collection sync gate push (renderer → main)', () => {
     await expect(whenCollectionSyncGateReady()).resolves.toBeUndefined();
   });
 
+  it('retries a rejected push (rate limit, IPC error) a bounded number of times', async () => {
+    const w = world({ optIn: true });
+    let failures = 1;
+    w.setPushResult(async () => {
+      if (failures-- > 0) throw new Error('Rate limit exceeded');
+      return { ok: true };
+    });
+    stop = startCollectionSyncGateSync({ deps: w.deps, pushRetryDelayMs: 1 });
+    w.settings.resolve();
+    w.flags.resolve();
+    await whenCollectionSyncGateReady();
+    // One failure, then the retry lands.
+    expect(w.pushes).toEqual([
+      { optIn: true, flag: true },
+      { optIn: true, flag: true },
+    ]);
+  });
+
+  it('gives up after 3 tries, then re-sends the same state on the next change event', async () => {
+    const w = world({ optIn: true });
+    w.setPushResult(async () => {
+      throw new Error('No handler registered');
+    });
+    stop = startCollectionSyncGateSync({ deps: w.deps, pushRetryDelayMs: 1 });
+    w.settings.resolve();
+    w.flags.resolve();
+    await whenCollectionSyncGateReady();
+    expect(w.pushes).toHaveLength(3);
+    await flush();
+    expect(w.pushes).toHaveLength(3);
+    // Main never confirmed it: the state is not "already sent".
+    w.setPushResult(async () => ({ ok: true }));
+    w.setOptIn(true);
+    await vi.waitFor(() => expect(w.pushes).toHaveLength(4));
+    w.setOptIn(true);
+    await flush();
+    expect(w.pushes).toHaveLength(4);
+  });
+
   it('does not wait forever for flags: pushes the fail-open value after the wait', async () => {
     vi.useFakeTimers();
     const w = world({ optIn: true, flag: true });

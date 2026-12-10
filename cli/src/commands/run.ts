@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs';
-import { resolve as resolvePath } from 'node:path';
+import { dirname, resolve as resolvePath } from 'node:path';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
 import { HtmlReporter } from '../reporters/html.js';
@@ -226,9 +226,22 @@ export function registerRunCommand(program: Command): void {
         console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
         process.exit(2);
       }
-      if (resolved.cleanup) process.once('exit', resolved.cleanup);
+      registerRunCollectionCleanup(resolved);
       return executeRun(resolved.path, opts);
     });
+}
+
+/**
+ * A share-link run decrypts into a private temp directory: remove it on exit
+ * and on Ctrl-C / SIGTERM (as `s3://` runs do), without pre-empting run's
+ * cooperative first-signal cancel. A plain path has nothing to clean.
+ */
+export function registerRunCollectionCleanup(
+  resolved: { path: string; cleanup?: () => void },
+  proc?: Parameters<typeof registerTempDirCleanup>[1]
+): void {
+  if (!resolved.cleanup) return;
+  registerTempDirCleanup(dirname(resolved.path), proc);
 }
 
 /**

@@ -10,6 +10,12 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Fetcher } from '@shared/protocol/types';
+import { createLogger } from '@shared/runtime/logger';
+import {
+  describeIssues,
+  S3SyncBindingRecordSchema,
+  SyncBaseSchema,
+} from '@shared/schemas/sync-persisted';
 import { type SyncBase, syncCollection } from '@shared/sync/engine';
 import { deriveSyncKeys } from '@shared/sync/engine-crypto';
 import type { SyncResolutions } from '@shared/sync/engine-types';
@@ -36,7 +42,7 @@ import type { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { bindRendererCleanup } from '../ipc/connection-cleanup';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
-import { assertTrustedSender } from '../ipc/validators/boundary';
+import { assertTrustedSender, createValidatedEventHandler } from '../ipc/validators/boundary';
 import {
   S3SyncBindSchema,
   S3SyncCollectionIdSchema,
@@ -125,20 +131,58 @@ async function writeJsonAtomic(file: string, value: unknown): Promise<void> {
   await rename(tmp, file);
 }
 
-async function readJson<T>(file: string, fallback: T): Promise<T> {
+const log = createLogger('s3-sync');
+
+/** Parsed JSON, or `undefined` when the file is missing or not JSON. */
+async function readJson(file: string): Promise<unknown> {
   try {
-    return JSON.parse(await readFile(file, 'utf8')) as T;
+    return JSON.parse(await readFile(file, 'utf8')) as unknown;
   } catch {
-    return fallback;
+    return undefined;
   }
+}
+
+/** Logs a skipped file or entry by its kind and issue codes only, never values. */
+function logInvalid(what: string, error: z.ZodError): void {
+  log.warn('Skipped invalid bucket sync state', { what, issues: describeIssues(error) });
+}
+
+/** The merge base; an invalid file is "no base" (the run is a 2-way merge). */
+async function loadBase(collectionId: string): Promise<SyncBase> {
+  const raw = await readJson(baseFile(collectionId));
+  if (raw === undefined) return {};
+  const parsed = SyncBaseSchema.safeParse(raw);
+  if (parsed.success) return parsed.data;
+  logInvalid('base', parsed.error);
+  return {};
 }
 
 const bindingsFile = () => path.join(deps.dataDir(), 'bindings.json');
 const baseFile = (collectionId: string) =>
   path.join(deps.dataDir(), 'base', `${collectionId}.json`);
 
+/** Bindings by collection id; an invalid entry (or a mismatched key) is ignored. */
 async function loadBindings(): Promise<Record<string, BindingRecord>> {
-  return readJson<Record<string, BindingRecord>>(bindingsFile(), {});
+  const raw = await readJson(bindingsFile());
+  if (raw === undefined) return {};
+  if (raw === null || typeof raw !== 'object' || Array.isArray(raw)) {
+    log.warn('Skipped invalid bucket sync state', { what: 'bindings', issues: ['invalid_type'] });
+    return {};
+  }
+  const out: Record<string, BindingRecord> = {};
+  for (const [collectionId, entry] of Object.entries(raw)) {
+    const parsed = S3SyncBindingRecordSchema.safeParse(entry);
+    if (!parsed.success) {
+      logInvalid('binding', parsed.error);
+      continue;
+    }
+    if (parsed.data.collectionId !== collectionId) {
+      log.warn('Skipped invalid bucket sync state', { what: 'binding', issues: ['key_mismatch'] });
+      continue;
+    }
+    out[collectionId] = parsed.data;
+  }
+  return out;
 }
 
 function toInfo(record: BindingRecord): S3SyncBindingInfo {
@@ -386,7 +430,7 @@ export async function s3SyncRun(input: {
         await ensureSyncKdf(client, record.prefix, signal)
       );
     }
-    const base = await readJson<SyncBase>(baseFile(input.collectionId), {});
+    const base = await loadBase(input.collectionId);
     const resolutions = input.resolutions;
     const result = await syncCollection({
       provider: new S3SyncProvider({
@@ -479,23 +523,41 @@ const GATED_CHANNELS: ReadonlySet<string> = new Set([
   IPC.s3Sync.commit,
 ]);
 
+type Envelope = { ok: true; result: unknown } | { ok: false; error: string };
+
+/**
+ * One bucket sync channel: rate limit, then the repo's validated handler
+ * (trusted sender + Zod), then the gate. Every outcome is an `{ok, error}`
+ * envelope except an untrusted frame, which is refused outright.
+ */
 function command<S extends z.ZodType>(
   channel: string,
   schema: S,
   run: (data: z.infer<S>, event: Electron.IpcMainInvokeEvent) => Promise<unknown>
 ) {
-  ipcMain.handle(
+  const validated = createValidatedEventHandler(
     channel,
-    rateLimited(s3SyncRateLimiter, async (e: Electron.IpcMainInvokeEvent, payload: unknown) => {
-      assertTrustedSender(channel, e);
-      const parsed = schema.safeParse(payload);
-      if (!parsed.success) return { ok: false, error: 'Invalid bucket sync request.' };
+    schema as z.ZodType<z.infer<S>>,
+    async (data: z.infer<S>, event): Promise<Envelope> => {
       try {
         if (GATED_CHANNELS.has(channel)) assertCollectionSyncAllowed('optIn');
-        return { ok: true, result: await run(parsed.data, e) };
+        return { ok: true, result: await run(data, event) };
       } catch (error) {
         // Messages from the shared client never carry credentials or signed URLs.
         return { ok: false, error: error instanceof Error ? error.message : 'Bucket sync failed.' };
+      }
+    }
+  );
+  ipcMain.handle(
+    channel,
+    rateLimited(s3SyncRateLimiter, async (event: Electron.IpcMainInvokeEvent, payload: unknown) => {
+      assertTrustedSender(channel, event);
+      try {
+        return await validated(event, payload);
+      } catch {
+        // Schema rejection: the issues are logged without values; say nothing more.
+        const refused: Envelope = { ok: false, error: 'Invalid bucket sync request.' };
+        return refused;
       }
     })
   );

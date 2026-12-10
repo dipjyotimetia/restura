@@ -1,5 +1,9 @@
+import { EventEmitter } from 'node:events';
+import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildReporters, type RunOpts } from '../run';
+import { buildReporters, type RunOpts, registerRunCollectionCleanup } from '../run';
 
 const base: RunOpts = {
   bail: false,
@@ -37,5 +41,29 @@ describe('buildReporters', () => {
     expect(() =>
       buildReporters({ ...base, reporter: 'live,junit', output: 'a.xml' })
     ).not.toThrow();
+  });
+});
+
+describe('registerRunCollectionCleanup (share-link runs)', () => {
+  it('removes the decrypted temp dir on Ctrl-C without pre-empting the cooperative cancel', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'restura-share-test-'));
+    const file = join(dir, 'collection.yaml');
+    writeFileSync(file, 'opencollection: 1.0.0');
+    const proc = new EventEmitter() as EventEmitter & { exit: (code: number) => void };
+    const exits: number[] = [];
+    proc.exit = (code) => void exits.push(code);
+    registerRunCollectionCleanup({ path: file, cleanup: () => undefined }, proc as never);
+    const cancelled: string[] = [];
+    proc.on('SIGINT', () => void cancelled.push('SIGINT'));
+    proc.emit('SIGINT', 'SIGINT');
+    expect(existsSync(dir)).toBe(false);
+    expect(cancelled).toEqual(['SIGINT']);
+    expect(exits).toEqual([]);
+  });
+
+  it('registers nothing for a plain collection path', () => {
+    const proc = new EventEmitter();
+    registerRunCollectionCleanup({ path: './my-collection' }, proc as never);
+    expect(proc.listenerCount('exit') + proc.listenerCount('SIGINT')).toBe(0);
   });
 });

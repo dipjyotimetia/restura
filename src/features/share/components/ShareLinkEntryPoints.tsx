@@ -6,17 +6,14 @@ import type { Collection } from '@shared/types';
 import { Share2 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
-import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
+import { useCollectionSyncAllowed } from '@/store/lib/collectionSyncAllowed';
 import { useCollectionStore } from '@/store/useCollectionStore';
-import { useSettingsStore } from '@/store/useSettingsStore';
 import { SHARE_COLLECTION_EVENT } from '../lib/shareClient';
 import { ShareLinkDialog } from './ShareLinkDialog';
 
 /** Opt-in (settings) AND not vetoed by the `collections.sync` kill switch. */
 export function useShareEnabled(): boolean {
-  const optedIn = useSettingsStore((s) => s.settings.collectionSync?.enabled === true);
-  const flag = useFlag(COLLECTION_SYNC_FLAG);
-  return optedIn && flag;
+  return useCollectionSyncAllowed();
 }
 
 /** "Share link…" in a collection's menu; renders nothing unless sharing is enabled. */

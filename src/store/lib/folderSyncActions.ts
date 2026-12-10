@@ -1,12 +1,11 @@
 import type { GitConflictResolution, GitMergeConflictDetail } from '@shared/git-types';
 import { toast } from 'sonner';
-import { COLLECTION_SYNC_FLAG, getFlag } from '@/lib/shared/feature-flags';
 import type { Collection } from '@/types';
 import type { ElectronAPI } from '../../../electron/types/electron-api';
 import { isCleanFileCollection } from '../fileReloadGuard';
 import { useCollectionStore } from '../useCollectionStore';
 import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
-import { useSettingsStore } from '../useSettingsStore';
+import { isCollectionSyncAllowed } from './collectionSyncAllowed';
 import { whenCollectionSyncGateReady } from './collectionSyncGate';
 import { diskReloadUpdates } from './diskReloadUpdates';
 import { isGitOpActive } from './gitOpMarker';
@@ -90,11 +89,7 @@ export function createFolderSyncActions(deps: FolderSyncDeps) {
    * switch allows it. Off means file collections behave exactly as before.
    */
   function isFolderSyncActive(): boolean {
-    return (
-      deps.getElectron() !== null &&
-      useSettingsStore.getState().settings.collectionSync?.enabled === true &&
-      getFlag(COLLECTION_SYNC_FLAG)
-    );
+    return deps.getElectron() !== null && isCollectionSyncAllowed();
   }
 
   /** Push the current folder-sync gate to every watched file collection. */
