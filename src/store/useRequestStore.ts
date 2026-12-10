@@ -5,6 +5,7 @@ import { persist } from 'zustand/middleware';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { protocolRegistry } from '@/features/registry/registry';
 import { cleanupConnectionLifecycle } from '@/lib/shared/connection-lifecycle';
+import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { redactMcpRequestForWebPersistence } from '@/lib/shared/mcpWebPersistence';
@@ -631,7 +632,10 @@ export const useRequestStore = create<RequestState>()(
       // v5: per-request client-cert key material dropped on web (see `merge`;
       // the bump makes zustand rewrite the stored row).
       version: REQUEST_STORE_VERSION,
-      storage: dexieStorageAdapters.requestTabs(),
+      // Coalesce writes: every keystroke in a URL/body/header field is a `set`,
+      // and each persist write re-serializes (and on desktop re-encrypts) every
+      // tab. The wrapper flushes on page hide so the last edit isn't lost.
+      storage: debouncedStorage(dexieStorageAdapters.requestTabs(), 400, 2000),
       partialize: (state) => ({
         // streamingEvents: AsyncIterables can't serialize, and active streams
         // are intentionally aborted on page reload.
