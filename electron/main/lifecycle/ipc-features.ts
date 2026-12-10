@@ -155,6 +155,11 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       git.setGitDirectoryAllowlist(collections.isRegisteredCollectionDirectory);
       git.registerGitHandlerIPC();
     }),
+    feature('s3-sync', () => {
+      const m = require('../handlers/sync-handler') as typeof import('../handlers/sync-handler');
+      m.registerS3SyncIPC();
+      return () => m.unregisterS3SyncIPC();
+    }),
     feature('telemetry-consent', () => {
       const m = require('./telemetry-consent') as typeof import('./telemetry-consent');
       m.registerTelemetryConsentIPC();

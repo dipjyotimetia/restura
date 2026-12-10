@@ -19,6 +19,7 @@ type IntegrationApi = Pick<
   | 'aiLab'
   | 'collections'
   | 'owsWorkspace'
+  | 's3Sync'
 >;
 
 function subscribe<TPayload>(channel: string, callback: (payload: TPayload) => void): () => void {
@@ -201,6 +202,14 @@ export const integrationApi: IntegrationApi = {
       IPC.collection.resolveSyncConflict
     ),
     onSyncConflicts: (callback) => subscribe(EVENT.collectionSyncConflicts, callback),
+  },
+  s3Sync: {
+    bind: (input) => ipcRenderer.invoke(IPC.s3Sync.bind, input),
+    list: () => ipcRenderer.invoke(IPC.s3Sync.list, {}),
+    sync: (input) => ipcRenderer.invoke(IPC.s3Sync.sync, input),
+    unbind: (collectionId) => ipcRenderer.invoke(IPC.s3Sync.unbind, { collectionId }),
+    commit: (input) => ipcRenderer.invoke(IPC.s3Sync.commit, input),
+    cancel: (collectionId) => ipcRenderer.invoke(IPC.s3Sync.cancel, { collectionId }),
   },
   owsWorkspace: {
     list: (directoryPath) => ipcRenderer.invoke(IPC.owsWorkspace.list, { directoryPath }),

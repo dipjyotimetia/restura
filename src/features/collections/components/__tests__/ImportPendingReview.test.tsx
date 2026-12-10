@@ -2,6 +2,8 @@ import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { ImportResult, ImportWarning } from '@/features/collections/lib/importers';
+import { useCollectionStore } from '@/store/useCollectionStore';
+import { useSyncStore } from '@/store/useSyncStore';
 import { ImportPendingReview } from '../ImportPendingReview';
 
 const outcome = {
@@ -50,6 +52,27 @@ describe('ImportPendingReview', () => {
     expect(replace).not.toBeChecked();
     await userEvent.click(replace as HTMLElement);
     expect(props.onClashChoiceChange).toHaveBeenCalledWith('replace');
+  });
+
+  it('says replacing a bucket-synced collection disconnects it', () => {
+    useCollectionStore.setState({
+      collections: [{ id: 'col-shop', name: 'Shop', items: [] }],
+    } as never);
+    useSyncStore.setState({
+      bindings: { 'col-shop': { collectionId: 'col-shop' } as never },
+    });
+    renderReview({ existingNames: ['Shop'] });
+    expect(
+      screen.getByText(
+        'The existing collection is synced to a bucket: replacing it disconnects it and removes its stored bucket credentials on this device. The bucket is not changed.'
+      )
+    ).toBeInTheDocument();
+  });
+
+  it('does not mention bucket sync for an unsynced clash', () => {
+    useSyncStore.setState({ bindings: {} });
+    renderReview({ existingNames: ['Shop'] });
+    expect(screen.queryByText(/synced to a bucket/)).not.toBeInTheDocument();
   });
 
   it('shows the clash choice as replace when selected and keeps both on request', async () => {

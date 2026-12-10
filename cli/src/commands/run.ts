@@ -14,11 +14,20 @@ import { loadEnv } from '../runner/envLoader.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
 import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
+import {
+  isS3CollectionUrl,
+  materializeS3Collection,
+  registerTempDirCleanup,
+} from '../runner/s3CollectionSource.js';
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
 import { resolveRunCollection } from './import.js';
 
 export interface RunOpts {
+  s3Endpoint?: string;
+  s3Region?: string;
+  s3PathStyle?: boolean;
+  s3RequireEncryption?: boolean;
   env?: string;
   globals?: string;
   envVar?: string[];
@@ -122,6 +131,19 @@ export function registerRunCommand(program: Command): void {
       'Permit private-network targets (RFC1918, CGNAT, link-local; e.g. docker-compose service hosts). Loopback still needs --allow-localhost; cloud metadata is always blocked',
       false
     )
+    .option(
+      '--s3-endpoint <url>',
+      's3:// collections: S3-compatible endpoint (R2, MinIO, B2, Wasabi)'
+    )
+    .option(
+      '--s3-region <region>',
+      's3:// collections: bucket region (default AWS_REGION or us-east-1)'
+    )
+    .option('--s3-path-style', 's3:// collections: path-style addressing (MinIO, dotted buckets)')
+    .option(
+      '--s3-require-encryption',
+      's3:// collections: refuse a bucket collection that is not encrypted'
+    )
     .option('--folder <path>', 'Only run requests under this folder path')
     .option('--include <pattern...>', 'Include requests matching pattern (repeatable)')
     .option('--exclude <pattern...>', 'Exclude requests matching pattern (repeatable)')
@@ -217,6 +239,19 @@ export function registerRunCommand(program: Command): void {
  */
 export async function executeRun(collectionPath: string, opts: RunOpts): Promise<never> {
   try {
+    // s3://bucket/prefix/<collectionId>: read-only pull into a temp directory.
+    if (isS3CollectionUrl(collectionPath)) {
+      const pulled = await materializeS3Collection(collectionPath, {
+        ...(opts.s3Endpoint ? { endpoint: opts.s3Endpoint } : {}),
+        ...(opts.s3Region ? { region: opts.s3Region } : {}),
+        pathStyle: Boolean(opts.s3PathStyle),
+        requireEncryption: Boolean(opts.s3RequireEncryption),
+        allowLocalhost: Boolean(opts.allowLocalhost),
+        allowPrivateIps: Boolean(opts.allowPrivateIps),
+      });
+      registerTempDirCleanup(pulled.directory);
+      collectionPath = pulled.directory;
+    }
     // Globals < env file; --env-var also wins over collection variables.
     // `pm.environment` sees the --env file only, never the --globals values.
     const environmentVars = opts.env ? await loadEnv(opts.env, { expandEnvVars: true }) : {};

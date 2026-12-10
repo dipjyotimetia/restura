@@ -1,3 +1,4 @@
+import { forgetDeletedCollectionSync } from '@/features/sync/forgetDeletedCollection';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
@@ -76,10 +77,23 @@ function relinkTabs(
   }));
 }
 
+/**
+ * Bucket sync: unbind (binding, base, notice, stored bucket credentials). Like
+ * the preset credentials, this waits for `finalize` on an undoable delete so
+ * Undo restores a still-bound collection. The bucket itself is not touched.
+ */
+function reapBucketSync(collectionId: string): void {
+  void forgetDeletedCollectionSync(collectionId).catch((error: unknown) => {
+    console.warn(
+      `[sync] could not unbind a deleted collection (${error instanceof Error ? error.name : 'unknown'})`
+    );
+  });
+}
+
 export interface CollectionDeletionUndo {
   /** Put the collection and its linked workflows back. */
   restore: () => void;
-  /** The undo window closed: drop the stored preset credentials for good. */
+  /** The undo window closed: drop the stored preset and bucket credentials for good. */
   finalize: () => void;
 }
 
@@ -150,6 +164,7 @@ export async function deleteCollectionWithCleanup(
   if (!options.undoable || fileInfo) {
     // Kafka / MQTT presets: drop their stored credentials too (#984).
     reapBrokerPresetSecrets(collection.items);
+    reapBucketSync(collectionId);
     return { success: true };
   }
 
@@ -177,6 +192,7 @@ export async function deleteCollectionWithCleanup(
         if (settled) return;
         settled = true;
         reapBrokerPresetSecrets(collection.items);
+        reapBucketSync(collectionId);
       },
     },
   };

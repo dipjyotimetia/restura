@@ -15,6 +15,7 @@ import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnava
 import { UpdateNotification } from '@/components/shared/UpdateNotification';
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
+import { SyncBootstrap } from '@/features/sync/SyncBootstrap';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
@@ -145,6 +146,7 @@ export default function App() {
               <PlatformProvider>
                 <StorageKeyUnavailableNotice />
                 <CaptureImportListener />
+                <SyncBootstrap />
                 {isElectronEnvironment() && <McpControlBridge />}
                 <DeepLinkCoordinator />
                 {/* Banners share one viewport-height column with the app so
