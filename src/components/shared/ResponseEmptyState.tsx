@@ -70,3 +70,37 @@ export function CancelledResponseState({ elapsedMs }: { elapsedMs: number }) {
 }
 
 export default ResponseEmptyState;
+
+/** Why a response has no body, by status and method — instead of one flat line. */
+export function emptyBodyReason(status: number, method?: string): string {
+  if (method?.toUpperCase() === 'HEAD') return 'HEAD responses never carry a body.';
+  if (status === 204) return '204 No Content: the request succeeded and there is no body.';
+  if (status === 304) return '304 Not Modified: use your cached copy; no body is sent.';
+  if (status >= 300 && status < 400) return 'Redirect with no body. Check the Location header.';
+  return 'The server returned an empty body. Check Content-Length and the headers.';
+}
+
+/** Empty-body state for the Body tab, with a jump to the Headers tab. */
+export function EmptyBodyNotice({
+  status,
+  method,
+  onViewHeaders,
+}: {
+  status: number;
+  method?: string | undefined;
+  onViewHeaders: () => void;
+}) {
+  return (
+    <div className="flex flex-col items-center justify-center h-full gap-2 px-6 text-center text-sp-dim">
+      <p className="text-sp-12 font-mono">No body content returned</p>
+      <p className="text-sp-11">{emptyBodyReason(status, method)}</p>
+      <button
+        type="button"
+        onClick={onViewHeaders}
+        className="text-sp-11 text-sp-accent hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent rounded-sp-btn px-1"
+      >
+        View headers
+      </button>
+    </div>
+  );
+}
