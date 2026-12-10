@@ -424,7 +424,7 @@ export const useRequestStore = create<RequestState>()(
             next = validateRequestUpdate(active.request, updates);
           } catch (error) {
             const msg = error instanceof Error ? error.message : 'Invalid request update';
-            console.warn('Request update rejected:', msg, updates);
+            console.warn('Request update rejected:', msg, Object.keys(updates));
             toast.error('Invalid input', { description: msg });
             return false; // do NOT apply
           }
@@ -442,7 +442,7 @@ export const useRequestStore = create<RequestState>()(
             next = validateRequestUpdate(tab.request, updates);
           } catch (error) {
             const msg = error instanceof Error ? error.message : 'Invalid request update';
-            console.warn('Request update rejected:', msg, updates);
+            console.warn('Request update rejected:', msg, Object.keys(updates));
             toast.error('Invalid input', { description: msg });
             return false;
           }
