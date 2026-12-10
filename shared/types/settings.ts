@@ -32,6 +32,8 @@ export interface AppSettings {
   streamSplit?: number;
   // Collapsed sidebar (Cmd/Ctrl+B). Optional: absent = expanded.
   sidebarCollapsed?: boolean;
+  // Sidebar column width in px (desktop/wide layout). Optional: absent = default.
+  sidebarWidth?: number;
   // Last language picked in the code generator (a codeGenerators key).
   codegenLanguage?: string;
   // Security settings
