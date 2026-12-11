@@ -6,6 +6,8 @@ import {
   historyBucket,
   historyItemMatches,
   historyItemMatchesFilter,
+  historySessionSummary,
+  historyTarget,
 } from './sidebarSearch';
 
 const http = (name: string, url = 'https://x.dev'): HttpRequest => ({
@@ -119,6 +121,38 @@ describe('historyItemMatches', () => {
     } as HistoryItem['request']);
     expect(historyItemMatches(grpc, 'greeter')).toBe(true);
     expect(historyItemMatches(grpc, 'sayhello')).toBe(true);
+  });
+
+  it('handles streaming-session entries: brokers, topics and URLs (#904)', () => {
+    const kafka = item({
+      id: 'k',
+      name: 'Orders',
+      type: 'kafka',
+      connection: { bootstrapBrokers: ['b1:9092', 'b2:9092'] },
+      produce: { topic: 'orders-out' },
+      consume: { topics: ['orders-in'] },
+    } as unknown as HistoryItem['request']);
+    const mqtt = item({
+      id: 'm',
+      name: 'Sensors',
+      type: 'mqtt',
+      connection: { brokerUrl: 'mqtt://broker.test' },
+    } as unknown as HistoryItem['request']);
+    const ws = item({ id: 'w', name: 'Feed', type: 'websocket', url: 'wss://feed.test' } as never);
+    expect(historyTarget(kafka)).toBe('b1:9092, b2:9092');
+    expect(historyTarget(mqtt)).toBe('mqtt://broker.test');
+    expect(historyTarget(ws)).toBe('wss://feed.test');
+    expect(historyItemMatches(kafka, 'orders-in')).toBe(true);
+    expect(historyItemMatches(kafka, 'b2:9092')).toBe(true);
+    expect(historyItemMatches(mqtt, 'broker.test')).toBe(true);
+    expect(historyItemMatchesFilter(kafka, 'protocol:kafka')).toBe(true);
+    expect(historyItemMatchesFilter(kafka, 'GET')).toBe(false);
+    expect(historySessionSummary(ws)).toBeUndefined();
+    expect(
+      historySessionSummary({
+        session: { startedAt: 0, endedAt: 1, sent: 3, received: 12, sample: [], omitted: 15 },
+      })
+    ).toBe('↑ 3 · ↓ 12');
   });
 });
 

@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as requestExecutorModule from '@/features/http/lib/requestExecutor';
 import type * as platformModule from '@/lib/shared/platform';
+import type { HttpRequest } from '@/types';
 
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof platformModule>()),
@@ -84,7 +85,9 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
 
     // …but request.url keeps the original template so reopening/replaying
     // this entry still targets whichever environment is active.
-    expect(lastHistoryEntry?.request.url).toBe('{{baseUrl}}/anything');
+    expect((lastHistoryEntry?.request as HttpRequest | undefined)?.url).toBe(
+      '{{baseUrl}}/anything'
+    );
     expect(lastConsoleEntry?.request.url).toBe('{{baseUrl}}/anything');
   });
 
@@ -229,7 +232,9 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
 
     // …but request.url keeps the original template so reopening/replaying
     // this entry still targets whichever environment is active.
-    expect(lastHistoryEntry?.request.url).toBe('{{baseUrl}}/anything');
+    expect((lastHistoryEntry?.request as HttpRequest | undefined)?.url).toBe(
+      '{{baseUrl}}/anything'
+    );
     expect(lastConsoleEntry?.request.url).toBe('{{baseUrl}}/anything');
   });
 

@@ -1,7 +1,13 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useRequestStore } from '@/store/useRequestStore';
-import type { HistoryItem, HttpRequest } from '@/types';
+import type { HistoryItem, HttpRequest, KafkaRequest, WebSocketRequest } from '@/types';
 import { openHistoryEntry } from '../openHistoryEntry';
+
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  isElectron: () => false,
+}));
 
 const make = (id: string, url: string): HistoryItem => {
   const request: HttpRequest = {
@@ -33,5 +39,37 @@ describe('openHistoryEntry (C-2)', () => {
       'https://a.test',
       'https://b.test',
     ]);
+  });
+
+  it('re-opens a WebSocket session as an unlinked connection tab seeded from the entry (#904)', () => {
+    useRequestStore.setState({ tabs: [], activeTabId: null });
+    const request: WebSocketRequest = {
+      id: 'w1',
+      name: 'Feed',
+      type: 'websocket',
+      url: 'wss://feed.test/live',
+      protocols: ['v1'],
+      headers: [],
+      message: { body: '{"op":"sub"}', format: 'json' },
+      templates: [],
+    };
+    const tabId = openHistoryEntry({ id: 'h3', request, timestamp: 0 }) as string;
+    const tab = useRequestStore.getState().tabs.find((t) => t.id === tabId);
+    expect(tab?.modeOverride).toBe('websocket');
+    expect(tab?.savedRequestId).toBeUndefined();
+    expect(tab?.request.name).toBe('Feed');
+    const ws = useWebSocketStore.getState();
+    const conn = ws.connections[ws.connectionByTabId[tabId] ?? ''];
+    expect(conn?.url).toBe('wss://feed.test/live');
+    expect(conn?.protocols).toEqual(['v1']);
+  });
+
+  it('re-opens a Kafka session as an unlinked Kafka tab (#904)', async () => {
+    useRequestStore.setState({ tabs: [], activeTabId: null });
+    const request = { id: 'k1', name: 'Orders', type: 'kafka' } as unknown as KafkaRequest;
+    const tabId = await openHistoryEntry({ id: 'h4', request, timestamp: 0 });
+    const tab = useRequestStore.getState().tabs.find((t) => t.id === tabId);
+    expect(tab?.modeOverride).toBe('kafka');
+    expect(tab?.savedRequestId).toBeUndefined();
   });
 });
