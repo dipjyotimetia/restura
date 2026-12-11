@@ -649,18 +649,16 @@ export default function McpRequestBuilder() {
               onCall={async (tool, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
-                const op = { kind: 'tool', name: tool.name } as const;
-                const result = await scripted(op, () => client.callTool(tool.name, args, signal));
+                const call = () => client.callTool(tool.name, args, signal);
+                const result = await scripted({ kind: 'tool', name: tool.name }, call);
                 logCall(`tools/call:${tool.name}`, args, result, tool.outputSchema, meta);
                 announceMcpToolResult(announcer, tool.name, result);
               }}
               onGet={async (prompt, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
-                const op = { kind: 'prompt', name: prompt.name } as const;
-                const result = await scripted(op, () =>
-                  client.getPrompt(prompt.name, args, signal)
-                );
+                const get = () => client.getPrompt(prompt.name, args, signal);
+                const result = await scripted({ kind: 'prompt', name: prompt.name }, get);
                 logCall(`prompts/get:${prompt.name}`, args, result, undefined, meta);
               }}
               onCompletePrompt={
