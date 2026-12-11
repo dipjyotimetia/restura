@@ -57,6 +57,10 @@ export interface BrunoExportWarning {
   path: string;
   /** Short human-readable explanation. */
   message: string;
+  /** The affected request's name (`non-http-request`), so summaries can list it (#909). */
+  itemName?: string;
+  /** The affected request's Restura protocol (`non-http-request`). */
+  requestType?: string;
 }
 
 /** A Restura collection serialised as Bruno workspace files. */
@@ -128,6 +132,8 @@ function nonHttpWarning(name: string, type: string, path: string): BrunoExportWa
   return {
     kind: 'non-http-request',
     path,
+    itemName: name,
+    requestType: type,
     message: `Request "${name}" is type "${type}". Bruno only supports HTTP — exported as a URL-only stub; protocol-specific data (proto, schema, subscription frames, MCP messages) was dropped.`,
   };
 }

@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { Floater } from '@/components/ui/spatial';
 import type { ImportWarning } from '@/features/collections/lib/importers';
+import { describeProtocolDowngrade } from '@/features/collections/lib/importers/protocolDowngrades';
 import { cn } from '@/lib/shared/utils';
 import { type ImportType, importFormatName } from './import-dialog-data';
 
@@ -186,6 +187,8 @@ export function describeWarning(warning: ImportWarning): string {
       return `${warning.detail} ("${warning.requestName}")`;
     case 'security-downgrade':
       return `Security downgrade in "${warning.requestName}": ${warning.detail} (${warning.setting})`;
+    case 'protocol-downgraded':
+      return describeProtocolDowngrade(warning);
     default:
       return 'Unknown warning';
   }
