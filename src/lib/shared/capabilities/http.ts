@@ -42,7 +42,7 @@ export const HTTP_CAPABILITIES = {
     web: false,
     desktop: false,
     notes:
-      'Not wired end-to-end: the renderer ProxyType cannot emit a PAC proxy and the PAC script is never loaded via session.setProxy — only handler scaffolding exists. Marked unsupported until the renderer + setProxy path land.',
+      'Not supported: Settings cannot choose a PAC proxy, and the desktop IPC validator rejects a PAC proxy type with an explicit error rather than falling back to the system proxy. Needs a PAC option in Settings and a PAC script loaded through a dedicated desktop session.',
   },
   'http.mtls': {
     label: 'mTLS client certificates',

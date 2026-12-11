@@ -46,6 +46,7 @@ describe('MODE_DESCRIPTORS', () => {
       'websocket',
       'socketio',
       'kafka',
+      'mqtt',
     ]);
     expect(MODES_IN_MENU_ORDER.filter((m) => MODE_DESCRIPTORS[m].honorsSkipRequest)).toEqual([
       'http',
@@ -61,6 +62,8 @@ describe('protocolRunTraits', () => {
   it('reads a known protocol from its descriptor', () => {
     expect(protocolRunTraits('websocket').runnable).toBe(false);
     expect(protocolRunTraits('sse')).toMatchObject({ runnable: true, honorsSkipRequest: true });
+    // MQTT's registry runRequest throws, so the runner must skip it, not call it.
+    expect(protocolRunTraits('mqtt').runnable).toBe(false);
     expect(protocolRunTraits('grpc').honorsSkipRequest).toBe(true);
   });
 

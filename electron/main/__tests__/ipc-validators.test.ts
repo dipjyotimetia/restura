@@ -144,6 +144,47 @@ describe('validateIpcInput', () => {
       }
     );
 
+    it('rejects a PAC proxy with a clear error instead of silently using the system proxy', () => {
+      const input = {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        method: 'GET',
+        url: 'https://example.com',
+        proxy: {
+          enabled: true,
+          type: 'pac',
+          host: '',
+          port: 8080,
+          pacUrl: 'https://proxy.example.com/proxy.pac',
+        },
+      };
+      expect(() => validateIpcInput(HttpRequestConfigSchema, input, 'http:request')).toThrow(
+        /proxy\.type: PAC is not supported/
+      );
+    });
+
+    it.each(['http', 'https', 'socks4', 'socks5'] as const)('accepts a %s proxy', (type) => {
+      const input = {
+        requestId: '11111111-1111-4111-8111-111111111111',
+        method: 'GET',
+        url: 'https://example.com',
+        proxy: { enabled: true, type, host: 'proxy.example.com', port: 3128 },
+      };
+      expect(validateIpcInput(HttpRequestConfigSchema, input, 'http:request').proxy?.type).toBe(
+        type
+      );
+    });
+
+    it('rejects an unknown proxy type with the default enum message', () => {
+      const input = {
+        method: 'GET',
+        url: 'https://example.com',
+        proxy: { enabled: true, type: 'ftp', host: 'proxy.example.com', port: 3128 },
+      };
+      expect(() => validateIpcInput(HttpRequestConfigSchema, input, 'http:request')).toThrow(
+        /proxy\.type: Invalid option/
+      );
+    });
+
     it('rejects an unknown httpVersion literal', () => {
       const input = {
         requestId: '11111111-1111-4111-8111-111111111111',

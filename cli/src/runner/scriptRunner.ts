@@ -166,9 +166,13 @@ export async function runTestScript(
     ...(outcome.responseTrailers ? { trailers: outcome.responseTrailers } : {}),
     ...(outcome.setCookies ? { setCookies: outcome.setCookies } : {}),
     ...(stream ? { messages: stream.messages } : {}),
+    // gRPC server streams (#1099): the retained messages, parsed, as in the app.
+    ...(outcome.grpcStream ? { messages: outcome.grpcStream.messages } : {}),
     body: outcome.responseBody ?? stream?.body ?? '',
     time: outcome.durationMs,
     size: outcome.bodyBytes,
+    // gRPC errors: decoded google.rpc.Status details (`pm.response.statusDetails`, #1100).
+    ...(outcome.grpcStatus?.details ? { statusDetails: outcome.grpcStatus.details } : {}),
   };
   const into = { ...vars };
   const phase = await runScriptPhase({

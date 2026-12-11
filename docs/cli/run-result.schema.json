@@ -271,7 +271,33 @@
             },
             "message": {
               "type": "string"
+            },
+            "details": {
+              "type": "array",
+              "description": "Decoded google.rpc.Status details of a gRPC error: well-known google.rpc types as JSON in `value`, others as base64 `raw`. Strings are token-scrubbed and capped.",
+              "items": {
+                "type": "object",
+                "required": ["type"],
+                "properties": {
+                  "type": { "type": "string" },
+                  "value": {},
+                  "raw": { "type": "string" },
+                  "debug": {}
+                },
+                "additionalProperties": true
+              }
             }
+          },
+          "additionalProperties": true
+        },
+        "grpcStream": {
+          "type": "object",
+          "description": "gRPC server streaming: messages received, kept in the retained window (the most recent) and dropped from it. The messages themselves are not reported.",
+          "required": ["received", "retained", "dropped"],
+          "properties": {
+            "received": { "type": "integer", "minimum": 0 },
+            "retained": { "type": "integer", "minimum": 0 },
+            "dropped": { "type": "integer", "minimum": 0 }
           },
           "additionalProperties": true
         },

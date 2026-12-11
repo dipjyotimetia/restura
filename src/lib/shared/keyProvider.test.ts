@@ -8,7 +8,6 @@ import {
   resetKeyProviderCache,
   StorageKeyUnavailableError,
   setKeyProvider,
-  WebSessionPassphraseProvider,
 } from './keyProvider';
 
 describe('PlaintextKeyProvider', () => {
@@ -53,68 +52,6 @@ describe('EphemeralKeyProvider', () => {
 
   it('label is descriptive', () => {
     expect(new EphemeralKeyProvider().label).toMatch(/ephemeral/i);
-  });
-});
-
-describe('WebSessionPassphraseProvider', () => {
-  beforeEach(() => {
-    WebSessionPassphraseProvider.reset();
-  });
-
-  it('throws if no passphrase has been set', async () => {
-    const p = new WebSessionPassphraseProvider();
-    await expect(p.getKey()).rejects.toThrow(/passphrase/i);
-  });
-
-  it('throws if setPassphrase called with empty string', async () => {
-    const p = new WebSessionPassphraseProvider();
-    await expect(p.setPassphrase('')).rejects.toThrow(/empty/i);
-  });
-
-  it('returns a derived key after setPassphrase', async () => {
-    const p = new WebSessionPassphraseProvider();
-    await p.setPassphrase('correct horse battery staple');
-    const key = await p.getKey();
-    expect(key).toBeTruthy();
-    expect(key.length).toBe(64); // 32 bytes hex
-  });
-
-  it('two providers with same passphrase derive the same key (deterministic)', async () => {
-    const p1 = new WebSessionPassphraseProvider();
-    await p1.setPassphrase('hunter2');
-    const k1 = await p1.getKey();
-    WebSessionPassphraseProvider.reset();
-    const p2 = new WebSessionPassphraseProvider();
-    await p2.setPassphrase('hunter2');
-    const k2 = await p2.getKey();
-    expect(k1).toBe(k2);
-  });
-
-  it('different passphrases produce different keys', async () => {
-    const p1 = new WebSessionPassphraseProvider();
-    await p1.setPassphrase('foo');
-    const k1 = await p1.getKey();
-    WebSessionPassphraseProvider.reset();
-    const p2 = new WebSessionPassphraseProvider();
-    await p2.setPassphrase('bar');
-    const k2 = await p2.getKey();
-    expect(k1).not.toBe(k2);
-  });
-
-  it('isHardwareBacked returns false', () => {
-    expect(new WebSessionPassphraseProvider().isHardwareBacked).toBe(false);
-  });
-
-  it('isEncrypted() returns true (passphrase mode encrypts at rest)', () => {
-    expect(new WebSessionPassphraseProvider().isEncrypted()).toBe(true);
-  });
-
-  it('reset clears the singleton key', async () => {
-    const p = new WebSessionPassphraseProvider();
-    await p.setPassphrase('x');
-    expect(await p.getKey()).toBeTruthy();
-    WebSessionPassphraseProvider.reset();
-    await expect(new WebSessionPassphraseProvider().getKey()).rejects.toThrow(/passphrase/i);
   });
 });
 
@@ -266,10 +203,10 @@ describe('getKeyProvider / setKeyProvider', () => {
     expect(a).toBe(b);
   });
 
-  it('setKeyProvider overrides the cached selection (Plaintext -> WebSessionPassphrase flips isEncrypted to true)', () => {
+  it('setKeyProvider overrides the cached selection (Plaintext -> an encrypting provider flips isEncrypted to true)', () => {
     const original = getKeyProvider();
     expect(original.isEncrypted()).toBe(false);
-    const replacement = new WebSessionPassphraseProvider();
+    const replacement = new EphemeralKeyProvider();
     setKeyProvider(replacement);
     const after = getKeyProvider();
     expect(after).toBe(replacement);

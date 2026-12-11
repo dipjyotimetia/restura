@@ -122,7 +122,9 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
     desktopOnly: true,
     capability: 'mqtt.basic',
     carriesUrl: false,
-    runnable: true,
+    // Connection-based like Kafka: its registry `runRequest` throws, and saved
+    // MQTT presets are skipped before dispatch (`flattenRunnables`).
+    runnable: false,
     honorsSkipRequest: false,
   },
 };

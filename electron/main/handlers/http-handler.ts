@@ -58,7 +58,6 @@ import {
   wrapConnectorForTiming,
   wrapConnectorRequireH2,
 } from './http-connector-wrappers';
-import { applyPacProxy } from './http-pac-proxy';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
 import { createSecureLookup, openSocksSocket } from './http-secure-connection';
@@ -106,10 +105,9 @@ export const httpRateLimiter = createKeyedRateLimiter(6000, 60_000);
 
 export interface ElectronProxyConfig {
   enabled: boolean;
-  type: 'http' | 'https' | 'socks4' | 'socks5' | 'pac';
+  type: 'http' | 'https' | 'socks4' | 'socks5';
   host: string;
   port: number;
-  pacUrl?: string;
   auth?: {
     username: string;
     // SecretValue per ADR-0007 — resolved to plaintext main-side via
@@ -686,10 +684,7 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
     );
   }
 
-  // PAC proxy resolution (Electron-specific — uses Electron's session.resolveProxy)
-  const resolvedConfig = await applyPacProxy(policyConfig);
-
-  const interceptedConfig = await interceptorRegistry.runRequest(resolvedConfig);
+  const interceptedConfig = await interceptorRegistry.runRequest(policyConfig);
 
   const mainAuth = await materializeHttpAuth(interceptedConfig);
 

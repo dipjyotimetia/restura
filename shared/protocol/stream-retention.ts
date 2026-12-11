@@ -1,5 +1,6 @@
 /**
- * Renderer-side memory bound for gRPC stream messages.
+ * Memory bound for gRPC stream messages, shared by the renderer and the CLI
+ * runner (#1099) so a test script sees the same window on both hosts.
  *
  * The desktop main process caps each message (MAX_RESPONSE_SIZE, #929) but no
  * longer caps a stream's total, so a long-lived watch/subscribe stream would

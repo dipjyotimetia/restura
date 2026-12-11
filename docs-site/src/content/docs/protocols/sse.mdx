@@ -60,7 +60,7 @@ Reconnection is **automatic** (WHATWG §9.2.3) while **Auto-reconnect** is on (t
 ## Tips
 
 - Many AI providers (OpenAI, Anthropic, OpenRouter) stream completions over SSE. Restura's [AI assistant](/guides/ai-assistant/) does this internally.
-- Stream assertions are not available yet. In the app, each stream you start writes one History entry when it first connects (auto-reconnects don't add more), with inline credentials and URL secrets redacted as for HTTP; SSE has no script hook, and the desktop collection runner skips SSE requests. The [CLI](/reference/cli/) runs SSE requests in a collection (capturing events for `--sse-duration` ms or until `--sse-events N`) and writes the captured events to the JSON report as `streamEvents`, but a test script only sees the status, headers, timing and byte count — not the events.
+- Stream assertions are not available in the app yet. There, each stream you start writes one History entry when it first connects (auto-reconnects don't add more), with inline credentials and URL secrets redacted as for HTTP; SSE has no script hook, and the desktop collection runner skips SSE requests. The [CLI](/reference/cli/) runs SSE requests in a collection (capturing events for `--sse-duration` ms or until `--sse-events N`), writes the captured events to the JSON report as `streamEvents`, and passes them to the test script: `pm.response.messages` lists each event's data in order (JSON data parsed), and the response body is the data of every event joined by newlines, so `pm.response.text()` and, for a single JSON event, `pm.response.json()` read it.
 
 ## Test it locally
 
