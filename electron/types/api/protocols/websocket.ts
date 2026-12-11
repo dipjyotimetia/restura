@@ -13,7 +13,7 @@ export interface ElectronWebSocketAPI {
      * can't read; resolved main-side into the handshake (ADR-0007).
      */
     auth?: import('../../../../shared/types/auth').AuthConfig;
-    /** SecretRef-backed `{{vars}}` referenced from url/headers/auth. */
+    /** SecretRef-backed `{{vars}}` referenced from url/headers/auth/protocols. */
     secretVariables?: Record<string, ProtocolSecretValue>;
     /** false disables the permessage-deflate offer (default true). */
     perMessageDeflate?: boolean;
@@ -22,6 +22,10 @@ export interface ElectronWebSocketAPI {
     connectionId: string;
     message: string;
     binary?: boolean;
+    /** SecretRef-backed `{{vars}}` left as tokens in a text frame; resolved in main. */
+    secretVariables?: Record<string, ProtocolSecretValue>;
+    /** The frame is JSON: a secret inside a string literal is JSON-escaped. */
+    json?: boolean;
   }) => Promise<{ success: boolean; error?: string }>;
   /** Send a Ping control frame; `payload` is UTF-8 text, at most 125 bytes. */
   ping: (config: {

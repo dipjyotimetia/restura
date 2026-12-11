@@ -5,6 +5,8 @@
  * hex is parsed — through the shared streaming resolver (same scopes as HTTP).
  * Unresolved tokens are warned about in the transcript and sent literally.
  * When a secret value was substituted, the transcript gets the masked copy.
+ * On desktop a desktop-secret (SecretRef) token stays in the frame and Electron
+ * main resolves it right before the wire (#890); the transcript shows the token.
  */
 
 import { websocketManager } from '@/features/websocket/lib/websocketManager';
@@ -13,6 +15,7 @@ import type { WebSocketTemplateFormat } from '@/lib/shared/streaming/messageTemp
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  pickSecretVariables,
   resolveStreamingText,
   type StreamingVariableScope,
 } from '@/lib/shared/streaming/messageVariables';
@@ -37,11 +40,23 @@ export function sendComposedWebSocketMessage(
 ): boolean {
   if (!text.trim()) return false;
   const { addMessage } = useWebSocketStore.getState();
-  const resolved = resolveStreamingText(text, scope, { json: format === 'json' });
+  const json = format === 'json';
+  // Binary frames are hex-parsed here, so a token main would fill can't survive.
+  const deferSecrets = format !== 'binary' && websocketManager.resolvesSecretsInMain(connectionId);
+  const resolved = resolveStreamingText(text, scope, { json, deferSecrets });
+  if (resolved.refusal) {
+    addMessage(connectionId, 'system', `Not sent: ${resolved.refusal}`);
+    return false;
+  }
   if (resolved.unresolved.length > 0) {
     addMessage(connectionId, 'system', formatUnresolvedWarning(resolved.unresolved));
   }
-  const options = resolved.usedSecret ? { display: resolved.display } : {};
+  const secretVariables =
+    resolved.secretRefs.length > 0 ? pickSecretVariables(scope, resolved.secretRefs) : undefined;
+  const options = {
+    ...(resolved.usedSecret ? { display: resolved.display } : {}),
+    ...(secretVariables ? { secretVariables, json } : {}),
+  };
 
   if (format === 'binary') {
     let buffer: ArrayBuffer;

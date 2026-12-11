@@ -34,7 +34,6 @@ import type {
   SseConnectSchema,
   SseDisconnectSchema,
   WsConnectSchema,
-  WsSendSchema,
 } from './core';
 import type { KafkaConnectSchema, KafkaProduceSchema, KafkaSubscribeSchema } from './kafka';
 import type { ControlServerStartSchema, ToolCallResultPayloadSchema } from './mcp-control';
@@ -46,7 +45,7 @@ import type {
   MqttSubscribeSchema,
 } from './mqtt';
 import type { SocketIoConnectSchema, SocketIoEmitSchema, SocketIoReplyAckSchema } from './socketio';
-import type { WsDisconnectSchema, WsPingSchema } from './websocket-control';
+import type { WsDisconnectSchema, WsPingSchema, WsSendSchema } from './websocket-control';
 
 /** All keys across every member of a union (plain `keyof` keeps only common keys). */
 type KeysOf<T> = T extends unknown ? keyof T : never;

@@ -75,6 +75,7 @@ describe('WebSocketClient connect', () => {
       'wss://col.example.com/ws',
       undefined,
       { 'X-Tok': 'ft' },
+      undefined,
       undefined
     );
     // The stored template is untouched.
@@ -97,6 +98,7 @@ describe('WebSocketClient connect', () => {
       'wss://col.example.com/ws',
       undefined,
       { Authorization: 'Bearer ft' },
+      undefined,
       undefined
     );
     unmount();
@@ -112,6 +114,7 @@ describe('WebSocketClient connect', () => {
       'wss://col.example.com/ws',
       undefined,
       { 'X-Key': 'own' },
+      undefined,
       undefined
     );
   });
