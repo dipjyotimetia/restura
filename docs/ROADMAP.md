@@ -19,14 +19,17 @@ This is an honest picture of what's done, what's being worked on, and what's nex
 - Kafka — typed produce/consume, batching, streams, transactions, guarded admin, SASL/OAuth + TLS (desktop)
 - MQTT — publish/subscribe, QoS levels, TLS (desktop)
 - MCP — proxy to any MCP server over streamable HTTP; the legacy HTTP+SSE transport and local stdio servers (started after a per-command-line consent prompt, [ADR 0030](adr/0030-mcp-stdio-transport.md)) are desktop-only
+- Code snippets for every protocol — each protocol has a code panel, and gRPC also generates `grpcurl` and `buf curl` commands ([#916](https://github.com/dipjyotimetia/restura/issues/916), [#940](https://github.com/dipjyotimetia/restura/issues/940))
 
 ### Auth
 
 Basic, Bearer, API Key, OAuth 2.0 (auth code with PKCE, client credentials, device, password), OAuth 1.0, AWS SigV4, WSSE, Digest, mTLS (desktop). Body- and URL-dependent schemes (SigV4, OAuth 1.0, WSSE) sign at the wire — in the Worker or Electron main process — not in the renderer. Digest (RFC 7616) is answered by one retry after a 401 challenge in the shared protocol core. NTLM (NTLMv2) is answered on desktop only, on one pinned HTTP/1.1 connection in the Electron fetcher ([ADR 0036](adr/0036-ntlm-desktop-fetcher-handshake.md)); the CLI refuses it.
 
+Auth is not HTTP-only: gRPC, SSE and WebSocket requests send their own or inherited auth (WebSocket as handshake headers), and a scheme a protocol can't apply is refused with a notice instead of being sent anonymously ([#894](https://github.com/dipjyotimetia/restura/issues/894)).
+
 ### Collections and environments
 
-Folder hierarchy, environment variables with `{{variable}}` substitution, collection-level auth inheritance, multi-tab request model, request history with favorites.
+Folder hierarchy, environment variables with `{{variable}}` substitution in every protocol's request fields ([#890](https://github.com/dipjyotimetia/restura/issues/890)), collection-level auth inheritance, multi-tab request model, request history with favorites. Every protocol saves to a collection: WebSocket and Socket.IO connections as collection items, and Kafka and MQTT connections as presets (desktop) ([#886](https://github.com/dipjyotimetia/restura/issues/886), [#984](https://github.com/dipjyotimetia/restura/issues/984), [#1209](https://github.com/dipjyotimetia/restura/issues/1209)).
 
 ### Collection sync and sharing
 
@@ -41,7 +44,7 @@ Environments are not synced in v1.
 
 ### Import / export
 
-Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; export v3 folder / zip (default) or v2.1 single file with an export report; `restura run` runs the same Postman inputs), Insomnia (import + export), OpenAPI / Swagger (import), Bruno (import), Hoppscotch (import), OpenCollection (import + export), and one POSIX-shell cURL command (import). Public, credential-free HTTPS URLs can import the existing text collection/spec formats through a bounded backend fetch and mandatory preview. HAR import with mandatory review and OpenAPI 3.0 export are also available. Planned Postman follow-ups: CLI export to Postman (`--format postman-v2.1|postman-v3`, #1204), a saved responses / examples model (today only the `_postman` sidecar keeps them, #1205), and opening Postman v3 folders as live git-native collections (#1206). Shipped: Postman v3 WebSocket / Socket.IO items import and export as native collection items, which the CLI skips like Kafka / MQTT presets (#1209); requests that inherit keychain-handle auth export as `inherit` (#1226); and secret variables in imported Postman, Hoppscotch and Bruno environments keep their value on desktop but are dropped with a re-enter warning on web and self-host (#1231).
+Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; export v3 folder / zip (default) or v2.1 single file with an export report; `restura run` runs the same Postman inputs), Insomnia (import + export), OpenAPI / Swagger (import), Bruno (import), Hoppscotch (import), OpenCollection (import + export), and one POSIX-shell cURL command (import). Public, credential-free HTTPS URLs can import the existing text collection/spec formats through a bounded backend fetch and mandatory preview. HAR import with mandatory review is also available, and the collection Export menu writes HAR and OpenAPI 3.0, reporting what those HTTP-only formats leave out ([#916](https://github.com/dipjyotimetia/restura/issues/916)). Planned Postman follow-ups: CLI export to Postman (`--format postman-v2.1|postman-v3`, #1204), a saved responses / examples model (today only the `_postman` sidecar keeps them, #1205), and opening Postman v3 folders as live git-native collections (#1206). Shipped: Postman v3 WebSocket / Socket.IO items import and export as native collection items, which the CLI skips like Kafka / MQTT presets (#1209); requests that inherit keychain-handle auth export as `inherit` (#1226); and secret variables in imported Postman, Hoppscotch and Bruno environments keep their value on desktop but are dropped with a re-enter warning on web and self-host (#1231).
 
 ### Scripting
 
@@ -147,15 +150,13 @@ These are things that would be good to have but aren't being actively planned.
 Illustrative, not committed. Each has a feature issue with a design sketch.
 
 - Unified streaming timeline across WebSocket, Socket.IO, SSE, Kafka, and MQTT ([#971](https://github.com/dipjyotimetia/restura/issues/971))
-- Stream assertions in the app, reusing the CLI's stream-event script context ([#936](https://github.com/dipjyotimetia/restura/issues/936))
+- Stream assertions in the app, reusing the CLI's stream-event script context (`pm.response.messages` for SSE and WebSocket test scripts) ([#936](https://github.com/dipjyotimetia/restura/issues/936))
 - Saved WebSocket / Socket.IO / MQTT message templates with variables ([#974](https://github.com/dipjyotimetia/restura/issues/974))
 - GraphQL operation picker with automatic transport routing ([#903](https://github.com/dipjyotimetia/restura/issues/903))
 - Click-through GraphQL errors to query and response locations ([#907](https://github.com/dipjyotimetia/restura/issues/907))
-- Code snippets for every protocol, plus `grpcurl` / `buf curl` ([#940](https://github.com/dipjyotimetia/restura/issues/940))
 - MQTT 5 request/response mode with round-trip latency ([#978](https://github.com/dipjyotimetia/restura/issues/978))
 - Read-only Kafka topic browser without a consumer group ([#980](https://github.com/dipjyotimetia/restura/issues/980))
 - Schema Registry subject picker ([#982](https://github.com/dipjyotimetia/restura/issues/982))
-- Kafka / MQTT connection presets as collection items ([#984](https://github.com/dipjyotimetia/restura/issues/984))
 - MCP server tests in collections and CI ([#901](https://github.com/dipjyotimetia/restura/issues/901))
 - Import `mcp.json` from Claude Desktop, Cursor, and VS Code ([#906](https://github.com/dipjyotimetia/restura/issues/906))
 - MCP conformance report across protocol versions ([#911](https://github.com/dipjyotimetia/restura/issues/911))
@@ -181,6 +182,6 @@ Open an issue or add a 👍 to an existing one. The things that get built fastes
 
 ---
 
-_Last reviewed: October 2026_
+_Last reviewed: December 2026_
 
 Explore the public [roadmap](https://docs.restura.dev/roadmap/) and [delivery plan](https://docs.restura.dev/overview/delivery-plan/). Its curated dataset lives in `docs-site/src/data/product-tree.ts`; keep public status changes aligned with this roadmap and current capabilities.
