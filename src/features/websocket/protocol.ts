@@ -16,7 +16,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
-import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import {
   connectionChannels,
@@ -24,8 +23,7 @@ import {
 } from '@/lib/shared/streaming/desktopStreamAdapter';
 import { createStreamSequence, openStreamSession } from '@/lib/shared/streaming/streamSession';
 import { EVENT_PREFIX } from '../../../electron/shared/channels';
-import { websocketManager } from './lib/websocketManager';
-import { useWebSocketStore } from './store/useWebSocketStore';
+import { websocketProtocolMeta } from './protocolMeta';
 
 interface InlineWsRequestShape {
   type: 'websocket';
@@ -289,26 +287,11 @@ async function websocketStartStreamElectron(
 }
 
 export const websocketProtocol: ProtocolModule = {
-  id: 'websocket',
-  label: 'WebSocket',
-  tabType: 'websocket',
-  defaultRequest: () => {
-    throw new Error('WebSocket has no Request shape; create a connection via useWebSocketStore.');
-  },
+  ...websocketProtocolMeta,
   runRequest: async () => {
     throw new Error(
       'WebSocket is full-duplex and stateful; use WebSocketClient + websocketManager, not the registry runner.'
     );
   },
   startStream: websocketStartStream,
-  connectionLifecycle: {
-    connectionIdForTab: (tabId) => useWebSocketStore.getState().connectionByTabId[tabId],
-    disconnect: (connectionId) => websocketManager.disconnect(connectionId, true),
-    removeConnectionForTab: (tabId) => useWebSocketStore.getState().cleanupConnectionForTab(tabId),
-    isLive: (tabId) => {
-      const state = useWebSocketStore.getState();
-      const id = state.connectionByTabId[tabId];
-      return isLiveStatus(id ? state.connections[id]?.status : undefined);
-    },
-  },
 };

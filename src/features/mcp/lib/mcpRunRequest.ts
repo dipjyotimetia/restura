@@ -40,8 +40,12 @@ import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { isElectron } from '@/lib/shared/platform';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import type { Response as ApiResponse, McpRequest, Request } from '@/types';
+import { injectMcpVariables } from '../protocolMeta';
 import { buildMcpConnectAuth, type McpConnectAuth } from './mcpAuth';
 import type { McpClient } from './mcpClient';
+
+// Defined in ../protocolMeta (the registry's light entry); re-exported for existing callers.
+export { injectMcpVariables };
 
 /** Pool shape accepted by `runJsonRpc` (a `Map<string, Promise<McpClient>>` fits). */
 export interface McpRunClientPool {
@@ -170,24 +174,6 @@ function raceAbort<T>(work: Promise<T>, signal: AbortSignal): Promise<T> {
       }
     );
   });
-}
-
-/** Substitute `{{var}}` in every stringy MCP field. Pure. */
-export function injectMcpVariables(
-  request: Request,
-  variables: Record<string, string>,
-  secretNames?: readonly string[]
-): Request {
-  if (request.type !== 'mcp') return request;
-  const mcp = request as McpRequest;
-  const inject = (text: string) => injectString(text, variables, secretNames);
-  return {
-    ...mcp,
-    url: inject(mcp.url),
-    headers: mcp.headers.map((h) => ({ ...h, key: inject(h.key), value: inject(h.value) })),
-    ...(mcp.defaultMethod !== undefined ? { defaultMethod: inject(mcp.defaultMethod) } : {}),
-    ...(mcp.defaultParams !== undefined ? { defaultParams: inject(mcp.defaultParams) } : {}),
-  };
 }
 
 /**

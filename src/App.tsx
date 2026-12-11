@@ -9,10 +9,8 @@ import AriaLiveAnnouncerProvider from '@/components/shared/AriaLiveAnnouncer';
 import { CaptureImportListener } from '@/components/shared/CaptureImportListener';
 import { DeepLinkCoordinator } from '@/components/shared/DeepLinkCoordinator';
 import { ErrorBoundary } from '@/components/shared/ErrorBoundary';
-import { KeychainStatusBanner } from '@/components/shared/KeychainStatusBanner';
 import { RouteErrorBoundary } from '@/components/shared/RouteErrorBoundary';
 import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnavailableNotice';
-import { UpdateNotification } from '@/components/shared/UpdateNotification';
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
 import { SyncBootstrap } from '@/features/sync/SyncBootstrap';
@@ -39,6 +37,17 @@ const AiLabWorkspace = lazyComponent(() => import('@/features/ai-lab/components/
 const McpControlBridge = lazyComponent(async () => {
   const m = await import('@/features/mcp-server/components/McpControlBridge');
   return { default: m.McpControlBridge };
+});
+
+// Desktop-only banners (auto-updater, OS keychain fallback): both render
+// nothing on web, so they load as their own chunk and only in Electron.
+const UpdateNotification = lazyComponent(async () => {
+  const m = await import('@/components/shared/UpdateNotification');
+  return { default: m.UpdateNotification };
+});
+const KeychainStatusBanner = lazyComponent(async () => {
+  const m = await import('@/components/shared/KeychainStatusBanner');
+  return { default: m.KeychainStatusBanner };
 });
 
 const router = createHashRouter([
@@ -163,10 +172,12 @@ export default function App() {
                     they take layout space instead of overflowing the page. */}
                 <AppFrame
                   banners={
-                    <>
-                      <UpdateNotification />
-                      <KeychainStatusBanner />
-                    </>
+                    isElectronEnvironment() ? (
+                      <>
+                        <UpdateNotification />
+                        <KeychainStatusBanner />
+                      </>
+                    ) : null
                   }
                 >
                   <RouterProvider router={router} />

@@ -13,6 +13,7 @@ import {
   useMqttStore,
 } from '@/features/mqtt/store/useMqttStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
@@ -27,6 +28,7 @@ import type {
   MqttServerDisconnectEvent,
 } from '../../../../electron/types/electron-api';
 import { describeServerDisconnect } from './mqttReasonCodes';
+import { MQTT_SECRET_LABELS, type MqttSecretField, mqttSecretKey } from './mqttSecretKeys';
 
 /**
  * Inbound PUBLISH messages are buffered and flushed to the store on this
@@ -38,23 +40,8 @@ const FLUSH_INTERVAL_MS = 100;
 
 type ReceivedInput = Omit<MqttMessage, 'id' | 'timestamp'> & { timestamp?: number };
 
-import { type MqttSecretField, mqttSecretStorageKey } from '@shared/protocol/broker-secret-id';
-
-export type { MqttSecretField };
-
-export function mqttSecretKey(connectionId: string, field: MqttSecretField): string {
-  // Storage key of the main-process secret handle (`broker-secrets.ts`); main
-  // derives the same key to bind the handle to this connection + field. Older
-  // builds used the same key in secureStorage, which `ensureBrokerSecret`
-  // migrates on first use.
-  return mqttSecretStorageKey(connectionId, field);
-}
-
-export const MQTT_SECRET_LABELS: Record<MqttSecretField, string> = {
-  password: 'MQTT password',
-  'tls-passphrase': 'MQTT TLS key passphrase',
-  'auth-data': 'MQTT enhanced-auth data',
-};
+// Secret keys live in a light module so collection presets don't load this one.
+export { MQTT_SECRET_LABELS, type MqttSecretField, mqttSecretKey };
 
 /**
  * The IPC form of a stored secret field: a handle reference for a
@@ -781,3 +768,6 @@ class MqttManager {
 }
 
 export const mqttManager = new MqttManager();
+// Lets the mqtt registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('mqtt', mqttManager);

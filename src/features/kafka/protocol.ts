@@ -11,8 +11,10 @@
  * proper API (`KafkaClient` + `kafkaManager`). Mirrors the websocket stub.
  */
 import type { ProtocolModule } from '@/features/registry/types';
-import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
-import { kafkaManager } from './lib/kafkaManager';
+import {
+  tabStoreConnectionLifecycle,
+  withConnectionManager,
+} from '@/lib/shared/connection-lifecycle';
 import { useKafkaStore } from './store/useKafkaStore';
 
 export const kafkaProtocol: ProtocolModule = {
@@ -27,14 +29,12 @@ export const kafkaProtocol: ProtocolModule = {
       'Kafka is connection-based; use KafkaClient + kafkaManager, not the registry runner.'
     );
   },
-  connectionLifecycle: {
-    connectionIdForTab: (tabId) => useKafkaStore.getState().connectionByTabId[tabId],
-    disconnect: (connectionId) => kafkaManager.disconnect(connectionId),
-    removeConnectionForTab: (tabId) => useKafkaStore.getState().cleanupConnectionForTab(tabId),
-    isLive: (tabId) => {
-      const state = useKafkaStore.getState();
-      const id = state.connectionByTabId[tabId];
-      return isLiveStatus(id ? state.connections[id]?.status : undefined);
-    },
-  },
+  // The manager (and its transport) loads with the Kafka client, not here.
+  connectionLifecycle: tabStoreConnectionLifecycle(useKafkaStore, (connectionId) =>
+    withConnectionManager(
+      'kafka',
+      async () => (await import('./lib/kafkaManager')).kafkaManager,
+      (manager) => manager.disconnect(connectionId)
+    )
+  ),
 };

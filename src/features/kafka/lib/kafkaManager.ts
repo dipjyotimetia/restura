@@ -1,4 +1,3 @@
-import { type KafkaSecretField, kafkaSecretStorageKey } from '@shared/protocol/broker-secret-id';
 import type { ProtocolSecretValue } from '@shared/protocol/types';
 import type { SecretRef } from '@shared/secrets/secret-ref';
 import {
@@ -27,6 +26,7 @@ import {
   useKafkaStore,
 } from '@/features/kafka/store/useKafkaStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
@@ -48,6 +48,7 @@ import type {
   KafkaTopicConfigEntry,
 } from '../../../../electron/types/electron-api';
 import { isKafkaBrowse, type KafkaSubscribePayload, toBrowseSubscribe } from './kafkaBrowse';
+import { type KafkaSecretField, kafkaSecretKey } from './kafkaSecretKeys';
 
 type KafkaEventKind = keyof typeof EVENT_PREFIX.kafka;
 
@@ -73,14 +74,8 @@ function kafkaChannels<K extends KafkaEventKind>(
 export type KafkaResetGroupOffsetsParams = Parameters<ElectronKafkaAPI['resetGroupOffsets']>[0];
 export type KafkaDeleteGroupOffsetsParams = Parameters<ElectronKafkaAPI['deleteGroupOffsets']>[0];
 
-export type { KafkaSecretField };
-
-export function kafkaSecretKey(connectionId: string, field: KafkaSecretField): string {
-  // Every field name matches a secureStorage sensitive-key pattern
-  // (`password`/`token`/`passphrase`), so a legacy pre-handle value lives in
-  // electron-store + safeStorage, never plaintext localStorage.
-  return kafkaSecretStorageKey(connectionId, field);
-}
+// Secret keys live in a light module so collection presets don't load this one.
+export { type KafkaSecretField, kafkaSecretKey };
 
 /**
  * A sentinel-marked field means "stored in the main-process handle for this
@@ -784,3 +779,6 @@ class KafkaManager {
 }
 
 export const kafkaManager = new KafkaManager();
+// Lets the kafka registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('kafka', kafkaManager);

@@ -15,8 +15,6 @@
  * `GraphQLSubscriptionClient` because they're not request/response and the
  * runner doesn't model long-lived streams yet (see Task 4.5 follow-up note).
  */
-import { injectGraphQLBody } from '@shared/graphql/inject';
-import { v4 as uuidv4 } from 'uuid';
 import { GRAPHQL_SENT_BODY_OPTION } from '@/features/graphql/lib/graphqlErrors';
 import {
   buildGraphQLWireRequest,
@@ -28,27 +26,11 @@ import { executeRequest } from '@/features/http/lib/requestExecutor';
 import { reportTransportError } from '@/features/http/lib/transportOutcome';
 import type { ProtocolModule } from '@/features/registry/types';
 import { readPmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
-import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import { useSettingsStore } from '@/store/useSettingsStore';
-import type { Response as ApiResponse, HttpRequest, Request } from '@/types';
-
-function createDefaultGraphQLRequest(): HttpRequest {
-  return {
-    id: uuidv4(),
-    name: 'New GraphQL Request',
-    type: 'http',
-    method: 'POST',
-    url: '',
-    headers: [],
-    params: [],
-    // Persist the protocol marker so saved GraphQL requests can be safely
-    // selected by workflows without guessing from arbitrary JSON HTTP bodies.
-    body: { type: 'graphql', raw: '' },
-    auth: { type: 'none' },
-  };
-}
+import type { Response as ApiResponse, HttpRequest } from '@/types';
+import { graphqlProtocolMeta } from './protocolMeta';
 
 function defaultResolveVariables(text: string, vars: Record<string, string>): string {
   let result = text;
@@ -56,41 +38,6 @@ function defaultResolveVariables(text: string, vars: Record<string, string>): st
     result = result.replace(new RegExp(`{{${escapeRegExp(key)}}}`, 'g'), () => value);
   }
   return result;
-}
-
-/**
- * GraphQL requests ride on an HTTP envelope: `body.raw` is the JSON
- * `{query, variables, operationName}` payload (or a saved query document) and
- * `body.graphqlVariables` the saved variables JSON. Substitution is JSON-safe
- * (shared `injectGraphQLBody`, same as the CLI): `{{var}}` resolves inside
- * string values, so a value holding `"` or `\` can't break the JSON. Text that
- * isn't JSON yet (the user is still typing) gets plain string substitution.
- */
-function injectGraphQLVariables(
-  request: Request,
-  variables: Record<string, string>,
-  secretNames?: readonly string[]
-): Request {
-  if (request.type !== 'http') return request;
-  const http = request as HttpRequest;
-  const inject = (text: string) => injectString(text, variables, secretNames);
-  const body = injectGraphQLBody(http.body, inject);
-
-  return {
-    ...http,
-    url: inject(http.url),
-    headers: http.headers.map((h) => ({
-      ...h,
-      key: inject(h.key),
-      value: inject(h.value),
-    })),
-    params: http.params.map((p) => ({
-      ...p,
-      key: inject(p.key),
-      value: inject(p.value),
-    })),
-    body,
-  };
 }
 
 /**
@@ -106,11 +53,7 @@ function toExecutable(http: HttpRequest): HttpRequest {
 }
 
 export const graphqlProtocol: ProtocolModule = {
-  id: 'graphql',
-  label: 'GraphQL',
-  tabType: 'graphql',
-  defaultRequest: createDefaultGraphQLRequest,
-  injectVariables: injectGraphQLVariables,
+  ...graphqlProtocolMeta,
   runRequest: async (request, ctx): Promise<ApiResponse> => {
     if (request.type !== 'http') {
       throw new Error(`GraphQL protocol expects an HTTP request shape, got ${request.type}`);

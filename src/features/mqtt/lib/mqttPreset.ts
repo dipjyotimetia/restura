@@ -14,7 +14,7 @@ import {
   MQTT_SECRET_LABELS,
   type MqttSecretField,
   mqttSecretKey,
-} from '@/features/mqtt/lib/mqttManager';
+} from '@/features/mqtt/lib/mqttSecretKeys';
 import {
   MQTT_SECRET_SENTINEL,
   type MqttConnection,

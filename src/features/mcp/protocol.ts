@@ -20,20 +20,9 @@ import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule } from '@/features/registry/types';
 import type { McpRequest, Request } from '@/types';
 import { McpClient } from './lib/mcpClient';
-import { buildMcpRunConnectAuth, injectMcpVariables, runMcpRequest } from './lib/mcpRunRequest';
+import { buildMcpRunConnectAuth, runMcpRequest } from './lib/mcpRunRequest';
 import { buildMcpInitializeParams } from './lib/mcpWebSession';
-
-function createDefaultMcpRequest(): McpRequest {
-  return {
-    id: uuidv4(),
-    name: 'New MCP Request',
-    type: 'mcp',
-    url: '',
-    transport: 'streamable-http',
-    headers: [],
-    auth: { type: 'none' },
-  };
-}
+import { mcpProtocolMeta } from './protocolMeta';
 
 interface JsonRpcCallResult {
   ok: boolean;
@@ -231,11 +220,7 @@ type McpProtocolModule = ProtocolModule & {
 };
 
 export const mcpProtocol: McpProtocolModule = {
-  id: 'mcp',
-  label: 'MCP',
-  tabType: 'mcp',
-  defaultRequest: createDefaultMcpRequest,
-  injectVariables: injectMcpVariables,
+  ...mcpProtocolMeta,
   runRequest: (request, ctx) => runMcpRequest(request, ctx, mcpRunJsonRpc),
   runJsonRpc: mcpRunJsonRpc,
 };

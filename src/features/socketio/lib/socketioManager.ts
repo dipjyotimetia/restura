@@ -13,6 +13,7 @@ import {
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
@@ -772,3 +773,6 @@ function socketWillRetry(socket: Socket): boolean {
 }
 
 export const socketioManager = new SocketIOManager();
+// Lets the socketio registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('socketio', socketioManager);
