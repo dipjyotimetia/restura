@@ -121,6 +121,7 @@ export const httpProtocol: ProtocolModule = {
       ...(opts.info ? { info: opts.info } : {}),
       ...(opts.location ? { location: opts.location } : {}),
       ...(opts.honorSkipRequest ? { honorSkipRequest: true } : {}),
+      ...(opts.collectionId ? { scriptCollectionId: opts.collectionId } : {}),
       // Mid-flight cancellation (runner abort, Cancel in the response panel).
       signal: ctx.signal,
     });

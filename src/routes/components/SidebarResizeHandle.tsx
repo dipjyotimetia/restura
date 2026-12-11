@@ -1,4 +1,4 @@
-import { type PointerEvent as ReactPointerEvent, useCallback, useRef } from 'react';
+import { type PointerEvent as ReactPointerEvent, useCallback, useEffect, useRef } from 'react';
 
 export const SIDEBAR_DEFAULT_WIDTH = 268;
 export const SIDEBAR_MIN_WIDTH = 220;
@@ -30,6 +30,23 @@ export function SidebarResizeHandle({
   onDraggingChange,
 }: SidebarResizeHandleProps) {
   const drag = useRef<{ startX: number; startWidth: number; last: number } | null>(null);
+  // Unmounted mid-drag (sidebar collapsed or switched to overlay): no pointerup
+  // will arrive, so commit the last width here; otherwise the parent's live
+  // width sticks and later saved widths never apply.
+  const latest = useRef({ onCommit, onDraggingChange });
+  useEffect(() => {
+    latest.current = { onCommit, onDraggingChange };
+  });
+  useEffect(
+    () => () => {
+      const d = drag.current;
+      if (!d) return;
+      drag.current = null;
+      latest.current.onDraggingChange?.(false);
+      latest.current.onCommit(d.last);
+    },
+    []
+  );
 
   const onPointerDown = useCallback(
     (e: ReactPointerEvent<HTMLDivElement>) => {

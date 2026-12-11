@@ -169,6 +169,29 @@ describe('sseManager auto-reconnect (web)', () => {
     expect(messages(id)).toContain('Gave up after 5 reconnect attempts');
   });
 
+  it('releases the open response when the parser throws, before reconnecting', async () => {
+    const cancel = vi.fn(async () => undefined);
+    let aborted: AbortSignal | undefined;
+    const response = streamResponse(['data: a\n\n']);
+    // A handler / parser error surfaces from inside the read loop.
+    (response.body as unknown as { getReader: () => unknown }).getReader = () => ({
+      read: async () => {
+        throw new Error('SSE event exceeds 8388608 chars without a frame delimiter');
+      },
+      cancel,
+    });
+    mockExecute.mockImplementationOnce(async (_spec: unknown, opts: { signal: AbortSignal }) => {
+      aborted = opts.signal;
+      return response;
+    });
+    mockExecute.mockResolvedValue(streamResponse([]));
+    sseManager.connect(id, URL_);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(cancel).toHaveBeenCalled();
+    expect(aborted?.aborted).toBe(true);
+    expect(messages(id).some((m) => m.startsWith('Stream error: SSE event exceeds'))).toBe(true);
+  });
+
   it('does not reconnect when the first connect never opened', async () => {
     mockExecute.mockRejectedValue(new TypeError('Failed to fetch'));
     sseManager.connect(id, URL_);
@@ -266,5 +289,19 @@ describe('sseManager auto-reconnect (Electron)', () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(conn(id).status).toBe('disconnected');
     expect(messages(id)).toContain('Failed to connect: Rate limit exceeded');
+  });
+
+  it('keeps retrying when a reconnect is refused by main (e.g. DNS failure on wake)', async () => {
+    sseManager.connect(id, URL_);
+    emit('sse:open');
+    emit('sse:event', { event: 'message', data: 'a' });
+    connect.mockResolvedValueOnce({ success: false, error: 'getaddrinfo ENOTFOUND example.com' });
+    emit('sse:close', { reason: 'stream ended' });
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(connect).toHaveBeenCalledTimes(2);
+    expect(messages(id)).toContain('Failed to connect: getaddrinfo ENOTFOUND example.com');
+    expect(conn(id).status).toBe('reconnecting');
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(connect).toHaveBeenCalledTimes(3);
   });
 });

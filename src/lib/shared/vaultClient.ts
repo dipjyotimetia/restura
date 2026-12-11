@@ -26,16 +26,22 @@ export function makeVaultAdapter(): PmVaultAdapter {
       // defensive fallback for forgotten-preload-binding regressions.
       return rejectingAdapter('window.electron.vault is not exposed');
     }
+    // The main process reports a failed operation as `{ ok: false, error }`
+    // rather than rejecting: surface it, so a failed write never looks like
+    // success to the script.
     return {
       async get(key: string) {
         const r = await v.get(key);
+        if (r.ok === false) throw new Error(`pm.vault.get failed: ${r.error ?? 'unknown error'}`);
         return r.value ?? undefined;
       },
       async set(key: string, value: string) {
-        await v.set(key, value);
+        const r = await v.set(key, value);
+        if (!r.ok) throw new Error(`pm.vault.set failed: ${r.error}`);
       },
       async unset(key: string) {
-        await v.unset(key);
+        const r = await v.unset(key);
+        if (!r.ok) throw new Error(`pm.vault.unset failed: ${r.error}`);
       },
     };
   }

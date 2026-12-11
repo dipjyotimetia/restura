@@ -1,3 +1,9 @@
+import {
+  type AskExecApproval,
+  createExecApprovalGate,
+  type ExecApprovalDecision,
+  type ExecApprovalRequest,
+} from '@shared/ai-lab/execApproval';
 import { create } from 'zustand';
 import { DEFAULT_PASS_THRESHOLD } from '../lib/evalPassThreshold';
 import { type EvalProgress, runEval } from '../lib/evalRunner';
@@ -25,6 +31,8 @@ interface EvalLiveState {
   lastRunId: string | null;
   /** Sanitized live fallback retained until the canonical repository confirms the write. */
   pendingReport: Extract<AiLabReportEnvelope, { kind: 'eval' }> | null;
+  /** http-exec request waiting for the user to approve its method and origin. */
+  execApproval: ExecApprovalRequest | null;
 }
 
 const useEvalLiveStore = create<EvalLiveState>()(() => ({
@@ -34,7 +42,45 @@ const useEvalLiveStore = create<EvalLiveState>()(() => ({
   persistenceError: null,
   lastRunId: null,
   pendingReport: null,
+  execApproval: null,
 }));
+
+// http-exec approvals: one prompt at a time; the gate asks once per
+// (method, origin) pair, so the queue only holds distinct pairs.
+interface QueuedExecApproval {
+  request: ExecApprovalRequest;
+  resolve: (decision: ExecApprovalDecision) => void;
+}
+let execApprovalQueue: QueuedExecApproval[] = [];
+
+function showNextExecApproval(): void {
+  useEvalLiveStore.setState({ execApproval: execApprovalQueue[0]?.request ?? null });
+}
+
+const askExecApproval: AskExecApproval = (request) =>
+  new Promise<ExecApprovalDecision>((resolve) => {
+    execApprovalQueue.push({ request, resolve });
+    if (execApprovalQueue.length === 1) showNextExecApproval();
+  });
+
+/** Answer the http-exec approval currently shown. */
+export function resolveExecApproval(decision: ExecApprovalDecision): void {
+  const head = execApprovalQueue.shift();
+  head?.resolve(decision);
+  showNextExecApproval();
+}
+
+function denyQueuedExecApprovals(): void {
+  const queued = execApprovalQueue;
+  execApprovalQueue = [];
+  for (const entry of queued) entry.resolve('denied');
+  useEvalLiveStore.setState({ execApproval: null });
+}
+
+/** The http-exec request waiting for approval, if any. */
+export function useEvalExecApproval(): ExecApprovalRequest | null {
+  return useEvalLiveStore((s) => s.execApproval);
+}
 
 // Module-scoped so Stop keeps working after the Evals tab remounts.
 const runEngine = new RunEngine<EvalCellResult[]>();
@@ -146,7 +192,11 @@ function start(config: EvalConfig): void {
         target,
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
-        ...(target.kind === 'http-exec' ? { runRequest: executeExtractedRequest } : {}),
+        // Model-written requests are sent only once the user approves each new
+        // method and origin (review #7); approvals last for this run.
+        ...(target.kind === 'http-exec'
+          ? { runRequest: createExecApprovalGate(executeExtractedRequest, askExecApproval) }
+          : {}),
       },
       onProgress,
       context.signal
@@ -175,6 +225,7 @@ function start(config: EvalConfig): void {
       runEngine.release(execution.jobId);
       await persistReport();
     } finally {
+      denyQueuedExecApprovals();
       runEngine.release(execution.jobId);
       activeJobId = null;
       reportEngineProgress = null;
@@ -184,7 +235,9 @@ function start(config: EvalConfig): void {
 }
 
 function stop(): void {
-  if (activeJobId) runEngine.cancel(activeJobId);
+  if (!activeJobId) return;
+  runEngine.cancel(activeJobId);
+  denyQueuedExecApprovals();
 }
 
 async function retrySave(): Promise<boolean> {

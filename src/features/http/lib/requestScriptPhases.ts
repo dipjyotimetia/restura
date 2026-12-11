@@ -26,6 +26,8 @@ export interface ScriptStepOptions {
   iterationData?: Record<string, string>;
   info?: { requestName?: string; requestId?: string; iteration?: number; iterationCount?: number };
   location?: { currentRequestName: string; folderPath: string[]; collectionName: string };
+  /** The owning collection, for its script permissions (vault, cookie jar). */
+  scriptCollectionId?: string;
 }
 
 /**
@@ -131,6 +133,7 @@ export async function runPreRequestStep(
       parentUrlTemplate: request.url,
       inheritedHeaderTemplates: inheritedHeadersPre,
       signal,
+      collectionId: options.scriptCollectionId,
     }),
     // As in Postman (and the gRPC / MCP / CLI hosts), writes made before a
     // script error are kept: the request is still sent with them.
@@ -233,6 +236,7 @@ export async function runTestStep(
       inheritedHeaders: input.sentHeaders,
       signal,
       judge: true,
+      collectionId: options.scriptCollectionId,
     }),
     afterRun: () => signal?.throwIfAborted(),
   });

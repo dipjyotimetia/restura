@@ -292,6 +292,7 @@ export async function runMcpRequest(
         inheritedHeaders: {},
         secretNames: ctx.secretNames,
         signal: ctx.signal,
+        collectionId: opts.collectionId,
       }),
       absorb: { into: scriptEnvVars, variables: 'always' },
     });
@@ -422,6 +423,7 @@ export async function runMcpRequest(
         secretNames: ctx.secretNames,
         signal: ctx.signal,
         judge: true,
+        collectionId: opts.collectionId,
       }),
     });
     testResult = test.result;

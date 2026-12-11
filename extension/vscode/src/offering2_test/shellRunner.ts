@@ -2,10 +2,12 @@ import { execFile } from 'node:child_process';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import type { CliInvocation } from '../workspace/cliInvocation';
 import type { CliRunResult } from './cliResult';
 
 export interface ShellRunOptions {
-  cliCommand: string;
+  /** How to start the CLI (`resolveCliCommand`); its args precede the run args. */
+  cliCommand: CliInvocation;
   collectionDir: string;
   /** Restricts the run to a folder path (CLI --folder). */
   folder?: string;
@@ -79,7 +81,8 @@ export async function runViaShell(options: ShellRunOptions): Promise<CliRunResul
     for (const inc of options.include ?? []) args.push('--include', inc);
     if (options.envFile) args.push('--env', options.envFile);
 
-    const { code, stderr } = await execFileAsync(options.cliCommand, args, {
+    const { command, args: leadingArgs } = options.cliCommand;
+    const { code, stderr } = await execFileAsync(command, [...leadingArgs, ...args], {
       signal: options.signal,
     });
 

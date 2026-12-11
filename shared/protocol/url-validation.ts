@@ -338,6 +338,8 @@ const CLOUD_METADATA_IPV4 = new Set([
   '169.254.169.253', // AWS VPC DNS resolver (Route 53 Resolver)
   '169.254.169.123', // AWS Time Sync
   '100.100.100.200', // Alibaba Cloud metadata
+  '168.63.129.16', // Azure WireServer (host goal state, extension config) — a public IP
+  '192.0.0.192', // Oracle Cloud (OCI) instance metadata
 ]);
 // AWS (fd00:ec2::254, Nitro fd00:ec2::23) and GCE (fd20:ce::254) IPv6
 // metadata endpoints, compared as expanded groups so every textual form matches.

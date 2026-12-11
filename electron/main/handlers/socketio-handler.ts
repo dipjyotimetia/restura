@@ -257,27 +257,31 @@ export function registerSocketIoHandlerIPC(): void {
             // A transport drop / ping timeout keeps the socket active and the
             // manager reconnects on its own: tell the renderer so it shows
             // "reconnecting" instead of a transient, actionable "disconnected".
+            const willReconnect = socket.active && socket.io.reconnection();
             emitTo(webContentsId, socketioChannels.close(connectionId), {
               reason,
-              willReconnect: socket.active && socket.io.reconnection(),
+              willReconnect,
             });
-            // Terminal (server-initiated disconnect, no automatic reconnect):
-            // release the entry so it stops counting against the connection cap.
-            if (!socket.active) activeConnections.cancel(connectionId, webContentsId);
+            // Terminal (server-initiated disconnect, or reconnection off, so no
+            // automatic reconnect): release the entry so it stops counting
+            // against the connection cap.
+            if (!willReconnect) activeConnections.cancel(connectionId, webContentsId);
           }
         });
 
         socket.on('connect_error', (err: Error) => {
           if (activeConnections.get(connectionId, webContentsId) !== entry) return;
           log.warn('connect error', { connectionId, error: err.message });
+          // False for a middleware refusal (the socket deactivates) or with
+          // reconnection off: the renderer must stop showing "connecting".
+          const willRetry = socket.active && socket.io.reconnection();
           emitTo(webContentsId, socketioChannels.error(connectionId), {
             message: connectErrorMessage(err),
-            // False for a middleware refusal (the socket deactivates) or with
-            // reconnection off: the renderer must stop showing "connecting".
-            willRetry: socket.active && socket.io.reconnection(),
+            willRetry,
           });
-          // A middleware refusal deactivates the socket: nothing will retry.
-          if (!socket.active) activeConnections.cancel(connectionId, webContentsId);
+          // Nothing will retry: release the entry (and its socket + pinned
+          // agent) so it stops counting against the connection cap.
+          if (!willRetry) activeConnections.cancel(connectionId, webContentsId);
         });
 
         const manager = socket.io;

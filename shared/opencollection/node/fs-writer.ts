@@ -17,6 +17,7 @@ import { dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { collectionToBundledYAML, collectionToLayoutFiles } from '../layout';
 import type { OpenCollection } from '../schemas';
 import { loadCollectionFromDir } from './fs-reader';
+import { trackCollectionWrite } from './write-tracker';
 
 const MANIFEST_FILE = '.restura-managed-files.json';
 
@@ -26,8 +27,12 @@ const MANIFEST_FILE = '.restura-managed-files.json';
  * **Caller MUST validate that `path` is in an allowed directory.** This
  * function does no path-traversal checking. See `electron/main/storage/file-operations.ts:isPathSafe`.
  */
-export async function saveCollectionToFile(oc: OpenCollection, path: string): Promise<void> {
-  await writeFile(path, collectionToBundledYAML(oc), 'utf8');
+export function saveCollectionToFile(oc: OpenCollection, path: string): Promise<void> {
+  return trackCollectionWrite(
+    (async () => {
+      await writeFile(path, collectionToBundledYAML(oc), 'utf8');
+    })()
+  );
 }
 
 /**
@@ -59,10 +64,19 @@ export interface SaveCollectionDirectoryResult {
   fingerprints: Record<string, string>;
 }
 
-export async function saveCollectionToDir(
+/** Tracked (see write-tracker.ts) so quit waits for a save in progress. */
+export function saveCollectionToDir(
   oc: OpenCollection,
   dir: string,
   options: SaveCollectionDirectoryOptions = {}
+): Promise<SaveCollectionDirectoryResult> {
+  return trackCollectionWrite(saveCollectionToDirNow(oc, dir, options));
+}
+
+async function saveCollectionToDirNow(
+  oc: OpenCollection,
+  dir: string,
+  options: SaveCollectionDirectoryOptions
 ): Promise<SaveCollectionDirectoryResult> {
   await assertNotSymlink(dir);
   if (options.trustedRoot) await assertWithinRealRoot(dir, options.trustedRoot);

@@ -46,7 +46,7 @@ const DEFAULT_TIMEOUT_MS = 30_000;
  * Builds the URL that will go on the wire. When `spec.encodeUrl` is true (or
  * absent — current default behaviour), the URL goes through `new URL()` + the
  * `searchParams.append` path which percent-encodes both path and query. When
- * false, emit `spec.url` raw plus any params concatenated without encoding.
+ * false, emit `spec.url` raw; `spec.params` are still fully percent-encoded.
  *
  * SSRF/host/scheme validation is unaffected — `validateURL(spec.url)` runs
  * before this and parses through the WHATWG URL constructor regardless of
@@ -56,8 +56,8 @@ const DEFAULT_TIMEOUT_MS = 30_000;
 function buildTargetUrl(spec: RequestSpec): string {
   const params = spec.params ? Object.entries(spec.params) : [];
   if (spec.encodeUrl === false) {
-    // The query goes before any `#fragment` (appendQueryPairs handles that).
-    return appendQueryPairs(spec.url, params, { encode: false });
+    const opaque = params.map(([k, v]) => [k, v, true] as const); // auth params: escape in full
+    return appendQueryPairs(spec.url, opaque, { encode: false });
   }
   // The query the URL already carries (the renderer and CLI fold the user's
   // ordered, repeatable query rows into `spec.url`) keeps its bytes: WHATWG

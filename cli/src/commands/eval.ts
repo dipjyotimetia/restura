@@ -15,7 +15,7 @@ import { validateURL } from '@shared/protocol/url-validation';
 import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
 import type { Command } from 'commander';
 import { escapeXml } from '../reporters/junit.js';
-import { undiciFetcher } from '../runner/undiciFetcher.js';
+import { guardedUndiciFetcher } from '../runner/undiciFetcher.js';
 
 export interface EvalRunOptions {
   output?: string;
@@ -32,14 +32,19 @@ export interface EvalRunOptions {
 export interface EvalRunDependencies {
   readText(path: string): Promise<string>;
   writeText(path: string, content: string): Promise<void>;
-  fetcher: Fetcher;
+  /**
+   * Test seam. When unset (the CLI), model calls dial through the DNS-level
+   * SSRF guard: every resolved address is checked, and loopback / private
+   * answers pass only for a local-runtime endpoint with `--allow-localhost`,
+   * matching the preflight's URL check.
+   */
+  fetcher?: Fetcher;
   environment: Readonly<Record<string, string | undefined>>;
 }
 
 const defaultDependencies: EvalRunDependencies = {
   readText: (path) => readFile(path, 'utf8'),
   writeText: (path, content) => writeFile(path, content, 'utf8'),
-  fetcher: undiciFetcher,
   environment: process.env,
 };
 
@@ -48,6 +53,8 @@ export interface ResolvedEvalEndpoint {
   apiKey: string;
   /** Whether the outgoing-secret check is skipped for this endpoint's calls. */
   rawMode: boolean;
+  /** Loopback / private addresses allowed (local runtime with `--allow-localhost`). */
+  allowLocal: boolean;
 }
 
 export type EvalRunStatus = 'passed' | 'failed' | 'cancelled';
@@ -169,10 +176,8 @@ export function preflightEvalFile(
     if (!local && !url.startsWith('https://')) {
       throw new EvalPreflightError(`endpoint ${id} must use https`);
     }
-    const checked = validateURL(url, {
-      allowLocalhost: local && options.allowLocalhost,
-      allowPrivateIPs: local && options.allowLocalhost,
-    });
+    const allowLocal = local && options.allowLocalhost;
+    const checked = validateURL(url, { allowLocalhost: allowLocal, allowPrivateIPs: allowLocal });
     if (!checked.valid) {
       throw new EvalPreflightError(
         `endpoint ${id} base URL rejected: ${checked.error}${local ? ' (pass --allow-localhost for a local runtime)' : ''}`
@@ -195,7 +200,7 @@ export function preflightEvalFile(
     // validated host: a hostname that is not a loopback / private literal
     // (`openai-compatible` -> api.groq.com) is a cloud call and keeps the check.
     const rawMode = effectiveRawMode(false, endpoint.provider, new URL(url).hostname);
-    resolved.set(id, { endpoint, apiKey, rawMode });
+    resolved.set(id, { endpoint, apiKey, rawMode, allowLocal });
   }
 
   if (options.maxCost !== undefined) {
@@ -216,7 +221,7 @@ const CREDENTIAL_HANDLE = 'eval-credential';
 function cliEvalPort(
   file: EvalFile,
   endpoints: Map<string, ResolvedEvalEndpoint>,
-  fetcher: Fetcher,
+  fetcher: Fetcher | undefined,
   spend: { costUSD: number; unpricedCalls: number; maxCost?: number; abort(reason: unknown): void }
 ): EvalModelPort {
   const costOf = (model: ModelRef, usage: Usage | undefined): number | null => {
@@ -270,7 +275,7 @@ function cliEvalPort(
         }
         const resolved = endpoints.get(model.providerConfigId);
         if (!resolved) throw new Error(`no endpoint configured for ${model.providerConfigId}`);
-        const { endpoint, apiKey, rawMode } = resolved;
+        const { endpoint, apiKey, rawMode, allowLocal } = resolved;
         const result = await runToCompletion(
           {
             provider: endpoint.provider,
@@ -283,7 +288,7 @@ function cliEvalPort(
             ...(tools ? { tools } : {}),
             signal,
           },
-          fetcher,
+          fetcher ?? guardedUndiciFetcher(allowLocal, allowLocal),
           async (handle) => (handle === CREDENTIAL_HANDLE ? apiKey : undefined)
         );
         if (result.ok) {

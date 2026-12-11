@@ -117,7 +117,7 @@ function activeRequestTransport(tokenUrl: string) {
   );
 }
 
-export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
+export function OAuth2AuthEditor({ auth, onChange, bindTokenTarget }: AuthEditorProps) {
   const [tokenLoading, setTokenLoading] = useState(false);
   const [tokenError, setTokenError] = useState<string | null>(null);
   const [deviceCodeInfo, setDeviceCodeInfo] = useState<{
@@ -128,6 +128,12 @@ export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
   // tab / auth type) cancels it instead of leaving it polling the IdP.
   const flowAbortRef = useRef<AbortController | null>(null);
   useEffect(() => () => flowAbortRef.current?.abort(), []);
+  // The auth as last rendered: a token that arrives later merges into the
+  // settings edited meanwhile instead of the snapshot the flow started with.
+  const latestAuthRef = useRef(auth);
+  useEffect(() => {
+    latestAuthRef.current = auth;
+  }, [auth]);
   const oauth2 = auth.oauth2;
   const grantType = oauth2?.grantType ?? 'authorization_code';
   const authCodeUnavailable =
@@ -170,6 +176,9 @@ export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
     flowAbortRef.current?.abort();
     const flow = new AbortController();
     flowAbortRef.current = flow;
+    // Pinned now: the token belongs to the request the flow started on, even if
+    // another tab is active when it arrives.
+    const writeToken = bindTokenTarget?.();
     const transport = {
       fetch: createProxiedTokenFetch(activeRequestTransport),
       signal: flow.signal,
@@ -228,7 +237,20 @@ export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
       }
 
       if (flow.signal.aborted) return;
-      onChange({ ...auth, oauth2: withIssuedToken(oauth, response, Date.now()) });
+      const issued = response;
+      const issuedAt = Date.now();
+      // Merge into the target's current auth; drop the token if it no longer
+      // uses OAuth 2.0 (the type was switched while the flow ran).
+      const applyToken = (current: AuthConfig): AuthConfig | null =>
+        current.type === 'oauth2'
+          ? { ...current, oauth2: withIssuedToken(current.oauth2 ?? oauth, issued, issuedAt) }
+          : null;
+      if (writeToken) {
+        writeToken(applyToken);
+      } else {
+        const next = applyToken(latestAuthRef.current);
+        if (next) onChange(next);
+      }
     } catch (error) {
       if (flow.signal.aborted) return;
       setTokenError(error instanceof Error ? error.message : 'Failed to get token');

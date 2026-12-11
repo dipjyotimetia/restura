@@ -17,6 +17,7 @@ import {
   ProxyRequestBodySchema,
   type UpstreamProxyConfig,
 } from '@shared/protocol/proxy-schema';
+import { isProtocolExternalSecret } from '@shared/protocol/secret-value-schema';
 import {
   buildCookieHopsSideChannel,
   buildSetCookieSideChannel,
@@ -33,7 +34,9 @@ import type { StatusCode } from 'hono/utils/http-status';
 import { type NodeGuardedFetch, type TcpProxyAdapter, upstreamFetch } from '../adapters';
 import type { Env } from '../env';
 import { isLocalDevBypass, allowPrivateIPs as readAllowPrivateIPs } from '../shared/env';
-import { parseJsonBody } from '../shared/validate-body';
+import { DEFAULT_MAX_JSON_BODY_BYTES, parseJsonBody } from '../shared/validate-body';
+
+const MIB = 1024 * 1024;
 
 const STREAMING_MEDIA_TYPES = new Set([
   'text/event-stream',
@@ -41,6 +44,17 @@ const STREAMING_MEDIA_TYPES = new Set([
   'application/jsonl',
   'application/grpc-web',
 ]);
+
+/**
+ * True when an `{ kind: 'external' }` vault reference appears anywhere in the
+ * (schema-validated, so shallow and bounded) auth descriptor. The Worker has no
+ * provider profiles to resolve one against.
+ */
+function containsExternalSecretRef(value: unknown, depth = 0): boolean {
+  if (isProtocolExternalSecret(value)) return true;
+  if (depth >= 4 || value === null || typeof value !== 'object') return false;
+  return Object.values(value).some((child) => containsExternalSecretRef(child, depth + 1));
+}
 
 /**
  * Token-parse the Accept header per RFC 7231 (media-type [;params][, ...])
@@ -174,15 +188,31 @@ function buildFetcher(
  * the Node entry passes the `tcp-proxy-node` adapter (uses `node:net`/`node:tls`)
  * along with `nodeFetch`, the DNS-pinned SSRF-guarded fetch that Workers don't need.
  */
-export function createProxyHandler(tcpProxy: TcpProxyAdapter, nodeFetch?: NodeGuardedFetch) {
+export function createProxyHandler(
+  tcpProxy: TcpProxyAdapter,
+  nodeFetch?: NodeGuardedFetch,
+  maxBodyBytes = DEFAULT_MAX_JSON_BODY_BYTES
+) {
   return async function proxyHandler(c: Context<{ Bindings: Env }>) {
     // Use the same gate as auth (worker/app.ts). ENVIRONMENT='development'
     // alone MUST NOT relax allowLocalhost — a preview deploy that inherits
     // the env var would otherwise become an open SSRF to internal hosts.
     const isDev = isLocalDevBypass(c.env);
 
-    const parsed = await parseJsonBody(c.req.raw, ProxyRequestBodySchema);
+    const parsed = await parseJsonBody(c.req.raw, ProxyRequestBodySchema, {
+      maxBytes: maxBodyBytes,
+    });
     if (!parsed.ok) {
+      if (parsed.status === 413 && maxBodyBytes < DEFAULT_MAX_JSON_BODY_BYTES) {
+        return c.json(
+          {
+            error:
+              `Request too large for the hosted proxy (limit ${maxBodyBytes / MIB} MB). ` +
+              'Send it from the Restura desktop app, the CLI or a self-hosted server.',
+          },
+          413
+        );
+      }
       return c.json({ error: parsed.error }, parsed.status);
     }
     const body: ProxyRequestBody = parsed.value;
@@ -191,6 +221,19 @@ export function createProxyHandler(tcpProxy: TcpProxyAdapter, nodeFetch?: NodeGu
       return c.json(
         {
           error: 'Secret handles are desktop-only — open this request in the Restura desktop app.',
+        },
+        400
+      );
+    }
+
+    // The sign-at-wire resolver throws on an unresolved vault reference, which
+    // surfaced as a 500. It is the caller's request that cannot run here.
+    if (containsExternalSecretRef(body.auth)) {
+      return c.json(
+        {
+          error:
+            'External vault secrets (AWS, Google Cloud, Azure) are resolved only by the ' +
+            'Restura desktop app or the CLI — use an inline value on the web.',
         },
         400
       );

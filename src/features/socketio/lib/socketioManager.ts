@@ -392,7 +392,7 @@ class SocketIOManager {
 
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
-      void api?.socketio?.disconnect({ connectionId });
+      void api?.socketio?.disconnect({ connectionId })?.catch?.(() => undefined);
       this.electronConnections.delete(connectionId);
       this.events.unbind(connectionId);
       this.subscriptions.delete(connectionId);

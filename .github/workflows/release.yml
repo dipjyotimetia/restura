@@ -33,17 +33,23 @@ name: Release
 #   4–6. Same notes/SBOM/release steps; GitHub release marked prerelease=true.
 #
 # Job order — desktop first, so the step most likely to fail (signing /
-# notarization) runs before anything irreversible ships:
+# notarization) runs before anything irreversible ships, and the npm publish
+# last, because a version on npm is what makes a failed release unretryable
+# (see "Retry" below):
 #   release (tag + DRAFT release)
-#     → `desktop`         — release-desktop.yml: build + upload Electron
-#                           installers to the draft, then `attest-desktop`
-#                           mints SLSA provenance for them (no npm).
+#     → `desktop`         — release-desktop.yml: build + sign the Electron
+#                           installers (no release write), `attest-desktop`
+#                           mints SLSA provenance (no npm), then
+#                           `upload-desktop` checks the update metadata against
+#                           the attested files and uploads them to the draft.
 #     → `build-cli`       — build + pack `restura-cli` (stable only, no OIDC).
-#     → `publish-cli`     — publish that tarball via npm trusted publishing
-#                           (OIDC, no npm install, no NPM_TOKEN).
 #       `publish-docker`  — release-docker.yml: publish the image to GHCR
 #                           (stable + opt-in), then `attest-image` attests it.
-#       `deploy-web`      — release-web.yml: deploy to Cloudflare (stable only).
+#     → `deploy-web`      — release-web.yml: build without secrets, then deploy
+#                           to Cloudflare (stable only), after Docker.
+#     → `publish-cli`     — publish the tarball via npm trusted publishing
+#                           (OIDC, no npm install, no NPM_TOKEN), after Docker
+#                           and web, so their failures stay retryable.
 #     → `publish-release` — flip the draft public.
 #     → `publish-release-feed` — rebuild the static release-notes feed the app
 #                           reads (release-feed.yml; stable and beta).
@@ -67,8 +73,10 @@ name: Release
 #   - Checkouts drop the token (`persist-credentials: false`) except `release`,
 #     which pushes the tag.
 #
-# Retry: if a stable run fails before npm/web/Docker publish, only a draft
-# release + tag exist. Merge the fix to main, then dispatch with
+# Retry: if a stable run fails before the npm publish, only a draft release +
+# tag exist (plus a Docker image or web deploy that the retry replaces). The
+# Dockerfile is also built (no push) on every CI run, so a broken image
+# usually fails there first. Merge the fix to main, then dispatch with
 #   gh workflow run release.yml --ref main -f retry_release_tag=vX.Y.Z
 # The run re-validates main HEAD (whose package.json must still be X.Y.Z),
 # deletes the unpublished draft + tag, and re-tags HEAD. It refuses once
@@ -111,7 +119,11 @@ on:
 concurrency:
   # Never cancel an in-flight release — partial state (bumped commit without a
   # tag, or a tag without a release) is much worse than queueing.
-  group: release-main
+  # GitHub keeps only ONE pending run per group and cancels the older pending
+  # one, and every closed PR on main starts this workflow. Only runs that can
+  # release share `release-main`; any other closed PR (a Renovate auto-merge,
+  # say) gets a group of its own, so it can never replace a queued release.
+  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]')) && 'release-main' || format('release-noop-{0}', github.run_id) }}
   cancel-in-progress: false
 
 # Top-level read-only; each job declares exactly the scopes it needs.
@@ -679,9 +691,11 @@ jobs:
     name: Desktop installers
     needs: [release]
     # Runs only after `release` succeeds, so there's never an orphan installer
-    # build. Both jobs live in release-desktop.yml: `desktop` (build, sign,
-    # upload; contents: write, no OIDC) and `attest-desktop` (provenance; OIDC,
-    # no checkout or npm). This grant is the ceiling; each job narrows it.
+    # build. The jobs live in release-desktop.yml: `desktop` (build + sign;
+    # read-only token, no OIDC), `attest-desktop` (provenance; OIDC, no
+    # checkout or npm) and `upload-desktop` (verify + upload to the draft;
+    # contents: write, no checkout or npm). This grant is the ceiling; each
+    # job narrows it.
     permissions:
       contents: write
       id-token: write
@@ -759,8 +773,11 @@ jobs:
 
   publish-cli:
     name: Publish restura-cli to npm
-    needs: [release, build-cli]
-    if: ${{ needs.release.outputs.is_prerelease == 'false' }}
+    # Last irreversible step: once restura-cli@X.Y.Z is on npm the retry path
+    # refuses, so Docker and web must have shipped first. publish-docker is
+    # opt-in, so 'skipped' is acceptable there.
+    needs: [release, build-cli, publish-docker, deploy-web]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.is_prerelease == 'false' && needs.build-cli.result == 'success' && (needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped') && needs.deploy-web.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -834,9 +851,12 @@ jobs:
 
   deploy-web:
     name: Web (Cloudflare)
-    needs: [release, desktop]
+    # After Docker (when opted in), so a Docker failure leaves nothing deployed
+    # that a retry could not replace. publish-docker is opt-in: 'skipped' is
+    # acceptable there.
+    needs: [release, desktop, publish-docker]
     # Stable releases only — web/Cloudflare deploys do not ship beta builds.
-    if: ${{ needs.release.outputs.is_prerelease == 'false' }}
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.desktop.result == 'success' && needs.release.outputs.is_prerelease == 'false' && (needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped') }}
     permissions:
       contents: read
       deployments: write

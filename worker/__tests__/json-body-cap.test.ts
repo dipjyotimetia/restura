@@ -7,6 +7,8 @@
  */
 import { describe, expect, it } from 'vitest';
 import { createApp } from '../app';
+import cloudflareApp from '../index';
+import { WORKER_MAX_PROXY_BODY_BYTES } from '../shared/validate-body';
 
 const app = createApp({
   tcpProxy: {} as never,
@@ -35,9 +37,14 @@ function chunkedBody(chunkBytes: number, totalChunks: number) {
   return { stream, state };
 }
 
-async function postChunked(path: string, chunkBytes: number, totalChunks: number) {
+async function postChunked(
+  path: string,
+  chunkBytes: number,
+  totalChunks: number,
+  target: Pick<typeof app, 'request'> = app
+) {
   const { stream, state } = chunkedBody(chunkBytes, totalChunks);
-  const res = await app.request(
+  const res = await target.request(
     path,
     {
       method: 'POST',
@@ -95,4 +102,27 @@ describe('JSON POST routes cap chunked bodies while streaming', () => {
     },
     30_000
   );
+});
+
+describe('/api/proxy envelope cap per entry (#16)', () => {
+  // 25 MiB of JSON whitespace: over the Cloudflare cap, under the self-host one.
+  const MIB = 1024 * 1024;
+
+  it('declares a Cloudflare cap well under the 128 MB isolate limit', () => {
+    expect(WORKER_MAX_PROXY_BODY_BYTES).toBe(20 * MIB);
+  });
+
+  it('the Cloudflare entry stops reading past 20 MiB and answers 413 with a hint', async () => {
+    const { res, state } = await postChunked('/api/proxy', MIB, 25, cloudflareApp);
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: string }).error).toMatch(/hosted proxy \(limit 20 MB\)/);
+    expect(state.pulled).toBeLessThan(24);
+  }, 30_000);
+
+  it('self-host keeps the larger default cap: a 25 MiB body is read and parsed', async () => {
+    const { res, state } = await postChunked('/api/proxy', MIB, 25);
+    // All whitespace is not JSON: a 400 parse error proves it was not capped.
+    expect(res.status).toBe(400);
+    expect(state.pulled).toBeGreaterThanOrEqual(25);
+  }, 30_000);
 });

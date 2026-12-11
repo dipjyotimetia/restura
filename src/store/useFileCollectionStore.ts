@@ -17,7 +17,7 @@ import type { ElectronAPI } from '../../electron/types/electron-api';
 import { isCleanFileCollection, isDirClean, raiseReloadConflict } from './fileReloadGuard';
 import { whenCollectionSyncGateReady } from './lib/collectionSyncGate';
 import { diskReloadUpdates } from './lib/diskReloadUpdates';
-import { fileCollectionPersistOptions } from './lib/fileCollectionPersistence';
+import { fileCollectionPersistOptions, keepUnsavedAtLaunch } from './lib/fileCollectionPersistence';
 import { createFolderSyncActions } from './lib/folderSyncActions';
 import { whenSettingsHydrated } from './lib/whenSettingsHydrated';
 import { useCollectionStore } from './useCollectionStore';
@@ -611,8 +611,7 @@ export async function exportCollectionToFiles(
  */
 export async function restoreFileCollectionWatchers(): Promise<void> {
   const { fileCollections, setWatching } = useFileCollectionStore.getState();
-  // A collection that could not be reloaded from disk must not claim "synced"
-  // (it hydrates as synced). A reload-guard conflict already says more; keep it.
+  // A collection that failed to reload must not claim "synced"; a conflict says more, keep it.
   const markFailed = (collectionId: string, message: string) => {
     setWatching(collectionId, false);
     const store = useFileCollectionStore.getState();
@@ -622,9 +621,10 @@ export async function restoreFileCollectionWatchers(): Promise<void> {
   await Promise.all(
     Object.values(fileCollections).map(async (info) => {
       try {
-        // Loading is also reconciliation: disk is authoritative after a
-        // restart, and load registers the watcher after replacing the in-memory
-        // collection under the existing directory identity.
+        // Unsaved at the last close (persisted marker): keep the edits and ask. Otherwise
+        // disk is authoritative: load replaces the in-memory copy and registers the watcher.
+        if (keepUnsavedAtLaunch(useFileCollectionStore.getState(), info))
+          return await startWatching(info.collectionId, info.directoryPath);
         const result = await loadCollectionFromDirectory(info.directoryPath);
         if (!result.success) {
           markFailed(info.collectionId, result.error ?? 'Failed to reload collection from disk');

@@ -146,6 +146,31 @@ describe('supply-chain workflow invariants', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps the Cloudflare token out of jobs that build, or install PR code', () => {
+    // Build and deploy are separate jobs: the job that holds the account-wide
+    // token gets the built output as an artifact and runs no build tooling.
+    const offenders: string[] = [];
+    for (const { file, source } of workflows) {
+      for (const job of jobsOf(source)) {
+        if (!job.body.includes('secrets.CLOUDFLARE_API_TOKEN')) continue;
+        // A calling job only forwards the secret to a called workflow's jobs.
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(job.body)) continue;
+        const code = job.body
+          .split('\n')
+          .filter((l) => !l.trim().startsWith('#'))
+          .join('\n');
+        if (/\bnpm (run|exec)\b|\bnpm --prefix \S+ (run|ci)\b/.test(code)) {
+          offenders.push(`${file} → ${job.id}`);
+        }
+        // ci.yml runs on pull requests: never install the PR's lockfile there.
+        if (file === 'ci.yml' && repoInstallLines(code).length > 0) {
+          offenders.push(`${file} → ${job.id} (npm install)`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('restores no dependency cache in release, signing or extension jobs', () => {
     for (const file of RELEASE_WORKFLOWS) {
       const source = workflows.find((w) => w.file === file)?.source ?? '';
@@ -163,6 +188,10 @@ describe('supply-chain workflow invariants', () => {
       expect(publish?.body).toContain('npm ci --prefix .github/tools/publish');
       expect(repoInstallLines(publish?.body ?? '')).toEqual([]);
       expect(publish?.body).not.toMatch(/^\s*run: npx /m);
+      // No GitHub release: a `vscode-v*`/`chrome-v*` release would become the
+      // newest entry the desktop app's beta-channel updater reads.
+      expect(source, file).not.toContain('gh release create');
+      expect(publish?.body).not.toContain('contents: write');
     }
   });
 

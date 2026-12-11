@@ -120,6 +120,13 @@ export const HTTP_CAPABILITIES = {
     notes:
       'The Worker and self-host proxies send through fetch(), which forbids a GET body: they refuse it with an explicit 400 (an empty body editor sends no body and is allowed). Desktop sends it; the CLI sends it too',
   },
+  'http.largeRequestBody': {
+    label: 'Request bodies over 20 MB',
+    web: false,
+    desktop: true,
+    notes:
+      'The hosted web proxy (Cloudflare Worker) accepts a request envelope of at most 20 MB and refuses a larger one with 413, because parsing holds several copies of the body and a Worker isolate has 128 MB of memory. Self-host Node accepts envelopes up to 64 MB and desktop IPC bodies up to 50 MB; the CLI sends directly, with no proxy envelope',
+  },
   'http.auth.ntlm': {
     label: 'NTLM authentication',
     web: false,

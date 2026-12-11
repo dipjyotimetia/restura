@@ -8,7 +8,12 @@ vi.mock('@/features/ai-lab/lib/evalRunner', () => ({ runEval: mockRunEval }));
 import { setAiLabReportRepositoryForTests } from '../../run-engine/reportRepository';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { useEvalRunStore } from '../../store/useEvalRunStore';
-import { dismissPendingReport, useEvalRun } from '../useEvalRun';
+import {
+  dismissPendingReport,
+  resolveExecApproval,
+  useEvalExecApproval,
+  useEvalRun,
+} from '../useEvalRun';
 
 const CELL: EvalCellResult = {
   caseId: 'c1',
@@ -222,5 +227,54 @@ describe('useEvalRun', () => {
       status: 'cancelled',
     });
     expect(useAiLabStore.getState().runReports[run.id]).not.toMatchObject({ status: 'passed' });
+  });
+
+  it('asks before an http-exec request is sent and fails it on deny (review #7)', async () => {
+    type GatedRun = (
+      req: { method: string; url: string; headers: Record<string, string>; body: string },
+      signal?: AbortSignal
+    ) => Promise<unknown>;
+    let runRequest: GatedRun | undefined;
+    let finish: (() => void) | undefined;
+    mockRunEval.mockImplementation(async (input: { runRequest?: GatedRun }) => {
+      runRequest = input.runRequest;
+      await new Promise<void>((resolve) => {
+        finish = resolve;
+      });
+      return [];
+    });
+    const config: EvalConfig = {
+      ...seedConfig(),
+      target: { kind: 'http-exec', parseFrom: 'fenced', protocol: 'http' },
+    };
+    const approval = renderHook(() => useEvalExecApproval());
+    const { result } = renderHook(() => useEvalRun());
+    act(() => {
+      result.current.start(config);
+    });
+    await vi.waitFor(() => expect(runRequest).toBeDefined());
+
+    let sent: Promise<unknown> | undefined;
+    act(() => {
+      sent = runRequest?.({
+        method: 'DELETE',
+        url: 'http://localhost:3000/x',
+        headers: {},
+        body: '',
+      });
+    });
+    expect(approval.result.current).toEqual({
+      method: 'DELETE',
+      origin: 'http://localhost:3000',
+      url: 'http://localhost:3000/x',
+    });
+    act(() => resolveExecApproval('denied'));
+    await expect(sent).rejects.toThrow('not approved: DELETE http://localhost:3000');
+    expect(approval.result.current).toBeNull();
+
+    await act(async () => {
+      finish?.();
+    });
+    await vi.waitFor(() => expect(result.current.running).toBe(false));
   });
 });

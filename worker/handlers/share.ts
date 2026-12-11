@@ -81,8 +81,27 @@ function dailyQuotaExceeded(c: ShareContext, now: number): boolean {
   return false;
 }
 
+/** Give back a daily slot counted at `now` whose create did not happen. */
+function releaseDailySlot(c: ShareContext, now: number): void {
+  const max = Number(c.env?.SHARE_MAX_CREATES_PER_DAY);
+  if (!Number.isInteger(max) || max <= 0) return;
+  if (daily.day === new Date(now).toISOString().slice(0, 10) && daily.count > 0) daily.count--;
+}
+
+const createKey = (c: ShareContext) => `share-create:${buildBucketKey(c)}`;
+
+/** Give back the hourly slot `takeCreateSlot` recorded at `now`. */
+function releaseCreateSlot(c: ShareContext, now: number): void {
+  const key = createKey(c);
+  const times = createLog.get(key);
+  const index = times?.lastIndexOf(now) ?? -1;
+  if (!times || index < 0) return;
+  times.splice(index, 1);
+  if (times.length === 0) createLog.delete(key);
+}
+
 function takeCreateSlot(c: ShareContext, now: number): number | null {
-  const key = `share-create:${buildBucketKey(c)}`;
+  const key = createKey(c);
   const cutoff = now - SHARE_CREATE_WINDOW_MS;
   const recent = (createLog.get(key) ?? []).filter((t) => t > cutoff);
   if (recent.length >= SHARE_CREATE_LIMIT) {
@@ -161,6 +180,8 @@ export function createShareRoutes(
         );
       }
       if (dailyQuotaExceeded(c, now)) {
+        // Refused by the server-wide cap, not by this client: keep its hour.
+        releaseCreateSlot(c, now);
         return c.json({ error: 'This server has reached its daily share limit.' }, 429, {
           'Retry-After': '3600',
         });
@@ -168,12 +189,19 @@ export function createShareRoutes(
       const id = randomToken(18);
       const deleteToken = randomToken(32);
       const expiresAt = new Date(now + SHARE_TTLS[parsed.value.ttl]).toISOString();
-      await store.put(id, envelopeJson, {
-        size: new TextEncoder().encode(envelopeJson).length,
-        createdAt: new Date(now).toISOString(),
-        expiresAt,
-        deleteTokenHash: await sha256Hex(deleteToken),
-      });
+      try {
+        await store.put(id, envelopeJson, {
+          size: new TextEncoder().encode(envelopeJson).length,
+          createdAt: new Date(now).toISOString(),
+          expiresAt,
+          deleteTokenHash: await sha256Hex(deleteToken),
+        });
+      } catch (err) {
+        // A failed write created no link, so it spends neither budget.
+        releaseCreateSlot(c, now);
+        releaseDailySlot(c, now);
+        throw err;
+      }
       const body: ShareCreateResponse = { id, deleteToken, expiresAt };
       c.header('Cache-Control', 'no-store');
       return c.json(body, 201);

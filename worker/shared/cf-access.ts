@@ -19,6 +19,18 @@ const CLOCK_SKEW_SECONDS = 60;
 const KEY_TTL_MS = 10 * 60 * 1000;
 /** An unknown `kid` refreshes at most this often, so it can't drive a fetch per request. */
 const MIN_REFRESH_MS = 60 * 1000;
+/**
+ * After a failed key fetch, wait this long before the next try. Short, so one
+ * blip does not refuse every request for a minute; long enough that an outage
+ * cannot drive a fetch per request.
+ */
+const FAILURE_BACKOFF_MS = 5 * 1000;
+/**
+ * A key already used for verification keeps working this long past its TTL
+ * while the certs endpoint is failing (stale-if-error). Access rotates keys
+ * every six weeks and publishes the next one in advance, so a day is safe.
+ */
+const MAX_STALE_MS = 24 * 60 * 60 * 1000;
 const CERTS_TIMEOUT_MS = 5000;
 
 interface AccessAlgorithm {
@@ -105,7 +117,7 @@ async function fetchKeySet(issuer: string): Promise<KeySet> {
 /** One fetch at a time per team, and none for a while after one failed. */
 function refreshKeySet(issuer: string): Promise<KeySet> {
   const failedAt = lastFailure.get(issuer);
-  if (failedAt !== undefined && Date.now() - failedAt < MIN_REFRESH_MS) {
+  if (failedAt !== undefined && Date.now() - failedAt < FAILURE_BACKOFF_MS) {
     return Promise.reject(new Error('Access certs recently unavailable'));
   }
   const pending = inFlight.get(issuer);
@@ -133,7 +145,14 @@ async function findKey(issuer: string, kid: string, alg: string): Promise<Crypto
   if (key && age < KEY_TTL_MS) return key;
   // A known key past its TTL refreshes; so does an unknown one, but rate-limited.
   if (!cached || age >= (key ? KEY_TTL_MS : MIN_REFRESH_MS)) {
-    return (await refreshKeySet(issuer)).keys.get(id);
+    try {
+      return (await refreshKeySet(issuer)).keys.get(id);
+    } catch (error) {
+      // Stale-if-error: a certs outage must not refuse users whose key we
+      // already hold. An unknown key id still cannot be judged ('unavailable').
+      if (key && age < KEY_TTL_MS + MAX_STALE_MS) return key;
+      throw error;
+    }
   }
   return key;
 }

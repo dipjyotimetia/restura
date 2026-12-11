@@ -57,6 +57,7 @@ describe('capability registry shape', () => {
         "http.version",
         "http.streamingResponse",
         "http.getBody",
+        "http.largeRequestBody",
         "http.auth.ntlm",
         "http.auth.oauth2AuthCodePopup",
         "loadTesting.basic",

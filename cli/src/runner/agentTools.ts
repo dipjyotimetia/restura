@@ -13,13 +13,18 @@ import { readBoundedText } from '@shared/protocol/ai/bounded-read';
 import type { AgentRuntimeManifest } from '../commands/agentRuntime.js';
 import { connectCliMcpClient } from './agentMcpClient.js';
 import { AgentPreflightError } from './agentPreflightError.js';
-import type { LoadedRequest } from './collectionLoader.js';
+import type { LoadedCollection, LoadedRequest } from './collectionLoader.js';
 import { isKeylessClientCert } from './executors/http-transport.js';
 import type { ExecuteOptions, ExecuteOutcome, OAuth2TokenCache } from './executors/types.js';
 import { createPinnedMcpFetchSession } from './pinnedMcpFetch.js';
 
+/** What the tools need from a loaded collection: its requests and variables. */
+export type AgentToolCollection = Pick<LoadedCollection, 'requests'> & {
+  meta?: Pick<LoadedCollection['meta'], 'variables'>;
+};
+
 export interface CliAgentToolDependencies {
-  loadCollection(path: string): Promise<{ requests: LoadedRequest[] }>;
+  loadCollection(path: string): Promise<AgentToolCollection>;
   executeHttp(item: LoadedRequest, options: ExecuteOptions): Promise<ExecuteOutcome>;
 }
 
@@ -32,6 +37,23 @@ export interface CliAgentToolOptions {
 }
 
 const READ_ONLY_HTTP_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+/**
+ * Variables for one saved-request tool, seeded as `restura workflow run` and
+ * the app do: `--env` values, then the collection's enabled variables, then
+ * the request's folder variables (outer → inner); later wins.
+ */
+export function agentToolVariables(
+  env: Record<string, string>,
+  collectionVariables: LoadedCollection['meta']['variables'],
+  folderVariables: Record<string, string> | undefined
+): Record<string, string> {
+  const vars: Record<string, string> = { ...env };
+  for (const variable of collectionVariables ?? []) {
+    if (variable.enabled !== false) vars[variable.key] = variable.value;
+  }
+  return { ...vars, ...(folderVariables ?? {}) };
+}
 
 /**
  * Resolve only the request IDs explicitly named by the portable suite *and*
@@ -141,7 +163,11 @@ export async function resolveCliAgentTools(
         permissionClass: 'read',
         async execute(_arguments, context): Promise<ContentBlock[]> {
           const outcome = await dependencies.executeHttp(item, {
-            vars: options.variables,
+            vars: agentToolVariables(
+              options.variables,
+              collection.meta?.variables,
+              item.folderVariables
+            ),
             timeoutMs: options.timeoutMs,
             allowLocalhost: options.allowLocalhost,
             signal: context.signal,

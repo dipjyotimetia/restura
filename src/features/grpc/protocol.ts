@@ -164,7 +164,12 @@ async function runGrpcPreRequestScript(
     iterationData: opts.iterationData,
     info: scriptInfo,
     location: opts.location,
-    host: makeRendererScriptHost({ variables: scriptEnvVars, inheritedHeaders: {}, secretNames }),
+    host: makeRendererScriptHost({
+      variables: scriptEnvVars,
+      inheritedHeaders: {},
+      secretNames,
+      collectionId: opts.collectionId,
+    }),
     absorb: { into: scriptEnvVars, variables: 'always' },
   });
   const skipping = opts.honorSkipRequest && preRequestResult.execution?.skipRequested;
@@ -232,6 +237,7 @@ async function runGrpcTestScript(
       inheritedHeaders: {},
       secretNames,
       judge: true,
+      collectionId: opts.collectionId,
     }),
     response: {
       status: response.grpcStatus ?? 0,

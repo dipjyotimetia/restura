@@ -80,10 +80,11 @@ describe('DeepLinkController with several windows (K-2)', () => {
     const a = sender(1);
     const b = sender(2);
     controller.ready(a as unknown as Electron.WebContents);
-    controller.receive('restura://settings?section=data');
     controller.ready(b as unknown as Electron.WebContents);
-    b.send.mockClear();
-    a.send.mockClear();
+    // No window focused: the most recently ready one (b) holds the link.
+    controller.receive('restura://settings?section=data');
+    expect(b.send).toHaveBeenCalledTimes(1);
+    expect(a.send).not.toHaveBeenCalled();
     b.destroy();
 
     expect(a.send).toHaveBeenCalledTimes(1);

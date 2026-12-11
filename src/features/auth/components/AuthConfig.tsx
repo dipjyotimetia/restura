@@ -31,7 +31,9 @@ export default function AuthConfiguration(props: AuthEditorProps) {
       editor = <ApiKeyAuthEditor {...props} />;
       break;
     case 'oauth2':
-      editor = null;
+      // Mounted only while OAuth 2.0 is selected: switching type unmounts it,
+      // which aborts a running token flow instead of letting it write back.
+      editor = <OAuth2AuthEditor {...props} />;
       break;
     case 'digest':
       editor = <DigestAuthEditor {...props} />;
@@ -53,10 +55,5 @@ export default function AuthConfiguration(props: AuthEditorProps) {
       editor = <NoAuthEditor />;
   }
 
-  return (
-    <div className="space-y-5">
-      {editor}
-      <OAuth2AuthEditor {...props} />
-    </div>
-  );
+  return <div className="space-y-5">{editor}</div>;
 }

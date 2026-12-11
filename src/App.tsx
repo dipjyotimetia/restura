@@ -14,6 +14,7 @@ import { StorageKeyUnavailableNotice } from '@/components/shared/StorageKeyUnava
 import { AppFrame } from '@/components/ui/app-frame';
 import { MotionProvider } from '@/components/ui/motion';
 import { SyncBootstrap } from '@/features/sync/SyncBootstrap';
+import { useQuitHandshake } from '@/hooks/useQuitHandshake';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import Home from '@/routes/index';
 import NotFound from '@/routes/not-found';
@@ -95,6 +96,9 @@ function ThemedToaster() {
 }
 
 export default function App() {
+  // Desktop: answer main's flush / unsaved-folder-collections check before quit.
+  useQuitHandshake();
+
   useEffect(() => {
     const handler = () => {
       toast.error('Storage full', {

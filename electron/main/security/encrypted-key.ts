@@ -185,11 +185,11 @@ export async function deriveEncryptedKey(opts: EncryptedKeyOptions): Promise<str
   const newKey = crypto.randomBytes(32).toString('hex');
   try {
     if (await isKeychainAvailable()) {
-      fs.writeFileSync(keyFile, await safeStorage.encryptStringAsync(newKey));
+      writeKeyFileAtomic(keyFile, await safeStorage.encryptStringAsync(newKey));
       recordSealedState(opts.storeLabel);
     } else {
       emitFallbackWarning(opts.storeLabel, 'no-keyring');
-      fs.writeFileSync(keyFile, newKey, { mode: 0o600 });
+      writeKeyFileAtomic(keyFile, newKey);
       recordKeyStoreState(opts.storeLabel, 'plaintext', 'no-keyring');
     }
     tightenKeyFileMode(keyFile);
@@ -250,25 +250,38 @@ function asPlaintextKey(contents: Buffer): string | null {
 }
 
 /** Atomically replace a plaintext key file with the same key sealed by safeStorage. */
-async function resealPlaintextKey(
-  keyFile: string,
-  key: string,
-  storeLabel: string
-): Promise<boolean> {
+/**
+ * Write a key file through a sibling temp file and a rename, so a crash
+ * mid-write never leaves a truncated key that locks its store until the file
+ * is deleted by hand. The temp file is removed when the write fails.
+ */
+function writeKeyFileAtomic(keyFile: string, data: string | Buffer): void {
   const tmp = `${keyFile}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
   try {
-    const sealed = await safeStorage.encryptStringAsync(key);
-    fs.writeFileSync(tmp, sealed, { mode: 0o600 });
+    fs.writeFileSync(tmp, data, { mode: 0o600 });
     fs.renameSync(tmp, keyFile);
-    tightenKeyFileMode(keyFile);
-    log.info('migrated plaintext store key to OS keychain protection', { storeLabel });
-    return true;
   } catch (err) {
     try {
       fs.unlinkSync(tmp);
     } catch {
       // never written
     }
+    throw err;
+  }
+}
+
+async function resealPlaintextKey(
+  keyFile: string,
+  key: string,
+  storeLabel: string
+): Promise<boolean> {
+  try {
+    const sealed = await safeStorage.encryptStringAsync(key);
+    writeKeyFileAtomic(keyFile, sealed);
+    tightenKeyFileMode(keyFile);
+    log.info('migrated plaintext store key to OS keychain protection', { storeLabel });
+    return true;
+  } catch (err) {
     log.warn('could not re-seal plaintext store key; keeping it as is', {
       storeLabel,
       error: err instanceof Error ? err.message : String(err),

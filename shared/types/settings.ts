@@ -93,6 +93,24 @@ export interface AppSettings {
   // Opt-in collection sync and sharing (ADR 0047). Absent or `enabled: false`
   // = every sync/share surface stays hidden. Off by default.
   collectionSync?: CollectionSyncSettings;
+  // What scripts in each collection may reach, keyed by collection id. Kept
+  // in local settings, never on the collection itself, so an imported, shared
+  // or synced collection cannot grant itself access. Absent = everything off.
+  collectionScriptPermissions?: Record<string, CollectionScriptPermissions>;
+}
+
+/**
+ * Script powers a collection's scripts get only when the user turns them on
+ * (Collection settings > Scripts). Absent or `false` = off.
+ */
+export interface CollectionScriptPermissions {
+  /** `rs.vault` / `pm.vault` get, set and unset. */
+  vault?: boolean;
+  /**
+   * `pm.cookies.jar()` for any domain. Off: the jar reaches only cookies for
+   * the current request's host.
+   */
+  fullCookieJar?: boolean;
 }
 
 /** Collection sync and sharing preferences (ADR 0047). */

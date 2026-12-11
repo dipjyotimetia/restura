@@ -234,6 +234,25 @@ describe('legacy http-sse endpoint guard', () => {
     expect(legacy.posts).toEqual([]);
   });
 
+  it('gives up at the timeout when the stream never announces an endpoint', async () => {
+    const port = await listen((_req, res) => {
+      // Opens the event stream and then stays silent.
+      res.writeHead(200, { 'content-type': 'text/event-stream' });
+      res.write(': keep-alive\n\n');
+    });
+    const started = Date.now();
+    await expect(
+      openCliMcpSession({
+        url: `http://127.0.0.1:${port}/sse`,
+        transport: 'http-sse',
+        headers: {},
+        allowLocalhost: true,
+        timeoutMs: 300,
+      })
+    ).rejects.toThrow(/timed out/);
+    expect(Date.now() - started).toBeLessThan(5000);
+  });
+
   it('refuses a 3xx from the announced endpoint POST', async () => {
     const target = await startTarget();
     const legacy = await startLegacy(() => '/messages', 307, target.location);

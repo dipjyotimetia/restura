@@ -93,6 +93,15 @@ export function withGitLock<T>(dir: string, fn: () => Promise<T>): Promise<T> {
   return next;
 }
 
+/**
+ * Settles once every git operation queued so far has finished (each map entry
+ * is the tail of its directory's queue). Quit waits on it so a running git
+ * command is not cut off and cannot leave a stale .git/index.lock.
+ */
+export function whenGitOperationsSettled(): Promise<void> {
+  return Promise.allSettled([...dirLocks.values()]).then(() => undefined);
+}
+
 // Repo-local config (.git/config) is not trusted: it can be planted by anything
 // that writes into the working tree's git dir. Neutralise the config keys that
 // name programs git would execute on our behalf; command-line `-c` wins over

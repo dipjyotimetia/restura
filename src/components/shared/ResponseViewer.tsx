@@ -59,7 +59,7 @@ import { formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
-import { buildResponsePreviewDocument } from './lib/responsePreview';
+import { useResponsePreviewDocument } from './lib/responsePreview';
 import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
 
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
@@ -267,7 +267,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     if (language === 'json') return formatJson(currentResponse.body, forceFormat);
     return currentResponse.body;
   }, [currentResponse, language, bodyFormat, activeTab, isBase64, forceFormat]);
-
+  const previewDoc = useResponsePreviewDocument(currentResponse?.body, activeTab === 'preview');
   // The tree view (and JSONPath) parses the body, so it's offered under the same
   // size cap as pretty-printing, and parsed only while it's selected.
   const canShowTree =
@@ -682,7 +682,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
 
                   {activeTab === 'preview' && (
                     <iframe
-                      srcDoc={buildResponsePreviewDocument(currentResponse.body)}
+                      srcDoc={previewDoc}
                       // The preview renders an UNTRUSTED upstream response body.
                       // An empty sandbox allowlist disables active content and
                       // navigation; the srcDoc CSP separately denies all network

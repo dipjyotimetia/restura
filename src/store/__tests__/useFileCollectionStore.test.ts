@@ -54,7 +54,7 @@ describe('useFileCollectionStore persistence', () => {
     expect(keys).toEqual(['defaultDirectory', 'fileCollections']);
   });
 
-  it('does not persist session-only sync fields', async () => {
+  it('does not persist session-only sync fields, only the unsaved marker', async () => {
     const { useFileCollectionStore } = await import('../useFileCollectionStore');
     const opts = useFileCollectionStore.persist.getOptions();
     const info = {
@@ -74,6 +74,53 @@ describe('useFileCollectionStore persistence', () => {
       collectionId: 'c1',
       directoryPath: '/repo/c1',
       lastSynced: 42,
+      unsaved: true,
+    });
+  });
+
+  it('persists a clean collection without the unsaved marker', async () => {
+    const { useFileCollectionStore } = await import('../useFileCollectionStore');
+    const opts = useFileCollectionStore.persist.getOptions();
+    const info = {
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      syncState: 'synced' as const,
+      lastSynced: 42,
+      isWatching: true,
+    };
+    const partialized = opts.partialize?.({
+      ...useFileCollectionStore.getState(),
+      fileCollections: { c1: info },
+    }) as unknown as { fileCollections: Record<string, object> };
+    expect(partialized.fileCollections.c1).toEqual({
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      lastSynced: 42,
+    });
+  });
+
+  it('hydrates a row with the unsaved marker as modified', async () => {
+    const { useFileCollectionStore } = await import('../useFileCollectionStore');
+    const merge = useFileCollectionStore.persist.getOptions().merge as (
+      persisted: unknown,
+      current: unknown
+    ) => { fileCollections: Record<string, unknown> };
+    const merged = merge(
+      {
+        defaultDirectory: null,
+        fileCollections: {
+          c1: { collectionId: 'c1', directoryPath: '/repo/c1', lastSynced: 42, unsaved: true },
+        },
+      },
+      useFileCollectionStore.getState()
+    );
+    expect(merged.fileCollections.c1).toEqual({
+      collectionId: 'c1',
+      directoryPath: '/repo/c1',
+      lastSynced: 42,
+      syncState: 'modified',
+      isWatching: false,
+      hasUnsavedChanges: true,
     });
   });
 
@@ -523,6 +570,84 @@ describe('restoreFileCollectionWatchers', () => {
     // A collection that could not be reloaded must not show "synced".
     expect(after['col-a']).toMatchObject({ syncState: 'error', error: 'gone' });
     expect(after['col-b']).toMatchObject({ syncState: 'error', error: 'boom' });
+  });
+
+  it('never reloads over edits that were not saved when the app closed: raises a conflict', async () => {
+    const { useFileCollectionStore, restoreFileCollectionWatchers } = await import(
+      '../useFileCollectionStore'
+    );
+    const { UNSAVED_AT_LAUNCH_MESSAGE } = await import('../lib/fileCollectionPersistence');
+    const { useCollectionStore } = await import('../useCollectionStore');
+    useCollectionStore.setState({
+      collections: [{ id: 'col-u', name: 'Unsaved', items: [] } as never],
+    });
+    const watchDirectory = vi.fn().mockResolvedValue({ success: true });
+    const loadFromDirectory = vi.fn();
+    (window as unknown as WindowWithElectron).electron = {
+      collections: { watchDirectory, loadFromDirectory },
+    };
+    useFileCollectionStore.setState({
+      fileCollections: {
+        'col-u': {
+          collectionId: 'col-u',
+          directoryPath: '/tmp/unsaved',
+          lastSynced: 1,
+          syncState: 'modified',
+          isWatching: false,
+          hasUnsavedChanges: true,
+        },
+      },
+      conflicts: [],
+    });
+
+    await restoreFileCollectionWatchers();
+
+    expect(loadFromDirectory).not.toHaveBeenCalled();
+    expect(watchDirectory).toHaveBeenCalledWith('/tmp/unsaved');
+    const state = useFileCollectionStore.getState();
+    expect(state.fileCollections['col-u']?.syncState).toBe('conflict');
+    expect(state.conflicts).toEqual([
+      expect.objectContaining({
+        collectionId: 'col-u',
+        itemName: 'unsaved',
+        message: UNSAVED_AT_LAUNCH_MESSAGE,
+      }),
+    ]);
+    expect(useCollectionStore.getState().collections[0]?.name).toBe('Unsaved');
+  });
+
+  it('reloads an unsaved row from disk when its collection is gone', async () => {
+    const { useFileCollectionStore, restoreFileCollectionWatchers } = await import(
+      '../useFileCollectionStore'
+    );
+    const { useCollectionStore } = await import('../useCollectionStore');
+    useCollectionStore.setState({ collections: [] });
+    const watchDirectory = vi.fn().mockResolvedValue({ success: true });
+    const loadFromDirectory = vi.fn().mockResolvedValue({
+      success: true,
+      collection: { id: 'gen', name: 'From disk', items: [] },
+    });
+    (window as unknown as WindowWithElectron).electron = {
+      collections: { watchDirectory, loadFromDirectory },
+    };
+    useFileCollectionStore.setState({
+      fileCollections: {
+        'col-g': {
+          collectionId: 'col-g',
+          directoryPath: '/tmp/gone',
+          lastSynced: 1,
+          syncState: 'modified',
+          isWatching: false,
+          hasUnsavedChanges: true,
+        },
+      },
+      conflicts: [],
+    });
+
+    await restoreFileCollectionWatchers();
+
+    expect(loadFromDirectory).toHaveBeenCalledWith('/tmp/gone');
+    expect(useFileCollectionStore.getState().conflicts).toEqual([]);
   });
 
   it('keeps an existing conflict when the restore reload fails', async () => {

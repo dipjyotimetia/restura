@@ -8,6 +8,15 @@ export type Env = {
   ENVIRONMENT?: string;
   ALLOWED_ORIGIN?: string;
   WORKER_PROXY_TOKEN?: string;
+  /**
+   * Token mode only. `'true'` refuses a request that carries a valid proxy
+   * token but neither an `Origin` nor `Sec-Fetch-Site` header (curl, scripts),
+   * so the token baked into a public SPA bundle cannot be replayed as a plain
+   * HTTP client. On for the hosted Worker (wrangler.jsonc); off by default for
+   * self-host so CLI / server-to-server callers keep working. Both headers are
+   * forgeable by a non-browser client: this raises the bar, it is not auth.
+   */
+  REQUIRE_BROWSER_ORIGIN?: string;
   REQUIRE_CF_ACCESS?: string;
   /** Access team name, or its `<team>.cloudflareaccess.com` host. Needed by REQUIRE_CF_ACCESS. */
   CF_ACCESS_TEAM_DOMAIN?: string;
@@ -34,7 +43,19 @@ export type Env = {
    *   - 'map' or unset   — legacy per-isolate Map (also the Node default).
    */
   RATE_LIMITER?: 'binding' | 'binding-shadow' | 'map';
-  RATE_LIMITER_BINDING?: { limit(input: { key: string }): Promise<{ success: boolean }> };
+  RATE_LIMITER_BINDING?: RateLimitBindingLike;
+  /**
+   * Cloudflare only: per-client budget for `/api/sync/s3`, which needs more
+   * calls than the proxy's 100/min. Without it the route is metered by the
+   * per-isolate limiter only.
+   */
+  SYNC_RATE_LIMITER_BINDING?: RateLimitBindingLike;
+  /**
+   * Cloudflare only: one shared (not per-client) budget across every route
+   * that makes outbound requests (`OUTBOUND_API_PATHS`). Caps the egress one
+   * Cloudflare location serves however many client addresses are used.
+   */
+  GLOBAL_RATE_LIMITER_BINDING?: RateLimitBindingLike;
   /**
    * Optional R2 bucket for share links (ADR 0047 phase 3). Unset by default:
    * `/api/share` then answers 501. See the commented block in wrangler.jsonc.
@@ -46,6 +67,11 @@ export type Env = {
    */
   SHARE_MAX_CREATES_PER_DAY?: string;
 };
+
+/** The Cloudflare Rate Limiting binding (`unsafe.bindings` type `ratelimit`). */
+export interface RateLimitBindingLike {
+  limit(input: { key: string }): Promise<{ success: boolean }>;
+}
 
 /** The subset of Cloudflare's `R2Bucket` the share store uses. */
 export interface R2BucketLike {

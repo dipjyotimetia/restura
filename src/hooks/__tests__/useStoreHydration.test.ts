@@ -53,12 +53,16 @@ vi.mock('@/store/useHistoryStore', () => {
   return { useHistoryStore: fakes.history.store };
 });
 
-import { useStoreHydration } from '../useStoreHydration';
+const toastWarning = vi.hoisted(() => vi.fn());
+vi.mock('sonner', () => ({ toast: { warning: toastWarning } }));
+
+import { LATE_HYDRATION_NOTICE, useStoreHydration } from '../useStoreHydration';
 
 const all = () => Object.values(fakes);
 
 beforeEach(() => {
   for (const fake of all()) fake.reset();
+  toastWarning.mockClear();
 });
 
 afterEach(() => {
@@ -106,5 +110,20 @@ describe('useStoreHydration', () => {
       vi.advanceTimersByTime(10_000);
     });
     expect(result.current).toBe(true);
+    expect(toastWarning).not.toHaveBeenCalled();
+  });
+
+  it('tells the user when a store hydrates after the timeout opened the workspace', () => {
+    vi.useFakeTimers();
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    renderHook(() => useStoreHydration());
+    act(() => {
+      for (const fake of all().slice(1)) fake.finish();
+      vi.advanceTimersByTime(10_000);
+    });
+    act(() => all()[0]?.finish());
+    expect(toastWarning).toHaveBeenCalledTimes(1);
+    expect(toastWarning).toHaveBeenCalledWith(LATE_HYDRATION_NOTICE, expect.anything());
+    warn.mockRestore();
   });
 });

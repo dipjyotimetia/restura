@@ -380,7 +380,7 @@ export async function gitCheckoutBranch(directoryPath: string, name: string): Pr
   const dir = ensureDirectoryAllowed(directoryPath);
   const ref = sanitiseRefName(name);
   return withLock(dir, async () => {
-    await runGit(dir, ['checkout', ref]);
+    await runGit(dir, ['checkout', ref, '--']); // `--`: a ref, never a file path to restore
     return ref;
   });
 }

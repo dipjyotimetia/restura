@@ -157,13 +157,15 @@ export async function runTestScript(
   // Same shape the app gives a test script: the raw body text (rs.response.json()
   // and the jsonBody/json assertions parse it) and a status text. The outcome
   // carries no reason phrase, so the standard one stands in (gRPC: none yet).
+  const stream = streamResponseFields(item, outcome);
   const responseCtx = {
     status: outcome.status,
     statusText: item.type === 'grpc' ? '' : (STATUS_CODES[outcome.status] ?? ''),
     headers: outcome.responseHeaders ?? {},
     ...(outcome.responseTrailers ? { trailers: outcome.responseTrailers } : {}),
     ...(outcome.setCookies ? { setCookies: outcome.setCookies } : {}),
-    body: outcome.responseBody ?? '',
+    ...(stream ? { messages: stream.messages } : {}),
+    body: outcome.responseBody ?? stream?.body ?? '',
     time: outcome.durationMs,
     size: outcome.bodyBytes,
   };
@@ -176,6 +178,45 @@ export async function runTestScript(
     ...phaseScopes(item, vars, runCtx, into),
   });
   return toRunScriptResult(phase.result, vars, into);
+}
+
+/**
+ * SSE / WebSocket: the captured events as a test script sees them. The
+ * executors return them only as `streamEvents`, so without this the script got
+ * an empty body and no messages: assertions on stream content failed and
+ * negative ones passed by mistake.
+ *
+ * - `messages` (`pm.response.messages`): every inbound payload in order — SSE:
+ *   each dispatched event's data; WebSocket: each received frame (the
+ *   synthetic open/close markers are left out). A payload that is JSON is
+ *   parsed, as gRPC stream messages are; anything else stays a string
+ *   (binary WebSocket frames are base64).
+ * - `body`: the raw payloads joined by `\n`, so `pm.response.text()` sees them
+ *   and a single JSON event still reads with `pm.response.json()`.
+ */
+function streamResponseFields(
+  item: LoadedRequest,
+  outcome: ExecuteOutcome
+): { messages: unknown[]; body: string } | undefined {
+  if ((item.type !== 'sse' && item.type !== 'websocket') || !outcome.streamEvents) {
+    return undefined;
+  }
+  const payloads = outcome.streamEvents
+    .filter((ev) => item.type === 'sse' || ev.event === 'message')
+    .map((ev) => ev.data);
+  return {
+    messages: payloads.map(parseStreamPayload),
+    body: payloads.join('\n'),
+  };
+}
+
+function parseStreamPayload(data: string): unknown {
+  if (data.trim() === '') return data;
+  try {
+    return JSON.parse(data) as unknown;
+  } catch {
+    return data;
+  }
 }
 
 /**

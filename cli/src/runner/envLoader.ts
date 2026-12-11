@@ -26,7 +26,9 @@ export async function loadEnv(
   filePath: string,
   options: EnvLoadOptions = {}
 ): Promise<Record<string, string>> {
-  const text = await readFile(filePath, 'utf-8');
+  // A UTF-8 BOM (Windows editors, Postman exports saved by some tools) is not
+  // JSON whitespace: JSON.parse would refuse the file.
+  const text = (await readFile(filePath, 'utf-8')).replace(/^\uFEFF/, '');
   const ext = extname(filePath).toLowerCase();
   let parsed: unknown;
   if (ext === '.yaml' || ext === '.yml') {

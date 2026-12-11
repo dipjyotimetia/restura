@@ -11,6 +11,7 @@ import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection
 import { applyVarMutations } from '@shared/collections/variable-mutations';
 import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
+import { substituteVariables } from '@shared/variables/resolver';
 import type {
   Reporter,
   RequestRunResult,
@@ -32,7 +33,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
-import { DEFAULT_RETRY, isIdempotentMethod, type RetryOptions, withRetry } from './retry.js';
+import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
   type RunScriptResult,
@@ -476,6 +477,8 @@ async function runCollectionWithSessions(
 
       // A refusal thrown while resolving a value written at run time fails this
       // item; the rest of the run and its report carry on.
+      // Resolves `{{vars}}` in an MCP method name to decide whether it may be resent.
+      const resolveForRetry = (text: string) => substituteVariables(text, [perRequestVars]);
       const outcome = await withRetry(
         () =>
           executeRequest(sendItem, {
@@ -504,10 +507,7 @@ async function runCollectionWithSessions(
           }),
         retry,
         options.signal,
-        {
-          idempotent:
-            sendItem.request.type !== 'http' || isIdempotentMethod(sendItem.request.method),
-        }
+        { idempotent: isIdempotentRequest(sendItem, resolveForRetry) }
       ).catch(
         (err: unknown): ExecuteOutcome => ({
           status: 0,

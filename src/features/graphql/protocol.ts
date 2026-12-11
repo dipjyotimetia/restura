@@ -88,6 +88,7 @@ export const graphqlProtocol: ProtocolModule = {
         ...(opts.info ? { info: opts.info } : {}),
         ...(opts.location ? { location: opts.location } : {}),
         ...(opts.honorSkipRequest ? { honorSkipRequest: true } : {}),
+        ...(opts.collectionId ? { scriptCollectionId: opts.collectionId } : {}),
         // `multipart/mixed` incremental (@defer / @stream) responses are folded
         // into one result before test scripts and history see them; a live
         // caller additionally gets (coalesced) merged snapshots as parts arrive.

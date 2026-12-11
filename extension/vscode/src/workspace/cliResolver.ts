@@ -1,26 +1,30 @@
-import { existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { existsSync, readFileSync } from 'node:fs';
 import type * as vscode from 'vscode';
 import { getResturaSettings } from '../util/settings';
+import { type CliInvocation, resolveCliInvocation } from './cliInvocation';
 
 /**
- * Resolve the `restura` CLI binary used by the Test Explorer. Order:
+ * Resolve the `restura` CLI used by the Test Explorer and CodeLens runs. Order:
  *   1. `restura.cliPath` setting (explicit override)
- *   2. `<workspaceFolder>/node_modules/.bin/restura[.cmd]`
- *   3. bare `restura` (resolved against PATH by the OS)
+ *   2. the workspace's local install (`node_modules`)
+ *   3. `restura` on PATH
  *
- * Returns the command string to spawn. The caller spawns without a shell, so
- * the `.cmd` shim on Windows is selected here.
+ * The caller spawns without a shell, so on Windows the CLI's JS entry is run
+ * with Node instead of its `.cmd` shim (see `resolveCliInvocation`).
  */
-export function resolveCliCommand(workspaceFolder: vscode.WorkspaceFolder | undefined): string {
-  const configured = getResturaSettings().cliPath;
-  if (configured) return configured;
-
-  if (workspaceFolder) {
-    const binName = process.platform === 'win32' ? 'restura.cmd' : 'restura';
-    const local = join(workspaceFolder.uri.fsPath, 'node_modules', '.bin', binName);
-    if (existsSync(local)) return local;
-  }
-
-  return 'restura';
+export function resolveCliCommand(
+  workspaceFolder: vscode.WorkspaceFolder | undefined
+): CliInvocation {
+  return resolveCliInvocation(getResturaSettings().cliPath, workspaceFolder?.uri.fsPath, {
+    platform: process.platform,
+    pathEnv: process.env.PATH ?? process.env.Path,
+    exists: existsSync,
+    readText: (path) => {
+      try {
+        return readFileSync(path, 'utf8');
+      } catch {
+        return undefined;
+      }
+    },
+  });
 }

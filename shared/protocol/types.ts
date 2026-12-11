@@ -120,8 +120,9 @@ export interface RequestSpec {
    */
   redirectPolicy?: RedirectPolicy;
   /**
-   * If false, do NOT WHATWG-normalise the wire URL — emit `spec.url` raw and
-   * append params via a non-encoding concatenation. Validation still parses
+   * If false, do NOT WHATWG-normalise the wire URL — emit `spec.url` raw.
+   * `params` (auth-added credentials, materialized secrets) are still appended
+   * fully percent-encoded: they are opaque data, not typed text. Validation still parses
    * the URL (SSRF guards bind on the parsed host/scheme). Default true
    * (current behaviour).
    *

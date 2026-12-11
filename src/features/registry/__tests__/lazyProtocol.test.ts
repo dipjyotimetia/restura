@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Request, Response } from '@/types';
+
+const offerReload = vi.hoisted(() => vi.fn());
+vi.mock('../staleChunk', async (orig) => ({
+  ...(await orig<typeof import('../staleChunk')>()),
+  offerReloadForStaleChunk: offerReload,
+}));
+
 import { lazyProtocol } from '../lazyProtocol';
 import type { ProtocolModule, ProtocolStreamHandle, RunContext } from '../types';
 
@@ -76,11 +83,80 @@ describe('lazyProtocol', () => {
       .fn<() => Promise<ProtocolModule>>()
       .mockRejectedValueOnce(new Error('chunk failed'))
       .mockResolvedValue(full);
-    const entry = lazyProtocol({ ...meta, load });
+    const entry = lazyProtocol({ ...meta, load, retries: 0 });
 
     await expect(entry.runRequest(request, ctx)).rejects.toThrow('chunk failed');
     await expect(entry.runRequest(request, ctx)).resolves.toBe(response);
     expect(load).toHaveBeenCalledTimes(2);
+  });
+
+  it('retries a failed import with backoff within one run', async () => {
+    const full = fullModule();
+    const load = vi
+      .fn<() => Promise<ProtocolModule>>()
+      .mockRejectedValueOnce(new Error('flaky'))
+      .mockRejectedValueOnce(new Error('flaky'))
+      .mockResolvedValue(full);
+    const entry = lazyProtocol({ ...meta, load, retries: 2, retryDelayMs: 0 });
+
+    await expect(entry.runRequest(request, ctx)).resolves.toBe(response);
+    expect(load).toHaveBeenCalledTimes(3);
+  });
+
+  it('rejects as soon as the run is aborted while the module loads', async () => {
+    let finish: (module: ProtocolModule) => void = () => {};
+    const full = fullModule();
+    const load = vi.fn(() => new Promise<ProtocolModule>((resolve) => (finish = resolve)));
+    const entry = lazyProtocol({ ...meta, load });
+    const controller = new AbortController();
+
+    const run = entry.runRequest(request, { ...ctx, signal: controller.signal });
+    controller.abort();
+
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    expect(full.runRequest).not.toHaveBeenCalled();
+    // The load carries on and serves the next run.
+    finish(full);
+    await expect(entry.runRequest(request, ctx)).resolves.toBe(response);
+    expect(load).toHaveBeenCalledOnce();
+  });
+
+  it('rejects without loading when the run is already aborted', async () => {
+    const load = vi.fn(async () => fullModule());
+    const entry = lazyProtocol({ ...meta, load });
+    const controller = new AbortController();
+    controller.abort();
+
+    await expect(
+      entry.runRequest(request, { ...ctx, signal: controller.signal })
+    ).rejects.toBeDefined();
+    expect(load).not.toHaveBeenCalled();
+  });
+
+  it('offers a reload when the chunk is gone after a deploy', async () => {
+    offerReload.mockClear();
+    const load = vi.fn(async (): Promise<ProtocolModule> => {
+      throw new TypeError('Failed to fetch dynamically imported module: /assets/grpc-old.js');
+    });
+    const entry = lazyProtocol({ ...meta, load, retries: 1, retryDelayMs: 0 });
+
+    await expect(entry.runRequest(request, ctx)).rejects.toThrow(/dynamically imported module/);
+    expect(load).toHaveBeenCalledTimes(2);
+    expect(offerReload).toHaveBeenCalledOnce();
+  });
+
+  it('does not offer a reload for other load failures', async () => {
+    offerReload.mockClear();
+    const entry = lazyProtocol({
+      ...meta,
+      retries: 0,
+      load: async () => {
+        throw new Error('boom');
+      },
+    });
+
+    await expect(entry.runRequest(request, ctx)).rejects.toThrow('boom');
+    expect(offerReload).not.toHaveBeenCalled();
   });
 
   it('forwards startStream to the loaded module when the protocol streams', async () => {

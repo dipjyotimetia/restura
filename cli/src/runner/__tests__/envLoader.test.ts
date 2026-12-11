@@ -22,6 +22,12 @@ describe('loadEnv', () => {
     expect(env).toEqual({ API_BASE: 'https://api.example.com', TOKEN: 'abc' });
   });
 
+  it('loads a JSON env file that starts with a UTF-8 BOM', async () => {
+    const file = join(dir, 'env.json');
+    await writeFile(file, `\uFEFF${JSON.stringify({ TOKEN: 'abc' })}`);
+    expect(await loadEnv(file)).toEqual({ TOKEN: 'abc' });
+  });
+
   it('stringifies number / boolean values in flat JSON and YAML env files', async () => {
     const json = join(dir, 'env.json');
     await writeFile(json, JSON.stringify({ PORT: 8080, DEBUG: true, NAME: 'x', OBJ: { a: 1 } }));

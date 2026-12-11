@@ -88,6 +88,12 @@ export interface AppDeps {
    * Neither present → `/api/share` answers 501.
    */
   shareStore?: ShareStore;
+  /**
+   * Cap on the `/api/proxy` JSON envelope. Unset = `DEFAULT_MAX_JSON_BODY_BYTES`
+   * (self-host). The Cloudflare entry passes `WORKER_MAX_PROXY_BODY_BYTES`:
+   * parsing holds several copies of the body, and an isolate has 128 MB.
+   */
+  maxProxyBodyBytes?: number;
 }
 
 /** Upstream fetch for a handler: the pinned Node fetch when injected, else the runtime's. */

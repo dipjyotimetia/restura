@@ -48,6 +48,7 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 | `PORT` | Listen port | `3000` |
 | `HOST` | Bind address | `0.0.0.0` |
 | `WORKER_PROXY_TOKEN` | Shared token for `X-Restura-Proxy-Token` header from the client | **required in prod** |
+| `REQUIRE_BROWSER_ORIGIN` | Token mode only. If `true`, a request carrying the token but neither an `Origin` nor a `Sec-Fetch-Site` header (curl, scripts) is refused with `403`. Leave off when scripts or the CLI call `/api/*`. Both headers can be forged by non-browser clients | `false` |
 | `REQUIRE_CF_ACCESS` | If `true` (and `WORKER_PROXY_TOKEN` is unset), accept requests with a verified Cloudflare Access assertion | `false` |
 | `CF_ACCESS_TEAM_DOMAIN` | Access team name, or `<team>.cloudflareaccess.com`. Required with `REQUIRE_CF_ACCESS` | |
 | `CF_ACCESS_AUD` | Access application audience (AUD) tag. Required with `REQUIRE_CF_ACCESS` | |
@@ -56,11 +57,11 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 | `SHARE_ENABLED` | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = `501` | `false` |
 | `SHARE_DIR` | Directory for share ciphertext + metadata. Expired shares are swept hourly | `./shares` (relative to the working directory) |
 | `SHARE_MAX_CREATES_PER_DAY` | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies | unset = no global cap |
-| `ALLOWED_ORIGIN` | Comma-separated `Origin` allowlist (supports `*` wildcards). Under `DEV_BYPASS_AUTH` it is also the list of cross-origin browsers the bypass admits | unset = no cross-origin access (same-origin only) |
+| `ALLOWED_ORIGIN` | Comma-separated `Origin` allowlist (supports `*` wildcards). When set, a token-mode browser request from any other site (not this server's host, not in the list) is refused with `403`. Under `DEV_BYPASS_AUTH` it is also the list of cross-origin browsers the bypass admits | unset = no cross-origin access (same-origin only) |
 | `RESTURA_STATIC_ROOT` | Path to the SPA bundle | `/app/dist/web` |
 | `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` | Outbound proxy for upstream requests (lowercase variants also work); `NO_PROXY` hosts bypass it. A per-request upstream proxy set in the app takes precedence | unset = direct |
 | `RATE_LIMITER` | Rate-limiter backend. Use `map` (the Node default) or omit it. `binding` and `binding-shadow` need Cloudflare's Rate Limiting binding, so the Node server **exits at startup** if you set them | `map` |
-| `TRUST_PROXY` | If `true`, rate limiting keys on the client-IP header (`CF-Connecting-IP` / `True-Client-IP`) instead of the socket peer. Set only behind a reverse proxy that overwrites that header | `false` |
+| `TRUST_PROXY` | If `true`, rate limiting keys on `CF-Connecting-IP`, else `True-Client-IP`, else the last `X-Forwarded-For` entry (what your proxy appended), else the socket peer. Set only behind a reverse proxy that strips client-sent `CF-Connecting-IP` / `True-Client-IP` | `false` |
 | `DEV_BYPASS_AUTH` | Local development only — skips auth when `ENVIRONMENT=development`. Requests addressed to any host other than `localhost` / `127.0.0.1` / `[::1]` (DNS-rebinding defence), and browser requests from a foreign `Origin` (not same-origin, not in `ALLOWED_ORIGIN`), are still refused with `403`. **Never set this in production** | unset |
 | `DEV_BYPASS_ALLOW_REMOTE_PEER` | Local development only, and only with `DEV_BYPASS_AUTH=true` + `ENVIRONMENT=development`. The bypass normally admits only a loopback socket peer; a containerised dev stack sees the Docker bridge gateway as its peer, so this accepts a non-loopback peer. Use it only when the published port is bound to `127.0.0.1` (as `docker-compose.local.yml` does). **Never set this in production**: with the bypass on it removes the last network check | unset |
 

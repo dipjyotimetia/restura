@@ -455,7 +455,7 @@ describe('executeHttpProxy URL encoding (encodeUrl flag)', () => {
     expect(call.url).toMatch(/hello[+%]20?world|hello\+world/);
   });
 
-  it('encodeUrl=false emits raw query bytes', async () => {
+  it('encodeUrl=false keeps the typed URL raw but escapes params in full', async () => {
     const fetcher = vi.fn().mockResolvedValueOnce({
       status: 200,
       statusText: 'OK',
@@ -468,8 +468,8 @@ describe('executeHttpProxy URL encoding (encodeUrl flag)', () => {
     await executeHttpProxy(
       {
         method: 'GET',
-        url: 'https://api.example/search',
-        params: { q: 'hello world' },
+        url: 'https://api.example/search?raw=a b',
+        params: { q: 'hello world', api_key: 'ab+cd/ef==&x#y' },
         encodeUrl: false,
       },
       fetcher as Fetcher,
@@ -477,7 +477,11 @@ describe('executeHttpProxy URL encoding (encodeUrl flag)', () => {
     );
 
     const call = fetcher.mock.calls[0]![0];
-    expect(call.url).toBe('https://api.example/search?q=hello world');
+    // A `+`, `&` or `#` in a credential must not turn into a space, split the
+    // pair or cut the query.
+    expect(call.url).toBe(
+      'https://api.example/search?raw=a b&q=hello%20world&api_key=ab%2Bcd%2Fef%3D%3D%26x%23y'
+    );
   });
 
   it('encodeUrl=false puts the params before a #fragment (and after an existing query)', async () => {

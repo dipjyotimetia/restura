@@ -299,7 +299,11 @@ interface ResturaCookieInput {
   expires?: string | Date;
 }
 
-/** Cookie jar (rs.cookies.jar()). Runs synchronously; the optional callback is Postman's form. */
+/**
+ * Cookie jar (rs.cookies.jar()). Runs synchronously; the optional callback is Postman's form.
+ * Reaches only the current request's host unless the collection allows the whole jar
+ * (Collection settings > Scripts); another host throws (or goes to the callback).
+ */
 interface ResturaCookieJar {
   get(url: string, name: string, callback?: ResturaCookieCallback<string | undefined>): string | undefined;
   getAll(url: string, callback?: ResturaCookieCallback<ResturaResponseCookie[]>): ResturaResponseCookie[];
@@ -317,7 +321,10 @@ interface ResturaCookies {
   jar(): ResturaCookieJar;
 }
 
-/** Encrypted secret vault (rs.vault). */
+/**
+ * Encrypted secret vault (rs.vault). Off unless the collection allows it
+ * (Collection settings > Scripts > Allow vault access); blocked calls reject.
+ */
 interface ResturaVault {
   get(key: string): Promise<string | undefined>;
   set(key: string, value: string): Promise<void>;

@@ -22,6 +22,18 @@ import {
  * a snapshot received before hydration settled is still recognised as built on
  * defaults when the timer fires after hydration, and is not written over the row.
  */
+/** Flush of every debounced storage created so far (one per store). */
+const flushers = new Set<() => Promise<void>>();
+
+/**
+ * Write every pending debounced snapshot now and resolve once those writes
+ * have been handed to their storage and settled. The desktop quit handshake
+ * calls it so the last edits before quit are not left on a timer.
+ */
+export async function flushDebouncedStorage(): Promise<void> {
+  await Promise.all([...flushers].map((flush) => flush()));
+}
+
 export function debouncedStorage<T>(
   inner: PersistStorage<T>,
   waitMs: number,
@@ -31,7 +43,7 @@ export function debouncedStorage<T>(
   let firstPendingAt = 0;
   let pending: { name: string; value: StorageValue<T>; gate: WriteGate | undefined } | null = null;
 
-  const flush = (): void => {
+  const flush = (): Promise<void> => {
     if (timer) {
       clearTimeout(timer);
       timer = null;
@@ -39,17 +51,25 @@ export function debouncedStorage<T>(
     firstPendingAt = 0;
     const p = pending;
     pending = null;
-    if (p) void setStorageItemGated(inner, p.name, p.value, p.gate);
+    if (!p) return Promise.resolve();
+    // Best-effort like every persist write: a failure must not reject a caller.
+    return setStorageItemGated(inner, p.name, p.value, p.gate).catch(() => undefined);
   };
+  const flushNow = (): void => {
+    void flush();
+  };
+  flushers.add(flush);
 
   if (typeof window !== 'undefined') {
-    window.addEventListener('pagehide', flush);
-    window.addEventListener('beforeunload', flush);
+    window.addEventListener('pagehide', flushNow);
+    window.addEventListener('beforeunload', flushNow);
     // pagehide/beforeunload are not guaranteed on desktop quit or mobile
     // backgrounding; a hidden document is the last reliable chance to start the
     // write (the inner adapter serializes it per name, so it cannot be overtaken).
+    // On desktop, main also asks the renderer to flush before quit and waits
+    // for the answer (flushDebouncedStorage, via the quit handshake).
     document.addEventListener('visibilitychange', () => {
-      if (document.visibilityState === 'hidden') flush();
+      if (document.visibilityState === 'hidden') flushNow();
     });
   }
 
@@ -66,7 +86,7 @@ export function debouncedStorage<T>(
     },
     setItem: (name, value) => {
       // A different name must not silently replace another name's pending snapshot.
-      if (pending && pending.name !== name) flush();
+      if (pending && pending.name !== name) flushNow();
       pending = { name, value, gate: captureStorageWriteGate(inner, name) };
       const now = Date.now();
       if (firstPendingAt === 0) firstPendingAt = now;
@@ -74,7 +94,7 @@ export function debouncedStorage<T>(
       // Shrink the delay as we approach maxWait so a continuous burst still
       // checkpoints rather than starving the trailing write indefinitely.
       const delay = Math.max(0, Math.min(waitMs, maxWaitMs - (now - firstPendingAt)));
-      timer = setTimeout(flush, delay);
+      timer = setTimeout(flushNow, delay);
     },
   };
 }

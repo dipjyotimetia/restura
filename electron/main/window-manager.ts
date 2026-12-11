@@ -9,6 +9,7 @@ import { createValidatedHandler, NoInputSchema, SAFE_OPEN_PROTOCOLS } from './ip
 import { bindLimiterToWebContents } from './ipc/rate-limiter-cleanup';
 import { createApplicationMenu } from './lifecycle/menu';
 import { watchSmokeWindow } from './lifecycle/process-guard';
+import { attachQuitGuard } from './lifecycle/quit-guard';
 import { createReloadTracker, rendererGoneAction } from './lifecycle/renderer-recovery';
 
 const log = createLogger('window-manager');
@@ -380,6 +381,9 @@ export function createMainWindow(isDev: boolean): BrowserWindow {
     ).length;
     if (shouldPersistWindowState(others)) saveWindowState(mainWindow);
   });
+  // Flush the renderer (and, for the last window, ask about unsaved folder
+  // collections) before the window goes away. No-op until main installs it.
+  attachQuitGuard(mainWindow);
 
   // Attach before loadFile/loadURL so a fast load cannot finish first.
   watchSmokeWindow(mainWindow);

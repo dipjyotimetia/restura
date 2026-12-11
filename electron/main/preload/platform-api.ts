@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron';
 import { EVENT, IPC, VALID_EVENT_CHANNELS } from '../../shared/channels';
-import type { ElectronAPI, UpdaterStatus } from '../../types/electron-api';
+import type { ElectronAPI, QuitRequest, UpdaterStatus } from '../../types/electron-api';
 import { addWrappedListener, removeWrappedListener } from '../handlers/channel-event-bridge';
 import { invoke, send } from './invoke';
 
@@ -14,6 +14,7 @@ type PlatformApi = Pick<
   | 'updater'
   | 'shell'
   | 'window'
+  | 'quit'
   | 'notification'
   | 'store'
   | 'log'
@@ -68,6 +69,20 @@ export const platformApi: PlatformApi = {
     maximize: send<ElectronAPI['window']['maximize']>(IPC.window.maximize),
     close: send<ElectronAPI['window']['close']>(IPC.window.close),
     openNew: invoke<ElectronAPI['window']['openNew']>(IPC.window.new),
+  },
+  quit: {
+    onRequest: (callback: (request: QuitRequest) => void): (() => void) => {
+      const listener = (_event: unknown, request: QuitRequest) => callback(request);
+      ipcRenderer.on(EVENT.quitRequest, listener as Parameters<typeof ipcRenderer.on>[1]);
+      // Tell main this window answers, so quit asks it instead of skipping it.
+      void ipcRenderer.invoke(IPC.quit.ready);
+      return () =>
+        ipcRenderer.removeListener(
+          EVENT.quitRequest,
+          listener as Parameters<typeof ipcRenderer.on>[1]
+        );
+    },
+    reply: invoke<ElectronAPI['quit']['reply']>(IPC.quit.reply),
   },
   notification: {
     isSupported: invoke<ElectronAPI['notification']['isSupported']>(IPC.notification.isSupported),
