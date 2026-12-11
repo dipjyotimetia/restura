@@ -35,6 +35,7 @@ export const passThroughMcpResolver: McpTextResolver = (text) => ({
   display: text,
   unresolved: [],
   usedSecret: false,
+  secretRefs: [],
 });
 
 /** Resolver bound to one scope snapshot, so a whole call resolves against the same values. */

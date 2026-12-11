@@ -93,6 +93,13 @@ describe('sendComposedWebSocketMessage', () => {
     expect(send).not.toHaveBeenCalled();
     expect(systemMessages()[0]).toContain('Invalid hex format: "zz ••••••"');
   });
+
+  it('cuts a long invalid hex payload to 50 characters in the warning', () => {
+    const long = 'zz '.repeat(30);
+    expect(sendComposedWebSocketMessage(connectionId, long, 'binary', scope)).toBe(false);
+    expect(send).not.toHaveBeenCalled();
+    expect(systemMessages()[0]).toContain(`Invalid hex format: "${long.substring(0, 50)}..."`);
+  });
 });
 
 describe('websocketManager.send display override', () => {

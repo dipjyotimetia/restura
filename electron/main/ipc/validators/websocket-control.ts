@@ -5,8 +5,22 @@ import {
   utf8ByteLength,
   WS_MAX_CLOSE_REASON_BYTES,
 } from '@shared/protocol/websocket-control';
+import { WS_IPC_MAX_MESSAGE_LENGTH } from '@shared/protocol/ws-binary-codec';
 import { z } from 'zod';
-import { WsConnectionIdSchema } from './core';
+import { StreamingSecretVariablesSchema, WsConnectionIdSchema } from './core';
+
+export const WsSendSchema = z.object({
+  connectionId: WsConnectionIdSchema,
+  message: z.string().max(WS_IPC_MAX_MESSAGE_LENGTH, 'Message exceeds 1MB limit'),
+  binary: z.boolean().optional(),
+  // #890: SecretRef-backed `{{vars}}` left as tokens in a text frame, resolved
+  // in main right before the wire (ADR-0007). `json` escapes a value that lands
+  // inside a JSON string literal.
+  secretVariables: StreamingSecretVariablesSchema.optional(),
+  json: z.boolean().optional(),
+});
+
+export type WsSendConfig = z.infer<typeof WsSendSchema>;
 
 // WebSocket control-frame schemas (#915 close code/reason, #919 ping)
 

@@ -22,7 +22,7 @@ export const WEBSOCKET_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      "The connection's own auth, or the folder / collection auth a saved item inherits, becomes handshake headers (#894). Desktop and the CLI send them, and a keychain-stored secret is applied in the main process. The browser WebSocket API cannot send headers, so web warns and only an API key sent as a query parameter reaches the server. Sign-at-wire auth (AWS Signature, OAuth 1.0, Digest, NTLM, WSSE) is refused everywhere",
+      "The connection's own auth, or the folder / collection auth a saved item inherits, becomes handshake headers (#894). Desktop and the CLI send them, and a keychain-stored secret is applied in the main process. The browser WebSocket API cannot send headers, so web warns and only an API key sent as a query parameter reaches the server. Sign-at-wire auth (AWS Signature, OAuth 1.0, Digest, NTLM, WSSE) is refused everywhere. A desktop secret variable (OS keychain or external) in the URL, headers, subprotocols, auth or a sent text/JSON frame is resolved by the main process at connect/send time and a server echo of it is redacted; the transcript shows the {{name}} token. Web refuses such a connect and warns on such a frame (#890)",
   },
   'websocket.viaWorkerProxy': {
     label: 'WS through Worker (SSRF gate, header policy)',

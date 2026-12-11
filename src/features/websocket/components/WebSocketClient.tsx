@@ -304,10 +304,9 @@ function WebSocketClient() {
       addMessage(activeConnectionId, 'system', `Connection refused: ${spec.error}`);
       return;
     }
-    const { url, headers, mainSideAuth, credentialed } = spec;
+    const { url, headers, protocols, mainSideAuth, credentialed, secretVariables } = spec;
     try {
-      // ws:// would carry URL / handshake credentials in cleartext (#898). Configured
-      // auth always confirms: main may add it, or its name may not look like a credential.
+      // ws:// carries credentials in cleartext (#898); configured auth always confirms.
       if (
         cleartextGuard.needsConfirm(url, { headers, force: credentialed }) &&
         !(await cleartextGuard.confirm())
@@ -317,9 +316,10 @@ function WebSocketClient() {
       websocketManager.connect(
         activeConnectionId,
         url,
-        connection.protocols.length > 0 ? connection.protocols : undefined,
+        protocols,
         Object.keys(headers).length > 0 ? headers : undefined,
-        mainSideAuth
+        mainSideAuth,
+        secretVariables
       );
     } catch (error) {
       console.error('Failed to connect:', error);

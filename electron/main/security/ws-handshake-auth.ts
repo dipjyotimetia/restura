@@ -28,6 +28,8 @@ import {
 export interface WsHandshakeAuthConfig {
   url: string;
   headers?: Record<string, string> | undefined;
+  /** WebSocket subprotocols (#890): secret-variable tokens resolve here too. */
+  protocols?: string[] | undefined;
   auth?: ProtocolAuthConfig | undefined;
   secretVariables?: Record<string, ProtocolSecretValue> | undefined;
 }
@@ -150,8 +152,42 @@ export function createSecretRedactor(secrets: Iterable<string>): SecretRedactor 
 export interface MaterializedWsHandshake {
   url: string;
   headers: Record<string, string>;
+  /** Present when the config had protocols. */
+  protocols?: string[];
   /** Scrubs resolved plaintext from replies / events / logs for this connection. */
   redact: SecretRedactor;
+  /** The plaintext `redact` scrubs, to extend it as later frames add secrets. */
+  secrets: string[];
+}
+
+/**
+ * A connection's redactor that grows as frames resolve more secrets (#890), so
+ * a server echoing a secret sent in a message is scrubbed like a handshake
+ * credential. One set, rebuilt on change, keeps the longest-first order.
+ */
+export interface GrowingSecretRedactor {
+  redact: SecretRedactor;
+  add: (secrets: Iterable<string>) => void;
+  /** True once any plaintext is being scrubbed. */
+  readonly active: boolean;
+}
+
+export function createGrowingSecretRedactor(initial: Iterable<string> = []): GrowingSecretRedactor {
+  const all = new Set<string>();
+  let current: SecretRedactor = identity;
+  const add = (secrets: Iterable<string>) => {
+    const before = all.size;
+    for (const secret of secrets) if (secret) all.add(secret);
+    if (all.size !== before) current = createSecretRedactor(all);
+  };
+  add(initial);
+  return {
+    redact: (text) => current(text),
+    add,
+    get active() {
+      return all.size > 0;
+    },
+  };
 }
 
 /** True when the connect carries opaque credentials that need main-side resolution. */
@@ -187,7 +223,13 @@ export async function materializeStreamingAuth(
   signal?: AbortSignal
 ): Promise<MaterializedWsHandshake> {
   if (!needsWsHandshakeMaterialization(config)) {
-    return { url: config.url, headers: config.headers ?? {}, redact: identity };
+    return {
+      url: config.url,
+      headers: config.headers ?? {},
+      ...(config.protocols ? { protocols: config.protocols } : {}),
+      redact: identity,
+      secrets: [],
+    };
   }
 
   const values: Record<string, string> =
@@ -201,6 +243,7 @@ export async function materializeStreamingAuth(
   let url = sub(config.url);
   const headers: Record<string, string> = {};
   for (const [key, value] of Object.entries(config.headers ?? {})) headers[key] = sub(value);
+  const protocols = config.protocols?.map(sub);
 
   if (config.auth) {
     const withVars = replaceInAuth(config.auth as HeaderAuth, values);
@@ -273,5 +316,11 @@ export async function materializeStreamingAuth(
     );
   }
 
-  return { url, headers, redact: createSecretRedactor(secrets) };
+  return {
+    url,
+    headers,
+    ...(protocols ? { protocols } : {}),
+    redact: createSecretRedactor(secrets),
+    secrets: [...secrets],
+  };
 }

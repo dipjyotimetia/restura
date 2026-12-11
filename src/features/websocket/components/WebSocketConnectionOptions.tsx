@@ -76,7 +76,7 @@ export function WebSocketConnectionOptions({
         <label htmlFor="ws-subprotocols" className="text-sp-11 font-medium text-sp-muted">
           Subprotocols
         </label>
-        {/* Plain input: subprotocols are sent as typed ({{vars}} are not resolved). */}
+        {/* {{vars}} resolve at connect time, like the URL and headers (#890). */}
         <Input
           id="ws-subprotocols"
           value={connection.protocols.join(', ')}

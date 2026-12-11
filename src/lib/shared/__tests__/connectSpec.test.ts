@@ -415,6 +415,68 @@ describe('connectSpec', () => {
         ...extra,
       }) as unknown as GrpcRequest;
 
+    describe('WebSocket desktop secret variables (#890)', () => {
+      const handle = { kind: 'handle', id: 'handle-1' };
+      const conn = (extra: object = {}) => ({
+        url: 'wss://{{host}}/ws?k={{vault}}',
+        headers: [kv('X-Key', '{{vault}}')],
+        protocols: ['v1.{{folderVar}}', '{{vault}}', '{{empty}}'],
+        ...extra,
+      });
+
+      it('desktop keeps the tokens and hands main only the referenced SecretRefs', () => {
+        const host = { id: 'cv', key: 'host', value: 'col.example.com', enabled: true };
+        const empty = { id: 'e', key: 'empty', value: '', enabled: true };
+        seed(sse(), { variables: [host, vaultVar, empty] });
+        const spec = resolveWebSocketConnect(conn(), createConnectScope(), true);
+        expect(spec).toEqual({
+          ok: true,
+          url: 'wss://col.example.com/ws?k={{vault}}',
+          headers: { 'X-Key': '{{vault}}' },
+          protocols: ['v1.from-folder', '{{vault}}'],
+          secretVariables: { vault: handle },
+          // A desktop secret on the handshake counts as a credential (#898).
+          credentialed: true,
+        });
+      });
+
+      it('desktop sends auth that references a secret variable to main unencoded', () => {
+        seed(sse(), { variables: [vaultVar] });
+        const auth = { type: 'basic', basic: { username: 'u', password: '{{vault}}' } };
+        const spec = resolveWebSocketConnect(
+          { url: 'wss://x.example.com', headers: [], auth: auth as AuthConfig },
+          createConnectScope(),
+          true
+        );
+        expect(spec).toMatchObject({
+          ok: true,
+          headers: {},
+          mainSideAuth: { type: 'basic', basic: { username: 'u', password: '{{vault}}' } },
+          secretVariables: { vault: handle },
+        });
+      });
+
+      it('web refuses the connection instead of sending the token', () => {
+        seed(sse(), { variables: [vaultVar] });
+        const spec = resolveWebSocketConnect(conn(), createConnectScope(), false);
+        expect(spec).toEqual({
+          ok: false,
+          error: expect.stringContaining('only the Restura desktop app'),
+        });
+        expect(JSON.stringify(spec)).not.toContain('handle-1');
+      });
+
+      it('resolves plain variables in subprotocols on web too', () => {
+        seed(sse());
+        const spec = resolveWebSocketConnect(
+          { url: 'wss://x', headers: [], protocols: ['{{folderVar}}'] },
+          createConnectScope(),
+          false
+        );
+        expect(spec).toMatchObject({ ok: true, protocols: ['from-folder'] });
+      });
+    });
+
     it('SSE: a Basic password variable resolves before encoding', () => {
       const request = sse({
         auth: { type: 'basic', basic: { username: 'u', password: '{{host}}' } },
