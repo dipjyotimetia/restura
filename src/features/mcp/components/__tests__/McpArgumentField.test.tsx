@@ -80,19 +80,19 @@ describe('McpArgumentField', () => {
     expect(onChange).toHaveBeenCalledWith('[1]');
   });
 
-  it('configures number inputs with step and bounds', () => {
-    setup({ type: 'integer', minimum: 1, maximum: 9 });
+  it('uses a numeric text box that accepts {{var}} tokens and describes bounds', () => {
+    const onChange = setup({ type: 'integer', minimum: 1, maximum: 9 });
     const input = screen.getByLabelText('arg');
-    expect(input).toHaveAttribute('type', 'number');
-    expect(input).toHaveAttribute('step', '1');
-    expect(input).toHaveAttribute('min', '1');
-    expect(input).toHaveAttribute('max', '9');
+    expect(input).not.toHaveAttribute('type', 'number');
+    expect(input).toHaveAttribute('inputmode', 'numeric');
     expect(screen.getByText('Between 1 and 9')).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: '{{limit}}' } });
+    expect(onChange).toHaveBeenCalledWith('{{limit}}');
   });
 
-  it('uses step "any" for number fields and describes one-sided bounds', () => {
+  it('uses a decimal keyboard for number fields and describes one-sided bounds', () => {
     setup({ type: 'number', minimum: 0 });
-    expect(screen.getByLabelText('arg')).toHaveAttribute('step', 'any');
+    expect(screen.getByLabelText('arg')).toHaveAttribute('inputmode', 'decimal');
     expect(screen.getByText('At least 0')).toBeInTheDocument();
   });
 
