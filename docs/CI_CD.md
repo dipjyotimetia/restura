@@ -366,19 +366,36 @@ Prerequisites:
 ### 6. Release secrets
 
 The Release **preflight** job fails fast if a stable release is missing any of
-these. Keep them as environment secrets of the **`release`** environment (§7).
-Repository secrets still work until you move them:
+these. The signing, notarization, Sentry and production Cloudflare credentials
+belong in the **`release`** environment (§7). A few stay repository secrets,
+because workflows outside the release flow read them too. Repository secrets
+keep working until you move them:
 
-| Secret                                                     | Required for            | Notes                                                   |
-| ---------------------------------------------------------- | ----------------------- | ------------------------------------------------------- |
-| `CLOUDFLARE_API_TOKEN`                                     | web deploy              | Pages + Workers deploy scope.                           |
-| `CLOUDFLARE_ACCOUNT_ID`                                    | web deploy              |                                                         |
-| `WORKER_PROXY_TOKEN`                                       | web build/deploy        | Injected into the production build + Worker auth gate.  |
-| `CSC_LINK`, `CSC_KEY_PASSWORD`                             | macOS signing           | Required for stable releases; base64 `.p12` + password. |
-| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | macOS notarization      | Required for stable releases.                           |
-| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | Windows signing         | Optional until a Windows certificate is available.      |
-| `SENTRY_DSN`                                               | desktop crash reporting | Required for stable releases; public ingest id.         |
-| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`        | source-map upload       | Required for stable releases; symbolicated stacks.      |
+| Secret                                                     | Lives in   | Required for            | Notes                                                   |
+| ---------------------------------------------------------- | ---------- | ----------------------- | ------------------------------------------------------- |
+| `CLOUDFLARE_API_TOKEN`                                     | `release`  | web deploy              | Pages + Workers deploy scope. Production only.          |
+| `CLOUDFLARE_ACCOUNT_ID`                                    | repository | web deploy, previews    | An account identifier, not a credential. Also read by PR previews and the docs deploy in `ci.yml`. |
+| `WORKER_PROXY_TOKEN`                                       | repository | web build/deploy        | Injected into the production build + Worker auth gate. It ships in the public bundle, and PR preview builds in `ci.yml` read it too. |
+| `CSC_LINK`, `CSC_KEY_PASSWORD`                             | `release`  | macOS signing           | Required for stable releases; base64 `.p12` + password. |
+| `APPLE_ID`, `APPLE_APP_SPECIFIC_PASSWORD`, `APPLE_TEAM_ID` | `release`  | macOS notarization      | Required for stable releases.                           |
+| `WIN_CSC_LINK`, `WIN_CSC_KEY_PASSWORD`                     | `release`  | Windows signing         | Optional until a Windows certificate is available.      |
+| `SENTRY_DSN`                                               | `release`  | desktop crash reporting | Required for stable releases; public ingest id.         |
+| `SENTRY_AUTH_TOKEN`, `SENTRY_ORG`, `SENTRY_PROJECT`        | `release`  | source-map upload       | Required for stable releases; symbolicated stacks.      |
+| `RELEASE_PR_APP_ID`, `RELEASE_PR_APP_PRIVATE_KEY`          | repository | release PR, merge bots  | restura-bot App. Also read by `merge-lane.yml`, `renovate-auto-approve.yml` and `dependabot-remediate.yml`, which run outside the environment. |
+
+A separate Pages-only token keeps the production Cloudflare token out of
+pull-request runs:
+
+| Secret                       | Lives in   | Used by                                             | Scope                                                       |
+| ---------------------------- | ---------- | --------------------------------------------------- | ----------------------------------------------------------- |
+| `CLOUDFLARE_PAGES_API_TOKEN` | repository | `ci.yml` `deploy-preview` and `docs-deploy`         | *Account → Cloudflare Pages → Edit* only, no Workers scope. |
+
+Add `CLOUDFLARE_PAGES_API_TOKEN` **before** you delete the repository copy of
+`CLOUDFLARE_API_TOKEN`. Until it exists, those two `ci.yml` jobs fall back to
+`CLOUDFLARE_API_TOKEN`; once the production token lives only in `release`,
+they would otherwise fail. `tests/security/supply-chain-workflows.test.ts`
+fails if a workflow outside the release flow reads a `release`-only secret
+without such a fallback.
 
 > `GITHUB_TOKEN` is automatic. `GHCR` publish uses it (`packages: write`).
 >
@@ -423,11 +440,15 @@ release:
   `release-desktop.yml`, `build-web` and `deploy-web` in `release-web.yml`,
   `publish-feed` in `release-feed.yml` and `sign-mac` in
   `release-signing-check.yml`. Create the environment, set *Deployment branches
-  and tags* to *Selected* with the **branch** rule `main` only, then add every
-  §6 secret plus `RELEASE_PR_APP_ID` and `RELEASE_PR_APP_PRIVATE_KEY` as
-  environment secrets. Run one release, then delete the repository-level
-  copies. Until you do, GitHub auto-creates an unprotected `release`
-  environment and the jobs keep reading the repository secrets.
+  and tags* to *Selected* with the **branch** rule `main` only, then add the §6
+  secrets marked `release` as environment secrets. Add
+  `CLOUDFLARE_PAGES_API_TOKEN` as a repository secret, run one release, then
+  delete the repository-level copies of the `release` secrets only. Leave
+  `RELEASE_PR_APP_*`, `CLOUDFLARE_ACCOUNT_ID` and `WORKER_PROXY_TOKEN` at
+  repository level: the merge lane, Renovate auto-approve, Dependabot
+  remediation, PR previews and the docs deploy read them outside the
+  environment. Until you create it, GitHub auto-creates an unprotected
+  `release` environment and the jobs keep reading the repository secrets.
   Required reviewers are optional, but each job that enters the environment
   waits for its own approval (about seven per stable release, plus the weekly
   signing check), so a branch rule alone is the recommended setup.

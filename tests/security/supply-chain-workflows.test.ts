@@ -256,6 +256,48 @@ describe('supply-chain workflow invariants', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps `release`-only secrets out of workflows that run outside that environment', () => {
+    // These live only in the main-only `release` environment once #1286's
+    // settings are applied, so any other workflow that reads them breaks when
+    // the repository copies are deleted. RELEASE_PR_APP_*, CLOUDFLARE_ACCOUNT_ID
+    // and WORKER_PROXY_TOKEN stay repository secrets (docs/CI_CD.md §6), because
+    // the merge bots, PR previews and the docs deploy read them. A read is fine
+    // as the fallback of a repository secret (`secrets.X || secrets.<this>`).
+    const releaseOnly = [
+      'CLOUDFLARE_API_TOKEN',
+      'CSC_LINK',
+      'CSC_KEY_PASSWORD',
+      'WIN_CSC_LINK',
+      'WIN_CSC_KEY_PASSWORD',
+      'APPLE_ID',
+      'APPLE_APP_SPECIFIC_PASSWORD',
+      'APPLE_TEAM_ID',
+      'SENTRY_DSN',
+      'SENTRY_AUTH_TOKEN',
+      'SENTRY_ORG',
+      'SENTRY_PROJECT',
+    ];
+    const releaseFlow = new Set([
+      'release.yml',
+      'release-desktop.yml',
+      'release-web.yml',
+      'release-feed.yml',
+      'release-signing-check.yml',
+    ]);
+    const read = new RegExp(`(\\|\\|\\s*)?secrets\\.(${releaseOnly.join('|')})\\b`, 'g');
+    const offenders: string[] = [];
+    for (const { file, source } of workflows) {
+      if (releaseFlow.has(file)) continue;
+      source.split('\n').forEach((line, i) => {
+        if (line.trim().startsWith('#')) return;
+        for (const m of line.matchAll(read)) {
+          if (!m[1]) offenders.push(`${file}:${i + 1} → ${m[2]}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('publishes a stable release from a dispatch on main, never from a pull_request event', () => {
     const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
     expect(release).not.toMatch(/^ {2}pull_request(_target)?:/m);

@@ -115,7 +115,8 @@ review like any other code.
   declares `environment: release`, whose deployment rule allows only `main`,
   so a copy of a workflow edited on another branch can't read them.
   `tests/security/supply-chain-workflows.test.ts` fails when a new job reads
-  one outside the environment.
+  one outside the environment, or when another workflow reads a
+  `release`-only secret without a repository-level fallback.
 
 ### Workflows
 
@@ -159,7 +160,7 @@ These can't be committed. The maintainer applies them; each has its own issue.
 | npmjs.com → `restura-cli` → *Trusted publishing*: GitHub Actions, `dipjyotimetia/restura`, workflow `release.yml` (no environment) | [#1287](https://github.com/dipjyotimetia/restura/issues/1287) | **Before** the first stable release on the new workflow; otherwise `publish-cli` gets 403/404 |
 | npmjs.com → `restura-cli` → *Require 2FA and disallow tokens*; revoke and delete `NPM_TOKEN` | #1287 | After one successful trusted publish |
 | Settings → Environments → `extensions`: deployment rule *tags* `vscode-v*` and `chrome-v*`; move `VSCE_PAT`, `OVSX_PAT`, `CHROME_*` into it | [#1286](https://github.com/dipjyotimetia/restura/issues/1286), [#1288](https://github.com/dipjyotimetia/restura/issues/1288) | Any time. Until the secrets move, the publish jobs still read the repo-level copies |
-| Settings → Environments → `release`: deployment rule *branch* `main` only; add the release secrets (docs/CI_CD.md §6) and `RELEASE_PR_APP_*` to it, run one release, then delete the repo-level copies | [#1286](https://github.com/dipjyotimetia/restura/issues/1286) | Any time after this lands. Until the secrets move, the jobs still read the repo-level copies |
+| Settings → Environments → `release`: deployment rule *branch* `main` only; add the secrets marked `release` in docs/CI_CD.md §6, add the repo secret `CLOUDFLARE_PAGES_API_TOKEN` (Pages-only), run one release, then delete the repo-level copies of the `release` secrets only. `RELEASE_PR_APP_*`, `CLOUDFLARE_ACCOUNT_ID` and `WORKER_PROXY_TOKEN` stay repo secrets: the merge bots, PR previews and the docs deploy read them | [#1286](https://github.com/dipjyotimetia/restura/issues/1286) | Any time after this lands. Until the secrets move, the jobs still read the repo-level copies |
 | Phishing-resistant 2FA on GitHub, npm, Cloudflare, Apple, marketplaces, Google, Sentry | [#1284](https://github.com/dipjyotimetia/restura/issues/1284) | Now |
 | Private credential inventory, scope and expiry for every release secret | [#1285](https://github.com/dipjyotimetia/restura/issues/1285) | Now, then quarterly |
 | `v*` tag ruleset, signed commits on `main`, fork-PR approval, default read-only token, allowed-actions list (add `zizmorcore`) | [#1289](https://github.com/dipjyotimetia/restura/issues/1289) | After this lands. Tags are pushed by **GitHub Actions** (`GITHUB_TOKEN`), and a retry deletes an unpublished tag, so the bypass must cover GitHub Actions |
