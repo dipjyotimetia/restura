@@ -102,7 +102,7 @@ Pick the method in the request's **Auth** tab (**No Auth** reads **Inherit (…)
 
 ## Scripts
 
-Pre-request and test scripts run for every gRPC call type with the same `rs.*` / `pm.*` API as HTTP ([Scripts](/guides/scripts/)), on web and desktop; the CLI runs unary calls only.
+Pre-request and test scripts run for every gRPC call type with the same `rs.*` / `pm.*` API as HTTP ([Scripts](/guides/scripts/)), on web and desktop. The [CLI](/reference/cli/) runs them for unary and server-streaming calls (client and bidi streaming need HTTP/2, which it does not have); its scripts see the same `rs.response.messages`, trailers and `pm.response.statusDetails`, and its reporters list a failed call's error details.
 
 - **Streams** — the pre-request script runs before the stream opens and the test script once it ends. `rs.response.messages` holds every message received (`all()`, `count()`, `idx(i)`, `each(fn)`); `rs.response.code` is the final gRPC status and `rs.response.json()` returns the messages as an array. Each stream also gets one History entry.
 

@@ -1,3 +1,4 @@
+import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import type { Fetcher } from '@shared/protocol/types';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import type { Dispatcher } from 'undici';
@@ -19,6 +20,24 @@ export interface StreamEvent {
 export interface GrpcStatusInfo {
   code: number;
   message: string;
+  /** Decoded google.rpc.Status details of an error (#1100); absent when none were sent. */
+  details?: GrpcStatusDetail[];
+}
+
+/**
+ * A gRPC server stream's counts (#1099): every message received, how many the
+ * retained window kept (the most recent, as in the app), and how many it
+ * dropped from the front past the shared count / byte budget.
+ */
+export interface GrpcStreamSummary {
+  received: number;
+  retained: number;
+  dropped: number;
+}
+
+/** A gRPC server stream's retained messages, parsed JSON (`rs.response.messages`). */
+export interface GrpcStreamCapture extends GrpcStreamSummary {
+  messages: unknown[];
 }
 
 export interface ExecuteOutcome {
@@ -46,6 +65,8 @@ export interface ExecuteOutcome {
    */
   protocolError?: string;
   grpcStatus?: GrpcStatusInfo;
+  /** gRPC server streaming only: the retained inbound messages and their counts. */
+  grpcStream?: GrpcStreamCapture;
   streamEvents?: StreamEvent[];
   /**
    * Set when the CLI refused the request or its answer by a deterministic rule:

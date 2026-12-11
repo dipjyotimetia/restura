@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { grpcDetailLines, grpcStreamNote } from './grpc-details.js';
 import { type ReportedRunResult, redactRunResult } from './redact.js';
 import type { Reporter, RunResult } from './types.js';
 
@@ -52,6 +53,13 @@ export function renderJUnitXml(result: RunResult): string {
     if (failed.length === 0) return '';
     return failed.map((a) => `${a.name}${a.error ? `: ${a.error}` : ''}`).join('\n');
   };
+  // gRPC status details (#1100) and a stream-window note (#1099), one line each.
+  const grpcDetail = (r: ReportedRunResult['requests'][number]): string => {
+    const details = grpcDetailLines(r.grpcStatus?.details);
+    const lines = details.length > 0 ? ['gRPC status details:', ...details] : [];
+    const note = grpcStreamNote(r.grpcStream);
+    return [...lines, ...(note ? [note] : [])].join('\n');
+  };
 
   const cases = reported.requests
     .map((r) => {
@@ -65,7 +73,9 @@ export function renderJUnitXml(result: RunResult): string {
       const failed = (r.assertions ?? []).filter((a) => !a.passed);
 
       if (r.errorMessage) {
-        const detail = escapeXml([r.errorMessage, failureDetail(r)].filter(Boolean).join('\n'));
+        const detail = escapeXml(
+          [r.errorMessage, grpcDetail(r), failureDetail(r)].filter(Boolean).join('\n')
+        );
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><error message="${escapeXml(r.errorMessage)}">${detail}</error></testcase>`;
       }
       if (!r.passed) {
@@ -77,7 +87,7 @@ export function renderJUnitXml(result: RunResult): string {
             : failed.length > 0
               ? `${failed.length} assertion(s) failed`
               : `HTTP ${r.status}`;
-        const detail = escapeXml(failureDetail(r));
+        const detail = escapeXml([grpcDetail(r), failureDetail(r)].filter(Boolean).join('\n'));
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><failure message="${escapeXml(msg)}">${detail}</failure></testcase>`;
       }
       if (r.skipped) {
@@ -87,7 +97,10 @@ export function renderJUnitXml(result: RunResult): string {
         const count = (r.assertions ?? []).length;
         return `    <testcase classname="${cls}" name="${name}" time="${time}"><skipped message="${count} pm.test(s) skipped"/></testcase>`;
       }
-      return `    <testcase classname="${cls}" name="${name}" time="${time}"/>`;
+      const note = grpcStreamNote(r.grpcStream);
+      return note
+        ? `    <testcase classname="${cls}" name="${name}" time="${time}"><system-out>${escapeXml(note)}</system-out></testcase>`
+        : `    <testcase classname="${cls}" name="${name}" time="${time}"/>`;
     })
     .join('\n');
 
