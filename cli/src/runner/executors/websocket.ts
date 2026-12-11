@@ -1,10 +1,14 @@
 import type { IncomingMessage } from 'node:http';
+import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
+import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { validateURL } from '@shared/protocol/url-validation';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
 import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
+import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
+import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import type { ExecuteOptions, ExecuteOutcome, StreamEvent } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
 
@@ -15,7 +19,9 @@ import { preflightRefusal, refusedOutcome } from './variable-guard';
  * guard runs first, and the handshake dials through the DNS-guarded lookup (the
  * same SSRF policy as SSE). The CLI holds the socket open for `wsDurationMs`
  * (or until `wsMaxMessages`) and returns the captured frames as `streamEvents`,
- * which test scripts and assertions read like SSE events.
+ * which test scripts and assertions read like SSE events. The item's effective
+ * auth (#894) becomes handshake headers (an API key in the query goes on the
+ * URL), as in the app; sign-at-wire auth is refused.
  */
 export interface WebSocketSpec {
   url: string;
@@ -83,9 +89,20 @@ export async function executeWebSocketItem(
   }
 
   try {
+    const unsupported = websocketUnsupportedAuthError(req.auth);
+    if (unsupported) return refusedOutcome(unsupported);
+    const auth = await resolveOAuth2Token(
+      await materializeExternalSecretsInAuth(
+        req.auth ? resolveAuthVariables(req.auth, resolve) : req.auth,
+        opts.externalSecretResolver
+      ),
+      oauth2TokenOptions(opts)
+    );
+    const params: Record<string, string> = {};
+    applyAuthHeaders(auth, headers, params);
     return await executeWebSocket(
       {
-        url: toWebSocketUrl(resolve(req.url ?? '')),
+        url: withQueryParams(toWebSocketUrl(resolve(req.url ?? '')), params),
         headers,
         ...(protocols.length > 0 ? { protocols } : {}),
         ...(initialMessage !== undefined ? { initialMessage } : {}),
@@ -102,6 +119,20 @@ export async function executeWebSocketItem(
       errorMessage: err instanceof Error ? err.message : String(err),
     };
   }
+}
+
+/** Set auth query params (an API key `in: query`), replacing same-named ones. */
+function withQueryParams(url: string, params: Record<string, string>): string {
+  const entries = Object.entries(params);
+  if (entries.length === 0) return url;
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return url; // executeWebSocket's URL validation gives the refusal
+  }
+  for (const [key, value] of entries) parsed.searchParams.set(key, value);
+  return parsed.toString();
 }
 
 /** A scheme-less URL gets the send default, then `http(s)` maps to `ws(s)` (as the app's connection does). */

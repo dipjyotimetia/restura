@@ -50,6 +50,12 @@ import { ReflectionIpcConfigSchema } from '../ipc/ipc-validators';
 
 type Handler = (event: unknown, ...args: unknown[]) => Promise<unknown>;
 
+/** The reflection call's args, with its per-attempt metadata built once (#1098). */
+function sentArgs() {
+  const args = mockExecuteConnectReflection.mock.calls[0]?.[0];
+  return { ...args, metadata: args.metadata() };
+}
+
 function reflectHandler(): Handler {
   const call = vi.mocked(ipcMain.handle).mock.calls.find(([ch]) => ch === IPC.grpc.reflect);
   if (!call) throw new Error('reflect handler not registered');
@@ -86,7 +92,7 @@ describe('desktop reflection metadata / auth (#887)', () => {
       ...base,
       metadata: { authorization: 'Bearer inline', 'x-tenant': 'acme' },
     });
-    const args = mockExecuteConnectReflection.mock.calls[0]?.[0];
+    const args = sentArgs();
     expect(args.metadata).toEqual({ authorization: 'Bearer inline', 'x-tenant': 'acme' });
   });
 
@@ -95,8 +101,19 @@ describe('desktop reflection metadata / auth (#887)', () => {
       ...base,
       auth: { type: 'bearer', bearer: { token: { kind: 'handle', id: 'h-1' } } },
     });
-    const args = mockExecuteConnectReflection.mock.calls[0]?.[0];
+    const args = sentArgs();
     expect(args.metadata.authorization).toBe('Bearer resolved-secret');
+  });
+
+  it('signs a fresh WSSE token for each transport attempt (#1098)', async () => {
+    await reflectHandler()(trustedEvent, {
+      ...base,
+      auth: { type: 'wsse', wsse: { username: 'u', password: 'p' } },
+    });
+    const build = mockExecuteConnectReflection.mock.calls[0]?.[0].metadata;
+    const first = build()['x-wsse'];
+    expect(first).toMatch(/^UsernameToken Username="u"/);
+    expect(build()['x-wsse']).not.toBe(first);
   });
 
   it('drops hop-by-hop / proxy headers from reflection metadata', async () => {
@@ -104,7 +121,7 @@ describe('desktop reflection metadata / auth (#887)', () => {
       ...base,
       metadata: { 'proxy-authorization': 'Basic x', connection: 'close', 'x-ok': '1' },
     });
-    const args = mockExecuteConnectReflection.mock.calls[0]?.[0];
+    const args = sentArgs();
     expect(args.metadata).toEqual({ 'x-ok': '1' });
   });
 
@@ -125,7 +142,7 @@ describe('desktop reflection metadata / auth (#887)', () => {
       ...base,
       metadata: { 'Grpc-Timeout': '1n', 'connect-timeout-ms': '1', 'x-ok': '1' },
     });
-    const args = mockExecuteConnectReflection.mock.calls[0]?.[0];
+    const args = sentArgs();
     expect(args.metadata).toEqual({ 'x-ok': '1' });
   });
 

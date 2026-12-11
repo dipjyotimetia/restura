@@ -103,6 +103,62 @@ describe('WebSocket collection items', () => {
     expect(upgradeHeaders.at(-1)?.['x-run']).toBe('run-42');
   });
 
+  it("applies inherited collection auth and the item's own auth to the handshake (#894)", async () => {
+    const authed = (itemAuth: string) => `opencollection: "1.0.0"
+info:
+  name: WS auth
+bundled: true
+request:
+  auth:
+    type: bearer
+    token: "{{tok}}"
+items:
+  - info:
+      type: websocket
+      name: Authed
+    websocket:
+      url: ws://127.0.0.1:${port}/?room=1
+${itemAuth}`;
+    const run = async (name: string, itemAuth: string) => {
+      const file = join(dir, name);
+      await writeFile(file, authed(itemAuth), 'utf8');
+      const sink = collect();
+      const before = upgradeHeaders.length;
+      await runCollection(
+        file,
+        {
+          envVars: { tok: 'col-token' },
+          bail: false,
+          timeoutMs: 2000,
+          allowLocalhost: true,
+          wsDurationMs: 1000,
+          wsMaxMessages: 1,
+        },
+        sink.reporter
+      );
+      return { req: sink.result().requests[0], sent: upgradeHeaders.slice(before) };
+    };
+
+    const inherited = await run('inherit.yaml', '');
+    expect(inherited.req?.status).toBe(101);
+    expect(inherited.sent.at(-1)?.authorization).toBe('Bearer col-token');
+
+    const own = await run(
+      'own.yaml',
+      '      auth:\n        type: apikey\n        key: X-Key\n        value: own-key\n        placement: header\n'
+    );
+    expect(own.sent.at(-1)?.['x-key']).toBe('own-key');
+    expect(own.sent.at(-1)?.authorization).toBeUndefined();
+
+    const refused = await run(
+      'wsse.yaml',
+      '      auth:\n        type: wsse\n        username: u\n        password: p\n'
+    );
+    expect(refused.req?.passed).toBe(false);
+    expect(refused.req?.errorMessage).toMatch(/WSSE auth can't be applied to WebSocket/);
+    expect(refused.sent).toEqual([]);
+  });
+
   it('refuses a loopback target without --allow-localhost (SSRF guard)', async () => {
     const file = join(dir, 'ssrf.yaml');
     await writeFile(file, collection(`ws://127.0.0.1:${port}`), 'utf8');

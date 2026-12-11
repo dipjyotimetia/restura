@@ -373,6 +373,7 @@ const WEBSOCKET_FIELDS = {
   templates: 'roundtrip',
   options: 'roundtrip',
   frameAssertion: 'roundtrip',
+  auth: 'roundtrip',
 } as const satisfies Record<keyof WebSocketRequest, FieldPolicy>;
 
 const WEBSOCKET_FIXTURE: Required<WebSocketRequest> = {
@@ -397,6 +398,7 @@ const WEBSOCKET_FIXTURE: Required<WebSocketRequest> = {
     perMessageDeflate: false,
   },
   frameAssertion: { enabled: true, script: 'rs.test("ok", () => {});' },
+  auth: { type: 'api-key', apiKey: { key: 'X-Api-Key', value: '{{wsKey}}', in: 'header' } },
 };
 
 const SOCKETIO_FIELDS = {

@@ -24,4 +24,6 @@ export const CREDENTIAL_HEADER_NAMES: readonly string[] = [
   'apikey',
   'api_key',
   'private-token',
+  // WSSE UsernameToken (PasswordText carries the password itself).
+  'x-wsse',
 ];

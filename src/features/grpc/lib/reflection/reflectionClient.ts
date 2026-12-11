@@ -1,12 +1,9 @@
+import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
 import { isElectron, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import type { AuthConfig, GrpcRequest, ReflectionResult, ReflectionServiceInfo } from '@/types';
 import { GrpcStatusCode } from '@/types';
-import {
-  GrpcClientError,
-  grpcAuthNeedsMainSideApply,
-  prepareGrpcRequest,
-  relayErrorStatus,
-} from '../grpcClient';
+import { grpcMainSideAuth, withWsse } from '../grpcAuth';
+import { GrpcClientError, prepareGrpcRequest, relayErrorStatus } from '../grpcClient';
 import { type GrpcTlsOptions, resolveGrpcTls } from '../grpcTls';
 import {
   cacheMessageTypes,
@@ -29,10 +26,13 @@ export interface ReflectionCredentials {
   /** Resolved metadata, incl. inline auth headers (lowercase keys). */
   metadata: Record<string, string>;
   /**
-   * Present only when the auth carries a SecretRef handle the renderer can't
-   * read: desktop resolves it main-side; web rejects it (handles are desktop-only).
+   * Present when the auth carries a SecretRef handle the renderer can't read,
+   * or is WSSE: desktop applies it main-side per reflection call; web rejects a
+   * handle (handles are desktop-only).
    */
   auth?: AuthConfig;
+  /** Inline WSSE credentials: the web relay builds a fresh x-wsse header per call (#1098). */
+  wsse?: GrpcWsseCredential;
 }
 
 /**
@@ -49,7 +49,8 @@ export function reflectionCredentialsFor(
   const { metadata } = prepareGrpcRequest({ ...request, message: '' }, resolveVariables);
   return {
     metadata,
-    ...(grpcAuthNeedsMainSideApply(request.auth) ? { auth: request.auth } : {}),
+    ...(grpcMainSideAuth(request.auth) ? { auth: request.auth } : {}),
+    ...withWsse(request.auth),
   };
 }
 
@@ -300,7 +301,8 @@ export class GrpcReflectionClient {
   private async sendReflectionRequestViaProxy(request: unknown): Promise<RawReflectionResponse> {
     // Handle-backed secrets resolve only in the desktop main process; fail
     // fast instead of reflecting unauthenticated (mirrors makeProxyGrpcRequest).
-    if (this.credentials?.auth) {
+    // Inline WSSE travels as `wsse` (the relay signs it); any other `auth` is a handle.
+    if (this.credentials?.auth && !this.credentials.wsse) {
       throw new GrpcClientError(
         'This credential uses a stored secret handle, which is only available in the Restura desktop app. ' +
           'Switch the credential to an inline value to reflect on the web.',
@@ -319,6 +321,7 @@ export class GrpcReflectionClient {
           request,
           timeout: this.timeout,
           ...(this.credentials?.metadata && { metadata: this.credentials.metadata }),
+          ...(this.credentials?.wsse && { wsse: this.credentials.wsse }),
         }),
         signal: controller.signal,
       });

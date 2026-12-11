@@ -74,11 +74,45 @@ describe('WebSocketClient connect', () => {
       connectionId,
       'wss://col.example.com/ws',
       undefined,
-      { 'X-Tok': 'ft' }
+      { 'X-Tok': 'ft' },
+      undefined
     );
     // The stored template is untouched.
     expect(useWebSocketStore.getState().connections[connectionId]?.headers[0]?.value).toBe(
       '{{folderTok}}'
+    );
+  });
+
+  it('sends its auth, or the folder auth it inherits, as a handshake header (#894)', async () => {
+    const connectionId = openTabInCollection();
+    useWebSocketStore.getState().updateConnectionUrl(connectionId, 'wss://{{host}}/ws');
+    const folder = useCollectionStore.getState().collections[0]!.items[0]!;
+    useCollectionStore.getState().updateAnyCollectionItem(folder.id, {
+      auth: { type: 'bearer', bearer: { token: '{{folderTok}}' } },
+    });
+    const { unmount } = render(<WebSocketClient />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(manager.connect).toHaveBeenLastCalledWith(
+      connectionId,
+      'wss://col.example.com/ws',
+      undefined,
+      { Authorization: 'Bearer ft' },
+      undefined
+    );
+    unmount();
+
+    useWebSocketStore.getState().setAuth(connectionId, {
+      type: 'api-key',
+      apiKey: { key: 'X-Key', value: 'own', in: 'header' },
+    });
+    render(<WebSocketClient />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(manager.connect).toHaveBeenLastCalledWith(
+      connectionId,
+      'wss://col.example.com/ws',
+      undefined,
+      { 'X-Key': 'own' },
+      undefined
     );
   });
 
@@ -104,5 +138,20 @@ describe('WebSocketClient connect', () => {
         .connections[connectionId]?.messages.map((m) => m.content)
         .join()
     ).toContain('boom');
+  });
+  it('asks before a ws:// handshake carries auth whose name is not credential-shaped (#898)', async () => {
+    const connectionId = openTabInCollection();
+    useWebSocketStore.getState().updateConnectionUrl(connectionId, 'ws://insecure.local/ws');
+    useWebSocketStore.getState().setAuth(connectionId, {
+      type: 'api-key',
+      apiKey: { key: 'X-Tenant', value: 'own', in: 'header' },
+    });
+    render(<WebSocketClient />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Connect' }));
+    expect(
+      await screen.findByText('Send credentials over an unencrypted connection?')
+    ).toBeInTheDocument();
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(manager.connect).not.toHaveBeenCalled();
   });
 });

@@ -28,6 +28,7 @@ import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { resolveUrlHostnameSafe } from '../security/dns-guard';
 import { getExecutionPolicy } from '../security/execution-policy';
 import type { GrpcTlsConfig } from './grpc-credentials';
+import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
 import {
   combinedErrorMessage,
   isProtocolRejectionError,
@@ -109,7 +110,7 @@ export interface ConnectUnaryArgs extends WireProtocolArgs {
   descriptors?: string[];
   protoContent?: string;
   message: unknown;
-  metadata: Record<string, string>;
+  metadata: ConnectMetadata;
   timeoutMs?: number;
   /** Gzip-compress outbound messages. */
   useCompression?: boolean;
@@ -161,7 +162,7 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
     const trailers: Record<string, string> = {};
     try {
       const res = await invoke(inputFromJson(method, args.message), {
-        headers: args.metadata,
+        headers: attemptMetadata(args.metadata),
         ...(args.signal ? { signal: args.signal } : {}),
         ...(args.timeoutMs ? { timeoutMs: args.timeoutMs } : {}),
         onHeader: (h: Headers) => Object.assign(headers, flattenHeaders(h)),
@@ -276,7 +277,7 @@ export interface ConnectStreamArgs extends WireProtocolArgs {
   protoContent?: string;
   /** Single request message for server-streaming; ignored for client/bidi. */
   message: unknown;
-  metadata: Record<string, string>;
+  metadata: ConnectMetadata;
   timeoutMs?: number;
   /** Gzip-compress outbound messages. */
   useCompression?: boolean;
@@ -360,8 +361,7 @@ export function runConnectStream(
       throw new Error(`Method "${args.method}" is unary — use the unary path, not a stream`);
     }
 
-    // Hold a retryable attempt's response metadata until it produces a message
-    // or turns out to be the terminal attempt.
+    // Hold a retryable attempt's response metadata until it yields a message or is the last attempt.
     let heldHeaders: Record<string, string> | null = null;
     let heldTrailers: Record<string, string> | null = null;
     const flushHeld = (): void => {
@@ -376,7 +376,7 @@ export function runConnectStream(
     };
 
     const callOpts = {
-      headers: args.metadata,
+      headers: attemptMetadata(args.metadata),
       signal: controller.signal,
       ...(args.timeoutMs ? { timeoutMs: args.timeoutMs } : {}),
       onHeader: (h: Headers) => {
@@ -606,7 +606,7 @@ export interface ConnectReflectionArgs {
   version: 'v1' | 'v1alpha';
   /** ServerReflectionRequest oneof, e.g. { fileContainingSymbol } or { listServices }. */
   request: Record<string, unknown>;
-  metadata?: Record<string, string>; // request metadata + resolved auth (#887)
+  metadata?: ConnectMetadata; // request metadata + resolved auth (#887)
   timeoutMs: number;
   transport?: Transport;
   /** Inject the Connect-fallback transport for tests (second attempt). */
@@ -646,7 +646,7 @@ export async function executeConnectReflection(
     }
 
     try {
-      const callOptions = { timeoutMs: args.timeoutMs, headers: args.metadata };
+      const callOptions = { timeoutMs: args.timeoutMs, headers: attemptMetadata(args.metadata) };
       const stream = invoke(once(), callOptions) as AsyncIterable<unknown>;
       for await (const resp of stream) {
         noteSettled(args, attempt, rejection?.protocol === 'grpc');

@@ -664,7 +664,7 @@ describe('opaque OpenCollection items — bag-only auth is counted and redacted'
     expect(countCollectionInlineSecrets(stripRoot(imported))).toBe(1);
   });
 
-  it('counts an imported opaque WebSocket item alongside a typed item', () => {
+  it('counts an imported WebSocket item alongside a typed item', () => {
     const imported = ocToInternal({
       opencollection: '1.0.0',
       info: { name: 'Mixed' },
@@ -676,8 +676,22 @@ describe('opaque OpenCollection items — bag-only auth is counted and redacted'
         wsBag(opaqueAuths.wsse!),
       ],
     } as never);
-    expect(countCollectionInlineSecrets(imported)).toBe(2);
-    expect(countCollectionInlineSecrets(stripRoot(imported))).toBe(2);
+    // WebSocket auth is typed since #894, and both bag paths still count the
+    // item's bag copy: an over-count, the safe direction for the warning.
+    expect(countCollectionInlineSecrets(imported)).toBe(3);
+    expect(countCollectionInlineSecrets(stripRoot(imported))).toBe(3);
+  });
+
+  it('counts a WebSocket item imported before #894 (auth only in its bag)', () => {
+    const imported = ocToInternal({
+      opencollection: '1.0.0',
+      info: { name: 'Old' },
+      items: [wsBag(opaqueAuths.bearer!)],
+    } as never);
+    const old = stripRoot(imported);
+    const item = old.items[0] as { request: { auth?: unknown } };
+    item.request.auth = { type: 'none' };
+    expect(countCollectionInlineSecrets(old)).toBe(1);
   });
 
   it('counts SSE/MCP extension entries once (typed via x-restura-sse / x-restura-mcp)', () => {

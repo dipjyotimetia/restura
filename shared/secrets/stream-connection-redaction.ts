@@ -13,12 +13,15 @@
  *   same rule at every depth (`redactAuthJson`).
  * - `{{var}}`-only values are pointers, not secrets, and survive.
  * - The URL loses `user:pass@` userinfo and credential-named query values.
+ * - WebSocket `auth` (#894) loses its inline secret fields, as for HTTP requests.
  */
 import {
   REFERENCE_ONLY_VALUE,
   redactUrlCredentialsForStorage,
 } from '../collections/postman/text-redaction';
+import type { AuthConfig } from '../types';
 import { redactSecretKeyValues, type SecretableRow } from './key-value-redaction';
+import { redactAuthConfigSecrets } from './request-secret-slots';
 import { redactAuthJson } from './stream-preset-redaction';
 
 const isReference = (value: string): boolean => REFERENCE_ONLY_VALUE.test(value.trim());
@@ -44,12 +47,15 @@ const rowsOf = <T>(value: T[] | undefined): T[] | undefined =>
 
 /** Copy of a WebSocket connection with credential values blanked. */
 export function redactWebSocketConnectionCredentials<
-  T extends { url?: string; headers?: SecretableRow[] },
+  T extends { url?: string; headers?: SecretableRow[]; auth?: AuthConfig },
 >(connection: T): T {
   const next = { ...connection };
   if (typeof connection.url === 'string') next.url = redactUrlCredentialsForStorage(connection.url);
   const headers = rowsOf(connection.headers);
   if (headers) next.headers = redactNamedRows(headers);
+  if (connection.auth && typeof connection.auth === 'object') {
+    next.auth = redactAuthConfigSecrets(connection.auth);
+  }
   return next;
 }
 

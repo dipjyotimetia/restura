@@ -10,8 +10,7 @@ import type {
   WebSocketRequest,
 } from '../../types';
 import { arr, description, isObj, type ParseContext, type Raw, str } from './common';
-import { keepBrokerAuth } from './parse-v3-protocols';
-import { keepExamples, rows, scrub } from './parse-v3-shared';
+import { convertAuth, keepExamples, rows, scrub } from './parse-v3-shared';
 import { PostmanReportBuilder } from './report';
 import { attachPostmanSidecar, getPostmanSidecar, type PostmanSidecar } from './sidecar';
 
@@ -23,8 +22,8 @@ import { attachPostmanSidecar, getPostmanSidecar, type PostmanSidecar } from './
  * reconnect knobs. Everything else (handshake timeout, max payload, strictSSL,
  * Socket.IO client version, event descriptions, message encodings
  * Restura cannot send) is kept scrubbed in the sidecar's `leftovers` and
- * reported; export restores it. Postman WebSocket auth has no Restura slot:
- * it is kept bag-only (like broker auth) and reported as unsupported.
+ * reported; export restores it. WebSocket auth maps onto the connection's own
+ * handshake auth (#894), the same way as an HTTP or gRPC request's.
  */
 
 const WS_FORMATS: Record<string, WebSocketPresetFormat> = {
@@ -94,7 +93,7 @@ export function convertWebSocket(
 ): { req: WebSocketRequest; inherits: false } {
   const settings = isObj(raw.settings) ? raw.settings : {};
   const leftovers: Raw = {};
-  keepBrokerAuth(raw, name, sidecar, ctx);
+  const authOut = convertAuth(raw.auth, name, sidecar, ctx);
   const url = urlWithQuery(str(raw.url), raw.queryParams, leftovers);
   const encodings: Raw[] = [];
   const templates: WebSocketPresetMessage[] = arr(raw.messages)
@@ -130,6 +129,7 @@ export function convertWebSocket(
     message: first ? { body: first.body, format: first.format } : { body: '', format: 'text' },
     templates,
   };
+  if (authOut.auth && authOut.auth.type !== 'none') req.auth = authOut.auth;
   const options: WebSocketPresetOptions = {};
   const count = nonNeg(retry.count);
   const delay = nonNeg(retry.delay);

@@ -273,10 +273,9 @@ function tlsFromConfig(config: GrpcRequestConfig): GrpcTlsConfig {
 }
 
 /**
- * Merge handle-backed auth resolved main-side into the gRPC metadata record.
- * The renderer drops SecretRef-handle credentials (it can't read plaintext);
- * when `auth` is present we resolve it here via the OS keychain and add the
- * resulting header(s) as lowercase metadata keys (gRPC's canonical form).
+ * Merge handle-backed auth (WSSE included, #1098) into the gRPC metadata: the
+ * renderer drops SecretRef-handle credentials, so we resolve them here via the
+ * OS keychain and add lowercase metadata keys (gRPC's canonical form).
  * api-key `in:'query'` placement has no meaning for gRPC, so params are dropped.
  */
 export function mergeMainSideAuth(
@@ -286,6 +285,7 @@ export function mergeMainSideAuth(
   if (!auth) return metadata;
   const { headers } = applyNonSignAtWireAuth(auth as Parameters<typeof applyNonSignAtWireAuth>[0], {
     basicRequiresUsername: true,
+    signWsse: true,
   });
   if (Object.keys(headers).length === 0) return metadata;
   const merged = { ...metadata };
@@ -306,7 +306,7 @@ function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = 
     descriptors: config.descriptors,
     protoContent: config.protoContent,
     message: config.message,
-    metadata: mergeMainSideAuth(config.metadata, config.auth),
+    metadata: () => mergeMainSideAuth(config.metadata, config.auth), // fresh per attempt (#1098)
     // 0 / undefined = no deadline (grpc-connect only sets a truthy timeoutMs).
     timeoutMs,
     useCompression: config.useCompression,

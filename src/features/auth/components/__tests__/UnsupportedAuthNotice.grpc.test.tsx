@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { AuthConfig, GrpcRequest } from '@/types';
-import { GrpcUnsupportedAuthNotice } from '../GrpcUnsupportedAuthNotice';
+import { UnsupportedAuthNotice } from '../UnsupportedAuthNotice';
 
 const request: GrpcRequest = {
   id: 'grpc-1',
@@ -19,7 +19,7 @@ const request: GrpcRequest = {
 
 afterEach(() => useCollectionStore.setState({ collections: [] }));
 
-describe('GrpcUnsupportedAuthNotice (#900)', () => {
+describe('UnsupportedAuthNotice for gRPC (#900)', () => {
   it.each<[AuthConfig, RegExp]>([
     [
       {
@@ -29,9 +29,9 @@ describe('GrpcUnsupportedAuthNotice (#900)', () => {
       /AWS Signature/,
     ],
     [{ type: 'digest', digest: { username: 'u', password: 'p' } }, /Digest/],
-    [{ type: 'wsse', wsse: { username: 'u', password: 'p' } } as AuthConfig, /WSSE/],
+    [{ type: 'ntlm', ntlm: { username: 'u', password: 'p' } } as AuthConfig, /NTLM/],
   ])('warns for %o', (auth, label) => {
-    render(<GrpcUnsupportedAuthNotice request={{ ...request, auth }} />);
+    render(<UnsupportedAuthNotice protocol="grpc" request={{ ...request, auth }} />);
     const notice = screen.getByTestId('grpc-auth-unsupported-warning');
     expect(notice).toHaveTextContent(label);
     expect(notice).toHaveTextContent(/not supported for gRPC/);
@@ -39,7 +39,8 @@ describe('GrpcUnsupportedAuthNotice (#900)', () => {
 
   it('renders nothing for supported auth', () => {
     const { container } = render(
-      <GrpcUnsupportedAuthNotice
+      <UnsupportedAuthNotice
+        protocol="grpc"
         request={{ ...request, auth: { type: 'bearer', bearer: { token: 't' } } }}
       />
     );
@@ -67,7 +68,7 @@ describe('GrpcUnsupportedAuthNotice (#900)', () => {
         },
       ],
     });
-    render(<GrpcUnsupportedAuthNotice request={request} />);
+    render(<UnsupportedAuthNotice protocol="grpc" request={request} />);
     expect(screen.getByTestId('grpc-auth-unsupported-warning')).toHaveTextContent(
       /Inherited from AWS: AWS Signature/
     );

@@ -55,13 +55,15 @@ async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawRe
   // Handle-backed credentials resolve here (after the SSRF pre-flight, as on
   // the call path) via the OS keychain — the plaintext never reaches the
   // renderer — and hop-by-hop / proxy headers are dropped first.
-  let metadata: Record<string, string>;
+  // A function: each transport attempt (native gRPC, then the Connect fallback)
+  // signs its own WSSE UsernameToken (#1098). It runs once here so a setup
+  // failure is reported as such.
+  let metadata: () => Record<string, string>;
   try {
     const auth = await materializeExternalProtocolAuth(policyConfig.auth);
-    metadata = mergeMainSideAuth(
-      sanitizeRequestHeaders(dropReservedReflectionMetadata(policyConfig.metadata)),
-      auth
-    );
+    const base = sanitizeRequestHeaders(dropReservedReflectionMetadata(policyConfig.metadata));
+    metadata = () => mergeMainSideAuth(base, auth);
+    metadata();
   } catch (err) {
     return {
       errorResponse: {

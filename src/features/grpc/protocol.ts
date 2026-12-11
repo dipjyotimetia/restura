@@ -313,7 +313,7 @@ export const grpcProtocol: ProtocolModule = {
       descriptors = await discoverDescriptorsForRequest(
         resolve(request.url),
         send.service,
-        reflectionCredentialsFor(request, resolve)
+        reflectionCredentialsFor(send, resolve)
       );
     }
     const isStream = request.methodType !== 'unary';

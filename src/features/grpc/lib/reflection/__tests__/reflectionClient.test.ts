@@ -193,6 +193,32 @@ describe('web relay transport', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
+  it('sends inline WSSE for the relay to sign per call, not a handle refusal (#1098)', async () => {
+    mockFetch.mockResolvedValueOnce(jsonResponse(listResp()));
+    const auth = { type: 'wsse', wsse: { username: 'alice', password: 'p' } } as never;
+    const credentials = reflectionCredentialsFor(
+      {
+        id: 'r',
+        name: 'r',
+        type: 'grpc',
+        url: 'http://h',
+        service: '',
+        method: '',
+        methodType: 'unary',
+        metadata: [],
+        message: '',
+        auth,
+      } as never,
+      (t) => t
+    );
+    expect(credentials.metadata['x-wsse']).toBeUndefined();
+    expect(credentials.auth).toBe(auth);
+    await new GrpcReflectionClient('http://h', 1234, credentials).discoverServices();
+    const body = JSON.parse(String(mockFetch.mock.calls[0]?.[1].body));
+    expect(body.wsse).toEqual({ username: 'alice', password: 'p' });
+    expect(body.auth).toBeUndefined();
+  });
+
   it('sends credential metadata to the relay', async () => {
     mockFetch.mockResolvedValueOnce(jsonResponse(listResp()));
     await new GrpcReflectionClient('http://h', 1234, {

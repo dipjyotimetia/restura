@@ -20,15 +20,19 @@
  * literal `{{name}}` placeholder, and SSE refuses a credential only main could
  * apply instead of connecting anonymously.
  */
-import { authHeaderNames } from '@shared/protocol/request-spec';
+import { resolveEffectiveAuth } from '@shared/auth/inheritance';
+import { authHeaderNames, mergeAuthHeaders } from '@shared/protocol/request-spec';
+import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { referencesSecretVariable } from '@shared/variables/secret-variable-token';
 import { withEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import {
   postmanSendBlockedReason,
   resolveInheritedAuthFor,
 } from '@/features/auth/lib/resolveInheritedAuthFor';
+import { savedItemRequestId } from '@/features/auth/lib/savedItemRequestId';
 import {
   type ReflectionCredentials,
   reflectionCredentialsFor,
@@ -41,10 +45,11 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron } from '@/lib/shared/platform';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
-import type { GrpcRequest, KeyValue, McpRequest, SseRequest } from '@/types';
+import type { AuthConfig, GrpcRequest, KeyValue, McpRequest, SseRequest } from '@/types';
 
 /** An explicit refusal: nothing may connect. `error` is user-facing. */
 export interface ConnectRefusal {
@@ -178,20 +183,71 @@ export function resolveSseConnect(
 
 export interface WebSocketConnectSpec {
   url: string;
-  /** Resolved handshake headers (empty when none are configured). */
+  /** Resolved handshake headers, auth headers included (empty when none). */
   headers: Record<string, string>;
+  /**
+   * Header auth whose secret only the desktop main process can read (keychain
+   * handle or external ref): it resolves and applies it to the handshake.
+   */
+  mainSideAuth?: AuthConfig;
+  /**
+   * Auth applies to this handshake (own or inherited), so a cleartext `ws://`
+   * connect must confirm even when no header name looks like a credential.
+   */
+  credentialed: boolean;
 }
 
-/** WebSocket handshake URL + headers, resolved with the full active scope. */
+/**
+ * WebSocket handshake URL + headers, resolved with the full active scope, plus
+ * the connection's auth (#894): its own, or the folder / collection auth the
+ * saved item inherits. Header auth becomes handshake headers (an API key in the
+ * query goes on the URL); sign-at-wire auth is refused, since an upgrade
+ * request has nothing to sign.
+ */
 export function resolveWebSocketConnect(
-  connection: { url: string; headers: KeyValue[] },
-  scope: ConnectScope = createConnectScope()
+  connection: { url: string; headers: KeyValue[]; auth?: AuthConfig; savedRequestId?: string },
+  scope: ConnectScope = createConnectScope(),
+  desktop: boolean = hasCapability('websocket.auth')
 ): ConnectResult<WebSocketConnectSpec> {
-  return guarded<WebSocketConnectSpec>(() => ({
-    ok: true,
-    url: resolveField(scope, connection.url, 'URL'),
-    headers: resolveHeaders(scope, connection.headers),
-  }));
+  return guarded<WebSocketConnectSpec>(() => {
+    const own: AuthConfig = connection.auth ?? { type: 'none' };
+    const requestId = savedItemRequestId(connection.savedRequestId);
+    // The Postman send guard (#1232) refuses as for SSE and HTTP, instead of
+    // opening the handshake without the folder's auth.
+    const blocked = requestId ? postmanSendBlockedReason({ id: requestId, auth: own }) : undefined;
+    if (blocked) return { ok: false, error: blocked };
+    const inherited = requestId ? resolveInheritedAuthFor({ id: requestId, auth: own }) : undefined;
+    const effective = resolveEffectiveAuth(own, inherited?.auth);
+    const unsupported = websocketUnsupportedAuthError(effective);
+    if (unsupported) return { ok: false, error: unsupported };
+
+    let url = resolveField(scope, connection.url, 'URL');
+    const headers = resolveHeaders(scope, connection.headers);
+    const auth = resolveAuthVariables(effective, (text) => resolveField(scope, text));
+    const credential = buildAuthCredential(auth);
+    const credentialed = auth.type !== 'none';
+    if (credential.requiresMainSideApply) {
+      if (!desktop) {
+        return {
+          ok: false,
+          error:
+            'This auth uses a keychain-stored or external secret, which only the Restura desktop app can apply to a WebSocket handshake.',
+        };
+      }
+      return { ok: true, url, headers, credentialed, mainSideAuth: pickHeaderAuth(auth) };
+    }
+    mergeAuthHeaders(headers, credential.headers);
+    if (Object.keys(credential.params).length > 0) {
+      try {
+        const u = new URL(url);
+        for (const [k, v] of Object.entries(credential.params)) u.searchParams.set(k, v);
+        url = u.toString();
+      } catch {
+        // Not yet an absolute URL: leave it for the manager's validation error.
+      }
+    }
+    return { ok: true, url, headers, credentialed };
+  });
 }
 
 export interface McpConnectSpec {

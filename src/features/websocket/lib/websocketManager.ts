@@ -13,6 +13,7 @@ import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
+import type { AuthConfig } from '@/types';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
 import { reportRefusedSend } from './reportRefusedSend';
 import {
@@ -39,6 +40,8 @@ interface ConnectArgs {
   url: string;
   protocols?: string[] | undefined;
   headers?: Record<string, string> | undefined;
+  /** Handle-backed handshake auth applied in main (#894); desktop only. */
+  auth?: AuthConfig | undefined;
 }
 
 /**
@@ -118,9 +121,10 @@ class WebSocketManager {
     connectionId: string,
     url: string,
     protocols?: string[],
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    auth?: AuthConfig
   ): void {
-    this.open(connectionId, { url, protocols, headers }, false);
+    this.open(connectionId, { url, protocols, headers, auth }, false);
   }
 
   /** `isReconnect` keeps the attempt counter so maxReconnectAttempts is honoured. */
@@ -144,7 +148,7 @@ class WebSocketManager {
     // renderer's CSP forbids direct ws: connections in the packaged app, and
     // the main-process path adds custom headers + the DNS-pinned SSRF guard.
     if (isElectron()) {
-      this.connectViaElectron(connectionId, url, headers ?? {}, protocols, isReconnect);
+      this.connectViaElectron(connectionId, args, isReconnect);
       return;
     }
 
@@ -160,13 +164,13 @@ class WebSocketManager {
     if (!isReconnect) store.setReconnectAttempts(connectionId, 0);
 
     // Browser path: the WebSocket API has no handshake-header support, so any
-    // configured headers are silently unusable here — say so instead of
-    // letting an Authorization header vanish without a trace.
+    // configured headers (auth headers included) are unusable here — say so
+    // instead of letting an Authorization header vanish without a trace.
     if (headers && Object.keys(headers).length > 0) {
       store.addMessage(
         connectionId,
         'system',
-        'Custom handshake headers are not supported by the browser WebSocket API and were NOT sent. Use the desktop app to send handshake headers.'
+        'Custom handshake headers, including auth headers, are not supported by the browser WebSocket API and were NOT sent. Use the desktop app to send handshake headers, or an API key sent as a query parameter.'
       );
     }
 
@@ -402,13 +406,8 @@ class WebSocketManager {
     return ws?.readyState === WebSocket.OPEN;
   }
 
-  private connectViaElectron(
-    connectionId: string,
-    url: string,
-    headers: Record<string, string>,
-    protocols: string[] | undefined,
-    isReconnect: boolean
-  ): void {
+  private connectViaElectron(connectionId: string, args: ConnectArgs, isReconnect: boolean): void {
+    const { url, headers = {}, protocols, auth } = args;
     const store = useWebSocketStore.getState();
     const api = getElectronAPI();
     if (!api?.websocket) {
@@ -500,6 +499,7 @@ class WebSocketManager {
         url,
         headers,
         ...(protocols !== undefined ? { protocols } : {}),
+        ...(auth ? { auth } : {}),
         // #923: desktop-only toggle; unset means the `ws` default (offered).
         ...(store.connections[connectionId]?.perMessageDeflate === false
           ? { perMessageDeflate: false }

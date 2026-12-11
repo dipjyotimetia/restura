@@ -16,6 +16,7 @@
 
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
 import type { ProtocolAuthConfig } from '@shared/protocol/types';
+import { buildWsseHeaderSync } from '@shared/protocol/wsse-header';
 import { requireSecretValueMain } from './required-secret';
 
 type AnyAuth = ProtocolAuthConfig & {
@@ -37,6 +38,11 @@ export interface ApplyAuthOptions {
    * (`shared/protocol/request-spec.ts`).
    */
   basicRequiresUsername?: boolean;
+  /**
+   * Build WSSE as an `X-WSSE` UsernameToken header (fresh nonce per call). gRPC
+   * metadata sets this (#1098); HTTP signs WSSE later in `executeHttpProxy`.
+   */
+  signWsse?: boolean;
 }
 
 /**
@@ -85,8 +91,17 @@ export function applyNonSignAtWireAuth(
     case 'oauth1':
     case 'aws-signature':
     case 'ntlm':
-    case 'wsse':
       return empty;
+    case 'wsse': {
+      const username = auth.wsse?.username ?? '';
+      if (!options.signWsse || !username) return empty;
+      const header = buildWsseHeaderSync({
+        username,
+        password: requireSecretValueMain(auth.wsse?.password) ?? '',
+        ...(auth.wsse?.passwordType ? { passwordType: auth.wsse.passwordType } : {}),
+      });
+      return { headers: { 'X-WSSE': header }, params: {} };
+    }
     default: {
       // Compile-time exhaustiveness: a new ProtocolAuthConfig type must be
       // classified above. At runtime an unknown type still contributes nothing.

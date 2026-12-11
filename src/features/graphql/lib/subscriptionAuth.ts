@@ -14,11 +14,13 @@
  * so plaintext never reaches the renderer. On web they can't be resolved at
  * all and are reported back as `unapplied` instead of being sent literally.
  */
+
 import { authHeaderNames } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import { resolveEffectiveAuth } from '@/features/auth/lib/authInheritance';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { pickHeaderAuth } from '@/features/auth/lib/headerAuth';
 import { resolveAuthVariables } from '@/features/auth/lib/resolveAuthVariables';
 import { resolveInheritedAuthForSend } from '@/features/auth/lib/resolveInheritedAuthFor';
 import {
@@ -66,30 +68,6 @@ export interface SubscriptionHandshakeInput {
   resolveVariables: (text: string) => string;
   /** True on the Electron harness (handles can be resolved main-side). */
   desktop: boolean;
-}
-
-/** Keep only the field the auth type actually uses — nothing else crosses IPC. */
-function pickHeaderAuth(auth: AuthConfig): AuthConfig {
-  switch (auth.type) {
-    case 'bearer':
-      return { type: 'bearer', ...(auth.bearer ? { bearer: auth.bearer } : {}) };
-    case 'basic':
-      return { type: 'basic', ...(auth.basic ? { basic: auth.basic } : {}) };
-    case 'api-key':
-      return { type: 'api-key', ...(auth.apiKey ? { apiKey: auth.apiKey } : {}) };
-    case 'oauth2':
-      return auth.oauth2
-        ? {
-            type: 'oauth2',
-            oauth2: {
-              accessToken: auth.oauth2.accessToken,
-              ...(auth.oauth2.tokenType ? { tokenType: auth.oauth2.tokenType } : {}),
-            },
-          }
-        : { type: 'oauth2' };
-    default:
-      return { type: 'none' };
-  }
 }
 
 /** Plain-string credential fields of a header-shaped auth descriptor. */

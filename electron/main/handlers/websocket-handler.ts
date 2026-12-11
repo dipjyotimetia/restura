@@ -146,8 +146,8 @@ export function registerWebSocketHandlerIPC(): void {
     const validated = validateIpcInput(WsConnectSchema, rawConfig, IPC.ws.connect);
     const connectionId = validated.connectionId;
     const webContentsId = event.sender.id;
-    // GraphQL subscriptions (#878/#882) may carry SecretRef-handle auth and
-    // SecretRef-backed {{vars}} that only main can resolve (ADR-0007).
+    // GraphQL subscriptions (#878/#882) and WebSocket connections (#894) may carry
+    // SecretRef-handle auth and SecretRef-backed {{vars}} that only main can resolve (ADR-0007).
     const materialize = needsWsHandshakeMaterialization(validated);
 
     // Cheap, local and secret-free: a policy rejection never burns a rate token.

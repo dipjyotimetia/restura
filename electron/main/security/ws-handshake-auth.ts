@@ -2,7 +2,8 @@
  * Main-side WebSocket handshake credential materialization (#878, #882).
  *
  * GraphQL subscriptions tunnel `graphql-ws` over the WebSocket IPC bridge and
- * graphql-sse over the SSE IPC bridge. When their auth is backed by a SecretRef handle / external secret, or the
+ * graphql-sse over the SSE IPC bridge; plain WebSocket connections send their
+ * handshake auth over the same bridge (#894). When that auth is backed by a SecretRef handle / external secret, or the
  * URL/headers/auth reference SecretRef-backed `{{vars}}`, the renderer sends
  * only the opaque refs (ADR-0007). This resolves them here, at wire time:
  *

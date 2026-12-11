@@ -103,17 +103,19 @@ describe('Postman v3 websocket-request import (#1209)', () => {
     ]);
   });
 
-  it('keeps auth bag-only and reports leftovers, unsupported auth and strictSSL', () => {
+  it('maps auth into the typed model and reports leftovers and strictSSL', () => {
     const sidecar = getPostmanSidecar(item);
-    expect(sidecar?.authBagOnly).toBe(true);
+    expect(sidecar?.authBagOnly).toBeUndefined();
+    expect(r.auth).toMatchObject({ type: 'bearer', bearer: { token: 'ws-secret' } });
     expect(sidecar?.leftovers).toMatchObject({
       queryParams: [{ key: 'debug', value: 'yes', disabled: true }],
       payloadEncodings: [{ message: 'Doc', contentType: 'xml' }],
       settings: { handshakeTimeout: 1000, strictSSL: false },
     });
     expect(constructs(report.warnings)).toEqual(
-      expect.arrayContaining(['unsupported-auth', 'connection-leftovers', 'security-downgrade'])
+      expect.arrayContaining(['connection-leftovers', 'security-downgrade'])
     );
+    expect(constructs(report.warnings)).not.toContain('unsupported-auth');
     expect(constructs(report.warnings)).not.toContain('unsupported-item-kind');
   });
 

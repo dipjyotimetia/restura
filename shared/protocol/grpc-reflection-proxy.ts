@@ -22,6 +22,7 @@ import { sanitizeRequestHeaders } from './header-policy';
 import { MAX_RESPONSE_SIZE } from './http-proxy';
 import type { Fetcher, FetcherResponse } from './types';
 import { validateURL } from './url-validation';
+import { wsseMetadata } from './wsse-header';
 
 export const REFLECTION_SERVICE_V1 = 'grpc.reflection.v1.ServerReflection';
 export const REFLECTION_SERVICE_V1_ALPHA = 'grpc.reflection.v1alpha.ServerReflection';
@@ -170,9 +171,11 @@ async function reflectOnce(
   // Request metadata/auth (#887) first — hop-by-hop and proxy headers dropped —
   // then the protocol headers via set(), so a user-supplied `content-type`
   // can't merge into an `a, b` value and break the Connect negotiation.
-  const headers = new Headers(
-    sanitizeRequestHeaders(dropReservedReflectionMetadata(spec.metadata))
-  );
+  const headers = new Headers({
+    ...sanitizeRequestHeaders(dropReservedReflectionMetadata(spec.metadata)),
+    // A fresh UsernameToken per upstream call (#1098).
+    ...wsseMetadata(spec.wsse),
+  });
   headers.set('content-type', 'application/connect+json');
   headers.set('connect-protocol-version', '1');
   headers.set('connect-timeout-ms', String(timeout));
