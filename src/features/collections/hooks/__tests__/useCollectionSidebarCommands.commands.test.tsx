@@ -236,11 +236,14 @@ describe('useCollectionSidebarCommands', () => {
       expect(m.downloadJSON).not.toHaveBeenCalled();
     });
 
-    it('exports insomnia with a warnings summary and a +N more suffix', async () => {
+    it('exports insomnia with every warning line listed in the toast', async () => {
       m.getCollectionExportWarnings.mockReturnValue(['w1', 'w2', 'w3']);
       const { result } = setup();
       await act(() => result.current.handleExportCollection('c1', 'insomnia'));
-      expect(m.toast.warning).toHaveBeenCalledWith('w1 (+2 more)');
+      expect(m.toast.warning).toHaveBeenCalledWith(
+        'Insomnia export: 3 warnings',
+        expect.objectContaining({ description: '• w1\n• w2\n• w3' })
+      );
       expect(m.downloadJSON).toHaveBeenCalledWith({ insomnia: true }, 'Col.insomnia.json');
     });
 
@@ -248,7 +251,10 @@ describe('useCollectionSidebarCommands', () => {
       m.getCollectionExportWarnings.mockReturnValue(['only']);
       const { result } = setup();
       await act(() => result.current.handleExportCollection('c1', 'opencollection'));
-      expect(m.toast.warning).toHaveBeenCalledWith('only');
+      expect(m.toast.warning).toHaveBeenCalledWith(
+        'OpenCollection export: only',
+        expect.not.objectContaining({ description: expect.anything() })
+      );
       expect(m.downloadText).toHaveBeenCalledWith(
         'yaml',
         'Col.opencollection.yaml',
@@ -365,7 +371,7 @@ describe('useCollectionSidebarCommands', () => {
         expect(m.toast.warning).not.toHaveBeenCalled();
       });
 
-      it('downloads OpenAPI and shows the first warning with a count of the rest', async () => {
+      it('downloads OpenAPI and lists every warning in the toast', async () => {
         m.exportCollectionAsOpenApi.mockReturnValueOnce({
           data: { openapi: '3.0.0' },
           warnings: ['first warning', 'second', 'third'],
@@ -373,7 +379,10 @@ describe('useCollectionSidebarCommands', () => {
         const { result } = setup();
         await act(() => result.current.performExport(col(), 'openapi'));
         expect(m.downloadJSON).toHaveBeenCalledWith({ openapi: '3.0.0' }, 'Col.openapi.json');
-        expect(m.toast.warning).toHaveBeenCalledWith('first warning (+2 more)');
+        expect(m.toast.warning).toHaveBeenCalledWith(
+          'OpenAPI export: 3 warnings',
+          expect.objectContaining({ description: '• first warning\n• second\n• third' })
+        );
       });
     });
 
@@ -421,7 +430,10 @@ describe('useCollectionSidebarCommands', () => {
         m.zipEntries.mockResolvedValue(new Blob(['z']));
         const { result } = setup();
         await act(() => result.current.performExport(col(), 'bruno' as never));
-        expect(m.toast.warning).toHaveBeenCalledWith('Bruno export: first (+1 more)');
+        expect(m.toast.warning).toHaveBeenCalledWith(
+          'Bruno export: 2 warnings',
+          expect.objectContaining({ description: '• first\n• second' })
+        );
       });
 
       it('shows a single Bruno warning without a suffix', async () => {
@@ -433,7 +445,7 @@ describe('useCollectionSidebarCommands', () => {
         m.zipEntries.mockResolvedValue(new Blob(['z']));
         const { result } = setup();
         await act(() => result.current.performExport(col(), 'bruno' as never));
-        expect(m.toast.warning).toHaveBeenCalledWith('Bruno export: solo');
+        expect(m.toast.warning).toHaveBeenCalledWith('Bruno export: solo', expect.any(Object));
       });
 
       const desktop = (overrides: Record<string, unknown> = {}) => ({

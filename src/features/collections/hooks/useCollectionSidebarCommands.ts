@@ -28,10 +28,24 @@ import type { RunnerScope } from '../components/CollectionRunnerDialog';
 import type { SettingsTarget } from '../components/CollectionSettingsDialog';
 import type { ExportFormat } from '../components/SidebarCollectionsPanel';
 import { copyBrokerPresetSecrets, DUPLICATE_CREDENTIALS_FAILED } from '../lib/brokerPresets';
+import { formatExportWarningsToast, summarizeBrunoExportWarnings } from '../lib/exportWarnings';
 import { duplicateCollection } from '../lib/itemFactory';
 import { buildMockRoutes, buildMockRoutesFromSpec, mergeMockRoutes } from '../lib/mockRoutes';
 import { isNameTaken, siblingNamesOfItem, uniqueName } from '../lib/names';
 import { savePostmanV3Export, savePostmanV21Export } from '../lib/postmanV3Export';
+
+/** One toast per export that lists every warning line (each names its items, #909). */
+function showExportWarnings(warnings: readonly string[], label: string): void {
+  const formatted = formatExportWarningsToast(warnings, label);
+  if (!formatted) return;
+  toast.warning(formatted.title, {
+    ...(formatted.description
+      ? { description: formatted.description, descriptionClassName: 'whitespace-pre-line' }
+      : {}),
+    // Long enough to read a list of names.
+    duration: 10_000,
+  });
+}
 
 function findItemById(items: CollectionItem[], id: string): CollectionItem | undefined {
   for (const item of items) {
@@ -185,10 +199,10 @@ export function useCollectionSidebarCommands() {
           format,
           useEnvironmentStore.getState().environments
         );
-        if (warnings.length > 0)
-          toast.warning(
-            `${warnings[0]}${warnings.length > 1 ? ` (+${warnings.length - 1} more)` : ''}`
-          );
+        showExportWarnings(
+          warnings,
+          format === 'insomnia' ? 'Insomnia export' : 'OpenCollection export'
+        );
       }
       if (format === 'postman-v21') {
         if (!savePostmanV21Export(collection)) return;
@@ -211,8 +225,7 @@ export function useCollectionSidebarCommands() {
           ? exportCollectionAsHar(collection)
           : exportCollectionAsOpenApi(collection);
         downloadJSON(exported.data, `${collection.name}.${har ? 'har' : 'openapi.json'}`);
-        const [first, ...rest] = exported.warnings;
-        if (first) toast.warning(`${first}${rest.length > 0 ? ` (+${rest.length} more)` : ''}`);
+        showExportWarnings(exported.warnings, har ? 'HAR export' : 'OpenAPI export');
       } else {
         const { exportBrunoCollection } = await import('../lib/bruno-exporter');
         const exported = await exportBrunoCollection(collection, {
@@ -243,12 +256,7 @@ export function useCollectionSidebarCommands() {
             'application/zip'
           );
         }
-        if (exported.warnings.length > 0) {
-          const first = exported.warnings[0]!;
-          toast.warning(
-            `Bruno export: ${first.message}${exported.warnings.length > 1 ? ` (+${exported.warnings.length - 1} more)` : ''}`
-          );
-        }
+        showExportWarnings(summarizeBrunoExportWarnings(exported.warnings), 'Bruno export');
       }
       warnAboutOmittedWorkflows(collection);
     },
