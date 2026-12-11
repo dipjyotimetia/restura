@@ -86,6 +86,19 @@ describe('useGrpcSchemaDrift — per-tab pending drift', () => {
     expect(result.current.drift).toBeNull();
   });
 
+  it('clearUpload removes the upload from the active tab and clears its drift (#1059)', () => {
+    const { result } = renderHook(() => useGrpcSchemaDrift());
+    act(() => result.current.onServiceReflected(service('A')));
+    expect(result.current.drift).not.toBeNull();
+    act(() => result.current.clearUpload([]));
+    expect(store.updateRequest).toHaveBeenLastCalledWith({
+      schema: undefined,
+      service: '',
+      method: '',
+    });
+    expect(result.current.drift).toBeNull();
+  });
+
   it('shows nothing without an active tab', () => {
     store.activeTabId = null;
     const { result } = renderHook(() => useGrpcSchemaDrift());
