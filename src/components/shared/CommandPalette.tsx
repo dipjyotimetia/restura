@@ -43,6 +43,8 @@ import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
+import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -153,7 +155,6 @@ export default function CommandPalette({
   const updateThemeSetting = useSettingsStore((s) => s.updateSettings);
   const density = useSettingsStore((s) => s.settings.density);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
-  const openTab = useRequestStore((s) => s.openTab);
   const tabs = useRequestStore((s) => s.tabs);
   const switchTab = useRequestStore((s) => s.switchTab);
   const collections = useCollectionStore((s) => s.collections);
@@ -231,9 +232,9 @@ export default function CommandPalette({
         id: `recent-${h.id}`,
         kind: 'request',
         group: 'Recent',
-        name: req.name || req.url || chip.method || req.type.toUpperCase(),
+        name: req.name || historyTarget(h) || chip.method || req.type.toUpperCase(),
         ...chip,
-        onSelect: () => openTab(req, { switchTo: true }),
+        onSelect: () => void openHistoryEntry(h),
       });
       if (seenRecent.size >= 5) break;
     }
@@ -556,7 +557,6 @@ export default function CommandPalette({
     activeTab,
     variables,
     createNewRequest,
-    openTab,
     resolvedTheme,
     setTheme,
     updateThemeSetting,

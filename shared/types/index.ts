@@ -12,6 +12,7 @@ export * from './broker';
 export * from './collection';
 export * from './common';
 export * from './grpc';
+export * from './history';
 export * from './http';
 export * from './import-export';
 export * from './request';
