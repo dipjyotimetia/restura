@@ -27,6 +27,7 @@ secret scanning, required reviewers, secrets).
 | **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
 | **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). A stable publish also runs when the `release/prepare` PR from `restura-bot[bot]` is merged to `main` | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
+| **Release targets**       | `.github/workflows/release-{desktop,docker,web}.yml`| Called by `release.yml` only | Desktop installers and their provenance; Docker image and its provenance; Cloudflare Worker, Pages and docs deploy. |
 | **Release signing check** | `.github/workflows/release-signing-check.yml`    | weekly, manual, signing config on `main` | Signs the macOS app with the real Developer ID cert (no notarize, no publish) so signing regressions surface before release day.                                        |
 | **VS Code extension**     | `.github/workflows/extension-vscode-release.yml` | tag `vscode-v*.*.*` + manual dry-run     | Package + publish `restura-vscode` to the VS Code Marketplace + Open VSX; attach `.vsix` to a GitHub release.                                                           |
 | **Chrome extension**      | `.github/workflows/extension-chrome-release.yml` | tag `chrome-v*.*.*` + manual dry-run     | Build + zip the MV3 bundle, upload to the Chrome Web Store; attach `.zip` to a GitHub release.                                                                          |
@@ -567,7 +568,12 @@ the output and options.
    to the draft) → **attest-desktop**, **build-cli** → **publish-cli**,
    **publish-docker** → **attest-image**, **deploy-web** →
    **publish-release** (flips the draft to public once the required
-   downstream jobs succeed). `attest-desktop` is required. `attest-image` is
+   downstream jobs succeed). Desktop (`desktop`, `attest-desktop`), Docker
+   (`publish-docker`, `attest-image`) and web (`deploy-web`) each run in their
+   own reusable workflow (`release-desktop.yml`, `release-docker.yml`,
+   `release-web.yml`), so a failing target shows as one group in the run.
+   "Re-run failed jobs" still repeats that target and every job that depends
+   on it. `attest-desktop` is required. `attest-image` is
    required only when Docker was opted in; if `publish-docker` and `attest-image`
    are both skipped, the draft can still go public. Jobs that hold
    `id-token: write` (`attest-desktop`, `attest-image`, `publish-cli`) install

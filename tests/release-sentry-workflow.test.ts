@@ -10,6 +10,15 @@ function workflowExpressionFor(source: string, key: string): string {
 
 describe('release workflow Sentry guardrails', () => {
   const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/release.yml'), 'utf8');
+  // release.yml calls one workflow per target; the desktop and Docker jobs live there.
+  const desktopWorkflow = readFileSync(
+    resolve(process.cwd(), '.github/workflows/release-desktop.yml'),
+    'utf8'
+  );
+  const dockerWorkflow = readFileSync(
+    resolve(process.cwd(), '.github/workflows/release-docker.yml'),
+    'utf8'
+  );
 
   it('merges release candidates directly through the App bypass without waiting for candidate CI', () => {
     expect(workflow).toContain('Prepare stable release pull request');
@@ -63,12 +72,14 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('smoke tests Sentry ingest before stable installers publish', () => {
-    const smokeBlock = workflow.slice(
-      workflow.indexOf('Smoke test Sentry ingest'),
-      workflow.indexOf('Install Linux packaging tools')
+    const smokeBlock = desktopWorkflow.slice(
+      desktopWorkflow.indexOf('Smoke test Sentry ingest'),
+      desktopWorkflow.indexOf('Install Linux packaging tools')
     );
 
-    expect(smokeBlock).toContain("if: ${{ needs.release.outputs.is_prerelease == 'false' }}");
+    expect(smokeBlock).toContain("if: ${{ inputs.is_prerelease == 'false' }}");
+    // The caller passes the release job's own prerelease flag through.
+    expect(workflow).toContain('is_prerelease: ${{ needs.release.outputs.is_prerelease }}');
     expect(smokeBlock).toContain('SENTRY_DSN: ${{ secrets.SENTRY_DSN }}');
     expect(smokeBlock).toContain('npm run sentry:smoke');
   });
@@ -81,9 +92,9 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('permits Electron publishing only for the trusted merged release candidate', () => {
-    const desktopPublishBlock = workflow.slice(
-      workflow.indexOf('- name: Build + publish installers'),
-      workflow.indexOf('- name: Attest installer provenance')
+    const desktopPublishBlock = desktopWorkflow.slice(
+      desktopWorkflow.indexOf('- name: Build + publish installers'),
+      desktopWorkflow.indexOf('- name: Attest installer provenance')
     );
 
     expect(desktopPublishBlock).toContain('PUBLISH_FOR_PULL_REQUEST:');
@@ -99,8 +110,10 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('uses the same trusted merged release candidate predicate for signing and publishing', () => {
-    const publishPredicate = workflowExpressionFor(workflow, 'PUBLISH_FOR_PULL_REQUEST');
-    const signingPredicate = workflowExpressionFor(workflow, 'CSC_FOR_PULL_REQUEST');
+    // A called workflow sees the caller's `github` context, so the predicate
+    // still reads the merged release PR.
+    const publishPredicate = workflowExpressionFor(desktopWorkflow, 'PUBLISH_FOR_PULL_REQUEST');
+    const signingPredicate = workflowExpressionFor(desktopWorkflow, 'CSC_FOR_PULL_REQUEST');
 
     expect(signingPredicate).toBe(publishPredicate);
     expect(publishPredicate).toContain("github.event_name == 'pull_request'");
@@ -116,28 +129,28 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('requires Developer ID signing for stable macOS installers', () => {
-    const desktopPublishBlock = workflow.slice(
-      workflow.indexOf('- name: Build + publish installers'),
-      workflow.indexOf('- name: Attest installer provenance')
+    const desktopPublishBlock = desktopWorkflow.slice(
+      desktopWorkflow.indexOf('- name: Build + publish installers'),
+      desktopWorkflow.indexOf('- name: Attest installer provenance')
     );
 
     expect(desktopPublishBlock).toContain(
-      "RESTURA_REQUIRE_SIGNED_MAC: ${{ runner.os == 'macOS' && needs.release.outputs.is_prerelease == 'false' }}"
+      "RESTURA_REQUIRE_SIGNED_MAC: ${{ runner.os == 'macOS' && inputs.is_prerelease == 'false' }}"
     );
   });
 
   it('verifies the packaged stable macOS updater artifact before attestation', () => {
-    const buildIndex = workflow.indexOf('- name: Build + publish installers');
-    const verifyIndex = workflow.indexOf('- name: Verify signed macOS release artifacts');
-    const attestIndex = workflow.indexOf('- name: Attest installer provenance');
+    const buildIndex = desktopWorkflow.indexOf('- name: Build + publish installers');
+    const verifyIndex = desktopWorkflow.indexOf('- name: Verify signed macOS release artifacts');
+    const attestIndex = desktopWorkflow.indexOf('- name: Attest installer provenance');
 
     expect(buildIndex).toBeGreaterThan(-1);
     expect(verifyIndex).toBeGreaterThan(buildIndex);
     expect(attestIndex).toBeGreaterThan(verifyIndex);
 
-    const verificationBlock = workflow.slice(verifyIndex, attestIndex);
+    const verificationBlock = desktopWorkflow.slice(verifyIndex, attestIndex);
     expect(verificationBlock).toContain(
-      "if: ${{ runner.os == 'macOS' && needs.release.outputs.is_prerelease == 'false' }}"
+      "if: ${{ runner.os == 'macOS' && inputs.is_prerelease == 'false' }}"
     );
     expect(verificationBlock).toContain('set -euo pipefail');
     expect(verificationBlock).toContain('test -s "$ZIP"');
@@ -153,18 +166,20 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('publishes npm, Docker, and web only after desktop installers succeed', () => {
-    const needsOf = (job: string) => {
-      const block = workflow.slice(workflow.indexOf(`\n  ${job}:`));
+    const needsOf = (job: string, source = workflow) => {
+      const block = source.slice(source.indexOf(`\n  ${job}:`));
       return block.match(/^ {4}needs: \[([^\]]+)\]/m)?.[1];
     };
-    // Nothing irreversible ships before the installers are signed AND attested.
+    // Nothing irreversible ships before the installers are signed AND attested:
+    // `desktop` calls release-desktop.yml, whose result covers attest-desktop.
+    expect(workflow).toContain('uses: ./.github/workflows/release-desktop.yml');
     for (const job of ['build-cli', 'publish-docker', 'deploy-web']) {
-      expect(needsOf(job), `${job} needs`).toBe('release, desktop, attest-desktop');
+      expect(needsOf(job), `${job} needs`).toBe('release, desktop');
     }
     // publish-cli only ever publishes the tarball build-cli packed.
     expect(needsOf('publish-cli')).toBe('release, build-cli');
-    expect(needsOf('attest-desktop')).toBe('desktop');
-    expect(needsOf('attest-image')).toBe('publish-docker');
+    expect(needsOf('attest-desktop', desktopWorkflow)).toBe('desktop');
+    expect(needsOf('attest-image', dockerWorkflow)).toBe('publish-docker');
     expect(workflow).not.toContain('repair_release_tag');
     expect(workflow).not.toContain('is_repair');
   });

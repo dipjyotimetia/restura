@@ -38,6 +38,9 @@ function repoInstallLines(body: string): string[] {
 
 const RELEASE_WORKFLOWS = [
   'release.yml',
+  'release-desktop.yml',
+  'release-docker.yml',
+  'release-web.yml',
   'release-signing-check.yml',
   'extension-vscode-release.yml',
   'extension-chrome-release.yml',
@@ -65,19 +68,57 @@ describe('supply-chain workflow invariants', () => {
   });
 
   it('keeps provenance and npm publishing in their own artifact-only jobs', () => {
-    const release = workflows.find((w) => w.file === 'release.yml');
-    expect(release).toBeDefined();
-    const jobs = new Map(jobsOf(release?.source ?? '').map((j) => [j.id, j.body]));
+    // release.yml calls one workflow per target (desktop, Docker, web) plus the
+    // release-feed rebuild. A calling job only grants the ceiling for the called
+    // jobs, so the check follows the call: steps that hold `id-token: write`
+    // sit in these jobs only.
+    const releaseSource = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
+    const called = [
+      ...releaseSource.matchAll(/^\s+uses: \.\/\.github\/workflows\/([\w.-]+\.yml)\s*$/gm),
+    ].map((m) => m[1] as string);
+    expect(called.sort()).toEqual([
+      'release-desktop.yml',
+      'release-docker.yml',
+      'release-feed.yml',
+      'release-web.yml',
+    ]);
+    // A called job with no `permissions:` of its own inherits the workflow's
+    // block, and without one the calling job's grant (which can hold
+    // `id-token: write`). Each called file must set its own read-only block.
+    for (const file of called) {
+      const source = workflows.find((w) => w.file === file)?.source ?? '';
+      expect(source, file).toMatch(/^permissions:\s*\n\s+contents: read\s*$/m);
+    }
+    const jobs = new Map<string, string>();
+    for (const file of ['release.yml', ...called]) {
+      const source = workflows.find((w) => w.file === file)?.source;
+      expect(source, file).toBeDefined();
+      for (const job of jobsOf(source ?? '')) {
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(job.body)) {
+          // A calling job runs no steps of its own.
+          expect(job.body, `${file} → ${job.id}`).not.toMatch(/^\s+steps:/m);
+          continue;
+        }
+        jobs.set(`${file} → ${job.id}`, job.body);
+      }
+    }
     const holders = [...jobs]
       .filter(([, body]) => /^\s+id-token: write\b/m.test(body))
       .map(([id]) => id);
-    expect(holders.sort()).toEqual(['attest-desktop', 'attest-image', 'publish-cli']);
-    for (const id of ['attest-desktop', 'attest-image']) {
+    expect(holders.sort()).toEqual([
+      'release-desktop.yml → attest-desktop',
+      'release-docker.yml → attest-image',
+      'release.yml → publish-cli',
+    ]);
+    for (const id of [
+      'release-desktop.yml → attest-desktop',
+      'release-docker.yml → attest-image',
+    ]) {
       expect(jobs.get(id), id).not.toContain('actions/checkout@');
     }
-    expect(jobs.get('publish-cli')).toContain('npm publish "$TARBALL"');
+    expect(jobs.get('release.yml → publish-cli')).toContain('npm publish "$TARBALL"');
     // npm 12 treats a bare `dist-npm/x.tgz` as GitHub shorthand (EALLOWGIT).
-    expect(jobs.get('publish-cli')).toContain('tarballs=(./dist-npm/*.tgz)');
+    expect(jobs.get('release.yml → publish-cli')).toContain('tarballs=(./dist-npm/*.tgz)');
   });
 
   it('drops the checkout token unless a job deliberately pushes', () => {
@@ -151,8 +192,8 @@ describe('supply-chain workflow invariants', () => {
   });
 
   it('attests installers downloaded by exact artifact name, never a pattern', () => {
-    const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
-    const attest = jobsOf(release).find((j) => j.id === 'attest-desktop')?.body ?? '';
+    const desktop = workflows.find((w) => w.file === 'release-desktop.yml')?.source ?? '';
+    const attest = jobsOf(desktop).find((j) => j.id === 'attest-desktop')?.body ?? '';
     expect(attest).not.toMatch(/^\s+pattern:/m);
     expect(attest).not.toContain('merge-multiple');
     for (const os of ['macOS', 'Windows', 'Linux']) {
