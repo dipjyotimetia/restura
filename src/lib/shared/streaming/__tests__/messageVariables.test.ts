@@ -15,6 +15,7 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  pickSecretVariables,
   resolveStreamingText,
   SECRET_MASK,
   type StreamingVariableScope,
@@ -36,6 +37,7 @@ describe('resolveStreamingText', () => {
       display: 'plain {not a var}',
       unresolved: [],
       usedSecret: false,
+      secretRefs: [],
     });
   });
 
@@ -214,5 +216,52 @@ describe('getActiveStreamingVariableScope', () => {
   it('tolerates a resolution without secretNames', () => {
     resolution.current = { values: {}, secretVariables: {} } as never;
     expect(getActiveStreamingVariableScope().secretNames.size).toBe(0);
+  });
+});
+
+describe('resolveStreamingText — desktop secret handles deferred to main (#890)', () => {
+  const handle = { kind: 'handle', id: 'h1' } as const;
+  const deferScope = (values: Record<string, string> = {}): StreamingVariableScope => ({
+    values,
+    secretNames: new Set(),
+    handleNames: new Set(['apiKey']),
+    secretVariables: { apiKey: handle },
+  });
+
+  it('keeps the token in both copies and lists it for main instead of warning', () => {
+    const out = resolveStreamingText(
+      '{"k":"{{apiKey}}","h":"{{host}}"}',
+      deferScope({ host: 'x' }),
+      {
+        json: true,
+        deferSecrets: true,
+      }
+    );
+    expect(out.wire).toBe('{"k":"{{apiKey}}","h":"x"}');
+    expect(out.display).toBe(out.wire);
+    expect(out.secretRefs).toEqual(['apiKey']);
+    expect(out.unresolved).toEqual([]);
+    expect(out.refusal).toBeUndefined();
+    expect(pickSecretVariables(deferScope(), out.secretRefs)).toEqual({ apiKey: handle });
+  });
+
+  it('still reports the handle as unresolved without deferSecrets (web)', () => {
+    const out = resolveStreamingText('{{apiKey}}', deferScope());
+    expect(out.unresolved).toEqual(['apiKey']);
+    expect(out.secretRefs).toEqual([]);
+  });
+
+  it('refuses a secret token that a variable value brought in', () => {
+    const out = resolveStreamingText('send {{leak}}', deferScope({ leak: '{{apiKey}}' }), {
+      deferSecrets: true,
+    });
+    expect(out.refusal).toMatch(/secret variable "apiKey"/);
+  });
+
+  it('refuses a secret token a value completes with the text around it', () => {
+    const out = resolveStreamingText('{{part}}}', deferScope({ part: '{{apiKey}' }), {
+      deferSecrets: true,
+    });
+    expect(out.refusal).toMatch(/apiKey/);
   });
 });

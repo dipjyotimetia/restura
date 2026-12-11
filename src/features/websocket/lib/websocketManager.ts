@@ -3,6 +3,7 @@ import {
   encodeWsBinaryFrame,
   WS_IPC_MAX_MESSAGE_LENGTH,
 } from '@shared/protocol/ws-binary-codec';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import {
   bufferReceivedMessage,
   flushReceivedMessages,
@@ -25,6 +26,7 @@ import {
   WEB_PING_UNSUPPORTED,
   type WsCloseOptions,
 } from './wsControlFrames';
+import { validateWebSocketUrl } from './wsUrl';
 
 /**
  * Every `ws:*` channel of a connection (control frames included), bound and
@@ -36,12 +38,20 @@ const wsChannels = createChannelBinder({
   channels: (id) => connectionChannels(EVENT_PREFIX.ws, id),
 });
 
+export interface WsSendOptions {
+  display?: string;
+  secretVariables?: Record<string, SecretValue>;
+  json?: boolean;
+}
+
 interface ConnectArgs {
   url: string;
   protocols?: string[] | undefined;
   headers?: Record<string, string> | undefined;
   /** Handle-backed handshake auth applied in main (#894); desktop only. */
   auth?: AuthConfig | undefined;
+  /** SecretRefs of `{{secret}}` tokens left in url/headers/protocols/auth (#890); desktop only. */
+  secretVariables?: Record<string, SecretValue> | undefined;
 }
 
 /**
@@ -98,33 +108,15 @@ class WebSocketManager {
     }
   }
 
-  private validateUrl(url: string): { valid: boolean; error?: string } {
-    if (!url?.trim()) {
-      return { valid: false, error: 'URL is required' };
-    }
-
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
-        return {
-          valid: false,
-          error: `Invalid protocol "${parsed.protocol}". URL must start with ws:// or wss://`,
-        };
-      }
-      return { valid: true };
-    } catch {
-      return { valid: false, error: 'Invalid URL format' };
-    }
-  }
-
   connect(
     connectionId: string,
     url: string,
     protocols?: string[],
     headers?: Record<string, string>,
-    auth?: AuthConfig
+    auth?: AuthConfig,
+    secretVariables?: Record<string, SecretValue>
   ): void {
-    this.open(connectionId, { url, protocols, headers, auth }, false);
+    this.open(connectionId, { url, protocols, headers, auth, secretVariables }, false);
   }
 
   /** `isReconnect` keeps the attempt counter so maxReconnectAttempts is honoured. */
@@ -137,7 +129,7 @@ class WebSocketManager {
 
     const store = useWebSocketStore.getState();
 
-    const validation = this.validateUrl(url);
+    const validation = validateWebSocketUrl(url);
     if (!validation.valid) {
       store.addMessage(connectionId, 'system', `Connection failed: ${validation.error}`);
       store.updateConnectionStatus(connectionId, 'disconnected');
@@ -320,15 +312,17 @@ class WebSocketManager {
     }
   }
 
+  /** True when Electron main sends this connection's frames (and can resolve secrets, #890). */
+  resolvesSecretsInMain(connectionId: string): boolean {
+    return this.electronConnections.has(connectionId);
+  }
+
   /**
    * `options.display` overrides the transcript copy of a sent frame — used to
    * keep resolved secret `{{var}}` values out of the message log (#927).
+   * `secretVariables` (desktop text frames) are resolved by main (#890).
    */
-  send(
-    connectionId: string,
-    message: string | ArrayBuffer,
-    options: { display?: string } = {}
-  ): boolean {
+  send(connectionId: string, message: string | ArrayBuffer, options: WsSendOptions = {}): boolean {
     // Handle Electron-managed connections
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
@@ -363,14 +357,17 @@ class WebSocketManager {
           );
           return false;
         }
-        reportRefusedSend(connectionId, api.websocket.send({ connectionId, message }));
+        const { secretVariables, json } = options;
+        const deferred = secretVariables ? { secretVariables, ...(json ? { json } : {}) } : {};
+        reportRefusedSend(connectionId, api.websocket.send({ connectionId, message, ...deferred }));
         state.addMessage(connectionId, 'sent', options.display ?? message, 'text');
       }
       return true;
     }
 
     const ws = this.connections.get(connectionId);
-    if (ws && ws.readyState === WebSocket.OPEN) {
+    // Only main can resolve a secret token: never send one literally from here.
+    if (ws && ws.readyState === WebSocket.OPEN && !options.secretVariables) {
       ws.send(message);
 
       const state = useWebSocketStore.getState();
@@ -407,7 +404,7 @@ class WebSocketManager {
   }
 
   private connectViaElectron(connectionId: string, args: ConnectArgs, isReconnect: boolean): void {
-    const { url, headers = {}, protocols, auth } = args;
+    const { url, headers = {}, protocols, auth, secretVariables } = args;
     const store = useWebSocketStore.getState();
     const api = getElectronAPI();
     if (!api?.websocket) {
@@ -500,6 +497,7 @@ class WebSocketManager {
         headers,
         ...(protocols !== undefined ? { protocols } : {}),
         ...(auth ? { auth } : {}),
+        ...(secretVariables ? { secretVariables } : {}),
         // #923: desktop-only toggle; unset means the `ws` default (offered).
         ...(store.connections[connectionId]?.perMessageDeflate === false
           ? { perMessageDeflate: false }
