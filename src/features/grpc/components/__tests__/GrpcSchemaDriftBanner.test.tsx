@@ -17,6 +17,7 @@ function state(changes: GrpcSchemaChange[], fetchedAt?: number): UseGrpcSchemaDr
     },
     onServiceReflected: vi.fn(),
     saveUpload: vi.fn(),
+    clearUpload: vi.fn(),
     accept: vi.fn(),
     dismiss: vi.fn(),
   };

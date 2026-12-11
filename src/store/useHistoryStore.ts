@@ -20,7 +20,7 @@ import {
 import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
-import type { HistoryItem, Request, Response } from '@/types';
+import type { GrpcSchemaSnapshot, HistoryItem, Request, Response } from '@/types';
 import { useEnvironmentStore } from './useEnvironmentStore';
 import { useRequestStore } from './useRequestStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -79,10 +79,44 @@ function withoutRequestClientCert<R extends Request>(request: R): R {
   return { ...request, settings: rest };
 }
 
-/** The entry without its per-request client certificate; same object when it has none. */
-function historyItemWithoutClientCert(item: HistoryItem): HistoryItem {
+/**
+ * Largest uploaded gRPC schema (`.proto` text or uploaded descriptors) a
+ * history entry keeps. An upload is the only schema a server without
+ * reflection has, so re-opening the entry needs it to send; a larger one is
+ * dropped like a reflection snapshot and the user re-uploads.
+ */
+export const HISTORY_GRPC_UPLOAD_LIMIT = 64 * 1024;
+
+function keepsGrpcSchema(schema: GrpcSchemaSnapshot): boolean {
+  if (schema.kind === 'proto') return schema.text.length <= HISTORY_GRPC_UPLOAD_LIMIT;
+  // Unlabelled descriptors are a reflection snapshot (see isUploadedSchema).
+  if (!schema.fileName) return false;
+  return schema.descriptors.reduce((n, d) => n + d.length, 0) <= HISTORY_GRPC_UPLOAD_LIMIT;
+}
+
+/**
+ * The request without its gRPC schema snapshot (same object when it keeps
+ * it). History is one blob rewritten on every send, so a reflection snapshot
+ * (tens of KB) on each of up to 100 entries is dropped: re-opening the entry
+ * re-reflects (Discover), which writes a fresh snapshot to the tab. A small
+ * upload is kept (see HISTORY_GRPC_UPLOAD_LIMIT).
+ */
+function withoutGrpcSchemaSnapshot<R extends Request>(request: R): R {
+  if (request.type !== 'grpc' || !request.schema || keepsGrpcSchema(request.schema)) {
+    return request;
+  }
+  const { schema: _dropped, ...rest } = request;
+  return rest as R;
+}
+
+/**
+ * The entry as history stores it now (load-time scrub, rewritten once after
+ * hydrate): no per-request client certificate and no oversized gRPC schema.
+ * Same object when there was nothing to remove.
+ */
+function historyItemForStorage(item: HistoryItem): HistoryItem {
   const request = item.request;
-  const scrubbed = withoutRequestClientCert(request);
+  const scrubbed = withoutGrpcSchemaSnapshot(withoutRequestClientCert(request));
   return scrubbed === request ? item : { ...item, request: scrubbed };
 }
 
@@ -104,7 +138,8 @@ export const HISTORY_BODY_LIMIT = 64 * 1024;
  * History is a log of what was sent, not an editing surface: an imported
  * GraphQL schema (up to 20 MB of SDL) stays on the tab / saved request and is
  * not copied into every history entry. Re-opening from history falls back to
- * the per-URL introspection cache.
+ * the per-URL introspection cache. A gRPC reflection snapshot is dropped the
+ * same way (see withoutGrpcSchemaSnapshot).
  */
 /**
  * Every credential a request can hold is blanked before the entry is persisted
@@ -116,10 +151,11 @@ export const HISTORY_BODY_LIMIT = 64 * 1024;
  * The row / field is kept so the request shape survives; the user re-enters the value.
  */
 export function toHistoryRequest(request: Request): Request {
-  const slim =
+  const slim = withoutGrpcSchemaSnapshot(
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
-      : request;
+      : request
+  );
   // The per-request client certificate is dropped from history on every platform
   // (see withoutRequestClientCert). Saved collections and tabs keep it on
   // desktop; history is a log, not a copy of them.
@@ -493,7 +529,7 @@ export const useHistoryStore = create<HistoryState>()(
         if (!Array.isArray(merged.history)) return merged;
         const valid = merged.history.filter(hasRequest);
         if (valid.length !== merged.history.length) rewriteAfterHydrate.mark();
-        const history = rewriteAfterHydrate.scrubEach(valid, historyItemWithoutClientCert);
+        const history = rewriteAfterHydrate.scrubEach(valid, historyItemForStorage);
         return { ...merged, history };
       },
       onRehydrate: (state) => {

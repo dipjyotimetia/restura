@@ -1,6 +1,7 @@
 import type { GrpcSchemaDiff } from '@shared/protocol/grpc-schema-drift';
 import { useCallback, useState } from 'react';
 import { reflectionSnapshotDecision, stampSnapshot } from '@/features/grpc/lib/grpcSchemaSnapshot';
+import { uploadClearPatch } from '@/features/grpc/lib/uploadedServices';
 import { useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { GrpcSchemaSnapshot, ReflectionServiceInfo } from '@/types';
@@ -20,6 +21,8 @@ export interface UseGrpcSchemaDrift {
   onServiceReflected: (service: ReflectionServiceInfo) => void;
   /** Persist an uploaded schema (`.proto`, multi-file or descriptor set) as the stamped snapshot. */
   saveUpload: (schema: GrpcSchemaSnapshot) => void;
+  /** Remove the uploaded schema; `reflected` services stay selectable (see uploadClearPatch). */
+  clearUpload: (reflected: readonly ReflectionServiceInfo[]) => void;
   /** Replace the saved snapshot with the reflected one. */
   accept: () => void;
   /** Keep the saved snapshot; hide the notice until the next reflect. */
@@ -77,6 +80,17 @@ export function useGrpcSchemaDrift(): UseGrpcSchemaDrift {
     [updateRequest, clearTab]
   );
 
+  const clearUpload = useCallback(
+    (reflected: readonly ReflectionServiceInfo[]) => {
+      const state = useRequestStore.getState();
+      const tab = state.tabs.find((t) => t.id === state.activeTabId);
+      if (tab?.request.type !== 'grpc') return;
+      updateRequest(uploadClearPatch(tab.request, reflected));
+      clearTab(tab.id);
+    },
+    [updateRequest, clearTab]
+  );
+
   const visible = activeTabId ? (pending[activeTabId] ?? null) : null;
 
   const accept = useCallback(() => {
@@ -86,5 +100,5 @@ export function useGrpcSchemaDrift(): UseGrpcSchemaDrift {
 
   const dismiss = useCallback(() => clearTab(activeTabId), [activeTabId, clearTab]);
 
-  return { drift: visible, onServiceReflected, saveUpload, accept, dismiss };
+  return { drift: visible, onServiceReflected, saveUpload, clearUpload, accept, dismiss };
 }
