@@ -106,7 +106,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'src/features/collections/lib/importers/openapi.ts': 716,
     'src/features/environments/components/EnvironmentManager.tsx': 783,
     'src/features/graphql/components/GraphQLRequestBuilder.tsx': 778,
-    'src/features/grpc/components/GrpcRequestBuilder.tsx': 794,
+    'src/features/grpc/components/GrpcRequestBuilder.tsx': 788,
     'src/features/grpc/lib/grpcClient.ts': 731,
     'src/features/grpc/lib/grpcStreamingClient.ts': 764,
     'src/features/http/components/RequestSettingsEditor.tsx': 677,
