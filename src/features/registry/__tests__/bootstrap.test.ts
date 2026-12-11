@@ -95,4 +95,41 @@ describe('protocol bootstrap', () => {
     const ctx = { signal: new AbortController().signal, variables: {} };
     await expect(grpc!.runRequest(httpReq, ctx)).rejects.toThrow(/gRPC protocol/);
   });
+
+  // Everything bootstrap imports lands in the web entry chunk. Protocol
+  // runtimes and connection managers must load on first use instead.
+  it('loads no protocol runtime or connection manager until one is used', async () => {
+    const loaded: string[] = [];
+    const lazyModules = [
+      '@/features/grpc/protocol',
+      '@/features/graphql/protocol',
+      '@/features/mcp/protocol',
+      '@/features/sse/protocol',
+      '@/features/websocket/protocol',
+      '@/features/sse/lib/sseManager',
+      '@/features/websocket/lib/websocketManager',
+      '@/features/socketio/lib/socketioManager',
+      '@/features/kafka/lib/kafkaManager',
+      '@/features/mqtt/lib/mqttManager',
+    ];
+    for (const path of lazyModules) {
+      vi.doMock(path, async (importOriginal) => {
+        loaded.push(path);
+        return importOriginal();
+      });
+    }
+    try {
+      await import('../bootstrap');
+      const { protocolRegistry } = await import('../registry');
+      expect(loaded).toEqual([]);
+
+      const grpc = protocolRegistry.get('grpc');
+      const httpReq = protocolRegistry.get('http')!.defaultRequest();
+      const ctx = { signal: new AbortController().signal, variables: {} };
+      await expect(grpc!.runRequest(httpReq, ctx)).rejects.toThrow(/gRPC protocol/);
+      expect(loaded).toContain('@/features/grpc/protocol');
+    } finally {
+      for (const path of lazyModules) vi.doUnmock(path);
+    }
+  }, 15_000);
 });

@@ -1,4 +1,6 @@
-import { AgentSuiteSchema } from '@shared/agent-lab';
+// Schema module, not the `@shared/agent-lab` barrel: this file is in the web
+// entry and the barrel would pull the desktop-only agent runner with it.
+import { AgentSuiteSchema } from '@shared/agent-lab/schema';
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import { McpServerSettingsCatchSchema } from '@shared/mcp-server/settings';
 import { z } from 'zod';

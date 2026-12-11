@@ -412,6 +412,8 @@ SSE and MCP follow the same split (web SSE is `fetch` through `/api/proxy`, not 
 
 `next/dynamic` is not used. The project uses `src/lib/shared/lazyComponent.tsx` — a thin wrapper around `React.lazy` + `Suspense` that mirrors `next/dynamic` ergonomics. Monaco Editor and other heavy dependencies are lazy-loaded this way.
 
+The protocol registry follows the same rule (`src/features/registry/bootstrap.ts`). HTTP, the default mode, registers whole. Every other protocol registers the light half of its module (`protocolMeta.ts`: metadata, defaults, variable injection, tab connection binding) through `lazyProtocol`, which loads the full `protocol.ts` as its own chunk on the first `runRequest` / `startStream`. The registry never imports a connection manager (WebSocket, Socket.IO, SSE, Kafka, MQTT): each manager calls `bindConnectionManager` when it loads, and the tab-close lifecycle reaches it through `withConnectionManager` (`src/lib/shared/connection-lifecycle.ts`). Desktop-only UI (the update and keychain banners, the MCP control bridge) loads only under Electron. `.size-limit.json` budgets the web entry chunk: lower it when the entry shrinks, and don't raise it to fit a new eager import.
+
 ---
 
 ## Cloudflare Worker (Web Only)

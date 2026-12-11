@@ -13,8 +13,10 @@
  * this stub gets replaced.
  */
 import type { ProtocolModule } from '@/features/registry/types';
-import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
-import { socketioManager } from './lib/socketioManager';
+import {
+  tabStoreConnectionLifecycle,
+  withConnectionManager,
+} from '@/lib/shared/connection-lifecycle';
 import { useSocketIOStore } from './store/useSocketIOStore';
 
 export const socketioProtocol: ProtocolModule = {
@@ -29,14 +31,12 @@ export const socketioProtocol: ProtocolModule = {
       'Socket.IO is event-driven and stateful; use SocketIOClient + socketioManager, not the registry runner.'
     );
   },
-  connectionLifecycle: {
-    connectionIdForTab: (tabId) => useSocketIOStore.getState().connectionByTabId[tabId],
-    disconnect: (connectionId) => socketioManager.disconnect(connectionId),
-    removeConnectionForTab: (tabId) => useSocketIOStore.getState().cleanupConnectionForTab(tabId),
-    isLive: (tabId) => {
-      const state = useSocketIOStore.getState();
-      const id = state.connectionByTabId[tabId];
-      return isLiveStatus(id ? state.connections[id]?.status : undefined);
-    },
-  },
+  // The manager (and its transport) loads with the Socket.IO client, not here.
+  connectionLifecycle: tabStoreConnectionLifecycle(useSocketIOStore, (connectionId) =>
+    withConnectionManager(
+      'socketio',
+      async () => (await import('./lib/socketioManager')).socketioManager,
+      (manager) => manager.disconnect(connectionId)
+    )
+  ),
 };

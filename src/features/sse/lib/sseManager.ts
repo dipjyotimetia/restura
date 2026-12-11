@@ -2,6 +2,7 @@ import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import {
@@ -511,3 +512,6 @@ class SseManager {
 }
 
 export const sseManager = new SseManager();
+// Lets the sse registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('sse', sseManager);

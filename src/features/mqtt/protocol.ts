@@ -11,8 +11,10 @@
  * API (`MqttClient` + `mqttManager`). Mirrors the kafka stub.
  */
 import type { ProtocolModule } from '@/features/registry/types';
-import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
-import { mqttManager } from './lib/mqttManager';
+import {
+  tabStoreConnectionLifecycle,
+  withConnectionManager,
+} from '@/lib/shared/connection-lifecycle';
 import { useMqttStore } from './store/useMqttStore';
 
 export const mqttProtocol: ProtocolModule = {
@@ -27,14 +29,12 @@ export const mqttProtocol: ProtocolModule = {
       'MQTT is connection-based; use MqttClient + mqttManager, not the registry runner.'
     );
   },
-  connectionLifecycle: {
-    connectionIdForTab: (tabId) => useMqttStore.getState().connectionByTabId[tabId],
-    disconnect: (connectionId) => mqttManager.disconnect(connectionId),
-    removeConnectionForTab: (tabId) => useMqttStore.getState().cleanupConnectionForTab(tabId),
-    isLive: (tabId) => {
-      const state = useMqttStore.getState();
-      const id = state.connectionByTabId[tabId];
-      return isLiveStatus(id ? state.connections[id]?.status : undefined);
-    },
-  },
+  // The manager (and its transport) loads with the MQTT client, not here.
+  connectionLifecycle: tabStoreConnectionLifecycle(useMqttStore, (connectionId) =>
+    withConnectionManager(
+      'mqtt',
+      async () => (await import('./lib/mqttManager')).mqttManager,
+      (manager) => manager.disconnect(connectionId)
+    )
+  ),
 };

@@ -9,6 +9,7 @@ import {
   useWebSocketStore,
 } from '@/features/websocket/store/useWebSocketStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
@@ -719,3 +720,6 @@ function reportRefusedSend(
 }
 
 export const websocketManager = new WebSocketManager();
+// Lets the websocket registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('websocket', websocketManager);

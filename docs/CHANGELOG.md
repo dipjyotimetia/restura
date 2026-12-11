@@ -69,6 +69,15 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   behaviour changes on web, self-host or desktop. A new architecture ratchet
   caps `isElectron()` calls in `src/` (112, down from 150) and may only go
   down (ADR 0017 amendment, 2026-12-11).
+- **Smaller web entry chunk.** Every protocol except HTTP now registers a light
+  entry (metadata, defaults, variable injection, tab connection binding) and
+  loads its runtime on first use: the gRPC (protobuf codecs, Connect /
+  gRPC-Web), GraphQL, MCP, SSE and WebSocket runners, and the WebSocket,
+  Socket.IO, SSE, Kafka and MQTT connection managers. The desktop-only update
+  and keychain banners and the AI Lab agent runner no longer ship in the web
+  entry either. The entry drops from 849 kB to 728 kB (brotli, as
+  `npm run size` measures it), and the `.size-limit.json` budget goes from
+  850 KB to 745 KB.
 
 ### Fixed
 
