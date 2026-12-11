@@ -1,3 +1,4 @@
+import { whenCollectionWritesSettled } from '@shared/opencollection/node/write-tracker';
 import { createLogger } from '@shared/runtime/logger';
 import { app, BrowserWindow, session } from 'electron';
 import { setDevServerOriginTrusted } from './ipc/validators/boundary';
@@ -6,6 +7,7 @@ import { failureFrom, type RunningFeature, startFeatures } from './lifecycle/fea
 import { createDesktopFeatures } from './lifecycle/ipc-features';
 import { initLogging } from './lifecycle/logging';
 import { installProcessGuards, reportFeatureFailures } from './lifecycle/process-guard';
+import { installQuitGuard } from './lifecycle/quit-guard';
 import { logRequest } from './lifecycle/request-logger';
 import { endSentrySessionForQuit, initSentry } from './lifecycle/sentry';
 import { hasRecordedConsentSync, readConsentSync } from './lifecycle/telemetry-consent';
@@ -38,6 +40,10 @@ if (process.env.RESTURA_USER_DATA_DIR) {
 // transport must be forced off so it can't corrupt the stream (see logging.ts).
 const isMcpServerMode = process.argv.includes('--mcp-server');
 
+// The MCP shim is a background stdio process that agents may spawn many times:
+// on macOS it must not put a Dock icon up for each spawn.
+if (isMcpServerMode && process.platform === 'darwin') app.dock?.hide();
+
 // Wire the shared logger to electron-log before anything logs, so module-init
 // warnings and the global error handlers below are persisted from line one.
 initLogging(isDev, { mcpServerMode: isMcpServerMode });
@@ -56,7 +62,9 @@ initSentry({ enabled: readConsentSync(), countSessions: hasRecordedConsentSync()
 // the log file, and (because Electron shows its raw crash box only when it
 // is the sole listener) replaces that box. A throw while a feature module
 // is first imported never reaches here — those loads are deferred below.
-installProcessGuards(log);
+// The MCP shim has no window and nobody to close a modal error box: it
+// reports on stderr and exits instead (see process-guard.ts).
+installProcessGuards(log, { headless: isMcpServerMode });
 
 // Set when this process must not finish starting up (lost single-instance
 // lock): `app.quit()` is asynchronous, so the whenReady chain checks this
@@ -286,6 +294,18 @@ app.whenReady().then(async () => {
 
   setupContentSecurityPolicy();
   setupPermissionHandlers();
+  // Before any window opens: windows attach their close guard to it, and the
+  // before-quit handshake (flush, unsaved folder collections) must be in place.
+  try {
+    installQuitGuard();
+  } catch (err) {
+    const failure = failureFrom('quit-guard', err);
+    log.error('startup feature failed', {
+      feature: failure.feature,
+      message: failure.message,
+      stack: failure.stack,
+    });
+  }
   const startupFailures = registerIPCHandlers();
 
   // Collection watchers are owner-scoped: each is released when the webContents
@@ -354,7 +374,11 @@ app.on('window-all-closed', () => {
 // teardown can never silently fall out of sync with registration. Async
 // disposes (Kafka/MQTT awaited broker closes) are awaited behind a
 // preventDefault so graceful close isn't raced by process exit; a timeout
-// backstop keeps a hung broker from blocking quit.
+// backstop keeps a hung broker from blocking quit. Collection writes and git
+// commands still running are waited for within the same backstop, so a save
+// followed by a quit cannot leave half-written YAML, a staging folder or a
+// stale .git/index.lock. (The renderer was already asked to flush and to save
+// or discard unsaved folder collections in before-quit: lifecycle/quit-guard.ts.)
 //
 // MCP-server mode is excluded: `registerIPCHandlers()` never ran (the
 // whenReady MCP branch returns early), so there is nothing to dispose, and
@@ -362,6 +386,17 @@ app.on('window-all-closed', () => {
 // transport teardown the MCP branch registers via `handle.stop()` — cutting
 // off the clean EOF the parent process expects. The MCP branch owns its own
 // `will-quit` shutdown.
+/** Git commands still running; resolves at once when git never loaded. */
+function whenGitIdle(): Promise<void> {
+  try {
+    const { whenGitOperationsSettled } =
+      require('./handlers/git-runtime') as typeof import('./handlers/git-runtime');
+    return whenGitOperationsSettled();
+  } catch {
+    return Promise.resolve();
+  }
+}
+
 if (!isMcpServerMode) {
   const QUIT_DISPOSE_TIMEOUT_MS = 3000;
   let quitCleanupDone = false;
@@ -388,7 +423,7 @@ if (!isMcpServerMode) {
       ];
     });
     void Promise.race([
-      Promise.allSettled(disposals),
+      Promise.allSettled([...disposals, whenCollectionWritesSettled(), whenGitIdle()]),
       new Promise((resolve) => setTimeout(resolve, QUIT_DISPOSE_TIMEOUT_MS)),
     ]).then(async () => {
       quitCleanupDone = true;

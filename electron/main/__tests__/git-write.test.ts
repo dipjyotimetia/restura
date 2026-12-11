@@ -127,6 +127,19 @@ describe.skipIf(!gitAvailable)('git write operations (temp repo)', () => {
     expect(branches.find((b) => b.isCurrent)?.name).toBe(original);
   });
 
+  it('never treats a checkout target as a file path (keeps that file’s edits)', async () => {
+    writeFileSync(path.join(dir, 'notabranch.yml'), 'committed\n');
+    await gitAddFiles(dir, ['notabranch.yml']);
+    await gitCommit(dir, 'add notabranch.yml');
+    writeFileSync(path.join(dir, 'notabranch.yml'), 'edited\n');
+
+    await expect(gitCheckoutBranch(dir, 'notabranch.yml')).rejects.toThrow();
+    expect(readFileSync(path.join(dir, 'notabranch.yml'), 'utf8')).toBe('edited\n');
+
+    await gitAddFiles(dir, ['notabranch.yml']);
+    await gitCommit(dir, 'edit notabranch.yml');
+  });
+
   it('rejects operations outside the allowlist', async () => {
     await expect(gitCommit('/tmp/not-allowed', 'x')).rejects.toThrow(/not allowed/i);
   });

@@ -95,7 +95,8 @@ describe('DeepLinkController', () => {
   it('deduplicates pending links and redelivers an unacknowledged link after readiness returns', () => {
     const controller = new DeepLinkController();
     const first = sender(1);
-    const reloaded = sender(2);
+    // A renderer reload keeps its webContents id.
+    const reloaded = sender(1);
     controller.receive('restura://settings?section=data');
     controller.receive('restura://settings?section=data');
     controller.ready(first);
@@ -105,6 +106,28 @@ describe('DeepLinkController', () => {
     const firstPayload = vi.mocked(first.send).mock.calls[0]![1];
     const retryPayload = vi.mocked(reloaded.send).mock.calls[0]![1];
     expect(retryPayload).toEqual(firstPayload);
+  });
+
+  it('does not send a second copy to a window that opens while the holder is hydrating', () => {
+    const controller = new DeepLinkController();
+    const holder = sender(1);
+    const late = sender(2);
+    controller.receive('restura://settings?section=data');
+    controller.ready(holder);
+    controller.ready(late);
+    expect(holder.send).toHaveBeenCalledTimes(1);
+    expect(late.send).not.toHaveBeenCalled();
+
+    // A new link queues behind the unacknowledged head; the head is not resent.
+    controller.receive('restura://settings?section=security');
+    expect(holder.send).toHaveBeenCalledTimes(1);
+    expect(late.send).not.toHaveBeenCalled();
+
+    const id = (vi.mocked(holder.send).mock.calls[0]![1] as { deliveryId: string }).deliveryId;
+    controller.acknowledge(holder, id);
+    const sent = [...vi.mocked(holder.send).mock.calls, ...vi.mocked(late.send).mock.calls];
+    expect(sent).toHaveLength(2);
+    expect((sent[1]![1] as { section: string }).section).toBe('security');
   });
 
   it('does not allow another renderer to acknowledge the active item', () => {

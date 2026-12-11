@@ -28,6 +28,7 @@ import type {
   ElectronAppAPI,
   ElectronDialogAPI,
   ElectronFSAPI,
+  ElectronQuitAPI,
   ElectronShellAPI,
   ElectronUpdaterAPI,
   ElectronWindowAPI,
@@ -52,6 +53,7 @@ export interface ElectronAPI {
   updater: ElectronUpdaterAPI;
   shell: ElectronShellAPI;
   window: ElectronWindowAPI;
+  quit: ElectronQuitAPI;
   http: ElectronHttpAPI;
   grpc: ElectronGrpcAPI;
   websocket: ElectronWebSocketAPI;

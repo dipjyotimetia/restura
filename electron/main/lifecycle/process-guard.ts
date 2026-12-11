@@ -31,13 +31,30 @@ export interface ProcessGuardSink {
 
 let uncaughtDialogShown = false;
 
-export function installProcessGuards(log: ProcessGuardSink): void {
+export interface ProcessGuardOptions {
+  /**
+   * Headless stdio process (`restura --mcp-server`): nobody is there to close a
+   * modal box, and one would leave the parent agent waiting on a shim that no
+   * longer answers. Report on stderr (stdout is the JSON-RPC stream) and exit.
+   */
+  headless?: boolean;
+}
+
+export function installProcessGuards(
+  log: ProcessGuardSink,
+  options: ProcessGuardOptions = {}
+): void {
   process.on('uncaughtException', (err, origin) => {
     const message = err instanceof Error ? err.message : String(err);
     const stack = err instanceof Error ? err.stack : undefined;
     log.error('uncaughtException', { origin, message, stack });
     if (isSmokeLaunch()) {
       console.error(`restura-smoke-failed uncaughtException ${message}`);
+      app.exit(1);
+      return;
+    }
+    if (options.headless) {
+      console.error(`restura: unexpected error, see ${logFilePath()}: ${message}`);
       app.exit(1);
       return;
     }

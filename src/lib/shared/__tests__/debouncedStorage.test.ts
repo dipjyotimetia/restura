@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PersistStorage, StorageValue } from 'zustand/middleware';
-import { debouncedStorage } from '../debouncedStorage';
+import { debouncedStorage, flushDebouncedStorage } from '../debouncedStorage';
 
 function makeInner() {
   const setItem = vi.fn(async () => undefined);
@@ -74,6 +74,37 @@ describe('debouncedStorage', () => {
     expect(setItem).toHaveBeenCalledWith('a', val(1));
     vi.advanceTimersByTime(400);
     expect(setItem).toHaveBeenCalledWith('b', val(2));
+  });
+
+  it('flushDebouncedStorage writes pending snapshots now and waits for the write', async () => {
+    let finishWrite: () => void = () => {};
+    const setItem = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishWrite = resolve;
+        })
+    );
+    const inner: PersistStorage<unknown> = {
+      setItem,
+      removeItem: vi.fn(async () => undefined),
+      getItem: vi.fn(async () => null),
+    };
+    const s = debouncedStorage(inner, 400, 2000);
+    s.setItem('k', val(9));
+
+    let settled = false;
+    const flushed = flushDebouncedStorage().then(() => {
+      settled = true;
+    });
+    expect(setItem).toHaveBeenCalledWith('k', val(9));
+    await Promise.resolve();
+    expect(settled).toBe(false);
+    finishWrite();
+    await flushed;
+    expect(settled).toBe(true);
+    // Nothing left on the timer.
+    vi.advanceTimersByTime(2000);
+    expect(setItem).toHaveBeenCalledTimes(1);
   });
 
   it('flushes the pending write on pagehide', () => {

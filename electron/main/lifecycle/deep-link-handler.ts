@@ -51,8 +51,11 @@ export class DeepLinkController {
         this.flush();
       });
     }
-    // The renderer that just became ready (first load or reload) gets the head
-    // of the queue again, so an unacknowledged link is never lost.
+    // The renderer that just became ready gets the head of the queue when no
+    // live window holds it, or when it is the holder reloading (its copy died
+    // with the old page), so an unacknowledged link is never lost. A second
+    // window that opens while the holder is still hydrating gets nothing:
+    // both would apply the link.
     this.flush(sender);
   }
 
@@ -75,9 +78,19 @@ export class DeepLinkController {
     return fallback;
   }
 
+  /** A live, ready window other than `except` still holds the unacknowledged head. */
+  private headHeldElsewhere(except?: WebContents): boolean {
+    if (this.deliveredTo === null || this.deliveredTo === except?.id) return false;
+    const holder = this.readySenders.get(this.deliveredTo);
+    return holder !== undefined && !holder.isDestroyed();
+  }
+
   private flush(preferred?: WebContents): void {
     const next = this.pending[0];
     if (!next) return;
+    // Wait for the holder's acknowledgement (or its destruction) rather than
+    // sending a second copy of the same link to another window.
+    if (this.headHeldElsewhere(preferred)) return;
     const target = preferred && !preferred.isDestroyed() ? preferred : this.pickTarget();
     if (!target) return;
     this.deliveredTo = target.id;

@@ -24,6 +24,7 @@ import {
   trackHydrationRead,
   type WriteGate,
 } from './persistence/hydrationGate';
+import { trackPersistWrite } from './persistence/pendingWrites';
 import { signalQuarantine } from './persistence/storageEvents';
 import {
   activeKeyProvider,
@@ -425,15 +426,12 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     gate: WriteGate
   ): Promise<boolean> => {
     if (!(await hydrationAllows(failKey(name), op, gate))) return false;
-
     if (isPersistenceFrozen()) return false;
-
     const blocked = rowWriteBlockReason(failKey(name));
     if (blocked) {
       console.warn(`[dexie-storage] not changing "${name}": ${blocked}`);
       return false;
     }
-
     if (isPeerStale(failKey(name))) {
       console.warn(
         `[dexie-storage] not changing "${name}": another tab changed it, so this tab's ` +
@@ -458,6 +456,14 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     await serializedWrite<PendingChange>(failKey(name), { value, gate }, applyTo(name));
   };
 
+  const removeNow = async (name: string): Promise<void> => {
+    if (typeof window === 'undefined') return;
+    const gate = captureWriteGate(failKey(name));
+    if (!(await mayChange(name, 'remove', gate))) return;
+    // Same queue as writes, so a delete cannot be overtaken by an older write.
+    await serializedWrite<PendingChange>(failKey(name), { value: null, gate }, applyTo(name));
+  };
+
   const storage: PersistStorage<T> = {
     // The zustand persist hydration read (see persistence/hydrationGate):
     // writes for this name are gated on it. Other readers use readPersistedItem.
@@ -471,19 +477,13 @@ export function createDexieStorage<T = unknown>(config: DexieStorageConfig): Per
     // The gate is captured at issue time: the hydration read in flight, the
     // peer-write generation, and whether this is a peer rehydrate's echo.
     setItem: (name: string, value: StorageValue<T>): Promise<void> =>
-      setGated(name, value, captureWriteGate(failKey(name))),
+      trackPersistWrite(setGated(name, value, captureWriteGate(failKey(name)))),
 
-    removeItem: async (name: string): Promise<void> => {
-      if (typeof window === 'undefined') return;
-      const gate = captureWriteGate(failKey(name));
-      if (!(await mayChange(name, 'remove', gate))) return;
-      // Same queue as writes, so a delete cannot be overtaken by an older write.
-      await serializedWrite<PendingChange>(failKey(name), { value: null, gate }, applyTo(name));
-    },
+    removeItem: (name: string): Promise<void> => trackPersistWrite(removeNow(name)),
   };
   registerGatedStorage(storage, {
     capture: (name) => captureWriteGate(failKey(name)),
-    setItem: setGated,
+    setItem: (name, value, gate) => trackPersistWrite(setGated(name, value, gate)),
     peek,
   });
   return storage;

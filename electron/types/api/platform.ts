@@ -119,3 +119,38 @@ export interface ElectronWindowAPI {
   close: () => void;
   openNew: () => Promise<void>;
 }
+
+/**
+ * Quit handshake (main → renderer → main). Before the app quits or the last
+ * window closes, main asks each window to flush persistence and report its
+ * unsaved folder-backed collections (`flush`); after the user's choice it asks
+ * the windows holding them to `save` or `discard`.
+ */
+export type QuitRequestPhase = 'flush' | 'save' | 'discard';
+
+export interface QuitRequest {
+  requestId: string;
+  phase: QuitRequestPhase;
+}
+
+export interface UnsavedFolderCollection {
+  collectionId: string;
+  name: string;
+  directoryPath: string;
+}
+
+export interface QuitReply {
+  requestId: string;
+  /** False when a save failed (see `failures`) or the flush threw. */
+  ok: boolean;
+  /** Folder-backed collections still not on disk after this phase. */
+  unsaved: UnsavedFolderCollection[];
+  /** `save` phase: collections that could not be saved, with why. */
+  failures?: Array<{ name: string; error: string }>;
+}
+
+export interface ElectronQuitAPI {
+  /** Answer main's quit requests with `reply`; returns an unsubscribe fn. */
+  onRequest: (callback: (request: QuitRequest) => void) => () => void;
+  reply: (reply: QuitReply) => Promise<{ ok: true }>;
+}

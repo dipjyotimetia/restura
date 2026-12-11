@@ -1,9 +1,21 @@
 // @vitest-environment node
-import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import {
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { canonicalPathForCompare, isMainOwnedUserDataFile } from '../storage/userdata-guard';
+import {
+  canonicalPathForCompare,
+  isMainOwnedUserDataFile,
+  writeFileAtomic,
+} from '../storage/userdata-guard';
 
 describe('isMainOwnedUserDataFile (Windows name aliases)', () => {
   const root = 'C:\\Users\\me\\AppData\\Roaming\\Restura';
@@ -65,5 +77,30 @@ describe('isMainOwnedUserDataFile (POSIX, real filesystem)', () => {
       false
     );
     expect(isMainOwnedUserDataFile(path.join(userData, 'x.txt'), userData, 'linux')).toBe(false);
+  });
+});
+
+describe('writeFileAtomic', () => {
+  let dir: string;
+  beforeEach(() => {
+    dir = mkdtempSync(path.join(tmpdir(), 'restura-atomic-'));
+  });
+  afterEach(() => {
+    rmSync(dir, { recursive: true, force: true });
+  });
+
+  it('replaces the file and leaves no temp file behind', () => {
+    const file = path.join(dir, 'roots.json');
+    writeFileSync(file, 'old');
+    writeFileAtomic(file, 'new');
+    expect(readFileSync(file, 'utf8')).toBe('new');
+    expect(readdirSync(dir)).toEqual(['roots.json']);
+  });
+
+  it('keeps the old file and removes the temp file when the write fails', () => {
+    const file = path.join(dir, 'roots.json');
+    mkdirSync(file); // renaming a file over a directory fails
+    expect(() => writeFileAtomic(file, 'new')).toThrow();
+    expect(readdirSync(dir)).toEqual(['roots.json']);
   });
 });

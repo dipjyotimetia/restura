@@ -1,20 +1,32 @@
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import type { FileCollectionInfo } from '../useFileCollectionStore';
+import { isCleanFileCollection } from '../fileReloadGuard';
+import { useCollectionStore } from '../useCollectionStore';
+import type { ConflictState, FileCollectionInfo, FileSyncUiState } from '../useFileCollectionStore';
 
-/** The durable part of a file collection's info: its identity and last sync time. */
+/**
+ * The durable part of a file collection's info: its identity, last sync time,
+ * and whether the app held edits that were not on disk when it was written.
+ */
 type PersistedFileCollectionInfo = Pick<
   FileCollectionInfo,
   'collectionId' | 'directoryPath' | 'lastSynced'
->;
+> & {
+  /** Edits not yet on disk (modified, saving, conflict or failed save). */
+  unsaved?: true;
+};
 
 /**
  * `syncState`, `isWatching`, `error` and `hasUnsavedChanges` describe this
- * session only, so they are not persisted. On restart
- * `restoreFileCollectionWatchers` reloads every collection from disk (disk is
- * authoritative after a restart; it overwrites unsaved edits whatever these
- * flags say), and `startWatching` sets `isWatching` from the real watcher.
- * Hydrating them as clean also means an edit made *while* that reload runs is
- * caught by the reload guard as a conflict instead of being overwritten.
+ * session only, so they are not persisted. What is persisted is one marker,
+ * `unsaved`, for a collection whose in-app copy was not on disk.
+ *
+ * On restart `restoreFileCollectionWatchers` reloads a clean collection from
+ * disk (disk is authoritative for it), and `startWatching` sets `isWatching`
+ * from the real watcher. Hydrating clean rows as clean also means an edit made
+ * *while* that reload runs is caught by the reload guard as a conflict instead
+ * of being overwritten. A row with the `unsaved` marker hydrates as modified,
+ * and the restore raises a conflict for it instead of reloading over the edits
+ * (the user picks Keep local or Load external).
  */
 export function toPersistedFileCollectionInfo(
   info: FileCollectionInfo
@@ -23,6 +35,7 @@ export function toPersistedFileCollectionInfo(
     collectionId: info.collectionId,
     directoryPath: info.directoryPath,
     lastSynced: info.lastSynced,
+    ...(isCleanFileCollection(info) ? {} : { unsaved: true as const }),
   };
 }
 
@@ -32,9 +45,41 @@ export function hydrateFileCollectionInfo(row: PersistedFileCollectionInfo): Fil
     collectionId: row.collectionId,
     directoryPath: row.directoryPath,
     lastSynced: row.lastSynced,
-    syncState: 'synced',
+    syncState: row.unsaved === true ? 'modified' : 'synced',
     isWatching: false,
+    ...(row.unsaved === true ? { hasUnsavedChanges: true } : {}),
   };
+}
+
+export const UNSAVED_AT_LAUNCH_MESSAGE =
+  'This collection has changes that are not saved to its folder (Restura closed before they ' +
+  'were saved, or another window holds them). Keep local saves them to the folder; Load ' +
+  'external replaces them with the files on disk.';
+
+interface ConflictSink {
+  addConflict: (conflict: ConflictState) => void;
+  updateSyncState: (collectionId: string, state: FileSyncUiState, error?: string) => void;
+}
+
+/**
+ * Restore of a row that hydrated with the `unsaved` marker: keep the in-app
+ * copy (never reload over it) and raise a conflict, so the user picks Keep
+ * local (save it to the folder) or Load external. Returns false, raising
+ * nothing, for a clean row or one whose collection is gone (that one reloads).
+ */
+export function keepUnsavedAtLaunch(store: ConflictSink, info: FileCollectionInfo): boolean {
+  if (isCleanFileCollection(info)) return false;
+  if (!useCollectionStore.getState().getCollectionById(info.collectionId)) return false;
+  store.addConflict({
+    collectionId: info.collectionId,
+    itemName: info.directoryPath.split(/[\\/]/).pop() || 'Unknown',
+    filePath: info.directoryPath,
+    localModified: info.lastSynced,
+    externalModified: Date.now(),
+    message: UNSAVED_AT_LAUNCH_MESSAGE,
+  });
+  store.updateSyncState(info.collectionId, 'conflict');
+  return true;
 }
 
 /** What `partialize` writes: session-only fields stripped from every collection. */
@@ -48,7 +93,8 @@ export function persistableFileCollections(
 
 /**
  * Rows written before the session fields stopped being persisted still carry
- * last session's syncState/isWatching/error/hasUnsavedChanges: drop them.
+ * last session's syncState/isWatching/error/hasUnsavedChanges: drop them (only
+ * the `unsaved` marker is read back).
  */
 export function hydrateFileCollections(
   fileCollections: Record<string, PersistedFileCollectionInfo> | undefined
