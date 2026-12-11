@@ -302,9 +302,9 @@ export const features: Feature[] = [
     ['local-storage'],
     {
       today:
-        'A passphrase key provider is implemented and documented as planned; there is no Settings screen to set or unlock it yet.',
+        'Web and self-hosted storage is plaintext IndexedDB. There is no passphrase key provider or Settings screen yet.',
       milestones: [
-        done('Passphrase key provider in the storage layer'),
+        todo('Passphrase key provider with a random, stored salt'),
         todo('Settings \u2192 Security passphrase setup and unlock prompt'),
         todo('Re-encrypt existing browser data, with a recovery warning'),
         todo('Security regression tests'),

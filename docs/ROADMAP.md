@@ -107,7 +107,7 @@ These are things that are clearly needed and will happen, roughly in order of ho
 
 **AI on web** — the AI assistant currently only works on the desktop app because there's no `/api/ai` route in the Worker. Adding web support requires some care around API key handling in the browser, but it's wanted.
 
-**Passphrase-protected web storage** — the key provider exists; it needs a Settings screen to set and unlock a passphrase.
+**Passphrase-protected web storage** — not started: it needs a passphrase key provider (with a random salt stored per workspace) and a Settings screen to set and unlock it.
 
 **PAC proxy scripts** — not started: proxy settings can't select PAC, and desktop rejects a PAC proxy type rather than silently using the system proxy.
 

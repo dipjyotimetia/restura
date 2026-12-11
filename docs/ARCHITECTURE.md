@@ -386,7 +386,7 @@ Some Restura features depend on capabilities the browser doesn't expose. They're
 - **PAC files** (Proxy Auto-Config): **not wired end-to-end** — the renderer `ProxyType` cannot emit a PAC proxy and the PAC script is never loaded via `session.setProxy()`. Marked `❌ / ❌` in the capability matrix; tracked as future work.
 - **System proxy detection**: when no proxy is configured, desktop falls back to `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. Only `http://` / `https://` proxies are taken from those variables: a `socks4://` / `socks5://` one fails the request with an explicit error (configure SOCKS in Settings instead, where it works, or exclude the host with `NO_PROXY`). PAC is not supported: Settings cannot choose it, and the desktop IPC validator rejects a `pac` proxy type with an explicit error (`http.proxy.pac` is off on both targets).
 - **"Verify SSL = off"**: browsers always validate TLS regardless of any app toggle. Only Electron can opt out (`rejectUnauthorized: false`) for self-signed dev certificates.
-- **Hardware-backed encryption**: Electron uses `safeStorage` (macOS Keychain, Windows Credential Manager, Linux libsecret) to wrap the Dexie key. Web uses `PlaintextKeyProvider`: IndexedDB is plaintext. `WebSessionPassphraseProvider` exists, but its UI has not shipped.
+- **Hardware-backed encryption**: Electron uses `safeStorage` (macOS Keychain, Windows Credential Manager, Linux libsecret) to wrap the Dexie key. Web uses `PlaintextKeyProvider`: IndexedDB is plaintext. An opt-in web passphrase mode is planned; neither its key provider nor its UI exists yet.
 
 The web client surfaces a "Desktop only" badge (`src/components/shared/DesktopOnlyBadge.tsx`) on UI fields that depend on these capabilities, with a tooltip explaining the difference. Inside Electron the badge renders nothing.
 
@@ -543,7 +543,7 @@ Restura's security posture is asymmetric between the Electron desktop client and
 The `KeyProvider` interface (`src/lib/shared/keyProvider.ts`) abstracts where the encryption key for the renderer's Dexie store comes from:
 
 - **Electron**: `ElectronSafeStorageKeyProvider` persists the key via the existing `electronAPI.store` IPC, which is `safeStorage`-protected at the Electron main level (`electron/main/storage/store-handler.ts`). The OS keychain holds the wrapping key — macOS Keychain, Windows Credential Manager, Linux libsecret.
-- **Web**: `PlaintextKeyProvider` by default — IndexedDB is protected only by the browser's same-origin policy. `WebSessionPassphraseProvider` exists, but its passphrase UI has not shipped and is not advertised as an available capability.
+- **Web**: `PlaintextKeyProvider` by default — IndexedDB is protected only by the browser's same-origin policy. An opt-in passphrase provider is planned but not built, and is not advertised as an available capability.
 
 ### Auth-at-the-wire
 
