@@ -92,7 +92,10 @@ review like any other code.
   uploads can't be merged in and attested. `publish-docker` pushes the image,
   and `attest-image` attests its digest. npm, GHCR and Cloudflare publishing
   wait for `attest-desktop`, and `publish-release` never publishes a release
-  whose attestations failed.
+  whose attestations failed. The desktop, Docker and web jobs live in
+  `release-desktop.yml`, `release-docker.yml` and `release-web.yml`, which
+  `release.yml` calls with only the secrets each one uses; the calling job's
+  permissions are a ceiling, and each called job declares its own narrower set.
 - **Release-notes feed.** `release-feed.yml` runs after `publish-release`, holds
   the Cloudflare token, and installs no repository dependencies: it runs one
   dependency-free script and a version-pinned `wrangler`. The app only accepts
