@@ -1,5 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GrpcRequest, GrpcSchemaSnapshot, HistoryItem, Request } from '@/types';
+import type {
+  GrpcRequest,
+  GrpcSchemaSnapshot,
+  HistoryItem,
+  HistoryRequest,
+  Request,
+} from '@/types';
 import {
   HISTORY_GRPC_UPLOAD_LIMIT,
   scrubHistoryItem,
@@ -40,7 +46,8 @@ const uploadedSet: GrpcSchemaSnapshot = {
   fileName: 'demo.binpb',
 };
 
-const schemaOf = (request: Request) => (request.type === 'grpc' ? request.schema : 'not grpc');
+const schemaOf = (request: HistoryRequest) =>
+  request.type === 'grpc' ? request.schema : 'not grpc';
 
 describe('history keeps gRPC schema snapshots out (#1059)', () => {
   beforeEach(() => useHistoryStore.getState().clearHistory());

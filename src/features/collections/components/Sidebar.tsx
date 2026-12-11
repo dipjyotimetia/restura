@@ -240,7 +240,7 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
       const item = getHistoryById(itemId);
       if (!item) return;
       // History entries aren't saved requests: always an unlinked, fresh tab.
-      openHistoryEntry(item);
+      void openHistoryEntry(item);
     },
     [getHistoryById]
   );

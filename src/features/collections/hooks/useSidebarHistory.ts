@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useHistoryStore } from '@/store/useHistoryStore';
-import type { RequestType } from '@/types';
+import type { HistoryRequestType } from '@/types';
 import { historyItemMatches, historyItemMatchesFilter } from '../lib/sidebarSearch';
 
 /**
@@ -30,7 +30,7 @@ export function useSidebarHistory(
 
   const historyProtocols = useHistoryStore(
     useShallow((state) => {
-      const seen = new Set<RequestType>();
+      const seen = new Set<HistoryRequestType>();
       for (const item of state.history) {
         if (item.request.type !== 'http') seen.add(item.request.type);
       }

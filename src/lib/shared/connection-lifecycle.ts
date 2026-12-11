@@ -45,7 +45,25 @@ const boundManagers = new Map<ConnectionManagerId, unknown>();
  * synchronously, exactly as with a static import.
  */
 export function bindConnectionManager(id: ConnectionManagerId, manager: unknown): void {
+  const first = !boundManagers.has(id);
   boundManagers.set(id, manager);
+  if (first) for (const listener of [...boundListeners]) listener(id);
+}
+
+const boundListeners = new Set<(id: ConnectionManagerId) => void>();
+
+/**
+ * Run `listener` once for each protocol whose connection manager has loaded
+ * (now for those already bound, later for the rest). Lets session-wide
+ * observers (history, #904) start only for protocols this session uses,
+ * without pulling their stores into the entry chunk. Returns an unsubscribe.
+ */
+export function onConnectionManagerBound(listener: (id: ConnectionManagerId) => void): () => void {
+  boundListeners.add(listener);
+  for (const id of boundManagers.keys()) listener(id);
+  return () => {
+    boundListeners.delete(listener);
+  };
 }
 
 /**

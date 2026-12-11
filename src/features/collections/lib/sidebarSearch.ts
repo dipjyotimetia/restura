@@ -55,15 +55,36 @@ export function historyItemMatchesFilter(item: HistoryItem, filter: string | nul
   return item.request.type === 'http' && item.request.method === filter;
 }
 
+/**
+ * What a history entry targets, for display: the gRPC service, the Kafka
+ * brokers or MQTT broker of a session (#904), otherwise the URL as sent.
+ */
+export function historyTarget(item: Pick<HistoryItem, 'request' | 'resolvedUrl'>): string {
+  const r = item.request;
+  if (r.type === 'grpc') return r.service;
+  if (r.type === 'kafka') return r.connection.bootstrapBrokers.join(', ');
+  if (r.type === 'mqtt') return r.connection.brokerUrl;
+  return item.resolvedUrl ?? r.url;
+}
+
+/** Message counts of a streaming-session entry (`↑ 3 · ↓ 12`), or undefined. */
+export function historySessionSummary(item: Pick<HistoryItem, 'session'>): string | undefined {
+  const session = item.session;
+  if (!session) return undefined;
+  return `↑ ${session.sent} · ↓ ${session.received}`;
+}
+
 /** Whether a history entry matches the sidebar search text. */
 export function historyItemMatches(item: HistoryItem, query: string): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   const r = item.request;
-  const fields: Array<string | undefined> = [r.name, item.resolvedUrl];
+  const fields: Array<string | undefined> = [r.name, item.resolvedUrl, historyTarget(item)];
   if ('url' in r) fields.push(r.url);
   if (r.type === 'http') fields.push(r.method);
   if (r.type === 'grpc') fields.push(r.service, r.method);
+  if (r.type === 'kafka') fields.push(...r.consume.topics, r.produce.topic);
+  if (r.type === 'socketio') fields.push(r.namespace, ...r.subscribedEvents);
   return fields.some((f) => typeof f === 'string' && f.toLowerCase().includes(q));
 }
 
