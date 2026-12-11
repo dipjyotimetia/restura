@@ -14,9 +14,8 @@ import {
 } from '@/features/mqtt/store/useMqttStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
-import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
+import { SessionLifecycle, type SessionResult } from '@/lib/shared/streaming/sessionLifecycle';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
 import type {
   MqttBinaryEncoding,
@@ -234,28 +233,21 @@ function systemMessage(
 }
 
 class MqttManager {
-  /** Per-connection buffer of inbound messages awaiting the next flush. */
-  private inbound = new CoalescingBuffer<ReceivedInput>(
-    (connectionId, batch) => useMqttStore.getState().addMessages(connectionId, batch),
-    { intervalMs: FLUSH_INTERVAL_MS }
-  );
-  private channels = createChannelBinder({
+  /** Per-connection buffer of inbound messages awaiting the next flush; connect attempt tokens. */
+  private session = new SessionLifecycle<ReceivedInput>({
+    sink: (connectionId, batch) => useMqttStore.getState().addMessages(connectionId, batch),
+    flushIntervalMs: FLUSH_INTERVAL_MS,
+    // Clearing the log must also drop messages still waiting for the next flush.
+    onMessagesCleared: onMqttMessagesCleared,
+    // A sent/system row must land after the inbound messages that preceded it.
+    onBeforeAppend: onMqttBeforeAppend,
+  });
+  // Drains anything still buffered before detaching — otherwise the last
+  // ~100ms of inbound messages would be silently dropped on disconnect.
+  private channels = this.session.channels({
     bridge: () => getElectronAPI()?.mqtt,
     channels: (id) => connectionChannels(EVENT_PREFIX.mqtt, id),
-    // Drain anything still buffered before detaching — otherwise the last
-    // ~100ms of inbound messages would be silently dropped on disconnect.
-    drain: (id) => this.flushBuffer(id),
   });
-
-  constructor() {
-    // Clearing the log must also drop messages still waiting for the next flush.
-    onMqttMessagesCleared((id) => this.inbound.discard(id));
-    // A sent/system row must land after the inbound messages that preceded it.
-    onMqttBeforeAppend((id) => this.inbound.flush(id));
-  }
-
-  /** Per-connection attempt token: a result from an older connect/disconnect must not touch the current one. */
-  private attempts = new Map<string, number>();
 
   /**
    * Connections whose next CONNACK belongs to a brand-new client (a `connect()`
@@ -265,17 +257,7 @@ class MqttManager {
    */
   private freshClients = new Set<string>();
 
-  private nextAttempt(connectionId: string): number {
-    const n = (this.attempts.get(connectionId) ?? 0) + 1;
-    this.attempts.set(connectionId, n);
-    return n;
-  }
-
-  private isCurrent(connectionId: string, attempt: number): boolean {
-    return this.attempts.get(connectionId) === attempt;
-  }
-
-  async connect(connection: MqttConnection): Promise<{ ok: true } | { ok: false; error: string }> {
+  async connect(connection: MqttConnection): Promise<SessionResult> {
     if (!isElectron()) {
       return { ok: false, error: 'MQTT is only available in the Restura desktop app.' };
     }
@@ -283,88 +265,35 @@ class MqttManager {
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
     const store = useMqttStore.getState();
-    const attempt = this.nextAttempt(connection.id);
-    const superseded = (): { ok: false; error: string } => ({
-      ok: false,
-      error: 'Connection attempt was superseded.',
+    const id = connection.id;
+    return this.session.connectDesktop({
+      connectionId: id,
+      setStatus: (status) => store.updateStatus(id, status),
+      logError: (msg) =>
+        store.addMessage(id, {
+          direction: 'system',
+          topic: '',
+          payload: msg,
+          qos: 0,
+          retain: false,
+          error: msg,
+        }),
+      resolve: () => resolveConnect(connection),
+      resolveError: 'Failed to resolve MQTT credentials',
+      missingError: 'Missing password or TLS material — re-enter credentials.',
+      // `bind` starts from a clean listener set — a previous failed/closed attempt
+      // on this connectionId may have left handlers bound, and binding again
+      // would double-handle every subsequent event.
+      bind: () => {
+        this.bindListeners(id);
+        this.freshClients.add(id);
+      },
+      unbind: () => this.channels.unbind(id),
+      dial: (ipc) => api.mqtt.connect(ipc),
+      dialError: 'MQTT connect failed',
+      // Status flips to 'connected' when the CONNACK arrives via the CONNECTED
+      // channel. Leave it at 'connecting' here.
     });
-    store.updateStatus(connection.id, 'connecting');
-
-    let ipc: MqttConnectIpc | null;
-    try {
-      ipc = await resolveConnect(connection);
-    } catch (err) {
-      if (!this.isCurrent(connection.id, attempt)) return superseded();
-      const msg = err instanceof Error ? err.message : 'Failed to resolve MQTT credentials';
-      store.updateStatus(connection.id, 'disconnected');
-      store.addMessage(connection.id, {
-        direction: 'system',
-        topic: '',
-        payload: msg,
-        qos: 0,
-        retain: false,
-        error: msg,
-      });
-      return { ok: false, error: msg };
-    }
-    if (!this.isCurrent(connection.id, attempt)) return superseded();
-    if (!ipc) {
-      store.updateStatus(connection.id, 'disconnected');
-      const msg = 'Missing password or TLS material — re-enter credentials.';
-      store.addMessage(connection.id, {
-        direction: 'system',
-        topic: '',
-        payload: msg,
-        qos: 0,
-        retain: false,
-        error: msg,
-      });
-      return { ok: false, error: msg };
-    }
-
-    // `bind` starts from a clean listener set — a previous failed/closed attempt
-    // on this connectionId may have left handlers bound, and binding again
-    // would double-handle every subsequent event.
-    this.bindListeners(connection.id);
-    this.freshClients.add(connection.id);
-
-    let result: Awaited<ReturnType<typeof api.mqtt.connect>>;
-    try {
-      result = await api.mqtt.connect(ipc);
-    } catch (err) {
-      if (!this.isCurrent(connection.id, attempt)) return superseded();
-      const msg = err instanceof Error ? err.message : 'MQTT connect failed';
-      store.updateStatus(connection.id, 'disconnected');
-      store.addMessage(connection.id, {
-        direction: 'system',
-        topic: '',
-        payload: msg,
-        qos: 0,
-        retain: false,
-        error: msg,
-      });
-      this.channels.unbind(connection.id);
-      return { ok: false, error: msg };
-    }
-    if (!this.isCurrent(connection.id, attempt)) return superseded();
-    if (!result.success) {
-      store.updateStatus(connection.id, 'disconnected');
-      const msg = result.error ?? 'MQTT connect failed';
-      store.addMessage(connection.id, {
-        direction: 'system',
-        topic: '',
-        payload: msg,
-        qos: 0,
-        retain: false,
-        error: msg,
-      });
-      this.channels.unbind(connection.id);
-      return { ok: false, error: msg };
-    }
-
-    // Status flips to 'connected' when the CONNACK arrives via the CONNECTED
-    // channel. Leave it at 'connecting' here.
-    return { ok: true };
   }
 
   async publish(
@@ -613,17 +542,17 @@ class MqttManager {
   async disconnect(connectionId: string): Promise<void> {
     const api = getElectronAPI();
     if (!api) return;
-    // Invalidate any in-flight connect so its late result is ignored.
-    this.nextAttempt(connectionId);
+    // disconnectDesktop invalidates any in-flight connect so its late result is ignored.
     this.freshClients.delete(connectionId);
-    try {
-      await api.mqtt.disconnect({ connectionId });
-    } finally {
+    await this.session.disconnectDesktop(connectionId, {
+      disconnect: () => api.mqtt.disconnect({ connectionId }),
       // A rejected IPC must not leave listeners bound and the UI "connected":
       // the user asked to disconnect, and main drops the entry with the window.
-      this.channels.unbind(connectionId);
-      useMqttStore.getState().updateStatus(connectionId, 'disconnected');
-    }
+      settle: () => {
+        this.channels.unbind(connectionId);
+        useMqttStore.getState().updateStatus(connectionId, 'disconnected');
+      },
+    });
   }
 
   private bindListeners(connectionId: string): void {
@@ -675,7 +604,7 @@ class MqttManager {
       reconnect: markReconnecting,
 
       message: (payload) => {
-        this.inbound.push(connectionId, receivedFromEvent(payload as MqttMessageEvent));
+        this.session.push(connectionId, receivedFromEvent(payload as MqttMessageEvent));
       },
 
       subscribed: (payload) => {
@@ -776,7 +705,7 @@ class MqttManager {
 
   /** Drain the buffer for a connection into the store in a single update. */
   flushBuffer(connectionId: string): void {
-    this.inbound.flush(connectionId);
+    this.session.flush(connectionId);
   }
 }
 
