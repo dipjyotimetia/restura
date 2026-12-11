@@ -8,7 +8,7 @@ export const WEBSOCKET_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      "The CLI (`restura run`) runs saved WebSocket items too (#881): variables, handshake headers, subprotocols and the opening message resolve, the SSRF guard and DNS-pinned dial apply, and it captures frames for --ws-duration / --ws-messages. Handshake auth (own or inherited) applies as in the app. CLI gaps: no saved-message templates, heartbeat or auto-reconnect. Socket.IO items are skipped and reported",
+      'The CLI (`restura run`) runs saved WebSocket items too (#881): variables, handshake headers, subprotocols and the opening message resolve, the SSRF guard and DNS-pinned dial apply, and it captures frames for --ws-duration / --ws-messages. Handshake auth (own or inherited) applies as in the app. CLI gaps: no saved-message templates, heartbeat or auto-reconnect. Socket.IO items are skipped and reported',
   },
   'websocket.customHeaders': {
     label: 'WebSocket custom request headers',
