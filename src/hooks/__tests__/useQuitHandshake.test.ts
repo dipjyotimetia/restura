@@ -1,4 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { renderHook } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
   calls: [] as string[],
@@ -30,7 +31,7 @@ vi.mock('@/store/lib/fileCollectionQuit', () => ({
   }),
 }));
 
-import { answerQuitRequest } from '../useQuitHandshake';
+import { answerQuitRequest, useQuitHandshake } from '../useQuitHandshake';
 
 const edited = { collectionId: 'c1', name: 'Edited API', directoryPath: '/repo/c1' };
 
@@ -74,5 +75,67 @@ describe('answerQuitRequest', () => {
     mocks.unsaved = [edited];
     const reply = await answerQuitRequest({ requestId: 'r4', phase: 'flush' });
     expect(reply).toEqual({ requestId: 'r4', ok: false, unsaved: [edited] });
+  });
+});
+
+describe('useQuitHandshake', () => {
+  type Listener = (request: { requestId: string; phase: 'flush' }) => void;
+
+  beforeEach(() => {
+    mocks.calls.length = 0;
+    mocks.unsaved = [];
+    mocks.saveFailures = [];
+  });
+
+  afterEach(() => {
+    delete (window as unknown as { electron?: unknown }).electron;
+  });
+
+  function installQuitBridge(reply: ReturnType<typeof vi.fn>) {
+    let listener: Listener | undefined;
+    const unsubscribe = vi.fn();
+    const onRequest = vi.fn((cb: Listener) => {
+      listener = cb;
+      return unsubscribe;
+    });
+    (window as unknown as { electron: unknown }).electron = { quit: { onRequest, reply } };
+    return {
+      onRequest,
+      unsubscribe,
+      fire: (request: Parameters<Listener>[0]) => listener?.(request),
+    };
+  }
+
+  it('does nothing on the web', () => {
+    const { unmount } = renderHook(() => useQuitHandshake());
+    unmount();
+    expect(mocks.calls).toEqual([]);
+  });
+
+  it('answers each quit request and unsubscribes on unmount', async () => {
+    const reply = vi.fn().mockResolvedValue(undefined);
+    const bridge = installQuitBridge(reply);
+    const { unmount } = renderHook(() => useQuitHandshake());
+
+    bridge.fire({ requestId: 'q1', phase: 'flush' });
+    await vi.waitFor(() =>
+      expect(reply).toHaveBeenCalledWith({ requestId: 'q1', ok: true, unsaved: [] })
+    );
+
+    unmount();
+    expect(bridge.unsubscribe).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs when the reply cannot be sent', async () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const reply = vi.fn().mockRejectedValue(new Error('window gone'));
+    const bridge = installQuitBridge(reply);
+    renderHook(() => useQuitHandshake());
+
+    bridge.fire({ requestId: 'q2', phase: 'flush' });
+    await vi.waitFor(() =>
+      expect(error).toHaveBeenCalledWith('[quit] could not send the quit reply', expect.any(Error))
+    );
+    error.mockRestore();
   });
 });

@@ -121,4 +121,97 @@ describe('quit handshake helpers for folder-backed collections', () => {
       vi.useRealTimers();
     }
   });
+  it('falls back to the whole path when the folder path ends in a separator', () => {
+    useFileCollectionStore.setState({
+      fileCollections: {
+        trailing: info('trailing', { syncState: 'modified', directoryPath: '/repo/trailing/' }),
+      },
+    });
+    expect(listUnsavedFileCollections()).toEqual([
+      { collectionId: 'trailing', name: '/repo/trailing/', directoryPath: '/repo/trailing/' },
+    ]);
+  });
+
+  it('reports a generic error when a failed save gives no reason', async () => {
+    const saveToDirectory = vi.fn().mockResolvedValue({ success: false });
+    (window as unknown as { electron: unknown }).electron = {
+      collections: { saveToDirectory },
+    };
+    useFileCollectionStore.setState((state) => ({
+      fileCollections: { edited: state.fileCollections.edited as FileCollectionInfo },
+    }));
+
+    expect(await saveUnsavedFileCollections()).toEqual([
+      { collectionId: 'edited', name: 'Edited API', error: 'Save failed' },
+    ]);
+  });
+
+  it.each([
+    ['an Error', new Error('permission denied'), 'permission denied'],
+    ['a non-Error value', 'bridge gone', 'bridge gone'],
+  ])('reports a save that throws %s', async (_label, thrown, expected) => {
+    const saveToDirectory = vi.fn().mockRejectedValue(thrown);
+    (window as unknown as { electron: unknown }).electron = {
+      collections: { saveToDirectory },
+    };
+    useFileCollectionStore.setState((state) => ({
+      fileCollections: { edited: state.fileCollections.edited as FileCollectionInfo },
+    }));
+
+    expect(await saveUnsavedFileCollections()).toEqual([
+      { collectionId: 'edited', name: 'Edited API', error: expected },
+    ]);
+  });
+
+  it('discard keeps a folder sync error visible', () => {
+    useFileCollectionStore.setState({
+      fileCollections: {
+        edited: info('edited', {
+          syncState: 'modified',
+          hasUnsavedChanges: true,
+          folderSyncError: 'folder unreadable',
+        }),
+      },
+      conflicts: [],
+    });
+
+    discardUnsavedFileCollections();
+
+    expect(useFileCollectionStore.getState().fileCollections.edited).toMatchObject({
+      syncState: 'error',
+      error: 'folder unreadable',
+    });
+  });
+
+  it('discard leaves the store untouched when nothing is unsaved', () => {
+    useFileCollectionStore.setState({ fileCollections: { clean: info('clean') }, conflicts: [] });
+    const before = useFileCollectionStore.getState();
+
+    discardUnsavedFileCollections();
+
+    const after = useFileCollectionStore.getState();
+    expect(after.fileCollections).toBe(before.fileCollections);
+    expect(after.conflicts).toBe(before.conflicts);
+  });
+
+  it('resolves at once when no save is running', async () => {
+    await expect(whenFileCollectionSavesSettled()).resolves.toBeUndefined();
+  });
+
+  it('keeps waiting while another save is still running', async () => {
+    useFileCollectionStore.getState().updateSyncState('edited', 'loading');
+    useFileCollectionStore.getState().updateSyncState('clean', 'loading');
+    let settled = false;
+    const waiting = whenFileCollectionSavesSettled(5_000).then(() => {
+      settled = true;
+    });
+
+    useFileCollectionStore.getState().markAsSynced('edited');
+    await Promise.resolve();
+    expect(settled).toBe(false);
+
+    useFileCollectionStore.getState().markAsSynced('clean');
+    await waiting;
+    expect(settled).toBe(true);
+  });
 });

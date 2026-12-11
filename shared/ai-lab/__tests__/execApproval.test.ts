@@ -94,6 +94,50 @@ describe('createExecApprovalGate', () => {
     expect(run).not.toHaveBeenCalled();
   });
 
+  it('rejects at once, without asking, when the run was already cancelled', async () => {
+    const run = vi.fn<RunRequestFn>(async () => OK);
+    const ask = vi.fn<AskExecApproval>(async () => 'approved');
+    const gated = createExecApprovalGate(run, ask);
+    const controller = new AbortController();
+    controller.abort(new Error('cancelled before send'));
+    await expect(
+      gated(req('POST', 'https://api.example.com/1'), controller.signal)
+    ).rejects.toThrow('cancelled before send');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('falls back to a generic abort error when the signal carries no reason', async () => {
+    const run = vi.fn<RunRequestFn>(async () => OK);
+    const gated = createExecApprovalGate(run, () => new Promise(() => {}));
+
+    const preAborted = { aborted: true, reason: undefined } as unknown as AbortSignal;
+    await expect(gated(req('POST', 'https://api.example.com/1'), preAborted)).rejects.toThrow(
+      'aborted'
+    );
+
+    // A signal that aborts later, again without a reason.
+    const target = new EventTarget();
+    const lateAbort = Object.assign(target, { aborted: false, reason: undefined });
+    const pending = gated(req('POST', 'https://api.example.com/2'), lateAbort as AbortSignal);
+    await Promise.resolve();
+    target.dispatchEvent(new Event('abort'));
+    await expect(pending).rejects.toThrow('aborted');
+    expect(run).not.toHaveBeenCalled();
+  });
+
+  it('treats a failed prompt as a denial for that cell only and asks again next time', async () => {
+    const run = vi.fn<RunRequestFn>(async () => OK);
+    const ask = vi
+      .fn<AskExecApproval>()
+      .mockRejectedValueOnce(new Error('prompt closed'))
+      .mockResolvedValueOnce('approved');
+    const gated = createExecApprovalGate(run, ask);
+    await expect(gated(req('PUT', 'https://api.example.com/1'))).rejects.toThrow('prompt closed');
+    await gated(req('PUT', 'https://api.example.com/1'));
+    expect(ask).toHaveBeenCalledTimes(2);
+    expect(run).toHaveBeenCalledTimes(1);
+  });
+
   it('refuses a relative or non-URL target', async () => {
     const gated = createExecApprovalGate(
       vi.fn<RunRequestFn>(async () => OK),

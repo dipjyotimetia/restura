@@ -321,6 +321,182 @@ describe('/api/share', () => {
   });
 });
 
+describe('/api/share edge cases', () => {
+  function bareApp(store: ShareStore | undefined) {
+    const app = new Hono<{ Bindings: Env }>();
+    const routes = createShareRoutes(
+      () => store,
+      () => true
+    );
+    app.post('/api/share', routes.create);
+    app.get('/api/share/:id', routes.read);
+    app.delete('/api/share/:id', routes.remove);
+    // Mounted without `:id`, so the handlers see no id param at all.
+    app.get('/api/share-noid', routes.read);
+    app.delete('/api/share-noid', routes.remove);
+    return app;
+  }
+
+  function post(app: Hono<{ Bindings: Env }>, body: unknown, ip: string, env: Partial<Env> = {}) {
+    return app.request(
+      '/api/share',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'CF-Connecting-IP': ip },
+        body: JSON.stringify(body),
+      },
+      env
+    );
+  }
+
+  const expiredMeta = (expiresAt: number) => ({
+    size: 2,
+    createdAt: new Date(expiresAt - 60_000).toISOString(),
+    expiresAt: new Date(expiresAt).toISOString(),
+    deleteTokenHash: '0'.repeat(64),
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
+  });
+
+  it('refuses a valid envelope whose ciphertext is over the share size limit with 413', async () => {
+    const app = bareApp(new MemoryShareStore());
+    const bundle = await envelope();
+    // Under the request byte cap, but decodes to more than MAX_SHARE_CIPHERTEXT_BYTES.
+    const res = await post(
+      app,
+      { envelope: { ...bundle.envelope, ct: 'A'.repeat(1_400_000) }, ttl: '1d' },
+      '203.0.113.9'
+    );
+    expect(res.status).toBe(413);
+    expect(await res.json()).toEqual({ error: 'Shared collection is too large' });
+  });
+
+  it('a failed store write gives back its daily slot too', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = new MemoryShareStore();
+    const put = store.put.bind(store);
+    let failing = true;
+    store.put = async (...args) => {
+      if (failing) throw new Error('bucket unavailable');
+      return put(...args);
+    };
+    const app = bareApp(store);
+    const bundle = await envelope();
+    const env = { SHARE_MAX_CREATES_PER_DAY: '1' };
+    expect(
+      (await post(app, { envelope: bundle.envelope, ttl: '1d' }, '203.0.113.9', env)).status
+    ).toBe(500);
+    failing = false;
+    expect(
+      (await post(app, { envelope: bundle.envelope, ttl: '1d' }, '203.0.113.9', env)).status
+    ).toBe(201);
+    expect(
+      (await post(app, { envelope: bundle.envelope, ttl: '1d' }, '203.0.113.9', env)).status
+    ).toBe(429);
+    quiet.mockRestore();
+  });
+
+  it('ignores a daily cap of zero', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = new MemoryShareStore();
+    store.put = async () => {
+      throw new Error('bucket unavailable');
+    };
+    const app = bareApp(store);
+    const bundle = await envelope();
+    const env = { SHARE_MAX_CREATES_PER_DAY: '0' };
+    expect(
+      (await post(app, { envelope: bundle.envelope, ttl: '1d' }, '203.0.113.9', env)).status
+    ).toBe(500);
+    quiet.mockRestore();
+  });
+
+  it('releasing slots after a failed write tolerates a limiter reset during the write', async () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = new MemoryShareStore();
+    store.put = async () => {
+      resetShareCreateLimiter();
+      throw new Error('bucket unavailable');
+    };
+    const app = bareApp(store);
+    const bundle = await envelope();
+    const env = { SHARE_MAX_CREATES_PER_DAY: '5' };
+    const res = await post(app, { envelope: bundle.envelope, ttl: '1d' }, '203.0.113.9', env);
+    expect(res.status).toBe(500);
+    quiet.mockRestore();
+  });
+
+  it('evicts idle principals once the create log passes 10,000 keys', async () => {
+    const store: ShareStore = {
+      put: async () => undefined,
+      get: async () => null,
+      delete: async () => undefined,
+    };
+    const app = bareApp(store);
+    const bundle = await envelope();
+    const body = { envelope: bundle.envelope, ttl: '1d' };
+    const start = Date.now();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(start);
+    // An early principal that has gone idle by the time the log fills up.
+    expect((await post(app, body, '198.51.100.1')).status).toBe(201);
+    now.mockReturnValue(start + 2 * 60 * 60 * 1000);
+    for (let i = 0; i < 10_000; i++) {
+      const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`;
+      expect((await post(app, body, ip)).status).toBe(201);
+    }
+  }, 60_000);
+
+  it('deletes an expired share once its tombstone window has passed, even if the delete fails', async () => {
+    const store = new MemoryShareStore();
+    const id = 'tombAAAAAAAAAAAAAAAAAAAA';
+    await store.put(id, '{}', expiredMeta(Date.now() - SHARE_TOMBSTONE_MS - 1000));
+    const remove = vi.spyOn(store, 'delete');
+    const app = bareApp(store);
+    expect((await app.request(`/api/share/${id}`, {}, {})).status).toBe(410);
+    expect(remove).toHaveBeenCalledWith(id);
+    expect(await store.get(id)).toBeNull();
+
+    await store.put(id, '{}', expiredMeta(Date.now() - SHARE_TOMBSTONE_MS - 1000));
+    remove.mockRejectedValueOnce(new Error('bucket unavailable'));
+    expect((await app.request(`/api/share/${id}`, {}, {})).status).toBe(410);
+  });
+
+  it('answers 404 when the route carries no id', async () => {
+    const app = bareApp(new MemoryShareStore());
+    expect((await app.request('/api/share-noid', {}, {})).status).toBe(404);
+    const res = await app.request(
+      '/api/share-noid',
+      { method: 'DELETE', headers: { 'X-Restura-Delete-Token': 'x'.repeat(43) } },
+      {}
+    );
+    expect(res.status).toBe(404);
+  });
+
+  it('answers 501 to a revoke when no store is configured', async () => {
+    const app = bareApp(undefined);
+    const res = await app.request(
+      '/api/share/unknownAAAAAAAAAAAAAAAAA',
+      { method: 'DELETE', headers: { 'X-Restura-Delete-Token': 'x'.repeat(43) } },
+      {}
+    );
+    expect(res.status).toBe(501);
+  });
+
+  it('answers 404 to a revoke of a malformed or unknown id', async () => {
+    const app = bareApp(new MemoryShareStore());
+    const headers = { 'X-Restura-Delete-Token': 'x'.repeat(43) };
+    expect((await app.request('/api/share/bad!id', { method: 'DELETE', headers }, {})).status).toBe(
+      404
+    );
+    expect(
+      (await app.request('/api/share/unknownAAAAAAAAAAAAAAAAA', { method: 'DELETE', headers }, {}))
+        .status
+    ).toBe(404);
+  });
+});
+
 describe('FsShareStore', () => {
   let dir: string;
   beforeEach(async () => {

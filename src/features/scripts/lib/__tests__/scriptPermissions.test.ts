@@ -4,6 +4,7 @@ import ScriptExecutor from '../scriptExecutor';
 import {
   blockedVaultAdapter,
   FULL_COOKIE_JAR_SETTING_LABEL,
+  hostOf,
   scopeCookieAdapter,
   scriptPermissionsFor,
   VAULT_SETTING_LABEL,
@@ -35,6 +36,15 @@ describe('scriptPermissionsFor', () => {
     const corrupt = JSON.parse('{"c1":{"vault":"yes","fullCookieJar":1},"c2":"on"}');
     expect(scriptPermissionsFor(corrupt, 'c1')).toEqual({});
     expect(scriptPermissionsFor(corrupt, 'c2')).toEqual({});
+  });
+});
+
+describe('hostOf', () => {
+  it('lower-cases the hostname and has none for a missing, unparseable or host-less URL', () => {
+    expect(hostOf('https://API.Example.com/x')).toBe('api.example.com');
+    expect(hostOf(undefined)).toBeUndefined();
+    expect(hostOf('not a url')).toBeUndefined();
+    expect(hostOf('file:///etc/hosts')).toBeUndefined();
   });
 });
 
@@ -108,6 +118,13 @@ describe('scopeCookieAdapter', () => {
   it('blocks every jar call when the current URL has no host', () => {
     const jar = scopeCookieAdapter(fakeJar({}), '{{baseUrl}}/login', false);
     expect(() => jar.getForUrl('https://api.example.com/')).toThrow(/save the request/);
+  });
+
+  it('names the raw target when a jar call URL does not parse', () => {
+    const inner = fakeJar({});
+    const jar = scopeCookieAdapter(inner, 'https://api.example.com/', true);
+    expect(() => jar.getForUrl('not a url')).toThrow(/not a url is outside it/);
+    expect(inner.getForUrl).not.toHaveBeenCalled();
   });
 
   it('leaves pm.cookies.get (current request) working', () => {

@@ -201,6 +201,12 @@ function installMqttElectronBridge(): void {
       fetchImport: async () => ({ ok: false as const, error: 'Not available in MQTT fixture.' }),
       fetchShare: async () => ({ ok: false as const, error: 'Not available in MQTT fixture.' }),
     },
+    // The quit handshake (useQuitHandshake) subscribes at the application
+    // root too, with the same callable-unsubscribe contract.
+    quit: {
+      onRequest: () => () => {},
+      reply: async () => undefined,
+    },
     on: () => {},
     removeListener: () => {},
   };

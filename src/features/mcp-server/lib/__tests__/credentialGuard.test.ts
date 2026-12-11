@@ -1,6 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection } from '@/types';
-import { authAt, collectionHasAuth, subtreeInheritsAuth, urlOriginKey } from '../credentialGuard';
+import {
+  authAt,
+  collectionHasAuth,
+  credentialLine,
+  effectiveAuth,
+  subtreeInheritsAuth,
+  urlOriginKey,
+} from '../credentialGuard';
 
 const BEARER = { type: 'bearer', bearer: { token: '{{t}}' } } as never;
 const request = (id: string, auth: unknown = { type: 'none' }) =>
@@ -40,6 +47,22 @@ describe('authAt and subtree checks', () => {
     expect(authAt({ ...collection, auth: BEARER }, 'g')).toBe(BEARER);
   });
 
+  it('falls back to the collection auth for a folder id that is not in the tree', () => {
+    expect(authAt(collection, 'missing')).toBeUndefined();
+    expect(authAt({ ...collection, auth: BEARER }, 'missing')).toBe(BEARER);
+  });
+
+  it("prefers a request's own configured auth over what it inherits", () => {
+    const inherited = { type: 'basic', basic: { username: 'u', password: 'p' } } as never;
+    expect(effectiveAuth(BEARER, inherited)).toBe(BEARER);
+    expect(effectiveAuth({ type: 'none' } as never, inherited)).toBe(inherited);
+    expect(effectiveAuth(undefined, undefined)).toBeUndefined();
+  });
+
+  it('treats a folder with no items and no auth as inheriting nothing', () => {
+    expect(subtreeInheritsAuth({ id: 'e', name: 'E', type: 'folder' } as never)).toBe(false);
+  });
+
   it('only counts requests that would inherit', () => {
     expect(subtreeInheritsAuth(request('x'))).toBe(true);
     expect(subtreeInheritsAuth(request('x', BEARER))).toBe(false);
@@ -51,5 +74,14 @@ describe('authAt and subtree checks', () => {
     expect(collectionHasAuth(collection)).toBe(true);
     const plain = { id: 'e', name: 'E', items: [request('x')] } as Collection;
     expect(collectionHasAuth(plain)).toBe(false);
+  });
+});
+
+describe('credentialLine', () => {
+  it('names the auth type and the origin, or says there is no host', () => {
+    expect(credentialLine(BEARER, 'https://api.example.com')).toBe(
+      'Sends bearer credentials to https://api.example.com'
+    );
+    expect(credentialLine(BEARER, '')).toBe('Sends bearer credentials to (no host)');
   });
 });
