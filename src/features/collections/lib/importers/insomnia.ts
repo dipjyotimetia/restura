@@ -17,6 +17,7 @@ import type {
 } from '@/types';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
 import { importInsomniaV4Environments } from './insomniaV4Environments';
+import { insomniaV4Requests, insomniaV5Downgrades } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -73,7 +74,7 @@ function importInsomniaV4(
   }
 
   const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
-  const requests = insomniaData.resources.filter((r) => r._type === 'request');
+  const requests = insomniaV4Requests(insomniaData.resources, warnings); // + gRPC / WS (#909)
   const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
   const environments = insomniaData.resources.filter((r) => r._type === 'environment');
 
@@ -208,6 +209,7 @@ function importInsomniaV4(
 // ---------------------------------------------------------------------------
 
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
+  warnings.push(...insomniaV5Downgrades(doc.collection ?? []));
   const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
 
   const collection: Collection = {
