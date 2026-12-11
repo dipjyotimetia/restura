@@ -21,6 +21,7 @@ const wsMock = vi.hoisted(() => {
     readyState = 1; // OPEN
     protocol = '';
     url: string;
+    protocols: unknown;
     options: { headers?: Record<string, string>; followRedirects?: boolean } | undefined;
     send = vi.fn();
     close = vi.fn();
@@ -28,10 +29,11 @@ const wsMock = vi.hoisted(() => {
     private listeners = new Map<string, Array<(...args: unknown[]) => void>>();
     constructor(
       url: string,
-      _protocols?: unknown,
+      protocols?: unknown,
       options?: { headers?: Record<string, string>; followRedirects?: boolean }
     ) {
       this.url = url;
+      this.protocols = protocols;
       this.options = options;
       FakeWebSocket.instances.push(this);
     }
@@ -802,6 +804,106 @@ describe('websocket-handler', () => {
       expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'ws:message:plain-msg', {
         type: 'text',
         data: '{"echo":"keychain-token"}',
+      });
+    });
+
+    describe('desktop secret variables in live connections (#890)', () => {
+      const tok = { kind: 'handle', id: 'h-token' } as const;
+
+      it('resolves secret tokens in the URL, headers and subprotocols before the wire', async () => {
+        const { event } = makeEvent();
+        const res = await handlerFor(IPC.ws.connect)(event, {
+          connectionId: 'sv-1',
+          url: 'wss://echo.example.com/socket?k={{tok}}',
+          headers: { 'X-Key': '{{tok}}' },
+          protocols: ['v1', 'auth.{{tok}}'],
+          secretVariables: { tok },
+        });
+        expect(res).toEqual({ success: true });
+        const ws = wsMock.FakeWebSocket.instances[0]!;
+        expect(ws.url).toBe('wss://echo.example.com/socket?k=keychain-token');
+        expect(ws.options?.headers).toEqual({ 'X-Key': 'keychain-token' });
+        expect(ws.protocols).toEqual(['v1', 'auth.keychain-token']);
+        expect(JSON.stringify(res)).not.toContain('keychain-token');
+      });
+
+      it('resolves a secret token in a sent frame and scrubs the echo', async () => {
+        const { event, senderId } = makeEvent();
+        await handlerFor(IPC.ws.connect)(event, validConnect('sv-2'));
+        const ws = wsMock.FakeWebSocket.instances[0]!;
+        const res = await handlerFor(IPC.ws.send)(event, {
+          connectionId: 'sv-2',
+          message: 'token={{tok}} other={{unknown}}',
+          secretVariables: { tok },
+        });
+        expect(res).toEqual({ success: true });
+        expect(ws.send).toHaveBeenCalledWith('token=keychain-token other={{unknown}}');
+
+        mockEmitTo.mockClear();
+        ws.fire('message', Buffer.from('echo: token=keychain-token'), false);
+        expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'ws:message:sv-2', {
+          type: 'text',
+          data: 'echo: token=[redacted]',
+        });
+      });
+
+      it('JSON-escapes a secret inside a JSON string literal', async () => {
+        KEYCHAIN['h-quote'] = 'a"b\\c';
+        const { event } = makeEvent();
+        await handlerFor(IPC.ws.connect)(event, validConnect('sv-3'));
+        const ws = wsMock.FakeWebSocket.instances[0]!;
+        await handlerFor(IPC.ws.send)(event, {
+          connectionId: 'sv-3',
+          message: '{"k":"{{q}}"}',
+          secretVariables: { q: { kind: 'handle', id: 'h-quote' } },
+          json: true,
+        });
+        const sent = ws.send.mock.calls[0]![0] as string;
+        expect(JSON.parse(sent)).toEqual({ k: 'a"b\\c' });
+      });
+
+      it('keeps frames in order while a secret resolves', async () => {
+        let release!: () => void;
+        mockVaultResolve.mockImplementationOnce(
+          () => new Promise((done) => (release = () => done('vault-secret')))
+        );
+        const { event } = makeEvent();
+        await handlerFor(IPC.ws.connect)(event, validConnect('sv-4'));
+        const ws = wsMock.FakeWebSocket.instances[0]!;
+        const first = handlerFor(IPC.ws.send)(event, {
+          connectionId: 'sv-4',
+          message: '{{v}}',
+          secretVariables: {
+            v: { kind: 'external', provider: 'aws-secrets-manager', secretId: 's', profileId: 'p' },
+          },
+        });
+        const second = handlerFor(IPC.ws.send)(event, { connectionId: 'sv-4', message: 'plain' });
+        await new Promise((done) => setTimeout(done, 0));
+        expect(ws.send).not.toHaveBeenCalled();
+        release();
+        await Promise.all([first, second]);
+        expect(ws.send.mock.calls.map((c) => c[0])).toEqual(['vault-secret', 'plain']);
+      });
+
+      it('refuses an unavailable secret or a binary frame without sending or echoing', async () => {
+        const { event } = makeEvent();
+        await handlerFor(IPC.ws.connect)(event, validConnect('sv-5'));
+        const ws = wsMock.FakeWebSocket.instances[0]!;
+        const missing = await handlerFor(IPC.ws.send)(event, {
+          connectionId: 'sv-5',
+          message: '{{gone}}',
+          secretVariables: { gone: { kind: 'handle', id: 'h-missing' } },
+        });
+        expect(missing.success).toBe(false);
+        expect(missing.error).toContain('"gone"');
+        const binary = await handlerFor(IPC.ws.send)(event, {
+          connectionId: 'sv-5',
+          message: encodeWsBinaryFrame(new Uint8Array([1])),
+          binary: true,
+          secretVariables: { tok },
+        });
+        expect(binary.success).toBe(false);
+        expect(ws.send).not.toHaveBeenCalled();
       });
     });
 

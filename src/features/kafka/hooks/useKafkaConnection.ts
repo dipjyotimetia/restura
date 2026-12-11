@@ -9,7 +9,7 @@ import {
   kafkaSaslPreflightError,
   persistKafkaSaslSecrets,
 } from '@/features/kafka/lib/kafkaSaslSecrets';
-import { resolveKafkaList, warnUnresolved } from '@/features/kafka/lib/kafkaVariables';
+import { resolveKafkaConnectFields, warnUnresolved } from '@/features/kafka/lib/kafkaVariables';
 import type {
   KafkaAuth,
   KafkaRegistry,
@@ -268,12 +268,12 @@ export function useKafkaConnection() {
       commit.abortIfRemoved();
       return;
     }
-    // Brokers may hold {{var}} tokens (e.g. from a collection preset, #984);
-    // resolve them at connect time, in the scope pinned above — the stored list
-    // stays unresolved.
-    const brokers = resolveKafkaList(fresh.bootstrapBrokers, scope);
-    warnUnresolved(id, '', brokers.unresolved);
-    await kafkaManager.connect({ ...fresh, bootstrapBrokers: brokers.values });
+    // Brokers and the SASL username may hold {{var}} tokens (e.g. from a
+    // collection preset, #984, #890); resolve them at connect time, in the scope
+    // pinned above — the stored connection stays unresolved.
+    const resolved = resolveKafkaConnectFields(fresh, scope);
+    warnUnresolved(id, '', resolved.unresolved);
+    await kafkaManager.connect(resolved.connection);
   };
 
   const disconnect = async (): Promise<void> => {

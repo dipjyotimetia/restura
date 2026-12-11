@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import {
   produceWithVariables,
+  resolveKafkaConnectFields,
   resolveKafkaList,
   warnUnresolved,
 } from '@/features/kafka/lib/kafkaVariables';
@@ -100,5 +101,28 @@ describe('kafka {{var}} resolution (#984)', () => {
       acks: 0,
     });
     expect(useKafkaStore.getState().connections[id]!.messages[0]?.value).toContain('{{nope}}');
+  });
+
+  it('resolves the SASL username with the brokers at connect (#890)', () => {
+    const auth = {
+      securityProtocol: 'SASL_SSL' as const,
+      sasl: { mechanism: 'SCRAM-SHA-256' as const, username: '{{env}}-svc', password: '__s__' },
+    };
+    const out = resolveKafkaConnectFields(
+      { bootstrapBrokers: ['{{host}}:9092'], auth },
+      { ...scope, values: { ...scope.values } }
+    );
+    expect(out.connection.bootstrapBrokers).toEqual(['broker:9092']);
+    expect(out.connection.auth.sasl).toEqual({
+      mechanism: 'SCRAM-SHA-256',
+      username: 'prod-svc',
+      password: '__s__',
+    });
+    expect(auth.sasl.username).toBe('{{env}}-svc');
+    const missing = resolveKafkaConnectFields(
+      { bootstrapBrokers: [], auth: { ...auth, sasl: { ...auth.sasl, username: '{{who}}' } } },
+      scope
+    );
+    expect(missing.unresolved).toEqual(['who']);
   });
 });

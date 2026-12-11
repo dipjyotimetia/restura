@@ -1,7 +1,7 @@
 /**
  * `{{var}}` resolution for Kafka sends (#984, XC-8).
  *
- * Brokers (at connect), consume topics / group id (at subscribe) and the
+ * Brokers and the SASL username (at connect, #890), consume topics / group id (at subscribe) and the
  * produced record — topic, key, value and header names/values — resolve
  * through the shared streaming resolver (same scopes as HTTP) at send time.
  * Presets and drafts are stored unresolved; nothing is written back. Values of
@@ -10,7 +10,11 @@
  */
 
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
-import { useKafkaStore } from '@/features/kafka/store/useKafkaStore';
+import {
+  isKafkaPasswordSasl,
+  type KafkaAuth,
+  useKafkaStore,
+} from '@/features/kafka/store/useKafkaStore';
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
@@ -35,6 +39,36 @@ export function resolveKafkaList(
 ): ResolvedList {
   const resolved = values.map((v) => resolveStreamingText(v, scope));
   return { values: resolved.map((r) => r.wire), unresolved: collectUnresolved(resolved) };
+}
+
+/**
+ * Connect-time fields with `{{var}}` resolved for this connect only: the
+ * bootstrap brokers and the SASL username (PLAIN / SCRAM). The stored
+ * connection keeps its templates; the SASL secret itself is a main-side handle.
+ */
+export function resolveKafkaConnectFields<
+  T extends { bootstrapBrokers: string[]; auth: KafkaAuth },
+>(
+  connection: T,
+  scope: StreamingVariableScope = getActiveStreamingVariableScope()
+): { connection: T; unresolved: string[] } {
+  const brokers = resolveKafkaList(connection.bootstrapBrokers, scope);
+  const { sasl } = connection.auth;
+  if (!isKafkaPasswordSasl(sasl)) {
+    return {
+      connection: { ...connection, bootstrapBrokers: brokers.values },
+      unresolved: brokers.unresolved,
+    };
+  }
+  const username = resolveStreamingText(sasl.username, scope);
+  return {
+    connection: {
+      ...connection,
+      bootstrapBrokers: brokers.values,
+      auth: { ...connection.auth, sasl: { ...sasl, username: username.wire } },
+    },
+    unresolved: [...new Set([...brokers.unresolved, ...username.unresolved])],
+  };
 }
 
 /** Flag unresolved tokens on a connection's transcript (no-op when none). */

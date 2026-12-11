@@ -1,7 +1,6 @@
 import { GrpcReflectionMetadataSchema } from '@shared/protocol/grpc-schema';
 import { FormFieldSchema } from '@shared/protocol/proxy-schema';
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
-import { WS_IPC_MAX_MESSAGE_LENGTH } from '@shared/protocol/ws-binary-codec';
 import { httpVersionPreferenceSchema } from '@shared/schemas/app';
 import { z } from 'zod';
 
@@ -530,7 +529,7 @@ const WS_HEADER_DENYLIST = new Set([
 ]);
 
 /** SecretRef-backed `{{vars}}` a streaming connect may ask main to resolve. */
-const StreamingSecretVariablesSchema = z
+export const StreamingSecretVariablesSchema = z
   .record(z.string().min(1).max(256), protocolSecretValueSchema)
   .refine((vars) => Object.keys(vars).length <= 100, {
     message: 'Too many secret variables (max 100)',
@@ -568,16 +567,10 @@ export const WsConnectSchema = z.object({
   perMessageDeflate: z.boolean().optional(),
 });
 
-export const WsSendSchema = z.object({
-  connectionId: WsConnectionIdSchema,
-  message: z.string().max(WS_IPC_MAX_MESSAGE_LENGTH, 'Message exceeds 1MB limit'),
-  binary: z.boolean().optional(),
-});
-
-// WsDisconnectSchema / WsPingSchema (control frames) live in ./websocket-control.
+// WsSendSchema and the control frames (WsDisconnectSchema / WsPingSchema) live
+// in ./websocket-control.
 
 export type WsConnectConfig = z.infer<typeof WsConnectSchema>;
-export type WsSendConfig = z.infer<typeof WsSendSchema>;
 
 // SSE Schemas
 

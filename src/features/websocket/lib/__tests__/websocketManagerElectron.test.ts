@@ -19,6 +19,7 @@ vi.mock('@/lib/shared/debouncedStorage', () => ({
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { sendComposedWebSocketMessage } from '../sendComposedMessage';
 import { websocketManager } from '../websocketManager';
 
 type Listener = (payload?: unknown) => void;
@@ -80,6 +81,69 @@ describe('websocketManager on Electron', () => {
     useWebSocketStore.getState().removeConnection(id);
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  describe('desktop secret variables (#890)', () => {
+    const apiKey = { kind: 'handle', id: 'h-api' } as const;
+    const scope = {
+      values: { user: 'u1' },
+      secretNames: new Set<string>(),
+      handleNames: new Set(['apiKey']),
+      secretVariables: { apiKey },
+    };
+
+    it('passes SecretRefs to main at connect; the transcript never holds plaintext', () => {
+      websocketManager.connect(
+        id,
+        'wss://x.example/{{apiKey}}',
+        ['v.{{apiKey}}'],
+        undefined,
+        undefined,
+        {
+          apiKey,
+        }
+      );
+      expect(api.connect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'wss://x.example/{{apiKey}}',
+          protocols: ['v.{{apiKey}}'],
+          secretVariables: { apiKey },
+        })
+      );
+    });
+
+    it('leaves a secret token in the frame for main and logs the placeholder', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      expect(
+        sendComposedWebSocketMessage(id, '{"user":"{{user}}","key":"{{apiKey}}"}', 'json', scope)
+      ).toBe(true);
+      expect(api.send).toHaveBeenCalledWith({
+        connectionId: id,
+        message: '{"user":"u1","key":"{{apiKey}}"}',
+        secretVariables: { apiKey },
+        json: true,
+      });
+      const contents = conn(id)?.messages.map((m) => m.content) ?? [];
+      expect(contents).toContain('{"user":"u1","key":"{{apiKey}}"}');
+      expect(contents.some((c) => c.startsWith('Unresolved'))).toBe(false);
+    });
+
+    it('refuses a secret token that a variable value smuggled in', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      const smuggle = { ...scope, values: { user: '{{apiKey}}' } };
+      expect(sendComposedWebSocketMessage(id, 'hi {{user}}', 'text', smuggle)).toBe(false);
+      expect(api.send).not.toHaveBeenCalled();
+      expect(conn(id)?.messages.at(-1)?.content).toMatch(/^Not sent: .*"apiKey"/);
+    });
+
+    it('does not defer a secret in a binary (hex) frame', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      expect(sendComposedWebSocketMessage(id, '48 {{apiKey}}', 'binary', scope)).toBe(false);
+      expect(api.send).not.toHaveBeenCalled();
+    });
   });
 
   describe('handshake race (#908)', () => {
