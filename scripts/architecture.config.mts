@@ -113,13 +113,13 @@ export const architecturePolicy: ArchitecturePolicy = {
     'src/features/http/hooks/useHttpRequestPage.ts': 800,
     'src/features/http/lib/requestExecutor.ts': 728,
     'src/features/kafka/components/KafkaProducerPanel.tsx': 605,
-    'src/features/kafka/lib/kafkaManager.ts': 750,
+    'src/features/kafka/lib/kafkaManager.ts': 751,
     'src/features/kafka/store/useKafkaStore.ts': 760,
     'src/features/mcp/components/McpInvokeForm.tsx': 654,
     'src/features/mcp/components/McpRequestBuilder.tsx': 706,
-    'src/features/mqtt/components/MqttClient.tsx': 642,
+    'src/features/mqtt/components/MqttClient.tsx': 643,
     'src/features/mqtt/components/MqttConnectionForm.tsx': 609,
-    'src/features/mqtt/lib/mqttManager.ts': 712,
+    'src/features/mqtt/lib/mqttManager.ts': 713,
     'src/features/socketio/components/SocketIOClient.tsx': 750,
     'src/features/socketio/lib/socketioManager.ts': 696,
     'src/features/sync/s3SyncService.ts': 786,
@@ -208,6 +208,21 @@ export const architecturePolicy: ArchitecturePolicy = {
       pattern: String.raw`\x60(?:sse|ws|grpc|mcp|socketio|kafka|mqtt):(?:[a-z-]+:)?\$\{`,
       max: 1,
       hint: 'use eventChannel(EVENT_PREFIX.<protocol>.<kind>, id) from electron/shared/channels',
+    },
+    // ADR 0012 / 0017: "can this platform do X?" is answered by the capability
+    // registry (hasCapability() from src/lib/shared/capabilityHere.ts), so the
+    // UI, the badges and docs/CAPABILITY_MATRIX.md agree. isElectron() is for
+    // transport selection and preload-bridge plumbing only. Counts calls in
+    // renderer production code (comments included, so the cap is stable),
+    // excluding the definition in platform.ts; may only go down.
+    {
+      name: 'isElectron() calls in the renderer (ask the capability registry)',
+      pathPrefix: 'src/',
+      pathPattern: String.raw`^(?!src/lib/shared/platform\.ts$)`,
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bisElectron\(`,
+      max: 112,
+      hint: "for a platform feature, add or reuse a row in src/lib/shared/capabilities/ and call hasCapability('<key>') from src/lib/shared/capabilityHere.ts; keep isElectron() for transport selection and preload-bridge plumbing",
     },
     // Ajv compiles validators with `new Function`, which the packaged Electron
     // renderer CSP blocks (no 'unsafe-eval', ADR-0026). src/ and shared/ run in

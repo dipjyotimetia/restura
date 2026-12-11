@@ -31,8 +31,7 @@ import {
   buildActiveRequestVariableResolution,
   collectionScopedResolver,
 } from '@/lib/shared/activeRequestScopes';
-import { isCapableHere } from '@/lib/shared/capabilities';
-import { isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
@@ -132,8 +131,7 @@ export function OAuth2AuthEditor({ auth, onChange }: AuthEditorProps) {
   const oauth2 = auth.oauth2;
   const grantType = oauth2?.grantType ?? 'authorization_code';
   const authCodeUnavailable =
-    grantType === 'authorization_code' &&
-    !isCapableHere('http.auth.oauth2AuthCodePopup', isElectron());
+    grantType === 'authorization_code' && !hasCapability('http.auth.oauth2AuthCodePopup');
 
   if (auth.type !== 'oauth2') return null;
 

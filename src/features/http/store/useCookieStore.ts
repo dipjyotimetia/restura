@@ -3,9 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { applySetCookies, type CookieItem, cookiesForUrl } from '@/features/http/lib/cookieJar';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
-import { isElectron } from '@/lib/shared/platform';
 
 export type { CookieItem };
 
@@ -43,7 +42,7 @@ function isExpired(cookie: CookieItem, now: number): boolean {
  * (safeStorage-wrapped key), so its persistent cookies survive a restart.
  */
 export function persistableCookies(cookies: readonly CookieItem[]): CookieItem[] {
-  if (!isCapableHere('http.cookieJar.persist', isElectron())) return [];
+  if (!hasCapability('http.cookieJar.persist')) return [];
   const now = Date.now();
   return cookies.filter(
     (c) => c && typeof c === 'object' && Boolean(c.expires) && !isExpired(c, now)

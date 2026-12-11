@@ -8,6 +8,7 @@ import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Logo } from '@/components/shared/Logo';
 import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isElectron, isMac } from '@/lib/shared/platform';
 import { shortcutSheet } from '@/lib/shared/shortcuts';
@@ -138,13 +139,13 @@ export default function SettingsDrawer({
               {activeSection === 'certificates' && <CertificatesSection />}
               {activeSection === 'security' && <SecuritySection />}
               {activeSection === 'secrets' && <SecretsSection />}
-              {activeSection === 'ai' && isElectron() && (
+              {activeSection === 'ai' && hasCapability('ai.basic') && (
                 <>
                   <ProviderSettings />
                   <JudgeSettingsSection />
                 </>
               )}
-              {activeSection === 'ai' && !isElectron() && (
+              {activeSection === 'ai' && !hasCapability('ai.basic') && (
                 <div className="text-sm text-muted-foreground">
                   AI features are available in the desktop app only.{' '}
                   <a

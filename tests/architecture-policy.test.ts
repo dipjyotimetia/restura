@@ -512,4 +512,30 @@ describe('repository architecture contract', () => {
       validationBuild.indexOf('npm run electron:compile')
     );
   });
+
+  it('caps isElectron() calls in renderer production code, not the definition or tests', () => {
+    const name = 'isElectron() calls in the renderer (ask the capability registry)';
+    const ratchet = architecturePolicy.sourcePatternRatchets?.find((r) => r.name === name);
+    expect(ratchet).toBeDefined();
+    const count = (filePath: string, text: string) =>
+      countSourcePatterns(filePath, text, architecturePolicy)?.[name];
+    const calls = 'if (isElectron()) a(); const d = !isElectron();';
+
+    expect(count('src/features/x/lib/y.ts', calls)).toBe(2);
+    expect(count('src/features/x/components/Y.tsx', calls)).toBe(2);
+    // Capability checks, the bare reference and look-alike names do not count.
+    expect(
+      count(
+        'src/features/x/lib/y.ts',
+        "hasCapability('kafka.basic'); isCapableHere('mcp.stdio', desktop); const f = isElectron; isElectronish();"
+      )
+    ).toBe(0);
+    // The definition lives in platform.ts; tests and other zones are out of scope.
+    expect(
+      count('src/lib/shared/platform.ts', 'export function isElectron(): boolean {}')
+    ).toBeUndefined();
+    expect(count('src/features/x/lib/y.test.ts', calls)).toBeUndefined();
+    expect(count('src/features/x/__tests__/Y.test.tsx', calls)).toBeUndefined();
+    expect(count('electron/main/x.ts', calls)).toBeUndefined();
+  });
 });
