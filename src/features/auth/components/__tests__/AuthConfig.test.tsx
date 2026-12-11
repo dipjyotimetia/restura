@@ -349,7 +349,18 @@ describe('AuthConfiguration — new auth variants', () => {
   });
 
   describe('OAuth 2.0 editor lifecycle', () => {
-    it('keeps token acquisition feedback while another scheme is temporarily selected', async () => {
+    const clientCredentials = (extra: Record<string, unknown> = {}): AuthConfigType => ({
+      type: 'oauth2',
+      oauth2: {
+        grantType: 'client_credentials',
+        clientId: 'client-id',
+        tokenUrl: 'https://auth.example.com/token',
+        accessToken: '',
+        ...extra,
+      },
+    });
+
+    it('aborts a running flow when another scheme is selected and never applies its token', async () => {
       const onChange = vi.fn();
       const user = userEvent.setup();
       const oauth2Auth: AuthConfigType = {
@@ -362,29 +373,78 @@ describe('AuthConfiguration — new auth variants', () => {
           accessToken: '',
         },
       };
-      vi.mocked(oauth2.fetchClientCredentialsToken).mockRejectedValueOnce(
-        new Error('Token endpoint unavailable')
-      );
+      let finish: (value: { access_token: string }) => void = () => {};
+      let flowSignal: AbortSignal | undefined;
+      vi.mocked(oauth2.fetchClientCredentialsToken).mockImplementationOnce((_c, options) => {
+        flowSignal = options?.signal;
+        return new Promise((resolve) => (finish = resolve));
+      });
       const { rerender } = render(<AuthConfiguration auth={oauth2Auth} onChange={onChange} />);
 
       await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
-      expect(await screen.findByRole('alert')).toHaveTextContent('Token endpoint unavailable');
+      await vi.waitFor(() => expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalled());
 
-      rerender(<AuthConfiguration auth={{ type: 'none' }} onChange={onChange} />);
-      rerender(<AuthConfiguration auth={oauth2Auth} onChange={onChange} />);
-
-      expect(screen.getByRole('alert')).toHaveTextContent('Token endpoint unavailable');
+      rerender(
+        <AuthConfiguration auth={{ type: 'bearer', bearer: { token: '' } }} onChange={onChange} />
+      );
+      expect(flowSignal?.aborted).toBe(true);
+      finish({ access_token: 'late' });
+      await Promise.resolve();
+      expect(onChange).not.toHaveBeenCalled();
     });
 
-    const clientCredentials = (extra: Record<string, unknown> = {}): AuthConfigType => ({
-      type: 'oauth2',
-      oauth2: {
-        grantType: 'client_credentials',
-        clientId: 'client-id',
-        tokenUrl: 'https://auth.example.com/token',
-        accessToken: '',
-        ...extra,
-      },
+    it('merges the token into the auth edited while the flow ran', async () => {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      const base: AuthConfigType = {
+        type: 'oauth2',
+        oauth2: {
+          grantType: 'client_credentials',
+          clientId: 'client-id',
+          tokenUrl: 'https://auth.example.com/token',
+          accessToken: '',
+        },
+      };
+      let finish: (value: { access_token: string }) => void = () => {};
+      vi.mocked(oauth2.fetchClientCredentialsToken).mockImplementationOnce(
+        () => new Promise((resolve) => (finish = resolve))
+      );
+      const { rerender } = render(<AuthConfiguration auth={base} onChange={onChange} />);
+      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await vi.waitFor(() => expect(oauth2.fetchClientCredentialsToken).toHaveBeenCalled());
+
+      const edited = { ...base, oauth2: { ...base.oauth2!, scope: 'edited' } } as AuthConfigType;
+      rerender(<AuthConfiguration auth={edited} onChange={onChange} />);
+      finish({ access_token: 'at' });
+
+      await vi.waitFor(() => expect(onChange).toHaveBeenCalled());
+      expect(onChange.mock.calls.at(-1)?.[0].oauth2).toMatchObject({
+        scope: 'edited',
+        accessToken: { kind: 'inline', value: 'at' },
+      });
+    });
+
+    it('writes the token through the bound target instead of onChange', async () => {
+      const onChange = vi.fn();
+      const user = userEvent.setup();
+      const write = vi.fn();
+      vi.mocked(oauth2.fetchClientCredentialsToken).mockResolvedValueOnce({ access_token: 'at' });
+      render(
+        <AuthConfiguration
+          auth={clientCredentials()}
+          onChange={onChange}
+          bindTokenTarget={() => write}
+        />
+      );
+      await user.click(screen.getByRole('button', { name: 'Get New Access Token' }));
+      await vi.waitFor(() => expect(write).toHaveBeenCalled());
+      expect(onChange).not.toHaveBeenCalled();
+      const apply = write.mock.calls[0]?.[0] as (current: AuthConfigType) => AuthConfigType | null;
+      expect(apply({ type: 'none' })).toBeNull();
+      expect(apply(clientCredentials({ scope: 'tab-b' }))?.oauth2).toMatchObject({
+        scope: 'tab-b',
+        accessToken: { kind: 'inline', value: 'at' },
+      });
     });
 
     it('stores the issued refresh token and expiry so auto-refresh can run', async () => {

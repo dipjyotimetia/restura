@@ -8,6 +8,7 @@ import { blankSecretSlots } from '@shared/secrets/secret-slot';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
+import { buildSavedRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { redactSetCookie } from '@/lib/shared/console-sanitization';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
@@ -21,6 +22,7 @@ import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations'
 import { truncateForPersist } from '@/lib/shared/utils';
 import type { HistoryItem, Request, Response } from '@/types';
 import { useEnvironmentStore } from './useEnvironmentStore';
+import { useRequestStore } from './useRequestStore';
 import { useSettingsStore } from './useSettingsStore';
 
 interface HistoryState {
@@ -243,6 +245,37 @@ function activeSecretValues(): string[] {
     .map((v) => v.value);
 }
 
+const isMaskableSecret = (value: unknown): value is string =>
+  typeof value === 'string' && value.length >= MIN_SECRET_LITERAL_LENGTH;
+
+/**
+ * Plaintext values of every secret in the scope chain the send of `request`
+ * resolved through: the environment chain (base and sub), the collection and
+ * its ancestor folders, as `buildActiveRequestVariableResolution` gathers them
+ * for the send, plus the active environment's own secret rows. A secret from a
+ * parent environment, the collection or a folder that lands in the URL path or
+ * under a harmless-looking query key is then masked too.
+ */
+function sendScopeSecretValues(request: Request): string[] {
+  const out = new Set(activeSecretValues());
+  try {
+    const { tabs, activeTabId } = useRequestStore.getState();
+    const tab =
+      tabs.find((t) => t.id === activeTabId && t.request.id === request.id) ??
+      tabs.find((t) => t.request.id === request.id);
+    // A tab names its saved request; a send with no tab (runner) is the saved item.
+    const savedRequestId = tab ? tab.savedRequestId : request.id;
+    const { values, sendSecretNames } = buildSavedRequestVariableResolution(savedRequestId);
+    for (const name of sendSecretNames) {
+      const value = values[name];
+      if (isMaskableSecret(value)) out.add(value);
+    }
+  } catch {
+    // Masking is best effort on top of the credential redaction; never fail the save.
+  }
+  return [...out];
+}
+
 /**
  * The URL a send resolved to, as stored: userinfo and credential-named query
  * values are blanked, and any resolved secret-variable value is masked even
@@ -365,7 +398,7 @@ export const useHistoryStore = create<HistoryState>()(
             request: toHistoryRequestSafely(request),
             ...(response !== undefined && { response: toHistoryResponse(response) }),
             ...(resolvedUrl !== undefined && {
-              resolvedUrl: toHistoryResolvedUrl(resolvedUrl, activeSecretValues()),
+              resolvedUrl: toHistoryResolvedUrl(resolvedUrl, sendScopeSecretValues(request)),
             }),
             timestamp: Date.now(),
           };

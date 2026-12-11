@@ -56,4 +56,30 @@ describe('SidebarResizeHandle', () => {
     expect(onCommit).toHaveBeenCalledOnce();
     expect(onCommit).toHaveBeenCalledWith(SIDEBAR_MAX_WIDTH);
   });
+
+  it('commits the last width when unmounted mid-drag', () => {
+    const onResize = vi.fn();
+    const onCommit = vi.fn();
+    const { unmount } = render(
+      <SidebarResizeHandle width={300} onResize={onResize} onCommit={onCommit} />
+    );
+    const handle = screen.getByRole('separator', { name: 'Resize sidebar' });
+    handle.setPointerCapture = vi.fn();
+    fireEvent.pointerDown(handle, { button: 0, clientX: 100, pointerId: 1 });
+    fireEvent.pointerMove(handle, { clientX: 140, pointerId: 1 });
+
+    unmount();
+
+    expect(onCommit).toHaveBeenCalledOnce();
+    expect(onCommit).toHaveBeenCalledWith(340);
+  });
+
+  it('commits nothing on unmount when no drag is running', () => {
+    const onCommit = vi.fn();
+    const { unmount } = render(
+      <SidebarResizeHandle width={300} onResize={vi.fn()} onCommit={onCommit} />
+    );
+    unmount();
+    expect(onCommit).not.toHaveBeenCalled();
+  });
 });

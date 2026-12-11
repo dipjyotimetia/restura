@@ -8,7 +8,7 @@ import {
 import { prepareCollectionForSync } from '@shared/sync/prepare-collection';
 import type { Collection } from '@shared/types';
 import { Check, Copy, Link2, Lock } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
 import { Button } from '@/components/ui/button';
@@ -83,25 +83,44 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
     [collection]
   );
   const hasServer = shareApiOrigin() !== null;
-
-  const close = () => {
+  // Bumped on close and whenever the dialog shows another collection: a share
+  // still running for the previous one must not put its link or key here,
+  // labelled as the collection now shown.
+  const runIdRef = useRef(0);
+  const collectionId = collection?.id;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: reset whenever the collection changes
+  useEffect(() => {
+    runIdRef.current += 1;
     setOutcome(null);
     setError(null);
+    setBusy(false);
+  }, [collectionId]);
+
+  const close = () => {
+    runIdRef.current += 1;
+    setOutcome(null);
+    setError(null);
+    setBusy(false);
     onClose();
   };
 
   const run = async (target: 'link' | 'file') => {
     if (!collection) return;
+    const runId = ++runIdRef.current;
+    const isCurrent = () => runIdRef.current === runId;
     setBusy(true);
     setError(null);
     try {
       const bundle = await createShareBundle(collection);
+      if (!isCurrent()) return;
       if (target === 'file') {
         downloadShareFile(bundle.envelope, collection.name);
         setOutcome({ kind: 'file', key: bundle.keyFragment });
         return;
       }
       const created = await uploadShare(bundle.envelope, ttl);
+      // Recorded even when the dialog moved on, so the link stays revocable
+      // from this collection's share list.
       addLink({
         id: created.id,
         origin: created.origin,
@@ -111,6 +130,7 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
         expiresAt: created.expiresAt,
         deleteToken: created.deleteToken,
       });
+      if (!isCurrent()) return;
       setOutcome({
         kind: 'link',
         url: formatShareUrl({
@@ -122,9 +142,10 @@ export function ShareLinkDialog({ collection, onClose }: Props) {
         expiresAt: created.expiresAt,
       });
     } catch (err) {
+      if (!isCurrent()) return;
       setError(err instanceof ShareError ? err.message : 'Could not create the share.');
     } finally {
-      setBusy(false);
+      if (isCurrent()) setBusy(false);
     }
   };
 

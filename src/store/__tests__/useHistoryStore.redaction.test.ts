@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Request, Response } from '@/types';
+import type { Collection, Request, Response } from '@/types';
+import { useCollectionStore } from '../useCollectionStore';
 import { useEnvironmentStore } from '../useEnvironmentStore';
 import { scrubHistoryItem, toHistoryResolvedUrl, useHistoryStore } from '../useHistoryStore';
 
@@ -116,6 +117,58 @@ describe('history redaction: re-send, resolved secrets, grpc metadata (#924)', (
     expect(toHistoryResolvedUrl('https://a/?q=s3cr3t-value', ['s3cr3t-value'])).not.toContain(
       's3cr3t-value'
     );
+  });
+
+  it('masks secrets from the parent environment, the collection and folders of the send scope', () => {
+    const secret = (key: string, value: string) => ({
+      id: key,
+      key,
+      value,
+      enabled: true,
+      secret: true,
+    });
+    useEnvironmentStore.setState({
+      environments: [
+        { id: 'base', name: 'base', variables: [secret('baseKey', 'base-env-secret-value')] },
+        { id: 'sub', name: 'sub', parentId: 'base', variables: [] },
+      ],
+      activeEnvironmentId: 'sub',
+    } as never);
+    const originalCollections = useCollectionStore.getState().collections;
+    useCollectionStore.setState({
+      collections: [
+        {
+          id: 'c1',
+          name: 'C',
+          variables: [secret('colKey', 'collection-secret-value')],
+          items: [
+            {
+              id: 'f1',
+              type: 'folder',
+              name: 'F',
+              variables: [secret('folderKey', 'folder-secret-value')],
+              items: [{ id: 'r1', type: 'request', name: 'r', request: httpRequest }],
+            },
+          ],
+        } as unknown as Collection,
+      ],
+    });
+    try {
+      useHistoryStore
+        .getState()
+        .addHistoryItem(
+          httpRequest,
+          undefined,
+          'https://api.test/base-env-secret-value/x?q=collection-secret-value&f=folder-secret-value&z=1'
+        );
+      const url = useHistoryStore.getState().history[0]?.resolvedUrl ?? '';
+      expect(url).not.toContain('base-env-secret-value');
+      expect(url).not.toContain('collection-secret-value');
+      expect(url).not.toContain('folder-secret-value');
+      expect(url).toContain('z=1');
+    } finally {
+      useCollectionStore.setState({ collections: originalCollections });
+    }
   });
 
   it('migration scrubs entries persisted before write-time redaction', async () => {

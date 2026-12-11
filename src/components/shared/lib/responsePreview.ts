@@ -1,3 +1,5 @@
+import { useMemo } from 'react';
+
 // Sandboxed-preview document for untrusted HTML response bodies (moved verbatim
 // from ResponseViewer.tsx; see the sandbox/CSP notes in the iframe usage there).
 const RESPONSE_PREVIEW_CSP =
@@ -36,4 +38,16 @@ export function buildResponsePreviewDocument(body: string): string {
   // Upstream document tags inside <body> are harmlessly ignored/reparented by
   // the HTML parser while their visible content and inline presentation remain.
   return `<!doctype html><html><head>${RESPONSE_PREVIEW_CSP_META}</head><body>${template.innerHTML}</body></html>`;
+}
+
+/**
+ * The preview document for `body`, built once per body and only while the
+ * preview is shown (`active`): building it parses the whole body, so it must
+ * not run on every render of the response pane.
+ */
+export function useResponsePreviewDocument(body: string | undefined, active: boolean): string {
+  return useMemo(
+    () => (active && body !== undefined ? buildResponsePreviewDocument(body) : ''),
+    [active, body]
+  );
 }

@@ -1,11 +1,12 @@
 'use client';
 
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
 import { PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { SpatialAccent } from '@/types';
+import { applyDensity, rememberDensity } from './densityHint';
 
 interface Rgb {
   r: number;
@@ -48,6 +49,18 @@ const ALPHAS_DARK = [
   ['--sp-accent-glow-15', 0.1],
 ] as const;
 
+/** True once the settings store has loaded its persisted values. */
+function useSettingsHydrated(): boolean {
+  const [hydrated, setHydrated] = useState(() => useSettingsStore.persist.hasHydrated());
+  useEffect(() => {
+    if (hydrated) return;
+    const unsubscribe = useSettingsStore.persist.onFinishHydration(() => setHydrated(true));
+    if (useSettingsStore.persist.hasHydrated()) setHydrated(true);
+    return unsubscribe;
+  }, [hydrated]);
+  return hydrated;
+}
+
 /**
  * Watches useSettingsStore.settings.accent and the resolved theme; writes the
  * corresponding Spatial Depth accent CSS variables to :root. With
@@ -80,12 +93,15 @@ export function AccentProvider({ children }: { children: ReactNode }) {
   }, [accent, resolvedTheme]);
 
   // UI density rides a root attribute; globals.css rescales --spacing for it.
+  // Until settings load, the value main.tsx applied from the boot hint stands
+  // (the store still holds the default). A layout effect, so a change never
+  // paints a frame at the old density.
   const density = useSettingsStore((s) => s.settings.density);
-  useEffect(() => {
-    const root = document.documentElement;
-    if (density === 'compact') root.dataset.density = 'compact';
-    else delete root.dataset.density;
-  }, [density]);
+  const settingsHydrated = useSettingsHydrated();
+  useLayoutEffect(() => {
+    if (density === 'compact' || settingsHydrated) applyDensity(density);
+    if (settingsHydrated) rememberDensity(density);
+  }, [density, settingsHydrated]);
 
   return <>{children}</>;
 }

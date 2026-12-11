@@ -2,9 +2,11 @@ import React from 'react';
 import ReactDOM from 'react-dom/client';
 import App from './App';
 import './styles/globals.css';
+import { applyDensityHint } from '@/components/providers/densityHint';
 // Side-effect import: registers built-in protocol modules with the
 // singleton ProtocolRegistry before any React component mounts.
 import '@/features/registry/bootstrap';
+import { installStaleChunkReloadPrompt } from '@/features/registry/staleChunk';
 import { initElectronSentry } from '@/lib/electron-sentry';
 import { installBugReportErrorCapture } from '@/lib/shared/bug-report';
 import { fetchFlags } from '@/lib/shared/feature-flags';
@@ -16,6 +18,9 @@ import { installGlobalErrorHandlers } from '@/lib/shared/telemetry';
 // telemetry sink (opt-out; gated on settings.telemetry.errorsEnabled).
 installGlobalErrorHandlers();
 installBugReportErrorCapture();
+// A tab left open across a web deploy asks for chunk names that no longer
+// exist; offer a reload instead of failing every lazy load until one.
+installStaleChunkReloadPrompt();
 // Subscribe persisted-store migration outcomes to the logger before the stores
 // finish their async rehydrate, so quarantined/lossy migrations are observable.
 registerMigrationLogging();
@@ -34,6 +39,10 @@ if (isElectron()) {
 // Kick off the feature-flag fetch immediately. UI uses `useFlag()` which
 // re-renders when this resolves; default is fail-open so nothing is blocked.
 void fetchFlags();
+
+// Compact density before the first render, so a reload doesn't lay out at the
+// default density and jump once the settings store loads.
+applyDensityHint();
 
 const rootElement = document.getElementById('root');
 if (!rootElement) {
