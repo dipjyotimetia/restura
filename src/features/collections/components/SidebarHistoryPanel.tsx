@@ -7,8 +7,13 @@ import { protocolLabel, RequestChip } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
 import { httpLikeStatus } from '@/lib/shared/console-format';
 import { cn } from '@/lib/shared/utils';
-import type { HistoryItem, RequestType } from '@/types';
-import { groupHistory, PROTOCOL_FILTER_PREFIX } from '../lib/sidebarSearch';
+import type { HistoryItem, HistoryRequestType } from '@/types';
+import {
+  groupHistory,
+  historySessionSummary,
+  historyTarget,
+  PROTOCOL_FILTER_PREFIX,
+} from '../lib/sidebarSearch';
 import { SidebarEmptyState } from './SidebarEmptyState';
 
 const HTTP_METHODS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const;
@@ -36,7 +41,7 @@ interface SidebarHistoryPanelProps {
   onMethodFilterChange: (method: string | null) => void;
   onToggleFavorite: (itemId: string) => void;
   /** Non-HTTP protocols present in history, offered as filter chips. */
-  availableProtocols?: readonly RequestType[];
+  availableProtocols?: readonly HistoryRequestType[];
   onRemoveHistoryItem?: (itemId: string) => void;
   onClearHistory?: () => void;
 }
@@ -162,7 +167,7 @@ export function SidebarHistoryPanel({
                       item.request.type === 'http'
                         ? item.request.method
                         : protocolLabel(item.request.type)
-                    } ${item.request.type === 'grpc' ? item.request.service : (item.resolvedUrl ?? item.request.url)}`}
+                    } ${historyTarget(item)}`}
                     className="absolute inset-0 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                   />
                   <div className="pointer-events-none relative flex items-center gap-1.5 mb-1">
@@ -225,14 +230,20 @@ export function SidebarHistoryPanel({
                     )}
                   </div>
                   <p className="pointer-events-none relative text-xs font-mono truncate pl-6 mb-1 text-foreground">
-                    {item.request.type === 'grpc'
-                      ? item.request.service
-                      : (item.resolvedUrl ?? item.request.url)}
+                    {historyTarget(item)}
                   </p>
                   <span className="pointer-events-none relative text-sp-11 text-sp-dim pl-6 block">
                     {group.bucket === 'Today' || group.bucket === 'Yesterday'
                       ? new Date(item.timestamp).toLocaleTimeString()
                       : new Date(item.timestamp).toLocaleString()}
+                    {item.session && (
+                      <span
+                        className="ml-2 font-mono tabular-nums"
+                        title={`${item.session.sent} sent, ${item.session.received} received`}
+                      >
+                        {historySessionSummary(item)}
+                      </span>
+                    )}
                   </span>
                 </StaggerItem>
               ))}

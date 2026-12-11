@@ -20,7 +20,15 @@ import {
 import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { migrateAuthConfigToSecretRef } from '@/lib/shared/secretRef-migrations';
 import { truncateForPersist } from '@/lib/shared/utils';
-import type { GrpcSchemaSnapshot, HistoryItem, Request, Response } from '@/types';
+import type {
+  GrpcSchemaSnapshot,
+  HistoryItem,
+  HistoryRequest,
+  HistorySession,
+  Request,
+  Response,
+} from '@/types';
+import { toHistorySession } from './lib/historySession';
 import { useEnvironmentStore } from './useEnvironmentStore';
 import { useRequestStore } from './useRequestStore';
 import { useSettingsStore } from './useSettingsStore';
@@ -31,7 +39,13 @@ interface HistoryState {
   pageSize: number;
 
   // Actions
-  addHistoryItem: (request: Request, response?: Response, resolvedUrl?: string) => void;
+  /** `session` summarises a streaming session (#904); it is redacted and bounded on write. */
+  addHistoryItem: (
+    request: HistoryRequest,
+    response?: Response,
+    resolvedUrl?: string,
+    session?: HistorySession
+  ) => void;
   removeHistoryItem: (id: string) => void;
   clearHistory: () => void;
   toggleFavorite: (id: string) => void;
@@ -72,7 +86,7 @@ const rewriteAfterHydrate = createRewriteAfterHydrate();
  * when the entry is re-sent on desktop (the handler prefers a request-level
  * cert), so re-sending falls back to those instead.
  */
-function withoutRequestClientCert<R extends Request>(request: R): R {
+function withoutRequestClientCert<R extends HistoryRequest>(request: R): R {
   const settings = (request as { settings?: unknown }).settings;
   if (!settings || typeof settings !== 'object' || !('clientCert' in settings)) return request;
   const { clientCert: _dropped, ...rest } = settings as Record<string, unknown>;
@@ -101,7 +115,7 @@ function keepsGrpcSchema(schema: GrpcSchemaSnapshot): boolean {
  * re-reflects (Discover), which writes a fresh snapshot to the tab. A small
  * upload is kept (see HISTORY_GRPC_UPLOAD_LIMIT).
  */
-function withoutGrpcSchemaSnapshot<R extends Request>(request: R): R {
+function withoutGrpcSchemaSnapshot<R extends HistoryRequest>(request: R): R {
   if (request.type !== 'grpc' || !request.schema || keepsGrpcSchema(request.schema)) {
     return request;
   }
@@ -117,7 +131,11 @@ function withoutGrpcSchemaSnapshot<R extends Request>(request: R): R {
 function historyItemForStorage(item: HistoryItem): HistoryItem {
   const request = item.request;
   const scrubbed = withoutGrpcSchemaSnapshot(withoutRequestClientCert(request));
-  return scrubbed === request ? item : { ...item, request: scrubbed };
+  // A session summary (#904) that is malformed or over its bounds is rebuilt or dropped.
+  const session = item.session === undefined ? undefined : toHistorySession(item.session);
+  if (scrubbed === request && session === item.session) return item;
+  const { session: _old, ...rest } = item;
+  return { ...rest, request: scrubbed, ...(session && { session }) };
 }
 
 /** An entry has a request object; history consumers read `item.request.type` unguarded. */
@@ -150,7 +168,7 @@ export const HISTORY_BODY_LIMIT = 64 * 1024;
  * `{kind:'inline'}`, the only kind on web) is plaintext and is blanked.
  * The row / field is kept so the request shape survives; the user re-enters the value.
  */
-export function toHistoryRequest(request: Request): Request {
+export function toHistoryRequest<R extends HistoryRequest = Request>(request: R): R {
   const slim = withoutGrpcSchemaSnapshot(
     request.type === 'http' && request.graphqlSchema !== undefined
       ? (({ graphqlSchema: _omitted, ...rest }) => rest)(request)
@@ -159,13 +177,13 @@ export function toHistoryRequest(request: Request): Request {
   // The per-request client certificate is dropped from history on every platform
   // (see withoutRequestClientCert). Saved collections and tabs keep it on
   // desktop; history is a log, not a copy of them.
-  const withoutCertKey = withoutRequestClientCert(slim as Request);
+  const withoutCertKey = withoutRequestClientCert(slim as HistoryRequest);
   const blanked = blankSecretSlots(REQUEST_SECRET_SLOTS, { ...withoutCertKey }) as Record<
     string,
     unknown
   >;
   const rows = restoreTemplateRows(slim as Record<string, unknown>, blanked);
-  return restoreTemplateAuth(slim as Record<string, unknown>, rows) as unknown as Request;
+  return restoreTemplateAuth(slim as Record<string, unknown>, rows) as unknown as R;
 }
 
 /**
@@ -175,7 +193,7 @@ export function toHistoryRequest(request: Request): Request {
  * (client certificate) and every other structured field are dropped rather
  * than stored unscrubbed.
  */
-export function toHistoryRequestSafely(request: Request): Request {
+export function toHistoryRequestSafely<R extends HistoryRequest = Request>(request: R): R {
   try {
     return toHistoryRequest(request);
   } catch {
@@ -198,7 +216,7 @@ export function toHistoryRequestSafely(request: Request): Request {
     }
     if (typeof safe.url === 'string') safe.url = redactUrlCredentialsForStorage(safe.url);
     safe.auth = { type: 'none' };
-    return safe as unknown as Request;
+    return safe as unknown as R;
   }
 }
 
@@ -292,7 +310,7 @@ const isMaskableSecret = (value: unknown): value is string =>
  * parent environment, the collection or a folder that lands in the URL path or
  * under a harmless-looking query key is then masked too.
  */
-function sendScopeSecretValues(request: Request): string[] {
+function sendScopeSecretValues(request: HistoryRequest): string[] {
   const out = new Set(activeSecretValues());
   try {
     const { tabs, activeTabId } = useRequestStore.getState();
@@ -417,7 +435,7 @@ export const useHistoryStore = create<HistoryState>()(
       favorites: [],
       pageSize: DEFAULT_PAGE_SIZE,
 
-      addHistoryItem: (request, response, resolvedUrl) =>
+      addHistoryItem: (request, response, resolvedUrl, session) =>
         set((state) => {
           // Honour user preferences. Cross-store read is intentional — this
           // action is invoked imperatively from request executors, not from
@@ -436,6 +454,11 @@ export const useHistoryStore = create<HistoryState>()(
             ...(resolvedUrl !== undefined && {
               resolvedUrl: toHistoryResolvedUrl(resolvedUrl, sendScopeSecretValues(request)),
             }),
+            ...(session !== undefined &&
+              (() => {
+                const stored = toHistorySession(session, sendScopeSecretValues(request));
+                return stored ? { session: stored } : {};
+              })()),
             timestamp: Date.now(),
           };
 
