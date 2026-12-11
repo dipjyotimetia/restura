@@ -32,9 +32,18 @@ const m = vi.hoisted(() => ({
   copyBrokerPresetSecrets: vi.fn(),
   exportBrunoCollection: vi.fn(),
   zipEntries: vi.fn(),
+  exportCollectionAsHar: vi.fn(() => ({ data: { log: {} }, warnings: [] as string[] })),
+  exportCollectionAsOpenApi: vi.fn(() => ({
+    data: { openapi: '3.0.0' },
+    warnings: [] as string[],
+  })),
 }));
 
 vi.mock('sonner', () => ({ toast: m.toast }));
+vi.mock('@/features/collections/lib/specExports', () => ({
+  exportCollectionAsHar: m.exportCollectionAsHar,
+  exportCollectionAsOpenApi: m.exportCollectionAsOpenApi,
+}));
 vi.mock('@/features/collections/lib/deleteCollection', () => ({
   deleteCollectionWithCleanup: m.deleteCollectionWithCleanup,
 }));
@@ -345,6 +354,27 @@ describe('useCollectionSidebarCommands', () => {
     it('answerReplace with no pending prompt is a no-op', () => {
       const { result } = setup();
       expect(() => act(() => result.current.answerReplace(true))).not.toThrow();
+    });
+
+    describe('har and openapi', () => {
+      it('downloads a HAR file', async () => {
+        const { result } = setup();
+        await act(() => result.current.performExport(col(), 'har'));
+        expect(m.exportCollectionAsHar).toHaveBeenCalled();
+        expect(m.downloadJSON).toHaveBeenCalledWith({ log: {} }, 'Col.har');
+        expect(m.toast.warning).not.toHaveBeenCalled();
+      });
+
+      it('downloads OpenAPI and shows the first warning with a count of the rest', async () => {
+        m.exportCollectionAsOpenApi.mockReturnValueOnce({
+          data: { openapi: '3.0.0' },
+          warnings: ['first warning', 'second', 'third'],
+        });
+        const { result } = setup();
+        await act(() => result.current.performExport(col(), 'openapi'));
+        expect(m.downloadJSON).toHaveBeenCalledWith({ openapi: '3.0.0' }, 'Col.openapi.json');
+        expect(m.toast.warning).toHaveBeenCalledWith('first warning (+2 more)');
+      });
     });
 
     describe('bruno', () => {

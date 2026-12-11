@@ -3,7 +3,14 @@
  * so it can be tested without rendering the sidebar.
  */
 
-export type ExportFormat = 'postman-v3' | 'postman-v21' | 'insomnia' | 'opencollection' | 'bruno';
+export type ExportFormat =
+  | 'postman-v3'
+  | 'postman-v21'
+  | 'insomnia'
+  | 'opencollection'
+  | 'bruno'
+  | 'har'
+  | 'openapi';
 
 /** Export submenu, in display order: Postman v3 is the default (#1229). */
 export const EXPORT_MENU_ITEMS: ReadonlyArray<{ format: ExportFormat; label: string }> = [
@@ -12,4 +19,6 @@ export const EXPORT_MENU_ITEMS: ReadonlyArray<{ format: ExportFormat; label: str
   { format: 'insomnia', label: 'Insomnia collection' },
   { format: 'opencollection', label: 'OpenCollection (YAML)' },
   { format: 'bruno', label: 'Bruno (.bru archive)' },
+  { format: 'har', label: 'HAR (HTTP requests)' },
+  { format: 'openapi', label: 'OpenAPI 3.0 (JSON)' },
 ];

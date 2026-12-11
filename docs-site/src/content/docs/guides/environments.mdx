@@ -49,6 +49,7 @@ HTTP, SSE, WebSocket, Socket.IO, MCP and gRPC resolve against all of these scope
 - **New sub-environment** creates one that extends the selected environment. An environment that still has sub-environments can't be deleted: Restura says how many to remove first.
 - OWS workflows use their bound saved request's normal environment resolution; they cannot override environments or write environment variables.
 - The [CLI](/reference/cli/) accepts `--env <file>` to load an environment file (JSON or YAML) for a CI run.
+- **⋯ → Export (Postman)** downloads the environment as a Postman environment file that `restura run --env` reads, and **Export (Postman)** under **Globals** does the same for globals (`--globals`). Secrets are redacted unless you choose to include them. See [Environment and globals export](/guides/import-export/#environment-and-globals-export).
 
 ## Built-in helpers
 
