@@ -110,10 +110,14 @@ describe('Secret-bearing PR jobs', () => {
     );
   });
 
-  it('CI deploy preview skips Renovate PRs by PR author', () => {
+  it('CI deploy preview skips Renovate and Dependabot PRs by PR author', () => {
     const ci = read('.github/workflows/ci.yml');
-    const start = ci.indexOf('  deploy-preview:');
+    // build-preview gates the preview; deploy-preview only runs after it.
+    const start = ci.indexOf('  build-preview:');
     const job = ci.slice(start, ci.indexOf('    runs-on:', start));
     expect(job).toContain("github.event.pull_request.user.login != 'renovate[bot]'");
+    expect(job).toContain("github.event.pull_request.user.login != 'dependabot[bot]'");
+    const deploy = ci.slice(ci.indexOf('  deploy-preview:'));
+    expect(deploy.match(/^ {4}needs: \[([^\]]+)\]/m)?.[1]).toBe('build-preview');
   });
 });

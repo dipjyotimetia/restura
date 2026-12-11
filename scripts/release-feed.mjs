@@ -25,6 +25,13 @@ export const FEED_VERSION = 1;
 export const FEED_LIMIT = 100;
 
 /**
+ * App release tags (`v1.2.3`, `v1.3.0-beta.1`). The repo's other releases —
+ * the VS Code (`vscode-v*`) and Chrome (`chrome-v*`) extensions — are separate
+ * products and stay out of the app's "What's new".
+ */
+export const APP_RELEASE_TAG = /^v\d/;
+
+/**
  * CORS is open on purpose: the feed is public data, and the Electron renderer
  * loads from file:// (Origin: null), which only `*` matches.
  */
@@ -54,6 +61,10 @@ function flatten(raw) {
 export function buildFeed(raw, { now = new Date(), limit = FEED_LIMIT } = {}) {
   const releases = flatten(raw)
     .filter((release) => release && release.draft !== true && release.published_at)
+    // A missing tag_name falls through to the required-field check below.
+    .filter(
+      (release) => typeof release.tag_name !== 'string' || APP_RELEASE_TAG.test(release.tag_name)
+    )
     .map((release) => {
       for (const key of ['id', 'tag_name', 'html_url', 'published_at']) {
         if (release[key] == null || release[key] === '') {

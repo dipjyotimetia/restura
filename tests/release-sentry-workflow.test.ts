@@ -91,46 +91,64 @@ describe('release workflow Sentry guardrails', () => {
     expect(script).not.toContain("environment: 'production'");
   });
 
-  it('permits Electron publishing only for the trusted merged release candidate', () => {
-    const desktopPublishBlock = desktopWorkflow.slice(
-      desktopWorkflow.indexOf('- name: Build + publish installers'),
-      desktopWorkflow.indexOf('- name: Attest installer provenance')
-    );
+  it('builds installers without a release write token and uploads them from a job with no npm', () => {
+    const jobBlock = (job: string) => {
+      const start = desktopWorkflow.indexOf(`\n  ${job}:`);
+      const next = desktopWorkflow.slice(start + 1).search(/\n {2}[A-Za-z0-9_-]+:\s*\n/);
+      return next === -1
+        ? desktopWorkflow.slice(start)
+        : desktopWorkflow.slice(start, start + 1 + next);
+    };
+    const build = jobBlock('desktop');
+    const upload = jobBlock('upload-desktop');
 
-    expect(desktopPublishBlock).toContain('PUBLISH_FOR_PULL_REQUEST:');
-    expect(desktopPublishBlock).toContain("github.event_name == 'pull_request'");
-    expect(desktopPublishBlock).toContain('github.event.pull_request.merged');
-    expect(desktopPublishBlock).toContain("github.event.pull_request.base.ref == 'main'");
-    expect(desktopPublishBlock).toContain(
-      "github.event.pull_request.head.ref == 'release/prepare'"
-    );
-    expect(desktopPublishBlock).toContain(
-      "github.event.pull_request.user.login == 'restura-bot[bot]'"
-    );
+    // The build legs run npm and hold signing secrets, so they get no write token
+    // and electron-builder never publishes.
+    expect(build).toMatch(/^ {4}permissions:\n(?: {6}#.*\n)* {6}contents: read$/m);
+    expect(build).not.toContain('GH_TOKEN');
+    expect(build).not.toContain('PUBLISH_FOR_PULL_REQUEST');
+    const pkg = JSON.parse(readFileSync(resolve(process.cwd(), 'package.json'), 'utf8')) as {
+      scripts: Record<string, string>;
+    };
+    for (const script of ['electron:publish', 'electron:publish:prerelease']) {
+      expect(pkg.scripts[script], script).toContain('electron-builder --publish never');
+      expect(pkg.scripts[script], script).not.toContain('--publish always');
+    }
+
+    // The upload job holds the write token, checks the update files against
+    // the attested artifacts, and runs no checkout or npm.
+    expect(upload).toMatch(/^ {4}needs: \[desktop, attest-desktop\]$/m);
+    expect(upload).toContain('contents: write');
+    expect(upload).not.toContain('actions/checkout@');
+    expect(upload).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b|\bnpx /);
+    expect(upload).not.toMatch(/^\s+pattern:/m);
+    for (const os of ['macOS', 'Windows', 'Linux']) {
+      expect(upload).toContain(`name: installers-${os}`);
+    }
+    expect(upload).toContain('SHA-512 of');
+    expect(upload).toContain('gh release upload "$ACTUAL_TAG" upload/*');
   });
 
-  it('uses the same trusted merged release candidate predicate for signing and publishing', () => {
+  it('signs only for the trusted merged release candidate', () => {
     // A called workflow sees the caller's `github` context, so the predicate
     // still reads the merged release PR.
-    const publishPredicate = workflowExpressionFor(desktopWorkflow, 'PUBLISH_FOR_PULL_REQUEST');
     const signingPredicate = workflowExpressionFor(desktopWorkflow, 'CSC_FOR_PULL_REQUEST');
 
-    expect(signingPredicate).toBe(publishPredicate);
-    expect(publishPredicate).toContain("github.event_name == 'pull_request'");
-    expect(publishPredicate).toContain('github.event.pull_request.merged');
-    expect(publishPredicate).toContain("github.event.pull_request.base.ref == 'main'");
-    expect(publishPredicate).toContain("github.event.pull_request.head.ref == 'release/prepare'");
-    expect(publishPredicate).toContain(
+    expect(signingPredicate).toContain("github.event_name == 'pull_request'");
+    expect(signingPredicate).toContain('github.event.pull_request.merged');
+    expect(signingPredicate).toContain("github.event.pull_request.base.ref == 'main'");
+    expect(signingPredicate).toContain("github.event.pull_request.head.ref == 'release/prepare'");
+    expect(signingPredicate).toContain(
       "github.event.pull_request.user.login == 'restura-bot[bot]'"
     );
-    expect(publishPredicate).toContain(
+    expect(signingPredicate).toContain(
       'github.event.pull_request.head.repo.full_name == github.repository'
     );
   });
 
   it('requires Developer ID signing for stable macOS installers', () => {
     const desktopPublishBlock = desktopWorkflow.slice(
-      desktopWorkflow.indexOf('- name: Build + publish installers'),
+      desktopWorkflow.indexOf('- name: Build + sign installers'),
       desktopWorkflow.indexOf('- name: Attest installer provenance')
     );
 
@@ -140,7 +158,7 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('verifies the packaged stable macOS updater artifact before attestation', () => {
-    const buildIndex = desktopWorkflow.indexOf('- name: Build + publish installers');
+    const buildIndex = desktopWorkflow.indexOf('- name: Build + sign installers');
     const verifyIndex = desktopWorkflow.indexOf('- name: Verify signed macOS release artifacts');
     const attestIndex = desktopWorkflow.indexOf('- name: Attest installer provenance');
 
@@ -170,18 +188,45 @@ describe('release workflow Sentry guardrails', () => {
       const block = source.slice(source.indexOf(`\n  ${job}:`));
       return block.match(/^ {4}needs: \[([^\]]+)\]/m)?.[1];
     };
+    const ifOf = (job: string) => {
+      const block = workflow.slice(workflow.indexOf(`\n  ${job}:`));
+      return block.match(/^ {4}if: (.+)$/m)?.[1] ?? '';
+    };
     // Nothing irreversible ships before the installers are signed AND attested:
     // `desktop` calls release-desktop.yml, whose result covers attest-desktop.
     expect(workflow).toContain('uses: ./.github/workflows/release-desktop.yml');
-    for (const job of ['build-cli', 'publish-docker', 'deploy-web']) {
+    for (const job of ['build-cli', 'publish-docker']) {
       expect(needsOf(job), `${job} needs`).toBe('release, desktop');
     }
+    // A Docker failure must leave nothing on npm (the retry path refuses once
+    // the CLI version is published): web waits for Docker, and the npm publish
+    // goes last, after both. publish-docker is opt-in, so skipped is allowed.
+    expect(needsOf('deploy-web')).toBe('release, desktop, publish-docker');
     // publish-cli only ever publishes the tarball build-cli packed.
-    expect(needsOf('publish-cli')).toBe('release, build-cli');
+    expect(needsOf('publish-cli')).toBe('release, build-cli, publish-docker, deploy-web');
+    for (const job of ['deploy-web', 'publish-cli']) {
+      expect(ifOf(job), `${job} if`).toContain('!cancelled()');
+      expect(ifOf(job), `${job} if`).toContain(
+        "(needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped')"
+      );
+    }
+    expect(ifOf('publish-cli')).toContain("needs.deploy-web.result == 'success'");
+    expect(ifOf('publish-cli')).toContain("needs.build-cli.result == 'success'");
     expect(needsOf('attest-desktop', desktopWorkflow)).toBe('desktop');
     expect(needsOf('attest-image', dockerWorkflow)).toBe('publish-docker');
     expect(workflow).not.toContain('repair_release_tag');
     expect(workflow).not.toContain('is_repair');
+  });
+
+  it('keeps unrelated closed PRs out of the release concurrency group', () => {
+    const group = workflow.match(/^concurrency:\n(?: {2}#.*\n)* {2}group: (.+)$/m)?.[1] ?? '';
+    // GitHub keeps one pending run per group: a shared static group would let
+    // any closed PR replace a queued release.
+    expect(group).toContain("'release-main'");
+    expect(group).toContain("github.event.pull_request.head.ref == 'release/prepare'");
+    expect(group).toContain("github.event.pull_request.user.login == 'restura-bot[bot]'");
+    expect(group).toContain('github.run_id');
+    expect(workflow).toMatch(/^ {2}cancel-in-progress: false$/m);
   });
 
   it('retries only unpublished stable releases from main HEAD', () => {

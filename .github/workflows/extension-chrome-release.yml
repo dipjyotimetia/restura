@@ -1,7 +1,8 @@
 name: Release — Chrome extension
 
-# Builds the `extension/chrome` MV3 bundle (Restura Capture), uploads it to the
-# Chrome Web Store, and attaches the packaged .zip to a GitHub release. The Web
+# Builds the `extension/chrome` MV3 bundle (Restura Capture) and uploads it to
+# the Chrome Web Store; the packaged .zip stays on the run as a build artifact.
+# The Web
 # Store's authoritative version is the one in `public/manifest.json` (not
 # package.json, which `release.yml` deliberately leaves alone). It is bumped by
 # hand, and that is what the tag is checked against.
@@ -10,11 +11,16 @@ name: Release — Chrome extension
 #   1. Bump "version" in extension/chrome/public/manifest.json in a PR and merge.
 #   2. Tag it:  git tag chrome-v1.2.3 && git push origin chrome-v1.2.3
 #      (the tag's `1.2.3` MUST match manifest.json — the job fails otherwise).
-#   3. This workflow builds, uploads, publishes, and cuts a GitHub release.
+#   3. This workflow builds, uploads and publishes.
+#
+# No GitHub release is created: a `chrome-v*` release would become the newest
+# entry the desktop app's beta-channel updater picks (it has no beta.yml or
+# latest.yml), failing beta update checks until the next app release. See the
+# matching note in extension-vscode-release.yml.
 #
 # Dry runs:  Actions → "Release — Chrome extension" → Run workflow. With
 #   dry_run=true (default) it builds + zips + uploads the .zip as a build
-#   artifact, but never uploads to the store and never creates a release.
+#   artifact, but never uploads to the store.
 #
 # Supply-chain layout (epic #1283, #1288): `build` runs the repo's npm
 # dependencies but holds no secrets and only a read token; `publish` holds the
@@ -121,6 +127,9 @@ jobs:
           name: restura-capture-zip
           path: ${{ steps.zip.outputs.zip }}
           if-no-files-found: error
+          # The manual-install download for a release (there is no GitHub
+          # release; see the header). 90 days is the repository maximum.
+          retention-days: 90
 
   publish:
     name: Publish
@@ -130,8 +139,7 @@ jobs:
     timeout-minutes: 15
     environment: extensions
     permissions:
-      # gh release create.
-      contents: write
+      contents: read
     env:
       # All four Web Store credentials must be present to attempt an upload.
       HAS_STORE_CREDS: ${{ secrets.CHROME_EXTENSION_ID != '' && secrets.CHROME_CLIENT_ID != '' && secrets.CHROME_CLIENT_SECRET != '' && secrets.CHROME_REFRESH_TOKEN != '' }}
@@ -168,27 +176,22 @@ jobs:
         # review (the modern replacement for the deprecated `upload --auto-publish`).
         run: .github/tools/publish/node_modules/.bin/chrome-webstore-upload --source "$ZIP"
 
-      - name: Create GitHub release
+      # No GitHub release (see the header): the summary points at the .zip
+      # build artifact for manual installs.
+      - name: Summarize release
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: ${{ github.ref_name }}
           VERSION: ${{ needs.build.outputs.version }}
-          ZIP: ${{ needs.build.outputs.zip }}
           STORE_PUBLISHED: ${{ env.HAS_STORE_CREDS }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           set -euo pipefail
           {
-            echo "Restura Capture (Chrome extension) **v${VERSION}**."
+            echo "### Restura Capture (Chrome extension) v${VERSION}"
             echo
             if [ "$STORE_PUBLISHED" = "true" ]; then
               echo "- Uploaded to the Chrome Web Store (submitted for review)."
             else
-              echo "- Web Store upload skipped (store credentials not configured) — load the attached \`.zip\` unpacked."
+              echo "- Web Store upload skipped (store credentials not configured)."
             fi
-            echo "- \`.zip\` attached below (chrome://extensions → Developer mode → Load unpacked, after extracting)."
-          } > notes.md
-          gh release create "$TAG" \
-            --title "Chrome extension v${VERSION}" \
-            --notes-file notes.md \
-            --latest=false \
-            "$ZIP"
+            echo "- The \`.zip\` is the \`restura-capture-zip\` artifact of [this run](${RUN_URL}) (extract, then chrome://extensions → Developer mode → Load unpacked)."
+          } >> "$GITHUB_STEP_SUMMARY"

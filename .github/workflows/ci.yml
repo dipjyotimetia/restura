@@ -461,6 +461,35 @@ jobs:
           fi
           echo "Electron pack smoke passed on every OS."
 
+  # The self-hosted image is otherwise built only at release time, where a
+  # broken Dockerfile would fail the release after the desktop installers were
+  # built. Build it here without pushing. amd64
+  # only: the build stages already run on the build platform, and the arm64
+  # runtime install under QEMU is left to the release.
+  docker-build:
+    name: Docker image build (no push)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Build image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: false
+          platforms: linux/amd64
+          tags: restura:ci
+          # Same as the release build: no shared layer cache.
+          no-cache: true
+
   e2e:
     needs: [changes]
     if: ${{ needs.changes.outputs.app == 'true' }}
@@ -761,27 +790,32 @@ jobs:
   # Production deploy lives in release-web.yml (called by the manually-dispatched
   # Release workflow, release.yml) — it is NOT run on merge to main. PR preview deploys stay here.
 
-  deploy-preview:
-    name: Deploy preview
+  # Same-repo PR previews, in two jobs so the Cloudflare token never shares a
+  # job with the PR's build or its dependencies' code:
+  #   `build-preview`  — npm ci + SPA and docs builds; no Cloudflare secrets.
+  #   `deploy-preview` — downloads that output and deploys it with wrangler at
+  #                      the version the build resolved, fetched on its own
+  #                      (no `npm ci` of the PR's lockfile, no PR code run).
+  # The PR's Worker is NOT uploaded: `wrangler versions upload` made it a
+  # version of the production `restura` Worker (production secrets and
+  # bindings), and the preview SPA calls api.restura.dev anyway.
+  build-preview:
+    name: Build preview
     needs: [validate, validate-static-build, e2e]
     # e2e is skipped when no app paths changed; that must not block the preview.
     # Same-repo PRs only. Forked PRs receive neither the Cloudflare secrets nor a
-    # writable token, so every step here would fail — skip the job for forks.
+    # writable token, so the deploy would fail — skip the jobs for forks.
     # Dependency-bot PRs are also excluded. A preview deploy of a dep bump has
-    # no value. Dependabot runs get no secrets, so a deploy would fail. Renovate
-    # PRs are ordinary same-repo PRs that DO get secrets, and this job builds
-    # the bumped code with the Cloudflare token in env. Keyed on the PR author,
-    # not the actor, so a merge-lane update-branch (actor restura-bot) on a
-    # Renovate PR still skips.
-    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate-static-build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' && github.head_ref != 'deps/dependabot-remediate') }}
+    # no value. Keyed on the PR author (Dependabot, Renovate), not only the
+    # actor, so a merge-lane update-branch (actor restura-bot) on a bot PR,
+    # which runs with this repo's secrets, still skips.
+    if: ${{ !cancelled() && needs.validate.result == 'success' && needs.validate-static-build.result == 'success' && (needs.e2e.result == 'success' || needs.e2e.result == 'skipped') && github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && (github.actor != 'dependabot[bot]' && github.event.pull_request.user.login != 'dependabot[bot]' && github.event.pull_request.user.login != 'renovate[bot]' && github.head_ref != 'deps/dependabot-remediate') }}
     runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-preview-${{ github.event.pull_request.number }}
-      cancel-in-progress: true
+    timeout-minutes: 20
     permissions:
       contents: read
-      deployments: write
-      pull-requests: write
+    outputs:
+      wrangler-version: ${{ steps.wrangler.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -805,28 +839,53 @@ jobs:
           VITE_WORKER_PROXY_TOKEN: ${{ secrets.WORKER_PROXY_TOKEN }}
         run: npm run build
 
-      - name: Clean stale deploy config
-        run: rm -rf .wrangler/deploy
+      - name: Install docs-site dependencies
+        run: npm --prefix docs-site ci --prefer-offline --no-audit --no-fund --ignore-scripts
 
-      - name: Deploy Worker preview version
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+      - name: Build docs site
+        run: npm --prefix docs-site run build
+
+      # The deploy job runs this exact wrangler release, fetched by version.
+      - name: Resolve wrangler version
+        id: wrangler
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./node_modules/wrangler/package.json').version")"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected wrangler version '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload preview build
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: dist/web/restura
-          command: versions upload
+          name: preview-build
+          path: |
+            dist/web/client
+            docs-site/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 3
 
-      - name: Ensure Pages project exists
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler pages project create restura --production-branch=main || true
-
-      # Sanitize head_ref before passing to wrangler-action. The action templates
-      # `command` into a shell invocation, and branch refs allow shell metachars
-      # (`;`, `$`, backticks, etc.) — a malicious fork could open a PR whose
-      # branch name is a payload. Refuse anything outside [a-zA-Z0-9._/-] and
-      # cap to 64 chars (Cloudflare Pages branch alias limit).
+  deploy-preview:
+    name: Deploy preview
+    needs: [build-preview]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    concurrency:
+      group: deploy-preview-${{ github.event.pull_request.number }}
+      cancel-in-progress: true
+    permissions:
+      contents: read
+      # The preview-URL comment on the PR.
+      pull-requests: write
+    env:
+      WRANGLER_VERSION: ${{ needs.build-preview.outputs.wrangler-version }}
+    steps:
+      # Sanitize head_ref before passing it to wrangler. Branch refs allow shell
+      # metachars (`;`, `$`, backticks, etc.), so refuse anything outside
+      # [a-zA-Z0-9._/-] and cap to 64 chars (Cloudflare Pages branch alias limit).
       - name: Sanitize preview branch slug
         id: branch
         env:
@@ -843,33 +902,67 @@ jobs:
           esac
           echo "slug=$RAW_REF" >> "$GITHUB_OUTPUT"
 
-      - name: Deploy SPA preview to Cloudflare Pages
-        id: preview
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
+      - name: Download preview build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/web/client --project-name=restura --branch=${{ steps.branch.outputs.slug }}
+          name: preview-build
 
-      - name: Install docs-site dependencies
-        run: npm --prefix docs-site ci --prefer-offline --no-audit --no-fund --ignore-scripts
+      # Node for npx only. Not the repo's setup action: that runs a repo script
+      # (toolchain check), and this job runs none of the PR's code.
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
 
-      - name: Build docs site
-        run: npm --prefix docs-site run build
-
-      - name: Ensure docs Pages project exists
+      # No checkout and no `npm ci`: wrangler is the only package code here,
+      # at the exact version the build resolved. Each deploy writes wrangler's
+      # structured output, which carries the deployment URL for the PR comment.
+      - name: Deploy SPA and docs previews to Cloudflare Pages
+        id: preview
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: npx wrangler pages project create restura-docs --production-branch=main || true
-
-      - name: Deploy docs site preview to Cloudflare Pages
-        id: docs-preview
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy docs-site/dist --project-name=restura-docs --branch=${{ steps.branch.outputs.slug }}
+          BRANCH_SLUG: ${{ steps.branch.outputs.slug }}
+        run: |
+          set -euo pipefail
+          if ! [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected wrangler version '$WRANGLER_VERSION'"
+            exit 1
+          fi
+          deploy() {
+            local project="$1" dir="$2" name="$3"
+            npx --yes "wrangler@${WRANGLER_VERSION}" pages project create "$project" \
+              --production-branch=main || true
+            WRANGLER_OUTPUT_FILE_PATH="$RUNNER_TEMP/${name}.ndjson" \
+              npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy "$dir" \
+              --project-name="$project" --branch="$BRANCH_SLUG" --commit-dirty=true \
+              2>&1 | tee "$RUNNER_TEMP/${name}.log"
+          }
+          deploy restura dist/web/client spa
+          deploy restura-docs docs-site/dist docs
+          # Only an https *.pages.dev URL reaches the step output (the comment
+          # step re-checks it).
+          node -e '
+            const fs = require("node:fs");
+            const dir = process.env.RUNNER_TEMP;
+            const safe = (u) => (/^https:\/\/[A-Za-z0-9.-]+\.pages\.dev(\/[^\s]*)?$/.test(u) ? u : "");
+            const urlOf = (name) => {
+              let url = "";
+              try {
+                for (const line of fs.readFileSync(`${dir}/${name}.ndjson`, "utf8").split("\n")) {
+                  if (!line.trim()) continue;
+                  const entry = JSON.parse(line);
+                  if (entry.type === "pages-deploy-detailed" && entry.url) url = entry.url;
+                }
+              } catch {}
+              if (!url) {
+                const log = fs.readFileSync(`${dir}/${name}.log`, "utf8");
+                url = (log.match(/https:\/\/[A-Za-z0-9.-]+\.pages\.dev[^\s]*/) || [""])[0];
+              }
+              return safe(url);
+            };
+            process.stdout.write(`deployment-url=${urlOf("spa")}\ndocs-deployment-url=${urlOf("docs")}\n`);
+          ' >> "$GITHUB_OUTPUT"
 
       - name: Comment preview URLs on PR
         # The preview is already deployed. A transient GitHub API error while
@@ -879,7 +972,7 @@ jobs:
         uses: actions/github-script@3a2844b7e9c422d3c10d287c895573f7108da1b3 # v9.0.0
         env:
           PREVIEW_URL: ${{ steps.preview.outputs.deployment-url }}
-          DOCS_PREVIEW_URL: ${{ steps.docs-preview.outputs.deployment-url }}
+          DOCS_PREVIEW_URL: ${{ steps.preview.outputs.docs-deployment-url }}
         with:
           script: |
             const MARKER = '<!-- restura-preview-urls -->';
@@ -919,12 +1012,21 @@ jobs:
   # docs-site is NOT an npm workspace (it has its own package-lock.json), so the
   # `validate` job above never touches it. Gate its type-check + build here on
   # every PR/push — including forks — so doc changes can't silently break the
-  # site. (`deploy-preview` only builds docs on same-repo PRs, after e2e.)
+  # site. (`build-preview` only builds docs on same-repo PRs, after e2e.) A main
+  # push that changed docs-site deploys it from `docs-deploy`, which gets the
+  # built site and the Cloudflare token but runs none of the docs toolchain.
   docs:
+    # Name kept from before the deploy moved to `docs-deploy`: it may be a
+    # required check.
     name: Docs site (type-check + build + production deploy)
     if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    permissions:
+      contents: read
+    outputs:
+      deploy: ${{ steps.docs-production-deploy.outputs.deploy }}
+      wrangler-version: ${{ steps.wrangler.outputs.version }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -979,25 +1081,69 @@ jobs:
       - name: Build docs
         run: npm --prefix docs-site run build
 
-      - name: Ensure docs Pages project exists
+      # The production deploy runs in `docs-deploy`, which gets the built site
+      # and the Cloudflare token but none of the docs toolchain's code.
+      - name: Resolve wrangler version
+        id: wrangler
         if: ${{ steps.docs-production-deploy.outputs.deploy == 'true' }}
+        run: |
+          set -euo pipefail
+          VERSION="$(node -p "require('./package-lock.json').packages['node_modules/wrangler'].version")"
+          if ! [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected wrangler version '$VERSION'"
+            exit 1
+          fi
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+
+      - name: Upload docs build
+        if: ${{ steps.docs-production-deploy.outputs.deploy == 'true' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: docs-site-dist
+          path: docs-site/dist
+          if-no-files-found: error
+          include-hidden-files: true
+          retention-days: 3
+
+  docs-deploy:
+    name: Docs site production deploy
+    needs: [docs]
+    if: ${{ needs.docs.outputs.deploy == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      WRANGLER_VERSION: ${{ needs.docs.outputs.wrangler-version }}
+    steps:
+      - name: Download docs build
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: docs-site-dist
+          path: docs-site/dist
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      # No checkout and no `npm ci`: wrangler, at the lockfile's version, is the
+      # only package code in the job that holds the Cloudflare token.
+      - name: Deploy docs site to Cloudflare Pages (docs.restura.dev)
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          npx wrangler pages project create restura-docs --production-branch=main 2>&1 | tee wrangler-docs-pages-create.log || {
+          if ! [[ "$WRANGLER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::Unexpected wrangler version '$WRANGLER_VERSION'"
+            exit 1
+          fi
+          npx --yes "wrangler@${WRANGLER_VERSION}" pages project create restura-docs --production-branch=main 2>&1 | tee wrangler-docs-pages-create.log || {
             if grep -qiE 'already exists|project.*exists' wrangler-docs-pages-create.log; then
               echo 'Pages project restura-docs already exists.'
             else
               exit 1
             fi
           }
-
-      - name: Deploy docs site to Cloudflare Pages (docs.restura.dev)
-        if: ${{ steps.docs-production-deploy.outputs.deploy == 'true' }}
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy docs-site/dist --project-name=restura-docs --branch=main
+          npx --yes "wrangler@${WRANGLER_VERSION}" pages deploy docs-site/dist --project-name=restura-docs --branch=main --commit-dirty=true

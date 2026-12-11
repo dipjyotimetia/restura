@@ -58,6 +58,17 @@ test('drops drafts and releases without a publish date', () => {
   );
 });
 
+test('drops the extension releases that share the repo (vscode-v*, chrome-v*)', () => {
+  const feed = buildFeed(
+    [release(1, 'v1.0.0'), release(2, 'vscode-v1.0.0'), release(3, 'chrome-v0.4.0')],
+    { now: NOW }
+  );
+  assert.deepEqual(
+    feed.releases.map((r) => r.tag_name),
+    ['v1.0.0']
+  );
+});
+
 test('keeps prereleases (the app filters by channel) and normalizes name/body', () => {
   const feed = buildFeed(
     [release(1, 'v1.0.0-beta.1', { prerelease: true, name: '  ', body: null })],
