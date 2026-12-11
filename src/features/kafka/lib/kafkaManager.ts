@@ -29,9 +29,12 @@ import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
-import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
-import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
+import {
+  AttemptTokens,
+  SessionLifecycle,
+  type SessionResult,
+} from '@/lib/shared/streaming/sessionLifecycle';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
 import type {
   ElectronKafkaAPI,
@@ -254,42 +257,31 @@ export type { KafkaSubjectSelection };
 
 class KafkaManager {
   private subscribed: Set<string> = new Set();
-  /** Batches consumed records into one store update per connection per tick. */
-  private inbound = new CoalescingBuffer<KafkaMessageInput>(
-    (connectionId, batch) => useKafkaStore.getState().addMessages(connectionId, batch),
-    {
-      intervalMs: KAFKA_FLUSH_INTERVAL_MS,
-      maxBuffered: MAX_MESSAGES_PER_CONNECTION,
-      onDrop: (connectionId, count) => useKafkaStore.getState().addDropped(connectionId, count),
-    }
-  );
-  /** Per-connection attempt tokens: a stale connect/subscribe result must not touch the current attempt. */
-  private connectAttempts = new Map<string, number>();
-  private subscribeAttempts = new Map<string, number>();
-
-  private bump(map: Map<string, number>, connectionId: string): number {
-    const n = (map.get(connectionId) ?? 0) + 1;
-    map.set(connectionId, n);
-    return n;
-  }
-  private lifecycle = createChannelBinder({
+  /** Batches consumed records into one store update per connection per tick; connect attempt tokens. */
+  private session = new SessionLifecycle<KafkaMessageInput>({
+    sink: (connectionId, batch) => useKafkaStore.getState().addMessages(connectionId, batch),
+    flushIntervalMs: KAFKA_FLUSH_INTERVAL_MS,
+    maxBuffered: MAX_MESSAGES_PER_CONNECTION,
+    onDrop: (connectionId, count) => useKafkaStore.getState().addDropped(connectionId, count),
+    // Clearing the log must also drop records still waiting for the next flush.
+    onMessagesCleared: onKafkaMessagesCleared,
+    // A sent/system row must land after the records that preceded it.
+    onBeforeAppend: onKafkaBeforeAppend,
+  });
+  /** Separate from connect attempts: a stale subscribe result must not touch the current one. */
+  private subscribeAttempts = new AttemptTokens();
+  private lifecycle = this.session.channels({
     bridge: () => getElectronAPI()?.kafka,
     channels: (id) => kafkaChannels(id, LIFECYCLE_KINDS),
+    drainOnUnbind: false,
   });
   /** Separate from `lifecycle`: it is bound per subscribe, and drains the buffer on detach. */
-  private messages = createChannelBinder({
+  private messages = this.session.channels({
     bridge: () => getElectronAPI()?.kafka,
     channels: (id) => kafkaChannels(id, ['message']),
-    drain: (id) => this.inbound.flush(id),
   });
-  constructor() {
-    // Clearing the log must also drop records still waiting for the next flush.
-    onKafkaMessagesCleared((id) => this.inbound.discard(id));
-    // A sent/system row must land after the records that preceded it.
-    onKafkaBeforeAppend((id) => this.inbound.flush(id));
-  }
 
-  async connect(connection: KafkaConnection): Promise<{ ok: true } | { ok: false; error: string }> {
+  async connect(connection: KafkaConnection): Promise<SessionResult> {
     if (!isElectron()) {
       return { ok: false, error: 'Kafka is only available in the Restura desktop app.' };
     }
@@ -297,72 +289,44 @@ class KafkaManager {
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
     const store = useKafkaStore.getState();
-    const attempt = this.bump(this.connectAttempts, connection.id);
-    const isCurrent = () => this.connectAttempts.get(connection.id) === attempt;
-    const superseded = { ok: false, error: 'Connection attempt was superseded.' } as const;
-    store.updateStatus(connection.id, 'connecting');
-
-    let ipcAuth: KafkaAuthIpc | null;
-    let registry: KafkaRegistryIpc | undefined;
-    try {
-      ipcAuth = await resolveAuth(connection.id, connection.auth);
-      registry = await resolveRegistry(connection.id, connection.registry);
-    } catch (err) {
-      if (!isCurrent()) return superseded;
-      const msg = err instanceof Error ? err.message : 'Failed to resolve Kafka credentials';
-      store.updateStatus(connection.id, 'disconnected');
-      store.addMessage(connection.id, { direction: 'system', topic: '', value: msg, error: msg });
-      return { ok: false, error: msg };
-    }
-    if (!isCurrent()) return superseded;
-    if (!ipcAuth) {
-      store.updateStatus(connection.id, 'disconnected');
-      const msg = 'Missing SASL credentials or TLS material — re-enter credentials.';
-      store.addMessage(connection.id, { direction: 'system', topic: '', value: msg, error: msg });
-      return { ok: false, error: msg };
-    }
-
-    // Reconnecting with the same id must replace, not stack, renderer event
-    // handlers. Otherwise every broker event is processed once per prior
-    // connection attempt.
-    this.bindLifecycleListeners(connection.id);
-
-    let result: Awaited<ReturnType<typeof api.kafka.connect>>;
-    try {
-      result = await api.kafka.connect({
-        connectionId: connection.id,
-        clientId: connection.clientId,
-        bootstrapBrokers: connection.bootstrapBrokers,
-        auth: ipcAuth,
-        ...(connection.idempotent ? { idempotent: true } : {}),
-        ...(connection.transactionalId ? { transactionalId: connection.transactionalId } : {}),
-        ...(registry ? { registry } : {}),
-      });
-    } catch (err) {
-      if (!isCurrent()) return superseded;
-      const msg = err instanceof Error ? err.message : 'Kafka connect failed';
-      store.updateStatus(connection.id, 'disconnected');
-      store.addMessage(connection.id, { direction: 'system', topic: '', value: msg, error: msg });
-      this.lifecycle.unbind(connection.id);
-      return { ok: false, error: msg };
-    }
-
-    if (!isCurrent()) return superseded;
-    if (!result.success) {
-      store.updateStatus(connection.id, 'disconnected');
-      const msg = result.error ?? 'Kafka connect failed';
-      store.addMessage(connection.id, { direction: 'system', topic: '', value: msg, error: msg });
-      this.lifecycle.unbind(connection.id);
-      return { ok: false, error: msg };
-    }
-
-    store.updateStatus(connection.id, 'connected');
-    store.addMessage(connection.id, {
-      direction: 'system',
-      topic: '',
-      value: `Connected to ${connection.bootstrapBrokers.join(', ')}`,
+    const id = connection.id;
+    return this.session.connectDesktop({
+      connectionId: id,
+      setStatus: (status) => store.updateStatus(id, status),
+      logError: (msg) =>
+        store.addMessage(id, { direction: 'system', topic: '', value: msg, error: msg }),
+      resolve: async () => {
+        const auth = await resolveAuth(id, connection.auth);
+        const registry = await resolveRegistry(id, connection.registry);
+        return auth ? { auth, registry } : null;
+      },
+      resolveError: 'Failed to resolve Kafka credentials',
+      missingError: 'Missing SASL credentials or TLS material — re-enter credentials.',
+      // Reconnecting with the same id must replace, not stack, renderer event
+      // handlers. Otherwise every broker event is processed once per prior
+      // connection attempt.
+      bind: () => this.bindLifecycleListeners(id),
+      unbind: () => this.lifecycle.unbind(id),
+      dial: ({ auth, registry }) =>
+        api.kafka.connect({
+          connectionId: id,
+          clientId: connection.clientId,
+          bootstrapBrokers: connection.bootstrapBrokers,
+          auth,
+          ...(connection.idempotent ? { idempotent: true } : {}),
+          ...(connection.transactionalId ? { transactionalId: connection.transactionalId } : {}),
+          ...(registry ? { registry } : {}),
+        }),
+      dialError: 'Kafka connect failed',
+      onConnected: () => {
+        store.updateStatus(id, 'connected');
+        store.addMessage(id, {
+          direction: 'system',
+          topic: '',
+          value: `Connected to ${connection.bootstrapBrokers.join(', ')}`,
+        });
+      },
     });
-    return { ok: true };
   }
 
   async produce(params: {
@@ -456,7 +420,7 @@ class KafkaManager {
       topics: params.stored?.topics ?? params.topics,
       fromBeginning: params.fromBeginning,
     });
-    const subAttempt = this.bump(this.subscribeAttempts, params.connectionId);
+    const subAttempt = this.subscribeAttempts.begin(params.connectionId);
     this.bindMessageListener(params.connectionId);
 
     const consumer = store.connections[params.connectionId]?.consumer;
@@ -501,7 +465,7 @@ class KafkaManager {
     } catch (err) {
       result = { success: false, error: err instanceof Error ? err.message : 'Subscribe failed' };
     }
-    if (this.subscribeAttempts.get(params.connectionId) !== subAttempt) {
+    if (!subAttempt.isCurrent()) {
       return { ok: false, error: 'Subscribe attempt was superseded.' };
     }
     if (!result.success) {
@@ -551,19 +515,19 @@ class KafkaManager {
     const api = getElectronAPI();
     if (!api) return;
     // Invalidate in-flight connect/subscribe so their late results are ignored.
-    this.bump(this.connectAttempts, connectionId);
-    this.bump(this.subscribeAttempts, connectionId);
-    try {
-      await api.kafka.disconnect({ connectionId });
-    } finally {
+    this.subscribeAttempts.invalidate(connectionId);
+    await this.session.disconnectDesktop(connectionId, {
+      disconnect: () => api.kafka.disconnect({ connectionId }),
       // A rejected IPC must not leave listeners bound and the UI "connected".
-      this.subscribed.delete(connectionId);
-      this.unbindMessageListener(connectionId);
-      this.lifecycle.unbind(connectionId);
-      const store = useKafkaStore.getState();
-      store.updateStatus(connectionId, 'disconnected');
-      store.updateConsumer(connectionId, { status: 'idle' });
-    }
+      settle: () => {
+        this.subscribed.delete(connectionId);
+        this.unbindMessageListener(connectionId);
+        this.lifecycle.unbind(connectionId);
+        const store = useKafkaStore.getState();
+        store.updateStatus(connectionId, 'disconnected');
+        store.updateConsumer(connectionId, { status: 'idle' });
+      },
+    });
   }
 
   // ---- Admin (topic + consumer-group management) -------------------------
@@ -700,7 +664,7 @@ class KafkaManager {
     // is processed once per prior connection attempt on this id.
     this.lifecycle.bind(connectionId, {
       close: () => {
-        this.inbound.flush(connectionId);
+        this.session.flush(connectionId);
         this.subscribed.delete(connectionId);
         const store = useKafkaStore.getState();
         store.updateStatus(connectionId, 'disconnected');
@@ -713,7 +677,7 @@ class KafkaManager {
         });
       },
       error: (payload) => {
-        this.inbound.flush(connectionId);
+        this.session.flush(connectionId);
         const err = payload as { scope?: string; message?: string };
         const msg = err.message ?? 'Kafka error';
         useKafkaStore.getState().addMessage(connectionId, {
@@ -724,7 +688,7 @@ class KafkaManager {
         });
       },
       consumerClosed: () => {
-        this.inbound.flush(connectionId);
+        this.session.flush(connectionId);
         const store = useKafkaStore.getState();
         // A late close for a consumer already replaced by a new subscribe in
         // flight must not reset or unbind the new one.
@@ -767,7 +731,7 @@ class KafkaManager {
     // error) without an unsubscribe, so a re-subscribe must not stack listeners.
     this.messages.bind(connectionId, {
       message: (payload) => {
-        this.inbound.push(connectionId, toReceivedMessage(payload as KafkaConsumedPayload));
+        this.session.push(connectionId, toReceivedMessage(payload as KafkaConsumedPayload));
       },
     });
   }

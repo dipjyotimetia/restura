@@ -97,6 +97,7 @@ Three sibling directories hold logic every harness shares but that is not a prot
 - `shared/collections/tree-edit.ts` — Collection tree edits; decides which passthrough bags go stale and when Postman guard markers survive, so stores and factories don't.
 - `src/lib/shared/connectSpec.ts` — resolves what a live connection sends (SSE, WebSocket, MCP, gRPC reflection): full Variable scope via `resolveRequestScopeText`, auth inheritance, and the send guard; returns values or an explicit refusal.
 - `src/lib/shared/streaming/{coalescingBuffer,channelBinding}.ts` — inbound batching and per-connection IPC listener binding for the renderer's stream managers. Reconnect policy stays per Protocol.
+- `src/lib/shared/streaming/sessionLifecycle.ts` — the renderer counterpart of `StreamRegistry` for the Session managers (Kafka, MQTT, Socket.IO): per-connection attempt tokens so a stale connect result never touches a newer attempt, the coalescing inbound buffer wired to the store's "log cleared" and "about to append" hooks, channel binders that drain it before detaching, and the Desktop connect / disconnect sequences. What is sent, how rows are logged and how a drop becomes "reconnecting" stay in each manager.
 - `src/features/registry/modes.ts` — data-only descriptor per `RequestMode` (labels, chips, gating, run traits); a `Record` over the union, so a missing mode doesn't compile.
 - `electron/main/ipc/validators/ipc-payload-parity.ts` — compile-time assertions that hand-written IPC payload types match their Zod schemas. Types stay hand-written; add an assertion for each new payload.
 
@@ -623,7 +624,7 @@ CI type-checks several independent TypeScript projects — the root `tsconfig.js
 
 Run them all at once with `npm run type-check:all` (which `npm run validate` calls). Plain `npm run type-check` covers only the renderer.
 
-`npm run architecture:check` complements TypeScript with repository-level policy: runtime-neutral `shared/` cannot depend on an application, backend programs cannot depend on renderer-owned `src/`, runtime imports must be acyclic, new production files are capped at 800 lines, and legacy oversized files have exact non-growing caps. It also fails on a `*_IPC` channel that is not both handled in Electron main and exposed by preload (`ipcTriplePolicy` holds reasoned exceptions), on `electron/main` or `cli` importing `worker/`, and on `DEV_BYPASS_AUTH` in `wrangler*.json*`. See ADR 0028.
+`npm run architecture:check` complements TypeScript with repository-level policy: runtime-neutral `shared/` cannot depend on an application, backend programs cannot depend on renderer-owned `src/`, runtime imports must be acyclic, new production files are capped at 600 lines (800 until 2026-12-11), and files that were already larger have exact non-growing caps in `grandfatheredFileLines`. It also fails on a `*_IPC` channel that is not both handled in Electron main and exposed by preload (`ipcTriplePolicy` holds reasoned exceptions), on `electron/main` or `cli` importing `worker/`, and on `DEV_BYPASS_AUTH` in `wrangler*.json*`. See ADR 0028.
 
 ---
 
