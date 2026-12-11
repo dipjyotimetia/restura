@@ -104,7 +104,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'src/features/collections/lib/importers/hoppscotch.ts': 702,
     'src/features/collections/lib/importers/insomnia.ts': 679,
     'src/features/collections/lib/importers/openapi.ts': 716,
-    'src/features/environments/components/EnvironmentManager.tsx': 800,
+    'src/features/environments/components/EnvironmentManager.tsx': 783,
     'src/features/graphql/components/GraphQLRequestBuilder.tsx': 778,
     'src/features/grpc/components/GrpcRequestBuilder.tsx': 794,
     'src/features/grpc/lib/grpcClient.ts': 731,

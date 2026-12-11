@@ -126,7 +126,7 @@ restura run [collection] [options]
 | Flag | Default | Description |
 |---|---|---|
 | `-e, --env <file>` | | JSON or YAML env file: a flat `{ "key": "value" }` object (strings; numbers and booleans are read as their string form, `null`, objects and arrays are skipped) or a Postman environment export (`*.postman_environment.json`; disabled rows skipped). `${VAR}` placeholders are expanded from `process.env`; an unset one expands to an empty string with a `[restura] WARNING: ${VAR} is not set…` line on stderr (once per name; the exit code is unchanged). A secret or private variable left empty this way counts as missing: a request that uses it is refused, not sent. Only what the request sends counts: disabled rows, descriptions, scripts and inactive auth settings are not checked. Hoppscotch environment exports are not read; import those in the app. |
-| `-g, --globals <file>` | | Postman globals export (or a flat key/value file). Lowest precedence: below `--env`. |
+| `-g, --globals <file>` | | Postman globals export (or a flat key/value file). Lowest precedence: below `--env`. The app's environment and globals exports write both files; see [Environment and globals export](/guides/import-export/#environment-and-globals-export). |
 | `--env-var <kv...>` | | Set variables, Newman style: `--env-var token=abc base=https://x`. Wins over `--env` and collection / folder variables. |
 | `-n, --iteration-count <n>` | | Number of iterations. Without `--data`, runs the collection `n` times; with `--data`, the last row repeats past the end. |
 | `--delay-request <ms>` | | Pause between requests. |
