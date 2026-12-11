@@ -26,7 +26,7 @@ vi.mock('@/features/grpc/lib/grpcStreamingClient', () => ({
   },
 }));
 
-import { MAX_RETAINED_STREAM_MESSAGES } from '@/features/grpc/lib/streamRetention';
+import { MAX_RETAINED_STREAM_MESSAGES } from '@shared/protocol/stream-retention';
 import { grpcProtocol } from '../protocol';
 
 interface FakeStream {

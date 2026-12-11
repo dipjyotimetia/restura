@@ -1,4 +1,5 @@
 import { writeFile } from 'node:fs/promises';
+import { grpcDetailLines, grpcStreamNote } from './grpc-details.js';
 import { redactRunResult } from './redact.js';
 import type { Reporter, RunResult } from './types.js';
 
@@ -46,9 +47,15 @@ export function renderHtml(result: RunResult): string {
     .map((r) => {
       const statusClass = r.passed ? 'pass' : r.errorMessage ? 'err' : 'fail';
       const statusText = r.errorMessage ? 'ERROR' : String(r.status);
-      const errorRow = r.errorMessage
-        ? `<div class="err-msg">${escapeHtml(r.errorMessage)}</div>`
-        : '';
+      const details = grpcDetailLines(r.grpcStatus?.details);
+      const note = grpcStreamNote(r.grpcStream);
+      const errorRow = [
+        r.errorMessage ? `<div class="err-msg">${escapeHtml(r.errorMessage)}</div>` : '',
+        details.length > 0
+          ? `<div class="grpc-details">gRPC status details<ul>${details.map((d) => `<li><code>${escapeHtml(d)}</code></li>`).join('')}</ul></div>`
+          : '',
+        note ? `<div class="note">${escapeHtml(note)}</div>` : '',
+      ].join('');
       const method = r.request.request.method ?? r.request.type.toUpperCase();
       return `
     <tr class="${statusClass}">
@@ -94,6 +101,9 @@ tr.fail .status { color: #ef4444; }
 tr.err .status { color: #f59e0b; }
 tr.skip .status { color: #888; }
 .err-msg { background: #ef44441a; padding: 0.5rem; border-radius: 4px; font-family: ui-monospace, monospace; font-size: 0.85rem; }
+.grpc-details { margin-top: 0.35rem; font-size: 0.85rem; color: #888; }
+.grpc-details ul { margin: 0.25rem 0 0; padding-left: 1.25rem; }
+.note { margin-top: 0.35rem; font-size: 0.85rem; color: #888; }
 code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem; }
 </style></head>
 <body>

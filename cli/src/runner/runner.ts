@@ -33,6 +33,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
+import { protocolResultFields } from './resultFields.js';
 import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
 import {
   applyPreRequestMetadata,
@@ -591,8 +592,7 @@ async function runCollectionWithSessions(
         ...(outcome.responseHeaders ? { responseHeaders: outcome.responseHeaders } : {}),
         ...(outcome.setCookies ? { setCookies: outcome.setCookies } : {}),
         ...(verdict.error !== undefined ? { errorMessage: verdict.error } : {}),
-        ...(outcome.grpcStatus ? { grpcStatus: outcome.grpcStatus } : {}),
-        ...(outcome.streamEvents ? { streamEvents: outcome.streamEvents } : {}),
+        ...protocolResultFields(outcome),
         ...(allAssertions.length > 0 ? { assertions: allAssertions } : {}),
         ...(contractCheck ? { contract: contractCheck } : {}),
         ...consoleLogsField(preResult, testResult),

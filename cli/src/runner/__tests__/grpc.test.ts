@@ -33,13 +33,18 @@ function grpcRequest(methodType: GrpcMethodType, extra: Partial<GrpcRequest> = {
 }
 
 describe('gRPC executor — streaming guard', () => {
-  it.each<GrpcMethodType>(['server-streaming', 'client-streaming', 'bidirectional-streaming'])(
+  it.each<GrpcMethodType>(['client-streaming', 'bidirectional-streaming'])(
     'fails explicitly for %s methods instead of downgrading to unary',
     async (methodType) => {
+      proxySpy.mockClear();
       const outcome = await executeGrpc(grpcRequest(methodType), opts);
       expect(outcome.passed).toBe(false);
+      expect(outcome.refused).toBe(true);
       expect(outcome.errorMessage).toContain(methodType);
       expect(outcome.errorMessage).toMatch(/does not support/i);
+      expect(outcome.errorMessage).toMatch(/client and bidi streaming need an HTTP\/2 transport/);
+      expect(outcome.errorMessage).toMatch(/server-streaming methods run/);
+      expect(proxySpy).not.toHaveBeenCalled();
     }
   );
 });

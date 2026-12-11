@@ -4,6 +4,7 @@ import { headerDenylistRegex } from '@shared/protocol/secret-patterns';
 import { SECRET_FIELDS_BY_AUTH_BLOCK } from '@shared/secrets/auth-fields';
 import type { AuthConfig } from '@shared/types';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
+import { redactStatusDetails } from './grpc-details.js';
 import type { RequestRunResult, RunResult } from './types.js';
 
 /**
@@ -17,8 +18,9 @@ import type { RequestRunResult, RunResult } from './types.js';
  *    shared `CREDENTIAL_HEADER_NAMES` list plus the shared `x-*-token` /
  *    `x-*-key` / `x-*-secret` denylist (the same rule the app's run evidence
  *    uses, `shared/collection-run/evidence.ts`), plus `set-cookie2`;
- *  - error messages, assertion errors and script `console.*` lines go through
- *    the shared `redactDiagnosticText` token scrubber.
+ *  - error messages, assertion errors, script `console.*` lines and every
+ *    string of a gRPC error's status details go through the shared
+ *    `redactDiagnosticText` token scrubber (details strings also capped).
  * Still written as received: the status, timings, assertion names, every
  * other response header and SSE/WebSocket stream events.
  */
@@ -92,6 +94,9 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
               message: redactDiagnosticText(l.message),
             })),
           }
+        : {}),
+      ...(r.grpcStatus?.details
+        ? { grpcStatus: { ...r.grpcStatus, details: redactStatusDetails(r.grpcStatus.details) } }
         : {}),
       ...(r.setCookies ? { setCookies: r.setCookies.map(redactSetCookie) } : {}),
       ...(r.responseHeaders ? { responseHeaders: redactResponseHeaders(r.responseHeaders) } : {}),
