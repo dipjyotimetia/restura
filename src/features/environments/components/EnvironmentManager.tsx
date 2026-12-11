@@ -3,6 +3,7 @@ import * as DropdownPrimitive from '@radix-ui/react-dropdown-menu';
 import {
   Check,
   Copy,
+  Download,
   Globe,
   Layers,
   MoreHorizontal,
@@ -12,7 +13,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useShallow } from 'zustand/react/shallow';
@@ -20,10 +21,12 @@ import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import KeyValueEditor from '@/components/shared/KeyValueEditor';
 import { Floater } from '@/components/ui/spatial';
+import { DropdownItem } from '@/features/environments/components/EnvDropdownItem';
 import { EnvironmentUsageHints } from '@/features/environments/components/EnvironmentUsageHints';
 import { GlobalsPanel } from '@/features/environments/components/GlobalsPanel';
 import { RailPin } from '@/features/environments/components/RailPin';
 import { ScopeInspector } from '@/features/environments/components/ScopeInspector';
+import { useVariableFileExport } from '@/features/environments/hooks/useVariableFileExport';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { envHostHint as hostHint } from '@/features/environments/lib/envHint';
 import { cn } from '@/lib/shared/utils';
@@ -246,6 +249,7 @@ interface EnvDetailHeaderProps {
   stats: EnvStats;
   onRename: (name: string) => void;
   onDuplicate: () => void;
+  onExport: () => void;
   onDelete: () => void;
 }
 
@@ -255,6 +259,7 @@ function EnvDetailHeader({
   stats,
   onRename,
   onDuplicate,
+  onExport,
   onDelete,
 }: EnvDetailHeaderProps) {
   const [editing, setEditing] = useState(false);
@@ -369,6 +374,9 @@ function EnvDetailHeader({
             <DropdownItem onSelect={onDuplicate} icon={Copy}>
               Duplicate
             </DropdownItem>
+            <DropdownItem onSelect={onExport} icon={Download}>
+              Export (Postman)
+            </DropdownItem>
             <DropdownPrimitive.Separator className="my-1 h-px bg-sp-line" />
             <DropdownItem onSelect={onDelete} icon={Trash2} destructive>
               Delete
@@ -377,34 +385,6 @@ function EnvDetailHeader({
         </DropdownPrimitive.Portal>
       </DropdownPrimitive.Root>
     </div>
-  );
-}
-
-interface DropdownItemProps {
-  icon: typeof PencilLine;
-  destructive?: boolean;
-  onSelect: () => void;
-  children: ReactNode;
-}
-
-function DropdownItem({ icon: Icon, destructive, onSelect, children }: DropdownItemProps) {
-  return (
-    <DropdownPrimitive.Item
-      // No preventDefault — Radix auto-closes the menu after select. Rename
-      // works because the action sets editing=true *before* the close; the
-      // header re-renders with the input in edit mode after dismissal.
-      onSelect={() => onSelect()}
-      className={cn(
-        'flex items-center gap-2 h-8 px-2.5 rounded-sp-btn text-sp-12-5 cursor-pointer',
-        'outline-none transition-colors',
-        destructive
-          ? 'text-danger data-[highlighted]:bg-danger/10'
-          : 'text-sp-text data-[highlighted]:bg-sp-hover'
-      )}
-    >
-      <Icon size={12} aria-hidden="true" />
-      {children}
-    </DropdownPrimitive.Item>
   );
 }
 
@@ -439,6 +419,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     activeEnvironmentId || environments[0]?.id || null
   );
   const [searchQuery, setSearchQuery] = useState('');
+  const variableExport = useVariableFileExport();
   // Detail pane: an environment, the workspace globals, or the scope inspector.
   const [view, setView] = useState<'env' | 'globals' | 'scope'>('env');
   const selectEnv = (id: string) => {
@@ -711,6 +692,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                         stats={stats}
                         onRename={(name) => updateEnvironment(selectedEnv.id, { name })}
                         onDuplicate={() => duplicateEnv(selectedEnv)}
+                        onExport={() => variableExport.exportEnvironment(selectedEnv, environments)}
                         onDelete={() => handleDeleteEnvironment(selectedEnv.id)}
                       />
                       <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
@@ -783,6 +765,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
         </DialogPrimitive.Content>
       </DialogPrimitive.Portal>
 
+      {variableExport.dialog}
       <ConfirmDialog
         open={deleteDialogOpen}
         onOpenChange={setDeleteDialogOpen}

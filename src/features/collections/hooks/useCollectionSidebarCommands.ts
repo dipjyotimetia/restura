@@ -202,6 +202,17 @@ export function useCollectionSidebarCommands() {
           `${collection.name}.opencollection.yaml`,
           'application/x-yaml'
         );
+      } else if (format === 'har' || format === 'openapi') {
+        const { exportCollectionAsHar, exportCollectionAsOpenApi } = await import(
+          '../lib/specExports'
+        );
+        const har = format === 'har';
+        const exported = har
+          ? exportCollectionAsHar(collection)
+          : exportCollectionAsOpenApi(collection);
+        downloadJSON(exported.data, `${collection.name}.${har ? 'har' : 'openapi.json'}`);
+        const [first, ...rest] = exported.warnings;
+        if (first) toast.warning(`${first}${rest.length > 0 ? ` (+${rest.length} more)` : ''}`);
       } else {
         const { exportBrunoCollection } = await import('../lib/bruno-exporter');
         const exported = await exportBrunoCollection(collection, {
