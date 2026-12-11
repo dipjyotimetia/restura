@@ -57,9 +57,9 @@ Everything dropped or approximated is reported where the importer can see it, bu
 
 | Source | What happens |
 |---|---|
-| Insomnia v4 | Only HTTP/GraphQL `request` resources are read. gRPC and WebSocket requests in the export are ignored. Items get fresh ids, so importing the same export twice never collides; a folder whose parent chain loops back to itself is placed at the root. Folder auth and folder scripts are imported (v4 and v5). A request or folder under an authed folder whose own auth is an explicit **No Auth**, a disabled scheme or an unsupported type is marked, with an import warning, and its send is refused rather than inheriting the folder's credentials. |
-| Insomnia v5 | A node without children is treated as a request, so gRPC and WebSocket requests are imported as plain HTTP requests and won't work as such. |
-| Bruno `.bru` | `grpc` and `ws` request types import as HTTP requests, with a `platform-unsupported` warning naming each one. Multipart file rows import without their contents (named after the file, with a `form-file` warning) — re-pick the file. Bruno export writes a file row's file name, never its bytes. |
+| Insomnia v4 | HTTP/GraphQL `request` resources are read. gRPC (`grpc_request`) and WebSocket (`websocket_request`) requests import as plain HTTP requests in their folders, with one warning per protocol that names every affected request; their protocol-specific data (proto method, metadata, saved messages) is not imported. Items get fresh ids, so importing the same export twice never collides; a folder whose parent chain loops back to itself is placed at the root. Folder auth and folder scripts are imported (v4 and v5). A request or folder under an authed folder whose own auth is an explicit **No Auth**, a disabled scheme or an unsupported type is marked, with an import warning, and its send is refused rather than inheriting the folder's credentials. |
+| Insomnia v5 | A node without children is treated as a request, so gRPC and WebSocket requests are imported as plain HTTP requests and won't work as such. One warning per protocol names every affected request. |
+| Bruno `.bru` | `grpc` and `ws` request types import as HTTP requests, with one warning per protocol that names every affected request. Multipart file rows import without their contents (named after the file, with a `form-file` warning) — re-pick the file. Bruno export writes a file row's file name, never its bytes. |
 | Postman | Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) becomes no auth — see [Postman import](#postman-import). |
 
 ### Desktop deep-link imports
@@ -103,12 +103,12 @@ Exporting to a format that can't hold everything in the collection tells you wha
 | Format | How losses are reported |
 |---|---|
 | Postman v3 / v2.1 | A structured export report listing every dropped or approximated item (for example, v2.1 has no item kind for gRPC, SSE, MCP, Kafka, MQTT or WebSocket). See [Postman v3 export](#postman-v3-export) and [Postman v2.1 export](#postman-v21-export). |
-| Insomnia | A warning toast. Non-HTTP requests are written as non-runnable stubs; request scripts, folder auth and scripts, collection auth, variables and scripts, and attached contract specs are left out. HTTP requests using auth Insomnia can't carry (Digest, OAuth 1.0, NTLM, AWS Signature, WSSE) are exported without authentication, with an `Insomnia export omits … auth` warning. |
+| Insomnia | A warning toast. Non-HTTP requests are written as non-runnable stubs, listed by name per protocol; request scripts, folder auth and scripts, collection auth, variables and scripts, and attached contract specs are left out. HTTP requests using auth Insomnia can't carry (Digest, OAuth 1.0, NTLM, AWS Signature, WSSE) are exported without authentication, with an `Insomnia export omits … auth` warning. Each warning names the affected requests or folders. |
 | OpenCollection | A warning toast if folders have contract attachments, which aren't exported. Everything else round-trips (see below). |
-| Bruno | A warning toast with the exporter's first warning. |
+| Bruno | A warning toast. Non-HTTP requests are written as URL-only stubs and listed by name per protocol; credentials in environments are not exported. |
 | HAR / OpenAPI | A warning toast. Both formats describe HTTP requests only, so gRPC, GraphQL, SSE, WebSocket, Socket.IO, MCP, Kafka and MQTT requests are left out and counted. HAR carries no auth. OpenAPI names each request's own auth scheme (bearer, OAuth 2.0 as bearer, basic or API key) and declares it under `components.securitySchemes`, never with its credentials; folder and collection auth are left out, with a warning. OpenAPI also skips methods it has no operation for (such as `PROPFIND`) and names each one. |
 
-A toast shows the first warning and how many more there are (`(+2 more)`). Workflows are never part of a collection export; when the collection has any, every format shows a toast saying how many were not included.
+A toast lists up to four warnings, then says how many more there are; each warning lists up to eight item names, then `and N more`. Workflows are never part of a collection export; when the collection has any, every format shows a toast saying how many were not included.
 
 On desktop you can also **Save to Files / Sync to Disk** to write the collection as an OpenCollection **directory layout** — one file per request, friendly for `git`.
 

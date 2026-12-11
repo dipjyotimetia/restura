@@ -238,8 +238,8 @@ describe('runner, docs, validation and exporters', () => {
     );
     expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual(
       expect.arrayContaining([
-        'WEBSOCKET requests are exported as non-runnable stubs',
-        'SOCKETIO requests are exported as non-runnable stubs',
+        '1 WEBSOCKET request is exported as a non-runnable stub: "Feed"',
+        '1 SOCKETIO request is exported as a non-runnable stub: "Chat"',
       ])
     );
     const bruno = await exportBrunoCollection(collection);
