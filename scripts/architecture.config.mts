@@ -116,7 +116,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'src/features/kafka/lib/kafkaManager.ts': 751,
     'src/features/kafka/store/useKafkaStore.ts': 760,
     'src/features/mcp/components/McpInvokeForm.tsx': 649,
-    'src/features/mcp/components/McpRequestBuilder.tsx': 683,
+    'src/features/mcp/components/McpRequestBuilder.tsx': 678,
     'src/features/mqtt/components/MqttClient.tsx': 640,
     'src/features/mqtt/components/MqttConnectionForm.tsx': 609,
     'src/features/mqtt/lib/mqttManager.ts': 713,

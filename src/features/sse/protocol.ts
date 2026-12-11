@@ -3,9 +3,11 @@
  *
  * Two surfaces:
  *
- *  1. `runRequest` — still throws. SSE is server-push; the interactive
- *     SseClient drives sseManager directly because the renderer wants
- *     events to land in the SSE store for the UI to consume.
+ *  1. `runRequest` — a bounded run (#899): captures events for a fixed
+ *     window or event count, with pre-request / test scripts, for the
+ *     collection runner and the SSE tab's Run button (`lib/sseRunRequest.ts`).
+ *     The interactive stream still drives sseManager directly because the
+ *     renderer wants events to land in the SSE store for the UI to consume.
  *
  *  2. `startStream` — opens a proxied stream + SseParser pipeline and
  *     returns an async-iterable handle. Used by the DAG executor's
@@ -37,6 +39,7 @@ import type { SseRequest } from '@/types';
 import { sseUnsupportedAuthError } from './lib/sseAuth';
 import { buildSseStreamSpec } from './lib/sseManager';
 import { type ParsedSseEvent, SseParser } from './lib/sseParser';
+import { runSseRequest } from './lib/sseRunRequest';
 import { sseProtocolMeta } from './protocolMeta';
 
 function flattenHeaders(
@@ -270,12 +273,6 @@ async function sseStartStreamElectron(
 
 export const sseProtocol: ProtocolModule = {
   ...sseProtocolMeta,
-  runRequest: async () => {
-    // The interactive SseClient still owns its store-coupled lifecycle.
-    // Graph workflows use sseSubscribe nodes which call startStream.
-    throw new Error(
-      'SSE is a long-lived stream; use SseClient + sseManager, not the registry runner.'
-    );
-  },
+  runRequest: (request, ctx) => runSseRequest(request, ctx, sseStartStream),
   startStream: sseStartStream,
 };

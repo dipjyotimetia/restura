@@ -81,12 +81,31 @@ function controlled() {
 }
 
 describe('sseProtocol module', () => {
-  it('has a default request and refuses the registry runner', async () => {
+  it('has a default request and a bounded registry runner (#899)', async () => {
     const d = sseProtocol.defaultRequest() as SseRequest;
     expect(d).toMatchObject({ type: 'sse', url: '', reconnectOnResume: true });
-    await expect(sseProtocol.runRequest({} as never, {} as never)).rejects.toThrow(
-      /long-lived stream/
-    );
+    await expect(
+      sseProtocol.runRequest({ type: 'http' } as never, {
+        signal: new AbortController().signal,
+        variables: {},
+      })
+    ).rejects.toThrow('SSE protocol cannot run http request');
+  });
+
+  it('runs a bounded capture over the proxied stream (web)', async () => {
+    platform.electron = false;
+    mockExecute.mockReset();
+    const c = controlled();
+    mockExecute.mockResolvedValue(c.response);
+    const run = sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      protocolOptions: { sseMaxEvents: 2 },
+    });
+    c.send('data: one\n\ndata: two\n\ndata: three\n\n');
+    const response = await run;
+    expect(response).toMatchObject({ status: 200, body: 'one\ntwo' });
+    expect(c.cancel).toHaveBeenCalled();
   });
 
   it('leaves non-SSE requests untouched when injecting variables', () => {
@@ -287,6 +306,25 @@ describe('sseProtocol.startStream (Electron)', () => {
   });
   afterEach(() => {
     platform.electron = false;
+  });
+
+  it('runs a bounded capture over sse:connect and disconnects when the window ends', async () => {
+    vi.useFakeTimers();
+    try {
+      const run = sseProtocol.runRequest(req(), {
+        signal: new AbortController().signal,
+        variables: {},
+        protocolOptions: { sseDurationMs: 100 },
+      });
+      await vi.waitFor(() => expect(connect).toHaveBeenCalled());
+      emit('sse:event', { data: '{"a":1}' });
+      // Main never sends close here: the window alone ends the run.
+      await vi.advanceTimersByTimeAsync(150);
+      await expect(run).resolves.toMatchObject({ status: 200, body: '{"a":1}' });
+      expect(disconnect).toHaveBeenCalledOnce();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('throws when the bridge is unavailable', async () => {

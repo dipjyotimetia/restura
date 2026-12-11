@@ -22,6 +22,7 @@ import type { SseRequest } from '@/types';
 import SseAssembledOutput from './SseAssembledOutput';
 import SseCounters from './SseCounters';
 import SseEventTimeline from './SseEventTimeline';
+import SseScriptsBar from './SseScriptsBar';
 import SseStatsRow from './SseStatsRow';
 import SseUrlBar from './SseUrlBar';
 
@@ -111,12 +112,13 @@ export default function SseClient() {
   const isConnecting = active?.status === 'connecting' || active?.status === 'reconnecting';
   const isStreaming = isConnected || isConnecting;
 
-  const handleConnect = async () => {
-    if (!active || !request) return;
+  /** The connect spec once it resolves and any cleartext prompt is accepted. */
+  const confirmedSpec = async () => {
+    if (!active || !request) return null;
     const spec = resolveSseConnect(request);
     if (!spec.ok) {
       useSseStore.getState().appendSystem(active.id, `Connection failed: ${spec.error}`);
-      return;
+      return null;
     }
     // http:// would carry the auth header / token in cleartext (#898), as for WS/SIO.
     if (
@@ -127,8 +129,14 @@ export default function SseClient() {
       }) &&
       !(await cleartextGuard.confirm())
     ) {
-      return;
+      return null;
     }
+    return spec;
+  };
+
+  const handleConnect = async () => {
+    const spec = await confirmedSpec();
+    if (!active || !request || !spec) return;
 
     queueSseHistory(active.id, request, spec.url);
     sseManager.connect(active.id, spec.url, spec.headers, {
@@ -293,6 +301,11 @@ export default function SseClient() {
       <SseCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
 
       {headersOpen ? <StreamSplit config={configPanel} log={logPanel} /> : logPanel}
+      <SseScriptsBar
+        request={request}
+        onChange={update}
+        beforeRun={async () => (await confirmedSpec()) !== null}
+      />
     </div>
   );
 }

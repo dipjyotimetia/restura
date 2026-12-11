@@ -32,6 +32,13 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   - **S3 bucket sync**: sync a collection to an S3-compatible bucket you own,
     with optional client-side encryption (on by default); web and self-host
     sign through `/api/sync/s3`.
+- **Scripts for SSE and MCP in the app** (#899): the SSE and MCP tabs have a
+  **Scripts** bar with the pre-request / test script editor and the last
+  run's test results. SSE **Run** captures the stream for 5 s (the request's
+  event filter applies), then runs the test script with
+  `pm.response.messages`, as `restura run` does; collection runs now run SSE
+  items the same way. MCP tool calls, prompt gets and resource reads made from
+  the tab run the request's scripts over the tab's live session.
 - **`restura import`** decrypts a share link or share file to OpenCollection
   YAML (`--key` / `RESTURA_SHARE_KEY`, `--force`).
 - **`restura run` remote sources**: a share link, and
