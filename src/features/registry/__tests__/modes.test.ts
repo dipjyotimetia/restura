@@ -45,13 +45,13 @@ describe('MODE_DESCRIPTORS', () => {
     expect(MODES_IN_MENU_ORDER.filter((m) => !MODE_DESCRIPTORS[m].runnable)).toEqual([
       'websocket',
       'socketio',
-      'sse',
       'kafka',
     ]);
     expect(MODES_IN_MENU_ORDER.filter((m) => MODE_DESCRIPTORS[m].honorsSkipRequest)).toEqual([
       'http',
       'graphql',
       'grpc',
+      'sse',
       'mcp',
     ]);
   });
@@ -59,7 +59,8 @@ describe('MODE_DESCRIPTORS', () => {
 
 describe('protocolRunTraits', () => {
   it('reads a known protocol from its descriptor', () => {
-    expect(protocolRunTraits('sse').runnable).toBe(false);
+    expect(protocolRunTraits('websocket').runnable).toBe(false);
+    expect(protocolRunTraits('sse')).toMatchObject({ runnable: true, honorsSkipRequest: true });
     expect(protocolRunTraits('grpc').honorsSkipRequest).toBe(true);
   });
 

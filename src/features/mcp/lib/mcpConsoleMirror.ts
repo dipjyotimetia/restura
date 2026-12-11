@@ -61,3 +61,27 @@ export function mirrorMcpCallToConsole({
     })
   );
 }
+
+/** The announcer methods a tool-call announcement needs. */
+interface McpCallAnnouncer {
+  announceStatus: (status: string) => void;
+  announceError: (error: string) => void;
+  announceSuccess: (success: string) => void;
+}
+
+/** Screen readers hear the outcome of a tool call; the Result panel is not a live region. */
+export function announceMcpToolResult(
+  announcer: McpCallAnnouncer | null,
+  name: string,
+  result: McpCall
+): void {
+  if (!announcer) return;
+  if (!result.ok) {
+    if (result.cancelled) announcer.announceStatus(`Tool ${name} cancelled`);
+    else announcer.announceError(`Tool ${name} failed: ${result.error}`);
+    return;
+  }
+  const toolError = (result.result as { isError?: unknown } | null)?.isError === true;
+  if (toolError) announcer.announceError(`Tool ${name} returned an error`);
+  else announcer.announceSuccess(`Tool ${name} finished in ${Math.round(result.durationMs)} ms`);
+}

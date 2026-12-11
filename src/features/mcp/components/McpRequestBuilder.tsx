@@ -19,9 +19,11 @@ import { McpInvokeForm } from '@/features/mcp/components/McpInvokeForm';
 import { McpLogLevelPicker } from '@/features/mcp/components/McpLogLevelPicker';
 import { McpPingButton } from '@/features/mcp/components/McpPingButton';
 import { McpRootsPanel } from '@/features/mcp/components/McpRootsPanel';
+import { McpScriptsBar } from '@/features/mcp/components/McpScriptsBar';
 import { McpTemplateForm } from '@/features/mcp/components/McpTemplateForm';
 import { useMcpClientRequests } from '@/features/mcp/hooks/useMcpClientRequests';
 import { useMcpConnectionActions } from '@/features/mcp/hooks/useMcpConnectionActions';
+import { useMcpScriptedCall } from '@/features/mcp/hooks/useMcpScriptedCall';
 import { useMcpServerEvents } from '@/features/mcp/hooks/useMcpServerEvents';
 import {
   getActiveMcpResolver,
@@ -35,7 +37,7 @@ import {
   type McpLogLevel,
 } from '@/features/mcp/lib/mcpClient';
 import { pushMcpRoots } from '@/features/mcp/lib/mcpClientRequests';
-import { mirrorMcpCallToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
+import { announceMcpToolResult, mirrorMcpCallToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
 import { supportsMcpServerEvents } from '@/features/mcp/lib/mcpEventBridge';
 import { errorEntry } from '@/features/mcp/lib/mcpNotifications';
 import {
@@ -221,21 +223,9 @@ export default function McpRequestBuilder() {
   useMcpClientRequests(active?.id, active?.status);
 
   const announcer = useOptionalAnnouncer();
+  const scripted = useMcpScriptedCall(request);
   const sendShortcut = useSendShortcut();
   if (!active || !request) return null;
-
-  // Screen readers hear the outcome of a tool call; the Result panel is not a live region.
-  const announceToolResult = (name: string, result: McpCall): void => {
-    if (!announcer) return;
-    if (!result.ok) {
-      if (result.cancelled) announcer.announceStatus(`Tool ${name} cancelled`);
-      else announcer.announceError(`Tool ${name} failed: ${result.error}`);
-      return;
-    }
-    const toolError = (result.result as { isError?: unknown } | null)?.isError === true;
-    if (toolError) announcer.announceError(`Tool ${name} returned an error`);
-    else announcer.announceSuccess(`Tool ${name} finished in ${Math.round(result.durationMs)} ms`);
-  };
 
   const update = (patch: Partial<McpRequest>) => updateRequest(patch);
 
@@ -446,7 +436,7 @@ export default function McpRequestBuilder() {
     const client = getCurrentClient();
     if (!client) return;
     const { wire, display, unresolved } = getActiveMcpResolver()(uri);
-    const result = await client.readResource(wire);
+    const result = await scripted({ kind: 'resource', uri }, () => client.readResource(wire));
     logCall('resources/read', { uri }, result, undefined, {
       display: { uri: display },
       unresolved,
@@ -658,14 +648,18 @@ export default function McpRequestBuilder() {
               onCall={async (tool, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
-                const result = await client.callTool(tool.name, args, signal);
+                const op = { kind: 'tool', name: tool.name } as const;
+                const result = await scripted(op, () => client.callTool(tool.name, args, signal));
                 logCall(`tools/call:${tool.name}`, args, result, tool.outputSchema, meta);
-                announceToolResult(tool.name, result);
+                announceMcpToolResult(announcer, tool.name, result);
               }}
               onGet={async (prompt, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
-                const result = await client.getPrompt(prompt.name, args, signal);
+                const op = { kind: 'prompt', name: prompt.name } as const;
+                const result = await scripted(op, () =>
+                  client.getPrompt(prompt.name, args, signal)
+                );
                 logCall(`prompts/get:${prompt.name}`, args, result, undefined, meta);
               }}
               onCompletePrompt={
@@ -676,6 +670,7 @@ export default function McpRequestBuilder() {
               }
             />
           )}
+          <McpScriptsBar request={request} onChange={update} />
         </Floater>
       </div>
     </div>

@@ -10,6 +10,8 @@ import type { McpClient } from '../mcpClient';
 import {
   disposeMcpClientPool,
   injectMcpVariables,
+  MCP_LIVE_CALL_OPTION,
+  type McpLiveCall,
   type McpRunJsonRpc,
   runMcpRequest,
 } from '../mcpRunRequest';
@@ -282,5 +284,62 @@ describe('runMcpRequest — script host (same renderer host as gRPC)', () => {
     const pre = onScriptResult.mock.calls[0]![0].preRequest;
     expect(pre.errors).toEqual([]);
     expect(pre.variables.code).toBe('200');
+  });
+});
+
+describe('runMcpRequest with a live call (the MCP tab, #899)', () => {
+  it('calls over the live session, not runJsonRpc, and runs both scripts', async () => {
+    const runJsonRpc = vi.fn<McpRunJsonRpc>();
+    const live = vi.fn<McpLiveCall>().mockResolvedValue({ ok: true, result: { content: [] } });
+    const onScriptResult = vi.fn();
+    const response = await runMcpRequest(
+      req({
+        // The tab owns its stdio session; the runner's stdio refusal is for pooled runs.
+        transport: 'stdio',
+        preRequestScript: "rs.variables.set('tool', 'echo');",
+        testScript:
+          "rs.test('result', () => rs.expect(rs.response.json().result).to.be.an('object'));",
+      }),
+      { ...ctx(), onScriptResult, protocolOptions: { [MCP_LIVE_CALL_OPTION]: live } },
+      runJsonRpc
+    );
+    expect(live).toHaveBeenCalledOnce();
+    expect(runJsonRpc).not.toHaveBeenCalled();
+    expect(response).toMatchObject({ status: 200, mcpOutcome: 'result' });
+    const result = onScriptResult.mock.calls[0]![0];
+    expect(result.preRequest).toBeDefined();
+    expect(result.test.tests).toEqual([expect.objectContaining({ name: 'result', passed: true })]);
+  });
+
+  it('runs the test script on a JSON-RPC error from the live call', async () => {
+    const live = vi.fn<McpLiveCall>().mockResolvedValue({
+      ok: false,
+      error: 'bad',
+      jsonRpcError: { code: -32602, message: 'bad params' },
+    });
+    const onScriptResult = vi.fn();
+    const response = await runMcpRequest(
+      req({
+        testScript:
+          "rs.test('err', () => rs.expect(rs.response.json().error.code).to.equal(-32602));",
+      }),
+      { ...ctx(), onScriptResult, protocolOptions: { [MCP_LIVE_CALL_OPTION]: live } },
+      vi.fn<McpRunJsonRpc>()
+    );
+    expect(response.mcpOutcome).toBe('jsonrpc-error');
+    expect(onScriptResult.mock.calls[0]![0].test.tests[0]).toMatchObject({ passed: true });
+  });
+
+  it('throws when the live call fails in transport, reporting the pre-request script', async () => {
+    const live = vi.fn<McpLiveCall>().mockResolvedValue({ ok: false, error: 'Not connected' });
+    const onScriptResult = vi.fn();
+    await expect(
+      runMcpRequest(
+        req({ preRequestScript: "rs.variables.set('a', '1');" }),
+        { ...ctx(), onScriptResult, protocolOptions: { [MCP_LIVE_CALL_OPTION]: live } },
+        vi.fn<McpRunJsonRpc>()
+      )
+    ).rejects.toThrow('Not connected');
+    expect(onScriptResult.mock.calls[0]![0].preRequest).toBeDefined();
   });
 });

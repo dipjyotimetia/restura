@@ -62,8 +62,8 @@ vi.mock('@/features/registry/registry', () => ({
       if (id === 'http') {
         return { id: 'http', runRequest: runRequestMock, injectVariables: injectVariablesMock };
       }
-      if (id === 'sse') {
-        return { id: 'sse', runRequest: runRequestMock };
+      if (id === 'sse' || id === 'websocket') {
+        return { id, runRequest: runRequestMock };
       }
       return undefined;
     },
@@ -87,9 +87,13 @@ function httpReq(id: string, name: string): HttpRequest {
   };
 }
 
-function runnable(id: string, name: string, type: 'http' | 'sse' = 'http'): RunnableRequest {
+function runnable(
+  id: string,
+  name: string,
+  type: 'http' | 'sse' | 'websocket' = 'http'
+): RunnableRequest {
   const req = httpReq(id, name);
-  return { itemId: id, name, request: type === 'sse' ? ({ ...req, type: 'sse' } as never) : req };
+  return { itemId: id, name, request: type === 'http' ? req : ({ ...req, type } as never) };
 }
 
 const collection: Collection = { id: 'c', name: 'C', items: [] };
@@ -217,7 +221,7 @@ describe('runCollection', () => {
       {
         collection,
         scopeName: 'C',
-        runnables: [runnable('1', 'stream', 'sse')],
+        runnables: [runnable('1', 'stream', 'websocket')],
         baseVars: {},
         iterations: 1,
         dataRows: [],
@@ -230,6 +234,32 @@ describe('runCollection', () => {
     expect(result.requests[0]!.status).toBe('skipped');
     expect(result.requests[0]!.skippedReason).toMatch(/not supported/);
     expect(runRequestMock).not.toHaveBeenCalled();
+  });
+
+  it('runs an SSE request through its protocol with its test results (#899)', async () => {
+    behaviors.push({ tests: [{ name: 'got events', passed: true }] });
+    const result = await runCollection(
+      {
+        collection,
+        scopeName: 'C',
+        runnables: [runnable('1', 'stream', 'sse')],
+        baseVars: {},
+        iterations: 1,
+        dataRows: [],
+        delayMs: 0,
+        stopOnFailure: false,
+      },
+      noop,
+      new AbortController().signal
+    );
+    expect(runRequestMock).toHaveBeenCalledTimes(1);
+    const ctx = runRequestMock.mock.calls[0]![1];
+    // `pm.execution.skipRequest()` is honoured, as in `restura run`.
+    expect(ctx.protocolOptions).toMatchObject({ honorSkipRequest: true });
+    expect(result.requests[0]!.status).toBe('success');
+    expect(result.requests[0]!.assertions).toEqual([
+      expect.objectContaining({ name: 'got events', passed: true }),
+    ]);
   });
 
   it.each(['http', 'sse'] as const)(
