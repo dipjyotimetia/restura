@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import { CAPABILITIES, type CapabilityName } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron } from '@/lib/shared/platform';
 
 interface Props {
@@ -15,8 +16,7 @@ interface Props {
 export function CapabilityBadge({ feature, className }: Props): ReactElement | null {
   const row = CAPABILITIES[feature];
   if (!row) return null;
-  const here = isElectron() ? row.desktop : row.web;
-  if (here) return null;
+  if (hasCapability(feature)) return null;
   const other = isElectron() ? 'Web only' : 'Desktop only';
   const title = row.notes ? `${row.label} — ${row.notes}` : row.label;
   return (

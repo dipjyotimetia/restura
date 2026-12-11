@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI } from '@/lib/shared/platform';
 
 export function CaptureBridgeCard() {
   const [running, setRunning] = useState(false);
@@ -24,7 +25,7 @@ export function CaptureBridgeCard() {
   }, []);
 
   useEffect(() => {
-    if (isElectron()) void refresh();
+    if (hasCapability('capture.desktopBridge')) void refresh();
   }, [refresh]);
 
   const start = async () => {
@@ -55,7 +56,7 @@ export function CaptureBridgeCard() {
     }
   };
 
-  if (!isElectron()) return null;
+  if (!hasCapability('capture.desktopBridge')) return null;
 
   const pairingCode = port != null && token ? `${port}:${token}` : null;
 

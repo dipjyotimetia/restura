@@ -13,8 +13,9 @@ import {
   useMqttStore,
 } from '@/features/mqtt/store/useMqttStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { getElectronAPI } from '@/lib/shared/platform';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
 import { SessionLifecycle, type SessionResult } from '@/lib/shared/streaming/sessionLifecycle';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
@@ -245,7 +246,7 @@ class MqttManager {
   private freshClients = new Set<string>();
 
   async connect(connection: MqttConnection): Promise<SessionResult> {
-    if (!isElectron()) {
+    if (!hasCapability('mqtt.basic')) {
       return { ok: false, error: 'MQTT is only available in the Restura desktop app.' };
     }
     const api = getElectronAPI();
@@ -298,7 +299,7 @@ class MqttManager {
       display?: { topic: string; payload: string };
     } & MqttPublishExtras
   ): Promise<{ ok: true } | { ok: false; error: string }> {
-    if (!isElectron()) return { ok: false, error: 'MQTT is desktop-only.' };
+    if (!hasCapability('mqtt.basic')) return { ok: false, error: 'MQTT is desktop-only.' };
     const api = getElectronAPI();
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
@@ -347,7 +348,7 @@ class MqttManager {
     options?: MqttSubscriptionOptions;
     subscriptionIdentifier?: number;
   }): Promise<{ ok: true } | { ok: false; error: string }> {
-    if (!isElectron()) return { ok: false, error: 'MQTT is desktop-only.' };
+    if (!hasCapability('mqtt.basic')) return { ok: false, error: 'MQTT is desktop-only.' };
     const api = getElectronAPI();
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
@@ -406,7 +407,7 @@ class MqttManager {
       display?: { topic: string; payload: string };
     } & MqttPublishExtras
   ): Promise<MqttRequestResult> {
-    if (!isElectron()) return { success: false, error: 'MQTT is desktop-only.' };
+    if (!hasCapability('mqtt.basic')) return { success: false, error: 'MQTT is desktop-only.' };
     const api = getElectronAPI();
     if (!api) return { success: false, error: 'Electron API unavailable.' };
 

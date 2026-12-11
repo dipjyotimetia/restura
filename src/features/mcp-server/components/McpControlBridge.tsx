@@ -12,7 +12,8 @@
 import type { ControlToolResult } from '@shared/mcp-server/control-bridge';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI } from '@/lib/shared/platform';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import {
   boundedError,
@@ -153,7 +154,7 @@ export function McpControlBridge() {
 
   // Tool calls from main → runtime → answer.
   useEffect(() => {
-    if (!isElectron()) return;
+    if (!hasCapability('mcp.serverMode')) return;
     const api = getElectronAPI()?.mcpControl;
     if (!api) return;
     const offCall = api.onToolCall((call) => {
@@ -171,20 +172,20 @@ export function McpControlBridge() {
 
   // Keep the server in step with the setting.
   useEffect(() => {
-    if (!isElectron() || !hydrated) return;
+    if (!hasCapability('mcp.serverMode') || !hydrated) return;
     if (settings.enabled && !running) void ensureMcpControlServer();
     if (!settings.enabled && running) void stopMcpControlServer();
   }, [settings.enabled, hydrated, running]);
 
   // Launch command for the Settings snippets (even while the server is off).
   useEffect(() => {
-    if (isElectron()) void refreshMcpControlStatus();
+    if (hasCapability('mcp.serverMode')) void refreshMcpControlStatus();
   }, []);
 
   // While running: status (port, in-flight, last call), and the newest
   // settings, so a change made in another window shows up and takes effect.
   useEffect(() => {
-    if (!isElectron() || !running) return;
+    if (!hasCapability('mcp.serverMode') || !running) return;
     const id = setInterval(() => {
       void refreshMcpControlStatus();
       void getFreshMcpServerSettings();
@@ -192,7 +193,7 @@ export function McpControlBridge() {
     return () => clearInterval(id);
   }, [running]);
 
-  if (!isElectron()) return null;
+  if (!hasCapability('mcp.serverMode')) return null;
   return (
     <>
       <McpApprovalDialog />

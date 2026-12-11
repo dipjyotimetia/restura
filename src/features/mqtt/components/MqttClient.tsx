@@ -40,7 +40,8 @@ import { type PublishInput, publishWithVariables } from '@/features/mqtt/lib/pub
 import type { MqttQoS, MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
 import { putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI } from '@/lib/shared/platform';
 import {
   type MqttPublishTemplate,
   newTemplateId,
@@ -77,7 +78,7 @@ function DesktopOnlyPanel() {
 }
 
 function MqttClient() {
-  const isDesktop = isElectron();
+  const isDesktop = hasCapability('mqtt.basic');
   const activeTabId = useActiveTabId();
   const connectionByTabId = useMqttStore((state) => state.connectionByTabId);
   const messageFilter = useMqttStore((state) => state.messageFilter);

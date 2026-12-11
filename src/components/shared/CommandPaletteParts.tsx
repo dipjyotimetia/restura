@@ -16,7 +16,7 @@ import {
 } from 'lucide-react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
 import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -84,7 +84,7 @@ export function shellActionItems({
   onOpenBugReport?: (() => void) | undefined;
 }): PaletteItem[] {
   const desktopOnly = (capability: 'ai.basic' | 'aiLab.basic') =>
-    isCapableHere(capability, isElectron()) ? {} : { disabledReason: 'Desktop only' };
+    hasCapability(capability) ? {} : { disabledReason: 'Desktop only' };
   const items: PaletteItem[] = [
     {
       id: 'toggle-ai',

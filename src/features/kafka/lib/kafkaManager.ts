@@ -26,9 +26,10 @@ import {
   useKafkaStore,
 } from '@/features/kafka/store/useKafkaStore';
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { MAX_MESSAGES_PER_CONNECTION } from '@/lib/shared/message-cap';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { getElectronAPI } from '@/lib/shared/platform';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
 import {
   AttemptTokens,
@@ -282,7 +283,7 @@ class KafkaManager {
   });
 
   async connect(connection: KafkaConnection): Promise<SessionResult> {
-    if (!isElectron()) {
+    if (!hasCapability('kafka.basic')) {
       return { ok: false, error: 'Kafka is only available in the Restura desktop app.' };
     }
     const api = getElectronAPI();
@@ -351,7 +352,7 @@ class KafkaManager {
     | { ok: true; ack: { topic: string; partition: number; offset: string; timestamp: number } }
     | { ok: false; error: string }
   > {
-    if (!isElectron()) return { ok: false, error: 'Kafka is desktop-only.' };
+    if (!hasCapability('kafka.basic')) return { ok: false, error: 'Kafka is desktop-only.' };
     const api = getElectronAPI();
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 
@@ -407,7 +408,7 @@ class KafkaManager {
     /** Unresolved `{{var}}` forms to persist instead of the wire values (#984). */
     stored?: { groupId: string; topics: string[] };
   }): Promise<{ ok: true } | { ok: false; error: string }> {
-    if (!isElectron()) return { ok: false, error: 'Kafka is desktop-only.' };
+    if (!hasCapability('kafka.basic')) return { ok: false, error: 'Kafka is desktop-only.' };
     const api = getElectronAPI();
     if (!api) return { ok: false, error: 'Electron API unavailable.' };
 

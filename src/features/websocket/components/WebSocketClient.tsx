@@ -57,11 +57,11 @@ import type { WebSocketMessageType } from '@/features/websocket/store/useWebSock
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { resolveWebSocketConnect } from '@/lib/shared/connectSpec';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
-import { isElectron } from '@/lib/shared/platform';
 import { modLabel } from '@/lib/shared/shortcuts';
 import {
   getWebSocketComposerDraft,
@@ -397,7 +397,7 @@ function WebSocketClient() {
         <ToggleField
           checked={!deflateDisabled}
           onChange={(v) => patchControlState(activeConnectionId, { perMessageDeflate: v })}
-          disabled={!isElectron()}
+          disabled={!hasCapability('websocket.perMessageDeflateToggle')}
           ariaLabel="Offer permessage-deflate compression"
           size="sm"
         />

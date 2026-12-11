@@ -9,7 +9,7 @@
  */
 import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { useAiChatStore } from '@/features/ai/store';
-import { isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 
 export type InlineAiAction = 'fix' | 'generate-tests' | 'enrich-docs';
 
@@ -64,7 +64,7 @@ export function dispatchInlineAiAction(action: InlineAiAction): void {
 export function useAiActionsState(): 'hidden' | 'unconfigured' | 'ready' {
   const activeProvider = useAiChatStore((s) => s.activeProvider);
   const cfg = useAiChatStore((s) => s.providerConfigs[s.activeProvider]);
-  if (!isElectron()) return 'hidden';
+  if (!hasCapability('ai.inlineActions')) return 'hidden';
   return providerReadiness(activeProvider, cfg) === 'ready' ? 'ready' : 'unconfigured';
 }
 

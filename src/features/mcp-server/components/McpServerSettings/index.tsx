@@ -17,7 +17,7 @@ import {
   SelectValue,
 } from '@/components/ui/select';
 import { ToggleField } from '@/components/ui/spatial';
-import { isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import {
   getFreshMcpServerSettings,
   updateMcpConsentFresh,
@@ -60,7 +60,7 @@ export function McpServerSettings({ Header, Group, Row }: McpServerSettingsProps
     />
   );
 
-  if (!isElectron()) {
+  if (!hasCapability('mcp.serverMode')) {
     return (
       <>
         {header}

@@ -1,6 +1,7 @@
 import { AlertTriangle, RefreshCw, Settings2, ShieldOff, X } from 'lucide-react';
 import { type ReactElement, useCallback, useEffect, useState } from 'react';
-import { getElectronAPI, getPlatform, isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI, getPlatform } from '@/lib/shared/platform';
 import type { KeychainStatus } from '../../../electron/types/electron-api';
 
 function installHint(platform: ReturnType<typeof getPlatform>): string {
@@ -32,7 +33,7 @@ export function KeychainStatusBanner(): ReactElement | null {
   }, []);
 
   useEffect(() => {
-    if (!isElectron()) return;
+    if (!hasCapability('storage.osKeychain')) return;
     void refresh();
   }, [refresh]);
 
@@ -51,7 +52,7 @@ export function KeychainStatusBanner(): ReactElement | null {
     }
   }, []);
 
-  if (!isElectron() || !status || status.mode !== 'plaintext') return null;
+  if (!hasCapability('storage.osKeychain') || !status || status.mode !== 'plaintext') return null;
 
   const platform = getPlatform();
   const keyUnavailable = status.reason === 'decrypt-failed';

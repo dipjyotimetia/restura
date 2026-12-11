@@ -9,7 +9,8 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { importOpenCollection } from '@/features/collections/lib/importers/opencollection';
-import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI } from '@/lib/shared/platform';
 import { useCollectionStore } from '@/store/useCollectionStore';
 
 interface PendingImport {
@@ -22,7 +23,7 @@ export function CaptureImportListener() {
   const [pending, setPending] = useState<PendingImport | null>(null);
 
   useEffect(() => {
-    if (!isElectron()) return;
+    if (!hasCapability('capture.desktopBridge')) return;
     const api = getElectronAPI();
     if (!api?.capture) return;
 
