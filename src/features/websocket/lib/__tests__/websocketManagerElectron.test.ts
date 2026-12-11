@@ -194,6 +194,22 @@ describe('websocketManager on Electron', () => {
       expect(conn(id)?.reconnectAttempts).toBe(1);
     });
 
+    it('passes keychain-backed auth to main on connect and on every reconnect (#894)', async () => {
+      const auth = { type: 'bearer', bearer: { token: { kind: 'handle', id: 'h-1' } } } as const;
+      websocketManager.connect(id, 'ws://example.com', undefined, undefined, auth as never);
+      expect(api.connect.mock.calls[0]?.[0]).toEqual({
+        connectionId: id,
+        url: 'ws://example.com',
+        headers: {},
+        auth,
+      });
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      api.emit(`ws:close:${id}`, { code: 1006, reason: '' });
+      await vi.advanceTimersByTimeAsync(conn(id)!.reconnectDelay);
+      expect(api.connect).toHaveBeenCalledTimes(2);
+      expect(api.connect.mock.calls[1]?.[0]).toMatchObject({ auth });
+    });
+
     it('doubles the delay per attempt and stops at maxReconnectAttempts', async () => {
       useWebSocketStore.setState((s) => ({
         connections: {

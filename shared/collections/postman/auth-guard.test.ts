@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import type { Collection, CollectionItem } from '../../types';
+import { stripForDuplicate, updateItem } from '../tree-edit';
 import {
   describePostmanAuthBlock,
+  hasUnsupportedPostmanAuth,
   nextPostmanAuthGuard,
   postmanAuthBlock,
   postmanBlockedReason,
@@ -56,6 +58,77 @@ describe('postmanAuthBlock', () => {
     expect(
       postmanAuthBlock(reqItem('a'), { noauth: { owner: 'NF' }, configured: { owner: 'C' } })
     ).toEqual({ kind: 'noauth', source: 'C', owner: 'NF' });
+  });
+
+  it('a WebSocket item with bag-only Postman auth (imported before #894) is refused', () => {
+    const bag = { _postman: { auth: { type: 'bearer' }, authBagOnly: true } };
+    const ws = (extra: Record<string, unknown>) =>
+      ({
+        id: 'w',
+        name: 'w',
+        type: 'request',
+        request: { id: 'r-w', name: 'w', type: 'websocket', url: 'wss://x', headers: [] },
+        ...extra,
+      }) as unknown as CollectionItem;
+    expect(postmanAuthBlock(ws(bag), { configured: { owner: 'F' } })).toEqual({
+      kind: 'unsupported',
+      type: 'bearer',
+    });
+    // Its own typed auth wins; other kinds' bag-only auth (broker presets) stays ignored.
+    expect(postmanAuthBlock(ws(bag), {}, BEARER)).toBeUndefined();
+    expect(postmanAuthBlock(reqItem('a', bag), {})).toBeUndefined();
+  });
+
+  it('an OpenCollection WebSocket item whose auth is only in its _oc bag is refused', () => {
+    const ws = (auth: unknown) =>
+      ({
+        id: 'w',
+        name: 'w',
+        type: 'request',
+        request: { id: 'r-w', name: 'w', type: 'websocket', url: 'wss://x', headers: [] },
+        _oc: { websocket: { url: 'wss://x', auth } },
+      }) as unknown as CollectionItem;
+    const block = postmanAuthBlock(ws({ type: 'bearer', token: 't' }), {});
+    expect(block).toEqual({ kind: 'unsupported', type: 'opencollection:bearer' });
+    expect(describePostmanAuthBlock(block as NonNullable<typeof block>, 'X')).toMatch(
+      /OpenCollection auth type "bearer"/
+    );
+    expect(postmanAuthBlock(ws('inherit'), {})).toBeUndefined();
+    expect(postmanAuthBlock(ws({ type: 'inherit' }), {})).toBeUndefined();
+  });
+
+  it('keeps the OpenCollection WebSocket refusal through an edit and a duplicate', () => {
+    const item = {
+      id: 'w',
+      name: 'w',
+      type: 'request',
+      request: { id: 'r-w', name: 'w', type: 'websocket', url: 'wss://x', headers: [] },
+      _oc: { websocket: { url: 'wss://x', auth: { type: 'bearer', token: 't' } } },
+    } as unknown as CollectionItem;
+    const col = { id: 'c', name: 'c', items: [item] } as unknown as Collection;
+    const edited = updateItem(col, 'w', { name: 'renamed' }).items[0] as CollectionItem;
+    expect(hasUnsupportedPostmanAuth(edited)).toBe('opencollection:bearer');
+    expect(JSON.stringify(edited)).not.toContain('"t"');
+    const copy = stripForDuplicate(structuredClone(item));
+    expect(hasUnsupportedPostmanAuth(copy)).toBe('opencollection:bearer');
+    // Setting its own auth lifts the refusal, and the marker goes with the bag.
+    const authed = updateItem(col, 'w', {
+      request: { ...(item.request as object), auth: BEARER },
+    } as Partial<CollectionItem>).items[0] as CollectionItem;
+    expect(hasUnsupportedPostmanAuth(authed)).toBeUndefined();
+  });
+
+  it('a WebSocket item whose bag-only Postman auth is inherit or noauth inherits', () => {
+    for (const type of ['inherit', 'noauth']) {
+      const ws = {
+        id: 'w',
+        name: 'w',
+        type: 'request',
+        request: { id: 'r-w', name: 'w', type: 'websocket', url: 'wss://x', headers: [] },
+        _postman: { auth: { type }, authBagOnly: true },
+      } as unknown as CollectionItem;
+      expect(postmanAuthBlock(ws, { configured: { owner: 'F' } })).toBeUndefined();
+    }
   });
 
   it('noauth with nothing configured above, or a plain inheriting request, is sendable', () => {

@@ -1,5 +1,6 @@
 import { readBoundedText } from './binary';
 import { isValidGrpcMethodName, isValidGrpcServiceName } from './grpc-names';
+import type { GrpcWsseCredential } from './grpc-schema';
 import { GrpcStatusCode, GrpcStatusCodeName, grpcStatusFromHttpStatus } from './grpc-status';
 import { type GrpcStatusDetail, statusDetailsFromConnectJson } from './grpc-status-details';
 import { grpcMethodUrl } from './grpc-url';
@@ -8,6 +9,7 @@ import { MAX_RESPONSE_SIZE } from './http-proxy';
 import { discardBody } from './redirect-follower';
 import type { Fetcher } from './types';
 import { validateURL } from './url-validation';
+import { wsseMetadata } from './wsse-header';
 
 export interface GrpcSpec {
   url: string;
@@ -16,6 +18,8 @@ export interface GrpcSpec {
   metadata?: Record<string, string>;
   message?: unknown;
   timeout?: number;
+  /** Inline WSSE credentials: a fresh `x-wsse` header is built for this call (#1098). */
+  wsse?: GrpcWsseCredential;
 }
 
 export interface GrpcNormalizedResponse {
@@ -179,6 +183,7 @@ export async function executeGrpcProxy(
   for (const [k, v] of Object.entries(sanitizeRequestHeaders(spec.metadata))) {
     if (!RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) userHeaders[k] = v;
   }
+  Object.assign(userHeaders, wsseMetadata(spec.wsse));
   const headers: Record<string, string> = {
     ...userHeaders,
     'Content-Type': 'application/json',

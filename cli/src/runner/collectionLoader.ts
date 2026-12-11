@@ -37,10 +37,9 @@ import {
 } from './postmanImport.js';
 
 /**
- * A saved WebSocket connection as the CLI runs it. The preset shape has no auth
- * or script fields of its own; scripts inherited from the collection / folders
- * are baked in like any request, and inherited auth is carried but not applied
- * (a WebSocket sends only its own handshake headers).
+ * A saved WebSocket connection as the CLI runs it. Scripts inherited from the
+ * collection / folders are baked in like any request, and the auth it inherits
+ * is carried here and applied to the handshake like its own (#894).
  */
 export type LoadedWebSocketRequest = WebSocketRequest & {
   auth?: AuthConfig;

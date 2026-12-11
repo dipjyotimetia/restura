@@ -132,7 +132,6 @@ describe('CLI gRPC auth policy (#900)', () => {
       awsSignature: { accessKey: 'a', secretKey: 's', region: 'us-east-1', service: 'x' },
     },
     { type: 'oauth1', oauth1: { consumerKey: 'k', consumerSecret: 's' } },
-    { type: 'wsse', wsse: { username: 'u', password: 'p' } },
     { type: 'digest', digest: { username: 'u', password: 'p' } },
     { type: 'ntlm', ntlm: { username: 'u', password: 'p' } },
   ] as AuthConfig[];
@@ -147,6 +146,15 @@ describe('CLI gRPC auth policy (#900)', () => {
       expect(seen).toHaveLength(0);
     }
   );
+
+  it('sends WSSE as an x-wsse metadata header (#1098)', async () => {
+    await executeGrpc(
+      item({ auth: { type: 'wsse', wsse: { username: 'u', password: 'p' } } }),
+      opts
+    );
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.headers['x-wsse']).toMatch(/^UsernameToken Username="u", PasswordDigest="/);
+  });
 });
 
 describe('CLI gRPC metadata cap (#895)', () => {

@@ -60,6 +60,17 @@ describe('stream credentials are not persisted to web IndexedDB (#928)', () => {
     expect(stored).toContain('{{token}}');
   });
 
+  it('WebSocket auth secrets are stored redacted (#894)', async () => {
+    const id = useWebSocketStore.getState().createConnection('wss://ws.example.com/auth');
+    useWebSocketStore.getState().setAuth(id, {
+      type: 'basic',
+      basic: { username: 'auth-user-visible', password: BEARER },
+    });
+    expect(useWebSocketStore.getState().connections[id]?.auth?.basic?.password).toBe(BEARER);
+    const stored = await rawRow('websocketConnections', 'websocket-storage', 'auth-user-visible');
+    expect(stored).not.toContain(BEARER);
+  });
+
   it('Socket.IO auth, authJson, query and extraHeaders are stored redacted', async () => {
     const id = useSocketIOStore.getState().createConnection('https://sio.example.com');
     const s = useSocketIOStore.getState();

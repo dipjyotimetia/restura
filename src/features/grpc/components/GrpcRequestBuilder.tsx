@@ -9,14 +9,14 @@ import { TargetBarPortal } from '@/components/shared/TargetBarSlot';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Button } from '@/components/ui/button';
 import { Floater, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
-import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import { useGrpcReflection } from '@/features/grpc/hooks/useGrpcReflection';
 import { useGrpcSchemaDrift } from '@/features/grpc/hooks/useGrpcSchemaDrift';
 import { useStreamMessageLog } from '@/features/grpc/hooks/useStreamMessageLog';
 import { useTabStreamControls } from '@/features/grpc/hooks/useTabStreamControls';
+import { describeGrpcAuthMetadata } from '@/features/grpc/lib/grpcAuth';
 import {
   createErrorResponse,
-  describeGrpcAuthMetadata,
   GrpcClientError,
   getMethodTypeDescription,
 } from '@/features/grpc/lib/grpcClient';
@@ -72,7 +72,6 @@ import { GrpcSchemaDriftBanner } from './GrpcSchemaDriftBanner';
 import { GrpcSettingsPanel } from './GrpcSettingsPanel';
 import { GrpcStreamingMessages } from './GrpcStreamingControls';
 import { GrpcUnknownFieldsLint } from './GrpcUnknownFieldsLint';
-import { GrpcUnsupportedAuthNotice } from './GrpcUnsupportedAuthNotice';
 import { GrpcWebStreamSlot } from './GrpcWebStreamSlot';
 import { runBuilderStream } from './runBuilderStream';
 
@@ -718,17 +717,14 @@ function GrpcRequestBuilder() {
               <AuthTab
                 request={grpcRequest}
                 onChange={handleAuthChange}
-                // Only metadata-applicable types; an imported sign-at-wire type keeps
-                // GrpcUnsupportedAuthNotice and a blocked send (#900).
-                groups={HEADER_AUTH_GROUPS}
+                // Only metadata-applicable types; an imported or inherited type gRPC
+                // can't apply gets AuthTab's warning and a blocked send (#900, #894).
+                protocol="grpc"
                 ariaLabel="gRPC authentication type"
                 notices={
-                  <>
-                    <p className="text-sp-11 text-sp-muted font-mono">
-                      Authentication will be automatically converted to gRPC metadata.
-                    </p>
-                    <GrpcUnsupportedAuthNotice request={grpcRequest} />
-                  </>
+                  <p className="text-sp-11 text-sp-muted font-mono">
+                    Authentication will be automatically converted to gRPC metadata.
+                  </p>
                 }
               />
             )}

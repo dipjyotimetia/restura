@@ -16,7 +16,7 @@ import {
 } from '@/lib/shared/streamWebPersistence';
 import { type ConsoleFrame, useConsoleStore } from '@/store/useConsoleStore';
 import { emitStreamEvent } from '@/store/useStreamTimelineStore';
-import type { KeyValue } from '@/types';
+import type { AuthConfig, KeyValue } from '@/types';
 
 export type WebSocketMessageType = 'sent' | 'received' | 'system';
 export type WebSocketDataType = 'text' | 'binary';
@@ -70,6 +70,8 @@ export interface WebSocketConnection {
   /** Saved messages, stored unresolved — `{{var}}` is substituted at send time. */
   templates: WebSocketMessageTemplate[];
   frameAssertion?: FrameAssertionConfig;
+  /** Handshake auth (#894): header types only; unset or `none` inherits from the folder. */
+  auth?: AuthConfig;
 }
 
 /** Control-frame state patched by the manager / connection options (#919, #923). */
@@ -129,6 +131,7 @@ interface WebSocketState {
 
   // Protocols
   setProtocols: (connectionId: string, protocols: string[]) => void;
+  setAuth: (connectionId: string, auth: AuthConfig) => void;
 
   /** Patch control-frame state (negotiated params, ping RTT, permessage-deflate). */
   patchControlState: (connectionId: string, patch: Partial<WebSocketControlState>) => void;
@@ -177,6 +180,19 @@ export interface WebSocketMessageInput {
   content: string;
   dataType?: WebSocketDataType;
   binaryData?: ArrayBuffer;
+}
+
+type ConnectionsSlice = Pick<WebSocketState, 'connections'>;
+
+/** Shallow-merge `patch` into one connection; a missing id leaves the state untouched. */
+function patchConnection(
+  state: ConnectionsSlice,
+  id: string,
+  patch: Partial<WebSocketConnection>
+): ConnectionsSlice {
+  const connection = state.connections[id];
+  if (!connection) return state;
+  return { connections: { ...state.connections, [id]: { ...connection, ...patch } } };
 }
 
 /** Inbound frames are batched into one store update per tick (a flood must not re-render per frame). */
@@ -285,69 +301,18 @@ export const useWebSocketStore = create<WebSocketState>()(
       },
 
       updateConnectionStatus: (id, status) =>
-        set((state) => {
-          const connection = state.connections[id];
-          if (!connection) return state;
+        set((state) => patchConnection(state, id, { status })),
 
-          return {
-            connections: {
-              ...state.connections,
-              [id]: { ...connection, status },
-            },
-          };
-        }),
-
-      updateConnectionUrl: (id, url) =>
-        set((state) => {
-          const connection = state.connections[id];
-          if (!connection) return state;
-
-          return {
-            connections: {
-              ...state.connections,
-              [id]: { ...connection, url },
-            },
-          };
-        }),
+      updateConnectionUrl: (id, url) => set((state) => patchConnection(state, id, { url })),
 
       setReconnectAttempts: (id, attempts) =>
-        set((state) => {
-          const connection = state.connections[id];
-          if (!connection) return state;
-
-          return {
-            connections: {
-              ...state.connections,
-              [id]: { ...connection, reconnectAttempts: attempts },
-            },
-          };
-        }),
+        set((state) => patchConnection(state, id, { reconnectAttempts: attempts })),
 
       setAutoReconnect: (id, enabled) =>
-        set((state) => {
-          const connection = state.connections[id];
-          if (!connection) return state;
-
-          return {
-            connections: {
-              ...state.connections,
-              [id]: { ...connection, autoReconnect: enabled },
-            },
-          };
-        }),
+        set((state) => patchConnection(state, id, { autoReconnect: enabled })),
 
       setLastConnectedAt: (id, timestamp) =>
-        set((state) => {
-          const connection = state.connections[id];
-          if (!connection) return state;
-
-          return {
-            connections: {
-              ...state.connections,
-              [id]: { ...connection, lastConnectedAt: timestamp },
-            },
-          };
-        }),
+        set((state) => patchConnection(state, id, { lastConnectedAt: timestamp })),
 
       addMessage: (connectionId, type, content, dataType = 'text', binaryData) => {
         // Anything buffered by `bufferReceivedMessage` arrived earlier: land it first.
@@ -440,56 +405,22 @@ export const useWebSocketStore = create<WebSocketState>()(
         }),
 
       setHeaders: (connectionId, headers) =>
-        set((state) => {
-          const connection = state.connections[connectionId];
-          if (!connection) return state;
-          return {
-            connections: { ...state.connections, [connectionId]: { ...connection, headers } },
-          };
-        }),
+        set((state) => patchConnection(state, connectionId, { headers })),
 
       setProtocols: (connectionId, protocols) =>
-        set((state) => {
-          const connection = state.connections[connectionId];
-          if (!connection) return state;
+        set((state) => patchConnection(state, connectionId, { protocols })),
 
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: { ...connection, protocols },
-            },
-          };
-        }),
+      setAuth: (connectionId, auth) =>
+        set((state) => patchConnection(state, connectionId, { auth })),
 
       patchControlState: (connectionId, patch) =>
-        set((state) => {
-          const connection = state.connections[connectionId];
-          if (!connection) return state;
-          return {
-            connections: { ...state.connections, [connectionId]: { ...connection, ...patch } },
-          };
-        }),
+        set((state) => patchConnection(state, connectionId, { ...patch })),
 
       setTemplates: (connectionId, templates) =>
-        set((state) => {
-          const connection = state.connections[connectionId];
-          if (!connection) return state;
-          return {
-            connections: { ...state.connections, [connectionId]: { ...connection, templates } },
-          };
-        }),
+        set((state) => patchConnection(state, connectionId, { templates })),
 
       setFrameAssertion: (connectionId, frameAssertion) =>
-        set((state) => {
-          const connection = state.connections[connectionId];
-          if (!connection) return state;
-          return {
-            connections: {
-              ...state.connections,
-              [connectionId]: { ...connection, frameAssertion },
-            },
-          };
-        }),
+        set((state) => patchConnection(state, connectionId, { frameAssertion })),
 
       setMessageAssertion: (connectionId, messageId, assertion) =>
         set((state) => {

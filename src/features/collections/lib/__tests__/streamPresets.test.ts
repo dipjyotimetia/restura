@@ -94,6 +94,26 @@ describe('opening a saved WebSocket / Socket.IO item', () => {
     expect(useRequestStore.getState().tabs).toHaveLength(1);
   });
 
+  it('carries WebSocket handshake auth into the tab and back into a snapshot (#894)', () => {
+    const auth = {
+      type: 'api-key' as const,
+      apiKey: { key: 'X-Key', value: '{{wsKey}}', in: 'header' as const },
+    };
+    openCollectionItem(item({ ...WS, auth }));
+    const tab = useRequestStore.getState().tabs[0]!;
+    const connectionId = useWebSocketStore.getState().connectionByTabId[tab.id]!;
+    expect(useWebSocketStore.getState().connections[connectionId]?.auth).toEqual(auth);
+    const snap = snapshotStreamTab({ id: tab.id, modeOverride: 'websocket' }, 'W', 'fixed-id')!;
+    expect(snap).toMatchObject({ type: 'websocket', auth });
+    expect(collectionSchema.safeParse({ id: 'c', name: 'C', items: [item(snap)] }).success).toBe(
+      true
+    );
+    // `none` inherits from the folder, so it is not saved on the item.
+    useWebSocketStore.getState().setAuth(connectionId, { type: 'none' });
+    const bare = snapshotStreamTab({ id: tab.id, modeOverride: 'websocket' }, 'W', 'fixed-id')!;
+    expect(bare).not.toHaveProperty('auth');
+  });
+
   it('seeds a linked Socket.IO tab, mapping handshakeAuth / headers onto the store fields', () => {
     openCollectionItem(item(SIO));
     const tab = useRequestStore.getState().tabs[0]!;

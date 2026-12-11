@@ -37,10 +37,14 @@ import type { GrpcRequest } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
 import { EVENT_PREFIX, eventChannel } from '../../../../electron/shared/channels';
 import {
+  assertBrowserCanReadGrpcAuth,
+  browserDirectGrpcAuthMetadata,
   buildAuthMetadata,
+  grpcMainSideAuth,
+} from './grpcAuth';
+import {
   desktopWireProtocol,
   GrpcClientError,
-  grpcAuthNeedsMainSideApply,
   prepareGrpcRequest,
   webWireProtocolError,
 } from './grpcClient';
@@ -199,15 +203,7 @@ export async function startGrpcStream<TIn = unknown, TOut = unknown>(
     throw err;
   }
 
-  // The web path is a direct connection to the upstream, so a stored secret
-  // handle can't be resolved at the wire (the Electron IPC path resolves it
-  // main-side). Reject clearly instead of sending an unauthenticated stream.
-  if (grpcAuthNeedsMainSideApply(args.request.auth)) {
-    throw new Error(
-      'This credential uses a stored secret handle. Server-streaming uses a direct ' +
-        'connection that cannot read it — switch the credential to an inline value.'
-    );
-  }
+  assertBrowserCanReadGrpcAuth(args.request.auth);
 
   // Build a runtime registry from reflection descriptors (preferred — lossless)
   // or uploaded `.proto` text. ConnectRPC needs the schema to (de)serialise,
@@ -252,7 +248,7 @@ export async function startGrpcStream<TIn = unknown, TOut = unknown>(
     // `-bin` normalisation covers the auth headers too (as prepareGrpcRequest does).
     headers: normalizeBinaryMetadata({
       ...prepared.metadata,
-      ...buildAuthMetadata(args.request.auth),
+      ...browserDirectGrpcAuthMetadata(args.request.auth),
     }),
     timeoutMs: args.timeoutMs ?? DEFAULT_TIMEOUT,
   });
@@ -685,7 +681,7 @@ function startElectronInteractiveStream<TIn, TOut>(
       ...(args.timeoutMs !== undefined ? { timeoutMs: args.timeoutMs } : {}),
       ...(args.useCompression !== undefined ? { useCompression: args.useCompression } : {}),
       ...(wireProtocol ? { wireProtocol } : {}),
-      ...(grpcAuthNeedsMainSideApply(args.request.auth) ? { auth: args.request.auth } : {}),
+      ...(grpcMainSideAuth(args.request.auth) ? { auth: args.request.auth } : {}),
       // resolveGrpcTls already omits absent keys, so spread it whole.
       ...(tls ?? {}),
     });

@@ -117,6 +117,7 @@ describe('connectSpec', () => {
         ok: true,
         url: 'wss://col.example.com/ws',
         headers: { 'X-Tenant': 'from-folder' },
+        credentialed: false,
       });
     });
 
@@ -216,6 +217,118 @@ describe('connectSpec', () => {
       const request = sse();
       seed(request, {}, { auth: { type: 'oauth1', oauth1: { consumerKey: 'k' } } as AuthConfig });
       expect(resolveSseConnect(request).ok).toBe(false);
+    });
+  });
+
+  describe('WebSocket auth (#894)', () => {
+    const bearer: AuthConfig = { type: 'bearer', bearer: { token: 'folder-token' } };
+    const ws = (auth?: AuthConfig) => ({
+      url: 'wss://{{host}}/ws',
+      headers: [kv('authorization', 'row-value')],
+      ...(auth ? { auth } : {}),
+      savedRequestId: 'req-1',
+    });
+
+    it('turns its own header auth into a handshake header that replaces a same-name row', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect(
+        ws({ type: 'basic', basic: { username: 'u', password: 'p' } })
+      );
+      expect(spec).toEqual({
+        ok: true,
+        url: 'wss://col.example.com/ws',
+        headers: { Authorization: `Basic ${btoa('u:p')}` },
+        credentialed: true,
+      });
+    });
+
+    it('refuses when the Postman send guard blocks the saved item, as SSE does (#1232)', () => {
+      seed(sse(), {}, { auth: bearer }, { _postman: { noauth: true } });
+      const spec = resolveWebSocketConnect(ws());
+      expect(spec.ok).toBe(false);
+    });
+
+    it('marks inherited and main-side auth as credentialed for the cleartext guard (#898)', () => {
+      seed(sse(), {}, { auth: bearer });
+      expect(resolveWebSocketConnect(ws())).toMatchObject({ credentialed: true });
+      const handle: AuthConfig = {
+        type: 'bearer',
+        bearer: { token: { kind: 'handle', id: 'h1' } },
+      } as AuthConfig;
+      expect(resolveWebSocketConnect(ws(handle), undefined, true)).toMatchObject({
+        credentialed: true,
+        mainSideAuth: handle,
+      });
+      const { savedRequestId: _drop, ...unsaved } = ws();
+      expect(resolveWebSocketConnect(unsaved)).toMatchObject({ credentialed: false });
+    });
+
+    it('inherits folder auth when the connection has none, own auth wins otherwise', () => {
+      seed(sse(), {}, { auth: bearer });
+      expect(resolveWebSocketConnect(ws())).toMatchObject({
+        headers: { Authorization: 'Bearer folder-token' },
+      });
+      expect(
+        resolveWebSocketConnect(ws({ type: 'bearer', bearer: { token: 'own' } }))
+      ).toMatchObject({ headers: { Authorization: 'Bearer own' } });
+      // A connection not opened from the collection inherits nothing.
+      const { savedRequestId: _drop, ...unsaved } = ws();
+      expect(resolveWebSocketConnect(unsaved)).toMatchObject({
+        headers: { authorization: 'row-value' },
+      });
+    });
+
+    it('finds the inherited auth through the item a tab was opened from', () => {
+      // Save to Collection gives the saved request a new id: the tab only
+      // knows the item id, so inheritance is keyed on the item's request id.
+      useCollectionStore.setState({
+        collections: [
+          {
+            id: 'c1',
+            name: 'Col',
+            auth: bearer,
+            items: [{ id: 'item-ws', name: 'Feed', type: 'request', request: { id: 'saved-ws' } }],
+          } as never,
+        ],
+      });
+      expect(
+        resolveWebSocketConnect({ url: 'wss://x', headers: [], savedRequestId: 'item-ws' })
+      ).toMatchObject({ ok: true, headers: { Authorization: 'Bearer folder-token' } });
+    });
+
+    it('puts an API key sent in the query on the handshake URL', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect(
+        ws({ type: 'api-key', apiKey: { key: 'token', value: '{{folderVar}}', in: 'query' } })
+      );
+      expect(spec).toMatchObject({ ok: true, url: 'wss://col.example.com/ws?token=from-folder' });
+    });
+
+    it.each([
+      ['wsse', { type: 'wsse', wsse: { username: 'u', password: 'p' } }],
+      ['aws-signature', { type: 'aws-signature', awsSignature: { accessKey: 'a' } }],
+      ['oauth1', { type: 'oauth1', oauth1: { consumerKey: 'k' } }],
+    ])('refuses %s auth, own or inherited, instead of connecting without it', (_t, auth) => {
+      seed(sse());
+      const own = resolveWebSocketConnect(ws(auth as AuthConfig));
+      expect(own.ok).toBe(false);
+      expect(!own.ok && own.error).toMatch(/can't be applied to WebSocket/);
+      seed(sse(), {}, { auth: auth as AuthConfig });
+      expect(resolveWebSocketConnect(ws()).ok).toBe(false);
+    });
+
+    it('hands a keychain-stored secret to the desktop main process, never resolving it', () => {
+      seed(sse());
+      const auth = {
+        type: 'bearer',
+        bearer: { token: { kind: 'handle', id: 'handle-1' } },
+      } as never;
+      const desktop = resolveWebSocketConnect(ws(auth), createConnectScope(), true);
+      expect(desktop).toMatchObject({ ok: true, mainSideAuth: auth });
+      expect(desktop.ok && desktop.headers).not.toHaveProperty('Authorization');
+      const web = resolveWebSocketConnect(ws(auth), createConnectScope(), false);
+      expect(web.ok).toBe(false);
+      expect(!web.ok && web.error).toMatch(/desktop app/);
     });
   });
 

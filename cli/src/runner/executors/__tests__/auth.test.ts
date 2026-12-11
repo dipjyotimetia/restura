@@ -80,6 +80,38 @@ describe('Digest auth in the CLI', () => {
   });
 });
 
+describe('WSSE as gRPC metadata (#1098)', () => {
+  const wsse = { type: 'wsse', wsse: { username: 'u', password: 'p' } } as const;
+
+  it('adds a fresh x-wsse header only when signWsse is set', () => {
+    const plain: Record<string, string> = {};
+    applyAuthHeaders(wsse, plain, {});
+    expect(plain).toEqual({});
+    const metadata: Record<string, string> = {};
+    applyAuthHeaders(wsse, metadata, {}, { signWsse: true });
+    const [name, value] = Object.entries(metadata)[0] ?? [];
+    expect(name?.toLowerCase()).toBe('x-wsse');
+    expect(value).toMatch(/^UsernameToken Username="u", PasswordDigest="[^"]+", Nonce=/);
+  });
+
+  it('refuses a WSSE password the CLI cannot read instead of signing an empty one', () => {
+    const external = {
+      kind: 'external' as const,
+      provider: 'aws-secrets-manager' as const,
+      profileId: 'p',
+      secretId: 's',
+    };
+    expect(() =>
+      applyAuthHeaders(
+        { type: 'wsse', wsse: { username: 'u', password: external } },
+        {},
+        {},
+        { signWsse: true }
+      )
+    ).toThrow();
+  });
+});
+
 describe('auth header vs a same-name header row (app parity)', () => {
   it('replaces a header row of any casing instead of sending both', () => {
     const headers: Record<string, string> = {

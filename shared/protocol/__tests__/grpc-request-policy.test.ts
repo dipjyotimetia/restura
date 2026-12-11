@@ -10,12 +10,21 @@ import {
 import { MAX_GRPC_METADATA_BYTES } from '../header-policy';
 
 describe('grpcUnsupportedAuthMessage (#900)', () => {
-  it.each(['aws-signature', 'oauth1', 'wsse', 'digest', 'ntlm'])('blocks %s', (type) => {
+  it.each(['aws-signature', 'oauth1', 'digest', 'ntlm'])('blocks %s', (type) => {
     expect(grpcUnsupportedAuthMessage({ type })).toMatch(/not supported for gRPC/);
   });
 
-  it.each(['none', 'basic', 'bearer', 'api-key', 'oauth2'])('allows %s', (type) => {
+  it.each(['none', 'basic', 'bearer', 'api-key', 'oauth2', 'wsse'])('allows %s', (type) => {
     expect(grpcUnsupportedAuthMessage({ type })).toBeNull();
+  });
+
+  it('refuses an API key sent as a query parameter, not one sent as a header (#894)', () => {
+    const apiKey = (where: 'header' | 'query') => ({
+      type: 'api-key',
+      apiKey: { key: 'k', value: 'v', in: where },
+    });
+    expect(grpcUnsupportedAuthMessage(apiKey('query'))).toMatch(/query parameter/);
+    expect(grpcUnsupportedAuthMessage(apiKey('header'))).toBeNull();
   });
 
   it('ignores prototype keys and missing auth', () => {

@@ -10,6 +10,9 @@ import {
   webSocketFromOC,
   webSocketToOC,
 } from './stream-items';
+import { authToInternal } from './to-internal';
+
+const fromOC = (it: Record<string, unknown>) => webSocketFromOC(it, authToInternal);
 
 /** Edge cases of the OpenCollection WebSocket / Socket.IO mapping (#1209). */
 
@@ -47,7 +50,7 @@ describe('webSocketToOC / webSocketFromOC', () => {
   });
 
   it('imports variants (selected → draft), single messages and defaults', () => {
-    const r = webSocketFromOC({
+    const r = fromOC({
       info: { type: 'websocket', description: { content: 'doc', type: 'text/markdown' } },
       websocket: {
         message: [
@@ -66,13 +69,26 @@ describe('webSocketToOC / webSocketFromOC', () => {
         { name: 'B', body: '00', format: 'hex' },
       ],
     });
-    const single = webSocketFromOC({
+    const single = fromOC({
       info: { name: 'S' },
       websocket: { url: 'wss://s', message: { type: 'json', data: '{}' } },
     });
     expect(single.message).toEqual({ body: '{}', format: 'json' });
     expect(single.description).toBeUndefined();
-    expect(webSocketFromOC({}).templates).toEqual([]);
+    expect(fromOC({}).templates).toEqual([]);
+  });
+
+  it('carries handshake auth in the native auth block both ways (#894)', () => {
+    const auth = { type: 'bearer' as const, bearer: { token: '{{wsToken}}' } };
+    const oc = webSocketToOC('W', ws({ auth })) as { websocket: Record<string, unknown> };
+    expect(oc.websocket.auth).toEqual({ type: 'bearer', token: '{{wsToken}}' });
+    expect(fromOC(oc).auth).toEqual(auth);
+    // No auth (or `none`, which inherits) writes no block and reads back unset.
+    const bare = webSocketToOC('W', ws({ auth: { type: 'none' } })) as {
+      websocket: Record<string, unknown>;
+    };
+    expect(bare.websocket).not.toHaveProperty('auth');
+    expect(fromOC(bare).auth).toBeUndefined();
   });
 });
 

@@ -11,6 +11,13 @@ export const SSE_CAPABILITIES = {
     notes:
       'Web streams via the Worker /api/proxy (fetch-based, not EventSource), so custom headers are forwarded',
   },
+  'sse.auth': {
+    label: 'SSE auth (Bearer, Basic, API key, OAuth 2.0)',
+    web: true,
+    desktop: true,
+    notes:
+      'Own or inherited header auth on every platform and the CLI. The auth picker offers only these types, and the editor warns when the request or its folder uses a sign-at-wire type, which every platform refuses (#894)',
+  },
   'sse.autoReconnect': {
     label: 'SSE automatic reconnect (retry + Last-Event-ID)',
     web: true,

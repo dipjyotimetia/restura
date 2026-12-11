@@ -16,7 +16,7 @@
 // Web Crypto's SHA-1 when available and falls back to a tiny pure-JS SHA-1
 // implementation otherwise.
 
-import { bytesToBase64, concatBytes, randomBytes, sha1, utf8 } from './crypto-utils';
+import { bytesToBase64, concatBytes, randomBytes, sha1, sha1Sync, utf8 } from './crypto-utils';
 import type { ProtocolAuthConfig } from './types';
 
 /**
@@ -27,6 +27,30 @@ import type { ProtocolAuthConfig } from './types';
 type WsseConfig = Omit<NonNullable<ProtocolAuthConfig['wsse']>, 'password'> & {
   password: string;
 };
+
+/** Inline WSSE credentials, handed to the backend that builds the header (ADR-0016). */
+export interface WsseCredential {
+  username: string;
+  password: string;
+  passwordType?: 'PasswordDigest' | 'PasswordText' | undefined;
+}
+
+/**
+ * A fresh `x-wsse` gRPC metadata entry (#1098), built by the backend that
+ * dials the upstream call (Worker relay, Electron main, CLI), once per call.
+ * Empty without a username.
+ */
+export function wsseMetadata(cred: WsseCredential | undefined): Record<string, string> {
+  if (!cred?.username) return {};
+  const { username, password, passwordType } = cred;
+  return {
+    'x-wsse': buildWsseHeaderSync({
+      username,
+      password,
+      ...(passwordType ? { passwordType } : {}),
+    }),
+  };
+}
 
 // Test-only knobs. Normal callers use the public API which generates a fresh
 // nonce + timestamp per call. The deterministic builder below is exposed for
@@ -45,25 +69,59 @@ export interface WsseDeterministicInputs {
  * For PasswordText: emits Username + PasswordText only.
  */
 export async function buildWsseHeader(authConfig: WsseConfig): Promise<string> {
+  const text = wssePasswordText(authConfig);
+  if (text) return text;
+  return buildWsseDigest(authConfig, freshWsseInputs());
+}
+
+/**
+ * Synchronous {@link buildWsseHeader} (pure-JS SHA-1), for paths that build
+ * credentials synchronously per call, such as gRPC metadata (#1098). Same
+ * output: a fresh nonce and timestamp on every call.
+ */
+export function buildWsseHeaderSync(authConfig: WsseConfig): string {
+  const text = wssePasswordText(authConfig);
+  if (text) return text;
+  const { nonce, created } = freshWsseInputs();
+  const password = authConfig.password ?? '';
+  return formatWsseDigest(
+    authConfig.username,
+    sha1Sync(concatBytes(nonce, utf8(created), utf8(password))),
+    nonce,
+    created
+  );
+}
+
+/** Validates the username; returns the PasswordText header, or null for PasswordDigest. */
+function wssePasswordText(authConfig: WsseConfig): string | null {
   if (!authConfig.username) {
     throw new Error('WSSE auth requires a username');
   }
+  if ((authConfig.passwordType ?? 'PasswordDigest') !== 'PasswordText') return null;
+  // Format: `UsernameToken <attr>, <attr>, ...` — first separator is a
+  // space (per WSSE auth scheme convention), subsequent ones are commas.
+  return [
+    `UsernameToken Username="${escapeQuoted(authConfig.username)}"`,
+    `PasswordText="${escapeQuoted(authConfig.password ?? '')}"`,
+  ].join(', ');
+}
 
-  const passwordType = authConfig.passwordType ?? 'PasswordDigest';
+function freshWsseInputs(): WsseDeterministicInputs {
+  return { nonce: randomBytes(16), created: new Date().toISOString() };
+}
 
-  if (passwordType === 'PasswordText') {
-    // Format: `UsernameToken <attr>, <attr>, ...` — first separator is a
-    // space (per WSSE auth scheme convention), subsequent ones are commas.
-    return [
-      `UsernameToken Username="${escapeQuoted(authConfig.username)}"`,
-      `PasswordText="${escapeQuoted(authConfig.password ?? '')}"`,
-    ].join(', ');
-  }
-
-  return buildWsseDigest(authConfig, {
-    nonce: randomBytes(16),
-    created: new Date().toISOString(),
-  });
+function formatWsseDigest(
+  username: string,
+  digestBytes: Uint8Array,
+  nonce: Uint8Array,
+  created: string
+): string {
+  return [
+    `UsernameToken Username="${escapeQuoted(username)}"`,
+    `PasswordDigest="${bytesToBase64(digestBytes)}"`,
+    `Nonce="${bytesToBase64(nonce)}"`,
+    `Created="${created}"`,
+  ].join(', ');
 }
 
 /**
@@ -81,13 +139,7 @@ export async function buildWsseDigest(
   // The nonce is the raw bytes (NOT the base64 form) per WSSE 1.1 §3.1.
   const composed = concatBytes(nonce, utf8(created), utf8(password));
   const digestBytes = await sha1(composed);
-
-  return [
-    `UsernameToken Username="${escapeQuoted(authConfig.username)}"`,
-    `PasswordDigest="${bytesToBase64(digestBytes)}"`,
-    `Nonce="${bytesToBase64(nonce)}"`,
-    `Created="${created}"`,
-  ].join(', ');
+  return formatWsseDigest(authConfig.username, digestBytes, nonce, created);
 }
 
 // ---------------------------------------------------------------------------

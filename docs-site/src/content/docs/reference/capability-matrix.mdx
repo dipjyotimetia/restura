@@ -31,6 +31,7 @@ Restura's capability matrix is **data-driven**: there's a single source of truth
 - **MCP `http-sse` transport** — rejected in web mode; use `streamable-http` on web.
 - **MCP `stdio` transport** — starts a local MCP server process after a per-command-line consent prompt; the web app, self-hosted server and CLI never start processes.
 - **WebSocket custom handshake headers** — the browser `WebSocket` API can't set upgrade headers.
+- **WebSocket handshake auth** (Bearer, Basic, or an API key sent as a header) — the same limit; an API key sent as a query parameter works on the web too.
 - **mTLS** client certificates.
 - **SOCKS4 / SOCKS5** proxies.
 - **Custom CA bundle**, disable TLS verification.

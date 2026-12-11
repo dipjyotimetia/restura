@@ -6,7 +6,7 @@ import { StreamSplit } from '@/components/shared/StreamSplit';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import { SseCodeDialog } from '@/features/sse/components/SseCodeDialog';
 import { cancelSseHistory, queueSseHistory } from '@/features/sse/lib/sseHistory';
 import { sseExportName } from '@/features/sse/lib/sseLogExport';
@@ -202,7 +202,7 @@ export default function SseClient() {
         <AuthTab
           request={request}
           onChange={(auth) => update({ auth })}
-          groups={HEADER_AUTH_GROUPS}
+          protocol="sse"
           ariaLabel="SSE authentication type"
           className="rounded-sp-panel border border-sp-line"
         />

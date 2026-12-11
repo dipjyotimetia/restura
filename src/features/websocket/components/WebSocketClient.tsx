@@ -2,9 +2,7 @@ import { Filter, Plug, Search, Send, Trash2, X } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
-import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
-import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
   DroppedNotice,
@@ -17,7 +15,6 @@ import { MessageTemplateList } from '@/components/shared/messageTemplates/Messag
 import { StreamSplit } from '@/components/shared/StreamSplit';
 import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
 import {
   Select,
   SelectContent,
@@ -40,6 +37,10 @@ import {
   VariableText,
 } from '@/components/ui/spatial';
 import { WebSocketCodeButton } from '@/features/websocket/components/WebSocketCodeDialog';
+import {
+  WebSocketConnectionOptions,
+  webSocketOptionsCount,
+} from '@/features/websocket/components/WebSocketConnectionOptions';
 import { WsDisconnectControl } from '@/features/websocket/components/WsDisconnectControl';
 import { WsPingControl } from '@/features/websocket/components/WsPingControl';
 import { useSelectedFrame } from '@/features/websocket/hooks/useSelectedFrame';
@@ -57,7 +58,6 @@ import type { WebSocketMessageType } from '@/features/websocket/store/useWebSock
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
-import { hasCapability } from '@/lib/shared/capabilityHere';
 import { resolveWebSocketConnect } from '@/lib/shared/connectSpec';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
@@ -75,7 +75,7 @@ import {
 import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSync';
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn, formatUptime } from '@/lib/shared/utils';
-import { useActiveTabId } from '@/store/selectors';
+import { useActiveTabField, useActiveTabId } from '@/store/selectors';
 import {
   FrameAssertionBadge,
   FrameAssertionButton,
@@ -180,6 +180,7 @@ function WebSocketClient() {
   const cleartextGuard = useCleartextCredentialsGuard();
 
   const activeTabId = useActiveTabId();
+  const savedRequestId = useActiveTabField((tab) => tab?.savedRequestId);
 
   const connectionByTabId = useWebSocketStore((s) => s.connectionByTabId);
   const messageFilter = useWebSocketStore((s) => s.messageFilter);
@@ -209,9 +210,6 @@ function WebSocketClient() {
     setMessageFilter,
     setSearchQuery,
     getFilteredMessages,
-    setHeaders,
-    setProtocols,
-    patchControlState,
     setTemplates,
     setFrameAssertion,
     addMessage,
@@ -224,9 +222,6 @@ function WebSocketClient() {
       setMessageFilter: s.setMessageFilter,
       setSearchQuery: s.setSearchQuery,
       getFilteredMessages: s.getFilteredMessages,
-      setHeaders: s.setHeaders,
-      setProtocols: s.setProtocols,
-      patchControlState: s.patchControlState,
       setTemplates: s.setTemplates,
       setFrameAssertion: s.setFrameAssertion,
       addMessage: s.addMessage,
@@ -298,30 +293,33 @@ function WebSocketClient() {
 
   const isConnected = connection.status === 'connected';
   const isConnecting = connection.status === 'connecting' || connection.status === 'reconnecting';
-  const deflateDisabled = connection.perMessageDeflate === false;
-  const configCount =
-    connection.headers.length + connection.protocols.length + (deflateDisabled ? 1 : 0);
+  const configCount = webSocketOptionsCount(connection);
   // What the server accepted on the current connection (#923).
   const negotiated = isConnected ? connection.negotiated : undefined;
   const configOpen = configOpenOverride ?? configCount > 0;
 
   const handleConnect = async () => {
-    const spec = resolveWebSocketConnect(connection);
+    const spec = resolveWebSocketConnect({ ...connection, savedRequestId });
     if (!spec.ok) {
       addMessage(activeConnectionId, 'system', `Connection refused: ${spec.error}`);
       return;
     }
-    const { url, headers } = spec;
+    const { url, headers, mainSideAuth, credentialed } = spec;
     try {
-      // ws:// would carry URL / handshake credentials in cleartext (#898).
-      if (cleartextGuard.needsConfirm(url, { headers }) && !(await cleartextGuard.confirm())) {
+      // ws:// would carry URL / handshake credentials in cleartext (#898). Configured
+      // auth always confirms: main may add it, or its name may not look like a credential.
+      if (
+        cleartextGuard.needsConfirm(url, { headers, force: credentialed }) &&
+        !(await cleartextGuard.confirm())
+      ) {
         return;
       }
       websocketManager.connect(
         activeConnectionId,
         url,
         connection.protocols.length > 0 ? connection.protocols : undefined,
-        Object.keys(headers).length > 0 ? headers : undefined
+        Object.keys(headers).length > 0 ? headers : undefined,
+        mainSideAuth
       );
     } catch (error) {
       console.error('Failed to connect:', error);
@@ -354,60 +352,6 @@ function WebSocketClient() {
   };
 
   const sendDisabled = !isConnected || !message.trim();
-
-  const configPanel = (
-    <Floater radius="panel" className="flex h-full flex-col gap-3 overflow-auto px-3 py-3">
-      <div>
-        <label htmlFor="ws-subprotocols" className="text-sp-11 font-medium text-sp-muted">
-          Subprotocols
-        </label>
-        {/* Plain input: subprotocols are sent as typed ({{vars}} are not resolved). */}
-        <Input
-          id="ws-subprotocols"
-          value={connection.protocols.join(', ')}
-          onChange={(e) =>
-            setProtocols(
-              activeConnectionId,
-              e.target.value
-                .split(',')
-                .map((s) => s.trim())
-                .filter(Boolean)
-            )
-          }
-          placeholder="comma-separated, e.g. graphql-transport-ws"
-          className="h-7 mt-1 font-mono text-sp-12"
-          aria-label="WebSocket subprotocols"
-        />
-      </div>
-      <div>
-        <span className="text-sp-11 font-medium text-sp-muted">Handshake headers</span>
-        <DesktopOnlyBadge title="The browser WebSocket API cannot send handshake headers — headers set here are only sent by the desktop app." />
-        <div className="mt-1">
-          <KeyValueTable
-            items={connection.headers}
-            onChange={(headers) => setHeaders(activeConnectionId, headers)}
-            itemLabel="header"
-            addLabel="Add header"
-            resolvesVariables="request"
-            httpHeaders
-          />
-        </div>
-      </div>
-      <div className="flex items-center gap-2">
-        <ToggleField
-          checked={!deflateDisabled}
-          onChange={(v) => patchControlState(activeConnectionId, { perMessageDeflate: v })}
-          disabled={!hasCapability('websocket.perMessageDeflateToggle')}
-          ariaLabel="Offer permessage-deflate compression"
-          size="sm"
-        />
-        <span className="text-sp-11 font-medium text-sp-muted">
-          Offer permessage-deflate compression
-        </span>
-        <DesktopOnlyBadge title="The browser always negotiates compression itself — the permessage-deflate offer can only be turned off in the desktop app." />
-      </div>
-    </Floater>
-  );
 
   const logPanel = (
     <div className="@container flex min-h-0 flex-1 flex-col gap-2.5 h-full">
@@ -786,7 +730,14 @@ function WebSocketClient() {
           above the log. */}
       {configOpen && !isConnected && !isConnecting ? (
         <StreamSplit
-          config={<div className="h-full pb-2.5">{configPanel}</div>}
+          config={
+            <div className="h-full pb-2.5">
+              <WebSocketConnectionOptions
+                connectionId={activeConnectionId}
+                savedRequestId={savedRequestId}
+              />
+            </div>
+          }
           log={<div className="h-full pt-2.5">{logPanel}</div>}
         />
       ) : (

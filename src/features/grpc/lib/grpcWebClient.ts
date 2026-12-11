@@ -31,11 +31,11 @@ import { v4 as uuidv4 } from 'uuid';
 import { workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import type { GrpcRequest, GrpcResponse, GrpcSchemaSnapshot, GrpcWireProtocol } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
+import { grpcAuthNeedsMainSideApply, withWsse } from './grpcAuth';
 import {
   assertProxyDeadline,
   createErrorResponse,
   GrpcClientError,
-  grpcAuthNeedsMainSideApply,
   prepareGrpcRequest,
 } from './grpcClient';
 import { grpcUnknownFieldsMode } from './unknownFields';
@@ -248,6 +248,8 @@ export function prepareGrpcWebCall(
       message: encodeGrpcWebMessage(method, prepared.message),
       timeout: timeoutMs,
       format: request.wireProtocol === 'grpc-web-text' ? 'text' : 'binary',
+      // The relay builds a fresh x-wsse header for this call (#1098).
+      ...withWsse(request.auth),
     },
   };
 }

@@ -186,10 +186,10 @@ function itemToInternal(item: unknown): WithOC<CollectionItem>[] {
   const name = info.name ?? 'Unnamed';
 
   if (t === 'websocket') {
-    // Native WebSocket connection item (#1209). The verbatim bag keeps OC-only
-    // data Restura does not model (e.g. handshake `auth`) for an unedited
-    // round trip; Restura-only fields come from `x-restura-websocket`.
-    const req = webSocketFromOC(it);
+    // Native WebSocket connection item (#1209); handshake `auth` is typed since
+    // #894. The verbatim bag keeps the rest for an unedited round trip;
+    // Restura-only fields come from `x-restura-websocket`.
+    const req = webSocketFromOC(it, authToInternal);
     const out: WithOC<CollectionItem> = { id: uuid(), type: 'request', name, request: req };
     out._oc = it;
     return [out];

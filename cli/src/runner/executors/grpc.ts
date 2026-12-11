@@ -132,8 +132,9 @@ export async function executeGrpc(
 
   const start = Date.now();
   try {
-    // Header-based auth (Bearer / Basic / API-key / OAuth2) → gRPC metadata.
-    // gRPC has no query channel, so api-key `in: query` is unsupported here.
+    // Header-based auth (Bearer / Basic / API-key / OAuth2, and WSSE as a fresh
+    // per-call UsernameToken, #1098) → gRPC metadata. gRPC has no query channel,
+    // so api-key `in: query` is unsupported here.
     const varResolvedAuth = req.auth
       ? resolveAuthVariables(req.auth, (text) => resolveVarsDeep(text, opts.vars))
       : req.auth;
@@ -145,7 +146,7 @@ export async function executeGrpc(
       externalMaterializedAuth,
       oauth2TokenOptions(opts)
     );
-    applyAuthHeaders(resolvedAuth, metadata, {});
+    applyAuthHeaders(resolvedAuth, metadata, {}, { signWsse: true });
     // `*-bin` values travel base64-encoded (same rule as the app).
     Object.assign(metadata, normalizeBinaryMetadata(metadata));
     const metadataError = grpcMetadataSizeError(metadata);
