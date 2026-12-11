@@ -11,12 +11,12 @@ export const MAX_PROTO_CONTENT_BYTES = 1024 * 1024;
 
 // HTTP Request Schemas
 
+const noPac = (i: { input?: unknown }) => (i.input === 'pac' ? 'PAC is not supported' : undefined);
 const ProxyConfigSchema = z.object({
   enabled: z.boolean(),
-  type: z.enum(['http', 'https', 'socks4', 'socks5', 'pac']),
+  type: z.enum(['http', 'https', 'socks4', 'socks5'], { error: noPac }),
   host: z.string(),
   port: z.number().int().positive(),
-  pacUrl: z.url('Invalid PAC URL').optional(),
   auth: z
     .object({
       username: z.string(),

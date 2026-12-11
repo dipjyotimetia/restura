@@ -10,13 +10,13 @@
  * needs.
  */
 import { parseGrpcMessageJson } from '@shared/protocol/grpc-json';
+import { StreamMessageBuffer, utf8Bytes } from '@shared/protocol/stream-retention';
 import { v4 as uuidv4 } from 'uuid';
 import type { StreamRunHooks } from '@/features/registry/types';
 import type { GrpcRequest, GrpcResponse, GrpcStatusCode } from '@/types';
 import { GrpcStatusCodeName } from '@/types';
 import { type GrpcInputSchemaSource, lazyGrpcInputSchema } from './grpcClient';
 import { type GrpcStreamFinal, startGrpcStream } from './grpcStreamingClient';
-import { StreamMessageBuffer, utf8Bytes } from './streamRetention';
 
 export interface GrpcStreamRunArgs {
   request: GrpcRequest;

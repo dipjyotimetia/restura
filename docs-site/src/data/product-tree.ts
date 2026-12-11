@@ -302,9 +302,9 @@ export const features: Feature[] = [
     ['local-storage'],
     {
       today:
-        'A passphrase key provider is implemented and documented as planned; there is no Settings screen to set or unlock it yet.',
+        'Web and self-hosted storage is plaintext IndexedDB. There is no passphrase key provider or Settings screen yet.',
       milestones: [
-        done('Passphrase key provider in the storage layer'),
+        todo('Passphrase key provider with a random, stored salt'),
         todo('Settings \u2192 Security passphrase setup and unlock prompt'),
         todo('Re-encrypt existing browser data, with a recovery warning'),
         todo('Security regression tests'),
@@ -342,9 +342,8 @@ export const features: Feature[] = [
     ['native-tls'],
     {
       today:
-        'Desktop networking has handler scaffolding, but proxy settings cannot choose PAC and the script is never loaded, so it is marked unsupported.',
+        'Proxy settings cannot choose PAC, and desktop rejects a PAC proxy with a clear error instead of silently using the system proxy.',
       milestones: [
-        done('Handler scaffolding in desktop networking'),
         todo('PAC option in proxy settings'),
         todo('Load the script through the desktop session proxy'),
         todo('PAC evaluation tests'),

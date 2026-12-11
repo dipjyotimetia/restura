@@ -364,7 +364,7 @@ export const PM_EXPECT_BOOTSTRAP = `
   };
 
   // gRPC streams: pm.response.messages over the retained inbound messages (parsed;
-  // the renderer keeps the most recent ones — see streamRetention.ts),
+  // the renderer keeps the most recent ones — see shared/protocol/stream-retention.ts),
   // collected before the test script runs (#917). Empty for single responses.
   function __pmMessages() {
     return typeof response !== 'undefined' && Array.isArray(response.messages)

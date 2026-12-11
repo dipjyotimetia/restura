@@ -161,7 +161,8 @@ function lowerCaseRecord(input: Record<string, string>): Record<string, string> 
   return out;
 }
 
-async function* readChunks(
+/** Body chunks of a streamed response (shared with the Connect stream core). */
+export async function* readChunks(
   res: FetcherResponse,
   textMode: boolean
 ): AsyncGenerator<Uint8Array, void, void> {
