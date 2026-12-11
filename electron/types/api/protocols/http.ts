@@ -4,10 +4,9 @@ import type { ProtocolSecretValue } from './shared';
 
 export interface ElectronHttpProxyConfig {
   enabled: boolean;
-  type: 'http' | 'https' | 'socks4' | 'socks5' | 'pac';
+  type: 'http' | 'https' | 'socks4' | 'socks5';
   host: string;
   port: number;
-  pacUrl?: string;
   auth?: {
     username: string;
     // SecretValue (ADR-0007) — resolved to plaintext in the main process.

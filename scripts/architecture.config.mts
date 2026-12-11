@@ -66,7 +66,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'electron/main/handlers/git-sync-handler.ts': 795,
     'electron/main/handlers/grpc-connect.ts': 673,
     'electron/main/handlers/grpc-handler.ts': 800,
-    'electron/main/handlers/http-handler.ts': 840,
+    'electron/main/handlers/http-handler.ts': 835,
     'electron/main/handlers/kafka-handler.ts': 653,
     'electron/main/handlers/mcp-handler.ts': 627,
     'electron/main/handlers/mqtt-handler.ts': 648,

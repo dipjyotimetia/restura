@@ -1,10 +1,10 @@
-import { useCallback, useState } from 'react';
 import {
   appendRetained,
   emptyRetained,
   type RetainedMessages,
   retainedFrom,
-} from '@/features/grpc/lib/streamRetention';
+} from '@shared/protocol/stream-retention';
+import { useCallback, useState } from 'react';
 
 export interface StreamMessageLog {
   /** Retained messages (newest last). */

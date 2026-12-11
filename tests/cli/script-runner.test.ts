@@ -394,6 +394,52 @@ describe('runTestScript — the response a test script sees', () => {
     expect(result.assertions).toHaveLength(2);
   });
 
+  it('gRPC server stream: the retained messages are response.messages, parsed (#1099)', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('count', () => rs.expect(response.messages).to.have.length(2));
+      rs.test('parsed', () => rs.expect(response.messages[1].n).to.equal(2));
+      rs.test('no details on OK', () => rs.expect(response.statusDetails).to.equal(undefined));
+      `,
+      grpcItem({}, { methodType: 'server-streaming' }),
+      outcome({
+        status: 200,
+        grpcStatus: { code: 0, message: 'OK' },
+        grpcStream: { received: 3, retained: 2, dropped: 1, messages: [{ n: 1 }, { n: 2 }] },
+      }),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(3);
+  });
+
+  it('gRPC error: decoded google.rpc.Status details are response.statusDetails (#1100)', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('one detail', () => rs.expect(response.statusDetails).to.have.length(1));
+      rs.test('type', () => rs.expect(response.statusDetails[0].type).to.equal('google.rpc.ErrorInfo'));
+      rs.test('value', () => rs.expect(response.statusDetails[0].value.reason).to.equal('QUOTA'));
+      rs.test('no stream messages on unary', () => rs.expect(response.messages).to.equal(undefined));
+      `,
+      grpcItem(),
+      outcome({
+        status: 200,
+        grpcStatus: {
+          code: 8,
+          message: 'quota',
+          details: [{ type: 'google.rpc.ErrorInfo', value: { reason: 'QUOTA' } }],
+        },
+      }),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(4);
+  });
+
   it('reports a failing assertion with its message', async () => {
     const result = await runTestScript(
       `rs.test('wrong status', () => rs.expect(response.status).to.equal(200));`,
