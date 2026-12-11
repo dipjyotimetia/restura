@@ -190,6 +190,7 @@ Please report security vulnerabilities privately as described in [SECURITY.md](S
 
 - [Documentation](https://docs.restura.dev/) — installation, protocol guides, and references
 - [Capability matrix](docs/CAPABILITY_MATRIX.md) — precise web-versus-desktop support
+- [Protocol tiers](docs/PROTOCOL_TIERS.md) — which protocols run where, and which take no new features
 - [AI Lab](https://docs.restura.dev/guides/ai-lab/) — desktop model evaluation and agent-suite testing
 - [Architecture](docs/ARCHITECTURE.md) — shared protocol core, transport boundaries, and security model
 - [Self-hosting](docs/SELF_HOSTING.md) — Docker, auth, reverse proxies, and operations

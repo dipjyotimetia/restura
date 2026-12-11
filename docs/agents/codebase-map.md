@@ -11,7 +11,7 @@ One line per top-level folder. Folders marked ★ have their own `AGENTS.md`/`CL
 | `cli/` ★ | CLI runner workspace. `cli/src/runner/executors/` is the fourth backend |
 | `extension/` ★ | Chrome capture extension and VS Code extension workspaces |
 | `docs-site/` ★ | Public docs (Astro), with its own install |
-| `docs/` | Internal docs: architecture, ADRs (`docs/adr/`), security, release |
+| `docs/` | Internal docs: architecture, ADRs (`docs/adr/`), protocol tiers (`docs/PROTOCOL_TIERS.md`), security, release |
 | `tests/` | Cross-cutting Node tests: architecture invariants, parity, harness |
 | `e2e/`, `e2e-electron/` | Playwright suites for web and desktop. `e2e/mocks/proto/gen/` is generated |
 | `echo/`, `echo-local/` | Echo test server (Worker) and the local protocol stack used by e2e |
