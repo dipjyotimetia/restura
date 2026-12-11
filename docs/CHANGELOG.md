@@ -50,6 +50,15 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   released version of those stores is loaded in the test suite on each run, so
   a future change that breaks an older user's saved data fails CI (ADR 0014
   amendment, 2026-12-10).
+- **Contributors: new production files are capped at 600 lines** (was 800).
+  `npm run architecture:check` pins the 72 files already above 600 at their
+  current size; each may only shrink, and leaves the list once it fits (ADR
+  0028 amendment, 2026-12-11).
+- The Kafka, MQTT and Socket.IO session managers share their connect-attempt
+  tokens, inbound message batching, listener binding and desktop connect /
+  disconnect sequence through `src/lib/shared/streaming/sessionLifecycle.ts`,
+  the renderer counterpart of the Electron `StreamRegistry`. No behaviour
+  change.
 - **Platform checks go through the capability registry.** Renderer code that
   asks whether the current Target can do something (Kafka, MQTT, the AI
   assistant and AI Lab, MCP server mode, the capture bridge, the OS keychain
