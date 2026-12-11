@@ -37,7 +37,7 @@ import { resolveCliAgentTools } from '../runner/agentTools.js';
 import { loadCollection } from '../runner/collectionLoader.js';
 import { loadEnv } from '../runner/envLoader.js';
 import { executeHttp } from '../runner/executors/http.js';
-import { undiciFetcher } from '../runner/undiciFetcher.js';
+import { guardedUndiciFetcher } from '../runner/undiciFetcher.js';
 import { type AgentRuntimeManifest, AgentRuntimeManifestSchema } from './agentRuntime.js';
 
 export interface AgentEvalOptions {
@@ -54,7 +54,12 @@ export interface AgentEvalOptions {
 export interface AgentEvalDependencies {
   readText(path: string): Promise<string>;
   writeText(path: string, content: string): Promise<void>;
-  fetcher: Fetcher;
+  /**
+   * Test seam. When unset (the CLI), model calls dial through the DNS-level
+   * SSRF guard; loopback / private answers (a private-link endpoint in the
+   * runtime manifest) need `--allow-localhost`.
+   */
+  fetcher?: Fetcher;
   environment: Readonly<Record<string, string | undefined>>;
   loadEnvironment(path: string): Promise<Record<string, string>>;
   loadCollection: typeof loadCollection;
@@ -66,7 +71,6 @@ const defaultDependencies: AgentEvalDependencies = {
   writeText: async (path, content) => {
     await writeFile(path, content, 'utf8');
   },
-  fetcher: undiciFetcher,
   environment: process.env,
   loadEnvironment: (path) => loadEnv(path, { expandEnvVars: true }),
   loadCollection,
@@ -215,15 +219,17 @@ async function runAgentSuite(
   const variables = options.env ? await dependencies.loadEnvironment(options.env) : {};
   const timeoutMs = numericFlag('--timeout', options.timeout ?? '30000');
   const priceOverrides = runtime?.modelPrices ? { priceOverrides: runtime.modelPrices } : {};
+  const allowLocal = Boolean(options.allowLocalhost);
+  const fetcher = dependencies.fetcher ?? guardedUndiciFetcher(allowLocal, allowLocal);
   const providers = new ProviderRegistry([
-    new OpenAiResponsesAdapter({ fetcher: dependencies.fetcher, ...priceOverrides }),
-    new AnthropicMessagesAdapter({ fetcher: dependencies.fetcher, ...priceOverrides }),
+    new OpenAiResponsesAdapter({ fetcher, ...priceOverrides }),
+    new AnthropicMessagesAdapter({ fetcher, ...priceOverrides }),
     // Azure OpenAI, Gemini and Bedrock run over the same shared wire routes as desktop.
     ...(Object.keys(CHAT_WIRE_PROVIDERS) as ChatWireProviderId[]).map((id) => {
       const baseUrl = runtime?.providerEndpoints?.[id];
       return new ChatWireProviderAdapter({
         id,
-        fetcher: dependencies.fetcher,
+        fetcher,
         ...(baseUrl ? { baseUrl } : {}),
         ...priceOverrides,
       });

@@ -2,8 +2,13 @@ import { Download, Play, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Stat } from '@/components/ui/spatial';
-import { dismissPendingReport } from '../hooks/useEvalRun';
+import {
+  dismissPendingReport,
+  resolveExecApproval,
+  useEvalExecApproval,
+} from '../hooks/useEvalRun';
 import type { EvalProgress } from '../lib/evalRunner';
+import { ApprovalDialog } from './ApprovalDialog';
 import { StatusChip } from './StatusChip';
 
 interface EvalRunControlsProps {
@@ -39,8 +44,20 @@ export function EvalRunControls({
   onRetrySave,
   onOpenReport,
 }: EvalRunControlsProps) {
+  const execApproval = useEvalExecApproval();
   return (
     <div className="mt-4 space-y-2 border-t border-sp-line pt-4">
+      {execApproval && (
+        <ApprovalDialog
+          key={`${execApproval.method} ${execApproval.origin}`}
+          title="Send AI-generated request?"
+          description={`The model wrote a ${execApproval.method} request to ${execApproval.origin}. Approving sends ${execApproval.method} requests there for the rest of this run, and GET, HEAD or OPTIONS requests to it will not ask again. Denying fails those cells.`}
+          details={`${execApproval.method} ${execApproval.url}`}
+          approveLabel="Send requests"
+          denyLabel="Don't send"
+          onResolve={resolveExecApproval}
+        />
+      )}
       {running ? (
         <Button variant="destructive" size="cta" onClick={onStop} className="w-full">
           <Square className="h-3.5 w-3.5" /> Stop

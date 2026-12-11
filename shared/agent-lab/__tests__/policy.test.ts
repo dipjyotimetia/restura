@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { evaluateToolPolicy, isCiSafePolicy } from '../policy';
+import { evaluateToolPolicy, isCiSafePolicy, stripImportedAutoApprove } from '../policy';
 
 describe('agent policy profiles', () => {
   it('defaults sensitive tools to an approval-required decision', () => {
@@ -43,5 +43,31 @@ describe('agent policy profiles', () => {
         ciEligible: true,
       })
     ).toBe(false);
+  });
+});
+
+describe('stripImportedAutoApprove', () => {
+  it('drops non-read auto-approvals from imported profiles and reports them', () => {
+    const { suite, stripped } = stripImportedAutoApprove({
+      id: 'suite',
+      policies: [
+        {
+          id: 'all',
+          name: 'Everything',
+          version: 1,
+          autoApprove: ['read', 'network', 'credential', 'destructive'],
+          ciEligible: false,
+        },
+        { id: 'ro', name: 'Read only', version: 1, autoApprove: ['read'], ciEligible: true },
+      ],
+    });
+    expect(stripped).toEqual(['all']);
+    expect(suite.policies?.map((profile) => profile.autoApprove)).toEqual([['read'], ['read']]);
+    expect(suite.id).toBe('suite');
+  });
+
+  it('returns the same suite when nothing needs stripping', () => {
+    const input = { id: 'suite', policies: [] };
+    expect(stripImportedAutoApprove(input)).toEqual({ suite: input, stripped: [] });
   });
 });

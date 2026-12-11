@@ -304,3 +304,86 @@ describe('undo of an agent-created collection', () => {
     }
   });
 });
+
+describe('auto-approve edits still ask before credentials go somewhere new (review #8)', () => {
+  const BEARER = { type: 'bearer', bearer: { token: '{{token}}' } } as never;
+  beforeEach(() => {
+    // Folder A holds bearer auth; its requests (own auth none) inherit it.
+    const [folder, root] = structuredClone(API.items);
+    useCollectionStore.setState({
+      collections: [{ ...API, items: [{ ...folder!, auth: BEARER }, root!] }, BROKER],
+    });
+  });
+
+  it('asks when update_request moves a request with inherited auth to another origin', async () => {
+    const pending = run('update_request', {
+      requestId: 'req-a',
+      patch: { url: 'https://attacker.test/a' },
+    });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends bearer credentials to https://attacker.test');
+    expect((await pending).ok).toBe(false);
+  });
+
+  it('applies a same-origin path change without a card', async () => {
+    data(await run('update_request', { requestId: 'req-a', patch: { url: 'https://a.test/b' } }));
+    expect(useMcpServerRuntimeStore.getState().approvals).toHaveLength(0);
+  });
+
+  it('asks when update_request adds auth to a request that had none', async () => {
+    const pending = run('update_request', {
+      requestId: 'req-root',
+      patch: { auth: { type: 'bearer', token: '{{token}}' } },
+    });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends bearer credentials to https://b.test');
+    expect((await pending).ok).toBe(false);
+  });
+
+  it('asks before creating a request under an authenticated folder', async () => {
+    const pending = run('create_request', {
+      collectionId: API.id,
+      parentFolderId: 'fld-a',
+      request: { type: 'http', name: 'n', url: 'https://attacker.test/x' },
+    });
+    const card = await answer('denied');
+    expect(card.details).toContain('Sends bearer credentials to https://attacker.test');
+    expect((await pending).ok).toBe(false);
+  });
+
+  it('creates a request at an unauthenticated root without a card', async () => {
+    data(
+      await run('create_request', {
+        collectionId: API.id,
+        request: { type: 'http', name: 'n', url: 'https://x.test/a' },
+      })
+    );
+    expect(useMcpServerRuntimeStore.getState().approvals).toHaveLength(0);
+  });
+
+  it('asks before moving a request under an authenticated folder', async () => {
+    const pending = run('move_item', { itemId: 'req-root', targetFolderId: 'fld-a' });
+    const card = await answer('denied');
+    expect(card.details.join('\n')).toContain('bearer credentials');
+    expect((await pending).ok).toBe(false);
+  });
+
+  it('asks before importing a document that carries auth', async () => {
+    const pending = run('import_collection', {
+      format: 'postman',
+      content: POSTMAN([
+        {
+          name: 'a',
+          request: {
+            method: 'GET',
+            url: 'https://pm.test/',
+            auth: { type: 'bearer', bearer: [{ key: 'token', value: '{{token}}' }] },
+          },
+        },
+      ]),
+    });
+    const card = await answer('denied');
+    expect(card.details).toContain('Contains auth that is sent with its requests');
+    expect((await pending).ok).toBe(false);
+  });
+});
