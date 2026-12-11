@@ -16,6 +16,7 @@ import type {
   KeyValue,
 } from '@/types';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { importInsomniaV4Environments } from './insomniaV4Environments';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -91,21 +92,13 @@ function importInsomniaV4(
   };
 
   // Preserve Insomnia's environment tree instead of flattening the base into
-  // collection variables. Original resource IDs are only used while mapping
-  // parent links; generated IDs retain Restura's persistence invariant.
-  const environmentIds = new Map(environments.map((environment) => [environment._id, uuidv4()]));
-  const importedEnvironments: Environment[] = environments.map((environment) => ({
-    id: environmentIds.get(environment._id)!,
-    name: environment.name || 'Imported Environment',
-    collectionId: collection.id,
-    ...(environment !== baseEnv && environment.parentId && environmentIds.has(environment.parentId)
-      ? { parentId: environmentIds.get(environment.parentId)! }
-      : {}),
-    variables:
-      environment.data && typeof environment.data === 'object'
-        ? objectToKeyValues(environment.data)
-        : [],
-  }));
+  // collection variables (see insomniaV4Environments for the id rules).
+  const importedEnvironments = importInsomniaV4Environments(
+    environments,
+    baseEnv,
+    collection.id,
+    objectToKeyValues
+  );
 
   // Keyed by Insomnia `_id` for parent linking only; item ids are fresh UUIDs
   // so importing the same export twice never yields colliding item ids.

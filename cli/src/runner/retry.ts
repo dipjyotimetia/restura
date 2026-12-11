@@ -1,4 +1,5 @@
 import { GrpcStatusCode } from '@shared/protocol/grpc-status';
+import type { LoadedRequest } from './collectionLoader.js';
 import type { ExecuteOutcome } from './executors/types.js';
 
 /**
@@ -55,7 +56,9 @@ export const MAX_RETRY_AFTER_MS = 60_000;
  * retried only when it is transient (`'5xx'`) or no answer came (`'network'`).
  *
  * Non-idempotent requests (`request.idempotent === false`: an HTTP POST,
- * PATCH, or any method outside GET/HEAD/OPTIONS/PUT/DELETE/TRACE) are never
+ * PATCH, or any method outside GET/HEAD/OPTIONS/PUT/DELETE/TRACE; any gRPC
+ * call; an MCP `tools/call` or other non-read method — see
+ * `isIdempotentRequest`) are never
  * resent once they may have reached the server: they retry only on a
  * connection failure before anything was sent (connection refused, DNS
  * failure, unreachable host), never on a timeout or an HTTP status.
@@ -136,6 +139,48 @@ const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set([
 /** False for an HTTP method that is not idempotent (POST, PATCH, …). */
 export function isIdempotentMethod(method: string | undefined): boolean {
   return method === undefined || IDEMPOTENT_METHODS.has(method.toUpperCase());
+}
+
+/**
+ * MCP JSON-RPC methods that only read: safe to resend. Everything else —
+ * `tools/call` above all, and any method the CLI does not know — may act on
+ * the server, so it is resent only when nothing reached the server.
+ */
+const IDEMPOTENT_MCP_METHODS: ReadonlySet<string> = new Set([
+  'initialize',
+  'ping',
+  'tools/list',
+  'resources/list',
+  'resources/templates/list',
+  'resources/read',
+  'prompts/list',
+  'prompts/get',
+  'completion/complete',
+]);
+
+/**
+ * Whether a loaded request is safe to resend after it may have reached the
+ * server. HTTP goes by method. Every gRPC call carries an application message
+ * the server may act on (a timed-out `CreateOrder` must not be placed twice),
+ * and the CLI has no per-method idempotency information, so gRPC is treated as
+ * non-idempotent. MCP is idempotent only for read-only methods. SSE is a GET,
+ * and a WebSocket is retried only when its handshake failed (no frame sent).
+ * `resolve` expands `{{vars}}` in the MCP method name.
+ */
+export function isIdempotentRequest(
+  item: LoadedRequest,
+  resolve: (text: string) => string = (text) => text
+): boolean {
+  switch (item.type) {
+    case 'http':
+      return isIdempotentMethod(item.request.method);
+    case 'grpc':
+      return false;
+    case 'mcp':
+      return IDEMPOTENT_MCP_METHODS.has(resolve(item.request.defaultMethod ?? '').trim());
+    default:
+      return true;
+  }
 }
 
 /**

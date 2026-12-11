@@ -143,6 +143,17 @@ describe('WebSocket handshake failures', () => {
   });
 });
 
+describe('WebSocket handshake rejection is a server answer', () => {
+  it("keeps the rejected answer's headers, so test assertions can decide it", async () => {
+    const out = await executeWebSocket({ url: busyUrl }, BASE);
+    expect(out.status).toBe(503);
+    expect(out.passed).toBe(false);
+    expect(out.transportError).toBeUndefined();
+    expect(out.responseHeaders?.['content-type']).toBe('text/plain');
+    expect(out.errorMessage).toBe('Unexpected server response: 503');
+  });
+});
+
 describe.skipIf(!hasOpenssl)('WebSocket TLS options', () => {
   it('rejects a self-signed server by default', async () => {
     const out = await executeWebSocket({ url: tlsUrl }, BASE);

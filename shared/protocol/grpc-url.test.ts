@@ -8,6 +8,13 @@ describe('grpcBaseUrl / grpcMethodUrl', () => {
     expect(grpcBaseUrl('http://127.0.0.1:50051')).toBe('http://127.0.0.1:50051');
   });
 
+  it('drops URL userinfo so no backend sends or echoes it', () => {
+    expect(grpcBaseUrl('https://user:s3cret@h.example.com/api')).toBe('https://h.example.com/api');
+    expect(grpcMethodUrl('http://u:p@127.0.0.1:50051/', 'pkg.Svc', 'Call')).toBe(
+      'http://127.0.0.1:50051/pkg.Svc/Call'
+    );
+  });
+
   it('appends the service/method route after the path, never after the query', () => {
     expect(grpcMethodUrl('https://h.example.com/api/?env=stg#x', 'pkg.Svc', 'Call')).toBe(
       'https://h.example.com/api/pkg.Svc/Call'

@@ -156,6 +156,14 @@ describe('loadCollection — Postman', () => {
     expect(secretEntries).toHaveLength(3);
   });
 
+  it('loads a v2.1 JSON file that starts with a UTF-8 BOM', async () => {
+    quietStderr();
+    const path = v21([{ name: 'Ping', request: { method: 'GET', url: `${baseUrl}/ping` } }]);
+    writeFileSync(path, `\uFEFF${readFileSync(path, 'utf8')}`);
+    const loaded = await loadCollection(path);
+    expect(loaded.requests.map((r) => r.request.name)).toEqual(['Ping']);
+  });
+
   it('loads a v3 .zip built in-test', async () => {
     quietStderr();
     const zip = zipSync(fileMap(KITCHEN, 'kitchen-sink/'));

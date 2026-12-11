@@ -65,6 +65,8 @@ describe('URL / SSRF properties', () => {
       '169.254.170.2',
       '169.254.169.253',
       '100.100.100.200',
+      '168.63.129.16',
+      '192.0.0.192',
       'metadata.google.internal',
       'metadata',
       'instance-data',

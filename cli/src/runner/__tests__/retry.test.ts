@@ -5,6 +5,7 @@ import type { LoadedRequest } from '../collectionLoader';
 import { executeHttp } from '../executors/http';
 import type { ExecuteOutcome } from '../executors/types';
 import {
+  isIdempotentRequest,
   MAX_RETRY_AFTER_MS,
   parseRetryOn,
   type RetryOptions,
@@ -109,6 +110,59 @@ describe('retry safety (#9, #11)', () => {
       { idempotent: false }
     );
     expect(calls).toBe(3);
+  });
+});
+
+describe('isIdempotentRequest', () => {
+  const base = { relativePath: 'r', folderPath: [] };
+
+  it('goes by method for HTTP', () => {
+    const http = (method: string) =>
+      ({
+        ...base,
+        type: 'http',
+        request: { type: 'http', method, url: 'http://x/', headers: [], params: [] },
+      }) as unknown as LoadedRequest;
+    expect(isIdempotentRequest(http('GET'))).toBe(true);
+    expect(isIdempotentRequest(http('POST'))).toBe(false);
+  });
+
+  it('never treats a gRPC call as idempotent (unary or streaming)', () => {
+    for (const methodType of ['unary', 'server-streaming', 'client-streaming', 'bidi']) {
+      const grpc = {
+        ...base,
+        type: 'grpc',
+        request: { type: 'grpc', methodType, url: 'http://x/', service: 's', method: 'Create' },
+      } as unknown as LoadedRequest;
+      expect(isIdempotentRequest(grpc)).toBe(false);
+    }
+  });
+
+  it('treats MCP tools/call and unknown methods as non-idempotent, reads as idempotent', () => {
+    const mcp = (defaultMethod: string | undefined) =>
+      ({
+        ...base,
+        type: 'mcp',
+        request: { type: 'mcp', url: 'http://x/mcp', defaultMethod },
+      }) as unknown as LoadedRequest;
+    expect(isIdempotentRequest(mcp('tools/call'))).toBe(false);
+    expect(isIdempotentRequest(mcp('custom/write'))).toBe(false);
+    expect(isIdempotentRequest(mcp(undefined))).toBe(false);
+    expect(isIdempotentRequest(mcp('tools/list'))).toBe(true);
+    expect(isIdempotentRequest(mcp('resources/read'))).toBe(true);
+    // The method name resolves {{vars}} before it is classified.
+    expect(isIdempotentRequest(mcp('{{m}}'), (t) => t.replace('{{m}}', 'tools/call'))).toBe(false);
+  });
+
+  it('treats SSE and WebSocket as idempotent', () => {
+    const sse = { ...base, type: 'sse', request: { type: 'sse' } } as unknown as LoadedRequest;
+    const ws = {
+      ...base,
+      type: 'websocket',
+      request: { type: 'websocket' },
+    } as unknown as LoadedRequest;
+    expect(isIdempotentRequest(sse)).toBe(true);
+    expect(isIdempotentRequest(ws)).toBe(true);
   });
 });
 

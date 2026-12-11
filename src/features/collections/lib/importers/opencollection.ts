@@ -11,6 +11,7 @@ import {
 } from '@/lib/opencollection';
 import { formatZodIssues } from '@/lib/shared/validations';
 import type { Collection, Environment } from '@/types';
+import { withoutEnvironmentParentCycles } from './environmentTree';
 import type { ImportResult, ImportWarning } from './types';
 
 /**
@@ -54,6 +55,12 @@ export function importOpenCollection(data: unknown): ImportResult {
   return { collection, environments, warnings };
 }
 
+interface OcEnvironmentEntry {
+  name: string;
+  variables?: Array<Record<string, unknown>>;
+  extends?: string;
+}
+
 /**
  * Extract environments beyond the first (the first env's variables are
  * already merged into Collection.variables for back-compat). Each becomes
@@ -62,22 +69,29 @@ export function importOpenCollection(data: unknown): ImportResult {
 function extractAdditionalEnvironments(oc: OpenCollection, collectionId: string): Environment[] {
   const envs = oc.config?.environments ?? [];
   if (envs.length <= 1) return [];
-  const ids = new Map<string, string>();
-  for (const environment of envs.slice(1)) ids.set(environment.name, uuid());
-  return envs.slice(1).map((e) => {
-    const env = e as { name: string; variables?: Array<Record<string, unknown>>; extends?: string };
+  const rest = envs.slice(1) as OcEnvironmentEntry[];
+  // One id per environment, not per name: two environments with the same name
+  // stay two records. `extends` names the first OTHER environment so called.
+  const ids = rest.map(() => uuid());
+  const parentIdOf = (index: number, name: string | undefined): string | undefined => {
+    if (typeof name !== 'string') return undefined;
+    const parent = rest.findIndex((env, i) => i !== index && env.name === name);
+    return parent === -1 ? undefined : ids[parent];
+  };
+  const environments = rest.map((env, index): Environment => {
+    const parentId = parentIdOf(index, env.extends);
     return {
-      id: ids.get(env.name)!,
+      id: ids[index]!,
       name: env.name,
       collectionId,
-      ...(typeof env.extends === 'string' && ids.get(env.extends)
-        ? { parentId: ids.get(env.extends) }
-        : {}),
+      ...(parentId ? { parentId } : {}),
       // Shared mapper keeps every variable and preserves secret vars value-less
       // (a presence check like `'secret' in v` would wrongly drop `secret:false`).
       variables: (env.variables ?? []).map(ocVariableToKeyValue),
     };
   });
+  // A loop through `extends` (A ↔ B) would leave environments that can never be deleted.
+  return withoutEnvironmentParentCycles(environments);
 }
 
 function applyPrivateVariables(

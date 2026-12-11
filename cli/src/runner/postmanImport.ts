@@ -213,7 +213,10 @@ export async function loadPostmanFile(
   const ext = extname(target).toLowerCase();
   if (ext === '.zip') return importPostmanZip(target, limits);
   if (ext === '.json') {
-    const text = (await readCappedFile(target, singleFileCap(limits), 'the file')).toString('utf8');
+    // A UTF-8 BOM (Windows editors, some exporters) is not JSON whitespace.
+    const text = (await readCappedFile(target, singleFileCap(limits), 'the file'))
+      .toString('utf8')
+      .replace(/^\uFEFF/, '');
     let data: unknown;
     try {
       data = JSON.parse(text);

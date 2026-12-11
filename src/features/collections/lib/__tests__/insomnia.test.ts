@@ -145,6 +145,27 @@ describe('importInsomniaCollection', () => {
     expect(dev?.parentId).toBe(base?.id);
   });
 
+  it('keeps repeated environment _ids apart and cuts self-parented / looping links', () => {
+    const result = importInsomniaCollection(
+      makeFixture([
+        { _id: 'wrk_1', _type: 'workspace', name: 'WS' },
+        { _id: 'env_base', _type: 'environment', name: 'Base', parentId: 'wrk_1', data: {} },
+        { _id: 'env_dup', _type: 'environment', name: 'One', parentId: 'env_base', data: {} },
+        { _id: 'env_dup', _type: 'environment', name: 'Two', parentId: 'env_base', data: {} },
+        { _id: 'env_self', _type: 'environment', name: 'Self', parentId: 'env_self', data: {} },
+        { _id: 'env_a', _type: 'environment', name: 'A', parentId: 'env_b', data: {} },
+        { _id: 'env_b', _type: 'environment', name: 'B', parentId: 'env_a', data: {} },
+      ])
+    );
+    const envs = result.environments ?? [];
+    expect(envs).toHaveLength(6);
+    expect(new Set(envs.map((e) => e.id)).size).toBe(6);
+    expect(envs.find((e) => e.name === 'Self')?.parentId).toBeUndefined();
+    const a = envs.find((e) => e.name === 'A');
+    const b = envs.find((e) => e.name === 'B');
+    expect([a?.parentId, b?.parentId].filter(Boolean)).toHaveLength(1);
+  });
+
   it('preserves an Insomnia base environment even when it has no children', () => {
     const result = importInsomniaCollection(
       makeFixture([

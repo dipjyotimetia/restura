@@ -84,7 +84,8 @@ function byteCap(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
 }
 
 export type GuardedMcpFetch = typeof globalThis.fetch & {
-  dispose(): Promise<void>;
+  /** Closes the pinned agents; `force` destroys them, cutting open streams. */
+  dispose(force?: boolean): Promise<void>;
   /** True once a call got no response at all (see `TransportFailureError`). */
   sawTransportFailure(): boolean;
 };
@@ -186,11 +187,11 @@ export function createGuardedMcpFetch(
   }) as typeof globalThis.fetch;
   return Object.assign(guarded, {
     sawTransportFailure: () => transportFailed,
-    async dispose() {
+    async dispose(force = false) {
       disposed = true;
       const open = [...agents.values()];
       agents.clear();
-      await Promise.allSettled(open.map((a) => a.close()));
+      await Promise.allSettled(open.map((a) => (force ? a.destroy() : a.close())));
     },
   });
 }
@@ -205,6 +206,50 @@ function toJsonRpcError(err: ProtocolError): JsonRpcError {
     message: err.message.replace(/^MCP error -?\d+:\s*/, ''),
     ...(err.data !== undefined ? { data: err.data } : {}),
   };
+}
+
+/**
+ * `client.connect` under one deadline. The SDK's `timeout` covers only the
+ * initialize request; `transport.start()` runs before it with none, and the
+ * legacy SSE transport's start waits for the server's `endpoint` event. A
+ * server that opens the stream and never sends it would hang the run past
+ * `--timeout`, so the whole connect is raced against the deadline and the
+ * run's cancel signal (the caller closes the client on failure).
+ */
+async function connectWithinDeadline(
+  client: Client,
+  transport: SSEClientTransport | StreamableHTTPClientTransport,
+  timeoutMs: number,
+  signal: AbortSignal | undefined
+): Promise<void> {
+  const connecting = client.connect(transport, {
+    timeout: timeoutMs,
+    ...(signal ? { signal } : {}),
+  });
+  // The race below reports the outcome; a late rejection (after the deadline
+  // closed the client) must not surface as an unhandled rejection.
+  connecting.catch(() => {});
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let onAbort: (() => void) | undefined;
+  const stop = new Promise<never>((_, reject) => {
+    if (timeoutMs > 0) {
+      timer = setTimeout(
+        () => reject(new Error(`MCP connect timed out after ${timeoutMs}ms`)),
+        timeoutMs
+      );
+    }
+    if (signal) {
+      onAbort = () => reject(new DOMException('MCP connect cancelled', 'AbortError'));
+      if (signal.aborted) onAbort();
+      else signal.addEventListener('abort', onAbort, { once: true });
+    }
+  });
+  try {
+    await Promise.race([connecting, stop]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+    if (onAbort) signal?.removeEventListener('abort', onAbort);
+  }
 }
 
 export async function openCliMcpSession(options: CliMcpSessionOptions): Promise<CliMcpSession> {
@@ -224,13 +269,12 @@ export async function openCliMcpSession(options: CliMcpSessionOptions): Promise<
     { capabilities: {}, versionNegotiation: { mode: 'auto' } }
   );
   try {
-    await client.connect(transport, {
-      timeout: options.timeoutMs,
-      ...(options.signal ? { signal: options.signal } : {}),
-    });
+    await connectWithinDeadline(client, transport, options.timeoutMs, options.signal);
   } catch (err) {
     await client.close().catch(() => {});
-    await guardedFetch.dispose();
+    // A connect that timed out can leave a silent event stream open, which a
+    // graceful agent close would wait on forever: destroy instead.
+    await guardedFetch.dispose(true);
     // The legacy SSE transport reports a failed connect as its own SseError,
     // dropping the fetch error; the guarded fetch saw it, so keep the tag.
     throw guardedFetch.sawTransportFailure() && !(err instanceof TransportFailureError)

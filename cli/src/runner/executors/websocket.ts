@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { validateURL } from '@shared/protocol/url-validation';
 import type { WebSocket } from 'ws';
@@ -151,6 +152,9 @@ export async function executeWebSocket(
   let bodyBytes = 0;
   let errorMessage: string | undefined;
   let opened = false;
+  // Headers of a non-101 answer to the upgrade (401, 403, 503 …). With them the
+  // outcome is a server answer that test assertions decide, not "no answer".
+  let rejectedHeaders: Record<string, string> | undefined;
 
   await new Promise<void>((resolve) => {
     const ws = new WebSocketCtor(spec.url, spec.protocols ?? [], {
@@ -213,8 +217,16 @@ export async function executeWebSocket(
         }
       }
     });
+    // Listening here stops `ws` from aborting the handshake itself, so the
+    // answer's headers can be kept; the socket is then torn down by hand and
+    // the abort error that follows does not replace the status message.
+    ws.on('unexpected-response', (_req: unknown, res: IncomingMessage) => {
+      rejectedHeaders = flattenResponseHeaders(res.headers);
+      errorMessage = `Unexpected server response: ${res.statusCode ?? 0}`;
+      terminate();
+    });
     ws.on('error', (err: Error) => {
-      errorMessage = err.message;
+      if (rejectedHeaders === undefined) errorMessage = err.message;
     });
     ws.on('close', () => {
       events.push({ event: 'close', data: '', timestamp: Date.now() });
@@ -238,10 +250,20 @@ export async function executeWebSocket(
     durationMs: Date.now() - start,
     bodyBytes,
     streamEvents: events,
+    ...(rejectedHeaders ? { responseHeaders: rejectedHeaders } : {}),
     ...(errorMessage ? { errorMessage } : {}),
     ...(guardRefused ? { refused: true as const } : {}),
     ...(failedBeforeAnswer && !guardRefused ? { transportError: true as const } : {}),
   };
+}
+
+function flattenResponseHeaders(headers: IncomingMessage['headers']): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    if (value === undefined) continue;
+    out[name] = Array.isArray(value) ? value.join(', ') : value;
+  }
+  return out;
 }
 
 function isLikelyText(buf: Buffer): boolean {
