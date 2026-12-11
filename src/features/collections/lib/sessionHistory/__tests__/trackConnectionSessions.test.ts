@@ -122,6 +122,15 @@ describe('WebSocket sessions in history (#904)', () => {
     expect(json).toContain('login');
   });
 
+  it('marks binary frames in the transcript', () => {
+    const ws = useWebSocketStore.getState();
+    const id = ws.createConnection('wss://echo.test');
+    ws.updateConnectionStatus(id, 'connected');
+    ws.addMessage(id, 'received', 'AAEC', 'binary');
+    ws.updateConnectionStatus(id, 'disconnected');
+    expect(history()[0]?.session?.sample.map((m) => m.preview)).toEqual(['[binary] AAEC']);
+  });
+
   it('writes nothing when history is turned off', async () => {
     const { useSettingsStore } = await import('@/store/useSettingsStore');
     const before = useSettingsStore.getState().settings;
@@ -189,6 +198,32 @@ describe('MQTT sessions in history (#904)', () => {
     expect(entry?.session).toMatchObject({ sent: 1, received: 2 });
     expect(entry?.session?.sample.map((m) => m.label)).toEqual(['a/b', 'a/c', 'a/d']);
   });
+
+  it('marks base64 payloads and leaves system lines out of the transcript', () => {
+    const mqtt = useMqttStore.getState();
+    const id = mqtt.createConnection({ brokerUrl: 'mqtt://broker.test:1883' });
+    mqtt.updateStatus(id, 'connected');
+    mqtt.addMessage(id, {
+      direction: 'system',
+      topic: '',
+      qos: 0,
+      retain: false,
+      payload: 'Subscribed',
+    });
+    mqtt.addMessage(id, {
+      direction: 'received',
+      topic: 'raw',
+      qos: 0,
+      retain: false,
+      payload: 'AAEC',
+      payloadEncoding: 'base64',
+    });
+    mqtt.updateStatus(id, 'disconnected');
+
+    const [entry] = history();
+    expect(entry?.session).toMatchObject({ sent: 0, received: 1 });
+    expect(entry?.session?.sample.map((m) => m.preview)).toEqual(['[base64] AAEC']);
+  });
 });
 
 describe('Kafka sessions in history (#904)', () => {
@@ -209,5 +244,21 @@ describe('Kafka sessions in history (#904)', () => {
     expect(request.connection.bootstrapBrokers.join()).not.toContain('kafka-pass');
     expect(entry?.session).toMatchObject({ sent: 1, received: 1 });
     expect(entry?.session?.sample.map((m) => m.label)).toEqual(['orders', 'orders']);
+  });
+
+  it('marks base64 record values in the transcript', () => {
+    const kafka = useKafkaStore.getState();
+    const id = kafka.createConnection({ bootstrapBrokers: ['broker.test:9092'] });
+    kafka.updateStatus(id, 'connected');
+    kafka.addMessage(id, {
+      direction: 'received',
+      topic: 'blobs',
+      value: 'AAEC',
+      valueEncoding: 'base64',
+    });
+    kafka.updateStatus(id, 'disconnected');
+
+    const [entry] = history();
+    expect(entry?.session?.sample.map((m) => m.preview)).toEqual(['[base64] AAEC']);
   });
 });

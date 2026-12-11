@@ -75,6 +75,22 @@ describe('MCP calls in history (#904)', () => {
     expect(read?.[1]).toMatchObject({ status: 0, statusText: 'boom' });
   });
 
+  it('records a prompt with no arguments and a JSON-RPC error reply as status 200', () => {
+    addMcpCallToHistory({
+      ...call('prompts/get:greet', undefined),
+      result: {
+        ok: false,
+        error: 'Unknown prompt',
+        jsonRpcError: { code: -32602, message: 'Unknown prompt' },
+        durationMs: 4,
+      },
+    });
+    const [saved, response] = stored() ?? [];
+    expect(saved && parseMcpOperation(saved)).toEqual({ kind: 'prompt', name: 'greet' });
+    expect(response).toMatchObject({ status: 200, mcpOutcome: 'jsonrpc-error' });
+    expect(response?.body).toContain('-32602');
+  });
+
   it('skips control calls and cancelled calls', () => {
     addMcpCallToHistory(call('ping', undefined));
     addMcpCallToHistory(call('logging/setLevel', { level: 'info' }));

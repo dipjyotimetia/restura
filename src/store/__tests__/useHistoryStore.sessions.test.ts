@@ -88,6 +88,14 @@ describe('session recorder bounds (#904)', () => {
     }
   });
 
+  it('treats a payload that is not text as empty', () => {
+    const recorder = createSessionRecorder(1);
+    recorder.push({ direction: 'received', payload: undefined as unknown as string, timestamp: 2 });
+    expect(recorder.finish(3).sample).toEqual([
+      { direction: 'received', preview: '', timestamp: 2 },
+    ]);
+  });
+
   it('an empty session has an empty sample', () => {
     expect(createSessionRecorder(5).finish(4)).toEqual({
       startedAt: 5,
@@ -256,5 +264,38 @@ describe('history load: tolerant of the widened entry (#904)', () => {
     expect(toHistorySession(s)).toBe(s);
     expect(toHistorySession(null)).toBeUndefined();
     expect(toHistorySession({ ...s, endedAt: 'x' })).toBeUndefined();
+    expect(toHistorySession({ ...s, sample: 'nope' })).toBeUndefined();
+    expect(toHistorySession({ ...s, omitted: -1 })).toBeUndefined();
+  });
+
+  it('toHistorySession drops malformed sample rows and caps an oversized sample', () => {
+    const good = (i: number) => ({ direction: 'sent', preview: `m${i}`, timestamp: i });
+    const rebuilt = toHistorySession({
+      ...session(),
+      sent: 12,
+      received: 0,
+      sample: [
+        null,
+        { direction: 'sideways', preview: 'x' },
+        { direction: 'received', preview: 42 },
+        { direction: 'received', preview: 'no time', label: 'topic' },
+        good(4),
+        ...Array.from({ length: 6 }, (_, i) => good(i + 5)),
+        good(11),
+      ],
+    });
+    // First five rows (three malformed) and the last five are kept: a stored
+    // row is never trusted wholesale.
+    expect(rebuilt?.sample.map((m) => m.preview)).toEqual([
+      'no time',
+      'm4',
+      'm7',
+      'm8',
+      'm9',
+      'm10',
+      'm11',
+    ]);
+    expect(rebuilt?.sample[0]).toMatchObject({ label: 'topic', timestamp: 0 });
+    expect(rebuilt?.omitted).toBe(5);
   });
 });
