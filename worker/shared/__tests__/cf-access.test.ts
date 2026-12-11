@@ -214,6 +214,37 @@ describe('REQUIRE_CF_ACCESS', () => {
     }
   });
 
+  it('keeps admitting a cached key while the certs endpoint is down (stale-if-error)', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      expect((await call(assertion(await jwt()))).status).toBe(200);
+      certs.mockRejectedValue(new Error('down'));
+      // Past the 10-minute key TTL: the refresh fails, the known key still verifies.
+      vi.setSystemTime(Date.now() + 11 * 60_000);
+      expect((await call(assertion(await jwt()))).status).toBe(200);
+      expect(certs).toHaveBeenCalledTimes(2);
+      // A key id it has never seen still cannot be judged.
+      const unknown = await jwt({}, { header: { kid: 'never-seen' } });
+      vi.setSystemTime(Date.now() + 6_000);
+      expect((await call(assertion(unknown))).status).toBe(503);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('retries the certs endpoint seconds after a failure, not a minute', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: Date.now() });
+    try {
+      certs.mockRejectedValueOnce(new Error('blip'));
+      expect((await call(assertion(await jwt()))).status).toBe(503);
+      vi.setSystemTime(Date.now() + 6_000);
+      expect((await call(assertion(await jwt()))).status).toBe(200);
+      expect(certs).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('still prefers a configured proxy token over Access', async () => {
     const env = { ...ENV, WORKER_PROXY_TOKEN: 'test-proxy-token-0123456789-abcdefghij' };
     expect(

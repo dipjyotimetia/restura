@@ -5,7 +5,7 @@ import path from 'node:path';
 import { createShareBundle, openShareResponse, SHARE_TOMBSTONE_MS } from '@shared/share';
 import type { Collection } from '@shared/types';
 import { Hono } from 'hono';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { AppDeps, ShareStore } from '../adapters';
 import { createApp } from '../app';
 import type { Env } from '../env';
@@ -233,6 +233,38 @@ describe('/api/share', () => {
     expect((await from('203.0.113.2')).status).toBe(201);
     const over = await from('203.0.113.3');
     expect(over.status).toBe(429);
+  });
+
+  it('a failed store write does not spend the hourly create budget', async () => {
+    // Hono logs the thrown store error before answering 500.
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const store = new MemoryShareStore();
+    let failing = true;
+    const put = store.put.bind(store);
+    store.put = async (...args) => {
+      if (failing) throw new Error('bucket unavailable');
+      return put(...args);
+    };
+    const app = createApp(deps(store));
+    const bundle = await envelope();
+    for (let i = 0; i < 12; i++) {
+      expect((await create(app, { envelope: bundle.envelope, ttl: '1d' })).status).toBe(500);
+    }
+    failing = false;
+    expect((await create(app, { envelope: bundle.envelope, ttl: '1d' })).status).toBe(201);
+    quiet.mockRestore();
+  });
+
+  it('a create refused by the daily cap keeps the client its hourly slot', async () => {
+    const app = createApp(deps(new MemoryShareStore()));
+    const bundle = await envelope();
+    const body = { envelope: bundle.envelope, ttl: '1d' };
+    const capped = { ...ENV, SHARE_MAX_CREATES_PER_DAY: '1' };
+    expect((await create(app, body, capped)).status).toBe(201);
+    for (let i = 0; i < 9; i++) expect((await create(app, body, capped)).status).toBe(429);
+    // Without the daily cap, 9 of the client's 10 hourly creates are left.
+    for (let i = 0; i < 9; i++) expect((await create(app, body)).status).toBe(201);
+    expect((await create(app, body)).status).toBe(429);
   });
 
   it('answers 501 with code not-enabled', async () => {

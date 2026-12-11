@@ -86,13 +86,18 @@ let warnedMissingAllowedOrigin = false;
 // They still pass through CORS, request IDs, and the shared rate limiter.
 const PUBLIC_API_PATHS = new Set(['/api/feature-flags', '/api/telemetry/error']);
 
-function resolveCorsOrigin(origin: string | undefined, env: Env): string {
-  if (!origin) return '';
-
-  const configuredOrigins = (env.ALLOWED_ORIGIN ?? '')
+/** The `ALLOWED_ORIGIN` list (comma-separated, `*` wildcards), empty when unset. */
+function configuredAllowedOrigins(env: Env): string[] {
+  return (env.ALLOWED_ORIGIN ?? '')
     .split(',')
     .map((item) => item.trim())
     .filter(Boolean);
+}
+
+function resolveCorsOrigin(origin: string | undefined, env: Env): string {
+  if (!origin) return '';
+
+  const configuredOrigins = configuredAllowedOrigins(env);
 
   if (configuredOrigins.length > 0) {
     return configuredOrigins.some((allowed) => originAllowedByPattern(origin, allowed))
@@ -166,6 +171,57 @@ function isSameOrigin(origin: string, requestUrl: string): boolean {
   } catch {
     return false;
   }
+}
+
+/**
+ * True when the Origin names the host the request was addressed to, whatever
+ * the scheme: a self-host SPA behind a TLS-terminating proxy sends
+ * `https://host` while the server sees `http://host`.
+ */
+function isSameHost(origin: string, requestUrl: string): boolean {
+  try {
+    return new URL(origin).host === new URL(requestUrl).host;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Proxy-token mode only: why a request that carries the valid token is still
+ * refused, or null to let it through. The hosted SPA bundle inlines the token
+ * (`VITE_WORKER_PROXY_TOKEN`), so the token alone does not show the caller is
+ * the Restura web app (finding #3).
+ *
+ * Applies when `ALLOWED_ORIGIN` is set or `REQUIRE_BROWSER_ORIGIN=true`:
+ *   - an `Origin` must be the server's own host or match `ALLOWED_ORIGIN`
+ *     (browsers send it on every cross-origin and every non-GET request);
+ *   - with no `Origin`, a `Sec-Fetch-Site` other than `same-origin` is refused;
+ *   - with neither header (curl, scripts, server-to-server), the request is
+ *     refused only under `REQUIRE_BROWSER_ORIGIN=true`, which the hosted
+ *     Worker sets and self-host leaves off so CLI and server callers work.
+ *
+ * Non-browser clients can forge both headers. This stops the token being used
+ * from arbitrary websites and from naive scripts; it is not authentication.
+ * Cloudflare Access (REQUIRE_CF_ACCESS) is the real control.
+ */
+function browserOriginRefusal(c: Context<{ Bindings: Env }>): string | null {
+  const requireBrowser = c.env.REQUIRE_BROWSER_ORIGIN === 'true';
+  const allowedOrigins = configuredAllowedOrigins(c.env);
+  if (!requireBrowser && allowedOrigins.length === 0) return null;
+  const fetchSite = c.req.header('Sec-Fetch-Site')?.toLowerCase();
+  const origin = c.req.header('Origin');
+  if (origin) {
+    if (
+      fetchSite === 'same-origin' ||
+      isSameHost(origin, c.req.url) ||
+      allowedOrigins.some((allowed) => originAllowedByPattern(origin, allowed))
+    ) {
+      return null;
+    }
+    return 'Origin not allowed';
+  }
+  if (fetchSite) return fetchSite === 'same-origin' ? null : 'Origin not allowed';
+  return requireBrowser ? 'Browser requests only: an Origin or Sec-Fetch-Site is required' : null;
 }
 
 /** Host names the dev-bypass server answers on: loopback only. */
@@ -268,6 +324,10 @@ export async function proxyAuthMiddleware(
       c.req.header('X-Restura-Proxy-Token') ??
       c.req.header('Authorization')?.replace(/^Bearer\s+/i, '');
     if (providedToken && timingSafeEqual(providedToken, configuredToken)) {
+      // A right token from the wrong place is not a failed login: answer 403
+      // without counting it against the client's address.
+      const refusal = browserOriginRefusal(c);
+      if (refusal) return c.json({ error: refusal }, 403);
       // Only one token value can pass, so the principal is constant.
       c.set('authPrincipal', 'proxy-token');
       return next();
@@ -352,7 +412,7 @@ export function createApp(
   app.use('/api/*', proxyAuthMiddleware);
   app.use('/api/*', rateLimitMiddleware);
 
-  app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch));
+  app.post('/api/proxy', createProxyHandler(deps.tcpProxy, deps.nodeFetch, deps.maxProxyBodyBytes));
   app.post('/api/import/fetch', createRemoteImportHandler(deps.nodeFetch));
   app.post('/api/sync/s3', createSyncS3Handler(deps.nodeFetch));
   app.post('/api/grpc', grpcBodyLimit, createGrpcHandler(deps.nodeFetch));

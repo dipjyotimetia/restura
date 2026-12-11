@@ -34,6 +34,16 @@ export interface ParseJsonBodyOptions {
  */
 export const DEFAULT_MAX_JSON_BODY_BYTES = 64 * 1024 * 1024;
 
+/**
+ * `/api/proxy` envelope cap on the Cloudflare entry. Parsing holds the body
+ * several times over (chunks, the joined bytes, the decoded string, the parsed
+ * object), so a 64 MB body could exceed the 128 MB isolate limit and take the
+ * other requests in that isolate down with it. Self-host Node, Electron and
+ * the CLI keep the 50 MB request-body limit; declared in the capability
+ * matrix (`http.largeRequestBody`).
+ */
+export const WORKER_MAX_PROXY_BODY_BYTES = 20 * 1024 * 1024;
+
 const TOO_LARGE = { ok: false, status: 413, error: 'Request body too large' } as const;
 
 /**

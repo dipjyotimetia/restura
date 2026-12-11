@@ -45,7 +45,8 @@ Every `POST /api/*` must send `Content-Type: application/json` (parameters such 
 | Status | When |
 |---|---|
 | `401` | Token or Cloudflare Access assertion missing or wrong. |
-| `403` | Dev bypass only: foreign `Origin`. |
+| `403` | Foreign `Origin`: in dev bypass; or with a valid token when `ALLOWED_ORIGIN` is set or `REQUIRE_BROWSER_ORIGIN=true` (the hosted Worker also refuses a token request with no `Origin` and no `Sec-Fetch-Site`). |
+| `429` | Rate limit (per client), or the hosted Worker's global outbound budget. |
 | `415` | `POST /api/*` without a JSON `Content-Type`. |
 | `503` | No auth mode configured (or `REQUIRE_CF_ACCESS=true` without its team domain / AUD). |
 

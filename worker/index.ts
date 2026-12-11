@@ -8,6 +8,7 @@
 import { createApp } from './app';
 import { websocketHandler } from './handlers/websocket';
 import { httpsViaConnectProxy, httpViaProxy } from './shared/tcp-proxy';
+import { WORKER_MAX_PROXY_BODY_BYTES } from './shared/validate-body';
 
 // `Env` lives in ./env — import it from there directly. The re-export that
 // previously lived here has been removed since all handlers/middleware now
@@ -16,6 +17,8 @@ import { httpsViaConnectProxy, httpViaProxy } from './shared/tcp-proxy';
 const app = createApp({
   tcpProxy: { httpsViaConnectProxy, httpViaProxy },
   websocketHandler,
+  // An isolate has 128 MB; see WORKER_MAX_PROXY_BODY_BYTES.
+  maxProxyBodyBytes: WORKER_MAX_PROXY_BODY_BYTES,
 });
 
 export default app;
