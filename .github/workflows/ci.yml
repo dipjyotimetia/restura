@@ -758,8 +758,8 @@ jobs:
       - name: Run extension integration tests (xvfb)
         run: xvfb-run -a npm run --workspace restura-vscode test:integration
 
-  # Production deploy lives in release.yml (the manually-dispatched Release
-  # workflow) — it is NOT run on merge to main. PR preview deploys stay here.
+  # Production deploy lives in release-web.yml (called by the manually-dispatched
+  # Release workflow, release.yml) — it is NOT run on merge to main. PR preview deploys stay here.
 
   deploy-preview:
     name: Deploy preview
