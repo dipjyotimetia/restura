@@ -3,14 +3,21 @@
  * app. One definition for every Protocol (HTTP, gRPC, MCP), so `rs.sendRequest`,
  * `rs.cookies`, `rs.vault`, the optional `rs.judge` and the app's globals behave
  * the same wherever a script runs.
+ *
+ * `rs.vault` and the cookie jar beyond the current request's host are gated by
+ * the owning collection's script permissions (see `scriptPermissions.ts`).
  */
 import type { ScriptPhaseHost } from '@shared/scripts/script-phase';
+import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { makeRendererJudge } from '@/lib/shared/judgeBridge';
+import { withoutSecretNames } from '@/lib/shared/resolveRequestScope';
 import { makeVaultAdapter } from '@/lib/shared/vaultClient';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { makeCookieAdapter } from './pmCookieAdapter.renderer';
 import { makeRendererSendRequest } from './pmSendRequestHost';
+import { blockedVaultAdapter, scopeCookieAdapter } from './scriptPermissions';
+import { effectiveCollectionScriptPermissions } from './scriptPermissionsStore';
 
 export interface RendererScriptHostOptions {
   /** The variable map `{{var}}` in a sub-request resolves against. */
@@ -33,10 +40,22 @@ export interface RendererScriptHostOptions {
    * `rs.judge` rejects with a clean "not wired in" error.
    */
   judge?: boolean | undefined;
+  /**
+   * The collection the request is saved in. Its script permissions decide
+   * whether `rs.vault` works and whether the cookie jar reaches other hosts.
+   * Absent (an unsaved request, or a caller that does not know): both are off.
+   */
+  collectionId?: string | undefined;
 }
 
 export function makeRendererScriptHost(options: RendererScriptHostOptions): ScriptPhaseHost {
   const judgeConfig = options.judge ? useSettingsStore.getState().settings.judge : undefined;
+  const inCollection = options.collectionId !== undefined;
+  const permissions = effectiveCollectionScriptPermissions(options.collectionId);
+  // A pre-request script sees the URL template; compare hosts on it resolved.
+  const secretFree = withoutSecretNames(options.variables, options.secretNames ?? []);
+  const resolveUrl = (url: string | undefined) =>
+    url === undefined ? undefined : injectString(url, secretFree);
   return {
     bridges: {
       sendRequest: makeRendererSendRequest({
@@ -52,8 +71,13 @@ export function makeRendererScriptHost(options: RendererScriptHostOptions): Scri
         ...(options.secretNames ? { secretNames: options.secretNames } : {}),
         ...(options.signal ? { signal: options.signal } : {}),
       }),
-      cookies: (currentUrl) => makeCookieAdapter(currentUrl),
-      vault: makeVaultAdapter(),
+      cookies: (currentUrl) => {
+        const adapter = makeCookieAdapter(currentUrl);
+        return permissions.fullCookieJar
+          ? adapter
+          : scopeCookieAdapter(adapter, resolveUrl(currentUrl), inCollection);
+      },
+      vault: permissions.vault ? makeVaultAdapter() : blockedVaultAdapter(inCollection),
       ...(judgeConfig?.enabled ? { judge: makeRendererJudge(judgeConfig) } : {}),
     },
     globals: () => useGlobalsStore.getState().vars,

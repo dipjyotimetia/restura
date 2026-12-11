@@ -22,6 +22,11 @@ export interface PmRunContextOptions {
    * test script. Interactive Send leaves it unset.
    */
   honorSkipRequest?: boolean;
+  /**
+   * The collection the request is saved in. Its script permissions gate
+   * `rs.vault` and the cookie jar beyond the current host; absent = both off.
+   */
+  collectionId?: string;
 }
 
 export function readPmRunContextOptions(
@@ -45,6 +50,9 @@ export function readPmRunContextOptions(
     out.location = raw.location as PmExecutionLocation;
   }
   if (raw.honorSkipRequest === true) out.honorSkipRequest = true;
+  if (typeof raw.collectionId === 'string' && raw.collectionId !== '') {
+    out.collectionId = raw.collectionId;
+  }
   return out;
 }
 

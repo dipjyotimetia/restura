@@ -67,7 +67,7 @@ const NO_TAB_KEY = '';
 /**
  * In-flight runs, tracked PER TAB: a send from tab B must not abort tab A's
  * request, and cancelling A must not cancel B. Module-scoped (like
- * `inFlightSends` in useHttpRequestPage) so a run keeps its controller across a
+ * `inFlightSends` in http/hooks/inFlightSends) so a run keeps its controller across a
  * builder remount: switching to another protocol's tab and back must still let
  * Cancel reach the run, and closing the tab must still abort it.
  */
@@ -179,6 +179,8 @@ export function useRequestRunner() {
         ...(scriptCollection
           ? { collectionVars: buildValueMap({ collection: scriptCollection.variables }) }
           : {}),
+        // The owning collection's script permissions gate rs.vault and the jar.
+        ...(scriptCollectionId ? { collectionId: scriptCollectionId } : {}),
         // `pm.environment` reads the environment scope only (Postman parity).
         environmentVars: { ...environmentValues },
         ...(options?.protocolOptions ?? {}),

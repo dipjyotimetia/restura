@@ -129,3 +129,71 @@ describe('ScriptExecutor reuse across evals', () => {
     }
   }, 20_000);
 });
+
+// #27: wiring host bridges (the renderer always does) used to lift the whole
+// eval to the async ceiling, so a CPU-bound script froze the app for 30 s.
+describe('ScriptExecutor CPU ceiling with host bridges', () => {
+  it('stops a CPU-bound script at the sync ceiling, not the async one', async () => {
+    const executor = new ScriptExecutor({
+      host: { sendRequest: () => Promise.reject(new Error('unused')) },
+    });
+    await executor.initialize();
+    executor.__setCeilingsForTest(50, 5_000);
+    try {
+      const started = Date.now();
+      const result = await executor.eval('while (true) {}');
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(result.success).toBe(false);
+      expect(result.errors).toContain('Script execution timed out after 50ms');
+    } finally {
+      executor.dispose();
+    }
+  }, 20_000);
+
+  it('stops a CPU-bound continuation after a host call at the sync ceiling', async () => {
+    const executor = new ScriptExecutor({
+      host: {
+        vault: {
+          get: async () => 'v',
+          set: async () => undefined,
+          unset: async () => undefined,
+        },
+      },
+    });
+    await executor.initialize();
+    executor.__setCeilingsForTest(50, 5_000);
+    try {
+      const started = Date.now();
+      const result = await executor.eval(
+        `pm.vault.get('k').then(function () { while (true) {} });`
+      );
+      expect(Date.now() - started).toBeLessThan(2_000);
+      expect(result.errors).toContain('Script execution timed out after 50ms');
+    } finally {
+      executor.dispose();
+    }
+  }, 20_000);
+
+  it('does not count time spent waiting on the host against the sync ceiling', async () => {
+    const executor = new ScriptExecutor({
+      host: {
+        vault: {
+          get: () => new Promise((resolve) => setTimeout(() => resolve('slow-value'), 300)),
+          set: async () => undefined,
+          unset: async () => undefined,
+        },
+      },
+    });
+    await executor.initialize();
+    executor.__setCeilingsForTest(100, 5_000);
+    try {
+      const result = await executor.eval(
+        `pm.vault.get('k').then(function (v) { pm.environment.set('got', v); });`
+      );
+      expect(result.errors).toEqual([]);
+      expect(result.variables.got).toBe('slow-value');
+    } finally {
+      executor.dispose();
+    }
+  }, 20_000);
+});
