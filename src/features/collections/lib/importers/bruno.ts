@@ -13,6 +13,7 @@ import type {
 import { type BrunoLangModule, loadBrunoLang } from '../bruno-lang';
 import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
 import { applyEnvironmentSecretPolicy, type EnvironmentImportOptions } from './postman-environment';
+import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -100,7 +101,7 @@ export async function importBrunoCollection(
     ...(root?.fields ?? {}),
   };
 
-  return { collection, environments, warnings };
+  return { collection, environments, warnings: mergeProtocolDowngrades(warnings) };
 }
 
 // ---------- Collection / folder scope ----------
@@ -407,18 +408,12 @@ function bruRequestToItem(
 ): CollectionItem {
   const meta = isRecord(bru.meta) ? bru.meta : {};
   const name = typeof meta.name === 'string' && meta.name.length > 0 ? meta.name : fallbackName;
-  // Bruno's meta.type can be 'http', 'graphql', 'grpc', 'ws'. Restura's
-  // bru-importer currently models everything as HttpRequest — GraphQL bodies
-  // are handled inside bruToHttpRequest by detecting body.graphql, but
-  // gRPC and WebSocket requests need the dedicated request types we don't
-  // map yet. Warn for those (not graphql) so users see what was downgraded.
+  // Bruno's meta.type can be 'http', 'graphql', 'grpc', 'ws'. Everything is
+  // modelled as HttpRequest (GraphQL via body.graphql); gRPC / WebSocket are
+  // downgraded and named in one merged warning per protocol (#909).
   const metaType = typeof meta.type === 'string' ? meta.type : 'http';
   if (metaType !== 'http' && metaType !== 'graphql') {
-    warnings.push({
-      kind: 'platform-unsupported',
-      feature: `Bruno meta.type='${metaType}' (mapped to HttpRequest)`,
-      requestName: name,
-    });
+    warnings.push(protocolDowngrade('Bruno', metaType, name));
   }
   const request = bruToHttpRequest(bru, name, scope, warnings);
   const item: CollectionItem = { id: uuid(), name, type: 'request', request };

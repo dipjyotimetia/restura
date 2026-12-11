@@ -11,7 +11,6 @@ import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection'
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import type {
   AuthConfig,
-  AuthType,
   Collection,
   CollectionItem,
   Environment,
@@ -20,89 +19,10 @@ import type {
   InsomniaResource,
 } from '@/types';
 
-/** Auth types `convertAuthToInsomnia` cannot carry; they export as no-auth. */
-const INSOMNIA_DROPPED_AUTH: Partial<Record<AuthType, string>> = {
-  digest: 'Digest',
-  oauth1: 'OAuth 1.0',
-  ntlm: 'NTLM',
-  'aws-signature': 'AWS Signature',
-  wsse: 'WSSE',
-};
-
-/**
- * Formats that still report through string warnings. Postman v2.1 / v3 use
- * the structured export report instead (`shared/collections/postman/export-report.ts`).
- */
-export type CollectionExportFormat = 'insomnia' | 'opencollection';
-
-/** User-visible advisories for data a target format cannot faithfully carry. */
-export function getCollectionExportWarnings(
-  collection: Collection,
-  format: CollectionExportFormat,
-  environments: readonly Environment[] = []
-): string[] {
-  const warnings = new Set<string>();
-  if (format === 'opencollection') {
-    const leftOut = environments
-      .filter((environment) => environment.collectionId === collection.id)
-      .flatMap((environment) => environment.variables ?? [])
-      .some(
-        (variable) =>
-          !variable.private &&
-          !variable.secret &&
-          !variable.secretRef &&
-          redactVariableValue(variable.key, variable.value) !== variable.value
-      );
-    if (leftOut) warnings.add('Credentials in environment variables were not exported');
-  }
-  const visit = (items: CollectionItem[]) => {
-    for (const item of items) {
-      if (item.type === 'folder') {
-        if (item.contractSpec) warnings.add('Folder contract attachments are not exported');
-        if (format === 'insomnia' && (item.auth || item.preRequestScript || item.testScript)) {
-          warnings.add('Insomnia export omits folder auth and scripts');
-        }
-        visit(item.items ?? []);
-        continue;
-      }
-      if (!item.request) continue;
-      if (item.request.type !== 'http') {
-        if (format !== 'opencollection') {
-          warnings.add(
-            `${item.request.type.toUpperCase()} requests are exported as non-runnable stubs`
-          );
-        }
-      }
-      const droppedAuth =
-        format === 'insomnia' && item.request.type === 'http'
-          ? INSOMNIA_DROPPED_AUTH[item.request.auth.type]
-          : undefined;
-      if (droppedAuth) {
-        warnings.add(`Insomnia export omits ${droppedAuth} auth (exported without authentication)`);
-      }
-      const scripted =
-        'preRequestScript' in item.request &&
-        (item.request.preRequestScript || item.request.testScript);
-      if (format === 'insomnia' && scripted) {
-        warnings.add('Insomnia export omits request scripts');
-      }
-    }
-  };
-  visit(collection.items);
-  if (format !== 'opencollection' && collection.contractSpec) {
-    warnings.add('Attached contract specs are not exported');
-  }
-  if (
-    format === 'insomnia' &&
-    (collection.auth ||
-      collection.variables?.length ||
-      collection.preRequestScript ||
-      collection.testScript)
-  ) {
-    warnings.add('Insomnia export omits collection auth, variables, and scripts');
-  }
-  return [...warnings];
-}
+export {
+  type CollectionExportFormat,
+  getCollectionExportWarnings,
+} from './exportWarnings';
 
 /**
  * Postman v2.1 (single JSON file, Newman) — a thin call to the shared
