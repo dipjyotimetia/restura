@@ -43,6 +43,7 @@ import type { Response as ApiResponse, McpRequest, Request } from '@/types';
 import { injectMcpVariables } from '../protocolMeta';
 import { buildMcpConnectAuth, type McpConnectAuth } from './mcpAuth';
 import type { McpClient } from './mcpClient';
+import { MCP_LIVE_CALL_OPTION, type McpLiveCall } from './mcpLiveCall';
 
 // Defined in ../protocolMeta (the registry's light entry); re-exported for existing callers.
 export { injectMcpVariables };
@@ -67,6 +68,9 @@ export type McpRunJsonRpc = (
 
 /** `protocolOptions` key the collection runner uses to hand over its pool. */
 export const MCP_CLIENT_POOL_OPTION = 'mcpClientPool';
+
+// The MCP tab's live call (#899); see `./mcpLiveCall`.
+export { MCP_LIVE_CALL_OPTION, type McpLiveCall };
 
 /**
  * `protocolOptions` key overriding the rate-limit retry backoff (ms before
@@ -237,6 +241,74 @@ function scriptRequestContext(request: McpRequest) {
   };
 }
 
+/**
+ * One call over a fresh or pooled session (collection runner, workflows):
+ * retries a rate-limited call, evicts a pooled session that failed. Resolves
+ * with the call's result, a failed one included; throws only on abort or a
+ * spent rate-limit budget.
+ */
+async function callPooled(
+  request: McpRequest,
+  ctx: RunContext,
+  runJsonRpc: McpRunJsonRpc,
+  method: string,
+  params: unknown,
+  pool: unknown
+): Promise<Awaited<ReturnType<McpRunJsonRpc>>> {
+  // Validate the credential up front (fails closed with the shared message,
+  // e.g. a keychain handle on web) and key the pooled session by it.
+  const connectAuth = buildMcpRunConnectAuth(request);
+  if (!connectAuth.ok) return { ok: false, error: connectAuth.error };
+  // A pooled client is shared, so runJsonRpc does not tear it down on abort;
+  // race the call so Stop still ends this item promptly.
+  const clientPool = isPool(pool) ? pool : undefined;
+  // Session identity = resolved url + transport + effective headers (the web
+  // credential included) + the desktop main-side auth descriptor, so differing
+  // credentials never share one session.
+  const cacheKey = clientPool
+    ? mcpSessionKey(request.url, request.transport, connectAuth.headers) +
+      (connectAuth.mainSideAuth ? `|${JSON.stringify(connectAuth.mainSideAuth)}` : '')
+    : undefined;
+  const delays = retryDelays(ctx.protocolOptions?.[MCP_RATE_LIMIT_RETRY_DELAYS_OPTION]);
+  let call: Awaited<ReturnType<McpRunJsonRpc>>;
+  for (let attempt = 0; ; attempt++) {
+    const work = runJsonRpc(request, ctx, {
+      method,
+      ...(params !== undefined ? { params } : {}),
+      ...(clientPool && cacheKey ? { clientPool, cacheKey } : {}),
+    });
+    // Captured before awaiting so eviction never removes a replacement entry.
+    const pending = clientPool && cacheKey ? clientPool.get(cacheKey) : undefined;
+    const evict = () => {
+      if (!clientPool || !cacheKey || !pending || clientPool.get(cacheKey) !== pending) return;
+      clientPool.delete(cacheKey);
+      void pending.then((client) => client.disconnect()).catch(() => undefined);
+    };
+    try {
+      call = await raceAbort(work, ctx.signal);
+    } catch (error) {
+      evict();
+      throw error;
+    }
+    if (call.ok || call.jsonRpcError) break;
+    if (isMcpRateLimitError(call.error)) {
+      // Transient: the session is healthy. Evicting would force a reconnect
+      // that burns more of the same budget — back off and retry instead.
+      const delay = delays[attempt];
+      if (delay === undefined) {
+        throw new Error(
+          `MCP rate limit exceeded — gave up after ${attempt + 1} attempts. Slow the run down (add a delay between requests) and try again.`
+        );
+      }
+      await sleep(delay, ctx.signal);
+      continue;
+    }
+    evict();
+    return call;
+  }
+  return call;
+}
+
 export async function runMcpRequest(
   rawRequest: Request,
   ctx: RunContext,
@@ -246,8 +318,13 @@ export async function runMcpRequest(
     throw new Error(`MCP protocol cannot run ${rawRequest.type} request`);
   }
   if (ctx.signal.aborted) throw new DOMException('Request aborted', 'AbortError');
-  // The runner never launches local processes (same rule as `restura run`).
-  if ((rawRequest as McpRequest).transport === 'stdio') throw new Error(MCP_RUNNER_STDIO_MESSAGE);
+  const liveCall = ctx.protocolOptions?.[MCP_LIVE_CALL_OPTION];
+  const live = typeof liveCall === 'function' ? (liveCall as McpLiveCall) : undefined;
+  // The runner never launches local processes (same rule as `restura run`);
+  // a live call uses the session the tab already opened.
+  if (!live && (rawRequest as McpRequest).transport === 'stdio') {
+    throw new Error(MCP_RUNNER_STDIO_MESSAGE);
+  }
 
   const opts = readPmRunContextOptions(ctx.protocolOptions);
   const pool = ctx.protocolOptions?.[MCP_CLIENT_POOL_OPTION];
@@ -320,61 +397,17 @@ export async function runMcpRequest(
     throw new Error(params.error);
   }
 
-  // Validate the credential up front (fails closed with the shared message,
-  // e.g. a keychain handle on web) and key the pooled session by it.
-  const connectAuth = buildMcpRunConnectAuth(request);
-  if (!connectAuth.ok) {
-    report();
-    throw new Error(connectAuth.error);
-  }
-
   const started = Date.now();
-  // A pooled client is shared, so runJsonRpc does not tear it down on abort;
-  // race the call so Stop still ends this item promptly.
-  const clientPool = isPool(pool) ? pool : undefined;
-  // Session identity = resolved url + transport + effective headers (the web
-  // credential included) + the desktop main-side auth descriptor, so differing
-  // credentials never share one session.
-  const cacheKey = clientPool
-    ? mcpSessionKey(request.url, request.transport, connectAuth.headers) +
-      (connectAuth.mainSideAuth ? `|${JSON.stringify(connectAuth.mainSideAuth)}` : '')
-    : undefined;
-  const delays = retryDelays(ctx.protocolOptions?.[MCP_RATE_LIMIT_RETRY_DELAYS_OPTION]);
   let call: Awaited<ReturnType<McpRunJsonRpc>>;
-  for (let attempt = 0; ; attempt++) {
-    const work = runJsonRpc(request, ctx, {
-      method,
-      ...(params.params !== undefined ? { params: params.params } : {}),
-      ...(clientPool && cacheKey ? { clientPool, cacheKey } : {}),
-    });
-    // Captured before awaiting so eviction never removes a replacement entry.
-    const pending = clientPool && cacheKey ? clientPool.get(cacheKey) : undefined;
-    const evict = () => {
-      if (!clientPool || !cacheKey || !pending || clientPool.get(cacheKey) !== pending) return;
-      clientPool.delete(cacheKey);
-      void pending.then((client) => client.disconnect()).catch(() => undefined);
-    };
-    try {
-      call = await raceAbort(work, ctx.signal);
-    } catch (error) {
-      evict();
-      throw error;
-    }
-    if (call.ok || call.jsonRpcError) break;
-    if (isMcpRateLimitError(call.error)) {
-      // Transient: the session is healthy. Evicting would force a reconnect
-      // that burns more of the same budget — back off and retry instead.
-      const delay = delays[attempt];
-      if (delay === undefined) {
-        report();
-        throw new Error(
-          `MCP rate limit exceeded — gave up after ${attempt + 1} attempts. Slow the run down (add a delay between requests) and try again.`
-        );
-      }
-      await sleep(delay, ctx.signal);
-      continue;
-    }
-    evict();
+  try {
+    call = live
+      ? await raceAbort(live(), ctx.signal)
+      : await callPooled(request, ctx, runJsonRpc, method, params.params, pool);
+  } catch (error) {
+    report();
+    throw error;
+  }
+  if (!call.ok && !call.jsonRpcError) {
     report();
     throw new Error(call.error ?? 'MCP request failed');
   }

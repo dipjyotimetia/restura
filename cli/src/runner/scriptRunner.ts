@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { STATUS_CODES } from 'node:http';
 import { applyVarMutations } from '@shared/collections/variable-mutations';
+import { streamScriptFields } from '@shared/protocol/sse-run';
 import {
   applyScriptMetadata,
   findScriptWrittenToken,
@@ -208,19 +209,7 @@ function streamResponseFields(
   const payloads = outcome.streamEvents
     .filter((ev) => item.type === 'sse' || ev.event === 'message')
     .map((ev) => ev.data);
-  return {
-    messages: payloads.map(parseStreamPayload),
-    body: payloads.join('\n'),
-  };
-}
-
-function parseStreamPayload(data: string): unknown {
-  if (data.trim() === '') return data;
-  try {
-    return JSON.parse(data) as unknown;
-  } catch {
-    return data;
-  }
+  return streamScriptFields(payloads);
 }
 
 /**

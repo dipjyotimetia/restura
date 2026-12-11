@@ -8,6 +8,11 @@ import {
 } from '@shared/protocol/request-spec';
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import { SseParser } from '@shared/protocol/sse-parser';
+import {
+  SSE_RUN_DEFAULT_DURATION_MS,
+  sseEventFilter,
+  sseEventName,
+} from '@shared/protocol/sse-run';
 import { validateURL } from '@shared/protocol/url-validation';
 import type { LoadedRequest } from '../collectionLoader';
 import { createUndiciFetcher, guardedUndiciFetcher } from '../undiciFetcher';
@@ -17,8 +22,6 @@ import { materializeExternalSecretsInAuth } from './external-secret-materializer
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
 import type { ExecuteOptions, ExecuteOutcome, StreamEvent } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
-
-const DEFAULT_DURATION_MS = 5000;
 
 /**
  * Server-Sent Events executor. Connects to the SSE endpoint, captures events
@@ -65,9 +68,9 @@ export async function executeSse(
   );
   const params: Record<string, string> = {};
 
-  const durationMs = opts.sseDurationMs ?? DEFAULT_DURATION_MS;
+  const durationMs = opts.sseDurationMs ?? SSE_RUN_DEFAULT_DURATION_MS;
   const maxEvents = opts.sseMaxEvents;
-  const eventFilter = req.eventFilter ? new Set(req.eventFilter) : null;
+  const keepEvent = sseEventFilter(req.eventFilter);
 
   const controller = new AbortController();
   // A run-level cancel (Ctrl-C) ends the stream like the duration timer does.
@@ -87,8 +90,8 @@ export async function executeSse(
   // An event with no `event:` field is a "message" event (the SSE spec, and
   // the app's filter in `useSseStore.getFilteredLog`). Returns whether kept.
   const recordEvent = (ev: { event?: string; data: string }): boolean => {
-    const name = ev.event || 'message';
-    if (eventFilter && !eventFilter.has(name)) return false;
+    const name = sseEventName(ev.event);
+    if (keepEvent && !keepEvent(name)) return false;
     events.push({ event: name, data: ev.data, timestamp: Date.now() });
     return true;
   };
