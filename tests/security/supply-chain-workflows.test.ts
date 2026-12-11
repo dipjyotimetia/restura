@@ -230,6 +230,46 @@ describe('supply-chain workflow invariants', () => {
     }
   });
 
+  it('reads release secrets only inside the main-only `release` environment', () => {
+    // A job that names a release secret must declare `environment: release`,
+    // so the secret is out of reach of a workflow edited on another branch
+    // (#1286). Calling jobs (`uses:`) can't declare one; the called job does.
+    const offenders: string[] = [];
+    for (const file of [
+      'release.yml',
+      'release-desktop.yml',
+      'release-web.yml',
+      'release-feed.yml',
+      'release-signing-check.yml',
+    ]) {
+      const source = workflows.find((w) => w.file === file)?.source ?? '';
+      for (const job of jobsOf(source)) {
+        const body = job.body
+          .split('\n')
+          .filter((l) => !l.trim().startsWith('#'))
+          .join('\n');
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(body)) continue;
+        if (!/secrets\.(?!GITHUB_TOKEN\b)[A-Z_]+/.test(body)) continue;
+        if (!/^ {4}environment: release\s*$/m.test(body)) offenders.push(`${file} → ${job.id}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('publishes a stable release from a dispatch on main, never from a pull_request event', () => {
+    const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
+    expect(release).not.toMatch(/^ {2}pull_request(_target)?:/m);
+    expect(release).not.toContain('github.event.pull_request');
+    const jobs = new Map(jobsOf(release).map((j) => [j.id, j.body]));
+    const dispatch = jobs.get('dispatch-publish') ?? '';
+    expect(dispatch).toContain('actions: write');
+    expect(dispatch).toContain('inputs[release_pr]=');
+    expect(dispatch).not.toContain('actions/checkout@');
+    expect(dispatch).not.toContain('secrets.');
+    expect(dispatch).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b/);
+    expect(jobs.get('release-pr')).not.toContain('secrets.');
+  });
+
   it('keeps release secrets out of the job that runs `npm run validate`', () => {
     const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
     const jobs = new Map(jobsOf(release).map((j) => [j.id, j.body]));

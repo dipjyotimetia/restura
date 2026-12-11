@@ -65,6 +65,10 @@ permissions:
 jobs:
   desktop:
     name: Desktop installers (${{ matrix.os }})
+    # Release secrets may be environment secrets of `release`, which allows
+    # only main (#1286). Inside a called workflow the job's environment
+    # secret wins over the one release.yml passes in.
+    environment: release
     runs-on: ${{ matrix.os }}
     # macOS notarization is a serial Apple-side round-trip that can stall for
     # 30+ min when their notary queue is backed up; 40 was too tight and the
@@ -167,11 +171,9 @@ jobs:
       # No release token here — `upload-desktop` uploads them.
       - name: Build + sign installers
         env:
-          # electron-builder disables code signing for pull-request events.
-          # This workflow reaches here from a PR only after the bot-owned
-          # version-only PR is merged into main and passed the job-level
-          # release authorization, so sign for exactly that candidate.
-          CSC_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
+          # Every release run is a dispatch on main (#1286), never a
+          # pull-request event, so electron-builder signs without any
+          # pull-request override.
           # ---- Code signing ----
           # Stable-release preflight requires macOS signing/notarization.
           # Windows signing remains optional until its certificate is added;

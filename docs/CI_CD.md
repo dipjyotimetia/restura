@@ -26,7 +26,7 @@ secret scanning, required reviewers, secrets).
 | **Security Audit**        | `.github/workflows/security-audit.yml`           | weekly, manual                           | Non-blocking `npm audit --audit-level=critical` (visibility net; Renovate and alert remediation are the fix path).                                                                           |
 | **Renovate auto-approve** | `.github/workflows/renovate-auto-approve.yml`    | PR (Renovate only, auto-merge queued by Renovate) | Approves (as restura-bot) the patch/minor updates Renovate queued for auto-merge; GitHub merges once required checks pass (see §4).                                  |
 | **Dependabot alert remediation** | `.github/workflows/dependabot-remediate.yml` | Every 5 days + manual | Claude fixes open Dependabot alerts; a policy gate checks the patch and restura-bot opens and auto-merges the PR (see §4). |
-| **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). A stable publish also runs when the `release/prepare` PR from `restura-bot[bot]` is merged to `main` | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
+| **Release**               | `.github/workflows/release.yml`                  | `workflow_dispatch` prepares the version PR (or publishes a prerelease / retries a tag). After restura-bot merges the `release/prepare` PR, the run dispatches `release.yml` on `main` again with `release_pr=<n>`, which publishes that PR's merge commit | Versioned, attested release: tag → notes → SBOM → desktop installers → provenance → npm CLI (trusted publishing) → Docker (only if `publish_docker` is true) → Cloudflare.                                 |
 | **Release targets**       | `.github/workflows/release-{desktop,docker,web}.yml`| Called by `release.yml` only | Desktop installers and their provenance; Docker image and its provenance; Cloudflare Worker, Pages and docs deploy. |
 | **Release signing check** | `.github/workflows/release-signing-check.yml`    | weekly, manual, signing config on `main` | Signs the macOS app with the real Developer ID cert (no notarize, no publish) so signing regressions surface before release day.                                        |
 | **VS Code extension**     | `.github/workflows/extension-vscode-release.yml` | tag `vscode-v*.*.*` + manual dry-run     | Package + publish `restura-vscode` to the VS Code Marketplace + Open VSX; attach `.vsix` to a GitHub release.                                                           |
@@ -36,7 +36,7 @@ secret scanning, required reviewers, secrets).
 | **Stale issues and PRs**  | `.github/workflows/stale-management.yml`         | weekly Sunday `0 0 * * 0`, plus manual   | Closes stale issues and PRs. |
 | **Release feed**          | `.github/workflows/release-feed.yml`             | called from `release.yml`, plus manual   | Builds `releases.json` for the in-app release notes and deploys the `restura-releases` Pages project. |
 
-> Releases are **never** cut on an ordinary merge to `main`. A dispatch on `main` opens the `release/prepare` PR; merging that PR (restura-bot) is what publishes a stable release. A dispatch can also publish a prerelease or retry a tag. Extensions publish from a pushed `*-v*` tag. See the [release runbook](#release-runbook) below and the dedicated [extension release runbook](./EXTENSION_RELEASE.md).
+> Releases are **never** cut on an ordinary merge to `main`. A dispatch on `main` opens the `release/prepare` PR, restura-bot merges it, and a second dispatch on `main` (`release_pr=<n>`) publishes it. A dispatch can also publish a prerelease or retry a tag. Extensions publish from a pushed `*-v*` tag. See the [release runbook](#release-runbook) below and the dedicated [extension release runbook](./EXTENSION_RELEASE.md).
 
 ---
 
@@ -202,7 +202,8 @@ rules_) for `main`:
 > immediately merges it through the App's pull-request bypass. It does not wait
 > for candidate-PR CI, because the candidate contains only the validated version
 > manifests. This avoids GitHub's generic auto-merge executor, which cannot use
-> an App's review bypass. The merged PR triggers publication of its exact merge
+> an App's review bypass. A follow-up job then dispatches `release.yml` on
+> `main` with `release_pr=<n>`, and that run publishes the PR's exact merge
 > commit.
 > Do not add a bypass for `github-actions[bot]`.
 
@@ -365,9 +366,8 @@ Prerequisites:
 ### 6. Release secrets
 
 The Release **preflight** job fails fast if a stable release is missing any of
-these. Set them in **Settings → Secrets and variables → Actions** (repository
-secrets — see §7 for why `release.yml` does not use a protected environment
-yet):
+these. Keep them as environment secrets of the **`release`** environment (§7).
+Repository secrets still work until you move them:
 
 | Secret                                                     | Required for            | Notes                                                   |
 | ---------------------------------------------------------- | ----------------------- | ------------------------------------------------------- |
@@ -417,13 +417,22 @@ release:
   GitHub auto-creates an unprotected `extensions` environment on the first run
   and the jobs keep reading the repository secrets, so nothing breaks in the
   meantime.
-- ⏸ **`release`** (not used yet). The stable publish run of `release.yml` is
-  triggered by the merged `release/prepare` PR (`pull_request: closed`), so its
-  `GITHUB_REF` is `refs/pull/<n>/merge`. A deployment rule of `main` / `v*`
-  would refuse those jobs, and allowing `refs/pull/*/merge` would let any
-  same-repo PR's copy of the workflow read the secrets. Moving the publish run
-  to a `push`/dispatch trigger is the prerequisite; see
-  [`SUPPLY_CHAIN_HARDENING.md` §4](./SUPPLY_CHAIN_HARDENING.md#4-deliberately-not-done-yet).
+- ✅ **`release`** (#1286). Every `release.yml` run is a dispatch on `main`,
+  so the jobs that read release secrets declare `environment: release`:
+  `release-secrets` and `prepare-stable` in `release.yml`, `desktop` in
+  `release-desktop.yml`, `build-web` and `deploy-web` in `release-web.yml`,
+  `publish-feed` in `release-feed.yml` and `sign-mac` in
+  `release-signing-check.yml`. Create the environment, set *Deployment branches
+  and tags* to *Selected* with the **branch** rule `main` only, then add every
+  §6 secret plus `RELEASE_PR_APP_ID` and `RELEASE_PR_APP_PRIVATE_KEY` as
+  environment secrets. Run one release, then delete the repository-level
+  copies. Until you do, GitHub auto-creates an unprotected `release`
+  environment and the jobs keep reading the repository secrets.
+  Required reviewers are optional, but each job that enters the environment
+  waits for its own approval (about seven per stable release, plus the weekly
+  signing check), so a branch rule alone is the recommended setup.
+  `publish-cli` stays outside it: npm trusted publishing is registered with no
+  environment.
 
 ### 8. CI-only tools
 
@@ -559,11 +568,11 @@ the output and options.
    ```
 3. For a stable release, the generated `chore(release): vX.Y.Z` version-only
    PR is immediately merged by `restura-bot` through its App-only bypass; it
-   does not wait for candidate-PR CI. The merged PR automatically starts
-   publication. The workflow uses that exact merge commit, so later `main`
-   commits are excluded.
-4. The publish run: **release-secrets** (presence checks only, no checkout)
-   → **preflight** → **sbom** → **release** (tag, notes, draft release with
+   does not wait for candidate-PR CI. The `dispatch-publish` job then starts
+   a second run on `main` with `release_pr=<n>`. That run uses the PR's exact
+   merge commit, so later `main` commits are excluded.
+4. The publish run: **release-pr** (checks the PR, no secrets) →
+   **release-secrets** (presence checks only, no checkout) → **preflight** → **sbom** → **release** (tag, notes, draft release with
    the SBOM attached) → **desktop** (signed installers uploaded
    to the draft) → **attest-desktop**, **build-cli** → **publish-cli**,
    **publish-docker** → **attest-image**, **deploy-web** →
@@ -592,12 +601,13 @@ the output and options.
    matrix must succeed before the draft can become public.
 6. Verify the published artifacts with the `gh attestation verify` commands above.
 
-The merged release PR is still a `pull_request` event. Electron-builder skips
-both publishing and signing in that context unless explicitly authorized, so
-`PUBLISH_FOR_PULL_REQUEST` and `CSC_FOR_PULL_REQUEST` intentionally share one
-predicate restricted to a same-repository PR merged from `restura-bot`. Never
-loosen or update one without the other;
-`tests/release-sentry-workflow.test.ts` enforces parity.
+The publish run is a dispatch on `main` with `release_pr=<n>`, not a
+`pull_request` event. Its first job checks that the number names the merged,
+same-repository `release/prepare` PR opened by `restura-bot` and publishes that
+PR's merge commit. If the automatic dispatch fails, start it by hand:
+`gh workflow run release.yml --ref main -f release_pr=<n>`. Electron-builder
+signs normally, because no run is a pull-request event any more;
+`tests/release-sentry-workflow.test.ts` keeps it that way.
 
 ### Recovery after a failed stable run
 
