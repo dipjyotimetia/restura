@@ -109,7 +109,7 @@ These are things that are clearly needed and will happen, roughly in order of ho
 
 **Passphrase-protected web storage** — the key provider exists; it needs a Settings screen to set and unlock a passphrase.
 
-**PAC proxy scripts** — desktop handler scaffolding exists, but proxy settings can't select PAC yet.
+**PAC proxy scripts** — not started: proxy settings can't select PAC, and desktop rejects a PAC proxy type rather than silently using the system proxy.
 
 **WebSocket headers on web** — route browser WebSocket connections through the existing Worker relay so custom handshake headers aren't dropped.
 

@@ -342,9 +342,8 @@ export const features: Feature[] = [
     ['native-tls'],
     {
       today:
-        'Desktop networking has handler scaffolding, but proxy settings cannot choose PAC and the script is never loaded, so it is marked unsupported.',
+        'Proxy settings cannot choose PAC, and desktop rejects a PAC proxy with a clear error instead of silently using the system proxy.',
       milestones: [
-        done('Handler scaffolding in desktop networking'),
         todo('PAC option in proxy settings'),
         todo('Load the script through the desktop session proxy'),
         todo('PAC evaluation tests'),
