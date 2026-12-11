@@ -269,7 +269,7 @@ function EnvDetailHeader({
   useEffect(() => {
     setDraft(env.name);
     setEditing(false);
-  }, [env.name]);
+  }, [env.id, env.name]);
 
   useEffect(() => {
     if (editing) inputRef.current?.select();
