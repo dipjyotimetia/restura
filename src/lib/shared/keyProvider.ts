@@ -5,7 +5,7 @@ export interface KeyProvider {
   getKey(): Promise<string>;
   /** True if the key is protected by OS-level secure storage (keychain, libsecret, etc). */
   readonly isHardwareBacked: boolean;
-  /** Human-readable label for the UI (e.g. "macOS Keychain", "Session passphrase"). */
+  /** Human-readable label for the UI (e.g. "OS keychain (secure storage)"). */
   readonly label: string;
   /**
    * True if the provider supplies a real encryption key whose loss would render
@@ -33,8 +33,8 @@ export interface KeyProvider {
  * That was encryption theatre — visible cipher text with no actual confidentiality
  * guarantee, plus active data loss. Plaintext is at least honest about the
  * browser's same-origin protection. Users who need real at-rest encryption
- * either use the Electron desktop app (OS keychain) or opt in to
- * WebSessionPassphraseProvider via Settings → Security.
+ * use the Electron desktop app (OS keychain). An opt-in web passphrase mode is
+ * planned but not built (docs/security.md).
  */
 export class PlaintextKeyProvider implements KeyProvider {
   readonly isHardwareBacked = false;
@@ -72,59 +72,6 @@ export class EphemeralKeyProvider implements KeyProvider {
 
   isEncrypted(): boolean {
     return true;
-  }
-}
-
-/**
- * Web provider that derives the key from a user-supplied passphrase via PBKDF2.
- * The key lives in memory only; on a fresh page load the user re-enters the
- * passphrase or proceeds without encryption (PlaintextKeyProvider).
- *
- * Salt is constant per app to keep re-derivation deterministic across sessions
- * without requiring users to remember a separate salt. Iteration count is 100k
- * (matches the existing encryption.ts settings).
- */
-export class WebSessionPassphraseProvider implements KeyProvider {
-  readonly isHardwareBacked = false;
-  readonly label = 'Session passphrase';
-  private static singletonKey: string | null = null;
-
-  isEncrypted(): boolean {
-    return true;
-  }
-
-  static reset(): void {
-    WebSessionPassphraseProvider.singletonKey = null;
-  }
-
-  async setPassphrase(passphrase: string): Promise<void> {
-    if (!passphrase) throw new Error('Passphrase must not be empty');
-    const SALT = new TextEncoder().encode('restura/v1/passphrase');
-    const passBytes = new TextEncoder().encode(passphrase);
-    const material = await crypto.subtle.importKey('raw', passBytes, 'PBKDF2', false, [
-      'deriveBits',
-    ]);
-    const bits = await crypto.subtle.deriveBits(
-      {
-        name: 'PBKDF2',
-        salt: SALT as BufferSource,
-        iterations: 100_000,
-        hash: 'SHA-256',
-      },
-      material,
-      256
-    );
-    const hex = Array.from(new Uint8Array(bits))
-      .map((b) => b.toString(16).padStart(2, '0'))
-      .join('');
-    WebSessionPassphraseProvider.singletonKey = hex;
-  }
-
-  async getKey(): Promise<string> {
-    if (WebSessionPassphraseProvider.singletonKey === null) {
-      throw new Error('No passphrase set. Call setPassphrase first or use PlaintextKeyProvider.');
-    }
-    return WebSessionPassphraseProvider.singletonKey;
   }
 }
 
@@ -237,20 +184,17 @@ let activeProvider: KeyProvider | null = null;
  * Selection rules:
  * - Electron with `electronAPI.store` available -> ElectronSafeStorageKeyProvider
  *   backed by the existing safeStorage-protected electron-store IPC.
- * - Web (or Electron without store IPC) -> PlaintextKeyProvider as the default.
- *   The web client stores JSON un-encrypted in IndexedDB; users opt into
- *   encryption via Settings -> Security, which calls
- *   `setKeyProvider(new WebSessionPassphraseProvider(...))` after capturing
- *   a passphrase. See `docs/security.md` for the full policy.
+ * - Web (or Electron without store IPC) -> PlaintextKeyProvider. The web
+ *   client stores JSON un-encrypted in IndexedDB. See `docs/security.md` for
+ *   the full policy.
  *
  * Once resolved, the provider is cached for the lifetime of the module.
- * setKeyProvider() lets callers swap in a different provider (used by the
- * web passphrase UI to upgrade Plaintext -> WebSessionPassphrase).
+ * setKeyProvider() lets callers (and tests) swap in a different provider.
  *
- * TODO(web-passphrase-ui): wire a Settings -> Security UI that captures the
- * passphrase and calls `setKeyProvider(new WebSessionPassphraseProvider())`
- * followed by `setPassphrase(...)`. The provider plumbing is in place; only
- * the UI affordance is missing. Tracked in docs/security.md.
+ * A future web passphrase provider must derive its key with a random salt
+ * generated once and stored beside the encrypted data (never a constant app
+ * salt, which lets one precomputed dictionary attack every install). Tracked in
+ * docs/security.md.
  */
 export function getKeyProvider(): KeyProvider {
   if (activeProvider) return activeProvider;

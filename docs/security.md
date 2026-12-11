@@ -33,21 +33,22 @@ desktop app or — _once the UI lands_ — opt in via:
 Settings → Security → "Set workspace passphrase"   (PLANNED, not yet exposed in UI)
 ```
 
-When enabled, all subsequently-saved state is encrypted with a key derived
-from the user-supplied passphrase (PBKDF2, 100k iterations, SHA-256). The
-passphrase is held in memory for the session only; closing the tab clears
-it. On next page load the user must re-enter the passphrase to decrypt
-existing data.
+When built, it will encrypt all subsequently-saved state with a key derived
+from the user-supplied passphrase (PBKDF2-SHA-256) and a random salt
+generated once per workspace and stored beside the encrypted data, never a
+constant app-wide salt. The passphrase will be held in memory for the
+session only; closing the tab clears it, and the next page load asks for it
+again to decrypt existing data.
 
 Encryption fails closed: if the Web Crypto API (`crypto.subtle` and
 `crypto.getRandomValues`) is unavailable, the encrypt/decrypt helpers in
 `src/lib/shared/encryption.ts` throw instead of falling back to plaintext or
 `Math.random`.
 
-> The opt-in passphrase UI is tracked separately; the runtime hook
-> (`setKeyProvider(new WebSessionPassphraseProvider(...))`) is already
-> wired through `getKeyProvider()`. See the TODO in
-> `src/lib/shared/keyProvider.ts`.
+> Neither the passphrase key provider nor its UI exists yet. An earlier,
+> never-wired provider derived its key with a constant salt and was removed;
+> `getKeyProvider()` in `src/lib/shared/keyProvider.ts` notes the salt rule a
+> new one must follow.
 
 There is no "ephemeral encryption" mode any more — that mode created the
 illusion of safety while corrupting data on tab close (the random in-memory
