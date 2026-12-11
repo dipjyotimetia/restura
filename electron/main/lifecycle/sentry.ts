@@ -40,7 +40,7 @@ const log = createLogger('sentry');
 // sources, in priority order:
 //   1. SENTRY_DSN env var — for dev (`SENTRY_DSN=… npm run electron:dev`).
 //   2. `sentry.dsn` in the packaged package.json, injected at build time from a
-//      CI secret via `npm pkg set sentry.dsn=…` (see .github/workflows/release.yml).
+//      CI secret via `npm pkg set sentry.dsn=…` (see .github/workflows/release-desktop.yml).
 // A DSN is a public ingest identifier (not a secret), so shipping it inside the
 // packaged package.json is fine. Empty → initSentry no-ops.
 function resolveDsn(): string {

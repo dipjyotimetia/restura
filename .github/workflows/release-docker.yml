@@ -1,0 +1,123 @@
+name: "Release: Docker image"
+
+# Called by release.yml (job `publish-docker`) for a stable release when
+# `publish_docker` was chosen at dispatch. Builds and pushes the multi-arch
+# image to GHCR and scans it (`publish-docker`), then attests the pushed digest
+# in `attest-image`, which holds the OIDC permission and builds nothing.
+# Provenance is signed by this file (see release-desktop.yml for what that
+# means for verification).
+
+on:
+  workflow_call:
+    inputs:
+      actual_tag:
+        description: "Release tag to build from (the release job's actual_tag)."
+        type: string
+        required: true
+
+# Read-only by default; each job declares the scopes it needs, within what
+# the calling job in release.yml grants.
+permissions:
+  contents: read
+
+jobs:
+  publish-docker:
+    name: Publish Docker image to GHCR
+    runs-on: ubuntu-latest
+    # The arm64 runtime install still runs under QEMU; leave headroom over a
+    # cold cache.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+      # Upload the Trivy vulnerability scan to code scanning.
+      security-events: write
+    outputs:
+      digest: ${{ steps.build.outputs.digest }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.actual_tag }}
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
+        with:
+          images: ghcr.io/${{ github.repository }}
+          tags: |
+            type=semver,pattern={{version}},value=${{ inputs.actual_tag }}
+            type=semver,pattern={{major}}.{{minor}},value=${{ inputs.actual_tag }}
+            type=raw,value=latest
+
+      - name: Build and push
+        id: build
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          push: true
+          platforms: linux/amd64,linux/arm64
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          # No GitHub Actions cache: PR runs can write to it, and a poisoned
+          # layer must never reach a release image (#1291).
+          no-cache: true
+
+      # Scan the pushed image for known CVEs. Report-only (exit-code 0): a
+      # fixable advisory in an upstream base layer shouldn't block an opt-in
+      # release. ignore-unfixed drops noise we can't action; results land in the
+      # Security → Code scanning tab via the SARIF upload below.
+      - name: Scan image for vulnerabilities
+        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
+        with:
+          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
+          format: sarif
+          output: trivy-results.sarif
+          severity: CRITICAL,HIGH
+          ignore-unfixed: true
+          exit-code: "0"
+
+      - name: Upload Trivy scan to code scanning
+        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
+        with:
+          sarif_file: trivy-results.sarif
+          category: trivy-image
+
+  attest-image:
+    name: Attest image provenance
+    needs: [publish-docker]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    # Holds the OIDC permission, so it builds nothing: it attests the digest
+    # publish-docker pushed (#1290).
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Log in to GHCR
+        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      # Signed SLSA build-provenance for the image, pushed alongside it in GHCR.
+      # Verify with `gh attestation verify oci://ghcr.io/<owner>/<repo>:<tag>`.
+      - name: Attest image provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
+        with:
+          subject-name: ghcr.io/${{ github.repository }}
+          subject-digest: ${{ needs.publish-docker.outputs.digest }}
+          push-to-registry: true
