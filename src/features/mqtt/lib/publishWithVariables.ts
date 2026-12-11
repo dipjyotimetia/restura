@@ -1,7 +1,8 @@
 /**
  * MQTT publish with `{{var}}` resolution (#974).
  *
- * Topic, payload and the optional MQTT 5 string properties are resolved
+ * Topic, payload, the optional MQTT 5 string properties and user property
+ * names and values are resolved
  * through the shared streaming resolver (same scopes as HTTP) at publish time.
  * Unresolved tokens are warned about in the message log and secret values are
  * masked in the logged copy; templates themselves are never rewritten.
@@ -14,6 +15,7 @@ import type { MqttPublishTemplate } from '@/lib/shared/streaming/messageTemplate
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  type ResolvedStreamingText,
   resolveStreamingText,
   type StreamingVariableScope,
 } from '@/lib/shared/streaming/messageVariables';
@@ -59,9 +61,27 @@ export async function publishWithVariables(
       ? resolveStreamingText(input.responseTopic, scope)
       : undefined;
 
+  const userPropertyResults: ResolvedStreamingText[] = [];
+  let userProperties: Record<string, string> | undefined;
+  let userPropertiesDisplay: Record<string, string> | undefined;
+  if (input.userProperties) {
+    userProperties = {};
+    userPropertiesDisplay = {};
+    for (const [name, value] of Object.entries(input.userProperties)) {
+      const resolvedName = resolveStreamingText(name, scope);
+      const resolvedValue = resolveStreamingText(value, scope);
+      userPropertyResults.push(resolvedName, resolvedValue);
+      userProperties[resolvedName.wire] = resolvedValue.wire;
+      userPropertiesDisplay[resolvedName.display] = resolvedValue.display;
+    }
+  }
+  const userPropertiesUsedSecret = userPropertyResults.some((r) => r.usedSecret);
+
   const unresolved = [
     ...new Set(
-      [topic, payload, contentType, responseTopic].flatMap((r) => (r ? r.unresolved : []))
+      [topic, payload, contentType, responseTopic, ...userPropertyResults].flatMap((r) =>
+        r ? r.unresolved : []
+      )
     ),
   ];
   if (unresolved.length > 0) {
@@ -87,7 +107,7 @@ export async function publishWithVariables(
     ...(encoded.payloadEncoding === 'base64' ? { payloadEncoding: 'base64' as const } : {}),
     ...(contentType?.wire ? { contentType: contentType.wire } : {}),
     ...(responseTopic?.wire ? { responseTopic: responseTopic.wire } : {}),
-    ...(input.userProperties ? { userProperties: input.userProperties } : {}),
+    ...(userProperties ? { userProperties } : {}),
     ...(options.messageExpiryInterval !== undefined
       ? { messageExpiryInterval: options.messageExpiryInterval }
       : {}),
@@ -99,8 +119,14 @@ export async function publishWithVariables(
       : {}),
   };
   const display =
-    topic.usedSecret || payload.usedSecret
-      ? { display: { topic: topic.display, payload: payload.display } }
+    topic.usedSecret || payload.usedSecret || userPropertiesUsedSecret
+      ? {
+          display: {
+            topic: topic.display,
+            payload: payload.display,
+            ...(userPropertiesUsedSecret ? { userProperties: userPropertiesDisplay } : {}),
+          },
+        }
       : {};
 
   if (options.request) {

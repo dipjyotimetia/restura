@@ -118,6 +118,26 @@ describe('socketioManager (browser)', () => {
     expect(socket().opts.query).toEqual({ token: 's3cr3t', room: 'lobby' });
   });
 
+  it('resolves {{var}} in the namespace and path without writing them back (#890)', () => {
+    const s = useSocketIOStore.getState();
+    s.updateConnectionField(id, 'namespace', '/tenant-{{uid}}');
+    s.updateConnectionField(id, 'path', '/{{uid}}/socket.io');
+    connectWithVariables(id, scope);
+    expect(socket().url).toBe('https://sio.example.com/tenant-42');
+    expect(socket().opts.path).toBe('/42/socket.io');
+    expect(conn().namespace).toBe('/tenant-{{uid}}');
+    expect(conn().path).toBe('/{{uid}}/socket.io');
+  });
+
+  it('warns about unresolved tokens in the namespace and path', () => {
+    const s = useSocketIOStore.getState();
+    s.updateConnectionField(id, 'namespace', '/{{tenant}}');
+    s.updateConnectionField(id, 'path', '/{{mount}}');
+    connectWithVariables(id, scope);
+    const warning = conn().events.find((e) => String(e.args[0]).startsWith('Unresolved'));
+    expect(warning?.args[0]).toBe('Unresolved variables sent literally: {{tenant}}, {{mount}}');
+  });
+
   it('always forces a fresh Manager so per-connection query/auth are never multiplexed away', () => {
     // socket.io-client reuses a cached Manager for a second namespace on the same
     // host unless forceNew is set, silently dropping that connection's options.

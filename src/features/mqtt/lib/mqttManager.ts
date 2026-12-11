@@ -293,10 +293,11 @@ class MqttManager {
       retain: boolean;
       topicAlias?: number;
       /**
-       * Transcript copy of topic/payload — keeps resolved secret `{{var}}`
-       * values out of the message log (#974). Defaults to what was sent.
+       * Transcript copy of topic/payload (and user properties) — keeps resolved
+       * secret `{{var}}` values out of the message log (#974). Defaults to what
+       * was sent.
        */
-      display?: { topic: string; payload: string };
+      display?: { topic: string; payload: string; userProperties?: Record<string, string> };
     } & MqttPublishExtras
   ): Promise<{ ok: true } | { ok: false; error: string }> {
     if (!hasCapability('mqtt.basic')) return { ok: false, error: 'MQTT is desktop-only.' };
@@ -336,7 +337,9 @@ class MqttManager {
       retain: params.retain,
       ...(result.ack?.packetId !== undefined ? { packetId: result.ack.packetId } : {}),
       ...(result.ack?.reasonCode !== undefined ? { reasonCode: result.ack.reasonCode } : {}),
-      ...(params.userProperties ? { userProperties: params.userProperties } : {}),
+      ...(params.userProperties
+        ? { userProperties: params.display?.userProperties ?? params.userProperties }
+        : {}),
     });
     return { ok: true };
   }
@@ -404,7 +407,7 @@ class MqttManager {
       qos: MqttQoS;
       retain: boolean;
       timeoutMs: number;
-      display?: { topic: string; payload: string };
+      display?: { topic: string; payload: string; userProperties?: Record<string, string> };
     } & MqttPublishExtras
   ): Promise<MqttRequestResult> {
     if (!hasCapability('mqtt.basic')) return { success: false, error: 'MQTT is desktop-only.' };

@@ -1,8 +1,8 @@
 /**
  * Socket.IO connect with `{{var}}` resolution (SIO-2, SIO-4).
  *
- * The URL, Query-tab params, extra handshake headers and the handshake auth
- * payload (key-value or JSON mode) are resolved
+ * The URL, namespace, engine.io path, Query-tab params, extra handshake
+ * headers and the handshake auth payload (key-value or JSON mode) are resolved
  * through the shared streaming resolver at connect time and handed to the
  * manager for this live connection only. Nothing resolved is written back to
  * the persisted store, so the `{{var}}` template survives and secrets never
@@ -44,7 +44,9 @@ export function connectWithVariables(
   if (!connection) return { ok: false, error: 'Unknown connection' };
 
   const url = resolveStreamingText(connection.url, scope);
-  const unresolved = [...url.unresolved];
+  const namespace = resolveStreamingText(connection.namespace ?? '', scope);
+  const path = resolveStreamingText(connection.path ?? '', scope);
+  const unresolved = [...url.unresolved, ...namespace.unresolved, ...path.unresolved];
 
   let auth: Record<string, unknown>;
   if (connection.authMode === 'json') {
@@ -80,6 +82,13 @@ export function connectWithVariables(
     });
   }
 
-  socketioManager.connect(connectionId, { url: url.wire, auth, query, extraHeaders });
+  socketioManager.connect(connectionId, {
+    url: url.wire,
+    namespace: namespace.wire,
+    path: path.wire,
+    auth,
+    query,
+    extraHeaders,
+  });
   return { ok: true };
 }

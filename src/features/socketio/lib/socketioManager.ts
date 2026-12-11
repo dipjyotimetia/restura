@@ -40,14 +40,14 @@ interface ConnectConfig {
   forceNew: boolean;
 }
 
-/** Values resolved by the caller (`connectWithVariables`) that must not be written back to the store. */
+/** Resolved by `connectWithVariables`, never written back; each replaces the connection's field. */
 export interface ConnectOverrides {
   url?: string;
   auth?: Record<string, unknown>;
-  /** Resolved Query-tab params (replaces `connection.query`). */
   query?: Record<string, string>;
-  /** Resolved handshake headers (replaces `connection.extraHeaders`). */
   extraHeaders?: Record<string, string>;
+  namespace?: string;
+  path?: string;
 }
 
 export type ParsedAuthJson =
@@ -184,8 +184,8 @@ class SocketIOManager {
     const d = SOCKETIO_CONNECTION_OPTION_DEFAULTS;
     const config: ConnectConfig = {
       url: url.includes('?') ? parsedUrl.href : url,
-      namespace: connection.namespace || '/',
-      path: connection.path || '/socket.io',
+      namespace: (overrides.namespace ?? connection.namespace) || '/',
+      path: (overrides.path ?? connection.path) || '/socket.io',
       auth,
       query,
       extraHeaders: overrides.extraHeaders ?? keyValuePairsToRecord(connection.extraHeaders),
