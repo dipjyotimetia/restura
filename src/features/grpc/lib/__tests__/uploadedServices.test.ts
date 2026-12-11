@@ -1,7 +1,12 @@
 import { descriptorsFromProtoFiles } from '@shared/protocol/grpc-registry';
 import { describe, expect, it } from 'vitest';
 import type { ReflectionServiceInfo } from '@/types';
-import { mergeMethodPicker, servicesFromUploadedSchema } from '../uploadedServices';
+import {
+  grpcMethodType,
+  mergeMethodPicker,
+  servicesFromUploadedSchema,
+  uploadClearPatch,
+} from '../uploadedServices';
 
 const PROTO = `syntax = "proto3";
 package demo.v1;
@@ -121,5 +126,37 @@ describe('mergeMethodPicker', () => {
     expect(state.uploadedSelected).toBe(false);
     expect(state.selectedService?.fullName).toBe('b.Refl');
     expect(state.selectedMethod?.name).toBe('Ping');
+  });
+});
+
+describe('uploadClearPatch (#1059)', () => {
+  const reflected = [{ fullName: 'b.Refl' }];
+
+  it('drops the upload and the selection it alone offered', () => {
+    expect(uploadClearPatch({ service: 'a.Up' }, reflected)).toEqual({
+      schema: undefined,
+      service: '',
+      method: '',
+    });
+    expect(uploadClearPatch({ service: 'a.Up' }, [])).toEqual({
+      schema: undefined,
+      service: '',
+      method: '',
+    });
+  });
+
+  it('keeps a selection reflection still offers', () => {
+    expect(uploadClearPatch({ service: 'b.Refl' }, reflected)).toEqual({ schema: undefined });
+  });
+});
+
+describe('grpcMethodType', () => {
+  it('maps streaming flags to the call type', () => {
+    expect(grpcMethodType({})).toBe('unary');
+    expect(grpcMethodType({ serverStreaming: true })).toBe('server-streaming');
+    expect(grpcMethodType({ clientStreaming: true })).toBe('client-streaming');
+    expect(grpcMethodType({ clientStreaming: true, serverStreaming: true })).toBe(
+      'bidirectional-streaming'
+    );
   });
 });

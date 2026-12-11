@@ -6,6 +6,7 @@ import { applyDensityHint } from '@/components/providers/densityHint';
 // Side-effect import: registers built-in protocol modules with the
 // singleton ProtocolRegistry before any React component mounts.
 import '@/features/registry/bootstrap';
+import { installSessionHistory } from '@/features/collections/lib/sessionHistory/install';
 import { installStaleChunkReloadPrompt } from '@/features/registry/staleChunk';
 import { initElectronSentry } from '@/lib/electron-sentry';
 import { installBugReportErrorCapture } from '@/lib/shared/bug-report';
@@ -21,6 +22,9 @@ installBugReportErrorCapture();
 // A tab left open across a web deploy asks for chunk names that no longer
 // exist; offer a reload instead of failing every lazy load until one.
 installStaleChunkReloadPrompt();
+// WebSocket / Socket.IO / Kafka / MQTT sessions write History entries (#904);
+// each protocol's recorder loads with its connection manager.
+installSessionHistory();
 // Subscribe persisted-store migration outcomes to the logger before the stores
 // finish their async rehydrate, so quarantined/lossy migrations are observable.
 registerMigrationLogging();

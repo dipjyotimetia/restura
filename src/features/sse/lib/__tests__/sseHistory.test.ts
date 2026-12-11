@@ -23,19 +23,44 @@ describe('sseHistory store subscription', () => {
   });
   afterEach(() => resetSseHistoryForTests());
 
-  it('records on connect and releases the subscription once the queue drains', () => {
+  it('records when the session ends and releases the subscription once the queue drains', () => {
     const id = useSseStore.getState().createConnection();
     queueSseHistory(id, request, 'https://x');
     expect(isSseHistorySubscribedForTests()).toBe(true);
 
     useSseStore.getState().updateConnectionStatus(id, 'connected');
+    expect(addHistoryItem).not.toHaveBeenCalled();
+    useSseStore.getState().appendEvents(id, [{ event: 'message', data: 'a' }]);
+    useSseStore.getState().updateConnectionStatus(id, 'disconnected');
     expect(addHistoryItem).toHaveBeenCalledTimes(1);
+    expect(addHistoryItem.mock.calls[0]?.[3]).toMatchObject({ received: 1, sent: 0 });
     expect(isSseHistorySubscribedForTests()).toBe(false);
 
     // Later store updates no longer re-run the flush, and a new queue re-subscribes.
     const other = useSseStore.getState().createConnection();
     queueSseHistory(other, request, 'https://x');
     expect(isSseHistorySubscribedForTests()).toBe(true);
+  });
+
+  it('a user stop of a connected stream is written; one that never connected is dropped', () => {
+    const live = useSseStore.getState().createConnection();
+    queueSseHistory(live, request, 'https://x');
+    useSseStore.getState().updateConnectionStatus(live, 'connected');
+    cancelSseHistory(live);
+    expect(isSseHistorySubscribedForTests()).toBe(true);
+    useSseStore.getState().updateConnectionStatus(live, 'disconnected');
+    expect(addHistoryItem).toHaveBeenCalledTimes(1);
+  });
+
+  it('writes a connected stream whose tab closed, and ends the old session on a re-connect', () => {
+    const a = useSseStore.getState().createConnection();
+    queueSseHistory(a, request, 'https://x');
+    useSseStore.getState().updateConnectionStatus(a, 'connected');
+    queueSseHistory(a, request, 'https://x'); // reconnect from the UI
+    expect(addHistoryItem).toHaveBeenCalledTimes(1);
+    useSseStore.getState().updateConnectionStatus(a, 'connected');
+    useSseStore.getState().removeConnection(a);
+    expect(addHistoryItem).toHaveBeenCalledTimes(2);
   });
 
   it('releases the subscription when the last pending entry is cancelled or its connection removed', () => {

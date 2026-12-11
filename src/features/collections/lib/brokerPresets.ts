@@ -76,14 +76,19 @@ async function credentialsMatchPreset(preset: BrokerRequest): Promise<boolean> {
  * Open a saved preset in a new Kafka / MQTT tab linked to `itemId`, seeded with
  * the preset's connection, drafts and stored credentials. Credentials are read
  * BEFORE the tab opens, so the panel never shows a Connect button for a
- * connection whose credentials are still being restored. Returns the tab id.
+ * connection whose credentials are still being restored. A null `itemId` (a
+ * History entry, #904) leaves the tab unlinked and has no stored credentials:
+ * the user re-enters them. Returns the tab id.
  */
-export async function openBrokerPreset(itemId: string, preset: BrokerRequest): Promise<string> {
+export async function openBrokerPreset(
+  itemId: string | null,
+  preset: BrokerRequest
+): Promise<string> {
   const desktop = isElectron();
   // Kafka: presence flags (values stay in main-process handles). MQTT: its
   // own preset secret map.
   let secrets: Record<string, string | true> = {};
-  if (desktop) {
+  if (desktop && itemId !== null) {
     try {
       secrets =
         preset.type === 'kafka'
@@ -106,7 +111,7 @@ export async function openBrokerPreset(itemId: string, preset: BrokerRequest): P
   const requests = useRequestStore.getState();
   const tabId = requests.openTabWithMode(preset.type);
   requests.renameTab(tabId, preset.name);
-  requests.linkTabToSavedRequest(tabId, itemId);
+  if (itemId !== null) requests.linkTabToSavedRequest(tabId, itemId);
   if (!desktop) return tabId;
 
   if (preset.type === 'kafka') {

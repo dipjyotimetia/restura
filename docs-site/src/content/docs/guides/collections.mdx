@@ -73,6 +73,8 @@ Anything you set on a folder cascades to every descendant unless that descendant
 
 The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or **Clear history** — it asks first and says how many entries go, favorites included.
 
+Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab), showing how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
+
 ## Sharing
 
 Restura imports and exports **OpenCollection** natively (see [reference](/reference/opencollection/)) and supports **Postman** (v2.0 / v2.1 and the v3 folder format; see [Import & export](/guides/import-export/#postman-import)), **Insomnia**, **Hoppscotch**, **Bruno**, and **OpenAPI / Swagger** import. Postman export defaults to **Postman v3 (folder / zip)**; pick **Postman v2.1 (single file · Newman)** for Newman or other v2.1 tooling, since Newman cannot run v3 collections. Export your work to share with teammates or commit to your repo.
