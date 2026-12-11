@@ -321,8 +321,8 @@ describe('non-OpenCollection exports of Kafka / MQTT presets (#984)', () => {
     expect(JSON.stringify(insomnia)).toContain('Orders [KAFKA — not supported in Insomnia]');
     expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual(
       expect.arrayContaining([
-        'KAFKA requests are exported as non-runnable stubs',
-        'MQTT requests are exported as non-runnable stubs',
+        '1 KAFKA request is exported as a non-runnable stub: "Orders"',
+        '1 MQTT request is exported as a non-runnable stub: "Sensors"',
       ])
     );
     expect(getCollectionExportWarnings(collection, 'opencollection')).toEqual([]);
