@@ -50,6 +50,16 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   released version of those stores is loaded in the test suite on each run, so
   a future change that breaks an older user's saved data fails CI (ADR 0014
   amendment, 2026-12-10).
+- **Platform checks go through the capability registry.** Renderer code that
+  asks whether the current Target can do something (Kafka, MQTT, the AI
+  assistant and AI Lab, MCP server mode, the capture bridge, the OS keychain
+  banner, WebSocket ping and permessage-deflate, and the existing
+  `isCapableHere(…, isElectron())` sites) now calls `hasCapability('<key>')`
+  from `src/lib/shared/capabilityHere.ts`, so the answer comes from the same
+  row as the "Desktop only" badges and `docs/CAPABILITY_MATRIX.md`. No
+  behaviour changes on web, self-host or desktop. A new architecture ratchet
+  caps `isElectron()` calls in `src/` (112, down from 150) and may only go
+  down (ADR 0017 amendment, 2026-12-11).
 
 ### Fixed
 

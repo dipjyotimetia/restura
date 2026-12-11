@@ -138,6 +138,21 @@ export const architecturePolicy: ArchitecturePolicy = {
       max: 1,
       hint: 'use eventChannel(EVENT_PREFIX.<protocol>.<kind>, id) from electron/shared/channels',
     },
+    // ADR 0012 / 0017: "can this platform do X?" is answered by the capability
+    // registry (hasCapability() from src/lib/shared/capabilityHere.ts), so the
+    // UI, the badges and docs/CAPABILITY_MATRIX.md agree. isElectron() is for
+    // transport selection and preload-bridge plumbing only. Counts calls in
+    // renderer production code (comments included, so the cap is stable),
+    // excluding the definition in platform.ts; may only go down.
+    {
+      name: 'isElectron() calls in the renderer (ask the capability registry)',
+      pathPrefix: 'src/',
+      pathPattern: String.raw`^(?!src/lib/shared/platform\.ts$)`,
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bisElectron\(`,
+      max: 112,
+      hint: "for a platform feature, add or reuse a row in src/lib/shared/capabilities/ and call hasCapability('<key>') from src/lib/shared/capabilityHere.ts; keep isElectron() for transport selection and preload-bridge plumbing",
+    },
     // Ajv compiles validators with `new Function`, which the packaged Electron
     // renderer CSP blocks (no 'unsafe-eval', ADR-0026). src/ and shared/ run in
     // the renderer, so they must not import Ajv at all. Node-only code

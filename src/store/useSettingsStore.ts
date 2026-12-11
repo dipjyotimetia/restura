@@ -1,12 +1,11 @@
 import { isSecretHandle, type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { isPersistedRecord, passthroughStep } from '@/lib/shared/persistence/steps';
 import type { MigrationStep } from '@/lib/shared/persistence/types';
-import { isElectron } from '@/lib/shared/platform';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
   AppSettings,
@@ -112,7 +111,7 @@ export function withoutClientCertKeyMaterial(cert: ClientCert): ClientCert {
  * with a safeStorage-wrapped key, so the material is kept.
  */
 export function clientCertKeyMaterialAllowed(): boolean {
-  return isCapableHere('http.mtls', isElectron());
+  return hasCapability('http.mtls');
 }
 
 /**

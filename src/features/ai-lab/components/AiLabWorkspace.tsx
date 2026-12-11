@@ -12,6 +12,7 @@ import {
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getPlatform, isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { useAiLabStore } from '../store/useAiLabStore';
@@ -119,7 +120,7 @@ export default function AiLabWorkspace() {
           Prompt and model evaluation workspace
         </span>
 
-        {isElectron() && (
+        {hasCapability('aiLab.basic') && (
           <div className="ml-auto flex items-center gap-1.5" style={region('no-drag')}>
             <ReadinessButton
               label={
@@ -146,7 +147,7 @@ export default function AiLabWorkspace() {
         )}
       </header>
 
-      {!isElectron() ? (
+      {!hasCapability('aiLab.basic') ? (
         <DesktopOnly />
       ) : (
         <div className="flex min-h-0 flex-1">

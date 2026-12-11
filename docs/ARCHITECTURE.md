@@ -389,6 +389,8 @@ Some Restura features depend on capabilities the browser doesn't expose. They're
 
 The web client surfaces a "Desktop only" badge (`src/components/shared/DesktopOnlyBadge.tsx`) on UI fields that depend on these capabilities, with a tooltip explaining the difference. Inside Electron the badge renders nothing.
 
+Feature code asks the capability registry, not the runtime: `hasCapability('kafka.basic')` (`src/lib/shared/capabilityHere.ts`) reads the current Target's column of the row in `src/lib/shared/capabilities/`, the same row that drives `<CapabilityBadge>` and the generated `docs/CAPABILITY_MATRIX.md` (ADR 0012). `isElectron()` stays for picking a transport and for preload-bridge plumbing (below); the `isElectron() calls in the renderer` ratchet in `scripts/architecture.config.mts` caps its use in `src/` and may only go down.
+
 ### Protocol Transport Abstraction
 
 The renderer detects its runtime environment via `isElectron()` (checks for `window.electron`):

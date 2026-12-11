@@ -15,8 +15,8 @@ import {
 import { Switch } from '@/components/ui/switch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import type { RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
-import { CAPABILITIES, isCapableHere } from '@/lib/shared/capabilities';
-import { isElectron } from '@/lib/shared/platform';
+import { CAPABILITIES } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { cn } from '@/lib/shared/utils';
 import type {
   GlobalSettings,
@@ -54,7 +54,7 @@ export default function RequestSettingsEditor({
   // HTTP version control follows the capability matrix (ADR-0012): today it is
   // desktop-only — the web Worker's runtime owns protocol negotiation, so web
   // always shows (and sends) `auto`.
-  const httpVersionCapable = isCapableHere('http.version', isElectron());
+  const httpVersionCapable = hasCapability('http.version');
 
   // Shares the executor's fold so the controls below display exactly the
   // effective settings that will reach the wire (no per-request override → the
@@ -447,7 +447,7 @@ export default function RequestSettingsEditor({
                     >
                       Custom proxy for this request
                     </Label>
-                    {!isCapableHere('http.proxy.perRequest', isElectron()) && (
+                    {!hasCapability('http.proxy.perRequest') && (
                       <DesktopOnlyBadge title={CAPABILITIES['http.proxy.perRequest'].notes ?? ''} />
                     )}
                   </div>

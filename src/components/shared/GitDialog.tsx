@@ -18,9 +18,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useGit } from '@/hooks/useGit';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { COLLECTION_SYNC_FLAG, useFlag } from '@/lib/shared/feature-flags';
-import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 
 interface GitDialogProps {
@@ -70,7 +69,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
   // collections.sync kill switch and the desktop capability, not by the
   // cloud-sync opt-in (settings.collectionSync.enabled). ADR 0047.
   const syncFlag = useFlag(COLLECTION_SYNC_FLAG);
-  const gitSyncAvailable = syncFlag && isCapableHere('collections.gitSync', isElectron());
+  const gitSyncAvailable = syncFlag && hasCapability('collections.gitSync');
   const [message, setMessage] = useState('');
   const [newBranch, setNewBranch] = useState('');
   const [busy, setBusy] = useState(false);
