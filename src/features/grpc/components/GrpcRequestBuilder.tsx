@@ -41,6 +41,7 @@ import { useSubTabWithViolationJump } from '@/features/grpc/lib/grpcViolationFoc
 import { canUseDescriptorSnapshot } from '@/features/grpc/lib/grpcWebClient';
 import { uploadedDescriptors } from '@/features/grpc/lib/protoUpload';
 import {
+  grpcMethodType,
   mergeMethodPicker,
   servicesFromUploadedSchema,
 } from '@/features/grpc/lib/uploadedServices';
@@ -172,15 +173,7 @@ function GrpcRequestBuilder() {
       const prevMessage = prevRequest?.type === 'grpc' ? prevRequest.message.trim() : '';
       updateRequestForTab(activeTabId, { method: method.name });
       validateMethod(method.name);
-      let methodType: GrpcMethodType = 'unary';
-      if (method.clientStreaming && method.serverStreaming) {
-        methodType = 'bidirectional-streaming';
-      } else if (method.serverStreaming) {
-        methodType = 'server-streaming';
-      } else if (method.clientStreaming) {
-        methodType = 'client-streaming';
-      }
-      updateRequestForTab(activeTabId, { methodType });
+      updateRequestForTab(activeTabId, { methodType: grpcMethodType(method) });
       if (method.inputMessageSchema && method.inputMessageSchema.fields.length > 0) {
         // Auto-discovery re-selects the current method after every remount
         // (tab switches included). Only regenerate the template when the
@@ -659,6 +652,7 @@ function GrpcRequestBuilder() {
               onServiceChange={handleServiceChange}
               onMethodChange={handleMethodChange}
               onMethodTypeChange={handleMethodTypeChange}
+              onClear={() => schemaDrift.clearUpload(reflectionServices)}
             />
           </div>
 

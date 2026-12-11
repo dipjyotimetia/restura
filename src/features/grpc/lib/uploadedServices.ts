@@ -5,7 +5,13 @@
  * picker and request-template generation treat both sources alike.
  */
 import { descriptorsFromProtoFiles } from '@shared/protocol/grpc-registry';
-import type { GrpcSchemaSnapshot, ReflectionMethodInfo, ReflectionServiceInfo } from '@/types';
+import type {
+  GrpcMethodType,
+  GrpcRequest,
+  GrpcSchemaSnapshot,
+  ReflectionMethodInfo,
+  ReflectionServiceInfo,
+} from '@/types';
 import { uploadedDescriptors } from './protoUpload';
 import {
   cacheMessageTypes,
@@ -81,4 +87,31 @@ export function servicesFromUploadedSchema(
     // An unparsable upload was already reported by the uploader.
     return [];
   }
+}
+
+/** Call type of a method from its streaming flags. */
+export function grpcMethodType(method: {
+  clientStreaming?: boolean;
+  serverStreaming?: boolean;
+}): GrpcMethodType {
+  if (method.clientStreaming && method.serverStreaming) return 'bidirectional-streaming';
+  if (method.serverStreaming) return 'server-streaming';
+  if (method.clientStreaming) return 'client-streaming';
+  return 'unary';
+}
+
+/**
+ * Request patch for "Clear uploaded schema": drops the upload, and with it the
+ * services it contributed to the picker. Reflection's services stay. The
+ * selected service/method are reset only when reflection does not offer that
+ * service, so a request pointed at a reflected service keeps its selection.
+ */
+export function uploadClearPatch(
+  request: Pick<GrpcRequest, 'service'>,
+  reflected: readonly Pick<ReflectionServiceInfo, 'fullName'>[]
+): Pick<GrpcRequest, 'schema'> & Partial<Pick<GrpcRequest, 'service' | 'method'>> {
+  const reflectedSelection = reflected.some((s) => s.fullName === request.service);
+  return reflectedSelection
+    ? { schema: undefined }
+    : { schema: undefined, service: '', method: '' };
 }
