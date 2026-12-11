@@ -28,6 +28,7 @@ import {
   type McpResolvedCallMeta,
   mcpUnresolvedWarning,
 } from '@/features/mcp/lib/mcpArgumentVariables';
+import { recordMcpCall } from '@/features/mcp/lib/mcpCallHistory';
 import {
   type McpCall,
   McpClient,
@@ -35,7 +36,6 @@ import {
   type McpLogLevel,
 } from '@/features/mcp/lib/mcpClient';
 import { pushMcpRoots } from '@/features/mcp/lib/mcpClientRequests';
-import { mirrorMcpCallToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
 import { supportsMcpServerEvents } from '@/features/mcp/lib/mcpEventBridge';
 import { errorEntry } from '@/features/mcp/lib/mcpNotifications';
 import {
@@ -302,8 +302,8 @@ export default function McpRequestBuilder() {
     });
   };
 
-  // Keep the store log and unified console in one callback so every interactive
-  // MCP invocation has identical result visibility.
+  // Keep the store log, unified console and History (#904) in one callback so
+  // every interactive MCP invocation has identical result visibility.
   // stdio has no URL; label console entries by command only (args may hold secrets).
   const consoleUrl =
     request.transport === 'stdio' ? `stdio:${request.stdio?.command ?? ''}` : request.url;
@@ -337,7 +337,7 @@ export default function McpRequestBuilder() {
       durationMs: result.durationMs,
     });
 
-    mirrorMcpCallToConsole({ method, params, result, consoleUrl, requestId: active.id, request });
+    recordMcpCall({ method, params, result, consoleUrl, requestId: active.id, request });
   };
 
   const handleConnect = async () => {

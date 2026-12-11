@@ -349,7 +349,7 @@ describe('SseClient behaviour', () => {
     expect(manager.connect).toHaveBeenCalled();
   });
 
-  it('records one redacted history entry once the stream connects (S14)', async () => {
+  it('records one redacted history entry when the stream ends, with its events (S14, #904)', async () => {
     const user = userEvent.setup();
     await useHistoryStore.persist.rehydrate();
     useHistoryStore.setState({ history: [] });
@@ -367,11 +367,26 @@ describe('SseClient behaviour', () => {
     });
     act(() => {
       useSseStore.getState().updateConnectionStatus(activeId(), 'connected');
+      useSseStore.getState().appendEvents(activeId(), [
+        { event: 'tick', data: '1' },
+        { event: 'tick', data: '2' },
+      ]);
+      useSseStore.getState().appendSystem(activeId(), 'note');
+    });
+    // Still streaming: nothing written yet; auto-reconnects stay in one session.
+    expect(useHistoryStore.getState().history).toHaveLength(0);
+    act(() => {
+      useSseStore.getState().updateConnectionStatus(activeId(), 'disconnected');
     });
     const history = useHistoryStore.getState().history;
     expect(history).toHaveLength(1);
     expect(history[0]?.request.type).toBe('sse');
     expect(history[0]?.resolvedUrl).toBe('https://stream.example.com/events?topic=news');
+    expect(history[0]?.session).toMatchObject({ sent: 0, received: 2, omitted: 0 });
+    expect(history[0]?.session?.sample.map((m) => [m.label, m.preview])).toEqual([
+      ['tick', '1'],
+      ['tick', '2'],
+    ]);
     expect(JSON.stringify(history[0])).not.toContain('inline-secret');
   });
 
@@ -386,6 +401,9 @@ describe('SseClient behaviour', () => {
     unmount(); // e.g. the user switched to a non-SSE tab before it connected
     act(() => {
       useSseStore.getState().updateConnectionStatus(connectionId, 'connected');
+    });
+    act(() => {
+      useSseStore.getState().updateConnectionStatus(connectionId, 'disconnected');
     });
     expect(useHistoryStore.getState().history).toHaveLength(1);
   });

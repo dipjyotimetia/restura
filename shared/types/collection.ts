@@ -1,8 +1,7 @@
 import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig } from './auth';
 import type { KeyValue } from './common';
-import type { Response } from './http';
-import type { CollectionRequest, Request } from './request';
+import type { CollectionRequest } from './request';
 
 /** A variable that belongs to an environment, collection, or folder scope. */
 export interface ScopedVariable extends KeyValue {
@@ -96,21 +95,6 @@ export interface Collection {
    */
   preRequestScript?: string;
   testScript?: string;
-}
-
-export interface HistoryItem {
-  id: string;
-  request: Request;
-  response?: Response;
-  timestamp: number;
-  /**
-   * The request URL with `{{variables}}` substituted, i.e. what actually went
-   * out on the wire. Display-only — `request.url` keeps the original
-   * (possibly templated) value so reopening/replaying this entry still
-   * targets whichever environment is active, rather than the one active when
-   * the request was originally sent. Absent for non-HTTP request types.
-   */
-  resolvedUrl?: string;
 }
 
 /**
