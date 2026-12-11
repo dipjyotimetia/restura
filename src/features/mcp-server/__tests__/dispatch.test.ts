@@ -334,6 +334,38 @@ describe('dispatchTool — get_history', () => {
     expect(probe('q=x')).toHaveLength(1);
   });
 
+  it('lists streaming-session entries, including ones with no URL (#904)', () => {
+    const history = [
+      {
+        id: 'h-kafka',
+        request: {
+          id: 'k',
+          name: 'Orders',
+          type: 'kafka',
+          connection: { bootstrapBrokers: ['broker:9092'] },
+        },
+        session: { startedAt: 1, endedAt: 2, sent: 1, received: 0, sample: [], omitted: 1 },
+        timestamp: 1700003000,
+      },
+      {
+        id: 'h-ws',
+        request: { id: 'w', name: 'Feed', type: 'websocket', url: 'wss://feed.test/live' },
+        timestamp: 1700002000,
+      },
+    ] as unknown as HistoryItem[];
+    const r = dispatchTool('get_history', { filter: 'feed' }, buildContext({ history }));
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const entries = (r.data as { entries: Array<{ type: string; url: string }> }).entries;
+    expect(entries.map((e) => e.type)).toEqual(['websocket']);
+    const all = dispatchTool('get_history', {}, buildContext({ history }));
+    if (!all.ok) throw new Error(all.error);
+    expect((all.data as { entries: Array<{ type: string }> }).entries.map((e) => e.type)).toEqual([
+      'kafka',
+      'websocket',
+    ]);
+  });
+
   it('rejects out-of-range limit', () => {
     const r1 = dispatchTool('get_history', { limit: 0 }, buildContext());
     const r2 = dispatchTool('get_history', { limit: 1001 }, buildContext());

@@ -103,8 +103,8 @@ export default function SseClient() {
   const [codeOpen, setCodeOpen] = useState(false);
   const cleartextGuard = useCleartextCredentialsGuard();
 
-  // History (S14): queueSseHistory records one entry per user-started stream
-  // when it first connects, even if its tab is in the background by then.
+  // History (S14, #904): queueSseHistory records one entry per user-started stream
+  // when it ends, even if its tab is in the background by then.
   useConnectionStatusAnnouncements('Event stream', active?.status);
 
   const isConnected = active?.status === 'connected';
