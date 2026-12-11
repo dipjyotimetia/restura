@@ -560,6 +560,14 @@ describe('mqtt-handler — MQTT gap epic (#850)', () => {
       expect(client.unsubscribe).toHaveBeenCalled();
     });
 
+    it('settles at the timeout even when SUBACK never arrives', async () => {
+      const { event, client } = await connected();
+      client.subscribe.mockImplementationOnce(() => client);
+      const res = await handlerFor(IPC.mqtt.request)(event, request({ timeoutMs: 100 }));
+      expect(res).toMatchObject({ success: false, timedOut: true });
+      expect(client.publish).not.toHaveBeenCalled();
+    });
+
     it('cancels on request and on disconnect', async () => {
       const { event, client } = await connected();
       const pending = handlerFor(IPC.mqtt.request)(event, request());

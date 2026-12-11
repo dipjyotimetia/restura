@@ -126,6 +126,21 @@ describe('websocketManager on Electron', () => {
       expect(status(id)).toBe('connecting');
     });
 
+    it('drops frames of the previous socket that arrive before the new attempt opens', () => {
+      websocketManager.connect(id, 'ws://example.com');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      websocketManager.connect(id, 'ws://example.com/2');
+      // Queued before main processed the old socket's disconnect.
+      api.emit(`ws:message:${id}`, { type: 'text', data: 'from-old-socket' });
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      api.emit(`ws:message:${id}`, { type: 'text', data: 'from-new-socket' });
+      websocketManager.disconnect(id);
+      const received = (conn(id)?.messages ?? [])
+        .filter((m) => m.type === 'received')
+        .map((m) => m.content);
+      expect(received).toEqual(['from-new-socket']);
+    });
+
     it('marks the connection disconnected when main rejects the connect', async () => {
       api.connect.mockResolvedValueOnce({ success: false, error: 'URL rejected by SSRF policy' });
       websocketManager.connect(id, 'ws://example.com');

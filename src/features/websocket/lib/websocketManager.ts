@@ -14,6 +14,7 @@ import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
+import { reportRefusedSend } from './reportRefusedSend';
 import {
   attachControlFrameListeners,
   clearPingRtt,
@@ -208,6 +209,8 @@ class WebSocketManager {
       };
 
       ws.onmessage = (event) => {
+        // A socket replaced by a newer attempt on this id must not write into it.
+        if (this.connections.get(connectionId) !== ws) return;
         if (event.data instanceof ArrayBuffer) {
           // Binary message
           const hexString = this.arrayBufferToHex(event.data);
@@ -423,14 +426,22 @@ class WebSocketManager {
     this.electronConnections.add(connectionId);
     this.electronAttempts.set(connectionId, attempt);
     const isLive = () => this.electronAttempts.get(connectionId) === attempt;
+    // Frames the previous socket sent before main processed its disconnect are
+    // still queued on this id's channel when a fast reconnect rebinds it. Main
+    // emits this attempt's `open` before any of its frames, so anything that
+    // arrives earlier belongs to the old socket.
+    let opened = false;
 
     wsChannels.bind(connectionId, {
       open: (payload) => {
         // #923: main forwards the negotiated subprotocol + extensions.
         const open = (payload ?? {}) as { protocol?: string; extensions?: string };
-        if (isLive()) this.handleOpen(connectionId, url, open.protocol, open.extensions);
+        if (!isLive()) return;
+        opened = true;
+        this.handleOpen(connectionId, url, open.protocol, open.extensions);
       },
       message: (payload) => {
+        if (!isLive() || !opened) return;
         const msg = payload as { type: 'text' | 'binary'; data: string };
         const s = useWebSocketStore.getState();
         if (msg.type === 'binary') {
@@ -456,6 +467,7 @@ class WebSocketManager {
         }
       },
       error: (payload) => {
+        if (!isLive()) return;
         const err = payload as { message: string };
         useWebSocketStore.getState().addMessage(connectionId, 'system', `Error: ${err.message}`);
       },
@@ -696,27 +708,6 @@ class WebSocketManager {
       this.startHeartbeat(connectionId, interval, message);
     }
   }
-}
-
-/**
- * Main answers ws:send asynchronously; the frame is logged as sent when handed
- * over (keeping transcript order), so a refusal — not connected, a payload the
- * IPC schema rejects, a socket write error — is reported right after it.
- */
-function reportRefusedSend(
-  connectionId: string,
-  result: Promise<{ success: boolean; error?: string }>
-): void {
-  const report = (reason: string) =>
-    useWebSocketStore
-      .getState()
-      .addMessage(connectionId, 'system', `Send failed: ${reason} — the frame above was not sent`);
-  Promise.resolve(result).then(
-    (res) => {
-      if (!res?.success) report(res?.error ?? 'refused by the desktop app');
-    },
-    (err: unknown) => report(err instanceof Error ? err.message : String(err))
-  );
 }
 
 export const websocketManager = new WebSocketManager();

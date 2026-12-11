@@ -102,6 +102,14 @@ describe('websocketProtocol.startStream (web)', () => {
     expect((await pending).done).toBe(true);
   });
 
+  it('yields binary frames as base64, the same representation as the desktop path', async () => {
+    const { handle, sock } = await opened();
+    expect((sock as unknown as { binaryType?: string }).binaryType).toBe('arraybuffer');
+    const it = handle.events[Symbol.asyncIterator]();
+    sock.onmessage?.({ data: new Uint8Array([0, 1, 2]).buffer });
+    expect((await it.next()).value).toBe('AAEC');
+  });
+
   it('send only writes while the socket is open', async () => {
     const { handle, sock } = await opened();
     handle.send('hi');

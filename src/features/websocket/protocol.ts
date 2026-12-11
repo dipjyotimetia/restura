@@ -13,6 +13,7 @@
  * subprotocols field is unused in v1 — both are omitted from the
  * inline shape rather than silently dropped.
  */
+import { encodeWsBinaryFrame } from '@shared/protocol/ws-binary-codec';
 import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
@@ -81,9 +82,15 @@ async function websocketStartStream(
   const sequence = createStreamSequence<unknown>();
   let openError: Error | null = null;
 
+  // Binary frames are yielded as base64 strings on every backend: the desktop
+  // path receives them that way over IPC (shared ws-binary-codec) and the CLI
+  // reports them as base64 too. A Blob would also not survive serialisation.
+  socket.binaryType = 'arraybuffer';
   socket.onmessage = (e) => {
     let parsed: unknown = e.data;
-    if (typeof e.data === 'string') {
+    if (e.data instanceof ArrayBuffer) {
+      parsed = encodeWsBinaryFrame(e.data);
+    } else if (typeof e.data === 'string') {
       try {
         parsed = JSON.parse(e.data);
       } catch {
@@ -236,6 +243,7 @@ async function websocketStartStreamElectron(
         },
         message: (payload) => {
           const msg = payload as { type: 'text' | 'binary'; data: string };
+          // Binary frames stay as main sent them: base64 (ws-binary-codec).
           let parsed: unknown = msg.data;
           if (msg.type === 'text') {
             try {
