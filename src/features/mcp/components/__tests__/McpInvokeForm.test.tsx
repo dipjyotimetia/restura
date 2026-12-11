@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { flattenMcpArgumentFields, McpInvokeForm } from '@/features/mcp/components/McpInvokeForm';
+import { mcpResolverForScope } from '@/features/mcp/lib/mcpArgumentVariables';
 import type { McpToolDescriptor } from '@/types';
 
 const tool: McpToolDescriptor = {
@@ -159,7 +160,7 @@ describe('McpInvokeForm', () => {
         onToolArgumentsChange={onToolArgumentsChange}
       />
     );
-    expect(screen.getByPlaceholderText('integer')).toHaveValue(3);
+    expect(screen.getByPlaceholderText('integer')).toHaveValue('3');
     rerender(
       <McpInvokeForm
         tab="tools"
@@ -326,7 +327,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     expect(mode).toHaveValue('deep');
     fireEvent.change(mode, { target: { value: 'fast' } });
     fireEvent.click(screen.getByRole('switch', { name: 'verbose' }));
-    expect(screen.getByRole('spinbutton', { name: 'limit' })).toHaveValue(10);
+    expect(screen.getByRole('textbox', { name: 'limit' })).toHaveValue('10');
     fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
     expect(onCall).toHaveBeenCalledWith(
       richTool,
@@ -340,9 +341,7 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
     render(
       <McpInvokeForm tab="tools" tool={richTool} prompt={null} onCall={onCall} onGet={vi.fn()} />
     );
-    const limit = screen.getByRole('spinbutton', { name: 'limit' });
-    expect(limit).toHaveAttribute('min', '1');
-    expect(limit).toHaveAttribute('max', '50');
+    const limit = screen.getByRole('textbox', { name: 'limit' });
     fireEvent.change(limit, { target: { value: '99' } });
     fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
     expect(onCall).not.toHaveBeenCalled();
@@ -391,5 +390,143 @@ describe('McpInvokeForm schema-aware fields (M8)', () => {
       />
     );
     expect(screen.getByText('This tool takes no arguments.')).toBeInTheDocument();
+  });
+});
+
+describe('McpInvokeForm {{var}} resolution (#890)', () => {
+  const scope = {
+    values: { n: '3', name: 'say "hi"', token: 's3cr3t', topic: 'weather' },
+    secretNames: new Set(['token']),
+    handleNames: new Set<string>(),
+  };
+  const getResolver = () => mcpResolverForScope(scope);
+  const typedTool: McpToolDescriptor = {
+    name: 'typed',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        limit: { type: 'integer' },
+        label: { type: 'string' },
+        key: { type: 'string' },
+        filter: { type: 'object' },
+      },
+    },
+  };
+
+  it('resolves field values before parsing, so {{n}} in a number field stays a number', async () => {
+    const onCall = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={typedTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+        getResolver={getResolver}
+      />
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), {
+      target: { value: '{{n}}' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'label' }), {
+      target: { value: 'for {{topic}} {{missing}}' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'key' }), {
+      target: { value: '{{token}}' },
+    });
+    fireEvent.change(screen.getByRole('textbox', { name: 'filter' }), {
+      target: { value: '{"q":"{{name}}","max":{{n}}}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    await waitFor(() => expect(onCall).toHaveBeenCalled());
+    expect(onCall).toHaveBeenCalledWith(
+      typedTool,
+      {
+        limit: 3,
+        label: 'for weather {{missing}}',
+        key: 's3cr3t',
+        filter: { q: 'say "hi"', max: 3 },
+      },
+      expect.any(AbortSignal),
+      {
+        display: {
+          limit: 3,
+          label: 'for weather {{missing}}',
+          key: '••••••',
+          filter: { q: 'say "hi"', max: 3 },
+        },
+        unresolved: ['missing'],
+      }
+    );
+  });
+
+  it('names unresolved tokens when a typed field cannot parse', () => {
+    const onCall = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={typedTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+        getResolver={getResolver}
+      />
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'limit' }), {
+      target: { value: '{{count}}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    expect(onCall).not.toHaveBeenCalled();
+    expect(screen.getByRole('alert')).toHaveTextContent('{{count}}');
+  });
+
+  it('resolves raw JSON arguments JSON-aware and masks secrets in the logged copy', async () => {
+    const onCall = vi.fn();
+    const rawTool: McpToolDescriptor = { name: 'raw' };
+    render(
+      <McpInvokeForm
+        tab="tools"
+        tool={rawTool}
+        prompt={null}
+        onCall={onCall}
+        onGet={vi.fn()}
+        getResolver={getResolver}
+      />
+    );
+    fireEvent.change(screen.getByRole('textbox', { name: 'Arguments (JSON)' }), {
+      target: { value: '{"n":{{n}},"name":"{{name}}","key":"{{token}}"}' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    await waitFor(() => expect(onCall).toHaveBeenCalled());
+    expect(onCall).toHaveBeenCalledWith(
+      rawTool,
+      { n: 3, name: 'say "hi"', key: 's3cr3t' },
+      expect.any(AbortSignal),
+      { display: { n: 3, name: 'say "hi"', key: '••••••' }, unresolved: [] }
+    );
+  });
+
+  it('resolves prompt arguments and passes the masked copy', async () => {
+    const onGet = vi.fn();
+    render(
+      <McpInvokeForm
+        tab="prompts"
+        tool={null}
+        prompt={{ name: 'greet', arguments: [{ name: 'who' }, { name: 'secret' }] }}
+        onCall={vi.fn()}
+        onGet={onGet}
+        getResolver={getResolver}
+      />
+    );
+    fireEvent.change(screen.getByLabelText('who'), { target: { value: '{{topic}}' } });
+    fireEvent.change(screen.getByLabelText('secret'), { target: { value: '{{token}}' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke' }));
+    await waitFor(() => expect(onGet).toHaveBeenCalled());
+    expect(onGet).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'greet' }),
+      { who: 'weather', secret: 's3cr3t' },
+      expect.any(AbortSignal),
+      { display: { who: 'weather', secret: '••••••' }, unresolved: [] }
+    );
   });
 });

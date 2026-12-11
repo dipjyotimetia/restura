@@ -128,10 +128,9 @@ export function McpArgumentField({
           {...(field.sensitive ? { type: 'password', autoComplete: 'off' } : {})}
           {...(field.type === 'number' || field.type === 'integer'
             ? {
-                type: 'number',
-                step: field.type === 'integer' ? 1 : 'any',
-                ...(field.minimum !== undefined ? { min: field.minimum } : {}),
-                ...(field.maximum !== undefined ? { max: field.maximum } : {}),
+                // A text box, not type="number": it has to accept a `{{var}}`
+                // token (#890). Bounds are checked on Invoke and described below.
+                inputMode: field.type === 'integer' ? ('numeric' as const) : ('decimal' as const),
               }
             : {})}
           placeholder={field.type}

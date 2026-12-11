@@ -1,5 +1,4 @@
 import { useEffect, useRef, useState } from 'react';
-import { v4 as uuidv4 } from 'uuid';
 import { useOptionalAnnouncer } from '@/components/shared/AriaLiveAnnouncer';
 import { Floater } from '@/components/ui/spatial';
 import {
@@ -25,12 +24,18 @@ import { useMcpClientRequests } from '@/features/mcp/hooks/useMcpClientRequests'
 import { useMcpConnectionActions } from '@/features/mcp/hooks/useMcpConnectionActions';
 import { useMcpServerEvents } from '@/features/mcp/hooks/useMcpServerEvents';
 import {
+  getActiveMcpResolver,
+  type McpResolvedCallMeta,
+  mcpUnresolvedWarning,
+} from '@/features/mcp/lib/mcpArgumentVariables';
+import {
   type McpCall,
   McpClient,
   type McpCompletionRef,
   type McpLogLevel,
 } from '@/features/mcp/lib/mcpClient';
 import { pushMcpRoots } from '@/features/mcp/lib/mcpClientRequests';
+import { mirrorMcpCallToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
 import { supportsMcpServerEvents } from '@/features/mcp/lib/mcpEventBridge';
 import { errorEntry } from '@/features/mcp/lib/mcpNotifications';
 import {
@@ -47,9 +52,7 @@ import { type McpRoot, useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { previewConnectText, resolveMcpConnect } from '@/lib/shared/connectSpec';
 import { isElectron } from '@/lib/shared/platform';
-import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useActiveRequest, useActiveTabId } from '@/store/selectors';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { McpRequest } from '@/types';
 
@@ -306,10 +309,14 @@ export default function McpRequestBuilder() {
     request.transport === 'stdio' ? `stdio:${request.stdio?.command ?? ''}` : request.url;
   const logCall = (
     method: string,
-    params: unknown,
+    sentParams: unknown,
     result: McpCall,
-    outputSchema?: unknown
+    outputSchema?: unknown,
+    meta?: McpResolvedCallMeta<unknown>
   ): void => {
+    // `{{var}}` resolution (#890): log the masked copy and any literal tokens.
+    const params = meta ? meta.display : sentParams;
+    const warning = mcpUnresolvedWarning(meta?.unresolved);
     // #856: the desktop OAuth session lapsed and couldn't refresh — prompt a
     // fresh sign-in (Connect re-runs the browser flow).
     if (!result.ok && result.authRequired) {
@@ -319,6 +326,7 @@ export default function McpRequestBuilder() {
       method,
       params,
       ...(outputSchema !== undefined ? { outputSchema } : {}),
+      ...(warning ? { warning } : {}),
       ...(result.ok
         ? { result: result.result }
         : {
@@ -329,39 +337,7 @@ export default function McpRequestBuilder() {
       durationMs: result.durationMs,
     });
 
-    const body = JSON.stringify(
-      result.ok ? result.result : { error: result.error, jsonRpcError: result.jsonRpcError },
-      null,
-      2
-    );
-    useConsoleStore.getState().addEntry(
-      createProtocolConsoleEntry({
-        protocol: 'mcp',
-        method,
-        url: consoleUrl,
-        ...(params !== undefined ? { body: JSON.stringify(params, null, 2) } : {}),
-        response: {
-          id: uuidv4(),
-          requestId: active.id,
-          status: result.ok ? 200 : 0,
-          statusText: result.ok ? 'OK' : result.cancelled ? 'Cancelled' : (result.error ?? 'Error'),
-          headers: {},
-          body: body ?? '',
-          size: body ? new TextEncoder().encode(body).length : 0,
-          time: result.durationMs,
-          timestamp: Date.now(),
-        },
-        nativeDraft: {
-          kind: 'mcp',
-          credentialsOmitted: true,
-          url: request.url,
-          transport: request.transport,
-          headers: keyValuePairsToRecord(request.headers),
-          method,
-          ...(params !== undefined && { params: JSON.stringify(params, null, 2) }),
-        },
-      })
-    );
+    mirrorMcpCallToConsole({ method, params, result, consoleUrl, requestId: active.id, request });
   };
 
   const handleConnect = async () => {
@@ -463,6 +439,18 @@ export default function McpRequestBuilder() {
     const session = clientRef.current;
     if (active.status !== 'connected' || session?.connectionId !== active.id) return null;
     return session.client;
+  };
+
+  const readResource = async (uri: string) => {
+    persistOperation({ kind: 'resource', uri });
+    const client = getCurrentClient();
+    if (!client) return;
+    const { wire, display, unresolved } = getActiveMcpResolver()(uri);
+    const result = await client.readResource(wire);
+    logCall('resources/read', { uri }, result, undefined, {
+      display: { uri: display },
+      unresolved,
+    });
   };
 
   const eventsSupported = supportsMcpServerEvents();
@@ -609,13 +597,7 @@ export default function McpRequestBuilder() {
             onPromptSelect={(name) => {
               if (name !== selectedPromptName) persistOperation({ kind: 'prompt', name });
             }}
-            onReadResource={async (uri) => {
-              persistOperation({ kind: 'resource', uri });
-              const client = getCurrentClient();
-              if (!client) return;
-              const result = await client.readResource(uri);
-              logCall('resources/read', { uri }, result);
-            }}
+            onReadResource={readResource}
             onClearLog={() => clearLog(active.id)}
             onHide={() => setShowCatalog(false)}
             tab={discoveryTab}
@@ -647,13 +629,7 @@ export default function McpRequestBuilder() {
           {discoveryTab === 'templates' ? (
             <McpTemplateForm
               template={selectedTemplate}
-              onRead={async (uri) => {
-                persistOperation({ kind: 'resource', uri });
-                const client = getCurrentClient();
-                if (!client) return;
-                const result = await client.readResource(uri);
-                logCall('resources/read', { uri }, result);
-              }}
+              onRead={readResource}
               onComplete={
                 supportsCompletion
                   ? (uriTemplate, argument, context) =>
@@ -678,18 +654,19 @@ export default function McpRequestBuilder() {
                   persistOperation({ kind: 'prompt', name: selectedPromptName, arguments: args });
                 }
               }}
-              onCall={async (tool, args, signal) => {
+              getResolver={getActiveMcpResolver}
+              onCall={async (tool, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
                 const result = await client.callTool(tool.name, args, signal);
-                logCall(`tools/call:${tool.name}`, args, result, tool.outputSchema);
+                logCall(`tools/call:${tool.name}`, args, result, tool.outputSchema, meta);
                 announceToolResult(tool.name, result);
               }}
-              onGet={async (prompt, args, signal) => {
+              onGet={async (prompt, args, signal, meta) => {
                 const client = getCurrentClient();
                 if (!client) return;
                 const result = await client.getPrompt(prompt.name, args, signal);
-                logCall(`prompts/get:${prompt.name}`, args, result);
+                logCall(`prompts/get:${prompt.name}`, args, result, undefined, meta);
               }}
               onCompletePrompt={
                 supportsCompletion
