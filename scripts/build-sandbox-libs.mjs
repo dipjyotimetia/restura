@@ -65,6 +65,18 @@ const LIBRARIES = [
   { name: 'xml2js', entry: 'xml2js', globalName: '__sandboxLib_xml2js' },
 ];
 
+const shimAliases = {
+  fs: path.join(repoRoot, 'scripts/sandbox-shims/empty.js'),
+  path: path.join(repoRoot, 'scripts/sandbox-shims/path.js'),
+  stream: path.join(repoRoot, 'scripts/sandbox-shims/stream.js'),
+  crypto: path.join(repoRoot, 'scripts/sandbox-shims/crypto.js'),
+  timers: path.join(repoRoot, 'scripts/sandbox-shims/empty.js'),
+  events: path.join(repoRoot, 'scripts/sandbox-shims/events.js'),
+  string_decoder: path.join(repoRoot, 'scripts/sandbox-shims/string_decoder.js'),
+  util: path.join(repoRoot, 'scripts/sandbox-shims/util.js'),
+  buffer: path.join(repoRoot, 'scripts/sandbox-shims/buffer.js'),
+};
+
 /**
  * The sandbox prelude — Node-shim and ES2020 globals the libraries
  * assume exist. Runs *before* any library source. Kept tiny so it stays
@@ -229,20 +241,7 @@ async function bundleOne({ name, entry, globalName }) {
       // The 'sax' dependency that xml2js drags in references 'stream' /
       // 'string_decoder' / 'buffer'. Use external='*' would defeat the
       // bundle; instead, let esbuild substitute browser-empty shims.
-      alias: {
-        // Map Node built-ins to known browser-empty stubs so we don't fail
-        // to resolve. The bundled libs that need real implementations
-        // (rare) won't work; the rest carry on.
-        fs: path.join(repoRoot, 'scripts/sandbox-shims/empty.js'),
-        path: path.join(repoRoot, 'scripts/sandbox-shims/path.js'),
-        stream: path.join(repoRoot, 'scripts/sandbox-shims/stream.js'),
-        crypto: path.join(repoRoot, 'scripts/sandbox-shims/crypto.js'),
-        timers: path.join(repoRoot, 'scripts/sandbox-shims/empty.js'),
-        events: path.join(repoRoot, 'scripts/sandbox-shims/events.js'),
-        string_decoder: path.join(repoRoot, 'scripts/sandbox-shims/string_decoder.js'),
-        util: path.join(repoRoot, 'scripts/sandbox-shims/util.js'),
-        buffer: path.join(repoRoot, 'scripts/sandbox-shims/buffer.js'),
-      },
+      alias: shimAliases,
     });
     const code = result.outputFiles?.[0]?.text ?? '';
     if (!code) {
@@ -257,238 +256,10 @@ async function bundleOne({ name, entry, globalName }) {
   }
 }
 
-async function ensureShims() {
-  const shimDir = path.join(repoRoot, 'scripts/sandbox-shims');
-  if (!existsSync(shimDir)) await mkdir(shimDir, { recursive: true });
-  const empty = path.join(shimDir, 'empty.js');
-  const pathShim = path.join(shimDir, 'path.js');
-  const cryptoShim = path.join(shimDir, 'crypto.js');
-  if (!existsSync(empty)) {
-    await writeFile(empty, 'module.exports = {};\n');
-  }
-  if (!existsSync(pathShim)) {
-    await writeFile(
-      pathShim,
-      `// Browser shim — only what cheerio/xml2js/csv-parse exercise.
-function join() { return Array.prototype.slice.call(arguments).join('/'); }
-function resolve() { return Array.prototype.slice.call(arguments).join('/'); }
-module.exports = { join: join, resolve: resolve, sep: '/', basename: function (p) { return String(p).split('/').pop(); } };
-`
-    );
-  }
-  if (!existsSync(cryptoShim)) {
-    await writeFile(
-      cryptoShim,
-      `// Minimal crypto shim — uuid only needs randomFillSync / randomBytes
-// (randomUUID is supplied as a global by the prelude). QuickJS has
-// Math.random() (not cryptographically secure but acceptable inside a
-// sandbox where the host already prevents network egress).
-function randomFillSync(buf) {
-  for (var i = 0; i < buf.length; i++) buf[i] = Math.floor(Math.random() * 256);
-  return buf;
-}
-function randomBytes(n) {
-  var arr = new Uint8Array(n);
-  return randomFillSync(arr);
-}
-module.exports = { randomFillSync: randomFillSync, randomBytes: randomBytes };
-`
-    );
-  }
-
-  // Node 'events' — xml2js's parser inherits from EventEmitter. Minimal
-  // synchronous emitter (no removeAllListeners semantics, no once-arg
-  // protections) is enough for xml2js's `on('end', cb)` pattern.
-  const eventsShim = path.join(shimDir, 'events.js');
-  if (!existsSync(eventsShim)) {
-    await writeFile(
-      eventsShim,
-      `function EventEmitter() { this._listeners = {}; }
-EventEmitter.prototype.on = function (e, fn) {
-  (this._listeners[e] = this._listeners[e] || []).push(fn);
-  return this;
-};
-EventEmitter.prototype.addListener = EventEmitter.prototype.on;
-EventEmitter.prototype.once = function (e, fn) {
-  var self = this;
-  function w() { self.off(e, w); fn.apply(null, arguments); }
-  return self.on(e, w);
-};
-EventEmitter.prototype.off = function (e, fn) {
-  var l = this._listeners[e]; if (!l) return this;
-  this._listeners[e] = l.filter(function (f) { return f !== fn; });
-  return this;
-};
-EventEmitter.prototype.removeListener = EventEmitter.prototype.off;
-EventEmitter.prototype.emit = function (e) {
-  var l = (this._listeners[e] || []).slice();
-  var args = Array.prototype.slice.call(arguments, 1);
-  for (var i = 0; i < l.length; i++) l[i].apply(this, args);
-  return l.length > 0;
-};
-EventEmitter.prototype.removeAllListeners = function (e) {
-  if (e) delete this._listeners[e]; else this._listeners = {};
-  return this;
-};
-EventEmitter.prototype.setMaxListeners = function () { return this; };
-module.exports = EventEmitter;
-module.exports.EventEmitter = EventEmitter;
-module.exports.default = EventEmitter;
-`
-    );
-  }
-
-  // Node 'string_decoder' — iconv-lite imports StringDecoder for binary
-  // transcoding. The TextDecoder API gives us identical UTF-8 semantics
-  // for the common cases (postman-collection's encoding path).
-  const stringDecoderShim = path.join(shimDir, 'string_decoder.js');
-  if (!existsSync(stringDecoderShim)) {
-    await writeFile(
-      stringDecoderShim,
-      `function StringDecoder(encoding) { this.encoding = (encoding || 'utf-8').toLowerCase(); }
-StringDecoder.prototype.write = function (buf) {
-  if (typeof TextDecoder !== 'undefined') {
-    try { return new TextDecoder(this.encoding).decode(buf); } catch (e) {}
-  }
-  // Final fallback: byte-by-byte string.
-  var out = '';
-  for (var i = 0; i < (buf && buf.length || 0); i++) out += String.fromCharCode(buf[i]);
-  return out;
-};
-StringDecoder.prototype.end = function () { return ''; };
-module.exports = { StringDecoder: StringDecoder };
-`
-    );
-  }
-
-  // Node 'util' — postman-collection uses util.inherits / util.format /
-  // util.inspect. Minimal implementations cover the call sites we hit.
-  const utilShim = path.join(shimDir, 'util.js');
-  if (!existsSync(utilShim)) {
-    await writeFile(
-      utilShim,
-      `function inherits(ctor, superCtor) {
-  if (!superCtor || !superCtor.prototype) return;
-  ctor.super_ = superCtor;
-  ctor.prototype = Object.create(superCtor.prototype, {
-    constructor: { value: ctor, enumerable: false, writable: true, configurable: true }
-  });
-}
-function format(fmt) {
-  var args = Array.prototype.slice.call(arguments, 1);
-  if (typeof fmt !== 'string') {
-    return [fmt].concat(args).map(function (a) { return inspect(a); }).join(' ');
-  }
-  var i = 0;
-  return fmt.replace(/%[sdjifoO%]/g, function (m) {
-    if (m === '%%') return '%';
-    var v = args[i++];
-    switch (m) {
-      case '%s': return String(v);
-      case '%d': case '%i': case '%f': return Number(v);
-      case '%j': try { return JSON.stringify(v); } catch (e) { return '[circular]'; }
-      default: return inspect(v);
-    }
-  });
-}
-function inspect(v) { try { return JSON.stringify(v); } catch (e) { return String(v); } }
-function isArray(v) { return Array.isArray(v); }
-function isBuffer() { return false; }
-function isObject(v) { return v !== null && typeof v === 'object'; }
-function isString(v) { return typeof v === 'string'; }
-function isNumber(v) { return typeof v === 'number'; }
-function isBoolean(v) { return typeof v === 'boolean'; }
-function isFunction(v) { return typeof v === 'function'; }
-function isNull(v) { return v === null; }
-function isUndefined(v) { return v === undefined; }
-function isDate(v) { return v instanceof Date; }
-function isRegExp(v) { return v instanceof RegExp; }
-function deprecate(fn) { return fn; }
-module.exports = {
-  inherits: inherits, format: format, inspect: inspect,
-  isArray: isArray, isBuffer: isBuffer, isObject: isObject,
-  isString: isString, isNumber: isNumber, isBoolean: isBoolean,
-  isFunction: isFunction, isNull: isNull, isUndefined: isUndefined,
-  isDate: isDate, isRegExp: isRegExp, deprecate: deprecate,
-  promisify: function (fn) { return function () {
-    var self = this, args = Array.prototype.slice.call(arguments);
-    return new Promise(function (resolve, reject) {
-      args.push(function (err, res) { err ? reject(err) : resolve(res); });
-      fn.apply(self, args);
-    });
-  }; }
-};
-`
-    );
-  }
-
-  // Node 'stream' — minimal Readable/Writable for libraries that probe
-  // for stream.Readable.prototype. The sandboxed code paths we exercise
-  // don't actually drive a stream; they just need the constructor to
-  // exist so Object.create / inherits chains resolve.
-  const streamShim = path.join(shimDir, 'stream.js');
-  if (!existsSync(streamShim)) {
-    await writeFile(
-      streamShim,
-      `function noop() {}
-function Stream() {}
-Stream.prototype.pipe = noop;
-Stream.prototype.on = noop;
-Stream.prototype.write = noop;
-Stream.prototype.end = noop;
-Stream.prototype.emit = noop;
-function Readable() { Stream.call(this); }
-Readable.prototype = Object.create(Stream.prototype);
-function Writable() { Stream.call(this); }
-Writable.prototype = Object.create(Stream.prototype);
-function Transform() { Stream.call(this); }
-Transform.prototype = Object.create(Stream.prototype);
-function PassThrough() { Stream.call(this); }
-PassThrough.prototype = Object.create(Stream.prototype);
-module.exports = {
-  Stream: Stream, Readable: Readable, Writable: Writable,
-  Transform: Transform, PassThrough: PassThrough
-};
-module.exports.default = Stream;
-`
-    );
-  }
-
-  // Node 'buffer' — Postman libs (csv-parse, postman-collection) probe
-  // for Buffer.isBuffer / Buffer.from. We delegate to Uint8Array so the
-  // checks succeed without dragging in a real polyfill.
-  const bufferShim = path.join(shimDir, 'buffer.js');
-  if (!existsSync(bufferShim)) {
-    await writeFile(
-      bufferShim,
-      `var Buffer = {
-  isBuffer: function (v) { return v && typeof v === 'object' && v.byteLength !== undefined; },
-  from: function (data, enc) {
-    if (typeof data === 'string') {
-      var arr = new Uint8Array(data.length);
-      for (var i = 0; i < data.length; i++) arr[i] = data.charCodeAt(i) & 0xff;
-      return arr;
-    }
-    return new Uint8Array(data || 0);
-  },
-  alloc: function (n) { return new Uint8Array(n); },
-  allocUnsafe: function (n) { return new Uint8Array(n); },
-  byteLength: function (s) { return typeof s === 'string' ? s.length : (s && s.byteLength) || 0; },
-  concat: function (arr) {
-    var total = 0; for (var i = 0; i < arr.length; i++) total += arr[i].length;
-    var out = new Uint8Array(total); var off = 0;
-    for (var j = 0; j < arr.length; j++) { out.set(arr[j], off); off += arr[j].length; }
-    return out;
-  }
-};
-module.exports = { Buffer: Buffer };
-`
-    );
-  }
-}
-
 async function main() {
-  await ensureShims();
+  for (const shim of new Set(Object.values(shimAliases))) {
+    if (!existsSync(shim)) throw new Error(`Missing sandbox shim: ${shim}`);
+  }
   await mkdir(outDir, { recursive: true });
 
   /** @type {Record<string, string>} */

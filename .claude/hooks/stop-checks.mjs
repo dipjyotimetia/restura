@@ -109,6 +109,7 @@ const isTypedSource = (p) => /\.(ts|tsx|mts|cts)$/.test(p) && TS_ROOTS.some((r) 
 const DESKTOP_PREFIXES = ['electron/'];
 const DESKTOP_FILES = new Set([
   'electron-builder.json',
+  'scripts/smoke-electron.mjs',
   'scripts/smoke-packaged-electron.mjs',
   'scripts/smoke-unpacked-electron.mjs',
   'scripts/verify-packaged-main-requires.mjs',

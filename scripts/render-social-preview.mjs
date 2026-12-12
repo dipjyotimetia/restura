@@ -2,6 +2,7 @@
 // Uses Chromium (Playwright) for correct color-emoji rendering.
 // Renders at 2x then downsamples to 1280x640 for supersampled crispness.
 
+import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -21,31 +22,34 @@ const W = 1280;
 const H = 640;
 const SCALE = 2; // supersample
 
-const browser = await chromium.launch();
-const page = await browser.newPage({
-  viewport: { width: W, height: H },
-  deviceScaleFactor: SCALE,
-});
-await page.goto(`file://${htmlPath}`, { waitUntil: 'networkidle' });
-// Ensure emoji fonts are fully loaded + laid out.
-await page.evaluate(() => document.fonts.ready);
-await page.waitForTimeout(150);
+async function capturePreview() {
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({
+      viewport: { width: W, height: H },
+      deviceScaleFactor: SCALE,
+    });
+    await page.goto(`file://${htmlPath}`, { waitUntil: 'networkidle' });
+    // Ensure emoji fonts are fully loaded + laid out.
+    await page.evaluate(() => document.fonts.ready);
+    await page.waitForTimeout(150);
 
-const tmpPath = resolve(root, '.social-preview-2x.png');
-await page.screenshot({
-  path: tmpPath,
-  type: 'png',
-  clip: { x: 0, y: 0, width: W, height: H },
-  omitBackground: false,
-});
-await browser.close();
+    return await page.screenshot({
+      type: 'png',
+      clip: { x: 0, y: 0, width: W, height: H },
+      omitBackground: false,
+    });
+  } finally {
+    await browser.close();
+  }
+}
 
 // Downsample 2x -> 1x with Lanczos + light sharpen for crisp text.
-const { spawnSync } = await import('node:child_process');
+const screenshot = await capturePreview();
 const magick = spawnSync(
   'magick',
-  [tmpPath, '-filter', 'Lanczos', '-resize', `${W}x${H}`, '-unsharp', '0x0.7+0.25+0', outPath],
-  { stdio: 'inherit' }
+  ['png:-', '-filter', 'Lanczos', '-resize', `${W}x${H}`, '-unsharp', '0x0.7+0.25+0', outPath],
+  { input: screenshot, stdio: ['pipe', 'inherit', 'inherit'] }
 );
 
 if (magick.status !== 0) {
@@ -53,6 +57,4 @@ if (magick.status !== 0) {
   process.exit(magick.status ?? 1);
 }
 
-const { rmSync } = await import('node:fs');
-rmSync(tmpPath, { force: true });
 console.log(`Wrote ${outPath} (${W}x${H})`);
