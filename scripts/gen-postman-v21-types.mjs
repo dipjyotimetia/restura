@@ -2,6 +2,8 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { dirname } from 'node:path';
 import { compile } from 'json-schema-to-typescript';
 
+import { prefixPostmanTypes } from './prefix-postman-types.mjs';
+
 const SCHEMA = 'vendor/postman/v2.1.0/schema.json';
 const OUT = 'shared/collections/postman/v21-types.ts';
 
@@ -90,7 +92,7 @@ const pascal = (k) => k.replace(/(^|-)(\w)/g, (_, __, c) => c.toUpperCase());
 for (const [key, def] of Object.entries(schema.definitions ?? {})) def.title = pascal(key);
 schema.title = 'Collection';
 
-let ts = await compile(schema, 'Collection', {
+const ts = await compile(schema, 'Collection', {
   bannerComment: banner,
   unreachableDefinitions: true,
   additionalProperties: false,
@@ -99,22 +101,8 @@ let ts = await compile(schema, 'Collection', {
   cwd: dirname(SCHEMA),
 });
 
-// Prefix every generated top-level declaration with `PostmanV21` so the Postman
-// wire-spec names never collide with the app-domain types in `shared/types`.
-// Word-boundaried so declarations and references rename together. The root
-// compiles to `Collection`; it becomes `PostmanV21Collection`.
-const names = [...ts.matchAll(/^export (?:interface|type) (\w+)/gm)].map((m) => m[1]);
-const isComment = (line) => /^\s*(\/\*|\*|\/\/)/.test(line);
-const renames = names
-  .filter((n) => !n.startsWith('PostmanV21'))
-  .map((n) => ({ re: new RegExp(`\\b${n}\\b`, 'g'), to: `PostmanV21${n}` }));
-ts = ts
-  .split('\n')
-  .map((line) =>
-    isComment(line) ? line : renames.reduce((l, { re, to }) => l.replace(re, () => to), line)
-  )
-  .join('\n');
+const prefixed = prefixPostmanTypes(ts, 'PostmanV21');
 
 await mkdir(dirname(OUT), { recursive: true });
-await writeFile(OUT, ts);
-console.log('Wrote', OUT, ts.split('\n').length, 'lines');
+await writeFile(OUT, prefixed);
+console.log('Wrote', OUT, prefixed.split('\n').length, 'lines');
