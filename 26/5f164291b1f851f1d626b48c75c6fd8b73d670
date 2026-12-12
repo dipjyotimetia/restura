@@ -1,0 +1,44 @@
+scripts/render-social-preview.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 5,25-45,48,51-52
+scripts/smoke-unpacked-electron.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 9,14-15,42-43,46-49
+.agents/skills/ship-check/SKILL.md
+  s_3d47442fb8a5c3::t_7447649e5fbb43 28
+scripts/build-sandbox-libs.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 68-79,244,260-262
+scripts/smoke-electron.mjs
+  s_3d47442fb8a5c3::t_de4c65bc96b351 30-32,46,48-53,56,70-71
+  s_3d47442fb8a5c3::t_7447649e5fbb43 1-29,36-45,47,54-55,62-69,72-73
+  s_3d47442fb8a5c3::t_832ad1466b9fc2 57-61
+  s_3d47442fb8a5c3::t_6e8a461b747143 33-35
+.github/workflows/ci.yml
+  s_3d47442fb8a5c3::t_7447649e5fbb43 66
+scripts/prefix-postman-types.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 1-13
+scripts/gen-postman-v3-types.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 5-6,17,25,28-29
+.claude/hooks/stop-checks.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 112
+REVIEW.md
+  s_3d47442fb8a5c3::t_7447649e5fbb43 45
+scripts/gen-postman-v21-types.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 5-6,95,104,107-108
+scripts/smoke-packaged-electron.mjs
+  s_3d47442fb8a5c3::t_7447649e5fbb43 9,45
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "265f164291b1f851f1d626b48c75c6fd8b73d670",
+  "prompts": {},
+  "sessions": {
+    "s_3d47442fb8a5c3": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a268f5-21d2-7d53-86cf-b0dde5c0e4ff",
+        "model": "gpt-6.2-astra"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
