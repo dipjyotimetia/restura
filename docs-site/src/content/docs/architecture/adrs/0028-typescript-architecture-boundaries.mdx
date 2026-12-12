@@ -37,4 +37,11 @@ The Electron preload, IPC validators, and renderer API declaration are composed 
 - **Forbidden config key:** `DEV_BYPASS_AUTH` in any `wrangler*.json*` fails.
 - **New ratchets:** direct `localStorage` use in renderer and `shared` code, and inline `ipcMain` handlers that do not go through `createValidated*`. Both may only decrease.
 
+### Amendment 2026-12-11
+
+The ceiling for new production TypeScript files is lowered from 800 to 600 lines (`maxNewProductionFileLines` in `scripts/architecture.config.mts`). Many modules had grown to just under 800 (about 30 sat between 750 and 800 lines), so the old ceiling no longer pushed splits.
+
+- The 72 production files above 600 lines on that day are pinned in `grandfatheredFileLines` at their exact size, using the existing exact, non-growing cap mechanism: a file over its pin fails, a file under it is a warning until `npm run architecture:tighten` lowers the pin, and the entry is removed once the file fits under 600.
+- A file split out of a grandfathered module is new code and gets the 600-line ceiling.
+
 The executable policy lives in `scripts/architecture.config.mts`; its behavior is covered by `tests/architecture-policy.test.ts`.

@@ -20,6 +20,23 @@ import { getPostmanSidecar, type PostmanSidecar } from './sidecar';
  */
 
 /**
+ * The OpenCollection auth type of a WebSocket item whose typed auth is unset
+ * while its verbatim `_oc` bag holds a configured `websocket.auth`: an item
+ * imported before WebSocket auth was modelled (#894), or a type Restura can't
+ * map. Without this it would silently inherit its folder's auth instead.
+ */
+function ocWebSocketAuthType(node: object): string | undefined {
+  const n = node as { _oc?: unknown; request?: { type?: string; auth?: AuthConfig } };
+  if (n.request?.type !== 'websocket' || isConfiguredAuth(n.request.auth)) return undefined;
+  const oc = n._oc as { websocket?: { auth?: unknown } } | undefined;
+  const auth = oc && typeof oc === 'object' ? oc.websocket?.auth : undefined;
+  const type = auth && typeof auth === 'object' ? (auth as { type?: unknown }).type : undefined;
+  return typeof type === 'string' && type !== '' && type !== 'none' && type !== 'inherit'
+    ? type
+    : undefined;
+}
+
+/**
  * THE predicate for "this node's Postman auth could not be imported"
  * (#1202; also used by the CLI runner and the #1201 exporter — keep the name
  * and signature stable).
@@ -28,21 +45,31 @@ import { getPostmanSidecar, type PostmanSidecar } from './sidecar';
  * with `auth` / `request.auth` and a `_postman` sidecar). Returns the Postman
  * auth type (e.g. `"hawk"`) when the node carries a `_postman.auth` sidecar
  * that is NOT bag-only (bag-only = broker presets / placeholders, whose auth
- * never had a typed model) and its own auth is not configured — i.e. the
+ * never had a typed model; a WebSocket item's bag-only auth predates its typed
+ * auth and does count) and its own auth is not configured — i.e. the
  * unsupported type was imported as `none`. Approximated types (OAuth2
  * implicit, OAuth1 RSA, …) also keep a sidecar but map to a configured auth,
  * so they return `undefined`. Never returns credential values.
  */
 export function hasUnsupportedPostmanAuth(node: object): string | undefined {
   const sidecar = getPostmanSidecar(node);
-  if (!sidecar?.auth || sidecar.authBagOnly) return undefined;
-  const n = node as { auth?: AuthConfig; request?: { auth?: AuthConfig } };
+  const oc = ocWebSocketAuthType(node);
+  if (oc) return `opencollection:${oc}`;
+  const n = node as { auth?: AuthConfig; request?: { auth?: AuthConfig; type?: string } };
+  // A WebSocket item imported before it had typed auth (#894) kept its Postman
+  // auth bag-only: it now inherits folder auth, so its own is unsupported, not ignored.
+  const bagOnlyIgnored = sidecar?.authBagOnly && n.request?.type !== 'websocket';
+  if (!sidecar?.auth || bagOnlyIgnored) return undefined;
   const own = n.request && typeof n.request === 'object' ? n.request.auth : n.auth;
   if (isConfiguredAuth(own)) return undefined;
   const type =
     sidecar.auth && typeof sidecar.auth === 'object'
       ? (sidecar.auth as { type?: unknown }).type
       : undefined;
+  // Postman `inherit` / `noauth` kept bag-only means "use the folder's auth".
+  if (sidecar.authBagOnly && (type === 'inherit' || type === 'noauth' || type === 'none')) {
+    return undefined;
+  }
   return typeof type === 'string' && type !== '' ? type : 'unknown';
 }
 
@@ -76,6 +103,9 @@ const ORIGIN_LABEL: Record<NoauthOrigin, string> = {
 
 /** Tool label + bare type for an unsupported type; importers namespace theirs (`bruno:x`). */
 function sourceOfType(type: string): { label: string; type: string } {
+  if (type.startsWith('opencollection:')) {
+    return { label: 'OpenCollection', type: type.slice('opencollection:'.length) };
+  }
   for (const origin of Object.keys(ORIGIN_LABEL) as NoauthOrigin[]) {
     const prefix = `${origin}:`;
     if (type.startsWith(prefix) && type.length > prefix.length) {
@@ -200,18 +230,20 @@ export function postmanBlockedReasonFor(
  */
 export function postmanGuardMarkers(node: object): PostmanSidecar | undefined {
   const sidecar = getPostmanSidecar(node);
-  if (!sidecar) return undefined;
+  // An OpenCollection WebSocket item's unsupported auth lives in `_oc`, not in
+  // a sidecar: keep it as a marker too, or the first edit drops the refusal.
   const unsupported = hasUnsupportedPostmanAuth(node);
+  if (!sidecar && !unsupported) return undefined;
   const configured = isConfiguredAuth(
     (node as { auth?: AuthConfig; request?: { auth?: AuthConfig } }).request?.auth ??
       (node as { auth?: AuthConfig }).auth
   );
   const markers: PostmanSidecar = {
     ...(unsupported ? { auth: { type: unsupported } } : {}),
-    ...(sidecar.noauth === true && !configured
+    ...(sidecar?.noauth === true && !configured
       ? {
           noauth: true as const,
-          ...(sidecar.noauthOrigin ? { noauthOrigin: sidecar.noauthOrigin } : {}),
+          ...(sidecar?.noauthOrigin ? { noauthOrigin: sidecar.noauthOrigin } : {}),
         }
       : {}),
   };

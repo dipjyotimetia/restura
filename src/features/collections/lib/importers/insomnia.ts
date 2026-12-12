@@ -16,6 +16,8 @@ import type {
   KeyValue,
 } from '@/types';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { importInsomniaV4Environments } from './insomniaV4Environments';
+import { insomniaV4Requests, insomniaV5Downgrades } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -72,7 +74,7 @@ function importInsomniaV4(
   }
 
   const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
-  const requests = insomniaData.resources.filter((r) => r._type === 'request');
+  const requests = insomniaV4Requests(insomniaData.resources, warnings); // + gRPC / WS (#909)
   const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
   const environments = insomniaData.resources.filter((r) => r._type === 'environment');
 
@@ -91,21 +93,13 @@ function importInsomniaV4(
   };
 
   // Preserve Insomnia's environment tree instead of flattening the base into
-  // collection variables. Original resource IDs are only used while mapping
-  // parent links; generated IDs retain Restura's persistence invariant.
-  const environmentIds = new Map(environments.map((environment) => [environment._id, uuidv4()]));
-  const importedEnvironments: Environment[] = environments.map((environment) => ({
-    id: environmentIds.get(environment._id)!,
-    name: environment.name || 'Imported Environment',
-    collectionId: collection.id,
-    ...(environment !== baseEnv && environment.parentId && environmentIds.has(environment.parentId)
-      ? { parentId: environmentIds.get(environment.parentId)! }
-      : {}),
-    variables:
-      environment.data && typeof environment.data === 'object'
-        ? objectToKeyValues(environment.data)
-        : [],
-  }));
+  // collection variables (see insomniaV4Environments for the id rules).
+  const importedEnvironments = importInsomniaV4Environments(
+    environments,
+    baseEnv,
+    collection.id,
+    objectToKeyValues
+  );
 
   // Keyed by Insomnia `_id` for parent linking only; item ids are fresh UUIDs
   // so importing the same export twice never yields colliding item ids.
@@ -215,6 +209,7 @@ function importInsomniaV4(
 // ---------------------------------------------------------------------------
 
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
+  warnings.push(...insomniaV5Downgrades(doc.collection ?? []));
   const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
 
   const collection: Collection = {

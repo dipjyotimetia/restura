@@ -138,7 +138,14 @@ export function applyUpdaterConfig(config: UpdaterConfig): void {
   // Setting `channel` implicitly enables downgrades in electron-updater. A
   // stable-channel choice must return to the provider default (latest), and
   // neither setting should silently install an older signed build.
-  autoUpdater.channel = config.channel === 'beta' ? 'beta' : null;
+  // electron-updater's setter throws ERR_UPDATER_INVALID_CHANNEL for `null`
+  // once a channel has been set, so a beta → stable switch names the default
+  // channel ('latest', the same latest*.yml files) instead of clearing it.
+  if (config.channel === 'beta') {
+    autoUpdater.channel = 'beta';
+  } else if (autoUpdater.channel != null) {
+    autoUpdater.channel = 'latest';
+  }
   autoUpdater.allowDowngrade = false;
 }
 

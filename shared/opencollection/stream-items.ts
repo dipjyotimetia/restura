@@ -1,5 +1,6 @@
 import { v4 as uuid } from 'uuid';
 import type {
+  AuthConfig,
   CollectionItem,
   SocketIoPresetEmit,
   SocketIoPresetOptions,
@@ -9,6 +10,7 @@ import type {
   WebSocketPresetOptions,
   WebSocketRequest,
 } from '../types';
+import { authFromInternal } from './auth-from-internal';
 import { kvFromInternal, kvToInternal } from './key-value';
 import { createSamePathIndexer, type PathKeyedEntry } from './path-keyed-extension';
 
@@ -20,9 +22,9 @@ import { createSamePathIndexer, type PathKeyedEntry } from './path-keyed-extensi
  * other OC tools can read it. The Restura-only fields (subprotocols, composer
  * draft when saved messages exist, reconnect / heartbeat options, frame
  * assertion) ride in the path-keyed root `extensions['x-restura-websocket']`
- * (matched by name path, like `x-restura-http`). Imported items keep their
- * verbatim `_oc` bag, so OC-only data Restura does not model (e.g. a
- * handshake `auth` block) survives an unedited round trip.
+ * (matched by name path, like `x-restura-http`). Handshake auth (#894) uses
+ * the native item's `auth` block. Imported items keep their verbatim `_oc`
+ * bag, so OC-only data Restura does not model survives an unedited round trip.
  *
  * Socket.IO — no OC item type: entries ride in root
  * `extensions['x-restura-socketio']` with a `folderPath`, exactly like the
@@ -107,6 +109,8 @@ const isDefaultDraft = (m: { body: string; format: WebSocketPresetFormat }) =>
 export function webSocketToOC(name: string, r: WebSocketRequest): unknown {
   const websocket: Obj = { url: r.url };
   if (r.headers.length > 0) websocket.headers = r.headers.map(kvFromInternal);
+  const auth = authFromInternal(r.auth);
+  if (auth) websocket.auth = auth;
   if (r.templates.length > 0) {
     websocket.message = r.templates.map((t) => ({ title: t.name, message: ocMessage(t) }));
   } else if (!isDefaultDraft(r.message)) {
@@ -119,7 +123,10 @@ export function webSocketToOC(name: string, r: WebSocketRequest): unknown {
 }
 
 /** Native OC `websocket` item → WebSocket connection (Restura-only extras applied later). */
-export function webSocketFromOC(it: Obj): WebSocketRequest {
+export function webSocketFromOC(
+  it: Obj,
+  authToInternal: (auth: unknown) => AuthConfig
+): WebSocketRequest {
   const info = obj(it.info);
   const ws = obj(it.websocket);
   const req: WebSocketRequest = {
@@ -146,6 +153,8 @@ export function webSocketFromOC(it: Obj): WebSocketRequest {
   const description =
     typeof info.description === 'string' ? info.description : str(obj(info.description).content);
   if (description) req.description = description;
+  const auth = authToInternal(ws.auth);
+  if (auth.type !== 'none') req.auth = auth;
   return req;
 }
 

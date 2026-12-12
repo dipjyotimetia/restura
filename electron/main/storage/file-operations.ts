@@ -1,4 +1,4 @@
-import { constants as fsConstants, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { constants as fsConstants, mkdirSync, readFileSync } from 'node:fs';
 import * as fsp from 'node:fs/promises';
 import * as path from 'node:path';
 import type { BrowserWindow } from 'electron';
@@ -14,7 +14,7 @@ import {
   ShellUrlSchema,
   WriteFileSchema,
 } from '../ipc/ipc-validators';
-import { isMainOwnedUserDataFile } from './userdata-guard';
+import { isMainOwnedUserDataFile, writeFileAtomic } from './userdata-guard';
 
 // Security: Maximum file size to prevent memory exhaustion
 const MAX_FILE_SIZE_BYTES = 50 * 1024 * 1024; // 50MB
@@ -291,7 +291,7 @@ function getGrantedRoots(): Set<string> {
 function persistGrantedRoots(roots: Set<string>): void {
   try {
     mkdirSync(app.getPath('userData'), { recursive: true });
-    writeFileSync(grantedRootsFile(), JSON.stringify({ version: 1, roots: [...roots] }, null, 2));
+    writeFileAtomic(grantedRootsFile(), JSON.stringify({ version: 1, roots: [...roots] }, null, 2));
   } catch {
     // best-effort: the in-memory grant still applies for this session
   }

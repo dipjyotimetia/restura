@@ -41,7 +41,7 @@ export interface ModeDescriptor {
    * `modeOverride` tab of this mode (GraphQL rides an HTTP-shaped request).
    */
   httpSeed?: { name: string; method: 'POST'; bodyType: 'graphql' };
-  /** Collection runner can drive a single-shot `runRequest` (not a stream). */
+  /** Collection runner can drive a single-shot `runRequest` (SSE: a bounded capture). */
   runnable: boolean;
   /** Runner stops before sending when a pre-request script calls `skipRequest()`. */
   honorsSkipRequest: boolean;
@@ -94,8 +94,8 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
     commandLabel: 'New SSE request',
     chip: 'SSE',
     carriesUrl: true,
-    runnable: false,
-    honorsSkipRequest: false,
+    runnable: true,
+    honorsSkipRequest: true,
   },
   mcp: {
     label: 'MCP',
@@ -122,7 +122,9 @@ export const MODE_DESCRIPTORS: Record<RequestMode, ModeDescriptor> = {
     desktopOnly: true,
     capability: 'mqtt.basic',
     carriesUrl: false,
-    runnable: true,
+    // Connection-based like Kafka: its registry `runRequest` throws, and saved
+    // MQTT presets are skipped before dispatch (`flattenRunnables`).
+    runnable: false,
     honorsSkipRequest: false,
   },
 };

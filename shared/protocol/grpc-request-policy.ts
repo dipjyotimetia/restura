@@ -5,33 +5,39 @@
  * before anything is sent.
  */
 
+import { unsupportedAuthLabels } from './auth-capabilities';
 import { MAX_GRPC_METADATA_BYTES } from './header-policy';
 
 /**
- * Auth types with no gRPC binding yet (#900). Each needs either the exact wire
- * bytes (SigV4, OAuth 1.0 sign the encoded body/URL), a challenge/response
- * round-trip (Digest, NTLM), or a per-call computed header the gRPC handlers
- * don't build (WSSE). Rather than silently sending without credentials, the
- * send is blocked with this explanation (FAILED_PRECONDITION).
+ * Auth types with no gRPC binding (#900), from the shared auth capability
+ * table. Each needs the exact wire bytes (SigV4, OAuth 1.0 sign the encoded
+ * body/URL) or a challenge/response round-trip (Digest, NTLM). Rather than
+ * silently sending without credentials, the send is blocked with this
+ * explanation (FAILED_PRECONDITION). WSSE is computed per call (#1098).
  */
-export const GRPC_UNSUPPORTED_AUTH: Readonly<Record<string, string>> = {
-  digest: 'Digest',
-  'aws-signature': 'AWS Signature (SigV4)',
-  oauth1: 'OAuth 1.0',
-  ntlm: 'NTLM',
-  wsse: 'WSSE',
-};
+export const GRPC_UNSUPPORTED_AUTH: Readonly<Record<string, string>> =
+  unsupportedAuthLabels('grpc');
 
 /**
  * User-facing reason a gRPC call can't apply this auth, or `null` when the
- * auth type is supported (none / basic / bearer / api-key / oauth2).
+ * auth type is supported (none / basic / bearer / header api-key / oauth2 / wsse).
  */
-export function grpcUnsupportedAuthMessage(auth: { type: string } | undefined): string | null {
+export function grpcUnsupportedAuthMessage(
+  auth: { type: string; apiKey?: { in?: string } | undefined } | undefined
+): string | null {
+  // gRPC has no URL query string, so a query API key would be dropped (#894).
+  if (auth?.type === 'api-key' && auth.apiKey?.in === 'query') {
+    return (
+      "An API key sent as a query parameter can't be sent on a gRPC call (gRPC has no " +
+      "query string), and Restura won't send the call without it. Set the key's Add to " +
+      'option to Header to send it as metadata.'
+    );
+  }
   if (!auth || !Object.hasOwn(GRPC_UNSUPPORTED_AUTH, auth.type)) return null;
   const label = GRPC_UNSUPPORTED_AUTH[auth.type];
   return (
     `${label} authentication is not supported for gRPC, and Restura won't send the call ` +
-    'without credentials. Use Bearer, Basic, API Key or OAuth 2.0, or set Auth to No Auth ' +
+    'without credentials. Use Bearer, Basic, API Key, OAuth 2.0 or WSSE, or set Auth to No Auth ' +
     '(including any folder or collection it inherits from) and add a pre-computed ' +
     'credential as a metadata entry.'
   );

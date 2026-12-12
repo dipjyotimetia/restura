@@ -6,7 +6,7 @@ import { StreamSplit } from '@/components/shared/StreamSplit';
 import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesChip';
 import { Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { AuthTab, HEADER_AUTH_GROUPS } from '@/features/auth/components/AuthTab';
+import { AuthTab } from '@/features/auth/components/AuthTab';
 import { SseCodeDialog } from '@/features/sse/components/SseCodeDialog';
 import { cancelSseHistory, queueSseHistory } from '@/features/sse/lib/sseHistory';
 import { sseExportName } from '@/features/sse/lib/sseLogExport';
@@ -22,6 +22,7 @@ import type { SseRequest } from '@/types';
 import SseAssembledOutput from './SseAssembledOutput';
 import SseCounters from './SseCounters';
 import SseEventTimeline from './SseEventTimeline';
+import SseScriptsBar from './SseScriptsBar';
 import SseStatsRow from './SseStatsRow';
 import SseUrlBar from './SseUrlBar';
 
@@ -103,20 +104,21 @@ export default function SseClient() {
   const [codeOpen, setCodeOpen] = useState(false);
   const cleartextGuard = useCleartextCredentialsGuard();
 
-  // History (S14): queueSseHistory records one entry per user-started stream
-  // when it first connects, even if its tab is in the background by then.
+  // History (S14, #904): queueSseHistory records one entry per user-started stream
+  // when it ends, even if its tab is in the background by then.
   useConnectionStatusAnnouncements('Event stream', active?.status);
 
   const isConnected = active?.status === 'connected';
   const isConnecting = active?.status === 'connecting' || active?.status === 'reconnecting';
   const isStreaming = isConnected || isConnecting;
 
-  const handleConnect = async () => {
-    if (!active || !request) return;
+  /** The connect spec once it resolves and any cleartext prompt is accepted. */
+  const confirmedSpec = async () => {
+    if (!active || !request) return null;
     const spec = resolveSseConnect(request);
     if (!spec.ok) {
       useSseStore.getState().appendSystem(active.id, `Connection failed: ${spec.error}`);
-      return;
+      return null;
     }
     // http:// would carry the auth header / token in cleartext (#898), as for WS/SIO.
     if (
@@ -127,8 +129,14 @@ export default function SseClient() {
       }) &&
       !(await cleartextGuard.confirm())
     ) {
-      return;
+      return null;
     }
+    return spec;
+  };
+
+  const handleConnect = async () => {
+    const spec = await confirmedSpec();
+    if (!active || !request || !spec) return;
 
     queueSseHistory(active.id, request, spec.url);
     sseManager.connect(active.id, spec.url, spec.headers, {
@@ -202,7 +210,7 @@ export default function SseClient() {
         <AuthTab
           request={request}
           onChange={(auth) => update({ auth })}
-          groups={HEADER_AUTH_GROUPS}
+          protocol="sse"
           ariaLabel="SSE authentication type"
           className="rounded-sp-panel border border-sp-line"
         />
@@ -293,6 +301,11 @@ export default function SseClient() {
       <SseCodeDialog open={codeOpen} onOpenChange={setCodeOpen} request={request} />
 
       {headersOpen ? <StreamSplit config={configPanel} log={logPanel} /> : logPanel}
+      <SseScriptsBar
+        request={request}
+        onChange={update}
+        beforeRun={async () => (await confirmedSpec()) !== null}
+      />
     </div>
   );
 }

@@ -202,6 +202,8 @@ export function useOwsWorkflowExecution() {
                 variables: resolvedVariables,
                 secretNames,
                 onAuthRefreshed: runAuth.onRefreshed(request, inheritedAuth),
+                // The collection's script permissions gate rs.vault and the jar.
+                protocolOptions: { collectionId: collection.id },
               });
               if (graphql) {
                 const errors = getGraphqlResponseErrors(response.body);

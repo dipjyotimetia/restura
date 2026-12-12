@@ -447,6 +447,14 @@ function LogList({ log, onClear }: { log: McpInvocationLog[]; onClear: () => voi
                             : 'ERR'}
                     </span>
                   </div>
+                  {entry.warning && (
+                    <div
+                      className="mt-0.5 text-sp-11 font-mono break-words"
+                      style={{ color: 'var(--color-warning)' }}
+                    >
+                      {entry.warning}
+                    </div>
+                  )}
                   <div className="flex items-center justify-between gap-2 mt-0.5">
                     <span className="text-sp-10 text-sp-dim font-mono tabular-nums">
                       {new Date(entry.timestamp).toLocaleTimeString()}

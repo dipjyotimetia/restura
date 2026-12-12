@@ -6,19 +6,10 @@ import {
   AgentSuiteSchema,
   type ApprovalRequest,
   migrateAgentSuite,
+  stripImportedAutoApprove,
 } from '@shared/agent-lab';
 import { Bot, Download, Play, Plus, Save, Square, Trash2, Upload } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '@/components/ui/alert-dialog';
 import { Button } from '@/components/ui/button';
 import { Checkbox } from '@/components/ui/checkbox';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
@@ -36,6 +27,7 @@ import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { AiLabProviderConfig } from '../types';
 import { AgentTelemetrySettings } from './AgentTelemetrySettings';
+import { ToolApprovalDialog } from './ApprovalDialog';
 
 type NormalizedAgentSuite = ReturnType<typeof migrateAgentSuite>;
 type NormalizedAgentBundle = AgentBundle & { suite: NormalizedAgentSuite };
@@ -55,6 +47,12 @@ const BUILDER_STEPS: Array<{ id: BuilderStep; label: string }> = [
   { id: 'checks', label: 'Checks & budgets' },
   { id: 'review', label: 'Review & export' },
 ];
+
+/** Imported auto-approvals are dropped (as the CLI refuses them); say which. */
+function strippedNote(stripped: string[]): string {
+  if (stripped.length === 0) return '';
+  return `. Auto-approvals beyond read were removed from policy ${stripped.join(', ')}; re-add them here if you trust this suite.`;
+}
 
 function starterSuite(providers: Record<string, AiLabProviderConfig> = {}) {
   const id = crypto.randomUUID();
@@ -199,18 +197,22 @@ export function AgentWorkbench() {
       const raw = JSON.parse(await file.text());
       const bundle = AgentBundleSchema.safeParse(raw);
       if (bundle.success) {
-        const parsed = { ...bundle.data, suite: migrateAgentSuite(bundle.data.suite) };
+        // A file's auto-approvals are never trusted; the user re-grants them here.
+        const { suite, stripped } = stripImportedAutoApprove(migrateAgentSuite(bundle.data.suite));
+        const parsed = { ...bundle.data, suite };
         setSuiteUnredacted(parsed.suite.id, false);
         setActiveId(null);
         setDraft(JSON.stringify(parsed, null, 2));
-        setMessage('Bundle imported and schema-validated');
+        setMessage(`Bundle imported and schema-validated${strippedNote(stripped)}`);
       } else {
-        const parsed = migrateAgentSuite(AgentSuiteSchema.parse(raw));
+        const { suite: parsed, stripped } = stripImportedAutoApprove(
+          migrateAgentSuite(AgentSuiteSchema.parse(raw))
+        );
         setSuiteUnredacted(parsed.id, false);
         upsert(parsed);
         setActiveId(parsed.id);
         setDraft(JSON.stringify(parsed, null, 2));
-        setMessage('Imported and schema-validated');
+        setMessage(`Imported and schema-validated${strippedNote(stripped)}`);
       }
     } catch (error) {
       setMessage(error instanceof Error ? error.message : String(error));
@@ -524,78 +526,6 @@ export function AgentWorkbench() {
         )}
       </section>
     </div>
-  );
-}
-
-/**
- * Asks before the agent runs a tool that can change something. Built on the
- * Radix AlertDialog: focus is trapped, starts on Deny (the safe choice),
- * Escape denies, and focus returns to where it was when the dialog closes.
- */
-export function ToolApprovalDialog({
-  request,
-  onResolve,
-}: {
-  request: ApprovalRequest;
-  onResolve: (decision: 'approved' | 'denied') => void;
-}) {
-  const denyRef = useRef<HTMLButtonElement>(null);
-  // The owner unmounts the dialog once resolved (it never sees a "closed"
-  // state), so restore focus here: to where it was, if it is still there.
-  const [returnFocus] = useState(() =>
-    typeof document === 'undefined' ? null : (document.activeElement as HTMLElement | null)
-  );
-  useEffect(
-    () => () => {
-      setTimeout(() => {
-        if (returnFocus?.isConnected && !returnFocus.hasAttribute('disabled')) {
-          returnFocus.focus();
-        }
-      }, 0);
-    },
-    [returnFocus]
-  );
-  // Resolve once: the Action/Cancel click and the close that follows it both report.
-  const resolved = useRef(false);
-  const resolve = (decision: 'approved' | 'denied') => {
-    if (resolved.current) return;
-    resolved.current = true;
-    onResolve(decision);
-  };
-  return (
-    <AlertDialog
-      open
-      onOpenChange={(open) => {
-        if (!open) resolve('denied');
-      }}
-    >
-      <AlertDialogContent
-        className="max-w-lg gap-3 rounded-sp-card bg-sp-surface p-4 shadow-sp-float"
-        onOpenAutoFocus={(event) => {
-          event.preventDefault();
-          denyRef.current?.focus();
-        }}
-        onEscapeKeyDown={() => resolve('denied')}
-      >
-        <AlertDialogHeader>
-          <AlertDialogTitle className="text-sp-13">Tool approval required</AlertDialogTitle>
-          <AlertDialogDescription className="text-sp-11">
-            {request.permissionClass} tool · {request.toolName}
-          </AlertDialogDescription>
-        </AlertDialogHeader>
-        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-10 text-sp-text">
-          {JSON.stringify(request.arguments, null, 2)}
-        </pre>
-        <AlertDialogFooter className="gap-2">
-          <AlertDialogCancel ref={denyRef} onClick={() => resolve('denied')}>
-            Deny tool call
-          </AlertDialogCancel>
-          <AlertDialogAction onClick={() => resolve('approved')}>
-            Approve tool call
-          </AlertDialogAction>
-        </AlertDialogFooter>
-      </AlertDialogContent>
-    </AlertDialog>
   );
 }
 

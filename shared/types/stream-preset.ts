@@ -1,3 +1,4 @@
+import type { AuthConfig } from './auth';
 import type { KeyValue } from './common';
 
 /**
@@ -53,6 +54,8 @@ export interface WebSocketRequest {
   options?: WebSocketPresetOptions;
   /** Per-frame assertion script (#931). */
   frameAssertion?: { enabled: boolean; script: string };
+  /** Handshake auth (#894): header types only; unset or `none` inherits from the folder. */
+  auth?: AuthConfig;
 }
 
 export type SocketIoPresetTransport = 'websocket' | 'polling';

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { authConfigSchema } from './auth';
 import { keyValueSchema } from './key-value';
 
 /**
@@ -33,6 +34,7 @@ export const webSocketRequestSchema = z.object({
     })
     .optional(),
   frameAssertion: z.object({ enabled: z.boolean(), script: z.string() }).optional(),
+  auth: authConfigSchema.optional(),
 });
 
 const sioEmitSchema = z.object({ eventName: z.string(), args: z.string(), ack: z.boolean() });

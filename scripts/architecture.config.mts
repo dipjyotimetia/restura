@@ -54,13 +54,84 @@ export const architecturePolicy: ArchitecturePolicy = {
     { from: 'echo-local', to: 'renderer' },
   ],
   allowedDependencies: [],
-  maxNewProductionFileLines: 800,
+  // New and split-out production files stay under 600 lines (lowered from 800,
+  // 2026-12-11). Every file that was already larger is pinned below at its size
+  // on that day: its cap may only go down (`npm run architecture:tighten`), and
+  // the entry goes once the file fits under 600. See ADR 0028.
+  maxNewProductionFileLines: 600,
   grandfatheredFileLines: {
-    'shared/scripts/script-executor.ts': 1_191,
-    'electron/main/handlers/http-handler.ts': 840,
-    'electron/main/handlers/kafka-handler.ts': 670,
-    'electron/main/ipc/validators/kafka.ts': 1007,
-    'electron/main/handlers/grpc-connect.ts': 816,
+    'cli/src/runner/collectionLoader.ts': 756,
+    'cli/src/runner/runner.ts': 719,
+    'electron/main/handlers/git-handler.ts': 730,
+    'electron/main/handlers/git-sync-handler.ts': 795,
+    'electron/main/handlers/grpc-connect.ts': 673,
+    'electron/main/handlers/grpc-handler.ts': 800,
+    'electron/main/handlers/http-handler.ts': 835,
+    'electron/main/handlers/kafka-handler.ts': 653,
+    'electron/main/handlers/mcp-handler.ts': 627,
+    'electron/main/handlers/mqtt-handler.ts': 648,
+    'electron/main/handlers/sync-handler.ts': 686,
+    'electron/main/ipc/validators/core.ts': 704,
+    'electron/main/ipc/validators/kafka.ts': 976,
+    'electron/main/storage/collection-folder-sync.ts': 782,
+    'electron/main/storage/collection-manager.ts': 783,
+    'electron/main/storage/file-operations.ts': 623,
+    'electron/types/api/integrations.ts': 736,
+    'shared/agent-lab/runner.ts': 630,
+    'shared/collections/postman/text-redaction.ts': 609,
+    'shared/opencollection/from-internal.ts': 712,
+    'shared/opencollection/to-internal.ts': 797,
+    'shared/protocol/grpc-proto-compiler.ts': 688,
+    'shared/protocol/http-proxy.ts': 751,
+    'shared/protocol/mcp-conformance.ts': 691,
+    'shared/scripts/script-executor.ts': 1_184,
+    'shared/secrets/collection-redaction.ts': 607,
+    'shared/sync/engine.ts': 677,
+    'src/components/shared/CommandPalette.tsx': 772,
+    'src/components/shared/ImportDialog.tsx': 800,
+    'src/components/shared/ResponseViewer.tsx': 773,
+    'src/components/shared/TabBar.tsx': 774,
+    'src/features/ai-lab/components/AgentWorkbench.tsx': 743,
+    'src/features/ai-lab/components/DatasetEditor.tsx': 646,
+    'src/features/ai-lab/store/useAiLabStore.ts': 618,
+    'src/features/ai/components/ChatPanel.tsx': 675,
+    'src/features/collections/components/CollectionTree.tsx': 750,
+    'src/features/collections/components/Sidebar.tsx': 799,
+    'src/features/collections/lib/collectionRunner.ts': 602,
+    'src/features/collections/lib/exporters.ts': 651,
+    'src/features/collections/lib/importers/bruno.ts': 735,
+    'src/features/collections/lib/importers/curl.ts': 750,
+    'src/features/collections/lib/importers/hoppscotch.ts': 702,
+    'src/features/collections/lib/importers/insomnia.ts': 674,
+    'src/features/collections/lib/importers/openapi.ts': 716,
+    'src/features/environments/components/EnvironmentManager.tsx': 783,
+    'src/features/graphql/components/GraphQLRequestBuilder.tsx': 778,
+    'src/features/grpc/components/GrpcRequestBuilder.tsx': 788,
+    'src/features/grpc/lib/grpcClient.ts': 731,
+    'src/features/grpc/lib/grpcStreamingClient.ts': 764,
+    'src/features/http/components/RequestSettingsEditor.tsx': 677,
+    'src/features/http/hooks/useHttpRequestPage.ts': 800,
+    'src/features/http/lib/requestExecutor.ts': 728,
+    'src/features/kafka/components/KafkaProducerPanel.tsx': 605,
+    'src/features/kafka/lib/kafkaManager.ts': 751,
+    'src/features/kafka/store/useKafkaStore.ts': 760,
+    'src/features/mcp/components/McpInvokeForm.tsx': 649,
+    'src/features/mcp/components/McpRequestBuilder.tsx': 678,
+    'src/features/mqtt/components/MqttClient.tsx': 640,
+    'src/features/mqtt/components/MqttConnectionForm.tsx': 609,
+    'src/features/mqtt/lib/mqttManager.ts': 713,
+    'src/features/socketio/components/SocketIOClient.tsx': 750,
+    'src/features/socketio/lib/socketioManager.ts': 700,
+    'src/features/sync/s3SyncService.ts': 786,
+    'src/features/websocket/components/WebSocketClient.tsx': 750,
+    'src/features/websocket/lib/websocketManager.ts': 714,
+    'src/features/workflows/components/WorkflowCanvas.tsx': 712,
+    'src/lib/shared/dexie-storage.ts': 777,
+    'src/lib/shared/store-validators.ts': 729,
+    'src/routes/index.tsx': 725,
+    'src/store/useConsoleStore.ts': 732,
+    'src/store/useFileCollectionStore.ts': 791,
+    'src/store/useRequestStore.ts': 750,
   },
   // Type scale (UI/UX Phase 6): sizes come from the text-sp-* tokens, 11px
   // minimum. Both counts may only go down.
@@ -91,19 +162,17 @@ export const architecturePolicy: ArchitecturePolicy = {
       pattern: String.raw`\b(?:text|bg|border|ring|fill|stroke|from|to|via|outline|divide|shadow|decoration|accent|caret)-(?:red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b`,
       max: 5,
     },
-    // RS-05: a persisted store gets its Dexie adapter, versioned migrate,
-    // quarantine and merge gate from createPersistedStore
+    // RS-05: a persisted store gets its Dexie adapter, versioned migration
+    // steps, quarantine and merge gate from createPersistedStore
     // (src/lib/shared/persistence/). Looking up `dexieStorageAdapters.<table>()`
-    // outside the factory means a hand-written zustand persist() block. The cap
-    // grandfathers the six multi-version stores whose monolithic migrate has not
-    // been split into steps yet (collections, history, settings, requestTabs,
-    // environments, aiLab); it may only go down.
+    // outside the factory means a hand-written zustand persist() block with a
+    // monolithic migrate. Every store is on the factory; keep it at zero.
     {
       name: 'hand-wired persist storage (dexieStorageAdapters.<table>() outside createPersistedStore)',
       pathPrefix: 'src/',
       extension: ['.ts', '.tsx'],
       pattern: String.raw`\bdexieStorageAdapters\.[A-Za-z]+\(`,
-      max: 6,
+      max: 0,
       hint: 'persist(..., createPersistedStore<State>({ store, persistName, version, steps })) from src/lib/shared/persistence/createPersistedStore.ts',
     },
     // CLAUDE.md "Secrets": no new persistence through window.localStorage —
@@ -139,6 +208,21 @@ export const architecturePolicy: ArchitecturePolicy = {
       pattern: String.raw`\x60(?:sse|ws|grpc|mcp|socketio|kafka|mqtt):(?:[a-z-]+:)?\$\{`,
       max: 1,
       hint: 'use eventChannel(EVENT_PREFIX.<protocol>.<kind>, id) from electron/shared/channels',
+    },
+    // ADR 0012 / 0017: "can this platform do X?" is answered by the capability
+    // registry (hasCapability() from src/lib/shared/capabilityHere.ts), so the
+    // UI, the badges and docs/CAPABILITY_MATRIX.md agree. isElectron() is for
+    // transport selection and preload-bridge plumbing only. Counts calls in
+    // renderer production code (comments included, so the cap is stable),
+    // excluding the definition in platform.ts; may only go down.
+    {
+      name: 'isElectron() calls in the renderer (ask the capability registry)',
+      pathPrefix: 'src/',
+      pathPattern: String.raw`^(?!src/lib/shared/platform\.ts$)`,
+      extension: ['.ts', '.tsx'],
+      pattern: String.raw`\bisElectron\(`,
+      max: 112,
+      hint: "for a platform feature, add or reuse a row in src/lib/shared/capabilities/ and call hasCapability('<key>') from src/lib/shared/capabilityHere.ts; keep isElectron() for transport selection and preload-bridge plumbing",
     },
     // Ajv compiles validators with `new Function`, which the packaged Electron
     // renderer CSP blocks (no 'unsafe-eval', ADR-0026). src/ and shared/ run in

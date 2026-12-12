@@ -47,7 +47,7 @@ export function toCompareEntry(
       url:
         r.type === 'http'
           ? buildDisplayUrl(item.resolvedUrl ?? r.url, r.params)
-          : (item.resolvedUrl ?? r.url),
+          : (item.resolvedUrl ?? ('url' in r ? r.url : '')),
       headers,
       ...(body !== undefined && { body }),
     },

@@ -436,6 +436,34 @@ describe('useRequestStore — tabs', () => {
     });
   });
 
+  describe('togglePinTab', () => {
+    it('moves a pinned tab to the front and keeps it through bulk closes', () => {
+      const store = useRequestStore.getState;
+      const a = store().openTab(makeHttp());
+      const b = store().openTab(makeGrpc());
+      const c = store().openTab(makeHttp());
+      store().togglePinTab(c);
+      expect(store().tabs.map((t) => t.id)).toEqual([c, a, b]);
+
+      store().closeOtherTabs(a);
+      expect(store().tabs.map((t) => t.id)).toEqual([c, a]);
+      expect(store().activeTabId).toBe(a);
+
+      store().closeAllTabs();
+      expect(store().tabs.map((t) => t.id)).toEqual([c]);
+      expect(store().activeTabId).toBe(c);
+    });
+
+    it('reorderTabs cannot move an unpinned tab ahead of a pinned one', () => {
+      const store = useRequestStore.getState;
+      const a = store().openTab(makeHttp());
+      const b = store().openTab(makeGrpc());
+      store().togglePinTab(b);
+      store().reorderTabs([a, b]);
+      expect(store().tabs.map((t) => t.id)).toEqual([b, a]);
+    });
+  });
+
   describe('createNewRequest', () => {
     it('opens a new HTTP tab with default values', () => {
       const id = useRequestStore.getState().createNewRequest('http');
@@ -773,10 +801,10 @@ describe('useRequestStore — tabs', () => {
   });
 
   describe('persist migration and rehydration', () => {
-    it('migrates the legacy active request without retaining a stale response', () => {
+    it('migrates the legacy active request without retaining a stale response', async () => {
       const migrate = useRequestStore.persist.getOptions().migrate!;
       const response = makeResponse('current');
-      const migrated = migrate(
+      const migrated = (await migrate(
         {
           currentRequest: makeHttp({ id: 'current' }),
           httpRequest: makeHttp({ id: 'http' }),
@@ -784,15 +812,15 @@ describe('useRequestStore — tabs', () => {
           currentResponse: response,
         },
         2
-      ) as { tabs: Array<{ request: HttpRequest | GrpcRequest; response: unknown }> };
+      )) as { tabs: Array<{ request: HttpRequest | GrpcRequest; response: unknown }> };
 
       expect(migrated.tabs.map((tab) => tab.request.id)).toEqual(['current']);
       expect(migrated.tabs[0]?.response).toEqual(response);
     });
 
-    it('migrates pre-SecretRef auth while preserving tabs without auth fields', () => {
+    it('migrates pre-SecretRef auth while preserving tabs without auth fields', async () => {
       const migrate = useRequestStore.persist.getOptions().migrate!;
-      const migrated = migrate(
+      const migrated = (await migrate(
         {
           tabs: [
             {
@@ -803,7 +831,7 @@ describe('useRequestStore — tabs', () => {
           ],
         },
         3
-      ) as { tabs: Array<{ id: string; request: { auth?: unknown } | undefined }> };
+      )) as { tabs: Array<{ id: string; request: { auth?: unknown } | undefined }> };
 
       expect(migrated.tabs[0]?.request?.auth).toMatchObject({
         type: 'bearer',

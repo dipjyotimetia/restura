@@ -2,6 +2,7 @@ import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type * as requestExecutorModule from '@/features/http/lib/requestExecutor';
 import type * as platformModule from '@/lib/shared/platform';
+import type { HttpRequest } from '@/types';
 
 vi.mock('@/lib/shared/platform', async (importOriginal) => ({
   ...(await importOriginal<typeof platformModule>()),
@@ -84,7 +85,9 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
 
     // …but request.url keeps the original template so reopening/replaying
     // this entry still targets whichever environment is active.
-    expect(lastHistoryEntry?.request.url).toBe('{{baseUrl}}/anything');
+    expect((lastHistoryEntry?.request as HttpRequest | undefined)?.url).toBe(
+      '{{baseUrl}}/anything'
+    );
     expect(lastConsoleEntry?.request.url).toBe('{{baseUrl}}/anything');
   });
 
@@ -229,7 +232,9 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
 
     // …but request.url keeps the original template so reopening/replaying
     // this entry still targets whichever environment is active.
-    expect(lastHistoryEntry?.request.url).toBe('{{baseUrl}}/anything');
+    expect((lastHistoryEntry?.request as HttpRequest | undefined)?.url).toBe(
+      '{{baseUrl}}/anything'
+    );
     expect(lastConsoleEntry?.request.url).toBe('{{baseUrl}}/anything');
   });
 
@@ -647,6 +652,65 @@ describe('useHttpRequestPage — resolved URL persistence', () => {
     });
     await vi.waitFor(() => expect(executeRequest).toHaveBeenCalledTimes(1));
 
+    await act(async () => {
+      useRequestStore.getState().closeTab('tab-a');
+      await send;
+    });
+
+    expect(signals[0]?.aborted).toBe(true);
+  });
+
+  it("aborts a closed tab's send while no HTTP builder is mounted", async () => {
+    const signals: AbortSignal[] = [];
+    const executeRequest = vi.fn(
+      (opts: { signal?: AbortSignal }) =>
+        new Promise<requestExecutorModule.RequestExecutionResult>((_resolve, reject) => {
+          if (opts.signal) signals.push(opts.signal);
+          opts.signal?.addEventListener('abort', () => reject(new Error('aborted')));
+        })
+    );
+    vi.doMock('@/features/http/lib/requestExecutor', async (importOriginal) => ({
+      ...(await importOriginal<typeof requestExecutorModule>()),
+      executeRequest,
+    }));
+    const { useRequestStore } = await import('@/store/useRequestStore');
+    const base = {
+      name: 'r',
+      type: 'http' as const,
+      method: 'GET' as const,
+      headers: [],
+      params: [],
+      body: { type: 'none' as const },
+      auth: { type: 'none' as const },
+    };
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab-a',
+          request: { ...base, id: 'req-a', url: 'https://a.example' },
+          isDirty: false,
+        },
+        {
+          id: 'tab-b',
+          request: { ...base, id: 'req-b', url: 'https://b.example' },
+          isDirty: false,
+        },
+      ],
+      activeTabId: 'tab-a',
+      isLoading: false,
+      loadingTabIds: [],
+    });
+    const { useHttpRequestPage } = await import('../useHttpRequestPage');
+    const { result, unmount } = renderHook(() => useHttpRequestPage());
+
+    let send: Promise<void> | undefined;
+    act(() => {
+      send = result.current.handlers.sendRequest();
+    });
+    await vi.waitFor(() => expect(executeRequest).toHaveBeenCalledTimes(1));
+
+    // Switching to another protocol's tab unmounts the HTTP builder.
+    unmount();
     await act(async () => {
       useRequestStore.getState().closeTab('tab-a');
       await send;

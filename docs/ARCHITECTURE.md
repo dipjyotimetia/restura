@@ -97,6 +97,7 @@ Three sibling directories hold logic every harness shares but that is not a prot
 - `shared/collections/tree-edit.ts` — Collection tree edits; decides which passthrough bags go stale and when Postman guard markers survive, so stores and factories don't.
 - `src/lib/shared/connectSpec.ts` — resolves what a live connection sends (SSE, WebSocket, MCP, gRPC reflection): full Variable scope via `resolveRequestScopeText`, auth inheritance, and the send guard; returns values or an explicit refusal.
 - `src/lib/shared/streaming/{coalescingBuffer,channelBinding}.ts` — inbound batching and per-connection IPC listener binding for the renderer's stream managers. Reconnect policy stays per Protocol.
+- `src/lib/shared/streaming/sessionLifecycle.ts` — the renderer counterpart of `StreamRegistry` for the Session managers (Kafka, MQTT, Socket.IO): per-connection attempt tokens so a stale connect result never touches a newer attempt, the coalescing inbound buffer wired to the store's "log cleared" and "about to append" hooks, channel binders that drain it before detaching, and the Desktop connect / disconnect sequences. What is sent, how rows are logged and how a drop becomes "reconnecting" stay in each manager.
 - `src/features/registry/modes.ts` — data-only descriptor per `RequestMode` (labels, chips, gating, run traits); a `Record` over the union, so a missing mode doesn't compile.
 - `electron/main/ipc/validators/ipc-payload-parity.ts` — compile-time assertions that hand-written IPC payload types match their Zod schemas. Types stay hand-written; add an assertion for each new payload.
 
@@ -383,11 +384,13 @@ Some Restura features depend on capabilities the browser doesn't expose. They're
 - **Custom CA certificates**: same restriction — the browser uses the system trust store and doesn't let pages override it. Electron honours a user-supplied PEM via undici's `Agent.connect.ca`.
 - **SOCKS proxies** (SOCKS4 / SOCKS5): browsers can't open raw TCP. Electron tunnels via Node `net` and a custom undici dispatcher.
 - **PAC files** (Proxy Auto-Config): **not wired end-to-end** — the renderer `ProxyType` cannot emit a PAC proxy and the PAC script is never loaded via `session.setProxy()`. Marked `❌ / ❌` in the capability matrix; tracked as future work.
-- **System proxy detection**: when no proxy is configured, desktop falls back to `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. Only `http://` / `https://` proxies are taken from those variables: a `socks4://` / `socks5://` one fails the request with an explicit error (configure SOCKS in Settings instead, where it works, or exclude the host with `NO_PROXY`). PAC / `session.resolveProxy` is not reachable from the renderer (`http.proxy.pac` is off on both targets).
+- **System proxy detection**: when no proxy is configured, desktop falls back to `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY`. Only `http://` / `https://` proxies are taken from those variables: a `socks4://` / `socks5://` one fails the request with an explicit error (configure SOCKS in Settings instead, where it works, or exclude the host with `NO_PROXY`). PAC is not supported: Settings cannot choose it, and the desktop IPC validator rejects a `pac` proxy type with an explicit error (`http.proxy.pac` is off on both targets).
 - **"Verify SSL = off"**: browsers always validate TLS regardless of any app toggle. Only Electron can opt out (`rejectUnauthorized: false`) for self-signed dev certificates.
-- **Hardware-backed encryption**: Electron uses `safeStorage` (macOS Keychain, Windows Credential Manager, Linux libsecret) to wrap the Dexie key. Web uses `PlaintextKeyProvider`: IndexedDB is plaintext. `WebSessionPassphraseProvider` exists, but its UI has not shipped.
+- **Hardware-backed encryption**: Electron uses `safeStorage` (macOS Keychain, Windows Credential Manager, Linux libsecret) to wrap the Dexie key. Web uses `PlaintextKeyProvider`: IndexedDB is plaintext. An opt-in web passphrase mode is planned; neither its key provider nor its UI exists yet.
 
 The web client surfaces a "Desktop only" badge (`src/components/shared/DesktopOnlyBadge.tsx`) on UI fields that depend on these capabilities, with a tooltip explaining the difference. Inside Electron the badge renders nothing.
+
+Feature code asks the capability registry, not the runtime: `hasCapability('kafka.basic')` (`src/lib/shared/capabilityHere.ts`) reads the current Target's column of the row in `src/lib/shared/capabilities/`, the same row that drives `<CapabilityBadge>` and the generated `docs/CAPABILITY_MATRIX.md` (ADR 0012). `isElectron()` stays for picking a transport and for preload-bridge plumbing (below); the `isElectron() calls in the renderer` ratchet in `scripts/architecture.config.mts` caps its use in `src/` and may only go down.
 
 ### Protocol Transport Abstraction
 
@@ -408,6 +411,8 @@ SSE and MCP follow the same split (web SSE is `fetch` through `/api/proxy`, not 
 ### Lazy Components
 
 `next/dynamic` is not used. The project uses `src/lib/shared/lazyComponent.tsx` — a thin wrapper around `React.lazy` + `Suspense` that mirrors `next/dynamic` ergonomics. Monaco Editor and other heavy dependencies are lazy-loaded this way.
+
+The protocol registry follows the same rule (`src/features/registry/bootstrap.ts`). HTTP, the default mode, registers whole. Every other protocol registers the light half of its module (`protocolMeta.ts`: metadata, defaults, variable injection, tab connection binding) through `lazyProtocol`, which loads the full `protocol.ts` as its own chunk on the first `runRequest` / `startStream`. The registry never imports a connection manager (WebSocket, Socket.IO, SSE, Kafka, MQTT): each manager calls `bindConnectionManager` when it loads, and the tab-close lifecycle reaches it through `withConnectionManager` (`src/lib/shared/connection-lifecycle.ts`). Desktop-only UI (the update and keychain banners, the MCP control bridge) loads only under Electron. `.size-limit.json` budgets the web entry chunk: lower it when the entry shrinks, and don't raise it to fit a new eager import.
 
 ---
 
@@ -538,7 +543,7 @@ Restura's security posture is asymmetric between the Electron desktop client and
 The `KeyProvider` interface (`src/lib/shared/keyProvider.ts`) abstracts where the encryption key for the renderer's Dexie store comes from:
 
 - **Electron**: `ElectronSafeStorageKeyProvider` persists the key via the existing `electronAPI.store` IPC, which is `safeStorage`-protected at the Electron main level (`electron/main/storage/store-handler.ts`). The OS keychain holds the wrapping key — macOS Keychain, Windows Credential Manager, Linux libsecret.
-- **Web**: `PlaintextKeyProvider` by default — IndexedDB is protected only by the browser's same-origin policy. `WebSessionPassphraseProvider` exists, but its passphrase UI has not shipped and is not advertised as an available capability.
+- **Web**: `PlaintextKeyProvider` by default — IndexedDB is protected only by the browser's same-origin policy. An opt-in passphrase provider is planned but not built, and is not advertised as an available capability.
 
 ### Auth-at-the-wire
 
@@ -560,7 +565,7 @@ The `ENVIRONMENT=development` var in `.dev.vars` enables localhost proxying for 
 
 Persisted state read from Dexie is Zod-validated on hydration only where the store wires a validator from `src/lib/shared/store-validators.ts` (for example settings — on every load, not only on a version change — environments, console entries and the AI chat / AI Lab stores; the AI chat store drops and quarantines only the invalid conversations). Workflows are checked record by record on every load: a record that is not a complete OWS artifact is set aside in a `workflow-storage__invalid-<hash>` side row and the rest still load. History is not schema-validated. Credentials are scrubbed when an entry is written and by the v5 migration; every load drops per-request client certificates and entries without a request, and rewrites the row once if anything was removed. Not every store does yet: collections, for instance, are validated when added or updated, not on hydration.
 
-Stores built with `createPersistedStore` (`src/lib/shared/persistence/createPersistedStore.ts`: connection protocols, GraphQL/proto, console, collection runs, globals, workflows, cookies, AI chat, AI Lab eval runs and arena) check a row against the `schema` of their `MigrationDescriptor` on every hydration, including a same-version row: zustand only calls `migrate` on a version mismatch, so `merge` checks the schema too, and a rejected row is quarantined while the store keeps its current state. This merge-time check applies **only when the descriptor declares `schema`**; with no `schema`, `merge` overlays the row unchecked. No descriptor declares one today, so for these stores merge-time validation is currently a no-op. Collections, history, settings, request tabs, environments and the AI Lab store still hand-wire `persist` (capped by the `hand-wired persist storage` ratchet in `scripts/architecture.config.mts`).
+Stores built with `createPersistedStore` (`src/lib/shared/persistence/createPersistedStore.ts`: connection protocols, GraphQL/proto, console, collection runs, globals, workflows, cookies, AI chat, AI Lab eval runs and arena) check a row against the `schema` of their `MigrationDescriptor` on every hydration, including a same-version row: zustand only calls `migrate` on a version mismatch, so `merge` checks the schema too, and a rejected row is quarantined while the store keeps its current state. This merge-time check applies **only when the descriptor declares `schema`**; with no `schema`, `merge` overlays the row unchecked. No descriptor declares one today, so for these stores merge-time validation is currently a no-op. Collections, history, settings, request tabs, environments and the AI Lab store use the factory too, with a descriptor `merge` for their per-hydration repairs; `src/lib/shared/persistence/__tests__/storeUpgrades.test.ts` hydrates a fixture of every released version of those six through the real pipeline (ADR 0014, 2026-12-10 amendment).
 
 ### Electron hardening
 
@@ -621,7 +626,7 @@ CI type-checks several independent TypeScript projects — the root `tsconfig.js
 
 Run them all at once with `npm run type-check:all` (which `npm run validate` calls). Plain `npm run type-check` covers only the renderer.
 
-`npm run architecture:check` complements TypeScript with repository-level policy: runtime-neutral `shared/` cannot depend on an application, backend programs cannot depend on renderer-owned `src/`, runtime imports must be acyclic, new production files are capped at 800 lines, and legacy oversized files have exact non-growing caps. It also fails on a `*_IPC` channel that is not both handled in Electron main and exposed by preload (`ipcTriplePolicy` holds reasoned exceptions), on `electron/main` or `cli` importing `worker/`, and on `DEV_BYPASS_AUTH` in `wrangler*.json*`. See ADR 0028.
+`npm run architecture:check` complements TypeScript with repository-level policy: runtime-neutral `shared/` cannot depend on an application, backend programs cannot depend on renderer-owned `src/`, runtime imports must be acyclic, new production files are capped at 600 lines (800 until 2026-12-11), and files that were already larger have exact non-growing caps in `grandfatheredFileLines`. It also fails on a `*_IPC` channel that is not both handled in Electron main and exposed by preload (`ipcTriplePolicy` holds reasoned exceptions), on `electron/main` or `cli` importing `worker/`, and on `DEV_BYPASS_AUTH` in `wrangler*.json*`. See ADR 0028.
 
 ---
 

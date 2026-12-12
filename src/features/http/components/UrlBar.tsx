@@ -214,6 +214,7 @@ export function UrlBar({
           onAction={onSend}
           onCancel={onCancel}
           disabled={!url || !!urlError}
+          disabledReason={urlError || 'Enter a URL to send'}
           ariaLabel={{ idle: 'Send request', busy: 'Cancel request' }}
         />
       </Floater>

@@ -8,7 +8,12 @@ import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
 import { ResponseContractPanel } from '@/components/shared/ResponseContractPanel';
-import { CancelledResponseState, SendPromptState } from '@/components/shared/ResponseEmptyState';
+import { ResponseCookiesPanel } from '@/components/shared/ResponseCookiesPanel';
+import {
+  CancelledResponseState,
+  EmptyBodyNotice,
+  SendPromptState,
+} from '@/components/shared/ResponseEmptyState';
 import { ResponseHeadersPanel } from '@/components/shared/ResponseHeadersPanel';
 import { ResponseSkeleton } from '@/components/shared/ResponseSkeleton';
 import { ResponseStatus } from '@/components/shared/ResponseStatus';
@@ -54,7 +59,7 @@ import { formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
-import { buildResponsePreviewDocument } from './lib/responsePreview';
+import { useResponsePreviewDocument } from './lib/responsePreview';
 import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
 
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
@@ -129,6 +134,9 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   const scriptResult = useActiveTabField((tab) => tab?.scriptResult);
   const requestName = useActiveTabField((tab) => tab?.request.name);
   const requestUrl = useActiveTabField((tab) => tab?.request.url ?? '');
+  const requestMethod = useActiveTabField((tab) =>
+    tab?.request.type === 'http' ? tab.request.method : undefined
+  );
   // pm.visualizer.set output, from either phase; the test phase wins if both fired.
   const visualization =
     scriptResult?.test?.visualization ?? scriptResult?.preRequest?.visualization;
@@ -259,7 +267,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     if (language === 'json') return formatJson(currentResponse.body, forceFormat);
     return currentResponse.body;
   }, [currentResponse, language, bodyFormat, activeTab, isBase64, forceFormat]);
-
+  const previewDoc = useResponsePreviewDocument(currentResponse?.body, activeTab === 'preview');
   // The tree view (and JSONPath) parses the body, so it's offered under the same
   // size cap as pretty-printing, and parsed only while it's selected.
   const canShowTree =
@@ -301,16 +309,10 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
     [currentResponse]
   );
 
-  const cookies = useMemo(() => {
-    if (!currentResponse) return [] as Array<{ name: string; value: string; attrs: string }>;
-    return responseSetCookies(currentResponse).map((entry) => {
-      const [pair, ...rest] = entry.split(';');
-      const eq = pair?.indexOf('=') ?? -1;
-      const name = eq > 0 ? pair!.slice(0, eq).trim() : (pair ?? '');
-      const value = eq > 0 ? pair!.slice(eq + 1).trim() : '';
-      return { name, value, attrs: rest.map((s) => s.trim()).join(' · ') };
-    });
-  }, [currentResponse]);
+  const setCookies = useMemo(
+    () => (currentResponse ? responseSetCookies(currentResponse) : []),
+    [currentResponse]
+  );
 
   const serverTiming = useMemo(() => {
     if (!currentResponse || activeTab !== 'timeline') {
@@ -390,7 +392,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
       ? [{ value: 'errors' as const, label: 'Errors', count: graphqlErrors.length }]
       : []),
     { value: 'headers' as const, label: 'Headers', count: headerEntries.length },
-    { value: 'cookies' as const, label: 'Cookies', count: cookies.length },
+    { value: 'cookies' as const, label: 'Cookies', count: setCookies.length },
     { value: 'timeline' as const, label: 'Timeline' },
     {
       value: 'tests' as const,
@@ -669,16 +671,18 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                           </div>
                         </div>
                       ) : (
-                        <div className="flex flex-col items-center justify-center h-full gap-3 text-sp-dim">
-                          <p className="text-sp-12 font-mono">No body content returned</p>
-                        </div>
+                        <EmptyBodyNotice
+                          status={currentResponse.status}
+                          method={requestMethod}
+                          onViewHeaders={() => setActiveTab('headers')}
+                        />
                       )}
                     </div>
                   )}
 
                   {activeTab === 'preview' && (
                     <iframe
-                      srcDoc={buildResponsePreviewDocument(currentResponse.body)}
+                      srcDoc={previewDoc}
                       // The preview renders an UNTRUSTED upstream response body.
                       // An empty sandbox allowlist disables active content and
                       // navigation; the srcDoc CSP separately denies all network
@@ -708,38 +712,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
 
                   {activeTab === 'headers' && <ResponseHeadersPanel entries={headerEntries} />}
 
-                  {activeTab === 'cookies' && (
-                    <div className="h-full overflow-auto">
-                      {cookies.length === 0 ? (
-                        <div className="flex items-center justify-center h-full">
-                          <p className="text-sp-12 text-sp-dim font-mono">
-                            No cookies set by this response
-                          </p>
-                        </div>
-                      ) : (
-                        <div className="px-3 py-2 space-y-1">
-                          {cookies.map((c, i) => (
-                            <div
-                              key={`${c.name}-${i}`}
-                              className="grid grid-cols-[160px_1fr] gap-3 py-1.5 border-b border-sp-line"
-                            >
-                              <span className="font-mono text-sp-12 text-sp-text truncate">
-                                {c.name}
-                              </span>
-                              <div className="space-y-0.5">
-                                <span className="font-mono text-sp-12 text-sp-muted break-all">
-                                  {c.value}
-                                </span>
-                                {c.attrs && (
-                                  <div className="text-sp-11 text-sp-dim font-mono">{c.attrs}</div>
-                                )}
-                              </div>
-                            </div>
-                          ))}
-                        </div>
-                      )}
-                    </div>
-                  )}
+                  {activeTab === 'cookies' && <ResponseCookiesPanel setCookies={setCookies} />}
 
                   {activeTab === 'timeline' && (
                     <div className="h-full overflow-auto px-4 py-3 space-y-4">

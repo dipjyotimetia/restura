@@ -3,10 +3,9 @@
 export { default as GrpcProtoUploader } from './components/GrpcProtoUploader';
 export { default as GrpcRequestBuilder } from './components/GrpcRequestBuilder';
 export { default as GrpcStreamingControls } from './components/GrpcStreamingControls';
-
+export { buildAuthMetadata } from './lib/grpcAuth';
 // Lib - Client
 export {
-  buildAuthMetadata,
   createErrorResponse,
   createSuccessResponse,
   GrpcClientError,

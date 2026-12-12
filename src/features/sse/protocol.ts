@@ -3,9 +3,11 @@
  *
  * Two surfaces:
  *
- *  1. `runRequest` — still throws. SSE is server-push; the interactive
- *     SseClient drives sseManager directly because the renderer wants
- *     events to land in the SSE store for the UI to consume.
+ *  1. `runRequest` — a bounded run (#899): captures events for a fixed
+ *     window or event count, with pre-request / test scripts, for the
+ *     collection runner and the SSE tab's Run button (`lib/sseRunRequest.ts`).
+ *     The interactive stream still drives sseManager directly because the
+ *     renderer wants events to land in the SSE store for the UI to consume.
  *
  *  2. `startStream` — opens a proxied stream + SseParser pipeline and
  *     returns an async-iterable handle. Used by the DAG executor's
@@ -25,8 +27,6 @@ import { authHeaderNames } from '@shared/protocol/request-spec';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
-import { injectString } from '@/features/workflows/lib/variableHelpers';
-import { isLiveStatus } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createSseDesktopAdapter } from '@/lib/shared/streaming/desktopStreamAdapter';
 import {
@@ -35,46 +35,12 @@ import {
   type StreamConnectResult,
 } from '@/lib/shared/streaming/streamSession';
 import { executeProxiedStreamingRequest } from '@/lib/shared/transport';
-import type { Request, SseRequest } from '@/types';
+import type { SseRequest } from '@/types';
 import { sseUnsupportedAuthError } from './lib/sseAuth';
-import { buildSseStreamSpec, sseManager } from './lib/sseManager';
+import { buildSseStreamSpec } from './lib/sseManager';
 import { type ParsedSseEvent, SseParser } from './lib/sseParser';
-import { useSseStore } from './store/useSseStore';
-
-function createDefaultSseRequest(): SseRequest {
-  return {
-    id: uuidv4(),
-    name: 'New SSE Request',
-    type: 'sse',
-    url: '',
-    headers: [],
-    params: [],
-    auth: { type: 'none' },
-    reconnectOnResume: true,
-  };
-}
-
-// Resolve {{var}} references in the SSE request shape before a workflow run —
-// parity with injectHttpVariables/injectGraphQLVariables. Without this hook the
-// DAG executor (sseSubscribe node) would stream the raw request with literal
-// placeholders in url/headers/params. Auth credential values are resolved at the
-// wire (the interactive client) but not here, matching HTTP's injectVariables
-// (which also leaves auth untouched).
-function injectSseVariables(
-  request: Request,
-  variables: Record<string, string>,
-  secretNames?: readonly string[]
-): Request {
-  if (request.type !== 'sse') return request;
-  const sse = request as SseRequest;
-  const inject = (text: string) => injectString(text, variables, secretNames);
-  return {
-    ...sse,
-    url: inject(sse.url),
-    headers: sse.headers.map((h) => ({ ...h, key: inject(h.key), value: inject(h.value) })),
-    params: sse.params.map((p) => ({ ...p, key: inject(p.key), value: inject(p.value) })),
-  };
-}
+import { runSseRequest } from './lib/sseRunRequest';
+import { sseProtocolMeta } from './protocolMeta';
 
 function flattenHeaders(
   req: SseRequest,
@@ -306,29 +272,7 @@ async function sseStartStreamElectron(
 }
 
 export const sseProtocol: ProtocolModule = {
-  id: 'sse',
-  label: 'SSE',
-  tabType: 'sse',
-  defaultRequest: createDefaultSseRequest,
-  injectVariables: injectSseVariables,
-  runRequest: async () => {
-    // The interactive SseClient still owns its store-coupled lifecycle.
-    // Graph workflows use sseSubscribe nodes which call startStream.
-    throw new Error(
-      'SSE is a long-lived stream; use SseClient + sseManager, not the registry runner.'
-    );
-  },
+  ...sseProtocolMeta,
+  runRequest: (request, ctx) => runSseRequest(request, ctx, sseStartStream),
   startStream: sseStartStream,
-  // Each SSE tab owns its stream (it keeps running in background tabs);
-  // closing the tab stops it like closing a WebSocket tab disconnects.
-  connectionLifecycle: {
-    connectionIdForTab: (tabId) => useSseStore.getState().connectionByTabId[tabId],
-    disconnect: (connectionId) => sseManager.disconnect(connectionId),
-    removeConnectionForTab: (tabId) => useSseStore.getState().cleanupConnectionForTab(tabId),
-    isLive: (tabId) => {
-      const state = useSseStore.getState();
-      const id = state.connectionByTabId[tabId];
-      return isLiveStatus(id ? state.connections[id]?.status : undefined);
-    },
-  },
 };

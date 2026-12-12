@@ -22,7 +22,10 @@ import {
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import { materializeSecretText } from '../security/secret-frame';
 import {
+  createGrowingSecretRedactor,
+  type GrowingSecretRedactor,
   materializeWsHandshakeAuth,
   needsWsHandshakeMaterialization,
   type SecretRedactor,
@@ -57,6 +60,10 @@ interface ActiveWebSocket {
   setExplicitlyClosed?: () => void;
   /** Outstanding client pings (#919), oldest first, for pong → RTT matching. */
   pendingPings: PendingPing[];
+  /** Scrubs every secret this connection resolved (handshake and frames, #890). */
+  redactor: GrowingSecretRedactor;
+  /** Frames go out in call order even while one awaits a secret (#890). */
+  sendChain: Promise<unknown>;
 }
 
 interface PendingPing {
@@ -146,8 +153,8 @@ export function registerWebSocketHandlerIPC(): void {
     const validated = validateIpcInput(WsConnectSchema, rawConfig, IPC.ws.connect);
     const connectionId = validated.connectionId;
     const webContentsId = event.sender.id;
-    // GraphQL subscriptions (#878/#882) may carry SecretRef-handle auth and
-    // SecretRef-backed {{vars}} that only main can resolve (ADR-0007).
+    // GraphQL subscriptions (#878/#882) and WebSocket connections (#894) may carry
+    // SecretRef-handle auth and SecretRef-backed {{vars}} that only main can resolve (ADR-0007).
     const materialize = needsWsHandshakeMaterialization(validated);
 
     // Cheap, local and secret-free: a policy rejection never burns a rate token.
@@ -183,8 +190,10 @@ export function registerWebSocketHandlerIPC(): void {
     if (!claim) return { success: false, error: 'Not connected' };
 
     // Scrubs resolved plaintext from everything this connection sends back to
-    // the renderer (replies, error/close events) and to logs.
-    let redact: SecretRedactor = (text) => text;
+    // the renderer (replies, error/close events) and to logs. It grows when a
+    // frame resolves secret variables (ws:send).
+    const redactor = createGrowingSecretRedactor();
+    const redact: SecretRedactor = redactor.redact;
     let config = validated;
 
     try {
@@ -197,13 +206,19 @@ export function registerWebSocketHandlerIPC(): void {
             {
               url: validated.url,
               headers: validated.headers,
+              protocols: validated.protocols,
               auth: validated.auth,
               secretVariables: validated.secretVariables,
             },
             claim.abort?.signal
           );
-          config = { ...validated, url: materialized.url, headers: materialized.headers };
-          redact = materialized.redact;
+          config = {
+            ...validated,
+            url: materialized.url,
+            headers: materialized.headers,
+            protocols: materialized.protocols,
+          };
+          redactor.add(materialized.secrets);
         } catch (err) {
           if (!connections.isClaimLive(claim)) return { success: false, error: 'Not connected' };
           // Materializer errors are plaintext-free by construction.
@@ -275,6 +290,8 @@ export function registerWebSocketHandlerIPC(): void {
           createdAt: Date.now(),
           webContentsId,
           pendingPings: [],
+          redactor,
+          sendChain: Promise.resolve(),
         };
 
         // Full negotiated Sec-WebSocket-Extensions (with parameters) from the
@@ -318,8 +335,8 @@ export function registerWebSocketHandlerIPC(): void {
           if (isBinary) {
             // Binary frames cross IPC as base64 (shared codec, same as the renderer)
             let buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);
-            if (materialize) {
-              // Main-side-auth connection: scrub a server-reflected credential
+            if (redactor.active) {
+              // Secrets resolved on this connection: scrub a server-reflected one
               // (bytes untouched unless a secret is actually present).
               const text = buf.toString('utf8');
               const scrubbed = redact(text);
@@ -402,21 +419,49 @@ export function registerWebSocketHandlerIPC(): void {
         return { success: false, error: 'Not connected' };
       }
 
-      try {
-        if (config.binary) {
-          // Binary messages arrive from the renderer as base64 (shared codec);
-          // a non-base64 payload throws here and is reported, never sent.
-          entry.ws.send(decodeWsBinaryFrame(config.message));
-        } else {
-          entry.ws.send(config.message);
+      const notConnected = { success: false, error: 'Not connected' };
+      const send = async (): Promise<{ success: boolean; error?: string }> => {
+        let message = config.message;
+        const secretVariables = config.secretVariables ?? {};
+        if (Object.keys(secretVariables).length > 0) {
+          // The renderer never defers a secret in a binary frame; refuse one anyway.
+          if (config.binary) {
+            return { success: false, error: 'Secret variables cannot be used in a binary frame' };
+          }
+          try {
+            const resolved = await materializeSecretText(message, secretVariables, {
+              json: config.json === true,
+            });
+            // Before the write: an instant echo must already be scrubbed.
+            entry.redactor.add(resolved.secrets);
+            message = resolved.text;
+          } catch (err) {
+            // Resolver errors name the variable, never a value.
+            const reason = err instanceof Error ? err.message : 'unknown error';
+            return { success: false, error: `Secret variable unavailable: ${reason}` };
+          }
+          const current = connections.getForOwner(connectionId, event.sender.id);
+          if (current !== entry || entry.ws.readyState !== WebSocket.OPEN) return notConnected;
         }
-        return { success: true };
-      } catch (err) {
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Send failed',
-        };
-      }
+        try {
+          if (config.binary) {
+            // Binary messages arrive from the renderer as base64 (shared codec);
+            // a non-base64 payload throws here and is reported, never sent.
+            entry.ws.send(decodeWsBinaryFrame(message));
+          } else {
+            entry.ws.send(message);
+          }
+          return { success: true };
+        } catch (err) {
+          return {
+            success: false,
+            error: entry.redactor.redact(err instanceof Error ? err.message : 'Send failed'),
+          };
+        }
+      };
+      const result = entry.sendChain.then(send, send);
+      entry.sendChain = result.catch(() => undefined);
+      return result;
     })
   );
 

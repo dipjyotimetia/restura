@@ -1,11 +1,11 @@
 import { isSecretHandle, type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
-import { isCapableHere } from '@/lib/shared/capabilities';
-import { dexieStorageAdapters } from '@/lib/shared/dexie-storage';
-import { holdNewerRow } from '@/lib/shared/persistence/newerVersionGuard';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
-import { isElectron } from '@/lib/shared/platform';
+import { isPersistedRecord, passthroughStep } from '@/lib/shared/persistence/steps';
+import type { MigrationStep } from '@/lib/shared/persistence/types';
 import { validatePersistedSettings } from '@/lib/shared/store-validators';
 import type {
   AppSettings,
@@ -111,7 +111,7 @@ export function withoutClientCertKeyMaterial(cert: ClientCert): ClientCert {
  * with a safeStorage-wrapped key, so the material is kept.
  */
 export function clientCertKeyMaterialAllowed(): boolean {
-  return isCapableHere('http.mtls', isElectron());
+  return hasCapability('http.mtls');
 }
 
 /**
@@ -139,7 +139,7 @@ export function scrubClientCertKeyMaterial(settings: AppSettings): AppSettings {
   return next;
 }
 
-/** Persisted schema version: `persist` and the newer-row guard both read it. */
+/** Persisted schema version: one step per bump below; the newer-row guard reads it too. */
 const SETTINGS_STORE_VERSION = 5;
 
 /**
@@ -155,6 +155,50 @@ function scrubForPlatform(settings: AppSettings): AppSettings {
 function certForPlatform(cert: ClientCert): ClientCert {
   return clientCertKeyMaterialAllowed() ? cert : withoutClientCertKeyMaterial(cert);
 }
+
+/**
+ * One step per version bump; each is total. Validation and the platform scrub
+ * run in `merge` on every hydration, so the steps only carry what changed at
+ * each version. __tests__/storeUpgrades.test.ts hydrates a fixture of every
+ * released version.
+ */
+export const settingsMigrationSteps: MigrationStep[] = [
+  // v1 rows lived in localStorage; the Dexie move kept the shape.
+  passthroughStep(1, 'dexie-storage'),
+  // v3: auto-update preferences added; `merge` backfills them from the defaults.
+  passthroughStep(2, 'auto-update-settings'),
+  // v4: the default layout changed from vertical to horizontal. v3 persisted a
+  // concrete 'vertical' default, so a deliberate vertical choice is
+  // indistinguishable from the old default — this one-time flip therefore
+  // resets ALL vertical users to horizontal. Acceptable for a cosmetic,
+  // toggle-reversible setting. Only rows from before v4 get it: a later version
+  // bump must not undo a vertical layout chosen since.
+  {
+    name: 'horizontal-layout-default',
+    fromVersion: 3,
+    apply: (state) => {
+      if (!isPersistedRecord(state) || !isPersistedRecord(state.settings)) return { state };
+      if (state.settings.layoutOrientation !== 'vertical') return { state };
+      return {
+        state: { ...state, settings: { ...state.settings, layoutOrientation: 'horizontal' } },
+      };
+    },
+  },
+  // v5: client-cert private key / pfx / inline passphrase removed from
+  // web-persisted settings. `merge` repeats the scrub on every hydration (a
+  // restored backup can be same-version); doing it here as well means the
+  // upgrade write already holds the scrubbed row.
+  {
+    name: 'web-client-cert-scrub',
+    fromVersion: 4,
+    apply: (state) => {
+      if (!isPersistedRecord(state) || !isPersistedRecord(state.settings)) return { state };
+      const settings = state.settings as unknown as AppSettings;
+      const scrubbed = scrubForPlatform(settings);
+      return { state: scrubbed === settings ? state : { ...state, settings: scrubbed } };
+    },
+  },
+];
 
 export const useSettingsStore = create<SettingsState>()(
   persist(
@@ -296,48 +340,15 @@ export const useSettingsStore = create<SettingsState>()(
           },
         })),
     }),
-    {
-      name: 'app-settings-storage',
-      // v4: default request/response layout flipped to horizontal; v5: client-cert
-      // private key / pfx / inline passphrase removed from web-persisted settings.
+    createPersistedStore<SettingsState>({
+      store: 'settings',
+      persistName: 'app-settings-storage',
       version: SETTINGS_STORE_VERSION,
-      storage: dexieStorageAdapters.settings(),
-      migrate: (persistedState, version) => {
-        if (holdNewerRow('settings', 'app-settings-storage', version, SETTINGS_STORE_VERSION)) {
-          return persistedState as SettingsState;
-        }
-        let resolved = persistedState as SettingsState;
-        // v3→v4: the default layout changed from vertical to horizontal. v3
-        // persisted a concrete 'vertical' default, so a deliberate vertical
-        // choice is indistinguishable from the old default — this one-time flip
-        // therefore resets ALL vertical users to horizontal. Acceptable for a
-        // cosmetic, toggle-reversible setting; anyone who wants vertical back
-        // re-picks it via the response-header toggle / settings.
-        // Only stores from before v4 get it: a later version bump must not
-        // undo a vertical layout chosen since.
-        if (version < 4 && resolved?.settings?.layoutOrientation === 'vertical') {
-          resolved = {
-            ...resolved,
-            settings: { ...resolved.settings, layoutOrientation: 'horizontal' },
-          };
-        }
-        // Validate the persisted settings blob, coercing corrupt/invalid scalars
-        // back to sane values and backfilling missing fields from the defaults.
-        // Never throws — a non-object blob yields the defaults untouched.
-        if (resolved && typeof resolved === 'object') {
-          resolved = {
-            ...resolved,
-            settings: scrubForPlatform(
-              validatePersistedSettings(resolved.settings, defaultSettings)
-            ),
-          };
-        }
-        return resolved;
-      },
-      // zustand only calls `migrate` on a version change, so a corrupt blob at
-      // the current version reaches the store through `merge` alone. Validate
-      // here on every rehydrate (field-wise: invalid scalars fall back to the
-      // defaults, valid ones are kept). Idempotent after `migrate`.
+      steps: settingsMigrationSteps,
+      // Runs on every rehydrate, after the steps when the version changed:
+      // validate field-wise (corrupt/invalid scalars fall back to the defaults,
+      // valid ones are kept, missing fields are backfilled) and drop web key
+      // material. Never throws — a non-object row yields current state.
       merge: (persistedState, currentState) => {
         if (typeof persistedState !== 'object' || persistedState === null) return currentState;
         const persisted = persistedState as Partial<SettingsState>;
@@ -351,15 +362,12 @@ export const useSettingsStore = create<SettingsState>()(
       // Belt and braces: whatever reaches the store, web never writes key material.
       // Data fields only: actions are not persisted.
       partialize: (state) => ({ settings: scrubForPlatform(state.settings) }),
-      onRehydrateStorage: () => (state, error) => {
-        if (error) {
-          console.error('Settings store rehydration failed:', error);
-        }
+      onRehydrate: (state) => {
         if (state) {
           console.debug('Settings store rehydrated from Dexie successfully');
           rewriteAfterHydrate.onHydrated(useSettingsStore);
         }
       },
-    }
+    })
   )
 );

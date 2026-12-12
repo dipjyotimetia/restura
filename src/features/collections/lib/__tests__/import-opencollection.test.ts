@@ -105,6 +105,32 @@ describe('importOpenCollection', () => {
     expect(result.environments?.map((e) => e.name)).toEqual(['staging', 'prod']);
   });
 
+  it('gives same-named environments their own ids and cuts self/looping extends', () => {
+    const result = importOpenCollection({
+      opencollection: '1.0.0',
+      info: { name: 'Env tree' },
+      items: [],
+      config: {
+        environments: [
+          { name: 'default' },
+          { name: 'qa' },
+          { name: 'qa' },
+          { name: 'self', extends: 'self' },
+          { name: 'a', extends: 'b' },
+          { name: 'b', extends: 'a' },
+        ],
+      },
+    });
+    const envs = result.environments ?? [];
+    expect(envs).toHaveLength(5);
+    expect(new Set(envs.map((e) => e.id)).size).toBe(5);
+    expect(envs.find((e) => e.name === 'self')?.parentId).toBeUndefined();
+    const a = envs.find((e) => e.name === 'a');
+    const b = envs.find((e) => e.name === 'b');
+    // Exactly one link of the a <-> b loop survives.
+    expect([a?.parentId, b?.parentId].filter(Boolean)).toHaveLength(1);
+  });
+
   it('keeps malformed private metadata inert while preserving portable hierarchy data', () => {
     const result = importOpenCollection({
       opencollection: '1.0.0',

@@ -83,6 +83,16 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
           <Stat label="Size" value={sizeLabel} align="right" />
         </div>
       </div>
+      {entry.warning && (
+        <div
+          role="status"
+          data-testid="mcp-call-warning"
+          className="px-3 py-1 border-b border-sp-line text-sp-11 font-mono shrink-0"
+          style={{ color: 'var(--color-warning)' }}
+        >
+          {entry.warning}
+        </div>
+      )}
       {(validation.status === 'invalid' || validation.status === 'missing') && (
         <div
           role="alert"

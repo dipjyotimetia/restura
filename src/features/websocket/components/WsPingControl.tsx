@@ -8,7 +8,7 @@ import { useState } from 'react';
 import { Input } from '@/components/ui/input';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { WEB_PING_UNSUPPORTED } from '@/features/websocket/lib/wsControlFrames';
-import { isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 
 interface WsPingControlProps {
   /** Ping can only be sent on an open connection. */
@@ -29,7 +29,7 @@ export function WsPingControl({ disabled, onPing }: WsPingControlProps) {
   const [open, setOpen] = useState(false);
   const [payload, setPayload] = useState('');
 
-  if (!isElectron()) {
+  if (!hasCapability('websocket.ping')) {
     return (
       <span title={WEB_PING_UNSUPPORTED} className="inline-flex" data-testid="ws-ping-web">
         <button

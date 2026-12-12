@@ -19,6 +19,7 @@ vi.mock('@/lib/shared/debouncedStorage', () => ({
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { sendComposedWebSocketMessage } from '../sendComposedMessage';
 import { websocketManager } from '../websocketManager';
 
 type Listener = (payload?: unknown) => void;
@@ -82,6 +83,69 @@ describe('websocketManager on Electron', () => {
     vi.restoreAllMocks();
   });
 
+  describe('desktop secret variables (#890)', () => {
+    const apiKey = { kind: 'handle', id: 'h-api' } as const;
+    const scope = {
+      values: { user: 'u1' },
+      secretNames: new Set<string>(),
+      handleNames: new Set(['apiKey']),
+      secretVariables: { apiKey },
+    };
+
+    it('passes SecretRefs to main at connect; the transcript never holds plaintext', () => {
+      websocketManager.connect(
+        id,
+        'wss://x.example/{{apiKey}}',
+        ['v.{{apiKey}}'],
+        undefined,
+        undefined,
+        {
+          apiKey,
+        }
+      );
+      expect(api.connect).toHaveBeenCalledWith(
+        expect.objectContaining({
+          url: 'wss://x.example/{{apiKey}}',
+          protocols: ['v.{{apiKey}}'],
+          secretVariables: { apiKey },
+        })
+      );
+    });
+
+    it('leaves a secret token in the frame for main and logs the placeholder', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      expect(
+        sendComposedWebSocketMessage(id, '{"user":"{{user}}","key":"{{apiKey}}"}', 'json', scope)
+      ).toBe(true);
+      expect(api.send).toHaveBeenCalledWith({
+        connectionId: id,
+        message: '{"user":"u1","key":"{{apiKey}}"}',
+        secretVariables: { apiKey },
+        json: true,
+      });
+      const contents = conn(id)?.messages.map((m) => m.content) ?? [];
+      expect(contents).toContain('{"user":"u1","key":"{{apiKey}}"}');
+      expect(contents.some((c) => c.startsWith('Unresolved'))).toBe(false);
+    });
+
+    it('refuses a secret token that a variable value smuggled in', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      const smuggle = { ...scope, values: { user: '{{apiKey}}' } };
+      expect(sendComposedWebSocketMessage(id, 'hi {{user}}', 'text', smuggle)).toBe(false);
+      expect(api.send).not.toHaveBeenCalled();
+      expect(conn(id)?.messages.at(-1)?.content).toMatch(/^Not sent: .*"apiKey"/);
+    });
+
+    it('does not defer a secret in a binary (hex) frame', () => {
+      websocketManager.connect(id, 'wss://x.example');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      expect(sendComposedWebSocketMessage(id, '48 {{apiKey}}', 'binary', scope)).toBe(false);
+      expect(api.send).not.toHaveBeenCalled();
+    });
+  });
+
   describe('handshake race (#908)', () => {
     it('sends IPC disconnect when the user disconnects while connecting', () => {
       websocketManager.connect(id, 'ws://example.com');
@@ -124,6 +188,21 @@ describe('websocketManager on Electron', () => {
       websocketManager.connect(id, 'ws://example.com/2');
       staleOpen?.({ protocol: '' });
       expect(status(id)).toBe('connecting');
+    });
+
+    it('drops frames of the previous socket that arrive before the new attempt opens', () => {
+      websocketManager.connect(id, 'ws://example.com');
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      websocketManager.connect(id, 'ws://example.com/2');
+      // Queued before main processed the old socket's disconnect.
+      api.emit(`ws:message:${id}`, { type: 'text', data: 'from-old-socket' });
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      api.emit(`ws:message:${id}`, { type: 'text', data: 'from-new-socket' });
+      websocketManager.disconnect(id);
+      const received = (conn(id)?.messages ?? [])
+        .filter((m) => m.type === 'received')
+        .map((m) => m.content);
+      expect(received).toEqual(['from-new-socket']);
     });
 
     it('marks the connection disconnected when main rejects the connect', async () => {
@@ -177,6 +256,22 @@ describe('websocketManager on Electron', () => {
       });
       // The attempt counter survives the reconnect connect().
       expect(conn(id)?.reconnectAttempts).toBe(1);
+    });
+
+    it('passes keychain-backed auth to main on connect and on every reconnect (#894)', async () => {
+      const auth = { type: 'bearer', bearer: { token: { kind: 'handle', id: 'h-1' } } } as const;
+      websocketManager.connect(id, 'ws://example.com', undefined, undefined, auth as never);
+      expect(api.connect.mock.calls[0]?.[0]).toEqual({
+        connectionId: id,
+        url: 'ws://example.com',
+        headers: {},
+        auth,
+      });
+      api.emit(`ws:open:${id}`, { protocol: '' });
+      api.emit(`ws:close:${id}`, { code: 1006, reason: '' });
+      await vi.advanceTimersByTimeAsync(conn(id)!.reconnectDelay);
+      expect(api.connect).toHaveBeenCalledTimes(2);
+      expect(api.connect.mock.calls[1]?.[0]).toMatchObject({ auth });
     });
 
     it('doubles the delay per attempt and stops at maxReconnectAttempts', async () => {

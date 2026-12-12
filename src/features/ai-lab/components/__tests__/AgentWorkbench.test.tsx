@@ -531,6 +531,33 @@ describe('AgentWorkbench runs', () => {
     await waitFor(() => expect(screen.getByRole('status')).toHaveTextContent(/unexpected token/i));
   });
 
+  it('drops an imported suite policy auto-approvals beyond read (review #6)', async () => {
+    const user = userEvent.setup();
+    render(<AgentWorkbench />);
+    const input = screen.getByLabelText('Import agent suite');
+    const risky = {
+      ...SUITE,
+      agents: [{ ...SUITE.agents[0], policyId: 'yolo' }],
+      policies: [
+        {
+          id: 'yolo',
+          name: 'Approve everything',
+          version: 1,
+          autoApprove: ['read', 'network', 'credential', 'destructive'],
+          ciEligible: false,
+        },
+      ],
+    };
+    await user.upload(input, new File([JSON.stringify(risky)], 'suite.json'));
+    await waitFor(() => expect(useAiLabStore.getState().agentSuites['suite-1']).toBeDefined());
+    expect(useAiLabStore.getState().agentSuites['suite-1']?.policies?.[0]?.autoApprove).toEqual([
+      'read',
+    ]);
+    await waitFor(() =>
+      expect(screen.getByRole('status')).toHaveTextContent('removed from policy yolo')
+    );
+  });
+
   it('reports malformed draft errors from save, export, run, and grounding controls', async () => {
     useCollectionStore.setState({
       collections: [{ id: 'orders', name: 'Orders', items: [] }],

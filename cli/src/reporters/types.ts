@@ -25,9 +25,9 @@ export interface AssertionResult {
 }
 
 // Single source of truth lives in the executor layer; re-exported here to avoid drift.
-import type { GrpcStatusInfo, StreamEvent } from '../runner/executors/types.js';
+import type { GrpcStatusInfo, GrpcStreamSummary, StreamEvent } from '../runner/executors/types.js';
 
-export type { GrpcStatusInfo, StreamEvent };
+export type { GrpcStatusInfo, GrpcStreamSummary, StreamEvent };
 
 /** One `console.*` line a pre-request or test script wrote. */
 export interface ScriptConsoleLine {
@@ -52,6 +52,8 @@ export interface RequestRunResult {
   streamEvents?: StreamEvent[];
   /** gRPC status (code 0 = OK). Set only for gRPC requests. */
   grpcStatus?: GrpcStatusInfo;
+  /** gRPC server streaming: message counts (the messages themselves stay out of reports). */
+  grpcStream?: GrpcStreamSummary;
   /** 0-based iteration when `--data` drove the run. */
   iteration?: number;
   /** The request was never executed (see `LoadedRequest.blocked`); counted as errored. */

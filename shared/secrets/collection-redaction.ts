@@ -294,10 +294,10 @@ function countNonEmptyStrings(obj: Record<string, unknown>, fields: Set<string>)
 const MODELLED_OC_ITEM_TYPES = new Set(['http', 'graphql', 'grpc']);
 
 /**
- * Modelled item types whose `auth` block is NOT modelled: a WebSocket item
- * (#1209) becomes a typed request (url / headers / messages) but Restura has
- * no WebSocket auth, so its OC `auth` lives only in the `_oc` bag and every
- * credential in it is bag-only.
+ * Modelled item types whose bag `auth` is counted as bag-only: a WebSocket
+ * item imported before #894 kept its OC `auth` only in the `_oc` bag. Since
+ * #894 it is also typed, so a fresh import counts it twice (typed + bag), an
+ * over-count, the safe direction for the export warning.
  */
 const AUTH_OPAQUE_OC_ITEM_TYPES = new Set(['websocket']);
 

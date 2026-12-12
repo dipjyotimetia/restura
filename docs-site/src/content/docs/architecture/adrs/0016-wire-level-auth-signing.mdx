@@ -39,6 +39,10 @@ The renderer still applies the schemes that are just static headers (Bearer, Bas
 
 Digest auth also runs in the backend that sends the bytes, but it is challenge/response, not up-front signing: nothing is added to the first request, and a same-origin `401` Digest challenge is answered with exactly one retry inside the shared redirect follower. Its redirect, same-origin, and secret-resolution rules are recorded separately in [ADR 0029](/architecture/adrs/0029-digest-auth-challenge-retry/). NTLM authenticates a connection, so it runs desktop-only inside the Electron fetcher instead ([ADR 0036](/architecture/adrs/0036-ntlm-desktop-fetcher-handshake/)).
 
+## Addendum (2026-12-11): WSSE for gRPC
+
+gRPC calls send WSSE as `x-wsse` metadata ([#1098](https://github.com/dipjyotimetia/restura/issues/1098)). The UsernameToken is built in the backend that sends each upstream request, from a `wsse` credential carried in the request: the Worker's gRPC, gRPC-Web and reflection relays (and self-host Node, which reuses `shared/protocol/grpc-*-proxy.ts`), the Electron main process (once per transport attempt, so a native gRPC attempt retried over Connect gets a new nonce), and the CLI. The one exception is web server-streaming, which the browser dials directly over Connect: there the browser is the wire, so it builds the token for that one call.
+
 ## Related
 
 - [Guide: Authentication](/guides/auth/) — the auth schemes covered here.

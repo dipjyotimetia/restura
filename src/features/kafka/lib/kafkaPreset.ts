@@ -11,7 +11,7 @@
  */
 
 import { v4 as uuidv4 } from 'uuid';
-import { type KafkaSecretField, kafkaSecretKey } from '@/features/kafka/lib/kafkaManager';
+import { type KafkaSecretField, kafkaSecretKey } from '@/features/kafka/lib/kafkaSecretKeys';
 import {
   isKafkaPasswordSasl,
   isKafkaStaticOAuthSasl,

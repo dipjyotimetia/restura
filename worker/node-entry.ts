@@ -69,6 +69,7 @@ app.use('*', async (c, next) => {
     ENVIRONMENT: process.env.ENVIRONMENT,
     ALLOWED_ORIGIN: process.env.ALLOWED_ORIGIN,
     WORKER_PROXY_TOKEN: process.env.WORKER_PROXY_TOKEN,
+    REQUIRE_BROWSER_ORIGIN: process.env.REQUIRE_BROWSER_ORIGIN,
     REQUIRE_CF_ACCESS: process.env.REQUIRE_CF_ACCESS,
     CF_ACCESS_TEAM_DOMAIN: process.env.CF_ACCESS_TEAM_DOMAIN,
     CF_ACCESS_AUD: process.env.CF_ACCESS_AUD,

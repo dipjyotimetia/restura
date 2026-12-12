@@ -85,3 +85,25 @@ export function isMainOwnedUserDataFile(
   const base = pm.basename(target);
   return base.startsWith('.') || base.toLowerCase().endsWith('.json');
 }
+
+/**
+ * Replace a userData file all at once: write a temp file beside it, then
+ * rename it over the target, so a crash mid-write never leaves the file
+ * truncated. The temp name starts with a dot, so it is main-owned too
+ * (isMainOwnedUserDataFile) while it exists. Throws when the write fails.
+ */
+export function writeFileAtomic(file: string, data: string): void {
+  const dir = nodePath.dirname(file);
+  const tmp = nodePath.join(dir, `.${nodePath.basename(file)}.${process.pid}.tmp`);
+  try {
+    fs.writeFileSync(tmp, data);
+    fs.renameSync(tmp, file);
+  } catch (err) {
+    try {
+      fs.rmSync(tmp, { force: true });
+    } catch {
+      // nothing to clean up
+    }
+    throw err;
+  }
+}

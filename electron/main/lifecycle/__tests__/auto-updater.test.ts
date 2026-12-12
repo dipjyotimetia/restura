@@ -13,7 +13,19 @@ const updaterMock = vi.hoisted(() => {
     autoInstallOnAppQuit: true,
     allowPrerelease: false,
     allowDowngrade: false,
-    channel: null as string | null,
+    _channel: null as string | null,
+    get channel(): string | null {
+      return this._channel;
+    },
+    // Mirrors electron-updater's setter: once a channel is set it can only be
+    // replaced by another non-empty string, and setting one allows downgrades.
+    set channel(value: string | null) {
+      if (this._channel != null && (typeof value !== 'string' || value === '')) {
+        throw new Error('ERR_UPDATER_INVALID_CHANNEL');
+      }
+      this._channel = value;
+      this.allowDowngrade = true;
+    },
     logger: undefined as unknown,
     on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
       listeners.set(event, listener);
@@ -106,8 +118,30 @@ describe('auto-updater configuration', () => {
 
     expect(updaterMock.autoUpdater.autoDownload).toBe(false);
     expect(updaterMock.autoUpdater.allowPrerelease).toBe(false);
-    expect(updaterMock.autoUpdater.channel).toBeNull();
+    // beforeEach switched from beta, and a set channel cannot be cleared, so
+    // stable names the default channel explicitly.
+    expect(updaterMock.autoUpdater.channel).toBe('latest');
     expect(updaterMock.autoUpdater.allowDowngrade).toBe(false);
+  });
+
+  it('switches beta → stable → beta without the channel setter throwing', () => {
+    expect(() => {
+      applyUpdaterConfig({ autoDownload: false, channel: 'beta' });
+      applyUpdaterConfig({ autoDownload: false, channel: 'stable' });
+    }).not.toThrow();
+    expect(updaterMock.autoUpdater.channel).toBe('latest');
+    expect(updaterMock.autoUpdater.allowPrerelease).toBe(false);
+
+    applyUpdaterConfig({ autoDownload: false, channel: 'beta' });
+    expect(updaterMock.autoUpdater.channel).toBe('beta');
+    expect(updaterMock.autoUpdater.allowPrerelease).toBe(true);
+    expect(updaterMock.autoUpdater.allowDowngrade).toBe(false);
+  });
+
+  it('leaves an unset channel at the provider default for stable', () => {
+    updaterMock.autoUpdater._channel = null;
+    applyUpdaterConfig({ autoDownload: false, channel: 'stable' });
+    expect(updaterMock.autoUpdater.channel).toBeNull();
   });
 
   it('replays an available update through the current updater status', () => {

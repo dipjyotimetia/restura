@@ -1,0 +1,25 @@
+{
+  "version": 3,
+  "state": {
+    "settings": {
+      "proxy": {
+        "enabled": false,
+        "type": "http",
+        "host": "",
+        "port": 8080
+      },
+      "defaultTimeout": 45000,
+      "followRedirects": true,
+      "maxRedirects": 10,
+      "verifySsl": true,
+      "autoSaveHistory": true,
+      "maxHistoryItems": 250,
+      "theme": "light",
+      "layoutOrientation": "vertical",
+      "autoUpdate": {
+        "autoDownload": false,
+        "channel": "beta"
+      }
+    }
+  }
+}

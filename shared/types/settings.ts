@@ -9,6 +9,9 @@ import type {
   ProxyConfig,
 } from './security';
 
+export const UI_DENSITIES = ['comfortable', 'compact'] as const;
+export type UiDensity = (typeof UI_DENSITIES)[number];
+
 export interface AppSettings {
   proxy: ProxyConfig;
   defaultTimeout: number;
@@ -29,6 +32,8 @@ export interface AppSettings {
   streamSplit?: number;
   // Collapsed sidebar (Cmd/Ctrl+B). Optional: absent = expanded.
   sidebarCollapsed?: boolean;
+  // Sidebar column width in px (desktop/wide layout). Optional: absent = default.
+  sidebarWidth?: number;
   // Last language picked in the code generator (a codeGenerators key).
   codegenLanguage?: string;
   // Security settings
@@ -63,6 +68,12 @@ export interface AppSettings {
   };
   // Spatial Depth accent preset; drives --sp-accent CSS variable
   accent?: SpatialAccent;
+  // When on, the accent follows the active tab's protocol colour instead of
+  // `accent` (which stays the fallback). Absent = off.
+  accentFollowsProtocol?: boolean;
+  // UI density. `compact` tightens Tailwind's spacing scale so more fits on
+  // screen; text size is unchanged. Absent = comfortable.
+  density?: UiDensity;
   // Desktop auto-updater preferences (Electron only). Synced to the main
   // process via window.electron.updater.setConfig. `beta` maps to prerelease.
   autoUpdate?: AutoUpdateSettings;
@@ -82,6 +93,24 @@ export interface AppSettings {
   // Opt-in collection sync and sharing (ADR 0047). Absent or `enabled: false`
   // = every sync/share surface stays hidden. Off by default.
   collectionSync?: CollectionSyncSettings;
+  // What scripts in each collection may reach, keyed by collection id. Kept
+  // in local settings, never on the collection itself, so an imported, shared
+  // or synced collection cannot grant itself access. Absent = everything off.
+  collectionScriptPermissions?: Record<string, CollectionScriptPermissions>;
+}
+
+/**
+ * Script powers a collection's scripts get only when the user turns them on
+ * (Collection settings > Scripts). Absent or `false` = off.
+ */
+export interface CollectionScriptPermissions {
+  /** `rs.vault` / `pm.vault` get, set and unset. */
+  vault?: boolean;
+  /**
+   * `pm.cookies.jar()` for any domain. Off: the jar reaches only cookies for
+   * the current request's host.
+   */
+  fullCookieJar?: boolean;
 }
 
 /** Collection sync and sharing preferences (ADR 0047). */

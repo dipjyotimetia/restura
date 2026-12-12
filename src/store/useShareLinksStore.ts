@@ -23,8 +23,6 @@ export interface ShareLinkEntry {
   deleteToken: string;
 }
 
-const MAX_ENTRIES = 200;
-
 interface ShareLinksState {
   links: ShareLinkEntry[];
   add: (entry: ShareLinkEntry) => void;
@@ -36,13 +34,17 @@ interface ShareLinksState {
 const live = (links: ShareLinkEntry[], now: number) =>
   links.filter((link) => Date.parse(link.expiresAt) > now);
 
+// No count cap: every live entry holds the only delete token for its link, so
+// evicting one would leave a readable link that can never be revoked. Entries
+// leave the list when revoked or expired (30 days at most), which bounds it.
+
 export const useShareLinksStore = create<ShareLinksState>()(
   persist(
     (set) => ({
       links: [],
       add: (entry) =>
         set((state) => ({
-          links: [entry, ...live(state.links, Date.now())].slice(0, MAX_ENTRIES),
+          links: [entry, ...live(state.links, Date.now())],
         })),
       remove: (origin, id) =>
         set((state) => ({

@@ -4,14 +4,15 @@ import { toast } from 'sonner';
 import type { BugReportScreenshot, BugReportSubmission } from '@/components/shared/BugReportDialog';
 import ClientHydration from '@/components/shared/ClientHydration';
 import ConsoleDrawer from '@/components/shared/ConsoleDrawer';
-import { SaveToCollectionDialog } from '@/components/shared/SaveToCollectionDialog';
+import { SaveToCollectionDialog } from '@/components/shared/LazySaveToCollectionDialog';
+import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import type { SectionId } from '@/components/shared/SettingsDrawer';
 import Sidebar from '@/components/shared/Sidebar';
 import StatusBar from '@/components/shared/StatusBar';
 import { CLOSE_ACTIVE_TAB_EVENT, moveTab, TabBar } from '@/components/shared/TabBar';
 import TopBar from '@/components/shared/TopBar';
 import { WebNativeDownloadBanner } from '@/components/shared/WebNativeDownloadBanner';
-import WelcomeOnboarding, { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
+import type { WelcomeOnboardingProps } from '@/components/shared/WelcomeOnboarding';
 import { MAIN_CONTENT_ID } from '@/components/ui/app-frame';
 import { motion } from '@/components/ui/motion';
 import { useAiChatStore } from '@/features/ai/store';
@@ -35,7 +36,7 @@ import {
   collectBugReportDiagnostics,
   copyBugReportScreenshot,
 } from '@/lib/shared/bug-report-client';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
 import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isModalOpen } from '@/lib/shared/modal';
@@ -49,6 +50,7 @@ import { isConnectionMode } from '@/types';
 import { DEMO_REQUEST_URL, FirstRunWelcome } from './components/FirstRunWelcome';
 import { NoOpenTabs } from './components/NoOpenTabs';
 import { RequestWorkspace } from './components/RequestWorkspace';
+import { clampSidebarWidth, SidebarResizeHandle } from './components/SidebarResizeHandle';
 import { WindowFileDrop } from './components/WindowFileDrop';
 import { useFirstRunWelcome } from './useFirstRunWelcome';
 
@@ -72,6 +74,10 @@ const EnvironmentManager = lazyComponent(
   () => import('@/features/environments/components/EnvironmentManager')
 );
 const ImportDialog = lazyComponent(() => import('@/components/shared/ImportDialog'));
+// Replay-only (FirstRunWelcome greets first runs), so it loads on first request.
+const WelcomeOnboarding = lazyComponent<WelcomeOnboardingProps>(
+  () => import('@/components/shared/WelcomeOnboarding')
+);
 const BugReportDialog = lazyComponent(async () => {
   const module = await import('@/components/shared/BugReportDialog');
   return { default: module.BugReportDialog };
@@ -93,6 +99,13 @@ export default function Home() {
     { url: string; format?: DeepLinkImportFormat } | undefined
   >();
   const [envManagerLoaded, setEnvManagerLoaded] = useState(false);
+  const [tourLoaded, setTourLoaded] = useState(false);
+  useEffect(() => {
+    if (tourLoaded) return undefined;
+    const load = () => setTourLoaded(true);
+    window.addEventListener(REPLAY_ONBOARDING_EVENT, load);
+    return () => window.removeEventListener(REPLAY_ONBOARDING_EVENT, load);
+  }, [tourLoaded]);
   const [saveDialogTabId, setSaveDialogTabId] = useState<string | null>(null);
   const [bugReportOpen, setBugReportOpen] = useState(false);
   const [bugReportScreenshot, setBugReportScreenshot] = useState<BugReportScreenshot>();
@@ -118,7 +131,7 @@ export default function Home() {
   const aiPanelOpen = useAiChatStore((s) => s.panelOpen);
   const setAiPanelOpen = useAiChatStore((s) => s.setPanelOpen);
   // Same gate as the TopBar's AI button, so button and panel can never disagree.
-  const enableAi = isCapableHere('ai.basic', isElectron());
+  const enableAi = hasCapability('ai.basic');
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -191,6 +204,17 @@ export default function Home() {
     if (!isSidebarOverlay) setOverlayOpen(false);
   }, [isSidebarOverlay]);
   const sidebarHidden = isSidebarOverlay ? !overlayOpen : sidebarCollapsed;
+  // Persisted column width; `liveSidebarWidth` tracks an in-progress drag.
+  const savedSidebarWidth = clampSidebarWidth(settings.sidebarWidth);
+  const [liveSidebarWidth, setLiveSidebarWidth] = useState<number | null>(null);
+  const sidebarWidth = liveSidebarWidth ?? savedSidebarWidth;
+  const commitSidebarWidth = useCallback(
+    (width: number) => {
+      setLiveSidebarWidth(null);
+      updateSettings({ sidebarWidth: width });
+    },
+    [updateSettings]
+  );
   const toggleSidebar = useCallback(() => {
     if (isSidebarOverlay) {
       setOverlayOpen((o) => !o);
@@ -474,12 +498,17 @@ export default function Home() {
           <motion.div
             key="sidebar-panel"
             initial={{ width: 0, opacity: 0 }}
-            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: 268, opacity: 1 }}
-            transition={{ duration: 0.18, ease: [0.4, 0, 0.2, 1] }}
+            animate={sidebarHidden ? { width: 0, opacity: 0 } : { width: sidebarWidth, opacity: 1 }}
+            // Follow the pointer 1:1 while dragging; animate collapse/expand.
+            transition={
+              liveSidebarWidth === null
+                ? { duration: 0.18, ease: [0.4, 0, 0.2, 1] }
+                : { duration: 0 }
+            }
             className={
               isSidebarOverlay
                 ? 'absolute inset-y-0 left-0 z-40 overflow-hidden bg-sp-surface shadow-elevation-2'
-                : 'shrink-0 overflow-hidden'
+                : 'relative shrink-0 overflow-hidden'
             }
             data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
             // Collapsed: out of the tab order and the accessibility tree.
@@ -491,6 +520,13 @@ export default function Home() {
               onOpenImport={openImportDialog}
               offerSample={!showWelcome}
             />
+            {!isSidebarOverlay && !sidebarHidden && (
+              <SidebarResizeHandle
+                width={sidebarWidth}
+                onResize={setLiveSidebarWidth}
+                onCommit={commitSidebarWidth}
+              />
+            )}
           </motion.div>
         </ClientHydration>
 
@@ -574,8 +610,9 @@ export default function Home() {
           initialSection={settingsInitialSection}
         />
       )}
-      {/* Tour never auto-opens: FirstRunWelcome greets first runs on both targets. */}
-      <WelcomeOnboarding autoOpen={false} />
+      {/* Tour never auto-opens: FirstRunWelcome greets first runs on both targets.
+        Mounted on the first replay request; it handles later replays itself. */}
+      {tourLoaded && <WelcomeOnboarding autoOpen={false} openOnMount />}
 
       {/* Dialogs */}
       {envManagerLoaded && (

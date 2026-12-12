@@ -3,16 +3,20 @@ import {
   encodeWsBinaryFrame,
   WS_IPC_MAX_MESSAGE_LENGTH,
 } from '@shared/protocol/ws-binary-codec';
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import {
   bufferReceivedMessage,
   flushReceivedMessages,
   useWebSocketStore,
 } from '@/features/websocket/store/useWebSocketStore';
 import { checkBrowserSocketTargetFromSettings } from '@/lib/shared/browserSocketPolicy';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
+import type { AuthConfig } from '@/types';
 import { EVENT_PREFIX } from '../../../../electron/shared/channels';
+import { reportRefusedSend } from './reportRefusedSend';
 import {
   attachControlFrameListeners,
   clearPingRtt,
@@ -22,6 +26,7 @@ import {
   WEB_PING_UNSUPPORTED,
   type WsCloseOptions,
 } from './wsControlFrames';
+import { validateWebSocketUrl } from './wsUrl';
 
 /**
  * Every `ws:*` channel of a connection (control frames included), bound and
@@ -33,10 +38,20 @@ const wsChannels = createChannelBinder({
   channels: (id) => connectionChannels(EVENT_PREFIX.ws, id),
 });
 
+export interface WsSendOptions {
+  display?: string;
+  secretVariables?: Record<string, SecretValue>;
+  json?: boolean;
+}
+
 interface ConnectArgs {
   url: string;
   protocols?: string[] | undefined;
   headers?: Record<string, string> | undefined;
+  /** Handle-backed handshake auth applied in main (#894); desktop only. */
+  auth?: AuthConfig | undefined;
+  /** SecretRefs of `{{secret}}` tokens left in url/headers/protocols/auth (#890); desktop only. */
+  secretVariables?: Record<string, SecretValue> | undefined;
 }
 
 /**
@@ -93,32 +108,15 @@ class WebSocketManager {
     }
   }
 
-  private validateUrl(url: string): { valid: boolean; error?: string } {
-    if (!url?.trim()) {
-      return { valid: false, error: 'URL is required' };
-    }
-
-    try {
-      const parsed = new URL(url);
-      if (parsed.protocol !== 'ws:' && parsed.protocol !== 'wss:') {
-        return {
-          valid: false,
-          error: `Invalid protocol "${parsed.protocol}". URL must start with ws:// or wss://`,
-        };
-      }
-      return { valid: true };
-    } catch {
-      return { valid: false, error: 'Invalid URL format' };
-    }
-  }
-
   connect(
     connectionId: string,
     url: string,
     protocols?: string[],
-    headers?: Record<string, string>
+    headers?: Record<string, string>,
+    auth?: AuthConfig,
+    secretVariables?: Record<string, SecretValue>
   ): void {
-    this.open(connectionId, { url, protocols, headers }, false);
+    this.open(connectionId, { url, protocols, headers, auth, secretVariables }, false);
   }
 
   /** `isReconnect` keeps the attempt counter so maxReconnectAttempts is honoured. */
@@ -131,7 +129,7 @@ class WebSocketManager {
 
     const store = useWebSocketStore.getState();
 
-    const validation = this.validateUrl(url);
+    const validation = validateWebSocketUrl(url);
     if (!validation.valid) {
       store.addMessage(connectionId, 'system', `Connection failed: ${validation.error}`);
       store.updateConnectionStatus(connectionId, 'disconnected');
@@ -142,7 +140,7 @@ class WebSocketManager {
     // renderer's CSP forbids direct ws: connections in the packaged app, and
     // the main-process path adds custom headers + the DNS-pinned SSRF guard.
     if (isElectron()) {
-      this.connectViaElectron(connectionId, url, headers ?? {}, protocols, isReconnect);
+      this.connectViaElectron(connectionId, args, isReconnect);
       return;
     }
 
@@ -158,13 +156,13 @@ class WebSocketManager {
     if (!isReconnect) store.setReconnectAttempts(connectionId, 0);
 
     // Browser path: the WebSocket API has no handshake-header support, so any
-    // configured headers are silently unusable here — say so instead of
-    // letting an Authorization header vanish without a trace.
+    // configured headers (auth headers included) are unusable here — say so
+    // instead of letting an Authorization header vanish without a trace.
     if (headers && Object.keys(headers).length > 0) {
       store.addMessage(
         connectionId,
         'system',
-        'Custom handshake headers are not supported by the browser WebSocket API and were NOT sent. Use the desktop app to send handshake headers.'
+        'Custom handshake headers, including auth headers, are not supported by the browser WebSocket API and were NOT sent. Use the desktop app to send handshake headers, or an API key sent as a query parameter.'
       );
     }
 
@@ -207,6 +205,8 @@ class WebSocketManager {
       };
 
       ws.onmessage = (event) => {
+        // A socket replaced by a newer attempt on this id must not write into it.
+        if (this.connections.get(connectionId) !== ws) return;
         if (event.data instanceof ArrayBuffer) {
           // Binary message
           const hexString = this.arrayBufferToHex(event.data);
@@ -312,15 +312,17 @@ class WebSocketManager {
     }
   }
 
+  /** True when Electron main sends this connection's frames (and can resolve secrets, #890). */
+  resolvesSecretsInMain(connectionId: string): boolean {
+    return this.electronConnections.has(connectionId);
+  }
+
   /**
    * `options.display` overrides the transcript copy of a sent frame — used to
    * keep resolved secret `{{var}}` values out of the message log (#927).
+   * `secretVariables` (desktop text frames) are resolved by main (#890).
    */
-  send(
-    connectionId: string,
-    message: string | ArrayBuffer,
-    options: { display?: string } = {}
-  ): boolean {
+  send(connectionId: string, message: string | ArrayBuffer, options: WsSendOptions = {}): boolean {
     // Handle Electron-managed connections
     if (this.electronConnections.has(connectionId)) {
       const api = getElectronAPI();
@@ -355,14 +357,17 @@ class WebSocketManager {
           );
           return false;
         }
-        reportRefusedSend(connectionId, api.websocket.send({ connectionId, message }));
+        const { secretVariables, json } = options;
+        const deferred = secretVariables ? { secretVariables, ...(json ? { json } : {}) } : {};
+        reportRefusedSend(connectionId, api.websocket.send({ connectionId, message, ...deferred }));
         state.addMessage(connectionId, 'sent', options.display ?? message, 'text');
       }
       return true;
     }
 
     const ws = this.connections.get(connectionId);
-    if (ws && ws.readyState === WebSocket.OPEN) {
+    // Only main can resolve a secret token: never send one literally from here.
+    if (ws && ws.readyState === WebSocket.OPEN && !options.secretVariables) {
       ws.send(message);
 
       const state = useWebSocketStore.getState();
@@ -398,13 +403,8 @@ class WebSocketManager {
     return ws?.readyState === WebSocket.OPEN;
   }
 
-  private connectViaElectron(
-    connectionId: string,
-    url: string,
-    headers: Record<string, string>,
-    protocols: string[] | undefined,
-    isReconnect: boolean
-  ): void {
+  private connectViaElectron(connectionId: string, args: ConnectArgs, isReconnect: boolean): void {
+    const { url, headers = {}, protocols, auth, secretVariables } = args;
     const store = useWebSocketStore.getState();
     const api = getElectronAPI();
     if (!api?.websocket) {
@@ -422,14 +422,22 @@ class WebSocketManager {
     this.electronConnections.add(connectionId);
     this.electronAttempts.set(connectionId, attempt);
     const isLive = () => this.electronAttempts.get(connectionId) === attempt;
+    // Frames the previous socket sent before main processed its disconnect are
+    // still queued on this id's channel when a fast reconnect rebinds it. Main
+    // emits this attempt's `open` before any of its frames, so anything that
+    // arrives earlier belongs to the old socket.
+    let opened = false;
 
     wsChannels.bind(connectionId, {
       open: (payload) => {
         // #923: main forwards the negotiated subprotocol + extensions.
         const open = (payload ?? {}) as { protocol?: string; extensions?: string };
-        if (isLive()) this.handleOpen(connectionId, url, open.protocol, open.extensions);
+        if (!isLive()) return;
+        opened = true;
+        this.handleOpen(connectionId, url, open.protocol, open.extensions);
       },
       message: (payload) => {
+        if (!isLive() || !opened) return;
         const msg = payload as { type: 'text' | 'binary'; data: string };
         const s = useWebSocketStore.getState();
         if (msg.type === 'binary') {
@@ -455,6 +463,7 @@ class WebSocketManager {
         }
       },
       error: (payload) => {
+        if (!isLive()) return;
         const err = payload as { message: string };
         useWebSocketStore.getState().addMessage(connectionId, 'system', `Error: ${err.message}`);
       },
@@ -487,6 +496,8 @@ class WebSocketManager {
         url,
         headers,
         ...(protocols !== undefined ? { protocols } : {}),
+        ...(auth ? { auth } : {}),
+        ...(secretVariables ? { secretVariables } : {}),
         // #923: desktop-only toggle; unset means the `ws` default (offered).
         ...(store.connections[connectionId]?.perMessageDeflate === false
           ? { perMessageDeflate: false }
@@ -697,25 +708,7 @@ class WebSocketManager {
   }
 }
 
-/**
- * Main answers ws:send asynchronously; the frame is logged as sent when handed
- * over (keeping transcript order), so a refusal — not connected, a payload the
- * IPC schema rejects, a socket write error — is reported right after it.
- */
-function reportRefusedSend(
-  connectionId: string,
-  result: Promise<{ success: boolean; error?: string }>
-): void {
-  const report = (reason: string) =>
-    useWebSocketStore
-      .getState()
-      .addMessage(connectionId, 'system', `Send failed: ${reason} — the frame above was not sent`);
-  Promise.resolve(result).then(
-    (res) => {
-      if (!res?.success) report(res?.error ?? 'refused by the desktop app');
-    },
-    (err: unknown) => report(err instanceof Error ? err.message : String(err))
-  );
-}
-
 export const websocketManager = new WebSocketManager();
+// Lets the websocket registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('websocket', websocketManager);

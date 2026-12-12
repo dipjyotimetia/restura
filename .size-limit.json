@@ -2,7 +2,7 @@
   {
     "name": "Renderer entry (gzip)",
     "path": "dist/web/client/assets/index-*.js",
-    "limit": "850 KB"
+    "limit": "745 KB"
   },
   {
     "name": "Renderer CSS (gzip)",

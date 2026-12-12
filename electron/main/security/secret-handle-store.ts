@@ -15,7 +15,8 @@
  *  3. When a request needs to be signed, a handler in main calls
  *     `resolveSecretHandle()` to read the plaintext, signs the wire bytes,
  *     and lets the plaintext go out of scope.
- *  4. The renderer can ask main to delete a handle via `secret:delete`.
+ *  4. The renderer can ask main to delete a handle via `secret:delete`
+ *     (never a main-owned `internal:` record: see INTERNAL_SECRET_SCOPE_PREFIX).
  *
  * Security properties:
  *  - `secret:resolve` is intentionally NOT exposed via the preload IPC bridge.
@@ -115,10 +116,16 @@ export function storeSecretHandle(args: {
  * `*InternalSecretHandle` helpers: {@link resolveSecretHandle} (the path every
  * renderer-supplied `{ kind: 'handle', id }` takes) refuses it, so a renderer
  * can't splice an internal handle id into, say, a bearer field aimed at an
- * attacker's host; and `secret:store` refuses to overwrite it. The renderer
- * may still list (metadata only) and delete one — that's "sign out".
+ * attacker's host; `secret:store` / `secret:copy` refuse to overwrite it and
+ * `secret:delete` refuses to remove it. The renderer may list one (metadata
+ * only); removing it is the owning feature's job (MCP `mcp:oauth:signOut`,
+ * turning bucket sync off), which deletes it from main.
  */
 export const INTERNAL_SECRET_SCOPE_PREFIX = 'internal:';
+
+const INTERNAL_RECORD_ERROR = 'This secret is managed by Restura and cannot be overwritten';
+const INTERNAL_RECORD_DELETE_ERROR =
+  'This secret is managed by Restura: sign out of the MCP server or turn off bucket sync to remove it';
 
 function isInternalRecord(record: HandleRecord | undefined): boolean {
   return record?.scope?.startsWith(INTERNAL_SECRET_SCOPE_PREFIX) === true;
@@ -270,7 +277,7 @@ export function registerSecretHandleIPC(): void {
       args.scope?.startsWith(INTERNAL_SECRET_SCOPE_PREFIX) ||
       (args.id !== undefined && isInternalRecord(getStore().get(args.id)))
     ) {
-      return { ok: false, error: 'This secret is managed by Restura and cannot be overwritten' };
+      return { ok: false, error: INTERNAL_RECORD_ERROR };
     }
     const { id } = storeSecretHandle({
       value: args.value,
@@ -282,6 +289,11 @@ export function registerSecretHandleIPC(): void {
   });
 
   handleSecretChannel(IPC.secret.delete, HandleIdSchema, ({ id }) => {
+    // Main-owned records (S3 credentials, MCP OAuth tokens) are protected like
+    // store/copy protect them: only the feature that owns one removes it.
+    if (isInternalRecord(getStore().get(id))) {
+      return { ok: false, error: INTERNAL_RECORD_DELETE_ERROR };
+    }
     deleteSecretHandle(id);
     return { ok: true };
   });
@@ -307,7 +319,7 @@ export function registerSecretHandleIPC(): void {
   handleSecretChannel(IPC.secret.copy, CopyInputSchema, ({ from, to, label }) => {
     const source = getStore().get(from);
     if (isInternalRecord(getStore().get(to))) {
-      return { ok: false, error: 'This secret is managed by Restura and cannot be overwritten' };
+      return { ok: false, error: INTERNAL_RECORD_ERROR };
     }
     if (!source || isInternalRecord(source)) return { ok: true, copied: false };
     storeSecretHandle({

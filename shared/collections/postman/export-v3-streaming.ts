@@ -1,6 +1,7 @@
-import type { SocketIoRequest, WebSocketRequest } from '../../types';
+import { isConfiguredAuth } from '../../auth/inheritance';
+import type { AuthConfig, SocketIoRequest, WebSocketRequest } from '../../types';
 import { arr, isObj, type Raw } from './common';
-import { nonEmpty, type RequestOut } from './export-v3-http';
+import { nonEmpty, type RequestOut, requestAuth } from './export-v3-http';
 import {
   AUTH_TYPES,
   defined,
@@ -17,8 +18,9 @@ import type { PostmanSidecar } from './sidecar';
  * `parse-v3-streaming.ts`: the import `leftovers` (settings Restura does not
  * model, disabled query rows, event notes, message encodings), saved examples
  * (the v2 `response[]` bag) and
- * bag-only WebSocket auth are restored from the sidecar; Restura-only options
- * are reported as not exported.
+ * bag-only WebSocket auth from an older import are restored from the sidecar;
+ * a WebSocket's own handshake auth (#894) exports like a request's;
+ * Restura-only options are reported as not exported.
  */
 
 function leftovers(sidecar: PostmanSidecar | undefined): Raw {
@@ -78,6 +80,15 @@ function restoreExamples(
   return out.length > 0 ? out : undefined;
 }
 
+const NO_AUTH: AuthConfig = { type: 'none' };
+
+/**
+ * A WebSocket request with no auth of its own is left without an `auth` key,
+ * which Postman reads as "inherit from parent". The importer does not bake
+ * the parent's auth into it (Restura resolves folder auth at connect time),
+ * so the parent's auth is not compared here: that keeps import → export →
+ * import unchanged.
+ */
 export function exportWebSocket(
   req: WebSocketRequest,
   name: string,
@@ -126,7 +137,12 @@ export function exportWebSocket(
       url: req.url,
       headers: nonEmpty(kvRows(req.headers, name, ctx)),
       queryParams: nonEmpty(arr(left.queryParams).filter(isObj)),
-      auth: restoreBagOnlyAuth(sidecar, AUTH_TYPES.websocket, name, ctx),
+      // The connection's own handshake auth (#894); a bag-only block from an
+      // older import is still restored while the item has no auth of its own.
+      auth:
+        sidecar?.authBagOnly === true && !isConfiguredAuth(req.auth)
+          ? restoreBagOnlyAuth(sidecar, AUTH_TYPES.websocket, name, ctx)
+          : requestAuth(req.auth ?? NO_AUTH, undefined, sidecar, AUTH_TYPES.websocket, name, ctx),
       settings: Object.keys(settings).length > 0 ? settings : undefined,
       messages: nonEmpty(messages),
       examples: restoreExamples(sidecar, 'websocket-example'),

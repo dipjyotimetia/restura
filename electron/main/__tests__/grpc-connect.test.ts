@@ -677,6 +677,25 @@ describe('Connect fallback: unary', () => {
     expect(r.message).toEqual({ message: 'connect: hi', index: 0 });
   });
 
+  it('builds metadata afresh for the fallback attempt (no replayed WSSE nonce, #1098)', async () => {
+    const sent: (string | null)[] = [];
+    const record = (fail: boolean) =>
+      echoTransport((_req, ctx) => {
+        sent.push(ctx.requestHeader.get('x-wsse'));
+        if (fail) throw new ConnectError('HTTP 415', Code.Internal);
+        return { message: 'ok', index: 0 };
+      });
+    let n = 0;
+    const r = await executeConnectUnary({
+      ...baseArgs,
+      transport: record(true),
+      fallbackTransport: record(false),
+      metadata: () => ({ 'x-wsse': `token-${++n}` }),
+    });
+    expect(r.status).toBe(0);
+    expect(sent).toEqual(['token-1', 'token-2']);
+  });
+
   it('does NOT retry a genuine PERMISSION_DENIED status', async () => {
     let fallbackCalled = false;
     const fallbackTransport = echoTransport(() => {

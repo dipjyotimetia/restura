@@ -108,6 +108,7 @@ reports.
 | Var                  | Required        | Default                     | Purpose                                                                                             |
 | -------------------- | --------------- | --------------------------- | --------------------------------------------------------------------------------------------------- |
 | `WORKER_PROXY_TOKEN` | Yes¹            | _(unset → 503)_             | Shared secret. SPA sends it in `X-Restura-Proxy-Token`.                                             |
+| `REQUIRE_BROWSER_ORIGIN` | No          | `false`                     | Token mode only. `true` = refuse a token-bearing request that has neither an `Origin` nor a `Sec-Fetch-Site` header (curl, scripts). Leave off when scripts or the CLI call `/api/*`. See _Mode A_ below. |
 | `REQUIRE_CF_ACCESS`  | Yes¹            | `false`                     | Accept a verified Cloudflare Access assertion instead of a Bearer token. Needs the two variables below. |
 | `CF_ACCESS_TEAM_DOMAIN` | With Access  | —                           | Access team name, or `<team>.cloudflareaccess.com`.                                                  |
 | `CF_ACCESS_AUD`      | With Access     | —                           | Access application audience (AUD) tag.                                                               |
@@ -115,7 +116,7 @@ reports.
 | `ALLOWED_ORIGIN`     | No              | _(no cross-origin access)_  | Comma-separated CORS allow-list. Supports `*` inside hostnames. Unset = same-origin only.           |
 | `ALLOW_PRIVATE_IPS`  | No              | `false`                     | Permit RFC 1918 / link-local / CGNAT upstreams, including the bucket endpoint of S3 bucket sync (`/api/sync/s3`). See _Internal-network access_ below. |
 | `RATE_LIMITER`       | No              | `map`                       | Always `map` in self-hosted (per-process limiter).                                                  |
-| `TRUST_PROXY`        | No              | `false`                     | `true` = honour client-IP forwarding headers for rate limiting. Set only behind a reverse proxy that overwrites them. See _Rate limiting_ below. |
+| `TRUST_PROXY`        | No              | `false`                     | `true` = honour client-IP forwarding headers (`CF-Connecting-IP`, `True-Client-IP`, then the last `X-Forwarded-For` entry) for rate limiting. Set only behind a reverse proxy. See _Rate limiting_ below. |
 | `SHARE_ENABLED`      | No              | `false`                     | `true` = serve `/api/share` (encrypted share links) from a filesystem store. Off = 501.             |
 | `SHARE_DIR`          | No              | `./shares`                  | Directory for share ciphertext + metadata. Expired shares are swept hourly.                          |
 | `SHARE_MAX_CREATES_PER_DAY` | No       | _(unset = no global cap)_   | Global cap on share creates per UTC day (per process). The 10/hour per-client limit always applies. |
@@ -153,6 +154,16 @@ openssl rand -hex 32   # generate a token
 > put an authenticating reverse proxy in front ([Auth modes](#auth-modes)). Baking the token into
 > the image would expose it to anyone who can load the page, so the Dockerfile
 > deliberately does not accept it as a build argument.
+
+**Origin checks in token mode.** When `ALLOWED_ORIGIN` is set (or
+`REQUIRE_BROWSER_ORIGIN=true`), a request that carries the right token is still
+refused with `403` if it comes from a browser page on another site: its
+`Origin` must be this server's own host or match `ALLOWED_ORIGIN` (a
+`Sec-Fetch-Site: same-origin` request also passes). Requests with no `Origin`
+and no `Sec-Fetch-Site` (curl, the CLI, server-to-server) are accepted unless
+`REQUIRE_BROWSER_ORIGIN=true`. Non-browser clients can send any `Origin`, so
+these checks keep the token from being used through other websites, not from
+being used by someone who has it.
 
 ### Mode B — Cloudflare Access
 
@@ -295,18 +306,23 @@ The self-hosted build uses a per-process in-memory limiter (default
 - **`ip`** is, on the self-hosted Node server, the TCP socket peer address —
   unless `TRUST_PROXY=true`. Nothing strips `CF-Connecting-IP` or
   `True-Client-IP` on Node, so they are ignored by default; otherwise a client
-  could pick a fresh bucket per request. With `TRUST_PROXY=true` the IP falls
-  through `CF-Connecting-IP`, then `True-Client-IP`, then (only when
-  `ENVIRONMENT=development` or `DEV_BYPASS_AUTH=true`) `X-Real-IP`, then a
-  `Sec-WebSocket-Key` / `User-Agent` hash so a missing header doesn't
-  collapse every client into one shared bucket.
+  could pick a fresh bucket per request. With `TRUST_PROXY=true` the IP is
+  `CF-Connecting-IP`, else `True-Client-IP`, else the last `X-Forwarded-For`
+  entry (the address your proxy appended; earlier entries are client-supplied
+  and ignored), else the socket peer.
+- **`/api/sync/s3`** has its own budget of 600 requests a minute per client,
+  separate from the 100 a minute of the other routes.
 
 **Important:** behind a reverse proxy (Caddy / nginx / Traefik / a K8s
-ingress), set `TRUST_PROXY=true` and have the proxy **overwrite** (not
-append to) `True-Client-IP` with the real client address and strip any
-client-sent `CF-Connecting-IP`, which is read first (or overwrite
-`CF-Connecting-IP` instead). Without `TRUST_PROXY=true`, the socket peer is the proxy, so every
-client shares the proxy's address bucket. With `TRUST_PROXY=true` but a proxy
+ingress), set `TRUST_PROXY=true`. A proxy that appends the client address to
+`X-Forwarded-For` (nginx with `proxy_set_header X-Forwarded-For
+$proxy_add_x_forwarded_for`; Caddy, Traefik and most ingresses by default)
+works as it is, as long as it strips any client-sent `CF-Connecting-IP` and
+`True-Client-IP`, which are read first. Or have the proxy **overwrite** (not
+append to) `True-Client-IP` with the real client address. Behind two proxy
+hops the last `X-Forwarded-For` entry is the outer proxy, so set
+`True-Client-IP` at the outer proxy instead. Without `TRUST_PROXY=true`, the
+socket peer is the proxy, so every client shares the proxy's address bucket. With `TRUST_PROXY=true` but a proxy
 that passes the client's header through, clients choose their own bucket.
 
 For a multi-replica deployment, each replica enforces independently — a

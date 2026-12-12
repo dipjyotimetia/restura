@@ -31,15 +31,41 @@ interface TicketEntry {
 const TICKET_TTL_MS = 30_000;
 const GC_SIZE_THRESHOLD = 64;
 const GC_INTERVAL_MS = 1_000;
-const tickets = new Map<string, TicketEntry>();
+/**
+ * Hard ceilings on pending tickets per isolate / process. Each entry can hold
+ * up to ~256 KB of headers, so a count cap alone would still allow gigabytes;
+ * the byte budget bounds memory, the count bounds the GC sweep.
+ */
+export const MAX_PENDING_TICKETS = 1024;
+export const MAX_TICKET_STORE_BYTES = 16 * 1024 * 1024;
+const tickets = new Map<string, TicketEntry & { bytes: number }>();
+let pendingBytes = 0;
 let lastGcAt = 0;
 
-function gcTickets(now: number): void {
-  if (tickets.size < GC_SIZE_THRESHOLD || now - lastGcAt < GC_INTERVAL_MS) return;
+function dropTicket(id: string): void {
+  const entry = tickets.get(id);
+  if (!entry) return;
+  tickets.delete(id);
+  pendingBytes -= entry.bytes;
+}
+
+function gcTickets(now: number, force = false): void {
+  if (!force && (tickets.size < GC_SIZE_THRESHOLD || now - lastGcAt < GC_INTERVAL_MS)) return;
   lastGcAt = now;
   for (const [id, entry] of tickets) {
-    if (entry.expiresAt <= now) tickets.delete(id);
+    if (entry.expiresAt <= now) dropTicket(id);
   }
+}
+
+function storeIsFull(bytes: number): boolean {
+  return tickets.size >= MAX_PENDING_TICKETS || pendingBytes + bytes > MAX_TICKET_STORE_BYTES;
+}
+
+/** For tests. */
+export function resetWsTickets(): void {
+  tickets.clear();
+  pendingBytes = 0;
+  lastGcAt = 0;
 }
 
 const TicketRequestSchema = z.object({
@@ -75,15 +101,25 @@ export async function wsTicket(c: Context<{ Bindings: Env }>): Promise<Response>
     ...(parsed.value.headers ? { headers: parsed.value.headers } : {}),
     ...(parsed.value.protocols ? { protocols: parsed.value.protocols } : {}),
   };
-  tickets.set(ticket, entry);
+  // UTF-16 length is a fair upper bound on what the entry holds in memory.
+  const bytes = JSON.stringify(entry).length * 2;
+  if (storeIsFull(bytes)) gcTickets(now, true);
+  if (storeIsFull(bytes)) {
+    return c.json({ error: 'Too many pending WebSocket tickets; try again shortly' }, 503, {
+      'Retry-After': String(Math.ceil(TICKET_TTL_MS / 1000)),
+    });
+  }
+  tickets.set(ticket, { ...entry, bytes });
+  pendingBytes += bytes;
   return c.json({ ticket, expiresAt: entry.expiresAt });
 }
 
 /** Single-use consume; returns null if ticket is unknown or expired. */
 export function consumeTicket(id: string): TicketEntry | null {
-  const entry = tickets.get(id);
-  if (!entry) return null;
-  tickets.delete(id);
-  if (entry.expiresAt <= Date.now()) return null;
+  const stored = tickets.get(id);
+  if (!stored) return null;
+  dropTicket(id);
+  if (stored.expiresAt <= Date.now()) return null;
+  const { bytes: _bytes, ...entry } = stored;
   return entry;
 }

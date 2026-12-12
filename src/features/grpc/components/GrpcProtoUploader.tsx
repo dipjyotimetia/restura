@@ -1,15 +1,19 @@
 'use client';
 
-import { FileText, FolderUp, Upload } from 'lucide-react';
+import { FileText, FolderUp, Trash2, Upload } from 'lucide-react';
+import { useState } from 'react';
 import { toast } from 'sonner';
+import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { loadProtoUpload, PROTO_UPLOAD_ACCEPT } from '@/features/grpc/lib/protoUpload';
+import { grpcMethodType } from '@/features/grpc/lib/uploadedServices';
 import type { GrpcMethodType, GrpcSchemaSnapshot } from '@/types';
 
 interface GrpcProtoUploaderProps {
@@ -20,6 +24,8 @@ interface GrpcProtoUploaderProps {
   onServiceChange: (service: string) => void;
   onMethodChange: (method: string) => void;
   onMethodTypeChange: (methodType: GrpcMethodType) => void;
+  /** Remove the uploaded schema (offered only while one is loaded). */
+  onClear?: () => void;
 }
 
 // Non-standard but supported by Chromium (web + Electron): pick a whole folder.
@@ -36,7 +42,9 @@ export default function GrpcProtoUploader({
   onServiceChange,
   onMethodChange,
   onMethodTypeChange,
+  onClear,
 }: GrpcProtoUploaderProps) {
+  const [confirmClear, setConfirmClear] = useState(false);
   const handleUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const files = Array.from(event.target.files ?? []);
     // Reset so re-picking the same file(s) fires onChange again.
@@ -58,15 +66,7 @@ export default function GrpcProtoUploader({
       const firstMethod = firstService.methods[0];
       if (firstMethod) {
         onMethodChange(firstMethod.name);
-        let methodType: GrpcMethodType = 'unary';
-        if (firstMethod.clientStreaming && firstMethod.serverStreaming) {
-          methodType = 'bidirectional-streaming';
-        } else if (firstMethod.serverStreaming) {
-          methodType = 'server-streaming';
-        } else if (firstMethod.clientStreaming) {
-          methodType = 'client-streaming';
-        }
-        onMethodTypeChange(methodType);
+        onMethodTypeChange(grpcMethodType(firstMethod));
       }
       const methodCount = services.reduce((n, s) => n + s.methods.length, 0);
       toast.success('Schema loaded', {
@@ -122,8 +122,29 @@ export default function GrpcProtoUploader({
             <FolderUp className="mr-2 h-3.5 w-3.5" />
             Folder of .proto files…
           </DropdownMenuItem>
+          {protoFileName && onClear && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem className="text-destructive" onSelect={() => setConfirmClear(true)}>
+                <Trash2 className="mr-2 h-3.5 w-3.5" />
+                Clear uploaded schema
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
+      <ConfirmDialog
+        open={confirmClear}
+        onOpenChange={setConfirmClear}
+        title="Clear uploaded schema?"
+        description={`Removes ${protoFileName ?? 'the uploaded schema'} and its methods from this request. Services discovered by reflection stay.`}
+        confirmText="Clear"
+        variant="destructive"
+        onConfirm={() => {
+          setConfirmClear(false);
+          onClear?.();
+        }}
+      />
     </div>
   );
 }

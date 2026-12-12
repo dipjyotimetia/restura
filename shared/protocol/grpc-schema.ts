@@ -26,6 +26,19 @@ export const MAX_GRPC_REFLECTION_BODY_BYTES = 256 * 1024;
 /** Max per-call deadline (ms) the Worker relays (`/api/grpc`, `/api/grpc-web`) accept. */
 export const GRPC_PROXY_MAX_TIMEOUT_MS = 300_000;
 
+/**
+ * Inline WSSE credentials (#1098). The relay builds a fresh `x-wsse` header
+ * from them for each upstream call, since a UsernameToken is signed at the wire
+ * (ADR-0016), not in the renderer.
+ */
+export const GrpcWsseCredentialSchema = z.object({
+  username: z.string().min(1).max(1024),
+  password: z.string().max(4096),
+  passwordType: z.enum(['PasswordDigest', 'PasswordText']).optional(),
+});
+
+export type GrpcWsseCredential = z.infer<typeof GrpcWsseCredentialSchema>;
+
 /** Mirrors `GrpcSpec` in `./grpc-proxy.ts`. Guarded by `tests/grpc-spec-parity.test.ts`. */
 export const GrpcProxyRequestBodySchema = z.object({
   url: z.string().min(1),
@@ -37,6 +50,7 @@ export const GrpcProxyRequestBodySchema = z.object({
   // We accept `unknown` so the renderer can send any JSON-serialisable value.
   message: z.unknown().optional(),
   timeout: z.number().int().min(0).max(GRPC_PROXY_MAX_TIMEOUT_MS).optional(),
+  wsse: GrpcWsseCredentialSchema.optional(),
 });
 
 export type GrpcProxyRequestBody = z.infer<typeof GrpcProxyRequestBodySchema>;
@@ -86,6 +100,7 @@ export const GrpcReflectionRequestBodySchema = z.object({
   }),
   metadata: GrpcReflectionMetadataSchema.optional(),
   timeout: z.number().int().min(1).max(300_000).optional(),
+  wsse: GrpcWsseCredentialSchema.optional(),
 });
 
 export type GrpcReflectionRequestBody = z.infer<typeof GrpcReflectionRequestBodySchema>;

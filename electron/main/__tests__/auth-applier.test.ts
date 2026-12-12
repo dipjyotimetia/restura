@@ -112,6 +112,21 @@ describe('applyNonSignAtWireAuth', () => {
     }
   });
 
+  it('builds X-WSSE only when the caller asks for it (gRPC metadata, #1098)', () => {
+    const wsse = {
+      type: 'wsse',
+      wsse: { username: 'u', password: { kind: 'inline', value: 'p' } },
+    };
+    expect(apply(wsse)).toEqual({ headers: {}, params: {} });
+    const signed = applyNonSignAtWireAuth(wsse as never, { signWsse: true });
+    expect(signed.headers['X-WSSE']).toMatch(/^UsernameToken Username="u", PasswordDigest="/);
+    expect(
+      applyNonSignAtWireAuth({ type: 'wsse', wsse: { username: '', password: 'p' } } as never, {
+        signWsse: true,
+      })
+    ).toEqual({ headers: {}, params: {} });
+  });
+
   describe('a keychain handle that cannot be resolved on this device', () => {
     const missing = { kind: 'handle', id: '00000000-0000-4000-8000-000000000000' };
 

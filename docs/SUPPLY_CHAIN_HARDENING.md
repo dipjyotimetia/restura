@@ -92,7 +92,10 @@ review like any other code.
   uploads can't be merged in and attested. `publish-docker` pushes the image,
   and `attest-image` attests its digest. npm, GHCR and Cloudflare publishing
   wait for `attest-desktop`, and `publish-release` never publishes a release
-  whose attestations failed.
+  whose attestations failed. The desktop, Docker and web jobs live in
+  `release-desktop.yml`, `release-docker.yml` and `release-web.yml`, which
+  `release.yml` calls with only the secrets each one uses; the calling job's
+  permissions are a ceiling, and each called job declares its own narrower set.
 - **Release-notes feed.** `release-feed.yml` runs after `publish-release`, holds
   the Cloudflare token, and installs no repository dependencies: it runs one
   dependency-free script and a version-pinned `wrangler`. The app only accepts
@@ -104,6 +107,16 @@ review like any other code.
 - **The restura-bot App token** is minted only after `prepare-stable` has
   installed dependencies. It is scoped to `contents` and `pull-requests`, and
   is never written into `.git/config`.
+- **Release secrets live in the `release` environment** (#1286). Every
+  `release.yml` run is a `workflow_dispatch` on `main`: after restura-bot
+  merges the version PR, a job holding only `actions: write` dispatches the
+  publish run with `release_pr=<n>`, and that run's first job checks the PR
+  before anything reads a secret. Every job that names a release secret
+  declares `environment: release`, whose deployment rule allows only `main`,
+  so a copy of a workflow edited on another branch can't read them.
+  `tests/security/supply-chain-workflows.test.ts` fails when a new job reads
+  one outside the environment, or when another workflow reads a
+  `release`-only secret without a repository-level fallback.
 
 ### Workflows
 
@@ -147,6 +160,7 @@ These can't be committed. The maintainer applies them; each has its own issue.
 | npmjs.com → `restura-cli` → *Trusted publishing*: GitHub Actions, `dipjyotimetia/restura`, workflow `release.yml` (no environment) | [#1287](https://github.com/dipjyotimetia/restura/issues/1287) | **Before** the first stable release on the new workflow; otherwise `publish-cli` gets 403/404 |
 | npmjs.com → `restura-cli` → *Require 2FA and disallow tokens*; revoke and delete `NPM_TOKEN` | #1287 | After one successful trusted publish |
 | Settings → Environments → `extensions`: deployment rule *tags* `vscode-v*` and `chrome-v*`; move `VSCE_PAT`, `OVSX_PAT`, `CHROME_*` into it | [#1286](https://github.com/dipjyotimetia/restura/issues/1286), [#1288](https://github.com/dipjyotimetia/restura/issues/1288) | Any time. Until the secrets move, the publish jobs still read the repo-level copies |
+| Settings → Environments → `release`: deployment rule *branch* `main` only; add the secrets marked `release` in docs/CI_CD.md §6, add the repo secret `CLOUDFLARE_PAGES_API_TOKEN` (Pages-only), run one release, then delete the repo-level copies of the `release` secrets only. `RELEASE_PR_APP_*`, `CLOUDFLARE_ACCOUNT_ID` and `WORKER_PROXY_TOKEN` stay repo secrets: the merge bots, PR previews and the docs deploy read them | [#1286](https://github.com/dipjyotimetia/restura/issues/1286) | Any time after this lands. Until the secrets move, the jobs still read the repo-level copies |
 | Phishing-resistant 2FA on GitHub, npm, Cloudflare, Apple, marketplaces, Google, Sentry | [#1284](https://github.com/dipjyotimetia/restura/issues/1284) | Now |
 | Private credential inventory, scope and expiry for every release secret | [#1285](https://github.com/dipjyotimetia/restura/issues/1285) | Now, then quarterly |
 | `v*` tag ruleset, signed commits on `main`, fork-PR approval, default read-only token, allowed-actions list (add `zizmorcore`) | [#1289](https://github.com/dipjyotimetia/restura/issues/1289) | After this lands. Tags are pushed by **GitHub Actions** (`GITHUB_TOKEN`), and a retry deletes an unpublished tag, so the bypass must cover GitHub Actions |
@@ -157,15 +171,6 @@ These can't be committed. The maintainer applies them; each has its own issue.
 
 ## 4. Deliberately not done (yet)
 
-- **A ref-locked `release` environment for `release.yml`** (part of #1286).
-  The stable publish run is triggered by the merged `release/prepare` PR
-  (`pull_request: closed`). Its `GITHUB_REF` is therefore
-  `refs/pull/<n>/merge`, not `refs/heads/main`. A `main`/`v*` deployment rule
-  would refuse it, and allowing `refs/pull/*/merge` would let any same-repo
-  PR's copy of the workflow read the secrets. This needs the publish run to
-  move to a `push` (or bot-dispatched) trigger first, which is a release-flow
-  change of its own. Until then the release secrets stay repository secrets,
-  read only by the release jobs that need them.
 - **Runner egress blocking (harden-runner, #1294).** Blocking requires weeks of
   observed endpoints per job, and the action sends job telemetry to a third
   party. Revisit once the install-script controls above have settled.

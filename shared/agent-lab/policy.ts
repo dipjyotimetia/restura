@@ -46,3 +46,21 @@ export function evaluateToolPolicy(
 export function isCiSafePolicy(profile: PolicyProfile): boolean {
   return profile.ciEligible && profile.autoApprove.every((permission) => permission === 'read');
 }
+
+/** An imported suite is untrusted: its profiles may only auto-approve what CI
+ * would accept (read). The user can raise approvals again in the local editor.
+ * Returns the ids of profiles whose auto-approvals were dropped. */
+export function stripImportedAutoApprove<T extends { policies?: PolicyProfile[] | undefined }>(
+  suite: T
+): { suite: T; stripped: string[] } {
+  const source: PolicyProfile[] | undefined = suite.policies;
+  if (!source?.length) return { suite, stripped: [] };
+  const stripped: string[] = [];
+  const policies = source.map((profile) => {
+    const autoApprove = profile.autoApprove.filter((permission) => permission === 'read');
+    if (autoApprove.length === profile.autoApprove.length) return profile;
+    stripped.push(profile.id);
+    return { ...profile, autoApprove };
+  });
+  return stripped.length ? { suite: { ...suite, policies }, stripped } : { suite, stripped };
+}

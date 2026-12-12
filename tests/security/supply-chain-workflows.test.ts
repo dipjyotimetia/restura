@@ -38,6 +38,9 @@ function repoInstallLines(body: string): string[] {
 
 const RELEASE_WORKFLOWS = [
   'release.yml',
+  'release-desktop.yml',
+  'release-docker.yml',
+  'release-web.yml',
   'release-signing-check.yml',
   'extension-vscode-release.yml',
   'extension-chrome-release.yml',
@@ -65,19 +68,57 @@ describe('supply-chain workflow invariants', () => {
   });
 
   it('keeps provenance and npm publishing in their own artifact-only jobs', () => {
-    const release = workflows.find((w) => w.file === 'release.yml');
-    expect(release).toBeDefined();
-    const jobs = new Map(jobsOf(release?.source ?? '').map((j) => [j.id, j.body]));
+    // release.yml calls one workflow per target (desktop, Docker, web) plus the
+    // release-feed rebuild. A calling job only grants the ceiling for the called
+    // jobs, so the check follows the call: steps that hold `id-token: write`
+    // sit in these jobs only.
+    const releaseSource = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
+    const called = [
+      ...releaseSource.matchAll(/^\s+uses: \.\/\.github\/workflows\/([\w.-]+\.yml)\s*$/gm),
+    ].map((m) => m[1] as string);
+    expect(called.sort()).toEqual([
+      'release-desktop.yml',
+      'release-docker.yml',
+      'release-feed.yml',
+      'release-web.yml',
+    ]);
+    // A called job with no `permissions:` of its own inherits the workflow's
+    // block, and without one the calling job's grant (which can hold
+    // `id-token: write`). Each called file must set its own read-only block.
+    for (const file of called) {
+      const source = workflows.find((w) => w.file === file)?.source ?? '';
+      expect(source, file).toMatch(/^permissions:\s*\n\s+contents: read\s*$/m);
+    }
+    const jobs = new Map<string, string>();
+    for (const file of ['release.yml', ...called]) {
+      const source = workflows.find((w) => w.file === file)?.source;
+      expect(source, file).toBeDefined();
+      for (const job of jobsOf(source ?? '')) {
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(job.body)) {
+          // A calling job runs no steps of its own.
+          expect(job.body, `${file} → ${job.id}`).not.toMatch(/^\s+steps:/m);
+          continue;
+        }
+        jobs.set(`${file} → ${job.id}`, job.body);
+      }
+    }
     const holders = [...jobs]
       .filter(([, body]) => /^\s+id-token: write\b/m.test(body))
       .map(([id]) => id);
-    expect(holders.sort()).toEqual(['attest-desktop', 'attest-image', 'publish-cli']);
-    for (const id of ['attest-desktop', 'attest-image']) {
+    expect(holders.sort()).toEqual([
+      'release-desktop.yml → attest-desktop',
+      'release-docker.yml → attest-image',
+      'release.yml → publish-cli',
+    ]);
+    for (const id of [
+      'release-desktop.yml → attest-desktop',
+      'release-docker.yml → attest-image',
+    ]) {
       expect(jobs.get(id), id).not.toContain('actions/checkout@');
     }
-    expect(jobs.get('publish-cli')).toContain('npm publish "$TARBALL"');
+    expect(jobs.get('release.yml → publish-cli')).toContain('npm publish "$TARBALL"');
     // npm 12 treats a bare `dist-npm/x.tgz` as GitHub shorthand (EALLOWGIT).
-    expect(jobs.get('publish-cli')).toContain('tarballs=(./dist-npm/*.tgz)');
+    expect(jobs.get('release.yml → publish-cli')).toContain('tarballs=(./dist-npm/*.tgz)');
   });
 
   it('drops the checkout token unless a job deliberately pushes', () => {
@@ -105,6 +146,31 @@ describe('supply-chain workflow invariants', () => {
     expect(offenders).toEqual([]);
   });
 
+  it('keeps the Cloudflare token out of jobs that build, or install PR code', () => {
+    // Build and deploy are separate jobs: the job that holds the account-wide
+    // token gets the built output as an artifact and runs no build tooling.
+    const offenders: string[] = [];
+    for (const { file, source } of workflows) {
+      for (const job of jobsOf(source)) {
+        if (!job.body.includes('secrets.CLOUDFLARE_API_TOKEN')) continue;
+        // A calling job only forwards the secret to a called workflow's jobs.
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(job.body)) continue;
+        const code = job.body
+          .split('\n')
+          .filter((l) => !l.trim().startsWith('#'))
+          .join('\n');
+        if (/\bnpm (run|exec)\b|\bnpm --prefix \S+ (run|ci)\b/.test(code)) {
+          offenders.push(`${file} → ${job.id}`);
+        }
+        // ci.yml runs on pull requests: never install the PR's lockfile there.
+        if (file === 'ci.yml' && repoInstallLines(code).length > 0) {
+          offenders.push(`${file} → ${job.id} (npm install)`);
+        }
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
   it('restores no dependency cache in release, signing or extension jobs', () => {
     for (const file of RELEASE_WORKFLOWS) {
       const source = workflows.find((w) => w.file === file)?.source ?? '';
@@ -122,6 +188,10 @@ describe('supply-chain workflow invariants', () => {
       expect(publish?.body).toContain('npm ci --prefix .github/tools/publish');
       expect(repoInstallLines(publish?.body ?? '')).toEqual([]);
       expect(publish?.body).not.toMatch(/^\s*run: npx /m);
+      // No GitHub release: a `vscode-v*`/`chrome-v*` release would become the
+      // newest entry the desktop app's beta-channel updater reads.
+      expect(source, file).not.toContain('gh release create');
+      expect(publish?.body).not.toContain('contents: write');
     }
   });
 
@@ -151,13 +221,95 @@ describe('supply-chain workflow invariants', () => {
   });
 
   it('attests installers downloaded by exact artifact name, never a pattern', () => {
-    const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
-    const attest = jobsOf(release).find((j) => j.id === 'attest-desktop')?.body ?? '';
+    const desktop = workflows.find((w) => w.file === 'release-desktop.yml')?.source ?? '';
+    const attest = jobsOf(desktop).find((j) => j.id === 'attest-desktop')?.body ?? '';
     expect(attest).not.toMatch(/^\s+pattern:/m);
     expect(attest).not.toContain('merge-multiple');
     for (const os of ['macOS', 'Windows', 'Linux']) {
       expect(attest).toContain(`name: installers-${os}`);
     }
+  });
+
+  it('reads release secrets only inside the main-only `release` environment', () => {
+    // A job that names a release secret must declare `environment: release`,
+    // so the secret is out of reach of a workflow edited on another branch
+    // (#1286). Calling jobs (`uses:`) can't declare one; the called job does.
+    const offenders: string[] = [];
+    for (const file of [
+      'release.yml',
+      'release-desktop.yml',
+      'release-web.yml',
+      'release-feed.yml',
+      'release-signing-check.yml',
+    ]) {
+      const source = workflows.find((w) => w.file === file)?.source ?? '';
+      for (const job of jobsOf(source)) {
+        const body = job.body
+          .split('\n')
+          .filter((l) => !l.trim().startsWith('#'))
+          .join('\n');
+        if (/^\s+uses: \.\/\.github\/workflows\//m.test(body)) continue;
+        if (!/secrets\.(?!GITHUB_TOKEN\b)[A-Z_]+/.test(body)) continue;
+        if (!/^ {4}environment: release\s*$/m.test(body)) offenders.push(`${file} → ${job.id}`);
+      }
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('keeps `release`-only secrets out of workflows that run outside that environment', () => {
+    // These live only in the main-only `release` environment once #1286's
+    // settings are applied, so any other workflow that reads them breaks when
+    // the repository copies are deleted. RELEASE_PR_APP_*, CLOUDFLARE_ACCOUNT_ID
+    // and WORKER_PROXY_TOKEN stay repository secrets (docs/CI_CD.md §6), because
+    // the merge bots, PR previews and the docs deploy read them. A read is fine
+    // as the fallback of a repository secret (`secrets.X || secrets.<this>`).
+    const releaseOnly = [
+      'CLOUDFLARE_API_TOKEN',
+      'CSC_LINK',
+      'CSC_KEY_PASSWORD',
+      'WIN_CSC_LINK',
+      'WIN_CSC_KEY_PASSWORD',
+      'APPLE_ID',
+      'APPLE_APP_SPECIFIC_PASSWORD',
+      'APPLE_TEAM_ID',
+      'SENTRY_DSN',
+      'SENTRY_AUTH_TOKEN',
+      'SENTRY_ORG',
+      'SENTRY_PROJECT',
+    ];
+    const releaseFlow = new Set([
+      'release.yml',
+      'release-desktop.yml',
+      'release-web.yml',
+      'release-feed.yml',
+      'release-signing-check.yml',
+    ]);
+    const read = new RegExp(`(\\|\\|\\s*)?secrets\\.(${releaseOnly.join('|')})\\b`, 'g');
+    const offenders: string[] = [];
+    for (const { file, source } of workflows) {
+      if (releaseFlow.has(file)) continue;
+      source.split('\n').forEach((line, i) => {
+        if (line.trim().startsWith('#')) return;
+        for (const m of line.matchAll(read)) {
+          if (!m[1]) offenders.push(`${file}:${i + 1} → ${m[2]}`);
+        }
+      });
+    }
+    expect(offenders).toEqual([]);
+  });
+
+  it('publishes a stable release from a dispatch on main, never from a pull_request event', () => {
+    const release = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
+    expect(release).not.toMatch(/^ {2}pull_request(_target)?:/m);
+    expect(release).not.toContain('github.event.pull_request');
+    const jobs = new Map(jobsOf(release).map((j) => [j.id, j.body]));
+    const dispatch = jobs.get('dispatch-publish') ?? '';
+    expect(dispatch).toContain('actions: write');
+    expect(dispatch).toContain('inputs[release_pr]=');
+    expect(dispatch).not.toContain('actions/checkout@');
+    expect(dispatch).not.toContain('secrets.');
+    expect(dispatch).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b/);
+    expect(jobs.get('release-pr')).not.toContain('secrets.');
   });
 
   it('keeps release secrets out of the job that runs `npm run validate`', () => {

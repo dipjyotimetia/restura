@@ -62,6 +62,8 @@ class FakeMqttClient {
   static instances: FakeMqttClient[] = [];
   url: string;
   options: unknown;
+  /** mqtt.js `client.connected` — a graceful end is only attempted on a live link. */
+  connected = true;
   private listeners = new Map<string, Cb[]>();
   publish = vi.fn((_topic: string, _payload: string, _opts: unknown, cb?: Cb) => {
     cb?.(null, { messageId: 42 });
@@ -474,7 +476,7 @@ describe('mqtt-handler', () => {
 
   it('keeps a connection after a network error close (mqtt.js retries it)', async () => {
     const { event, senderId } = makeEvent();
-    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1'));
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1', { autoReconnect: true }));
     const client = FakeMqttClient.instances[0]!;
     client.fire(
       'error',
@@ -483,6 +485,29 @@ describe('mqtt-handler', () => {
     client.fire('close');
     expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'mqtt:close:c1', {});
     expect(client.end).not.toHaveBeenCalled();
+  });
+
+  it('ends and drops a connection on close when auto-reconnect is off (no retry follows)', async () => {
+    const { event, senderId } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1', { autoReconnect: false }));
+    const client = FakeMqttClient.instances[0]!;
+    client.fire('close');
+    expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'mqtt:close:c1', {});
+    expect(client.end).toHaveBeenCalledWith(true, undefined, expect.any(Function));
+    const after = await handlerFor(IPC.mqtt.publish)(event, validPublish('c1'));
+    expect(after).toEqual({ success: false, error: 'Not connected' });
+  });
+
+  it('explicit disconnect of a dropped link ends forcibly instead of waiting for acks', async () => {
+    const { event, senderId } = makeEvent();
+    await handlerFor(IPC.mqtt.connect)(event, validConnect('c1', { autoReconnect: true }));
+    const client = FakeMqttClient.instances[0]!;
+    client.connected = false;
+
+    const res = await handlerFor(IPC.mqtt.disconnect)(event, { connectionId: 'c1' });
+    expect(res).toEqual({ success: true });
+    expect(client.end).toHaveBeenCalledWith(true, undefined, expect.any(Function));
+    expect(mockEmitTo).toHaveBeenCalledWith(senderId, 'mqtt:close:c1', {});
   });
 
   it('reconnecting with the same id force-ends the previous client first', async () => {

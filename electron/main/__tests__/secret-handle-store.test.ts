@@ -188,12 +188,16 @@ describe('secret-handle-store', () => {
       // Not resolvable through the renderer-supplied handle path …
       expect(unwrapSecretValueMain({ kind: 'handle', id })).toBeUndefined();
       expect(resolveInternalSecretHandle(id, 'internal:mcp-oauth')).toBe('oauth-token-blob');
-      // … metadata-only in list, and deletable (sign out).
+      // … metadata-only in list, and not renderer-deletable (the owning
+      // feature removes it: MCP sign-out, turning bucket sync off).
       expect(JSON.stringify(await handlers.get('secret:list')!(event))).not.toContain(
         'oauth-token-blob'
       );
-      expect(await handlers.get('secret:delete')!(event, { id })).toEqual({ ok: true });
-      expect(resolveInternalSecretHandle(id, 'internal:mcp-oauth')).toBeUndefined();
+      expect(await handlers.get('secret:delete')!(event, { id })).toEqual({
+        ok: false,
+        error: expect.stringMatching(/managed by Restura/),
+      });
+      expect(resolveInternalSecretHandle(id, 'internal:mcp-oauth')).toBe('oauth-token-blob');
     });
 
     it('copies a handle in main without returning plaintext, and never from/to internal records', async () => {

@@ -18,6 +18,7 @@
  */
 
 import { isValidGrpcMethodName, isValidGrpcServiceName } from './grpc-names';
+import type { GrpcWsseCredential } from './grpc-schema';
 import { GrpcStatusCode, GrpcStatusCodeName, grpcStatusFromHttpStatus } from './grpc-status';
 import { type GrpcStatusDetail, statusDetailsFromStatusBin } from './grpc-status-details';
 import { grpcMethodUrl } from './grpc-url';
@@ -38,6 +39,7 @@ import { sanitizeRequestHeaders, sanitizeResponseHeaders } from './header-policy
 import { MAX_RESPONSE_SIZE } from './http-proxy';
 import type { Fetcher, FetcherResponse } from './types';
 import { validateURL } from './url-validation';
+import { wsseMetadata } from './wsse-header';
 
 export type GrpcWebFormat = 'binary' | 'text';
 
@@ -56,6 +58,8 @@ export interface GrpcWebSpec {
   timeout?: number;
   /** `binary` = application/grpc-web+proto (default); `text` = grpc-web-text. */
   format?: GrpcWebFormat;
+  /** Inline WSSE credentials: a fresh `x-wsse` header is built for this call (#1098). */
+  wsse?: GrpcWsseCredential;
 }
 
 export type GrpcWebEvent =
@@ -157,7 +161,8 @@ function lowerCaseRecord(input: Record<string, string>): Record<string, string> 
   return out;
 }
 
-async function* readChunks(
+/** Body chunks of a streamed response (shared with the Connect stream core). */
+export async function* readChunks(
   res: FetcherResponse,
   textMode: boolean
 ): AsyncGenerator<Uint8Array, void, void> {
@@ -232,6 +237,7 @@ export function executeGrpcWebProxy(
   for (const [k, v] of Object.entries(sanitizeRequestHeaders(spec.metadata))) {
     if (!RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) metadata[k.toLowerCase()] = v;
   }
+  Object.assign(metadata, wsseMetadata(spec.wsse));
   const headers: Record<string, string> = {
     'x-user-agent': 'restura-grpc-web/1',
     ...metadata,

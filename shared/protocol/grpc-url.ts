@@ -6,9 +6,17 @@
  * transport so every backend targets the same route.
  */
 
-/** `url` with search + hash dropped and trailing slashes trimmed. Throws on an unparsable URL. */
+/**
+ * `url` with search + hash dropped and trailing slashes trimmed. Throws on an
+ * unparsable URL. URL userinfo (`user:pass@`) is dropped too: undici
+ * `request()` (Electron, CLI) would drop it silently and `fetch()` (Worker,
+ * self-host, renderer) refuses the URL with an error that echoes the password.
+ * gRPC credentials go in metadata.
+ */
 export function grpcBaseUrl(url: string): string {
   const target = new URL(url);
+  target.username = '';
+  target.password = '';
   target.search = '';
   target.hash = '';
   target.pathname = target.pathname.replace(/\/+$/, '');

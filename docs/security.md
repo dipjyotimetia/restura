@@ -33,21 +33,22 @@ desktop app or — _once the UI lands_ — opt in via:
 Settings → Security → "Set workspace passphrase"   (PLANNED, not yet exposed in UI)
 ```
 
-When enabled, all subsequently-saved state is encrypted with a key derived
-from the user-supplied passphrase (PBKDF2, 100k iterations, SHA-256). The
-passphrase is held in memory for the session only; closing the tab clears
-it. On next page load the user must re-enter the passphrase to decrypt
-existing data.
+When built, it will encrypt all subsequently-saved state with a key derived
+from the user-supplied passphrase (PBKDF2-SHA-256) and a random salt
+generated once per workspace and stored beside the encrypted data, never a
+constant app-wide salt. The passphrase will be held in memory for the
+session only; closing the tab clears it, and the next page load asks for it
+again to decrypt existing data.
 
 Encryption fails closed: if the Web Crypto API (`crypto.subtle` and
 `crypto.getRandomValues`) is unavailable, the encrypt/decrypt helpers in
 `src/lib/shared/encryption.ts` throw instead of falling back to plaintext or
 `Math.random`.
 
-> The opt-in passphrase UI is tracked separately; the runtime hook
-> (`setKeyProvider(new WebSessionPassphraseProvider(...))`) is already
-> wired through `getKeyProvider()`. See the TODO in
-> `src/lib/shared/keyProvider.ts`.
+> Neither the passphrase key provider nor its UI exists yet. An earlier,
+> never-wired provider derived its key with a constant salt and was removed;
+> `getKeyProvider()` in `src/lib/shared/keyProvider.ts` notes the salt rule a
+> new one must follow.
 
 There is no "ephemeral encryption" mode any more — that mode created the
 illusion of safety while corrupting data on tab close (the random in-memory
@@ -77,6 +78,44 @@ before auth runs, so a cross-site page cannot use a preflight-free
 protects the proxy, a request whose `Origin` is neither same-origin nor in
 `ALLOWED_ORIGIN` is refused with `403`; `docker-compose.local.yml` (which runs
 the bypass) publishes on `127.0.0.1` only.
+
+### The hosted proxy token is public
+
+The hosted web app (`restura.dev` and its Pages previews) is built with
+`VITE_WORKER_PROXY_TOKEN`, and every `VITE_*` value is inlined into the public
+JavaScript bundle. Anyone who loads the page can read the token, so in token
+mode `api.restura.dev` is effectively a public proxy: the token keeps casual
+drive-by traffic out, it does not authenticate anyone. What limits abuse:
+
+- **Browser-origin check** (`REQUIRE_BROWSER_ORIGIN=true`, set in
+  `wrangler.jsonc`). A request that carries the token must also carry an
+  `Origin` on `ALLOWED_ORIGIN` (or the server's own host), or
+  `Sec-Fetch-Site: same-origin`. A request with neither header is refused with
+  `403`. This stops other websites from using the token through their
+  visitors' browsers and stops naive scripts. **Both headers are trivially set
+  by curl or any HTTP library**, so it does not stop a determined caller.
+- **Rate limits** (Cloudflare Rate Limiting bindings, counted per Cloudflare
+  location): 100 requests a minute per client for the proxy routes, 600 for
+  `/api/sync/s3`, and one global budget of 3000 a minute shared by every
+  client across all routes that make outbound requests (`/api/proxy`,
+  `/api/grpc*`, `/api/mcp*`, `/api/sync/s3`, `/api/import/fetch`,
+  `/api/ws-ticket`, `/api/ws`). The global budget caps egress however many
+  client addresses a caller rotates through; when it is spent, everyone gets
+  `429` until the minute rolls over.
+- **The SSRF guard** refuses private, loopback, link-local and cloud-metadata
+  targets on every route.
+
+The real control is to stop shipping the secret: put the hosted Worker behind
+Cloudflare Access (`REQUIRE_CF_ACCESS=true`, with `CF_ACCESS_TEAM_DOMAIN` and
+`CF_ACCESS_AUD`), or Turnstile / a short-lived signed session token, and build
+the SPA without `VITE_WORKER_PROXY_TOKEN`. Self-host never bakes the token into
+its image for this reason ([SELF_HOSTING.md](SELF_HOSTING.md#mode-a--bearer-token-default)).
+
+The Worker keeps its own copy of the token as a Cloudflare secret
+(`WORKER_PROXY_TOKEN`, set with `wrangler secret put`). CI builds the SPA from
+the GitHub secret of the same name but never writes the Worker's copy, so
+rotating one without the other makes every web request answer `401`. Rotate
+both together.
 
 ## HTTP request and response handling
 

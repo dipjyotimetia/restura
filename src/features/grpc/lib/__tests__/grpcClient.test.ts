@@ -3,16 +3,21 @@ import type { AuthConfig, GrpcRequest } from '@/types';
 import { GrpcStatusCode } from '@/types';
 import {
   buildAuthMetadata,
+  describeGrpcAuthMetadata,
+  grpcAuthNeedsMainSideApply,
+  grpcMainSideAuth,
+  grpcUnsupportedAuthMessage,
+  grpcWsseCredential,
+  withWsse,
+} from '../grpcAuth';
+import {
   buildGrpcPath,
   createErrorResponse,
   createSuccessResponse,
-  describeGrpcAuthMetadata,
   formatGrpcStatus,
   GrpcClientError,
   getMethodTypeDescription,
   getSuggestedAction,
-  grpcAuthNeedsMainSideApply,
-  grpcUnsupportedAuthMessage,
   isGrpcError,
   MAX_GRPC_METADATA_BYTES,
   makeElectronGrpcRequest,
@@ -36,10 +41,74 @@ const UNSUPPORTED_AUTHS: AuthConfig[] = [
   },
   { type: 'oauth1', oauth1: { consumerKey: 'ck', consumerSecret: 'cs' } } as AuthConfig,
   { type: 'ntlm', ntlm: { username: 'u', password: 'p' } } as AuthConfig,
-  { type: 'wsse', wsse: { username: 'u', password: 'p' } } as AuthConfig,
 ];
 
 describe('grpcClient', () => {
+  describe('WSSE as gRPC metadata (#1098)', () => {
+    const wsse = (password: unknown) =>
+      ({ type: 'wsse', wsse: { username: 'alice', password } }) as AuthConfig;
+
+    it('never builds the UsernameToken in the renderer (ADR-0016)', () => {
+      expect(buildAuthMetadata(wsse('s3cret'))).toEqual({});
+      expect(grpcUnsupportedAuthMessage(wsse('s3cret'))).toBeNull();
+    });
+
+    it('hands inline credentials to the relay and to main', () => {
+      const auth = wsse('s3cret');
+      expect(grpcWsseCredential(auth)).toEqual({ username: 'alice', password: 's3cret' });
+      expect(withWsse(auth)).toEqual({ wsse: { username: 'alice', password: 's3cret' } });
+      expect(grpcMainSideAuth(auth)).toBe(auth);
+      expect(grpcAuthNeedsMainSideApply(auth)).toBe(false);
+      expect(describeGrpcAuthMetadata(auth)).toContain('built fresh for each call');
+    });
+
+    it('keeps the password type', () => {
+      const auth = {
+        type: 'wsse',
+        wsse: { username: 'alice', password: 'p', passwordType: 'PasswordText' },
+      } as AuthConfig;
+      expect(grpcWsseCredential(auth)).toEqual({
+        username: 'alice',
+        password: 'p',
+        passwordType: 'PasswordText',
+      });
+    });
+
+    it('sends nothing without a username', () => {
+      const auth = { type: 'wsse', wsse: { username: '', password: 'p' } } as AuthConfig;
+      expect(buildAuthMetadata(auth)).toEqual({});
+      expect(grpcWsseCredential(auth)).toBeUndefined();
+      expect(grpcMainSideAuth(auth)).toBeUndefined();
+    });
+
+    it('defers a keychain-handle password to the main process', () => {
+      const auth = wsse({ kind: 'handle', id: 'h1' });
+      expect(buildAuthMetadata(auth)).toEqual({});
+      expect(grpcWsseCredential(auth)).toBeUndefined();
+      expect(grpcAuthNeedsMainSideApply(auth)).toBe(true);
+      expect(grpcMainSideAuth(auth)).toBe(auth);
+    });
+
+    it('prepareGrpcRequest leaves x-wsse out of the metadata', () => {
+      const prepared = prepareGrpcRequest(
+        {
+          id: 'r',
+          name: 'r',
+          type: 'grpc',
+          url: 'https://grpc.example.com',
+          service: 'pkg.Svc',
+          method: 'Do',
+          methodType: 'unary',
+          metadata: [],
+          message: '{}',
+          auth: wsse('p'),
+        } as unknown as Parameters<typeof prepareGrpcRequest>[0],
+        (t) => t
+      );
+      expect(prepared.metadata['x-wsse']).toBeUndefined();
+    });
+  });
+
   describe('buildAuthMetadata', () => {
     it('should return empty object for no auth', () => {
       const auth: AuthConfig = { type: 'none' };

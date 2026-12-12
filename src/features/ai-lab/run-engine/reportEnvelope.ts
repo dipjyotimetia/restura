@@ -1,10 +1,8 @@
-import {
-  type AgentSuite,
-  type AgentSuiteReport,
-  AgentSuiteSchema,
-  ContentBlockSchema,
-  TraceEventSchema,
-} from '@shared/agent-lab';
+// Value imports from the schema module, not the `@shared/agent-lab` barrel:
+// this file is in the web entry (store validators) and the barrel would pull
+// the desktop-only agent runner with it.
+import type { AgentSuite, AgentSuiteReport } from '@shared/agent-lab';
+import { AgentSuiteSchema, ContentBlockSchema, TraceEventSchema } from '@shared/agent-lab/schema';
 import { z } from 'zod';
 import { evalPassOutcome } from '../lib/evalPassThreshold';
 import type { ArenaRun, EvalRun } from '../types';

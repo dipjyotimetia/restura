@@ -136,7 +136,13 @@ export async function runMqttRequest(
 
   try {
     if (ownsSubscription) {
-      await subscribeOnce(entry.client, responseTopic, { qos: 1, nl: true });
+      // Race SUBACK against the outcome: a broker that never acknowledges the
+      // subscription must not hold this call open after the timeout settles it.
+      const subscribed = subscribeOnce(entry.client, responseTopic, { qos: 1, nl: true });
+      await Promise.race([
+        subscribed.catch((err: unknown) => finish({ success: false, error: errorMessage(err) })),
+        outcome,
+      ]);
     }
     // Settled during SUBACK (timeout / cancel / close): skip the publish but
     // still fall through to the subscription cleanup below.

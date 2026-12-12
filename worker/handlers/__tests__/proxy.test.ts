@@ -883,6 +883,39 @@ describe('proxy handler', () => {
     });
   });
 
+  describe('external vault secret references', () => {
+    const externalRef = {
+      kind: 'external',
+      provider: 'aws-secrets-manager',
+      profileId: 'prod',
+      secretId: 'team/api-secret',
+    };
+
+    it.each([
+      [
+        'AWS SigV4 secret key',
+        {
+          type: 'aws-signature',
+          awsSignature: {
+            accessKey: 'AKID',
+            secretKey: externalRef,
+            region: 'us-east-1',
+            service: 's3',
+          },
+        },
+      ],
+      ['digest password', { type: 'digest', digest: { username: 'u', password: externalRef } }],
+    ])('refuses an unresolved %s with 400 without calling upstream', async (_name, auth) => {
+      const upstream = vi.fn();
+      vi.stubGlobal('fetch', upstream);
+      const res = await makeRequest({ method: 'GET', url: 'https://example.com/api', auth });
+      expect(res.status).toBe(400);
+      const json = (await res.json()) as { error: string };
+      expect(json.error).toMatch(/External vault secrets/);
+      expect(upstream).not.toHaveBeenCalled();
+    });
+  });
+
   describe('desktop-only TLS knobs', () => {
     it('rejects serverCipherOrder=true with 400', async () => {
       const res = await makeRequest({

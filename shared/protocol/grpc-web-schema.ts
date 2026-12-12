@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { GRPC_PROXY_MAX_TIMEOUT_MS } from './grpc-schema';
+import { GRPC_PROXY_MAX_TIMEOUT_MS, GrpcWsseCredentialSchema } from './grpc-schema';
 import { MAX_GRPC_WEB_REQUEST_BYTES } from './grpc-web-proxy';
 
 export const MAX_GRPC_WEB_METADATA_ENTRIES = 128;
@@ -30,6 +30,7 @@ export const GrpcWebProxyRequestBodySchema = z.object({
   message: z.string().max(MAX_GRPC_WEB_MESSAGE_FIELD_CHARS),
   timeout: z.number().int().min(0).max(GRPC_PROXY_MAX_TIMEOUT_MS).optional(),
   format: z.enum(['binary', 'text']).optional(),
+  wsse: GrpcWsseCredentialSchema.optional(),
 });
 
 export type GrpcWebProxyRequestBody = z.infer<typeof GrpcWebProxyRequestBodySchema>;

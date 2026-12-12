@@ -11,7 +11,13 @@ import {
   redactSecretKeyValues,
   type SecretableRow,
 } from './key-value-redaction';
-import { isSecretHandle, redactSecret, type SecretValue, unwrapSecret } from './secret-ref';
+import {
+  isExternalSecretRef,
+  isSecretHandle,
+  redactSecret,
+  type SecretValue,
+  unwrapSecret,
+} from './secret-ref';
 import { blankSecretSlots, countSecretSlots, type SecretSlot } from './secret-slot';
 import { countStdioEnvInlineSecrets, redactStdioEnvRows, stdioEnvOf } from './stdio-env-redaction';
 import { STREAM_PRESET_SLOTS } from './stream-preset-redaction';
@@ -26,9 +32,14 @@ import { STREAM_PRESET_SLOTS } from './stream-preset-redaction';
  * action does with them.
  */
 
-/** True for a non-empty plaintext secret (inline or bare string); handles never count. */
+/**
+ * True for a non-empty plaintext secret (inline or bare string). Handles and
+ * external-provider refs hold no plaintext (the export keeps them as
+ * references), so they never count toward the export's plaintext warning.
+ */
 function isInlineWithValue(value: SecretValue | undefined): boolean {
-  return !isSecretHandle(value) && unwrapSecret(value) !== '';
+  if (isSecretHandle(value) || isExternalSecretRef(value)) return false;
+  return unwrapSecret(value) !== '';
 }
 
 /** OAuth endpoints: not secrets, but a URL field can still carry a credential. */

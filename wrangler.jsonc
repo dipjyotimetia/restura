@@ -16,11 +16,21 @@
     // Enforce the colo-distributed Cloudflare Rate Limiting binding. If the
     // binding is absent or its limit() call throws, the middleware falls back
     // to the per-isolate limiter (worker/middleware/rateLimiter.ts).
-    "RATE_LIMITER": "binding"
+    "RATE_LIMITER": "binding",
+    // The SPA bundle inlines VITE_WORKER_PROXY_TOKEN, so the token is public.
+    // With this on, a request carrying it must also come from a browser on an
+    // ALLOWED_ORIGIN (Origin / Sec-Fetch-Site), so it cannot be replayed from
+    // other sites or naive scripts. Forgeable by a non-browser client: the real
+    // control is Cloudflare Access (REQUIRE_CF_ACCESS). See docs/security.md.
+    "REQUIRE_BROWSER_ORIGIN": "true"
   },
-  // Production rate-limit namespace — distinct from preview (1001) so the two
-  // environments never share counters. 100 requests per 60s per client key;
-  // period must be one of {10, 60} per the binding contract.
+  // Production rate-limit namespaces — distinct from preview (1001, 1005,
+  // 1006) so the two environments never share counters. Period must be one of
+  // {10, 60} per the binding contract. Counters are per Cloudflare location.
+  //   RATE_LIMITER_BINDING:        100 / 60s per client key (proxy routes)
+  //   SYNC_RATE_LIMITER_BINDING:   600 / 60s per client key (/api/sync/s3)
+  //   GLOBAL_RATE_LIMITER_BINDING: 3000 / 60s shared by every client, across
+  //                                all outbound routes (OUTBOUND_API_PATHS)
   "unsafe": {
     "bindings": [
       {
@@ -28,6 +38,18 @@
         "type": "ratelimit",
         "namespace_id": "1002",
         "simple": { "limit": 100, "period": 60 }
+      },
+      {
+        "name": "SYNC_RATE_LIMITER_BINDING",
+        "type": "ratelimit",
+        "namespace_id": "1003",
+        "simple": { "limit": 600, "period": 60 }
+      },
+      {
+        "name": "GLOBAL_RATE_LIMITER_BINDING",
+        "type": "ratelimit",
+        "namespace_id": "1004",
+        "simple": { "limit": 3000, "period": 60 }
       }
     ]
   },
@@ -41,6 +63,13 @@
   "observability": {
     "enabled": true
   },
+  // NOT USED by CI today. The Cloudflare Vite plugin picks this block only
+  // when the build runs with CLOUDFLARE_ENV=preview, and no workflow sets it:
+  // PR previews (`deploy-preview` in ci.yml) upload a version of the
+  // production Worker above, with its vars and bindings, and the preview SPA
+  // calls https://api.restura.dev. Kept so a separate preview Worker can be
+  // switched on by building with CLOUDFLARE_ENV=preview. "vars" and "unsafe"
+  // are not inherited, so every value is repeated here.
   "env": {
     "preview": {
       "vars": {
@@ -49,11 +78,10 @@
         // Shadow-validate the Cloudflare Rate Limiting binding against the
         // legacy per-isolate limiter (Gap #3). Enforcement still falls back
         // to the isolate limiter; flip to "binding" after a preview soak.
-        "RATE_LIMITER": "binding-shadow"
+        "RATE_LIMITER": "binding-shadow",
+        "REQUIRE_BROWSER_ORIGIN": "true"
       },
-      // Cloudflare Rate Limiting binding (free, colo-distributed).
-      // 100 requests per 60s window — mirrors the legacy isolate limiter
-      // default. Period must be one of {10, 60} per the binding contract.
+      // Same limits as production, in preview-only namespaces.
       "unsafe": {
         "bindings": [
           {
@@ -61,6 +89,18 @@
             "type": "ratelimit",
             "namespace_id": "1001",
             "simple": { "limit": 100, "period": 60 }
+          },
+          {
+            "name": "SYNC_RATE_LIMITER_BINDING",
+            "type": "ratelimit",
+            "namespace_id": "1005",
+            "simple": { "limit": 600, "period": 60 }
+          },
+          {
+            "name": "GLOBAL_RATE_LIMITER_BINDING",
+            "type": "ratelimit",
+            "namespace_id": "1006",
+            "simple": { "limit": 3000, "period": 60 }
           }
         ]
       }

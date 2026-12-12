@@ -1,0 +1,62 @@
+{
+  "version": 4,
+  "state": {
+    "tabs": [
+      {
+        "id": "tab-1",
+        "request": {
+          "id": "req-1",
+          "name": "Get user",
+          "type": "http",
+          "method": "GET",
+          "url": "https://{{host}}/users/1",
+          "headers": [],
+          "params": [],
+          "body": {
+            "type": "none"
+          },
+          "auth": {
+            "type": "bearer",
+            "bearer": {
+              "token": {
+                "kind": "inline",
+                "value": "v4-token"
+              }
+            }
+          },
+          "settings": {
+            "clientCert": {
+              "format": "pem",
+              "cert": "-----BEGIN CERTIFICATE-----\nPUBLIC\n-----END CERTIFICATE-----",
+              "key": "-----BEGIN PRIVATE KEY-----\nPRIVATE\n-----END PRIVATE KEY-----",
+              "passphrase": "cert-pass"
+            }
+          }
+        },
+        "response": null,
+        "isDirty": false
+      },
+      {
+        "id": "tab-2",
+        "request": {
+          "id": "req-2",
+          "name": "Get user",
+          "type": "http",
+          "method": "GET",
+          "url": "https://{{host}}/users/1",
+          "headers": [],
+          "params": [],
+          "body": {
+            "type": "none"
+          },
+          "auth": {
+            "type": "none"
+          }
+        },
+        "response": null,
+        "isDirty": false
+      }
+    ],
+    "activeTabId": "tab-missing"
+  }
+}

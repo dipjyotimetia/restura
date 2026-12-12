@@ -15,6 +15,18 @@ import {
 import { McpCompletableTextField } from '@/features/mcp/components/McpCompletableTextField';
 import { McpToolHintBadges } from '@/features/mcp/components/McpToolHintBadges';
 import { parseMcpArgument } from '@/features/mcp/lib/mcpArgumentValidation';
+import {
+  isArgumentRecord,
+  type McpResolvedCallMeta,
+  type McpTextResolver,
+  type McpToolCall,
+  mcpCallMeta,
+  parseRawArguments,
+  passThroughMcpResolver,
+  resolveMcpFieldArguments,
+  resolveMcpPromptArguments,
+  resolveMcpRawArguments,
+} from '@/features/mcp/lib/mcpArgumentVariables';
 import { generateMcpTemplate } from '@/features/mcp/lib/mcpClient';
 import type { McpJsonSchema, McpPromptDescriptor, McpToolDescriptor } from '@/types';
 
@@ -24,17 +36,21 @@ interface McpInvokeFormProps {
   tab: McpInvokeTab;
   tool: McpToolDescriptor | null;
   prompt: McpPromptDescriptor | null;
-  /** `signal` aborts the in-flight call (Cancel button); the callee records it as cancelled. */
+  /** `signal` aborts the call (Cancel). `meta`: masked copy + literal `{{var}}`s (#890). */
   onCall: (
     tool: McpToolDescriptor,
     args: Record<string, unknown>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    meta?: McpResolvedCallMeta<Record<string, unknown>>
   ) => Promise<void>;
   onGet: (
     prompt: McpPromptDescriptor,
     args: Record<string, string>,
-    signal: AbortSignal
+    signal: AbortSignal,
+    meta?: McpResolvedCallMeta<Record<string, string>>
   ) => Promise<void>;
+  /** `{{var}}` resolver for one call's scope snapshot; omitted, args go as typed. */
+  getResolver?: () => McpTextResolver;
   /**
    * Saved argument values for `tool` (from the tab's request). Seeds the form
    * when the tool loads; when undefined the schema template is used instead.
@@ -66,12 +82,14 @@ export function McpInvokeForm({
   promptArguments,
   onPromptArgumentsChange,
   onCompletePrompt,
+  getResolver,
 }: McpInvokeFormProps) {
   if (tab === 'tools')
     return (
       <InvokeToolForm
         tool={tool}
         onCall={onCall}
+        getResolver={getResolver}
         initialArguments={toolArguments}
         onArgumentsChange={onToolArgumentsChange}
       />
@@ -81,6 +99,7 @@ export function McpInvokeForm({
       <InvokePromptForm
         prompt={prompt}
         onGet={onGet}
+        getResolver={getResolver}
         initialArguments={promptArguments}
         onArgumentsChange={onPromptArgumentsChange}
         onComplete={onCompletePrompt}
@@ -134,10 +153,6 @@ function mergeEditedArguments(
   return args;
 }
 
-function isArgumentRecord(value: unknown): value is Record<string, unknown> {
-  return !!value && typeof value === 'object' && !Array.isArray(value);
-}
-
 export function flattenMcpArgumentFields(
   schema: McpJsonSchema | undefined
 ): McpArgumentFieldType[] {
@@ -177,19 +192,6 @@ export function flattenMcpArgumentFields(
  */
 function needsRawArguments(schema: McpJsonSchema | undefined): boolean {
   return !schema?.properties;
-}
-
-function parseRawArguments(
-  raw: string
-): { ok: true; value: Record<string, unknown> } | { ok: false; error: string } {
-  if (!raw.trim()) return { ok: true, value: {} };
-  try {
-    const value: unknown = JSON.parse(raw);
-    if (!isArgumentRecord(value)) return { ok: false, error: 'Arguments must be a JSON object.' };
-    return { ok: true, value };
-  } catch {
-    return { ok: false, error: 'Enter valid JSON for the arguments.' };
-  }
 }
 
 /**
@@ -237,11 +239,13 @@ function valueToString(value: unknown): string {
 function InvokeToolForm({
   tool,
   onCall,
+  getResolver,
   initialArguments,
   onArgumentsChange,
 }: {
   tool: McpToolDescriptor | null;
   onCall: McpInvokeFormProps['onCall'];
+  getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, unknown> | undefined;
   onArgumentsChange?: ((args: Record<string, unknown>) => void) | undefined;
 }) {
@@ -255,7 +259,7 @@ function InvokeToolForm({
   const useRaw = rawMode || forceRaw;
   const [validationErrors, setValidationErrors] = useState<Record<string, string>>({});
   const [running, setRunning] = useState(false);
-  const [pendingArgs, setPendingArgs] = useState<Record<string, unknown> | null>(null);
+  const [pendingArgs, setPendingArgs] = useState<McpToolCall | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   // Read through a ref so persisting an edit (which feeds back in as
   // `initialArguments`) never re-runs the seeding effect below.
@@ -323,64 +327,51 @@ function InvokeToolForm({
 
   const handleCall = async () => {
     if (!tool) return;
+    // One scope snapshot per call, so every argument resolves against the same values.
+    const resolve = getResolver?.() ?? passThroughMcpResolver;
     if (useRaw) {
-      const parsed = parseRawArguments(rawText);
-      if (!parsed.ok) {
-        setRawError(parsed.error);
-        return;
-      }
-      setRawError(null);
-      if (isDestructiveTool(tool)) {
-        setPendingArgs(parsed.value);
-        return;
-      }
-      await runCall(tool, parsed.value);
+      const resolved = resolveMcpRawArguments(rawText, resolve);
+      setRawError(resolved.ok ? null : resolved.error);
+      if (resolved.ok) await submitCall(tool, resolved.call);
       return;
     }
-    const args: Record<string, unknown> = {};
-    const nextErrors: Record<string, string> = {};
-    for (const field of fields) {
-      const raw = values[field.name];
-      if (raw === undefined || raw === '') {
-        if (field.required) nextErrors[field.name] = 'This field is required.';
-        continue;
-      }
-      const parsed = parseFieldArgument(field, raw);
-      if (!parsed.ok) {
-        nextErrors[field.name] = parsed.error;
-        continue;
-      }
-      const rangeError = mcpNumberRangeError(field, parsed.value);
-      if (rangeError) {
-        nextErrors[field.name] = rangeError;
-        continue;
-      }
-      args[field.name] = parsed.value;
-    }
-    if (Object.keys(nextErrors).length > 0) {
+    const resolved = resolveMcpFieldArguments(
+      fields,
+      values,
+      resolve,
+      parseFieldArgument,
+      mcpNumberRangeError
+    );
+    if (!resolved.ok) {
       console.warn('MCP tool argument validation failed', {
-        fields: Object.keys(nextErrors),
+        fields: Object.keys(resolved.errors),
         toolName: tool.name,
       });
-      setValidationErrors(nextErrors);
+      setValidationErrors(resolved.errors);
       return;
     }
     setValidationErrors({});
-    // Hints are untrusted, but an explicit destructiveHint is still worth a
-    // speed bump before the call leaves the client.
-    if (isDestructiveTool(tool)) {
-      setPendingArgs(args);
-      return;
-    }
-    await runCall(tool, args);
+    await submitCall(tool, resolved.call);
   };
 
-  const runCall = async (target: McpToolDescriptor, args: Record<string, unknown>) => {
+  const submitCall = async (target: McpToolDescriptor, call: McpToolCall) => {
+    // Hints are untrusted, but an explicit destructiveHint is still worth a
+    // speed bump before the call leaves the client.
+    if (isDestructiveTool(target)) {
+      setPendingArgs(call);
+      return;
+    }
+    await runCall(target, call);
+  };
+
+  const runCall = async (target: McpToolDescriptor, call: McpToolCall) => {
     const controller = new AbortController();
     abortRef.current = controller;
     setRunning(true);
     try {
-      await onCall(target, args, controller.signal);
+      // Meta only exists when a resolver ran; without one the args are as typed.
+      const meta = getResolver ? [mcpCallMeta(call)] : [];
+      await onCall(target, call.args, controller.signal, ...meta);
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setRunning(false);
@@ -472,9 +463,9 @@ function InvokeToolForm({
         confirmText="Invoke"
         variant="destructive"
         onConfirm={() => {
-          const args = pendingArgs;
+          const call = pendingArgs;
           setPendingArgs(null);
-          if (args) void runCall(tool, args);
+          if (call) void runCall(tool, call);
         }}
       />
     </div>
@@ -484,12 +475,14 @@ function InvokeToolForm({
 function InvokePromptForm({
   prompt,
   onGet,
+  getResolver,
   initialArguments,
   onArgumentsChange,
   onComplete,
 }: {
   prompt: McpPromptDescriptor | null;
   onGet: McpInvokeFormProps['onGet'];
+  getResolver?: McpInvokeFormProps['getResolver'] | undefined;
   initialArguments?: Record<string, string> | undefined;
   onArgumentsChange?: ((args: Record<string, string>) => void) | undefined;
   onComplete?: McpInvokeFormProps['onCompletePrompt'] | undefined;
@@ -513,7 +506,9 @@ function InvokePromptForm({
     abortRef.current = controller;
     setRunning(true);
     try {
-      await onGet(prompt, args, controller.signal);
+      const resolved = getResolver ? resolveMcpPromptArguments(args, getResolver()) : null;
+      const meta = resolved ? [mcpCallMeta(resolved)] : [];
+      await onGet(prompt, resolved?.args ?? args, controller.signal, ...meta);
     } finally {
       if (abortRef.current === controller) abortRef.current = null;
       setRunning(false);

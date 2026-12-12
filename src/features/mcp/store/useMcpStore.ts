@@ -22,6 +22,8 @@ export interface McpInvocationLog {
   jsonRpcError?: { code: number; message: string; data?: unknown };
   /** User cancelled the call (shown as "cancelled", not as an error). */
   cancelled?: boolean;
+  /** Something the call sent as typed, e.g. `{{var}}` tokens that did not resolve (#890). */
+  warning?: string;
   durationMs: number;
   timestamp: number;
 }
@@ -258,6 +260,7 @@ export const useMcpStore = create<McpState>()(
             ...(entry.error !== undefined ? { error: entry.error } : {}),
             ...(entry.jsonRpcError !== undefined ? { jsonRpcError: entry.jsonRpcError } : {}),
             ...(entry.cancelled ? { cancelled: true } : {}),
+            ...(entry.warning ? { warning: entry.warning } : {}),
             durationMs: entry.durationMs,
           };
           const [previousHead, ...older] = c.log;

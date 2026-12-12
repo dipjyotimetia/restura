@@ -30,7 +30,10 @@ describe('UrlBar feedback', () => {
   it('validates the URL it is given on mount, with a specific message (H8)', () => {
     renderUrlBar('ftp://example.com');
     expect(screen.getByRole('alert')).toHaveTextContent(/ftp:/);
-    expect(screen.getByRole('button', { name: /send request/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /send request/i })).toHaveAttribute(
+      'aria-disabled',
+      'true'
+    );
   });
 
   it('re-validates when the url prop changes (H8)', () => {

@@ -156,6 +156,12 @@ vi.mock('@/features/mcp/components/McpDiscoveryPanel', () => ({
       <button type="button" onClick={() => void onReadResource('resource://first')}>
         Read resource
       </button>
+      <button
+        type="button"
+        onClick={() => void onReadResource('resource://{{folderVar}}/{{missing}}')}
+      >
+        Read templated resource
+      </button>
       <button type="button" onClick={onClearLog}>
         Clear log
       </button>
@@ -180,7 +186,8 @@ vi.mock('@/features/mcp/components/McpInvokeForm', () => ({
     onCall: (
       tool: McpToolDescriptor,
       args: Record<string, unknown>,
-      signal: AbortSignal
+      signal: AbortSignal,
+      meta?: { display: Record<string, unknown>; unresolved: string[] }
     ) => Promise<void>;
     prompt: { name: string } | null;
     onGet: (
@@ -198,6 +205,19 @@ vi.mock('@/features/mcp/components/McpInvokeForm', () => ({
         }}
       >
         Invoke current tool
+      </button>
+      <button
+        type="button"
+        disabled={!tool}
+        onClick={() => {
+          if (tool)
+            void onCall(tool, { token: 's3cr3t' }, new AbortController().signal, {
+              display: { token: '••••••' },
+              unresolved: ['missing'],
+            });
+        }}
+      >
+        Invoke with resolved arguments
       </button>
       <button
         type="button"
@@ -591,5 +611,45 @@ describe('McpRequestBuilder connect scope', () => {
     }
     expect(useMcpStore.getState().connections.first?.lastError).toMatch(/boom/);
     expect(clientMocks.instances).toHaveLength(0);
+  });
+
+  it('resolves {{var}} in a resource URI at read time and flags unresolved tokens (#890)', async () => {
+    openScopedTab();
+    clientMocks.discoveryResults.push(Promise.resolve(FIRST_CAPABILITIES));
+    render(<McpRequestBuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
+    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Read templated resource' }));
+    await waitFor(() => expect(useMcpStore.getState().connections.first?.log).toHaveLength(1));
+    expect(clientMocks.instances[0]?.readResource).toHaveBeenCalledWith(
+      'resource://from-folder/{{missing}}'
+    );
+    const [entry] = useMcpStore.getState().connections.first?.log ?? [];
+    expect(entry?.params).toEqual({ uri: 'resource://from-folder/{{missing}}' });
+    expect(entry?.warning).toBe('Unresolved variables sent literally: {{missing}}');
+    // The saved operation keeps the template.
+    const request = useRequestStore.getState().getActiveTab()?.request as McpRequest;
+    expect(request.defaultParams).toContain('{{folderVar}}');
+  });
+
+  it('sends resolved tool arguments but logs the masked copy (#890)', async () => {
+    openScopedTab();
+    clientMocks.discoveryResults.push(Promise.resolve(FIRST_CAPABILITIES));
+    render(<McpRequestBuilder />);
+    fireEvent.click(screen.getByRole('button', { name: 'Connect' }));
+    await waitFor(() => expect(useMcpStore.getState().connections.first?.status).toBe('connected'));
+    fireEvent.click(screen.getByRole('button', { name: 'Browse tools' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose first tool' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Invoke with resolved arguments' }));
+    await waitFor(() => expect(useMcpStore.getState().connections.first?.log).toHaveLength(1));
+    expect(clientMocks.instances[0]?.callTool).toHaveBeenCalledWith(
+      'first-tool',
+      { token: 's3cr3t' },
+      expect.any(AbortSignal)
+    );
+    const [entry] = useMcpStore.getState().connections.first?.log ?? [];
+    expect(entry?.params).toEqual({ token: '••••••' });
+    expect(entry?.warning).toBe('Unresolved variables sent literally: {{missing}}');
   });
 });

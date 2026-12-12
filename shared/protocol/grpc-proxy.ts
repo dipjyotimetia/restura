@@ -1,5 +1,6 @@
 import { readBoundedText } from './binary';
 import { isValidGrpcMethodName, isValidGrpcServiceName } from './grpc-names';
+import type { GrpcWsseCredential } from './grpc-schema';
 import { GrpcStatusCode, GrpcStatusCodeName, grpcStatusFromHttpStatus } from './grpc-status';
 import { type GrpcStatusDetail, statusDetailsFromConnectJson } from './grpc-status-details';
 import { grpcMethodUrl } from './grpc-url';
@@ -8,6 +9,7 @@ import { MAX_RESPONSE_SIZE } from './http-proxy';
 import { discardBody } from './redirect-follower';
 import type { Fetcher } from './types';
 import { validateURL } from './url-validation';
+import { wsseMetadata } from './wsse-header';
 
 export interface GrpcSpec {
   url: string;
@@ -16,6 +18,8 @@ export interface GrpcSpec {
   metadata?: Record<string, string>;
   message?: unknown;
   timeout?: number;
+  /** Inline WSSE credentials: a fresh `x-wsse` header is built for this call (#1098). */
+  wsse?: GrpcWsseCredential;
 }
 
 export interface GrpcNormalizedResponse {
@@ -54,7 +58,7 @@ export interface ExecuteGrpcOptions {
  * these names would otherwise merge into ours (`content-type: application/json,
  * application/grpc`) or override the deadline the proxy enforces.
  */
-const RESERVED_REQUEST_HEADERS = new Set([
+export const CONNECT_RESERVED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'content-type',
   'content-encoding',
   'accept-encoding',
@@ -88,6 +92,14 @@ const CONNECT_CODE_TO_GRPC: Record<string, GrpcStatusCode> = {
   unauthenticated: GrpcStatusCode.UNAUTHENTICATED,
 };
 
+/** gRPC code of a Connect error's string `code`, or undefined for an unknown one. */
+export function grpcCodeFromConnect(code: unknown): GrpcStatusCode | undefined {
+  // Own-property lookup: an upstream `code` is untrusted (e.g. "constructor").
+  return typeof code === 'string' && Object.hasOwn(CONNECT_CODE_TO_GRPC, code)
+    ? (CONNECT_CODE_TO_GRPC[code] as GrpcStatusCode)
+    : undefined;
+}
+
 function emptyGrpcResponse(code: GrpcStatusCode, error: string): GrpcNormalizedResponse {
   return {
     grpcStatus: code,
@@ -118,11 +130,7 @@ export function parseConnectError(
 } {
   try {
     const error = JSON.parse(body);
-    // Own-property lookup: an upstream `code` is untrusted (e.g. "constructor").
-    const known =
-      error && typeof error.code === 'string' && Object.hasOwn(CONNECT_CODE_TO_GRPC, error.code)
-        ? (CONNECT_CODE_TO_GRPC[error.code] as GrpcStatusCode)
-        : undefined;
+    const known = error ? grpcCodeFromConnect(error.code) : undefined;
     if (known !== undefined) {
       // Rich error model: Connect carries google.rpc.Status details as
       // `details: [{ type, value (base64), debug? }]` (#883).
@@ -177,8 +185,9 @@ export async function executeGrpcProxy(
 
   const userHeaders: Record<string, string> = {};
   for (const [k, v] of Object.entries(sanitizeRequestHeaders(spec.metadata))) {
-    if (!RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) userHeaders[k] = v;
+    if (!CONNECT_RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) userHeaders[k] = v;
   }
+  Object.assign(userHeaders, wsseMetadata(spec.wsse));
   const headers: Record<string, string> = {
     ...userHeaders,
     'Content-Type': 'application/json',

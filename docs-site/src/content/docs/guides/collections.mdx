@@ -32,7 +32,7 @@ On desktop, **Save to Collection** on a Kafka or MQTT tab stores a *connection p
 
 ### WebSocket and Socket.IO connections
 
-On web and desktop, **Save to Collection** on a WebSocket or Socket.IO tab stores the connection ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): the URL, handshake headers and the protocol settings (WebSocket subprotocols, reconnect, heartbeat, permessage-deflate and frame assertion; Socket.IO namespace, path, transports, query rows, handshake `auth` as rows or JSON, reconnect, timeout and emit options, subscribed events), the message you were composing and your saved messages / emits. Values are stored as typed — `{{variables}}` stay unresolved and are resolved when you connect or send.
+On web and desktop, **Save to Collection** on a WebSocket or Socket.IO tab stores the connection ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): the URL, handshake headers, WebSocket auth and the protocol settings (WebSocket subprotocols, reconnect, heartbeat, permessage-deflate and frame assertion; Socket.IO namespace, path, transports, query rows, handshake `auth` as rows or JSON, reconnect, timeout and emit options, subscribed events), the message you were composing and your saved messages / emits. Values are stored as typed — `{{variables}}` stay unresolved and are resolved when you connect or send.
 
 - Opening the item from the sidebar (it shows a **WS** / **SIO** badge), the command palette or a deep link opens a connection tab prefilled; it doesn't connect until you press **Connect**. **Save changes** (tab menu or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) on that tab updates the item in place.
 - They are connections, not requests: the app's collection runner skips WebSocket and Socket.IO items with a notice (counted as skipped presets). The CLI runs WebSocket items (`--ws-duration`, `--ws-messages`) and lists Socket.IO, Kafka and MQTT items under `skippedItems` in its reports; `--fail-on-skip` turns any skipped item into exit `1`.
@@ -72,6 +72,8 @@ Anything you set on a folder cascades to every descendant unless that descendant
 ## History
 
 The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or **Clear history** — it asks first and says how many entries go, favorites included.
+
+Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab), showing how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
 
 ## Sharing
 

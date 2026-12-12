@@ -166,6 +166,8 @@ The deployed Cloudflare Worker requires one of:
 - `WORKER_PROXY_TOKEN` set as a secret, sent by the client as `X-Restura-Proxy-Token`.
 - `REQUIRE_CF_ACCESS=true` with `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`, and a Cloudflare Access policy in front of the Worker. Each request's signed assertion is verified.
 
+**The hosted proxy token is public.** The hosted web app is built with `VITE_WORKER_PROXY_TOKEN`, and `VITE_*` values are inlined into the page's JavaScript, so anyone can read the token. Token mode on `api.restura.dev` keeps casual traffic out; it does not authenticate anyone. The hosted Worker also sets `REQUIRE_BROWSER_ORIGIN=true`: a request with the token must carry an `Origin` on `ALLOWED_ORIGIN` (or `Sec-Fetch-Site: same-origin`), and one with neither header is refused with `403`. curl and any HTTP library can set both headers, so this only stops other websites and naive scripts. Per-client rate limits, one global budget across every route that makes outbound requests, and the SSRF guard bound the rest. The real control is Cloudflare Access (or Turnstile / a signed short-lived session) in front of the Worker, with the token no longer built into the SPA. Details: [`docs/security.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/security.md).
+
 Local dev bypasses auth only when `ENVIRONMENT=development` **and** either Miniflare is detected or `DEV_BYPASS_AUTH=true` is set in `.dev.vars`. **Never put `DEV_BYPASS_AUTH` in `wrangler.jsonc`** (the deployed config).
 
 CSRF defences that hold even with the bypass on:

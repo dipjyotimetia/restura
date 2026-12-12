@@ -11,7 +11,6 @@ import {
 import {
   grpcMetadataSizeError,
   normalizeBinaryMetadata,
-  grpcUnsupportedAuthMessage as sharedGrpcUnsupportedAuthMessage,
 } from '@shared/protocol/grpc-request-policy';
 import { GRPC_PROXY_MAX_TIMEOUT_MS } from '@shared/protocol/grpc-schema';
 import { toGrpcStatusCode } from '@shared/protocol/grpc-status';
@@ -21,7 +20,6 @@ import {
 } from '@shared/protocol/grpc-status-details';
 import { MAX_GRPC_METADATA_BYTES } from '@shared/protocol/header-policy';
 import { v4 as uuidv4 } from 'uuid';
-import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import {
   getElectronAPI,
   isElectron,
@@ -30,7 +28,6 @@ import {
 } from '@/lib/shared/platform';
 import { generateTraceparent } from '@/lib/shared/utils';
 import type {
-  AuthConfig,
   GrpcRequest,
   GrpcResponse,
   GrpcWireProtocol,
@@ -39,6 +36,13 @@ import type {
   ProtoServiceDefinition,
 } from '@/types';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@/types';
+import {
+  buildAuthMetadata,
+  grpcAuthNeedsMainSideApply,
+  grpcMainSideAuth,
+  grpcUnsupportedAuthMessage,
+  withWsse,
+} from './grpcAuth';
 import { substituteJsonMessage } from './grpcMessageVars';
 import { resolveGrpcTls } from './grpcTls';
 
@@ -77,74 +81,6 @@ export function assertProxyDeadline(timeoutMs: number): void {
       GrpcStatusCode.INVALID_ARGUMENT
     );
   }
-}
-
-/**
- * User-facing reason a gRPC call can't apply this auth (#900), or `null` when
- * the auth type is supported. The policy lives in
- * `shared/protocol/grpc-request-policy.ts` so the CLI enforces the same block.
- */
-export function grpcUnsupportedAuthMessage(auth: AuthConfig): string | null {
-  return sharedGrpcUnsupportedAuthMessage(auth);
-}
-
-// Auth to Metadata Converter
-//
-// Common credential shaping (Basic / Bearer / API-Key / OAuth2) is delegated
-// to the cross-protocol helper at `features/auth/lib/buildAuthCredential` so
-// the gRPC and HTTP code paths can't drift on header construction. The gRPC
-// flavour uses lowercase keys (canonical for HTTP/2 metadata) and requires
-// BOTH username AND password for Basic auth — both behaviours preserved.
-//
-// Sign-at-wire / challenge types (`GRPC_UNSUPPORTED_AUTH`, shared policy) produce no
-// metadata; `prepareGrpcRequest` blocks the send for them instead. API-key in
-// `query` mode is dropped on the floor for gRPC (no URL query string in the
-// metadata frame) — matched by returning only `headers`.
-export function buildAuthMetadata(auth: AuthConfig): Record<string, string> {
-  if (grpcUnsupportedAuthMessage(auth)) return {};
-  const credential = buildAuthCredential(auth, {
-    headerCase: 'lower',
-    basicRequiresPassword: true,
-  });
-  // SecretRef-handle credentials resolve to empty headers here (the renderer
-  // can't read handle plaintext). On Electron they're resolved main-side by
-  // the gRPC IPC handler — see `grpcAuthNeedsMainSideApply` / the `auth`
-  // field threaded into the startStream/request payloads. The web path
-  // rejects them up front (handles are desktop-only).
-  return { ...credential.headers };
-}
-
-/**
- * Human-readable preview of the auth metadata a gRPC call will carry, with
- * credential values truncated. Unsupported auth types (#900) explain why
- * nothing is sent instead of claiming no auth is configured.
- */
-export function describeGrpcAuthMetadata(auth: AuthConfig): string {
-  const unsupported = grpcUnsupportedAuthMessage(auth);
-  if (unsupported) return unsupported;
-  const authMetadata = buildAuthMetadata(auth);
-  if (Object.keys(authMetadata).length === 0) return 'No authentication configured';
-  return Object.entries(authMetadata)
-    .map(([key, value]) => {
-      const maskedValue =
-        key.includes('authorization') || key.includes('password')
-          ? `${value.substring(0, 10)}...`
-          : value;
-      return `${key}: ${maskedValue}`;
-    })
-    .join('\n');
-}
-
-/**
- * True when this auth descriptor carries a SecretRef handle the renderer cannot
- * resolve (ADR-0007). Electron threads the descriptor through IPC so the main
- * process resolves it via the OS keychain; web rejects it.
- */
-export function grpcAuthNeedsMainSideApply(auth: AuthConfig): boolean {
-  return (
-    buildAuthCredential(auth, { headerCase: 'lower', basicRequiresPassword: true })
-      .requiresMainSideApply === true
-  );
 }
 
 /**
@@ -450,9 +386,10 @@ export async function makeElectronGrpcRequest(
       timeoutMs,
       useCompression,
       ...(wireProtocol ? { wireProtocol } : {}),
-      // Hand the descriptor to the main process only when it holds a handle the
-      // renderer couldn't resolve; inline/plain creds are already in `metadata`.
-      ...(grpcAuthNeedsMainSideApply(request.auth) ? { auth: request.auth } : {}),
+      // Hand the descriptor to the main process when it holds a handle the
+      // renderer couldn't resolve, or WSSE (signed per call in main, #1098);
+      // other inline creds are already in `metadata`.
+      ...(grpcMainSideAuth(request.auth) ? { auth: request.auth } : {}),
       // resolveGrpcTls already omits absent keys, so spread it whole.
       ...(tls ?? {}),
     });
@@ -705,6 +642,8 @@ export async function makeProxyGrpcRequest(
         metadata: prepared.metadata,
         message: prepared.message,
         timeout: timeoutMs,
+        // The relay builds a fresh x-wsse header for this call (#1098).
+        ...withWsse(request.auth),
       }),
       ...(signal ? { signal } : {}),
     });

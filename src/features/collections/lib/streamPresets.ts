@@ -25,13 +25,14 @@ import type { RequestTab, StreamPresetRequest } from '@/types';
 /**
  * Open a saved WebSocket / Socket.IO item in a new connection tab linked to
  * `itemId`, seeded with its settings, saved messages and composer draft.
+ * A null `itemId` (a History entry, #904) leaves the tab unlinked.
  * Returns the tab id.
  */
-export function openStreamPreset(itemId: string, preset: StreamPresetRequest): string {
+export function openStreamPreset(itemId: string | null, preset: StreamPresetRequest): string {
   const requests = useRequestStore.getState();
   const tabId = requests.openTabWithMode(preset.type);
   requests.renameTab(tabId, preset.name);
-  requests.linkTabToSavedRequest(tabId, itemId);
+  if (itemId !== null) requests.linkTabToSavedRequest(tabId, itemId);
   if (preset.type === 'websocket') {
     const connectionId = useWebSocketStore.getState().ensureConnectionForTab(tabId, preset.url);
     applyWebSocketPreset(connectionId, preset);

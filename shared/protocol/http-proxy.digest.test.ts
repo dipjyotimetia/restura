@@ -145,14 +145,19 @@ describe('executeHttpProxy — Digest challenge/retry', () => {
     expect(retryBody).not.toBe(calls[0]!.body);
   });
 
-  it('uses the raw request-target when encodeUrl is false', async () => {
+  it('uses the request-target the fetcher puts on the wire when encodeUrl is false', async () => {
     const { fetcher, calls } = scripted(challenge401, { status: 200 });
     await executeHttpProxy(
-      spec({ url: 'https://api.example.com/a b?q=x y', encodeUrl: false }),
+      spec({ url: 'https://api.example.com/a b?q=x y&k=a+b', encodeUrl: false }),
       fetcher,
       { allowLocalhost: false }
     );
-    expect(authParams(calls[1]!.headers.get('authorization')).uri).toBe('/a b?q=x y');
+    // fetch() and undici request() both send the WHATWG-parsed pathname + search.
+    const wire = new URL(calls[1]!.url);
+    expect(authParams(calls[1]!.headers.get('authorization')).uri).toBe(
+      `${wire.pathname}${wire.search}`
+    );
+    expect(authParams(calls[1]!.headers.get('authorization')).uri).toBe('/a%20b?q=x%20y&k=a+b');
   });
 
   it('accepts the challenge as a header array (Electron undici shape)', async () => {

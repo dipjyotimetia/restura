@@ -1,5 +1,6 @@
 import { Loader2, Unplug } from 'lucide-react';
 import type * as React from 'react';
+import { useId } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/shared/utils';
 import { Kbd } from './Kbd';
@@ -41,6 +42,12 @@ export interface PrimaryActionProps {
   liveIcon?: React.ReactNode;
   /** Disables the idle action (e.g. empty URL). Never disables Cancel/Disconnect. */
   disabled?: boolean;
+  /**
+   * Why the action is disabled (idle state only). While `disabled`, the button
+   * stays focusable (`aria-disabled`) so the reason reaches keyboard and
+   * screen-reader users as its description, and shows as a hover hint.
+   */
+  disabledReason?: string;
   /** Accessible names per state; default to the visible label + protocol noun. */
   ariaLabel?: Partial<Record<PrimaryActionState, string>>;
   className?: string;
@@ -59,10 +66,12 @@ export function PrimaryAction({
   liveLabel = 'Disconnect',
   liveIcon,
   disabled,
+  disabledReason,
   ariaLabel,
   className,
   'data-testid': testId,
 }: PrimaryActionProps) {
+  const reasonId = useId();
   if (state === 'live') {
     return (
       <Button
@@ -107,26 +116,49 @@ export function PrimaryAction({
     );
   }
 
+  // A natively disabled <button> can't take focus or show a title, so with a
+  // reason it stays focusable and is marked aria-disabled instead. The tree is
+  // the same either way, so the button isn't remounted when the URL changes.
+  const blocked = !!disabled;
+  const explained = blocked && !!disabledReason;
   return (
-    <Button
-      type="button"
-      variant="cta"
-      size="cta"
-      onClick={onAction}
-      disabled={disabled}
-      aria-label={ariaLabel?.idle ?? label}
-      data-state="idle"
-      data-testid={testId}
-      className={cn('shrink-0 select-none', className)}
-    >
-      {icon}
-      <span>{label}</span>
-      {shortcut && (
-        <Kbd size="xs" className="ml-0.5 border-white/30 bg-white/15 text-white" aria-hidden="true">
-          {shortcut}
-        </Kbd>
+    <>
+      <Button
+        type="button"
+        variant="cta"
+        size="cta"
+        onClick={blocked ? undefined : onAction}
+        disabled={blocked && !explained}
+        aria-disabled={explained || undefined}
+        aria-describedby={explained ? reasonId : undefined}
+        title={explained ? disabledReason : undefined}
+        aria-label={ariaLabel?.idle ?? label}
+        data-state="idle"
+        data-testid={testId}
+        className={cn(
+          'shrink-0 select-none',
+          explained && 'cursor-not-allowed opacity-50 hover:brightness-100 active:scale-100',
+          className
+        )}
+      >
+        {icon}
+        <span>{label}</span>
+        {shortcut && (
+          <Kbd
+            size="xs"
+            className="ml-0.5 border-white/30 bg-white/15 text-white"
+            aria-hidden="true"
+          >
+            {shortcut}
+          </Kbd>
+        )}
+      </Button>
+      {explained && (
+        <span id={reasonId} className="sr-only">
+          {disabledReason}
+        </span>
       )}
-    </Button>
+    </>
   );
 }
 PrimaryAction.displayName = 'PrimaryAction';

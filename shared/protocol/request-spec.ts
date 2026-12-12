@@ -15,6 +15,7 @@ import type { SecretValue } from '../secrets/secret-ref';
 import type { AuthConfig, BodyType, FormDataItem, RequestBody } from '../types';
 import { scanVariableTokens } from '../variables/tokens';
 import type { FormField, ProxyBodyType } from './body-builder';
+import { buildWsseHeaderSync } from './wsse-header';
 
 // ---------------------------------------------------------------------------
 // Rows
@@ -356,6 +357,12 @@ export interface AuthCredentialOptions {
    * with neither is never sent. In this mode a username is required too.
    */
   basicRequiresPassword?: boolean;
+  /**
+   * Build WSSE as a per-call `X-WSSE` header (fresh nonce and timestamp each
+   * call). gRPC sets this (#1098); HTTP leaves it off because its proxy signs
+   * WSSE at the wire.
+   */
+  signWsse?: boolean;
 }
 
 /** Headers this auth puts on the request under a name of the user's choosing. */
@@ -421,9 +428,23 @@ export function buildAuthCredential(
       return { headers: { [authzKey]: authorization }, params: {} };
     }
 
+    case 'wsse': {
+      if (!options.signWsse) return empty;
+      const password = host.readSecret(auth.wsse?.password);
+      if (password === DEFERRED_SECRET) return deferred;
+      const username = auth.wsse?.username ?? '';
+      if (!username) return empty;
+      const header = buildWsseHeaderSync({
+        username,
+        password: password ?? '',
+        ...(auth.wsse?.passwordType ? { passwordType: auth.wsse.passwordType } : {}),
+      });
+      return { headers: { [lower ? 'x-wsse' : 'X-WSSE']: header }, params: {} };
+    }
+
     // Sign-at-wire types: the caller forwards the descriptor (digest answers a
     // challenge, oauth1/aws-signature need body and URL bytes, ntlm is
-    // desktop-only, wsse is signed in the proxy).
+    // desktop-only, wsse is signed in the proxy unless `signWsse`).
     default:
       return empty;
   }

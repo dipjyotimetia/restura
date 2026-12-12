@@ -362,6 +362,7 @@ async function runCollectionWithPool(
         onAuthRefreshed: runAuth.onRefreshed(runnable.request, inheritedAuth),
         protocolOptions: {
           collectionVars: { ...collectionVars },
+          collectionId: collection.id, // its script permissions gate rs.vault and the jar
           ...(runEnvironment ? { environmentVars: { ...runEnvironment } } : {}),
           iterationData: { ...row },
           info: { iteration: iter, iterationCount: rows.length },
@@ -371,10 +372,9 @@ async function runCollectionWithPool(
             folderPath: runnable.folderPath ?? [],
             collectionName: collection.name,
           },
-          // gRPC: hand the persisted schema snapshot (reflection descriptors or
-          // uploaded proto) + per-request timeout to the protocol module — the
-          // desktop transport cannot call without a schema (#871). With no
-          // snapshot the module falls back to server reflection.
+          // gRPC: hand the persisted schema snapshot (reflection descriptors or uploaded proto) +
+          // per-request timeout to the protocol module — the desktop transport cannot call without
+          // a schema (#871). With no snapshot the module falls back to server reflection.
           ...(protocolId === 'grpc'
             ? grpcRunOptionsFromRequest(runnable.request as GrpcRequest)
             : {}),

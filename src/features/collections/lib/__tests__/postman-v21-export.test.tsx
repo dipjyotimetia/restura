@@ -104,10 +104,10 @@ describe('Postman v2.1 export — renderer', () => {
     // Only insomnia / opencollection still use the string warnings.
     // Insomnia export cannot carry Digest / OAuth 1.0 / NTLM, so those warn too.
     expect(getCollectionExportWarnings(collection(), 'insomnia')).toEqual([
-      'Insomnia export omits Digest auth (exported without authentication)',
-      'Insomnia export omits OAuth 1.0 auth (exported without authentication)',
-      'Insomnia export omits NTLM auth (exported without authentication)',
-      'SSE requests are exported as non-runnable stubs',
+      'Insomnia export omits Digest auth (exported without authentication): "Digest"',
+      'Insomnia export omits OAuth 1.0 auth (exported without authentication): "OAuth1"',
+      'Insomnia export omits NTLM auth (exported without authentication): "NTLM"',
+      '1 SSE request is exported as a non-runnable stub: "Stream"',
     ]);
   });
 });

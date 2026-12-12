@@ -11,8 +11,8 @@
   "lint/a11y/useSemanticElements": 12,
   "lint/complexity/noImportantStyles": 6,
   "lint/correctness/noComponentHookFactories": 2,
-  "lint/correctness/useExhaustiveDependencies": 64,
-  "lint/style/noNonNullAssertion": 307,
+  "lint/correctness/useExhaustiveDependencies": 63,
+  "lint/style/noNonNullAssertion": 304,
   "lint/suspicious/noArrayIndexKey": 44,
   "lint/suspicious/noConfusingVoidType": 8
 }

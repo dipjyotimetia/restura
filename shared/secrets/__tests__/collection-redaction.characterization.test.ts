@@ -923,9 +923,12 @@ const FIXTURES = {
   ]),
 };
 
-/** Fixtures where `count(redact(c)) !== 0` on the pre-refactor code. See the block below. */
-const PINNED_VIOLATIONS = {
-  // External refs are preserved by `redactSecret` but counted as inline.
+/**
+ * Fixtures that were pinned violations (`count(redact(c)) !== 0`) and are now
+ * fixed. External refs are preserved by `redactSecret` and hold no plaintext,
+ * so they are not counted toward the export warning either.
+ */
+const FIXED_VIOLATIONS = {
   externalSecretRef: collectionOf([], {
     auth: {
       type: 'bearer',
@@ -2625,9 +2628,9 @@ describe('collection redaction characterization', () => {
     `);
   });
   it('external secret ref', () => {
-    expect(record(PINNED_VIOLATIONS.externalSecretRef)).toMatchInlineSnapshot(`
+    expect(record(FIXED_VIOLATIONS.externalSecretRef)).toMatchInlineSnapshot(`
       {
-        "count": 1,
+        "count": 0,
         "redacted": {
           "auth": {
             "bearer": {
@@ -2644,7 +2647,7 @@ describe('collection redaction characterization', () => {
           "items": [],
           "name": "c",
         },
-        "residual": 1,
+        "residual": 0,
       }
     `);
   });
@@ -2876,15 +2879,15 @@ describe('count(redact(c)) === 0', () => {
     expect(JSON.stringify(redactCollectionSecrets(collection))).not.toContain('PLAIN');
   });
 
+  it.each(Object.entries(FIXED_VIOLATIONS))('%s: no residual after redaction', (_n, collection) => {
+    expect(countCollectionInlineSecrets(redactCollectionSecrets(collection))).toBe(0);
+  });
+
   /**
    * Real violations on the pre-refactor code, pinned rather than fixed. When a
    * fix lands this fails: move the fixture up and update its snapshot.
    */
   describe('known violations', () => {
-    it.fails.each(Object.entries(PINNED_VIOLATIONS))('%s', (_name, collection) => {
-      expect(countCollectionInlineSecrets(redactCollectionSecrets(collection))).toBe(0);
-    });
-
     it.fails('depth overflow: the truncation stub is counted again', () => {
       const out = redactCollectionSecrets(chain(258, {}));
       expect(countCollectionInlineSecrets(out)).toBe(0);

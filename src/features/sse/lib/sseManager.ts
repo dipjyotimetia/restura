@@ -2,6 +2,7 @@ import { PROXY_STREAM_MARKER_HEADER } from '@shared/protocol/proxy-limits';
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
 import { bufferSseEvent, flushSseEvents, useSseStore } from '@/features/sse/store/useSseStore';
+import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { createChannelBinder } from '@/lib/shared/streaming/channelBinding';
 import {
@@ -351,6 +352,8 @@ class SseManager {
     const timeoutId = setTimeout(() => {
       controller.abort();
     }, SseManager.DEFAULT_CONNECTION_TIMEOUT);
+    // Set once the body is being read, so a parser / handler error can release it.
+    let cancelRead: (() => void) | undefined;
 
     try {
       // signal goes through to fetch so abort during the request/connect
@@ -393,6 +396,13 @@ class SseManager {
       const decoder = new TextDecoder();
       const parser = new SseParser();
       const reader = response.body.getReader();
+      cancelRead = () => {
+        try {
+          void reader.cancel().catch(() => {});
+        } catch {
+          // Reader already released or has no cancel.
+        }
+      };
       const onEvent = (e: ParsedSseEvent) => this.onEvent(connectionId, attempt, e);
       const sync = () =>
         this.syncStreamState(
@@ -416,15 +426,22 @@ class SseManager {
     } catch (error) {
       clearTimeout(timeoutId);
       release();
+      const aborted = controller.signal.aborted;
+      if (!aborted) {
+        // A parser error (oversized event) or a throwing handler leaves the
+        // response open: close it before any reconnect opens another one.
+        cancelRead?.();
+        controller.abort();
+      }
       if (!this.isCurrent(connectionId, attempt)) {
         // User disconnect / superseding connect: they own the status.
-        if (controller.signal.aborted) {
+        if (aborted) {
           useSseStore.getState().appendSystem(connectionId, 'Stream aborted');
         }
         return;
       }
       this.endAttempt(connectionId, attempt, {
-        message: controller.signal.aborted
+        message: aborted
           ? 'Stream aborted: connection timed out'
           : `Stream error: ${error instanceof Error ? error.message : 'Unknown'}`,
         fatal: false,
@@ -495,12 +512,20 @@ class SseManager {
 
     // Main emits `sse:close` before replying for failures it reports both ways,
     // so a failed reply only lands here when nothing else ended the attempt
-    // (policy / rate-limit / SSRF rejections) — none of which a retry fixes.
+    // (policy / rate-limit / SSRF rejections, DNS failures). On the first
+    // attempt none of these is retried. On an automatic reconnect the stream
+    // already worked in this session, so treat it as a network error (WHATWG
+    // §9.2.3) and keep retrying within the attempt cap — e.g. a DNS lookup
+    // that fails while a laptop wakes — matching web SSE and desktop WebSocket.
+    const isReconnect = this.sessions.get(connectionId)?.opened === true;
     session
       .connect()
       .then((res) => {
         if (!res.success) {
-          finish({ message: `Failed to connect: ${res.error ?? 'unknown error'}`, fatal: true });
+          finish({
+            message: `Failed to connect: ${res.error ?? 'unknown error'}`,
+            fatal: !isReconnect,
+          });
         }
       })
       .catch((err: unknown) => {
@@ -511,3 +536,6 @@ class SseManager {
 }
 
 export const sseManager = new SseManager();
+// Lets the sse registry entry tear down a closing tab's connection (see
+// `withConnectionManager`) without importing this module.
+bindConnectionManager('sse', sseManager);

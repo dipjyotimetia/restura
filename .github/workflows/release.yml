@@ -16,14 +16,23 @@ name: Release
 #                             release, publishes the Docker image to GHCR.
 #   retry_release_tag        — vX.Y.Z of a failed stable release to retry from
 #                             current main HEAD (see "Retry" below).
+#   release_pr               — internal: the number of the merged restura-bot
+#                             `release/prepare` PR to tag and publish. Set by
+#                             `dispatch-publish`; leave it empty otherwise.
 #
 # Flow (stable):
 #   1. The dispatch validates main, computes the next version, and opens a
 #      version-bump PR. It never pushes directly to protected main.
 #   2. restura-bot immediately merges only that version-only PR through its
 #      approval-only branch-protection bypass; it does not wait for candidate CI.
-#   3. The merged release-bot PR triggers this workflow again to tag that exact
-#      merge commit and publish the release artifacts.
+#   3. A small follow-up job (`dispatch-publish`) dispatches this workflow
+#      again on main with `release_pr=<number>`. That run checks the PR is the
+#      merged restura-bot `release/prepare` PR, then tags its exact merge
+#      commit and publishes the release artifacts. Every run is a dispatch on
+#      main, so jobs that hold release secrets can use the `release`
+#      environment with a `main`-only deployment rule (#1286).
+#      If that dispatch ever fails, start the publish run by hand:
+#        gh workflow run release.yml --ref main -f release_pr=<number>
 #
 # Flow (prerelease / beta):
 #   1–2. Same version determination; actual tag = vX.Y.Z-{identifier}.
@@ -33,19 +42,35 @@ name: Release
 #   4–6. Same notes/SBOM/release steps; GitHub release marked prerelease=true.
 #
 # Job order — desktop first, so the step most likely to fail (signing /
-# notarization) runs before anything irreversible ships:
+# notarization) runs before anything irreversible ships, and the npm publish
+# last, because a version on npm is what makes a failed release unretryable
+# (see "Retry" below):
 #   release (tag + DRAFT release)
-#     → `desktop`         — build + upload Electron installers to the draft.
-#     → `attest-desktop`  — SLSA provenance for the installers (no npm).
+#     → `desktop`         — release-desktop.yml: build + sign the Electron
+#                           installers (no release write), `attest-desktop`
+#                           mints SLSA provenance (no npm), then
+#                           `upload-desktop` checks the update metadata against
+#                           the attested files and uploads them to the draft.
 #     → `build-cli`       — build + pack `restura-cli` (stable only, no OIDC).
-#     → `publish-cli`     — publish that tarball via npm trusted publishing
-#                           (OIDC, no npm install, no NPM_TOKEN).
-#       `publish-docker`  — publish Docker image to GHCR (stable + opt-in).
-#     → `attest-image`    — SLSA provenance for the pushed image (no build).
-#       `deploy-web`      — deploy to Cloudflare (stable only).
+#       `publish-docker`  — release-docker.yml: publish the image to GHCR
+#                           (stable + opt-in), then `attest-image` attests it.
+#     → `deploy-web`      — release-web.yml: build without secrets, then deploy
+#                           to Cloudflare (stable only), after Docker.
+#     → `publish-cli`     — publish the tarball via npm trusted publishing
+#                           (OIDC, no npm install, no NPM_TOKEN), after Docker
+#                           and web, so their failures stay retryable.
 #     → `publish-release` — flip the draft public.
 #     → `publish-release-feed` — rebuild the static release-notes feed the app
 #                           reads (release-feed.yml; stable and beta).
+#
+# Per-target workflows: desktop, Docker and web each live in their own
+# reusable workflow (release-<target>.yml), called here with the release tag
+# and only the secrets that target uses, so a failing target shows up as one
+# group in the run. "Re-run failed jobs" still re-runs the failed target and
+# every job that depends on it. The CLI
+# jobs stay in this file: npm trusted publishing is registered against
+# release.yml, and moving `publish-cli` needs that npmjs.com setting checked
+# first.
 #
 # Supply-chain rules (epic #1283, docs/SUPPLY_CHAIN_HARDENING.md):
 #   - Every `npm ci` runs with --ignore-scripts; jobs `npm rebuild` only the
@@ -56,9 +81,14 @@ name: Release
 #     restored into a job that signs, attests, publishes or deploys).
 #   - Checkouts drop the token (`persist-credentials: false`) except `release`,
 #     which pushes the tag.
+#   - Jobs that read release secrets run in the `release` environment (here
+#     and in release-desktop/-web/-feed.yml). Its deployment rule allows only
+#     `main`, so a workflow edited on another branch can't read them (#1286).
 #
-# Retry: if a stable run fails before npm/web/Docker publish, only a draft
-# release + tag exist. Merge the fix to main, then dispatch with
+# Retry: if a stable run fails before the npm publish, only a draft release +
+# tag exist (plus a Docker image or web deploy that the retry replaces). The
+# Dockerfile is also built (no push) on every CI run, so a broken image
+# usually fails there first. Merge the fix to main, then dispatch with
 #   gh workflow run release.yml --ref main -f retry_release_tag=vX.Y.Z
 # The run re-validates main HEAD (whose package.json must still be X.Y.Z),
 # deletes the unpublished draft + tag, and re-tags HEAD. It refuses once
@@ -94,13 +124,17 @@ on:
         description: "Retry a failed, unpublished stable release (vX.Y.Z) from current main HEAD. Leave empty for normal releases."
         type: string
         default: ""
-  pull_request:
-    branches: [main]
-    types: [closed]
+      release_pr:
+        description: "Internal: number of the merged restura-bot release/prepare PR to publish. Set by the release run itself; leave empty."
+        type: string
+        default: ""
 
 concurrency:
   # Never cancel an in-flight release — partial state (bumped commit without a
   # tag, or a tag without a release) is much worse than queueing.
+  # Every run is a dispatch, so they all share one group. GitHub keeps only
+  # ONE pending run per group: don't dispatch a new release while a publish
+  # run is still queued.
   group: release-main
   cancel-in-progress: false
 
@@ -109,18 +143,86 @@ permissions:
   contents: read
 
 jobs:
+  release-pr:
+    name: Release PR check
+    # Runs first on every dispatch. With `release_pr` set it proves the number
+    # names the merged restura-bot `release/prepare` PR into main and hands its
+    # merge commit and body markers to the later jobs; otherwise it only checks
+    # that `release_pr` isn't combined with prerelease or retry. It reads no
+    # release secret.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      merge_sha: ${{ steps.pr.outputs.merge_sha }}
+      validated_sha: ${{ steps.pr.outputs.validated_sha }}
+      publish_docker: ${{ steps.pr.outputs.publish_docker }}
+    steps:
+      - name: Validate release PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PR: ${{ inputs.release_pr }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RETRY_RELEASE_TAG: ${{ inputs.retry_release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_PR" ]; then
+            exit 0
+          fi
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "A release PR must be published from a run on main; got ${GITHUB_REF}."
+            exit 1
+          fi
+          if ! [[ "$RELEASE_PR" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "release_pr must be a pull request number; got '${RELEASE_PR}'."
+            exit 1
+          fi
+          if [ "$PRERELEASE" = "true" ] || [ -n "$RETRY_RELEASE_TAG" ]; then
+            echo 'release_pr cannot be combined with prerelease or retry_release_tag.'
+            exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${RELEASE_PR}" > "$RUNNER_TEMP/pr.json"
+          check() { jq -e "$1" "$RUNNER_TEMP/pr.json" > /dev/null || { echo "$2"; exit 1; }; }
+          check '.merged == true' "PR #${RELEASE_PR} is not merged."
+          check '.base.ref == "main"' "PR #${RELEASE_PR} does not target main."
+          check '.head.ref == "release/prepare"' "PR #${RELEASE_PR} is not from release/prepare."
+          check '.head.repo.full_name == .base.repo.full_name' "PR #${RELEASE_PR} comes from a fork."
+          check '.user.login == "restura-bot[bot]"' "PR #${RELEASE_PR} was not opened by restura-bot."
+          MERGE_SHA="$(jq -r '.merge_commit_sha' "$RUNNER_TEMP/pr.json")"
+          if ! [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "PR #${RELEASE_PR} has no merge commit."
+            exit 1
+          fi
+          BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")"
+          VALIDATED_SHA="$(printf '%s' "$BODY" | sed -n 's/.*<!-- restura:validated_sha=\([0-9a-f]\{40\}\) -->.*/\1/p' | head -n1)"
+          if printf '%s' "$BODY" | grep -Fq '<!-- restura:publish_docker=true -->'; then
+            PUBLISH_DOCKER=true
+          else
+            PUBLISH_DOCKER=false
+          fi
+          {
+            echo "merge_sha=$MERGE_SHA"
+            echo "validated_sha=$VALIDATED_SHA"
+            echo "publish_docker=$PUBLISH_DOCKER"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing release PR #${RELEASE_PR} at merge commit $MERGE_SHA."
+
   release-secrets:
     name: Release secrets present
     # Presence checks only, in a job with no checkout and no npm: a secret a
     # job references is delivered to that job's runner, so it must never share
     # a job with `npm run validate` (every devDependency's code). (#1283)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
+    # Secrets can be environment secrets of `release` (main only, #1286).
+    needs: [release-pr]
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Validate stable release secrets
-        if: ${{ github.event_name == 'pull_request' || !inputs.prerelease }}
+        if: ${{ !inputs.prerelease }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -156,7 +258,7 @@ jobs:
           fi
 
       - name: Validate release preparation credentials
-        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.prerelease && inputs.retry_release_tag == '' }}
+        if: ${{ inputs.release_pr == '' && !inputs.prerelease && inputs.retry_release_tag == '' }}
         env:
           RELEASE_PR_APP_ID: ${{ secrets.RELEASE_PR_APP_ID }}
           RELEASE_PR_APP_PRIVATE_KEY: ${{ secrets.RELEASE_PR_APP_PRIVATE_KEY }}
@@ -175,8 +277,7 @@ jobs:
 
   preflight:
     name: Release preflight
-    needs: [release-secrets]
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
+    needs: [release-pr, release-secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -185,13 +286,12 @@ jobs:
       - name: Require main branch
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REF}" != "refs/heads/main" ] && [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
             echo "Release must be dispatched from main; got ${GITHUB_REF}."
             exit 1
           fi
 
       - name: Validate release inputs
-        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           RELEASE_BUMP: ${{ inputs.release_bump }}
           PRERELEASE: ${{ inputs.prerelease }}
@@ -233,9 +333,9 @@ jobs:
           cache: ""
 
       - name: Validate stable release candidate
-        if: ${{ github.event_name == 'pull_request' || inputs.retry_release_tag != '' }}
+        if: ${{ inputs.release_pr != '' || inputs.retry_release_tag != '' }}
         env:
-          STABLE_RELEASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          STABLE_RELEASE_REF: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
           RETRY_RELEASE_TAG: ${{ inputs.retry_release_tag }}
         run: |
           set -euo pipefail
@@ -267,13 +367,12 @@ jobs:
       # lockfile dependency bump) falls back to the full validate below.
       - name: Reuse dispatch validation
         id: reuse
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ inputs.release_pr != '' }}
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          VALIDATED_SHA: ${{ needs.release-pr.outputs.validated_sha }}
+          MERGE_SHA: ${{ needs.release-pr.outputs.merge_sha }}
         run: |
           set -euo pipefail
-          VALIDATED_SHA="$(printf '%s' "$PR_BODY" | sed -n 's/.*<!-- restura:validated_sha=\([0-9a-f]\{40\}\) -->.*/\1/p' | head -n1)"
           VERSION="$(git show "${MERGE_SHA}:package.json" | node -e "const fs = require('node:fs'); console.log(JSON.parse(fs.readFileSync(0, 'utf8')).version)")"
           if [ -n "$VALIDATED_SHA" ] \
             && git merge-base --is-ancestor "$VALIDATED_SHA" origin/main \
@@ -303,10 +402,14 @@ jobs:
 
   prepare-stable:
     name: Prepare stable release pull request
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.prerelease && inputs.retry_release_tag == '' }}
+    if: ${{ inputs.release_pr == '' && !inputs.prerelease && inputs.retry_release_tag == '' }}
     needs: [preflight]
+    # Reads the restura-bot App key: an environment secret of `release` (#1286).
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      pr_number: ${{ steps.merge.outputs.pr_number }}
     # Every write (branch push, PR create, bypass merge) uses the restura-bot
     # App token minted below, so GITHUB_TOKEN stays read-only (#1291).
     permissions:
@@ -383,28 +486,58 @@ jobs:
             Prepares `${{ steps.tag.outputs.actual_tag }}` for release.
 
             restura-bot immediately merges this exact version-only candidate
-            through its App-only bypass. The merged PR automatically tags and
-            publishes this version.
+            through its App-only bypass. The release workflow then publishes
+            the merge commit of this PR.
 
             <!-- restura:publish_docker=${{ inputs.publish_docker }} -->
             <!-- restura:validated_sha=${{ github.sha }} -->
 
       - name: Merge release candidate through bot bypass
+        id: merge
         if: ${{ steps.create-release-pr.outputs.pull-request-url != '' }}
         env:
           GH_TOKEN: ${{ steps.release-pr-token.outputs.token }}
           PR_URL: ${{ steps.create-release-pr.outputs.pull-request-url }}
+          PR_NUMBER: ${{ steps.create-release-pr.outputs.pull-request-number }}
         run: |
           set -euo pipefail
           gh pr merge --squash --admin "$PR_URL"
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+  dispatch-publish:
+    name: Start the publish run
+    # A separate job so `actions: write` never shares a runner with the npm
+    # install or the App key above. A workflow_dispatch made with GITHUB_TOKEN
+    # does start a new run; that run publishes on main inside the `release`
+    # environment (#1286).
+    needs: [prepare-stable]
+    if: ${{ needs.prepare-stable.outputs.pr_number != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch release.yml for the merged release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.prepare-stable.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          if ! gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/dispatches" \
+            -f ref=main -f "inputs[release_pr]=${PR_NUMBER}"; then
+            echo "Could not start the publish run. Start it by hand:"
+            echo "  gh workflow run release.yml --ref main -f release_pr=${PR_NUMBER}"
+            exit 1
+          fi
+          echo "Started the publish run for release PR #${PR_NUMBER}."
 
   sbom:
     name: Release SBOM
     # Same trigger as `release`. Runs the pinned CycloneDX generator (third-
     # party npm code) with a read-only token, and hands the SBOM over as an
     # artifact, so it never shares a job with the tag-push token (#1283).
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.prerelease || inputs.retry_release_tag != '')) || (github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
-    needs: [preflight]
+    if: ${{ inputs.prerelease || inputs.retry_release_tag != '' || inputs.release_pr != '' }}
+    needs: [release-pr, preflight]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -413,7 +546,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
 
       - uses: ./.github/actions/setup-node-npm
         with:
@@ -448,8 +581,8 @@ jobs:
 
   release:
     name: Tag + release
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.prerelease || inputs.retry_release_tag != '')) || (github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
-    needs: [preflight, sbom]
+    if: ${{ inputs.prerelease || inputs.retry_release_tag != '' || inputs.release_pr != '' }}
+    needs: [release-pr, preflight, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -465,19 +598,16 @@ jobs:
       - name: Resolve release context
         id: context
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_PR: ${{ inputs.release_pr }}
+          PR_PUBLISH_DOCKER: ${{ needs.release-pr.outputs.publish_docker }}
           DISPATCH_PRERELEASE: ${{ inputs.prerelease }}
           DISPATCH_PUBLISH_DOCKER: ${{ inputs.publish_docker }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ -n "$RELEASE_PR" ]; then
+            # The prepare run recorded its publish_docker choice in the PR body.
             echo 'is_prerelease=false' >> "$GITHUB_OUTPUT"
-            if printf '%s' "$PR_BODY" | grep -Fq '<!-- restura:publish_docker=true -->'; then
-              echo 'publish_docker=true' >> "$GITHUB_OUTPUT"
-            else
-              echo 'publish_docker=false' >> "$GITHUB_OUTPUT"
-            fi
+            echo "publish_docker=$PR_PUBLISH_DOCKER" >> "$GITHUB_OUTPUT"
           else
             echo "is_prerelease=$DISPATCH_PRERELEASE" >> "$GITHUB_OUTPUT"
             echo "publish_docker=$DISPATCH_PUBLISH_DOCKER" >> "$GITHUB_OUTPUT"
@@ -491,7 +621,7 @@ jobs:
           # It runs no npm-installed code (the SBOM is built in `sbom`).
           persist-credentials: true # zizmor: ignore[artipacked] -- pushes the release tag; no npm-installed code runs here
           token: ${{ secrets.GITHUB_TOKEN }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
 
       - uses: ./.github/actions/setup-node-npm
         with:
@@ -666,244 +796,39 @@ jobs:
             restura.cdx.xml
 
   desktop:
-    name: Desktop installers (${{ matrix.os }})
+    name: Desktop installers
     needs: [release]
-    # Runs only after `release` succeeds (and only when the release is manually
-    # dispatched), so there's never an orphan installer build.
-    runs-on: ${{ matrix.os }}
-    # macOS notarization is a serial Apple-side round-trip that can stall for
-    # 30+ min when their notary queue is backed up; 40 was too tight and the
-    # job was killed mid-notarize. Windows/Linux finish in <7 min, so the
-    # higher ceiling only ever applies to a slow mac leg.
-    timeout-minutes: 120
+    # Runs only after `release` succeeds, so there's never an orphan installer
+    # build. The jobs live in release-desktop.yml: `desktop` (build + sign;
+    # read-only token, no OIDC), `attest-desktop` (provenance; OIDC, no
+    # checkout or npm) and `upload-desktop` (verify + upload to the draft;
+    # contents: write, no checkout or npm). This grant is the ceiling; each
+    # job narrows it.
     permissions:
-      # electron-builder uploads installers to the release via GH_TOKEN.
-      # No id-token/attestations: provenance is minted in `attest-desktop`,
-      # which runs no npm code (#1290).
       contents: write
-    strategy:
-      # One platform failing (e.g. a flaky notarization) shouldn't discard
-      # installers that built cleanly on the others.
-      fail-fast: false
-      matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          # The freshly-pushed version-bump commit, by tag, so package.json's
-          # version matches the release electron-builder publishes into.
-          ref: ${{ needs.release.outputs.actual_tag }}
-
-      - uses: ./.github/actions/setup-node-npm
-        with:
-          node-version-file: ".nvmrc"
-          # No dependency cache in release jobs (cache poisoning, #1291).
-          cache: ""
-
-      # Install scripts off (#1292); then rebuild only the approved package
-      # this job needs: electron-winstaller (Windows Squirrel 7-Zip).
-      # @sentry/cli 4 is pure JS with no install script. Electron downloads its
-      # binary lazily, and electron-builder rebuilds native deps itself.
-      - name: Install dependencies
-        shell: bash
-        run: |
-          set -euo pipefail
-          npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          node scripts/audit-signatures.mjs
-          npm rebuild electron-winstaller
-
-      # For prerelease builds the release job tags current HEAD without bumping
-      # package.json on main. Set the version locally here so the packaged app
-      # reports the correct version (About page, app.getVersion(), updater).
-      - name: Set prerelease version locally
-        if: ${{ needs.release.outputs.is_prerelease == 'true' }}
-        env:
-          ACTUAL_TAG: ${{ needs.release.outputs.actual_tag }}
-        shell: bash
-        run: |
-          NEW_VERSION="${ACTUAL_TAG#v}"
-          npm version "$NEW_VERSION" \
-            --no-git-tag-version \
-            --workspace cli \
-            --workspace extension/vscode \
-            --include-workspace-root \
-            --allow-same-version \
-            --ignore-scripts
-
-      # Inject the Sentry DSN into package.json so the packaged main process can
-      # read it at runtime (electron/main/sentry.ts reads sentry.dsn). The DSN is
-      # a public ingest identifier, not a secret, but we source it from a repo
-      # secret to avoid hardcoding it. Skipped (Sentry disabled) when unset.
-      - name: Inject Sentry DSN (optional)
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        shell: bash
-        run: |
-          if [ -n "${SENTRY_DSN:-}" ]; then
-            npm pkg set sentry.dsn="$SENTRY_DSN"
-            echo "Injected Sentry DSN into package.json."
-          else
-            echo "SENTRY_DSN not set — desktop build ships with Sentry disabled."
-          fi
-
-      - name: Smoke test Sentry ingest
-        if: ${{ needs.release.outputs.is_prerelease == 'false' }}
-        env:
-          SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
-        run: npm run sentry:smoke
-
-      # electron-builder's rpm target shells out to `rpmbuild`, which isn't on
-      # the ubuntu-latest image by default. AppImage/deb need no extra packages.
-      - name: Install Linux packaging tools
-        if: runner.os == 'Linux'
-        run: sudo apt-get update && sudo apt-get install -y rpm
-
-      - name: Build + publish installers
-        env:
-          # electron-builder uploads to the GitHub release matching the tag.
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          # Electron Builder intentionally skips all PR events. This workflow
-          # reaches here from a PR only after the bot-owned version-only PR is
-          # merged into main and passed the job-level release authorization.
-          PUBLISH_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
-          # electron-builder also disables code signing for pull-request events.
-          # Use the identical trusted-candidate predicate so a merged release PR
-          # can publish only the signed artifacts that stable updates require.
-          CSC_FOR_PULL_REQUEST: ${{ github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]' && github.event.pull_request.head.repo.full_name == github.repository }}
-          # ---- Code signing ----
-          # Stable-release preflight requires macOS signing/notarization.
-          # Windows signing remains optional until its certificate is added;
-          # prereleases may omit all signing credentials.
-          # Signing is scoped PER OS: a macOS Developer ID cert is not a valid
-          # Windows Authenticode cert, so CSC_LINK must NOT leak onto the Windows
-          # leg (it would make signtool fail). macOS uses CSC_LINK; Windows uses
-          # a separate WIN_CSC_LINK. CSC_IDENTITY_AUTO_DISCOVERY is forced off
-          # when this OS has no cert so electron-builder doesn't probe a keychain.
-          #   macOS  : CSC_LINK (base64 .p12), CSC_KEY_PASSWORD,
-          #            APPLE_ID, APPLE_APP_SPECIFIC_PASSWORD, APPLE_TEAM_ID
-          #   Windows: WIN_CSC_LINK (base64 .pfx), WIN_CSC_KEY_PASSWORD
-          CSC_LINK: ${{ runner.os == 'macOS' && secrets.CSC_LINK || '' }}
-          CSC_KEY_PASSWORD: ${{ runner.os == 'macOS' && secrets.CSC_KEY_PASSWORD || '' }}
-          APPLE_ID: ${{ secrets.APPLE_ID }}
-          APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          RESTURA_REQUIRE_SIGNED_MAC: ${{ runner.os == 'macOS' && needs.release.outputs.is_prerelease == 'false' }}
-          WIN_CSC_LINK: ${{ runner.os == 'Windows' && secrets.WIN_CSC_LINK || '' }}
-          WIN_CSC_KEY_PASSWORD: ${{ runner.os == 'Windows' && secrets.WIN_CSC_KEY_PASSWORD || '' }}
-          CSC_IDENTITY_AUTO_DISCOVERY: ${{ (runner.os == 'macOS' && secrets.CSC_LINK != '') || (runner.os == 'Windows' && secrets.WIN_CSC_LINK != '') }}
-          PRERELEASE: ${{ needs.release.outputs.is_prerelease }}
-          # Sentry source-map upload (optional). electron:publish injects debug IDs
-          # into the exact bundles it ships — the only way crash stacks symbolicate.
-          # Runs on every desktop OS leg; debug IDs are content-derived so re-uploads
-          # dedupe. Skipped cleanly (in scripts/sentry-sourcemaps.mjs) when unset.
-          SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
-          SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
-          SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
-        shell: bash
-        run: |
-          if [ "$PRERELEASE" = "true" ]; then
-            npm run electron:publish:prerelease
-          else
-            npm run electron:publish
-          fi
-
-      # Verify the exact updater ZIP that electron-builder uploaded, not only
-      # the unpacked build directory checked by afterSign. macOS Squirrel
-      # installs this ZIP, so its embedded app must retain the expected
-      # Developer ID signature and notarization ticket before promotion.
-      - name: Verify signed macOS release artifacts
-        if: ${{ runner.os == 'macOS' && needs.release.outputs.is_prerelease == 'false' }}
-        env:
-          ACTUAL_TAG: ${{ needs.release.outputs.actual_tag }}
-          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          VERSION="${ACTUAL_TAG#v}"
-          ZIP="dist/installers/Restura-${VERSION}-arm64-mac.zip"
-          DMG="dist/installers/Restura-${VERSION}-arm64.dmg"
-          test -n "${APPLE_TEAM_ID:-}"
-          test -s "$ZIP"
-          test -s "$DMG"
-          WORK_DIR="$(mktemp -d)"
-          trap 'rm -rf "$WORK_DIR"' EXIT
-          ditto -x -k "$ZIP" "$WORK_DIR"
-          node scripts/verify-electron-signature.mjs \
-            "$WORK_DIR/Restura.app" \
-            --require-developer-id \
-            --team-id "$APPLE_TEAM_ID" \
-            --bundle-id "com.dipjyotimetia.restura"
-          xcrun stapler validate "$WORK_DIR/Restura.app"
-
-      # Hand the installers to `attest-desktop`. Globs span all three OS
-      # targets; only the patterns matching this runner's output match.
-      - name: Upload installers for attestation
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: installers-${{ runner.os }}
-          path: |
-            dist/installers/*.dmg
-            dist/installers/*.zip
-            dist/installers/*.exe
-            dist/installers/*.AppImage
-            dist/installers/*.deb
-            dist/installers/*.rpm
-          if-no-files-found: error
-          retention-days: 7
-
-  attest-desktop:
-    name: Attest installer provenance
-    needs: [desktop]
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    # Holds the OIDC permission, so it runs no checkout and no npm: only the
-    # installer bytes the desktop legs built and signed (#1290).
-    permissions:
-      contents: read
       id-token: write
       attestations: write
-    steps:
-      # Exact names, one per desktop leg — never a pattern/merge: any job in
-      # the run can upload an artifact, and a squatted `installers-*` name
-      # merged in here would get attested. With exact names a squat can only
-      # make the real upload fail.
-      - name: Download macOS installers
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: installers-macOS
-          path: installers/macOS
-
-      - name: Download Windows installers
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: installers-Windows
-          path: installers/Windows
-
-      - name: Download Linux installers
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: installers-Linux
-          path: installers/Linux
-
-      # Signed SLSA build provenance for every installer, so consumers can
-      # verify the binaries came from this workflow at this commit
-      # (`gh attestation verify <file> --repo dipjyotimetia/restura`).
-      - name: Attest installer provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-path: |
-            installers/macOS/*.dmg
-            installers/macOS/*.zip
-            installers/Windows/*.exe
-            installers/Linux/*.AppImage
-            installers/Linux/*.deb
-            installers/Linux/*.rpm
+    uses: ./.github/workflows/release-desktop.yml
+    with:
+      actual_tag: ${{ needs.release.outputs.actual_tag }}
+      is_prerelease: ${{ needs.release.outputs.is_prerelease }}
+    secrets:
+      APPLE_APP_SPECIFIC_PASSWORD: ${{ secrets.APPLE_APP_SPECIFIC_PASSWORD }}
+      APPLE_ID: ${{ secrets.APPLE_ID }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      SENTRY_AUTH_TOKEN: ${{ secrets.SENTRY_AUTH_TOKEN }}
+      SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
+      SENTRY_ORG: ${{ secrets.SENTRY_ORG }}
+      SENTRY_PROJECT: ${{ secrets.SENTRY_PROJECT }}
+      WIN_CSC_KEY_PASSWORD: ${{ secrets.WIN_CSC_KEY_PASSWORD }}
+      WIN_CSC_LINK: ${{ secrets.WIN_CSC_LINK }}
 
   build-cli:
     name: Build restura-cli package
     # Nothing irreversible ships until installers are signed and attested.
-    needs: [release, desktop, attest-desktop]
+    needs: [release, desktop]
     # Stable releases only — beta installers don't warrant a CLI npm publish.
     if: ${{ needs.release.outputs.is_prerelease == 'false' }}
     runs-on: ubuntu-latest
@@ -956,8 +881,11 @@ jobs:
 
   publish-cli:
     name: Publish restura-cli to npm
-    needs: [release, build-cli]
-    if: ${{ needs.release.outputs.is_prerelease == 'false' }}
+    # Last irreversible step: once restura-cli@X.Y.Z is on npm the retry path
+    # refuses, so Docker and web must have shipped first. publish-docker is
+    # opt-in, so 'skipped' is acceptable there.
+    needs: [release, build-cli, publish-docker, deploy-web]
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.release.outputs.is_prerelease == 'false' && needs.build-cli.result == 'success' && (needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped') && needs.deploy-web.result == 'success' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -1011,224 +939,52 @@ jobs:
           npm publish "$TARBALL" --provenance --access public
 
   publish-docker:
-    name: Publish Docker image to GHCR
-    needs: [release, desktop, attest-desktop]
+    name: Docker image
+    # Nothing irreversible ships until installers are signed and attested.
+    needs: [release, desktop]
     # Stable releases only, and only when opted in at dispatch (publish_docker).
     if: ${{ needs.release.outputs.is_prerelease == 'false' && needs.release.outputs.publish_docker == 'true' }}
-    runs-on: ubuntu-latest
-    # The arm64 runtime install still runs under QEMU; leave headroom over a
-    # cold cache.
-    timeout-minutes: 45
+    # release-docker.yml: `publish-docker` (build, push, scan; no OIDC) and
+    # `attest-image` (provenance; OIDC, builds nothing). This grant is the
+    # ceiling; each job narrows it.
     permissions:
       contents: read
       packages: write
-      # Upload the Trivy vulnerability scan to code scanning.
       security-events: write
-    outputs:
-      digest: ${{ steps.build.outputs.digest }}
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.release.outputs.actual_tag }}
-
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
-
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      - name: Extract Docker metadata
-        id: meta
-        uses: docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302 # v6.2.0
-        with:
-          images: ghcr.io/${{ github.repository }}
-          tags: |
-            type=semver,pattern={{version}},value=${{ needs.release.outputs.actual_tag }}
-            type=semver,pattern={{major}}.{{minor}},value=${{ needs.release.outputs.actual_tag }}
-            type=raw,value=latest
-
-      - name: Build and push
-        id: build
-        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
-        with:
-          context: .
-          push: true
-          platforms: linux/amd64,linux/arm64
-          tags: ${{ steps.meta.outputs.tags }}
-          labels: ${{ steps.meta.outputs.labels }}
-          # No GitHub Actions cache: PR runs can write to it, and a poisoned
-          # layer must never reach a release image (#1291).
-          no-cache: true
-
-      # Scan the pushed image for known CVEs. Report-only (exit-code 0): a
-      # fixable advisory in an upstream base layer shouldn't block an opt-in
-      # release. ignore-unfixed drops noise we can't action; results land in the
-      # Security → Code scanning tab via the SARIF upload below.
-      - name: Scan image for vulnerabilities
-        uses: aquasecurity/trivy-action@ed142fd0673e97e23eac54620cfb913e5ce36c25 # v0.36.0
-        with:
-          image-ref: ghcr.io/${{ github.repository }}@${{ steps.build.outputs.digest }}
-          format: sarif
-          output: trivy-results.sarif
-          severity: CRITICAL,HIGH
-          ignore-unfixed: true
-          exit-code: "0"
-
-      - name: Upload Trivy scan to code scanning
-        uses: github/codeql-action/upload-sarif@1bd86f2fdb4b86187fa4059f16f31a3202acc9ea # v4.39.4
-        with:
-          sarif_file: trivy-results.sarif
-          category: trivy-image
-
-  attest-image:
-    name: Attest image provenance
-    needs: [publish-docker]
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    # Holds the OIDC permission, so it builds nothing: it attests the digest
-    # publish-docker pushed (#1290).
-    permissions:
-      contents: read
-      packages: write
       id-token: write
       attestations: write
-    steps:
-      - name: Log in to GHCR
-        uses: docker/login-action@8aa5831fb8d48d8f76594c7ddde61ae58019f550 # v4.8.0
-        with:
-          registry: ghcr.io
-          username: ${{ github.actor }}
-          password: ${{ secrets.GITHUB_TOKEN }}
-
-      # Signed SLSA build-provenance for the image, pushed alongside it in GHCR.
-      # Verify with `gh attestation verify oci://ghcr.io/<owner>/<repo>:<tag>`.
-      - name: Attest image provenance
-        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
-        with:
-          subject-name: ghcr.io/${{ github.repository }}
-          subject-digest: ${{ needs.publish-docker.outputs.digest }}
-          push-to-registry: true
+    uses: ./.github/workflows/release-docker.yml
+    with:
+      actual_tag: ${{ needs.release.outputs.actual_tag }}
 
   deploy-web:
-    name: Deploy web to production (Cloudflare)
-    needs: [release, desktop, attest-desktop]
+    name: Web (Cloudflare)
+    # After Docker (when opted in), so a Docker failure leaves nothing deployed
+    # that a retry could not replace. publish-docker is opt-in: 'skipped' is
+    # acceptable there.
+    needs: [release, desktop, publish-docker]
     # Stable releases only — web/Cloudflare deploys do not ship beta builds.
-    if: ${{ needs.release.outputs.is_prerelease == 'false' }}
-    # Production Cloudflare deploy (Worker + SPA + docs). Lives here, not in CI,
-    # so it ships ONLY as part of a manually-dispatched release — never on a
-    # bare merge to main. Deploys the freshly-tagged release commit.
-    runs-on: ubuntu-latest
-    concurrency:
-      group: deploy-production
-      cancel-in-progress: false
+    if: ${{ !cancelled() && needs.release.result == 'success' && needs.desktop.result == 'success' && needs.release.outputs.is_prerelease == 'false' && (needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped') }}
     permissions:
       contents: read
       deployments: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-          ref: ${{ needs.release.outputs.actual_tag }}
-
-      - uses: ./.github/actions/setup-node-npm
-        with:
-          node-version-file: ".nvmrc"
-          # No dependency cache in release jobs (cache poisoning, #1291).
-          cache: ""
-
-      - name: Install dependencies
-        run: |
-          set -euo pipefail
-          npm ci --prefer-offline --no-audit --no-fund --ignore-scripts
-          node scripts/audit-signatures.mjs
-
-      - name: Build
-        env:
-          VITE_WORKER_URL: https://api.restura.dev
-          # Inlined into the public bundle: a soft gate, not a secret (see the
-          # matching note in ci.yml deploy-preview).
-          VITE_WORKER_PROXY_TOKEN: ${{ secrets.WORKER_PROXY_TOKEN }}
-        run: npm run build
-
-      - name: Clean stale deploy config
-        run: rm -rf .wrangler/deploy
-
-      - name: Deploy Worker (api.restura.dev)
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: dist/web/restura
-          command: deploy
-
-      - name: Deploy Echo Worker (echo.restura.dev)
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          workingDirectory: echo
-          command: deploy
-
-      - name: Ensure Pages project exists
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          npx wrangler pages project create restura --production-branch=main 2>&1 | tee wrangler-pages-create.log || {
-            if grep -qiE 'already exists|project.*exists' wrangler-pages-create.log; then
-              echo "Pages project restura already exists."
-            else
-              exit 1
-            fi
-          }
-
-      - name: Deploy SPA to Cloudflare Pages (restura.pages.dev)
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist/web/client --project-name=restura --branch=main
-
-      - name: Install docs-site dependencies
-        run: npm --prefix docs-site ci --prefer-offline --no-audit --no-fund --ignore-scripts
-
-      - name: Build docs site
-        run: npm --prefix docs-site run build
-
-      - name: Ensure docs Pages project exists
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          set -euo pipefail
-          npx wrangler pages project create restura-docs --production-branch=main 2>&1 | tee wrangler-docs-pages-create.log || {
-            if grep -qiE 'already exists|project.*exists' wrangler-docs-pages-create.log; then
-              echo "Pages project restura-docs already exists."
-            else
-              exit 1
-            fi
-          }
-
-      - name: Deploy docs site to Cloudflare Pages (docs.restura.dev)
-        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy docs-site/dist --project-name=restura-docs --branch=main
+    uses: ./.github/workflows/release-web.yml
+    with:
+      actual_tag: ${{ needs.release.outputs.actual_tag }}
+    secrets:
+      CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      WORKER_PROXY_TOKEN: ${{ secrets.WORKER_PROXY_TOKEN }}
 
   publish-release:
     name: Publish GitHub release
-    needs: [release, desktop, attest-desktop, publish-cli, publish-docker, attest-image, deploy-web]
-    # publish-docker (and so attest-image) is opt-in (publish_docker input), so
-    # 'skipped' is acceptable there — only a hard 'failure'/'cancelled' blocks.
-    # A release is never published unattested.
-    if: ${{ always() && needs.release.result == 'success' && needs.desktop.result == 'success' && needs.attest-desktop.result == 'success' && (needs.release.outputs.is_prerelease == 'true' || (needs.publish-cli.result == 'success' && ((needs.publish-docker.result == 'success' && needs.attest-image.result == 'success') || (needs.publish-docker.result == 'skipped' && needs.attest-image.result == 'skipped')) && needs.deploy-web.result == 'success')) }}
+    needs: [release, desktop, publish-cli, publish-docker, deploy-web]
+    # publish-docker is opt-in (publish_docker input), so 'skipped' is
+    # acceptable there — only a hard 'failure'/'cancelled' blocks. A called
+    # workflow's result covers all its jobs, so `desktop` and `publish-docker`
+    # succeed only when their attest jobs did: a release is never published
+    # unattested.
+    if: ${{ always() && needs.release.result == 'success' && needs.desktop.result == 'success' && (needs.release.outputs.is_prerelease == 'true' || (needs.publish-cli.result == 'success' && (needs.publish-docker.result == 'success' || needs.publish-docker.result == 'skipped') && needs.deploy-web.result == 'success')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:

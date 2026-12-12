@@ -2,14 +2,10 @@
 // Provides a SECURE sandboxed environment using QuickJS for executing user scripts
 // Security features: Memory limits, execution timeout, no filesystem/network access
 
-import type {
-  JudgeAnchor,
-  JudgeCriterion,
-  JudgeRequestInput,
-  JudgeVerdict,
-} from '@shared/protocol/ai/judge';
+import type { JudgeVerdict } from '@shared/protocol/ai/judge';
 import type { QuickJSContext, QuickJSHandle, QuickJSRuntime } from 'quickjs-emscripten';
 import { getQuickJS } from 'quickjs-emscripten';
+import { EvalBudget } from './eval-budget';
 import { PM_EXPECT_BOOTSTRAP } from './expect-bootstrap';
 import { RejectionTracker } from './rejection-tracker';
 import { buildRequireShimSource, loadSandboxLibraries } from './sandbox-libraries';
@@ -19,6 +15,7 @@ import {
   QUICKJS_MAX_MEMORY_BYTES,
   QUICKJS_MAX_STACK_BYTES,
 } from './sandbox-limits';
+import { judgeRequestInput } from './script-executor-judge';
 import {
   bindPmCookies,
   buildKvNamespace,
@@ -168,6 +165,8 @@ class ScriptExecutor {
    */
   private evalStartTime = 0;
   private evalInterrupted = false;
+  /** CPU vs wall-clock ceilings of the running eval (see eval-budget.ts). */
+  private readonly budget = new EvalBudget();
 
   constructor(options: ScriptExecutorOptions = {}) {
     this.envVars = { ...(options.envVars ?? {}) };
@@ -192,8 +191,8 @@ class ScriptExecutor {
 
   /**
    * True iff any host bridge is wired in (sendRequest, vault, cookies, judge).
-   * Bridged scripts get the longer async ceiling because a sub-request /
-   * keychain unwrap / LLM judge call can legitimately take a few seconds.
+   * Bridged scripts get the longer async wall-clock ceiling because a sub-request /
+   * keychain unwrap / LLM judge call can take a few seconds; CPU stays sync-capped.
    */
   private hasAsyncBridges(): boolean {
     return Boolean(
@@ -230,8 +229,9 @@ class ScriptExecutor {
    * timeout drain) leaves its reactions queued for the next eval's deadline.
    */
   private drainJobs(): void {
-    if (!this.runtime || this.evalStartTime === 0) return;
-    const pending = this.runtime.executePendingJobs();
+    const runtime = this.runtime;
+    if (!runtime || this.evalStartTime === 0) return;
+    const pending = this.budget.run(() => runtime.executePendingJobs());
     if (pending.error) pending.error.dispose();
   }
 
@@ -243,10 +243,15 @@ class ScriptExecutor {
     return this.evalStartTime !== 0 && !!this.runtime && this.pendingHostCleanups.has(cleanup);
   }
 
+  /** Wall-clock ceiling; the CPU ceiling is always {@link syncCeilingMs}. */
   private executionCeilingMs(): number {
     if (this.hasAsyncBridges()) {
       return this.asyncCeilingOverrideMs ?? MAX_EXECUTION_TIME_MS_ASYNC;
     }
+    return this.syncCeilingMs();
+  }
+
+  private syncCeilingMs(): number {
     return this.syncCeilingOverrideMs ?? MAX_EXECUTION_TIME_MS;
   }
 
@@ -280,12 +285,12 @@ class ScriptExecutor {
       // pm.* setup, PM_EXPECT bootstrap) runs our own code untimed: the 2MB
       // bundle can take seconds to parse on slower devices.
       if (this.evalStartTime === 0) return false;
-      const ceiling = this.executionCeilingMs();
-      if (Date.now() - this.evalStartTime > ceiling) {
-        this.evalInterrupted = true;
-        return true;
+      const cpuCeilingMs = this.syncCeilingMs();
+      if (!this.budget.exceeded(this.evalStartTime, cpuCeilingMs, this.executionCeilingMs())) {
+        return false;
       }
-      return false;
+      this.evalInterrupted = true;
+      return true;
     });
     const vm = runtime.newContext();
     this.runtime = runtime;
@@ -525,25 +530,26 @@ class ScriptExecutor {
       }
     };
     this.pendingHostCleanups.add(cleanup);
+    // Settles run while the eval waits on the host: back on the CPU clock.
     work()
       .then((value) => {
         // Bail if dispose() ran during host work — every handle below
         // is owned by the vm that's now gone.
         if (!this.canSettle(cleanup)) return;
-        const h = onResolve(value);
-        deferred.resolve(h);
+        const h = this.budget.run(() => onResolve(value));
+        this.budget.run(() => deferred.resolve(h));
         h.dispose();
       })
       .catch((err: unknown) => {
         if (!this.canSettle(cleanup)) return;
         const msg = err instanceof Error ? err.message : String(err);
         const e = makeJSValue(vm, { message: msg });
-        deferred.reject(e);
+        this.budget.run(() => deferred.reject(e));
         e.dispose();
       })
       .finally(() => {
         this.pendingHostOps--;
-        cleanup();
+        this.budget.run(cleanup);
         this.drainJobs();
       });
     return deferred.handle;
@@ -609,28 +615,8 @@ class ScriptExecutor {
         vm.typeof(outputHandle) === 'string'
           ? vm.getString(outputHandle)
           : this.stringify(vm.dump(outputHandle));
-      const optsRaw = optsHandle ? (vm.dump(optsHandle) as unknown) : undefined;
-      const opts =
-        optsRaw && typeof optsRaw === 'object' ? (optsRaw as Record<string, unknown>) : {};
-      const rubric = typeof opts.rubric === 'string' ? opts.rubric : '';
-      const reference = typeof opts.reference === 'string' ? opts.reference : undefined;
-      const passThreshold = typeof opts.passThreshold === 'number' ? opts.passThreshold : undefined;
-      // Hardened judge knobs: multi-criteria rubric, self-consistency sampling,
-      // calibration anchors. vm.dump deep-copies these into plain JS objects.
-      const criteria = Array.isArray(opts.criteria)
-        ? (opts.criteria as JudgeCriterion[])
-        : undefined;
-      const anchors = Array.isArray(opts.anchors) ? (opts.anchors as JudgeAnchor[]) : undefined;
-      const samples = typeof opts.samples === 'number' ? opts.samples : undefined;
-      const input: JudgeRequestInput = {
-        output,
-        rubric,
-        ...(criteria && { criteria }),
-        ...(samples !== undefined && { samples }),
-        ...(anchors && { anchors }),
-        ...(reference !== undefined && { reference }),
-        ...(passThreshold !== undefined && { passThreshold }),
-      };
+      // vm.dump deep-copies the options into plain JS objects.
+      const input = judgeRequestInput(output, optsHandle ? vm.dump(optsHandle) : undefined);
       const judge = this.host.judge;
       return this.wrapAsyncHostOp<JudgeVerdict>(
         vm,
@@ -685,6 +671,7 @@ class ScriptExecutor {
     // getters/setters an earlier user script installed. Reset on every exit.
     this.evalStartTime = Date.now();
     this.evalInterrupted = false;
+    this.budget.begin(this.evalStartTime);
     this.rejections.reset(vm);
     let completion: { handle: QuickJSHandle; topLevelAwait: boolean } | undefined;
     try {
@@ -733,15 +720,18 @@ class ScriptExecutor {
       this.drainJobs();
       while (this.pendingHostOps > 0 && !this.evalInterrupted) {
         if (Date.now() >= deadline) {
-          this.evalInterrupted = true;
+          this.evalInterrupted = this.budget.stop(ceiling);
           break;
         }
         // Yield once to the host so any pending Promise.then() callbacks
         // attached by pm.sendRequest can fire. setImmediate isn't available
-        // in browsers; setTimeout(0) is the portable equivalent.
+        // in browsers; setTimeout(0) is the portable equivalent. Waiting is
+        // off the CPU clock (only it may use the longer async ceiling).
+        this.budget.pause();
         await new Promise<void>((resolve) => setTimeout(resolve, 0));
         this.drainJobs();
       }
+      this.budget.resume();
       if (completion && !this.evalInterrupted) {
         const failure = completionErrorMessage(vm, completion);
         if (failure) this.addLog('error', failure);
@@ -757,13 +747,14 @@ class ScriptExecutor {
       // An async `pm.test` still pending here can never settle: no host work is
       // outstanding to resolve it (or the deadline hit). Fail it rather than
       // report a pass for an assertion that never ran.
+      const timeoutMs = this.budget.stoppedAt(ceiling);
       this.testRecorder.failPending(
-        this.evalInterrupted ? `Test timed out after ${ceiling}ms` : 'Test promise never settled',
+        this.evalInterrupted ? `Test timed out after ${timeoutMs}ms` : 'Test promise never settled',
         { timedOut: this.evalInterrupted }
       );
       if (this.evalInterrupted) {
-        this.addLog('error', `Script execution timed out after ${ceiling}ms`);
-        this.errors.push(`Script execution timed out after ${ceiling}ms`);
+        this.addLog('error', `Script execution timed out after ${timeoutMs}ms`);
+        this.errors.push(`Script execution timed out after ${timeoutMs}ms`);
         // Reject + dispose any still-pending host-promise deferreds. The
         // host-side Promises they wrap are still running (we can't cancel
         // an arbitrary host promise), but their QuickJS-side deferred is
@@ -806,6 +797,7 @@ class ScriptExecutor {
       };
     } finally {
       if (completion?.handle.alive) completion.handle.dispose();
+      this.budget.end();
       this.evalStartTime = 0;
     }
   }

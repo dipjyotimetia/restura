@@ -236,6 +236,23 @@ describe('socketio-handler', () => {
     const transient = await connect('transient');
     transient.fire('disconnect', 'transport close');
     expect(await active(transient)).toBe(0);
+
+    // Reconnection off: the socket stays `active`, but nothing will retry.
+    const noRetryError = await connect('no-retry-error');
+    noRetryError.io.reconnecting = false;
+    noRetryError.fire('connect_error', new Error('xhr poll error'));
+    expect(await active(noRetryError)).toBe(1);
+
+    const noRetryDrop = await connect('no-retry-drop');
+    noRetryDrop.io.reconnecting = false;
+    mockEmitTo.mockClear();
+    noRetryDrop.fire('disconnect', 'transport close');
+    expect(mockEmitTo).toHaveBeenCalledWith(
+      expect.any(Number),
+      socketioChannels.close('no-retry-drop'),
+      { reason: 'transport close', willReconnect: false }
+    );
+    expect(await active(noRetryDrop)).toBe(1);
   });
 
   it('rejects socketio:connect from an untrusted frame before doing any work', async () => {
@@ -312,33 +329,25 @@ describe('socketio-handler', () => {
       willRetry: true,
     });
 
-    // Reconnection off never retries (a deactivated socket is terminal — see the
-    // registry-removal test).
-    socket.io.reconnecting = false;
-    socket.fire('connect_error', new Error('xhr poll error'));
-    expect(mockEmitTo).toHaveBeenLastCalledWith(senderId, socketioChannels.error('c1'), {
-      message: 'xhr poll error',
-      willRetry: false,
-    });
-
     socket.io.fire('reconnect_attempt', 2);
     expect(mockEmitTo).toHaveBeenCalledWith(senderId, socketioChannels.reconnectAttempt('c1'), {
       attempt: 2,
     });
 
     // Unexpected disconnect (not explicitly requested) is forwarded as close.
-    // With reconnection off (set above) no retry follows.
-    socket.fire('disconnect', 'transport close');
-    expect(mockEmitTo).toHaveBeenCalledWith(senderId, socketioChannels.close('c1'), {
-      reason: 'transport close',
-      willReconnect: false,
-    });
     // A recoverable drop on an active socket with reconnection on is retried.
-    socket.io.reconnecting = true;
     socket.fire('disconnect', 'ping timeout');
     expect(mockEmitTo).toHaveBeenLastCalledWith(senderId, socketioChannels.close('c1'), {
       reason: 'ping timeout',
       willReconnect: true,
+    });
+
+    // Reconnection off never retries, so the entry is released (registry-removal test).
+    socket.io.reconnecting = false;
+    socket.fire('connect_error', new Error('xhr poll error'));
+    expect(mockEmitTo).toHaveBeenLastCalledWith(senderId, socketioChannels.error('c1'), {
+      message: 'xhr poll error',
+      willRetry: false,
     });
   });
 

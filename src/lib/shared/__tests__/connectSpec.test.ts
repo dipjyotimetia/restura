@@ -117,6 +117,7 @@ describe('connectSpec', () => {
         ok: true,
         url: 'wss://col.example.com/ws',
         headers: { 'X-Tenant': 'from-folder' },
+        credentialed: false,
       });
     });
 
@@ -219,6 +220,118 @@ describe('connectSpec', () => {
     });
   });
 
+  describe('WebSocket auth (#894)', () => {
+    const bearer: AuthConfig = { type: 'bearer', bearer: { token: 'folder-token' } };
+    const ws = (auth?: AuthConfig) => ({
+      url: 'wss://{{host}}/ws',
+      headers: [kv('authorization', 'row-value')],
+      ...(auth ? { auth } : {}),
+      savedRequestId: 'req-1',
+    });
+
+    it('turns its own header auth into a handshake header that replaces a same-name row', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect(
+        ws({ type: 'basic', basic: { username: 'u', password: 'p' } })
+      );
+      expect(spec).toEqual({
+        ok: true,
+        url: 'wss://col.example.com/ws',
+        headers: { Authorization: `Basic ${btoa('u:p')}` },
+        credentialed: true,
+      });
+    });
+
+    it('refuses when the Postman send guard blocks the saved item, as SSE does (#1232)', () => {
+      seed(sse(), {}, { auth: bearer }, { _postman: { noauth: true } });
+      const spec = resolveWebSocketConnect(ws());
+      expect(spec.ok).toBe(false);
+    });
+
+    it('marks inherited and main-side auth as credentialed for the cleartext guard (#898)', () => {
+      seed(sse(), {}, { auth: bearer });
+      expect(resolveWebSocketConnect(ws())).toMatchObject({ credentialed: true });
+      const handle: AuthConfig = {
+        type: 'bearer',
+        bearer: { token: { kind: 'handle', id: 'h1' } },
+      } as AuthConfig;
+      expect(resolveWebSocketConnect(ws(handle), undefined, true)).toMatchObject({
+        credentialed: true,
+        mainSideAuth: handle,
+      });
+      const { savedRequestId: _drop, ...unsaved } = ws();
+      expect(resolveWebSocketConnect(unsaved)).toMatchObject({ credentialed: false });
+    });
+
+    it('inherits folder auth when the connection has none, own auth wins otherwise', () => {
+      seed(sse(), {}, { auth: bearer });
+      expect(resolveWebSocketConnect(ws())).toMatchObject({
+        headers: { Authorization: 'Bearer folder-token' },
+      });
+      expect(
+        resolveWebSocketConnect(ws({ type: 'bearer', bearer: { token: 'own' } }))
+      ).toMatchObject({ headers: { Authorization: 'Bearer own' } });
+      // A connection not opened from the collection inherits nothing.
+      const { savedRequestId: _drop, ...unsaved } = ws();
+      expect(resolveWebSocketConnect(unsaved)).toMatchObject({
+        headers: { authorization: 'row-value' },
+      });
+    });
+
+    it('finds the inherited auth through the item a tab was opened from', () => {
+      // Save to Collection gives the saved request a new id: the tab only
+      // knows the item id, so inheritance is keyed on the item's request id.
+      useCollectionStore.setState({
+        collections: [
+          {
+            id: 'c1',
+            name: 'Col',
+            auth: bearer,
+            items: [{ id: 'item-ws', name: 'Feed', type: 'request', request: { id: 'saved-ws' } }],
+          } as never,
+        ],
+      });
+      expect(
+        resolveWebSocketConnect({ url: 'wss://x', headers: [], savedRequestId: 'item-ws' })
+      ).toMatchObject({ ok: true, headers: { Authorization: 'Bearer folder-token' } });
+    });
+
+    it('puts an API key sent in the query on the handshake URL', () => {
+      seed(sse());
+      const spec = resolveWebSocketConnect(
+        ws({ type: 'api-key', apiKey: { key: 'token', value: '{{folderVar}}', in: 'query' } })
+      );
+      expect(spec).toMatchObject({ ok: true, url: 'wss://col.example.com/ws?token=from-folder' });
+    });
+
+    it.each([
+      ['wsse', { type: 'wsse', wsse: { username: 'u', password: 'p' } }],
+      ['aws-signature', { type: 'aws-signature', awsSignature: { accessKey: 'a' } }],
+      ['oauth1', { type: 'oauth1', oauth1: { consumerKey: 'k' } }],
+    ])('refuses %s auth, own or inherited, instead of connecting without it', (_t, auth) => {
+      seed(sse());
+      const own = resolveWebSocketConnect(ws(auth as AuthConfig));
+      expect(own.ok).toBe(false);
+      expect(!own.ok && own.error).toMatch(/can't be applied to WebSocket/);
+      seed(sse(), {}, { auth: auth as AuthConfig });
+      expect(resolveWebSocketConnect(ws()).ok).toBe(false);
+    });
+
+    it('hands a keychain-stored secret to the desktop main process, never resolving it', () => {
+      seed(sse());
+      const auth = {
+        type: 'bearer',
+        bearer: { token: { kind: 'handle', id: 'handle-1' } },
+      } as never;
+      const desktop = resolveWebSocketConnect(ws(auth), createConnectScope(), true);
+      expect(desktop).toMatchObject({ ok: true, mainSideAuth: auth });
+      expect(desktop.ok && desktop.headers).not.toHaveProperty('Authorization');
+      const web = resolveWebSocketConnect(ws(auth), createConnectScope(), false);
+      expect(web.ok).toBe(false);
+      expect(!web.ok && web.error).toMatch(/desktop app/);
+    });
+  });
+
   describe('gRPC reflection', () => {
     it('sends the call metadata resolved with the full scope', () => {
       seed(sse());
@@ -301,6 +414,68 @@ describe('connectSpec', () => {
         auth: { type: 'none' },
         ...extra,
       }) as unknown as GrpcRequest;
+
+    describe('WebSocket desktop secret variables (#890)', () => {
+      const handle = { kind: 'handle', id: 'handle-1' };
+      const conn = (extra: object = {}) => ({
+        url: 'wss://{{host}}/ws?k={{vault}}',
+        headers: [kv('X-Key', '{{vault}}')],
+        protocols: ['v1.{{folderVar}}', '{{vault}}', '{{empty}}'],
+        ...extra,
+      });
+
+      it('desktop keeps the tokens and hands main only the referenced SecretRefs', () => {
+        const host = { id: 'cv', key: 'host', value: 'col.example.com', enabled: true };
+        const empty = { id: 'e', key: 'empty', value: '', enabled: true };
+        seed(sse(), { variables: [host, vaultVar, empty] });
+        const spec = resolveWebSocketConnect(conn(), createConnectScope(), true);
+        expect(spec).toEqual({
+          ok: true,
+          url: 'wss://col.example.com/ws?k={{vault}}',
+          headers: { 'X-Key': '{{vault}}' },
+          protocols: ['v1.from-folder', '{{vault}}'],
+          secretVariables: { vault: handle },
+          // A desktop secret on the handshake counts as a credential (#898).
+          credentialed: true,
+        });
+      });
+
+      it('desktop sends auth that references a secret variable to main unencoded', () => {
+        seed(sse(), { variables: [vaultVar] });
+        const auth = { type: 'basic', basic: { username: 'u', password: '{{vault}}' } };
+        const spec = resolveWebSocketConnect(
+          { url: 'wss://x.example.com', headers: [], auth: auth as AuthConfig },
+          createConnectScope(),
+          true
+        );
+        expect(spec).toMatchObject({
+          ok: true,
+          headers: {},
+          mainSideAuth: { type: 'basic', basic: { username: 'u', password: '{{vault}}' } },
+          secretVariables: { vault: handle },
+        });
+      });
+
+      it('web refuses the connection instead of sending the token', () => {
+        seed(sse(), { variables: [vaultVar] });
+        const spec = resolveWebSocketConnect(conn(), createConnectScope(), false);
+        expect(spec).toEqual({
+          ok: false,
+          error: expect.stringContaining('only the Restura desktop app'),
+        });
+        expect(JSON.stringify(spec)).not.toContain('handle-1');
+      });
+
+      it('resolves plain variables in subprotocols on web too', () => {
+        seed(sse());
+        const spec = resolveWebSocketConnect(
+          { url: 'wss://x', headers: [], protocols: ['{{folderVar}}'] },
+          createConnectScope(),
+          false
+        );
+        expect(spec).toMatchObject({ ok: true, protocols: ['from-folder'] });
+      });
+    });
 
     it('SSE: a Basic password variable resolves before encoding', () => {
       const request = sse({

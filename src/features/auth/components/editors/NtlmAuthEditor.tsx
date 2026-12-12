@@ -1,6 +1,5 @@
 import { Input } from '@/components/ui/input';
-import { isCapableHere } from '@/lib/shared/capabilities';
-import { isElectron } from '@/lib/shared/platform';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import SecretInput from '../SecretInput';
 import type { AuthEditorProps } from './types';
 import { UnappliedAuthNotice } from './UnappliedAuthNotice';
@@ -11,7 +10,7 @@ const NTLM_WEB_MESSAGE =
 
 export function NtlmAuthEditor({ auth, onChange }: AuthEditorProps) {
   const ntlm = auth.ntlm;
-  const applied = isCapableHere('http.auth.ntlm', isElectron());
+  const applied = hasCapability('http.auth.ntlm');
   const base = () => ntlm ?? { username: '', password: '' };
 
   return (

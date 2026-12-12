@@ -274,6 +274,16 @@ describe('socketioManager (desktop IPC path)', () => {
     expect(conn().status).toBe('disconnected');
   });
 
+  it('swallows a rejected IPC disconnect instead of leaving an unhandled rejection', async () => {
+    const rejection = Promise.reject(new Error('main already closed it'));
+    const caught = vi.spyOn(rejection, 'catch');
+    api.socketio.disconnect.mockReturnValueOnce(rejection as never);
+    socketioManager.connect(id);
+    socketioManager.disconnect(id);
+    expect(caught).toHaveBeenCalled();
+    await expect(rejection).rejects.toThrow('main already closed it');
+  });
+
   it('fails cleanly when the Electron API is unavailable', () => {
     api.present.value = false;
     socketioManager.connect(id);

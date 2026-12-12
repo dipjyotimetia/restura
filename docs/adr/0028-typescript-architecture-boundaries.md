@@ -54,3 +54,10 @@ Tooling is checked separately through `tsconfig.tooling.json` and the legacy-Jav
 ### Amendment 2026-11-07
 
 - **New ratchet (max 0):** Ajv imports (`ajv`, `ajv-*`, subpaths; static, dynamic or `require`) in `src/` and `shared/` `.ts`/`.tsx` files. That code runs in the Electron renderer, whose CSP blocks Ajv's `new Function` codegen (ADR 0026); use `checkJsonSchema` from `shared/protocol/json-schema-check.ts`. Node-only code (Electron main, CLI, Worker) may keep Ajv.
+
+### Amendment 2026-12-11
+
+The ceiling for new production TypeScript files is lowered from 800 to 600 lines (`maxNewProductionFileLines` in `scripts/architecture.config.mts`). Many modules had grown to just under 800 (about 30 sat between 750 and 800 lines), so the old ceiling no longer pushed splits.
+
+- The 72 production files above 600 lines on that day are pinned in `grandfatheredFileLines` at their exact size, using the existing exact, non-growing cap mechanism: a file over its pin fails, a file under it is a warning until `npm run architecture:tighten` lowers the pin, and the entry is removed once the file fits under 600.
+- A file split out of a grandfathered module is new code and gets the 600-line ceiling.

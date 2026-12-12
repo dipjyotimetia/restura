@@ -1,4 +1,4 @@
-// IPC channels: App shell: deep links, updater, dialogs, fs, shell, windows, notifications, logs, bug reports, telemetry.
+// IPC channels: App shell: deep links, updater, dialogs, fs, shell, windows, notifications, logs, bug reports, telemetry, quit handshake.
 // Composed into IPC / EVENT / EVENT_PREFIX by ../channels.ts.
 
 export const APP_IPC = {
@@ -57,9 +57,17 @@ export const APP_IPC = {
   telemetry: {
     setConsent: 'telemetry:setConsent',
   },
+  // Quit handshake: main asks each window (EVENT.quitRequest) to flush
+  // persistence and report unsaved folder-backed collections before quit or
+  // a window close; the renderer answers on `reply`.
+  quit: {
+    ready: 'quit:ready',
+    reply: 'quit:reply',
+  },
 } as const;
 
 export const APP_EVENT = {
   updaterStatus: 'updater:status',
   deepLink: 'deep-link:received',
+  quitRequest: 'quit:request',
 } as const;

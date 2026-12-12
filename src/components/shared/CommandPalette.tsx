@@ -26,19 +26,25 @@ import type * as React from 'react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import {
+  chipForRequest,
+  densityToggleItem,
   GROUP_ORDER,
   hint,
   LISTBOX_ID,
+  openTabItems,
   optionId,
   type PaletteItem,
   PaletteRow,
   shellActionItems,
+  treeActionItems,
 } from '@/components/shared/CommandPaletteParts';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
+import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/onboardingState';
 import { CLOSE_ACTIVE_TAB_EVENT } from '@/components/shared/TabBar';
-import { REPLAY_ONBOARDING_EVENT } from '@/components/shared/WelcomeOnboarding';
 import { Kbd } from '@/components/ui/spatial';
 import { openCollectionItem } from '@/features/collections/lib/openCollectionItem';
+import { openHistoryEntry } from '@/features/collections/lib/openHistoryEntry';
+import { historyTarget } from '@/features/collections/lib/sidebarSearch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
 import { generateRequestCode } from '@/features/http/lib/requestCode';
 import { MODE_DESCRIPTORS, MODES_IN_COMMAND_ORDER } from '@/features/registry/modes';
@@ -57,7 +63,7 @@ import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { Collection, CollectionItem, CollectionRequest, RequestMode } from '@/types';
+import type { Collection, CollectionItem, RequestMode } from '@/types';
 import { isConnectionMode } from '@/types';
 
 interface CommandPaletteProps {
@@ -86,16 +92,6 @@ interface CommandPaletteProps {
  * every other protocol shows its ProtoChip — an HTTP MethodChip on a gRPC or
  * WebSocket entry would be wrong (and used to render a misleading "GET").
  */
-function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
-  method?: string;
-  proto?: string;
-} {
-  if (req.type === 'http' && typeof req.method === 'string') {
-    return { method: req.method };
-  }
-  return { proto: req.type };
-}
-
 function flattenCollectionRequests(
   collection: Collection,
   out: Array<{ method?: string; proto?: string; name: string; path: string; id: string }> = [],
@@ -157,8 +153,10 @@ export default function CommandPalette({
   // which would make the binary toggle mislabel and no-op on first click.
   const { resolvedTheme, setTheme } = useTheme();
   const updateThemeSetting = useSettingsStore((s) => s.updateSettings);
+  const density = useSettingsStore((s) => s.settings.density);
   const createNewRequest = useRequestStore((s) => s.createNewRequest);
-  const openTab = useRequestStore((s) => s.openTab);
+  const tabs = useRequestStore((s) => s.tabs);
+  const switchTab = useRequestStore((s) => s.switchTab);
   const collections = useCollectionStore((s) => s.collections);
   const clearHistory = useHistoryStore((s) => s.clearHistory);
   const history = useHistoryStore((s) => s.history);
@@ -234,12 +232,14 @@ export default function CommandPalette({
         id: `recent-${h.id}`,
         kind: 'request',
         group: 'Recent',
-        name: req.name || req.url || chip.method || req.type.toUpperCase(),
+        name: req.name || historyTarget(h) || chip.method || req.type.toUpperCase(),
         ...chip,
-        onSelect: () => openTab(req, { switchTo: true }),
+        onSelect: () => void openHistoryEntry(h),
       });
       if (seenRecent.size >= 5) break;
     }
+
+    items.push(...openTabItems(tabs, activeTab?.id, switchTab));
 
     // Requests group — flattened from collections
     for (const collection of collections) {
@@ -285,6 +285,7 @@ export default function CommandPalette({
         onSelect: onSendRequest,
       });
     }
+    if (collections.length > 0) items.push(...treeActionItems());
     if (currentResponse) {
       items.push({
         id: 'copy-response',
@@ -490,6 +491,7 @@ export default function CommandPalette({
           updateThemeSetting({ theme: next });
         }),
     });
+    items.push(densityToggleItem(density, updateThemeSetting));
     if (onOpenShortcuts) {
       items.push({
         id: 'shortcuts',
@@ -534,6 +536,8 @@ export default function CommandPalette({
     return items;
   }, [
     collections,
+    tabs,
+    switchTab,
     recentRequestIds,
     history,
     environments,
@@ -553,10 +557,10 @@ export default function CommandPalette({
     activeTab,
     variables,
     createNewRequest,
-    openTab,
     resolvedTheme,
     setTheme,
     updateThemeSetting,
+    density,
     isNarrowWorkspace,
   ]);
 

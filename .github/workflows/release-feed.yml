@@ -28,10 +28,12 @@ on:
         type: string
         default: main
     secrets:
+      # Not required: once these live in the `release` environment, the
+      # caller has none to pass (#1286).
       CLOUDFLARE_API_TOKEN:
-        required: true
+        required: false
       CLOUDFLARE_ACCOUNT_ID:
-        required: true
+        required: false
   workflow_dispatch:
 
 concurrency:
@@ -45,6 +47,10 @@ permissions:
 jobs:
   publish-feed:
     name: Build and deploy release feed
+    # Release secrets may be environment secrets of `release`, which allows
+    # only main (#1286). Inside a called workflow the job's environment
+    # secret wins over the one release.yml passes in.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:

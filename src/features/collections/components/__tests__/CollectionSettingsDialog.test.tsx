@@ -1,6 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { useSettingsStore } from '@/store/useSettingsStore';
 import type { AuthConfig, Collection, CollectionItem } from '@/types';
 
 const mocks = vi.hoisted(() => ({
@@ -571,5 +572,59 @@ describe('CollectionSettingsDialog', () => {
     expect(screen.getByTestId('auth-type')).toHaveTextContent('none');
     await u.click(screen.getByRole('button', { name: 'Cancel' }));
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CollectionSettingsDialog script permissions', () => {
+  const clearPermissions = () => {
+    const { collectionScriptPermissions: _omit, ...rest } = useSettingsStore.getState().settings;
+    useSettingsStore.setState({ settings: rest });
+  };
+  beforeEach(() => {
+    vi.clearAllMocks();
+    clearPermissions();
+  });
+  afterEach(clearPermissions);
+
+  it('starts with both switches off and saves an opt-in to local settings', async () => {
+    const u = user();
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+    const vault = screen.getByRole('switch', { name: /Allow vault access/ });
+    const jar = screen.getByRole('switch', { name: /whole cookie jar/ });
+    expect(vault).not.toBeChecked();
+    expect(jar).not.toBeChecked();
+
+    await u.click(vault);
+    await u.click(screen.getByRole('button', { name: 'Save' }));
+
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(useSettingsStore.getState().settings.collectionScriptPermissions).toEqual({
+      c1: { vault: true },
+    });
+    // Never written onto the collection itself.
+    expect(mocks.updateCollection.mock.calls[0]?.[1]).not.toHaveProperty('scriptPermissions');
+  });
+
+  it('seeds the switches from local settings and counts a change as unsaved', async () => {
+    useSettingsStore.setState((s) => ({
+      settings: { ...s.settings, collectionScriptPermissions: { c1: { fullCookieJar: true } } },
+    }));
+    const u = user();
+    const { onClose } = renderDialog({ scope: 'collection', collection });
+    await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+    const jar = screen.getByRole('switch', { name: /whole cookie jar/ });
+    expect(jar).toBeChecked();
+    await u.click(jar);
+    await u.click(screen.getByRole('button', { name: 'Cancel' }));
+    expect(onClose).not.toHaveBeenCalled();
+    expect(screen.getByText('Discard unsaved settings changes?')).toBeInTheDocument();
+  });
+
+  it('has no permission switches at folder scope', async () => {
+    const u = user();
+    renderDialog({ scope: 'folder', collectionId: 'c1', item: folder() });
+    await u.click(screen.getByRole('tab', { name: 'Scripts' }));
+    expect(screen.queryByRole('switch', { name: /Allow vault access/ })).not.toBeInTheDocument();
   });
 });

@@ -1,9 +1,10 @@
-import { Plus, Trash2 } from 'lucide-react';
+import { Download, Plus, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Floater } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
+import { useVariableFileExport } from '../hooks/useVariableFileExport';
 
 interface Row {
   id: string;
@@ -63,6 +64,7 @@ const inputClass =
 export function GlobalsPanel() {
   const vars = useGlobalsStore((s) => s.vars);
   const replace = useGlobalsStore((s) => s.replace);
+  const variableExport = useVariableFileExport();
   const [rows, setRows] = useState<Row[]>(() => varsToRows(vars, []));
   // The map this editor last wrote; anything else came from outside (scripts).
   const written = useRef(vars);
@@ -99,7 +101,18 @@ export function GlobalsPanel() {
   return (
     <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
       <section>
-        <div className="sp-label mb-1">Globals</div>
+        <div className="mb-1 flex items-center justify-between">
+          <div className="sp-label">Globals</div>
+          <button
+            type="button"
+            disabled={Object.keys(vars).length === 0}
+            onClick={() => variableExport.exportGlobals(vars)}
+            className="inline-flex items-center gap-1 rounded-sp-chip text-sp-12 text-sp-dim hover:text-sp-accent disabled:opacity-50 disabled:pointer-events-none focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          >
+            <Download className="h-3 w-3" aria-hidden="true" />
+            Export (Postman)
+          </button>
+        </div>
         <p className="mb-3 text-sp-12 text-sp-muted">
           Available to every request as <code className="font-mono">{'{{name}}'}</code>, after the
           active environment. Scripts read and write them with{' '}
@@ -155,6 +168,7 @@ export function GlobalsPanel() {
           </button>
         </Floater>
       </section>
+      {variableExport.dialog}
     </div>
   );
 }

@@ -1,20 +1,27 @@
 import {
   Bug,
   Check,
+  ChevronsDownUp,
+  ChevronsUpDown,
   Code2,
   Download,
   FlaskConical,
   Keyboard,
   type LucideIcon,
+  Maximize2,
+  Minimize2,
   Server,
   Sparkles,
   Wifi,
 } from 'lucide-react';
 import { Kbd, MethodChip, ProtoChip } from '@/components/ui/spatial';
-import { isCapableHere } from '@/lib/shared/capabilities';
+import { collapseAllTree, expandAllTree } from '@/features/collections/lib/treeEvents';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
+import type { CollectionRequest, RequestTab, UiDensity } from '@/types';
+import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 /** Row model, grouping and rendering for the command palette. */
@@ -37,7 +44,7 @@ export interface PaletteItem {
   /** When kind === 'environment' — currently-active marker. */
   activeMarker?: boolean;
   shortcut?: string;
-  group: 'Recent' | 'Requests' | 'Actions' | 'New' | 'Environments' | 'Settings';
+  group: 'Open tabs' | 'Recent' | 'Requests' | 'Actions' | 'New' | 'Environments' | 'Settings';
   /**
    * Leave the palette mounted after selecting — for actions that open their
    * own confirm dialog, which lives in (and unmounts with) the palette.
@@ -54,6 +61,7 @@ export interface PaletteItem {
 
 export const GROUP_ORDER: ReadonlyArray<PaletteItem['group']> = [
   'Recent',
+  'Open tabs',
   'Requests',
   'Actions',
   'New',
@@ -76,7 +84,7 @@ export function shellActionItems({
   onOpenBugReport?: (() => void) | undefined;
 }): PaletteItem[] {
   const desktopOnly = (capability: 'ai.basic' | 'aiLab.basic') =>
-    isCapableHere(capability, isElectron()) ? {} : { disabledReason: 'Desktop only' };
+    hasCapability(capability) ? {} : { disabledReason: 'Desktop only' };
   const items: PaletteItem[] = [
     {
       id: 'toggle-ai',
@@ -223,4 +231,75 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
       </div>
     </div>
   );
+}
+
+export function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
+  method?: string;
+  proto?: string;
+} {
+  if (req.type === 'http' && typeof req.method === 'string') {
+    return { method: req.method };
+  }
+  return { proto: req.type };
+}
+
+/** Every open tab except the active one, so unsaved scratch tabs are reachable from ⌘K. */
+export function openTabItems(
+  tabs: readonly RequestTab[],
+  activeTabId: string | undefined,
+  switchTab: (id: string) => void
+): PaletteItem[] {
+  return tabs
+    .filter((tab) => tab.id !== activeTabId)
+    .map((tab) => {
+      const url = tab.request.url?.trim() ?? '';
+      const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
+      return {
+        id: `tab-${tab.id}`,
+        kind: 'request',
+        group: 'Open tabs',
+        name: tabDisplayName(tab),
+        ...(path && { path }),
+        ...(tab.modeOverride ? { proto: tab.modeOverride } : chipForRequest(tab.request)),
+        onSelect: () => switchTab(tab.id),
+      };
+    });
+}
+
+/** Collapse / expand every folder in the sidebar tree. */
+export function treeActionItems(): PaletteItem[] {
+  return [
+    {
+      id: 'tree-collapse-all',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Collapse all folders',
+      icon: ChevronsDownUp,
+      onSelect: collapseAllTree,
+    },
+    {
+      id: 'tree-expand-all',
+      kind: 'action',
+      group: 'Actions',
+      name: 'Expand all folders',
+      icon: ChevronsUpDown,
+      onSelect: expandAllTree,
+    },
+  ];
+}
+
+/** Settings row that flips UI density (Settings → Appearance holds the same switch). */
+export function densityToggleItem(
+  density: UiDensity | undefined,
+  update: (patch: { density: UiDensity }) => void
+): PaletteItem {
+  const compact = density === 'compact';
+  return {
+    id: 'toggle-density',
+    kind: 'setting',
+    group: 'Settings',
+    name: compact ? 'Switch to comfortable density' : 'Switch to compact density',
+    icon: compact ? Maximize2 : Minimize2,
+    onSelect: () => update({ density: compact ? 'comfortable' : 'compact' }),
+  };
 }

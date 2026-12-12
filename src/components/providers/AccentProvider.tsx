@@ -1,9 +1,12 @@
 'use client';
 
 import { useTheme } from 'next-themes';
-import { type ReactNode, useEffect } from 'react';
+import { type ReactNode, useEffect, useLayoutEffect, useState } from 'react';
+import { PROTOCOL_ACCENTS } from '@/lib/shared/protocolAccent';
+import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { SpatialAccent } from '@/types';
+import { applyDensity, rememberDensity } from './densityHint';
 
 interface Rgb {
   r: number;
@@ -46,14 +49,37 @@ const ALPHAS_DARK = [
   ['--sp-accent-glow-15', 0.1],
 ] as const;
 
+/** True once the settings store has loaded its persisted values. */
+function useSettingsHydrated(): boolean {
+  const [hydrated, setHydrated] = useState(() => useSettingsStore.persist.hasHydrated());
+  useEffect(() => {
+    if (hydrated) return;
+    const unsubscribe = useSettingsStore.persist.onFinishHydration(() => setHydrated(true));
+    if (useSettingsStore.persist.hasHydrated()) setHydrated(true);
+    return unsubscribe;
+  }, [hydrated]);
+  return hydrated;
+}
+
 /**
  * Watches useSettingsStore.settings.accent and the resolved theme; writes the
- * corresponding Spatial Depth accent CSS variables to :root. The glow alpha
+ * corresponding Spatial Depth accent CSS variables to :root. With
+ * `accentFollowsProtocol` on, the active tab's protocol colour replaces the
+ * preset. Also mirrors the density setting onto `<html data-density>`. The glow alpha
  * curve is tuned per theme so dark mode doesn't dim focus rings after an
  * accent change.
  */
 export function AccentProvider({ children }: { children: ReactNode }) {
-  const accent = useSettingsStore((s) => s.settings.accent) ?? ('#2e91ff' as SpatialAccent);
+  const preset = useSettingsStore((s) => s.settings.accent) ?? ('#2e91ff' as SpatialAccent);
+  const followProtocol = useSettingsStore((s) => s.settings.accentFollowsProtocol ?? false);
+  // Only subscribe to the active tab's mode while the option is on, so tab
+  // switches don't re-render the app root for users who left it off.
+  const activeMode = useRequestStore((s) => {
+    if (!followProtocol) return null;
+    const tab = s.tabs.find((t) => t.id === s.activeTabId);
+    return tab ? (tab.modeOverride ?? tab.request.type) : null;
+  });
+  const accent = activeMode ? PROTOCOL_ACCENTS[activeMode] : preset;
   const { resolvedTheme } = useTheme();
 
   useEffect(() => {
@@ -65,6 +91,17 @@ export function AccentProvider({ children }: { children: ReactNode }) {
       root.style.setProperty(name, rgbaString(rgb, alpha));
     }
   }, [accent, resolvedTheme]);
+
+  // UI density rides a root attribute; globals.css rescales --spacing for it.
+  // Until settings load, the value main.tsx applied from the boot hint stands
+  // (the store still holds the default). A layout effect, so a change never
+  // paints a frame at the old density.
+  const density = useSettingsStore((s) => s.settings.density);
+  const settingsHydrated = useSettingsHydrated();
+  useLayoutEffect(() => {
+    if (density === 'compact' || settingsHydrated) applyDensity(density);
+    if (settingsHydrated) rememberDensity(density);
+  }, [density, settingsHydrated]);
 
   return <>{children}</>;
 }

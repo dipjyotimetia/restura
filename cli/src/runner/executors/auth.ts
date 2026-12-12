@@ -5,6 +5,7 @@ import {
   tokenExpiresAt,
 } from '@shared/auth/oauth2';
 import {
+  type AuthCredentialOptions,
   buildAuthCredential,
   type CredentialHost,
   mergeAuthHeaders,
@@ -79,9 +80,10 @@ const CLI_CREDENTIAL_HOST: CredentialHost = {
 export function applyAuthHeaders(
   auth: AuthConfig | undefined,
   headers: Record<string, string>,
-  params: Record<string, string>
+  params: Record<string, string>,
+  options: AuthCredentialOptions = {}
 ): void {
-  const credential = buildAuthCredential(auth, CLI_CREDENTIAL_HOST);
+  const credential = buildAuthCredential(auth, CLI_CREDENTIAL_HOST, options);
   // An auth header replaces a same-name header row of any casing, as in the app.
   mergeAuthHeaders(headers, credential.headers);
   Object.assign(params, credential.params);

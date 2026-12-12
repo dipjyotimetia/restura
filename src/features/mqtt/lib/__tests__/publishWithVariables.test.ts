@@ -74,6 +74,48 @@ describe('publishWithVariables', () => {
     expect(messages[0]?.payload).toBe('Unresolved variables sent literally: {{room}}, {{x}}');
     expect(publish).toHaveBeenCalledWith(expect.objectContaining({ topic: '{{room}}' }));
   });
+
+  it('resolves user property names and values (#890)', async () => {
+    await publishWithVariables(
+      id,
+      {
+        topic: 't',
+        payload: 'p',
+        qos: 0,
+        retain: false,
+        userProperties: { 'x-{{device}}': '{{ct}}', plain: 'v' },
+      },
+      scope
+    );
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({ userProperties: { 'x-d1': 'application/json', plain: 'v' } })
+    );
+    expect(publish.mock.calls[0]?.[0]).not.toHaveProperty('display');
+  });
+
+  it('masks a secret user property value in the logged copy', async () => {
+    await publishWithVariables(
+      id,
+      { topic: 't', payload: 'p', qos: 0, retain: false, userProperties: { auth: '{{key}}' } },
+      scope
+    );
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        userProperties: { auth: 'k3y' },
+        display: { topic: 't', payload: 'p', userProperties: { auth: '••••••' } },
+      })
+    );
+  });
+
+  it('warns about unresolved tokens in user properties', async () => {
+    await publishWithVariables(
+      id,
+      { topic: 't', payload: 'p', qos: 0, retain: false, userProperties: { '{{k}}': '{{v}}' } },
+      scope
+    );
+    const messages = useMqttStore.getState().connections[id]?.messages ?? [];
+    expect(messages[0]?.payload).toBe('Unresolved variables sent literally: {{k}}, {{v}}');
+  });
 });
 
 describe('mqttManager.publish display override', () => {
@@ -99,6 +141,31 @@ describe('mqttManager.publish display override', () => {
     expect(ipcPublish).toHaveBeenCalledWith(expect.objectContaining({ payload: 'k3y' }));
     expect(ipcPublish.mock.calls[0]?.[0]).not.toHaveProperty('display');
     expect(useMqttStore.getState().connections[id]?.messages.at(-1)?.payload).toBe('••••••');
+    useMqttStore.getState().removeConnection(id);
+  });
+
+  it('logs masked user properties while publishing the resolved ones', async () => {
+    const ipcPublish = vi.fn(async (_input: unknown) => ({ success: true as const }));
+    (window as unknown as { electron: unknown }).electron = {
+      isElectron: true,
+      mqtt: { publish: ipcPublish },
+    };
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.publish({
+      connectionId: id,
+      topic: 't',
+      payload: 'p',
+      qos: 0,
+      retain: false,
+      userProperties: { auth: 'k3y' },
+      display: { topic: 't', payload: 'p', userProperties: { auth: '••••••' } },
+    });
+    expect(ipcPublish).toHaveBeenCalledWith(
+      expect.objectContaining({ userProperties: { auth: 'k3y' } })
+    );
+    expect(useMqttStore.getState().connections[id]?.messages.at(-1)?.userProperties).toEqual({
+      auth: '••••••',
+    });
     useMqttStore.getState().removeConnection(id);
   });
 });

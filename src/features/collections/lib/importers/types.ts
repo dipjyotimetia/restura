@@ -1,5 +1,6 @@
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import type { Collection, Environment, HttpMethod } from '@/types';
+import { describeProtocolDowngrade, type ProtocolDowngradeWarning } from './protocolDowngrades';
 
 /**
  * A non-fatal observation from an importer. The collection is still usable;
@@ -25,7 +26,9 @@ export type ImportWarning =
   /** A source construct with no Restura model, kept in a passthrough sidecar (e.g. `_postman`). */
   | { kind: 'unmodelled-construct'; construct: string; requestName: string; detail: string }
   /** An imported setting that weakens transport security (e.g. TLS verification off). */
-  | { kind: 'security-downgrade'; setting: string; requestName: string; detail: string };
+  | { kind: 'security-downgrade'; setting: string; requestName: string; detail: string }
+  /** gRPC / WebSocket requests imported as HTTP, listed by name (#909). */
+  | ProtocolDowngradeWarning;
 
 /**
  * Coerce a source-format method string into a sendable `HttpMethod`.
@@ -116,5 +119,7 @@ function describeWarning(w: ImportWarning): string {
       return `${w.detail} ("${w.requestName}")`;
     case 'security-downgrade':
       return `Security downgrade in "${w.requestName}": ${w.detail} (${w.setting})`;
+    case 'protocol-downgraded':
+      return describeProtocolDowngrade(w);
   }
 }

@@ -32,6 +32,13 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   - **S3 bucket sync**: sync a collection to an S3-compatible bucket you own,
     with optional client-side encryption (on by default); web and self-host
     sign through `/api/sync/s3`.
+- **Scripts for SSE and MCP in the app** (#899): the SSE and MCP tabs have a
+  **Scripts** bar with the pre-request / test script editor and the last
+  run's test results. SSE **Run** captures the stream for 5 s (the request's
+  event filter applies), then runs the test script with
+  `pm.response.messages`, as `restura run` does; collection runs now run SSE
+  items the same way. MCP tool calls, prompt gets and resource reads made from
+  the tab run the request's scripts over the tab's live session.
 - **`restura import`** decrypts a share link or share file to OpenCollection
   YAML (`--key` / `RESTURA_SHARE_KEY`, `--force`).
 - **`restura run` remote sources**: a share link, and
@@ -40,6 +47,44 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   credential chain, `RESTURA_SYNC_PASSPHRASE`).
 - **`restura://share` deep link** opens an encrypted share link in the desktop
   import review.
+
+### Changed
+
+- **Store upgrades are step by step and tested against every released
+  version.** Collections, history, settings, request tabs, environments and
+  AI Lab now upgrade through one small step per version on the shared
+  persistence factory instead of one migration each, and a fixture of every
+  released version of those stores is loaded in the test suite on each run, so
+  a future change that breaks an older user's saved data fails CI (ADR 0014
+  amendment, 2026-12-10).
+- **Contributors: new production files are capped at 600 lines** (was 800).
+  `npm run architecture:check` pins the 72 files already above 600 at their
+  current size; each may only shrink, and leaves the list once it fits (ADR
+  0028 amendment, 2026-12-11).
+- The Kafka, MQTT and Socket.IO session managers share their connect-attempt
+  tokens, inbound message batching, listener binding and desktop connect /
+  disconnect sequence through `src/lib/shared/streaming/sessionLifecycle.ts`,
+  the renderer counterpart of the Electron `StreamRegistry`. No behaviour
+  change.
+- **Platform checks go through the capability registry.** Renderer code that
+  asks whether the current Target can do something (Kafka, MQTT, the AI
+  assistant and AI Lab, MCP server mode, the capture bridge, the OS keychain
+  banner, WebSocket ping and permessage-deflate, and the existing
+  `isCapableHere(…, isElectron())` sites) now calls `hasCapability('<key>')`
+  from `src/lib/shared/capabilityHere.ts`, so the answer comes from the same
+  row as the "Desktop only" badges and `docs/CAPABILITY_MATRIX.md`. No
+  behaviour changes on web, self-host or desktop. A new architecture ratchet
+  caps `isElectron()` calls in `src/` (112, down from 150) and may only go
+  down (ADR 0017 amendment, 2026-12-11).
+- **Smaller web entry chunk.** Every protocol except HTTP now registers a light
+  entry (metadata, defaults, variable injection, tab connection binding) and
+  loads its runtime on first use: the gRPC (protobuf codecs, Connect /
+  gRPC-Web), GraphQL, MCP, SSE and WebSocket runners, and the WebSocket,
+  Socket.IO, SSE, Kafka and MQTT connection managers. The desktop-only update
+  and keychain banners and the AI Lab agent runner no longer ship in the web
+  entry either. The entry drops from 849 kB to 728 kB (brotli, as
+  `npm run size` measures it), and the `.size-limit.json` budget goes from
+  850 KB to 745 KB.
 
 ### Fixed
 

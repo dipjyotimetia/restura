@@ -16,11 +16,11 @@ import {
   normalizeBinaryMetadata,
 } from '@shared/protocol/grpc-request-policy';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@shared/protocol/grpc-status';
+import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import { base64ToBytes, bytesToBase64 } from '@shared/protocol/grpc-web-framing';
 import {
   collectGrpcWebEvents,
   executeGrpcWebProxy,
-  type GrpcWebEndEvent,
   type GrpcWebEvent,
 } from '@shared/protocol/grpc-web-proxy';
 import type { Fetcher } from '@shared/protocol/types';
@@ -32,13 +32,20 @@ import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
-import type { ExecuteOptions, ExecuteOutcome } from './types';
+import {
+  executeConnectStream,
+  executeGrpcWebServerStream,
+  grpcWebFailure,
+  type ServerStreamTarget,
+} from './grpc-stream';
+import type { ExecuteOptions, ExecuteOutcome, GrpcStatusInfo } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
 
 /**
  * gRPC executor. Honours the request's pinned `wireProtocol` (#914):
  *  - absent / `connect` → the shared `executeGrpcProxy` (Connect JSON over
- *    HTTP — schema-less, so the persisted `schema` snapshot is unused). Unlike
+ *    HTTP — schema-less, so the persisted `schema` snapshot is unused; a
+ *    server stream goes through `executeConnectServerStream`). Unlike
  *    desktop "auto" there is no native-gRPC attempt; when a server refuses the
  *    Connect protocol (HTTP 404/415, no Connect error body) the failure says so
  *    explicitly instead of passing as a generic UNKNOWN.
@@ -52,14 +59,15 @@ import { preflightRefusal, refusedOutcome } from './variable-guard';
  * The CLI's `undiciFetcher` is the same one the HTTP path uses.
  *
  * Pre-flight policy shared with the app (`shared/protocol/grpc-request-policy`):
- * auth types gRPC can't apply (SigV4, OAuth 1.0, WSSE, Digest, NTLM) fail with
- * FAILED_PRECONDITION instead of going out unauthenticated (#900), and
- * metadata over 16 KiB fails with INVALID_ARGUMENT (#895).
+ * auth types gRPC can't apply (SigV4, OAuth 1.0, Digest, NTLM) fail with
+ * FAILED_PRECONDITION instead of going out unauthenticated (#900); WSSE is
+ * signed per call into the `x-wsse` metadata (#1098). Metadata over 16 KiB
+ * fails with INVALID_ARGUMENT (#895).
  *
- * Only unary methods are supported: the shared proxy is unary-only. Streaming
- * methods (server / client / bidi) fail explicitly rather than silently
- * downgrading to unary, which previously returned partial/incorrect data with
- * no warning in CI.
+ * Unary and server-streaming methods run (#1099, see `grpc-stream.ts`): a
+ * server stream's messages are collected until the trailers. Client and bidi
+ * streaming need a duplex HTTP/2 body the CLI has no transport for, so they
+ * fail explicitly rather than silently downgrading to unary.
  */
 export async function executeGrpc(
   item: LoadedRequest,
@@ -78,10 +86,8 @@ export async function executeGrpc(
     service: resolveVarsDeep(raw.service ?? '', opts.vars),
     method: resolveVarsDeep(raw.method ?? '', opts.vars),
   };
-  if (req.methodType && req.methodType !== 'unary') {
-    return refusedOutcome(
-      `The CLI does not support ${req.methodType} gRPC methods yet (unary only). Run streaming methods from the desktop app.`
-    );
+  if (req.methodType === 'client-streaming' || req.methodType === 'bidirectional-streaming') {
+    return refusedOutcome(clientStreamingRefusal(req.methodType));
   }
   const unsupportedAuth = grpcUnsupportedAuthMessage(req.auth);
   if (unsupportedAuth) {
@@ -132,8 +138,9 @@ export async function executeGrpc(
 
   const start = Date.now();
   try {
-    // Header-based auth (Bearer / Basic / API-key / OAuth2) → gRPC metadata.
-    // gRPC has no query channel, so api-key `in: query` is unsupported here.
+    // Header-based auth (Bearer / Basic / API-key / OAuth2, and WSSE as a fresh
+    // per-call UsernameToken, #1098) → gRPC metadata. gRPC has no query channel,
+    // so api-key `in: query` is unsupported here.
     const varResolvedAuth = req.auth
       ? resolveAuthVariables(req.auth, (text) => resolveVarsDeep(text, opts.vars))
       : req.auth;
@@ -145,7 +152,7 @@ export async function executeGrpc(
       externalMaterializedAuth,
       oauth2TokenOptions(opts)
     );
-    applyAuthHeaders(resolvedAuth, metadata, {});
+    applyAuthHeaders(resolvedAuth, metadata, {}, { signWsse: true });
     // `*-bin` values travel base64-encoded (same rule as the app).
     Object.assign(metadata, normalizeBinaryMetadata(metadata));
     const metadataError = grpcMetadataSizeError(metadata);
@@ -156,6 +163,10 @@ export async function executeGrpc(
       : guardedUndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true);
     if (req.wireProtocol === 'grpc-web' || req.wireProtocol === 'grpc-web-text') {
       return await executeGrpcWeb(req, url, metadata, parsedMessage, fetcher, opts, start);
+    }
+    if (req.methodType === 'server-streaming') {
+      const target = streamTarget(req, url, metadata, opts);
+      return await executeConnectStream(target, parsedMessage, fetcher, opts, start);
     }
 
     const result = await executeGrpcProxy(
@@ -192,7 +203,7 @@ export async function executeGrpc(
           typeof result.response.data === 'string'
             ? result.response.data
             : JSON.stringify(result.response.data),
-        grpcStatus: { code: grpcCode, message: result.response.grpcStatusText },
+        grpcStatus: statusInfo(grpcCode, result.response.grpcStatusText, result.response),
         ...(passed
           ? {}
           : {
@@ -225,7 +236,7 @@ export async function executeGrpc(
       bodyBytes: payload.size,
       responseHeaders: payload.headers,
       responseTrailers: payload.trailers,
-      grpcStatus: { code: payload.grpcStatus, message: payload.grpcStatusText },
+      grpcStatus: statusInfo(payload.grpcStatus, payload.grpcStatusText, payload),
       errorMessage: connectFailureMessage(payload.grpcStatusText, payload.data, req.wireProtocol),
       ...failure,
     };
@@ -262,6 +273,42 @@ function connectFailureMessage(
   return `gRPC ${statusText}${reason ? `: ${reason}` : ''}${note}`;
 }
 
+/** Client and bidi streaming: refused, with what the CLI does run. */
+function clientStreamingRefusal(kind: string): string {
+  return (
+    `The CLI does not support ${kind} gRPC methods: client and bidi streaming need an HTTP/2 transport the CLI does not have. ` +
+    'Unary and server-streaming methods run; run this one from the desktop app.'
+  );
+}
+
+/** The `grpcStatus` of an outcome, with the error's decoded details when sent (#1100). */
+function statusInfo(
+  code: number,
+  message: string,
+  response: { statusDetails?: GrpcStatusDetail[] }
+): GrpcStatusInfo {
+  return {
+    code,
+    message,
+    ...(response.statusDetails?.length ? { details: response.statusDetails } : {}),
+  };
+}
+
+function streamTarget(
+  req: GrpcRequest,
+  url: string,
+  metadata: Record<string, string>,
+  opts: ExecuteOptions
+): ServerStreamTarget {
+  return {
+    url,
+    service: req.service,
+    method: req.method,
+    metadata,
+    timeout: req.timeout && req.timeout > 0 ? req.timeout : opts.timeoutMs,
+  };
+}
+
 function grpcFailure(code: GrpcStatusCode, message: string, durationMs = 0): ExecuteOutcome {
   const name = GrpcStatusCodeName[code] ?? 'UNKNOWN';
   return {
@@ -272,28 +319,6 @@ function grpcFailure(code: GrpcStatusCode, message: string, durationMs = 0): Exe
     grpcStatus: { code, message: name },
     errorMessage: `gRPC ${name}: ${message}`,
   };
-}
-
-/**
- * Classify a gRPC-Web end the shared core produced itself: no HTTP answer and
- * UNAVAILABLE / DEADLINE_EXCEEDED is a transport failure; RESOURCE_EXHAUSTED
- * with no trailers is the CLI's response-size cap (a server-sent status always
- * carries `grpc-status` in its trailers), a refusal.
- */
-function grpcWebFailure(
-  end: GrpcWebEndEvent,
-  answered: boolean
-): Pick<ExecuteOutcome, 'refused' | 'transportError'> {
-  const coreVerdict = Object.keys(end.trailers).length === 0;
-  if (
-    !answered &&
-    (end.grpcStatus === GrpcStatusCode.UNAVAILABLE ||
-      end.grpcStatus === GrpcStatusCode.DEADLINE_EXCEEDED)
-  ) {
-    return { transportError: true };
-  }
-  if (coreVerdict && end.grpcStatus === GrpcStatusCode.RESOURCE_EXHAUSTED) return { refused: true };
-  return {};
 }
 
 const NO_SCHEMA =
@@ -310,7 +335,7 @@ function methodFromSnapshot(snapshot: GrpcSchemaSnapshot | undefined, req: GrpcR
 }
 
 /**
- * One unary gRPC-Web call through the shared orchestrator (framing, SSRF,
+ * One gRPC-Web call (unary here; server streaming in `grpc-stream.ts`) through the shared orchestrator (framing, SSRF,
  * header policy, deadline, size cap, status resolution). Schema-side work —
  * JSON ⇄ protobuf — uses the request's persisted snapshot, as the web app's
  * `makeGrpcWebRequest` does. Unknown request keys are rejected (the shared
@@ -334,11 +359,9 @@ async function executeGrpcWeb(
       err instanceof Error ? err.message : String(err)
     );
   }
-  if (callKindOf(method) !== 'unary') {
-    return grpcFailure(
-      GrpcStatusCode.UNIMPLEMENTED,
-      `The CLI does not support ${callKindOf(method)} gRPC methods yet (unary only).`
-    );
+  const kind = callKindOf(method);
+  if (kind === 'client-streaming' || kind === 'bidirectional-streaming') {
+    return grpcFailure(GrpcStatusCode.UNIMPLEMENTED, clientStreamingRefusal(kind));
   }
   let encoded: string;
   try {
@@ -351,19 +374,15 @@ async function executeGrpcWeb(
     );
   }
 
-  const result = executeGrpcWebProxy(
-    {
-      url,
-      service: req.service,
-      method: req.method,
-      metadata,
-      message: encoded,
-      timeout: req.timeout && req.timeout > 0 ? req.timeout : opts.timeoutMs,
-      format: req.wireProtocol === 'grpc-web-text' ? 'text' : 'binary',
-    },
-    fetcher,
-    { allowLocalhost: opts.allowLocalhost, allowPrivateIPs: opts.allowPrivateIps === true }
-  );
+  const target = streamTarget(req, url, metadata, opts);
+  const format = req.wireProtocol === 'grpc-web-text' ? 'text' : 'binary';
+  if (kind === 'server-streaming') {
+    return executeGrpcWebServerStream(target, method, encoded, format, fetcher, opts, start);
+  }
+  const result = executeGrpcWebProxy({ ...target, message: encoded, format }, fetcher, {
+    allowLocalhost: opts.allowLocalhost,
+    allowPrivateIPs: opts.allowPrivateIps === true,
+  });
   if (!result.ok) {
     return {
       status: result.status,
@@ -421,7 +440,7 @@ async function executeGrpcWeb(
     responseHeaders: collected.headers,
     responseTrailers: end.trailers,
     responseBody: JSON.stringify(passed ? body : { error: end.grpcMessage ?? end.grpcStatusText }),
-    grpcStatus: { code: end.grpcStatus, message: end.grpcStatusText },
+    grpcStatus: statusInfo(end.grpcStatus, end.grpcStatusText, end),
     ...(passed
       ? {}
       : {

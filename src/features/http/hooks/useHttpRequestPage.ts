@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { useCallback } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { useRequestAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
@@ -54,6 +54,7 @@ import type {
   RequestBody,
   RequestSettings,
 } from '@/types';
+import { ensureTabCloseWatcher, inFlightSends } from './inFlightSends';
 
 /**
  * Capture the headers the request actually went out with for the Console:
@@ -120,14 +121,6 @@ function reportFailure(originTabId: string, message: string, announce: (error: s
   toast.dismiss('request');
   announce(failureTitle(message, isElectron()));
 }
-
-/**
- * One in-flight send per tab: tabId → its abort controller. Module-scoped so a
- * request keeps its controller across a builder remount (switching to a gRPC
- * tab and back), and per tab so Cancel only aborts the visible tab's send and
- * other tabs can send meanwhile. Doubles as the synchronous in-flight latch.
- */
-const inFlightSends = new Map<string, AbortController>();
 
 /**
  * `raw` set aside when a body type switch crosses the binary boundary, keyed
@@ -289,18 +282,6 @@ export function useHttpRequestPage() {
 
   // Cancels the active tab's send in flight, or else its running stream. The
   // executor honours the abort signal end to end.
-  // Closing a tab aborts its in-flight send: otherwise its scripts, cookie writes
-  // and history entry would still run for a tab the user already dismissed.
-  useEffect(
-    () =>
-      useRequestStore.subscribe((state) => {
-        for (const [tabId, controller] of inFlightSends) {
-          if (!state.tabs.some((tab) => tab.id === tabId)) controller.abort();
-        }
-      }),
-    []
-  );
-
   const cancelRequest = useCallback(() => {
     const tabId = useRequestStore.getState().activeTabId;
     if (!tabId) return;
@@ -332,6 +313,7 @@ export function useHttpRequestPage() {
     useActiveStreamStore.getState().stop(originTabId);
     useCancelledSendStore.getState().clear(originTabId); // and its "Cancelled after" notice
 
+    ensureTabCloseWatcher();
     const controller = new AbortController();
     inFlightSends.set(originTabId, controller);
     setLoading(true, originTabId);
@@ -432,6 +414,7 @@ export function useHttpRequestPage() {
           globalSettings,
           resolveVariables: resolveForSend,
           collectionVars,
+          ...(collection ? { scriptCollectionId: collection.id } : {}),
           signal: controller.signal,
         });
         resolvedUrl = streaming.sentUrl;
@@ -498,6 +481,7 @@ export function useHttpRequestPage() {
         globalSettings,
         resolveVariables: resolveForSend,
         collectionVars,
+        ...(collection ? { scriptCollectionId: collection.id } : {}),
         signal: controller.signal,
         honorSkipRequest: true,
       });

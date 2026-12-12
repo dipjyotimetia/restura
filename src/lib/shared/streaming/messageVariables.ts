@@ -11,14 +11,24 @@
  *  - `display` — what the transcript shows: identical, except values of
  *                variables marked secret are replaced with `SECRET_MASK`.
  *
- * Desktop secret *handles* never reach the renderer, so tokens that only
- * resolve to a handle stay literal and are reported as unresolved. So are unknown
- * names that read as variables; other unknown tokens (`{{#if a}}`, `{{"k":1}}`)
- * are plain text, sent as written with no warning. Resolution
- * is single-pass over the original text — a substituted value is never itself
- * re-expanded — and nothing here writes back to any store.
+ * Desktop secret *handles* never reach the renderer. By default a token that
+ * only resolves to a handle stays literal and is reported as unresolved. With
+ * `deferSecrets` (a desktop transport whose Electron main resolves handles at
+ * the wire edge, ADR-0007) it stays literal in both copies — the transcript
+ * shows `{{name}}`, never the value — and is listed in `secretRefs` for main.
+ * Unknown names that read as variables are reported too; other unknown tokens
+ * (`{{#if a}}`, `{{"k":1}}`) are plain text, sent as written with no warning.
+ * Resolution is single-pass over the original text — a substituted value is
+ * never itself re-expanded — and nothing here writes back to any store.
  */
 
+import type { SecretValue } from '@shared/secrets/secret-ref';
+import {
+  encodeForJsonContext,
+  newJsonStringState,
+  scanJsonString,
+} from '@shared/variables/json-string-scan';
+import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { applyDynamicVariables } from '@/lib/shared/dynamicVariables';
 import { findVariableTokens, isPlainVariableName } from '@/lib/shared/variableTokens';
@@ -31,6 +41,8 @@ export interface StreamingVariableScope {
   secretNames: ReadonlySet<string>;
   /** Names that resolve only to a desktop secret handle (no renderer value). */
   handleNames: ReadonlySet<string>;
+  /** The opaque SecretRef for each handle name, passed to main on desktop. */
+  secretVariables?: Readonly<Record<string, SecretValue>>;
 }
 
 export interface ResolvedStreamingText {
@@ -40,6 +52,13 @@ export interface ResolvedStreamingText {
   unresolved: string[];
   /** True when at least one secret value was substituted into `wire`. */
   usedSecret: boolean;
+  /** `deferSecrets` only: distinct handle names left as tokens for main to resolve. */
+  secretRefs: string[];
+  /**
+   * `deferSecrets` only: set when a substituted value carried a secret-handle
+   * token. Main cannot tell where a token came from, so the send is refused.
+   */
+  refusal?: string;
 }
 
 /**
@@ -56,6 +75,7 @@ export function getActiveStreamingVariableScope(): StreamingVariableScope {
     values,
     secretNames: new Set(secretNames ?? []),
     handleNames: new Set(Object.keys(secretVariables)),
+    secretVariables,
   };
 }
 
@@ -67,15 +87,25 @@ export interface ResolveStreamingOptions {
    * (unquoted numbers / objects keep working).
    */
   json?: boolean;
+  /**
+   * Keep secret-handle tokens for Electron main instead of reporting them
+   * unresolved. Only for a send whose transport hands `secretRefs` to main.
+   */
+  deferSecrets?: boolean;
 }
 
-/** Advance the "inside a JSON string literal" state across `segment`. */
-function scanJsonString(segment: string, state: { inString: boolean; escaped: boolean }): void {
-  for (const ch of segment) {
-    if (state.escaped) state.escaped = false;
-    else if (ch === '\\' && state.inString) state.escaped = true;
-    else if (ch === '"') state.inString = !state.inString;
+/** The SecretRefs main needs for `names` (unknown names are skipped). */
+export function pickSecretVariables(
+  scope: StreamingVariableScope,
+  names: Iterable<string>
+): Record<string, SecretValue> {
+  const out: Record<string, SecretValue> = {};
+  const refs = scope.secretVariables ?? {};
+  for (const name of names) {
+    const ref = refs[name];
+    if (ref !== undefined && Object.hasOwn(refs, name)) out[name] = ref;
   }
+  return out;
 }
 
 export function resolveStreamingText(
@@ -85,7 +115,7 @@ export function resolveStreamingText(
 ): ResolvedStreamingText {
   const tokens = findVariableTokens(text);
   if (tokens.length === 0) {
-    return { wire: text, display: text, unresolved: [], usedSecret: false };
+    return { wire: text, display: text, unresolved: [], usedSecret: false, secretRefs: [] };
   }
 
   let wire = '';
@@ -93,7 +123,10 @@ export function resolveStreamingText(
   let cursor = 0;
   let usedSecret = false;
   const unresolved: string[] = [];
-  const json = { inString: false, escaped: false };
+  const written: string[] = [];
+  const refs = scope.secretVariables;
+  const isHandle = (name: string) => refs !== undefined && Object.hasOwn(refs, name);
+  const json = newJsonStringState();
   // A substituted value is encoded for its context, so it leaves the string
   // state alone. A token left literal stays on the wire, and the grammar lets it
   // hold quotes (`{{a"b}}`), so its text advances the state like any other.
@@ -108,8 +141,7 @@ export function resolveStreamingText(
     if (!reportable) return;
     if (!unresolved.includes(name)) unresolved.push(name);
   };
-  const encode = (value: string) =>
-    options.json && json.inString ? JSON.stringify(value).slice(1, -1) : value;
+  const encode = (value: string) => encodeForJsonContext(value, !!options.json && json.inString);
 
   for (const token of tokens) {
     const raw = text.slice(token.start, token.end);
@@ -144,12 +176,48 @@ export function resolveStreamingText(
       continue;
     }
 
+    if (options.deferSecrets && isHandle(name)) {
+      written.push(name);
+      keepLiteral(raw);
+      continue;
+    }
+
     report(name);
     keepLiteral(raw);
   }
 
   const rest = text.slice(cursor);
-  return { wire: wire + rest, display: display + rest, unresolved, usedSecret };
+  wire += rest;
+  const secretRefs = [...new Set(written)];
+  const refusal = options.deferSecrets ? smuggledSecret(wire, written, isHandle) : undefined;
+  return {
+    wire,
+    display: display + rest,
+    unresolved,
+    usedSecret,
+    secretRefs,
+    ...(refusal ? { refusal } : {}),
+  };
+}
+
+/**
+ * Main substitutes every handle token in the wire text, so the wire must hold
+ * exactly the tokens written in the field: one a value brought in (or that a
+ * value completed with the text around it) is refused, as on the HTTP path.
+ */
+function smuggledSecret(
+  wire: string,
+  written: readonly string[],
+  isHandle: (name: string) => boolean
+): string | undefined {
+  const onWire = findVariableTokens(wire)
+    .map((token) => token.name)
+    .filter(isHandle);
+  if (onWire.length === written.length && onWire.every((name, i) => name === written[i])) {
+    return undefined;
+  }
+  const extra = onWire.find((name, i) => written[i] !== name) ?? written[0] ?? '';
+  return new SecretVariableReferenceError('A variable', extra).message;
 }
 
 export function formatUnresolvedWarning(names: readonly string[]): string {

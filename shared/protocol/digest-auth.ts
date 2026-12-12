@@ -240,10 +240,20 @@ export async function buildDigestAuthorization(
 
 /**
  * The request-target as it goes on the wire: everything after the authority,
- * minus the fragment. String-based (not `new URL`) so an `encodeUrl: false`
- * URL keeps its raw bytes — the digest `uri` must match what the server sees.
+ * minus the fragment. Every fetcher (fetch() on the Worker and self-host,
+ * undici `request()` on Electron and the CLI) parses the URL string with the
+ * WHATWG parser and sends `pathname + search`, so an `encodeUrl: false` URL
+ * still has its spaces, quotes and `<>` escaped on the wire. The digest `uri`
+ * must match what the server sees, so it is taken from the same parse. A URL
+ * the parser refuses falls back to the raw text after the authority.
  */
 export function requestTargetOf(url: string): string {
+  try {
+    const parsed = new URL(url);
+    return `${parsed.pathname || '/'}${parsed.search}`;
+  } catch {
+    // fall through to the string form
+  }
   const rest = url.replace(/^[a-z][a-z0-9+.-]*:\/\/[^/?#]*/i, '').replace(/#[\s\S]*$/, '');
   if (rest === '') return '/';
   return rest.startsWith('?') ? `/${rest}` : rest;

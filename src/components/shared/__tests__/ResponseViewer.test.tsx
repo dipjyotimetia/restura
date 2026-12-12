@@ -191,7 +191,8 @@ describe('ResponseViewer HTML preview', () => {
     fireEvent.click(screen.getByRole('tab', { name: /Cookies/ }));
     expect(screen.getByText('session')).toBeInTheDocument();
     expect(screen.getByText('abc')).toBeInTheDocument();
-    expect(screen.getByText('HttpOnly · Secure')).toBeInTheDocument();
+    expect(screen.getByText('HttpOnly')).toBeInTheDocument();
+    expect(screen.getByText('Secure')).toBeInTheDocument();
     expect(screen.getByText('flag')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('tab', { name: 'Timeline' }));

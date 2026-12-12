@@ -6,7 +6,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AgentRuntimeManifest } from '../../commands/agentRuntime.js';
 import { connectCliMcpClient } from '../agentMcpClient.js';
 import { AgentPreflightError } from '../agentPreflightError.js';
-import { resolveCliAgentTools } from '../agentTools.js';
+import { agentToolVariables, resolveCliAgentTools } from '../agentTools.js';
 import type { LoadedRequest } from '../collectionLoader.js';
 import { executeHttp } from '../executors/http.js';
 import type { ExecuteOptions } from '../executors/types.js';
@@ -89,6 +89,51 @@ describe('resolveCliAgentTools', () => {
         dependencies(method)
       )
     ).rejects.toThrow(/GET, HEAD, or OPTIONS/);
+  });
+});
+
+describe('agent tool variables (review #9)', () => {
+  it('layers --env < collection < folder variables, as workflow run does', () => {
+    expect(
+      agentToolVariables(
+        { baseUrl: 'https://env.test', token: 't', region: 'env' },
+        [
+          { key: 'baseUrl', value: 'https://collection.test' },
+          { key: 'region', value: 'collection' },
+          { key: 'off', value: 'x', enabled: false },
+        ],
+        { region: 'folder' }
+      )
+    ).toEqual({ baseUrl: 'https://collection.test', token: 't', region: 'folder' });
+  });
+
+  it('sends a saved request tool with collection and folder variables', async () => {
+    const deps = dependencies();
+    deps.loadCollection.mockResolvedValue({
+      meta: { variables: [{ key: 'baseUrl', value: 'https://api.example.test' }] },
+      requests: [
+        {
+          relativePath: 'Orders/Get orders',
+          folderPath: ['Orders'],
+          folderVariables: { path: '/orders' },
+          type: 'http',
+          request: { id: 'get-orders', method: 'GET' },
+        },
+      ],
+    });
+    const { tools } = await resolveCliAgentTools(
+      [{ kind: 'restura-request', requestId: 'get-orders' }],
+      runtime,
+      { variables: { token: 't' }, environment: {}, timeoutMs: 5_000, allowLocalhost: false },
+      deps
+    );
+    await tools[0]!.execute({}, { signal: new AbortController().signal });
+    expect(deps.executeHttp).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        vars: { token: 't', baseUrl: 'https://api.example.test', path: '/orders' },
+      })
+    );
   });
 });
 

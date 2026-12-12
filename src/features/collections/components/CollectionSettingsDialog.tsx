@@ -27,13 +27,19 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import AuthConfigComponent from '@/features/auth/components/AuthConfig';
 import { loadContractSpec } from '@/features/contracts/lib/specLoader';
+import ScriptPermissionsFields from '@/features/scripts/components/ScriptPermissionsFields';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
+import {
+  readCollectionScriptPermissions,
+  writeCollectionScriptPermissions,
+} from '@/features/scripts/lib/scriptPermissionsStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type {
   AuthConfig,
   Collection,
   CollectionItem,
+  CollectionScriptPermissions,
   ContractSpecSource,
   ScopedVariable,
 } from '@/types';
@@ -64,6 +70,14 @@ interface Props {
 
 type ContractSource = 'none' | ContractSpecSource['source'];
 
+/** Both switches as booleans, so the dirty check ignores absent vs `false`. */
+function permissionsDraft(p: CollectionScriptPermissions): {
+  vault: boolean;
+  fullCookieJar: boolean;
+} {
+  return { vault: p.vault === true, fullCookieJar: p.fullCookieJar === true };
+}
+
 export function CollectionSettingsDialog({ target, onClose }: Props) {
   const updateCollection = useCollectionStore((s) => s.updateCollection);
   const updateCollectionItem = useCollectionStore((s) => s.updateCollectionItem);
@@ -73,6 +87,8 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
   const [docsPreview, setDocsPreview] = useState(false);
   const [preRequestScript, setPreRequestScript] = useState('');
   const [testScript, setTestScript] = useState('');
+  // Kept in local settings, not on the collection (see scriptPermissions.ts).
+  const [scriptPermissions, setScriptPermissions] = useState<CollectionScriptPermissions>({});
   const [description, setDescription] = useState('');
   const [contractSource, setContractSource] = useState<ContractSource>('none');
   const [contractUrl, setContractUrl] = useState('');
@@ -94,6 +110,10 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
     setContractUrl(source.contractSpec?.url ?? '');
     setContractInline(source.contractSpec?.inline ?? '');
     setVariables(source.variables ?? []);
+    const seededPermissions = permissionsDraft(
+      target.scope === 'collection' && targetId ? readCollectionScriptPermissions(targetId) : {}
+    );
+    setScriptPermissions(seededPermissions);
     setDocsPreview(false);
     const seededDescription =
       target.scope === 'collection' ? (target.collection.description ?? '') : '';
@@ -105,6 +125,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
         variables: source.variables ?? [],
         preRequestScript: source.preRequestScript ?? '',
         testScript: source.testScript ?? '',
+        scriptPermissions: seededPermissions,
         description: seededDescription,
         contractSource: source.contractSpec?.source ?? 'none',
         contractUrl: source.contractSpec?.url ?? '',
@@ -123,6 +144,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
         variables,
         preRequestScript,
         testScript,
+        scriptPermissions: permissionsDraft(scriptPermissions),
         description,
         contractSource,
         contractUrl,
@@ -191,6 +213,7 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
         variables: variables.length > 0 ? variables : undefined,
         description: description.trim() ? description : undefined,
       });
+      writeCollectionScriptPermissions(target.collection.id, scriptPermissions);
     } else {
       updateCollectionItem(target.collectionId, target.item.id, {
         ...common,
@@ -298,6 +321,12 @@ export function CollectionSettingsDialog({ target, onClose }: Props) {
                 onPreRequestScriptChange={setPreRequestScript}
                 onTestScriptChange={setTestScript}
               />
+              {isCollection && (
+                <ScriptPermissionsFields
+                  value={scriptPermissions}
+                  onChange={setScriptPermissions}
+                />
+              )}
             </TabsContent>
 
             {isCollection && (

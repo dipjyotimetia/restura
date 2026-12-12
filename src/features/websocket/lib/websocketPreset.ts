@@ -1,8 +1,8 @@
 /**
  * WebSocket connection ⇄ collection item (#1209).
  *
- * The item captures the connection settings, handshake headers, subprotocols,
- * the composer draft and the saved messages — stored unresolved. Live state
+ * The item captures the connection settings, handshake headers and auth,
+ * subprotocols, the composer draft and the saved messages — stored unresolved. Live state
  * (status, message log, negotiated params, ping RTT) is never captured.
  */
 
@@ -53,6 +53,7 @@ export function webSocketPresetFromConnection(
           },
         }
       : {}),
+    ...(conn.auth && conn.auth.type !== 'none' ? { auth: structuredClone(conn.auth) } : {}),
   };
 }
 
@@ -80,6 +81,7 @@ export function applyWebSocketPreset(connectionId: string, preset: WebSocketRequ
     store.patchControlState(connectionId, { perMessageDeflate: o.perMessageDeflate });
   }
   if (preset.frameAssertion) store.setFrameAssertion(connectionId, { ...preset.frameAssertion });
+  store.setAuth(connectionId, preset.auth ? structuredClone(preset.auth) : { type: 'none' });
   if (o.maxReconnectAttempts !== undefined || o.reconnectDelay !== undefined) {
     useWebSocketStore.setState((state) => {
       const conn = state.connections[connectionId];

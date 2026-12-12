@@ -51,9 +51,16 @@ describe('deriveEncryptedKey', () => {
 
     expect(key).toMatch(HEX64);
     expect(safeStorage.encryptStringAsync).toHaveBeenCalledWith(key);
+    // Written to a temp file and renamed into place: a crash mid-write never
+    // leaves a truncated key file behind.
     expect(fs.writeFileSync).toHaveBeenCalledWith(
-      '/tmp/test-userData/k1.bin',
-      Buffer.from('cipher')
+      expect.stringMatching(/^\/tmp\/test-userData\/k1\.bin\..+\.tmp$/),
+      Buffer.from('cipher'),
+      { mode: 0o600 }
+    );
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/tmp\/test-userData\/k1\.bin\..+\.tmp$/),
+      '/tmp/test-userData/k1.bin'
     );
     expect(getKeyStoreStatus().plaintextStores).not.toContain('store-1');
   });
@@ -68,9 +75,15 @@ describe('deriveEncryptedKey', () => {
 
     expect(key).toMatch(HEX64);
     expect(safeStorage.encryptStringAsync).not.toHaveBeenCalled();
-    expect(fs.writeFileSync).toHaveBeenCalledWith('/tmp/test-userData/k2.bin', key, {
-      mode: 0o600,
-    });
+    expect(fs.writeFileSync).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/tmp\/test-userData\/k2\.bin\..+\.tmp$/),
+      key,
+      { mode: 0o600 }
+    );
+    expect(fs.renameSync).toHaveBeenCalledWith(
+      expect.stringMatching(/^\/tmp\/test-userData\/k2\.bin\..+\.tmp$/),
+      '/tmp/test-userData/k2.bin'
+    );
     const status = getKeyStoreStatus();
     expect(status.mode).toBe('plaintext');
     expect(status.plaintextStores).toContain('store-2');

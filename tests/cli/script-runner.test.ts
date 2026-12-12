@@ -106,6 +106,24 @@ function sseItem(): LoadedRequest {
   return { relativePath: 'feeds/events.sse', folderPath: ['feeds'], type: 'sse', request };
 }
 
+function wsItem(): LoadedRequest {
+  return {
+    relativePath: 'live/socket.ws',
+    folderPath: ['live'],
+    type: 'websocket',
+    request: {
+      id: 'w1',
+      name: 'Socket',
+      type: 'websocket',
+      url: 'ws://{{host}}/live',
+      protocols: [],
+      headers: [],
+      message: { body: '' },
+      templates: [],
+    },
+  } as unknown as LoadedRequest;
+}
+
 const outcome = (extra: Partial<ExecuteOutcome> = {}): ExecuteOutcome => ({
   status: 201,
   passed: true,
@@ -376,6 +394,52 @@ describe('runTestScript — the response a test script sees', () => {
     expect(result.assertions).toHaveLength(2);
   });
 
+  it('gRPC server stream: the retained messages are response.messages, parsed (#1099)', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('count', () => rs.expect(response.messages).to.have.length(2));
+      rs.test('parsed', () => rs.expect(response.messages[1].n).to.equal(2));
+      rs.test('no details on OK', () => rs.expect(response.statusDetails).to.equal(undefined));
+      `,
+      grpcItem({}, { methodType: 'server-streaming' }),
+      outcome({
+        status: 200,
+        grpcStatus: { code: 0, message: 'OK' },
+        grpcStream: { received: 3, retained: 2, dropped: 1, messages: [{ n: 1 }, { n: 2 }] },
+      }),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(3);
+  });
+
+  it('gRPC error: decoded google.rpc.Status details are response.statusDetails (#1100)', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('one detail', () => rs.expect(response.statusDetails).to.have.length(1));
+      rs.test('type', () => rs.expect(response.statusDetails[0].type).to.equal('google.rpc.ErrorInfo'));
+      rs.test('value', () => rs.expect(response.statusDetails[0].value.reason).to.equal('QUOTA'));
+      rs.test('no stream messages on unary', () => rs.expect(response.messages).to.equal(undefined));
+      `,
+      grpcItem(),
+      outcome({
+        status: 200,
+        grpcStatus: {
+          code: 8,
+          message: 'quota',
+          details: [{ type: 'google.rpc.ErrorInfo', value: { reason: 'QUOTA' } }],
+        },
+      }),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(4);
+  });
+
   it('reports a failing assertion with its message', async () => {
     const result = await runTestScript(
       `rs.test('wrong status', () => rs.expect(response.status).to.equal(200));`,
@@ -387,6 +451,110 @@ describe('runTestScript — the response a test script sees', () => {
     expect(result.assertions).toHaveLength(1);
     expect(result.assertions[0]).toMatchObject({ name: 'wrong status', passed: false });
     expect(result.assertions[0]?.error).toMatch(/201/);
+  });
+});
+
+describe('runTestScript — the stream a test script sees (SSE / WebSocket)', () => {
+  const streamOutcome = (
+    events: ExecuteOutcome['streamEvents'],
+    extra: Partial<ExecuteOutcome> = {}
+  ) => outcome({ status: 200, responseBody: undefined, streamEvents: events, ...extra });
+
+  it('SSE: every event is a message (JSON parsed, text and blank payloads kept) and the body joins them', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('count', () => rs.expect(response.messages.length).to.equal(4));
+      rs.test('json parsed', () => rs.expect(response.messages[0].n).to.equal(1));
+      rs.test('text kept', () => rs.expect(response.messages[1]).to.equal('done'));
+      rs.test('blank kept as is', () => rs.expect(response.messages[2]).to.equal('  '));
+      rs.test('broken json kept', () => rs.expect(response.messages[3]).to.equal('{oops'));
+      rs.test('body', () => rs.expect(response.body).to.equal('{"n":1}\\ndone\\n  \\n{oops'));
+      `,
+      sseItem(),
+      streamOutcome([
+        { event: 'message', data: '{"n":1}', timestamp: 1 },
+        { event: 'end', data: 'done', timestamp: 2 },
+        { data: '  ', timestamp: 3 },
+        { event: 'message', data: '{oops', timestamp: 4 },
+      ]),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(6);
+  });
+
+  it('WebSocket: only received frames count, the open/close markers are left out', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('count', () => rs.expect(response.messages.length).to.equal(1));
+      rs.test('frame', () => rs.expect(response.messages[0].ok).to.equal(true));
+      rs.test('body', () => rs.expect(response.body).to.equal('{"ok":true}'));
+      `,
+      wsItem(),
+      streamOutcome(
+        [
+          { event: 'open', data: '', timestamp: 1 },
+          { event: 'message', data: '{"ok":true}', timestamp: 2 },
+          { event: 'close', data: '', timestamp: 3 },
+        ],
+        { status: 101 }
+      ),
+      vars,
+      runCtx()
+    );
+    expect(result.errors).toEqual([]);
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(3);
+  });
+
+  it('a saved response body wins over the joined stream payloads', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('body', () => rs.expect(response.body).to.equal('raw'));
+      rs.test('messages', () => rs.expect(response.messages.length).to.equal(1));
+      `,
+      sseItem(),
+      streamOutcome([{ event: 'message', data: 'x', timestamp: 1 }], { responseBody: 'raw' }),
+      vars,
+      runCtx()
+    );
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+  });
+
+  it('a stream with no captured events has an empty body and no messages', async () => {
+    const result = await runTestScript(
+      `
+      rs.test('body', () => rs.expect(response.body).to.equal(''));
+      rs.test('no messages', () => rs.expect(response.messages).to.equal(undefined));
+      `,
+      sseItem(),
+      streamOutcome(undefined),
+      vars,
+      runCtx()
+    );
+    expect(result.assertions.filter((a) => !a.passed)).toEqual([]);
+    expect(result.assertions).toHaveLength(2);
+  });
+});
+
+describe('runPreRequestScript — environment and globals scopes', () => {
+  it('reads the environment from its own values and writes globals into the run map', async () => {
+    const globals: Record<string, string> = { g: 'one' };
+    const pre = await runPreRequestScript(
+      `
+      rs.variables.set('seenEnv', String(rs.environment.get('onlyEnv')));
+      rs.variables.set('seenGlobal', String(rs.globals.get('g')));
+      rs.globals.set('g2', 'two');
+      `,
+      httpItem(),
+      vars,
+      { ...runCtx(), environmentVars: { onlyEnv: 'from-env' }, globals }
+    );
+    expect(pre.errors).toEqual([]);
+    expect(pre.variables).toMatchObject({ seenEnv: 'from-env', seenGlobal: 'one' });
+    expect(globals).toEqual({ g: 'one', g2: 'two' });
   });
 });
 

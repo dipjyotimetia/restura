@@ -108,11 +108,9 @@ export interface RequestExecutorOptions {
   /** `pm.info` metadata. `requestName`/`requestId` default from `request` when omitted. */
   info?: { requestName?: string; requestId?: string; iteration?: number; iterationCount?: number };
   /** `pm.execution.location` metadata (collection/folder run context). */
-  location?: {
-    currentRequestName: string;
-    folderPath: string[];
-    collectionName: string;
-  };
+  location?: { currentRequestName: string; folderPath: string[]; collectionName: string };
+  /** Owning collection: its script permissions gate `rs.vault` and the jar (absent = off). */
+  scriptCollectionId?: string;
   /**
    * Live body progress. When set, the web transport streams the upstream body
    * through the Worker and reports each chunk; desktop reports the buffered

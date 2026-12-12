@@ -72,6 +72,21 @@ describe('process guard', () => {
     );
   });
 
+  it('never shows a blocking dialog in the headless MCP shim: reports on stderr and exits', () => {
+    const spy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const error = vi.fn();
+    installProcessGuards({ error }, { headless: true });
+    const listener = lastListener('uncaughtException') as unknown as (
+      err: unknown,
+      origin: string
+    ) => void;
+    listener(new Error('broken pipe'), 'uncaughtException');
+    expect(showErrorBox).not.toHaveBeenCalled();
+    expect(exit).toHaveBeenCalledWith(1);
+    expect(spy.mock.calls.some((call) => String(call[0]).includes('broken pipe'))).toBe(true);
+    spy.mockRestore();
+  });
+
   it('shows one dialog for an uncaught exception and logs a rejection', () => {
     const error = vi.fn();
     installProcessGuards({ error });

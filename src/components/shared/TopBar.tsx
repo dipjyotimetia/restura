@@ -22,7 +22,8 @@ import { Floater, Kbd } from '@/components/ui/spatial';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { envHostHint } from '@/features/environments/lib/envHint';
-import { CAPABILITIES, isCapableHere } from '@/lib/shared/capabilities';
+import { CAPABILITIES } from '@/lib/shared/capabilities';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { getPlatform, isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { modLabel, shortcutKeys } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
@@ -211,7 +212,7 @@ export function WindowChrome({
           </button>
         </ShortcutTooltip>
 
-        {isCapableHere('ai.basic', isElectron()) ? (
+        {hasCapability('ai.basic') ? (
           onToggleAi && (
             <ChromeIconButton
               label="Toggle AI chat"
@@ -225,7 +226,7 @@ export function WindowChrome({
         )}
         {/* AI Lab is desktop-only; on web the button would dead-end on a
             "not available" page. */}
-        {isCapableHere('aiLab.basic', isElectron()) && (
+        {hasCapability('aiLab.basic') && (
           <ChromeIconButton
             label="Open AI Lab"
             // HashRouter — set the hash directly so the chrome stays presentational

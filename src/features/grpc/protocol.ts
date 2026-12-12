@@ -35,7 +35,6 @@ import {
 } from '@shared/scripts/grpc-script-metadata';
 import { runScriptPhase } from '@shared/scripts/script-phase';
 import { SecretVariableReferenceError } from '@shared/variables/secret-variable-token';
-import { v4 as uuidv4 } from 'uuid';
 import type { ProtocolModule } from '@/features/registry/types';
 import type { PmRunContextOptions } from '@/features/scripts/lib/pmRunContextOptions';
 import {
@@ -44,33 +43,17 @@ import {
 } from '@/features/scripts/lib/pmRunContextOptions';
 import type { ScriptResult } from '@/features/scripts/lib/scriptExecutor';
 import { makeRendererScriptHost } from '@/features/scripts/lib/scriptPhaseHost.renderer';
-import { injectString } from '@/features/workflows/lib/variableHelpers';
 import { escapeRegExp } from '@/lib/shared/escapeRegExp';
 import { isElectron } from '@/lib/shared/platform';
 import { resolveMapText } from '@/lib/shared/resolveRequestScope';
-import type { Response as ApiResponse, GrpcRequest, GrpcResponse, Request } from '@/types';
+import type { Response as ApiResponse, GrpcRequest, GrpcResponse } from '@/types';
 import { makeElectronGrpcRequest, makeProxyGrpcRequest } from './lib/grpcClient';
-import { substituteJsonMessage } from './lib/grpcMessageVars';
 import { reflectionCredentialsFor } from './lib/grpcReflection';
 import { discoverDescriptorsForRequest } from './lib/grpcSchemaSnapshot';
 import { runGrpcStreamCall } from './lib/grpcStreamRun';
 import { isGrpcWebWire, makeGrpcWebRequest } from './lib/grpcWebClient';
 import { applyUnknownFieldPolicy, schemaSourceFromSnapshot } from './lib/unknownFields';
-
-function createDefaultGrpcRequest(): GrpcRequest {
-  return {
-    id: uuidv4(),
-    name: 'New gRPC Request',
-    type: 'grpc',
-    methodType: 'unary',
-    url: '',
-    service: '',
-    method: '',
-    metadata: [],
-    message: '',
-    auth: { type: 'none' },
-  };
-}
+import { grpcProtocolMeta } from './protocolMeta';
 
 function defaultResolveVariables(text: string, vars: Record<string, string>): string {
   let result = text;
@@ -104,31 +87,6 @@ function readProtocolOptions(raw: Record<string, unknown> | undefined): GrpcProt
   if (typeof raw.timeoutMs === 'number') out.timeoutMs = raw.timeoutMs;
   if (typeof raw.useCompression === 'boolean') out.useCompression = raw.useCompression;
   return out;
-}
-
-function injectGrpcVariables(
-  request: Request,
-  variables: Record<string, string>,
-  secretNames?: readonly string[]
-): Request {
-  if (request.type !== 'grpc') return request;
-  const grpc = request as GrpcRequest;
-  const inject = (text: string) => injectString(text, variables, secretNames);
-  return {
-    ...grpc,
-    url: inject(grpc.url),
-    service: inject(grpc.service),
-    method: inject(grpc.method),
-    metadata: grpc.metadata.map((m) => ({
-      ...m,
-      key: inject(m.key),
-      value: inject(m.value),
-    })),
-    // `message` is a JSON string the user authored. Substitute into the raw
-    // text (no re-serialise, so big ints keep their digits), JSON-escaping
-    // values that land inside string literals (G-14).
-    message: substituteJsonMessage(grpc.message, inject),
-  };
 }
 
 type ScriptInfo = NonNullable<GrpcProtocolOptions['info']> & {
@@ -206,7 +164,12 @@ async function runGrpcPreRequestScript(
     iterationData: opts.iterationData,
     info: scriptInfo,
     location: opts.location,
-    host: makeRendererScriptHost({ variables: scriptEnvVars, inheritedHeaders: {}, secretNames }),
+    host: makeRendererScriptHost({
+      variables: scriptEnvVars,
+      inheritedHeaders: {},
+      secretNames,
+      collectionId: opts.collectionId,
+    }),
     absorb: { into: scriptEnvVars, variables: 'always' },
   });
   const skipping = opts.honorSkipRequest && preRequestResult.execution?.skipRequested;
@@ -274,6 +237,7 @@ async function runGrpcTestScript(
       inheritedHeaders: {},
       secretNames,
       judge: true,
+      collectionId: opts.collectionId,
     }),
     response: {
       status: response.grpcStatus ?? 0,
@@ -292,11 +256,7 @@ async function runGrpcTestScript(
 }
 
 export const grpcProtocol: ProtocolModule = {
-  id: 'grpc',
-  label: 'gRPC',
-  tabType: 'grpc',
-  defaultRequest: createDefaultGrpcRequest,
-  injectVariables: injectGrpcVariables,
+  ...grpcProtocolMeta,
   runRequest: async (rawRequest, ctx): Promise<ApiResponse> => {
     if (rawRequest.type !== 'grpc') {
       throw new Error(`gRPC protocol cannot run ${rawRequest.type} request`);
@@ -353,7 +313,7 @@ export const grpcProtocol: ProtocolModule = {
       descriptors = await discoverDescriptorsForRequest(
         resolve(request.url),
         send.service,
-        reflectionCredentialsFor(request, resolve)
+        reflectionCredentialsFor(send, resolve)
       );
     }
     const isStream = request.methodType !== 'unary';

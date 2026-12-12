@@ -27,8 +27,16 @@ import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSyncStore } from '@/store/useSyncStore';
 import { useWorkflowStore } from '@/store/useWorkflowStore';
-import type { Collection, CollectionItem } from '@/types';
+import type { AuthConfig, Collection, CollectionItem } from '@/types';
 import { isBrokerRequest } from '@/types';
+import {
+  authAt,
+  collectionHasAuth,
+  credentialLine,
+  effectiveAuth,
+  subtreeInheritsAuth,
+  urlOriginKey,
+} from '../credentialGuard';
 import { applyRequestPatch, buildRequestFromInput } from '../requestInput';
 import { containsPlaceholder, restoreRedactedPatch } from '../savedRedaction';
 import { collectItemIds, isDescendant, locateItem, someItem } from '../tree';
@@ -137,6 +145,9 @@ function describeRequestLine(request: { type: string; method?: string; url?: str
   return `${method}${request.url ?? ''}`.trim();
 }
 
+const ownAuth = (request: unknown) => (request as { auth?: AuthConfig } | undefined)?.auth;
+const requestUrl = (request: unknown) => (request as { url?: string } | undefined)?.url;
+
 // ---------------------------------------------------------------------------
 // Collections, folders, requests
 // ---------------------------------------------------------------------------
@@ -206,16 +217,20 @@ const createRequest: ToolImpl<ControlToolInput<'create_request'>> = (input, env)
     ...scriptDetails('Pre-request script', input.request.preRequestScript),
     ...scriptDetails('Test script', input.request.testScript),
   ];
+  // Own or folder/collection credentials would go to a URL the agent chose.
+  const auth = effectiveAuth(ownAuth(request), authAt(collection, input.parentFolderId));
   return {
     title: `Create request “${request.name}”`,
     details: [
       `In collection “${collection.name}”`,
       clip(describeRequestLine(request as { type: string; method?: string; url?: string })),
+      ...(auth ? [credentialLine(auth, urlOriginKey(requestUrl(request)))] : []),
       ...scripts,
     ],
     // A script runs with full script powers (variables, vault, cookies,
     // network) on every later send: always shown in full and always asked.
-    alwaysAsk: scripts.length > 0,
+    // So are credentials sent to an agent-written URL.
+    alwaysAsk: scripts.length > 0 || auth !== undefined,
     // Request ids are minted per prepare; bind to the collection instead.
     fingerprint: fingerprint([collection, input]),
     run: () => {
@@ -269,10 +284,26 @@ const updateRequest: ToolImpl<ControlToolInput<'update_request'>> = (input, env)
     safePatch.value
   );
   if (!patched.ok) return refuse(patched.error);
+  // Ask when the patch sends credentials somewhere they did not go before: a
+  // new origin for a request with (inherited) auth, or auth where it had none.
+  const inherited = authAt(located.collection, located.parentId);
+  const authBefore = effectiveAuth(ownAuth(saved), inherited);
+  const authAfter = effectiveAuth(ownAuth(patched.request), inherited);
+  const originAfter = urlOriginKey(requestUrl(patched.request));
+  const redirectsCredentials =
+    authAfter !== undefined &&
+    (authBefore === undefined || urlOriginKey(requestUrl(saved)) !== originAfter);
   return {
     title: `Update request “${located.item.name}”`,
-    details: [`In collection “${located.collection.name}”`, ...describePatch(input.patch)],
-    alwaysAsk: input.patch.preRequestScript !== undefined || input.patch.testScript !== undefined,
+    details: [
+      `In collection “${located.collection.name}”`,
+      ...describePatch(input.patch),
+      ...(redirectsCredentials && authAfter ? [credentialLine(authAfter, originAfter)] : []),
+    ],
+    alwaysAsk:
+      redirectsCredentials ||
+      input.patch.preRequestScript !== undefined ||
+      input.patch.testScript !== undefined,
     fingerprint: fingerprint(located.collection),
     run: () => {
       const snapshot = structuredClone(located.collection);
@@ -325,13 +356,23 @@ const moveItem: ToolImpl<ControlToolInput<'move_item'>> = (input, env) => {
   ) {
     return refuse('Cannot move a folder into itself.');
   }
+  // Requests without their own auth pick up the target's folder/collection auth.
+  const targetAuth = authAt(located.collection, input.targetFolderId);
+  const gainsAuth =
+    targetAuth !== undefined &&
+    subtreeInheritsAuth(located.item) &&
+    fingerprint(targetAuth) !== fingerprint(authAt(located.collection, located.parentId));
   return {
     title: `Move “${located.item.name}”`,
     fingerprint: fingerprint(located.collection),
     details: [
       `In collection “${located.collection.name}”`,
       input.targetFolderId ? 'Into another folder' : 'To the collection root',
+      ...(gainsAuth && targetAuth
+        ? [`Its requests will send the ${targetAuth.type} credentials set there`]
+        : []),
     ],
+    alwaysAsk: gainsAuth,
     run: () => {
       const snapshot = structuredClone(located.collection);
       useCollectionStore
@@ -413,13 +454,16 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
     );
   }
   const name = input.name ?? result.collection.name;
+  // Its auth may name the user's {{variables}}, sent to hosts the agent wrote.
+  const hasAuth = collectionHasAuth(result.collection);
   return {
     title: `Import ${input.format} collection “${name}”`,
     details: [
       `${countRequests(result.collection.items)} request(s)`,
+      ...(hasAuth ? ['Contains auth that is sent with its requests'] : []),
       ...(scripts.length > 0 ? scripts : ['No scripts']),
     ],
-    alwaysAsk: scripts.length > 0,
+    alwaysAsk: scripts.length > 0 || hasAuth,
     // Imports mint fresh ids per parse; bind to the document itself.
     fingerprint: fingerprint(['import', input.format, input.content, input.name]),
     run: async () => {

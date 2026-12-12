@@ -32,6 +32,7 @@ import { loadBrokerTlsFiles } from '../security/broker-tls-files';
 import { getExecutionPolicy } from '../security/execution-policy';
 import { assertMqttBrokerSafe } from '../security/mqtt-broker-guard';
 import { describeSecretHandle, unwrapSecretValueMain } from '../security/secret-handle-store';
+import { endMqttClient } from './mqtt/end-client';
 import { type PendingRequest, runMqttRequest } from './mqtt/request';
 import {
   buildClientOptions,
@@ -116,6 +117,8 @@ interface ActiveMqtt {
   pendingRequests: Map<string, PendingRequest>;
   /** The broker refused CONNACK (bad credentials, not authorized): no retry follows. */
   refused?: string;
+  /** mqtt.js retries after a drop only when this is set (reconnectPeriod > 0). */
+  autoReconnect: boolean;
 }
 
 /**
@@ -229,12 +232,16 @@ function bindClientListeners(entry: ActiveMqtt): void {
 
   client.on('close', () => {
     if (!current()) return;
-    if (entry.refused !== undefined) {
-      // Final: tell the renderer not to show "reconnecting", and drop the
-      // dead entry so publish/subscribe answer "Not connected".
-      emitToEntry(entry, mqttChannel(MQTT_CHANNEL.CLOSE, entry.connectionId), {
-        refused: entry.refused,
-      });
+    if (entry.refused !== undefined || !entry.autoReconnect) {
+      // Final (a refused CONNACK, or auto-reconnect is off so mqtt.js will not
+      // retry): tell the renderer not to show "reconnecting", and drop the
+      // dead entry so publish/subscribe answer "Not connected" and it stops
+      // counting against the connection cap.
+      emitToEntry(
+        entry,
+        mqttChannel(MQTT_CHANNEL.CLOSE, entry.connectionId),
+        entry.refused !== undefined ? { refused: entry.refused } : {}
+      );
       activeConnections.remove(entry.connectionId, entry.webContentsId);
       void endClient(entry);
       return;
@@ -252,18 +259,7 @@ function abortPendingRequests(entry: ActiveMqtt, error: string): void {
 
 export function endClient(entry: ActiveMqtt, force = true): Promise<void> {
   abortPendingRequests(entry, 'Connection closed');
-  return new Promise<void>((resolve) => {
-    try {
-      entry.client.removeAllListeners();
-      // removeAllListeners also strips mqtt.js's own close listener that clears
-      // the connack timer; if it later fires, an 'error' with no listener would
-      // surface as an uncaught exception. Keep a no-op sink attached.
-      entry.client.on('error', () => {});
-      entry.client.end(force, undefined, () => resolve());
-    } catch {
-      resolve();
-    }
-  });
+  return endMqttClient(entry.client, force);
 }
 
 export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): void {
@@ -394,6 +390,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           clientId: cfg.clientId,
           topicAliasMaximum: 0,
           pendingRequests: new Map(),
+          autoReconnect: cfg.autoReconnect,
         };
         if (!activeConnections.tryAdd(connectionId, event.sender, entry)) {
           await endClient(entry);
