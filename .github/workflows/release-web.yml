@@ -24,12 +24,15 @@ on:
         type: string
         required: true
     secrets:
+      # Not required: once these live in the `release` environment, the
+      # caller has none to pass (#1286). release.yml's release-secrets job
+      # still fails the run when one is missing.
       CLOUDFLARE_ACCOUNT_ID:
-        required: true
+        required: false
       CLOUDFLARE_API_TOKEN:
-        required: true
+        required: false
       WORKER_PROXY_TOKEN:
-        required: true
+        required: false
 
 # Read-only by default; each job declares the scopes it needs, within what
 # the calling job in release.yml grants.
@@ -39,6 +42,10 @@ permissions:
 jobs:
   build-web:
     name: Build web for production
+    # Release secrets may be environment secrets of `release`, which allows
+    # only main (#1286). Inside a called workflow the job's environment
+    # secret wins over the one release.yml passes in.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -95,6 +102,10 @@ jobs:
     # so it ships ONLY as part of a manually-dispatched release — never on a
     # bare merge to main. Deploys the freshly-tagged release commit's build.
     needs: [build-web]
+    # Release secrets may be environment secrets of `release`, which allows
+    # only main (#1286). Inside a called workflow the job's environment
+    # secret wins over the one release.yml passes in.
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 20
     concurrency:

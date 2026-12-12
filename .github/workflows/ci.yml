@@ -920,7 +920,10 @@ jobs:
       - name: Deploy SPA and docs previews to Cloudflare Pages
         id: preview
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # Pages-only token (#1286). The production CLOUDFLARE_API_TOKEN moves
+          # into the main-only `release` environment; it is only the fallback
+          # until CLOUDFLARE_PAGES_API_TOKEN is set (docs/CI_CD.md §6).
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           BRANCH_SLUG: ${{ steps.branch.outputs.slug }}
         run: |
@@ -1131,7 +1134,10 @@ jobs:
       # only package code in the job that holds the Cloudflare token.
       - name: Deploy docs site to Cloudflare Pages (docs.restura.dev)
         env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          # Pages-only token (#1286). The production CLOUDFLARE_API_TOKEN moves
+          # into the main-only `release` environment; it is only the fallback
+          # until CLOUDFLARE_PAGES_API_TOKEN is set (docs/CI_CD.md §6).
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_PAGES_API_TOKEN || secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
