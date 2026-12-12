@@ -365,9 +365,8 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
     leafAction: (item, path) => {
       const t = item.request?.type;
       if (t === 'kafka' || t === 'mqtt' || t === 'websocket' || t === 'socketio') {
-        // Connection presets — Kafka / MQTT (#984), WebSocket / Socket.IO (#1209) —
-        // hold no runnable request; the app's runner skips them too. Report the
-        // skip instead of failing.
+        // The app's collection runner skips connection presets. The CLI runs
+        // saved WebSocket items; Kafka, MQTT and Socket.IO are reported as skipped.
         if (t !== 'websocket') {
           reportSkippedPreset(t, path);
           skipped.push({

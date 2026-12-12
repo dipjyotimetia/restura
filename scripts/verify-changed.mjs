@@ -59,6 +59,7 @@ import {
   verifyStatus,
   writeVerifyStamp,
 } from '../.claude/hooks/_shared.mjs';
+import { classifyChanges } from './change-impact.mjs';
 
 const ROOT = join(fileURLToPath(import.meta.url), '..', '..');
 
@@ -71,6 +72,8 @@ const ARCH_ROOTS = ['src/', 'shared/', 'electron/', 'worker/', 'cli/', 'echo/', 
 // Files that define a check. A change that edits them is reviewing itself.
 const CHECK_DEFINITIONS = [
   'scripts/verify-changed.mjs',
+  'scripts/change-impact.mjs',
+  '.github/workflows/ci.yml',
   '.claude/hooks/',
   '.claude/settings.json',
   '.agents/skills/verify/',
@@ -171,15 +174,7 @@ export function planSteps(changed, exists = (f) => existsSync(join(ROOT, f))) {
       'Desktop launch: `npm run electron:compile && npm run electron:smoke:unpacked` (type-check does not launch the app).'
     );
   }
-  if (
-    files.some(
-      (f) =>
-        f.startsWith('shared/protocol/') ||
-        f.startsWith('cli/src/runner/executors/') ||
-        f.startsWith('worker/') ||
-        f.startsWith('electron/main/ipc/')
-    )
-  ) {
+  if (classifyChanges(files).parity) {
     manual.push(
       'Parity: the behaviour must land in web Worker, self-host Node, Electron IPC and the CLI, or fail explicitly there (use the `restura-parity-checker` agent).'
     );

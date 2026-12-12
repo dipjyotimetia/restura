@@ -45,6 +45,11 @@ jobs:
           persist-credentials: false
           fetch-depth: 0
 
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
       - name: Detect app-path changes
         id: filter
         env:
@@ -55,38 +60,24 @@ jobs:
           PUSH_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          # Paths that can change app behaviour covered by the e2e jobs (plus this
-          # workflow, so CI edits exercise them).
-          app_pattern='^(src/features/|src/components/|electron/|e2e/|e2e-electron/|shared/|worker/|scripts/e2e-shard\.mjs$|\.github/workflows/ci\.yml$)'
-          # Packaging and launch-smoke files. A change here must run pack smoke
-          # even when the e2e path set is untouched (#1353 was a packaging miss).
-          # Root manifests too: a dependency or lockfile edit can drop a module
-          # from the packaged app without touching electron/. docs-site's own
-          # lockfile is not the desktop app.
-          pack_pattern='^(package\.json|package-lock\.json|electron-builder\.json|scripts/(smoke-electron|smoke-packaged-electron|smoke-unpacked-electron|verify-packaged-main-requires|verify-asar-renderer|verify-electron-runtime-imports|clean-electron-dist)\.mjs)$'
           case "$EVENT_NAME" in
             pull_request) range="$PR_BASE_SHA...$PR_HEAD_SHA" ;;
             push) range="$PUSH_BEFORE..$PUSH_SHA" ;;
             *) echo 'app=true' >> "$GITHUB_OUTPUT"; echo 'pack=true' >> "$GITHUB_OUTPUT"; echo "event $EVENT_NAME: run always"; exit 0 ;;
           esac
           # New branch / force-push: the base commit may be missing; be conservative.
-          if ! git diff --name-only "$range" > changed.txt 2> diff.err; then
+          # NUL delimiters preserve arbitrary path names; no-renames includes
+          # both sides of moves across app and non-app directories.
+          if ! git diff --name-only --no-renames -z "$range" > changed-paths.bin 2> diff.err; then
             echo "diff failed for $range, running e2e:"; cat diff.err
             echo 'app=true' >> "$GITHUB_OUTPUT"
             echo 'pack=true' >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          cat changed.txt
-          if grep -Eq "$app_pattern" changed.txt; then
+          if ! node scripts/change-impact.mjs changed-paths.bin >> "$GITHUB_OUTPUT"; then
+            echo 'change classification failed; running the app and pack checks'
             echo 'app=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'app=false' >> "$GITHUB_OUTPUT"
-          fi
-          # Pack smoke follows app paths plus the packaging files above.
-          if grep -Eq "$app_pattern|$pack_pattern" changed.txt; then
             echo 'pack=true' >> "$GITHUB_OUTPUT"
-          else
-            echo 'pack=false' >> "$GITHUB_OUTPUT"
           fi
 
   vitest-shards:
