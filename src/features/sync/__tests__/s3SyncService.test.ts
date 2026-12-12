@@ -643,6 +643,39 @@ describe('web bucket sync service', () => {
     expect(await loadSyncBase('col-pull')).toBeDefined();
   });
 
+  it('pulls the latest synced collection into a fresh client, including a synced deletion', async () => {
+    const bucket = workerBucket();
+    vi.stubGlobal('fetch', bucket.fetchImpl);
+    const collection = sampleCollection();
+    const ping = collection.items[0];
+    if (!ping || ping.request?.type !== 'http') throw new Error('Expected HTTP fixture');
+    collection.items.push({
+      ...ping,
+      id: 'local-r2',
+      name: 'Health',
+      request: { ...ping.request, id: 'local-r2', name: 'Health' },
+    });
+
+    const current = () => {
+      const saved = useCollectionStore.getState().collections[0];
+      if (!saved) throw new Error('Expected saved collection');
+      return saved;
+    };
+
+    useCollectionStore.getState().addCollection(collection);
+    await bindCollectionToBucket(plain);
+    expect((await syncNow(current())).status).toBe('synced');
+    useCollectionStore.getState().updateCollection(collection.id, { items: [ping] });
+    expect((await syncNow(current())).status).toBe('synced');
+
+    // No saved collection, binding, credentials or merge base on the new client.
+    await unbindCollection(collection.id);
+    useCollectionStore.setState({ collections: [] } as never);
+    expect(await loadSyncBase(collection.id)).toBeUndefined();
+    expect((await pullCollectionFromBucket(plain)).status).toBe('synced');
+    expect(current().items.map((item) => item.name)).toEqual(['Ping']);
+  });
+
   it('does not commit the base when the collection changed while syncing', async () => {
     const bucket = workerBucket();
     vi.stubGlobal('fetch', bucket.fetchImpl);
