@@ -2,12 +2,6 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-function workflowExpressionFor(source: string, key: string): string {
-  const match = source.match(new RegExp(`^\\s*${key}:\\s*\\$\\{\\{([^\\n]+)\\}\\}`, 'm'));
-  expect(match, `${key} must be defined`).not.toBeNull();
-  return match?.[1]?.replace(/\\s+/g, ' ').trim() ?? '';
-}
-
 describe('release workflow Sentry guardrails', () => {
   const workflow = readFileSync(resolve(process.cwd(), '.github/workflows/release.yml'), 'utf8');
   // release.yml calls one workflow per target; the desktop and Docker jobs live there.
@@ -35,17 +29,18 @@ describe('release workflow Sentry guardrails', () => {
     expect(workflow).toContain('gh pr merge --squash --admin "$PR_URL"');
     expect(workflow).not.toContain('workflow_run:');
     expect(workflow).not.toContain('gh pr merge --auto');
-    expect(workflow).toContain("github.event.pull_request.user.login == 'restura-bot[bot]'");
+    expect(workflow).toContain('.user.login == "restura-bot[bot]"');
     expect(workflow).not.toContain('git push origin HEAD:main');
   });
 
   it('publishes only the merged release-bot candidate commit with matching root and CLI versions', () => {
-    expect(workflow).toContain('pull_request:\n    branches: [main]\n    types: [closed]');
-    expect(workflow).toContain("github.event.pull_request.head.ref == 'release/prepare'");
-    expect(workflow).toContain('github.event.pull_request.merge_commit_sha');
-    expect(workflow).toContain(
-      "ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}"
-    );
+    // The publish run is a dispatch on main with release_pr set (#1286), not a
+    // pull_request event, so the `release` environment's main-only rule holds.
+    expect(workflow).not.toMatch(/^ {2}pull_request:/m);
+    expect(workflow).toContain('.head.ref == "release/prepare"');
+    expect(workflow).toContain('.merged == true');
+    expect(workflow).toContain("MERGE_SHA=\"$(jq -r '.merge_commit_sha'");
+    expect(workflow).toContain('ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}');
     expect(workflow).toContain('CLI_VERSION');
     expect(workflow).toContain('Root package version');
     expect(workflow).not.toContain('recover_stable_release_sha');
@@ -129,21 +124,12 @@ describe('release workflow Sentry guardrails', () => {
     expect(upload).toContain('gh release upload "$ACTUAL_TAG" upload/*');
   });
 
-  it('signs only for the trusted merged release candidate', () => {
-    // A called workflow sees the caller's `github` context, so the predicate
-    // still reads the merged release PR.
-    const signingPredicate = workflowExpressionFor(desktopWorkflow, 'CSC_FOR_PULL_REQUEST');
-
-    expect(signingPredicate).toContain("github.event_name == 'pull_request'");
-    expect(signingPredicate).toContain('github.event.pull_request.merged');
-    expect(signingPredicate).toContain("github.event.pull_request.base.ref == 'main'");
-    expect(signingPredicate).toContain("github.event.pull_request.head.ref == 'release/prepare'");
-    expect(signingPredicate).toContain(
-      "github.event.pull_request.user.login == 'restura-bot[bot]'"
-    );
-    expect(signingPredicate).toContain(
-      'github.event.pull_request.head.repo.full_name == github.repository'
-    );
+  it('never signs or publishes for a pull-request event', () => {
+    // Release runs are dispatches on main (#1286). A pull-request override
+    // would let electron-builder sign for a PR context again.
+    expect(desktopWorkflow).not.toContain('CSC_FOR_PULL_REQUEST');
+    expect(desktopWorkflow).not.toContain('PUBLISH_FOR_PULL_REQUEST');
+    expect(desktopWorkflow).not.toContain('github.event.pull_request');
   });
 
   it('requires Developer ID signing for stable macOS installers', () => {
@@ -218,14 +204,11 @@ describe('release workflow Sentry guardrails', () => {
     expect(workflow).not.toContain('is_repair');
   });
 
-  it('keeps unrelated closed PRs out of the release concurrency group', () => {
+  it('queues every release run in one group and never cancels one in flight', () => {
     const group = workflow.match(/^concurrency:\n(?: {2}#.*\n)* {2}group: (.+)$/m)?.[1] ?? '';
-    // GitHub keeps one pending run per group: a shared static group would let
-    // any closed PR replace a queued release.
-    expect(group).toContain("'release-main'");
-    expect(group).toContain("github.event.pull_request.head.ref == 'release/prepare'");
-    expect(group).toContain("github.event.pull_request.user.login == 'restura-bot[bot]'");
-    expect(group).toContain('github.run_id');
+    // Only dispatches start this workflow now (#1286), so no closed PR can
+    // take a release run's place in the queue.
+    expect(group).toBe('release-main');
     expect(workflow).toMatch(/^ {2}cancel-in-progress: false$/m);
   });
 
@@ -256,7 +239,8 @@ describe('release workflow Sentry guardrails', () => {
       workflow.indexOf('- name: Reuse dispatch validation'),
       workflow.indexOf('- name: Validate application')
     );
-    expect(reuseBlock).toContain("if: ${{ github.event_name == 'pull_request' }}");
+    expect(reuseBlock).toContain("if: ${{ inputs.release_pr != '' }}");
+    expect(reuseBlock).toContain('VALIDATED_SHA: ${{ needs.release-pr.outputs.validated_sha }}');
     expect(reuseBlock).toContain('git merge-base --is-ancestor "$VALIDATED_SHA" origin/main');
     expect(reuseBlock).toContain('node scripts/release-version.mjs version-only-diff "$VERSION"');
     expect(reuseBlock).toContain("echo 'skip=false'");

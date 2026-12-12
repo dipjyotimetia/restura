@@ -16,14 +16,23 @@ name: Release
 #                             release, publishes the Docker image to GHCR.
 #   retry_release_tag        — vX.Y.Z of a failed stable release to retry from
 #                             current main HEAD (see "Retry" below).
+#   release_pr               — internal: the number of the merged restura-bot
+#                             `release/prepare` PR to tag and publish. Set by
+#                             `dispatch-publish`; leave it empty otherwise.
 #
 # Flow (stable):
 #   1. The dispatch validates main, computes the next version, and opens a
 #      version-bump PR. It never pushes directly to protected main.
 #   2. restura-bot immediately merges only that version-only PR through its
 #      approval-only branch-protection bypass; it does not wait for candidate CI.
-#   3. The merged release-bot PR triggers this workflow again to tag that exact
-#      merge commit and publish the release artifacts.
+#   3. A small follow-up job (`dispatch-publish`) dispatches this workflow
+#      again on main with `release_pr=<number>`. That run checks the PR is the
+#      merged restura-bot `release/prepare` PR, then tags its exact merge
+#      commit and publishes the release artifacts. Every run is a dispatch on
+#      main, so jobs that hold release secrets can use the `release`
+#      environment with a `main`-only deployment rule (#1286).
+#      If that dispatch ever fails, start the publish run by hand:
+#        gh workflow run release.yml --ref main -f release_pr=<number>
 #
 # Flow (prerelease / beta):
 #   1–2. Same version determination; actual tag = vX.Y.Z-{identifier}.
@@ -72,6 +81,9 @@ name: Release
 #     restored into a job that signs, attests, publishes or deploys).
 #   - Checkouts drop the token (`persist-credentials: false`) except `release`,
 #     which pushes the tag.
+#   - Jobs that read release secrets run in the `release` environment (here
+#     and in release-desktop/-web/-feed.yml). Its deployment rule allows only
+#     `main`, so a workflow edited on another branch can't read them (#1286).
 #
 # Retry: if a stable run fails before the npm publish, only a draft release +
 # tag exist (plus a Docker image or web deploy that the retry replaces). The
@@ -112,18 +124,18 @@ on:
         description: "Retry a failed, unpublished stable release (vX.Y.Z) from current main HEAD. Leave empty for normal releases."
         type: string
         default: ""
-  pull_request:
-    branches: [main]
-    types: [closed]
+      release_pr:
+        description: "Internal: number of the merged restura-bot release/prepare PR to publish. Set by the release run itself; leave empty."
+        type: string
+        default: ""
 
 concurrency:
   # Never cancel an in-flight release — partial state (bumped commit without a
   # tag, or a tag without a release) is much worse than queueing.
-  # GitHub keeps only ONE pending run per group and cancels the older pending
-  # one, and every closed PR on main starts this workflow. Only runs that can
-  # release share `release-main`; any other closed PR (a Renovate auto-merge,
-  # say) gets a group of its own, so it can never replace a queued release.
-  group: ${{ (github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]')) && 'release-main' || format('release-noop-{0}', github.run_id) }}
+  # Every run is a dispatch, so they all share one group. GitHub keeps only
+  # ONE pending run per group: don't dispatch a new release while a publish
+  # run is still queued.
+  group: release-main
   cancel-in-progress: false
 
 # Top-level read-only; each job declares exactly the scopes it needs.
@@ -131,18 +143,86 @@ permissions:
   contents: read
 
 jobs:
+  release-pr:
+    name: Release PR check
+    # Runs first on every dispatch. With `release_pr` set it proves the number
+    # names the merged restura-bot `release/prepare` PR into main and hands its
+    # merge commit and body markers to the later jobs; otherwise it only checks
+    # that `release_pr` isn't combined with prerelease or retry. It reads no
+    # release secret.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      pull-requests: read
+    outputs:
+      merge_sha: ${{ steps.pr.outputs.merge_sha }}
+      validated_sha: ${{ steps.pr.outputs.validated_sha }}
+      publish_docker: ${{ steps.pr.outputs.publish_docker }}
+    steps:
+      - name: Validate release PR
+        id: pr
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_PR: ${{ inputs.release_pr }}
+          PRERELEASE: ${{ inputs.prerelease }}
+          RETRY_RELEASE_TAG: ${{ inputs.retry_release_tag }}
+        run: |
+          set -euo pipefail
+          if [ -z "$RELEASE_PR" ]; then
+            exit 0
+          fi
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
+            echo "A release PR must be published from a run on main; got ${GITHUB_REF}."
+            exit 1
+          fi
+          if ! [[ "$RELEASE_PR" =~ ^[1-9][0-9]{0,9}$ ]]; then
+            echo "release_pr must be a pull request number; got '${RELEASE_PR}'."
+            exit 1
+          fi
+          if [ "$PRERELEASE" = "true" ] || [ -n "$RETRY_RELEASE_TAG" ]; then
+            echo 'release_pr cannot be combined with prerelease or retry_release_tag.'
+            exit 1
+          fi
+          gh api "repos/${GITHUB_REPOSITORY}/pulls/${RELEASE_PR}" > "$RUNNER_TEMP/pr.json"
+          check() { jq -e "$1" "$RUNNER_TEMP/pr.json" > /dev/null || { echo "$2"; exit 1; }; }
+          check '.merged == true' "PR #${RELEASE_PR} is not merged."
+          check '.base.ref == "main"' "PR #${RELEASE_PR} does not target main."
+          check '.head.ref == "release/prepare"' "PR #${RELEASE_PR} is not from release/prepare."
+          check '.head.repo.full_name == .base.repo.full_name' "PR #${RELEASE_PR} comes from a fork."
+          check '.user.login == "restura-bot[bot]"' "PR #${RELEASE_PR} was not opened by restura-bot."
+          MERGE_SHA="$(jq -r '.merge_commit_sha' "$RUNNER_TEMP/pr.json")"
+          if ! [[ "$MERGE_SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "PR #${RELEASE_PR} has no merge commit."
+            exit 1
+          fi
+          BODY="$(jq -r '.body // ""' "$RUNNER_TEMP/pr.json")"
+          VALIDATED_SHA="$(printf '%s' "$BODY" | sed -n 's/.*<!-- restura:validated_sha=\([0-9a-f]\{40\}\) -->.*/\1/p' | head -n1)"
+          if printf '%s' "$BODY" | grep -Fq '<!-- restura:publish_docker=true -->'; then
+            PUBLISH_DOCKER=true
+          else
+            PUBLISH_DOCKER=false
+          fi
+          {
+            echo "merge_sha=$MERGE_SHA"
+            echo "validated_sha=$VALIDATED_SHA"
+            echo "publish_docker=$PUBLISH_DOCKER"
+          } >> "$GITHUB_OUTPUT"
+          echo "Publishing release PR #${RELEASE_PR} at merge commit $MERGE_SHA."
+
   release-secrets:
     name: Release secrets present
     # Presence checks only, in a job with no checkout and no npm: a secret a
     # job references is delivered to that job's runner, so it must never share
     # a job with `npm run validate` (every devDependency's code). (#1283)
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
+    # Secrets can be environment secrets of `release` (main only, #1286).
+    needs: [release-pr]
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
     steps:
       - name: Validate stable release secrets
-        if: ${{ github.event_name == 'pull_request' || !inputs.prerelease }}
+        if: ${{ !inputs.prerelease }}
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
@@ -178,7 +258,7 @@ jobs:
           fi
 
       - name: Validate release preparation credentials
-        if: ${{ github.event_name == 'workflow_dispatch' && !inputs.prerelease && inputs.retry_release_tag == '' }}
+        if: ${{ inputs.release_pr == '' && !inputs.prerelease && inputs.retry_release_tag == '' }}
         env:
           RELEASE_PR_APP_ID: ${{ secrets.RELEASE_PR_APP_ID }}
           RELEASE_PR_APP_PRIVATE_KEY: ${{ secrets.RELEASE_PR_APP_PRIVATE_KEY }}
@@ -197,8 +277,7 @@ jobs:
 
   preflight:
     name: Release preflight
-    needs: [release-secrets]
-    if: ${{ github.event_name == 'workflow_dispatch' || (github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
+    needs: [release-pr, release-secrets]
     runs-on: ubuntu-latest
     timeout-minutes: 40
     permissions:
@@ -207,13 +286,12 @@ jobs:
       - name: Require main branch
         run: |
           set -euo pipefail
-          if [ "${GITHUB_REF}" != "refs/heads/main" ] && [ "${GITHUB_EVENT_NAME}" = "workflow_dispatch" ]; then
+          if [ "${GITHUB_REF}" != "refs/heads/main" ]; then
             echo "Release must be dispatched from main; got ${GITHUB_REF}."
             exit 1
           fi
 
       - name: Validate release inputs
-        if: ${{ github.event_name == 'workflow_dispatch' }}
         env:
           RELEASE_BUMP: ${{ inputs.release_bump }}
           PRERELEASE: ${{ inputs.prerelease }}
@@ -255,9 +333,9 @@ jobs:
           cache: ""
 
       - name: Validate stable release candidate
-        if: ${{ github.event_name == 'pull_request' || inputs.retry_release_tag != '' }}
+        if: ${{ inputs.release_pr != '' || inputs.retry_release_tag != '' }}
         env:
-          STABLE_RELEASE_REF: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          STABLE_RELEASE_REF: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
           RETRY_RELEASE_TAG: ${{ inputs.retry_release_tag }}
         run: |
           set -euo pipefail
@@ -289,13 +367,12 @@ jobs:
       # lockfile dependency bump) falls back to the full validate below.
       - name: Reuse dispatch validation
         id: reuse
-        if: ${{ github.event_name == 'pull_request' }}
+        if: ${{ inputs.release_pr != '' }}
         env:
-          PR_BODY: ${{ github.event.pull_request.body }}
-          MERGE_SHA: ${{ github.event.pull_request.merge_commit_sha }}
+          VALIDATED_SHA: ${{ needs.release-pr.outputs.validated_sha }}
+          MERGE_SHA: ${{ needs.release-pr.outputs.merge_sha }}
         run: |
           set -euo pipefail
-          VALIDATED_SHA="$(printf '%s' "$PR_BODY" | sed -n 's/.*<!-- restura:validated_sha=\([0-9a-f]\{40\}\) -->.*/\1/p' | head -n1)"
           VERSION="$(git show "${MERGE_SHA}:package.json" | node -e "const fs = require('node:fs'); console.log(JSON.parse(fs.readFileSync(0, 'utf8')).version)")"
           if [ -n "$VALIDATED_SHA" ] \
             && git merge-base --is-ancestor "$VALIDATED_SHA" origin/main \
@@ -325,10 +402,14 @@ jobs:
 
   prepare-stable:
     name: Prepare stable release pull request
-    if: ${{ github.event_name == 'workflow_dispatch' && !inputs.prerelease && inputs.retry_release_tag == '' }}
+    if: ${{ inputs.release_pr == '' && !inputs.prerelease && inputs.retry_release_tag == '' }}
     needs: [preflight]
+    # Reads the restura-bot App key: an environment secret of `release` (#1286).
+    environment: release
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      pr_number: ${{ steps.merge.outputs.pr_number }}
     # Every write (branch push, PR create, bypass merge) uses the restura-bot
     # App token minted below, so GITHUB_TOKEN stays read-only (#1291).
     permissions:
@@ -405,28 +486,58 @@ jobs:
             Prepares `${{ steps.tag.outputs.actual_tag }}` for release.
 
             restura-bot immediately merges this exact version-only candidate
-            through its App-only bypass. The merged PR automatically tags and
-            publishes this version.
+            through its App-only bypass. The release workflow then publishes
+            the merge commit of this PR.
 
             <!-- restura:publish_docker=${{ inputs.publish_docker }} -->
             <!-- restura:validated_sha=${{ github.sha }} -->
 
       - name: Merge release candidate through bot bypass
+        id: merge
         if: ${{ steps.create-release-pr.outputs.pull-request-url != '' }}
         env:
           GH_TOKEN: ${{ steps.release-pr-token.outputs.token }}
           PR_URL: ${{ steps.create-release-pr.outputs.pull-request-url }}
+          PR_NUMBER: ${{ steps.create-release-pr.outputs.pull-request-number }}
         run: |
           set -euo pipefail
           gh pr merge --squash --admin "$PR_URL"
+          echo "pr_number=$PR_NUMBER" >> "$GITHUB_OUTPUT"
+
+  dispatch-publish:
+    name: Start the publish run
+    # A separate job so `actions: write` never shares a runner with the npm
+    # install or the App key above. A workflow_dispatch made with GITHUB_TOKEN
+    # does start a new run; that run publishes on main inside the `release`
+    # environment (#1286).
+    needs: [prepare-stable]
+    if: ${{ needs.prepare-stable.outputs.pr_number != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Dispatch release.yml for the merged release PR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ needs.prepare-stable.outputs.pr_number }}
+        run: |
+          set -euo pipefail
+          if ! gh api -X POST "repos/${GITHUB_REPOSITORY}/actions/workflows/release.yml/dispatches" \
+            -f ref=main -f "inputs[release_pr]=${PR_NUMBER}"; then
+            echo "Could not start the publish run. Start it by hand:"
+            echo "  gh workflow run release.yml --ref main -f release_pr=${PR_NUMBER}"
+            exit 1
+          fi
+          echo "Started the publish run for release PR #${PR_NUMBER}."
 
   sbom:
     name: Release SBOM
     # Same trigger as `release`. Runs the pinned CycloneDX generator (third-
     # party npm code) with a read-only token, and hands the SBOM over as an
     # artifact, so it never shares a job with the tag-push token (#1283).
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.prerelease || inputs.retry_release_tag != '')) || (github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
-    needs: [preflight]
+    if: ${{ inputs.prerelease || inputs.retry_release_tag != '' || inputs.release_pr != '' }}
+    needs: [release-pr, preflight]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -435,7 +546,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
 
       - uses: ./.github/actions/setup-node-npm
         with:
@@ -470,8 +581,8 @@ jobs:
 
   release:
     name: Tag + release
-    if: ${{ (github.event_name == 'workflow_dispatch' && (inputs.prerelease || inputs.retry_release_tag != '')) || (github.event_name == 'pull_request' && github.event.pull_request.merged && github.event.pull_request.base.ref == 'main' && github.event.pull_request.head.ref == 'release/prepare' && github.event.pull_request.user.login == 'restura-bot[bot]') }}
-    needs: [preflight, sbom]
+    if: ${{ inputs.prerelease || inputs.retry_release_tag != '' || inputs.release_pr != '' }}
+    needs: [release-pr, preflight, sbom]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -487,19 +598,16 @@ jobs:
       - name: Resolve release context
         id: context
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          RELEASE_PR: ${{ inputs.release_pr }}
+          PR_PUBLISH_DOCKER: ${{ needs.release-pr.outputs.publish_docker }}
           DISPATCH_PRERELEASE: ${{ inputs.prerelease }}
           DISPATCH_PUBLISH_DOCKER: ${{ inputs.publish_docker }}
-          PR_BODY: ${{ github.event.pull_request.body }}
         run: |
           set -euo pipefail
-          if [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ -n "$RELEASE_PR" ]; then
+            # The prepare run recorded its publish_docker choice in the PR body.
             echo 'is_prerelease=false' >> "$GITHUB_OUTPUT"
-            if printf '%s' "$PR_BODY" | grep -Fq '<!-- restura:publish_docker=true -->'; then
-              echo 'publish_docker=true' >> "$GITHUB_OUTPUT"
-            else
-              echo 'publish_docker=false' >> "$GITHUB_OUTPUT"
-            fi
+            echo "publish_docker=$PR_PUBLISH_DOCKER" >> "$GITHUB_OUTPUT"
           else
             echo "is_prerelease=$DISPATCH_PRERELEASE" >> "$GITHUB_OUTPUT"
             echo "publish_docker=$DISPATCH_PUBLISH_DOCKER" >> "$GITHUB_OUTPUT"
@@ -513,7 +621,7 @@ jobs:
           # It runs no npm-installed code (the SBOM is built in `sbom`).
           persist-credentials: true # zizmor: ignore[artipacked] -- pushes the release tag; no npm-installed code runs here
           token: ${{ secrets.GITHUB_TOKEN }}
-          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}
 
       - uses: ./.github/actions/setup-node-npm
         with:
