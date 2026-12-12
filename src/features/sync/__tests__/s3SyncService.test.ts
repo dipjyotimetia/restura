@@ -648,7 +648,7 @@ describe('web bucket sync service', () => {
     vi.stubGlobal('fetch', bucket.fetchImpl);
     const collection = sampleCollection();
     const ping = collection.items[0];
-    if (!ping || ping.request?.type !== 'http') throw new Error('Expected HTTP fixture');
+    if (ping?.request?.type !== 'http') throw new Error('Expected HTTP fixture');
     collection.items.push({
       ...ping,
       id: 'local-r2',
