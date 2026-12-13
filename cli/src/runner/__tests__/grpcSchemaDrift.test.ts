@@ -191,6 +191,22 @@ describe('gRPC schema drift check (#1100)', () => {
     expect(reflections).toBe(0);
   });
 
+  it('signs reflection with AWS SigV4 like the call (#1098)', async () => {
+    const outcome = await executeGrpc(
+      item({
+        auth: {
+          type: 'aws-signature',
+          awsSignature: { accessKey: 'AK', secretKey: 'SK', region: 'us-west-2', service: 'svc' },
+        },
+      }),
+      opts()
+    );
+    expect(outcome.schemaDrift?.status).toBe('pass');
+    expect(seenAuth[0]).toMatch(
+      /^AWS4-HMAC-SHA256 Credential=AK\/\d{8}\/us-west-2\/svc\/aws4_request, SignedHeaders=host;x-amz-content-sha256;x-amz-date, Signature=/
+    );
+  });
+
   it('reflects once per request per run (the cache is shared by iterations)', async () => {
     const grpcDriftCache: GrpcDriftCache = new Map();
     await executeGrpc(item(), opts({ grpcDriftCache }));

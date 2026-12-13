@@ -4,7 +4,7 @@
 // the ordered transport plan for one call). Split from grpc-connect.ts, which
 // drives the calls over these transports.
 import { isIP } from 'node:net';
-import { ConnectError, type Transport } from '@connectrpc/connect';
+import { ConnectError, type Interceptor, type Transport } from '@connectrpc/connect';
 import {
   compressionGzip,
   createConnectTransport,
@@ -15,6 +15,8 @@ import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
+
+export { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
 
 /** A DNS-validated, pinned dial target. */
 export interface PinnedDial {
@@ -33,6 +35,16 @@ export interface TransportArgs extends WireProtocolArgs {
   transport?: Transport;
   /** Inject the Connect-fallback transport for tests (second attempt). */
   fallbackTransport?: Transport;
+  /**
+   * Per-call hooks on every transport of the plan, e.g. AWS SigV4 signing,
+   * which signs each attempt's own URL and time (#1098).
+   */
+  interceptors?: Interceptor[];
+}
+
+/** Per-call request hooks on every transport attempt (AWS SigV4, #1098). */
+export interface TransportHooks {
+  interceptors?: Interceptor[];
 }
 
 // Custom DNS lookup that pins every resolution to the pre-validated IP, closing
@@ -71,7 +83,12 @@ export const IDLE_CONNECTION_TIMEOUT_MS = 5_000;
 // SNI + cert hostname check kept on the real hostname. readMaxBytes (SEC-G1, #929) replaces
 // connect's ~4 GiB default: checked per message on the envelope length prefix BEFORE
 // buffering, and handed to gzip/brotli as maxOutputLength (bombs) → RESOURCE_EXHAUSTED.
-export function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: GrpcTlsConfig) {
+export function buildNodeTransportBase(
+  url: string,
+  dial: PinnedDial,
+  tls?: GrpcTlsConfig,
+  interceptors?: Interceptor[]
+) {
   const host = new URL(url).hostname;
   const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
   const baseUrl = transportBaseUrl(url, dial);
@@ -98,6 +115,7 @@ export function buildNodeTransportBase(url: string, dial: PinnedDial, tls?: Grpc
     // default keeps an idle session open for 15 minutes. The timer only runs while
     // no stream is open, so in-flight streaming calls are unaffected.
     idleConnectionTimeoutMs: IDLE_CONNECTION_TIMEOUT_MS,
+    ...(interceptors?.length ? { interceptors } : {}),
   };
 }
 
@@ -107,10 +125,11 @@ export function buildConnectTransport(
   url: string,
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
-  useCompression?: boolean
+  useCompression?: boolean,
+  interceptors?: Interceptor[]
 ): Transport {
   return createGrpcTransport({
-    ...buildNodeTransportBase(url, dial, tls),
+    ...buildNodeTransportBase(url, dial, tls, interceptors),
     // Parity with the old grpc.default_compression_algorithm=gzip channel arg.
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
@@ -125,10 +144,11 @@ export function buildConnectFallbackTransport(
   url: string,
   dial: PinnedDial,
   tls?: GrpcTlsConfig,
-  useCompression?: boolean
+  useCompression?: boolean,
+  interceptors?: Interceptor[]
 ): Transport {
   return createConnectTransport({
-    ...buildNodeTransportBase(url, dial, tls),
+    ...buildNodeTransportBase(url, dial, tls, interceptors),
     httpVersion: '2',
     ...(useCompression ? { sendCompression: compressionGzip } : {}),
   });
@@ -207,7 +227,11 @@ export interface TransportAttempt {
 // Ordered transports for one call: a pinned wireProtocol (#914) is the sole attempt;
 // injected (test) transports skip the implicit fallback; known-rejecting origins skip native.
 export function transportPlan(t: TransportArgs): TransportAttempt[] {
-  if (t.wireProtocol) return pinnedTransportPlan(t, buildNodeTransportBase) ?? [];
+  if (t.wireProtocol) {
+    const base = (url: string, dial: PinnedDial, tls?: GrpcTlsConfig) =>
+      buildNodeTransportBase(url, dial, tls, t.interceptors);
+    return pinnedTransportPlan(t, base) ?? [];
+  }
   if (t.transport) {
     const attempts: TransportAttempt[] = [{ protocol: 'grpc', transport: t.transport }];
     if (t.fallbackTransport) attempts.push({ protocol: 'connect', transport: t.fallbackTransport });
@@ -215,11 +239,17 @@ export function transportPlan(t: TransportArgs): TransportAttempt[] {
   }
   const connect: TransportAttempt = {
     protocol: 'connect',
-    transport: buildConnectFallbackTransport(t.url, t.dial, t.tls, t.useCompression),
+    transport: buildConnectFallbackTransport(
+      t.url,
+      t.dial,
+      t.tls,
+      t.useCompression,
+      t.interceptors
+    ),
   };
   const native: TransportAttempt = {
     protocol: 'grpc',
-    transport: buildConnectTransport(t.url, t.dial, t.tls, t.useCompression),
+    transport: buildConnectTransport(t.url, t.dial, t.tls, t.useCompression, t.interceptors),
   };
   // A memoised Connect origin still keeps native gRPC as the second attempt,
   // so a server that changed (or was memoised wrongly) heals itself.

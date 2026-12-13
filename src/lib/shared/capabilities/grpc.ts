@@ -8,14 +8,21 @@ export const GRPC_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'Web uses Connect transport (unary via /api/grpc; server-streaming connects directly, CORS permitting) — client/bidi streaming is desktop-only; desktop uses native gRPC with a Connect-protocol fallback only when the server refuses native gRPC (4xx except 408/429, 501, 505 — never on transient 5xx); the CLI auto mode is Connect-only and says so when a server refuses it, and the CLI runs unary and server-streaming calls (Connect or gRPC-Web) but refuses client/bidi streaming, which needs HTTP/2; desktop gRPC dials the DNS-pinned address directly, so a Settings proxy that applies to the target fails closed ("Configured … proxy cannot be honored") instead of being bypassed',
+      'Web uses Connect transport (unary via /api/grpc; server-streaming connects directly, CORS permitting) — client/bidi streaming is desktop-only; desktop uses native gRPC with a Connect-protocol fallback only when the server refuses native gRPC (4xx except 408/429, 501, 505 — never on transient 5xx); the CLI auto mode is Connect-only and says so when a server refuses it, and the CLI runs unary and server-streaming calls (Connect or gRPC-Web) and client/bidi streams over Connect on HTTP/2, half-duplex like a collection run (all messages sent, then the replies read); desktop gRPC dials the DNS-pinned address directly, so a Settings proxy that applies to the target fails closed ("Configured … proxy cannot be honored") instead of being bypassed',
   },
   'grpc.auth.wsse': {
     label: 'WSSE UsernameToken auth as gRPC metadata',
     web: true,
     desktop: true,
     notes:
-      'A fresh x-wsse header (nonce, created time, digest) for every call, reflection calls included, alongside Bearer, Basic, API key and OAuth 2.0 metadata (#1098). It is built at the wire (ADR-0016): by the Worker relay on web, the main process on desktop (keychain-stored passwords too), the browser only for its direct server-streaming connection, and the CLI. Web needs an inline or variable password. AWS Signature, OAuth 1.0, Digest and NTLM are refused for gRPC',
+      'A fresh x-wsse header (nonce, created time, digest) for every call, reflection calls included, alongside Bearer, Basic, API key and OAuth 2.0 metadata (#1098). It is built at the wire (ADR-0016): by the Worker relay on web, the main process on desktop (keychain-stored passwords too), the browser only for its direct server-streaming connection, and the CLI. Web needs an inline or variable password. OAuth 1.0, Digest and NTLM are refused for gRPC',
+  },
+  'grpc.auth.sigv4': {
+    label: 'AWS SigV4 auth for gRPC calls',
+    web: false,
+    desktop: true,
+    notes:
+      'Signed per call and per transport attempt (reflection too) with x-amz-content-sha256: UNSIGNED-PAYLOAD over POST, the method path and host, as VPC Lattice requires (#1098). Signed at the wire (ADR-0016): by the desktop main process (keychain-stored secret keys too) and by the CLI. The web relays do not sign it, so web refuses the call with the reason instead of sending it unsigned',
   },
   'grpc.reflection': {
     label: 'gRPC reflection',

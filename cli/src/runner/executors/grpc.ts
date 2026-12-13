@@ -15,8 +15,10 @@ import {
   grpcUnsupportedAuthMessage,
   normalizeBinaryMetadata,
 } from '@shared/protocol/grpc-request-policy';
+import { grpcSigV4Metadata } from '@shared/protocol/grpc-sigv4';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@shared/protocol/grpc-status';
 import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
+import { grpcMethodUrl } from '@shared/protocol/grpc-url';
 import { base64ToBytes, bytesToBase64 } from '@shared/protocol/grpc-web-framing';
 import {
   collectGrpcWebEvents,
@@ -29,10 +31,10 @@ import { hasVariableToken } from '@shared/variables/tokens';
 import type { LoadedRequest } from '../collectionLoader';
 import { createUndiciFetcher, guardedUndiciFetcher, h2UndiciFetcher } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
-import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
+import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token, secretString } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
-import { checkGrpcSchemaDrift } from './grpc-drift';
+import { checkGrpcSchemaDrift, type DriftCallContext } from './grpc-drift';
 import {
   executeConnectStream,
   executeGrpcWebServerStream,
@@ -60,10 +62,11 @@ import { preflightRefusal, refusedOutcome } from './variable-guard';
  * The CLI's `undiciFetcher` is the same one the HTTP path uses.
  *
  * Pre-flight policy shared with the app (`shared/protocol/grpc-request-policy`):
- * auth types gRPC can't apply (SigV4, OAuth 1.0, Digest, NTLM) fail with
+ * auth types gRPC can't apply (OAuth 1.0, Digest, NTLM) fail with
  * FAILED_PRECONDITION instead of going out unauthenticated (#900); WSSE is
- * signed per call into the `x-wsse` metadata (#1098). Metadata over 16 KiB
- * fails with INVALID_ARGUMENT (#895).
+ * signed per call into the `x-wsse` metadata, and AWS SigV4 per call with an
+ * unsigned payload over the method URL (#1098). Metadata over 16 KiB fails
+ * with INVALID_ARGUMENT (#895).
  *
  * Every call kind runs (#1099, see `grpc-stream.ts`): a server stream's
  * messages are collected until the trailers; client and bidi streams run
@@ -82,28 +85,39 @@ export async function executeGrpc(
   // --fail-on-schema-drift (#1100): only for a call that got as far as being
   // sent (a refusal already failed the request), with its own metadata and auth.
   if (!opts.schemaDrift || !prepared || item.type !== 'grpc') return outcome;
-  const drift = await checkGrpcSchemaDrift(
-    prepared.request,
-    prepared.url,
-    prepared.metadata,
-    opts,
-    item.relativePath
-  ).catch((err: unknown) => ({
-    status: 'error' as const,
-    breaking: 0,
-    nonBreaking: 0,
-    changes: [],
-    reason: `Schema drift check failed: ${err instanceof Error ? err.message : String(err)}`,
-  }));
+  const drift = await checkGrpcSchemaDrift(prepared, opts, item.relativePath).catch(
+    (err: unknown) => ({
+      status: 'error' as const,
+      breaking: 0,
+      nonBreaking: 0,
+      changes: [],
+      reason: `Schema drift check failed: ${err instanceof Error ? err.message : String(err)}`,
+    })
+  );
   return drift ? { ...outcome, schemaDrift: drift } : outcome;
 }
 
 /** What a call was sent with: the drift check reflects with the same URL and credentials. */
-interface PreparedCall {
-  request: GrpcRequest;
-  url: string;
-  /** Fresh metadata per use, so a per-call WSSE token is never replayed. */
-  metadata: () => Record<string, string>;
+type PreparedCall = DriftCallContext;
+
+/**
+ * AWS SigV4 metadata for one call (#1098): signed over the full method URL
+ * (`url` is the base when `req` names the method) with an unsigned payload,
+ * as desktop signs it. Empty for other auth.
+ */
+async function sigV4Metadata(
+  auth: GrpcRequest['auth'] | undefined,
+  url: string,
+  req?: Pick<GrpcRequest, 'service' | 'method'>
+): Promise<Record<string, string>> {
+  if (auth?.type !== 'aws-signature' || !auth.awsSignature) return {};
+  const aws = auth.awsSignature;
+  return grpcSigV4Metadata(req ? grpcMethodUrl(url, req.service, req.method) : url, {
+    accessKey: aws.accessKey,
+    secretKey: secretString(aws.secretKey) ?? '',
+    region: aws.region,
+    service: aws.service,
+  });
 }
 
 async function executeGrpcCall(
@@ -126,7 +140,8 @@ async function executeGrpcCall(
   };
   const clientSide =
     req.methodType === 'client-streaming' || req.methodType === 'bidirectional-streaming';
-  const unsupportedAuth = grpcUnsupportedAuthMessage(req.auth);
+  // The CLI dials the call itself, so it signs AWS SigV4 (#1098).
+  const unsupportedAuth = grpcUnsupportedAuthMessage(req.auth, { signsSigV4: true });
   if (unsupportedAuth) {
     return grpcFailure(GrpcStatusCode.FAILED_PRECONDITION, unsupportedAuth);
   }
@@ -191,6 +206,7 @@ async function executeGrpcCall(
     );
     const baseMetadata = { ...metadata };
     applyAuthHeaders(resolvedAuth, metadata, {}, { signWsse: true });
+    Object.assign(metadata, await sigV4Metadata(resolvedAuth, url, req));
     // `*-bin` values travel base64-encoded (same rule as the app).
     Object.assign(metadata, normalizeBinaryMetadata(metadata));
     const metadataError = grpcMetadataSizeError(metadata);
@@ -203,6 +219,8 @@ async function executeGrpcCall(
         applyAuthHeaders(resolvedAuth, fresh, {}, { signWsse: true });
         return normalizeBinaryMetadata(fresh);
       },
+      // Reflection is another call: SigV4 signs its own method path.
+      sigV4: (methodUrl: string) => sigV4Metadata(resolvedAuth, methodUrl),
     });
 
     const fetcher = opts.dispatcher

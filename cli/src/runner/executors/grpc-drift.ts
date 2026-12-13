@@ -48,13 +48,22 @@ function errorCheck(reason: string): GrpcSchemaDriftCheck {
   return { status: 'error', breaking: 0, nonBreaking: 0, changes: [], reason };
 }
 
+/** The call as it was sent: reflection reuses its URL, metadata and auth. */
+export interface DriftCallContext {
+  request: GrpcRequest;
+  url: string;
+  /** Fresh metadata per use, so a per-call WSSE token is never replayed. */
+  metadata: () => Record<string, string>;
+  /** AWS SigV4 metadata for a call to `methodUrl` (empty for other auth). */
+  sigV4: (methodUrl: string) => Promise<Record<string, string>>;
+}
+
 export async function checkGrpcSchemaDrift(
-  req: GrpcRequest,
-  url: string,
-  metadata: () => Record<string, string>,
+  call: DriftCallContext,
   opts: ExecuteOptions,
   cacheKey: string
 ): Promise<GrpcSchemaDriftCheck | undefined> {
+  const { request: req, url, metadata } = call;
   const mode = opts.schemaDrift;
   if (!mode || !req.schema) return undefined;
   if (opts.proxy) {
@@ -82,7 +91,11 @@ export async function checkGrpcSchemaDrift(
         timeout: Math.min(opts.timeoutMs, REFLECTION_TIMEOUT_MS),
       },
       h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls),
-      { allowLocalhost: opts.allowLocalhost, allowPrivateIPs: opts.allowPrivateIps === true }
+      {
+        allowLocalhost: opts.allowLocalhost,
+        allowPrivateIPs: opts.allowPrivateIps === true,
+        signRequest: call.sigV4,
+      }
     );
     opts.grpcDriftCache?.set(key, pending);
   }

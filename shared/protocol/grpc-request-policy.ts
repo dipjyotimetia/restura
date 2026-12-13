@@ -10,21 +10,40 @@ import { MAX_GRPC_METADATA_BYTES } from './header-policy';
 
 /**
  * Auth types with no gRPC binding (#900), from the shared auth capability
- * table. Each needs the exact wire bytes (SigV4, OAuth 1.0 sign the encoded
- * body/URL) or a challenge/response round-trip (Digest, NTLM). Rather than
- * silently sending without credentials, the send is blocked with this
- * explanation (FAILED_PRECONDITION). WSSE is computed per call (#1098).
+ * table. Each needs the exact wire bytes (OAuth 1.0 signs the encoded URL) or
+ * a challenge/response round-trip (Digest, NTLM). Rather than silently
+ * sending without credentials, the send is blocked with this explanation
+ * (FAILED_PRECONDITION). WSSE and AWS SigV4 are computed per call (#1098).
  */
 export const GRPC_UNSUPPORTED_AUTH: Readonly<Record<string, string>> =
   unsupportedAuthLabels('grpc');
 
+/** What the harness preparing the call can apply beyond the header types. */
+export interface GrpcAuthHarness {
+  /**
+   * The backend that dials the call signs AWS SigV4 (`grpc-sigv4.ts`): the
+   * desktop main process and the CLI. The web relays and the browser's direct
+   * streams don't, so the default refuses it.
+   */
+  signsSigV4?: boolean;
+}
+
 /**
  * User-facing reason a gRPC call can't apply this auth, or `null` when the
- * auth type is supported (none / basic / bearer / header api-key / oauth2 / wsse).
+ * auth type is supported (none / basic / bearer / header api-key / oauth2 /
+ * wsse, and aws-signature where `harness.signsSigV4`).
  */
 export function grpcUnsupportedAuthMessage(
-  auth: { type: string; apiKey?: { in?: string } | undefined } | undefined
+  auth: { type: string; apiKey?: { in?: string } | undefined } | undefined,
+  harness: GrpcAuthHarness = {}
 ): string | null {
+  if (auth?.type === 'aws-signature' && !harness.signsSigV4) {
+    return (
+      'AWS Signature authentication is not supported for gRPC in the web app (the desktop app and ' +
+      "the CLI sign it), and Restura won't send the call without credentials. Run it from the " +
+      'desktop app or the CLI.'
+    );
+  }
   // gRPC has no URL query string, so a query API key would be dropped (#894).
   if (auth?.type === 'api-key' && auth.apiKey?.in === 'query') {
     return (
@@ -37,7 +56,7 @@ export function grpcUnsupportedAuthMessage(
   const label = GRPC_UNSUPPORTED_AUTH[auth.type];
   return (
     `${label} authentication is not supported for gRPC, and Restura won't send the call ` +
-    'without credentials. Use Bearer, Basic, API Key, OAuth 2.0 or WSSE, or set Auth to No Auth ' +
+    'without credentials. Use Bearer, Basic, API Key, OAuth 2.0, WSSE or AWS Signature, or set Auth to No Auth ' +
     '(including any folder or collection it inherits from) and add a pre-computed ' +
     'credential as a metadata entry.'
   );

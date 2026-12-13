@@ -36,6 +36,7 @@ import {
   noteSettled,
   type PinnedDial,
   type TransportAttempt,
+  type TransportHooks,
   transportPlan,
 } from './grpc-transport';
 import type { WireProtocolArgs } from './grpc-wire-protocol';
@@ -80,9 +81,8 @@ function buildRegistry(descriptors?: string[], protoContent?: string): Registry 
   throw new Error('No proto source: provide reflection descriptors or proto content');
 }
 
-// Resolve a method off a registry and return the dynamic client method bound
-// to the given transport — shared by the unary, streaming, and reflection
-// paths (each of which may try more than one transport).
+// Resolve a method off a registry and bind its dynamic client method to the given
+// transport — shared by the unary, streaming and reflection paths (each may try several).
 function resolveInvoker(
   registry: Registry,
   serviceName: string,
@@ -101,7 +101,7 @@ function resolveInvoker(
   return { method, invoke };
 }
 
-export interface ConnectUnaryArgs extends WireProtocolArgs {
+export interface ConnectUnaryArgs extends WireProtocolArgs, TransportHooks {
   url: string;
   dial: PinnedDial;
   tls?: GrpcTlsConfig;
@@ -267,7 +267,7 @@ export interface ConnectStreamControls {
   end: () => void;
 }
 
-export interface ConnectStreamArgs extends WireProtocolArgs {
+export interface ConnectStreamArgs extends WireProtocolArgs, TransportHooks {
   url: string;
   dial: PinnedDial;
   tls?: GrpcTlsConfig;
@@ -599,7 +599,7 @@ function mapReflectionResponse(json: ReflectionResponseJson): ElectronReflection
   return {};
 }
 
-export interface ConnectReflectionArgs {
+export interface ConnectReflectionArgs extends TransportHooks {
   url: string;
   dial: PinnedDial;
   tls?: GrpcTlsConfig;

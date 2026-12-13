@@ -37,6 +37,11 @@ export type GrpcReflectionSpec = GrpcReflectionRequestBody;
 export interface ExecuteGrpcReflectionOptions {
   allowLocalhost: boolean;
   allowPrivateIPs?: boolean;
+  /**
+   * Per-attempt credentials signed over that attempt's URL (AWS SigV4, #1098):
+   * the v1 and v1alpha attempts call different paths, so each is signed anew.
+   */
+  signRequest?: (methodUrl: string) => Promise<Record<string, string>>;
 }
 
 export type GrpcReflectionResult =
@@ -164,7 +169,8 @@ async function reflectOnce(
   baseUrl: string,
   serviceName: string,
   spec: GrpcReflectionSpec,
-  timeout: number
+  timeout: number,
+  signRequest?: ExecuteGrpcReflectionOptions['signRequest']
 ): Promise<Record<string, unknown>> {
   // Via URL so a query/fragment in the base can't swallow the path (as the call proxies do).
   const url = grpcMethodUrl(baseUrl, serviceName, 'ServerReflectionInfo');
@@ -175,6 +181,7 @@ async function reflectOnce(
     ...sanitizeRequestHeaders(dropReservedReflectionMetadata(spec.metadata)),
     // A fresh UsernameToken per upstream call (#1098).
     ...wsseMetadata(spec.wsse),
+    ...(signRequest ? await signRequest(url) : {}),
   });
   headers.set('content-type', 'application/connect+json');
   headers.set('connect-protocol-version', '1');
@@ -248,7 +255,14 @@ export async function executeGrpcReflectionProxy(
 
   let v1Error: unknown;
   try {
-    const message = await reflectOnce(fetcher, spec.url, REFLECTION_SERVICE_V1, spec, timeout);
+    const message = await reflectOnce(
+      fetcher,
+      spec.url,
+      REFLECTION_SERVICE_V1,
+      spec,
+      timeout,
+      options.signRequest
+    );
     return { ok: true, response: { ...message, reflectionVersion: 'v1' } };
   } catch (err) {
     if (err instanceof ReflectionTooLargeError) return tooLarge(err);
@@ -260,7 +274,8 @@ export async function executeGrpcReflectionProxy(
       spec.url,
       REFLECTION_SERVICE_V1_ALPHA,
       spec,
-      timeout
+      timeout,
+      options.signRequest
     );
     return { ok: true, response: { ...message, reflectionVersion: 'v1alpha' } };
   } catch (alphaErr) {
