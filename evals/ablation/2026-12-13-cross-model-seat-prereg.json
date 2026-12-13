@@ -17,7 +17,8 @@
     ".agents/skills/code-review/SKILL.md (second seat model at Deep)",
     ".agents/skills/code-review/references/briefs.md (second-seat stance)",
     ".claude/hooks/session-start.mjs (compaction re-injection; only fires on a compaction, which eval reviews rarely reach)",
-    ".agents/skills/batch-ship/SKILL.md (plan saved to task notes)"
+    ".agents/skills/batch-ship/SKILL.md (plan saved to task notes)",
+    ".gitignore (two ignore entries for mutation-testing output)"
   ],
   "notOverlaid": "scripts/mutation-changed.mjs and package.json are outside HARNESS_OVERLAY_PATHS; both arms run them from the case base. The mutation step is a ship-check/maintenance tool, not a reviewer.",
   "constantAcrossArms": "case set, fixtures and rubric from arm B's evals/, product code at each case base, agent model, judge model, judge repeat, budget and Claude Code version",

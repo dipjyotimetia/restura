@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  changedLines,
   findTests,
   formatSurvivors,
   isMutable,
+  markChanged,
   score,
   survivors,
   vitestConfigSource,
@@ -78,16 +80,53 @@ test('score counts killed and timeout over valid mutants, ignoring compile error
   assert.equal(score({ files: {} }), null);
 });
 
-test('formatSurvivors writes one file:line repair line per survivor', () => {
-  const md = formatSurvivors(survivors(report, '/repo'), 50);
+test('formatSurvivors splits blocking from context survivors and names skipped files', () => {
+  const marked = markChanged(survivors(report, '/repo'), { 'shared/a.ts': new Set([9]) });
+  const md = formatSurvivors(marked, 50, ['shared/z.ts']);
+  assert.match(md, /On lines this branch changed \(1, blocking\)\n- `shared\/a\.ts:9:3`/);
+  assert.match(md, /On unchanged lines \(1, context only\)/);
+  assert.match(md, /--files shared\/z\.ts/);
   assert.match(md, /mutation score 50%/);
   assert.match(md, /`shared\/a\.ts:9:3` EqualityOperator: `a <= b`/);
   assert.match(md, /no test reaches this line/);
 });
 
-test('vitestConfigSource narrows the root config to the given tests in Node', () => {
-  const src = vitestConfigSource(['shared/a.test.ts']);
-  assert.match(src, /include: \["shared\/a\.test\.ts"\]/);
-  assert.match(src, /environment: 'node'/);
-  assert.match(src, /projects: _projects/);
+test('vitestConfigSource keeps the root projects, each narrowed to the selected tests', () => {
+  const src = vitestConfigSource(['shared/a.test.ts', 'src/b.test.tsx']);
+  assert.match(src, /const selected = \["shared\/a\.test\.ts","src\/b\.test\.tsx"\]/);
+  assert.match(src, /matchesGlob/);
+  assert.doesNotMatch(src, /environment: 'node'/);
+});
+
+test('findTests matches a barrel by its folder name, not every index import', () => {
+  const tests = [
+    { path: 'tests/policy.test.ts', text: "import * as p from '@shared/protocol';" },
+    { path: 'shared/agent-lab/x.test.ts', text: "import { a } from './index';" },
+    { path: 'src/y.test.ts', text: "import { b } from '../shared/protocol/index.js';" },
+  ];
+  assert.deepEqual(findTests(['shared/protocol/index.ts'], tests), [
+    'src/y.test.ts',
+    'tests/policy.test.ts',
+  ]);
+});
+
+test('changedLines reads new-side ranges from a -U0 diff', () => {
+  const diff = '@@ -3,0 +4,2 @@\n+a\n+b\n@@ -10 +12 @@\n-x\n+y\n@@ -20,3 +23,0 @@\n';
+  assert.deepEqual(
+    [...changedLines(diff)].sort((a, b) => a - b),
+    [4, 5, 12]
+  );
+});
+
+test('markChanged flags survivors on changed lines, and every line of a new file', () => {
+  const list = [
+    { file: 'shared/a.ts', line: 4 },
+    { file: 'shared/a.ts', line: 9 },
+    { file: 'shared/new.ts', line: 1 },
+  ];
+  const marked = markChanged(list, { 'shared/a.ts': new Set([4]), 'shared/new.ts': 'all' });
+  assert.deepEqual(
+    marked.map((s) => s.onChange),
+    [true, false, true]
+  );
 });

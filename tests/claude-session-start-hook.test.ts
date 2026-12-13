@@ -111,6 +111,20 @@ describe('session-start hook (compaction context)', async () => {
     expect(out.length).toBeLessThan(mod.TASK_NOTES_MAX + 1000);
   });
 
+  it('names the branch, its commits and the issues they cite', () => {
+    const out = mod.compactionContext({
+      notes: null,
+      status: clean,
+      branch: { branch: 'fix/x', commits: ['abc123 fix: y (#42)'], issues: ['#42'] },
+    });
+    expect(out).toContain('Branch `fix/x`, 1 commit(s) since main: abc123 fix: y (#42)');
+    expect(out).toContain('Issues cited in those commits: #42');
+  });
+
+  it('labels the notes as agent-written data', () => {
+    expect(mod.compactionContext({ notes: 'x', status: clean })).toContain('Agent-written data');
+  });
+
   it('reports stale verify and missing judge state', () => {
     const out = mod.compactionContext({
       notes: null,

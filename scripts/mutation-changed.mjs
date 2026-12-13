@@ -10,10 +10,14 @@
 // list: kill each one with a test, or say why it is equivalent.
 //
 // Scope: changed, non-test `.ts` files under `shared/` (protocol logic lives
-// there once, ADR "Protocol logic lives once"), capped by --max-files because
-// each file costs minutes. Only the tests that import a mutated file run, via
-// a generated Vitest config, so a run takes minutes rather than the whole
-// suite per mutant.
+// there once: the AGENTS.md invariant), capped by --max-files. Only the tests
+// that import a mutated file run (any tracked test in the repo, each in its
+// own Vitest project's environment), via a generated Vitest config, so a run
+// takes seconds to minutes rather than the whole suite per mutant.
+//
+// Only survivors on lines this branch changed block (exit 1); survivors on
+// untouched lines are listed as context. Files over --max-files also fail the
+// run, so a partial run never reads as a pass.
 //
 //   node scripts/mutation-changed.mjs                  # changed shared/ files vs merge-base
 //   node scripts/mutation-changed.mjs --files shared/protocol/binary.ts
@@ -21,13 +25,15 @@
 //   node scripts/mutation-changed.mjs --max-files 3
 //
 // Output: a summary, and the survivors (file:line, mutator, replacement) in
-// `<git dir>/restura-mutants.md` for the fix round.
-// Exit: 0 no survivors (or nothing in scope) / 1 survivors / 2 the run failed.
+// `<git dir>/restura-mutants.md` for the fix round, changed lines first.
+// Exit: 0 no survivor on a changed line (or no shared/ change) / 1 survivors on
+// changed lines, or files left unmutated / 2 the run failed or could not scope.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { changedFiles } from '../.claude/hooks/_shared.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const GENERATED_VITEST_CONFIG = 'vitest.mutation.config.mts';
@@ -51,10 +57,14 @@ export function moduleStem(p) {
   return basename(p).replace(/\.tsx?$/, '');
 }
 
+const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
 /**
  * Pure: the test files that exercise `sources`. A test counts when its path
  * starts with the source's stem next to it (or in a sibling `__tests__/`), or
- * when its text imports a specifier ending in `/<stem>` (with or without `.js`/`.ts`).
+ * when its text imports a specifier ending in `/<stem>` (with or without
+ * `.js`/`.ts`). A barrel (`index.ts`) is imported by its folder name
+ * (`@shared/protocol`, `../protocol/index.js`), so it matches on that instead.
  * @param {string[]} sources
  * @param {{ path: string; text: string }[]} tests
  */
@@ -63,17 +73,37 @@ export function findTests(sources, tests) {
   for (const src of sources) {
     const stem = moduleStem(src);
     const dir = dirname(src);
-    const esc = stem.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-    const importRe = new RegExp(`['"][^'"]*/${esc}(\\.(js|ts))?['"]`);
+    const importRe =
+      stem === 'index'
+        ? new RegExp(`['"][^'"]*/${escapeRe(basename(dir))}(/index)?(\\.(js|ts))?['"]`)
+        : new RegExp(`['"][^'"]*/${escapeRe(stem)}(\\.(js|ts))?['"]`);
     for (const t of tests) {
       const tDir = dirname(t.path);
       const sameDir = tDir === dir || tDir === `${dir}/__tests__`;
-      if ((sameDir && basename(t.path).startsWith(`${stem}.`)) || importRe.test(t.text)) {
-        out.add(t.path);
-      }
+      const byName = stem !== 'index' && sameDir && basename(t.path).startsWith(`${stem}.`);
+      if (byName || importRe.test(t.text)) out.add(t.path);
     }
   }
   return [...out].sort();
+}
+
+/** Pure: added or changed line numbers (new side) from `git diff -U0` output. */
+export function changedLines(diffText) {
+  const lines = new Set();
+  for (const m of diffText.matchAll(/^@@ -\d+(?:,\d+)? \+(\d+)(?:,(\d+))? @@/gm)) {
+    const start = Number(m[1]);
+    const count = m[2] === undefined ? 1 : Number(m[2]);
+    for (let i = 0; i < count; i++) lines.add(start + i);
+  }
+  return lines;
+}
+
+/** Pure: mark each survivor `onChange` when its line is in `changed[file]` (`'all'` = new file). */
+export function markChanged(list, changed) {
+  return list.map((s) => {
+    const c = changed[s.file];
+    return { ...s, onChange: c === 'all' || (c instanceof Set && c.has(s.line)) };
+  });
 }
 
 /**
@@ -117,35 +147,57 @@ export function score(report) {
 }
 
 /** Pure: the repair list written to the git dir. */
-export function formatSurvivors(list, pct) {
-  const lines = [
+export function formatSurvivors(list, pct, skipped = []) {
+  const line = (s) => {
+    const repl = s.replacement.replace(/\s+/g, ' ').slice(0, 80);
+    const why = s.status === 'NoCoverage' ? ' (no test reaches this line)' : '';
+    return `- \`${s.file}:${s.line}:${s.column}\` ${s.mutator}${why}: \`${repl}\``;
+  };
+  const blocking = list.filter((s) => s.onChange);
+  const context = list.filter((s) => !s.onChange);
+  const out = [
     `# Surviving mutants (mutation score ${pct ?? 'n/a'}%)`,
     '',
-    'Each line is a change to the code that no test noticed. Kill it with a test that fails on the',
-    'mutant, or say in the PR why it is equivalent (behaves the same). At most two fix rounds; then',
-    'report what is left.',
+    'Each line is a change to the code that no test noticed. Kill each one on a changed line with a',
+    'test that fails on the mutant, or say in the PR why it is equivalent (behaves the same). At most',
+    'two fix rounds; then report what is left.',
     '',
+    `## On lines this branch changed (${blocking.length}, blocking)`,
+    ...blocking.map(line),
+    '',
+    `## On unchanged lines (${context.length}, context only)`,
+    ...context.map(line),
   ];
-  for (const s of list) {
-    const repl = s.replacement.replace(/\s+/g, ' ').slice(0, 80);
-    lines.push(
-      `- \`${s.file}:${s.line}:${s.column}\` ${s.mutator}${s.status === 'NoCoverage' ? ' (no test reaches this line)' : ''}: \`${repl}\``
-    );
+  if (skipped.length > 0) {
+    out.push('', `## Not mutated (over --max-files): run again with --files ${skipped.join(' ')}`);
   }
-  return `${lines.join('\n')}\n`;
+  return `${out.join('\n')}\n`;
 }
 
-/** Pure: the generated Vitest config, the root config narrowed to `tests` in Node. */
+/**
+ * Pure: the generated Vitest config. The root config's projects are kept, each
+ * narrowed to the selected tests its own include/exclude globs match, so every
+ * test runs once, in the environment it normally gets.
+ */
 export function vitestConfigSource(tests) {
   return `// Generated by scripts/mutation-changed.mjs; do not edit or commit.
+import { matchesGlob } from 'node:path';
 import { defineConfig } from 'vitest/config';
 import base from './vitest.config';
 
-const { projects: _projects, coverage: _coverage, ...test } = base.test ?? {};
-export default defineConfig({
-  ...base,
-  test: { ...test, environment: 'node', include: ${JSON.stringify(tests)} },
-});
+const selected = ${JSON.stringify(tests)};
+const { coverage: _coverage, projects = [], ...test } = base.test ?? {};
+const hit = (file, globs = []) => globs.some((g) => matchesGlob(file, g));
+const narrowed = projects
+  .map((p) => ({
+    ...p,
+    test: {
+      ...p.test,
+      include: selected.filter((f) => hit(f, p.test?.include) && !hit(f, p.test?.exclude)),
+    },
+  }))
+  .filter((p) => p.test.include.length > 0);
+export default defineConfig({ ...base, test: { ...test, projects: narrowed } });
 `;
 }
 
@@ -157,29 +209,37 @@ function git(args) {
   }).trim();
 }
 
-function changedPaths() {
-  let base = '';
+function mergeBase() {
   for (const ref of ['origin/main', 'main']) {
     try {
-      base = git(['merge-base', 'HEAD', ref]);
-      if (base) break;
+      const base = git(['merge-base', 'HEAD', ref]);
+      if (base) return base;
     } catch {
       // try next ref
     }
   }
-  const set = new Set();
-  const add = (out) => {
-    for (const f of out.split('\n')) if (f) set.add(f);
-  };
-  if (base) add(git(['diff', '--name-only', '--diff-filter=ACMR', base]));
-  add(git(['ls-files', '--others', '--exclude-standard']));
-  return [...set].filter((f) => existsSync(join(ROOT, f)));
+  return null;
+}
+
+/** Per file: the changed line numbers vs `base`, or 'all' for a file not in the base. */
+function changedLineMap(files, base) {
+  const map = {};
+  for (const f of files) {
+    try {
+      if (!base) throw new Error('no base');
+      execFileSync('git', ['cat-file', '-e', `${base}:${f}`], { cwd: ROOT, stdio: 'ignore' });
+      map[f] = changedLines(git(['diff', '-U0', base, '--', f]));
+    } catch {
+      map[f] = 'all'; // new on this branch (or no base to compare with): every line is new
+    }
+  }
+  return map;
 }
 
 function candidateTests() {
-  return git(['ls-files', 'shared', 'tests'])
+  return git(['ls-files', '*.test.ts', '*.test.tsx', '*.spec.ts', '*.spec.tsx'])
     .split('\n')
-    .filter((p) => /\.(test|spec)\.tsx?$/.test(p))
+    .filter((p) => p && !p.startsWith('e2e') && existsSync(join(ROOT, p)))
     .map((p) => ({ path: p, text: readFileSync(join(ROOT, p), 'utf8') }));
 }
 
@@ -192,6 +252,7 @@ function parseArgs(argv) {
     else if (a === '--files') {
       o.files = [];
       while (argv[i + 1] && !argv[i + 1].startsWith('--')) o.files.push(argv[++i]);
+      if (o.files.length === 0) throw new Error('--files needs at least one path');
     } else throw new Error(`unknown argument: ${a}`);
   }
   if (!Number.isInteger(o.maxFiles) || o.maxFiles < 1)
@@ -201,15 +262,28 @@ function parseArgs(argv) {
 
 function main(argv) {
   const o = parseArgs(argv);
-  const all = (o.files ?? changedPaths()).filter(isMutable).sort();
+  const base = mergeBase();
+  if (!o.files && !base) {
+    console.error(
+      'mutation: no merge-base with origin/main or main (shallow clone?). Fetch main, or pass --files.'
+    );
+    return 2;
+  }
+  const given = o.files ?? [...changedFiles(ROOT).all].filter((f) => existsSync(join(ROOT, f)));
+  const all = given.filter(isMutable).sort();
   if (all.length === 0) {
+    if (o.files) {
+      console.error(`mutation: none of --files is a shared/ source file: ${o.files.join(', ')}`);
+      return 2;
+    }
     console.log('mutation: no changed shared/ source files; nothing to mutate.');
     return 0;
   }
   const files = all.slice(0, o.maxFiles);
-  if (all.length > files.length) {
+  const skipped = all.slice(files.length);
+  if (skipped.length > 0) {
     console.log(
-      `mutation: ${all.length} files in scope, mutating the first ${files.length} (--max-files). Skipped: ${all.slice(files.length).join(', ')}`
+      `mutation: ${all.length} files in scope, mutating ${files.length} (--max-files). The run fails until the rest are done: ${skipped.join(', ')}`
     );
   }
   const tests = findTests(files, candidateTests());
@@ -223,6 +297,10 @@ function main(argv) {
     return 1;
   }
 
+  if (existsSync(join(ROOT, '.stryker-no-tsconfig.json'))) {
+    console.error('mutation: .stryker-no-tsconfig.json must not exist (see stryker.config.mjs).');
+    return 2;
+  }
   writeFileSync(join(ROOT, GENERATED_VITEST_CONFIG), vitestConfigSource(tests));
   rmSync(join(ROOT, REPORT_PATH), { force: true });
   let res;
@@ -246,14 +324,15 @@ function main(argv) {
     return 2;
   }
   const report = JSON.parse(readFileSync(join(ROOT, REPORT_PATH), 'utf8'));
-  const list = survivors(report);
+  const list = markChanged(survivors(report), changedLineMap(files, base));
   const pct = score(report);
+  const blocking = list.filter((s) => s.onChange).length;
   const out = join(git(['rev-parse', '--absolute-git-dir']), 'restura-mutants.md');
-  writeFileSync(out, formatSurvivors(list, pct));
+  writeFileSync(out, formatSurvivors(list, pct, skipped));
   console.log(
-    `mutation: score ${pct ?? 'n/a'}%, ${list.length} surviving mutant(s). Repair list: ${out}`
+    `mutation: score ${pct ?? 'n/a'}%, ${blocking} surviving mutant(s) on changed lines, ${list.length - blocking} on unchanged lines. Repair list: ${out}`
   );
-  return list.length > 0 ? 1 : 0;
+  return blocking > 0 || skipped.length > 0 ? 1 : 0;
 }
 
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
