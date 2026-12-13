@@ -24,6 +24,7 @@
     "lockfile:check": "node scripts/check-lockfile-policy.mjs",
     "skills:check": "node scripts/check-skills-lock.mjs",
     "test:tooling": "node --test scripts/__tests__/*.test.mjs",
+    "mutation:changed": "node scripts/ensure-sandbox-libs.mjs && node scripts/mutation-changed.mjs",
     "worktree:setup": "node scripts/worktree-setup.mjs",
     "integration-check": "node scripts/integration-check.mjs",
     "eval:harness": "node scripts/harness-eval.mjs",
@@ -236,6 +237,8 @@
     "@playwright/test": "^1.65.2",
     "@sentry/cli": "^4.7.0",
     "@size-limit/file": "^14.3.0",
+    "@stryker-mutator/core": "^10.1.1",
+    "@stryker-mutator/vitest-runner": "^10.1.1",
     "@tailwindcss/vite": "^4.3.5",
     "@testing-library/dom": "^10.4.2",
     "@testing-library/jest-dom": "^8.0.0",
@@ -303,6 +306,9 @@
     "tar@<8.0.2": "^8.1.2",
     "postman-collection": {
       "uuid": "^11.1.1"
+    },
+    "typed-rest-client": {
+      "qs": "^6.17.1"
     },
     "cheerio-select": {
       "css-what": "8.1.0",
