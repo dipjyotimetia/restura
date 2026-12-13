@@ -267,4 +267,23 @@ describe('reflectServiceDescriptors (#1100)', () => {
     expect(result.ok).toBe(true);
     expect(n).toBe(501);
   });
+
+  it.each([
+    ['a Headers object', new Headers()],
+    ['a plain header record', { 'x-other': 'a' }],
+  ])('refuses a reply with no content type (%s)', async (_l, headers) => {
+    const fetcher: Fetcher = async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: headers as Record<string, string>,
+      text: async () => '',
+      contentLengthHeader: null,
+      body: null,
+    });
+    const result = await reflectServiceDescriptors({ url: URL_, symbol: 'pkg.Svc' }, fetcher, OPTS);
+    expect(result).toMatchObject({
+      ok: false,
+      error: expect.stringMatching(/content-type "none"/),
+    });
+  });
 });
