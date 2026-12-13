@@ -1,0 +1,23 @@
+electron/main/handlers/mqtt-handler.ts
+  s_0c5425efc896fc::t_50e9aa45e73d4f 356-359,361-366,381
+electron/main/ipc/validators/mqtt.ts
+  s_0c5425efc896fc::t_57a2b9b68d72ee 106-154
+electron/types/api/protocols/mqtt.ts
+  s_0c5425efc896fc::t_8a05791c4d2fc6 4-5,42,48-49,52
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ca440840bf123bbf6d8062bb64eb653056bd36a6",
+  "prompts": {},
+  "sessions": {
+    "s_0c5425efc896fc": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "agent-a24850830a7514d40",
+        "model": "unknown"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
