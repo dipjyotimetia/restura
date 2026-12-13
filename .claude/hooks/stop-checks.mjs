@@ -106,7 +106,7 @@ function docsSiteMessage(all) {
     `📝 docs-site reminder: this branch changed a major surface (${sample}) ` +
     `but nothing under docs-site/. User-facing docs aren't gated by CI — ` +
     `update the guide/ADR/capability pages, or confirm none are stale. ` +
-    `It fires once per branch (again after switching branches); /ship-check runs the docs steward before merge.`
+    `It fires once per branch (again after switching branches); /ship-check runs the docs steward before merge when behaviour, a protocol, a boundary or build changed.`
   );
 }
 

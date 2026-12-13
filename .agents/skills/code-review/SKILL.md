@@ -35,7 +35,7 @@ From the diff stat, not the author. The caller's `--depth` wins.
 |---|---|---|
 | **Quick** | < 200 changed lines and no Deep path touched | one `quick` agent (all axes, separate headings); no verifier |
 | **Standard** | everything else | `correctness`, `standards`, `spec` in parallel; one `verify` pass on Important findings |
-| **Deep** | any path in `REVIEW.md` "Review depth", or > 800 changed lines | two `correctness` agents (bugs / seams emphasis; the seams agent skips backend wiring when the parity checker covers it, step 5), `standards`, `spec`; two independent `verify` agents |
+| **Deep** | any path in `REVIEW.md` "Review depth", or > 800 changed lines | two `correctness` agents (bugs / seams emphasis), `standards`, `spec`; two independent `verify` agents |
 
 Also read `REVIEW.md`'s reliability checklist. For each item whose trigger matches a changed path, the correctness review must answer that item's check. Items whose trigger does not match are skipped. `electron/main/lifecycle/` is on that checklist (#1353); it is not by itself a Deep path.
 
@@ -51,7 +51,7 @@ Round 1 unless `--round n` or the caller supplies prior findings (`--prior <file
 
 ### 5. Fan out
 
-One message, all sub-agent calls together, foreground. Each gets the header from `references/briefs.md` ("Header the parent supplies") and the brief name; at Deep, the second correctness agent's header says `Emphasis: seams and combinations`. When `Extra context` contains the exact line `Parity: covered by restura-parity-checker` (only the ship-check gate writes it, when it dispatches that agent on the same diff), add `Scope: no backend wiring` to the second correctness agent's header: it still sweeps consumers, mocks and combinations, but skips the per-backend wiring lookups the parity checker already does. Any other wording, including the `verify` judge's facts, leaves Deep unchanged. Note `seams: wiring left to parity-checker` in the defaults line. Include any overlap matrix or per-branch diffs the caller supplied (e.g. from `npm run integration-check`) under `Extra context`.
+One message, all sub-agent calls together, foreground. Each gets the header from `references/briefs.md` ("Header the parent supplies") and the brief name; at Deep, the second correctness agent's header says `Emphasis: seams and combinations`. Include any overlap matrix or per-branch diffs the caller supplied (e.g. from `npm run integration-check`) under `Extra context`.
 
 ### 6. Verify (Standard and Deep)
 

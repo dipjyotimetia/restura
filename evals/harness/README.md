@@ -40,7 +40,7 @@ scripts/harness-eval.mjs   runner
 | mcp-conformance-anonymous-auth | defect | train | real | cross-consumer | #1134 → #1160 |
 | mcp-stop-cleanup-unreachable | defect | train | real | cross-branch | #1126 over #1122 → #1160 |
 | mqtt-empty-payload-ipc | defect | **test** | real | cross-consumer | #1267 → #1268 |
-| postman-nested-oauth2-handle-plaintext | defect | **test** | real | cross-consumer | #1238 → #1243 |
+| postman-nested-oauth2-handle-plaintext | defect | train (seen) | real | cross-consumer | #1238 → #1243 |
 | clean-cli-esm-require | control | train | real | none | #1155, no follow-up fix |
 | clean-set-cookie-cap | control | **test** | real | none | #1158, no follow-up fix |
 | clean-graphql-tab-fallback | control | train | real | none | #1156, no follow-up fix |
@@ -65,8 +65,8 @@ Why the two held-out cases added on 2026-12-13 are hard:
   complete; the miss is in an untouched desktop-only file (handle conversion) that keeps the
   old key-based rule and copies plaintext back over the redacted copy.
 
-Real defect cases are reconstructed from `docs/audits/post-merge-review-2026-10-25.md` and git
-history. Each `base` is the main commit the original branch was cut from (or merged onto), and
+Real defect cases are reconstructed from `docs/audits/post-merge-review-2026-10-25.md` (the
+2026-10 cases) or from the fix PR (later cases), and git history. Each `base` is the main commit the original branch was cut from (or merged onto), and
 the patches are that branch's source hunks with tests, docs and unrelated files removed. Each
 case's `notes` field says what was elided. Controls are whole merged PRs, or their source hunks
 with tests dropped to stay under about 300 lines (the case's `notes` say so); `git log` shows no

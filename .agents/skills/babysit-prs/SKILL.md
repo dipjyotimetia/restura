@@ -62,7 +62,8 @@ planning bug: tell the user and propose merging those PRs.
 - The loop is finished only when every watched PR is merged or closed — say
   so explicitly when that state is reached so the outer /loop can be stopped.
 - Each iteration has until the next tick (the `/loop` interval, or the
-  scheduled task's run limit when one is set). Fix what fits, then hand the
+  scheduled task's run limit when one is set; a self-paced loop has neither,
+  so keep each iteration to one pass over the PRs). Fix what fits, then hand the
   rest to the next tick with a one-line note on where it stands, rather than
   starting a rebase or CI rerun you cannot finish.
 - If the environment blocks the iteration (a `gh` call refused or

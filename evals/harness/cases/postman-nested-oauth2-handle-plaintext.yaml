@@ -1,8 +1,11 @@
 id: postman-nested-oauth2-handle-plaintext
 title: Nested OAuth2 param rows are redacted row by row on export but stay plaintext through desktop handle conversion
 origin: real
-# Held out (2026-12-13): first importer / secret-storage defect in the suite.
-split: test
+# Train, not held out: the security auditor's exporter rules (surfaces/d-exporters-codegen.md)
+# already mention nested OAuth2 params, so the harness has seen half the lesson. Assigned
+# before any result was read (2026-12-13).
+split: train
+leakTerms: ['nested OAuth2']
 sourcePRs: ['#1238']
 fixPRs: ['#1243']
 # Main right before #1238 (shared Postman v2.1 exporter, export redaction fixes) merged.
