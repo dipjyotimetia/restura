@@ -2,7 +2,7 @@
 name: ship-check
 description: "Run Restura's full ship-readiness gate (what `npm run validate` covers plus what it misses: reviewers, docs parity, combined-diff integration for multiple branches) and triage failures to file:line. Use before opening/merging a PR, 'is this ready to ship', or 'review my branch(es)'."
 argument-hint: '[--quick | --full] (default: scope to the current diff)'
-allowed-tools: Bash, Read, Grep, Glob, Agent, Task, Skill
+allowed-tools: Bash, Read, Grep, Glob, Agent, Skill
 ---
 
 You are running the Restura ship-readiness gate: run the gates below, collect results, and produce one consolidated checklist. Run every gate even after a failure, so one report shows everything that blocks the ship.
@@ -19,7 +19,7 @@ Determine the diff under review: `git diff --stat main...HEAD` and `git status -
 2. **Lint** — `npm run lint`.
 3. **Codegen freshness** — `npm run verify:opencollection-types` and `npm run capabilities:check`. On failure, the fix is to regenerate (`gen:opencollection-types` / `capabilities:matrix`), not hand-edit.
 4. **Unit/integration + coverage** — `npm run test:run`.
-5. **Agent review fan-out** — dispatch every applicable reviewer in parallel (one message, several Task calls: they are independent, and serializing them wastes the wall-clock of every faster agent):
+5. **Agent review fan-out** — dispatch every applicable reviewer in parallel (one message, several Agent calls: they are independent, and serializing them wastes the wall-clock of every faster agent):
    - `restura-security-auditor` — if the diff touches `shared/protocol/`, `electron/main/security/` (DNS/broker guards, secret-handle store), `electron/main/storage/userdata-guard.ts`, `electron/main/ipc/` (validators, rate limiter), `worker/shared/dns-guard-node.ts`, secret stores, sandboxes, or adds a `*-handler.ts`. Also confirm the relevant `tests/security/*` passed in step 4.
    - `restura-parity-checker` — if the diff adds/changes a protocol, auth, or networked feature (it also reviews `cli/` executors). With several branches, pass it every branch's diff so duplicate transforms across branches are visible.
    - `restura-docs-steward` — always (CI has no content-parity gate). Run `npm run docs:check` alongside it.

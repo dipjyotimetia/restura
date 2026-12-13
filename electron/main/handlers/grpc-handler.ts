@@ -31,7 +31,7 @@ import {
   SAFE_GRPC_ID_RE,
   sanitizeErrorMessage,
 } from './grpc-response-utils';
-import type { PinnedDial } from './grpc-transport';
+import { grpcSigV4Interceptors, type PinnedDial } from './grpc-transport';
 import {
   disposeAllUnaryCalls,
   registerGrpcCancelRequestIPC,
@@ -294,8 +294,7 @@ export function mergeMainSideAuth(
   return normalizeBinaryMetadata(merged);
 }
 
-// Build the connect-node call args (shared by the unary / streaming executors)
-// from a request config + its SSRF-validated dial.
+// connect-node call args (unary / streaming) from a config + its SSRF-validated dial.
 function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = config.timeoutMs) {
   return {
     url: config.url,
@@ -307,6 +306,7 @@ function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = 
     protoContent: config.protoContent,
     message: config.message,
     metadata: () => mergeMainSideAuth(config.metadata, config.auth), // fresh per attempt (#1098)
+    interceptors: grpcSigV4Interceptors(config.auth), // AWS SigV4, per attempt (#1098)
     // 0 / undefined = no deadline (grpc-connect only sets a truthy timeoutMs).
     timeoutMs,
     useCompression: config.useCompression,

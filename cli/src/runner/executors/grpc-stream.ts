@@ -18,19 +18,24 @@ import { failureLabel, sharedCoreFailure } from './failure';
 import type { ExecuteOptions, ExecuteOutcome } from './types';
 
 /**
- * gRPC server streaming in the CLI (#1099). Both wires the CLI can speak over
- * HTTP/1.1 stream a server's answer: gRPC-Web (shared `executeGrpcWebProxy`,
- * protobuf decoded with the saved schema) and Connect (shared
- * `executeConnectServerStream`, JSON). The request message is sent once, the
+ * gRPC streaming in the CLI (#1099). Server streams run on both wires the CLI
+ * speaks: gRPC-Web (shared `executeGrpcWebProxy`, protobuf decoded with the
+ * saved schema) and Connect (shared `executeConnectServerStream`, JSON). The
  * inbound messages are collected until the trailers, and the result is shaped
  * like the app's streaming run (`grpcStreamRun.ts`): the body is the JSON array
- * of messages and test scripts get them parsed as `rs.response.messages`.
+ * of messages (a client stream's one reply on its own) and test scripts get
+ * them parsed as `rs.response.messages`.
+ *
+ * Client and bidi streams run over Connect only (gRPC-Web has no client
+ * streaming), half-duplex as the app's collection runner does: every outbound
+ * message (a top-level JSON array = one message per element) is sent, the
+ * stream is half-closed, then the replies are read. They go over HTTP/2
+ * (`h2UndiciFetcher`), which Connect servers require for bidi.
  *
  * Bounded with the app's own window (`shared/protocol/stream-retention`): the
  * most recent 1000 messages / 10 MB of JSON are kept, the rest counted as
  * dropped. The wire total is capped by the shared core (RESOURCE_EXHAUSTED),
  * and the call deadline is the request's or `--timeout`, as for unary.
- * Client and bidi streaming need a duplex HTTP/2 body and stay refused.
  */
 
 /** One event of either shared stream core; `data` is base64 protobuf (gRPC-Web) or JSON (Connect). */
@@ -146,12 +151,19 @@ export async function collectServerStream(
 export function serverStreamOutcome(
   collected: CollectedServerStream,
   start: number,
-  opts: Pick<ExecuteOptions, 'proxy'>
+  opts: Pick<ExecuteOptions, 'proxy'>,
+  /** A client stream answers with exactly one message: the body is that message, as in the app. */
+  clientStreaming = false
 ): ExecuteOutcome {
   const { end, messages } = collected;
   const passed = end.grpcStatus === GrpcStatusCode.OK;
   const reason = end.grpcMessage ?? end.grpcStatusText;
-  const body = messages.length === 0 && !passed ? { error: reason } : messages;
+  const body =
+    clientStreaming && messages.length === 1
+      ? messages[0]
+      : messages.length === 0 && !passed
+        ? { error: reason }
+        : messages;
   return {
     ...grpcWebFailure(end, collected.answered),
     status: passed ? 200 : 500,
@@ -224,15 +236,20 @@ export async function executeGrpcWebServerStream(
   return serverStreamOutcome(collected, start, opts);
 }
 
-/** Server streaming over the Connect protocol (JSON, schema-less like Connect unary). */
+/**
+ * A stream over the Connect protocol (JSON, schema-less like Connect unary):
+ * `{ message }` for a server stream, `{ messages, clientStreaming }` for a
+ * half-duplex client / bidi stream.
+ */
 export async function executeConnectStream(
   target: ServerStreamTarget,
-  message: unknown,
+  outbound: { message: unknown } | { messages: unknown[]; clientStreaming: boolean },
   fetcher: Fetcher,
   opts: ExecuteOptions,
   start: number
 ): Promise<ExecuteOutcome> {
-  const result = executeConnectServerStream({ ...target, message }, fetcher, {
+  const payload = 'messages' in outbound ? { messages: outbound.messages } : outbound;
+  const result = executeConnectServerStream({ ...target, ...payload }, fetcher, {
     allowLocalhost: opts.allowLocalhost,
     allowPrivateIPs: opts.allowPrivateIps === true,
   });
@@ -240,5 +257,6 @@ export async function executeConnectStream(
     return coreRefusal(result.status, result.payload.error, start, Boolean(opts.proxy));
   }
   const collected = await collectServerStream(result, (data) => data, opts.signal);
-  return serverStreamOutcome(collected, start, opts);
+  const clientStreaming = 'clientStreaming' in outbound && outbound.clientStreaming;
+  return serverStreamOutcome(collected, start, opts, clientStreaming);
 }

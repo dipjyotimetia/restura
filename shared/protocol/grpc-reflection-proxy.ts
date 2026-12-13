@@ -37,6 +37,13 @@ export type GrpcReflectionSpec = GrpcReflectionRequestBody;
 export interface ExecuteGrpcReflectionOptions {
   allowLocalhost: boolean;
   allowPrivateIPs?: boolean;
+  /**
+   * Per-attempt credentials signed over that attempt's URL (AWS SigV4, #1098):
+   * the v1 and v1alpha attempts call different paths, so each is signed anew.
+   */
+  signRequest?: (methodUrl: string) => Promise<Record<string, string>>;
+  /** Cancels an in-flight round trip (the CLI's Ctrl-C), on top of the timeout. */
+  signal?: AbortSignal;
 }
 
 export type GrpcReflectionResult =
@@ -164,7 +171,8 @@ async function reflectOnce(
   baseUrl: string,
   serviceName: string,
   spec: GrpcReflectionSpec,
-  timeout: number
+  timeout: number,
+  { signRequest, signal }: Pick<ExecuteGrpcReflectionOptions, 'signRequest' | 'signal'> = {}
 ): Promise<Record<string, unknown>> {
   // Via URL so a query/fragment in the base can't swallow the path (as the call proxies do).
   const url = grpcMethodUrl(baseUrl, serviceName, 'ServerReflectionInfo');
@@ -175,6 +183,7 @@ async function reflectOnce(
     ...sanitizeRequestHeaders(dropReservedReflectionMetadata(spec.metadata)),
     // A fresh UsernameToken per upstream call (#1098).
     ...wsseMetadata(spec.wsse),
+    ...(signRequest ? await signRequest(url) : {}),
   });
   headers.set('content-type', 'application/connect+json');
   headers.set('connect-protocol-version', '1');
@@ -188,7 +197,7 @@ async function reflectOnce(
       method: 'POST',
       headers,
       body: encodeConnectEnvelope(spec.request),
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
     });
     if (response.status !== 200) {
       // Don't keep the connection's body alive; the status says it all.
@@ -248,7 +257,14 @@ export async function executeGrpcReflectionProxy(
 
   let v1Error: unknown;
   try {
-    const message = await reflectOnce(fetcher, spec.url, REFLECTION_SERVICE_V1, spec, timeout);
+    const message = await reflectOnce(
+      fetcher,
+      spec.url,
+      REFLECTION_SERVICE_V1,
+      spec,
+      timeout,
+      options
+    );
     return { ok: true, response: { ...message, reflectionVersion: 'v1' } };
   } catch (err) {
     if (err instanceof ReflectionTooLargeError) return tooLarge(err);
@@ -260,7 +276,8 @@ export async function executeGrpcReflectionProxy(
       spec.url,
       REFLECTION_SERVICE_V1_ALPHA,
       spec,
-      timeout
+      timeout,
+      options
     );
     return { ok: true, response: { ...message, reflectionVersion: 'v1alpha' } };
   } catch (alphaErr) {

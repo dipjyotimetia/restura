@@ -83,6 +83,7 @@ describe('capability registry shape', () => {
         "mcp.serverMode",
         "grpc.basic",
         "grpc.auth.wsse",
+        "grpc.auth.sigv4",
         "grpc.reflection",
         "grpc.web",
         "kafka.basic",

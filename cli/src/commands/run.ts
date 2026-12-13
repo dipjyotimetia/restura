@@ -11,6 +11,7 @@ import { TuiReporter } from '../reporters/tui.js';
 import type { Reporter, RunResult } from '../reporters/types.js';
 import { loadIterationData } from '../runner/dataLoader.js';
 import { loadEnv } from '../runner/envLoader.js';
+import type { SchemaDriftMode } from '../runner/executors/grpc-drift.js';
 import { loadExternalSecretResolver } from '../runner/external-secret-config.js';
 import { parseRetryOn } from '../runner/retry.js';
 import { type RunOptions, runCollection } from '../runner/runner.js';
@@ -61,6 +62,8 @@ export interface RunOpts {
   strictImport?: boolean;
   /** Exit 1 when any item was skipped (a preset, placeholder or unknown kind the CLI cannot run). */
   failOnSkip?: boolean;
+  /** `--fail-on-schema-drift [level]`: true when passed without a level (= breaking). */
+  failOnSchemaDrift?: boolean | string;
   /** commander's negated flag: false when `--no-contract` is passed. */
   contract?: boolean;
   /** commander's negated flag: false when `--no-collection-tls-overrides` is passed. */
@@ -199,7 +202,18 @@ export function registerRunCommand(program: Command): void {
       'Exit 1 if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds)',
       false
     )
-    .action(async (collectionPath: string | undefined, opts: RunOpts) => {
+    .option(
+      '--fail-on-schema-drift [level]',
+      "gRPC: reflect each request's service and fail it when the schema drifted from the saved snapshot. level: breaking (default) | any"
+    )
+    .action(async (pathArg: string | undefined, opts: RunOpts) => {
+      // `--fail-on-schema-drift ./coll`: commander hands the path to the
+      // optional [level]; give it back.
+      const { collectionPath, failOnSchemaDrift } = splitSchemaDriftLevel(
+        pathArg,
+        opts.failOnSchemaDrift
+      );
+      opts.failOnSchemaDrift = failOnSchemaDrift;
       // A missing collection launches the wizard in a TTY; in CI it's an error
       // (never block on stdin) matching commander's required-argument behaviour.
       if (!collectionPath) {
@@ -279,6 +293,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ? undefined
         : numericFlag('--iteration-count', opts.iterationCount, { min: 1 })
     );
+    const failOnSchemaDrift = schemaDriftMode(opts.failOnSchemaDrift);
     const reporter = buildReporters(opts);
     const tls = buildTls(opts);
     const externalSecretResolver = await loadExternalSecretResolver(opts.externalSecretsConfig);
@@ -341,6 +356,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
         ...(externalSecretResolver ? { externalSecretResolver } : {}),
         ...(opts.strictImport ? { strictImport: true } : {}),
         ...(opts.contract === false ? { contract: false } : {}),
+        ...(failOnSchemaDrift ? { failOnSchemaDrift } : {}),
         ...(opts.collectionTlsOverrides === false ? { ignoreCollectionTlsOverrides: true } : {}),
         signal: interrupt.signal,
       },
@@ -355,6 +371,39 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     console.error(`✗ ${err instanceof Error ? err.message : String(err)}`);
     process.exit(2);
   }
+}
+
+/**
+ * commander gives an optional `[level]` the next bare argument, so in
+ * `restura run --fail-on-schema-drift ./coll` the path lands in the level and
+ * no collection is given. When that happens, and the value is not a level, it
+ * is the collection path and the level is the default.
+ */
+export function splitSchemaDriftLevel(
+  collectionPath: string | undefined,
+  level: boolean | string | undefined
+): { collectionPath: string | undefined; failOnSchemaDrift: boolean | string | undefined } {
+  if (
+    collectionPath === undefined &&
+    typeof level === 'string' &&
+    !SCHEMA_DRIFT_LEVELS.has(level)
+  ) {
+    return { collectionPath: level, failOnSchemaDrift: true };
+  }
+  return { collectionPath, failOnSchemaDrift: level };
+}
+
+const SCHEMA_DRIFT_LEVELS = new Set(['breaking', 'any']);
+
+/**
+ * `--fail-on-schema-drift [level]` → the drift mode, or undefined when the
+ * flag is absent. Throws (exit 2) on an unknown level.
+ */
+export function schemaDriftMode(value: boolean | string | undefined): SchemaDriftMode | undefined {
+  if (value === undefined || value === false) return undefined;
+  if (value === true || value === 'breaking') return 'breaking';
+  if (value === 'any') return 'any';
+  throw new Error(`--fail-on-schema-drift: unknown level "${value}" (use breaking or any)`);
 }
 
 /**

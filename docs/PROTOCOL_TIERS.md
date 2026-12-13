@@ -28,9 +28,9 @@ the matrix is right about what ships today and this page should be fixed.
 | GraphQL (query, mutation, `@defer` / `@stream`) | 1 | ✅ | ✅ | ✅ |
 | Server-Sent Events | 1 | ✅ (through the Worker proxy) | ✅ | ✅ (fixed window, no reconnect) |
 | WebSocket | 1 | ✅ (browser socket: no handshake headers, no ping/pong) | ✅ | ✅ (no collection auth, heartbeat or reconnect) |
-| gRPC unary and server streaming | 1 | ✅ (Connect and gRPC-Web; client and bidi streaming are desktop-only) | ✅ | ✅ (unary, Connect only) |
+| gRPC unary and server streaming | 1 | ✅ (Connect and gRPC-Web; client and bidi streaming are desktop-only) | ✅ | ✅ (Connect and gRPC-Web) |
 | MCP (streamable HTTP) | 1 | ✅ (request/response only: no server notifications, sampling, elicitation or OAuth sign-in) | ✅ | ✅ |
-| gRPC client and bidi streaming | 2 | ❌ | ✅ | ❌ |
+| gRPC client and bidi streaming | 2 | ❌ | ✅ | ✅ (Connect over HTTP/2, half-duplex) |
 | MCP stdio, OAuth sign-in and server-to-client features | 3 | ❌ | ✅ | ❌ |
 | Socket.IO | 3 | ✅ (browser client) | ✅ | ❌ skipped and reported |
 | Kafka | 3 | ❌ | ✅ | ❌ skipped and reported |

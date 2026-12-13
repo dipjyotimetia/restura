@@ -332,6 +332,32 @@
             "additionalProperties": true
           }
         },
+        "schemaDrift": {
+          "type": "object",
+          "description": "gRPC --fail-on-schema-drift: the request's saved schema snapshot compared with server reflection (present only for a checked request). fail and error also fail the request. The reason is redacted.",
+          "required": ["status", "breaking", "nonBreaking", "changes"],
+          "properties": {
+            "status": { "enum": ["pass", "fail", "error"] },
+            "breaking": { "type": "integer", "minimum": 0 },
+            "nonBreaking": { "type": "integer", "minimum": 0 },
+            "changes": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "required": ["rule", "severity", "path", "message"],
+                "properties": {
+                  "rule": { "type": "string" },
+                  "severity": { "enum": ["breaking", "non-breaking"] },
+                  "path": { "type": "string" },
+                  "message": { "type": "string" }
+                },
+                "additionalProperties": true
+              }
+            },
+            "reason": { "type": "string" }
+          },
+          "additionalProperties": true
+        },
         "contract": {
           "type": "object",
           "description": "OpenAPI contract check for an HTTP response (present when the collection attaches a spec and --no-contract is not passed). Messages and reason are redacted; the reason names only the URL path.",

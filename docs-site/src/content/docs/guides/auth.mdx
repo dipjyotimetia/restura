@@ -46,7 +46,7 @@ HMAC-SHA1 (the default), HMAC-SHA256, or PLAINTEXT, per request — useful for l
 
 ### AWS Signature v4
 
-For AWS APIs (S3, DynamoDB, EC2, etc.). Pick the region and service; Restura computes the canonical request and signs at the wire. Works for HTTP. SSE refuses AWS SigV4 (and OAuth 1.0a, WSSE, Digest, and NTLM) instead of connecting unsigned. gRPC isn't signed yet, so a gRPC call using it is blocked (see [gRPC authentication](/protocols/grpc/#authentication)).
+For AWS APIs (S3, DynamoDB, EC2, etc.). Pick the region and service; Restura computes the canonical request and signs at the wire. Works for HTTP. SSE refuses AWS SigV4 (and OAuth 1.0a, WSSE, Digest, and NTLM) instead of connecting unsigned. gRPC calls are signed with an unsigned payload on desktop and in the CLI, and blocked on the web (see [gRPC authentication](/protocols/grpc/#authentication)).
 
 ### WSSE
 

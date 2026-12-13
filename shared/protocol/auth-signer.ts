@@ -192,7 +192,20 @@ async function hashBody(body: BodyInit | undefined): Promise<string> {
 // ---------------------------------------------------------------------------
 
 export async function signSigV4(
-  args: Pick<ApplyAuthArgs, 'method' | 'url' | 'headers' | 'body'>,
+  args: Pick<ApplyAuthArgs, 'method' | 'url' | 'headers' | 'body'> & {
+    /**
+     * Sign `x-amz-content-sha256: UNSIGNED-PAYLOAD` instead of the body hash:
+     * for a body that isn't known when the headers are signed (a gRPC stream,
+     * #1098), and for services that don't support payload signing (VPC Lattice).
+     */
+    unsignedPayload?: boolean;
+    /**
+     * The `host` to sign when the wire value differs from `URL.host`: Node's
+     * HTTP/2 client always sends the port in `:authority` (`host:443`), which
+     * `URL.host` drops for a default port (#1098).
+     */
+    authority?: string;
+  },
   creds: SigV4Credentials
 ): Promise<Record<string, string>> {
   if (!creds.accessKey || !creds.secretKey || !creds.region || !creds.service) {
@@ -205,7 +218,7 @@ export async function signSigV4(
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, '');
   const dateStamp = amzDate.slice(0, 8);
 
-  const bodyHash = await hashBody(args.body);
+  const bodyHash = args.unsignedPayload ? UNSIGNED_PAYLOAD_HASH : await hashBody(args.body);
 
   // Build canonical headers (must be sorted, lowercase keys, trimmed values).
   // host + x-amz-date + x-amz-content-sha256 are always part of the signed set.
@@ -213,7 +226,7 @@ export async function signSigV4(
   // value must match the wire `Host` header, which carries the port (e.g.
   // `localhost:8080`). URL.host omits the port only for default 80/443.
   const canonicalHeadersMap: Record<string, string> = {
-    host: parsedUrl.host,
+    host: args.authority ?? parsedUrl.host,
     'x-amz-content-sha256': bodyHash,
     'x-amz-date': amzDate,
     ...(creds.sessionToken ? { 'x-amz-security-token': creds.sessionToken } : {}),

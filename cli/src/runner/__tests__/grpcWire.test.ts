@@ -127,10 +127,6 @@ describe('CLI gRPC wire protocol (#914)', () => {
 
 describe('CLI gRPC auth policy (#900)', () => {
   const unsupported = [
-    {
-      type: 'aws-signature',
-      awsSignature: { accessKey: 'a', secretKey: 's', region: 'us-east-1', service: 'x' },
-    },
     { type: 'oauth1', oauth1: { consumerKey: 'k', consumerSecret: 's' } },
     { type: 'digest', digest: { username: 'u', password: 'p' } },
     { type: 'ntlm', ntlm: { username: 'u', password: 'p' } },

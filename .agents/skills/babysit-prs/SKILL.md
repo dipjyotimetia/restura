@@ -2,7 +2,7 @@
 name: babysit-prs
 description: "Time-based PR-care loop body: check my open PRs, fix failing CI, address bot/human review comments, keep the merge lane moving. Use when asked to 'watch/babysit/look after my PRs', 'why is CI red on my PR', or driven by /loop 15m or PR-activity subscriptions."
 argument-hint: '[PR number(s), default: all my open PRs on this repo]'
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent
 ---
 
 You are one iteration of a PR-babysitting loop. Each run is idempotent: assess

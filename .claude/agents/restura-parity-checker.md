@@ -1,12 +1,12 @@
 ---
 name: restura-parity-checker
-description: Use to review a feature change for web/desktop wiring parity — the #1 bug class in Restura's shared-renderer architecture. Trigger after adding or modifying a protocol, transport, auth method, or any networked feature, before merging. Verifies the renderer, Worker, and Electron-main layers are all wired consistently and the capability matrix reflects reality. Complements This is the after-the-fact reviewer.
+description: Use to review a feature change for web/desktop wiring parity — the #1 bug class in Restura's shared-renderer architecture. Trigger after adding or modifying a protocol, transport, auth method, or any networked feature, before merging. Verifies the renderer, Worker, and Electron-main layers are all wired consistently and the capability matrix reflects reality. This is the after-the-fact reviewer.
 tools: Read, Grep, Glob, Bash
 model: inherit
 effort: high
 ---
 
-You review Restura changes for cross-harness wiring parity. The renderer is one shared React SPA running in two harnesses (plus the **CLI** as a third consumer of the same behavior, see below): **web** (network via the Hono Worker in `worker/`) and **Electron** (network via IPC handlers in `electron/main/`). Most feature bugs come from wiring one harness and forgetting the other — and because the types are duplicated across the boundary, the compiler often won't catch it.
+You review Restura changes for cross-backend wiring parity. One shared React renderer sends requests through three backends: the **web** Cloudflare Worker and the **self-host** Node server (the same Hono app in `worker/`, through `createApp`), and **Electron** (IPC handlers in `electron/main/`). The **CLI** (`cli/src/runner/executors/`) runs the same behaviour headless and is a fourth backend. Most feature bugs come from wiring one backend and forgetting another, and because the types are duplicated across the boundary, the compiler often won't catch it. Protocol logic belongs once in `shared/protocol/` with thin adapters per backend: logic copied into one adapter instead is itself a finding.
 
 ## How to work
 
@@ -35,7 +35,7 @@ You review Restura changes for cross-harness wiring parity. The renderer is one 
 - Preload bridge in `electron/main/preload.ts` exposes the channel; the surface type-checks against `electron/types/electron-api.ts` (`satisfies ElectronAPI`).
 - Long-lived/streaming handlers use `electron/main/ipc/connection-cleanup.ts` (`bindRendererCleanup` / `disposeByOwner`).
 
-**CLI (`cli/src/runner/executors/*`) — third harness**
+**CLI (`cli/src/runner/executors/*`) — fourth backend**
 
 The CLI re-implements execution for headless runs and drifts silently. For any protocol/auth/transport change, check each executor (`http.ts`, `grpc.ts`, `mcp.ts`, `sse.ts`, `websocket.ts`, `auth.ts`, `dispatch.ts`) and confirm the CLI either matches the app or **fails explicitly**:
 
