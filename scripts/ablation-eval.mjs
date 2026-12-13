@@ -17,6 +17,7 @@
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import fs from 'node:fs';
+import { createRequire } from 'node:module';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -251,8 +252,8 @@ export function parseJudgeJson(text) {
 
 // ---------------------------------------------------------------- io
 
-const sh = (cmd, args, opts = {}) =>
-  spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts });
+const runCommand = (cmd, args, opts = {}) =>
+  spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 256 * 1024 * 1024, ...opts, shell: false });
 
 function latestResult(dir) {
   if (!fs.existsSync(dir)) return null;
@@ -270,7 +271,16 @@ function latestResult(dir) {
 }
 
 function armFileSet(ref) {
-  const r = sh('git', ['-C', ROOT, 'ls-tree', '-r', '--name-only', ref, '--', ...TEXT_ROOTS]);
+  const r = runCommand('git', [
+    '-C',
+    ROOT,
+    'ls-tree',
+    '-r',
+    '--name-only',
+    ref,
+    '--',
+    ...TEXT_ROOTS,
+  ]);
   const files = new Set(r.stdout.split('\n').filter(Boolean));
   // A .claude/skills/<name> link stands for the skill directory it points at.
   for (const f of [...files])
@@ -281,7 +291,7 @@ function armFileSet(ref) {
 function runJudge({ prompt, model }) {
   const cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'ablation-judge-'));
   try {
-    const r = sh(
+    const r = runCommand(
       'claude',
       [
         '-p',
@@ -313,13 +323,26 @@ function runProbe({ patchFile, base, depsFrom, probe }) {
   try {
     // argv-only (no shell): paths and the ref never reach a command string.
     const tarFile = `${dir}.tar`;
-    const archived = sh('git', ['-C', ROOT, 'archive', '--format=tar', '-o', tarFile, base]);
-    const tar = archived.status === 0 ? sh('tar', ['-x', '-f', tarFile, '-C', dir]) : archived;
+    const archived = runCommand('git', [
+      '-C',
+      ROOT,
+      'archive',
+      '--format=tar',
+      '-o',
+      tarFile,
+      base,
+    ]);
+    const tar =
+      archived.status === 0 ? runCommand('tar', ['-x', '-f', tarFile, '-C', dir]) : archived;
     fs.rmSync(tarFile, { force: true });
     if (tar.status !== 0) return { pass: null, reason: 'archive failed' };
-    const applied = sh('git', ['apply', '--whitespace=nowarn', '--exclude=.claude/*', patchFile], {
-      cwd: dir,
-    });
+    const applied = runCommand(
+      'git',
+      ['apply', '--whitespace=nowarn', '--exclude=.claude/*', patchFile],
+      {
+        cwd: dir,
+      }
+    );
     if (applied.status !== 0)
       return { pass: null, reason: `apply failed: ${applied.stderr.slice(0, 200)}` };
     for (const d of ['', 'cli'])
@@ -330,7 +353,25 @@ function runProbe({ patchFile, base, depsFrom, probe }) {
           'dir'
         );
     fs.copyFileSync(probe.file, path.join(dir, probe.dest));
-    const run = sh('bash', ['-c', probe.command], { cwd: dir, timeout: 10 * 60 * 1000 });
+    const cwd = path.join(dir, 'cli');
+    const requireFromCli = createRequire(path.join(cwd, 'package.json'));
+    let vitest;
+    try {
+      vitest = path.join(path.dirname(requireFromCli.resolve('vitest/package.json')), 'vitest.mjs');
+    } catch (error) {
+      if (error.code !== 'MODULE_NOT_FOUND') throw error;
+    }
+    if (!vitest || !fs.existsSync(vitest)) {
+      return { pass: null, reason: 'Vitest entry point missing from --deps-from install' };
+    }
+    const run = runCommand(
+      process.execPath,
+      [vitest, 'run', path.relative(cwd, path.join(dir, probe.dest))],
+      {
+        cwd,
+        timeout: 10 * 60 * 1000,
+      }
+    );
     return { pass: run.status === 0, tail: (run.stdout + run.stderr).slice(-600) };
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
@@ -355,7 +396,7 @@ async function main() {
   const arms = Object.keys(prereg.arms);
   const order = [...arms].reverse(); // smallest first: C, B, A
   fs.mkdirSync(o.out, { recursive: true });
-  const buildTask = sh('git', [
+  const buildTask = runCommand('git', [
     '-C',
     ROOT,
     'show',
@@ -462,7 +503,6 @@ async function main() {
         probe: {
           file: path.join(ROOT, 'evals/ablation/probes/grpc-no-deadline-cli.probe.ts.fixture'),
           dest: 'cli/src/runner/__tests__/zzNoDeadlineProbe.test.ts',
-          command: 'cd cli && npx vitest run src/runner/__tests__/zzNoDeadlineProbe.test.ts',
         },
       });
       console.log(`probe ${trial.blindId}: ${trial.probe.pass}`);

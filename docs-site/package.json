@@ -46,7 +46,13 @@
     "mermaid": {
       "katex": "^0.18.2"
     },
-    "sharp": "$sharp"
+    "sharp": "$sharp",
+    "svgo": {
+      "css-what": "8.1.0",
+      "css-select": {
+        "css-what": "8.1.0"
+      }
+    }
   },
   "devDependencies": {
     "starlight-links-validator": "^0.27.1",
