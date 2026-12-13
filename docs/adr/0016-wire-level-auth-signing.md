@@ -36,6 +36,10 @@ Digest auth also runs in the backend that sends the bytes, but it is challenge/r
 
 gRPC calls send WSSE as `x-wsse` metadata ([#1098](https://github.com/dipjyotimetia/restura/issues/1098)). The UsernameToken is built in the backend that sends each upstream request, from a `wsse` credential carried in the request: the Worker's gRPC, gRPC-Web and reflection relays (and self-host Node, which reuses `shared/protocol/grpc-*-proxy.ts`), the Electron main process (once per transport attempt, so a native gRPC attempt retried over Connect gets a new nonce), and the CLI. The one exception is web server-streaming, which the browser dials directly over Connect: there the browser is the wire, so it builds the token for that one call.
 
+## Addendum (2026-12-13): AWS SigV4 for gRPC
+
+gRPC calls can carry AWS SigV4 ([#1098](https://github.com/dipjyotimetia/restura/issues/1098)). A gRPC body is a stream of length-prefixed messages: for client and bidi calls it isn't known when the headers go out, and connect-node frames and may compress it where no hook sees the bytes. So gRPC is signed with `x-amz-content-sha256: UNSIGNED-PAYLOAD`, the mode that AWS services fronting gRPC (VPC Lattice) require anyway, over `POST`, the method path, `host` (as the transport sends it: Node's HTTP/2 client always puts the port in `:authority`), `x-amz-date` and `x-amz-content-sha256`; other metadata is not signed, because the transport adds and reorders its own headers (`shared/protocol/grpc-sigv4.ts`). It is signed in the backend that dials the call: the Electron main process, as a connect-node interceptor on every transport attempt (so the Connect retry is re-signed over its own URL and time; keychain secret keys resolve there), and the CLI, per call and per reflection request. The Worker relays and the browser's direct streams don't sign it, so web refuses the call with the reason rather than sending it unsigned (capability `grpc.auth.sigv4`).
+
 ## References
 
 - Code: `shared/protocol/auth-signer.ts`, `shared/protocol/oauth1-signer.ts`, `shared/protocol/wsse-header.ts`, `shared/protocol/crypto-utils.ts`

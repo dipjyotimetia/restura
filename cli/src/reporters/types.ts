@@ -1,5 +1,6 @@
 import type { ContractCheck } from '@shared/contracts/check';
 import type { LoadedRequest } from '../runner/collectionLoader.js';
+import type { GrpcSchemaDriftCheck } from '../runner/executors/grpc-drift.js';
 import type { CliPostmanImportReport } from '../runner/postmanImport.js';
 
 export interface RunMeta {
@@ -68,6 +69,12 @@ export interface RequestRunResult {
    * assertion and fails the request; absent when no spec applies.
    */
   contract?: ContractCheck;
+  /**
+   * gRPC `--fail-on-schema-drift` (#1100): the saved schema snapshot against
+   * the reflected one. A `fail` or `error` also adds a failed `Schema drift`
+   * assertion and fails the request; absent when not checked.
+   */
+  schemaDrift?: GrpcSchemaDriftCheck;
 }
 
 /**

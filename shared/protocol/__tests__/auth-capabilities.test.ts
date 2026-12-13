@@ -20,15 +20,14 @@ describe('auth capability table', () => {
       );
     }
     expect(authTypeSupported('grpc', 'wsse')).toBe(true);
+    expect(authTypeSupported('grpc', 'aws-signature')).toBe(true);
     expect(authTypeSupported('sse', 'wsse')).toBe(false);
     expect(authTypeSupported('websocket', undefined)).toBe(true);
   });
 
   it('derives the gRPC refusal list and the sign-at-wire labels from the table', () => {
     expect(GRPC_UNSUPPORTED_AUTH).toEqual(unsupportedAuthLabels('grpc'));
-    expect(Object.keys(GRPC_UNSUPPORTED_AUTH).sort()).toEqual(
-      ['aws-signature', 'digest', 'ntlm', 'oauth1'].sort()
-    );
+    expect(Object.keys(GRPC_UNSUPPORTED_AUTH).sort()).toEqual(['digest', 'ntlm', 'oauth1'].sort());
     expect(Object.keys(SIGN_AT_WIRE_AUTH_LABELS).sort()).toEqual(
       ['aws-signature', 'digest', 'ntlm', 'oauth1', 'wsse'].sort()
     );
@@ -41,6 +40,7 @@ describe('auth capability table', () => {
     expect(ws.flatMap((g) => g.options.map((o) => o.value))).not.toContain('wsse');
     const grpc = authTypeGroups('grpc');
     expect(grpc.find((g) => g.label === 'Enterprise')?.options.map((o) => o.value)).toEqual([
+      'aws-signature',
       'wsse',
     ]);
     expect(authTypeGroups('http').flatMap((g) => g.options)).toHaveLength(10);

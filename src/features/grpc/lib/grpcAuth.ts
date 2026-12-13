@@ -3,6 +3,7 @@ import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
 import { wsseMetadata } from '@shared/protocol/wsse-header';
 import { isExternalSecretRef, isSecretHandle, unwrapSecret } from '@shared/secrets/secret-ref';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import type { AuthConfig } from '@/types';
 
 /**
@@ -15,9 +16,11 @@ import type { AuthConfig } from '@/types';
  * User-facing reason a gRPC call can't apply this auth (#900), or `null` when
  * the auth type is supported. The policy lives in
  * `shared/protocol/grpc-request-policy.ts` so the CLI enforces the same block.
+ * AWS SigV4 is signed by the desktop main process (#1098); the web relays
+ * can't sign it, so it is refused there.
  */
 export function grpcUnsupportedAuthMessage(auth: AuthConfig): string | null {
-  return sharedGrpcUnsupportedAuthMessage(auth);
+  return sharedGrpcUnsupportedAuthMessage(auth, { signsSigV4: hasCapability('grpc.auth.sigv4') });
 }
 
 // Auth to Metadata Converter
@@ -57,6 +60,9 @@ export function describeGrpcAuthMetadata(auth: AuthConfig): string {
   if (grpcWsseCredential(auth) || grpcMainSideAuth(auth)?.type === 'wsse') {
     return 'x-wsse: WSSE UsernameToken, built fresh for each call';
   }
+  if (auth.type === 'aws-signature') {
+    return 'authorization, x-amz-date, x-amz-content-sha256: AWS SigV4 (unsigned payload), signed for each call by the desktop app';
+  }
   if (Object.keys(authMetadata).length === 0) return 'No authentication configured';
   return Object.entries(authMetadata)
     .map(([key, value]) => {
@@ -75,6 +81,9 @@ export function describeGrpcAuthMetadata(auth: AuthConfig): string {
  * process resolves it via the OS keychain; web rejects it.
  */
 export function grpcAuthNeedsMainSideApply(auth: AuthConfig): boolean {
+  // SigV4 is always signed main-side, per transport attempt (#1098). The web
+  // has no main side: the shared policy refuses it there with its own reason.
+  if (auth.type === 'aws-signature') return hasCapability('grpc.auth.sigv4');
   if (auth.type === 'wsse') {
     const password = auth.wsse?.password;
     return (

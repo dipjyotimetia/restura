@@ -5,6 +5,7 @@ import type { Dispatcher } from 'undici';
 import type { LoadedRequest } from '../collectionLoader';
 import type { CliMcpSessionPool } from '../mcpSession';
 import type { TlsOptions } from '../undiciFetcher';
+import type { GrpcDriftCache, GrpcSchemaDriftCheck, SchemaDriftMode } from './grpc-drift';
 
 /** Streaming event captured from SSE or WebSocket runs. */
 export interface StreamEvent {
@@ -68,6 +69,8 @@ export interface ExecuteOutcome {
   /** gRPC server streaming only: the retained inbound messages and their counts. */
   grpcStream?: GrpcStreamCapture;
   streamEvents?: StreamEvent[];
+  /** gRPC `--fail-on-schema-drift` (#1100): the saved snapshot against the reflected schema. */
+  schemaDrift?: GrpcSchemaDriftCheck;
   /**
    * Set when the CLI refused the request or its answer by a deterministic rule:
    * before any I/O (blocked at load, an unresolvable variable or secret, an auth
@@ -148,6 +151,10 @@ export interface ExecuteOptions {
   mcpSessions?: CliMcpSessionPool;
   /** Explicit external-secret resolver; omitted profiles fail closed. */
   externalSecretResolver?: ExternalSecretResolver;
+  /** `--fail-on-schema-drift`: check gRPC requests' saved schema against reflection (#1100). */
+  schemaDrift?: SchemaDriftMode;
+  /** Run-scoped reflection results for the drift check, so iterations reflect once. */
+  grpcDriftCache?: GrpcDriftCache;
 }
 
 export type Executor = (req: LoadedRequest, opts: ExecuteOptions) => Promise<ExecuteOutcome>;

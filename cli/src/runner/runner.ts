@@ -9,7 +9,6 @@ import {
 } from '@shared/collection-run/sequencer';
 import { foldScriptPhases, settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
 import { applyVarMutations } from '@shared/collections/variable-mutations';
-import { formatViolations } from '@shared/contracts/check';
 import type { ExternalSecretResolver } from '@shared/secrets/external-secret-resolver';
 import { substituteVariables } from '@shared/variables/resolver';
 import type {
@@ -21,9 +20,10 @@ import type {
   SkippedRunItem,
 } from '../reporters/types.js';
 import { type LoadedRequest, loadCollection, type SkippedItem } from './collectionLoader.js';
-import { checkOutcomeContract, loadCliContract } from './contract.js';
+import { loadCliContract } from './contract.js';
 import type { CliIterationRow } from './dataLoader.js';
 import { executeRequest } from './executors/dispatch.js';
+import type { GrpcDriftCache, SchemaDriftMode } from './executors/grpc-drift.js';
 import {
   collectionTlsOverrideWarning,
   keylessClientCertWarning,
@@ -33,6 +33,7 @@ import { unavailableVariableRefusal } from './executors/variable-guard.js';
 import { applyFilters, type FilterOptions } from './filter.js';
 import { CliMcpSessionPool } from './mcpSession.js';
 import { formatImportReport, importReportSize } from './postmanImport.js';
+import { responseChecks } from './responseChecks.js';
 import { protocolResultFields } from './resultFields.js';
 import { DEFAULT_RETRY, isIdempotentRequest, type RetryOptions, withRetry } from './retry.js';
 import {
@@ -153,6 +154,11 @@ export interface RunOptions {
    * Default on; `--no-contract` sets it false. No spec attached: nothing happens.
    */
   contract?: boolean;
+  /**
+   * `--fail-on-schema-drift`: reflect each gRPC request's service and fail the
+   * request when it drifted from the saved schema snapshot (#1100).
+   */
+  failOnSchemaDrift?: SchemaDriftMode;
   /** `--no-collection-tls-overrides`: ignore collection-level verifySsl:false / caCert / cipherSuites / minTlsVersion. */
   ignoreCollectionTlsOverrides?: boolean;
   /**
@@ -334,6 +340,8 @@ async function runCollectionWithSessions(
   );
   // client_credentials tokens are reused within this run only.
   const oauth2TokenCache: OAuth2TokenCache = new Map();
+  // Schema drift: one reflection per gRPC request per run (iterations reuse it).
+  const grpcDriftCache: GrpcDriftCache = new Map();
 
   const results: RequestRunResult[] = [];
 
@@ -501,6 +509,9 @@ async function runCollectionWithSessions(
             ...(options.ignoreCollectionTlsOverrides ? { ignoreCollectionTlsOverrides: true } : {}),
             mcpSessions,
             oauth2TokenCache,
+            ...(options.failOnSchemaDrift
+              ? { schemaDrift: options.failOnSchemaDrift, grpcDriftCache }
+              : {}),
             ...(options.externalSecretResolver
               ? { externalSecretResolver: options.externalSecretResolver }
               : {}),
@@ -560,33 +571,13 @@ async function runCollectionWithSessions(
         fold,
         errorStyle: 'append',
       });
-      let allAssertions = fold.assertions;
-      // Validation only ever adds a failure: a pass never rescues a failed verdict.
-      const contractCheck = contract
-        ? await checkOutcomeContract(contract, item, outcome).catch(
-            (err: unknown): RequestRunResult['contract'] => ({
-              status: 'skipped',
-              violations: [],
-              reason: `Contract check failed: ${err instanceof Error ? err.message : String(err)}`,
-            })
-          )
-        : undefined;
-      const contractFailed = contractCheck?.status === 'fail';
-      if (contractCheck && contractFailed) {
-        allAssertions = [
-          ...allAssertions,
-          {
-            name: `Contract: ${contractCheck.operationId ?? 'response'}`,
-            passed: false,
-            error: formatViolations(contractCheck.violations),
-          },
-        ];
-      }
+      const checks = await responseChecks(contract, item, outcome);
+      const allAssertions = [...fold.assertions, ...checks.assertions];
 
       const result: RequestRunResult = {
         request: item,
         status: outcome.status,
-        passed: verdict.passed && !contractFailed,
+        passed: verdict.passed && !checks.failed,
         durationMs: outcome.durationMs,
         bodyBytes: outcome.bodyBytes,
         ...(outcome.responseHeaders ? { responseHeaders: outcome.responseHeaders } : {}),
@@ -594,7 +585,7 @@ async function runCollectionWithSessions(
         ...(verdict.error !== undefined ? { errorMessage: verdict.error } : {}),
         ...protocolResultFields(outcome),
         ...(allAssertions.length > 0 ? { assertions: allAssertions } : {}),
-        ...(contractCheck ? { contract: contractCheck } : {}),
+        ...checks.fields,
         ...consoleLogsField(preResult, testResult),
         ...(isDataDriven ? { iteration: iter } : {}),
       };

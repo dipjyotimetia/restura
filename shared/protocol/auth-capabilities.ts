@@ -11,8 +11,10 @@ import type { AuthType } from '../types/auth';
  *
  * - `http` (HTTP, GraphQL over HTTP) signs every type at the wire.
  * - `grpc` sends credentials as metadata: header types plus WSSE, whose
- *   UsernameToken is computed per call (#1098). SigV4 / OAuth 1.0 need the
- *   encoded body or URL, Digest / NTLM a challenge round-trip.
+ *   UsernameToken is computed per call, and AWS SigV4, signed per call with an
+ *   unsigned payload (#1098) — the latter only where the backend that dials
+ *   the call signs it (desktop, CLI; see `grpcUnsupportedAuthMessage`).
+ *   OAuth 1.0 needs the encoded URL, Digest / NTLM a challenge round-trip.
  * - `sse` and `websocket` open a bare GET / upgrade that signs nothing, so
  *   only header-shaped credentials apply.
  */
@@ -58,7 +60,7 @@ const HEADER_AUTH_TYPES = ALL_AUTH_TYPES.filter((type) => !AUTH_TYPE_INFO[type].
 /** The auth types each protocol applies on every harness that supports it. */
 export const AUTH_PROTOCOL_SUPPORT: Readonly<Record<AuthProtocol, ReadonlyArray<AuthType>>> = {
   http: ALL_AUTH_TYPES,
-  grpc: [...HEADER_AUTH_TYPES, 'wsse'],
+  grpc: [...HEADER_AUTH_TYPES, 'aws-signature', 'wsse'],
   sse: HEADER_AUTH_TYPES,
   websocket: HEADER_AUTH_TYPES,
 };

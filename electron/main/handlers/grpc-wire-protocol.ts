@@ -3,7 +3,7 @@
 // grpc-connect.ts. A pinned protocol yields exactly one transport — no fallback
 // — over the SAME SSRF-pinned dial + TLS options (supplied by the caller's
 // `buildBase`, which keeps this module free of a cycle back to grpc-connect).
-import type { Transport } from '@connectrpc/connect';
+import type { Interceptor, Transport } from '@connectrpc/connect';
 import {
   compressionGzip,
   createConnectTransport,
@@ -36,6 +36,8 @@ export interface PinnedTransportBase {
   nodeOptions: Record<string, unknown>;
   readMaxBytes: number;
   writeMaxBytes: number;
+  /** Per-call request hooks, e.g. AWS SigV4 signing (#1098). */
+  interceptors?: Interceptor[];
 }
 
 type BuildBase<D> = (url: string, dial: D, tls?: GrpcTlsConfig) => PinnedTransportBase;

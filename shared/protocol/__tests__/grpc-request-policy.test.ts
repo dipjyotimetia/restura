@@ -10,8 +10,23 @@ import {
 import { MAX_GRPC_METADATA_BYTES } from '../header-policy';
 
 describe('grpcUnsupportedAuthMessage (#900)', () => {
-  it.each(['aws-signature', 'oauth1', 'digest', 'ntlm'])('blocks %s', (type) => {
+  it.each(['oauth1', 'digest', 'ntlm'])('blocks %s', (type) => {
     expect(grpcUnsupportedAuthMessage({ type })).toMatch(/not supported for gRPC/);
+    expect(grpcUnsupportedAuthMessage({ type }, { signsSigV4: true })).toMatch(
+      /not supported for gRPC/
+    );
+  });
+
+  it('allows AWS SigV4 only where the dialing backend signs it (#1098)', () => {
+    expect(grpcUnsupportedAuthMessage({ type: 'aws-signature' })).toMatch(
+      /not supported for gRPC in the web app \(the desktop app and the CLI sign it\)/
+    );
+    expect(
+      grpcUnsupportedAuthMessage(
+        { type: 'aws-signature', awsSignature: { region: 'r' } },
+        { signsSigV4: true }
+      )
+    ).toBeNull();
   });
 
   it.each(['none', 'basic', 'bearer', 'api-key', 'oauth2', 'wsse'])('allows %s', (type) => {
@@ -100,5 +115,17 @@ describe('gRPC identifier rules', () => {
 
   it.each(['', 'a.b', 'a/b', '9x', 'a-b'])('rejects method %j', (name) => {
     expect(isValidGrpcMethodName(name)).toBe(false);
+  });
+
+  it('refuses AWS Signature with empty settings where SigV4 is signed (never sends unsigned)', () => {
+    expect(grpcUnsupportedAuthMessage({ type: 'aws-signature' }, { signsSigV4: true })).toMatch(
+      /settings are empty/
+    );
+    expect(
+      grpcUnsupportedAuthMessage(
+        { type: 'aws-signature', awsSignature: { accessKey: 'a' } },
+        { signsSigV4: true }
+      )
+    ).toBeNull();
   });
 });

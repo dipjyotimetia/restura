@@ -11,6 +11,7 @@ import { materializeExternalProtocolAuth } from '../security/external-secret-mat
 import { executeConnectReflection, resolveGrpcDialAddress } from './grpc-connect';
 import { resolveGrpcReflectionExecutionPolicy } from './grpc-credentials';
 import { mergeMainSideAuth, sanitizeErrorMessage } from './grpc-handler';
+import { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
 
 /** The subset of ServerReflectionResponse the renderer consumes. */
 interface RawReflectionResponse {
@@ -59,11 +60,14 @@ async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawRe
   // signs its own WSSE UsernameToken (#1098). It runs once here so a setup
   // failure is reported as such.
   let metadata: () => Record<string, string>;
+  let interceptors: ReturnType<typeof grpcSigV4Interceptors>;
   try {
     const auth = await materializeExternalProtocolAuth(policyConfig.auth);
     const base = sanitizeRequestHeaders(dropReservedReflectionMetadata(policyConfig.metadata));
     metadata = () => mergeMainSideAuth(base, auth);
     metadata();
+    // AWS SigV4 signs each reflection attempt like a call (#1098).
+    interceptors = grpcSigV4Interceptors(auth);
   } catch (err) {
     return {
       errorResponse: {
@@ -85,6 +89,7 @@ async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawRe
       version,
       request: request as Record<string, unknown>,
       metadata,
+      ...(interceptors ? { interceptors } : {}),
       timeoutMs: timeout,
     });
   } catch (err) {
