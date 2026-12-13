@@ -2,7 +2,7 @@
 name: batch-ship
 description: "Orchestrate delivering SEVERAL fixes/issues as parallel PRs with worktree agents: file-ownership plan, red-first verification, combined-diff review, integration-check, merge lane. Use when given 2+ issues/tasks to ship together, 'fix these issues in parallel', or 'ship this epic'. Single-PR work does not need it."
 argument-hint: '[issue numbers or short task list]'
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, Task, SendMessage, Skill
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, SendMessage, Skill
 ---
 
 You are the orchestrator for a batch delivery. Scope: `$ARGUMENTS`.

@@ -2,7 +2,7 @@
 name: code-review
 description: "Review the changes since a fixed point (commit, branch, tag, or merge-base; defaults to the merge-base with origin/main) along three axes: Correctness (bugs, edge cases, error paths, races, and Restura seam breaks across renderer/Worker/Electron/CLI), Standards (does the code follow this repo's documented coding standards?) and Spec (does it match the originating issue/spec?). Picks a Quick/Standard/Deep depth from the diff, runs the axes in parallel sub-agents, verifies Important findings before posting them, and reports them side by side tagged Important / Nit / Pre-existing. Non-interactive safe. Use when the user wants to review a branch, a PR, work-in-progress changes, or asks to \"review since X\". This is the canonical code review for this repo (prefer it over generic plugin code-review skills); /ship-check calls it as the fresh-context review pass."
 argument-hint: '[fixed-point] [--depth quick|standard|deep] [--round n] [--prior <file>] [--spec <path>] [--include-uncommitted]'
-allowed-tools: Bash, Read, Grep, Glob, Agent, Task
+allowed-tools: Bash, Read, Grep, Glob, Agent
 ---
 
 <!-- Forked from mattpocock/skills `code-review` (Standards + Spec axes); extended for Restura
