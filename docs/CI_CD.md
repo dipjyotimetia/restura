@@ -4,6 +4,10 @@ This document describes Restura's continuous-integration and release pipeline,
 the supply-chain security layers it ships with, and the **one-time repository
 settings a maintainer must enable** to make the whole thing enforceable.
 
+Day-to-day maintainer procedures (setup, release steps, retry/rollback,
+checklists) start in the [operations runbook](./RUNBOOK.md). Keep this file for
+pipeline detail and one-time GitHub settings.
+
 The workflow files themselves are the source of truth; this doc explains the
 intent and the manual steps that can't live in a file (branch protection,
 secret scanning, required reviewers, secrets).

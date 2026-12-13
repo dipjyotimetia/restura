@@ -1,6 +1,8 @@
 # Restura - Distribution Guide
 
 This guide explains how to build, sign, and distribute the Restura Electron app.
+For the end-to-end maintainer release path (versioning, retry, rollback,
+checklists), see the [operations runbook](./RUNBOOK.md).
 
 ## Overview
 
@@ -115,9 +117,9 @@ Apple requires notarization for apps distributed outside the App Store.
    base64 -i certificate.pfx | pbcopy
    ```
 
-3. **Configure GitHub Secrets**
-   - `WINDOWS_CERTIFICATE`: Base64-encoded .pfx certificate
-   - `WINDOWS_CERTIFICATE_PASSWORD`: Certificate password
+3. **Configure GitHub Secrets** (names electron-builder and `release-desktop.yml` read)
+   - `WIN_CSC_LINK`: Base64-encoded .pfx / .p12 certificate
+   - `WIN_CSC_KEY_PASSWORD`: Certificate password
 
 ## CI/CD Pipeline
 

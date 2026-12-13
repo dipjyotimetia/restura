@@ -94,7 +94,7 @@ after any dependency bump.
 
 ## Deployment
 
-The site is deployed as a separate Cloudflare Pages project named `restura-docs`, with the custom domain `docs.restura.dev` configured in the Cloudflare dashboard. CI deploys on every push to `main`; pull requests get preview deployments at `restura-docs--<branch>.pages.dev`.
+The site is deployed as a separate Cloudflare Pages project named `restura-docs`, with the custom domain `docs.restura.dev` configured in the Cloudflare dashboard. CI type-checks and builds the docs on every PR and push; production deploy runs when a push to `main` changes `docs-site/` (and again from a stable `release-web` deploy). Pull requests get preview deployments at `restura-docs--<branch>.pages.dev`.
 
 ### Exploring the product tree
 

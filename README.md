@@ -193,6 +193,7 @@ Please report security vulnerabilities privately as described in [SECURITY.md](S
 - [Protocol tiers](docs/PROTOCOL_TIERS.md) — which protocols run where, and which take no new features
 - [AI Lab](https://docs.restura.dev/guides/ai-lab/) — desktop model evaluation and agent-suite testing
 - [Architecture](docs/ARCHITECTURE.md) — shared protocol core, transport boundaries, and security model
+- [Operations runbook](docs/RUNBOOK.md) — local setup, CI gates, release, signing, rollback, checklists
 - [Self-hosting](docs/SELF_HOSTING.md) — Docker, auth, reverse proxies, and operations
 - [Roadmap](docs/ROADMAP.md) and [changelog](docs/CHANGELOG.md) — planned and shipped work
 - [CLI](cli/README.md) — run collections and workflows in CI
