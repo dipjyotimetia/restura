@@ -21,8 +21,10 @@ import {
 } from '@shared/mcp-server/control-bridge';
 import {
   type ControlToolDefinition,
+  type ControlToolInput,
   type ControlToolName,
   getControlTool,
+  isControlToolName,
   type ToolTier,
 } from '@shared/mcp-server/control-tools';
 import { postProcessResult } from '@shared/mcp-server/dispatch';
@@ -45,8 +47,10 @@ import { EXECUTE_TOOLS } from './tools/executeTools';
 import { READ_TOOLS } from './tools/readTools';
 import { isRefusal, type PreparedCall, type ToolEnv, type ToolImpl } from './tools/types';
 
-// biome-ignore lint/suspicious/noExplicitAny: each impl is typed against its own schema; the runtime parses first
-type AnyToolImpl = ToolImpl<any>;
+/** Each catalogue tool keeps the input type its schema parses to. */
+type ToolImplMap = {
+  [N in ControlToolName]: ToolImpl<ControlToolInput<N>>;
+};
 
 /** Every catalogue tool has exactly one implementation (compile-time checked). */
 export const TOOL_IMPLEMENTATIONS = {
@@ -54,9 +58,19 @@ export const TOOL_IMPLEMENTATIONS = {
   ...EDIT_TOOLS,
   ...ENVIRONMENT_TOOLS,
   ...EXECUTE_TOOLS,
-} satisfies Record<ControlToolName, AnyToolImpl>;
+} satisfies ToolImplMap;
 
-const implementations: Record<string, AnyToolImpl> = TOOL_IMPLEMENTATIONS;
+/**
+ * The registry stores each tool's own input type. After `inputSchema` parses,
+ * one cast calls that tool with the value the schema just accepted.
+ */
+function invokeParsed(
+  impl: ToolImplMap[ControlToolName],
+  input: unknown,
+  env: ToolEnv
+): ReturnType<ToolImpl<unknown>> {
+  return (impl as ToolImpl<unknown>)(input, env);
+}
 
 export function needsApproval(tier: ToolTier, mode: McpApprovalMode): boolean {
   switch (tier) {
@@ -139,8 +153,10 @@ export async function runControlTool(
   options: RunOptions = {}
 ): Promise<ControlToolResult> {
   const def = getControlTool(event.tool);
-  const impl = implementations[event.tool];
-  if (!def || !impl) return { ok: false, error: `Unknown tool: ${event.tool}` };
+  if (!def || !isControlToolName(event.tool)) {
+    return { ok: false, error: `Unknown tool: ${event.tool}` };
+  }
+  const impl = TOOL_IMPLEMENTATIONS[event.tool];
 
   // Register before the first await, so a cancel from main is never missed.
   const controller = new AbortController();
@@ -155,7 +171,7 @@ export async function runControlTool(
 async function runRegistered(
   event: ToolCallEvent,
   def: ControlToolDefinition,
-  impl: AnyToolImpl,
+  impl: ToolImplMap[ControlToolName],
   controller: AbortController,
   options: RunOptions
 ): Promise<ControlToolResult> {
@@ -180,7 +196,7 @@ async function runRegistered(
   });
 
   try {
-    const prepared = await impl(parsed.data, envFor(settings));
+    const prepared = await invokeParsed(impl, parsed.data, envFor(settings));
     if (isRefusal(prepared)) {
       if (def.tier !== 'read' && def.tier !== 'ui') {
         log(event, def.tier, 'refused', def.title, { detail: prepared.refused });
@@ -241,7 +257,7 @@ async function runRegistered(
     // Time of use: re-read settings + consent and re-prepare.
     const fresh = await getFreshMcpServerSettings();
     if (!fresh.enabled) return { ok: false, error: 'The Restura MCP server is turned off.' };
-    const current = await impl(parsed.data, envFor(fresh));
+    const current = await invokeParsed(impl, parsed.data, envFor(fresh));
     if (isRefusal(current)) {
       log(event, def.tier, 'refused', prepared.title, { detail: current.refused });
       return { ok: false, error: current.refused };

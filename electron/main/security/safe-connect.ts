@@ -120,19 +120,38 @@ export async function resolveSafeAddress(
 }
 
 /**
+ * Callback `lookup` Node's `http` / `ws` / undici connect hooks accept,
+ * plus the older `(hostname, callback)` call shape. One function body
+ * serves both; `LookupFunction` alone cannot express the second.
+ */
+export interface PinnedLookup {
+  (
+    hostname: string,
+    options: dns.LookupOptions,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | dns.LookupAddress[],
+      family?: number
+    ) => void
+  ): void;
+  (
+    hostname: string,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | dns.LookupAddress[],
+      family?: number
+    ) => void
+  ): void;
+}
+
+/**
  * Node-compatible `lookup` function that always returns the pinned IP.
  * Suitable for `undici.Agent({ connect: { lookup } })` and Node `net`/`tls`
  * connect options.
- *
- * Type-erased via `any` at the boundary because Node's `dns.LookupFunction`
- * signature varies subtly across Node versions and is overloaded in ways
- * TypeScript can't satisfy from a single arrow function body. The runtime
- * contract (hostname, options-or-cb, cb) matches every supported version.
  */
-// biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-export function createPinnedLookup(host: string, ip: string): any {
+export function createPinnedLookup(host: string, ip: string): PinnedLookup {
   const family: 4 | 6 = net.isIP(ip) === 6 ? 6 : 4;
-  return (hostname: string, optsOrCb: unknown, maybeCb?: unknown): void => {
+  const lookup = (hostname: string, optsOrCb: unknown, maybeCb?: unknown): void => {
     const callback = (typeof optsOrCb === 'function' ? optsOrCb : maybeCb) as
       | ((
           err: NodeJS.ErrnoException | null,
@@ -162,6 +181,7 @@ export function createPinnedLookup(host: string, ip: string): any {
     }
     callback(null, ip, family);
   };
+  return lookup as PinnedLookup;
 }
 
 /**

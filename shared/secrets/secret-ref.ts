@@ -1,4 +1,5 @@
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
+import type { ProtocolSecretRef, ProtocolSecretValue } from '@shared/protocol/types';
 import { type ZodType, z } from 'zod';
 import { externalSecretProviderSchema } from './external-secret-profile';
 
@@ -26,38 +27,16 @@ import { externalSecretProviderSchema } from './external-secret-profile';
  * `AuthConfig`'s sensitive fields are typed as `SecretValue` (widened from
  * the legacy `string`; see `secretRef-migrations.ts` for the store migration).
  * New auth descriptors should accept `SecretValue` from the start.
+ *
+ * Both names alias the protocol union. The wire shape is declared once in
+ * `shared/protocol/types.ts`; this module keeps the renderer-safe predicates.
  */
 
-/** A reference to a secret value — inline plaintext or an opaque handle. */
-export type SecretRef =
-  | {
-      /** Plaintext value, stored in the renderer (and exported, and logged). */
-      kind: 'inline';
-      value: string;
-    }
-  | {
-      /**
-       * Opaque handle resolved in the main process. The id is a UUID that
-       * keys into the encrypted secret store; the renderer should never
-       * persist anything other than the handle and a label.
-       */
-      kind: 'handle';
-      id: string;
-      /** Optional UI label so the renderer can render "AWS prod key" without resolving. */
-      label?: string;
-    }
-  | {
-      /** An opaque secret reference resolved by a trusted platform adapter. */
-      kind: 'external';
-      provider: 'aws-secrets-manager' | 'google-secret-manager' | 'azure-key-vault';
-      profileId: string;
-      secretId: string;
-      selector?: string;
-      label?: string;
-    };
+/** A reference to a secret value — inline plaintext, a handle, or an external provider ref. */
+export type SecretRef = ProtocolSecretRef;
 
 /** Anything that could carry a secret — either plain text or a typed SecretRef. */
-export type SecretValue = string | SecretRef;
+export type SecretValue = ProtocolSecretValue;
 
 /** Type guard: is this a handle reference (vs. inline / plain string)? */
 export function isSecretHandle(

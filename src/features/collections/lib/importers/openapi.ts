@@ -14,7 +14,7 @@ import type {
   OpenAPISchema,
   OpenAPISecurityScheme,
 } from '@/types';
-import { loadSwaggerParser } from './swaggerParser';
+import { dereferenceOpenAPI } from './swaggerParser';
 import { coerceHttpMethod, type ImportWarning } from './types';
 
 /** Where an unresolvable relative server points until the user sets `baseUrl`. */
@@ -100,14 +100,9 @@ export async function importOpenAPICollection(
     throw new Error('Invalid OpenAPI document: missing paths object');
   }
 
-  const SwaggerParser = await loadSwaggerParser();
-
   let api: OpenAPIDocument;
   try {
-    // biome-ignore lint/suspicious/noExplicitAny: swagger-parser accepts any
-    api = (await SwaggerParser.dereference(openApiData as any, {
-      resolve: { external: false },
-    })) as unknown as OpenAPIDocument;
+    api = await dereferenceOpenAPI(doc);
   } catch (error) {
     throw new Error(
       `Failed to parse OpenAPI document: ${error instanceof Error ? error.message : 'Unknown parsing error'}`

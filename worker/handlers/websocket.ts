@@ -35,8 +35,14 @@ interface CfWebSocket {
   addEventListener(type: 'close', cb: (ev: { code: number; reason: string }) => void): void;
   addEventListener(type: 'error', cb: (ev: unknown) => void): void;
 }
-// biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-declare const WebSocketPair: any;
+interface WebSocketPairInstance {
+  0: CfWebSocket;
+  1: CfWebSocket;
+}
+interface WebSocketPairConstructor {
+  new (): WebSocketPairInstance;
+}
+declare const WebSocketPair: WebSocketPairConstructor;
 
 export async function websocketHandler(c: Context<{ Bindings: Env }>): Promise<Response> {
   if (c.req.header('Upgrade') !== 'websocket') {
@@ -58,7 +64,7 @@ export async function websocketHandler(c: Context<{ Bindings: Env }>): Promise<R
     return c.json({ error: `Invalid target: ${validation.error}` }, 400);
   }
 
-  const pair = new WebSocketPair() as Record<'0' | '1', CfWebSocket>;
+  const pair = new WebSocketPair();
   const client = pair[0];
   const server = pair[1];
   server.accept();

@@ -10,6 +10,22 @@
 
 const textEncoder = new TextEncoder();
 
+/** Node's `Buffer` global, used only where `btoa` / `atob` are missing. */
+interface NodeBufferBytes {
+  toString(encoding: string): string;
+  buffer: ArrayBuffer;
+  byteOffset: number;
+  byteLength: number;
+}
+
+interface NodeBuffer {
+  from(input: Uint8Array | string, encoding?: string): NodeBufferBytes;
+}
+
+function nodeBuffer(): NodeBuffer {
+  return (globalThis as { Buffer: NodeBuffer }).Buffer;
+}
+
 /** UTF-8 encode without per-call TextEncoder allocation. */
 export function utf8(s: string): Uint8Array {
   return textEncoder.encode(s);
@@ -37,8 +53,7 @@ export function bytesToBase64(b: Uint8Array): string {
     for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]!);
     return btoa(s);
   }
-  // biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-  return (globalThis as any).Buffer.from(b).toString('base64');
+  return nodeBuffer().from(b).toString('base64');
 }
 
 export function base64ToBytes(b64: string): Uint8Array {
@@ -48,8 +63,7 @@ export function base64ToBytes(b64: string): Uint8Array {
     for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
     return out;
   }
-  // biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-  const buf = (globalThis as any).Buffer.from(b64, 'base64') as Uint8Array;
+  const buf = nodeBuffer().from(b64, 'base64');
   return new Uint8Array(buf.buffer.slice(buf.byteOffset, buf.byteOffset + buf.byteLength));
 }
 

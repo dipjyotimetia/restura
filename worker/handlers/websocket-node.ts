@@ -27,9 +27,10 @@ import type { LookupAddress } from 'node:dns';
 import type { LookupFunction } from 'node:net';
 import { sanitizeRequestHeaders } from '@shared/protocol/header-policy';
 import { validateWsUrl } from '@shared/protocol/websocket-proxy';
-import type { Context, MiddlewareHandler } from 'hono';
+import type { Context } from 'hono';
 import type { WSContext, WSEvents } from 'hono/ws';
 import WebSocket from 'ws';
+import type { WebSocketHandler, WorkerHonoEnv } from '../adapters';
 import type { Env } from '../env';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from '../shared/dns-guard-node';
 import { isLocalDevBypass, allowPrivateIPs as readAllowPrivateIPs } from '../shared/env';
@@ -41,13 +42,11 @@ const MAX_FRAME_BYTES = 1 * 1024 * 1024;
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const TEXT_ENCODER = new TextEncoder();
 
-// Loose typing — @hono/node-ws's upgradeWebSocket return signature varies
-// across versions; the only invariant we depend on is that it's a Hono
-// handler/middleware Hono's router accepts at registration time.
+// `@hono/node-ws`'s upgradeWebSocket return signature varies across versions.
+// Callers adapt it to this factory, which is the middleware `createApp` registers.
 type UpgradeWebSocketFactory = (
-  createEvents: (c: Context<{ Bindings: Env }>) => WSEvents | Promise<WSEvents>
-  // biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-) => MiddlewareHandler<any>;
+  createEvents: (c: Context<WorkerHonoEnv>) => WSEvents | Promise<WSEvents>
+) => WebSocketHandler;
 
 function sizeOf(data: string | ArrayBufferLike | Uint8Array | Buffer): number {
   if (typeof data === 'string') {

@@ -1,14 +1,9 @@
 /**
- * Structural parity between `SecretValue` (renderer) and `ProtocolSecretValue`
- * (shared/protocol/types.ts).
- *
- * The two declarations are duplicated by design — `shared/protocol/` must not
- * import from `src/` so it stays independent of the renderer source tree
- * (see CLAUDE.md). The Zod schema in `shared/protocol/secret-value-schema.ts`
- * is the single source of truth at runtime; these tests assert that every
- * shape the renderer can produce parses against the shared schema, and vice
- * versa. If a future change drifts the two declarations, these tests fail
- * and the maintainer must update both together.
+ * `SecretValue` aliases `ProtocolSecretValue`. The Zod schema in
+ * `shared/protocol/secret-value-schema.ts` is still a hand-written runtime
+ * mirror (its inferred output disagrees with `exactOptionalPropertyTypes`),
+ * so these tests assert that every shape the alias can produce parses, and
+ * that malformed shapes are rejected.
  */
 
 import {

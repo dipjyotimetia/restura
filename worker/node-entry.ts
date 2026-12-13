@@ -15,6 +15,7 @@ import { createNodeWebSocket } from '@hono/node-ws';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Hono } from 'hono';
 import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
+import type { WebSocketHandler } from './adapters';
 import { createApp } from './app';
 import type { Env } from './env';
 import { createNodeWebsocketHandler } from './handlers/websocket-node';
@@ -82,8 +83,9 @@ app.use('*', async (c, next) => {
   if (c.env) {
     Object.assign(c.env, additions);
   } else {
-    // biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-    (c as any).env = additions;
+    // No bindings object yet. Assign the additions; never replace an env
+    // @hono/node-ws has already stamped (see the comment above).
+    (c as { env: typeof additions }).env = additions;
   }
   await next();
 });
@@ -165,12 +167,10 @@ createApp(
       httpsViaConnectProxy: createHttpsViaConnectProxy(dnsGuardOpts),
       httpViaProxy: createHttpViaProxy(dnsGuardOpts),
     },
-    // @hono/node-ws's upgradeWebSocket has slightly different generics across
-    // versions; the runtime shape is a Hono middleware, which is what
-    // createApp registers.
+    // @hono/node-ws's upgradeWebSocket generics differ across versions. Adapt
+    // its return to the Worker env middleware createApp registers.
     websocketHandler: createNodeWebsocketHandler(
-      // biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-      upgradeWebSocket as any,
+      (createEvents) => upgradeWebSocket(createEvents) as WebSocketHandler,
       dnsGuardOpts
     ),
     nodeFetch,
