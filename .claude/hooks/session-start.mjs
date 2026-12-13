@@ -220,29 +220,33 @@ export function compactionContext({ notes, status, branch = null }) {
   return lines.join('\n');
 }
 
+/**
+ * The additionalContext text for this SessionStart, or null when there is nothing to say.
+ * `probe` is injectable so tests can drive it in process.
+ */
+export function sessionContext(payload, cwd, probe = probeEnvironment(cwd)) {
+  const blocks = [];
+  const notes = toolchainNotes(probe);
+  if (notes.length > 0) blocks.push(formatContext(notes));
+  if (payload?.source === 'compact') {
+    blocks.push(
+      compactionContext({
+        notes: readTaskNotes(cwd),
+        status: verifyStatus(cwd),
+        branch: readBranchContext(cwd),
+      })
+    );
+  }
+  return blocks.length > 0 ? blocks.join('\n\n') : null;
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
   try {
-    const payload = readPayload();
-    const cwd = projectDir();
-    const blocks = [];
-    const notes = toolchainNotes(probeEnvironment(cwd));
-    if (notes.length > 0) blocks.push(formatContext(notes));
-    if (payload?.source === 'compact') {
-      blocks.push(
-        compactionContext({
-          notes: readTaskNotes(cwd),
-          status: verifyStatus(cwd),
-          branch: readBranchContext(cwd),
-        })
-      );
-    }
-    if (blocks.length > 0) {
+    const context = sessionContext(readPayload(), projectDir());
+    if (context) {
       process.stdout.write(
         JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'SessionStart',
-            additionalContext: blocks.join('\n\n'),
-          },
+          hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context },
         })
       );
     }

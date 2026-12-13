@@ -140,6 +140,20 @@ describe('session-start hook (compaction context)', async () => {
     expect(mod.compactionContext({ notes: 'x', status: clean })).toContain('Agent-written data');
   });
 
+  it('reports current verify and judge state', () => {
+    const out = mod.compactionContext({
+      notes: null,
+      status: {
+        files: ['a.ts'],
+        verified: true,
+        judgeFiles: ['shared/protocol/x.ts'],
+        judged: true,
+      },
+    });
+    expect(out).toContain('stamped for the current content');
+    expect(out).toContain('a passing verdict covers the current content');
+  });
+
   it('reports stale verify and missing judge state', () => {
     const out = mod.compactionContext({
       notes: null,
@@ -152,6 +166,86 @@ describe('session-start hook (compaction context)', async () => {
     });
     expect(out).toContain('NOT verified');
     expect(out).toContain('no passing verdict');
+  });
+});
+
+describe('session-start hook (git readers, in process)', async () => {
+  const mod = await import(HOOK);
+  const git = (cwd: string, ...args: string[]) =>
+    spawnSync('git', args, { cwd, encoding: 'utf8' }).stdout.trim();
+  function repo(): string {
+    const dir = mkdtempSync(join(tmpdir(), 'restura-branch-ctx-'));
+    git(dir, 'init', '-q', '-b', 'main');
+    git(dir, 'config', 'user.email', 't@example.com');
+    git(dir, 'config', 'user.name', 't');
+    git(dir, 'commit', '-q', '--allow-empty', '-m', 'base');
+    return dir;
+  }
+
+  it('reads the branch, the true commit count, the latest 10 and cited issues', () => {
+    const dir = repo();
+    git(dir, 'checkout', '-q', '-b', 'fix/thing');
+    for (let i = 0; i < 12; i++) git(dir, 'commit', '-q', '--allow-empty', '-m', `step ${i}`);
+    git(
+      dir,
+      'commit',
+      '-q',
+      '--allow-empty',
+      '-m',
+      'fix: y (#42)',
+      '-m',
+      'Closes #7. Colour #fff stays out.'
+    );
+    const ctx = mod.readBranchContext(dir);
+    expect(ctx.branch).toBe('fix/thing');
+    expect(ctx.total).toBe(13);
+    expect(ctx.commits).toHaveLength(10);
+    expect(ctx.issues).toEqual(['#42', '#7']);
+  });
+
+  it('names a detached HEAD and reports an unknown base as null', () => {
+    const dir = repo();
+    git(dir, 'checkout', '-q', '--detach');
+    expect(mod.readBranchContext(dir).branch).toMatch(/^detached at [0-9a-f]+$/);
+    const lone = mkdtempSync(join(tmpdir(), 'restura-branch-ctx-'));
+    git(lone, 'init', '-q', '-b', 'trunk');
+    git(lone, 'config', 'user.email', 't@example.com');
+    git(lone, 'config', 'user.name', 't');
+    git(lone, 'commit', '-q', '--allow-empty', '-m', 'only');
+    const ctx = mod.readBranchContext(lone);
+    expect(ctx.total).toBeNull();
+    expect(ctx.commits).toEqual([]);
+  });
+
+  it('sessionContext is silent on a clean start and restores state after a compaction', () => {
+    const dir = repo();
+    const ok = {
+      nvmrc: null,
+      nodeVersion: '24.18.0',
+      npmEngine: null,
+      npmVersion: null,
+      hasBiome: true,
+      hasVitest: true,
+      linkedWorktree: false,
+    };
+    expect(mod.sessionContext({ source: 'startup' }, dir, ok)).toBeNull();
+    expect(mod.sessionContext(null, dir, ok)).toBeNull();
+    const out = mod.sessionContext({ source: 'compact' }, dir, { ...ok, hasBiome: false });
+    expect(out).toContain('Dependencies are not installed');
+    expect(out).toContain('Restored after context compaction');
+    expect(out).toContain('Branch `main`, 0 commit(s) since main.');
+  });
+
+  it('returns null outside a repository, and reads task notes only when present', () => {
+    const plain = mkdtempSync(join(tmpdir(), 'restura-branch-ctx-'));
+    expect(mod.readBranchContext(plain)).toBeNull();
+    expect(mod.readTaskNotes(plain)).toBeNull();
+    const dir = repo();
+    expect(mod.readTaskNotes(dir)).toBeNull();
+    writeFileSync(join(dir, '.git', 'restura-task-notes.md'), '  \n');
+    expect(mod.readTaskNotes(dir)).toBeNull();
+    writeFileSync(join(dir, '.git', 'restura-task-notes.md'), 'Spec: #1\n');
+    expect(mod.readTaskNotes(dir)).toBe('Spec: #1');
   });
 });
 
