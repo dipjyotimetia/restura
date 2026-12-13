@@ -1,0 +1,43 @@
+.claude/hooks/stop-checks.mjs
+  s_febfa1f3d93016::t_b01ff205b2ce40 109
+.agents/skills/code-review/references/briefs.md
+  s_febfa1f3d93016::t_b01ff205b2ce40 35
+docs-site/src/content/docs/architecture/adrs/0035-review-depth-tiers-verification-and-review-md.mdx
+  s_febfa1f3d93016::t_e647c5b08b9c6f 46,48,51
+.agents/skills/code-review/SKILL.md
+  s_febfa1f3d93016::t_b01ff205b2ce40 38,54
+.agents/skills/verify/SKILL.md
+  s_febfa1f3d93016::t_b01ff205b2ce40 33
+docs/adr/0035-review-depth-tiers-verification-and-review-md.md
+  s_febfa1f3d93016::t_e647c5b08b9c6f 39,41,44
+.agents/skills/babysit-prs/SKILL.md
+  s_febfa1f3d93016::t_bb3f37838a157d 65-66
+evals/harness/README.md
+  s_febfa1f3d93016::t_bb3f37838a157d 43,68-69
+evals/ablation/2026-12-13-review-fanout-prereg.json
+  s_febfa1f3d93016::t_1efc94704b4690 3-4,8,12,15-17,19-20,23-29,31-33,35-36
+docs/audits/harness-audit-2026-12-13-unhobbling.md
+  s_febfa1f3d93016::t_094b5c064dc554 6-13,16-19,25-30,35-52,54-55,57-60,64-66,68-69,71-74,77-95
+.agents/skills/ship-check/SKILL.md
+  s_febfa1f3d93016::t_b01ff205b2ce40 24
+scripts/verify-changed.mjs
+  s_febfa1f3d93016::t_b01ff205b2ce40 179
+evals/harness/cases/postman-nested-oauth2-handle-plaintext.yaml
+  s_febfa1f3d93016::t_bb3f37838a157d 4-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "88639c13d1e7b14208cee232fc9d41d3f87a5b92",
+  "prompts": {},
+  "sessions": {
+    "s_febfa1f3d93016": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "3431b427-c692-4f18-b660-95db09856e1e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
