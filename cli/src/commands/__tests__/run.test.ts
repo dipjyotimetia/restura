@@ -3,7 +3,13 @@ import { existsSync, mkdtempSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildReporters, type RunOpts, registerRunCollectionCleanup } from '../run';
+import {
+  buildReporters,
+  type RunOpts,
+  registerRunCollectionCleanup,
+  schemaDriftMode,
+  splitSchemaDriftLevel,
+} from '../run';
 
 const base: RunOpts = {
   bail: false,
@@ -65,5 +71,33 @@ describe('registerRunCollectionCleanup (share-link runs)', () => {
     const proc = new EventEmitter();
     registerRunCollectionCleanup({ path: './my-collection' }, proc as never);
     expect(proc.listenerCount('exit') + proc.listenerCount('SIGINT')).toBe(0);
+  });
+});
+
+describe('--fail-on-schema-drift [level] (#1100)', () => {
+  it('maps the bare flag to breaking, takes any, and refuses an unknown level', () => {
+    expect(schemaDriftMode(undefined)).toBeUndefined();
+    expect(schemaDriftMode(true)).toBe('breaking');
+    expect(schemaDriftMode('breaking')).toBe('breaking');
+    expect(schemaDriftMode('any')).toBe('any');
+    expect(() => schemaDriftMode('all')).toThrow(/unknown level "all"/);
+  });
+
+  it('gives back a collection path that commander handed to the level', () => {
+    expect(splitSchemaDriftLevel(undefined, './coll')).toEqual({
+      collectionPath: './coll',
+      failOnSchemaDrift: true,
+    });
+    expect(splitSchemaDriftLevel('./coll', 'any')).toEqual({
+      collectionPath: './coll',
+      failOnSchemaDrift: 'any',
+    });
+    // A level with no collection stays a level (the run then asks for one).
+    expect(splitSchemaDriftLevel(undefined, 'any')).toEqual({
+      collectionPath: undefined,
+      failOnSchemaDrift: 'any',
+    });
+    // With a collection given, an unknown level is still refused later.
+    expect(splitSchemaDriftLevel('./coll', 'all').failOnSchemaDrift).toBe('all');
   });
 });

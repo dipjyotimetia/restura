@@ -173,7 +173,7 @@ restura run [collection] [options]
 | `--s3-path-style`           | `false`       | `s3://` collections: path-style addressing (MinIO, dotted bucket names). |
 | `--s3-require-encryption`   | `false`       | `s3://` collections: refuse a bucket collection that is not encrypted. |
 | `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds).                                  |
-| `--fail-on-schema-drift [level]` | off      | gRPC: reflect each request's service (once per request per run, with its metadata and auth) and fail the request when the schema drifted from its saved snapshot. `breaking` (default) fails on breaking changes, `any` on every change; the changes are listed in a `Schema drift` assertion and as `schemaDrift` in the JSON report. A server that can't be reflected fails the check with the reason. |
+| `--fail-on-schema-drift [level]` | off      | gRPC: reflect each request's service (once per request per run, with its metadata and auth) and fail the request when the schema drifted from its saved snapshot. `breaking` (default) fails on breaking changes, `any` on every change; the changes are listed in a `Schema drift` assertion and as `schemaDrift` in the JSON report. A server that can't be reflected fails the check with the reason. Only reflected snapshots are compared; an uploaded schema is not checked. |
 
 TLS options apply to all HTTPS traffic for the run (HTTP/GraphQL/gRPC/SSE/MCP). They are global flags rather than per-request settings; per-domain client certificates (collection `clientCertificates`) are not yet honored — pass the cert that the run needs via `--client-cert`.
 

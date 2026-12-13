@@ -83,8 +83,7 @@ export function describeGrpcAuthMetadata(auth: AuthConfig): string {
 export function grpcAuthNeedsMainSideApply(auth: AuthConfig): boolean {
   // SigV4 is always signed main-side, per transport attempt (#1098). The web
   // has no main side: the shared policy refuses it there with its own reason.
-  if (auth.type === 'aws-signature')
-    return hasCapability('grpc.auth.sigv4') && Boolean(auth.awsSignature);
+  if (auth.type === 'aws-signature') return hasCapability('grpc.auth.sigv4');
   if (auth.type === 'wsse') {
     const password = auth.wsse?.password;
     return (

@@ -15,6 +15,7 @@ import {
   grpcUnsupportedAuthMessage,
   normalizeBinaryMetadata,
 } from '@shared/protocol/grpc-request-policy';
+import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
 import { grpcSigV4Metadata } from '@shared/protocol/grpc-sigv4';
 import { GrpcStatusCode, GrpcStatusCodeName } from '@shared/protocol/grpc-status';
 import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
@@ -56,10 +57,11 @@ import { preflightRefusal, refusedOutcome } from './variable-guard';
  *    and decoding protobuf with the request's persisted `schema` snapshot
  *    (reflection descriptors or an uploaded `.proto`, #871). No schema →
  *    FAILED_PRECONDITION, nothing sent.
- *  - `grpc` (native HTTP/2) → refused with UNIMPLEMENTED: the CLI has no h2
- *    transport, and silently downgrading to Connect would test a different
- *    protocol than the one pinned.
- * The CLI's `undiciFetcher` is the same one the HTTP path uses.
+ *  - `grpc` (native HTTP/2) → refused with UNIMPLEMENTED: the CLI has no
+ *    native-gRPC framing, and silently downgrading to Connect would test a
+ *    different protocol than the one pinned.
+ * Unary and server streams use the HTTP path's `undiciFetcher`; client and
+ * bidi streams need HTTP/2 and dial through `h2UndiciFetcher`.
  *
  * Pre-flight policy shared with the app (`shared/protocol/grpc-request-policy`):
  * auth types gRPC can't apply (OAuth 1.0, Digest, NTLM) fail with
@@ -78,7 +80,7 @@ export async function executeGrpc(
   item: LoadedRequest,
   opts: ExecuteOptions
 ): Promise<ExecuteOutcome> {
-  let prepared: PreparedCall | undefined;
+  let prepared: DriftCallContext | undefined;
   const outcome = await executeGrpcCall(item, opts, (call) => {
     prepared = call;
   });
@@ -97,9 +99,6 @@ export async function executeGrpc(
   return drift ? { ...outcome, schemaDrift: drift } : outcome;
 }
 
-/** What a call was sent with: the drift check reflects with the same URL and credentials. */
-type PreparedCall = DriftCallContext;
-
 /**
  * AWS SigV4 metadata for one call (#1098): signed over the full method URL
  * (`url` is the base when `req` names the method) with an unsigned payload,
@@ -110,8 +109,10 @@ async function sigV4Metadata(
   url: string,
   req?: Pick<GrpcRequest, 'service' | 'method'>
 ): Promise<Record<string, string>> {
-  if (auth?.type !== 'aws-signature' || !auth.awsSignature) return {};
+  if (auth?.type !== 'aws-signature') return {};
   const aws = auth.awsSignature;
+  // The shared policy refuses this before the call; never sign with nothing.
+  if (!aws) throw new Error('AWS SigV4 auth selected but awsSignature config missing');
   return grpcSigV4Metadata(req ? grpcMethodUrl(url, req.service, req.method) : url, {
     accessKey: aws.accessKey,
     secretKey: secretString(aws.secretKey) ?? '',
@@ -120,10 +121,33 @@ async function sigV4Metadata(
   });
 }
 
+/** The call's metadata for reflection: auth headers, but no one-use WSSE token. */
+function driftMetadata(
+  auth: GrpcRequest['auth'] | undefined,
+  base: Record<string, string>
+): Record<string, string> {
+  const out = { ...base };
+  applyAuthHeaders(auth, out, {}, { signWsse: false });
+  return normalizeBinaryMetadata(out);
+}
+
+/** WSSE credential for reflection, which mints a fresh token per round trip. */
+function wsseCredential(auth: GrpcRequest['auth'] | undefined): { wsse?: GrpcWsseCredential } {
+  if (auth?.type !== 'wsse' || !auth.wsse?.username) return {};
+  const { username, password, passwordType } = auth.wsse;
+  return {
+    wsse: {
+      username,
+      password: secretString(password) ?? '',
+      ...(passwordType ? { passwordType } : {}),
+    },
+  };
+}
+
 async function executeGrpcCall(
   item: LoadedRequest,
   opts: ExecuteOptions,
-  onPrepared: (call: PreparedCall) => void
+  onPrepared: (call: DriftCallContext) => void
 ): Promise<ExecuteOutcome> {
   if (item.type !== 'grpc') {
     return refusedOutcome(`gRPC executor received non-grpc request: ${item.type}`);
@@ -214,11 +238,8 @@ async function executeGrpcCall(
     onPrepared({
       request: req,
       url,
-      metadata: () => {
-        const fresh = { ...baseMetadata };
-        applyAuthHeaders(resolvedAuth, fresh, {}, { signWsse: true });
-        return normalizeBinaryMetadata(fresh);
-      },
+      metadata: driftMetadata(resolvedAuth, baseMetadata),
+      ...wsseCredential(resolvedAuth),
       // Reflection is another call: SigV4 signs its own method path.
       sigV4: (methodUrl: string) => sigV4Metadata(resolvedAuth, methodUrl),
     });

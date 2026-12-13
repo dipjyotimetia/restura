@@ -104,7 +104,7 @@ export async function reflectServiceDescriptors(
     }
     initial.forEach(ingest);
     const tried = new Set<string>();
-    while (needed.length > 0 && tried.size < MAX_FILES) {
+    while (needed.length > 0 && tried.size < MAX_FILES && !options.signal?.aborted) {
       const filename = needed.shift() as string;
       if (byName.has(filename) || tried.has(filename)) continue;
       tried.add(filename);

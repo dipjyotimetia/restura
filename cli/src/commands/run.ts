@@ -206,7 +206,14 @@ export function registerRunCommand(program: Command): void {
       '--fail-on-schema-drift [level]',
       "gRPC: reflect each request's service and fail it when the schema drifted from the saved snapshot. level: breaking (default) | any"
     )
-    .action(async (collectionPath: string | undefined, opts: RunOpts) => {
+    .action(async (pathArg: string | undefined, opts: RunOpts) => {
+      // `--fail-on-schema-drift ./coll`: commander hands the path to the
+      // optional [level]; give it back.
+      const { collectionPath, failOnSchemaDrift } = splitSchemaDriftLevel(
+        pathArg,
+        opts.failOnSchemaDrift
+      );
+      opts.failOnSchemaDrift = failOnSchemaDrift;
       // A missing collection launches the wizard in a TTY; in CI it's an error
       // (never block on stdin) matching commander's required-argument behaviour.
       if (!collectionPath) {
@@ -365,6 +372,28 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
     process.exit(2);
   }
 }
+
+/**
+ * commander gives an optional `[level]` the next bare argument, so in
+ * `restura run --fail-on-schema-drift ./coll` the path lands in the level and
+ * no collection is given. When that happens, and the value is not a level, it
+ * is the collection path and the level is the default.
+ */
+export function splitSchemaDriftLevel(
+  collectionPath: string | undefined,
+  level: boolean | string | undefined
+): { collectionPath: string | undefined; failOnSchemaDrift: boolean | string | undefined } {
+  if (
+    collectionPath === undefined &&
+    typeof level === 'string' &&
+    !SCHEMA_DRIFT_LEVELS.has(level)
+  ) {
+    return { collectionPath: level, failOnSchemaDrift: true };
+  }
+  return { collectionPath, failOnSchemaDrift: level };
+}
+
+const SCHEMA_DRIFT_LEVELS = new Set(['breaking', 'any']);
 
 /**
  * `--fail-on-schema-drift [level]` → the drift mode, or undefined when the

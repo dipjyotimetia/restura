@@ -34,9 +34,18 @@ export interface GrpcAuthHarness {
  * wsse, and aws-signature where `harness.signsSigV4`).
  */
 export function grpcUnsupportedAuthMessage(
-  auth: { type: string; apiKey?: { in?: string } | undefined } | undefined,
+  auth: { type: string; apiKey?: { in?: string } | undefined; awsSignature?: unknown } | undefined,
   harness: GrpcAuthHarness = {}
 ): string | null {
+  // Selected but never filled in (the picker sets only the type): fail like
+  // HTTP does rather than send the call unsigned.
+  if (auth?.type === 'aws-signature' && harness.signsSigV4 && !auth.awsSignature) {
+    return (
+      "AWS Signature is selected but its settings are empty, and Restura won't send the call " +
+      'without credentials. Fill in the access key, secret key, region and service, or pick ' +
+      'another auth type.'
+    );
+  }
   if (auth?.type === 'aws-signature' && !harness.signsSigV4) {
     return (
       'AWS Signature authentication is not supported for gRPC in the web app (the desktop app and ' +

@@ -43,15 +43,28 @@ describe('grpcSigV4Metadata (#1098)', () => {
     }
   });
 
-  it('signs and sends a session token for temporary credentials', async () => {
-    const md = await grpcSigV4Metadata('https://svc.example.com/a.B/C', {
-      ...CRED,
-      sessionToken: 'tok',
-    });
-    expect(md['x-amz-security-token']).toBe('tok');
-    expect(md.authorization).toContain(
-      'SignedHeaders=host;x-amz-content-sha256;x-amz-date;x-amz-security-token'
-    );
+  it('signs the given wire authority instead of URL.host', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date('2026-12-13T01:02:03Z'));
+    try {
+      const url = 'https://svc.example.com/a.B/C';
+      const withPort = await grpcSigV4Metadata(url, CRED, 'svc.example.com:443');
+      const direct = await signSigV4(
+        {
+          method: 'POST',
+          url: 'https://svc.example.com:8443/a.B/C',
+          headers: {},
+          body: undefined,
+          unsignedPayload: true,
+          authority: 'svc.example.com:443',
+        },
+        CRED
+      );
+      expect(withPort.authorization).toBe(direct.Authorization);
+      expect(withPort.authorization).not.toBe((await grpcSigV4Metadata(url, CRED)).authorization);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('refuses incomplete credentials', async () => {

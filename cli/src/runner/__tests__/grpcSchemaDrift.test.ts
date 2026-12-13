@@ -16,6 +16,7 @@ import { serializeOpenCollectionYAML } from '@shared/opencollection/serializer';
 import { registryFromSnapshot } from '@shared/protocol/grpc-schema-drift';
 import type { Collection, GrpcRequest, GrpcSchemaSnapshot } from '@shared/types';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { runExitCode } from '../../commands/run';
 import { redactRunResult } from '../../reporters/redact';
 import type { Reporter, RequestRunResult } from '../../reporters/types';
 import type { LoadedRequest } from '../collectionLoader';
@@ -54,6 +55,7 @@ function envelope(json: unknown, flags = 0): Buffer {
 let serving: string | null = SAVED;
 let reflections = 0;
 const seenAuth: string[] = [];
+const seenWsse: string[] = [];
 let server: Http2Server;
 let baseUrl: string;
 
@@ -65,6 +67,7 @@ beforeAll(async () => {
     stream.on('data', (c: Buffer) => chunks.push(c));
     stream.on('end', () => {
       if (path.endsWith('/ServerReflectionInfo')) {
+        seenWsse.push(String(headers['x-wsse'] ?? ''));
         if (serving === null || !path.includes('.v1.')) {
           stream.respond({ ':status': 404 });
           stream.end();
@@ -98,9 +101,11 @@ beforeEach(() => {
   serving = SAVED;
   reflections = 0;
   seenAuth.length = 0;
+  seenWsse.length = 0;
 });
 
-const saved: GrpcSchemaSnapshot = { kind: 'proto', fileName: 'shop.proto', text: SAVED };
+/** A reflected snapshot, as the app saves one (an uploaded schema is not checked). */
+const saved: GrpcSchemaSnapshot = { kind: 'descriptors', descriptors: descriptorsOf(SAVED) };
 
 function grpcRequest(extra: Partial<GrpcRequest> = {}): GrpcRequest {
   return {
@@ -207,6 +212,38 @@ describe('gRPC schema drift check (#1100)', () => {
     );
   });
 
+  it('mints a fresh WSSE token for each reflection round trip', async () => {
+    serving = null; // v1, then the v1alpha retry: two round trips
+    await executeGrpc(
+      item({ auth: { type: 'wsse', wsse: { username: 'u', password: 'p' } } }),
+      opts()
+    );
+    expect(seenWsse).toHaveLength(2);
+    expect(seenWsse[0]).toMatch(/UsernameToken Username="u"/);
+    expect(seenWsse[1]).toMatch(/UsernameToken Username="u"/);
+    expect(seenWsse[0]).not.toBe(seenWsse[1]);
+  });
+
+  it('does not check an uploaded schema or a snapshot of another service, as the app', async () => {
+    serving = BREAKING;
+    const uploaded = await executeGrpc(
+      item({ schema: { kind: 'proto', fileName: 'shop.proto', text: SAVED } }),
+      opts()
+    );
+    expect(uploaded.schemaDrift).toBeUndefined();
+    const other = await executeGrpc(
+      item({
+        schema: {
+          kind: 'descriptors',
+          descriptors: descriptorsOf(SAVED.replace('service Shop', 'service Till')),
+        },
+      }),
+      opts()
+    );
+    expect(other.schemaDrift).toBeUndefined();
+    expect(reflections).toBe(0);
+  });
+
   it('reflects once per request per run (the cache is shared by iterations)', async () => {
     const grpcDriftCache: GrpcDriftCache = new Map();
     await executeGrpc(item(), opts({ grpcDriftCache }));
@@ -264,6 +301,7 @@ describe('restura run --fail-on-schema-drift (#1100)', () => {
     expect(assertion?.passed).toBe(false);
     expect(assertion?.error).toMatch(/1 breaking and 0 non-breaking/);
     expect(assertion?.error).toMatch(/FIELD_NO_DELETE shop\.v1\.GetRes\.qty/);
+    expect(runExitCode(result, {})).toBe(1);
     const reported = redactRunResult(result).requests[0];
     expect(reported?.schemaDrift).toMatchObject({ status: 'fail', breaking: 1 });
   });

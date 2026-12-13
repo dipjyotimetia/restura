@@ -2,6 +2,7 @@ import {
   type ReflectDescriptorsResult,
   reflectServiceDescriptors,
 } from '@shared/protocol/grpc-reflection-descriptors';
+import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
 import {
   diffGrpcRegistries,
   type GrpcSchemaChange,
@@ -52,10 +53,16 @@ function errorCheck(reason: string): GrpcSchemaDriftCheck {
 export interface DriftCallContext {
   request: GrpcRequest;
   url: string;
-  /** Fresh metadata per use, so a per-call WSSE token is never replayed. */
-  metadata: () => Record<string, string>;
+  /** The call's metadata without any per-call WSSE token. */
+  metadata: Record<string, string>;
+  /** WSSE credential: the reflection core builds a fresh token per round trip. */
+  wsse?: GrpcWsseCredential;
   /** AWS SigV4 metadata for a call to `methodUrl` (empty for other auth). */
   sigV4: (methodUrl: string) => Promise<Record<string, string>>;
+}
+
+function isUploadedSnapshot(schema: NonNullable<GrpcRequest['schema']>): boolean {
+  return schema.kind === 'proto' || (schema.kind === 'descriptors' && Boolean(schema.fileName));
 }
 
 export async function checkGrpcSchemaDrift(
@@ -65,7 +72,9 @@ export async function checkGrpcSchemaDrift(
 ): Promise<GrpcSchemaDriftCheck | undefined> {
   const { request: req, url, metadata } = call;
   const mode = opts.schemaDrift;
-  if (!mode || !req.schema) return undefined;
+  // As in the app: only a reflected snapshot is compared; an uploaded schema
+  // (a .proto, or a named descriptor set) is the user's own source of truth.
+  if (!mode || !req.schema || isUploadedSnapshot(req.schema)) return undefined;
   if (opts.proxy) {
     return errorCheck(
       'Schema drift is checked with server reflection over HTTP/2, which --proxy cannot carry.'
@@ -80,6 +89,10 @@ export async function checkGrpcSchemaDrift(
     );
   }
 
+  // A snapshot without this service was taken for another schema, not an
+  // older one of this service: the app replaces it rather than diffing it.
+  if (!saved.getService(req.service)) return undefined;
+
   const key = `${cacheKey}\n${url}\n${req.service}`;
   let pending = opts.grpcDriftCache?.get(key);
   if (!pending) {
@@ -87,14 +100,16 @@ export async function checkGrpcSchemaDrift(
       {
         url,
         symbol: req.service,
-        metadata: metadata(),
+        metadata,
         timeout: Math.min(opts.timeoutMs, REFLECTION_TIMEOUT_MS),
+        ...(call.wsse ? { wsse: call.wsse } : {}),
       },
       h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls),
       {
         allowLocalhost: opts.allowLocalhost,
         allowPrivateIPs: opts.allowPrivateIps === true,
         signRequest: call.sigV4,
+        ...(opts.signal ? { signal: opts.signal } : {}),
       }
     );
     opts.grpcDriftCache?.set(key, pending);

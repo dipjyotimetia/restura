@@ -25,7 +25,7 @@ export interface PinnedDial {
   family: 4 | 6;
 }
 
-export interface TransportArgs extends WireProtocolArgs {
+export interface TransportArgs extends WireProtocolArgs, TransportHooks {
   url: string;
   dial: PinnedDial;
   tls?: GrpcTlsConfig;
@@ -35,14 +35,12 @@ export interface TransportArgs extends WireProtocolArgs {
   transport?: Transport;
   /** Inject the Connect-fallback transport for tests (second attempt). */
   fallbackTransport?: Transport;
-  /**
-   * Per-call hooks on every transport of the plan, e.g. AWS SigV4 signing,
-   * which signs each attempt's own URL and time (#1098).
-   */
-  interceptors?: Interceptor[];
 }
 
-/** Per-call request hooks on every transport attempt (AWS SigV4, #1098). */
+/**
+ * Per-call hooks on every transport of the plan, e.g. AWS SigV4 signing,
+ * which signs each attempt's own URL, authority and time (#1098).
+ */
 export interface TransportHooks {
   interceptors?: Interceptor[];
 }

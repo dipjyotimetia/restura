@@ -12,7 +12,7 @@
  * response is read as above. That is what a non-interactive run needs (all
  * messages are known up front). Connect servers accept a client stream over
  * HTTP/1.1 but answer a bidi stream only over HTTP/2 (505 otherwise), so the
- * caller's fetcher must negotiate h2 for bidi (the CLI's `h2Fetcher`).
+ * caller's fetcher must negotiate h2 for bidi (the CLI's `h2UndiciFetcher`).
  *
  * Owns the same wire policy as the unary Connect proxy (`grpc-proxy.ts`):
  * SSRF validation, header sanitisation, reserved Connect headers, deadline

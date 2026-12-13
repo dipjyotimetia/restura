@@ -42,6 +42,8 @@ export interface ExecuteGrpcReflectionOptions {
    * the v1 and v1alpha attempts call different paths, so each is signed anew.
    */
   signRequest?: (methodUrl: string) => Promise<Record<string, string>>;
+  /** Cancels an in-flight round trip (the CLI's Ctrl-C), on top of the timeout. */
+  signal?: AbortSignal;
 }
 
 export type GrpcReflectionResult =
@@ -170,7 +172,7 @@ async function reflectOnce(
   serviceName: string,
   spec: GrpcReflectionSpec,
   timeout: number,
-  signRequest?: ExecuteGrpcReflectionOptions['signRequest']
+  { signRequest, signal }: Pick<ExecuteGrpcReflectionOptions, 'signRequest' | 'signal'> = {}
 ): Promise<Record<string, unknown>> {
   // Via URL so a query/fragment in the base can't swallow the path (as the call proxies do).
   const url = grpcMethodUrl(baseUrl, serviceName, 'ServerReflectionInfo');
@@ -195,7 +197,7 @@ async function reflectOnce(
       method: 'POST',
       headers,
       body: encodeConnectEnvelope(spec.request),
-      signal: controller.signal,
+      signal: signal ? AbortSignal.any([controller.signal, signal]) : controller.signal,
     });
     if (response.status !== 200) {
       // Don't keep the connection's body alive; the status says it all.
@@ -261,7 +263,7 @@ export async function executeGrpcReflectionProxy(
       REFLECTION_SERVICE_V1,
       spec,
       timeout,
-      options.signRequest
+      options
     );
     return { ok: true, response: { ...message, reflectionVersion: 'v1' } };
   } catch (err) {
@@ -275,7 +277,7 @@ export async function executeGrpcReflectionProxy(
       REFLECTION_SERVICE_V1_ALPHA,
       spec,
       timeout,
-      options.signRequest
+      options
     );
     return { ok: true, response: { ...message, reflectionVersion: 'v1alpha' } };
   } catch (alphaErr) {

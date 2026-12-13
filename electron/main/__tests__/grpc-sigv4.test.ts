@@ -88,7 +88,7 @@ beforeEach(() => {
 });
 
 /** The signature @smithy/signature-v4 computes for what the server received. */
-async function expectedAuthorization(s: Seen): Promise<string | undefined> {
+async function expectedAuthorization(s: Seen, protocol = 'http:'): Promise<string | undefined> {
   const amzDate = s.headers['x-amz-date'] ?? '';
   const signingDate = new Date(
     `${amzDate.slice(0, 4)}-${amzDate.slice(4, 6)}-${amzDate.slice(6, 8)}T${amzDate.slice(9, 11)}:${amzDate.slice(11, 13)}:${amzDate.slice(13, 15)}Z`
@@ -103,9 +103,9 @@ async function expectedAuthorization(s: Seen): Promise<string | undefined> {
   const signed = await signer.sign(
     new HttpRequest({
       method: 'POST',
-      protocol: 'http:',
+      protocol,
       hostname: hostname as string,
-      port: Number(hostPort),
+      ...(hostPort ? { port: Number(hostPort) } : {}),
       path: s.path,
       headers: { host: s.authority, 'x-amz-content-sha256': 'UNSIGNED-PAYLOAD' },
     }),
@@ -174,6 +174,39 @@ describe('desktop gRPC AWS SigV4 (#1098)', () => {
     expect(r.status).not.toBe(0);
     expect(r.error ?? r.details ?? '').toMatch(/unavailable on this device/);
     expect(seen).toHaveLength(0);
+  });
+
+  it('fails the call, unsent, when AWS Signature has no settings', async () => {
+    const r = await executeConnectUnary({
+      ...args('connect'),
+      interceptors: grpcSigV4Interceptors({ type: 'aws-signature' } as never),
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.error ?? r.details ?? '').toMatch(/awsSignature config missing/);
+    expect(seen).toHaveLength(0);
+  });
+
+  // Node's HTTP/2 client sends `:authority` as host:port even on 443, which
+  // URL.host drops; its HTTP/1.1 client (gRPC-Web) sends Host without it.
+  it.each([
+    ['HTTP/2 (native gRPC, Connect)', 'application/grpc+proto', 'svc.example.com:443'],
+    ['HTTP/1.1 (gRPC-Web)', 'application/grpc-web+proto', 'svc.example.com'],
+  ])('signs the host the wire carries on a default port: %s', async (_l, contentType, host) => {
+    const [interceptor] = grpcSigV4Interceptors(auth()) ?? [];
+    const header = new Headers({ 'content-type': contentType });
+    const url = 'https://svc.example.com:443/lattice.v1.Edge/Echo';
+    await interceptor!(async (req) => req as never)({ url, header } as never);
+    const authority = header.get('authorization');
+    expect(
+      await expectedAuthorization(
+        {
+          path: '/lattice.v1.Edge/Echo',
+          authority: host,
+          headers: Object.fromEntries(header),
+        },
+        'https:'
+      )
+    ).toBe(authority);
   });
 
   it('adds nothing for other auth types', () => {

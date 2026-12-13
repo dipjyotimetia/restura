@@ -199,6 +199,12 @@ export async function signSigV4(
      * #1098), and for services that don't support payload signing (VPC Lattice).
      */
     unsignedPayload?: boolean;
+    /**
+     * The `host` to sign when the wire value differs from `URL.host`: Node's
+     * HTTP/2 client always sends the port in `:authority` (`host:443`), which
+     * `URL.host` drops for a default port (#1098).
+     */
+    authority?: string;
   },
   creds: SigV4Credentials
 ): Promise<Record<string, string>> {
@@ -220,7 +226,7 @@ export async function signSigV4(
   // value must match the wire `Host` header, which carries the port (e.g.
   // `localhost:8080`). URL.host omits the port only for default 80/443.
   const canonicalHeadersMap: Record<string, string> = {
-    host: parsedUrl.host,
+    host: args.authority ?? parsedUrl.host,
     'x-amz-content-sha256': bodyHash,
     'x-amz-date': amzDate,
     ...(creds.sessionToken ? { 'x-amz-security-token': creds.sessionToken } : {}),

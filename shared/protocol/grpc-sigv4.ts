@@ -9,29 +9,38 @@
  * with `x-amz-content-sha256: UNSIGNED-PAYLOAD`, the mode AWS services that
  * front gRPC (VPC Lattice) require anyway. What is signed: `POST`, the method
  * path (`/pkg.Service/Method`, behind any path prefix), the `host` (the
- * HTTP/2 `:authority`), `x-amz-date` and `x-amz-content-sha256`, plus
- * `x-amz-security-token` for temporary credentials. Other metadata is not
- * signed: the transport adds and reorders its own headers, which would break
+ * HTTP/2 `:authority`, exactly as the transport sends it), `x-amz-date` and
+ * `x-amz-content-sha256`. Other metadata is not signed: the transport adds and reorders its own headers, which would break
  * a signature over them.
  */
 import { type SigV4Credentials, signSigV4 } from './auth-signer';
 
 export type GrpcSigV4Credential = Pick<
   SigV4Credentials,
-  'accessKey' | 'secretKey' | 'region' | 'service' | 'sessionToken'
+  'accessKey' | 'secretKey' | 'region' | 'service'
 >;
 
 /**
  * The SigV4 metadata (lowercase keys) for one gRPC call to `methodUrl`, the
  * full URL of the call (`https://host[:port]/prefix/pkg.Service/Method`).
- * Throws when a credential field is missing.
+ * `authority` is the host the wire carries when it differs from `URL.host`
+ * (Node's HTTP/2 client always sends the port). Throws when a credential
+ * field is missing.
  */
 export async function grpcSigV4Metadata(
   methodUrl: string,
-  cred: GrpcSigV4Credential
+  cred: GrpcSigV4Credential,
+  authority?: string
 ): Promise<Record<string, string>> {
   const signed = await signSigV4(
-    { method: 'POST', url: methodUrl, headers: {}, body: undefined, unsignedPayload: true },
+    {
+      method: 'POST',
+      url: methodUrl,
+      headers: {},
+      body: undefined,
+      unsignedPayload: true,
+      ...(authority ? { authority } : {}),
+    },
     // The canonical URI is the method path as sent: gRPC names never need
     // re-encoding, so the non-S3 double-encode default is harmless.
     cred
