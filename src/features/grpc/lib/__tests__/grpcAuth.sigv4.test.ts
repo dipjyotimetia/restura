@@ -37,6 +37,13 @@ describe('gRPC AWS SigV4 auth in the renderer', () => {
     );
   });
 
+  it('desktop: AWS Signature with empty settings is refused, not sent unsigned', () => {
+    platform.electron = true;
+    const empty: AuthConfig = { type: 'aws-signature' };
+    expect(grpcUnsupportedAuthMessage(empty)).toMatch(/settings are empty/);
+    expect(describeGrpcAuthMetadata(empty)).toMatch(/settings are empty/);
+  });
+
   it('web: refused with the reason, and not handed to any relay', () => {
     expect(grpcUnsupportedAuthMessage(AWS)).toMatch(/not supported for gRPC in the web app/);
     expect(unsupportedAuthMessage('grpc', AWS)).toMatch(/desktop app and the CLI sign it/);
