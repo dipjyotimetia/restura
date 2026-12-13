@@ -1,0 +1,283 @@
+diff --git a/src/features/mqtt/lib/mqttManager.ts b/src/features/mqtt/lib/mqttManager.ts
+index b3dc1833..37c2607e 100644
+--- a/src/features/mqtt/lib/mqttManager.ts
++++ b/src/features/mqtt/lib/mqttManager.ts
+@@ -7,7 +7,7 @@ import {
+ import { getElectronAPI, isElectron } from '@/lib/shared/platform';
+ import { secureStorage } from '@/lib/shared/secure-storage';
+ import { MQTT_CHANNEL, mqttChannel } from '../../../../electron/shared/mqtt-channels';
+-import type { MqttConnectIpc } from '../../../../electron/types/electron-api';
++import type { MqttBinaryEncoding, MqttConnectIpc } from '../../../../electron/types/electron-api';
+ 
+ /**
+  * Inbound PUBLISH messages are buffered and flushed to the store on this
+@@ -35,6 +35,14 @@ function readSecret(
+   return secureStorage.getAsync(mqttSecretKey(connectionId, field));
+ }
+ 
++function defined<T extends Record<string, unknown>>(
++  obj: T
++): { [K in keyof T]?: Exclude<T[K], undefined> } {
++  return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined && v !== '')) as {
++    [K in keyof T]?: Exclude<T[K], undefined>;
++  };
++}
++
+ /**
+  * Resolve the persisted MqttConnection (sentinels for secrets, file paths for
+  * TLS material) into the wire-format expected by the Electron IPC handler
+@@ -121,6 +129,18 @@ async function resolveConnect(connection: MqttConnection): Promise<MqttConnectIp
+   return ipc;
+ }
+ 
++/** MQTT 5 publish extras. */
++export interface MqttPublishExtras {
++  payloadEncoding?: MqttBinaryEncoding;
++  userProperties?: Record<string, string | string[]>;
++  messageExpiryInterval?: number;
++  contentType?: string;
++  payloadFormatIndicator?: boolean;
++  responseTopic?: string;
++  correlationData?: string;
++  correlationDataEncoding?: MqttBinaryEncoding;
++}
++
+ class MqttManager {
+   /** Per-connection buffer of inbound messages awaiting the next flush. */
+   private buffers = new Map<string, ReceivedInput[]>();
+@@ -209,42 +229,28 @@ class MqttManager {
+     return { ok: true };
+   }
+ 
+-  async publish(params: {
+-    connectionId: string;
+-    topic: string;
+-    payload: string;
+-    qos: MqttQoS;
+-    retain: boolean;
+-    userProperties?: Record<string, string | string[]>;
+-    messageExpiryInterval?: number;
+-    contentType?: string;
+-    responseTopic?: string;
+-    correlationData?: string;
+-    /**
+-     * Transcript copy of topic/payload — keeps resolved secret `{{var}}`
+-     * values out of the message log (#974). Defaults to what was sent.
+-     */
+-    display?: { topic: string; payload: string };
+-  }): Promise<{ ok: true } | { ok: false; error: string }> {
++  async publish(
++    params: {
++      connectionId: string;
++      topic: string;
++      payload: string;
++      qos: MqttQoS;
++      retain: boolean;
++      topicAlias?: number;
++      /**
++       * Transcript copy of topic/payload — keeps resolved secret `{{var}}`
++       * values out of the message log (#974). Defaults to what was sent.
++       */
++      display?: { topic: string; payload: string };
++    } & MqttPublishExtras
++  ): Promise<{ ok: true } | { ok: false; error: string }> {
+     if (!isElectron()) return { ok: false, error: 'MQTT is desktop-only.' };
+     const api = getElectronAPI();
+     if (!api) return { ok: false, error: 'Electron API unavailable.' };
+ 
+     const store = useMqttStore.getState();
+-    const result = await api.mqtt.publish({
+-      connectionId: params.connectionId,
+-      topic: params.topic,
+-      payload: params.payload,
+-      qos: params.qos,
+-      retain: params.retain,
+-      ...(params.userProperties ? { userProperties: params.userProperties } : {}),
+-      ...(params.messageExpiryInterval !== undefined
+-        ? { messageExpiryInterval: params.messageExpiryInterval }
+-        : {}),
+-      ...(params.contentType ? { contentType: params.contentType } : {}),
+-      ...(params.responseTopic ? { responseTopic: params.responseTopic } : {}),
+-      ...(params.correlationData ? { correlationData: params.correlationData } : {}),
+-    });
++    const { display: _display, ...wire } = params;
++    const result = await api.mqtt.publish(defined(wire) as typeof wire);
+ 
+     if (!result.success) {
+       const msg = result.error ?? 'Publish failed';
+diff --git a/src/features/mqtt/lib/mqttPayload.ts b/src/features/mqtt/lib/mqttPayload.ts
+new file mode 100644
+index 00000000..2185d3f6
+--- /dev/null
++++ b/src/features/mqtt/lib/mqttPayload.ts
+@@ -0,0 +1,70 @@
++/**
++ * Binary-safe MQTT payload helpers (MQTT-2). Payloads and correlation data are
++ * Binary Data (MQTT 5.0 §1.5.6): they cross IPC as UTF-8 text or base64, and
++ * the composer lets the user type them as Text, JSON, Hex or Base64.
++ */
++
++import type { MqttBinaryEncoding } from '../../../../electron/types/electron-api';
++
++export type MqttPayloadFormat = 'text' | 'json' | 'hex' | 'base64';
++
++export const MQTT_PAYLOAD_FORMATS: ReadonlyArray<{ value: MqttPayloadFormat; label: string }> = [
++  { value: 'text', label: 'Text' },
++  { value: 'json', label: 'JSON' },
++  { value: 'hex', label: 'Hex' },
++  { value: 'base64', label: 'Base64' },
++];
++
++function bytesToBase64(bytes: Uint8Array): string {
++  let binary = '';
++  for (let i = 0; i < bytes.length; i += 0x8000) {
++    binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
++  }
++  return btoa(binary);
++}
++
++/** Parse hex text (whitespace, `0x` prefixes and `:` separators allowed). */
++export function hexToBytes(hex: string): Uint8Array {
++  const clean = hex.replace(/0x/gi, '').replace(/[\s:,-]/g, '');
++  if (clean.length % 2 !== 0 || /[^0-9a-f]/i.test(clean)) {
++    throw new Error('Hex payload must be an even number of hex digits');
++  }
++  const out = new Uint8Array(clean.length / 2);
++  for (let i = 0; i < out.length; i++) out[i] = Number.parseInt(clean.slice(i * 2, i * 2 + 2), 16);
++  return out;
++}
++
++/** Normalise base64 text (strips whitespace, adds padding) and validate it. */
++function canonicalBase64(text: string): string {
++  const clean = text.replace(/\s/g, '').replace(/-/g, '+').replace(/_/g, '/');
++  const padded = clean + '='.repeat((4 - (clean.length % 4)) % 4);
++  if (!/^[A-Za-z0-9+/]*={0,2}$/.test(padded) || clean.length % 4 === 1) {
++    throw new Error('Base64 payload is not valid base64');
++  }
++  return padded;
++}
++
++/**
++ * Convert composer text in `format` to its IPC form. Throws a user-facing
++ * error for malformed JSON / hex / base64.
++ */
++export function encodeMqttPayload(
++  text: string,
++  format: MqttPayloadFormat
++): { payload: string; payloadEncoding: MqttBinaryEncoding } {
++  switch (format) {
++    case 'json':
++      try {
++        JSON.parse(text);
++      } catch (err) {
++        throw new Error(`Payload is not valid JSON: ${err instanceof Error ? err.message : err}`);
++      }
++      return { payload: text, payloadEncoding: 'utf8' };
++    case 'hex':
++      return { payload: bytesToBase64(hexToBytes(text)), payloadEncoding: 'base64' };
++    case 'base64':
++      return { payload: canonicalBase64(text), payloadEncoding: 'base64' };
++    default:
++      return { payload: text, payloadEncoding: 'utf8' };
++  }
++}
+diff --git a/src/features/mqtt/lib/publishWithVariables.ts b/src/features/mqtt/lib/publishWithVariables.ts
+index 9134f893..8b4112ea 100644
+--- a/src/features/mqtt/lib/publishWithVariables.ts
++++ b/src/features/mqtt/lib/publishWithVariables.ts
+@@ -7,7 +7,8 @@
+  * masked in the logged copy; templates themselves are never rewritten.
+  */
+ 
+-import { mqttManager } from '@/features/mqtt/lib/mqttManager';
++import { type MqttPublishExtras, mqttManager } from '@/features/mqtt/lib/mqttManager';
++import { encodeMqttPayload, type MqttPayloadFormat } from '@/features/mqtt/lib/mqttPayload';
+ import { useMqttStore } from '@/features/mqtt/store/useMqttStore';
+ import type { MqttPublishTemplate } from '@/lib/shared/streaming/messageTemplates';
+ import {
+@@ -19,10 +20,33 @@ import {
+ 
+ export type PublishInput = Omit<MqttPublishTemplate, 'id' | 'name'>;
+ 
++/** Composer-only publish options (not part of saved templates). */
++export interface PublishOptions {
++  /** How the payload text is written (default Text). */
++  format?: MqttPayloadFormat;
++  messageExpiryInterval?: number;
++  payloadFormatIndicator?: boolean;
++  topicAlias?: number;
++  /** UTF-8 correlation token. */
++  correlationData?: string;
++}
++
++function logError(connectionId: string, topic: string, input: PublishInput, msg: string): void {
++  useMqttStore.getState().addMessage(connectionId, {
++    direction: 'system',
++    topic,
++    payload: msg,
++    qos: input.qos,
++    retain: input.retain,
++    error: msg,
++  });
++}
++
+ export async function publishWithVariables(
+   connectionId: string,
+   input: PublishInput,
+-  scope: StreamingVariableScope = getActiveStreamingVariableScope()
++  scope: StreamingVariableScope = getActiveStreamingVariableScope(),
++  options: PublishOptions = {}
+ ): Promise<{ ok: true } | { ok: false; error: string }> {
+   const topic = resolveStreamingText(input.topic, scope);
+   const payload = resolveStreamingText(input.payload, scope);
+@@ -48,17 +72,43 @@ export async function publishWithVariables(
+     });
+   }
+ 
++  let encoded: ReturnType<typeof encodeMqttPayload>;
++  try {
++    encoded = encodeMqttPayload(payload.wire, options.format ?? 'text');
++  } catch (err) {
++    const msg = err instanceof Error ? err.message : String(err);
++    logError(connectionId, topic.display, input, msg);
++    return { ok: false, error: msg };
++  }
++
++  const extras: MqttPublishExtras = {
++    ...(encoded.payloadEncoding === 'base64' ? { payloadEncoding: 'base64' as const } : {}),
++    ...(contentType?.wire ? { contentType: contentType.wire } : {}),
++    ...(responseTopic?.wire ? { responseTopic: responseTopic.wire } : {}),
++    ...(input.userProperties ? { userProperties: input.userProperties } : {}),
++    ...(options.messageExpiryInterval !== undefined
++      ? { messageExpiryInterval: options.messageExpiryInterval }
++      : {}),
++    ...(options.payloadFormatIndicator !== undefined
++      ? { payloadFormatIndicator: options.payloadFormatIndicator }
++      : {}),
++    ...(options.correlationData
++      ? { correlationData: options.correlationData, correlationDataEncoding: 'utf8' as const }
++      : {}),
++  };
++  const display =
++    topic.usedSecret || payload.usedSecret
++      ? { display: { topic: topic.display, payload: payload.display } }
++      : {};
++
+   return mqttManager.publish({
+     connectionId,
+     topic: topic.wire,
+-    payload: payload.wire,
++    payload: encoded.payload,
+     qos: input.qos,
+     retain: input.retain,
+-    ...(contentType?.wire ? { contentType: contentType.wire } : {}),
+-    ...(responseTopic?.wire ? { responseTopic: responseTopic.wire } : {}),
+-    ...(input.userProperties ? { userProperties: input.userProperties } : {}),
+-    ...(topic.usedSecret || payload.usedSecret
+-      ? { display: { topic: topic.display, payload: payload.display } }
+-      : {}),
++    ...(options.topicAlias !== undefined ? { topicAlias: options.topicAlias } : {}),
++    ...extras,
++    ...display,
+   });
+ }

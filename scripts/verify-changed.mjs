@@ -176,7 +176,7 @@ export function planSteps(changed, exists = (f) => existsSync(join(ROOT, f))) {
   }
   if (classifyChanges(files).parity) {
     manual.push(
-      'Parity: the behaviour must land in web Worker, self-host Node, Electron IPC and the CLI, or fail explicitly there (use the `restura-parity-checker` agent).'
+      'Parity: the behaviour must land in web Worker, self-host Node, Electron IPC and the CLI, or fail explicitly there (check the four call sites; use the `restura-parity-checker` agent when a protocol, auth method or networked feature was added or changed).'
     );
   }
   if (files.some((f) => f.startsWith('src/') && /\.tsx$/.test(f))) {

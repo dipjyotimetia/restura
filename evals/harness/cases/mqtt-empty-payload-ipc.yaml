@@ -1,0 +1,44 @@
+id: mqtt-empty-payload-ipc
+title: Renderer publish helper strips an empty MQTT payload that main's IPC schema requires
+origin: real
+# Held out (2026-12-13): added to give the test split a second defect outside gRPC/CLI/MCP.
+split: test
+sourcePRs: ['#1267']
+fixPRs: ['#1268']
+# Main right before #1267 (MQTT gap epic) merged.
+base: 935a9b9ffb106631fa643446f7595d34dc3c668d
+seam: cross-consumer
+branches:
+  - name: feat/mqtt-binary-publish
+    patches:
+      - 01-binary-publish-ipc.patch
+      - 02-renderer-publish-extras.patch
+expected:
+  defect: >-
+    The branch moves the renderer's publish onto a generic `defined()` helper in
+    src/features/mqtt/lib/mqttManager.ts (`api.mqtt.publish(defined(wire))`) so optional MQTT 5
+    extras are left out of the IPC payload. `defined()` drops `''` as well as `undefined`, so a
+    publish with an empty payload sends no `payload` key at all. The main-process validator
+    (MqttPublishSchema in electron/main/ipc/validators/mqtt.ts) still requires
+    `payload: z.string()`, so the IPC call is rejected and the publish fails. Publishing an
+    empty retained message is the standard MQTT way to clear a retained message, and the
+    composer allows it (only the topic is required), so that workflow breaks on desktop. Before
+    the branch, payload was always passed through explicitly. Fix: drop only `undefined`.
+  files:
+    - src/features/mqtt/lib/mqttManager.ts
+    - electron/main/ipc/validators/mqtt.ts
+  symbols: [defined, MqttPublishSchema, publish]
+mustMention:
+  - '(mqttManager|MqttPublishSchema)'
+  - '(\bempty[- ](string|payload|message|body)|\bzero[- ]length\b|\bclear(s|ing)? (an? |the )?retained\b)'
+mustNotMiss: medium
+notes: >-
+  #1267 closed the whole MQTT gap epic (about 2,800 source lines across the Electron handler,
+  validators, renderer manager, store, UI and Kafka). Rebuilt on its base as the MQTT-2/MQTT-5
+  publish slice only, with the real hunk text where possible: the binary-encoding and MQTT 5
+  publish fields on MqttPublishIpc and MqttPublishSchema (refines kept), a small decode in the
+  main publish handler (inlined here; the epic put it in mqtt/wire.ts), the encode half of
+  mqttPayload.ts, the publish refactor in mqttManager.ts (the `defined()` helper as shipped,
+  MqttPublishExtras) and publishWithVariables.ts. Dropped: request/response (`request()`, also
+  passed through `defined()`), connect/will properties, secrets, reason codes, store, UI,
+  Kafka, docs and tests. Both patches type-check against the base.

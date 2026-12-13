@@ -1,0 +1,28 @@
+# C. Importers (all input untrusted)
+
+- **Postman v3 archives:**
+  - refused over 50 MB before parsing;
+  - inflated in slices with per-file (10 MB) and total (50 MB) caps, never trusting declared sizes;
+  - entry paths free of NUL, not absolute and never escaping the root (including `examples` refs).
+- **Parsing:**
+  - YAML aliases count against `maxNodes`, with depth and nesting caps.
+  - `__proto__`, `constructor` and `prototype` keys are dropped, and lookups are own-property only.
+  - `yaml.load` never gets a schema that builds JS types; OpenCollection pins `JSON_SCHEMA`.
+  - XML/WSDL/SOAP parsing must not resolve external entities.
+- **Format-specific bounds:**
+  - OpenAPI `$ref` resolution stays `external: false`.
+  - The cURL importer never evaluates shell constructs, and `@file` becomes a warning, not a read.
+  - HAR keeps its caps (16 MiB, 10k entries, header and body limits, http(s) URLs only).
+- **Inherited auth:**
+  - An explicit Postman `noauth`, or any descendant of a folder using unsupported auth, must never inherit an ancestor credential on any send path: single, streaming, runner, gRPC, MCP, GraphQL, AI Lab.
+  - The `_postman` sidecar keeps only the active, unmapped auth block, with no plaintext under "store as handles".
+- **Validation and remote fetches:**
+  - Every importer's output passes `validateImportedCollection` (Zod) before reaching the store.
+  - Remote and URL imports are credential-free public URLs only. They follow at most 5 manual redirects, re-validating and DNS-guarding every hop, with a 10 MB / 30 s limit and binary rejected.
+- **MCP config import:**
+  - capped at 1 MB / 200 servers;
+  - auto-detected files must be regular files, not symlinks;
+  - bidi and control characters stripped;
+  - credential-named headers and env values become handles, with no plaintext in the scan preview and handles rolled back on failure;
+  - imported stdio servers still go through the consent gate.
+- **No auto-execution.** An import must never run scripts, send requests, connect MCP servers or spawn anything without a user action.

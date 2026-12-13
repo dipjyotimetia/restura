@@ -1,0 +1,37 @@
+{
+  "registered": "2026-12-13, committed with the change and before any trial ran",
+  "question": "Does the unhobbling uplift (docs/audits/harness-audit-2026-12-13-unhobbling.md) pass the ADR 0033 regression gate?",
+  "gate": "The regression gate exactly as evals/harness/README.md 'Train / test split' defines it. No margin of our own: the noise pre-flight's half-width is the margin.",
+  "arms": {
+    "A": {
+      "ref": "533f624fb6201a5cd319e1ddb27c21535e56f78c",
+      "what": "main before the change; run with --save-baseline, so the baseline ADR 0033 asks for exists afterwards"
+    },
+    "B": {
+      "ref": "chore/harness-unhobbling",
+      "what": "this change. Record the branch's head sha in the results when the first trial starts; any later push to a harness path needs a new prereg."
+    }
+  },
+  "armsDifferInOverlay": [
+    ".agents/skills/ (ship-check docs-steward trigger, verify parity wording, babysit-prs, triage-maintenance, the security auditor's surface files)",
+    ".claude/agents/restura-security-auditor.md (surface table)"
+  ],
+  "notOverlaid": "scripts/verify-changed.mjs, .claude/hooks/stop-checks.mjs and .github/workflows/ are outside HARNESS_OVERLAY_PATHS, so the eval does not see their changes. Both arms run them from the case base.",
+  "constantAcrossArms": "case set, fixtures and rubric from arm B's evals/ (with --harness-ref selecting the harness), product code at each case base, model, judge model, judge repeat, budget and Claude Code version",
+  "agentModel": "claude-sonnet-5-5",
+  "judgeModel": "claude-opus-5-5",
+  "steps": [
+    "1. Noise pre-flight: npm run eval:harness -- --split all --runs 3 --dry-run. Record the printed recall/precision half-width. If the plan is wider than --max-noise (25 pts), stop and add runs before any paid trial.",
+    "2. Arm A: npm run eval:harness -- --split all --runs 3 --harness-ref <A ref> --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --save-baseline --config gate-A. Commit the summary-only baseline it writes.",
+    "3. Arm B: npm run eval:harness -- --split all --runs 3 --harness-ref <B sha> --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --compare <A baseline> --config gate-B"
+  ],
+  "decisionRule": "Keep B when, against A's baseline, (a) no defect case is newly missed on every run, (b) no control is newly false-positive on every run, and (c) recall and precision on unseen cases are not below A's point estimate by more than the step-1 half-width. Otherwise revert the rows the flipped cases exercise (see manipulationCheck) and rerun. Cost is reported (mean cost and minutes per case, from the flip report), never deciding.",
+  "manipulationCheck": "A trial counts as evidence for a row only if its transcript shows the row's path ran. Row 2: ship-check's docs-steward decision (dispatched, or skipped with a stated reason). Row 4: a restura-security-auditor dispatch that reads at least one surfaces/*.md file. Report each row as decided or 'not exercised, not decided' with the trial count. A row not exercised falls back to human review of its diff.",
+  "notDecided": {
+    "row 3": "CI security review: one batched verifier instead of one per finding. It needs CI, and it applies ADR 0035 alternative 3, already accepted for code-review. Before merge, run the claude-security-review label on 2 merged PRs that had Must-fix findings, and compare the verdicts with the originals. Revert if a confirmed finding is dropped.",
+    "rows 5-6": "the docs-site reminder dedup and the loop-budget text change no reviewer",
+    "verify parity wording": "the build eval's prompt does not invoke the verify skill, so the authoring side of row 2 is not exercised"
+  },
+  "leakAudit": "harness-eval's own leak and contamination checks (leakTerms, detectContamination); a contaminated run counts as a miss.",
+  "blinding": "harness-eval's judge sees reviews under case ids without the arm label."
+}

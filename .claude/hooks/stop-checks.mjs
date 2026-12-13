@@ -76,16 +76,37 @@ const MAJOR_PREFIXES = [
 const MAJOR_FILES = new Set(['src/lib/shared/capabilities.ts']);
 const isMajor = (p) => MAJOR_PREFIXES.some((x) => p.startsWith(x)) || MAJOR_FILES.has(p);
 
+// Once per branch, not once per new major file. Keyed on the file set, it
+// re-fired every time another feature file changed (15 blocks over 8 sessions
+// in .claude/metrics/stop-outcomes.log up to 2026-12-09). /ship-check's docs
+// steward is the completion check; this is only a nudge.
+function currentBranch() {
+  try {
+    return execFileSync('git', ['symbolic-ref', '--quiet', '--short', 'HEAD'], {
+      cwd,
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .toString()
+      .trim();
+  } catch {
+    return ''; // detached HEAD: fall back to the file set
+  }
+}
+
 function docsSiteMessage(all) {
   const major = [...all].filter(isMajor).sort();
   if (major.length === 0) return null;
   if ([...all].some((f) => f.startsWith('docs-site/'))) return null;
-  if (!unseen('restura-docs-site-reminder', major.join('\n'))) return null;
+  const branch = currentBranch();
+  if (!unseen('restura-docs-site-reminder', branch ? `branch:${branch}` : major.join('\n'))) {
+    return null;
+  }
   const sample = major.slice(0, 4).join(', ') + (major.length > 4 ? ', …' : '');
   return (
     `📝 docs-site reminder: this branch changed a major surface (${sample}) ` +
     `but nothing under docs-site/. User-facing docs aren't gated by CI — ` +
-    `update the guide/ADR/capability pages, or confirm none are stale.`
+    `update the guide/ADR/capability pages, or confirm none are stale. ` +
+    `It fires once per branch (again after switching branches); /ship-check runs the docs steward before merge when behaviour, a protocol, a boundary or build changed.`
   );
 }
 

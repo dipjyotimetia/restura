@@ -1,0 +1,29 @@
+# G. Auth flows, cookies and AI
+
+- **OAuth2:**
+  - PKCE S256 with a `getRandomValues` verifier, `randomUUID` state, and the code accepted only on a state match.
+  - Handles stay opaque during token acquisition.
+  - Redirect and token URLs must not let a collection send codes or tokens to a host the user didn't configure.
+- **Digest (ADR-0029):**
+  - No credential on the first request; retry only on a 401 with a Digest challenge.
+  - Never answer a challenge reached through a cross-origin hop. The retry shares the redirect budget, and only the hash goes on the wire.
+- **NTLM (ADR-0036):** desktop only, and the CLI refuses it.
+  - Type 3 only on the challenged socket, NTLMv2 only, challenge ≤ 1 MiB.
+  - Credentials bound to the origin across redirects. An unresolvable keychain password is refused rather than sent without auth.
+- **Cookies:**
+  - Matching uses tough-cookie `domainMatch` / `pathMatch`, `Secure` cookies are withheld on http, and public-suffix domains are host-only.
+  - Stored cookies must domain-match the responding host.
+  - The Set-Cookie side channel stays ≤ 8 KiB.
+- **AI assistant (ADR-0010; Electron-first, no `/api/ai` Worker route):**
+  - Prompt context goes through `redactHeaders`, `redactBody` and `redactEnvironment`.
+  - `ai-proxy` refuses when `detectUnredactedSecrets` fires, and provider errors are scrubbed of the API key.
+  - The renderer never decides locality.
+  - Assistant tools stay propose-and-apply: nothing mutates without an explicit Apply, guarded against the active request having changed.
+- **AI Lab (ADR-0020, 0023):**
+  - Electron only. `http-exec` runs through the real `requestExecutor`, with no parallel HTTP path.
+  - Provider keys are `SecretRef` handles.
+  - The localhost carve-out applies only for local runtimes, via `isLocalProvider`. Cloud providers never reach loopback or private ranges, including through base-URL overrides, and 169.254/16 stays blocked for everyone.
+  - Every non-`read` tool needs approval, and CI profiles may auto-approve only `read`. A saved request counts as `read` only if it is GET/HEAD/OPTIONS **and** no scripts apply.
+  - Model-authored requests use `auth:none`.
+  - Telemetry export pins the endpoint and validates every record.
+- **Prompt injection.** Response bodies, MCP output and datasets are attacker-controlled. A diff that lets model output trigger a send, a mutation, a file write, a spawn or credential use without the approval gate is a must-fix.

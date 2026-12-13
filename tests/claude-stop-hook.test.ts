@@ -37,6 +37,37 @@ describe('Claude Stop hook', () => {
     expect(parsed.reason).toContain('run the `verify` skill');
   });
 
+  it('gives the docs-site reminder once per branch, not once per new feature file', () => {
+    const temp = mkdtempSync(join(tmpdir(), 'restura-stop-hook-docs-'));
+    const hooksDir = join(temp, '.claude', 'hooks');
+    mkdirSync(hooksDir, { recursive: true });
+    mkdirSync(join(temp, 'src', 'features', 'x'), { recursive: true });
+    cpSync(resolve(process.cwd(), '.claude/hooks/_shared.mjs'), join(hooksDir, '_shared.mjs'));
+    cpSync(
+      resolve(process.cwd(), '.claude/hooks/stop-checks.mjs'),
+      join(hooksDir, 'stop-checks.mjs')
+    );
+    execFileSync('git', ['init', '-b', 'feat/docs-once'], { cwd: temp, stdio: 'ignore' });
+
+    const stop = () => {
+      const out = execFileSync('node', [join(hooksDir, 'stop-checks.mjs')], {
+        cwd: temp,
+        env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
+        input: JSON.stringify({ session_id: 'test-docs', stop_hook_active: false }),
+        encoding: 'utf8',
+      });
+      return out ? ((JSON.parse(out) as { reason?: string }).reason ?? '') : '';
+    };
+
+    writeFileSync(join(temp, 'src', 'features', 'x', 'a.ts'), 'export const a = 1;\n');
+    execFileSync('git', ['add', '-A'], { cwd: temp, stdio: 'ignore' });
+    expect(stop()).toContain('docs-site reminder');
+
+    writeFileSync(join(temp, 'src', 'features', 'x', 'b.ts'), 'export const b = 1;\n');
+    execFileSync('git', ['add', '-A'], { cwd: temp, stdio: 'ignore' });
+    expect(stop()).not.toContain('docs-site reminder');
+  });
+
   it('reminds to launch the desktop app when electron paths changed', () => {
     const temp = mkdtempSync(join(tmpdir(), 'restura-stop-hook-desktop-'));
     const hooksDir = join(temp, '.claude', 'hooks');

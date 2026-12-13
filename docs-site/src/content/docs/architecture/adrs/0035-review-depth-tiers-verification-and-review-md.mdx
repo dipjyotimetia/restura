@@ -43,6 +43,13 @@ Anthropic's account of its own review pipeline ("How the Claude Code team does c
 - CI and local reviews share one rulebook (`REVIEW.md`), so a recurring false alarm or a missed class is fixed there once.
 - Depth is a heuristic on line counts and paths; a small change on a non-Deep path that still matters can be forced with `--depth deep`.
 
+### Amendment 2026-12-13: one batched verifier in the CI security review
+
+From `docs/audits/harness-audit-2026-12-13-unhobbling.md`, applying "Unhobbling agent harnesses" (claude.dev, 2026-12-08).
+
+- The CI security review follows alternative 3 above: one verifier for the whole list of Must-fix findings, not one per finding.
+- Examined and not changed: narrowing Deep's seams agent when `/ship-check` also runs `restura-parity-checker`. The overlap is smaller than it looks. The parity checker confirms that each backend's wiring exists. It does not read validators or schemas against a changed wire shape, and it does not sweep renderer, `shared/`, importer or mock consumers. So the seams agent's sweep is not duplicated work, and the depth tiers stay as decided above.
+
 ## References
 
 - Code: `.claude/skills/code-review/SKILL.md`, `.claude/skills/code-review/references/{briefs,smells}.md`, `REVIEW.md`, `.claude/skills/ship-check/SKILL.md`, `.claude/skills/babysit-prs/SKILL.md`, `.github/workflows/claude-code-review.yml`, `scripts/harness-eval.mjs` (overlay), `evals/routing/cases.yaml`
