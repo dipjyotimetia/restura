@@ -53,7 +53,6 @@ beforeAll(async () => {
         async *talk(lines: AsyncIterable<Line>) {
           for await (const line of lines) yield create(LINE, { text: `echo ${line.text}` });
         },
-        // biome-ignore lint/correctness/useYield: the stream fails before any reply
         async *reject(lines: AsyncIterable<Line>) {
           for await (const _ of lines) {
             // drain
