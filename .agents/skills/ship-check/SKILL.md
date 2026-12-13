@@ -19,6 +19,7 @@ Determine the diff under review: `git diff --stat main...HEAD` and `git status -
 2. **Lint** — `npm run lint`.
 3. **Codegen freshness** — `npm run verify:opencollection-types` and `npm run capabilities:check`. On failure, the fix is to regenerate (`gen:opencollection-types` / `capabilities:matrix`), not hand-edit.
 4. **Unit/integration + coverage** — `npm run test:run`.
+   **Mutation (only when the diff changes non-test source under `shared/`)**: after the tests pass, `npm run mutation:changed`. It mutates the changed files (up to 6) and runs only the tests that import them, so it takes seconds to minutes. Surviving mutants are written to `$(git rev-parse --absolute-git-dir)/restura-mutants.md` as a repair list. Kill each survivor in a changed line with a test that fails on the mutant, or name it in the PR as equivalent (same behaviour) with one line of why. Survivors on lines the diff did not touch are reported, not blocking. Two fix rounds at most, then report what is left. Unjustified survivors on changed lines are a blocker. Tests that pass are not evidence that they catch bugs (docs/audits/harness-audit-2026-12-13-guardrails.md).
 5. **Agent review fan-out** — dispatch every applicable reviewer in parallel (one message, several Agent calls: they are independent, and serializing them wastes the wall-clock of every faster agent):
    - `restura-security-auditor` — if the diff touches `shared/protocol/`, `electron/main/security/` (DNS/broker guards, secret-handle store), `electron/main/storage/userdata-guard.ts`, `electron/main/ipc/` (validators, rate limiter), `worker/shared/dns-guard-node.ts`, secret stores, sandboxes, or adds a `*-handler.ts`. Also confirm the relevant `tests/security/*` passed in step 4.
    - `restura-parity-checker` — if the diff adds/changes a protocol, auth, or networked feature (it also reviews `cli/` executors). With several branches, pass it every branch's diff so duplicate transforms across branches are visible.
@@ -41,6 +42,7 @@ Produce a checklist. For each gate: ✅/❌ and a one-line result. For every fai
 | lint | … |
 | codegen freshness | … |
 | tests + coverage | … |
+| mutation | … / skipped (no `shared/` source changed) |
 | security audit | … |
 | parity | … |
 | docs parity | … |

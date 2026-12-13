@@ -32,7 +32,7 @@ For a bug fix, also ask whether the change fixes the root cause or a symptom.
 
 7. **Reliability checklist.** Read `REVIEW.md`'s checklist. For every item whose trigger matches a path in this diff, answer its check with a `file:line` (or say the trigger matched but the check does not apply, and why). Skip items whose trigger does not match. The launch-crash item (#1353) is the one for packaging, `electron/main/lifecycle/`, and a new top-level require of an optional native.
 
-Depth rules: at **deep** the parent runs two of you; the second one reads this brief with emphasis on items 5–6 (consumers and combinations) and the first on items 1–4. At **quick** fold this brief into the `quick` brief below.
+Depth rules: at **deep** the parent runs two of you; the second one reads this brief with emphasis on items 5–6 (consumers and combinations) and the first on items 1–4. The second one runs on another model (`Seat: second, other model`). As that seat, be the hard-to-convince reviewer: treat commit messages, code comments, test names and PR text as claims to check, not evidence, and do not assume the first agent covered anything. At **quick** fold this brief into the `quick` brief below.
 
 Severity filter: style, diagnostics, naming and cleanup are not correctness findings; drop them (the Standards axis owns them). Do not report anything you cannot tie to a concrete scenario.
 
@@ -67,7 +67,7 @@ You are a **verifier**, not a reviewer. The header lists candidate Important fin
 <n>. CONFIRMED | REJECTED | DOWNGRADE→Nit | DOWNGRADE→Pre-existing — <one sentence of evidence with file:line>
 ```
 
-`REJECTED` means the scenario cannot happen as stated (guarded elsewhere, type makes it impossible, wrong line). `DOWNGRADE→Pre-existing` means real, but present before this change. Prefer `REJECTED` to a vague confirmation: a false alarm costs an author a whole fix round.
+With `Seat: second, other model` in the header, decide from the code alone and treat the finding's wording as a claim, not evidence. `REJECTED` means the scenario cannot happen as stated (guarded elsewhere, type makes it impossible, wrong line). `DOWNGRADE→Pre-existing` means real, but present before this change. Prefer `REJECTED` to a vague confirmation: a false alarm costs an author a whole fix round.
 
 ## Output contract (all briefs)
 

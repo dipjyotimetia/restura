@@ -18,11 +18,11 @@ function sandbox(): { temp: string; hooksDir: string } {
   return { temp, hooksDir };
 }
 
-function run(hooksDir: string, temp: string) {
+function run(hooksDir: string, temp: string, source = 'startup') {
   return spawnSync('node', [join(hooksDir, 'session-start.mjs')], {
     cwd: temp,
     env: { ...process.env, CLAUDE_PROJECT_DIR: temp },
-    input: JSON.stringify({ session_id: 's', hook_event_name: 'SessionStart', source: 'startup' }),
+    input: JSON.stringify({ session_id: 's', hook_event_name: 'SessionStart', source }),
     encoding: 'utf8',
   });
 }
@@ -81,7 +81,70 @@ describe('session-start hook (pure helpers)', async () => {
   });
 });
 
+describe('session-start hook (compaction context)', async () => {
+  const mod = await import(HOOK);
+  const clean = { files: [], verified: true, judgeFiles: [], judged: true };
+
+  it('re-injects the task notes verbatim and points at the file', () => {
+    const out = mod.compactionContext({
+      notes: 'Spec: #42\nOwned: shared/protocol/',
+      status: clean,
+    });
+    expect(out).toContain('restura-task-notes.md');
+    expect(out).toContain('    Spec: #42');
+    expect(out).toContain('    Owned: shared/protocol/');
+    expect(out).not.toContain('Verify:');
+  });
+
+  it('asks for notes to be written when there are none', () => {
+    expect(mod.compactionContext({ notes: null, status: clean })).toContain(
+      'No task notes on disk'
+    );
+  });
+
+  it('caps oversized notes', () => {
+    const out = mod.compactionContext({
+      notes: 'x'.repeat(mod.TASK_NOTES_MAX + 500),
+      status: clean,
+    });
+    expect(out).toContain('truncated');
+    expect(out.length).toBeLessThan(mod.TASK_NOTES_MAX + 1000);
+  });
+
+  it('reports stale verify and missing judge state', () => {
+    const out = mod.compactionContext({
+      notes: null,
+      status: {
+        files: ['a.ts'],
+        verified: false,
+        judgeFiles: ['shared/protocol/x.ts'],
+        judged: false,
+      },
+    });
+    expect(out).toContain('NOT verified');
+    expect(out).toContain('no passing verdict');
+  });
+});
+
 describe('session-start hook (process)', () => {
+  it('after a compaction, re-injects task notes from the git dir', () => {
+    const { temp, hooksDir } = sandbox();
+    writeFileSync(join(temp, '.nvmrc'), `${process.versions.node}\n`);
+    writeFileSync(join(temp, 'package.json'), '{"name":"x"}');
+    mkdirSync(join(temp, 'node_modules', '.bin'), { recursive: true });
+    writeFileSync(join(temp, 'node_modules', '.bin', 'biome'), '');
+    writeFileSync(join(temp, 'node_modules', '.bin', 'vitest'), '');
+    spawnSync('git', ['init', '-q'], { cwd: temp });
+    writeFileSync(join(temp, '.git', 'restura-task-notes.md'), 'Constraint: keep CLI parity\n');
+    const startup = run(hooksDir, temp);
+    expect(startup.stdout).toBe(''); // a normal start stays silent
+    const res = run(hooksDir, temp, 'compact');
+    expect(res.status).toBe(0);
+    const ctx = JSON.parse(res.stdout).hookSpecificOutput.additionalContext;
+    expect(ctx).toContain('Restored after context compaction');
+    expect(ctx).toContain('Constraint: keep CLI parity');
+  });
+
   it('emits additionalContext when dependencies are missing and never fails', () => {
     const { temp, hooksDir } = sandbox();
     writeFileSync(join(temp, '.nvmrc'), `${process.versions.node}\n`);
