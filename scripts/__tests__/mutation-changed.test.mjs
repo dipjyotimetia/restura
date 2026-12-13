@@ -6,6 +6,7 @@ import {
   formatSurvivors,
   isMutable,
   markChanged,
+  runsInRootConfig,
   score,
   survivors,
   vitestConfigSource,
@@ -129,4 +130,38 @@ test('markChanged flags survivors on changed lines, and every line of a new file
     marked.map((s) => s.onChange),
     [true, false, true]
   );
+});
+
+test('findTests resolves relative imports of a barrel from beside and below it', () => {
+  const tests = [
+    { path: 'shared/collections/postman/import.test.ts', text: "import { a } from './index';" },
+    { path: 'shared/agent-lab/__tests__/r.test.ts', text: "import { b } from '../index';" },
+    { path: 'shared/agent-lab/__tests__/s.test.ts', text: "import { c } from '..';" },
+    { path: 'shared/other/x.test.ts', text: "import { d } from './index';" },
+  ];
+  assert.deepEqual(findTests(['shared/collections/postman/index.ts'], tests), [
+    'shared/collections/postman/import.test.ts',
+  ]);
+  assert.deepEqual(findTests(['shared/agent-lab/index.ts'], tests), [
+    'shared/agent-lab/__tests__/r.test.ts',
+    'shared/agent-lab/__tests__/s.test.ts',
+  ]);
+});
+
+test('findTests resolves relative module imports without matching same-named modules elsewhere', () => {
+  const tests = [
+    { path: 'shared/protocol/__tests__/a.test.ts', text: "import { x } from '../binary.js';" },
+    { path: 'shared/import/b.test.ts', text: "import { x } from './binary';" },
+  ];
+  assert.deepEqual(findTests(['shared/protocol/binary.ts'], tests), [
+    'shared/protocol/__tests__/a.test.ts',
+  ]);
+});
+
+test('runsInRootConfig keeps root-project tests and drops cli/, extension/ and e2e', () => {
+  assert.equal(runsInRootConfig('src/lib/x.test.ts'), true);
+  assert.equal(runsInRootConfig('electron/main/__tests__/x.test.ts'), true);
+  assert.equal(runsInRootConfig('cli/src/runner/__tests__/x.test.ts'), false);
+  assert.equal(runsInRootConfig('extension/vscode/test/unit/x.test.ts'), false);
+  assert.equal(runsInRootConfig('e2e/x.spec.ts'), false);
 });

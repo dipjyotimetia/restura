@@ -115,10 +115,25 @@ describe('session-start hook (compaction context)', async () => {
     const out = mod.compactionContext({
       notes: null,
       status: clean,
-      branch: { branch: 'fix/x', commits: ['abc123 fix: y (#42)'], issues: ['#42'] },
+      branch: { branch: 'fix/x', total: 1, commits: ['abc123 fix: y (#42)'], issues: ['#42'] },
     });
     expect(out).toContain('Branch `fix/x`, 1 commit(s) since main: abc123 fix: y (#42)');
     expect(out).toContain('Issues cited in those commits: #42');
+  });
+
+  it('says when only the latest 10 commits are shown, and when the base is unknown', () => {
+    const many = mod.compactionContext({
+      notes: null,
+      status: clean,
+      branch: { branch: 'b', total: 30, commits: ['a x'], issues: [] },
+    });
+    expect(many).toContain('30 commit(s) since main, latest 10: a x');
+    const none = mod.compactionContext({
+      notes: null,
+      status: clean,
+      branch: { branch: 'b', total: null, commits: [], issues: [] },
+    });
+    expect(none).toContain('no merge-base with main found');
   });
 
   it('labels the notes as agent-written data', () => {

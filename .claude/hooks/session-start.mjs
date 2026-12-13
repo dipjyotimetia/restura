@@ -29,7 +29,7 @@
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { gitDir, projectDir, readPayload, verifyStatus } from './_shared.mjs';
+import { gitDir, mergeBase, projectDir, readPayload, verifyStatus } from './_shared.mjs';
 
 /** File (in the git dir, so per-worktree and never committed) holding the agent's task notes. */
 export const TASK_NOTES_FILE = 'restura-task-notes.md';
@@ -136,25 +136,26 @@ export function formatContext(notes) {
 /** Branch, commits since the merge-base (newest first, at most 10) and the issue numbers they cite. */
 export function readBranchContext(cwd) {
   const git = (args) =>
-    execFileSync('git', args, { cwd, encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'], timeout: 5000 }).trim();
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
   try {
-    const branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
-    let base = null;
-    for (const ref of ['origin/main', 'main']) {
-      try {
-        base = git(['merge-base', 'HEAD', ref]);
-        if (base) break;
-      } catch {
-        // try next ref
-      }
-    }
-    if (!base) return { branch, commits: [], issues: [] };
+    let branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branch === 'HEAD') branch = `detached at ${git(['rev-parse', '--short', 'HEAD'])}`;
+    const base = mergeBase(cwd);
+    if (!base) return { branch, total: null, commits: [], issues: [] };
+    const total = Number(git(['rev-list', '--count', `${base}..HEAD`]));
     const commits = git(['log', '--format=%h %s', '-n', '10', `${base}..HEAD`])
       .split('\n')
       .filter(Boolean);
     const bodies = git(['log', '--format=%B', `${base}..HEAD`]);
-    const issues = [...new Set([...bodies.matchAll(/(?:^|[\s(])#(\d+)\b/g)].map((m) => `#${m[1]}`))];
-    return { branch, commits, issues };
+    const issues = [
+      ...new Set([...bodies.matchAll(/(?:^|[\s(])#(\d+)\b/g)].map((m) => `#${m[1]}`)),
+    ];
+    return { branch, total, commits, issues };
   } catch {
     return null;
   }
@@ -175,13 +176,15 @@ export function readTaskNotes(cwd) {
 /**
  * Pure: the block re-injected after a compaction.
  * @param {{ notes: string|null; status: { files: string[]; verified: boolean; judgeFiles: string[]; judged: boolean };
- *           branch?: { branch: string; commits: string[]; issues: string[] } | null }} state
+ *           branch?: { branch: string; total: number|null; commits: string[]; issues: string[] } | null }} state
  */
 export function compactionContext({ notes, status, branch = null }) {
   const lines = ['Restored after context compaction (SessionStart hook):'];
   if (branch) {
     lines.push(
-      `- Branch \`${branch.branch}\`, ${branch.commits.length} commit(s) since main${branch.commits.length ? `: ${branch.commits.join('; ')}` : ''}.`
+      branch.total === null
+        ? `- Branch \`${branch.branch}\` (no merge-base with main found, so its commits are unknown).`
+        : `- Branch \`${branch.branch}\`, ${branch.total} commit(s) since main${branch.commits.length ? `${branch.total > branch.commits.length ? ', latest 10' : ''}: ${branch.commits.join('; ')}` : ''}.`
     );
     if (branch.issues.length > 0) {
       lines.push(`- Issues cited in those commits: ${branch.issues.join(', ')}. Re-read them (\`gh issue view <n>\`) if they are the spec.`);

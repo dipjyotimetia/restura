@@ -43,20 +43,32 @@ export function binPath(name, cwd = projectDir()) {
 //               -uall so a new folder lists its files, not just `dir/`)
 //   all       = union
 // Returns forward-slashed repo-relative paths.
+// The commit this branch forked from: merge-base with origin/main, main,
+// origin/master or master, first that resolves. '' when none does (a shallow
+// or single-branch clone).
+export function mergeBase(cwd = projectDir()) {
+  for (const ref of ['origin/main', 'main', 'origin/master', 'master']) {
+    try {
+      const base = execSync(`git merge-base HEAD ${ref}`, {
+        cwd,
+        stdio: ['ignore', 'pipe', 'ignore'],
+      })
+        .toString()
+        .trim();
+      if (base) return base;
+    } catch {
+      // try next ref
+    }
+  }
+  return '';
+}
+
 export function changedFiles(cwd = projectDir()) {
   const gitRaw = (cmd) =>
     execSync(`git ${cmd}`, { cwd, stdio: ['ignore', 'pipe', 'ignore'] }).toString();
   const git = (cmd) => gitRaw(cmd).trim();
 
-  let base = '';
-  for (const ref of ['origin/main', 'main', 'origin/master', 'master']) {
-    try {
-      base = git(`merge-base HEAD ${ref}`);
-      if (base) break;
-    } catch {
-      // try next ref
-    }
-  }
+  const base = mergeBase(cwd);
 
   const committed = new Set();
   try {

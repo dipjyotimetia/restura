@@ -26,7 +26,7 @@
   "judgeModel": "claude-opus-5-5",
   "steps": [
     "1. Noise pre-flight: npm run eval:harness -- --split all --runs 3 --dry-run. Record the half-width; stop and add runs if it exceeds --max-noise.",
-    "2. Arm A (if no baseline on this ref): npm run eval:harness -- --split all --runs 3 --harness-ref <A ref> --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --save-baseline --config seat-A.",
+    "2. Arm A (if no baseline on this ref): npm run eval:harness -- --split all --runs 3 --harness-ref <A ref> --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --save-baseline --config seat-A. Commit the summary-only baseline it writes under evals/harness/baselines/ before step 3 (ADR 0033 amendment 2026-10-30: a committed baseline is a prerequisite).",
     "3. Arm B: npm run eval:harness -- --split all --runs 3 --harness-ref <B sha> --model claude-sonnet-5-5 --judge-model claude-opus-5-5 --compare <A baseline> --config seat-B"
   ],
   "decisionRule": "Keep B when, against A's baseline, (a) no defect case is newly missed on every run, (b) no control is newly false-positive on every run, and (c) recall and precision on unseen cases are not below A's point estimate by more than the step-1 half-width. Cost is reported (the second seat runs on Opus under a Sonnet agent), never deciding on its own; flag it if mean cost per case rises by more than 50%.",

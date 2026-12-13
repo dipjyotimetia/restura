@@ -27,13 +27,14 @@
 // Output: a summary, and the survivors (file:line, mutator, replacement) in
 // `<git dir>/restura-mutants.md` for the fix round, changed lines first.
 // Exit: 0 no survivor on a changed line (or no shared/ change) / 1 survivors on
-// changed lines, or files left unmutated / 2 the run failed or could not scope.
+// changed lines, files left unmutated, or no runnable test imports the files /
+// 2 the run failed or could not scope.
 
 import { execFileSync, spawnSync } from 'node:child_process';
 import { existsSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
-import { basename, dirname, join, relative } from 'node:path';
+import { basename, dirname, join, posix, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { changedFiles } from '../.claude/hooks/_shared.mjs';
+import { changedFiles, mergeBase } from '../.claude/hooks/_shared.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 export const GENERATED_VITEST_CONFIG = 'vitest.mutation.config.mts';
@@ -60,11 +61,25 @@ export function moduleStem(p) {
 const escapeRe = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
 /**
- * Pure: the test files that exercise `sources`. A test counts when its path
- * starts with the source's stem next to it (or in a sibling `__tests__/`), or
- * when its text imports a specifier ending in `/<stem>` (with or without
- * `.js`/`.ts`). A barrel (`index.ts`) is imported by its folder name
- * (`@shared/protocol`, `../protocol/index.js`), so it matches on that instead.
+ * Test roots the root `vitest.config.ts` projects run. Tests elsewhere (`cli/`
+ * has its own config, `extension/`, `docs-site/`, `e2e*`) cannot run under the
+ * generated config, so they are listed as not run instead of silently dropped.
+ * Keep in step with the `include` globs in vitest.config.ts.
+ */
+export const ROOT_TEST_ROOTS = ['src/', 'tests/', 'shared/', 'electron/main/', 'worker/', 'echo/'];
+export const runsInRootConfig = (p) => ROOT_TEST_ROOTS.some((r) => p.startsWith(r));
+
+/** Pure: path without a `.ts`/`.tsx`/`.js`/`.mjs` extension. */
+const stripExt = (p) => p.replace(/\.(tsx?|m?js)$/, '');
+
+/**
+ * Pure: the test files that exercise `sources`. A test counts when:
+ * - it sits next to the source (or in a sibling `__tests__/`) and its name
+ *   starts with the source's stem (not for barrels);
+ * - one of its relative specifiers (`./x`, `../index.js`, `..`) resolves to
+ *   the source, or for a barrel (`index.ts`) to its folder; or
+ * - one of its bare/alias specifiers (`@shared/protocol/binary`) ends in
+ *   `/<stem>`, or for a barrel in `/<folder>` or `/<folder>/index`.
  * @param {string[]} sources
  * @param {{ path: string; text: string }[]} tests
  */
@@ -73,15 +88,29 @@ export function findTests(sources, tests) {
   for (const src of sources) {
     const stem = moduleStem(src);
     const dir = dirname(src);
-    const importRe =
-      stem === 'index'
-        ? new RegExp(`['"][^'"]*/${escapeRe(basename(dir))}(/index)?(\\.(js|ts))?['"]`)
-        : new RegExp(`['"][^'"]*/${escapeRe(stem)}(\\.(js|ts))?['"]`);
+    const barrel = stem === 'index';
+    const targets = new Set(barrel ? [dir, `${dir}/index`] : [stripExt(src)]);
+    const tail = barrel ? escapeRe(basename(dir)) : escapeRe(stem);
+    const aliasRe = new RegExp(
+      `['"](?!\\.)[^'"\\s]*/${tail}${barrel ? '(/index)?' : ''}(\\.(js|ts))?['"]`
+    );
     for (const t of tests) {
       const tDir = dirname(t.path);
       const sameDir = tDir === dir || tDir === `${dir}/__tests__`;
-      const byName = stem !== 'index' && sameDir && basename(t.path).startsWith(`${stem}.`);
-      if (byName || importRe.test(t.text)) out.add(t.path);
+      if (!barrel && sameDir && basename(t.path).startsWith(`${stem}.`)) {
+        out.add(t.path);
+        continue;
+      }
+      if (aliasRe.test(t.text)) {
+        out.add(t.path);
+        continue;
+      }
+      for (const m of t.text.matchAll(/['"](\.\.?(?:\/[^'"\s]*)?)['"]/g)) {
+        if (targets.has(stripExt(posix.normalize(posix.join(tDir, m[1]))).replace(/\/$/, ''))) {
+          out.add(t.path);
+          break;
+        }
+      }
     }
   }
   return [...out].sort();
@@ -209,18 +238,6 @@ function git(args) {
   }).trim();
 }
 
-function mergeBase() {
-  for (const ref of ['origin/main', 'main']) {
-    try {
-      const base = git(['merge-base', 'HEAD', ref]);
-      if (base) return base;
-    } catch {
-      // try next ref
-    }
-  }
-  return null;
-}
-
 /** Per file: the changed line numbers vs `base`, or 'all' for a file not in the base. */
 function changedLineMap(files, base) {
   const map = {};
@@ -236,10 +253,13 @@ function changedLineMap(files, base) {
   return map;
 }
 
+/** Tracked and untracked (not ignored) test files: a test written to kill a survivor counts before it is committed. */
 function candidateTests() {
-  return git(['ls-files', '*.test.ts', '*.test.tsx', '*.spec.ts', '*.spec.tsx'])
-    .split('\n')
-    .filter((p) => p && !p.startsWith('e2e') && existsSync(join(ROOT, p)))
+  const globs = ['*.test.ts', '*.test.tsx', '*.spec.ts', '*.spec.tsx'];
+  const tracked = git(['ls-files', ...globs]).split('\n');
+  const untracked = git(['ls-files', '--others', '--exclude-standard', ...globs]).split('\n');
+  return [...new Set([...tracked, ...untracked])]
+    .filter((p) => p && existsSync(join(ROOT, p)))
     .map((p) => ({ path: p, text: readFileSync(join(ROOT, p), 'utf8') }));
 }
 
@@ -262,7 +282,7 @@ function parseArgs(argv) {
 
 function main(argv) {
   const o = parseArgs(argv);
-  const base = mergeBase();
+  const base = mergeBase(ROOT) || null;
   if (!o.files && !base) {
     console.error(
       'mutation: no merge-base with origin/main or main (shallow clone?). Fetch main, or pass --files.'
@@ -286,13 +306,20 @@ function main(argv) {
       `mutation: ${all.length} files in scope, mutating ${files.length} (--max-files). The run fails until the rest are done: ${skipped.join(', ')}`
     );
   }
-  const tests = findTests(files, candidateTests());
+  const found = findTests(files, candidateTests());
+  const tests = found.filter(runsInRootConfig);
+  const notRun = found.filter((t) => !runsInRootConfig(t));
   console.log(`mutation: files: ${files.join(', ')}`);
   console.log(`mutation: tests: ${tests.length ? tests.join(', ') : 'none'}`);
+  if (notRun.length > 0) {
+    console.log(
+      `mutation: not run (outside the root Vitest config, e.g. cli/ has its own): ${notRun.join(', ')}. Mutants only these kill show as survivors; say so when justifying them.`
+    );
+  }
   if (o.print) return 0;
   if (tests.length === 0) {
     console.log(
-      'mutation: no test imports these files, so every mutant would survive. Add tests first.'
+      'mutation: no test in the root Vitest config imports these files, so every mutant would survive. Add tests first.'
     );
     return 1;
   }

@@ -35,6 +35,7 @@ export function projectDir(): string;
 export function readPayload(): any;
 export function projectRelative(file: string | undefined, cwd?: string): string | null;
 export function binPath(name: string, cwd?: string): string | null;
+export function mergeBase(cwd?: string): string;
 export function changedFiles(cwd?: string): ChangedFiles;
 export function firstTimeFor(markerName: string, signature: string, cwd?: string): boolean;
 export function tsvField(value: unknown): string;
