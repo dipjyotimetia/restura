@@ -99,3 +99,7 @@ shared/scripts/sandbox-libraries/bundle.generated.ts
 
 # Extension build output
 extension/chrome/dist
+
+# Mutation testing (npm run mutation:changed)
+/.stryker-tmp/
+/vitest.mutation.config.mts

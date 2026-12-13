@@ -18,7 +18,9 @@ your judgement — checks the report against git.
    one PR. Cap the batch at 5 PRs; prefer vertical slices (web + desktop +
    CLI). Fix or quarantine known flakes that would hit these PRs first.
    Write the plan down as `branch → owned paths` (exact paths, `dir/`
-   prefixes or globs); step 3 checks against it verbatim.
+   prefixes or globs); step 3 checks against it verbatim. Save it, with each
+   task's spec link, in `$(git rev-parse --absolute-git-dir)/restura-task-notes.md`
+   so it survives a context compaction (the SessionStart hook re-injects it).
 2. **Spawn at most 5 worktree agents** (`isolation: worktree`, one per PR, all
    in one message so they run in parallel). Each brief is the agent's only
    context: the goal, the owned paths, what is out of scope, a turn budget

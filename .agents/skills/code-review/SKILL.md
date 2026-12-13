@@ -51,7 +51,7 @@ Round 1 unless `--round n` or the caller supplies prior findings (`--prior <file
 
 ### 5. Fan out
 
-One message, all sub-agent calls together, foreground. Each gets the header from `references/briefs.md` ("Header the parent supplies") and the brief name; at Deep, the second correctness agent's header says `Emphasis: seams and combinations`. Include any overlap matrix or per-branch diffs the caller supplied (e.g. from `npm run integration-check`) under `Extra context`.
+One message, all sub-agent calls together, foreground. Each gets the header from `references/briefs.md` ("Header the parent supplies") and the brief name; at Deep, the second correctness agent's header says `Emphasis: seams and combinations`. At Deep, also pass `model` on that second correctness agent's Agent call, and on the second verifier's in step 6, so it runs on a different model tier from you: `sonnet` when you run on Opus or Fable, `opus` when you run on Sonnet or Haiku. Its header says `Seat: second, other model`. Same-model reviewers share blind spots and tend to agree with each other, which is what the second seat exists to break (docs/audits/harness-audit-2026-12-13-guardrails.md). If the Agent tool refuses the `model`, run the seat on your own model and say so in the summary line. Include any overlap matrix or per-branch diffs the caller supplied (e.g. from `npm run integration-check`) under `Extra context`.
 
 ### 6. Verify (Standard and Deep)
 

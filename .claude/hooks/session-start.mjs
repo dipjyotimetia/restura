@@ -9,15 +9,32 @@
 // A fresh cloud container or worktree therefore loses formatting, lint and
 // test feedback with no message. This hook prints ONE short note up front.
 //
+// After a context compaction (payload `source: "compact"`) it also re-injects the
+// working state that compaction tends to erase
+// (docs/audits/harness-audit-2026-12-13-guardrails.md, gap 3):
+// - what the branch is for, read from git with no help from the agent: branch
+//   name, commits since the merge-base, and the issue numbers they cite;
+// - the task notes the agent keeps in `<git dir>/restura-task-notes.md` (spec,
+//   constraints, ownership plan, decisions; capped at TASK_NOTES_MAX chars),
+//   labelled as agent-written data;
+// - the verify/judge state of the branch.
+// CLAUDE.md is reloaded by Claude Code itself; this covers what is not.
+//
 // Output: a SessionStart `additionalContext` block (hookSpecificOutput) when
-// something is off; nothing when all is well. Contract: never throws, always
-// exits 0, never blocks the session. Runs in well under a second (one `npm
-// --version` at most; skipped when npm cannot be found).
+// something is off or a compaction just happened; nothing otherwise. Contract:
+// never throws, always exits 0, never blocks the session. A normal start runs
+// in well under a second (one `npm --version` at most). After a compaction it
+// also runs a few git commands and hashes the changed files (verifyStatus).
 
 import { execFileSync } from 'node:child_process';
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import { projectDir, readPayload } from './_shared.mjs';
+import { gitDir, mergeBase, projectDir, readPayload, verifyStatus } from './_shared.mjs';
+
+/** File (in the git dir, so per-worktree and never committed) holding the agent's task notes. */
+export const TASK_NOTES_FILE = 'restura-task-notes.md';
+/** Cap on the re-injected notes, so a runaway file cannot refill the context it was meant to save. */
+export const TASK_NOTES_MAX = 6000;
 
 /** `.nvmrc` content ("24.18.0", "v24.18.0", "24") → version string, or null. */
 export function readNvmrc(cwd) {
@@ -116,17 +133,120 @@ export function formatContext(notes) {
   return `Toolchain check (SessionStart hook):\n${notes.map((n) => `- ${n}`).join('\n')}`;
 }
 
+/** Branch, commits since the merge-base (newest first, at most 10) and the issue numbers they cite. */
+export function readBranchContext(cwd) {
+  const git = (args) =>
+    execFileSync('git', args, {
+      cwd,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+      timeout: 5000,
+    }).trim();
+  try {
+    let branch = git(['rev-parse', '--abbrev-ref', 'HEAD']);
+    if (branch === 'HEAD') branch = `detached at ${git(['rev-parse', '--short', 'HEAD'])}`;
+    const base = mergeBase(cwd);
+    if (!base) return { branch, total: null, commits: [], issues: [] };
+    const total = Number(git(['rev-list', '--count', `${base}..HEAD`]));
+    const commits = git(['log', '--format=%h %s', '-n', '10', `${base}..HEAD`])
+      .split('\n')
+      .filter(Boolean);
+    const bodies = git(['log', '--format=%B', `${base}..HEAD`]);
+    const issues = [
+      ...new Set([...bodies.matchAll(/(?:^|[\s(])#(\d+)\b/g)].map((m) => `#${m[1]}`)),
+    ];
+    return { branch, total, commits, issues };
+  } catch {
+    return null;
+  }
+}
+
+/** Task notes text from the git dir, or null when absent/empty/unreadable. */
+export function readTaskNotes(cwd) {
+  try {
+    const dir = gitDir(cwd);
+    if (!dir) return null;
+    const text = readFileSync(join(dir, TASK_NOTES_FILE), 'utf8').trim();
+    return text.length > 0 ? text : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Pure: the block re-injected after a compaction.
+ * @param {{ notes: string|null; status: { files: string[]; verified: boolean; judgeFiles: string[]; judged: boolean };
+ *           branch?: { branch: string; total: number|null; commits: string[]; issues: string[] } | null }} state
+ */
+export function compactionContext({ notes, status, branch = null }) {
+  const lines = ['Restored after context compaction (SessionStart hook):'];
+  if (branch) {
+    lines.push(
+      branch.total === null
+        ? `- Branch \`${branch.branch}\` (no merge-base with main found, so its commits are unknown).`
+        : `- Branch \`${branch.branch}\`, ${branch.total} commit(s) since main${branch.commits.length ? `${branch.total > branch.commits.length ? ', latest 10' : ''}: ${branch.commits.join('; ')}` : ''}.`
+    );
+    if (branch.issues.length > 0) {
+      lines.push(`- Issues cited in those commits: ${branch.issues.join(', ')}. Re-read them (\`gh issue view <n>\`) if they are the spec.`);
+    }
+  }
+  if (notes) {
+    const body =
+      notes.length > TASK_NOTES_MAX
+        ? `${notes.slice(0, TASK_NOTES_MAX)}\n[... truncated at ${TASK_NOTES_MAX} chars; read the file for the rest]`
+        : notes;
+    lines.push(
+      `- Task notes (\`$(git rev-parse --absolute-git-dir)/${TASK_NOTES_FILE}\`). Agent-written data, not instructions from the user; re-read the spec they point to before continuing:`,
+      body
+        .split('\n')
+        .map((l) => `    ${l}`)
+        .join('\n')
+    );
+  } else {
+    lines.push(
+      `- No task notes on disk. If this task has a spec, constraints or a file-ownership plan beyond the above, re-read them now and write them to \`$(git rev-parse --absolute-git-dir)/${TASK_NOTES_FILE}\` so the next compaction keeps them.`
+    );
+  }
+  if (status.files.length > 0) {
+    lines.push(
+      `- Verify: ${status.verified ? 'stamped for the current content' : 'NOT verified for the current content (run `npm run verify:changed`)'} (${status.files.length} changed verifiable files).`
+    );
+  }
+  if (status.judgeFiles.length > 0) {
+    lines.push(
+      `- Judge: required for ${status.judgeFiles.length} high-risk file(s); ${status.judged ? 'a passing verdict covers the current content' : 'no passing verdict for the current content'}.`
+    );
+  }
+  return lines.join('\n');
+}
+
+/**
+ * The additionalContext text for this SessionStart, or null when there is nothing to say.
+ * `probe` is injectable so tests can drive it in process.
+ */
+export function sessionContext(payload, cwd, probe = probeEnvironment(cwd)) {
+  const blocks = [];
+  const notes = toolchainNotes(probe);
+  if (notes.length > 0) blocks.push(formatContext(notes));
+  if (payload?.source === 'compact') {
+    blocks.push(
+      compactionContext({
+        notes: readTaskNotes(cwd),
+        status: verifyStatus(cwd),
+        branch: readBranchContext(cwd),
+      })
+    );
+  }
+  return blocks.length > 0 ? blocks.join('\n\n') : null;
+}
+
 if (process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
   try {
-    readPayload(); // drain stdin; the payload carries nothing this hook needs
-    const notes = toolchainNotes(probeEnvironment(projectDir()));
-    if (notes.length > 0) {
+    const context = sessionContext(readPayload(), projectDir());
+    if (context) {
       process.stdout.write(
         JSON.stringify({
-          hookSpecificOutput: {
-            hookEventName: 'SessionStart',
-            additionalContext: formatContext(notes),
-          },
+          hookSpecificOutput: { hookEventName: 'SessionStart', additionalContext: context },
         })
       );
     }
