@@ -618,6 +618,8 @@ Include:
 ## Additional Resources
 
 - [Architecture Documentation](docs/ARCHITECTURE.md)
+- [Operations runbook](docs/RUNBOOK.md) — CI gates, release, signing, rollback, maintainer checklists
+- [CI/CD & release pipeline](docs/CI_CD.md)
 - [Security Policy](SECURITY.md)
 - [Project Roadmap](docs/ROADMAP.md)
 - [API Reference](docs/API.md)
