@@ -5,8 +5,12 @@
  * implementation; everything else in the Hono app reuses the same code.
  */
 import type { MiddlewareHandler } from 'hono';
+import type { Env } from './env';
 import type { NodeDnsGuardOptions } from './shared/dns-guard-node';
 import type { UpstreamProxy } from './shared/tcp-proxy';
+
+/** Hono env both the Cloudflare Worker and the Node entry bind. */
+export type WorkerHonoEnv = { Bindings: Env };
 
 export interface TcpProxyAdapter {
   httpsViaConnectProxy: (
@@ -26,8 +30,7 @@ export interface TcpProxyAdapter {
 // `@hono/node-ws#upgradeWebSocket` returns a MiddlewareHandler; the Cloudflare
 // WebSocketPair handler is shaped as a plain handler `(c) => Response`. Both
 // are accepted by Hono's `app.get()` at registration time.
-// biome-ignore lint/suspicious/noExplicitAny: legacy type boundary
-export type WebSocketHandler = MiddlewareHandler<any>;
+export type WebSocketHandler = MiddlewareHandler<WorkerHonoEnv>;
 
 export interface NodeGuardedFetchOptions extends NodeDnsGuardOptions {
   /**

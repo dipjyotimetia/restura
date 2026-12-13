@@ -1,13 +1,13 @@
 /**
- * Structural parity between the renderer's `AuthConfig` / `AuthType`
- * (`src/types/auth.ts`) and the shared protocol core's `ProtocolAuthConfig` /
- * `ProtocolAuthType` (`shared/protocol/types.ts`) + its Zod mirror
- * `ProtocolAuthConfigSchema` (`shared/protocol/proxy-schema.ts`).
+ * Parity between `AuthConfig` / `AuthType` (`shared/types/auth.ts`, re-exported
+ * from `src/types`) and the protocol core's `ProtocolAuthConfig` /
+ * `ProtocolAuthType` plus the Zod mirror `ProtocolAuthConfigSchema`.
  *
- * The three declarations are duplicated by design — `shared/protocol/` must
- * not import from `src/`. This test fails (compile-time and/or runtime) if
- * they drift, so a maintainer who adds an auth type or a sign-at-wire field
- * to one must update all of them together.
+ * `AuthType` aliases `ProtocolAuthType`. `AuthConfig` extends
+ * `ProtocolAuthConfig` and only adds the renderer-applied shapes. The Zod
+ * schema stays a separate runtime mirror (`z.infer` disagrees with
+ * `exactOptionalPropertyTypes`). This test fails if a sign-at-wire field or
+ * an auth-type member drifts from that schema.
  */
 
 import { ProtocolAuthConfigSchema } from '@shared/protocol/proxy-schema';

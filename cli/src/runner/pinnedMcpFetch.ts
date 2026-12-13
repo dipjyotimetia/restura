@@ -1,3 +1,4 @@
+import type { LookupAddress, LookupOptions } from 'node:dns';
 import { lookup } from 'node:dns/promises';
 import { isIP } from 'node:net';
 import type { Fetcher } from '@shared/protocol/types';
@@ -53,12 +54,33 @@ export async function resolvePinnedMcpAddress(
   return { host, ip: records[0]!.address };
 }
 
-// Node's lookup overloads differ across supported Node versions. The runtime
-// contract is the standard (hostname, options-or-callback, callback) shape.
-// biome-ignore lint/suspicious/noExplicitAny: Node lookup overload boundary
-export function createPinnedLookup(host: string, ip: string): any {
+/**
+ * Callback `lookup` undici's connect hook accepts, plus the older
+ * `(hostname, callback)` call shape. One function body serves both.
+ */
+export interface PinnedLookup {
+  (
+    hostname: string,
+    options: LookupOptions,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | LookupAddress[],
+      family?: number
+    ) => void
+  ): void;
+  (
+    hostname: string,
+    callback: (
+      err: NodeJS.ErrnoException | null,
+      address: string | LookupAddress[],
+      family?: number
+    ) => void
+  ): void;
+}
+
+export function createPinnedLookup(host: string, ip: string): PinnedLookup {
   const family = isIP(ip) === 6 ? 6 : 4;
-  return (hostname: string, optionsOrCallback: unknown, maybeCallback?: unknown): void => {
+  const lookup = (hostname: string, optionsOrCallback: unknown, maybeCallback?: unknown): void => {
     const callback = (
       typeof optionsOrCallback === 'function' ? optionsOrCallback : maybeCallback
     ) as ((error: Error | null, address: unknown, family?: number) => void) | undefined;
@@ -74,6 +96,7 @@ export function createPinnedLookup(host: string, ip: string): any {
     }
     callback(null, ip, family);
   };
+  return lookup as PinnedLookup;
 }
 
 export interface PinnedFetchSession {

@@ -1,9 +1,9 @@
 import type { FormField, ProxyBodyType } from './body-builder';
 
 /**
- * Local mirror of `SecretValue` from `shared/secrets/secret-ref.ts`. When that
- * type changes, this must move in lockstep — it's two declarations of the same
- * wire shape.
+ * Canonical secret reference. `SecretRef` / `SecretValue` in
+ * `shared/secrets/secret-ref.ts` alias this union, so the renderer and the
+ * protocol core share one wire shape.
  */
 export type ProtocolSecretRef =
   | { kind: 'inline'; value: string }
@@ -25,17 +25,17 @@ export type ProtocolSecretRef =
 export type ProtocolSecretValue = string | ProtocolSecretRef;
 
 /**
- * Auth configuration consumed by the shared protocol core.
+ * Auth configuration the shared protocol core acts on.
  *
- * This is a structural subset of `AuthConfig` from `src/types/index.ts`. It
- * lives here (rather than being imported from `@/types`) so the shared core
- * has no compile-time dependency on the renderer source tree — keeping the
- * Worker bundle and Electron build self-contained.
+ * `AuthConfig` in `shared/types/auth.ts` extends this and adds the shapes the
+ * renderer applies before the request reaches the proxy (basic, bearer,
+ * api-key, oauth2). This module stays the dependency floor: it does not
+ * import those app types.
  *
- * Sign-at-wire auth (currently AWS SigV4) is applied by `applyAuth` against
- * the exact body bytes the upstream receives. Other auth types (Bearer,
- * Basic, API-key, OAuth2) are still applied by the renderer before the
- * request reaches the proxy — they don't depend on wire-byte fidelity.
+ * `applyAuth` signs AWS SigV4, OAuth1, and WSSE against the exact body
+ * bytes the upstream receives. Digest is the 401 challenge retry in
+ * `digest-auth.ts`. NTLM is the Electron handshake, not a header from
+ * `applyAuth`.
  */
 export type ProtocolAuthType =
   | 'none'
@@ -62,12 +62,17 @@ export interface ProtocolAuthConfig {
     consumerSecret: ProtocolSecretValue;
     accessToken?: ProtocolSecretValue;
     accessTokenSecret?: ProtocolSecretValue;
+    /** Default HMAC-SHA1 if omitted. */
     signatureMethod?: 'HMAC-SHA1' | 'HMAC-SHA256' | 'PLAINTEXT';
     realm?: string;
+    /** If set, used as-is. Otherwise generated per request. */
     nonce?: string;
+    /** Unix seconds. If set, used as-is. Otherwise generated per request. */
     timestamp?: string;
+    /** Add to body params for form-encoded POSTs (RFC 5849 §3.4.1.3.1). */
     addParamsToBody?: boolean;
   };
+  /** NTLM is the Electron handshake. `applyAuth` does not set a header for it. */
   ntlm?: {
     username: string;
     password: ProtocolSecretValue;
@@ -77,6 +82,7 @@ export interface ProtocolAuthConfig {
   wsse?: {
     username: string;
     password: ProtocolSecretValue;
+    /** PasswordDigest = sha1(nonce + created + password) base64. PasswordText sends the password verbatim (avoid). */
     passwordType?: 'PasswordDigest' | 'PasswordText';
   };
   /** Digest (RFC 7616) — answered by one retry after a 401 challenge; see digest-auth.ts. */
@@ -90,10 +96,12 @@ export interface ProtocolAuthConfig {
 }
 
 /**
- * Per-request redirect policy. Mirrors RequestSettings fields in
- * src/types/index.ts — duplicated here to keep `shared/protocol/` decoupled
- * from the renderer's type tree (per CLAUDE.md). When the renderer's type
- * changes, this must move in lockstep.
+ * Per-request redirect policy threaded into the shared redirect-follower.
+ *
+ * The matching fields on `RequestSettings` (`shared/types/http.ts`) stay a
+ * separate type: `maxRedirects` is required there and optional here, and
+ * `stripOnOriginChange` exists only on this wire shape. The parity test
+ * `tests/redirect-policy-parity.test.ts` guards the fields they do share.
  */
 export interface RedirectPolicy {
   followOriginalMethod?: boolean;
