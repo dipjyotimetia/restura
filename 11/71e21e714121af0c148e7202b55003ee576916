@@ -1,0 +1,29 @@
+docs-site/package.json
+  s_7799de142673d8::t_0e455239b19e72 49-55
+package.json
+  s_7799de142673d8::t_0e455239b19e72 306-311
+scripts/ablation-eval.mjs
+  s_7799de142673d8::t_cfe91d4abee18a 294,356-366,399
+  s_7799de142673d8::t_bb80c46b8849a5 20,255-256
+  s_7799de142673d8::t_a01bf62992bd47 274-283,326-336,339-345,367-374
+docs-site/package-lock.json
+  s_7799de142673d8::t_e3d632e061c1e4 3482-3484,3487,3490
+package-lock.json
+  s_7799de142673d8::t_8e3342ab5fa728 12222-12224,12228,12231
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1171e21e714121af0c148e7202b55003ee576916",
+  "prompts": {},
+  "sessions": {
+    "s_7799de142673d8": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a26902-8b3a-7561-8b7b-a9d3cc6e99d6",
+        "model": "gpt-6.2-sol"
+      },
+      "human_author": "Restura Test <test@restura.dev>"
+    }
+  }
+}
