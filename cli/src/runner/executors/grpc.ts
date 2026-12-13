@@ -27,11 +27,12 @@ import type { Fetcher } from '@shared/protocol/types';
 import type { GrpcRequest, GrpcSchemaSnapshot } from '@shared/types';
 import { hasVariableToken } from '@shared/variables/tokens';
 import type { LoadedRequest } from '../collectionLoader';
-import { createUndiciFetcher, guardedUndiciFetcher } from '../undiciFetcher';
+import { createUndiciFetcher, guardedUndiciFetcher, h2UndiciFetcher } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
 import { failureLabel, sharedCoreFailure, thrownOutcome } from './failure';
+import { checkGrpcSchemaDrift } from './grpc-drift';
 import {
   executeConnectStream,
   executeGrpcWebServerStream,
@@ -64,14 +65,51 @@ import { preflightRefusal, refusedOutcome } from './variable-guard';
  * signed per call into the `x-wsse` metadata (#1098). Metadata over 16 KiB
  * fails with INVALID_ARGUMENT (#895).
  *
- * Unary and server-streaming methods run (#1099, see `grpc-stream.ts`): a
- * server stream's messages are collected until the trailers. Client and bidi
- * streaming need a duplex HTTP/2 body the CLI has no transport for, so they
- * fail explicitly rather than silently downgrading to unary.
+ * Every call kind runs (#1099, see `grpc-stream.ts`): a server stream's
+ * messages are collected until the trailers; client and bidi streams run
+ * half-duplex over Connect on HTTP/2 (all messages sent, then the replies
+ * read), as the app's collection runner does. gRPC-Web has no client streaming,
+ * so those fail explicitly there rather than silently downgrading to unary.
  */
 export async function executeGrpc(
   item: LoadedRequest,
   opts: ExecuteOptions
+): Promise<ExecuteOutcome> {
+  let prepared: PreparedCall | undefined;
+  const outcome = await executeGrpcCall(item, opts, (call) => {
+    prepared = call;
+  });
+  // --fail-on-schema-drift (#1100): only for a call that got as far as being
+  // sent (a refusal already failed the request), with its own metadata and auth.
+  if (!opts.schemaDrift || !prepared || item.type !== 'grpc') return outcome;
+  const drift = await checkGrpcSchemaDrift(
+    prepared.request,
+    prepared.url,
+    prepared.metadata,
+    opts,
+    item.relativePath
+  ).catch((err: unknown) => ({
+    status: 'error' as const,
+    breaking: 0,
+    nonBreaking: 0,
+    changes: [],
+    reason: `Schema drift check failed: ${err instanceof Error ? err.message : String(err)}`,
+  }));
+  return drift ? { ...outcome, schemaDrift: drift } : outcome;
+}
+
+/** What a call was sent with: the drift check reflects with the same URL and credentials. */
+interface PreparedCall {
+  request: GrpcRequest;
+  url: string;
+  /** Fresh metadata per use, so a per-call WSSE token is never replayed. */
+  metadata: () => Record<string, string>;
+}
+
+async function executeGrpcCall(
+  item: LoadedRequest,
+  opts: ExecuteOptions,
+  onPrepared: (call: PreparedCall) => void
 ): Promise<ExecuteOutcome> {
   if (item.type !== 'grpc') {
     return refusedOutcome(`gRPC executor received non-grpc request: ${item.type}`);
@@ -86,9 +124,8 @@ export async function executeGrpc(
     service: resolveVarsDeep(raw.service ?? '', opts.vars),
     method: resolveVarsDeep(raw.method ?? '', opts.vars),
   };
-  if (req.methodType === 'client-streaming' || req.methodType === 'bidirectional-streaming') {
-    return refusedOutcome(clientStreamingRefusal(req.methodType));
-  }
+  const clientSide =
+    req.methodType === 'client-streaming' || req.methodType === 'bidirectional-streaming';
   const unsupportedAuth = grpcUnsupportedAuthMessage(req.auth);
   if (unsupportedAuth) {
     return grpcFailure(GrpcStatusCode.FAILED_PRECONDITION, unsupportedAuth);
@@ -152,11 +189,21 @@ export async function executeGrpc(
       externalMaterializedAuth,
       oauth2TokenOptions(opts)
     );
+    const baseMetadata = { ...metadata };
     applyAuthHeaders(resolvedAuth, metadata, {}, { signWsse: true });
     // `*-bin` values travel base64-encoded (same rule as the app).
     Object.assign(metadata, normalizeBinaryMetadata(metadata));
     const metadataError = grpcMetadataSizeError(metadata);
     if (metadataError) return grpcFailure(GrpcStatusCode.INVALID_ARGUMENT, metadataError);
+    onPrepared({
+      request: req,
+      url,
+      metadata: () => {
+        const fresh = { ...baseMetadata };
+        applyAuthHeaders(resolvedAuth, fresh, {}, { signWsse: true });
+        return normalizeBinaryMetadata(fresh);
+      },
+    });
 
     const fetcher = opts.dispatcher
       ? createUndiciFetcher(opts.dispatcher)
@@ -166,7 +213,30 @@ export async function executeGrpc(
     }
     if (req.methodType === 'server-streaming') {
       const target = streamTarget(req, url, metadata, opts);
-      return await executeConnectStream(target, parsedMessage, fetcher, opts, start);
+      return await executeConnectStream(target, { message: parsedMessage }, fetcher, opts, start);
+    }
+    if (clientSide) {
+      if (opts.proxy) {
+        return refusedOutcome(
+          `${req.methodType} gRPC runs over HTTP/2, which --proxy cannot carry. Run it without --proxy.`
+        );
+      }
+      // A top-level JSON array is one message per element, as in the app.
+      const messages =
+        message.trim().length === 0
+          ? []
+          : Array.isArray(parsedMessage)
+            ? parsedMessage
+            : [parsedMessage];
+      const target = streamTarget(req, url, metadata, opts);
+      const h2 = h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls);
+      return await executeConnectStream(
+        target,
+        { messages, clientStreaming: req.methodType === 'client-streaming' },
+        h2,
+        opts,
+        start
+      );
     }
 
     const result = await executeGrpcProxy(
@@ -273,11 +343,11 @@ function connectFailureMessage(
   return `gRPC ${statusText}${reason ? `: ${reason}` : ''}${note}`;
 }
 
-/** Client and bidi streaming: refused, with what the CLI does run. */
+/** Client and bidi streaming over gRPC-Web: refused, the protocol has no client streaming. */
 function clientStreamingRefusal(kind: string): string {
   return (
-    `The CLI does not support ${kind} gRPC methods: client and bidi streaming need an HTTP/2 transport the CLI does not have. ` +
-    'Unary and server-streaming methods run; run this one from the desktop app.'
+    `gRPC-Web has no ${kind} support (the protocol only streams server to client). ` +
+    'Set the wire protocol to Connect (or auto) to run it from the CLI, or run it from the desktop app.'
   );
 }
 

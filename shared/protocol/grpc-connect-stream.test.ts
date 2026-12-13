@@ -271,6 +271,37 @@ describe('executeConnectServerStream — validation and request shape', () => {
     expect(end).toMatchObject({ type: 'end', grpcStatus: 0 });
   });
 
+  it('client / bidi: sends every message as its own envelope in one body (half-duplex)', async () => {
+    let sent: FetcherRequest | undefined;
+    await endOf(
+      spec({ message: { ignored: true }, messages: [{ n: 1 }, { n: 2 }, {}] }),
+      fetcherReturning(envelope({}, 0x02), {}, (r) => {
+        sent = r;
+      })
+    );
+    const bytes = sent?.body as Uint8Array;
+    const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+    const out: unknown[] = [];
+    for (let at = 0; at < bytes.byteLength; ) {
+      expect(view.getUint8(at)).toBe(0);
+      const len = view.getUint32(at + 1, false);
+      out.push(JSON.parse(new TextDecoder().decode(bytes.subarray(at + 5, at + 5 + len))));
+      at += 5 + len;
+    }
+    expect(out).toEqual([{ n: 1 }, { n: 2 }, {}]);
+  });
+
+  it('an empty message list sends an empty stream', async () => {
+    let sent: FetcherRequest | undefined;
+    await endOf(
+      spec({ messages: [] }),
+      fetcherReturning(envelope({}, 0x02), {}, (r) => {
+        sent = r;
+      })
+    );
+    expect((sent?.body as Uint8Array).byteLength).toBe(0);
+  });
+
   it('defaults the deadline to 30s and drops reserved Connect headers from metadata', async () => {
     let sent: FetcherRequest | undefined;
     await endOf(

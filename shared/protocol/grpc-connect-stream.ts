@@ -1,12 +1,18 @@
 /**
- * Connect-protocol server streaming (#1099) — the schema-less JSON relay a
- * backend without an HTTP/2 transport can use for a server-streaming method.
+ * Connect-protocol streaming (#1099) — the schema-less JSON relay a backend
+ * without a native gRPC transport uses for a streaming method.
  *
  * A Connect server stream runs over HTTP/1.1: the request is one enveloped
  * JSON message (`application/connect+json`, 5-byte envelope), the body then
  * ends, and the response is a sequence of envelopes closed by an end-stream
  * envelope (flag 0x02) that carries the RPC error, if any, and the trailers.
- * Client and bidi streaming need a duplex body, so they are out of scope here.
+ *
+ * Client and bidi streams run half-duplex (`messages`): every outbound
+ * envelope goes in one body, which then ends (the half-close), and the
+ * response is read as above. That is what a non-interactive run needs (all
+ * messages are known up front). Connect servers accept a client stream over
+ * HTTP/1.1 but answer a bidi stream only over HTTP/2 (505 otherwise), so the
+ * caller's fetcher must negotiate h2 for bidi (the CLI's `h2Fetcher`).
  *
  * Owns the same wire policy as the unary Connect proxy (`grpc-proxy.ts`):
  * SSRF validation, header sanitisation, reserved Connect headers, deadline
@@ -42,6 +48,12 @@ export interface ConnectStreamSpec {
   metadata?: Record<string, string>;
   /** The request message as JSON (sent as the single request envelope). */
   message?: unknown;
+  /**
+   * Client / bidi streaming: every outbound message, sent as one envelope each
+   * in a single body that then ends (half-duplex). Takes precedence over
+   * `message`; an empty list sends an empty stream.
+   */
+  messages?: readonly unknown[];
   /** Overall call deadline in ms. Omitted = 30s default; `0` = no deadline. */
   timeout?: number;
   /** Inline WSSE credentials: a fresh `x-wsse` header is built for this call (#1098). */
@@ -126,13 +138,26 @@ function endFromEndStream(json: unknown, size: number): GrpcWebEndEvent {
   return end;
 }
 
+/** One Connect envelope per message, concatenated into one request body. */
+function encodeEnvelopes(messages: readonly unknown[]): Uint8Array<ArrayBuffer> {
+  if (messages.length === 1) return encodeConnectEnvelope(messages[0]);
+  const parts = messages.map((m) => encodeConnectEnvelope(m));
+  const out = new Uint8Array(new ArrayBuffer(parts.reduce((n, p) => n + p.byteLength, 0)));
+  let offset = 0;
+  for (const part of parts) {
+    out.set(part, offset);
+    offset += part.byteLength;
+  }
+  return out;
+}
+
 function lowerCaseRecord(input: Record<string, string>): Record<string, string> {
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(input)) out[k.toLowerCase()] = v;
   return out;
 }
 
-/** Validate and prepare a Connect server-streaming call. See module doc. */
+/** Validate and prepare a Connect streaming call (server, or half-duplex client / bidi). See module doc. */
 export function executeConnectServerStream(
   spec: ConnectStreamSpec,
   fetcher: Fetcher,
@@ -167,7 +192,7 @@ export function executeConnectServerStream(
     'Connect-Protocol-Version': '1',
     ...(timeout > 0 ? { 'Connect-Timeout-Ms': String(Math.ceil(timeout)) } : {}),
   };
-  const body = encodeConnectEnvelope(spec.message ?? {});
+  const body = encodeEnvelopes(spec.messages ?? [spec.message ?? {}]);
   const target = grpcMethodUrl(spec.url, spec.service, spec.method);
 
   const controller = new AbortController();

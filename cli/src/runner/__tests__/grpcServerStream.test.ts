@@ -267,7 +267,7 @@ describe('CLI gRPC server streaming over gRPC-Web (#1099)', () => {
     );
     expect(outcome.grpcStatus?.code).toBe(12);
     expect(outcome.errorMessage).toContain(kind);
-    expect(outcome.errorMessage).toMatch(/HTTP\/2 transport/);
+    expect(outcome.errorMessage).toMatch(/gRPC-Web has no/);
     expect(seenPaths).toEqual([]);
   });
 });

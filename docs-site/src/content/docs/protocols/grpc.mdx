@@ -49,7 +49,7 @@ gRPC-Web has no request streaming, so client and bidirectional streaming need na
 
 ### Schema drift
 
-Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **Schema changed since saved** with a count of breaking and non-breaking changes. **Details** lists each change with its rule — removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Update snapshot** saves the new schema; **Keep saved** leaves the saved one in place. Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
+Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **Schema changed since saved** with a count of breaking and non-breaking changes. **Details** lists each change with its rule — removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Update snapshot** saves the new schema; **Keep saved** leaves the saved one in place. In CI, `restura run --fail-on-schema-drift` runs the same comparison against server reflection and fails a request whose schema drifted ([CLI](/reference/cli/)). Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
 
 ## Streaming
 
@@ -102,7 +102,7 @@ Pick the method in the request's **Auth** tab (**No Auth** reads **Inherit (…)
 
 ## Scripts
 
-Pre-request and test scripts run for every gRPC call type with the same `rs.*` / `pm.*` API as HTTP ([Scripts](/guides/scripts/)), on web and desktop. The [CLI](/reference/cli/) runs them for unary and server-streaming calls (client and bidi streaming need HTTP/2, which it does not have); its scripts see the same `rs.response.messages`, trailers and `pm.response.statusDetails`, and its reporters list a failed call's error details.
+Pre-request and test scripts run for every gRPC call type with the same `rs.*` / `pm.*` API as HTTP ([Scripts](/guides/scripts/)), on web and desktop. The [CLI](/reference/cli/) runs them for every call type (client and bidi streams over Connect on HTTP/2, sent half-duplex like a collection run); its scripts see the same `rs.response.messages`, trailers and `pm.response.statusDetails`, and its reporters list a failed call's error details.
 
 - **Streams** — the pre-request script runs before the stream opens and the test script once it ends. `rs.response.messages` holds every message received (`all()`, `count()`, `idx(i)`, `each(fn)`); `rs.response.code` is the final gRPC status and `rs.response.json()` returns the messages as an array. Each stream also gets one History entry.
 

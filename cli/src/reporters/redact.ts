@@ -87,6 +87,9 @@ export function redactRunResult(result: RunResult): ReportedRunResult {
             },
           }
         : {}),
+      ...(r.schemaDrift?.reason !== undefined
+        ? { schemaDrift: { ...r.schemaDrift, reason: redactDiagnosticText(r.schemaDrift.reason) } }
+        : {}),
       ...(r.consoleLogs
         ? {
             consoleLogs: r.consoleLogs.map((l) => ({

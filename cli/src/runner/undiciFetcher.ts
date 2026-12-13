@@ -211,6 +211,47 @@ export function guardedUndiciFetcher(allowLocalhost: boolean, allowPrivateIps = 
   return fetcher;
 }
 
+const h2Fetchers = new Map<string, Fetcher>();
+const h2FetchersByTls = new WeakMap<TlsOptions, Map<string, Fetcher>>();
+
+/**
+ * A fetcher that speaks HTTP/2: ALPN prefers h2 on `https://`, and `http://`
+ * uses h2c (prior knowledge). The CLI's gRPC client / bidi streams (#1099) and
+ * server reflection (#1100) need it: Connect servers answer a bidi stream, and
+ * reflection is one, only over HTTP/2. Same SSRF-guarded lookup and TLS flags
+ * as every other direct connection. It always dials directly: undici's proxy
+ * agents tunnel HTTP/1.1 and an HTTP proxy cannot carry h2c, so an env
+ * `HTTP(S)_PROXY` is not used here and the callers refuse `--proxy`.
+ * One per guard setting (and TLS options) for the process.
+ */
+export function h2UndiciFetcher(
+  allowLocalhost: boolean,
+  allowPrivateIps = false,
+  tls?: TlsOptions
+): Fetcher {
+  const key = guardKey(allowLocalhost, allowPrivateIps);
+  let cache = h2Fetchers;
+  if (tls) {
+    cache = h2FetchersByTls.get(tls) ?? new Map();
+    h2FetchersByTls.set(tls, cache);
+  }
+  let fetcher = cache.get(key);
+  if (!fetcher) {
+    const options = {
+      allowH2: true,
+      useH2c: true,
+      connect: {
+        ...tlsConnectOptions(tls),
+        preferH2: true,
+        lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps),
+      },
+    };
+    fetcher = createUndiciFetcher(new Agent(options));
+    cache.set(key, fetcher);
+  }
+  return fetcher;
+}
+
 /**
  * Build a `Fetcher` backed by `undici.request`, optionally bound to a
  * `dispatcher` (e.g. one carrying TLS options). With no dispatcher it uses
