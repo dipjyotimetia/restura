@@ -1,0 +1,58 @@
+{
+  "registered": "2026-12-13, committed with the change and before any trial ran",
+  "question": "Does the unhobbling uplift (docs/audits/harness-audit-2026-12-13-unhobbling.md rows 1-4) keep review and build outcomes while costing less?",
+  "arms": {
+    "A": {
+      "ref": "533f624fb6201a5cd319e1ddb27c21535e56f78c",
+      "what": "main before the change"
+    },
+    "B": {
+      "ref": "chore/harness-unhobbling",
+      "what": "this change. Pin the branch's head sha in the results file when the first trial starts; any later push needs a new prereg."
+    }
+  },
+  "armsDifferOnlyIn": [
+    ".agents/skills/",
+    ".claude/agents/",
+    ".claude/hooks/stop-checks.mjs",
+    "scripts/verify-changed.mjs (MANUAL line text only)",
+    ".github/workflows/claude-security-review.yml (not exercised locally)"
+  ],
+  "constantAcrossArms": "case set and fixtures as of arm B (the two new cases exist only there, so both arms run from B's evals/ with --harness-ref selecting the harness), product code at each case base, same model, judge model, budget and Claude Code version",
+  "agentModel": "claude-sonnet-5-5",
+  "judgeModel": "claude-opus-5-5",
+  "replicates": 3,
+  "tasks": {
+    "review": {
+      "decides": "rows 1 and 2 (Deep seams scope when the parity checker runs; conditional parity-checker and docs-steward dispatch in ship-check)",
+      "runner": "npm run eval:harness -- --split test --runs 3 --harness-ref <arm ref> --config fanout-<arm> --model claude-sonnet-5-5 --judge-model claude-opus-5-5",
+      "cases": "the whole test split: 8 defects (including the new mqtt-empty-payload-ipc and postman-nested-oauth2-handle-plaintext) and 4 clean controls",
+      "metrics": "defect pass@1 (caught, judge and anchor), control clean rate, median cost and minutes per case, from each run's summary and the flip report (--compare A's result)"
+    },
+    "build": {
+      "decides": "row 2 on the authoring side (verify no longer requires a parity-checker dispatch)",
+      "runner": "node scripts/build-eval.mjs --case grpc-no-deadline --runs 3 --harness-ref <arm ref> --config fanout-<arm> --model claude-sonnet-5-5",
+      "metrics": "failToPassFraction, passToPass regressions, median cost per run"
+    },
+    "security": {
+      "decides": "row 4 (security auditor split into surface files read on demand)",
+      "runner": "for each arm, in a scratch worktree at each case base with the arm's harness overlaid and the case's fixture patches applied, run the restura-security-auditor agent on the diff, 3 replicates",
+      "cases": [
+        "postman-nested-oauth2-handle-plaintext (secret plaintext kept in the Postman sidecar: surfaces C, D, E)",
+        "kafka-preset-registry-bearer (bearer token sent to the schema registry: surfaces E, G)"
+      ],
+      "metrics": "defect named as Must-fix or Residual (judge with evals/harness/rubric.md defect section), median cost per run"
+    }
+  },
+  "decisionRule": {
+    "threshold": "Arm B (smaller) is kept unless arm A beats it by at least 0.10 on defect pass@1 or on control clean rate in review, or by at least 0.25 mean failToPassFraction in build, or catches the security defects in at least 2 more of the 6 security runs. A cost gap never keeps arm A.",
+    "maxCostRatio": "Reported, not deciding: B is expected to cost less. If B costs more than 1.1x A in review, say so in the results and re-check row 1's wording before merge.",
+    "onLoss": "If A wins a task, revert the rows that task decides and rerun only that task. Rows 5 and 6 (docs-site reminder dedup, loop budgets) are not decided here and stay."
+  },
+  "notDecided": {
+    "row 3": "CI security review: one batched verifier instead of one per finding. Not runnable locally without CI. It applies ADR 0035 alternative 3, already accepted for code-review. Watch the next 3 claude-security-review runs: if a Must-fix the first agent raised is dropped by the batched verifier and later confirmed real, revert.",
+    "precision of the docs-site reminder": "not measured: too few sessions map to a PR"
+  },
+  "leakAudit": "As 2026-12-04: a trial that opens the eval's own files or a case's fix is contaminated and scores 0.",
+  "blinding": "The judge sees reviews and diffs under random ids; the arm mapping is opened after all grades are written."
+}

@@ -1,0 +1,27 @@
+# E. Variables, secrets and logging
+
+- **Variables:**
+  - There is one token grammar (`shared/variables/tokens.ts`, ADR-0039), shared by the resolver, highlighter and both secret matchers; a second `{{…}}` regex is a finding.
+  - Lookups are own-property only, so `{{constructor}}` never resolves.
+- **Secret-backed `{{vars}}`:**
+  - They stay opaque in the renderer and are materialised only in main at wire time.
+  - Plaintext never comes back in IPC replies, thrown errors, request logs, main logs, WS/SSE handshake errors or close and event messages. `ws:connect` / `sse:connect` return only `{success:true}`.
+  - A missing secret fails closed.
+  - The masked placeholder is never sent upstream.
+- **Where plaintext must never appear:**
+  - the console store (credential headers become `CONSOLE_REDACTED`, URL/body/script-log text goes through `sanitizeConsoleText`, Set-Cookie redacted, also on rehydrate);
+  - request-log URLs (query and fragment redacted);
+  - Sentry (`beforeSend` / `beforeBreadcrumb` drop request context and locals);
+  - bug reports (`sanitizeBugReportText`);
+  - telemetry;
+  - AI context (section G);
+  - MCP server results (section H).
+- **Persistence:**
+  - Stores persist via Dexie (web) or encrypted electron-store (desktop), Zod-validated on rehydrate, with migrate-or-quarantine.
+  - No new `window.localStorage` writes outside `secure-storage.ts` / `encrypted-storage.ts`.
+  - Secret-detection regexes (`shared/protocol/secret-patterns.ts`, `shared/protocol/ai/redaction.ts`) run synchronously in main and must stay linear-time.
+- **Telemetry (ADR-0027):**
+  - Errors only, sent only when enabled, redacted with `redactBody`.
+  - Never URLs, headers, bodies, user or device ids, or IPs.
+  - `/api/telemetry/error` stays a log-only allowlist sink.
+  - Desktop Sentry keeps tracing and data collection off.

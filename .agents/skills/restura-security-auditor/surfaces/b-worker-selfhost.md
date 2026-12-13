@@ -1,0 +1,29 @@
+# B. Web Worker and self-host (`worker/`, `public/_headers`, `wrangler.jsonc`, Docker)
+
+- **Middleware order** on `/api/*` stays CORS → capability header → requestId → `proxyAuthMiddleware` → `rateLimitMiddleware` → routes (`worker/app.ts`). New routes register under `/api/*` after these. Only `/health` and `/ready` live outside, side-effect-free.
+- **Auth fails closed.**
+  - Constant-time comparison of `WORKER_PROXY_TOKEN`.
+  - With no token and no CF Access configured, the response is 503, never a pass.
+  - `PUBLIC_API_PATHS` never grows beyond `/api/feature-flags` and `/api/telemetry/error`; anything that can reach an upstream must never be public.
+  - Auth or SSRF relaxations go only through `isLocalDevBypass()` (`ENVIRONMENT==='development'` plus Miniflare or `DEV_BYPASS_AUTH`), never a raw `ENVIRONMENT` check.
+  - `wrangler.jsonc` keeps `ENVIRONMENT: production` and never sets `DEV_BYPASS_AUTH` or `ALLOW_PRIVATE_IPS` in `vars`. Secrets go in `wrangler secret`, not `vars`.
+- **CORS** is closed by default: never echo the Origin when `ALLOWED_ORIGIN` is unset. Wildcard `*` matches exactly one DNS label. `exposeHeaders` lists only `x-restura-*`.
+- **Bodies and errors.** JSON routes parse through `parseJsonBody` (400 on bad input). Small and public routes pass `maxBytes`. Streaming-body routes keep `hono/body-limit`.
+  - Buffered upstream responses stay capped at `MAX_RESPONSE_SIZE` (10 MB). The streaming branch is entered only on an exact media-type match or explicit `streamingMode`.
+  - Errors never carry stacks, and never more internal detail than today.
+  - CONNECT, TRACE and TRACK are denied in any casing (`shared/protocol/http-method.ts`).
+  - Desktop-only TLS knobs are rejected on the Worker.
+- **Routes.** Every upstream route validates the target URL and, on Node, runs `assertNodeHostnameSafe` on every hop.
+  - `/api/import/fetch` stays narrow: HTTPS only, no caller headers, auth or proxy, private and localhost hard-coded off.
+  - `/api/ws` is gated by a single-use 30 s ticket from authenticated `/api/ws-ticket`. The target is validated at issue and again at use, and ticket headers pass `sanitizeRequestHeaders`.
+  - On web, WebSocket, Socket.IO and GraphQL-subscription sockets go browser-direct and must pass `checkBrowserSocketTarget` first.
+  - SSE on web goes through `/api/proxy` streaming, never browser-direct.
+- **Self-host Node.** `node-entry.ts` mutates `c.env` with `Object.assign`; it never reassigns it. Every new env var is added to its `additions` map.
+  - Node must pass `nodeDnsGuardOptions` to every upstream route. The Worker gets private-IP blocking from the platform; Node does not.
+  - Self-host can't rely on Cloudflare: headers like `CF-Connecting-IP` and `Cf-Access-Authenticated-User-Email` can be forged by any client there. A diff that trusts them for auth or limits on Node is a finding.
+  - The Dockerfile runs as `USER node` with `npm ci --omit=dev --ignore-scripts`, digest-pinned bases and only port 3000. `docker-compose.local.yml` (dev bypass, every interface) must never become the production compose file.
+- **Pages headers** (`public/_headers`) keep:
+  - `X-Frame-Options: DENY`, `frame-src 'none'`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`;
+  - `script-src 'self' 'wasm-unsafe-eval'` with no `unsafe-inline` or `unsafe-eval`;
+  - nosniff and HSTS, with `index.html` served `no-store`.
+- **Rate limiting (ADR-0018).** It applies to every `/api/*` path. The bucket key stays `ip|tokenFingerprint`, and unknown clients are never collapsed into one bucket. `X-Real-IP` is trusted only in dev.

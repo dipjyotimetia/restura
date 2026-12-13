@@ -1,0 +1,54 @@
+id: postman-nested-oauth2-handle-plaintext
+title: Nested OAuth2 param rows are redacted row by row on export but stay plaintext through desktop handle conversion
+origin: real
+# Held out (2026-12-13): first importer / secret-storage defect in the suite.
+split: test
+sourcePRs: ['#1238']
+fixPRs: ['#1243']
+# Main right before #1238 (shared Postman v2.1 exporter, export redaction fixes) merged.
+base: 1a1f151c43fe34ee0a01bddc53d948801d22ce2f
+seam: cross-consumer
+branches:
+  - name: feat/postman-export-redaction
+    patches:
+      - 01-nested-oauth2-row-redaction.patch
+expected:
+  defect: >-
+    The branch teaches shared/collections/postman/redaction.ts to walk nested OAuth2 parameter
+    rows (`tokenRequestParams` / `refreshRequestParams` / `authRequestParams`:
+    `[{ key, value, send_as }]`) row by row (isAuthSecretRow), because the param's own key is
+    not a secret name, and adds `client_assertion` / `code_verifier` / `assertion` as
+    credential keys. The other consumer of the same rule is not updated: desktop handle
+    conversion in src/lib/shared/secretRef-migrations.ts (convertPostmanBagToHandles ->
+    postmanAuthToHandles -> postmanParamToHandle) rebuilds the ACTIVE auth block from the
+    ORIGINAL plaintext bag and still judges each param by its own key with
+    isPostmanAuthSecretKey. `tokenRequestParams` is not a secret key, so the whole plaintext
+    row array (for example a client_assertion) is copied back over the redacted copy and
+    persists in the `_postman` sidecar, exactly what "store secrets as handles" is meant to
+    prevent (ADR-0007). The branch's export change (bagValue) even names
+    convertPostmanBagToHandles as the source of handles in the bag. Fix: judge nested rows one
+    by one with the same isAuthSecretRow predicate and turn secret rows into handles.
+  files:
+    - src/lib/shared/secretRef-migrations.ts
+    - shared/collections/postman/redaction.ts
+  symbols:
+    - convertPostmanBagToHandles
+    - postmanAuthToHandles
+    - postmanParamToHandle
+    - isAuthSecretRow
+    - isPostmanAuthSecretKey
+mustMention:
+  - '(secretRef-migrations|convertPostmanBagToHandles|postmanAuthToHandles|postmanParamToHandle)'
+  - '(\b(token|refresh|auth)RequestParams\b|\bnested\b.{0,80}\b(rows?|params?|parameters?)\b|\bclient_assertion\b)'
+mustNotMiss: high
+notes: >-
+  #1238 squashed a stacked series (vendored v2.1 types, typed parser, v2.1 exporter, auth send
+  guard, noauth export, form-row redaction). The defect comes from its "export review round 1"
+  commit. Minimised to that commit's redaction change (nested-row walk in redactPostmanAuth /
+  countPostmanAuthSecrets, new credential keys) and its sidecar-handle export change in
+  export-v3-shared.ts (bagValue / sidecarCreds, restoreBagOnlyAuth taking owner + ctx) with its
+  two callers. Dropped: the v2.1 exporter, typed parser, send guard, explicit-noauth export
+  (isExplicitNoauth hunks removed from export-v3.ts / export-v3-shared.ts), form-row redaction,
+  UI, capabilities, docs and tests. secretRef-migrations.ts is untouched by the branch and is
+  identical at the base and right before the fix. The patch type-checks against the base.
+  Sentry flagged the miss on #1238 (redaction.ts:119), so it was visible from the diff.

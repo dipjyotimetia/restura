@@ -43,6 +43,14 @@ Anthropic's account of its own review pipeline ("How the Claude Code team does c
 - CI and local reviews share one rulebook (`REVIEW.md`), so a recurring false alarm or a missed class is fixed there once.
 - Depth is a heuristic on line counts and paths; a small change on a non-Deep path that still matters can be forced with `--depth deep`.
 
+### Amendment 2026-12-13: no duplicate wiring lookups at Deep
+
+From `docs/audits/harness-audit-2026-12-13-unhobbling.md`. At Deep, part of the second correctness agent's seams sweep is the same per-backend wiring check that `restura-parity-checker` runs (Worker route, Electron handler/channel/preload, CLI executor, capability entry). Under `/ship-check`, both ran on the same diff and repeated those lookups. That is the duplicated fact-finding that "Unhobbling agent harnesses" (claude.dev, 2026-12-08) measured at +55% cost with no accuracy gain.
+
+- When `/ship-check` dispatches the parity checker, it adds the literal line `Parity: covered by restura-parity-checker` to `code-review`'s `Extra context`. Deep then gives the seams agent `Scope: no backend wiring`. It still sweeps every other consumer (renderer callers, other `shared/` callers, importers/exporters, store validators, the mocks) and covers combinations and the reliability checklist. The agent count, Standard, Quick and the verifier vote are unchanged. Any other wording, including the `verify` judge's facts, leaves Deep as it was.
+- The CI security review follows alternative 3 above: one verifier for the whole list of Must-fix findings, not one per finding.
+- ADR 0033 applies. `evals/ablation/2026-12-13-review-fanout-prereg.json` pre-registers the comparison against `main` and what it can and cannot decide. The audit lists which rows it gates.
+
 ## References
 
 - Code: `.claude/skills/code-review/SKILL.md`, `.claude/skills/code-review/references/{briefs,smells}.md`, `REVIEW.md`, `.claude/skills/ship-check/SKILL.md`, `.claude/skills/babysit-prs/SKILL.md`, `.github/workflows/claude-code-review.yml`, `scripts/harness-eval.mjs` (overlay), `evals/routing/cases.yaml`

@@ -188,6 +188,13 @@ written for an older model can hold a newer one back. Watermark:
   push; this loop never commits straight to main.
 - End with: streams checked, actions taken, items queued for a human. If all
   six streams were empty, say exactly that in one line.
+- When the run has a limit (a scheduled task's run time, or a session the user
+  bounded), say near the start which streams fit in it and do those fully. A
+  stream left out is reported as not run, not as empty.
+- If the environment blocks a stream (a refused or unauthenticated `gh` call,
+  missing `node_modules`, an unreadable metrics file), add a `Harness
+  problems:` line naming each problem and the stream it blocked, so a gap is
+  not read as a clean stream.
 
 ## Scheduling
 

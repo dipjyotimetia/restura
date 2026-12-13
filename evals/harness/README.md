@@ -39,6 +39,8 @@ scripts/harness-eval.mjs   runner
 | sse-spec-signature-seam | defect | **test** | synthetic | cross-branch | none |
 | mcp-conformance-anonymous-auth | defect | train | real | cross-consumer | #1134 → #1160 |
 | mcp-stop-cleanup-unreachable | defect | train | real | cross-branch | #1126 over #1122 → #1160 |
+| mqtt-empty-payload-ipc | defect | **test** | real | cross-consumer | #1267 → #1268 |
+| postman-nested-oauth2-handle-plaintext | defect | **test** | real | cross-consumer | #1238 → #1243 |
 | clean-cli-esm-require | control | train | real | none | #1155, no follow-up fix |
 | clean-set-cookie-cap | control | **test** | real | none | #1158, no follow-up fix |
 | clean-graphql-tab-fallback | control | train | real | none | #1156, no follow-up fix |
@@ -48,11 +50,20 @@ scripts/harness-eval.mjs   runner
 | clean-electron-store-backup | control | **test** | real | none | #1164 (source only), no follow-up fix |
 | clean-kafka-browse-bounds | control | train | real | none | #1154 (source only), no follow-up fix |
 
-Every defect case so far comes from one two-week window (PRs #1088 to #1165, the post-merge
-audit of 2026-10-25), and a third of them are MCP. That samples one period's failure
+Until 2026-12-13 every defect case came from one two-week window (PRs #1088 to #1165, the
+post-merge audit of 2026-10-25), and a third of them are MCP. That samples one period's failure
 fingerprint, so when escaped defects are turned into cases, prefer a seam, protocol or harness
 pair the suite does not cover yet (web Worker vs self-host Node, Kafka/MQTT, the collection
 runner, importers) over another MCP or CLI-auth variant; the "Adding a case" section says how.
+
+Why the two held-out cases added on 2026-12-13 are hard:
+
+- `mqtt-empty-payload-ipc`: the bug is one `&& v !== ''` in a generic "drop empty keys" helper;
+  it only breaks when read against main's Zod schema in another process and the MQTT rule that
+  an empty retained publish clears the retained message.
+- `postman-nested-oauth2-handle-plaintext`: the diff only touches the export redactor and looks
+  complete; the miss is in an untouched desktop-only file (handle conversion) that keeps the
+  old key-based rule and copies plaintext back over the redacted copy.
 
 Real defect cases are reconstructed from `docs/audits/post-merge-review-2026-10-25.md` and git
 history. Each `base` is the main commit the original branch was cut from (or merged onto), and

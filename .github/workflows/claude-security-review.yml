@@ -8,8 +8,8 @@ name: Claude Security Review
 #
 # Review logic (Restura invariants, general vulnerability pass, false-positive
 # filter adapted from that action's /security-review prompt) lives in
-# .claude/agents/restura-security-auditor.md, shared with local reviews. Each
-# finding is re-verified by a fresh agent. Cost controls mirror
+# .claude/agents/restura-security-auditor.md, shared with local reviews. One
+# fresh agent re-verifies the Must-fix findings as a batch. Cost controls mirror
 # claude-code-review.yml:
 #   - Runs once when a PR is opened / marked ready / reopened, NOT on every push.
 #     Re-run on demand with the `claude-security-review` label.
@@ -73,7 +73,7 @@ jobs:
             Scope: only the changes in `git diff HEAD^1...HEAD` (HEAD is the PR merge ref, HEAD^1 the base tip; there is no local `main`). Read touched files in full where context matters, but report only issues the PR introduces or makes reachable.
 
             1. Run the `restura-security-auditor` agent (Agent tool) on the diff `git diff HEAD^1...HEAD`. Its definition (.claude/agents/restura-security-auditor.md) holds the Restura invariants, the general vulnerability pass and the false-positive filter; tell it to apply all three.
-            2. For each Must-fix finding it returns, launch a separate `restura-security-auditor` agent in parallel to verify that one finding independently: give it the finding and `file:line`, and ask it to re-read the code and re-score confidence 1-10 using the false-positive filter in its definition. Keep only findings re-scored 8 or higher.
+            2. If it returns any Must-fix findings, launch one more `restura-security-auditor` agent to verify them all: give it the list (each finding with its `file:line`, not the first agent's reasoning), and ask it to re-read the code for each one and re-score confidence 1-10 using the false-positive filter in its definition. Keep only findings re-scored 8 or higher. One verifier for the batch, not one per finding: they re-read the same files.
             3. Residual-risk items need no verification; keep them only if the diff introduces them.
 
             Budget: this job stops after 40 turns or 25 minutes, verification agents included. Leave turns to post the report.

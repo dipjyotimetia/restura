@@ -1,0 +1,148 @@
+diff --git a/electron/main/handlers/mqtt-handler.ts b/electron/main/handlers/mqtt-handler.ts
+index 8fde82c3..c7cade43 100644
+--- a/electron/main/handlers/mqtt-handler.ts
++++ b/electron/main/handlers/mqtt-handler.ts
+@@ -107,6 +107,11 @@ function releaseMqttClaim(connectionId: string, claim: PendingMqttClaim): void {
+   }
+ }
+ 
++/** Bytes of an IPC binary field (payload / correlation data: MQTT 5.0 §1.5.6). */
++function decodeBinary(value: string, encoding: 'utf8' | 'base64' | undefined): Buffer {
++  return Buffer.from(value, encoding === 'base64' ? 'base64' : 'utf8');
++}
++
+ function emitToEntry(entry: ActiveMqtt, channel: string, ...args: unknown[]): void {
+   if (entry.wc && !entry.wc.isDestroyed()) {
+     entry.wc.send(channel, ...args);
+@@ -353,8 +358,14 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void):
+         properties.messageExpiryInterval = cfg.messageExpiryInterval;
+       }
+       if (cfg.contentType) properties.contentType = cfg.contentType;
++      if (cfg.payloadFormatIndicator !== undefined) {
++        properties.payloadFormatIndicator = cfg.payloadFormatIndicator;
++      }
++      if (cfg.topicAlias !== undefined) properties.topicAlias = cfg.topicAlias;
+       if (cfg.responseTopic) properties.responseTopic = cfg.responseTopic;
+-      if (cfg.correlationData) properties.correlationData = Buffer.from(cfg.correlationData);
++      if (cfg.correlationData !== undefined) {
++        properties.correlationData = decodeBinary(cfg.correlationData, cfg.correlationDataEncoding);
++      }
+ 
+       return new Promise<{
+         success: boolean;
+@@ -369,7 +380,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void):
+       }>((resolve) => {
+         entry.client.publish(
+           cfg.topic,
+-          cfg.payload,
++          decodeBinary(cfg.payload, cfg.payloadEncoding),
+           {
+             qos: cfg.qos,
+             retain: cfg.retain,
+diff --git a/electron/main/ipc/validators/mqtt.ts b/electron/main/ipc/validators/mqtt.ts
+index a0da5cec..bcae0e0d 100644
+--- a/electron/main/ipc/validators/mqtt.ts
++++ b/electron/main/ipc/validators/mqtt.ts
+@@ -103,22 +103,55 @@ export const MqttConnectSchema = z.object({
+   sessionExpiryInterval: z.number().int().nonnegative().max(4_294_967_295).optional(),
+ });
+ 
+-export const MqttPublishSchema = z.object({
+-  connectionId: MqttConnectionIdSchema,
+-  topic: MqttPublishTopicSchema,
+-  payload: z.string().max(MQTT_MAX_PAYLOAD_BYTES),
+-  qos: MqttQoSSchema,
+-  retain: z.boolean(),
+-  // MQTT 5.0 extras — ignored by the broker on a v3.1.1 connection.
+-  userProperties: z
+-    .record(z.string().max(256), z.union([z.string(), z.array(z.string())]))
+-    .optional(),
+-  messageExpiryInterval: z.number().int().nonnegative().max(4_294_967_295).optional(),
+-  contentType: z.string().max(256).optional(),
+-  responseTopic: MqttPublishTopicSchema.optional(),
+-  // MQTT 5 request/response correlation token, echoed back on the response topic.
+-  correlationData: z.string().max(4096).optional(),
+-});
++/**
++ * How a binary field crosses IPC: UTF-8 text, or base64 for arbitrary bytes
++ * (MQTT payloads and correlation data are Binary Data — MQTT 5.0 §1.5.6).
++ */
++const MqttBinaryEncodingSchema = z.enum(['utf8', 'base64']);
++
++const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
++
++/** Reject a `base64` field whose text is not canonical Base64. */
++function base64Ok(value: string | undefined, encoding: 'utf8' | 'base64' | undefined): boolean {
++  return (
++    value === undefined ||
++    encoding !== 'base64' ||
++    (value.length % 4 === 0 && BASE64_RE.test(value))
++  );
++}
++
++// Base64 text is 4/3 of the bytes it carries.
++const MQTT_MAX_PAYLOAD_TEXT = Math.ceil((MQTT_MAX_PAYLOAD_BYTES * 4) / 3) + 4;
++
++export const MqttPublishSchema = z
++  .object({
++    connectionId: MqttConnectionIdSchema,
++    topic: MqttPublishTopicSchema,
++    payload: z.string().max(MQTT_MAX_PAYLOAD_TEXT),
++    payloadEncoding: MqttBinaryEncodingSchema.optional(),
++    qos: MqttQoSSchema,
++    retain: z.boolean(),
++    // MQTT 5.0 extras — ignored by the broker on a v3.1.1 connection.
++    userProperties: z
++      .record(z.string().max(256), z.union([z.string(), z.array(z.string())]))
++      .optional(),
++    messageExpiryInterval: z.number().int().nonnegative().max(4_294_967_295).optional(),
++    contentType: z.string().max(256).optional(),
++    // §3.3.2.3.2 — true = payload is UTF-8 character data.
++    payloadFormatIndicator: z.boolean().optional(),
++    // §3.3.2.3.4 — bounded by the broker's Topic Alias Maximum.
++    topicAlias: z.number().int().min(1).max(65535).optional(),
++    responseTopic: MqttPublishTopicSchema.optional(),
++    // MQTT 5 request/response correlation token, echoed back on the response topic.
++    correlationData: z.string().max(8192).optional(),
++    correlationDataEncoding: MqttBinaryEncodingSchema.optional(),
++  })
++  .refine((p) => base64Ok(p.payload, p.payloadEncoding), {
++    message: 'Payload is not valid base64',
++  })
++  .refine((p) => base64Ok(p.correlationData, p.correlationDataEncoding), {
++    message: 'Correlation data is not valid base64',
++  });
+ 
+ export const MqttSubscribeSchema = z.object({
+   connectionId: MqttConnectionIdSchema,
+diff --git a/electron/types/api/protocols/mqtt.ts b/electron/types/api/protocols/mqtt.ts
+index 9b0bd793..5b776ac9 100644
+--- a/electron/types/api/protocols/mqtt.ts
++++ b/electron/types/api/protocols/mqtt.ts
+@@ -1,6 +1,8 @@
+ // MQTT — desktop-only pub/sub over mqtt:// (TCP) / mqtts:// (TLS).
+ export type MqttProtocolVersion = 4 | 5; // 4 = MQTT 3.1.1, 5 = MQTT 5.0
+ export type MqttQoS = 0 | 1 | 2;
++/** How a binary field crosses IPC: UTF-8 text, or base64 for arbitrary bytes. */
++export type MqttBinaryEncoding = 'utf8' | 'base64';
+ 
+ export interface MqttTlsIpc {
+   ca?: string;
+@@ -37,13 +39,17 @@ export interface MqttPublishIpc {
+   connectionId: string;
+   topic: string;
+   payload: string;
++  payloadEncoding?: MqttBinaryEncoding;
+   qos: MqttQoS;
+   retain: boolean;
+   userProperties?: Record<string, string | string[]>;
+   messageExpiryInterval?: number;
+   contentType?: string;
++  payloadFormatIndicator?: boolean;
++  topicAlias?: number;
+   responseTopic?: string;
+   correlationData?: string;
++  correlationDataEncoding?: MqttBinaryEncoding;
+ }
+ 
+ export interface MqttPublishAck {

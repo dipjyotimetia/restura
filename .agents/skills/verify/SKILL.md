@@ -30,7 +30,7 @@ For each failing step, read the tail the script prints, find the cause in the co
 The summary lists `MANUAL` items that a script cannot settle here. Do each one, or say why it does not apply:
 
 - **Desktop launch** (Electron paths changed): `npm run electron:compile && npm run electron:smoke:unpacked`.
-- **Parity** (`shared/protocol/`, `worker/`, Electron IPC or CLI executors changed): the behaviour must land in the web Worker, self-host Node, Electron IPC **and** the CLI (`cli/src/runner/executors/`), or fail explicitly there. Dispatch the `restura-parity-checker` agent on the diff when more than one backend is in play.
+- **Parity** (`shared/protocol/`, `worker/`, Electron IPC or CLI executors changed): the behaviour must land in the web Worker, self-host Node, Electron IPC **and** the CLI (`cli/src/runner/executors/`), or fail explicitly there. You already hold the diff, so check the four call sites yourself. The `restura-parity-checker` agent is worth dispatching when the change spans more than one backend with logic outside `shared/protocol/`, or several branches, where a fresh read catches duplicated transforms (the same condition `/ship-check` uses). It is not a required step.
 - **UI** (`.tsx` changed): start the app (`npm run dev`), exercise the changed control, and confirm the console has no new errors or warnings. Use the `run` skill if it is available.
 
 Then apply the [reliability checklist](../../../REVIEW.md#reliability-checklist): only the items whose trigger matches a changed path.
