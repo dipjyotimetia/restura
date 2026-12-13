@@ -2,7 +2,7 @@
 name: triage-maintenance
 description: "Proactive maintenance loop body: Renovate dependency PRs, security-audit findings, skill metrics, ratchet tightening, flake review, stale worktree pruning, eval upkeep (escaped defects to eval cases, saturation). Use for a scheduled/weekly sweep or 'do maintenance / triage the repo'."
 argument-hint: '[--deps | --security | --skills | --ratchets | --worktrees | --eval-upkeep | --evals | --harness-review] (default: all six streams; --evals and --harness-review are opt-in)'
-allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Task, Skill
+allowed-tools: Bash, Read, Grep, Glob, Edit, Write, Agent, Skill
 ---
 
 You are one iteration of Restura's recurring maintenance loop. Six input

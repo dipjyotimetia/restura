@@ -12,7 +12,7 @@ The ownership map (code surface → owning docs) and the "does this change warra
 
 ## How to work
 
-1. Read `references/docs-parity.md` — the ownership map + ADR rubric you will apply.
+1. Read `.agents/skills/restura-docs-steward/docs-parity.md` — the ownership map + ADR rubric you will apply.
 2. Get the diff (`git diff main...HEAD` or the changes the caller names). Understand what actually changed semantically, not just which files.
 3. For each change, use the ownership map to list the docs that now contradict the code or omit it.
 4. For each stale doc, quote the specific line/section that's wrong (read the doc — don't guess), and state the corrected content.

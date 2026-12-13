@@ -291,7 +291,7 @@ export function buildRoutingClaudeArgs({ maxBudgetUsd = 1, model = null } = {}) 
     'dontAsk',
   ];
   if (model) args.push('--model', model);
-  // Task is the documented name of the subagent tool; Agent is its newer alias.
+  // Agent is the subagent tool (renamed from Task in Claude Code 2.1.63); Task stays as an alias.
   args.push('--allowedTools', 'Read', 'Grep', 'Glob', 'Skill', 'Task', 'Agent');
   args.push('--disallowedTools', 'Edit', 'Write', 'Bash', 'NotebookEdit');
   return args;
