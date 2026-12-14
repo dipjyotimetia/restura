@@ -30,8 +30,11 @@ Follows [harness-audit-2026-12-13-guardrails.md](./harness-audit-2026-12-13-guar
    generated only when its leading comment block carries a generator banner (`@generated`, or
    AUTO-GENERATED with DO NOT EDIT), so prose lower in a hand-written file cannot exempt it.
    `verify-changed` runs a fast `--suppressions-only` pass whenever lintable files change, so
-   the loop flags a new suppression before CI does. When a count goes down, that pass says to
-   lower the baseline, which the full run in CI requires.
+   the loop flags a new suppression before CI does. Like the full run, it also fails when a
+   count goes down until the baseline is lowered with `npm run lint:ratchet -- --update`.
+   `suppression:lint` starts at 4: those are banner templates in the generator scripts
+   (`scripts/gen-*-types.mjs`, `scripts/build-sandbox-libs.mjs`), counted on purpose so a new
+   blanket `biome-ignore-all` is still noticed.
 2. **Dead directives removed.** Biome is the only linter, so the five `eslint-disable` comments
    in the renderer, and five in one test, suppressed nothing. They only taught the next reader
    that suppressing was the habit. They are now plain comments, or deleted where they gave no

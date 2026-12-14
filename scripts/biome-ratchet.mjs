@@ -28,8 +28,11 @@ export function countByRule(diagnostics) {
 }
 
 const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
-// The comment opener is part of each pattern, so a string or regex that only
-// mentions a directive does not count. Group 1 is the counted rule.
+// The comment opener is part of each pattern, so a regex or a plain mention of
+// a directive does not count. A string that holds a whole directive comment
+// does: the generator scripts' banner templates are the known cases, and they
+// are counted on purpose so a new blanket `biome-ignore-all` is still seen.
+// Group 1 is the counted rule.
 const SUPPRESSION_PATTERNS = [
   // `biome-ignore lint/x/y`, `biome-ignore-all lint`, `biome-ignore-start ...`;
   // `-end` closes a `-start` and is not counted again.
@@ -151,8 +154,9 @@ function failOnRegressions(regressions, message) {
   process.exit(1);
 }
 
-// The verify loop's fast path: no Biome run. A lower count does not fail here,
-// but the full run (CI) does until the baseline is lowered, so say so now.
+// The verify loop's fast path: no Biome run. It fails on a lower count too,
+// like the full run in CI, because the verify runner shows output only for a
+// failing step and the fix is one `--update` away.
 function suppressionsOnly() {
   const baseline = Object.fromEntries(
     Object.entries(JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))).filter(([rule]) =>
@@ -168,10 +172,13 @@ function suppressionsOnly() {
     'Suppression ratchet: a new suppression comment. Fix the finding instead; if it truly cannot be fixed, say why in the PR and let a human raise the baseline.'
   );
   if (improvements.length > 0) {
-    console.log(
-      `Suppression ratchet: ${improvements.length} count(s) went down. Run \`npm run lint:ratchet -- --update\` before pushing, or CI's lint:ratchet fails.`
+    console.error(
+      'Suppression ratchet: suppressions decreased. Lock it in with `npm run lint:ratchet -- --update`.'
     );
-    return;
+    for (const { rule, current, allowed } of improvements) {
+      console.error(`  ${rule}: ${current} (baseline ${allowed})`);
+    }
+    process.exit(1);
   }
   console.log('Suppression ratchet: within baseline.');
 }
