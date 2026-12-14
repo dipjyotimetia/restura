@@ -13,7 +13,7 @@ You are closing the agentic loop for the current change: gather context, act, **
 npm run verify:changed -- $ARGUMENTS
 ```
 
-`scripts/verify-changed.mjs` reads the branch diff (merge-base with `origin/main`, plus staged, unstaged and untracked files) and runs only the steps that cover those paths, cheapest first: Biome on the changed files, `type-check:related` (every touched tsconfig, not just the renderer), the changed tests, `vitest related` for changed sources, then the CLI, tooling and harness suites and `architecture:check` / `capabilities:check` where their paths changed. Every step runs, so one round shows every failure. Use `--print` to see the plan without running it.
+`scripts/verify-changed.mjs` reads the branch diff (merge-base with `origin/main`, plus staged, unstaged and untracked files) and runs only the steps that cover those paths, cheapest first: Biome on the changed files, the suppression ratchet, `type-check:related` (every touched tsconfig, not just the renderer), the changed tests, `vitest related` for changed sources, then the CLI, tooling and harness suites and `architecture:check` / `capabilities:check` where their paths changed. Every step runs, so one round shows every failure. Use `--print` to see the plan without running it.
 
 Pass means every step exited 0. On a pass the script stamps the content it checked. The Stop hook and the commit gate read that stamp, and any later edit makes it stale.
 

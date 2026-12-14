@@ -21,7 +21,7 @@ npm ci
 | `npm run test:run` | Vitest, single run |
 | `npm run lint` | Biome lint across the whole repo |
 | `npm run biome:ci` | Read-only lint, format and import-sort check, as run in CI |
-| `npm run lint:ratchet` | Fails if per-rule warning counts exceed `scripts/biome-ratchet.json` |
+| `npm run lint:ratchet` | Fails if per-rule warning counts or suppression-comment counts (`biome-ignore`, `@ts-expect-error`, `eslint-disable`) differ from `scripts/biome-ratchet.json`; `-- --update` lowers it |
 | `npm run format` | Biome format, write mode |
 | `npm run architecture:check` | Enforces runtime dependency directions, cycles, file-size ratchets, and source-pattern ratchets (e.g. off-scale font sizes) |
 | `npm run validate` | The full gate: static/type/architecture checks, root and workspace tests with coverage, all production builds, Electron runtime-import verification, and size budgets |

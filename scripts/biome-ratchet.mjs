@@ -4,7 +4,8 @@
 // only go down: `--update` lowers the baseline and refuses to raise it.
 //
 // It also counts suppression comments (`biome-ignore`, `@ts-expect-error`,
-// `eslint-disable`, ...) in every tracked source file, tests included, under
+// `eslint-disable`, ...) in every source file git tracks or would track (not
+// ignored), tests included, under
 // `suppression:<rule>` keys. A suppressed finding is not a warning, so the
 // warning count alone cannot see it, and agents copy the suppression along with
 // the code around it ("Reinvent the SDLC around superintelligence", xAI,
@@ -40,14 +41,23 @@ const SUPPRESSION_PATTERNS = [
 ];
 
 // Generated output carries its generator's blanket directive; a regeneration
-// must not trip the ratchet, and nobody copies code out of it by hand.
-const GENERATED_HEADER = /@generated\b|auto-generated|do not edit/i;
+// must not trip the ratchet, and nobody copies code out of it by hand. Only the
+// file's leading comment block decides, and only a generator banner counts, so
+// prose such as "ignoring auto-generated ids" further down cannot exempt a file.
+const LEADING_COMMENTS = /^(?:\s*(?:\/\/[^\n]*|\/\*[\s\S]*?\*\/))+/;
+const GENERATED_BANNER = /@generated\b|\bAUTO-GENERATED\b[\s\S]*\bDO NOT EDIT\b/;
+
+/** Pure: whether `text` opens with a generator banner. */
+export function isGenerated(text) {
+  const head = text.replace(/^#![^\n]*\n/, '').match(LEADING_COMMENTS);
+  return head !== null && GENERATED_BANNER.test(head[0]);
+}
 
 /** Pure: `suppression:<rule>` counts across `files` ({ path, text }), keys sorted. Skips generated files. */
 export function countSuppressions(files) {
   const counts = {};
   for (const { path, text } of files) {
-    if (!SOURCE_EXTENSIONS.test(path) || GENERATED_HEADER.test(text.slice(0, 2048))) continue;
+    if (!SOURCE_EXTENSIONS.test(path) || isGenerated(text)) continue;
     for (const re of SUPPRESSION_PATTERNS) {
       for (const m of text.matchAll(re)) {
         const key = `suppression:${m[1]}`;
@@ -109,15 +119,10 @@ function main() {
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
   const { regressions, improvements } = compareToBaseline(counts, baseline);
 
-  if (regressions.length > 0) {
-    console.error(
-      'Biome ratchet: warnings or suppression comments increased. Fix the finding instead of suppressing it; `npx biome lint .` shows warnings, `git grep -n <directive>` shows suppressions.'
-    );
-    for (const { rule, current, allowed } of regressions) {
-      console.error(`  ${rule}: ${current} (allowed ${allowed})`);
-    }
-    process.exit(1);
-  }
+  failOnRegressions(
+    regressions,
+    'Biome ratchet: warnings or suppression comments increased. Fix the finding instead of suppressing it; `npx biome lint .` shows warnings, `git grep -n <directive>` shows suppressions.'
+  );
 
   if (process.argv.includes('--update')) {
     writeFileSync(BASELINE_PATH, `${JSON.stringify(counts, null, 2)}\n`);
@@ -137,27 +142,38 @@ function main() {
   console.log('Biome ratchet: within baseline.');
 }
 
-// The verify loop's fast path: no Biome run, and a lower count is not an error
-// here (the full run asks for `--update`), so the loop only flags a new suppression.
+function failOnRegressions(regressions, message) {
+  if (regressions.length === 0) return;
+  console.error(message);
+  for (const { rule, current, allowed } of regressions) {
+    console.error(`  ${rule}: ${current} (allowed ${allowed})`);
+  }
+  process.exit(1);
+}
+
+// The verify loop's fast path: no Biome run. A lower count does not fail here,
+// but the full run (CI) does until the baseline is lowered, so say so now.
 function suppressionsOnly() {
-  const counts = countSuppressions(trackedSources());
   const baseline = Object.fromEntries(
     Object.entries(JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))).filter(([rule]) =>
       rule.startsWith('suppression:')
     )
   );
-  const { regressions } = compareToBaseline(counts, baseline);
-  if (regressions.length === 0) {
-    console.log('Suppression ratchet: within baseline.');
-    return;
-  }
-  console.error(
+  const { regressions, improvements } = compareToBaseline(
+    countSuppressions(trackedSources()),
+    baseline
+  );
+  failOnRegressions(
+    regressions,
     'Suppression ratchet: a new suppression comment. Fix the finding instead; if it truly cannot be fixed, say why in the PR and let a human raise the baseline.'
   );
-  for (const { rule, current, allowed } of regressions) {
-    console.error(`  ${rule}: ${current} (allowed ${allowed})`);
+  if (improvements.length > 0) {
+    console.log(
+      `Suppression ratchet: ${improvements.length} count(s) went down. Run \`npm run lint:ratchet -- --update\` before pushing, or CI's lint:ratchet fails.`
+    );
+    return;
   }
-  process.exit(1);
+  console.log('Suppression ratchet: within baseline.');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

@@ -25,12 +25,15 @@ Follows [harness-audit-2026-12-13-guardrails.md](./harness-audit-2026-12-13-guar
    warnings, but a suppressed finding is not a warning, so `biome-ignore` and
    `@ts-expect-error` comments could grow without limit. That included 65
    `noExplicitAny` ignores, almost all in tests, which are what agents copy most. The ratchet
-   now also counts suppression comments in every tracked source file, tests included, under
-   `suppression:<rule>` keys. Counts may only go down. Generated files are skipped.
+   now also counts suppression comments in every source file git tracks or would track, tests
+   included, under `suppression:<rule>` keys. Counts may only go down. A file is skipped as
+   generated only when its leading comment block carries a generator banner (`@generated`, or
+   AUTO-GENERATED with DO NOT EDIT), so prose lower in a hand-written file cannot exempt it.
    `verify-changed` runs a fast `--suppressions-only` pass whenever lintable files change, so
-   the loop flags a new suppression before CI does.
+   the loop flags a new suppression before CI does. When a count goes down, that pass says to
+   lower the baseline, which the full run in CI requires.
 2. **Dead directives removed.** Biome is the only linter, so the five `eslint-disable` comments
-   in the renderer, and four in one test, suppressed nothing. They only taught the next reader
+   in the renderer, and five in one test, suppressed nothing. They only taught the next reader
    that suppressing was the habit. They are now plain comments, or deleted where they gave no
    reason. The ratchet holds `eslint-disable` at zero outside generated code.
 3. **"Turn misses into rules" went straight to prose or a verify step.** `verify` now says to
