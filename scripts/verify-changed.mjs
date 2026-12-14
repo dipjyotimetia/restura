@@ -109,6 +109,15 @@ export function planSteps(changed, exists = (f) => existsSync(join(ROOT, f))) {
     });
   }
 
+  if (lintable.length) {
+    // Agents copy a suppression along with the code around it, and a suppressed
+    // finding never shows as a warning (docs/audits/harness-audit-2026-12-14-sdlc.md).
+    steps.push({
+      name: 'suppression ratchet',
+      command: ['node', 'scripts/biome-ratchet.mjs', '--suppressions-only'],
+    });
+  }
+
   if (files.some(isTyped)) {
     steps.push({
       name: 'type-check:related',

@@ -14,5 +14,11 @@
   "lint/correctness/useExhaustiveDependencies": 63,
   "lint/style/noNonNullAssertion": 304,
   "lint/suspicious/noArrayIndexKey": 44,
-  "lint/suspicious/noConfusingVoidType": 8
+  "lint/suspicious/noConfusingVoidType": 8,
+  "suppression:@ts-expect-error": 5,
+  "suppression:lint": 4,
+  "suppression:lint/a11y/useSemanticElements": 1,
+  "suppression:lint/correctness/useExhaustiveDependencies": 8,
+  "suppression:lint/suspicious/noArrayIndexKey": 1,
+  "suppression:lint/suspicious/noExplicitAny": 65
 }

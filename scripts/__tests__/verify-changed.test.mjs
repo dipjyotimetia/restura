@@ -30,11 +30,12 @@ test('renderer source runs lint, types, related tests and boundaries, cheap firs
   const plan = planSteps(['src/features/http/lib/a.ts'], all);
   assert.deepEqual(names(plan), [
     'lint (changed files)',
+    'suppression ratchet',
     'type-check:related',
     'vitest related (tests importing changed sources)',
     'architecture:check',
   ]);
-  const related = plan.steps[2];
+  const related = plan.steps[3];
   assert.ok(related.command.includes('related'));
   assert.ok(related.command.includes('src/features/http/lib/a.ts'));
 });
