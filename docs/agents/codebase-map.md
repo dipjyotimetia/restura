@@ -20,3 +20,9 @@ One line per top-level folder. Folders marked ★ have their own `AGENTS.md`/`CL
 | `.claude/`, `.agents/` | Agent harness: hooks, settings, subagents, skills (`.claude/skills` links into `.agents/skills`) |
 | `vendor/` | Vendored OpenCollection and Postman schemas, the inputs to type generators |
 | `public/`, `site/` | Static assets and headers for the web app, and the landing page |
+
+## Start here for cross-runtime changes
+
+- **Edit a saved collection:** `src/store/useCollectionStore.ts` delegates tree edits to `shared/collections/tree-edit.ts`. Start with `shared/collections/tree-edit.test.ts` and `src/store/__tests__/collectionTreeEdit.characterization.test.ts` to check identity and import/export metadata.
+- **Change bucket sync:** `src/features/sync/s3SyncService.ts` drives the browser path through `worker/handlers/sync-s3.ts`; Electron runs the same engine in main. Start with `src/features/sync/__tests__/s3SyncService.test.ts` and `shared/sync/`. A malformed Worker reply is a transport error, not a bucket status.
+- **Change renderer startup:** `npm run build` reports the JavaScript reachable through static imports of the app entry; `npm run size` checks selected Brotli budgets. Neither measures first-use dynamic imports, parse time or browser startup latency.

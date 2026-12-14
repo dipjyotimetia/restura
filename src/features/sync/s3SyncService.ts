@@ -42,13 +42,16 @@ import type {
 } from '@shared/sync/s3/ipc-types';
 import { SyncChannelInUseError } from '@shared/sync/types';
 import type { Collection } from '@shared/types';
-import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { getElectronAPI, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import {
   isCollectionSyncAllowed,
   subscribeCollectionSyncAllowed,
 } from '@/store/lib/collectionSyncAllowed';
-import { useCollectionStore } from '@/store/useCollectionStore';
+import {
+  readPersistedCollectionIds,
+  useCollectionStore,
+  waitForCollectionHydration,
+} from '@/store/useCollectionStore';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import { useSyncStore } from '@/store/useSyncStore';
@@ -64,6 +67,7 @@ import {
   saveBlankedNotice,
   saveSyncBase,
 } from './syncBaseDb';
+import { readWorkerSyncResponse } from './workerSyncResponse';
 
 export { dismissBlankedSecretsNotice };
 
@@ -268,9 +272,7 @@ async function postToWorker(
       await sleep(retryDelayMs(response.headers.get('retry-after'), attempt), signal);
       continue;
     }
-    const json = (await response.json()) as S3SyncWireResponse & { error?: string };
-    if (!response.ok) throw new Error(json.error ?? 'The bucket request failed.');
-    return json;
+    return readWorkerSyncResponse(response, signal);
   }
 }
 
@@ -612,7 +614,7 @@ export async function pullCollectionFromBucket(input: S3SyncBindInput): Promise<
     id: input.collectionId,
     name: 'Pulled from bucket',
     items: [],
-  } as unknown as Collection);
+  });
   try {
     await bindCollectionToBucket(input);
     const empty = useCollectionStore
@@ -661,29 +663,13 @@ function logCleanupFailure(error: unknown): void {
   );
 }
 
-/** Waits for the collection store's persisted state, when it has one. */
-async function collectionsHydrated(): Promise<void> {
-  const persistApi = (
-    useCollectionStore as unknown as {
-      persist?: { hasHydrated: () => boolean; onFinishHydration: (fn: () => void) => () => void };
-    }
-  ).persist;
-  if (!persistApi || persistApi.hasHydrated()) return;
-  await new Promise<void>((resolve) => {
-    const stop = persistApi.onFinishHydration(() => {
-      stop();
-      resolve();
-    });
-  });
-}
-
 /**
  * Drops renderer-local notice rows whose collection is gone. Notices hold no
  * credentials, so a stale view costs at most a reminder. An empty collection
  * list is read as "not loaded" and removes nothing.
  */
 async function dropOrphanedNotices(): Promise<void> {
-  await collectionsHydrated();
+  await waitForCollectionHydration();
   const collections = useCollectionStore.getState().collections;
   if (collections.length === 0) return;
   const present = new Set(collections.map((c) => c.id));
@@ -704,29 +690,6 @@ export async function forgetDeletedCollection(collectionId: string): Promise<voi
 
 type PersistedCollectionIdsReader = () => Promise<string[] | null>;
 
-/** A fresh read of the persisted collections row (shared by every tab and window). */
-export const readPersistedCollectionIds: PersistedCollectionIdsReader = async () => {
-  try {
-    // The collection store's own persist storage (Dexie): read without rehydrating.
-    const persistApi = (
-      useCollectionStore as unknown as {
-        persist?: { getOptions: () => { name?: string; storage?: unknown } };
-      }
-    ).persist;
-    const options = persistApi?.getOptions();
-    if (!options?.storage || !options.name) return null;
-    const row = await readPersistedItem(
-      options.storage as Parameters<typeof readPersistedItem>[0],
-      options.name
-    );
-    const collections = (row?.state as { collections?: Array<{ id?: unknown }> } | undefined)
-      ?.collections;
-    if (!Array.isArray(collections)) return null;
-    return collections.map((c) => String(c.id));
-  } catch {
-    return null;
-  }
-};
 let collectionIdsReader: PersistedCollectionIdsReader = readPersistedCollectionIds;
 
 /** Tests replace the persisted-collections read; null restores the real one. */

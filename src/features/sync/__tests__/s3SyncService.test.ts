@@ -543,6 +543,30 @@ describe('web bucket sync service', () => {
     await dismissBlankedSecretsNotice('col-y');
   });
 
+  it.each([
+    ['missing bucket status', '{}'],
+    ['wrong bucket status type', '{"status":"200"}'],
+    ['malformed payload', '{"status":200,"body":"!"}'],
+    ['non-JSON success', '<html>proxy error</html>'],
+  ])(
+    'rejects a Worker success with %s before applying or committing sync',
+    async (_label, body) => {
+      useCollectionStore.getState().addCollection(sampleCollection());
+      await bindCollectionToBucket(plain);
+      const current = useCollectionStore.getState().collections[0] as Collection;
+      vi.stubGlobal(
+        'fetch',
+        vi.fn(async () => new Response(body, { status: 200 }))
+      );
+
+      await expect(syncNow(current)).rejects.toThrow(
+        'Invalid response from the collection sync server.'
+      );
+      expect(useCollectionStore.getState().collections[0]).toBe(current);
+      expect(await loadSyncBase(current.id)).toBeUndefined();
+    }
+  );
+
   it('round 5: Cancel aborts an in-flight web sync, including a 429 backoff', async () => {
     useCollectionStore.getState().addCollection(sampleCollection());
     await bindCollectionToBucket(plain);

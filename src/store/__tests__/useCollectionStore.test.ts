@@ -26,6 +26,36 @@ describe('useCollectionStore', () => {
     });
   });
 
+  it('does not notify or persist when an item mutation leaves collections unchanged', () => {
+    const collection: Collection = {
+      id: 'col',
+      name: 'Local',
+      items: [{ id: 'folder', name: 'Folder', type: 'folder', items: [] }],
+    };
+    useCollectionStore.setState({ collections: [collection] });
+    const baseline = useCollectionStore.getState();
+    const storage = useCollectionStore.persist.getOptions().storage;
+    if (!storage) throw new Error('Expected collection storage');
+    const write = vi.spyOn(storage, 'setItem');
+    const notify = vi.fn();
+    const unsubscribe = useCollectionStore.subscribe(notify);
+    try {
+      baseline.updateCollectionItem('col', 'folder', { name: 'Folder' });
+      baseline.removeCollectionItem('col', 'missing');
+      baseline.moveCollectionItem('col', 'folder', {});
+      expect(useCollectionStore.getState()).toBe(baseline);
+      expect(notify).not.toHaveBeenCalled();
+      expect(write).not.toHaveBeenCalled();
+
+      baseline.updateCollectionItem('col', 'folder', { name: 'Changed' });
+      expect(notify).toHaveBeenCalledOnce();
+      expect(write).toHaveBeenCalledOnce();
+    } finally {
+      unsubscribe();
+      write.mockRestore();
+    }
+  });
+
   describe('createNewCollection', () => {
     it('should create collection with given name', () => {
       const { createNewCollection } = useCollectionStore.getState();
