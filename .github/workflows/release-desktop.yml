@@ -239,6 +239,33 @@ jobs:
             --bundle-id "com.dipjyotimetia.restura"
           xcrun stapler validate "$WORK_DIR/Restura.app"
 
+      # Installed Windows copies run electron-updater's Authenticode check on
+      # every update against the publisherName baked into their
+      # app-update.yml. Run that same check on this installer with this
+      # build's names, so a release can never again ship a publisherName its
+      # own installer fails (v1.20.0 and older did, RESTURA-6). Unsigned builds
+      # carry no publisherName, so this only warns until WIN_CSC_* is set.
+      - name: Verify Windows updater signature contract
+        if: ${{ runner.os == 'Windows' }}
+        env:
+          ACTUAL_TAG: ${{ inputs.actual_tag }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="${ACTUAL_TAG#v}"
+          # electron-builder's NSIS default is "Restura Setup <version>.exe"
+          # on disk; upload-desktop renames spaces to dashes later.
+          shopt -s nullglob
+          SETUPS=(dist/installers/*Setup*"${VERSION}".exe)
+          if [ "${#SETUPS[@]}" -ne 1 ]; then
+            echo "::error::Expected one NSIS installer for ${VERSION}, found ${#SETUPS[@]}"
+            exit 1
+          fi
+          APP_UPDATE="dist/installers/win-unpacked/resources/app-update.yml"
+          test -s "${SETUPS[0]}"
+          test -s "$APP_UPDATE"
+          node scripts/verify-windows-update-signature.mjs "${SETUPS[0]}" "$APP_UPDATE"
+
       # Hand the installers, their blockmaps and the update files to
       # `attest-desktop` and `upload-desktop`. Globs span all three OS
       # targets; only the patterns matching this runner's output match.
