@@ -291,6 +291,32 @@ Stable macOS fails closed without Developer ID for `APPLE_TEAM_ID`, expected
 bundle id, hardened runtime, strict `codesign`, and a valid notarization ticket
 on the updater ZIP. Windows signing is optional (`WIN_CSC_*`).
 
+#### Windows updater signature check
+
+electron-updater checks each downloaded NSIS update against the
+`publisherName` in the installed copy's `resources/app-update.yml`, and refuses
+it unless its Authenticode signer matches. electron-builder writes that list
+from the Windows certificate, so leave `publisherName` out of
+`electron-builder.json`:
+
+- **No `WIN_CSC_*`:** no `publisherName` is written and installed copies skip
+  the check (only the SHA-512 in `latest.yml` is checked). This is the state
+  from v1.21.0.
+- **With `WIN_CSC_*`:** the certificate subject is written and every later
+  update must be signed by it. Changing to a certificate with another subject
+  strands those installs, the same way as below.
+
+The Windows release leg runs electron-updater's own check on the new installer
+(`scripts/verify-windows-update-signature.mjs`) and fails the release when they
+disagree. With no certificate it only warns.
+
+**Known issue (RESTURA-6):** v1.20.0 and older shipped `publisherName:
+[Restura]` while the Windows build was unsigned, so those installs refuse
+every later update with "not signed by the application owner". No release can
+fix this from the server side. Those users need to install the current
+`Restura-Setup-<version>.exe` from GitHub Releases once; updates work from then
+on.
+
 ### Code signing / notarisation secrets
 
 Live in the GitHub **`release`** environment (branch rule: `main` only). Full
@@ -496,7 +522,9 @@ Documented unknowns — do not invent process here:
    + this runbook as normative and tidy notary.md later if desired.
 5. **Windows production signing** is optional; there is no release gate that
    Windows installers are Authenticode-signed. SmartScreen warnings are
-   expected until `WIN_CSC_*` are configured.
+   expected until `WIN_CSC_*` are configured. The release does fail when an
+   installer would not pass its own updater's signature check (see
+   "Windows updater signature check").
 6. **Local “reproduce CI signing” recipe** is piecemeal (`CSC_*` env,
    `RESTURA_REQUIRE_SIGNED_MAC`, `electron:dist`); no single short section yet.
 7. **Who may dispatch releases / approve environment protection:** branch and
