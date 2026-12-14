@@ -202,7 +202,7 @@ export function ParamHeaderTable({
           matter most — while typing the new header); variable highlighting
           still applies only once the row is committed above.
         */}
-        {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- container delegates blur/keydown from the nested ghost-row inputs */}
+        {/* container delegates blur/keydown from the nested ghost-row inputs */}
         <div
           className="grid items-stretch border-b border-sp-line/50 opacity-70 focus-within:opacity-100 transition-opacity"
           style={{ gridTemplateColumns: PARAM_GRID }}

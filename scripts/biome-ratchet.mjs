@@ -2,8 +2,15 @@
 // Ratchet for Biome findings below error level. Warnings never fail `biome ci`,
 // so without this the backlog in biome.json can only grow. Counts per rule may
 // only go down: `--update` lowers the baseline and refuses to raise it.
+//
+// It also counts suppression comments (`biome-ignore`, `@ts-expect-error`,
+// `eslint-disable`, ...) in every tracked source file, tests included, under
+// `suppression:<rule>` keys. A suppressed finding is not a warning, so the
+// warning count alone cannot see it, and agents copy the suppression along with
+// the code around it ("Reinvent the SDLC around superintelligence", xAI,
+// docs/audits/harness-audit-2026-12-14-sdlc.md). Same rule: counts only go down.
 import { spawnSync } from 'node:child_process';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,6 +24,52 @@ export function countByRule(diagnostics) {
     counts[category] = (counts[category] ?? 0) + 1;
   }
   return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+const SOURCE_EXTENSIONS = /\.(?:[cm]?[jt]sx?)$/;
+// The comment opener is part of each pattern, so a string or regex that only
+// mentions a directive does not count. Group 1 is the counted rule.
+const SUPPRESSION_PATTERNS = [
+  // `biome-ignore lint/x/y`, `biome-ignore-all lint`, `biome-ignore-start ...`;
+  // `-end` closes a `-start` and is not counted again.
+  /(?:\/\/|\/\*)\s*biome-ignore(?:-all|-start)?\s+((?:lint|assist|format|syntax)(?:\/[\w-]+)*)/g,
+  /(?:\/\/|\/\*)\s*(@ts-(?:expect-error|ignore|nocheck))\b/g,
+  // Biome is the only linter: an eslint directive suppresses nothing and only
+  // teaches the next reader that suppressing is the local habit.
+  /(?:\/\/|\/\*)\s*(eslint-disable)(?:-next-line|-line)?\b/g,
+];
+
+// Generated output carries its generator's blanket directive; a regeneration
+// must not trip the ratchet, and nobody copies code out of it by hand.
+const GENERATED_HEADER = /@generated\b|auto-generated|do not edit/i;
+
+/** Pure: `suppression:<rule>` counts across `files` ({ path, text }), keys sorted. Skips generated files. */
+export function countSuppressions(files) {
+  const counts = {};
+  for (const { path, text } of files) {
+    if (!SOURCE_EXTENSIONS.test(path) || GENERATED_HEADER.test(text.slice(0, 2048))) continue;
+    for (const re of SUPPRESSION_PATTERNS) {
+      for (const m of text.matchAll(re)) {
+        const key = `suppression:${m[1]}`;
+        counts[key] = (counts[key] ?? 0) + 1;
+      }
+    }
+  }
+  return Object.fromEntries(Object.entries(counts).sort(([a], [b]) => a.localeCompare(b)));
+}
+
+function trackedSources() {
+  const root = fileURLToPath(new URL('..', import.meta.url));
+  const out = spawnSync('git', ['ls-files', '-z', '--cached', '--others', '--exclude-standard'], {
+    cwd: root,
+    encoding: 'utf8',
+    maxBuffer: 64 * 1024 * 1024,
+  });
+  if (out.status !== 0) throw new Error(`git ls-files failed:\n${out.stderr}`);
+  return out.stdout
+    .split('\0')
+    .filter((p) => SOURCE_EXTENSIONS.test(p) && existsSync(join(root, p)))
+    .map((p) => ({ path: p, text: readFileSync(join(root, p), 'utf8') }));
 }
 
 export function compareToBaseline(counts, baseline) {
@@ -46,13 +99,19 @@ function lintDiagnostics() {
 }
 
 function main() {
-  const counts = countByRule(lintDiagnostics());
+  if (process.argv.includes('--suppressions-only')) return suppressionsOnly();
+  const counts = Object.fromEntries(
+    Object.entries({
+      ...countByRule(lintDiagnostics()),
+      ...countSuppressions(trackedSources()),
+    }).sort(([a], [b]) => a.localeCompare(b))
+  );
   const baseline = JSON.parse(readFileSync(BASELINE_PATH, 'utf8'));
   const { regressions, improvements } = compareToBaseline(counts, baseline);
 
   if (regressions.length > 0) {
     console.error(
-      'Biome ratchet: warnings increased. Fix them or run `npx biome lint .` to see where.'
+      'Biome ratchet: warnings or suppression comments increased. Fix the finding instead of suppressing it; `npx biome lint .` shows warnings, `git grep -n <directive>` shows suppressions.'
     );
     for (const { rule, current, allowed } of regressions) {
       console.error(`  ${rule}: ${current} (allowed ${allowed})`);
@@ -68,7 +127,7 @@ function main() {
 
   if (improvements.length > 0) {
     console.error(
-      'Biome ratchet: warnings decreased. Lock it in with `npm run lint:ratchet -- --update`.'
+      'Biome ratchet: warnings or suppressions decreased. Lock it in with `npm run lint:ratchet -- --update`.'
     );
     for (const { rule, current, allowed } of improvements) {
       console.error(`  ${rule}: ${current} (baseline ${allowed})`);
@@ -76,6 +135,29 @@ function main() {
     process.exit(1);
   }
   console.log('Biome ratchet: within baseline.');
+}
+
+// The verify loop's fast path: no Biome run, and a lower count is not an error
+// here (the full run asks for `--update`), so the loop only flags a new suppression.
+function suppressionsOnly() {
+  const counts = countSuppressions(trackedSources());
+  const baseline = Object.fromEntries(
+    Object.entries(JSON.parse(readFileSync(BASELINE_PATH, 'utf8'))).filter(([rule]) =>
+      rule.startsWith('suppression:')
+    )
+  );
+  const { regressions } = compareToBaseline(counts, baseline);
+  if (regressions.length === 0) {
+    console.log('Suppression ratchet: within baseline.');
+    return;
+  }
+  console.error(
+    'Suppression ratchet: a new suppression comment. Fix the finding instead; if it truly cannot be fixed, say why in the PR and let a human raise the baseline.'
+  );
+  for (const { rule, current, allowed } of regressions) {
+    console.error(`  ${rule}: ${current} (allowed ${allowed})`);
+  }
+  process.exit(1);
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) main();

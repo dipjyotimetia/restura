@@ -154,14 +154,20 @@ written for an older model can hold a newer one back. Watermark:
 
 1. Read the root `AGENTS.md`, every nested `AGENTS.md` (`git ls-files '*AGENTS.md'`),
    `docs/agents/codebase-map.md` and `.claude/hooks/`. For each rule ask: does a
-   check enforce it now (then delete the prose), and does it still describe the
-   code? Verify every command and path it names.
+   check enforce it now (then delete the prose), could one (a source-pattern
+   ratchet, a Biome rule, a type; propose it, then delete the prose), and does
+   it still describe the code? Verify every command and path it names. A rule
+   that keeps being repeated in review is the first candidate to move into a check.
 2. Flag rules and hooks that only worked around a model or tool limitation
    (single-file edits, forced tool order, a hook that a native feature now
    covers). Propose removing them; never remove them unasked.
 3. Check the codebase map against `ls`: a new top-level folder needs a line, and
    a folder that grew its own conventions needs a nested `AGENTS.md`.
-4. Check the skills, agent prompts and the unattended CI prompts
+4. Read the `suppression:` rows of `scripts/biome-ratchet.json` against
+   `git grep -n` of each directive. A suppression that has lost its reason, or
+   that a small change could remove, is cleanup work for this sweep's PR: agents
+   copy suppressions along with the code around them.
+5. Check the skills, agent prompts and the unattended CI prompts
    (`.github/workflows/claude*.yml`, `dependabot-remediate.yml`) against what
    over-constrains a newer model, as in `docs/audits/harness-audit-2026-12-08.md`:
    - booster words (all-caps emphasis, "be extra careful") and requests to
@@ -177,7 +183,7 @@ written for an older model can hold a newer one back. Watermark:
    Where Claude Code's `doctor` command offers `prompt-audit`, or the
    `claude-api` skill offers `harness-audit`, run it and read its output
    alongside this list.
-5. Removing a skill or changing a description or routing is still gated by
+6. Removing a skill or changing a description or routing is still gated by
    ADR 0033: run the regression eval first.
 
 ## Discipline

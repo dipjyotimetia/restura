@@ -170,7 +170,7 @@ export const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
             if (t?.closest('[role="combobox"]')) e.preventDefault();
           }}
         >
-          {/* eslint-disable-next-line jsx-a11y/no-noninteractive-element-to-interactive-role -- ARIA combobox popup listbox pattern */}
+          {/* ARIA combobox popup listbox pattern */}
           <ul id={listboxId} role="listbox" className="py-1">
             {filtered.map((s, idx) => {
               const active = idx === activeIdx;

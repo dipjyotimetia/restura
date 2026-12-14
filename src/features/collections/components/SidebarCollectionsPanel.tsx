@@ -256,7 +256,7 @@ export function SidebarCollectionsPanel({
                   key={collection.id}
                   className="group border-b border-border/40 pb-1.5 mb-1.5 last:border-b-0 last:mb-0 last:pb-0"
                 >
-                  {/* eslint-disable-next-line jsx-a11y/no-static-element-interactions -- drag affordance only; its child owns keyboard interaction */}
+                  {/* drag affordance only; its child owns keyboard interaction */}
                   <div
                     className="flex items-center gap-2 rounded px-1.5 py-1.5 hover:bg-accent transition-colors"
                     onDragOver={() => onCollectionDragOver(collection.id)}

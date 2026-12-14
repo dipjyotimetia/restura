@@ -18,9 +18,9 @@
 //   - language/*    → worker-backed services for json / ts+js / html / css
 //   - basic xml     → tokenizer-only highlighting for xml (no language service)
 //
-/* eslint-disable import/order -- the imports below are hand-ordered: the
+/* The imports below are hand-ordered: the
    side-effect language contributions must register in this exact sequence
-   (see the inline notes), so import/order's alphabetical grouping is wrong. */
+   (see the inline notes), so do not sort them alphabetically. */
 import * as monaco from 'monaco-editor/editor';
 // Core API-client editing surface. `features/register.all` also bundles
 // diffing, rename, CodeLens, reference search and other IDE-only features.

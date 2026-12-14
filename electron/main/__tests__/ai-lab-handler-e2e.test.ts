@@ -72,19 +72,16 @@ vi.mock('../ipc/ipc-rate-limiter', () => ({
 // that the handler's static imports actually see.
 
 vi.mock('@shared/protocol/ai/ai-complete', async (importOriginal) => {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('@shared/protocol/ai/ai-complete')>();
   return { ...actual, runToCompletion: vi.fn(actual.runToCompletion) };
 });
 
 vi.mock('@shared/protocol/ai/ai-proxy', async (importOriginal) => {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('@shared/protocol/ai/ai-proxy')>();
   return { ...actual, executeAiChat: vi.fn(actual.executeAiChat) };
 });
 
 vi.mock('@shared/protocol/ai/model-discovery', async (importOriginal) => {
-  // eslint-disable-next-line @typescript-eslint/consistent-type-imports
   const actual = await importOriginal<typeof import('@shared/protocol/ai/model-discovery')>();
   return {
     ...actual,
@@ -506,12 +503,9 @@ describe('ai-lab-handler E2E: stream', () => {
   });
 
   it('emits an "error" chunk + an "error" end event when the orchestrator throws', async () => {
-    vi.mocked(executeAiChat).mockImplementation(
-      /* eslint-disable-next-line require-yield */
-      async function* () {
-        throw new Error('upstream 503');
-      } as unknown as typeof executeAiChat
-    );
+    vi.mocked(executeAiChat).mockImplementation(async function* () {
+      throw new Error('upstream 503');
+    } as unknown as typeof executeAiChat);
     await handlerFor('ai-lab:stream')(TRUSTED, base);
     await new Promise((r) => setTimeout(r, 0));
     const chunkChannel = `ai-lab:chunk:${STREAM_ID}`;
@@ -581,15 +575,12 @@ describe('ai-lab-handler E2E: stream', () => {
       'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaa7',
     ];
     // Keep the iterator open indefinitely.
-    vi.mocked(executeAiChat).mockImplementation(
-      /* eslint-disable-next-line require-yield */
-      async function* () {
-        await new Promise<void>((resolve) => {
-          // never resolves — the test cancels us by tearing down the handler.
-          setTimeout(resolve, 60_000);
-        });
-      } as unknown as typeof executeAiChat
-    );
+    vi.mocked(executeAiChat).mockImplementation(async function* () {
+      await new Promise<void>((resolve) => {
+        // never resolves — the test cancels us by tearing down the handler.
+        setTimeout(resolve, 60_000);
+      });
+    } as unknown as typeof executeAiChat);
     let fails = 0;
     for (const streamId of ids) {
       const r = await handlerFor('ai-lab:stream')(TRUSTED, { ...base, streamId });
