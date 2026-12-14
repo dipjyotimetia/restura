@@ -25,7 +25,9 @@ import { load as loadYaml } from 'js-yaml';
 
 /** Read `publisherName` from an app-update.yml text; an empty list means "not enforced". */
 export function readPublisherNames(appUpdateYaml) {
-  const config = loadYaml(appUpdateYaml);
+  const config = /** @type {{ publisherName?: unknown } | null | undefined} */ (
+    loadYaml(appUpdateYaml)
+  );
   const raw = config && typeof config === 'object' ? config.publisherName : undefined;
   if (raw == null) return [];
   const names = Array.isArray(raw) ? raw : [raw];
