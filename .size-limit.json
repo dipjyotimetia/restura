@@ -1,21 +1,21 @@
 [
   {
-    "name": "Renderer entry (gzip)",
+    "name": "Renderer entry (Brotli)",
     "path": "dist/web/client/assets/index-*.js",
     "limit": "745 KB"
   },
   {
-    "name": "Renderer CSS (gzip)",
+    "name": "Renderer CSS (Brotli)",
     "path": "dist/web/client/assets/index-*.css",
     "limit": "120 KB"
   },
   {
-    "name": "ChatPanel chunk (gzip)",
+    "name": "ChatPanel chunk (Brotli)",
     "path": "dist/web/client/assets/ChatPanel-*.js",
     "limit": "60 KB"
   },
   {
-    "name": "CodeEditor (Monaco) chunk (gzip)",
+    "name": "CodeEditor (Monaco) chunk (Brotli)",
     "path": "dist/web/client/assets/CodeEditor-*.js",
     "limit": "120 KB"
   }

@@ -12,6 +12,7 @@ import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
 import { redactMcpCollectionsForWebPersistence } from '@/lib/shared/mcpWebPersistence';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
+import { readPersistedItem } from '@/lib/shared/persistence/hydrationGate';
 import { createRewriteAfterHydrate } from '@/lib/shared/persistence/rewriteAfterHydrate';
 import { mapPersistedArray, passthroughStep } from '@/lib/shared/persistence/steps';
 import type { MigrationStep } from '@/lib/shared/persistence/types';
@@ -207,6 +208,25 @@ export const collectionMigrationSteps: MigrationStep[] = [
  */
 const rewriteAfterHydrate = createRewriteAfterHydrate();
 
+/** Do not enter the persist middleware at all when an item edit changed nothing. */
+function applyTreeEdit(
+  collections: Collection[],
+  collectionId: string,
+  edit: (collection: Collection) => Collection,
+  set: (state: Pick<CollectionState, 'collections'>) => void
+): void {
+  let changed: Collection[] | undefined;
+  for (const [index, collection] of collections.entries()) {
+    if (collection.id !== collectionId) continue;
+    const next = edit(collection);
+    if (next !== collection) {
+      changed ??= collections.slice();
+      changed[index] = next;
+    }
+  }
+  if (changed) set({ collections: changed });
+}
+
 export const useCollectionStore = create<CollectionState>()(
   persist(
     (set, get) => ({
@@ -245,32 +265,21 @@ export const useCollectionStore = create<CollectionState>()(
       setActiveCollection: (id) => set({ activeCollectionId: id }),
 
       addItemToCollection: (collectionId, item, parentId) =>
-        set((state) => ({
-          collections: state.collections.map((col) =>
-            col.id === collectionId ? addItem(col, item, parentId) : col
-          ),
-        })),
+        applyTreeEdit(get().collections, collectionId, (col) => addItem(col, item, parentId), set),
 
       updateCollectionItem: (collectionId, itemId, updates) =>
-        set((state) => ({
-          collections: state.collections.map((col) =>
-            col.id === collectionId ? updateItem(col, itemId, updates) : col
-          ),
-        })),
+        applyTreeEdit(
+          get().collections,
+          collectionId,
+          (col) => updateItem(col, itemId, updates),
+          set
+        ),
 
       removeCollectionItem: (collectionId, itemId) =>
-        set((state) => ({
-          collections: state.collections.map((col) =>
-            col.id === collectionId ? removeItem(col, itemId) : col
-          ),
-        })),
+        applyTreeEdit(get().collections, collectionId, (col) => removeItem(col, itemId), set),
 
       moveCollectionItem: (collectionId, itemId, target) =>
-        set((state) => ({
-          collections: state.collections.map((col) =>
-            col.id === collectionId ? moveItem(col, itemId, target) : col
-          ),
-        })),
+        applyTreeEdit(get().collections, collectionId, (col) => moveItem(col, itemId, target), set),
 
       updateAnyCollectionItem: (itemId, updates) => {
         const col = get().collections.find((c) => {
@@ -362,3 +371,37 @@ export const useCollectionStore = create<CollectionState>()(
     })
   )
 );
+
+/** Wait for persisted collections without coupling callers to Zustand middleware. */
+export async function waitForCollectionHydration(): Promise<void> {
+  const persistence = useCollectionStore.persist;
+  if (!persistence || persistence.hasHydrated()) return;
+  await new Promise<void>((resolve) => {
+    const stop = persistence.onFinishHydration(() => {
+      stop();
+      resolve();
+    });
+  });
+}
+
+/** Inspect the cross-tab row without triggering a hydration read or writing it back. */
+export async function readPersistedCollectionIds(): Promise<string[] | null> {
+  try {
+    const options = useCollectionStore.persist?.getOptions();
+    if (!options?.storage || !options.name) return null;
+    const row = await readPersistedItem(options.storage, options.name);
+    const collections: unknown = row?.state.collections;
+    if (!Array.isArray(collections)) return null;
+    const ids: string[] = [];
+    const entries: readonly unknown[] = collections;
+    for (const entry of entries) {
+      if (typeof entry !== 'object' || !entry || !('id' in entry) || typeof entry.id !== 'string') {
+        return null;
+      }
+      ids.push(entry.id);
+    }
+    return ids;
+  } catch {
+    return null;
+  }
+}

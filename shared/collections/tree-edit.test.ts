@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { OC_STALE_KEY } from '../opencollection/stale-bag';
 import type { Collection, CollectionItem } from '../types';
-import { moveItem, stripForDuplicate, updateItem } from './tree-edit';
+import { addItem, moveItem, removeItem, stripForDuplicate, updateItem } from './tree-edit';
 
 /** Folder bags shaped like real OC folders (B1): staled, never deleted, on a subtree edit. */
 const req = (id: string): CollectionItem =>
@@ -99,6 +99,25 @@ describe('tree-edit stales OC folder bags instead of deleting them (B1)', () => 
     const copy = stripForDuplicate(structuredClone(find(staled.items, 'F') as CollectionItem));
     expect(Reflect.get(copy, '_oc')).toBeUndefined();
     expect(Reflect.get(copy, OC_STALE_KEY)).toBeUndefined();
+  });
+});
+
+describe('collection tree structural sharing', () => {
+  it('preserves the full tree for a same-value edit, missing delete or unknown folder', () => {
+    const col = fixture();
+    expect(updateItem(col, 'R', { name: 'R' })).toBe(col);
+    expect(updateItem(col, 'missing', { name: 'Renamed' })).toBe(col);
+    expect(removeItem(col, 'missing')).toBe(col);
+    expect(addItem(col, req('new'), 'missing')).toBe(col);
+  });
+
+  it('keeps unrelated folders when updating, deleting, moving or adding an item', () => {
+    const col = fixture();
+    const unrelated = col.items[1];
+    expect(updateItem(col, 'R', { name: 'Edited' }).items[1]).toBe(unrelated);
+    expect(removeItem(col, 'R').items[1]).toBe(unrelated);
+    expect(moveItem(col, 'R', {}).items[1]).toBe(unrelated);
+    expect(addItem(col, req('new'), 'G').items[1]).toBe(unrelated);
   });
 });
 

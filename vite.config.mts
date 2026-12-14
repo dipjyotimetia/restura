@@ -4,6 +4,7 @@ import tailwind from '@tailwindcss/vite';
 import { cloudflare } from '@cloudflare/vite-plugin';
 import { realpathSync } from 'node:fs';
 import path from 'path';
+import { rendererStartupReport } from './scripts/renderer-startup.mts';
 import { sandboxLibsPlugin } from './scripts/vite-plugin-sandbox-libs';
 import { webLandingPlugin } from './scripts/vite-plugin-web-landing';
 
@@ -63,6 +64,7 @@ const resolvedNodeModules = realpathSync(path.resolve(__dirname, 'node_modules')
 export default defineConfig({
   plugins: [
     sandboxLibsPlugin(),
+    rendererStartupReport(),
     react(),
     tailwind(),
     ...(isElectronBuild ? [electronCspMetaPlugin()] : []),

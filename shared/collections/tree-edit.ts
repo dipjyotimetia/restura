@@ -97,12 +97,33 @@ function ancestorPath(
   return null;
 }
 
+/** Lazily copy a sibling list only when one of its nodes changes or is removed. */
+function editSiblings(
+  items: CollectionItem[],
+  edit: (item: CollectionItem) => CollectionItem | null
+): CollectionItem[] {
+  let next: CollectionItem[] | undefined;
+  let index = 0;
+  for (const item of items) {
+    const edited = edit(item);
+    if (!next && edited !== item) next = items.slice(0, index);
+    if (next && edited !== null) next.push(edited);
+    index++;
+  }
+  return next ?? items;
+}
+
+function withItems(item: CollectionItem, items: CollectionItem[]): CollectionItem {
+  return items === item.items ? item : { ...item, items };
+}
+
 // Past MAX_COLLECTION_TREE_DEPTH the walk leaves deeper subtrees untouched
 // rather than risking a stack overflow inside a store update.
 function staleBagsByIds(items: CollectionItem[], ids: Set<string>, depth = 0): CollectionItem[] {
   if (depth > MAX_COLLECTION_TREE_DEPTH) return items;
-  return items.map((i) => {
-    const withChildren = i.items ? { ...i, items: staleBagsByIds(i.items, ids, depth + 1) } : i;
+  if (ids.size === 0) return items;
+  return editSiblings(items, (i) => {
+    const withChildren = i.items ? withItems(i, staleBagsByIds(i.items, ids, depth + 1)) : i;
     return ids.has(i.id) ? markStale(withChildren, true) : withChildren;
   });
 }
@@ -132,9 +153,10 @@ function collectSubtreeIds(item: CollectionItem): Set<string> {
 }
 
 function removeFromTree(items: CollectionItem[], itemId: string): CollectionItem[] {
-  return items
-    .filter((i) => i.id !== itemId)
-    .map((i) => (i.items ? { ...i, items: removeFromTree(i.items, itemId) } : i));
+  return editSiblings(items, (i) => {
+    if (i.id === itemId) return null;
+    return i.items ? withItems(i, removeFromTree(i.items, itemId)) : i;
+  });
 }
 
 /**
@@ -156,16 +178,16 @@ function insertIntoTree(
       next.splice(idx, 0, node);
       return next;
     }
-    return items.map((i) =>
-      i.items ? { ...i, items: insertIntoTree(i.items, node, parentId, beforeId) } : i
+    return editSiblings(items, (i) =>
+      i.items ? withItems(i, insertIntoTree(i.items, node, parentId, beforeId)) : i
     );
   }
   if (parentId) {
-    return items.map((i) => {
+    return editSiblings(items, (i) => {
       if (i.id === parentId && i.type === 'folder') {
         return { ...i, items: [...(i.items ?? []), node] };
       }
-      return i.items ? { ...i, items: insertIntoTree(i.items, node, parentId, beforeId) } : i;
+      return i.items ? withItems(i, insertIntoTree(i.items, node, parentId, beforeId)) : i;
     });
   }
   return [...items, node];
@@ -179,15 +201,8 @@ function insertIntoTree(
  */
 export function addItem(col: Collection, item: CollectionItem, parentId?: string): Collection {
   if (!parentId) return { ...col, items: [...col.items, item] };
-  const addToParent = (items: CollectionItem[]): CollectionItem[] =>
-    items.map((i) => {
-      if (i.id === parentId && i.type === 'folder') {
-        return { ...i, items: [...(i.items || []), item] };
-      }
-      if (i.items) return { ...i, items: addToParent(i.items) };
-      return i;
-    });
-  const withItem = addToParent(col.items);
+  const withItem = insertIntoTree(col.items, item, parentId, undefined);
+  if (withItem === col.items) return col;
   const staleIds = new Set<string>(ancestorPath(withItem, item.id) ?? []);
   return { ...col, items: staleBagsByIds(withItem, staleIds) };
 }
@@ -203,42 +218,28 @@ export function updateItem(
   itemId: string,
   updates: Partial<CollectionItem>
 ): Collection {
-  const walk = (items: CollectionItem[]): { items: CollectionItem[]; changed: boolean } => {
-    let changed = false;
-    const next = items.map((i) => {
+  const fields = Object.keys(updates);
+  const walk = (items: CollectionItem[]): CollectionItem[] =>
+    editSiblings(items, (i) => {
       if (i.id === itemId) {
-        if (Object.keys(updates).every((k) => sameValue(readKey(updates, k), readKey(i, k)))) {
-          return i;
-        }
-        changed = true;
-        const merged = { ...i, ...updates };
-        return markStale(merged, !editsOwnAuth(i, updates));
+        if (fields.every((key) => sameValue(readKey(updates, key), readKey(i, key)))) return i;
+        return markStale({ ...i, ...updates }, !editsOwnAuth(i, updates));
       }
-      if (i.items) {
-        const res = walk(i.items);
-        if (res.changed) {
-          changed = true;
-          return markStale({ ...i, items: res.items }, true);
-        }
-      }
-      return i;
+      if (!i.items) return i;
+      const next = walk(i.items);
+      return next === i.items ? i : markStale({ ...i, items: next }, true);
     });
-    return { items: next, changed };
-  };
-  return { ...col, items: walk(col.items).items };
+  const items = walk(col.items);
+  return items === col.items ? col : { ...col, items };
 }
 
 /** Remove item `itemId`; its ancestor folders' cached child lists go stale. */
 export function removeItem(col: Collection, itemId: string): Collection {
-  const removeIn = (items: CollectionItem[]): CollectionItem[] =>
-    items
-      .filter((i) => i.id !== itemId)
-      .map((i) => (i.items ? { ...i, items: removeIn(i.items) } : i));
-  // Ancestors are computed before removal. (A root-level removal where every
-  // surviving sibling keeps its bag is not covered here: that needs a
-  // root-shortcut staleness change.)
+  const items = removeFromTree(col.items, itemId);
+  if (items === col.items) return col;
+  // Ancestors are computed before removal. Root-shortcut staleness is separate.
   const staleIds = new Set<string>(ancestorPath(col.items, itemId) ?? []);
-  return { ...col, items: staleBagsByIds(removeIn(col.items), staleIds) };
+  return { ...col, items: staleBagsByIds(items, staleIds) };
 }
 
 /**

@@ -7,8 +7,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.unmock('@/lib/shared/dexie-storage');
 
 import { db } from '@/lib/shared/database';
-import { useCollectionStore } from '@/store/useCollectionStore';
-import { readPersistedCollectionIds } from '../s3SyncService';
+import { readPersistedCollectionIds, useCollectionStore } from '@/store/useCollectionStore';
 
 const NAME = 'collection-storage';
 
@@ -45,6 +44,9 @@ describe('readPersistedCollectionIds (real Dexie adapter)', () => {
     // A read-only check: the corrupt row is left for the store's own recovery.
     expect((await db.collections.get(NAME))?.encryptedData).toBe('{not json');
     await putRaw(JSON.stringify({ state: { other: 1 }, version: 5 }));
+    expect(await readPersistedCollectionIds()).toBeNull();
+    // An invalid ID must not authorize disconnected-binding cleanup.
+    await putRaw(JSON.stringify({ state: { collections: [{ id: 123 }] }, version: 5 }));
     expect(await readPersistedCollectionIds()).toBeNull();
   });
 });
