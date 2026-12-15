@@ -1,0 +1,39 @@
+{
+  "schemaVersion": 1,
+  "kind": "journey",
+  "caseId": "demo-transfer",
+  "revision": 1,
+  "observationDigest": "f7f4423e5ed4dd18508fada89f78865b26c19e30ef8b7857bd5a3cc4bcfae20d",
+  "observation": {
+    "correlation": "demo-transfer-1",
+    "windows": {
+      "http": {
+        "complete": true,
+        "observations": [
+          {
+            "offset": 0,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      },
+      "kafka": {
+        "complete": true,
+        "observations": [
+          {
+            "offset": 1,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      },
+      "sse": {
+        "complete": true,
+        "observations": [
+          {
+            "offset": 2,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      }
+    }
+  }
+}

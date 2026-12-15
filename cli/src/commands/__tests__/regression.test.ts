@@ -1,8 +1,10 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { HTTP_REGRESSION_MAX_BYTES } from '@shared/regression/http-case';
+import { canonicalJourneyObservation } from '@shared/regression/journey-case';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerRegressionCommand, verifyOfflineCase } from '../regression.js';
@@ -20,6 +22,61 @@ afterEach(async () => {
 });
 
 describe('regression verify', () => {
+  it('can load the checked-in HTTP, Kafka and SSE journey example', async () => {
+    expect(await verifyOfflineCase(fixture('journey.json'))).toMatchObject({
+      verdict: 'pass',
+      kind: 'journey',
+      failedSources: [],
+    });
+  });
+
+  it.each([
+    ['demo-run', true, 'pass', 0],
+    ['demo-other', true, 'assertion-failed', 1],
+    ['demo-run', false, 'not-verified', 2],
+  ])(
+    'verifies synthetic journey case: %s, complete=%s',
+    async (correlation, complete, verdict, exitCode) => {
+      const expected = { offset: 0, correlation: 'demo-run' };
+      const observation = {
+        correlation: 'demo-run',
+        windows: {
+          http: { complete: true, observations: [expected] },
+          kafka: { complete, observations: [{ offset: 2, correlation }] },
+          sse: { complete: true, observations: [expected] },
+        },
+      };
+      const observationDigest = createHash('sha256')
+        .update(canonicalJourneyObservation(observation))
+        .digest('hex');
+      const target = join(scratch, 'journey.json');
+      await writeFile(
+        target,
+        JSON.stringify({
+          schemaVersion: 1,
+          kind: 'journey',
+          caseId: 'demo-case',
+          revision: 1,
+          observationDigest,
+          observation,
+        })
+      );
+      const program = new Command();
+      registerRegressionCommand(program);
+      const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+      const priorExitCode = process.exitCode;
+      try {
+        await program.parseAsync(['regression', 'verify', target], { from: 'user' });
+        const raw = String(output.mock.calls[0]?.[0]);
+        expect(JSON.parse(raw)).toMatchObject({ mode: 'offline-fixture', verdict });
+        expect(process.exitCode).toBe(exitCode);
+        expect(raw).not.toMatch(/demo-run|demo-other|"observations"/);
+      } finally {
+        process.exitCode = priorExitCode;
+      }
+    }
+  );
+
   it.each([
     ['broken.json', 'assertion-failed', 1],
     ['corrected.json', 'pass', 0],

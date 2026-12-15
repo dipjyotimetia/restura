@@ -10,9 +10,16 @@ import {
   type HttpRegressionCaseError,
   parseHttpRegressionCase,
 } from '@shared/regression/http-case';
+import {
+  canonicalJourneyObservation,
+  evaluateJourney,
+  type JourneySource,
+  parseJourneyCase,
+} from '@shared/regression/journey-case';
 import type { Command } from 'commander';
 
 type NotVerifiedReason =
+  | 'journey-incomplete'
   | HttpRegressionCaseError
   | 'local-file-required'
   | 'unreadable-case'
@@ -27,7 +34,45 @@ type VerifiedReport = {
   assertionDigest: string;
   assertions: HttpRegressionAssertionResult[];
 };
-type OfflineOutcome = VerifiedReport | { verdict: 'not-verified'; reason: NotVerifiedReason };
+type JourneyReport = {
+  verdict: 'pass' | 'assertion-failed';
+  kind: 'journey';
+  caseId: string;
+  revision: number;
+  observationDigest: string;
+  assertionDigest: string;
+  failedSources: readonly JourneySource[];
+};
+type OfflineOutcome =
+  | VerifiedReport
+  | JourneyReport
+  | { verdict: 'not-verified'; reason: NotVerifiedReason };
+
+function verifyJourneyDocument(document: unknown): OfflineOutcome {
+  const parsed = parseJourneyCase(document);
+  if (!parsed) return { verdict: 'not-verified', reason: 'invalid-case' };
+  const observationDigest = createHash('sha256')
+    .update(canonicalJourneyObservation(parsed.observation), 'utf8')
+    .digest('hex');
+  if (parsed.observationDigest !== observationDigest) {
+    return { verdict: 'not-verified', reason: 'digest-mismatch' };
+  }
+  const evidence = evaluateJourney(parsed.observation);
+  if (evidence.status === 'not_verified') {
+    return { verdict: 'not-verified', reason: 'journey-incomplete' };
+  }
+  return {
+    verdict: evidence.status === 'passed' ? 'pass' : 'assertion-failed',
+    kind: 'journey',
+    caseId: parsed.caseId,
+    revision: parsed.revision,
+    observationDigest,
+    assertionDigest: createHash('sha256')
+      .update('journey-v1:exactly-one:http,kafka,sse')
+      .digest('hex'),
+    failedSources: evidence.status === 'failed' ? evidence.sources : [],
+  };
+}
 
 async function readBoundedCase(
   path: string
@@ -73,6 +118,14 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
   }
+  if (
+    typeof document === 'object' &&
+    document !== null &&
+    'kind' in document &&
+    document.kind === 'journey'
+  ) {
+    return verifyJourneyDocument(document);
+  }
   const parsed = parseHttpRegressionCase(document);
   if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
 
@@ -103,7 +156,7 @@ export function registerRegressionCommand(program: Command): void {
     .command('regression')
     .description('Evaluate saved regression fixtures without networking')
     .command('verify <case-file>')
-    .description('Verify one local HTTP regression case and emit JSON evidence')
+    .description('Verify one local HTTP or synthetic journey case and emit JSON evidence')
     .action(async (path: string) => {
       const result = await verifyOfflineCase(path);
       process.stdout.write(
