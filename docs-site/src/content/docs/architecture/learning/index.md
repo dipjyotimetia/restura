@@ -1,22 +1,20 @@
 ---
-title: Restura state machines and model checking
+title: Learn Restura with state machines
 description: Follow requests, stream sessions, AI runs and collection data through Restura, then check small TLA+ models.
 ---
 
-This is a code-reading guide for people learning Restura. It covers all nine protocol families, the AI assistant and AI Lab, and the shared features that affect execution, storage, and release evidence. **Read a lifecycle, make a prediction, then check the source or run an experiment.** You do not need a paid API, a production broker, or access to a private network.
-
-The implementation references are pinned to [Restura main at 278b480](https://github.com/dipjyotimetia/restura/tree/278b480b421ff06d586c42433f4b1a759f29619d). The [capability matrix](/reference/capability-matrix/) remains the platform reference. These chapters describe the baseline, not unmerged roadmap work, a production security proof, or a promise that native protocols run in the browser.
+Follow a request, stream, or AI run from the UI to the code that owns it. Each chapter pairs a real execution path with an exercise you can run without a paid API or production broker.
 
 ## Start with a question
 
-| I want to understand… | Read | Try |
-| --- | --- | --- |
-| Who owns an HTTP response after I switch tabs, cancel or run again? How does GraphQL fit? | [HTTP and GraphQL](/architecture/learning/http-graphql/) | Send twice against a local fixture; delay the first completion and examine the owning tab. |
-| What is a gRPC call versus reflection? Why are MCP transport, capability and consent separate? | [gRPC and MCP](/architecture/learning/grpc-mcp/) | Draw half-close versus full cancellation; compare MCP initialisation with a tool invocation. |
-| Why does reconnect not make all events part of the same session? | [WebSocket, Socket.IO, SSE, Kafka and MQTT](/architecture/learning/streams/) | Cancel A, open B, and reason about a late frame for A. |
-| What actually happens between a prompt, a tool proposal and an eval score? | [AI assistant and AI Lab](/architecture/learning/ai-lab/) | Read a deterministic mocked tool trial; identify the approval, the effect and the grade. |
-| What is saved, shared, synced, tested or reported? | [Shared features and workflows](/architecture/learning/shared-features/) | Simulate an import loss, a script refusal or two writers of the same revision. |
-| How do I prove the small model fails when a guard disappears? | [Run the TLA+ models](/architecture/learning/model-checking/) | Run a safe model and a deliberately broken configuration; compare the counterexample with the implementation. |
+- **Who owns a late response?** Read [HTTP and GraphQL](/architecture/learning/http-graphql/), then delay the first of two local sends and find which tab owns each completion.
+- **Is discovery the same as execution?** Read [gRPC and MCP](/architecture/learning/grpc-mcp/). Compare reflection with a call, and MCP initialisation with tool invocation.
+- **What survives a reconnect?** Read [WebSocket, Socket.IO, SSE, Kafka and MQTT](/architecture/learning/streams/). Cancel A, open B, and predict what happens to a late frame for A.
+- **Where does a prompt turn into an action?** Read [AI assistant and AI Lab](/architecture/learning/ai-lab/). In a mocked tool trial, identify the approval, the effect, and the grade.
+- **What gets saved, shared, synced, or reported?** Read [shared features and workflows](/architecture/learning/shared-features/). Walk through an import loss, a script refusal, or two writers of the same revision.
+- **What breaks if I remove a guard?** [Run the TLA+ models](/architecture/learning/model-checking/) with a deliberately broken configuration and compare the counterexample with the implementation.
+
+Code links are pinned to [Restura main at 278b480](https://github.com/dipjyotimetia/restura/tree/278b480b421ff06d586c42433f4b1a759f29619d). The [capability matrix](/reference/capability-matrix/) describes current platform support. The chapters describe the pinned baseline, not roadmap work or a production security proof.
 
 ## The map to keep in your head
 

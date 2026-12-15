@@ -1,9 +1,7 @@
 ---
 /**
  * Home-page desktop-download band. Renders a neutral SSR default, then a tiny
- * inline script detects the visitor's OS (macOS / Windows / Linux) and swaps in
- * a direct "Download for <OS>" primary button pointing at the latest GitHub
- * release. Works without JS (falls back to the Install guide) and enhances on
+ * inline script detects the visitor's OS (macOS / Windows / Linux) and offers a shortcut to the latest GitHub release on known desktop OSes. Works without JS (falls back to the Install guide) and enhances on
  * the client. No framework — plain Astro + one inline script.
  */
 const RELEASES = 'https://github.com/dipjyotimetia/restura/releases/latest';
@@ -50,9 +48,15 @@ const INSTALL = '/overview/install/';
     const hay = (plat + ' ' + ua).toLowerCase();
 
     let os = null;
-    if (/mac|iphone|ipad|ipod/.test(hay)) os = { name: 'macOS' };
+    // iPadOS can report a Mac desktop user agent. Desktop downloads don't
+    // install on those devices, Android, or ChromeOS.
+    const mobile = /android|iphone|ipad|ipod|mobile|cros/.test(hay) ||
+      (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    if (mobile) return;
+
+    if (/mac/.test(hay)) os = { name: 'macOS' };
     else if (/win/.test(hay)) os = { name: 'Windows' };
-    else if (/linux|x11|cros/.test(hay)) os = { name: 'Linux' };
+    else if (/linux|x11/.test(hay)) os = { name: 'Linux' };
 
     if (os) {
       label.textContent = 'Download for ' + os.name;
@@ -129,7 +133,7 @@ const INSTALL = '/overview/install/';
   }
   .dd-primary {
     color: #fff;
-    background: linear-gradient(135deg, rgb(var(--restura-cobalt)), rgb(var(--restura-violet)));
+    background: var(--docs-action-bg);
     border: 1px solid rgb(var(--restura-cobalt) / 0.5);
     box-shadow:
       0 8px 20px -6px rgb(var(--restura-cobalt) / 0.5),
