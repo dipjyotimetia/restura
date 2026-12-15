@@ -35,7 +35,8 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   const [expected, setExpected] = useState('');
   const [preview, setPreview] = useState(false);
   const [saving, setSaving] = useState(false);
-  if (!capture || !folder || !window.electron?.fs?.saveHttpRegression) return null;
+  const saveCase = window.electron?.fs?.saveHttpRegression;
+  if (!capture || !folder || !saveCase) return null;
   if (capture.requestPath === 'ambiguous') {
     return (
       <p>
@@ -48,9 +49,8 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   const expectedStatus = Number(expected);
   const valid = /^[1-5][0-9]{2}$/.test(expected);
 
-  async function save() {
-    const api = window.electron?.fs?.saveHttpRegression;
-    if (!api || !capture || !folder || !valid || saving) return;
+  // Only reachable from the enabled Write button: the case is valid and not already saving.
+  const save = async () => {
     const state = useRequestStore.getState();
     const tab = state.tabs.find((item) => item.id === tabId);
     const latestFolder =
@@ -68,7 +68,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
     }
     setSaving(true);
     try {
-      const saved = await api({
+      const saved = await saveCase({
         collectionDirectory: folder,
         requestPath,
         token: capture.token,
@@ -85,7 +85,7 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
     } finally {
       setSaving(false);
     }
-  }
+  };
 
   if (!preview) {
     return (

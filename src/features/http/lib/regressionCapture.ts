@@ -43,7 +43,8 @@ export function requestNamePath(
   };
   walk(items, []);
   if (!found) return undefined;
-  return (paths.get(JSON.stringify(found)) ?? 0) > 1 ? 'ambiguous' : found;
+  // `found` was counted above, so its key is always present.
+  return Number(paths.get(JSON.stringify(found))) > 1 ? 'ambiguous' : found;
 }
 
 export function markRegressionCapture(
@@ -81,8 +82,11 @@ export function markRegressionCapture(
     token: response.regressionToken,
   };
   if (byTab.size >= 100 && !byTab.has(tabId)) {
-    const oldest = byTab.keys().next().value;
-    if (oldest) byTab.delete(oldest);
+    // Map keys iterate in insertion order: drop the oldest capture.
+    for (const oldest of byTab.keys()) {
+      byTab.delete(oldest);
+      break;
+    }
   }
   byTab.set(tabId, capture);
 }
