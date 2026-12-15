@@ -1,8 +1,58 @@
-import { constants } from 'node:fs';
-import { lstat, open, realpath } from 'node:fs/promises';
-import { isAbsolute, relative, resolve } from 'node:path';
-import { fromPostman, type LoadedCollection } from './collectionLoader.js';
-import { importPostmanFolder, importReportSize, loadPostmanFile } from './postmanImport.js';
+import {
+  getPostmanSidecar,
+  type PostmanImportIssue,
+  type PostmanSourceVersion,
+} from '@shared/collections/postman';
+import type { Collection, CollectionItem } from '@shared/types';
+import { fromPostman, type LoadedRequest } from './collectionLoader.js';
+import type { CliPostmanImportReport } from './postmanImport.js';
+
+/**
+ * Read-only Postman migration preflight (#1475): a pure analyser over the
+ * imported tree, the importer's diagnostics and the CLI's runtime facts. It
+ * never sends a request or runs a script, and its reports carry fixed codes and
+ * source identities only: no names, URLs, scripts, values or paths.
+ */
+
+/** Why an input was refused. Fixed codes: never a parser message or a path. */
+export type MigrationInputErrorCode =
+  /** Remote, absolute, drive-letter or `..` path outside the input root. */
+  | 'path-refused'
+  | 'not-found'
+  | 'symlink-refused'
+  /** Not a Postman v2.x / v3 file, v3 folder or v3 archive. */
+  | 'unsupported-input'
+  /** Over a size, count or nesting cap. */
+  | 'limit-exceeded'
+  /** The file changed while it was read. */
+  | 'input-changed'
+  | 'unreadable'
+  /** The input could not be parsed. */
+  | 'corrupt-input'
+  /** The exclusions file is malformed or names an item the report does not list. */
+  | 'invalid-exclusions';
+
+export type MigrationInputKind = 'source' | 'exclusions';
+
+export class MigrationInputError extends Error {
+  readonly code: MigrationInputErrorCode;
+  readonly input: MigrationInputKind;
+
+  constructor(code: MigrationInputErrorCode, input: MigrationInputKind = 'source') {
+    super(`Invalid migration ${input}: ${code}`);
+    this.name = 'MigrationInputError';
+    this.code = code;
+    this.input = input;
+  }
+}
+
+/** The report for input that could not be inspected (exit 3). */
+export interface MigrationInputErrorReport {
+  schemaVersion: 1;
+  target: 'cli';
+  verdict: 'invalid-input';
+  error: { input: MigrationInputKind; code: MigrationInputErrorCode };
+}
 
 type Reason =
   | 'runtime-refusal'
@@ -10,143 +60,307 @@ type Reason =
   | 'possible-unsupported-script-bridge'
   | 'script-behavior-unknown'
   | 'environment-required'
-  | 'baseline-not-run'
-  | 'import-diagnostic';
+  | 'import-diagnostic'
+  | 'ambiguous-import-diagnostic'
+  | 'baseline-not-run';
+
+type ItemKind = 'collection' | 'folder' | 'request' | 'placeholder';
+
+export interface MigrationExclusion {
+  id: string;
+  explanation: string;
+  approver: string;
+}
 
 interface Item {
+  /** `postman:<declared item id>`, or `item:<pointer>` into the ordered source tree. */
   id: string;
+  identity: 'declared-id' | 'source-pointer';
+  kind: ItemKind;
   status: 'candidate' | 'blocked' | 'unknown';
   reason: Reason;
+  /** Importer reason codes attributed to this item, e.g. `unsupported-item-kind`. */
+  diagnostics?: string[];
+  exclusion?: { explanation: string; approver: string };
+}
+
+/** An importer diagnostic that names no single source item. */
+interface UnattributedDiagnostic {
+  code: string;
+  reason: 'ambiguous-source-identity' | 'no-source-item';
+  /** Every item the diagnostic could belong to (each is also marked unknown). */
+  candidates?: string[];
 }
 
 export interface MigrationPreflightReport {
   schemaVersion: 1;
   format: 'postman-v2' | 'postman-v3';
+  sourceVersion: PostmanSourceVersion;
   target: 'cli';
   verification: 'not-verified';
+  verificationReason: 'baseline-not-run' | 'no-eligible-items';
   verdict: 'blocked' | 'not-verified';
-  /** Positions in loader results, not stable Postman source IDs. */
-  identity: 'normalised-position';
-  totals: { requests: number; runtimeSkips: number; importDiagnostics: number; verified: 0 };
+  totals: {
+    /** Request and placeholder items in the source, excluded ones included. */
+    declared: number;
+    excluded: number;
+    eligible: number;
+    requests: number;
+    runtimeSkips: number;
+    importDiagnostics: number;
+    verified: 0;
+  };
   items: Item[];
+  unattributedDiagnostics: UnattributedDiagnostic[];
+}
+
+export interface MigrationAnalysisInput {
+  collection: Collection;
+  report: CliPostmanImportReport;
+  /** Declared source item IDs by pointer (`/0/2`), when the raw source was read. */
+  declaredIds?: ReadonlyMap<string, string>;
+  exclusions?: readonly MigrationExclusion[];
 }
 
 const UNSUPPORTED_BRIDGE = /\b(?:pm|rs)\s*\.\s*(?:sendRequest|cookies|vault)\b/u;
+/** A placeholder's name ends with its unsupported kind: `Name (LLM request)`. */
+const PLACEHOLDER_LABEL = / \([^()]*\)$/u;
 
-export function analyseMigration(
-  loaded: LoadedCollection & { format: MigrationPreflightReport['format'] }
-): MigrationPreflightReport {
-  const items: Item[] = loaded.requests.map(
-    ({ blocked, request, secretVariableNames, privateVariableNames }, index) => {
-      const id = `request:${index + 1}`;
-      if (blocked) return { id, status: 'blocked', reason: 'runtime-refusal' };
-      const scripts = [request.preRequestScript, request.testScript].filter(Boolean);
-      if (scripts.some((script) => UNSUPPORTED_BRIDGE.test(script ?? ''))) {
-        return { id, status: 'unknown', reason: 'possible-unsupported-script-bridge' };
+interface SourceNode {
+  pointer: string;
+  id: string;
+  identity: Item['identity'];
+  kind: ItemKind;
+  /** Names an importer diagnostic may use for this item. */
+  names: string[];
+  diagnostics: string[];
+  ambiguous: boolean;
+}
+
+function isPlaceholder(item: CollectionItem): boolean {
+  // The loader's rule: an empty folder that holds a raw unsupported item.
+  return getPostmanSidecar(item)?.item !== undefined && (item.items ?? []).length === 0;
+}
+
+/** Every source item in order, identified by its declared ID or its pointer. */
+function sourceNodes(c: Collection, declaredIds: ReadonlyMap<string, string>): SourceNode[] {
+  const node = (pointer: string, kind: ItemKind, names: string[]): SourceNode => {
+    const declared = declaredIds.get(pointer);
+    return {
+      pointer,
+      id: declared ? `postman:${declared}` : `item:${pointer || '/'}`,
+      identity: declared ? 'declared-id' : 'source-pointer',
+      kind,
+      names,
+      diagnostics: [],
+      ambiguous: false,
+    };
+  };
+  const nodes = [node('', 'collection', [c.name])];
+  const walk = (items: CollectionItem[], parent: string): void => {
+    items.forEach((item, index) => {
+      const pointer = `${parent}/${index}`;
+      if (item.type !== 'folder') {
+        nodes.push(node(pointer, 'request', [item.name]));
+      } else if (isPlaceholder(item)) {
+        const original = item.name.replace(PLACEHOLDER_LABEL, '');
+        nodes.push(node(pointer, 'placeholder', [item.name, original]));
+      } else {
+        nodes.push(node(pointer, 'folder', [item.name]));
+        walk(item.items ?? [], pointer);
       }
-      if (scripts.length > 0) return { id, status: 'unknown', reason: 'script-behavior-unknown' };
-      if (secretVariableNames?.length || privateVariableNames?.length) {
-        return { id, status: 'unknown', reason: 'environment-required' };
-      }
-      return { id, status: 'candidate', reason: 'baseline-not-run' };
+    });
+  };
+  walk(c.items ?? [], '');
+  return nodes;
+}
+
+/** Item names replaced by their index, so loader paths become source pointers. */
+function withPointerNames(items: CollectionItem[]): CollectionItem[] {
+  return items.map((item, index) => ({
+    ...item,
+    name: String(index),
+    ...(item.items ? { items: withPointerNames(item.items) } : {}),
+  }));
+}
+
+function diagnosticCode(issue: PostmanImportIssue): string {
+  return issue.kind === 'unmodelled-construct' ? issue.construct : issue.kind;
+}
+
+/** Attach each importer diagnostic to the one item it names, or record why it cannot. */
+function attributeDiagnostics(
+  nodes: SourceNode[],
+  report: CliPostmanImportReport
+): UnattributedDiagnostic[] {
+  const unattributed: UnattributedDiagnostic[] = [];
+  for (const issue of report.warnings) {
+    const code = diagnosticCode(issue);
+    const name = 'requestName' in issue ? issue.requestName : undefined;
+    // A diagnostic without an item name (the schema version) is about the collection.
+    let matches = nodes.slice(0, 1);
+    if (name !== undefined) matches = nodes.filter((n) => n.names.includes(name));
+    const [only] = matches;
+    if (matches.length === 1 && only) {
+      if (!only.diagnostics.includes(code)) only.diagnostics.push(code);
+    } else if (matches.length === 0) {
+      unattributed.push({ code, reason: 'no-source-item' });
+    } else {
+      // Duplicate names: never guess which item the importer meant.
+      for (const match of matches) match.ambiguous = true;
+      unattributed.push({
+        code,
+        reason: 'ambiguous-source-identity',
+        candidates: matches.map(({ id }) => id),
+      });
     }
-  );
-  const runtimeSkips = loaded.skipped?.length ?? 0;
-  const importDiagnostics = loaded.importReport ? importReportSize(loaded.importReport) : 0;
-  for (let i = 0; i < runtimeSkips; i++) {
-    items.push({ id: `skip:${i + 1}`, status: 'blocked', reason: 'runtime-skip' });
   }
-  for (let i = 0; i < importDiagnostics; i++) {
-    items.push({ id: `import:${i + 1}`, status: 'unknown', reason: 'import-diagnostic' });
+  return unattributed;
+}
+
+function requestStatus(loaded: LoadedRequest | undefined): Pick<Item, 'status' | 'reason'> {
+  // A leaf the loader did not return is one the CLI skips (preset, placeholder, unknown kind).
+  if (!loaded) return { status: 'blocked', reason: 'runtime-skip' };
+  const { blocked, request, secretVariableNames, privateVariableNames } = loaded;
+  if (blocked) return { status: 'blocked', reason: 'runtime-refusal' };
+  const scripts = [request.preRequestScript, request.testScript].filter(Boolean);
+  if (scripts.some((script) => UNSUPPORTED_BRIDGE.test(script ?? ''))) {
+    return { status: 'unknown', reason: 'possible-unsupported-script-bridge' };
+  }
+  if (scripts.length > 0) return { status: 'unknown', reason: 'script-behavior-unknown' };
+  if (secretVariableNames?.length || privateVariableNames?.length) {
+    return { status: 'unknown', reason: 'environment-required' };
+  }
+  return { status: 'candidate', reason: 'baseline-not-run' };
+}
+
+function toItem(node: SourceNode, loaded: Map<string, LoadedRequest>): Item | undefined {
+  const leaf = node.kind === 'request' || node.kind === 'placeholder';
+  if (!leaf && node.diagnostics.length === 0 && !node.ambiguous) return undefined;
+  let state: Pick<Item, 'status' | 'reason'> = { status: 'candidate', reason: 'baseline-not-run' };
+  if (leaf) state = requestStatus(loaded.get(node.pointer));
+  // An approximated, or possibly approximated, import is never a clean candidate.
+  if (state.status === 'candidate' && node.diagnostics.length > 0) {
+    state = { status: 'unknown', reason: 'import-diagnostic' };
+  } else if (state.status === 'candidate' && node.ambiguous) {
+    state = { status: 'unknown', reason: 'ambiguous-import-diagnostic' };
   }
   return {
-    schemaVersion: 1,
-    format: loaded.format,
-    target: 'cli',
-    verification: 'not-verified',
-    verdict: items.some(({ status }) => status === 'blocked') ? 'blocked' : 'not-verified',
-    identity: 'normalised-position',
-    totals: { requests: loaded.requests.length, runtimeSkips, importDiagnostics, verified: 0 },
-    items,
+    id: node.id,
+    identity: node.identity,
+    kind: node.kind,
+    ...state,
+    ...(node.diagnostics.length > 0 ? { diagnostics: node.diagnostics } : {}),
   };
 }
 
-/** Read through one descriptor, never more than cap + 1 bytes. */
-async function readStaticInput(
-  path: string,
-  cap: number,
-  identity: { dev: number; ino: number }
-): Promise<Buffer> {
-  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
-  const handle = await open(path, flags);
-  try {
-    const info = await handle.stat();
-    if (
-      !info.isFile() ||
-      info.dev !== identity.dev ||
-      info.ino !== identity.ino ||
-      info.size > cap
-    ) {
-      throw new Error('Invalid local Postman input');
+function applyExclusions(items: Item[], exclusions: readonly MigrationExclusion[]): void {
+  const byId = new Map(items.map((item) => [item.id, item]));
+  for (const { id, explanation, approver } of exclusions) {
+    const item = byId.get(id);
+    // Only request-level items are checks. An unknown or repeated ID is a mistake, not a no-op.
+    if (!item || item.exclusion || (item.kind !== 'request' && item.kind !== 'placeholder')) {
+      throw new MigrationInputError('invalid-exclusions', 'exclusions');
     }
-    const chunks: Buffer[] = [];
-    let total = 0;
-    while (total <= cap) {
-      const chunk = Buffer.alloc(Math.min(64 * 1024, cap - total + 1));
-      const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
-      if (bytesRead === 0) return Buffer.concat(chunks, total);
-      total += bytesRead;
-      chunks.push(chunk.subarray(0, bytesRead));
-    }
-    throw new Error('Invalid local Postman input');
-  } finally {
-    await handle.close();
+    item.exclusion = { explanation, approver };
   }
 }
 
-export async function inspectPostmanMigration(source: string): Promise<MigrationPreflightReport> {
-  // Accept a repository-relative local path only. Do not try a share, remote
-  // resolver or ordinary collection fallback. CWD is the caller's input root.
-  const root = await realpath(process.cwd());
-  if (!source || isAbsolute(source) || source.includes(':') || source.includes('\0')) {
-    throw new Error('Invalid local Postman input');
+export function analyseMigration(input: MigrationAnalysisInput): MigrationPreflightReport {
+  const { collection, report } = input;
+  const nodes = sourceNodes(collection, input.declaredIds ?? new Map());
+  const unattributedDiagnostics = attributeDiagnostics(nodes, report);
+  const pointerTree = { ...collection, items: withPointerNames(collection.items ?? []) };
+  const loaded = fromPostman(pointerTree, report, false);
+  const byPointer = new Map(loaded.requests.map((r) => [`/${r.relativePath}`, r]));
+  const items = nodes.flatMap((node) => toItem(node, byPointer) ?? []);
+  applyExclusions(items, input.exclusions ?? []);
+
+  const checks = items.filter(({ kind }) => kind === 'request' || kind === 'placeholder');
+  const excluded = checks.filter(({ exclusion }) => exclusion).length;
+  const eligible = checks.length - excluded;
+  const blocked = items.some(({ status, exclusion }) => status === 'blocked' && !exclusion);
+  return {
+    schemaVersion: 1,
+    format: report.sourceVersion === '3.0' ? 'postman-v3' : 'postman-v2',
+    sourceVersion: report.sourceVersion,
+    target: 'cli',
+    // No baseline runs here, so nothing is verified: even a clean report is not a pass.
+    verification: 'not-verified',
+    verificationReason: eligible === 0 ? 'no-eligible-items' : 'baseline-not-run',
+    verdict: blocked ? 'blocked' : 'not-verified',
+    totals: {
+      declared: checks.length,
+      excluded,
+      eligible,
+      requests: loaded.requests.length,
+      runtimeSkips: items.filter(({ reason }) => reason === 'runtime-skip').length,
+      importDiagnostics: report.warnings.length,
+      verified: 0,
+    },
+    items,
+    unattributedDiagnostics,
+  };
+}
+
+/** The typed report for an input error: fixed codes only. */
+export function toInputErrorReport(error: MigrationInputError): MigrationInputErrorReport {
+  return {
+    schemaVersion: 1,
+    target: 'cli',
+    verdict: 'invalid-input',
+    error: { input: error.input, code: error.code },
+  };
+}
+
+/** Escape free text (an exclusion's note) for a Markdown table cell. */
+function cell(text: string): string {
+  return text.replace(/[\\|`*_<>[\]]/gu, '\\$&');
+}
+
+export function formatMigrationMarkdown(
+  report: MigrationPreflightReport | MigrationInputErrorReport
+): string {
+  if (report.verdict === 'invalid-input') {
+    const { input, code } = report.error;
+    return [
+      '# Postman migration preflight',
+      '',
+      `Target: CLI · Verdict: invalid-input · Input: ${input} · Reason: ${code}`,
+      '',
+    ].join('\n');
   }
-  const target = resolve(root, source);
-  const offset = relative(root, target);
-  if (offset === '..' || offset.startsWith('../') || offset.startsWith('..\\')) {
-    throw new Error('Invalid local Postman input');
-  }
-  const info = await lstat(target);
-  if (info.isSymbolicLink() || (await realpath(target)) !== target) {
-    throw new Error('Invalid local Postman input');
-  }
-  const parsed = info.isDirectory()
-    ? await importPostmanFolder(target)
-    : info.isFile()
-      ? await loadPostmanFile(target, {}, (path, cap) => readStaticInput(path, cap, info))
-      : null;
-  if (!parsed) throw new Error('Invalid local Postman input');
-  if (parsed.report.skippedSymlinks?.length) throw new Error('Invalid local Postman input');
-  const loaded = fromPostman(parsed.collection, parsed.report, false);
-  return analyseMigration({
-    ...loaded,
-    format: loaded.format === 'postman-v3' ? 'postman-v3' : 'postman-v2',
+  const { totals } = report;
+  const rows = report.items.map((item) => {
+    const exclusion = item.exclusion
+      ? `excluded by ${cell(item.exclusion.approver)}: ${cell(item.exclusion.explanation)}`
+      : '';
+    const diagnostics = item.diagnostics?.join(', ') ?? '';
+    const columns = [item.id, item.kind, item.status, item.reason, diagnostics, exclusion];
+    return `| ${columns.join(' | ')} |`;
   });
-}
-
-export function formatMigrationMarkdown(report: MigrationPreflightReport): string {
+  const unattributed = report.unattributedDiagnostics.map(
+    ({ code, reason, candidates }) =>
+      `- ${code}: ${reason}${candidates ? ` (${candidates.join(', ')})` : ''}`
+  );
+  const notes = unattributed.length > 0 ? ['', 'Unattributed import diagnostics:', ''] : [];
   return [
     '# Postman migration preflight',
     '',
-    `Target: CLI · Source: ${report.format} · Verdict: ${report.verdict}`,
+    `Target: CLI · Source: Postman ${report.sourceVersion} · Verdict: ${report.verdict} (${report.verificationReason})`,
     '',
-    `Loaded requests: ${report.totals.requests} · Runtime skips: ${report.totals.runtimeSkips} · Import diagnostics: ${report.totals.importDiagnostics} · Verified checks: 0`,
+    `Declared: ${totals.declared} · Excluded: ${totals.excluded} · Eligible: ${totals.eligible} · Verified: 0`,
     '',
-    'Static inspection only. IDs refer to normalised report positions, not source assertion IDs.',
+    `Loaded requests: ${totals.requests} · Runtime skips: ${totals.runtimeSkips} · Import diagnostics: ${totals.importDiagnostics}`,
     '',
-    '| Position | Status | Reason |',
-    '| --- | --- | --- |',
-    ...report.items.map(({ id, status, reason }) => `| ${id} | ${status} | ${reason} |`),
+    'Static inspection only: a candidate is not verified. IDs are declared Postman item IDs or',
+    'pointers into the ordered source tree, not assertion IDs.',
+    '',
+    '| Item | Kind | Status | Reason | Import diagnostics | Exclusion |',
+    '| --- | --- | --- | --- | --- | --- |',
+    ...rows,
+    ...notes,
+    ...unattributed,
     '',
   ].join('\n');
 }

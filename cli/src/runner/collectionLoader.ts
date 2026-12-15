@@ -253,7 +253,8 @@ export function fromPostman(
   report: CliPostmanImportReport,
   emitSkipNotices = true
 ): LoadedCollection {
-  // Keep value-less Postman secrets in the normal CLI secret-preflight path.
+  // Value-less secrets (v3 vault, v2.1 `type: "secret"`) stay secret names, never empty values:
+  // a request still missing one when sent is reported not sent (`--env`, `--data` or a script).
   const meta = extractMeta(c);
   return {
     meta,
@@ -338,7 +339,8 @@ function flattenInternal(
   emitSkipNotices = true
 ): { requests: LoadedRequest[]; skipped: SkippedItem[] } {
   const skipped: SkippedItem[] = [];
-  // Match the app's inheritance before flattening requests for executors.
+  // The app's run flatten (scripts, nearest-ancestor auth, Postman guard, folder variables);
+  // each leaf gets its effective auth and scripts baked in, so executors stay tree-agnostic.
   const leaves = flattenCollection(c.items ?? [], {
     rootScripts: { preRequestScript: c.preRequestScript, testScript: c.testScript },
     rootAuth: isConfiguredAuth(c.auth) ? c.auth : undefined,

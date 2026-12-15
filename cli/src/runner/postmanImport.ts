@@ -76,6 +76,14 @@ export function importPostmanDocument(
   return { collection, report };
 }
 
+async function readArchive(path: string, cap: number): Promise<Buffer> {
+  const info = await stat(path);
+  if (info.size > cap) {
+    throw new Error('Invalid Postman v3 collection: archive is too large');
+  }
+  return readFile(path);
+}
+
 /** A v3 `.zip`: archive size checked before it is read, then the shared reader. */
 export async function importPostmanZip(
   path: string,
@@ -83,7 +91,7 @@ export async function importPostmanZip(
   readInput?: typeof readCappedFile
 ): Promise<PostmanLoadResult> {
   const cap = limits.maxArchiveBytes ?? POSTMAN_V3_LIMITS.maxArchiveBytes;
-  const bytes = await (readInput ?? readCappedFile)(path, cap, 'archive');
+  const bytes = readInput ? await readInput(path, cap, 'archive') : await readArchive(path, cap);
   const files = unzipPostmanV3Archive(new Uint8Array(bytes), limits);
   const { collection, report } = importPostmanV3Files(files, { v3: { limits } });
   return { collection, report };
