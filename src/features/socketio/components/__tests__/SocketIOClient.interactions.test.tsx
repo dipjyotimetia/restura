@@ -40,6 +40,7 @@ import {
   emitWithVariables,
   replyAckWithVariables,
 } from '@/features/socketio/lib/emitWithVariables';
+import { stopEventAssertionWatcher } from '@/features/socketio/lib/eventAssertions';
 import { socketioManager } from '@/features/socketio/lib/socketioManager';
 import SocketIOClient from '../SocketIOClient';
 
@@ -538,5 +539,30 @@ describe('SocketIOClient — compose', () => {
     fireEvent.click(screen.getByRole('button', { name: /Saved/ }));
     fireEvent.click(screen.getByRole('button', { name: /Save current/ }));
     expect(conn(id).templates).toHaveLength(0);
+  });
+});
+
+describe('SocketIOClient event assertions (#936)', () => {
+  afterEach(() => stopEventAssertionWatcher());
+
+  it('badges received events, details the selected one and edits the config', () => {
+    const id = seed({
+      url: 'https://srv',
+      events: [
+        ev({
+          eventName: 'chat',
+          args: [{ text: 'hi' }],
+          assertion: { status: 'error', tests: [], errors: ['ReferenceError: x is not defined'] },
+        }),
+      ],
+    });
+    render(<SocketIOClient />);
+    expect(screen.getByTestId('message-assertion-badge')).toHaveTextContent('! err');
+    fireEvent.click(screen.getByTestId('socketio-event-row'));
+    expect(screen.getByLabelText('Assertion results')).toHaveTextContent('ReferenceError');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Event assertions' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable event assertions' }));
+    expect(conn(id).messageAssertion).toEqual({ enabled: true, script: '' });
   });
 });

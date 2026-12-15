@@ -2,7 +2,6 @@ import type * as KafkaLib from '@platformatic/kafka';
 import { ipcMain } from 'electron';
 import { IPC } from '../../../shared/channels';
 import type { KafkaAck } from '../../../types/api/protocols';
-import { errorMessage } from '../../ipc/ipc-utils';
 import {
   createValidatedEventHandler,
   type KafkaProduceBatchConfig,
@@ -13,15 +12,17 @@ import {
   KafkaProducerStreamOpenSchema,
   type KafkaProducerStreamWriteConfig,
   KafkaProducerStreamWriteSchema,
-  KafkaProduceSchema,
+  KafkaProduceTemplateSchema,
   type KafkaTransactionBeginConfig,
   KafkaTransactionBeginSchema,
   type KafkaTransactionEndConfig,
   KafkaTransactionEndSchema,
 } from '../../ipc/ipc-validators';
+import type { GrowingSecretRedactor } from '../../security/ws-handshake-auth';
 import { decodeWirePayload, encodeSchemaField } from '../kafka-serde';
 import { addTopicPartition } from './partition-pause';
 import { type KafkaRegistryClient, resolveFieldSchemaId } from './registry';
+import { kafkaError, materializeKafkaProduce } from './secret-vars';
 
 export type AppProducer = KafkaLib.Producer<Buffer, Buffer, Buffer, Buffer>;
 type AppProducerStream = KafkaLib.ProducerStream<Buffer, Buffer, Buffer, Buffer>;
@@ -40,6 +41,8 @@ export interface KafkaProducerEntry {
   idempotent: boolean;
   transactionalId?: string;
   registry?: KafkaRegistryClient;
+  /** Scrubs desktop secret variable values from results and errors (#890). */
+  redactor?: GrowingSecretRedactor;
 }
 
 async function encodeRecordField(
@@ -215,7 +218,7 @@ async function sendRecords(
       : await entry.producer.send(sendOptions);
     return { success: true, acks: acknowledgements(records, result) };
   } catch (err) {
-    return { success: false, error: errorMessage(err) };
+    return { success: false, error: kafkaError(entry, err) };
   }
 }
 
@@ -250,13 +253,24 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
     IPC.kafka.produce,
     createValidatedEventHandler(
       IPC.kafka.produce,
-      KafkaProduceSchema,
+      KafkaProduceTemplateSchema,
       async (cfg: KafkaProduceConfig, event) => {
         const entry = getEntry(cfg.connectionId, event.sender.id);
         if (!entry) return { success: false, error: 'Not connected' };
-        const result = await sendRecords(entry, [cfg.record], cfg);
+        let wire: KafkaProduceConfig;
+        try {
+          wire = await materializeKafkaProduce(cfg, entry.redactor);
+        } catch (err) {
+          return { success: false, error: kafkaError(entry, err) };
+        }
+        if (getEntry(cfg.connectionId, event.sender.id) !== entry) {
+          return { success: false, error: 'Not connected' };
+        }
+        const result = await sendRecords(entry, [wire.record], wire);
+        const ack = result.acks?.[0];
+        // The ack names the topic as written: a secret in it stays out of the transcript.
         return result.success
-          ? { success: true, ack: result.acks?.[0] }
+          ? { success: true, ack: ack && { ...ack, topic: cfg.record.topic } }
           : { success: false, error: result.error };
       }
     )
@@ -303,7 +317,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
         stream.on('error', (err: Error) => {
           if (entry.producerStream !== stream) return;
           entry.producerStream = undefined;
-          entry.producerStreamError = errorMessage(err);
+          entry.producerStreamError = kafkaError(entry, err);
           onStreamError(entry, err);
         });
         entry.producerStream = stream;
@@ -356,7 +370,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
           await endProducerStream(stream);
           return { success: true };
         } catch (err) {
-          return { success: false, error: errorMessage(err) };
+          return { success: false, error: kafkaError(entry, err) };
         }
       }
     )
@@ -400,7 +414,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
               /* ignore — reconnecting also clears it */
             }
           }
-          return { success: false, error: errorMessage(err) };
+          return { success: false, error: kafkaError(entry, err) };
         } finally {
           entry.transactionStarting = false;
         }
@@ -428,7 +442,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
         } catch (err) {
           if (transaction.completed) {
             if (entry.transaction === transaction) entry.transaction = undefined;
-            return { success: false, error: errorMessage(err) };
+            return { success: false, error: kafkaError(entry, err) };
           }
           // Fenced (e.g. INVALID_PRODUCER_EPOCH after the broker timed the
           // transaction out): the library dropped it without marking it
@@ -437,7 +451,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
             if (entry.transaction === transaction) entry.transaction = undefined;
             return {
               success: false,
-              error: `${errorMessage(err)} The broker aborted the transaction (fenced or timed out); its records were not committed. Begin a new transaction; if the broker still refuses the transactional ID (it can hold a fenced ID for a while), reconnect or use a different transactional ID.`,
+              error: `${kafkaError(entry, err)} The broker aborted the transaction (fenced or timed out); its records were not committed. Begin a new transaction; if the broker still refuses the transactional ID (it can hold a fenced ID for a while), reconnect or use a different transactional ID.`,
             };
           }
           const next =
@@ -446,7 +460,7 @@ export function registerKafkaProducerHandlers<E extends KafkaProducerEntry>(
               : 'Retry the abort, or reconnect to reset the producer.';
           return {
             success: false,
-            error: `${errorMessage(err)} The transaction is still open. ${next}`,
+            error: `${kafkaError(entry, err)} The transaction is still open. ${next}`,
           };
         }
       }

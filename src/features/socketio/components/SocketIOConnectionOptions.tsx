@@ -3,7 +3,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { Input } from '@/components/ui/input';
 import { CodeEditorFrame, ToggleField } from '@/components/ui/spatial';
-import { parseAuthJson } from '@/features/socketio/lib/socketioManager';
+import { parseAuthJson } from '@/features/socketio/lib/socketioAuth';
 import {
   type SocketIOConnection,
   type SocketIOTransport,

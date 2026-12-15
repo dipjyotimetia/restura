@@ -160,6 +160,74 @@ describe('emitWithVariables', () => {
   });
 });
 
+describe('emitWithVariables on a desktop connection (#890)', () => {
+  const handle = { kind: 'handle' as const, id: 'h-api' };
+  const desk: StreamingVariableScope = {
+    ...scope,
+    handleNames: new Set(['api']),
+    secretVariables: { api: handle },
+  };
+  let id: string;
+  let emit: ReturnType<typeof vi.spyOn>;
+  let reply: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    id = useSocketIOStore.getState().createConnection();
+    emit = vi.spyOn(socketioManager, 'emit').mockImplementation(() => {});
+    reply = vi.spyOn(socketioManager, 'replyServerAck').mockImplementation(() => {});
+    vi.spyOn(socketioManager, 'resolvesSecretsInMain').mockReturnValue(true);
+  });
+
+  afterEach(() => {
+    useSocketIOStore.getState().removeConnection(id);
+    vi.restoreAllMocks();
+  });
+
+  it('leaves desktop secret tokens for main and passes their SecretRefs', () => {
+    const out = emitWithVariables(
+      id,
+      {
+        eventName: 'auth-{{api}}',
+        args: '[{"t":"{{api}}"}]',
+        ack: false,
+        options: { volatile: true },
+      },
+      desk
+    );
+    expect(out).toEqual({ ok: true });
+    expect(emit).toHaveBeenCalledWith(id, 'auth-{{api}}', [{ t: '{{api}}' }], false, undefined, {
+      volatile: true,
+      secretVariables: { api: handle },
+    });
+    expect(useSocketIOStore.getState().connections[id]?.events).toEqual([]);
+  });
+
+  it('refuses a value that smuggles a desktop secret token, in the name or the args', () => {
+    const sneaky: StreamingVariableScope = { ...desk, values: { ...desk.values, x: '{{api}}' } };
+    const byName = emitWithVariables(id, { eventName: '{{x}}', args: '', ack: false }, sneaky);
+    expect(byName.ok ? '' : byName.error).toMatch(/^Not sent: /);
+    const byArgs = emitWithVariables(id, { eventName: 'e', args: '["{{x}}"]', ack: false }, sneaky);
+    expect(byArgs.ok ? '' : byArgs.error).toMatch(/^Not sent: /);
+    const escaped = emitWithVariables(
+      id,
+      { eventName: 'e', args: '["{{api}}","\\u007b{api}}"]', ack: false },
+      desk
+    );
+    expect(escaped.ok ? '' : escaped.error).toMatch(/^Not sent: /);
+    expect(emit).not.toHaveBeenCalled();
+  });
+
+  it('hints that a desktop secret token must sit inside a JSON string', () => {
+    const out = emitWithVariables(id, { eventName: 'e', args: '[{{api}}]', ack: false }, desk);
+    expect(out.ok ? '' : out.error).toContain('must sit inside a JSON string ("{{api}}")');
+  });
+
+  it('passes SecretRefs with an ack reply', () => {
+    expect(replyAckWithVariables(id, 'srv-1', '["{{api}}"]', desk)).toEqual({ ok: true });
+    expect(reply).toHaveBeenCalledWith(id, 'srv-1', ['{{api}}'], undefined, { api: handle });
+  });
+});
+
 describe('replyAckWithVariables', () => {
   let id: string;
   let reply: ReturnType<typeof vi.spyOn>;

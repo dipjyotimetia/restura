@@ -330,3 +330,100 @@ describe('publishWithVariables — options and error paths', () => {
     }
   });
 });
+
+describe('publishWithVariables with desktop secret variables (#890)', () => {
+  const handle = { kind: 'handle' as const, id: 'h-api' };
+  const desk: StreamingVariableScope = {
+    ...scope,
+    handleNames: new Set(['api']),
+    secretVariables: { api: handle },
+  };
+  let id: string;
+  let publish: ReturnType<typeof vi.spyOn>;
+  let request: ReturnType<typeof vi.spyOn>;
+
+  beforeEach(() => {
+    id = useMqttStore.getState().createConnection();
+    publish = vi.spyOn(mqttManager, 'publish').mockResolvedValue({ ok: true });
+    request = vi.spyOn(mqttManager, 'request').mockResolvedValue({ success: true });
+  });
+
+  afterEach(() => {
+    useMqttStore.getState().removeConnection(id);
+    vi.restoreAllMocks();
+  });
+
+  const messages = () => useMqttStore.getState().connections[id]?.messages ?? [];
+
+  it('leaves the tokens for main and passes their SecretRefs', async () => {
+    const out = await publishWithVariables(
+      id,
+      {
+        topic: 'cmd/{{api}}',
+        payload: '{"t":"{{api}}"}',
+        qos: 0,
+        retain: false,
+        contentType: 'x/{{api}}',
+        responseTopic: 'r/{{api}}',
+        userProperties: { '{{api}}': 'v-{{api}}' },
+      },
+      desk,
+      { format: 'json' }
+    );
+    expect(out).toEqual({ ok: true });
+    expect(publish).toHaveBeenCalledWith(
+      expect.objectContaining({
+        topic: 'cmd/{{api}}',
+        payload: '{"t":"{{api}}"}',
+        contentType: 'x/{{api}}',
+        responseTopic: 'r/{{api}}',
+        userProperties: { '{{api}}': 'v-{{api}}' },
+        secretVariables: { api: handle },
+      })
+    );
+    expect(messages()).toEqual([]);
+  });
+
+  it('passes SecretRefs with a request too', async () => {
+    await publishWithVariables(
+      id,
+      { topic: 'rpc/{{api}}', payload: '', qos: 0, retain: false },
+      desk,
+      {
+        request: { requestId: 'r1', timeoutMs: 1_000 },
+      }
+    );
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({ topic: 'rpc/{{api}}', secretVariables: { api: handle } })
+    );
+  });
+
+  it('does not defer a token in a hex or base64 payload', async () => {
+    const out = await publishWithVariables(
+      id,
+      { topic: 't', payload: '{{api}}', qos: 0, retain: false },
+      desk,
+      {
+        format: 'base64',
+      }
+    );
+    expect(out.ok).toBe(false);
+    expect(publish).not.toHaveBeenCalled();
+    expect(messages()[0]?.payload).toBe('Unresolved variables sent literally: {{api}}');
+  });
+
+  it('refuses a value that smuggles a desktop secret token', async () => {
+    const sneaky: StreamingVariableScope = { ...desk, values: { ...desk.values, x: '{{api}}' } };
+    const out = await publishWithVariables(
+      id,
+      { topic: 't/{{x}}', payload: '', qos: 0, retain: false },
+      sneaky
+    );
+    expect(out.ok ? '' : out.error).toMatch(/^Not sent: /);
+    expect(publish).not.toHaveBeenCalled();
+    expect(messages()[0]).toMatchObject({
+      direction: 'system',
+      error: expect.stringMatching(/^Not sent: /),
+    });
+  });
+});

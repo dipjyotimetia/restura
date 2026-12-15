@@ -6,6 +6,11 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import { CoalescingBuffer } from '@/lib/shared/streaming/coalescingBuffer';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
+  coerceAssertionConfig,
+  type MessageAssertionConfig,
+  type MessageAssertionResult,
+} from '@/lib/shared/streaming/messageAssertionState';
+import {
   migrateConnectionTemplates,
   type WebSocketMessageTemplate,
   webSocketTemplateSchema,
@@ -22,17 +27,9 @@ export type WebSocketMessageType = 'sent' | 'received' | 'system';
 export type WebSocketDataType = 'text' | 'binary';
 
 /** Outcome of the per-frame assertion script for one received frame (#931). */
-export interface FrameAssertionResult {
-  status: 'passed' | 'failed' | 'error';
-  tests: Array<{ name: string; passed: boolean; error?: string }>;
-  errors: string[];
-}
-
+export type FrameAssertionResult = MessageAssertionResult;
 /** Optional QuickJS script run against every received frame (#931). */
-export interface FrameAssertionConfig {
-  enabled: boolean;
-  script: string;
-}
+export type FrameAssertionConfig = MessageAssertionConfig;
 
 export interface WebSocketMessage {
   id: string;
@@ -158,17 +155,9 @@ interface WebSocketState {
 
 /** Migration guard: keep `frameAssertion` only when it has the expected shape. */
 function coerceFrameAssertion(conn: Record<string, unknown>): Record<string, unknown> {
-  const fa = conn.frameAssertion as { enabled?: unknown; script?: unknown } | undefined;
-  const { frameAssertion: _drop, ...rest } = conn;
-  if (
-    fa &&
-    typeof fa === 'object' &&
-    typeof fa.enabled === 'boolean' &&
-    typeof fa.script === 'string'
-  ) {
-    return { ...rest, frameAssertion: { enabled: fa.enabled, script: fa.script } };
-  }
-  return rest;
+  const { frameAssertion, ...rest } = conn;
+  const config = coerceAssertionConfig(frameAssertion);
+  return config ? { ...rest, frameAssertion: config } : rest;
 }
 
 const DEFAULT_MAX_RECONNECT_ATTEMPTS = 5;

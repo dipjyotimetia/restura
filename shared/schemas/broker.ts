@@ -16,6 +16,8 @@ const tlsSchema = z.object({
 });
 
 const payloadModeSchema = z.enum(['utf8', 'base64', 'json']);
+/** Per-message assertion script (#936). */
+const messageAssertionSchema = z.object({ enabled: z.boolean(), script: z.string() });
 const qosSchema = z.union([z.literal(0), z.literal(1), z.literal(2)]);
 
 export const kafkaRequestSchema = z.object({
@@ -61,6 +63,7 @@ export const kafkaRequestSchema = z.object({
     topics: z.array(z.string()),
     mode: z.enum(['committed', 'latest', 'earliest', 'manual', 'timestamp']),
   }),
+  messageAssertion: messageAssertionSchema.optional(),
 });
 
 const mqttPublishSchema = z.object({
@@ -123,4 +126,5 @@ export const mqttRequestSchema = z.object({
   publish: mqttPublishSchema,
   subscribe: z.object({ topicFilter: z.string(), qos: qosSchema }),
   templates: z.array(mqttPublishSchema.extend({ name: z.string() })),
+  messageAssertion: messageAssertionSchema.optional(),
 });

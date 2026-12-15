@@ -153,6 +153,25 @@ describe('FrameAssertionRunner', () => {
     runner.disposeAll();
   });
 
+  it('measures a binary frame by its bytes, not its display text', async () => {
+    const { factory, instances } = fakeFactory(async () => ok());
+    const runner = new FrameAssertionRunner(factory);
+    store().setFrameAssertion(id, { enabled: true, script: 'x' });
+    runner.sync(store().connections);
+    store().addMessage(
+      id,
+      'received',
+      '[binary]',
+      'binary',
+      new ArrayBuffer(MAX_FRAME_ASSERTION_BYTES + 1)
+    );
+    runner.sync(store().connections);
+    await runner.idle(id);
+    expect(messages(id)[0]?.assertion?.errors[0]).toMatch(/frame larger than 256 KB/);
+    expect(instances[0]?.eval).not.toHaveBeenCalled();
+    runner.disposeAll();
+  });
+
   it('recreates the sandbox after a runtime failure', async () => {
     let calls = 0;
     const { factory, instances } = fakeFactory(async () => {
