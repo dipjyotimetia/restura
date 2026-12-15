@@ -180,6 +180,7 @@ export function exportSocketIo(
     req.handshakeAuth.length > 0 || req.handshakeAuthJson ? 'handshake auth' : '',
     req.transports.length !== 2 ? 'transports' : '',
     o.forceNew ? 'forceNew' : '',
+    req.messageAssertion ? 'event assertion' : '',
   ].filter(Boolean);
   if (extras.length > 0) ctx.report.dropped('socketio-extras', name, extras.join(', '));
   const saved =

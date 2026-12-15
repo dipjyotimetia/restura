@@ -12,6 +12,7 @@ import type {
 } from '../types';
 import { authFromInternal } from './auth-from-internal';
 import { kvFromInternal, kvToInternal } from './key-value';
+import { messageAssertionFromOC, messageAssertionToOC } from './message-assertion';
 import { createSamePathIndexer, type PathKeyedEntry } from './path-keyed-extension';
 
 /**
@@ -314,6 +315,7 @@ export function socketIoToOC(name: string, r: SocketIoRequest): unknown {
           }))
         : undefined,
     options: sioOptions(r.options),
+    messageAssertion: messageAssertionToOC(r.messageAssertion),
   });
   return {
     info: defined({ type: 'socketio', name, description: r.description || undefined }),
@@ -358,6 +360,8 @@ export function socketIoEntryToInternal(entry: Obj): SocketIoRequest {
     ackTimeoutMs: optNum(o.ackTimeoutMs),
   });
   if (options) req.options = options;
+  const assertion = messageAssertionFromOC(s.messageAssertion);
+  if (assertion) req.messageAssertion = assertion;
   if (s.authMode === 'json') req.handshakeAuthMode = 'json';
   const authJson = optStr(s.authJson);
   if (authJson) req.handshakeAuthJson = authJson;

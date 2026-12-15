@@ -15,6 +15,17 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Per-message assertions for Socket.IO, MQTT and Kafka** (#936): the
+  WebSocket frame-assertion script now runs on received Socket.IO events
+  (args as a JSON array, event name in `pm.response.headers`), MQTT messages
+  (payload; topic, QoS, retain, content type as headers) and consumed Kafka
+  records (value; record headers plus `kafka-topic` / `-partition` /
+  `-offset` / `-key`), with a pass/fail badge per message and per-test
+  results for the selected one. One shared runner keeps the sandbox limits
+  identical (no variables, 256 KB cap, 50 queued per connection). The script
+  is saved with the connection and with collection presets, round-trips
+  through OpenCollection and is reported as not exported to Postman. Not run
+  by the CLI or the collection runner.
 - **Collection sync and sharing** (ADR 0047), opt-in and off by default behind
   one **Settings → General → Collection sync & sharing** toggle (shown while
   the `collections.sync` kill switch is on; Electron main enforces the same

@@ -64,6 +64,7 @@ export function socketIoPresetFromConnection(
       compress: conn.emitOptions.compress,
       ackTimeoutMs: conn.emitOptions.ackTimeoutMs,
     },
+    ...(conn.messageAssertion ? { messageAssertion: { ...conn.messageAssertion } } : {}),
   };
 }
 
@@ -112,6 +113,9 @@ export function applySocketIoPreset(connectionId: string, preset: SocketIoReques
       // 0 would time every ack out at once (the desktop IPC schema rejects it).
       ...(o.ackTimeoutMs ? { ackTimeoutMs: Math.min(o.ackTimeoutMs, 60_000) } : {}),
     });
+  }
+  if (preset.messageAssertion) {
+    set(connectionId, 'messageAssertion', { ...preset.messageAssertion });
   }
   setSocketIoComposerDraft(connectionId, { ...preset.emit });
 }

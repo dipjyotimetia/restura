@@ -13,9 +13,21 @@ import { appendToConnectionLog } from '@/lib/shared/message-cap';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
+import {
+  type MessageAssertionConfig,
+  type MessageAssertionResult,
+  sanitizeAssertionConfigs,
+} from '@/lib/shared/streaming/messageAssertionState';
 import { migrateConnectionTemplates } from '@/lib/shared/streaming/messageTemplates';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { type KafkaProduceTemplate, kafkaTemplateSchema } from '../lib/kafkaTemplates';
+import {
+  KAFKA_DEFAULT_BROWSE_LAST_N,
+  migrateKafkaV1ToV2,
+  migrateKafkaV2ToV3,
+} from './kafkaMigrations';
+
+export { KAFKA_DEFAULT_BROWSE_LAST_N, migrateKafkaV1ToV2, migrateKafkaV2ToV3 };
 
 export type KafkaSecurityProtocol = 'PLAINTEXT' | 'SASL_PLAINTEXT' | 'SASL_SSL' | 'SSL';
 export type KafkaSaslMechanism =
@@ -196,6 +208,8 @@ export interface KafkaMessage {
   commitToken?: string;
   timestamp: number;
   error?: string;
+  /** Outcome of the connection's assertion script (received records only, #936). */
+  assertion?: MessageAssertionResult;
 }
 
 /**
@@ -204,9 +218,6 @@ export interface KafkaMessage {
  * the behaviour every connection had before browse mode existed.
  */
 export type KafkaConsumerMembership = 'browse' | 'group';
-
-/** Default "last N per partition" for a fresh browse. */
-export const KAFKA_DEFAULT_BROWSE_LAST_N = 50;
 
 export interface KafkaConsumerState {
   membership?: KafkaConsumerMembership;
@@ -264,6 +275,8 @@ export interface KafkaConnection {
   messages: KafkaMessage[];
   /** Saved produces (stored unresolved; `{{var}}` resolves at send time). */
   templates?: KafkaProduceTemplate[];
+  /** QuickJS assertion script run on every consumed record (#936). */
+  messageAssertion?: MessageAssertionConfig;
   /** Runtime only: entries evicted by the 1,000-entry cap since the last clear. */
   droppedCount?: number;
   createdAt: number;
@@ -382,63 +395,6 @@ function makeDefaultConnection(
     messages: [],
     templates: [],
     createdAt: Date.now(),
-  };
-}
-
-export function migrateKafkaV1ToV2(state: unknown): unknown {
-  if (!state || typeof state !== 'object') return state;
-  const root = state as { connections?: Record<string, KafkaConnection> };
-  if (!root.connections) return state;
-  return {
-    ...root,
-    connections: Object.fromEntries(
-      Object.entries(root.connections).map(([id, connection]) => [
-        id,
-        {
-          ...connection,
-          consumer: {
-            ...connection.consumer,
-            mode: connection.consumer.fromBeginning ? 'earliest' : 'latest',
-            fallbackMode: 'latest',
-            commitPolicy: 'auto',
-            isolation: 'read-uncommitted',
-            groupProtocol: 'classic',
-          },
-        },
-      ])
-    ),
-  };
-}
-
-/**
- * v3 adds `membership`. A connection whose group id was changed from the
- * generated `restura-<id8>` default was deliberately pointed at a group, so it
- * stays in group mode. Untouched defaults move to browse — the side-effect-free
- * default for new tabs — and a `committed` start (meaningless without a group)
- * becomes "last N per partition".
- */
-export function migrateKafkaV2ToV3(state: unknown): unknown {
-  if (!state || typeof state !== 'object') return state;
-  const root = state as { connections?: Record<string, KafkaConnection> };
-  if (!root.connections) return state;
-  return {
-    ...root,
-    connections: Object.fromEntries(
-      Object.entries(root.connections).map(([key, connection]) => {
-        const consumer = connection.consumer;
-        if (!consumer || consumer.membership) return [key, connection];
-        const id = connection.id ?? key;
-        if (consumer.groupId !== `restura-${id.slice(0, 8)}`) {
-          return [key, { ...connection, consumer: { ...consumer, membership: 'group' } }];
-        }
-        const browse: KafkaConsumerState = { ...consumer, membership: 'browse' };
-        if (consumer.mode === 'committed') {
-          browse.mode = 'last-n';
-          browse.lastN = KAFKA_DEFAULT_BROWSE_LAST_N;
-        }
-        return [key, { ...connection, consumer: browse }];
-      })
-    ),
   };
 }
 
@@ -641,6 +597,7 @@ export const useKafkaStore = create<KafkaState>()(
           apply: (state) => ({ state: migrateConnectionTemplates(state, kafkaTemplateSchema) }),
         },
       ],
+      onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [

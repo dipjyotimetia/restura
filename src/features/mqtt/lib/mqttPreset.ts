@@ -115,6 +115,7 @@ export function mqttPresetFromConnection(
     },
     subscribe: { topicFilter: draft.subTopic, qos: draft.subQos },
     templates: conn.templates.map(templateToPreset),
+    ...(conn.messageAssertion ? { messageAssertion: { ...conn.messageAssertion } } : {}),
   };
 }
 
@@ -136,6 +137,7 @@ export function applyMqttPreset(connectionId: string, preset: MqttRequest): void
     sessionExpiryInterval: c.sessionExpiryInterval,
     connectProperties: c.connectProperties ? { ...c.connectProperties } : undefined,
     templates: preset.templates.map((t) => ({ ...t, id: newTemplateId() })),
+    ...(preset.messageAssertion ? { messageAssertion: { ...preset.messageAssertion } } : {}),
   });
   store.updateTls(connectionId, c.tls ? { ...c.tls } : undefined);
   store.updateLwt(connectionId, c.lwt ? { ...c.lwt } : undefined);

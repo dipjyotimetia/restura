@@ -4,6 +4,11 @@ import { persist } from 'zustand/middleware';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import {
+  type MessageAssertionConfig,
+  type MessageAssertionResult,
+  sanitizeAssertionConfigs,
+} from '@/lib/shared/streaming/messageAssertionState';
+import {
   migrateConnectionTemplates,
   type SocketIOEmitTemplate,
   socketIOTemplateSchema,
@@ -50,6 +55,8 @@ export interface SocketIOEvent {
   /** True once the user has answered the server-requested ack. */
   serverAckReplied?: boolean;
   timestamp: number;
+  /** Outcome of the connection's assertion script (received events only, #936). */
+  assertion?: MessageAssertionResult;
 }
 
 export interface SocketIOConnection {
@@ -81,6 +88,8 @@ export interface SocketIOConnection {
   subscribedEvents: string[];
   /** Saved emits, stored unresolved — `{{var}}` is substituted at emit time. */
   templates: SocketIOEmitTemplate[];
+  /** QuickJS assertion script run on every received event (#936). */
+  messageAssertion?: MessageAssertionConfig;
   createdAt: number;
   lastConnectedAt?: number;
 }
@@ -560,6 +569,7 @@ export const useSocketIOStore = create<SocketIOState>()(
           }),
         },
       ],
+      onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, c]) => [

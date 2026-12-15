@@ -51,6 +51,7 @@ export function exportMqtt(
     c.username ? 'username' : '',
     c.tls ? 'TLS' : '',
     c.sessionExpiryInterval !== undefined ? 'session expiry' : '',
+    req.messageAssertion ? 'message assertion' : '',
   ].filter(Boolean);
   if (extras.length > 0) ctx.report.dropped('mqtt-extras', name, extras.join(', '));
   if (arr(sidecar?.response).length > 0) ctx.report.dropped('examples', name);
@@ -133,6 +134,7 @@ export function exportKafka(
     c.idempotent ? 'idempotence' : '',
     c.transactionalId ? 'transactional id' : '',
     req.consume.groupId ? 'group id' : '',
+    req.messageAssertion ? 'record assertion' : '',
   ].filter(Boolean);
   if (extras.length > 0) ctx.report.dropped('kafka-extras', name, extras.join(', '));
   if (req.description) ctx.report.dropped('description', name);

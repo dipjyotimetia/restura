@@ -5,6 +5,10 @@ import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAn
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
+  MessageAssertionBadge,
+  MessageAssertionDetails,
+} from '@/components/shared/messageLog/MessageAssertionControls';
+import {
   DroppedNotice,
   FreezeToggle,
   JumpToLatestPill,
@@ -44,8 +48,16 @@ import {
   countConfiguredOptions,
   SocketIOConnectionOptions,
 } from '@/features/socketio/components/SocketIOConnectionOptions';
+import {
+  argsSize,
+  DirTag,
+  formatArgs,
+  previewArgs,
+  SocketIOEventAssertionButton,
+} from '@/features/socketio/components/SocketIOEventParts';
 import { connectWithVariables } from '@/features/socketio/lib/connectWithVariables';
 import { type EmitInput, emitWithVariables } from '@/features/socketio/lib/emitWithVariables';
+import { startEventAssertionWatcher } from '@/features/socketio/lib/eventAssertions';
 import { filterSocketIOEvents } from '@/features/socketio/lib/eventFilter';
 import {
   socketioExportName,
@@ -54,7 +66,6 @@ import {
 import { parseAuthJson, socketioManager } from '@/features/socketio/lib/socketioManager';
 import {
   SOCKETIO_CONNECTION_OPTION_DEFAULTS,
-  type SocketIOEventDirection,
   type SocketIOEventFilter,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
@@ -80,98 +91,6 @@ import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSyn
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn, formatUptime, keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useActiveTabId } from '@/store/selectors';
-
-function formatArgs(args: unknown[]): string {
-  if (args.length === 0) return '';
-  if (args.length === 1) {
-    try {
-      return JSON.stringify(args[0], null, 2);
-    } catch {
-      return String(args[0]);
-    }
-  }
-  try {
-    return JSON.stringify(args, null, 2);
-  } catch {
-    return args.map(String).join(', ');
-  }
-}
-
-function previewArgs(args: unknown[]): string {
-  if (args.length === 0) return '';
-  try {
-    const flat = JSON.stringify(args.length === 1 ? args[0] : args);
-    return flat.length > 240 ? `${flat.slice(0, 240)}…` : flat;
-  } catch {
-    return args.map(String).join(', ');
-  }
-}
-
-function argsSize(args: unknown[]): string {
-  let s = '';
-  try {
-    s = JSON.stringify(args);
-  } catch {
-    s = args.map(String).join(',');
-  }
-  const bytes = new Blob([s]).size;
-  if (bytes < 1024) return `${bytes} B`;
-  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-  return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
-}
-
-function DirTag({ direction }: { direction: SocketIOEventDirection }) {
-  if (direction === 'sent') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-proto-ws)',
-          background: 'color-mix(in srgb, var(--color-proto-ws) 16%, transparent)',
-        }}
-      >
-        → tx
-      </span>
-    );
-  }
-  if (direction === 'received') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-success)',
-          background: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-        }}
-      >
-        ← rx
-      </span>
-    );
-  }
-  if (direction === 'ack') {
-    return (
-      <span
-        className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-        style={{
-          color: 'var(--color-warning)',
-          background: 'color-mix(in srgb, var(--color-warning) 16%, transparent)',
-        }}
-      >
-        ack
-      </span>
-    );
-  }
-  return (
-    <span
-      className="inline-flex items-center gap-1 rounded-sp-chip px-1.5 h-5 font-mono font-bold text-sp-9"
-      style={{
-        color: 'var(--color-neutral)',
-        background: 'color-mix(in srgb, var(--color-neutral) 14%, transparent)',
-      }}
-    >
-      sys
-    </span>
-  );
-}
 
 function UptimeStat({ connectedAt, isConnected }: { connectedAt?: number; isConnected: boolean }) {
   const [now, setNow] = useState(Date.now());
@@ -237,6 +156,7 @@ function SocketIOClient() {
   const [configOpenOverride, setConfigOpenOverride] = useState<boolean | null>(null);
 
   useEffect(() => {
+    startEventAssertionWatcher(); // app-wide, idempotent: covers background tabs (#936)
     if (activeTabId) ensureConnectionForTab(activeTabId);
   }, [activeTabId, ensureConnectionForTab]);
 
@@ -503,6 +423,7 @@ function SocketIOClient() {
               </SelectContent>
             </Select>
             <FreezeToggle frozen={frozen} newCount={newCount} onChange={setFrozen} />
+            <SocketIOEventAssertionButton connection={connection} />
             <LogExportMenu
               entries={() => socketioToLogEntries(filteredEvents)}
               name={socketioExportName(connection.url)}
@@ -580,19 +501,22 @@ function SocketIOClient() {
                       {event.eventName}
                     </span>
                     <span className="text-sp-dim text-sp-11">{argsSize(event.args)}</span>
-                    <span className="truncate text-sp-12 text-sp-text">
-                      {event.serverAckId && (
-                        <span
-                          className="mr-1.5 font-bold text-sp-11"
-                          style={{ color: 'var(--color-warning)' }}
-                          title="The server requested an acknowledgement"
-                        >
-                          {event.serverAckReplied ? 'ACKED' : 'ACK?'}
-                        </span>
-                      )}
-                      {event.ackId
-                        ? `ack:${event.ackStatus ?? 'pending'} ${previewArgs(event.args)}`
-                        : previewArgs(event.args)}
+                    <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
+                      <span className="truncate">
+                        {event.serverAckId && (
+                          <span
+                            className="mr-1.5 font-bold text-sp-11"
+                            style={{ color: 'var(--color-warning)' }}
+                            title="The server requested an acknowledgement"
+                          >
+                            {event.serverAckReplied ? 'ACKED' : 'ACK?'}
+                          </span>
+                        )}
+                        {event.ackId
+                          ? `ack:${event.ackStatus ?? 'pending'} ${previewArgs(event.args)}`
+                          : previewArgs(event.args)}
+                      </span>
+                      <MessageAssertionBadge result={event.assertion} />
                     </span>
                   </button>
                 );
@@ -628,6 +552,7 @@ function SocketIOClient() {
             <div className="flex-1 min-h-0 overflow-hidden p-2">
               {selectedEvent ? (
                 <CodeEditorFrame gutter={false} className="h-full">
+                  <MessageAssertionDetails result={selectedEvent.assertion} />
                   <pre className="whitespace-pre-wrap break-words text-sp-12 text-sp-text">
                     {formatArgs(selectedEvent.args) || '(no args)'}
                   </pre>
