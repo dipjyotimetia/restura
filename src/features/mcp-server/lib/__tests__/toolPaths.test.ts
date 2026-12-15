@@ -395,6 +395,39 @@ describe('import_collection', () => {
     expect(card.details.join('\n')).toMatch(/one.*test script/s);
     expect((await pending).ok).toBe(false);
   });
+
+  it('names import warnings on the card and in the result (#909)', async () => {
+    setSettings({ approvalMode: 'ask-every-change' });
+    const doc = {
+      _type: 'export',
+      __export_format: 4,
+      resources: [
+        { _id: 'wrk_1', _type: 'workspace', name: 'Live' },
+        {
+          _id: 'ws-req_1',
+          _type: 'websocket_request',
+          name: 'Feed',
+          url: 'wss://x.test',
+          parentId: 'wrk_1',
+        },
+        {
+          _id: 'socketio-req_1',
+          _type: 'socketio_request',
+          name: 'Rooms',
+          url: 'https://x.test',
+          parentId: 'wrk_1',
+        },
+      ],
+    };
+    const pending = run('import_collection', { format: 'insomnia', content: JSON.stringify(doc) });
+    const line =
+      '1 Socket.IO request from Insomnia was imported as HTTP (protocol-specific data was dropped): "Rooms"';
+    expect((await answer('approved')).details).toContain(`Import warning: ${line}`);
+    expect(data<{ warnings: string[]; requestCount: number }>(await pending)).toMatchObject({
+      warnings: [line],
+      requestCount: 2,
+    });
+  });
 });
 
 describe('environment tools', () => {

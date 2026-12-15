@@ -111,6 +111,34 @@ describe('SocketIoConnectSchema', () => {
   });
 });
 
+describe('SocketIoConnectSchema with desktop secret variables (#890)', () => {
+  const secretVariables = { ns: { kind: 'handle', id: 'h-ns' } };
+
+  it('lets a token stand in the namespace and path only when SecretRefs come with it', () => {
+    const cfg = {
+      connectionId: 'c',
+      url: 'https://example.com',
+      namespace: '{{ns}}',
+      path: '{{ns}}',
+    };
+    expect(SocketIoConnectSchema.safeParse(cfg).success).toBe(false);
+    expect(SocketIoConnectSchema.safeParse({ ...cfg, secretVariables }).success).toBe(true);
+  });
+
+  it('still rejects an unsafe namespace or path that holds no token', () => {
+    for (const bad of [{ namespace: '/chat;x' }, { path: 'socket.io' }]) {
+      expect(
+        SocketIoConnectSchema.safeParse({
+          connectionId: 'c',
+          url: 'https://example.com',
+          secretVariables,
+          ...bad,
+        }).success
+      ).toBe(false);
+    }
+  });
+});
+
 describe('SocketIoEmitSchema', () => {
   it('accepts a simple emit', () => {
     expect(

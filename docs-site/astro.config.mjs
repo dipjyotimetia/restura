@@ -169,6 +169,19 @@ export default defineConfig({
           label: 'Architecture',
           items: [
             { label: 'Overview', slug: 'architecture/overview' },
+            {
+              label: 'Learn with state machines',
+              collapsed: true,
+              items: [
+                { label: 'Learning map', slug: 'architecture/learning' },
+                { label: 'HTTP and GraphQL', slug: 'architecture/learning/http-graphql' },
+                { label: 'gRPC and MCP', slug: 'architecture/learning/grpc-mcp' },
+                { label: 'Streaming protocols', slug: 'architecture/learning/streams' },
+                { label: 'AI assistant and AI Lab', slug: 'architecture/learning/ai-lab' },
+                { label: 'Shared features', slug: 'architecture/learning/shared-features' },
+                { label: 'Run the TLA+ models', slug: 'architecture/learning/model-checking' },
+              ],
+            },
             { label: 'Shared protocol layer', slug: 'architecture/shared-protocol' },
             { label: 'Security model', slug: 'architecture/security' },
             {

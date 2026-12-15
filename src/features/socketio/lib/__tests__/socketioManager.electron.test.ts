@@ -202,6 +202,31 @@ describe('socketioManager (desktop IPC path)', () => {
     expect(lastEvent()).toMatchObject({ direction: 'sent', eventName: 'plain' });
   });
 
+  it('hands desktop secret variables to main with the connect, emit and ack reply (#890)', () => {
+    const secretVariables = { tok: { kind: 'handle' as const, id: 'h-tok' } };
+    expect(socketioManager.resolvesSecretsInMain(id)).toBe(false);
+    socketioManager.connect(id, { auth: { t: '{{tok}}' }, secretVariables });
+    expect(socketioManager.resolvesSecretsInMain(id)).toBe(true);
+    expect(api.socketio.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ auth: { t: '{{tok}}' }, secretVariables })
+    );
+    socketioManager.emit(id, 'e', ['{{tok}}'], false, undefined, { secretVariables });
+    expect(api.socketio.emit).toHaveBeenCalledWith({
+      connectionId: id,
+      eventName: 'e',
+      args: ['{{tok}}'],
+      secretVariables,
+    });
+    expect(lastEvent()).toMatchObject({ direction: 'sent', args: ['{{tok}}'] });
+    socketioManager.replyServerAck(id, 'srv-9', ['{{tok}}'], undefined, secretVariables);
+    expect(api.socketio.replyAck).toHaveBeenCalledWith({
+      connectionId: id,
+      serverAckId: 'srv-9',
+      args: ['{{tok}}'],
+      secretVariables,
+    });
+  });
+
   it('reports a rejected or failed connect and drops the IPC listeners', async () => {
     api.socketio.connect.mockResolvedValueOnce({ success: false, error: 'denied by policy' });
     socketioManager.connect(id);

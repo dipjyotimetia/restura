@@ -6,6 +6,7 @@ import type {
   AuthConfig,
   Collection,
   CollectionItem,
+  CollectionRequest,
   Environment,
   FormDataItem,
   HttpRequest,
@@ -16,8 +17,24 @@ import type {
   KeyValue,
 } from '@/types';
 import { guardLostAuth, type LostAuth } from './hoppscotch';
+import { convertInsomniaAuth } from './insomniaAuth';
+import {
+  convertInsomniaGrpc,
+  convertInsomniaWebSocket,
+  type InsomniaProtoFile,
+  type InsomniaStreamKind,
+  insomniaV4Kind,
+  insomniaV4Requests,
+  insomniaV4StreamParts,
+  insomniaV5Kind,
+} from './insomniaStreaming';
+import {
+  translateInsomniaTemplate,
+  translateQuietly,
+  translateTemplated,
+} from './insomniaTemplate';
 import { importInsomniaV4Environments } from './insomniaV4Environments';
-import { insomniaV4Requests, insomniaV5Downgrades } from './protocolDowngrades';
+import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
 import { coerceHttpMethod, type ImportResult, type ImportWarning } from './types';
 
 /**
@@ -74,7 +91,8 @@ function importInsomniaV4(
   }
 
   const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
-  const requests = insomniaV4Requests(insomniaData.resources, warnings); // + gRPC / WS (#909)
+  const requests = insomniaV4Requests(insomniaData.resources); // + gRPC / WS / Socket.IO (#909)
+  const streamParts = insomniaV4StreamParts(insomniaData.resources as unknown as RawNode[]);
   const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
   const environments = insomniaData.resources.filter((r) => r._type === 'environment');
 
@@ -131,8 +149,16 @@ function importInsomniaV4(
   };
 
   const requestItems: CollectionItem[] = [];
+  const requestLost: Array<LostAuth | undefined> = [];
   requests.forEach((req) => {
-    const request = convertRequest(req, warnings);
+    const { request, lost } = convertNode(
+      req as unknown as RawNode,
+      insomniaV4Kind(req._type),
+      streamParts.protoFiles,
+      streamParts.payloads.get(req._id),
+      warnings
+    );
+    requestLost.push(lost);
     const item: CollectionItem = {
       id: uuidv4(),
       name: req.name || 'Unnamed Request',
@@ -189,7 +215,7 @@ function importInsomniaV4(
     if (!item) return;
     guardLostAuth(
       item,
-      insomniaLostAuth(req.authentication, (item.request as HttpRequest | undefined)?.auth),
+      requestLost[index],
       'Insomnia',
       item.name,
       nearestAuthedAncestor(req.parentId),
@@ -200,7 +226,7 @@ function importInsomniaV4(
   return {
     collection,
     environments: importedEnvironments.length > 0 ? importedEnvironments : undefined,
-    warnings,
+    warnings: mergeProtocolDowngrades(warnings),
   };
 }
 
@@ -209,7 +235,6 @@ function importInsomniaV4(
 // ---------------------------------------------------------------------------
 
 function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): ImportResult {
-  warnings.push(...insomniaV5Downgrades(doc.collection ?? []));
   const items = (doc.collection ?? []).map((node) => mapV5Item(node, warnings, undefined));
 
   const collection: Collection = {
@@ -242,7 +267,7 @@ function importInsomniaV5(doc: InsomniaV5Document, warnings: ImportWarning[]): I
   return {
     collection,
     environments: importedEnvironments.length > 0 ? importedEnvironments : undefined,
-    warnings,
+    warnings: mergeProtocolDowngrades(warnings),
   };
 }
 
@@ -267,15 +292,46 @@ function mapV5Item(
     const lost = insomniaLostAuth(node.authentication, folder.auth);
     return guardLostAuth(folder, lost, 'Insomnia', name, authSource, warnings);
   }
-  const request = convertRequest(node, warnings);
+  const raw = node as RawNode;
+  const kind = insomniaV5Kind(raw);
+  const { request, lost } = convertNode(raw, kind, undefined, raw.body, warnings);
   const item: CollectionItem = {
     id: uuidv4(),
     name: node.name || 'Unnamed Request',
     type: 'request',
     request,
   };
-  const lost = insomniaLostAuth(node.authentication, request.auth);
   return guardLostAuth(item, lost, 'Insomnia', item.name, authSource, warnings);
+}
+
+type RawNode = InsomniaRequestLike & Record<string, unknown>;
+
+/**
+ * Any Insomnia request node → a Restura request, and why its auth was lost.
+ * gRPC and WebSocket map natively (#909); Insomnia gRPC requests send no
+ * auth, so one below an authenticated folder is guarded as "No Auth".
+ */
+function convertNode(
+  node: RawNode,
+  kind: InsomniaStreamKind | undefined,
+  protoFiles: ReadonlyMap<string, InsomniaProtoFile> | undefined,
+  payload: unknown,
+  warnings: ImportWarning[]
+): { request: CollectionRequest; lost: LostAuth | undefined } {
+  if (kind === 'grpc') {
+    return {
+      request: convertInsomniaGrpc(node, protoFiles, warnings),
+      lost: { kind: 'explicit-none' },
+    };
+  }
+  if (kind === 'socketio') {
+    warnings.push(protocolDowngrade('Insomnia', kind, node.name || 'Unnamed Request'));
+  }
+  const request =
+    kind === 'websocket'
+      ? convertInsomniaWebSocket(node, payload, warnings)
+      : convertRequest(node, warnings);
+  return { request, lost: insomniaLostAuth(node.authentication, request.auth) };
 }
 
 /**
@@ -329,11 +385,7 @@ function convertFolderDefaults(
 ): Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> {
   const name = source.name || 'Unnamed Folder';
   const defaults: Pick<CollectionItem, 'auth' | 'preRequestScript' | 'testScript'> = {};
-  const auth = convertInsomniaAuth(
-    translateDeep(source.authentication, () => {}),
-    name,
-    warnings
-  );
+  const auth = convertInsomniaAuth(translateQuietly(source.authentication), name, warnings);
   if (auth.type !== 'none') defaults.auth = auth;
   const { preRequest, afterResponse } = insomniaScripts(source);
   if (preRequest) defaults.preRequestScript = preRequest;
@@ -388,65 +440,16 @@ function objectToKeyValues(data: Record<string, unknown>, prefix = ''): KeyValue
   });
 }
 
-// `{{ _.name }}`, `{{_.a.b}}`, `{{ _['name'] }}`, `{{ _["name"] }}`
-const INSOMNIA_ENV_VAR =
-  /\{\{\s*_(?:\.([A-Za-z_$][\w$-]*(?:\.[A-Za-z_$][\w$-]*)*)|\[\s*(['"])([^'"]+)\2\s*\])\s*\}\}/g;
-
-/**
- * Translate Insomnia's Nunjucks environment references to Restura's
- * `{{name}}` syntax. Anything else Nunjucks-only (template tags such as
- * `{% response %}` / `{% uuid %}`, filters, expressions) is kept verbatim.
- */
-export function translateInsomniaTemplate(text: string): string {
-  return text.replace(
-    INSOMNIA_ENV_VAR,
-    (_match, dotted: string | undefined, _quote, bracketed: string | undefined) =>
-      `{{${dotted ?? bracketed}}}`
-  );
-}
-
-/** Nunjucks the translation left in place: template tags and `_.`-expressions. */
-function hasUntranslatedTemplate(text: string): boolean {
-  return /\{%[\s\S]*?%\}|\{\{\s*_[.[]/.test(text);
-}
-
-/** Translate every string inside an Insomnia value (strings, arrays, objects). */
-function translateDeep<T>(value: T, onString: (text: string) => void): T {
-  if (typeof value === 'string') {
-    const translated = translateInsomniaTemplate(value);
-    onString(translated);
-    return translated as T;
-  }
-  if (Array.isArray(value)) return value.map((entry) => translateDeep(entry, onString)) as T;
-  if (value && typeof value === 'object') {
-    return Object.fromEntries(
-      Object.entries(value).map(([key, entry]) => [key, translateDeep(entry, onString)])
-    ) as T;
-  }
-  return value;
-}
-
 function convertRequest(source: InsomniaRequestLike, warnings: ImportWarning[]): HttpRequest {
   const name = source.name || 'Unnamed Request';
   // Scripts are JavaScript, not templates: translate only the request fields.
   const { scripts, preRequestScript, afterResponseScript, ...templated } = source;
-  let untranslated = false;
   const raw: InsomniaRequestLike = {
-    ...translateDeep(templated, (text) => {
-      untranslated ||= hasUntranslatedTemplate(text);
-    }),
+    ...translateTemplated(templated, name, warnings),
     ...(scripts ? { scripts } : {}),
     ...(preRequestScript !== undefined ? { preRequestScript } : {}),
     ...(afterResponseScript !== undefined ? { afterResponseScript } : {}),
   };
-  if (untranslated) {
-    warnings.push({
-      kind: 'unmodelled-construct',
-      construct: 'insomnia-template-tag',
-      requestName: name,
-      detail: 'Insomnia template tags ({% … %}) or Nunjucks expressions were kept verbatim',
-    });
-  }
   const httpRequest: HttpRequest = {
     id: uuidv4(),
     name,
@@ -558,117 +561,4 @@ function convertInsomniaGraphqlBody(text: string | undefined): HttpRequest['body
       ? { graphqlOperationName: operationName }
       : {}),
   };
-}
-
-/**
- * Pull a string field out of Insomnia's free-form authentication object.
- * Insomnia stores everything as `[key: string]: unknown` so we narrow here.
- */
-function getAuthString(auth: Record<string, unknown>, key: string): string | undefined {
-  const v = auth[key];
-  return typeof v === 'string' && v.length > 0 ? v : undefined;
-}
-
-/**
- * Map an Insomnia OAuth2 `grantType` to our internal enum. Insomnia's
- * `implicit` / `refresh_token` aren't modeled here — return undefined and let
- * the runtime fall back to the default rather than passing an out-of-enum value
- * through, which would fail collectionSchema validation and sink the whole import.
- */
-function mapInsomniaGrantType(
-  g: string | undefined
-): NonNullable<AuthConfig['oauth2']>['grantType'] {
-  switch (g) {
-    case 'authorization_code':
-      return 'authorization_code';
-    case 'client_credentials':
-      return 'client_credentials';
-    case 'password':
-      return 'password';
-    default:
-      return undefined;
-  }
-}
-
-function convertInsomniaAuth(
-  auth:
-    | {
-        type?: string;
-        [key: string]: unknown;
-      }
-    | undefined,
-  requestName: string,
-  warnings: ImportWarning[]
-): AuthConfig {
-  // Insomnia's "Enabled" toggle off: the scheme is configured but not sent.
-  if (!auth?.type || auth.disabled === true) return { type: 'none' };
-
-  switch (auth.type) {
-    case 'none':
-      // Explicit no-auth (our own exporter and some Insomnia versions emit
-      // this) — not an unsupported scheme, so no warning.
-      return { type: 'none' };
-    case 'basic':
-      return {
-        type: 'basic',
-        basic: {
-          username: getAuthString(auth, 'username') ?? '',
-          password: getAuthString(auth, 'password') ?? '',
-        },
-      };
-    case 'bearer':
-      return {
-        type: 'bearer',
-        bearer: { token: getAuthString(auth, 'token') ?? '' },
-      };
-    case 'apikey':
-      return {
-        type: 'api-key',
-        apiKey: {
-          key: getAuthString(auth, 'key') ?? '',
-          value: getAuthString(auth, 'value') ?? '',
-          in: getAuthString(auth, 'addTo') === 'queryParams' ? 'query' : 'header',
-        },
-      };
-    case 'oauth2': {
-      // Preserve every documented OAuth2 flow field so users don't have to
-      // re-enter the entire flow configuration after import.
-      const oauth2: NonNullable<AuthConfig['oauth2']> = {
-        accessToken: getAuthString(auth, 'accessToken') ?? '',
-      };
-      const grantType = mapInsomniaGrantType(getAuthString(auth, 'grantType'));
-      if (grantType) oauth2.grantType = grantType;
-      const clientId = getAuthString(auth, 'clientId');
-      if (clientId) oauth2.clientId = clientId;
-      const clientSecret = getAuthString(auth, 'clientSecret');
-      if (clientSecret) oauth2.clientSecret = clientSecret;
-      const tokenUrl = getAuthString(auth, 'accessTokenUrl') ?? getAuthString(auth, 'tokenUrl');
-      if (tokenUrl) oauth2.tokenUrl = tokenUrl;
-      const authorizationUrl = getAuthString(auth, 'authorizationUrl');
-      if (authorizationUrl) oauth2.authorizationUrl = authorizationUrl;
-      const scope = getAuthString(auth, 'scope');
-      if (scope) oauth2.scope = scope;
-      const redirectUri = getAuthString(auth, 'redirectUri') ?? getAuthString(auth, 'redirectUrl');
-      if (redirectUri) oauth2.redirectUri = redirectUri;
-      // Password grant only
-      const username = getAuthString(auth, 'username');
-      if (username) oauth2.username = username;
-      const password = getAuthString(auth, 'password');
-      if (password) oauth2.password = password;
-      return { type: 'oauth2', oauth2 };
-    }
-    case 'digest':
-      return {
-        type: 'digest',
-        digest: {
-          username: getAuthString(auth, 'username') ?? '',
-          password: getAuthString(auth, 'password') ?? '',
-        },
-      };
-    default:
-      // Unsupported auth (oauth1, ntlm, awsv4, hawk, …) — surface as a warning
-      // rather than silently dropping it.
-      warnings.push({ kind: 'unsupported-auth', authType: auth.type, requestName });
-      return { type: 'none' };
-  }
 }

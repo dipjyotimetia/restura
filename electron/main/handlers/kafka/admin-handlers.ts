@@ -3,7 +3,6 @@ import { ipcMain } from 'electron';
 import type { ZodType } from 'zod';
 import { IPC } from '../../../shared/channels';
 import { type KeyedRateLimiter, rateLimited } from '../../ipc/ipc-rate-limiter';
-import { errorMessage } from '../../ipc/ipc-utils';
 import {
   createValidatedEventHandler,
   type KafkaAlterQuotasConfig,
@@ -30,6 +29,7 @@ import {
   KafkaListTopicsSchema,
   KafkaResetGroupOffsetsSchema,
 } from '../../ipc/ipc-validators';
+import type { GrowingSecretRedactor } from '../../security/ws-handshake-auth';
 import {
   computeGroupLag,
   flattenConfigDescriptions,
@@ -37,11 +37,13 @@ import {
   topicWatermarks,
 } from '../kafka-serde';
 import { deleteGroupOffsets, resetGroupOffsets } from './offset-reset';
+import { kafkaError, redactKafka } from './secret-vars';
 
 type Admin = KafkaLib.Admin;
 
 export interface KafkaAdminEntry {
   clientOptions: KafkaLib.AdminOptions;
+  redactor?: GrowingSecretRedactor;
 }
 
 interface AdminDependencies {
@@ -71,9 +73,10 @@ export function registerKafkaAdminHandlers(deps: AdminDependencies): void {
     if (!entry) return { success: false, error: 'Not connected' };
     const admin = new (getKafka().Admin)(entry.clientOptions);
     try {
-      return { success: true, ...(await fn(admin)) };
+      // A secret broker host or topic can surface in results and errors (#890).
+      return { success: true, ...redactKafka(await fn(admin), entry.redactor) };
     } catch (err) {
-      return { success: false, error: errorMessage(err) };
+      return { success: false, error: kafkaError(entry, err) };
     } finally {
       try {
         await Promise.resolve(admin.close());

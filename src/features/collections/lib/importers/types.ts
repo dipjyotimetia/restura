@@ -77,11 +77,12 @@ export function summarizeWarnings(
   return Array.from(groups.entries()).map(([kind, ws]) => ({
     kind,
     count: ws.length,
-    sample: describeWarning(ws[0]!),
+    sample: describeImportWarning(ws[0]!),
   }));
 }
 
-function describeWarning(w: ImportWarning): string {
+/** One readable line per warning, naming the affected item (also used by the MCP import tool). */
+export function describeImportWarning(w: ImportWarning): string {
   switch (w.kind) {
     case 'unrecognized-body':
       return `Body shape not recognized in request "${w.requestName}"`;

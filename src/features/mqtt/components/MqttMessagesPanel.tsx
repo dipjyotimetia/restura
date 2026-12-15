@@ -3,6 +3,11 @@ import { Search, Trash2 } from 'lucide-react';
 import { memo, type ReactNode, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
+  MessageAssertionBadge,
+  MessageAssertionButton,
+  MessageAssertionDetails,
+} from '@/components/shared/messageLog/MessageAssertionControls';
+import {
   DroppedNotice,
   JumpToLatestPill,
   LogExportMenu,
@@ -14,16 +19,43 @@ import { CodeEditorFrame, Floater, Stat } from '@/components/ui/spatial';
 import { TabsContent } from '@/components/ui/tabs';
 import { mqttToLogEntries } from '@/features/mqtt/lib/mqttLogExport';
 import { displayMqttBinary, mqttBinaryLength } from '@/features/mqtt/lib/mqttPayload';
-import type {
-  MqttConnection,
-  MqttMessage,
-  MqttMessageDirection,
+import {
+  type MqttConnection,
+  type MqttMessage,
+  type MqttMessageDirection,
+  useMqttStore,
 } from '@/features/mqtt/store/useMqttStore';
 import { appendedVersion, useStickToBottom } from '@/hooks/useStickToBottom';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { filteredEmptyText } from '@/lib/shared/messageLog';
 import { cn } from '@/lib/shared/utils';
 import { MQTT_GREEN, QosPill } from './mqttUi';
+
+const ASSERTION_EXAMPLE = `pm.test('reading is in range', () => {
+  pm.expect(pm.response.headers.get('topic')).to.match(/^sensors\\//);
+  pm.expect(pm.response.json().value).to.be.within(0, 100);
+});`;
+
+/** The message-assertion editor (#936) bound to one connection. */
+function MqttAssertionButton({ connection }: { connection: MqttConnection }) {
+  return (
+    <MessageAssertionButton
+      example={ASSERTION_EXAMPLE}
+      hint={
+        <>
+          The body is the payload;{' '}
+          <code className="font-mono">pm.response.headers.get('topic')</code> (also{' '}
+          <code className="font-mono">qos</code>, <code className="font-mono">retain</code>) reads
+          the metadata.
+        </>
+      }
+      config={connection.messageAssertion}
+      onChange={(config) =>
+        useMqttStore.getState().updateConnection(connection.id, { messageAssertion: config })
+      }
+    />
+  );
+}
 
 function formatJson(value: string): string {
   // Re-serialising would round big integers / rewrite `1.0`: show the raw text.
@@ -64,7 +96,7 @@ const MessageRow = memo(function MessageRow({
           'grid w-full items-center gap-2 px-3 py-1.5 text-left font-mono border-l-2 transition-colors sp-stream-row',
           selected ? 'bg-sp-active border-l-sp-accent' : 'border-l-transparent hover:bg-sp-hover'
         )}
-        style={{ gridTemplateColumns: '40px 50px 110px 1fr' }}
+        style={{ gridTemplateColumns: '40px 50px 110px 1fr auto' }}
       >
         <div>
           <QosPill qos={message.qos} />
@@ -91,6 +123,7 @@ const MessageRow = memo(function MessageRow({
               : displayMqttBinary(message.payload, message.payloadEncoding)}
           </span>
         </span>
+        <MessageAssertionBadge result={message.assertion} />
       </button>
     </li>
   );
@@ -182,6 +215,7 @@ export function MqttMessagesPanel({
               />
             </div>
             {freezeControl}
+            <MqttAssertionButton connection={connection} />
             <LogExportMenu
               entries={() => mqttToLogEntries(filteredMessages)}
               name={`${connection.name}-mqtt`}
@@ -308,6 +342,7 @@ function MessageDetail({ message }: { message: MqttMessage | null }) {
 
       <ScrollArea className="flex-1 min-h-0">
         <div className="p-3 space-y-3">
+          <MessageAssertionDetails result={message.assertion} />
           {message.topic && (
             <div className="space-y-1">
               <div className="sp-label">Topic</div>
