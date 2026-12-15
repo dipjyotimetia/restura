@@ -38,4 +38,11 @@ export const MQTT_CAPABILITIES = {
     notes:
       'Publishes with a generated response topic + correlation data, waits in main for the reply matched on raw correlation bytes; timeout and cancel supported',
   },
+  'mqtt.secretVariables': {
+    label: 'MQTT desktop secret variables',
+    web: false,
+    desktop: true,
+    notes:
+      'A desktop secret variable (OS keychain or external) in the broker URL, client ID, username, Last Will topic / text payload, or a publish / request topic, text or JSON payload, content type, response topic or user properties is resolved by the main process at connect/send time; received messages, statuses and errors are redacted and the transcript shows the {{name}} token. A value that spells another secret token is refused. Not resolved: subscribe filters, Base64 / hex payloads and the stored password field (#890)',
+  },
 } as const satisfies Record<string, CapabilityRow>;

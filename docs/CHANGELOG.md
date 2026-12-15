@@ -15,6 +15,17 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Added
 
+- **Per-message assertions for Socket.IO, MQTT and Kafka** (#936): the
+  WebSocket frame-assertion script now runs on received Socket.IO events
+  (args as a JSON array, event name in `pm.response.headers`), MQTT messages
+  (payload; topic, QoS, retain, content type as headers) and consumed Kafka
+  records (value; record headers plus `kafka-topic` / `-partition` /
+  `-offset` / `-key`), with a pass/fail badge per message and per-test
+  results for the selected one. One shared runner keeps the sandbox limits
+  identical (no variables, 256 KB cap, 50 queued per connection). The script
+  is saved with the connection and with collection presets, round-trips
+  through OpenCollection and is reported as not exported to Postman. Not run
+  by the CLI or the collection runner.
 - **Collection sync and sharing** (ADR 0047), opt-in and off by default behind
   one **Settings → General → Collection sync & sharing** toggle (shown while
   the `collections.sync` kill switch is on; Electron main enforces the same
@@ -47,9 +58,29 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   credential chain, `RESTURA_SYNC_PASSPHRASE`).
 - **`restura://share` deep link** opens an encrypted share link in the desktop
   import review.
+- **Desktop secret variables in Socket.IO, MQTT and Kafka** (#890). A
+  `{{variable}}` stored in the OS keychain or an external secret manager can be
+  used in connect fields and sends (Socket.IO URL, query, headers, handshake
+  auth, emits and acks; MQTT broker URL, client ID, username, Last Will,
+  publish topics, payloads and properties; Kafka brokers, SASL username and a
+  produced message's topic, key, value and headers). The app never reads the
+  value: Electron main puts it in just before the wire and removes it from
+  everything sent back. The Socket.IO page no longer says key/value auth and
+  query rows are sent as typed: they resolve `{{variables}}`, as they already did.
 
 ### Changed
 
+- **Insomnia and Bruno gRPC / WebSocket requests import and export natively**
+  ([#909](https://github.com/dipjyotimetia/restura/issues/909)). Insomnia v4
+  and v5 `grpc_request` / `websocket_request` and Bruno `grpc` / `ws` requests
+  now import as Restura gRPC requests and WebSocket connections instead of
+  plain HTTP, and the Insomnia and Bruno exporters write them in each format's
+  own shape (with the `.proto` file) instead of non-runnable stubs. What a
+  format can't carry, such as a missing `.proto`, extra Bruno messages, or
+  gRPC deadlines on export, is named per request in a warning. Socket.IO and
+  other kinds without a native mapping still import or export as HTTP / stubs
+  with a named warning. The MCP `import_collection` tool now shows the import
+  warnings on its approval card and in its result.
 - **Store upgrades are step by step and tested against every released
   version.** Collections, history, settings, request tabs, environments and
   AI Lab now upgrade through one small step per version on the shared

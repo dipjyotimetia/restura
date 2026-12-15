@@ -1,43 +1,58 @@
 import { FlaskConical } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { type ReactNode, useEffect, useState } from 'react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ToggleField } from '@/components/ui/spatial';
 import type {
-  FrameAssertionConfig,
-  FrameAssertionResult,
-} from '@/features/websocket/store/useWebSocketStore';
+  MessageAssertionConfig,
+  MessageAssertionResult,
+} from '@/lib/shared/streaming/messageAssertionState';
 import { cn } from '@/lib/shared/utils';
 
-const EXAMPLE = `pm.test('frame is JSON with a type', () => {
-  const frame = pm.response.json();
-  pm.expect(frame).to.have.property('type');
+const DEFAULT_EXAMPLE = `pm.test('message is JSON with a type', () => {
+  const message = pm.response.json();
+  pm.expect(message).to.have.property('type');
 });`;
 
-const TONE: Record<FrameAssertionResult['status'], string> = {
+const TONE: Record<MessageAssertionResult['status'], string> = {
   passed: 'var(--color-success)',
   failed: 'var(--color-danger)',
   error: 'var(--color-warning)',
 };
 
-/** Popover editor for the per-frame assertion script (#931). */
-export function FrameAssertionButton({
+const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
+
+/**
+ * Popover editor for the per-message assertion script run on every received
+ * frame / event / message of a streaming connection (#931, #936).
+ */
+export function MessageAssertionButton({
   config,
   onChange,
+  noun = 'message',
+  example = DEFAULT_EXAMPLE,
+  hint,
 }: {
-  config: FrameAssertionConfig | undefined;
-  onChange: (config: FrameAssertionConfig) => void;
+  config: MessageAssertionConfig | undefined;
+  onChange: (config: MessageAssertionConfig) => void;
+  /** Singular noun for labels: "frame", "event", "message". */
+  noun?: string;
+  /** Placeholder script. */
+  example?: string;
+  /** Protocol-specific note on what the script sees (metadata headers). */
+  hint?: ReactNode;
 }) {
   const enabled = config?.enabled ?? false;
   const [draft, setDraft] = useState(config?.script ?? '');
   useEffect(() => setDraft(config?.script ?? ''), [config?.script]);
+  const title = `${capitalize(noun)} assertions`;
 
   return (
     <Popover>
       <PopoverTrigger asChild>
         <button
           type="button"
-          aria-label="Frame assertions"
-          title="Assertion script run on every received frame"
+          aria-label={title}
+          title={`Assertion script run on every received ${noun}`}
           className={cn(
             'inline-flex h-7 w-7 items-center justify-center rounded-sp-btn hover:bg-sp-hover hover:text-sp-text',
             enabled ? 'text-sp-accent' : 'text-sp-muted'
@@ -48,22 +63,23 @@ export function FrameAssertionButton({
       </PopoverTrigger>
       <PopoverContent align="end" className="w-96 space-y-2 p-3">
         <div className="flex items-center gap-2">
-          <span className="text-sp-13 font-medium text-sp-text">Frame assertions</span>
+          <span className="text-sp-13 font-medium text-sp-text">{title}</span>
           <div className="flex-1" />
           <span className="text-sp-11 text-sp-muted">Enabled</span>
           <ToggleField
             size="sm"
             checked={enabled}
             onChange={(next) => onChange({ enabled: next, script: draft })}
-            ariaLabel="Enable frame assertions"
+            ariaLabel={`Enable ${noun} assertions`}
           />
         </div>
         <p className="text-sp-11 text-sp-dim">
-          Runs in the script sandbox for each received frame. Use{' '}
+          Runs in the script sandbox for each received {noun}. Use{' '}
           <code className="font-mono">pm.response.text()</code> /{' '}
           <code className="font-mono">pm.response.json()</code> with{' '}
           <code className="font-mono">pm.test</code> and{' '}
-          <code className="font-mono">pm.expect</code>. Results show in the transcript.
+          <code className="font-mono">pm.expect</code>. Results show in the log.
+          {hint ? <> {hint}</> : null}
         </p>
         <textarea
           value={draft}
@@ -71,8 +87,8 @@ export function FrameAssertionButton({
           onBlur={() => {
             if (draft !== (config?.script ?? '')) onChange({ enabled, script: draft });
           }}
-          placeholder={EXAMPLE}
-          aria-label="Frame assertion script"
+          placeholder={example}
+          aria-label={`${capitalize(noun)} assertion script`}
           spellCheck={false}
           rows={8}
           className="block w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-12 text-sp-text outline-none focus-visible:border-sp-accent focus-visible:ring-1 focus-visible:ring-sp-accent placeholder:text-sp-dim"
@@ -82,8 +98,8 @@ export function FrameAssertionButton({
   );
 }
 
-/** Compact pass/fail tag for a transcript row. */
-export function FrameAssertionBadge({ result }: { result: FrameAssertionResult | undefined }) {
+/** Compact pass/fail tag for a log row. */
+export function MessageAssertionBadge({ result }: { result: MessageAssertionResult | undefined }) {
   if (!result) return null;
   const passed = result.tests.filter((t) => t.passed).length;
   const label =
@@ -97,8 +113,8 @@ export function FrameAssertionBadge({ result }: { result: FrameAssertionResult |
         color: TONE[result.status],
         background: `color-mix(in srgb, ${TONE[result.status]} 14%, transparent)`,
       }}
-      title={`Frame assertions ${result.status}`}
-      data-testid="frame-assertion-badge"
+      title={`Assertions ${result.status}`}
+      data-testid="message-assertion-badge"
     >
       {label}
     </span>
@@ -106,10 +122,14 @@ export function FrameAssertionBadge({ result }: { result: FrameAssertionResult |
 }
 
 /** Per-test breakdown for the selected-message panel. */
-export function FrameAssertionDetails({ result }: { result: FrameAssertionResult | undefined }) {
+export function MessageAssertionDetails({
+  result,
+}: {
+  result: MessageAssertionResult | undefined;
+}) {
   if (!result) return null;
   return (
-    <ul className="mb-2 space-y-0.5 font-mono text-sp-11" aria-label="Frame assertion results">
+    <ul className="mb-2 space-y-0.5 font-mono text-sp-11" aria-label="Assertion results">
       {result.tests.map((test, index) => (
         <li key={index} style={{ color: test.passed ? TONE.passed : TONE.failed }}>
           {test.passed ? '✓' : '✗'} {test.name}

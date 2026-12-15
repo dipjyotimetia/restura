@@ -38,6 +38,7 @@ import { MQTT_SECRET_LABELS, type MqttSecretField, mqttSecretKey } from './mqttS
  */
 const FLUSH_INTERVAL_MS = 100;
 
+type SecretVariables = MqttConnectIpc['secretVariables'];
 type ReceivedInput = Omit<MqttMessage, 'id' | 'timestamp'> & { timestamp?: number };
 
 // Secret keys live in a light module so collection presets don't load this one.
@@ -78,7 +79,10 @@ function defined<T extends Record<string, unknown>>(
  * never enter the renderer (ADR-0007, SEC-K3). Returns null when required
  * material is missing.
  */
-export async function resolveConnect(connection: MqttConnection): Promise<MqttConnectIpc | null> {
+export async function resolveConnect(
+  connection: MqttConnection,
+  secretVariables?: SecretVariables
+): Promise<MqttConnectIpc | null> {
   const v5 = connection.protocolVersion === 5;
   const ipc: MqttConnectIpc = {
     connectionId: connection.id,
@@ -88,6 +92,7 @@ export async function resolveConnect(connection: MqttConnection): Promise<MqttCo
     keepalive: connection.keepalive,
     cleanStart: connection.cleanStart,
     autoReconnect: connection.autoReconnect,
+    ...(secretVariables ? { secretVariables } : {}),
   };
 
   // The stored 30s value is the legacy/default UI value, not a deliberate
@@ -173,6 +178,8 @@ export interface MqttPublishExtras {
   responseTopic?: string;
   correlationData?: string;
   correlationDataEncoding?: MqttBinaryEncoding;
+  /** Desktop secret `{{vars}}` left in topic / payload / properties, resolved by main (#890). */
+  secretVariables?: SecretVariables;
 }
 
 /** Map an inbound MESSAGE event onto a store message. */
@@ -245,7 +252,7 @@ class MqttManager {
    */
   private freshClients = new Set<string>();
 
-  async connect(connection: MqttConnection): Promise<SessionResult> {
+  async connect(connection: MqttConnection, vars?: SecretVariables): Promise<SessionResult> {
     if (!hasCapability('mqtt.basic')) {
       return { ok: false, error: 'MQTT is only available in the Restura desktop app.' };
     }
@@ -266,7 +273,7 @@ class MqttManager {
           retain: false,
           error: msg,
         }),
-      resolve: () => resolveConnect(connection),
+      resolve: () => resolveConnect(connection, vars),
       resolveError: 'Failed to resolve MQTT credentials',
       missingError: 'Missing password or TLS material — re-enter credentials.',
       // `bind` starts from a clean listener set — a previous failed/closed attempt

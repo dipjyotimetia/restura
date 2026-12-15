@@ -10,6 +10,7 @@ import type {
   MqttRequest,
 } from '../types';
 import { kvFromInternal, kvToInternal } from './key-value';
+import { messageAssertionFromOC, messageAssertionToOC } from './message-assertion';
 
 /**
  * OpenCollection mapping for Kafka / MQTT connection presets (#984).
@@ -146,6 +147,7 @@ export function kafkaToOC(name: string, r: KafkaRequest): unknown {
       connection,
       produce,
       consume: { groupId: r.consume.groupId, topics: r.consume.topics, mode: r.consume.mode },
+      ...defined({ messageAssertion: messageAssertionToOC(r.messageAssertion) }),
     },
   };
 }
@@ -208,6 +210,8 @@ export function kafkaEntryToInternal(entry: Obj): KafkaRequest {
   if (typeof p.partition === 'number' && Number.isSafeInteger(p.partition) && p.partition >= 0) {
     req.produce.partition = p.partition;
   }
+  const assertion = messageAssertionFromOC(k.messageAssertion);
+  if (assertion) req.messageAssertion = assertion;
   if (typeof i.description === 'string') req.description = i.description;
   return req;
 }
@@ -270,6 +274,7 @@ export function mqttToOC(name: string, r: MqttRequest): unknown {
       r.templates.length > 0
         ? r.templates.map((t) => ({ name: t.name, ...publishFromInternal(t) }))
         : undefined,
+    messageAssertion: messageAssertionToOC(r.messageAssertion),
   });
   return { info: info('mqtt', name, r.description), mqtt };
 }
@@ -314,6 +319,8 @@ export function mqttEntryToInternal(entry: Obj): MqttRequest {
       ? m.templates.map((t) => ({ name: str(obj(t).name, 'Publish'), ...publishToInternal(t) }))
       : [],
   };
+  const assertion = messageAssertionFromOC(m.messageAssertion);
+  if (assertion) req.messageAssertion = assertion;
   if (typeof i.description === 'string') req.description = i.description;
   return req;
 }

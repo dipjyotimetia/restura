@@ -115,6 +115,43 @@ describe('kafkaManager (Electron path)', () => {
     expect(handlerCount(kafkaChannel(KAFKA_CHANNEL.CLOSE, id))).toBe(0);
   });
 
+  it('passes desktop secret SecretRefs to main on connect and produce (#890)', async () => {
+    const { kafka } = installElectronMock();
+    kafka.produce.mockResolvedValueOnce({
+      success: true,
+      ack: { topic: 'orders', partition: 0, offset: '1', timestamp: 1 },
+    });
+    const id = useKafkaStore.getState().createConnection();
+    const handle = { kind: 'handle' as const, id: 'h-1' };
+
+    await kafkaManager.connect(useKafkaStore.getState().connections[id]!, { pw: handle });
+    expect(kafka.connect).toHaveBeenCalledWith(
+      expect.objectContaining({ secretVariables: { pw: handle } })
+    );
+
+    await kafkaManager.produce({
+      connectionId: id,
+      topic: 'orders',
+      value: '{"p":"{{pw}}"}',
+      acks: 1,
+      secrets: { secretVariables: { pw: handle }, secretJson: { value: true } },
+    });
+    expect(kafka.produce).toHaveBeenCalledWith(
+      expect.objectContaining({
+        record: expect.objectContaining({ value: { encoding: 'utf8', data: '{"p":"{{pw}}"}' } }),
+        secretVariables: { pw: handle },
+        secretJson: { value: true },
+      })
+    );
+  });
+
+  it('sends no secretVariables when none are given', async () => {
+    const { kafka } = installElectronMock();
+    const id = useKafkaStore.getState().createConnection();
+    await kafkaManager.connect(useKafkaStore.getState().connections[id]!);
+    expect((kafka.connect.mock.calls[0] as unknown[])[0]).not.toHaveProperty('secretVariables');
+  });
+
   it('forwards explicit payload encodings to Electron and records them for a sent message', async () => {
     const { kafka } = installElectronMock();
     kafka.produce.mockResolvedValueOnce({

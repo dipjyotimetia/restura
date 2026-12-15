@@ -37,4 +37,11 @@ export const KAFKA_CAPABILITIES = {
     notes:
       'Authenticator is implemented, but the native kerberos module is not bundled; the option is disabled in the form',
   },
+  'kafka.secretVariables': {
+    label: 'Kafka desktop secret variables',
+    web: false,
+    desktop: true,
+    notes:
+      "A desktop secret variable (OS keychain or external) in the bootstrap brokers, the SASL username, or a single produce's topic, UTF-8 / schema key or value (JSON-aware) and header names / values is resolved by the main process at connect/send time; consumed records, admin results and errors are redacted and the transcript shows the {{name}} token. A value that spells another secret token is refused. Not resolved: consume topics / group ids, Base64 keys / values, batch, stream and transaction produces (#890)",
+  },
 } as const satisfies Record<string, CapabilityRow>;
