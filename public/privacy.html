@@ -229,8 +229,15 @@
           <strong>Settings &rarr; Privacy</strong>. A report contains only:
         </p>
         <ul>
-          <li>the error message and stack trace,</li>
-          <li>the app build/version and your browser or OS user-agent string.</li>
+          <li>the error message and stack trace, with secrets and your user folder name removed,</li>
+          <li>the app build/version and your browser or OS user-agent string,</li>
+          <li>
+            on the desktop app, also your operating system and version, the Electron, Chrome and
+            Node versions, the processor architecture and number of CPU cores, and a trail of up to
+            100 app events before the error: window and screen changes, the timing of network calls
+            (without their address or contents), the app's own log lines with secrets removed, and
+            which kind of control was clicked (without its label).
+          </li>
         </ul>
         <p>
           Reports are used solely to diagnose problems. They are not used to identify you, are not
