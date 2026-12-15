@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { sha256Hex } from '../protocol/crypto-utils';
 
 export const HTTP_REGRESSION_MAX_BYTES = 64 * 1024;
 const MAX_SELECTIONS = 32;
@@ -85,6 +86,21 @@ export function canonicalHttpObservation(input: HttpRegressionObservation): stri
 /** Fixed key order; assertion order is part of the evidence identity. */
 export function canonicalHttpAssertions(assertions: HttpRegressionCase['assertions']): string {
   return JSON.stringify(assertions.map(({ selectionId, equals }) => ({ selectionId, equals })));
+}
+
+/**
+ * Lowercase SHA-256 hex of the UTF-8 canonical observation: the case's
+ * `observationDigest`. WebCrypto, so desktop, web and CLI compute the same value.
+ */
+export function httpObservationDigest(input: HttpRegressionObservation): Promise<string> {
+  return sha256Hex(canonicalHttpObservation(input));
+}
+
+/** Lowercase SHA-256 hex of the UTF-8 canonical assertions: the report's `assertionDigest`. */
+export function httpAssertionsDigest(
+  assertions: HttpRegressionCase['assertions']
+): Promise<string> {
+  return sha256Hex(canonicalHttpAssertions(assertions));
 }
 
 export type HttpRegressionAssertionResult = {

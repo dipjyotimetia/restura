@@ -47,6 +47,91 @@ describe('regression verify', () => {
     }
   });
 
+  it.each([
+    ['digest-mismatch', (raw: string) => raw.replace('"pending"', '"ready"')],
+    [
+      'unsupported-schema',
+      (raw: string) => raw.replace('"schemaVersion": 1', '"schemaVersion": 2'),
+    ],
+    ['invalid-case', (raw: string) => raw.replace('"revision": 1', '"revision": 0')],
+    ['duplicate-key', (raw: string) => raw.replace('{', '{"caseId":"shadowed",')],
+  ])('exits 2 with %s through the command', async (reason, edit) => {
+    const target = join(scratch, `${reason}.json`);
+    await writeFile(target, edit(await readFile(fixture('broken.json'), 'utf8')));
+    const program = new Command();
+    registerRegressionCommand(program);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const priorExitCode = process.exitCode;
+    try {
+      await program.parseAsync(['regression', 'verify', target], { from: 'user' });
+      expect(process.exitCode).toBe(2);
+      expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({
+        mode: 'offline-fixture',
+        verdict: 'not-verified',
+        reason,
+      });
+    } finally {
+      process.exitCode = priorExitCode;
+    }
+  });
+
+  it.each([
+    [['regression', 'verify']],
+    [['regression', 'verify', 'a.json', 'b.json']],
+    [['regression', 'verify', '--live', 'a.json']],
+    [['regression']],
+  ])('reports usage error %j as not verified with exit 2', async (argv) => {
+    const program = new Command();
+    registerRegressionCommand(program);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    vi.spyOn(process.stderr, 'write').mockReturnValue(true);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${String(code)}`);
+    });
+    await expect(program.parseAsync(argv, { from: 'user' })).rejects.toThrow('exit 2');
+    expect(exit).toHaveBeenCalledWith(2);
+    const reports = output.mock.calls
+      .map(([line]) => String(line))
+      .filter((line) => line.startsWith('{'));
+    // Not exit 1, which means an assertion did not match.
+    expect(reports.map((line) => JSON.parse(line))).toEqual([
+      expect.objectContaining({
+        mode: 'offline-fixture',
+        verdict: 'not-verified',
+        reason: 'usage-error',
+      }),
+    ]);
+  });
+
+  it('keeps help as exit 0 without a report', async () => {
+    const program = new Command();
+    registerRegressionCommand(program);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`exit ${String(code)}`);
+    });
+    await expect(
+      program.parseAsync(['regression', 'verify', '--help'], { from: 'user' })
+    ).rejects.toThrow('exit 0');
+    expect(exit).toHaveBeenCalledWith(0);
+    expect(output.mock.calls.some(([line]) => String(line).startsWith('{'))).toBe(false);
+  });
+
+  it('refuses duplicate keys at any depth, comparing decoded names', async () => {
+    const raw = await readFile(fixture('corrected.json'), 'utf8');
+    const target = join(scratch, 'nested-duplicate.json');
+    await writeFile(
+      target,
+      raw.replace('"kind": "status"', '"kind": "status", "\\u006bind": "json"')
+    );
+    expect(await verifyOfflineCase(target)).toEqual({
+      verdict: 'not-verified',
+      reason: 'duplicate-key',
+    });
+    // Equal strings that are values, or keys in sibling objects, are not duplicates.
+    expect((await verifyOfflineCase(fixture('corrected.json'))).verdict).toBe('pass');
+  });
+
   it('does not accept a modified observation whose digest came from the broken fixture', async () => {
     const raw = await readFile(fixture('broken.json'), 'utf8');
     const target = join(scratch, 'modified.json');

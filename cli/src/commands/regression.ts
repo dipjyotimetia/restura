@@ -1,17 +1,17 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join, parse, resolve, sep } from 'node:path';
 import {
-  canonicalHttpAssertions,
-  canonicalHttpObservation,
   evaluateHttpRegressionCase,
   HTTP_REGRESSION_MAX_BYTES,
   type HttpRegressionAssertionResult,
   type HttpRegressionCaseError,
+  httpAssertionsDigest,
+  httpObservationDigest,
   parseHttpRegressionCase,
 } from '@shared/regression/http-case';
-import type { Command } from 'commander';
+import type { Command, CommanderError } from 'commander';
 
 type NotVerifiedReason =
   | HttpRegressionCaseError
@@ -19,8 +19,10 @@ type NotVerifiedReason =
   | 'unreadable-case'
   | 'oversize-case'
   | 'invalid-json'
+  | 'duplicate-key'
   | 'invalid-number'
-  | 'digest-mismatch';
+  | 'digest-mismatch'
+  | 'usage-error';
 type VerifiedReport = {
   verdict: 'pass' | 'assertion-failed';
   caseId: string;
@@ -92,14 +94,53 @@ async function readBoundedCase(
   }
 }
 
+/**
+ * JSON.parse keeps the last of two equal keys, so a hand-edited case could
+ * carry a visible value that is not the one verified. The text has already
+ * parsed, so a small scan of object keys is enough; keys are compared decoded.
+ */
+function hasDuplicateKey(text: string): boolean {
+  const objects: Array<Set<string> | null> = [];
+  let expectKey = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"') {
+      let end = index + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const keys = objects.at(-1);
+      if (expectKey && keys) {
+        const key = JSON.parse(text.slice(index, end + 1)) as string;
+        if (keys.has(key)) return true;
+        keys.add(key);
+        expectKey = false;
+      }
+      index = end;
+    } else if (char === '{') {
+      objects.push(new Set());
+      expectKey = true;
+    } else if (char === '[') {
+      objects.push(null);
+      expectKey = false;
+    } else if (char === '}' || char === ']') {
+      objects.pop();
+      expectKey = false;
+    } else if (char === ',') {
+      expectKey = objects.at(-1) != null;
+    }
+  }
+  return false;
+}
+
 export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   const input = await readBoundedCase(path);
   if (!input.ok) return { verdict: 'not-verified', reason: input.reason };
   let document: unknown;
+  let text: string;
   let invalidNumber = false;
   try {
+    text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
     document = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(input.bytes),
+      text,
       (_key: string, value: unknown, context?: { source?: string }) => {
         if (
           typeof value === 'number' &&
@@ -115,14 +156,23 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
   }
+  if (hasDuplicateKey(text)) return { verdict: 'not-verified', reason: 'duplicate-key' };
+  // A newer schema may use number forms v1 refuses: report the version first.
+  if (
+    typeof document === 'object' &&
+    document !== null &&
+    'schemaVersion' in document &&
+    typeof document.schemaVersion === 'number' &&
+    document.schemaVersion !== 1
+  ) {
+    return { verdict: 'not-verified', reason: 'unsupported-schema' };
+  }
   if (invalidNumber) return { verdict: 'not-verified', reason: 'invalid-number' };
   const parsed = parseHttpRegressionCase(document);
   if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
 
   const regressionCase = parsed.value;
-  const digest = createHash('sha256')
-    .update(canonicalHttpObservation(regressionCase.observation), 'utf8')
-    .digest('hex');
+  const digest = await httpObservationDigest(regressionCase.observation);
   if (digest !== regressionCase.observationDigest) {
     return { verdict: 'not-verified', reason: 'digest-mismatch' };
   }
@@ -134,29 +184,45 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
     caseId: regressionCase.caseId,
     revision: regressionCase.revision,
     observationDigest: digest,
-    assertionDigest: createHash('sha256')
-      .update(canonicalHttpAssertions(regressionCase.assertions), 'utf8')
-      .digest('hex'),
+    assertionDigest: await httpAssertionsDigest(regressionCase.assertions),
     assertions,
   };
+}
+
+function writeReport(result: OfflineOutcome): void {
+  process.stdout.write(
+    `${JSON.stringify({
+      schemaVersion: 1,
+      mode: 'offline-fixture',
+      executionId: randomUUID(),
+      ...result,
+    })}\n`
+  );
+}
+
+/**
+ * Commander exits 1 on a usage error, which here means "assertion failed".
+ * A missing or extra argument, an unknown option or a bare `regression`
+ * verified nothing, so report it as not verified and exit 2. Help and
+ * version (exit 0) keep commander's own behaviour.
+ */
+function usageErrorExit(error: CommanderError): void {
+  if (error.exitCode === 0) return;
+  writeReport({ verdict: 'not-verified', reason: 'usage-error' });
+  process.exit(2);
 }
 
 export function registerRegressionCommand(program: Command): void {
   program
     .command('regression')
     .description('Evaluate saved regression fixtures without networking')
+    // Set before adding `verify` so the subcommand inherits it.
+    .exitOverride(usageErrorExit)
     .command('verify <case-file>')
     .description('Verify one local HTTP regression case and emit JSON evidence')
     .action(async (path: string) => {
       const result = await verifyOfflineCase(path);
-      process.stdout.write(
-        `${JSON.stringify({
-          schemaVersion: 1,
-          mode: 'offline-fixture',
-          executionId: randomUUID(),
-          ...result,
-        })}\n`
-      );
+      writeReport(result);
       process.exitCode =
         result.verdict === 'pass' ? 0 : result.verdict === 'assertion-failed' ? 1 : 2;
     });

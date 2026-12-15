@@ -175,6 +175,8 @@ restura run [collection] [options]
 | `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds).                                  |
 | `--fail-on-schema-drift [level]` | off      | gRPC: reflect each request's service (once per request per run, with its metadata and auth) and fail the request when the schema drifted from its saved snapshot. `breaking` (default) fails on breaking changes, `any` on every change; the changes are listed in a `Schema drift` assertion and as `schemaDrift` in the JSON report. A server that can't be reflected fails the check with the reason. Only reflected snapshots are compared; an uploaded schema is not checked. |
 
+Other commands: [`restura import`](#restura-import), [`restura agent eval`](#agent-eval), [`restura eval run`](#dataset-eval), [`restura mcp conformance`](#mcp-conformance) and [`restura regression verify <case-file>`](#restura-regression-verify) (offline; checks one saved HTTP regression case and writes a JSON report).
+
 TLS options apply to all HTTPS traffic for the run (HTTP/GraphQL/gRPC/SSE/MCP). They are global flags rather than per-request settings; per-domain client certificates (collection `clientCertificates`) are not yet honored — pass the cert that the run needs via `--client-cert`.
 
 Per-request settings: an HTTP/GraphQL request's own TLS and proxy settings (the desktop app's request **Settings**: `verifySsl: false`, `caCert`, `clientCert` PEM or PFX, `minTlsVersion`, `cipherSuites`, `serverCipherOrder`, and an HTTP(S) `proxy` with its `bypassList` and Basic proxy auth) are applied to that request on a dedicated connection, layered over the run's TLS flags (`verifySsl: true` is the default and does not undo `--insecure`); a request-level proxy replaces `--proxy` for that request. Settings the CLI cannot apply refuse the request instead of sending it differently: a SOCKS proxy, or a client-cert passphrase / proxy password held in the desktop keychain or an external secret store. Without `--proxy`, a request with its own TLS options connects directly rather than through the `HTTP_PROXY`/`HTTPS_PROXY` env vars, and `restura run` prints one warning for the run when that applies. A request whose saved client certificate has no private key (only the desktop app stores one; a collection saved on web or self-host never has it, and a PFX certificate saved there keeps only its format) is sent without mTLS, and `restura run` prints one warning before anything is sent, naming the request (`--client-cert` / `--client-key` supply a certificate for the whole run); `restura workflow run` prints the same warning but has no run-level certificate. The CLI agent tools (DNS-pinned transport) refuse requests that carry such settings, including a saved client certificate without its key. Other protocols (gRPC, SSE, WebSocket, MCP) use the run's flags only.
@@ -351,6 +353,8 @@ Exit codes: `0` when the collection was written, `2` on any error (not a share l
 
 The full table and the JSON output contract are in [`docs/cli/README.md`](../docs/cli/README.md#exit-codes-and-json-output).
 
+The table is for `restura run`. Other commands document their own codes: [`restura regression verify`](#restura-regression-verify) exits `0` when every assertion passed, `1` when an assertion did not match, and `2` when the case was not verified, including a usage error.
+
 ## Troubleshooting
 
 - **`No recognised collection layout`** — your target directory needs one of `opencollection.yml`, `opencollection.yaml`, or `_collection.yaml`, or must be a Postman v3 folder (`*.request.yaml` / `.resources/definition.yaml`). Re-export from the Restura app if unsure.
@@ -475,6 +479,51 @@ restura mcp conformance https://mcp.example.test/mcp \
 
 Exit codes: `0` when at least one requested era connected and no finding reaches `--fail-on`, `1` when a finding does or when no requested era connected (nothing was checked; this ignores `--fail-on`), `2` for invalid input or I/O failure, including `--transport http-sse` with the modern era. A server that only speaks one era is reported as `unsupported` for the other (an informational note); failing to connect in the legacy era is an error. `HTTP_PROXY`/`HTTPS_PROXY` must be unset (the DNS-pinned transport does not proxy).
 
+## `restura regression verify`
+
+Run `restura regression verify path/to/case.json` from a clean checkout. This command reads one
+local regular file (up to 64 KiB), validates the case and its SHA-256 observation digest, and
+compares the saved selections with the expected assertions. It does not discover collections,
+load environments, execute scripts, or contact a service. Symbolic aliases in the path are
+refused; use a physical path in a trusted local checkout. A credential or proxy is not needed.
+Restura does not configure egress controls or identify every remote filesystem mount. For
+independently verified zero egress, run the command in an OS/network-isolated environment
+against a local checkout.
+
+The command writes one versioned JSON report with `mode: "offline-fixture"`, an execution ID,
+and the verdict. Evaluated reports include SHA-256 digests of the canonical observation and ordered
+assertions, so changing an expectation changes the assertion evidence identity. The report does
+not include paths, selectors, response values or expectations. Use non-sensitive case identifiers.
+Exit `0` means all assertions passed, `1` means an assertion did not match, and `2` means the
+case was not verified (for example, bad input, unsupported schema, missing evidence, invalid
+digest, or a usage error such as a missing or extra argument). A not-verified report carries a
+`reason` instead of digests and assertions: `local-file-required`, `unreadable-case`,
+`oversize-case`, `invalid-json`, `duplicate-key`, `unsupported-schema`, `invalid-number`,
+`invalid-case`, `duplicate-selection`, `duplicate-assertion`, `unknown-selection`,
+`invalid-expected-value`, `digest-mismatch` or `usage-error`. An offline result never verifies a staging deployment. This command has no live mode.
+
+The v1 case is a single JSON object containing `schemaVersion: 1`, `caseId`, numeric `revision`,
+`collectionId`, `requestId`, `observation`, `observationDigest`, and ordered `assertions`. Use opaque
+identifiers. An observation contains ordered `selections`, each with `id`, `kind` (status, json or
+header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`.
+Numbers must be plain JSON integers in the safe range (−9007199254740991 to 9007199254740991).
+Decimal, exponent and negative-zero tokens are not verified. Use strings for large IDs or exact
+decimal values; distinct strings are compared without numeric coercion. An object
+that repeats a key is not verified. The digest is lowercase SHA-256 hex over the UTF-8 bytes of
+the observation written as compact JSON in the form
+`{"selections":[{"id":"…","kind":"…","value":…},…]}`: no whitespace, selection order preserved,
+selection keys in the order `id`, `kind`, `value`, and strings escaped as JavaScript's
+`JSON.stringify` writes them (non-ASCII characters are written as themselves, not as `\u`
+escapes). The report's `assertionDigest` is computed the same way over
+`[{"selectionId":"…","equals":…},…]` in assertion order. Store only intentionally selected safe
+values: the digest is an integrity check, not redaction or a signature. A positive
+case revision is metadata; the verifier does not authenticate it or enforce an
+organisation's expected revision. Pin the Git commit and compare the evidence
+digests when using the report as a required CI check. Keep the original
+failing case immutable and save corrected observations as new revisions in a directory outside
+the OpenCollection tree. The checked-in synthetic [broken](src/commands/__tests__/fixtures/regression/broken.json)
+and [corrected](src/commands/__tests__/fixtures/regression/corrected.json) cases show the format.
+
 ## CI examples
 
 Copy-paste pipelines for [GitHub Actions](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/github-actions.yml), [GitLab CI](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/gitlab-ci.yml), and [CircleCI](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/circleci.yml).
@@ -494,39 +543,3 @@ The CLI imports from the parent project at compile-time via path aliases (`@/`, 
 ## License
 
 MIT.
-
-## Verify a saved HTTP regression offline
-
-Run `restura regression verify path/to/case.json` from a clean checkout. This command reads one
-local regular file (up to 64 KiB), validates the case and its SHA-256 observation digest, and
-compares the saved selections with the expected assertions. It does not discover collections,
-load environments, execute scripts, or contact a service. Symbolic aliases in the path are
-refused; use a physical path in a trusted local checkout. A credential or proxy is not needed.
-Restura does not configure egress controls or identify every remote filesystem mount. For
-independently verified zero egress, run the command in an OS/network-isolated environment
-against a local checkout.
-
-The command writes one versioned JSON report with `mode: "offline-fixture"`, an execution ID,
-and the verdict. Evaluated reports include SHA-256 digests of the canonical observation and ordered
-assertions, so changing an expectation changes the assertion evidence identity. The report does
-not include paths, selectors, response values or expectations. Use non-sensitive case identifiers.
-Exit `0` means all assertions passed, `1` means an assertion did not match, and `2` means the
-case was not verified (for example, bad input, unsupported schema, missing evidence or invalid
-digest). An offline result never verifies a staging deployment. This command has no live mode.
-
-The v1 case is a single JSON object containing `schemaVersion: 1`, `caseId`, numeric `revision`,
-`collectionId`, `requestId`, `observation`, `observationDigest`, and ordered `assertions`. Use opaque
-identifiers. An observation contains ordered `selections`, each with `id`, `kind` (status, json or
-header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`.
-Numbers must be plain JSON integers in the safe range (−9007199254740991 to 9007199254740991).
-Decimal, exponent and negative-zero tokens are not verified. Use strings for large IDs or exact
-decimal values; distinct strings are compared without numeric coercion. The digest
-is lowercase SHA-256 hex over the UTF-8 compact JSON observation, preserving selection order and
-writing selection keys in the order `id`, `kind`, `value`. Store only intentionally selected safe
-values: the digest is an integrity check, not redaction or a signature. A positive
-case revision is metadata; the verifier does not authenticate it or enforce an
-organisation's expected revision. Pin the Git commit and compare the evidence
-digests when using the report as a required CI check. Keep the original
-failing case immutable and save corrected observations as new revisions in a directory outside
-the OpenCollection tree. The checked-in synthetic [broken](src/commands/__tests__/fixtures/regression/broken.json)
-and [corrected](src/commands/__tests__/fixtures/regression/corrected.json) cases show the format.
