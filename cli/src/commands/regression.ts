@@ -1,33 +1,39 @@
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
 import { lstat, open } from 'node:fs/promises';
 import { join, parse, resolve, sep } from 'node:path';
 import {
-  canonicalHttpAssertions,
-  canonicalHttpObservation,
   evaluateHttpRegressionCase,
   HTTP_REGRESSION_MAX_BYTES,
   type HttpRegressionAssertionResult,
   type HttpRegressionCaseError,
+  httpAssertionsDigest,
+  httpObservationDigest,
   parseHttpRegressionCase,
 } from '@shared/regression/http-case';
 import {
-  canonicalJourneyObservation,
-  evaluateJourney,
-  type JourneySource,
+  evaluateJourneyCase,
+  type JourneyAssertionResult,
+  type JourneyCaseError,
+  journeyAssertionsDigest,
+  journeyObservationDigest,
+  journeyVerdict,
   parseJourneyCase,
 } from '@shared/regression/journey-case';
-import type { Command } from 'commander';
+import type { Command, CommanderError } from 'commander';
 
 type NotVerifiedReason =
-  | 'journey-incomplete'
   | HttpRegressionCaseError
+  | JourneyCaseError
+  | 'journey-not-verified'
   | 'local-file-required'
   | 'unreadable-case'
   | 'oversize-case'
   | 'invalid-json'
+  | 'duplicate-key'
   | 'invalid-number'
-  | 'digest-mismatch';
+  | 'digest-mismatch'
+  | 'usage-error';
 type VerifiedReport = {
   verdict: 'pass' | 'assertion-failed';
   caseId: string;
@@ -36,45 +42,41 @@ type VerifiedReport = {
   assertionDigest: string;
   assertions: HttpRegressionAssertionResult[];
 };
+/** Carries source IDs and per-assertion results, never observations or correlation values. */
 type JourneyReport = {
-  verdict: 'pass' | 'assertion-failed';
+  verdict: 'pass' | 'assertion-failed' | 'not-verified';
+  reason?: 'journey-not-verified';
   kind: 'journey';
   caseId: string;
   revision: number;
   observationDigest: string;
   assertionDigest: string;
-  failedSources: readonly JourneySource[];
+  assertions: JourneyAssertionResult[];
 };
 type OfflineOutcome =
   | VerifiedReport
   | JourneyReport
   | { verdict: 'not-verified'; reason: NotVerifiedReason };
 
-function verifyJourneyDocument(document: unknown): OfflineOutcome {
+async function verifyJourneyDocument(document: unknown): Promise<OfflineOutcome> {
   const parsed = parseJourneyCase(document);
-  if (!parsed) return { verdict: 'not-verified', reason: 'invalid-case' };
-  const observationDigest = createHash('sha256')
-    .update(canonicalJourneyObservation(parsed.observation), 'utf8')
-    .digest('hex');
-  if (parsed.observationDigest !== observationDigest) {
+  if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
+  const journey = parsed.value;
+  const observationDigest = await journeyObservationDigest(journey.observation);
+  if (journey.observationDigest !== observationDigest) {
     return { verdict: 'not-verified', reason: 'digest-mismatch' };
   }
-  const evidence = evaluateJourney(parsed.observation);
-  if (evidence.status === 'not_verified') {
-    return { verdict: 'not-verified', reason: 'journey-incomplete' };
-  }
+  const assertions = evaluateJourneyCase(journey);
+  const verdict = journeyVerdict(assertions);
   return {
-    verdict: evidence.status === 'passed' ? 'pass' : 'assertion-failed',
+    verdict,
+    ...(verdict === 'not-verified' ? { reason: 'journey-not-verified' as const } : {}),
     kind: 'journey',
-    caseId: parsed.caseId,
-    revision: parsed.revision,
+    caseId: journey.caseId,
+    revision: journey.revision,
     observationDigest,
-    assertionDigest: createHash('sha256')
-      .update(
-        JSON.stringify(['journey-v1:exactly-one:http,kafka,sse', parsed.observation.correlation])
-      )
-      .digest('hex'),
-    failedSources: evidence.status === 'failed' ? evidence.sources : [],
+    assertionDigest: await journeyAssertionsDigest(journey.assertions),
+    assertions,
   };
 }
 
@@ -139,28 +141,75 @@ async function readBoundedCase(
   }
 }
 
+/**
+ * JSON.parse keeps the last of two equal keys, so a hand-edited case could
+ * carry a visible value that is not the one verified. The text has already
+ * parsed, so a small scan of object keys is enough; keys are compared decoded.
+ */
+function hasDuplicateKey(text: string): boolean {
+  const objects: Array<Set<string> | null> = [];
+  let expectKey = false;
+  for (let index = 0; index < text.length; index++) {
+    const char = text[index];
+    if (char === '"') {
+      let end = index + 1;
+      while (text[end] !== '"') end += text[end] === '\\' ? 2 : 1;
+      const keys = objects.at(-1);
+      if (expectKey && keys) {
+        const key = JSON.parse(text.slice(index, end + 1)) as string;
+        if (keys.has(key)) return true;
+        keys.add(key);
+        expectKey = false;
+      }
+      index = end;
+    } else if (char === '{') {
+      objects.push(new Set());
+      expectKey = true;
+    } else if (char === '[') {
+      objects.push(null);
+      expectKey = false;
+    } else if (char === '}' || char === ']') {
+      objects.pop();
+      expectKey = false;
+    } else if (char === ',') {
+      expectKey = objects.at(-1) != null;
+    }
+  }
+  return false;
+}
+
 export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   const input = await readBoundedCase(path);
   if (!input.ok) return { verdict: 'not-verified', reason: input.reason };
   let document: unknown;
+  let text: string;
   let invalidNumber = false;
   try {
-    document = JSON.parse(
-      new TextDecoder('utf-8', { fatal: true }).decode(input.bytes),
-      (_key: string, value: unknown, context?: { source?: string }) => {
-        if (
-          typeof value === 'number' &&
-          (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
-        ) {
-          // Check the original token, not only Number: a decimal or exponent
-          // can round to a safe integer before the reviver receives it.
-          invalidNumber = true;
-        }
-        return value;
+    text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
+    document = JSON.parse(text, (_key: string, value: unknown, context?: { source?: string }) => {
+      if (
+        typeof value === 'number' &&
+        (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
+      ) {
+        // Check the original token, not only Number: a decimal or exponent
+        // can round to a safe integer before the reviver receives it.
+        invalidNumber = true;
       }
-    );
+      return value;
+    });
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
+  }
+  if (hasDuplicateKey(text)) return { verdict: 'not-verified', reason: 'duplicate-key' };
+  // A newer schema may use number forms v1 refuses: report the version first.
+  if (
+    typeof document === 'object' &&
+    document !== null &&
+    'schemaVersion' in document &&
+    typeof document.schemaVersion === 'number' &&
+    document.schemaVersion !== 1
+  ) {
+    return { verdict: 'not-verified', reason: 'unsupported-schema' };
   }
   if (invalidNumber) return { verdict: 'not-verified', reason: 'invalid-number' };
   if (
@@ -175,9 +224,7 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
 
   const regressionCase = parsed.value;
-  const digest = createHash('sha256')
-    .update(canonicalHttpObservation(regressionCase.observation), 'utf8')
-    .digest('hex');
+  const digest = await httpObservationDigest(regressionCase.observation);
   if (digest !== regressionCase.observationDigest) {
     return { verdict: 'not-verified', reason: 'digest-mismatch' };
   }
@@ -189,29 +236,45 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
     caseId: regressionCase.caseId,
     revision: regressionCase.revision,
     observationDigest: digest,
-    assertionDigest: createHash('sha256')
-      .update(canonicalHttpAssertions(regressionCase.assertions), 'utf8')
-      .digest('hex'),
+    assertionDigest: await httpAssertionsDigest(regressionCase.assertions),
     assertions,
   };
+}
+
+function writeReport(result: OfflineOutcome): void {
+  process.stdout.write(
+    `${JSON.stringify({
+      schemaVersion: 1,
+      mode: 'offline-fixture',
+      executionId: randomUUID(),
+      ...result,
+    })}\n`
+  );
+}
+
+/**
+ * Commander exits 1 on a usage error, which here means "assertion failed".
+ * A missing or extra argument, an unknown option or a bare `regression`
+ * verified nothing, so report it as not verified and exit 2. Help and
+ * version (exit 0) keep commander's own behaviour.
+ */
+function usageErrorExit(error: CommanderError): void {
+  if (error.exitCode === 0) return;
+  writeReport({ verdict: 'not-verified', reason: 'usage-error' });
+  process.exit(2);
 }
 
 export function registerRegressionCommand(program: Command): void {
   program
     .command('regression')
     .description('Evaluate saved regression fixtures without networking')
+    // Set before adding `verify` so the subcommand inherits it.
+    .exitOverride(usageErrorExit)
     .command('verify <case-file>')
     .description('Verify one local HTTP or synthetic journey case and emit JSON evidence')
     .action(async (path: string) => {
       const result = await verifyOfflineCase(path);
-      process.stdout.write(
-        `${JSON.stringify({
-          schemaVersion: 1,
-          mode: 'offline-fixture',
-          executionId: randomUUID(),
-          ...result,
-        })}\n`
-      );
+      writeReport(result);
       process.exitCode =
         result.verdict === 'pass' ? 0 : result.verdict === 'assertion-failed' ? 1 : 2;
     });
