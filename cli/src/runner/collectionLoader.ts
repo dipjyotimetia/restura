@@ -248,16 +248,17 @@ async function loadCollectionByFormat(
 // Postman paths (#1202) — the shared parser, then the same flattening as OC
 // ---------------------------------------------------------------------------
 
-function fromPostman(c: Collection, report: CliPostmanImportReport): LoadedCollection {
-  // Secret variables (v3 vault, v2.1 `type: "secret"`) import value-less
-  // (`secret: true`), so `extractMeta` / `flattenInternal` record them as secret
-  // names, the same rule as OpenCollection secret variables: never folded in as
-  // an empty value, and a request that still has no value for one when it is
-  // sent is reported not sent (`--env`, a `--data` row or a script can supply it).
+export function fromPostman(
+  c: Collection,
+  report: CliPostmanImportReport,
+  emitSkipNotices = true
+): LoadedCollection {
+  // Value-less secrets (v3 vault, v2.1 `type: "secret"`) stay secret names, never empty values:
+  // a request still missing one when sent is reported not sent (`--env`, `--data` or a script).
   const meta = extractMeta(c);
   return {
     meta,
-    ...flattenInternal(c),
+    ...flattenInternal(c, emitSkipNotices),
     format: report.sourceVersion === '3.0' ? 'postman-v3' : 'postman-v2',
     importReport: report,
   };
@@ -333,12 +334,13 @@ function extractMeta(c: Collection): LoadedCollection['meta'] {
   return out;
 }
 
-function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: SkippedItem[] } {
+function flattenInternal(
+  c: Collection,
+  emitSkipNotices = true
+): { requests: LoadedRequest[]; skipped: SkippedItem[] } {
   const skipped: SkippedItem[] = [];
-  // Inheritance (scripts, nearest-ancestor auth, the Postman guard, folder
-  // variables) is the shared Collection run flatten, the same walk the app's
-  // runner uses. Here each leaf also gets its effective auth and scripts baked
-  // in so the executor and runner stay tree-shape-agnostic.
+  // The app's run flatten (scripts, nearest-ancestor auth, Postman guard, folder variables);
+  // each leaf gets its effective auth and scripts baked in, so executors stay tree-agnostic.
   const leaves = flattenCollection(c.items ?? [], {
     rootScripts: { preRequestScript: c.preRequestScript, testScript: c.testScript },
     rootAuth: isConfiguredAuth(c.auth) ? c.auth : undefined,
@@ -352,7 +354,7 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
       // MCP stdio …) imports as an empty placeholder folder. WebSocket /
       // Socket.IO import as native items since #1209 (skipped below);
       // only collections saved before that may still hold placeholders.
-      reportSkippedPlaceholder(path);
+      if (emitSkipNotices) reportSkippedPlaceholder(path);
       skipped.push({
         name: folder.name,
         path,
@@ -368,7 +370,7 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
         // The app's collection runner skips connection presets. The CLI runs
         // saved WebSocket items; Kafka, MQTT and Socket.IO are reported as skipped.
         if (t !== 'websocket') {
-          reportSkippedPreset(t, path);
+          if (emitSkipNotices) reportSkippedPreset(t, path);
           skipped.push({
             name: item.name,
             path,
@@ -385,7 +387,7 @@ function flattenInternal(c: Collection): { requests: LoadedRequest[]; skipped: S
       // handled above, so anything else here is genuinely unrunnable.
       if (t === 'http' || t === 'grpc' || t === 'sse' || t === 'mcp') return 'run';
       const reason = `unsupported item type "${String(t)}"; the CLI cannot run it.`;
-      process.stderr.write(`[restura] skipping "${path}": ${reason}\n`);
+      if (emitSkipNotices) process.stderr.write(`[restura] skipping "${path}": ${reason}\n`);
       skipped.push({
         name: item.name,
         path,
