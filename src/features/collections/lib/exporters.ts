@@ -5,7 +5,6 @@ import {
 } from '@shared/collections/postman';
 import { redactVariableValue } from '@shared/collections/postman/text-redaction';
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
-import type { SecretValue } from '@shared/secrets/secret-ref';
 import { v4 as uuidv4 } from 'uuid';
 import { internalToOC, serializeOpenCollectionYAML } from '@/lib/opencollection';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
@@ -18,6 +17,7 @@ import type {
   HttpRequest,
   InsomniaResource,
 } from '@/types';
+import { convertAuthToInsomnia, insomniaStreamResources } from './insomniaStreamExport';
 
 export {
   type CollectionExportFormat,
@@ -58,21 +58,6 @@ function appendQueryString(
   return `${url}${url.includes('?') ? '&' : '?'}${qs}`;
 }
 
-/**
- * Render a SecretValue for text-only export formats (Insomnia, Bruno).
- * Inline values become plaintext (mirrors pre-SecretRef behaviour). Handles
- * become a `{{handle:<label>}}` placeholder so the export round-trips a
- * reference without leaking the keychain plaintext.
- */
-function exportSecretValue(value: SecretValue | undefined): string {
-  if (value === undefined) return '';
-  if (typeof value === 'string') return value;
-  if (value.kind === 'inline') return value.value;
-  if (value.kind === 'external')
-    return `{{external:${value.provider}:${value.profileId}:${value.secretId}${value.selector ? `:${value.selector}` : ''}}}`;
-  return `{{handle:${value.label ?? value.id}}}`;
-}
-
 export function exportToInsomnia(collection: Collection): {
   _type: string;
   __export_format: number;
@@ -103,8 +88,12 @@ export function exportToInsomnia(collection: Collection): {
 
       (item.items || []).forEach((child) => processItem(child, folderId));
     } else {
-      // Insomnia supports only HTTP-style requests; emit a stub for other protocols.
+      // gRPC / WebSocket map natively (#909); other protocols become stubs.
       const request = item.request;
+      if (request?.type === 'grpc' || request?.type === 'websocket') {
+        resources.push(...insomniaStreamResources(request, item.name, parentId, workspaceId));
+        return;
+      }
       if (request?.type !== 'http') {
         resources.push({
           _id: `req_${generateId()}`,
@@ -229,43 +218,6 @@ function graphqlEnvelope(body: HttpRequest['body']): string {
     ...(variables !== undefined ? { variables } : {}),
     ...(body.graphqlOperationName ? { operationName: body.graphqlOperationName } : {}),
   });
-}
-
-function convertAuthToInsomnia(auth: AuthConfig): {
-  type?: string;
-  [key: string]: unknown;
-} {
-  // Insomnia's native export uses an empty authentication object for
-  // no-auth; emitting `{ type: 'none' }` made importers (ours included)
-  // treat it as an unknown scheme.
-  if (auth.type === 'none') return {};
-  switch (auth.type) {
-    case 'basic':
-      return {
-        type: 'basic',
-        username: auth.basic?.username || '',
-        password: exportSecretValue(auth.basic?.password),
-      };
-    case 'bearer':
-      return {
-        type: 'bearer',
-        token: exportSecretValue(auth.bearer?.token),
-      };
-    case 'api-key':
-      return {
-        type: 'apikey',
-        key: auth.apiKey?.key || '',
-        value: exportSecretValue(auth.apiKey?.value),
-        addTo: auth.apiKey?.in === 'query' ? 'queryParams' : 'header',
-      };
-    case 'oauth2':
-      return {
-        type: 'oauth2',
-        accessToken: exportSecretValue(auth.oauth2?.accessToken),
-      };
-    default:
-      return {};
-  }
 }
 
 const generateId = uuidv4;

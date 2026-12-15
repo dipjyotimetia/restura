@@ -50,6 +50,17 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 
 ### Changed
 
+- **Insomnia and Bruno gRPC / WebSocket requests import and export natively**
+  ([#909](https://github.com/dipjyotimetia/restura/issues/909)). Insomnia v4
+  and v5 `grpc_request` / `websocket_request` and Bruno `grpc` / `ws` requests
+  now import as Restura gRPC requests and WebSocket connections instead of
+  plain HTTP, and the Insomnia and Bruno exporters write them in each format's
+  own shape (with the `.proto` file) instead of non-runnable stubs. What a
+  format can't carry, such as a missing `.proto`, extra Bruno messages, or
+  gRPC deadlines on export, is named per request in a warning. Socket.IO and
+  other kinds without a native mapping still import or export as HTTP / stubs
+  with a named warning. The MCP `import_collection` tool now shows the import
+  warnings on its approval card and in its result.
 - **Store upgrades are step by step and tested against every released
   version.** Collections, history, settings, request tabs, environments and
   AI Lab now upgrade through one small step per version on the shared
