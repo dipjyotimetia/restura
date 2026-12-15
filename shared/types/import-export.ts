@@ -28,8 +28,9 @@ export interface InsomniaResource {
     value: string;
     disabled?: boolean;
   }>;
+  /** `mimeType` is absent on a `grpc_request` body (`{ text }`). */
   body?: {
-    mimeType: string;
+    mimeType?: string;
     text: string;
     params?: InsomniaBodyParam[];
   };
@@ -44,6 +45,16 @@ export interface InsomniaResource {
   preRequestScript?: string;
   /** Insomnia 8+ after-response script (semantically equivalent to "tests") */
   afterResponseScript?: string;
+  /** `grpc_request`: `/pkg.Service/Method`, its `proto_file` id, metadata rows. */
+  protoMethodName?: string;
+  protoFileId?: string;
+  metadata?: Array<{ name: string; value: string; disabled?: boolean }>;
+  reflectionApi?: { enabled: boolean; url: string; apiKey: string; module: string };
+  /** `proto_file` source text. */
+  protoText?: string;
+  /** `websocket_payload`: message text and its mime type. */
+  value?: string;
+  mode?: string;
 }
 
 export interface InsomniaCollection {

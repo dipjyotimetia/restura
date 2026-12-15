@@ -20,6 +20,7 @@ import {
   validateImportedCollection,
 } from '@/features/collections/lib/importers';
 import { importPostmanWithReport } from '@/features/collections/lib/importers/postman';
+import { describeImportWarning } from '@/features/collections/lib/importers/types';
 import { makeFolderItem } from '@/features/collections/lib/itemFactory';
 import { convertCollectionSecretsToHandles } from '@/lib/shared/secretRef-migrations';
 import { useCollectionStore } from '@/store/useCollectionStore';
@@ -462,6 +463,7 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
       `${countRequests(result.collection.items)} request(s)`,
       ...(hasAuth ? ['Contains auth that is sent with its requests'] : []),
       ...(scripts.length > 0 ? scripts : ['No scripts']),
+      ...result.warnings.slice(0, 5).map((w) => `Import warning: ${describeImportWarning(w)}`),
     ],
     alwaysAsk: scripts.length > 0 || hasAuth,
     // Imports mint fresh ids per parse; bind to the document itself.
@@ -482,9 +484,7 @@ const importCollection: ToolImpl<ControlToolInput<'import_collection'>> = async 
           collectionId: collection.id,
           name: collection.name,
           requestCount: countRequests(collection.items),
-          warnings: result.warnings
-            .slice(0, 50)
-            .map((w) => ('requestName' in w ? `${w.kind}: ${w.requestName}` : w.kind)),
+          warnings: result.warnings.slice(0, 50).map(describeImportWarning),
           skippedEnvironments: result.environments?.length ?? 0,
         },
         summary: `Imported “${collection.name}” (${countRequests(collection.items)} requests)`,
