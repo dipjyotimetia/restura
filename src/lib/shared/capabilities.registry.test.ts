@@ -97,6 +97,7 @@ describe('capability registry shape', () => {
         "mqtt.v5Properties",
         "mqtt.requestResponse",
         "socketio.basic",
+        "socketio.secretVariables",
         "ai.basic",
         "ai.toolCalls",
         "ai.inlineActions",

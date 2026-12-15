@@ -47,11 +47,12 @@ import {
 import { connectWithVariables } from '@/features/socketio/lib/connectWithVariables';
 import { type EmitInput, emitWithVariables } from '@/features/socketio/lib/emitWithVariables';
 import { filterSocketIOEvents } from '@/features/socketio/lib/eventFilter';
+import { parseAuthJson } from '@/features/socketio/lib/socketioAuth';
 import {
   socketioExportName,
   socketioToLogEntries,
 } from '@/features/socketio/lib/socketioLogExport';
-import { parseAuthJson, socketioManager } from '@/features/socketio/lib/socketioManager';
+import { socketioManager } from '@/features/socketio/lib/socketioManager';
 import {
   SOCKETIO_CONNECTION_OPTION_DEFAULTS,
   type SocketIOEventDirection,
@@ -196,7 +197,6 @@ function SocketIOClient() {
   const {
     ensureConnectionForTab,
     updateConnectionField,
-    addEvent,
     clearEvents,
     setEventFilter,
     setSearchQuery,
@@ -204,7 +204,6 @@ function SocketIOClient() {
     useShallow((s) => ({
       ensureConnectionForTab: s.ensureConnectionForTab,
       updateConnectionField: s.updateConnectionField,
-      addEvent: s.addEvent,
       clearEvents: s.clearEvents,
       setEventFilter: s.setEventFilter,
       setSearchQuery: s.setSearchQuery,
@@ -337,10 +336,6 @@ function SocketIOClient() {
     clearEvents(activeConnectionId);
     setSelectedEventId(null);
   };
-
-  // `addEvent` is destructured for parity with the WebSocket client but not yet
-  // used here (events are appended by socketioManager); reference it to satisfy lint.
-  void addEvent;
 
   const selectedEvent =
     (selectedEventId && connection.events.find((e) => e.id === selectedEventId)) || null;

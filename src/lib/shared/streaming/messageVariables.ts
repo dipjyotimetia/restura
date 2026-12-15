@@ -220,6 +220,42 @@ function smuggledSecret(
   return new SecretVariableReferenceError('A variable', extra).message;
 }
 
+/**
+ * `deferSecrets` text that the renderer then parses as JSON (Socket.IO args and
+ * auth, #890): a JSON escape such as `\u007b` spells a secret token only once
+ * parsed, where main would resolve it. Returns a refusal unless the parsed
+ * strings and keys hold exactly the secret tokens written in `wire`.
+ */
+export function parsedSecretTokenRefusal(
+  parsed: unknown,
+  wire: string,
+  scope: StreamingVariableScope
+): string | undefined {
+  const refs = scope.secretVariables;
+  if (!refs) return undefined;
+  const handlesIn = (text: string) =>
+    findVariableTokens(text)
+      .map((token) => token.name)
+      .filter((name) => Object.hasOwn(refs, name));
+  const written = handlesIn(wire);
+  const found: string[] = [];
+  const walk = (value: unknown, depth: number): void => {
+    if (typeof value === 'string') found.push(...handlesIn(value));
+    else if (value !== null && typeof value === 'object' && depth < 64) {
+      for (const [key, item] of Object.entries(value)) {
+        if (!Array.isArray(value)) found.push(...handlesIn(key));
+        walk(item, depth + 1);
+      }
+    }
+  };
+  walk(parsed, 0);
+  // Every written token sits inside a JSON string (one outside would not
+  // parse) and survives parsing as is, so any surplus came from an escape.
+  if (found.length === written.length) return undefined;
+  const extra = found.find((name) => !written.includes(name)) ?? found[0] ?? '';
+  return new SecretVariableReferenceError('A variable', extra).message;
+}
+
 export function formatUnresolvedWarning(names: readonly string[]): string {
   return `Unresolved variables sent literally: ${names.map((n) => `{{${n}}}`).join(', ')}`;
 }
