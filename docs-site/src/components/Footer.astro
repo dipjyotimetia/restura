@@ -12,6 +12,7 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     </div>
     <nav class="restura-footer-nav" aria-label="Project">
       <a href="/overview/quick-start/">Get started</a>
+      <a href="/reference/agents/">Docs for agents</a>
       <a href="/roadmap/"><span class="emoji" aria-hidden="true">🚀</span>Roadmap</a>
       <a href="/overview/delivery-plan/">Delivery plan</a>
       <a href="https://github.com/dipjyotimetia/restura/releases">Releases</a>
@@ -38,48 +39,28 @@ import Default from '@astrojs/starlight/components/Footer.astro';
   </div>
 </div>
 
-<script is:inline>
-  (() => {
-    if (window.__resturaMotionWired) return;
-    window.__resturaMotionWired = true;
-
-    const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-
-    // Scroll-reveal for cards (skip if reduced-motion)
-    const selector = '.protocol-grid a, .card, [class*="card_"], .sl-link-card';
-    const revealAll = () =>
-      document.querySelectorAll(selector).forEach((el) => el.classList.add('is-revealed'));
-
-    if (!reduce && 'IntersectionObserver' in window) {
-      const io = new IntersectionObserver(
-        (entries) => {
-          for (const e of entries) {
-            if (e.isIntersecting) {
-              e.target.classList.add('is-revealed');
-              io.unobserve(e.target);
-            }
-          }
-        },
-        { rootMargin: '0px 0px -10% 0px', threshold: 0.05 }
-      );
-      document.querySelectorAll(selector).forEach((el) => io.observe(el));
-      // Safety net: after 4s reveal anything still hidden (covers JS errors,
-      // off-viewport cards on pages users don't scroll, etc.).
-      setTimeout(revealAll, 4000);
-    } else {
-      revealAll();
-    }
-
-    // Mermaid render hook — softens SVG pop
-    const mermaidObs = new MutationObserver(() => {
-      document.querySelectorAll('.mermaid, [data-mermaid]').forEach((el) => {
-        if (el.querySelector('svg') && !el.classList.contains('is-rendered')) {
-          el.classList.add('is-rendered');
+<script>
+  // Only overflowing tables need an extra keyboard stop. Without JS the
+  // scroll region remains keyboard-accessible.
+  const tableRegions = document.querySelectorAll<HTMLElement>('.doc-table-scroll');
+  if (typeof ResizeObserver !== 'undefined') {
+    const observer = new ResizeObserver((entries) => {
+      for (const { target } of entries) {
+        if (!(target instanceof HTMLElement)) continue;
+        const overflow = target.scrollWidth > target.clientWidth + 1;
+        target.tabIndex = overflow ? 0 : -1;
+        target.toggleAttribute('data-overflowing', overflow);
+        if (overflow) {
+          target.setAttribute('role', 'region');
+          target.setAttribute('aria-label', 'Scrollable table');
+        } else {
+          target.removeAttribute('role');
+          target.removeAttribute('aria-label');
         }
-      });
+      }
     });
-    mermaidObs.observe(document.body, { childList: true, subtree: true });
-  })();
+    tableRegions.forEach((region) => observer.observe(region));
+  }
 </script>
 
 <style>
@@ -131,7 +112,7 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     transition: color 0.15s ease;
   }
   .restura-footer-meta a:hover {
-    color: rgb(var(--restura-cobalt, 46 145 255));
+    color: var(--docs-link);
   }
   .restura-footer-nav {
     display: flex;
@@ -148,7 +129,7 @@ import Default from '@astrojs/starlight/components/Footer.astro';
     transition: color 0.15s ease;
   }
   .restura-footer-nav a:hover {
-    color: rgb(var(--restura-cobalt, 46 145 255));
+    color: var(--docs-link);
   }
   .restura-gh {
     display: inline-flex;

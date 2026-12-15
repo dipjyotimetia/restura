@@ -3,35 +3,56 @@ title: Restura
 description: Free, open-source, privacy-first API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT, and MCP. Web, desktop, or self-hosted. No account, no Restura-hosted sync.
 template: splash
 hero:
-  tagline: One open-source client for every protocol your stack uses. No account required.
+  tagline: Send a request, inspect a stream, or run a collection in CI. Open source and local-first, with no Restura account.
   image:
     file: ../../../public/favicon.svg
     alt: Restura logo
   actions:
-    - text: Get started
+    - text: Send your first request
       link: /overview/quick-start/
       icon: right-arrow
       variant: primary
     - text: Try the web app
       link: https://restura.dev/app/
       icon: external
-    - text: "🚀\u00a0\u00a0See the roadmap"
-      link: /roadmap/
-      variant: minimal
+      variant: secondary
 ---
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import DesktopDownload from '../../components/DesktopDownload.astro';
 import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
 
-<DesktopDownload />
+## Pick a starting point
 
-I got tired of opening a different tool for every protocol. Postman for HTTP, a separate gRPC client, a WebSocket tab somewhere, Kafka buried in Docker. Then Postman changed its pricing and Insomnia went cloud-first, and I realised my request history — including auth tokens and internal endpoints — was syncing to someone else's server. Restura is what I wanted instead: one client that speaks every protocol I actually use, with everything staying on my machine.
+<div class="docs-start">
+  <a href="/overview/install/">
+    <span class="docs-start-label">01 / Setup</span>
+    <strong>Choose where to run</strong>
+    <span>Compare web, Desktop, and self-hosted Docker before installing.</span>
+  </a>
+  <a href="#speaks-every-protocol">
+    <span class="docs-start-label">02 / Protocols</span>
+    <strong>Find your protocol</strong>
+    <span>Jump to examples for all nine protocols, from HTTP to MCP.</span>
+  </a>
+  <a href="/architecture/learning/">
+    <span class="docs-start-label">03 / Internals</span>
+    <strong>Trace the request</strong>
+    <span>Follow real code and run the TLA+ models behind the learning guide.</span>
+  </a>
+  <a href="/reference/agents/">
+    <span class="docs-start-label">04 / Automation</span>
+    <strong>Build with agents</strong>
+    <span>Find the CLI, MCP server, and plain-text documentation.</span>
+  </a>
+</div>
 
-## Speaks every protocol
+<span id="speaks-every-protocol"></span>
+
+## Protocols
 
 <div class="protocol-grid">
-  <a href="/protocols/http/" data-color="blue"><div class="label" aria-hidden="true">HTTP</div><div class="name">REST / HTTP</div><div class="desc">All methods, body types, cookies, code gen.</div></a>
+  <a href="/protocols/http/" data-color="blue"><div class="label" aria-hidden="true">HTTP</div><div class="name">REST / HTTP</div><div class="desc">HTTP methods, body types, cookies, and code generation.</div></a>
   <a href="/protocols/graphql/" data-color="pink"><div class="label" aria-hidden="true">GQL</div><div class="name">GraphQL</div><div class="desc">Query builder, introspection, subscriptions.</div></a>
   <a href="/protocols/grpc/" data-color="green"><div class="label" aria-hidden="true">RPC</div><div class="name">gRPC</div><div class="desc">Unary, server streaming, reflection; client/bidi streams on desktop.</div></a>
   <a href="/protocols/websocket/" data-color="violet" data-live><div class="label" aria-hidden="true">WS</div><div class="name">WebSocket</div><div class="desc">Connect, send, receive, full history.</div></a>
@@ -42,23 +63,25 @@ I got tired of opening a different tool for every protocol. Postman for HTTP, a 
   <a href="/protocols/mcp/" data-color="amber"><div class="label" aria-hidden="true">MCP</div><div class="name">Model Context Protocol</div><div class="desc">Inspect any MCP server’s tools, resources, and messages.</div></a>
 </div>
 
+<DesktopDownload />
+
 ## Why Restura
 
 <CardGrid stagger>
   <Card title="Web, desktop, or self-hosted" icon="laptop">
     Runs as a web app on Cloudflare, a native desktop app for macOS / Windows / Linux, or a Docker container behind your own firewall. They share one renderer and protocol core; native networking features remain intentionally desktop-only.
   </Card>
-  <Card title="Nothing leaves your machine" icon="seti:lock">
-    No account to create. Collections, history, and environments live in your browser's IndexedDB (plaintext) or in encrypted desktop storage. Opt-out crash reports are scrubbed of request content. On desktop, AI chat and AI Lab also send the current request to the provider you configure, with secrets redacted and the URL sent as written.
+  <Card title="Local storage by default" icon="seti:lock">
+    Collections, history, and environments are stored locally in IndexedDB on the web or encrypted storage on Desktop. [Bucket sync](/guides/s3-bucket-sync/) is opt-in and uses your own storage. Requests go to the selected endpoint; AI features send context to the provider you configure.
   </Card>
-  <Card title="Scripts that can't escape the sandbox" icon="seti:code-search">
+  <Card title="Bounded script execution" icon="seti:code-search">
     Pre-request and test scripts run in a QuickJS WASM sandbox. No DOM, no filesystem, no raw `fetch`. `pm.sendRequest` goes out through the same SSRF-guarded proxy as a normal send. Memory and execution time are capped. Postman `pm.*` scripts mostly run; the gaps are listed in the scripts guide.
   </Card>
   <Card title="Chain requests together" icon="seti:plan">
     Sequence saved HTTP and GraphQL requests as portable OWS workflows with typed bindings, guards, loops, `try`/`catch` recovery, and cancellation. Run them in the app or in CI with `restura workflow run`.
   </Card>
   <Card title="Ask an AI about your request" icon="seti:notebook">
-    In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. Secrets in headers and bodies are redacted before anything reaches the model; the request URL has userinfo, fragment, query values and secret-looking path segments masked, but the hostname and other path segments are still sent. [Web support is planned](/overview/delivery-plan/#plan-ai-web).
+    In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. The assistant normally redacts sensitive fields, but the provider still receives the hostname and ordinary path segments. [Read what leaves the app](/guides/ai-assistant/) before using it on a private endpoint.
   </Card>
   <Card title="Debug MCP servers" icon="puzzle">
     Connect to any MCP server as a client to inspect what's being sent and returned. Restura can also run as a local [MCP server](/guides/mcp-server-mode/) that agents like Claude Code and Codex use to build and run your collections — only what you share, with your approval.

@@ -12,7 +12,7 @@ Restura's capability matrix is **data-driven**: there's a single source of truth
 
 ### Available on both web and desktop
 
-- HTTP / REST (all methods, body types).
+- HTTP / REST (standard methods and body types; see the matrix for hosted method restrictions).
 - GraphQL — queries, mutations, subscriptions over WebSocket (`graphql-transport-ws` / legacy `subscriptions-transport-ws`) or `graphql-sse`.
 - gRPC unary + server streaming (via the Connect protocol).
 - WebSocket — connect, send/receive, session transcript with export (no request history).
@@ -47,7 +47,7 @@ Restura's capability matrix is **data-driven**: there's a single source of truth
 - **Inline AI actions** — one-click *Fix request* / *Generate tests* / *Enrich docs* from a request or response, sent through the assistant's propose-and-apply flow. See the [AI assistant](/guides/ai-assistant/).
 - **`rs.vault` and `rs.judge` in scripts** — `rs.vault` is an encrypted key-value store backed by the OS keychain; `rs.judge` runs an LLM-as-judge semantic assertion. Both are desktop only. See [Scripts](/guides/scripts/).
 - **AI Lab** — prompt/model testing workbench (Playground, dataset evals with deterministic + script + LLM-as-judge + tool-call + pairwise scorers, an execute-and-score `http-exec` target, model-vs-model Arena, and versioned agent suites) against local and cloud models. Needs the localhost SSRF carve-out.
-- **AI Lab agent tools** — saved HTTP requests and MCP servers run through the existing execution/security boundaries; non-read requests require explicit approval. Pluggable code-sandbox contracts exist, but no sandbox provider ships yet.
+- **AI Lab agent tools** — saved HTTP requests and MCP servers run through the existing execution/security boundaries; non-read requests require explicit approval. The QuickJS provider runs bounded JavaScript without filesystem or network access; Docker and Podman are not shipped providers.
 
 <Aside title="Canonical reference">
 The full, auto-generated matrix lives at [`docs/CAPABILITY_MATRIX.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/CAPABILITY_MATRIX.md). Run `npm run capabilities:matrix` to regenerate after updating `capabilities.ts`.

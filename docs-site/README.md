@@ -20,6 +20,15 @@ npm run docs:build
 npm run deploy:docs   # builds + wrangler pages deploy
 ```
 
+## Browser rendering audit
+
+Build the docs, then start the built preview with `npm --prefix docs-site run preview`.
+With Chromium installed (`npx playwright install chromium`), run
+`node scripts/docs-render-audit.mjs http://127.0.0.1:4321` from the repository root.
+It renders every sitemap route at four viewport sizes and checks the mobile
+matrix, homepage without JavaScript, and generated agent bundle. Run the audit
+against a local preview, not the public deployment.
+
 ## Content layout
 
 ```
