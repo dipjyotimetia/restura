@@ -1,7 +1,15 @@
 import { createHash } from 'node:crypto';
 import { exchangeCodeForToken } from '@shared/auth/oauth2';
 import { describe, expect, it, vi } from 'vitest';
-import { authorizeDesktopHttp } from '../security/http-oauth-pkce';
+import { authorizeDesktopHttp as authorizeInMain } from '../security/http-oauth-pkce';
+
+function authorizeDesktopHttp(
+  authority: Parameters<typeof authorizeInMain>[0],
+  deps: Parameters<typeof authorizeInMain>[1],
+  signal: AbortSignal
+) {
+  return authorizeInMain(authority, deps, { signal, beginCommit: () => signal.throwIfAborted() });
+}
 
 const authority = {
   issuer: 'https://idp.example.test',
@@ -34,14 +42,17 @@ function harness(callbackIssuer = authority.issuer) {
     expect(request.searchParams.get('state')).toBe(callbackState);
     expect(request.searchParams.get('code_challenge_method')).toBe('S256');
   });
-  const redeem = vi.fn(async (_config, _code, verifier: string) => {
-    expect(request.searchParams.get('code_challenge')).toBe(
-      createHash('sha256').update(verifier).digest('base64url')
-    );
-    return { access_token: 'synthetic-token', token_type: 'Bearer' };
-  });
-  const saveTokens = vi.fn(async () => {});
-  return { listen, openBrowser, redeem, saveTokens, close };
+  const redeem = vi.fn(
+    async (_config, _code, verifier: string, _opts?: { signal?: AbortSignal }) => {
+      expect(request.searchParams.get('code_challenge')).toBe(
+        createHash('sha256').update(verifier).digest('base64url')
+      );
+      return { access_token: 'synthetic-token', token_type: 'Bearer' };
+    }
+  );
+  const saveTokens = vi.fn(() => undefined);
+  const prepareTokens = vi.fn(async () => saveTokens);
+  return { listen, openBrowser, redeem, saveTokens, prepareTokens, close };
 }
 
 describe('desktop HTTP authorization prerequisite', () => {
@@ -109,7 +120,8 @@ it('uses the real receiver and shared token exchange with a synthetic provider',
     ).toBe(challenge);
     return Response.json({ access_token: 'fixture-token', token_type: 'Bearer' });
   });
-  const saveTokens = vi.fn(async () => {});
+  const saveTokens = vi.fn(() => undefined);
+  const prepareTokens = vi.fn(async () => saveTokens);
   await expect(
     authorizeDesktopHttp(
       authority,
@@ -128,15 +140,50 @@ it('uses the real receiver and shared token exchange with a synthetic provider',
           callback.searchParams.set('state', auth.searchParams.get('state') ?? '');
           const valid = await fetch(callback);
           expect(valid.status).toBe(200);
-          await valid.text();
+          const page = await valid.text();
+          expect(page).toContain('Authorization response received');
+          expect(page).not.toContain('Signed in to the MCP server');
         },
         redeem: (config, code, verifier, opts) =>
           exchangeCodeForToken(config, code, verifier, { ...opts, fetch: tokenFetch }),
-        saveTokens,
+        prepareTokens,
       },
       new AbortController().signal
     )
   ).resolves.toBeUndefined();
   expect(tokenFetch).toHaveBeenCalledTimes(1);
   expect(saveTokens).toHaveBeenCalledTimes(1);
+});
+
+it('times out an exchange even if its implementation does not settle on abort', async () => {
+  const deps = harness();
+  let signal: AbortSignal | undefined;
+  deps.redeem.mockImplementationOnce((_config, _code, _verifier, opts) => {
+    signal = opts?.signal;
+    return new Promise(() => {});
+  });
+  await expect(
+    authorizeDesktopHttp(authority, { ...deps, timeoutMs: 100 }, new AbortController().signal)
+  ).rejects.toThrow('timed out');
+  expect(signal?.aborted).toBe(true);
+  expect(deps.saveTokens).not.toHaveBeenCalled();
+  expect(deps.close).toHaveBeenCalled();
+});
+
+it('drops a prepared persistence operation if cancellation occurs before commit', async () => {
+  const deps = harness();
+  const controller = new AbortController();
+  const entered = Promise.withResolvers<void>();
+  const prepared = Promise.withResolvers<() => undefined>();
+  deps.prepareTokens.mockImplementationOnce(() => {
+    entered.resolve();
+    return prepared.promise;
+  });
+  const pending = authorizeDesktopHttp(authority, deps, controller.signal);
+  await entered.promise;
+  controller.abort();
+  await expect(pending).rejects.toThrow('cancelled');
+  prepared.resolve(deps.saveTokens);
+  await Promise.resolve();
+  expect(deps.saveTokens).not.toHaveBeenCalled();
 });

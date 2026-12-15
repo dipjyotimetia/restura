@@ -136,7 +136,12 @@ export async function startLoopbackReceiver(
     }
     res
       .writeHead(200, PAGE_HEADERS)
-      .end(page('Signed in to the MCP server', 'You can close this window and return to Restura.'));
+      .end(
+        page(
+          'Authorization response received',
+          'Return to Restura to see whether sign-in completed.'
+        )
+      );
     finish(undefined, url.searchParams);
   });
   server.keepAliveTimeout = 1;

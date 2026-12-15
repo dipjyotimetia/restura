@@ -18,17 +18,17 @@ describe('main-owned HTTP OAuth attempts', () => {
   it('only cancels the targeted owner and holds its slot until teardown', async () => {
     const attempts = createHttpOAuthAttempts();
     const teardown = Promise.withResolvers<void>();
-    const first = attempts.run(1, async (signal) => {
+    const first = attempts.run(1, async ({ signal }) => {
       await teardown.promise;
       expect(signal.aborted).toBe(true);
     });
-    const other = attempts.run(2, async (signal) => {
+    const other = attempts.run(2, async ({ signal }) => {
       await teardown.promise;
       expect(signal.aborted).toBe(false);
     });
     await Promise.resolve();
-    expect(attempts.cancel(3)).toBe(false);
-    expect(attempts.cancel(1)).toBe(true);
+    expect(attempts.cancel(3)).toBe('not-found');
+    expect(attempts.cancel(1)).toBe('cancelled');
     await expect(attempts.run(1, async () => {})).rejects.toThrow('already active');
     teardown.resolve();
     await Promise.all([first, other]);
@@ -42,4 +42,15 @@ describe('main-owned HTTP OAuth attempts', () => {
     await expect(pending).rejects.toThrow();
     expect(authorize).not.toHaveBeenCalled();
   });
+});
+
+it('reports cancellation too late after the persistence commit point', async () => {
+  const attempts = createHttpOAuthAttempts();
+  await attempts.run(1, async ({ signal, beginCommit }) => {
+    beginCommit();
+    expect(attempts.cancel(1)).toBe('too-late');
+    attempts.cancelAll();
+    expect(signal.aborted).toBe(false);
+  });
+  expect(attempts.cancel(1)).toBe('not-found');
 });
