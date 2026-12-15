@@ -4,9 +4,6 @@ description: Free, open-source, privacy-first API client for HTTP, GraphQL, gRPC
 template: splash
 hero:
   tagline: Send a request, inspect a stream, or run a collection in CI. Open source and local-first, with no Restura account.
-  image:
-    file: ../../../public/favicon.svg
-    alt: Restura logo
   actions:
     - text: Send your first request
       link: /overview/quick-start/
@@ -20,7 +17,11 @@ hero:
 
 import { Card, CardGrid, LinkCard } from '@astrojs/starlight/components';
 import DesktopDownload from '../../components/DesktopDownload.astro';
+import FeatureTour from '../../components/FeatureTour.astro';
+import ProductShowcase from '../../components/ProductShowcase.astro';
 import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
+
+<ProductShowcase />
 
 ## Pick a starting point
 
@@ -54,7 +55,7 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
 <div class="protocol-grid">
   <a href="/protocols/http/" data-color="blue"><div class="label" aria-hidden="true">HTTP</div><div class="name">REST / HTTP</div><div class="desc">HTTP methods, body types, cookies, and code generation.</div></a>
   <a href="/protocols/graphql/" data-color="pink"><div class="label" aria-hidden="true">GQL</div><div class="name">GraphQL</div><div class="desc">Query builder, introspection, subscriptions.</div></a>
-  <a href="/protocols/grpc/" data-color="green"><div class="label" aria-hidden="true">RPC</div><div class="name">gRPC</div><div class="desc">Unary, server streaming, reflection; client/bidi streams on desktop.</div></a>
+  <a href="/protocols/grpc/" data-color="green"><div class="label" aria-hidden="true">RPC</div><div class="name">gRPC</div><div class="desc">Reflection, .proto upload, all four call types; client and bidi streams on desktop and CLI.</div></a>
   <a href="/protocols/websocket/" data-color="violet" data-live><div class="label" aria-hidden="true">WS</div><div class="name">WebSocket</div><div class="desc">Connect, send, receive, full history.</div></a>
   <a href="/protocols/socket-io/" data-color="violet" data-live><div class="label" aria-hidden="true">IO</div><div class="name">Socket.IO</div><div class="desc">Emit, listen, ack — full transcript.</div></a>
   <a href="/protocols/sse/" data-color="cyan" data-live><div class="label" aria-hidden="true">SSE</div><div class="name">Server-Sent Events</div><div class="desc">Live stream viewer with reconnection.</div></a>
@@ -67,7 +68,7 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
 
 ## Why Restura
 
-<CardGrid stagger>
+<CardGrid>
   <Card title="Web, desktop, or self-hosted" icon="laptop">
     Runs as a web app on Cloudflare, a native desktop app for macOS / Windows / Linux, or a Docker container behind your own firewall. They share one renderer and protocol core; native networking features remain intentionally desktop-only.
   </Card>
@@ -80,6 +81,9 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
   <Card title="Chain requests together" icon="seti:plan">
     Sequence saved HTTP and GraphQL requests as portable OWS workflows with typed bindings, guards, loops, `try`/`catch` recovery, and cancellation. Run them in the app or in CI with `restura workflow run`.
   </Card>
+  <Card title="Run it headless in CI" icon="seti:shell">
+    `restura run` executes a collection with the same protocol code as the app, including gRPC client and bidi streams over Connect, and reports as JUnit, HTML, JSON or a live terminal dashboard. Exit codes are CI-friendly, and `--fail-on-schema-drift` catches a changed gRPC schema. [CLI reference](/reference/cli/).
+  </Card>
   <Card title="Ask an AI about your request" icon="seti:notebook">
     In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. The assistant normally redacts sensitive fields, but the provider still receives the hostname and ordinary path segments. [Read what leaves the app](/guides/ai-assistant/) before using it on a private endpoint.
   </Card>
@@ -91,21 +95,13 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
   </Card>
 </CardGrid>
 
+<FeatureTour />
+
 <RoadmapTeaser />
 
-## Up next
+## Go deeper
 
 <CardGrid>
-  <LinkCard
-    title="Install"
-    description="Web, desktop downloads, and Docker."
-    href="/overview/install/"
-  />
-  <LinkCard
-    title="Quick start"
-    description="Send your first request in under a minute."
-    href="/overview/quick-start/"
-  />
   <LinkCard
     title="Architecture"
     description="One renderer, three backends, a shared protocol core."
@@ -120,11 +116,6 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
     title="vs other API clients"
     description="Honest comparison with Postman, Hoppscotch, Bruno, Insomnia, and more."
     href="/overview/comparison/"
-  />
-  <LinkCard
-    title="Roadmap"
-    description="Shipped, in progress, planned, and exploring — with milestone progress."
-    href="/roadmap/"
   />
   <LinkCard
     title="Contributing"

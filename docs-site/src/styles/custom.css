@@ -220,6 +220,17 @@ header.header {
   position: relative;
   z-index: 1;
 }
+/* The landing hero has no side image (the product screenshot sits below it),
+   so centre the copy instead of leaving the right half empty. */
+.hero {
+  text-align: center;
+}
+.hero .tagline {
+  margin-inline: auto;
+}
+.hero .actions {
+  justify-content: center;
+}
 
 .hero h1 {
   font-size: clamp(2.75rem, 6vw, 4.5rem) !important;
@@ -231,7 +242,7 @@ header.header {
 .hero .tagline {
   font-size: 1.15rem !important;
   color: var(--sl-color-gray-2);
-  max-width: 36rem;
+  max-width: 40rem;
   line-height: 1.55;
 }
 
@@ -677,6 +688,17 @@ site-search button[data-open-modal] {
   inline-size: 100%;
 }
 
+/* `overflow-wrap: anywhere` on the content column lets the table layout
+   shrink a column to a single character ("Targ / et"). Inside tables, break
+   only words that cannot fit and let the scroll wrapper take the overflow. */
+.sl-markdown-content table :is(th, td) {
+  overflow-wrap: break-word;
+  word-break: normal;
+}
+.sl-markdown-content table :is(th, td):first-child {
+  padding-inline-start: 0.85rem;
+}
+
 .doc-table-scroll[data-overflowing]::before {
   content: "Scroll for more columns";
   display: block;
@@ -751,9 +773,21 @@ site-search button[data-open-modal] {
     display: none;
   }
 
-  /* Protocol grid: a single comfortable column on small phones (the 220px
-     minmax can otherwise squeeze cards below ~360px). */
+  /* Protocol grid: two compact columns on phones, so all nine protocols fit
+     in about one screen instead of nine. */
   .protocol-grid {
-    grid-template-columns: 1fr;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 0.625rem;
+  }
+  .protocol-grid a {
+    padding: 0.85rem 0.8rem;
+  }
+  .protocol-grid .name {
+    font-size: 0.95rem;
+    margin-top: 0.15rem;
+  }
+  .protocol-grid .desc {
+    font-size: 0.78rem;
+    line-height: 1.4;
   }
 }

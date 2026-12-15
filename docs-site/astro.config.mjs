@@ -331,6 +331,74 @@ export default defineConfig({
                   label: '0030 — MCP stdio transport',
                   slug: 'architecture/adrs/0030-mcp-stdio-transport',
                 },
+                {
+                  label: '0031 — MCP OAuth 2.1 in Electron main',
+                  slug: 'architecture/adrs/0031-mcp-oauth-in-electron-main',
+                },
+                {
+                  label: '0032 — Agent harness: evals first',
+                  slug: 'architecture/adrs/0032-agent-harness-evals-hooks-progressive-disclosure',
+                },
+                {
+                  label: '0033 — Evals gate harness changes',
+                  slug: 'architecture/adrs/0033-evals-gate-harness-changes',
+                },
+                {
+                  label: '0034 — Shared Postman parser',
+                  slug: 'architecture/adrs/0034-postman-shared-parser-and-sidecar',
+                },
+                {
+                  label: '0035 — Review depth tiers',
+                  slug: 'architecture/adrs/0035-review-depth-tiers-verification-and-review-md',
+                },
+                {
+                  label: '0036 — NTLM desktop handshake',
+                  slug: 'architecture/adrs/0036-ntlm-desktop-fetcher-handshake',
+                },
+                {
+                  label: '0037 — Agent Lab suites',
+                  slug: 'architecture/adrs/0037-agent-lab-suites-runtime-telemetry',
+                },
+                {
+                  label: '0038 — CLI judges and dataset evals',
+                  slug: 'architecture/adrs/0038-cli-judges-and-dataset-evals',
+                },
+                {
+                  label: '0039 — Variable token grammar',
+                  slug: 'architecture/adrs/0039-variable-token-grammar',
+                },
+                {
+                  label: '0040 — Random install ID',
+                  slug: 'architecture/adrs/0040-random-install-id-for-release-health',
+                },
+                {
+                  label: '0041 — Desktop MCP control server',
+                  slug: 'architecture/adrs/0041-mcp-control-server',
+                },
+                {
+                  label: '0042 — Rate-limit principal',
+                  slug: 'architecture/adrs/0042-rate-limit-principal-and-trusted-proxy',
+                },
+                {
+                  label: '0043 — Electron Git runtime hardening',
+                  slug: 'architecture/adrs/0043-electron-git-runtime-hardening',
+                },
+                {
+                  label: '0044 — Fail closed on store key',
+                  slug: 'architecture/adrs/0044-fail-closed-on-undecryptable-store-key',
+                },
+                {
+                  label: '0045 — Execution event schema',
+                  slug: 'architecture/adrs/0045-execution-event-schema',
+                },
+                {
+                  label: '0046 — Policy decision layer',
+                  slug: 'architecture/adrs/0046-policy-decision-layer',
+                },
+                {
+                  label: '0047 — Collection sync and sharing',
+                  slug: 'architecture/adrs/0047-collection-sync-and-sharing',
+                },
               ],
             },
           ],

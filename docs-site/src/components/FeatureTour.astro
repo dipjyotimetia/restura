@@ -1,0 +1,161 @@
+---
+// The breadth of the toolkit beyond protocols, grouped by the job a reader is
+// doing. Every link is a shipped guide; keep this list in step with the
+// Guides sidebar in astro.config.mjs.
+const groups = [
+  {
+    title: 'Design and debug',
+    blurb: 'Build requests, inspect every byte that comes back.',
+    items: [
+      { label: 'Auth: OAuth 2.0, SigV4, Digest, NTLM, mTLS', href: '/guides/auth/' },
+      { label: 'Environments and variables', href: '/guides/environments/' },
+      { label: 'Streaming timeline across protocols', href: '/guides/streaming-timeline/' },
+      { label: 'Debugging tools', href: '/guides/debugging-tools/' },
+      { label: 'Proxy and TLS settings', href: '/guides/network-settings/' },
+    ],
+  },
+  {
+    title: 'Test and automate',
+    blurb: 'Turn a request into a check that runs in CI.',
+    items: [
+      { label: 'Sandboxed pre-request and test scripts', href: '/guides/scripts/' },
+      { label: 'OWS workflows: guards, loops, try/catch', href: '/guides/workflows/' },
+      { label: 'restura-cli: run collections headless', href: '/reference/cli/' },
+      { label: 'Load testing', href: '/guides/load-testing/' },
+      { label: 'Mock server', href: '/guides/mock-server/' },
+    ],
+  },
+  {
+    title: 'Organise and share',
+    blurb: 'Your data stays in files and storage you own.',
+    items: [
+      { label: 'Collections in OpenCollection YAML', href: '/guides/collections/' },
+      { label: 'Import from Postman, Insomnia, OpenAPI, Bruno', href: '/guides/import-export/' },
+      { label: 'Folder sync and Git Sync', href: '/guides/folder-and-git-sync/' },
+      { label: 'S3 bucket sync', href: '/guides/s3-bucket-sync/' },
+      { label: 'Encrypted share links', href: '/guides/share-links/' },
+      { label: 'Secrets in the OS keychain', href: '/guides/secrets/' },
+    ],
+  },
+  {
+    title: 'AI and extensions',
+    blurb: 'Bring agents and your editor into the loop.',
+    items: [
+      { label: 'AI assistant with redaction', href: '/guides/ai-assistant/' },
+      { label: 'AI Lab: prompts, evals and agent suites', href: '/guides/ai-lab/' },
+      { label: 'MCP server mode for Claude Code and Codex', href: '/guides/mcp-server-mode/' },
+      { label: 'VS Code extension', href: '/guides/vscode-extension/' },
+      { label: 'Browser capture extension', href: '/guides/browser-capture/' },
+    ],
+  },
+];
+---
+
+<section class="feature-tour not-content" aria-labelledby="feature-tour-title">
+  <h2 id="feature-tour-title">Everything around the request</h2>
+  <p class="ft-lede">
+    Protocols are the start. These are the tools that make Restura a daily driver, each with its
+    own guide.
+  </p>
+  <div class="ft-grid">
+    {
+      groups.map((group) => (
+        <div class="ft-group">
+          <h3>{group.title}</h3>
+          <p>{group.blurb}</p>
+          <ul>
+            {group.items.map((item) => (
+              <li>
+                <a href={item.href}>{item.label}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ))
+    }
+  </div>
+</section>
+
+<style>
+  .feature-tour {
+    margin-block: 3rem 1rem;
+  }
+
+  .feature-tour h2 {
+    font-size: var(--sl-text-h2);
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    color: var(--sl-color-white);
+  }
+
+  .ft-lede {
+    margin-top: 0.5rem;
+    max-inline-size: 40rem;
+    color: var(--sl-color-gray-2);
+  }
+
+  .ft-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+    gap: 1rem;
+    margin-top: 1.25rem;
+  }
+
+  .ft-group {
+    padding: 1.1rem 1.15rem 0.9rem;
+    border: 1px solid var(--glass-border-subtle);
+    border-radius: 1rem;
+    background: var(--glass-2-bg);
+    box-shadow: var(--glass-shadow);
+  }
+
+  .ft-group h3 {
+    margin: 0;
+    color: var(--sl-color-white);
+    font-size: 1.05rem;
+    font-weight: 700;
+  }
+
+  .ft-group > p {
+    margin: 0.25rem 0 0.6rem;
+    color: var(--sl-color-gray-3);
+    font-size: 0.85rem;
+    line-height: 1.45;
+  }
+
+  .ft-group ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .ft-group li + li {
+    border-top: 1px solid var(--glass-border-subtle);
+  }
+
+  .ft-group a {
+    display: block;
+    padding: 0.5rem 0;
+    color: var(--sl-color-gray-1);
+    font-size: 0.9rem;
+    line-height: 1.4;
+    text-decoration: none;
+  }
+
+  .ft-group a::after {
+    content: ' →';
+    color: var(--docs-link);
+    opacity: 0;
+    transition: opacity 0.15s ease;
+  }
+
+  .ft-group a:hover,
+  .ft-group a:focus-visible {
+    color: var(--docs-link);
+  }
+
+  .ft-group a:hover::after,
+  .ft-group a:focus-visible::after {
+    opacity: 1;
+  }
+</style>

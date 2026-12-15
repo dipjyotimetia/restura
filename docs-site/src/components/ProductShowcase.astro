@@ -1,0 +1,278 @@
+---
+import { Image } from 'astro:assets';
+import { getCollection } from 'astro:content';
+import graphqlShot from '../assets/screenshots/app-graphql.webp';
+import grpcShot from '../assets/screenshots/app-grpc.webp';
+import httpShot from '../assets/screenshots/app-http.webp';
+import sseShot from '../assets/screenshots/app-sse.webp';
+import { features } from '../data/product-tree';
+
+// Real captures of the web app (v1.24.1) running the bundled "Restura Echo"
+// sample collection against echo.restura.dev. Recapture when the UI changes.
+const shots = [
+  {
+    id: 'http',
+    label: 'HTTP',
+    image: httpShot,
+    href: '/protocols/http/',
+    caption:
+      'A JSON POST with a {{variable}} body, the pretty-printed echo, status, timing and waterfall.',
+    alt: 'Restura web app: an HTTP POST to echo.restura.dev with a JSON body on the left and a 200 OK pretty-printed JSON response on the right.',
+  },
+  {
+    id: 'grpc',
+    label: 'gRPC',
+    image: grpcShot,
+    href: '/protocols/grpc/',
+    caption:
+      'Server reflection discovers echo.v1.EchoService; the unary call returns body, headers and trailers.',
+    alt: 'Restura web app: a gRPC unary call to echo.v1.EchoService/UnaryEcho, discovered by reflection, with a 200 OK response and trailers tab.',
+  },
+  {
+    id: 'graphql',
+    label: 'GraphQL',
+    image: graphqlShot,
+    href: '/protocols/graphql/',
+    caption: 'A query with validated variables, sent over HTTP with the same response tooling.',
+    alt: 'Restura web app: a GraphQL query editor with a variables panel and the JSON data response.',
+  },
+  {
+    id: 'sse',
+    label: 'SSE',
+    image: sseShot,
+    href: '/protocols/sse/',
+    caption:
+      'A live Server-Sent Events stream: event timeline, Last-Event-ID, gaps, counters and reconnects.',
+    alt: 'Restura web app: a streaming Server-Sent Events session showing an event timeline, counters and status.',
+  },
+];
+
+const docs = await getCollection('docs');
+const adrCount = docs.filter((entry) => /^architecture\/adrs\/\d{4}-/.test(entry.id)).length;
+const protocolCount = docs.filter((entry) => entry.id.startsWith('protocols/')).length;
+const shipped = features.filter((feature) => feature.status === 'shipped').length;
+
+const stats = [
+  { value: String(protocolCount), label: 'protocols', href: '/reference/capability-matrix/' },
+  { value: '4', label: 'ways to run: web, desktop, Docker, CLI', href: '/overview/platforms/' },
+  { value: String(shipped), label: 'features shipped on the roadmap', href: '/roadmap/' },
+  {
+    value: String(adrCount),
+    label: 'architecture decisions on record',
+    href: '/architecture/adrs/',
+  },
+];
+---
+
+<section class="showcase not-content" aria-labelledby="showcase-title">
+  <h2 id="showcase-title" class="sr-only">See it running</h2>
+  <div class="showcase-tabs" role="radiogroup" aria-label="Choose a protocol to preview">
+    {
+      shots.map((shot, index) => (
+        <>
+          <input
+            type="radio"
+            name="showcase"
+            id={`showcase-${shot.id}`}
+            class="sr-only"
+            checked={index === 0}
+          />
+          <label for={`showcase-${shot.id}`}>{shot.label}</label>
+        </>
+      ))
+    }
+    <div class="showcase-window">
+      <div class="showcase-chrome" aria-hidden="true">
+        <span></span><span></span><span></span>
+        <em>restura.dev/app</em>
+      </div>
+      {
+        shots.map((shot, index) => (
+          <figure class="showcase-panel" data-shot={shot.id}>
+            <a href={shot.href} aria-label={`${shot.label} protocol guide`}>
+              <Image
+                src={shot.image}
+                alt={shot.alt}
+                widths={[640, 1280, 1920]}
+                sizes="(min-width: 72rem) 68rem, 100vw"
+                loading={index === 0 ? 'eager' : 'lazy'}
+                fetchpriority={index === 0 ? 'high' : 'auto'}
+              />
+            </a>
+            <figcaption>
+              {shot.caption} <a href={shot.href}>{shot.label} guide →</a>
+            </figcaption>
+          </figure>
+        ))
+      }
+    </div>
+  </div>
+
+  <ul class="showcase-stats" aria-label="Restura at a glance">
+    {
+      stats.map((stat) => (
+        <li>
+          <a href={stat.href}>
+            <strong>{stat.value}</strong>
+            <span>{stat.label}</span>
+          </a>
+        </li>
+      ))
+    }
+  </ul>
+</section>
+
+<style>
+  .showcase {
+    margin-block: 2.5rem 1rem;
+  }
+
+  .showcase-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+  }
+
+  .showcase-tabs > label {
+    padding: 0.4rem 0.9rem;
+    border: 1px solid var(--glass-border-subtle);
+    border-radius: 999px;
+    background: var(--glass-2-bg);
+    color: var(--sl-color-gray-2);
+    font-family: var(--sl-font-mono);
+    font-size: 0.8rem;
+    font-weight: 600;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  .showcase-tabs > label:hover {
+    border-color: var(--docs-link);
+    color: var(--sl-color-white);
+  }
+
+  .showcase-tabs > input:checked + label {
+    background: var(--docs-action-bg);
+    border-color: transparent;
+    color: white;
+  }
+
+  .showcase-tabs > input:focus-visible + label {
+    outline: 2px solid var(--docs-link);
+    outline-offset: 2px;
+  }
+
+  .showcase-window {
+    flex-basis: 100%;
+    margin-top: 0.5rem;
+    border: 1px solid var(--glass-border);
+    border-radius: 0.9rem;
+    overflow: hidden;
+    background: #0e1117;
+    box-shadow:
+      0 30px 60px -30px rgb(var(--restura-cobalt) / 0.45),
+      var(--glass-shadow);
+  }
+
+  .showcase-chrome {
+    display: flex;
+    align-items: center;
+    gap: 0.4rem;
+    padding: 0.55rem 0.8rem;
+    border-bottom: 1px solid rgb(255 255 255 / 0.08);
+    background: #161a22;
+  }
+
+  .showcase-chrome span {
+    inline-size: 0.65rem;
+    block-size: 0.65rem;
+    border-radius: 50%;
+    background: rgb(255 255 255 / 0.18);
+  }
+
+  .showcase-chrome em {
+    margin-inline: auto;
+    padding-inline-end: 2.5rem;
+    color: rgb(255 255 255 / 0.55);
+    font-family: var(--sl-font-mono);
+    font-size: 0.72rem;
+    font-style: normal;
+  }
+
+  .showcase-panel {
+    display: none;
+    margin: 0;
+  }
+
+  .showcase-panel img {
+    display: block;
+    inline-size: 100%;
+    block-size: auto;
+  }
+
+  .showcase-panel figcaption {
+    padding: 0.7rem 1rem;
+    border-top: 1px solid rgb(255 255 255 / 0.08);
+    background: #161a22;
+    color: rgb(226 232 240 / 0.85);
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+
+  .showcase-panel figcaption a {
+    color: rgb(147 197 253);
+    white-space: nowrap;
+  }
+
+  #showcase-http:checked ~ .showcase-window [data-shot='http'],
+  #showcase-grpc:checked ~ .showcase-window [data-shot='grpc'],
+  #showcase-graphql:checked ~ .showcase-window [data-shot='graphql'],
+  #showcase-sse:checked ~ .showcase-window [data-shot='sse'] {
+    display: block;
+  }
+
+  .showcase-stats {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 0.75rem;
+    margin: 1.25rem 0 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .showcase-stats a {
+    display: flex;
+    flex-direction: column;
+    gap: 0.15rem;
+    block-size: 100%;
+    padding: 0.85rem 1rem;
+    border: 1px solid var(--glass-border-subtle);
+    border-radius: 0.8rem;
+    background: var(--glass-2-bg);
+    color: var(--sl-color-gray-2);
+    font-size: 0.85rem;
+    line-height: 1.35;
+    text-decoration: none;
+  }
+
+  .showcase-stats a:hover {
+    border-color: var(--docs-link);
+  }
+
+  .showcase-stats strong {
+    color: var(--docs-link);
+    font-size: 1.75rem;
+    font-weight: 800;
+    letter-spacing: -0.03em;
+    line-height: 1.1;
+  }
+
+  @media (max-width: 50rem) {
+    .showcase-stats {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .showcase-chrome em {
+      padding-inline-end: 0;
+    }
+  }
+</style>
