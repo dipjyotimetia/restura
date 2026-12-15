@@ -97,14 +97,35 @@ describe('managed staging HTTP gate', () => {
   it('does not send if policy expires while waiting for receipt', async () => {
     const { deps, calls, advance } = harness();
     const start = deps.acknowledgeStart;
+    const terminal = deps.acknowledgeTerminal;
     const result = await executeManagedStaging(action, {
       ...deps,
       acknowledgeStart: async (event, signal) => {
         advance();
         return start(event, signal);
       },
+      acknowledgeTerminal: async (event, signal) => {
+        expect(event.executionId).toBe(action.executionId);
+        expect(event.outcome).toBe('policy-denied');
+        return terminal(event, signal);
+      },
     });
     expect(result).toMatchObject({ reason: 'policy_denied' });
+    expect(calls).toEqual(['start', 'persist', 'terminal']);
+  });
+
+  it('reports incomplete terminal audit on policy denial without dispatch', async () => {
+    const { deps, calls, advance } = harness();
+    const start = deps.acknowledgeStart;
+    const result = await executeManagedStaging(action, {
+      ...deps,
+      acknowledgeStart: async (event, signal) => {
+        advance();
+        return start(event, signal);
+      },
+      acknowledgeTerminal: async () => false,
+    });
+    expect(result).toEqual({ status: 'not_verified', reason: 'audit_terminal_incomplete' });
     expect(calls).toEqual(['start', 'persist']);
   });
 

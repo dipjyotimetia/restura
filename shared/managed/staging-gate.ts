@@ -64,7 +64,7 @@ export interface ManagedGateDeps<T> {
    */
   readonly dispatch: (action: ManagedAction) => Promise<T>;
   readonly acknowledgeTerminal: (
-    event: Start & { readonly outcome: 'returned' | 'uncertain' },
+    event: Start & { readonly outcome: 'returned' | 'uncertain' | 'policy-denied' },
     signal: AbortSignal
   ) => Promise<boolean>;
   readonly auditTimeoutMs: number;
@@ -157,7 +157,7 @@ export async function executeManagedStaging<T>(
   if (!policyRevision) return { status: 'not_verified', reason: 'policy_denied' };
 
   try {
-    if (!deps.claimExecution(executionId)) {
+    if (deps.claimExecution(executionId) !== true) {
       return { status: 'not_verified', reason: 'already_attempted' };
     }
   } catch {
@@ -197,25 +197,26 @@ export async function executeManagedStaging<T>(
       policyRevision,
       receiptId,
     });
-    if (!deps.recordReceipt(safeReceipt)) {
+    if (deps.recordReceipt(safeReceipt) !== true) {
       return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
     }
   } catch {
     return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
   }
 
-  if (allowedRevision(action, deps) !== policyRevision) {
-    return { status: 'not_verified', reason: 'policy_denied' };
-  }
-
   let result: ManagedResult<T>;
-  let outcome: 'returned' | 'uncertain';
-  try {
-    result = { status: 'dispatched', value: await deps.dispatch(action), receiptId };
-    outcome = 'returned';
-  } catch {
-    result = { status: 'not_verified', reason: 'dispatch_unconfirmed' };
-    outcome = 'uncertain';
+  let outcome: 'returned' | 'uncertain' | 'policy-denied';
+  if (allowedRevision(action, deps) !== policyRevision) {
+    result = { status: 'not_verified', reason: 'policy_denied' };
+    outcome = 'policy-denied';
+  } else {
+    try {
+      result = { status: 'dispatched', value: await deps.dispatch(action), receiptId };
+      outcome = 'returned';
+    } catch {
+      result = { status: 'not_verified', reason: 'dispatch_unconfirmed' };
+      outcome = 'uncertain';
+    }
   }
   try {
     if (
