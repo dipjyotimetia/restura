@@ -50,7 +50,14 @@ export interface LoopbackOptions {
   path?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
+  /** Page shown for an accepted callback. Defaults to the MCP sign-in copy. */
+  successPage?: { readonly title: string; readonly body: string };
 }
+
+const MCP_SUCCESS_PAGE = {
+  title: 'Signed in to the MCP server',
+  body: 'You can close this window and return to Restura.',
+} as const;
 
 const PAGE_HEADERS = {
   'content-type': 'text/html; charset=utf-8',
@@ -82,6 +89,7 @@ export async function startLoopbackReceiver(
 ): Promise<LoopbackReceiver> {
   const path = options.path ?? LOOPBACK_CALLBACK_PATH;
   const timeoutMs = options.timeoutMs ?? DEFAULT_AUTHORIZATION_TIMEOUT_MS;
+  const success = options.successPage ?? MCP_SUCCESS_PAGE;
 
   let expected: string | undefined;
   let settled = false;
@@ -134,9 +142,7 @@ export async function startLoopbackReceiver(
       finish(new OAuthCallbackError('Authorization response carried no code'));
       return;
     }
-    res
-      .writeHead(200, PAGE_HEADERS)
-      .end(page('Signed in to the MCP server', 'You can close this window and return to Restura.'));
+    res.writeHead(200, PAGE_HEADERS).end(page(success.title, success.body));
     finish(undefined, url.searchParams);
   });
   server.keepAliveTimeout = 1;
