@@ -106,7 +106,7 @@ async function auditWithin<T>(
       }),
     ]);
   } finally {
-    clearTimeout(timer);
+    if (timer !== undefined) clearTimeout(timer);
   }
 }
 
