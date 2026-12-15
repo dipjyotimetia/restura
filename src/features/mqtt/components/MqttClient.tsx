@@ -35,7 +35,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MQTT_SECRET_LABELS, mqttManager, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
-import { resolveMqttConnectFields, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
+import { connectMqttWithVariables, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
 import { type PublishInput, publishWithVariables } from '@/features/mqtt/lib/publishWithVariables';
 import type { MqttQoS, MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
@@ -234,7 +234,7 @@ function MqttClient() {
       return;
     }
     // Broker URL, username, client id and last will may hold {{var}} tokens (#984, #890).
-    await mqttManager.connect(resolveMqttConnectFields(next, scope));
+    await connectMqttWithVariables(next, scope);
   };
 
   const handleDisconnect = async (): Promise<void> => {
