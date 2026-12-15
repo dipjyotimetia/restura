@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
+import { join, parse, resolve, sep } from 'node:path';
 import {
   canonicalHttpAssertions,
   canonicalHttpObservation,
@@ -29,21 +30,47 @@ type VerifiedReport = {
 };
 type OfflineOutcome = VerifiedReport | { verdict: 'not-verified'; reason: NotVerifiedReason };
 
+/**
+ * Reject symbolic aliases, including symlinked parent directories, before open.
+ * This is not a filesystem sandbox: trusted local roots and OS egress controls
+ * are still necessary for hostile filesystems, remote mounts and device policy.
+ */
+async function localCaseFile(path: string) {
+  const absolute = resolve(path);
+  const { root } = parse(absolute);
+  const parts = absolute.slice(root.length).split(sep);
+  let current = root;
+  for (const part of parts.slice(0, -1)) {
+    current = join(current, part);
+    const ancestor = await lstat(current);
+    if (!ancestor.isDirectory() || ancestor.isSymbolicLink()) return null;
+  }
+  const stat = await lstat(absolute);
+  return stat.isFile() && !stat.isSymbolicLink() ? { absolute, stat } : null;
+}
+
 async function readBoundedCase(
   path: string
 ): Promise<{ ok: true; bytes: Uint8Array } | { ok: false; reason: NotVerifiedReason }> {
   // Only a local regular-file path: no URL, stdin, device, FIFO or UNC source.
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(path);
   const isDrivePath = process.platform === 'win32' && /^[a-z]:[\\/]/i.test(path);
-  if (path === '-' || /^[\\/]{2}/.test(path) || (hasScheme && !isDrivePath)) {
+  if (path.length > 4096 || path === '-' || /^[\\/]{2}/.test(path) || (hasScheme && !isDrivePath)) {
     return { ok: false, reason: 'local-file-required' };
   }
 
   try {
-    const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    const candidate = await localCaseFile(path);
+    if (!candidate) return { ok: false, reason: 'local-file-required' };
+    const file = await open(
+      candidate.absolute,
+      constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0)
+    );
     try {
       const stat = await file.stat();
-      if (!stat.isFile()) return { ok: false, reason: 'local-file-required' };
+      if (!stat.isFile() || stat.dev !== candidate.stat.dev || stat.ino !== candidate.stat.ino) {
+        return { ok: false, reason: 'local-file-required' };
+      }
       if (stat.size > HTTP_REGRESSION_MAX_BYTES) return { ok: false, reason: 'oversize-case' };
       const bytes = new Uint8Array(HTTP_REGRESSION_MAX_BYTES + 1);
       let length = 0;

@@ -500,7 +500,11 @@ MIT.
 Run `restura regression verify path/to/case.json` from a clean checkout. This command reads one
 local regular file (up to 64 KiB), validates the case and its SHA-256 observation digest, and
 compares the saved selections with the expected assertions. It does not discover collections,
-load environments, execute scripts, or contact a service. A credential or proxy is not needed.
+load environments, execute scripts, or contact a service. Symbolic aliases in the path are
+refused; use a physical path in a trusted local checkout. A credential or proxy is not needed.
+Restura does not configure egress controls or identify every remote filesystem mount. For
+independently verified zero egress, run the command in an OS/network-isolated environment
+against a local checkout.
 
 The command writes one versioned JSON report with `mode: "offline-fixture"`, an execution ID,
 and the verdict. Evaluated reports include SHA-256 digests of the canonical observation and ordered
@@ -516,7 +520,10 @@ identifiers. An observation contains ordered `selections`, each with `id`, `kind
 header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`. The digest
 is lowercase SHA-256 hex over the UTF-8 compact JSON observation, preserving selection order and
 writing selection keys in the order `id`, `kind`, `value`. Store only intentionally selected safe
-values: the digest is an integrity check, not redaction or a signature. Keep the original
+values: the digest is an integrity check, not redaction or a signature. A positive
+case revision is metadata; the verifier does not authenticate it or enforce an
+organisation's expected revision. Pin the Git commit and compare the evidence
+digests when using the report as a required CI check. Keep the original
 failing case immutable and save corrected observations as new revisions in a directory outside
 the OpenCollection tree. The checked-in synthetic [broken](src/commands/__tests__/fixtures/regression/broken.json)
 and [corrected](src/commands/__tests__/fixtures/regression/corrected.json) cases show the format.

@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -12,7 +12,7 @@ const fixture = (name: string) =>
 
 let scratch: string;
 beforeEach(async () => {
-  scratch = await mkdtemp(join(tmpdir(), 'restura-regression-'));
+  scratch = await mkdtemp(join(await realpath(tmpdir()), 'restura-regression-'));
 });
 afterEach(async () => {
   vi.restoreAllMocks();
@@ -95,6 +95,27 @@ describe('regression verify', () => {
       verdict: 'not-verified',
       reason: 'local-file-required',
     });
+  });
+
+  it('rejects symbolic path aliases', async () => {
+    const target = fixture('corrected.json');
+    const direct = join(scratch, 'linked-case.json');
+    const alias = join(scratch, 'linked-directory');
+    const directory = fileURLToPath(new URL('./fixtures/regression/', import.meta.url));
+    await symlink(directory, alias, process.platform === 'win32' ? 'junction' : 'dir');
+    const paths = [join(alias, 'corrected.json')];
+    // Windows file symlinks can require elevated privileges; the junction above
+    // exercises ancestor alias rejection without that privilege.
+    if (process.platform !== 'win32') {
+      await symlink(target, direct);
+      paths.push(direct);
+    }
+    for (const path of paths) {
+      expect(await verifyOfflineCase(path)).toEqual({
+        verdict: 'not-verified',
+        reason: 'local-file-required',
+      });
+    }
   });
 
   it('refuses directories before reading contents', async () => {
