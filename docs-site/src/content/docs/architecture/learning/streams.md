@@ -28,7 +28,7 @@ sequenceDiagram
     Tab->>Manager: Cancel A, open B
     Manager->>Manager: Invalidate A and record B
     Transport-->>Manager: Late frame or close from A
-    Manager->>Manager: A is no longer owner; ignore
+    Manager->>Manager: Ignore A because it no longer owns the view
     Transport-->>Manager: Open and frame from B
     Manager->>Store: Publish current B state and batch
 ```

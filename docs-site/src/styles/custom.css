@@ -677,7 +677,7 @@ site-search button[data-open-modal] {
   inline-size: 100%;
 }
 
-.doc-table-scroll[data-overflowing]::after {
+.doc-table-scroll[data-overflowing]::before {
   content: "Scroll for more columns";
   display: block;
   position: sticky;

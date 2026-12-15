@@ -43,6 +43,23 @@ async function checkPage(page, path, profile) {
   const heading = page.locator('main h1');
   assert.equal(await heading.count(), 1, `${profile} ${path} expected one main heading`);
   assert.ok(await heading.isVisible(), `${profile} ${path} heading is hidden`);
+  const diagrams = page.locator('main pre.mermaid');
+  const diagramCount = await diagrams.count();
+  if (diagramCount > 0) {
+    await page.waitForFunction(
+      () =>
+        [...document.querySelectorAll('main pre.mermaid')].every((diagram) =>
+          diagram.hasAttribute('data-processed')
+        ),
+      undefined,
+      { timeout: 12_000 }
+    );
+    assert.equal(
+      await diagrams.locator('> svg').count(),
+      diagramCount,
+      `${profile} ${path} contains an unrendered Mermaid diagram`
+    );
+  }
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
   const width = await page.evaluate(() => {
     const root = document.documentElement;
