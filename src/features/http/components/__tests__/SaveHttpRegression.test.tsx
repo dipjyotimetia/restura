@@ -33,7 +33,11 @@ beforeEach(() => {
   model.response = 'resp';
   model.save.mockReset().mockResolvedValue({ fileName: 'case.json' });
   vi.stubGlobal('electron', { fs: { saveHttpRegression: model.save } });
-  markRegressionCapture('tab', 'req', 'col', { id: 'resp', status: 500 });
+  markRegressionCapture('tab', 'req', 'col', {
+    id: 'resp',
+    status: 500,
+    regressionToken: 'main-observation',
+  });
 });
 afterEach(() => {
   cleanup();
@@ -52,7 +56,7 @@ test('requires explicit preview and sends only the selected status pair', async 
       collectionDirectory: '/pilot/collection',
       collectionId: 'col',
       requestId: 'req',
-      observedStatus: 500,
+      token: 'main-observation',
       expectedStatus: 200,
     })
   );

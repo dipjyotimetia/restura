@@ -3,6 +3,7 @@ export interface RegressionCapture {
   requestId: string;
   collectionId: string;
   status: number;
+  token: string;
 }
 const byTab = new Map<string, RegressionCapture>();
 
@@ -14,9 +15,16 @@ export function markRegressionCapture(
   tabId: string,
   requestId: string | undefined,
   collectionId: string | undefined,
-  response: { id: string; status: number; partial?: boolean; bodyNotice?: string }
+  response: {
+    id: string;
+    status: number;
+    partial?: boolean;
+    bodyNotice?: string;
+    regressionToken?: string;
+  }
 ): void {
   if (
+    !response.regressionToken ||
     !requestId ||
     !collectionId ||
     response.status < 100 ||
@@ -25,7 +33,13 @@ export function markRegressionCapture(
     response.bodyNotice
   )
     return;
-  const capture = { responseId: response.id, requestId, collectionId, status: response.status };
+  const capture = {
+    responseId: response.id,
+    requestId,
+    collectionId,
+    status: response.status,
+    token: response.regressionToken,
+  };
   if (byTab.size >= 100 && !byTab.has(tabId)) {
     const oldest = byTab.keys().next().value;
     if (oldest) byTab.delete(oldest);

@@ -10,11 +10,14 @@ import {
   saveHttpRegressionCase,
 } from '../storage/http-regression-case';
 
-const request = (collectionDirectory: string): SaveHttpRegressionInput => ({
+const request = (
+  collectionDirectory: string
+): SaveHttpRegressionInput & { observedStatus: number } => ({
   collectionDirectory,
   collectionId: '82a2037d-019a-4664-bf5b-262c4083b342',
   requestId: '25dffc35-0d38-45ed-af54-d7c73a54cad4',
   observedStatus: 500,
+  token: '82a2037d-019a-4664-bf5b-262c4083b342',
   expectedStatus: 200,
 });
 
@@ -27,6 +30,10 @@ test('writes only a digest-verified status case beside the collection', async ()
     await writeFile(join(source, 'opencollection.yml'), 'do not copy');
     const allowed = async (path: string) => path;
     const result = await saveHttpRegressionCase(request(source), allowed);
+    expect(await saveHttpRegressionCase(request(source), allowed)).toEqual({
+      ...result,
+      outcome: 'duplicate',
+    });
     expect(result?.fileName).toMatch(/^[a-f0-9-]+\.json$/);
     const artifacts = join(root, 'restura-regressions');
     expect(await readdir(artifacts)).toEqual([result?.fileName]);

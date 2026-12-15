@@ -523,6 +523,7 @@ export async function executeRequest(
       id: uuidv4(),
       requestId: request.id,
       status: proxyResponse.status,
+      ...(proxyResponse.regressionToken ? { regressionToken: proxyResponse.regressionToken } : {}),
       statusText: proxyResponse.statusText,
       headers: proxyResponse.headers,
       ...(proxyResponse.setCookies !== undefined ? { setCookies: proxyResponse.setCookies } : {}),

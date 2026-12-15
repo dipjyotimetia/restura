@@ -28,6 +28,7 @@ import { getElectronAPI, isElectron, workerAuthHeaders, workerBaseUrl } from './
 export interface ProxyJsonResponse {
   status: number;
   statusText: string;
+  regressionToken?: string;
   headers: Record<string, string | string[]>;
   /** Every Set-Cookie field, one entry each (RFC 6265 §3 — never folded). */
   setCookies?: string[];
@@ -325,6 +326,7 @@ async function executeViaElectronIpc(
 
   return {
     status: result.status,
+    ...(result.regressionToken ? { regressionToken: result.regressionToken } : {}),
     statusText: result.statusText,
     headers: result.headers,
     ...(result.setCookies !== undefined ? { setCookies: result.setCookies } : {}),

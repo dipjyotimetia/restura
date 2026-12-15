@@ -49,12 +49,14 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
         collectionDirectory: folder,
         collectionId: capture.collectionId,
         requestId: capture.requestId,
-        observedStatus: capture.status,
+        token: capture.token,
         expectedStatus,
       });
       if (saved) {
         setPreview(false);
-        toast.success(`Saved restura-regressions/${saved.fileName}`);
+        toast.success(
+          `${saved.outcome === 'duplicate' ? 'Already saved' : 'Saved'} restura-regressions/${saved.fileName}`
+        );
       } else {
         toast.error('Could not save to the scoped restura-regressions folder.');
       }

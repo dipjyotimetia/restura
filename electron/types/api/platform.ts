@@ -24,9 +24,9 @@ export interface ElectronFSAPI {
     collectionDirectory: string;
     collectionId: string;
     requestId: string;
-    observedStatus: number;
+    token: string;
     expectedStatus: number;
-  }) => Promise<{ fileName: string } | null>;
+  }) => Promise<{ fileName: string; outcome: 'written' | 'duplicate' } | null>;
 
   readFile: (filePath: string) => Promise<{
     success: boolean;
