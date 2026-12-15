@@ -18,3 +18,11 @@ export function regressionStatus(owner: number, token: string): number | undefin
   const entry = observations.get(token);
   return entry?.owner === owner && Date.now() - entry.at <= ttl ? entry.status : undefined;
 }
+
+/** Claim once after native confirmation. The owner/expiry check and deletion
+ * run in the same event-loop turn, before any asynchronous write. */
+export function consumeRegressionStatus(owner: number, token: string): number | undefined {
+  const status = regressionStatus(owner, token);
+  if (status !== undefined) observations.delete(token);
+  return status;
+}

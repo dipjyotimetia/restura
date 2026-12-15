@@ -7,7 +7,7 @@ import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { z } from 'zod';
 import { IPC } from '../../shared/channels';
 import { createValidatedEventHandler } from '../ipc/ipc-validators';
-import { regressionStatus } from './regression-observations';
+import { consumeRegressionStatus, regressionStatus } from './regression-observations';
 
 const httpStatus = z.number().int().min(100).max(599);
 export const SaveHttpRegressionSchema = z.strictObject({
@@ -123,7 +123,7 @@ export function registerHttpRegressionIPC(resolvePath: (path: string) => Promise
           });
           const folder = picked.filePaths[0];
           if (picked.canceled || !folder || (await resolvePath(folder)) !== proposed) return null;
-          if (regressionStatus(event.sender.id, input.token) !== observedStatus) return null;
+          if (consumeRegressionStatus(event.sender.id, input.token) !== observedStatus) return null;
           return await saveHttpRegressionCase(
             { ...input, collectionDirectory: folder, observedStatus },
             resolvePath

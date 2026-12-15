@@ -30,7 +30,15 @@ test('writes only a digest-verified status case beside the collection', async ()
     await writeFile(join(source, 'opencollection.yml'), 'do not copy');
     const allowed = async (path: string) => path;
     const result = await saveHttpRegressionCase(request(source), allowed);
-    expect(await saveHttpRegressionCase(request(source), allowed)).toEqual({
+    expect(
+      await saveHttpRegressionCase(
+        {
+          ...request(source),
+          token: '7774717f-5201-4774-8bd0-71a90899446b',
+        },
+        allowed
+      )
+    ).toEqual({
       ...result,
       outcome: 'duplicate',
     });
