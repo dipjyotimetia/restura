@@ -3,7 +3,6 @@ import { ipcMain } from 'electron';
 import type { ZodType } from 'zod';
 import { IPC } from '../../../shared/channels';
 import { type KeyedRateLimiter, rateLimited } from '../../ipc/ipc-rate-limiter';
-import { errorMessage } from '../../ipc/ipc-utils';
 import {
   createValidatedEventHandler,
   KafkaConsumerControlSchema,
@@ -11,6 +10,7 @@ import {
   type KafkaSeekConsumerConfig,
   KafkaSeekConsumerSchema,
 } from '../../ipc/ipc-validators';
+import type { GrowingSecretRedactor } from '../../security/ws-handshake-auth';
 import {
   assignedKeys,
   type ConsumerSessionEntry,
@@ -18,12 +18,14 @@ import {
 } from './consumer-session';
 import type { OrderedDelivery, QueuedRecord } from './ordered-delivery';
 import { MAX_PAUSED_PARTITIONS, partitionKey } from './partition-pause';
+import { kafkaError } from './secret-vars';
 
 /** The slice of a live Kafka connection the consumer controls need. */
 export interface KafkaConsumerControlEntry extends ConsumerSessionEntry {
   connectionId: string;
   /** Browse mode's ordered emit queue (no session, so no partition controls). */
   browse?: Pick<OrderedDelivery<QueuedRecord>, 'flow'>;
+  redactor?: GrowingSecretRedactor;
 }
 
 interface ConsumerControlDependencies<E extends KafkaConsumerControlEntry> {
@@ -130,7 +132,7 @@ export function registerKafkaConsumerControlHandlers<E extends KafkaConsumerCont
           session.partitions.pause(topic, partition);
           if (rewindTo !== undefined) session.partitions.setRewindPoint(topic, partition, rewindTo);
         }
-        return { success: false, error: errorMessage(err) };
+        return { success: false, error: kafkaError(entry, err) };
       }
       return { success: true, pausedPartitions: session.partitions.list() };
     });
@@ -156,7 +158,7 @@ export function registerKafkaConsumerControlHandlers<E extends KafkaConsumerCont
         }
         return { success: true, offset: offset.toString() };
       } catch (err) {
-        return { success: false, error: errorMessage(err) };
+        return { success: false, error: kafkaError(entry, err) };
       }
     });
   });

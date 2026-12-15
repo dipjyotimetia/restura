@@ -6,6 +6,7 @@ export * from './fs-paths';
 export * from './git';
 export * from './kafka';
 export * from './kafka-consumer-flow';
+export * from './kafka-secret-template';
 export * from './mcp-client-requests';
 export * from './mcp-conformance';
 export * from './mcp-control';

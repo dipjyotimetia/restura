@@ -1,3 +1,4 @@
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { encodeBinaryArgs, prepareIncomingArgs } from '@shared/socketio-payload';
 import { io as ioClient, type Socket } from 'socket.io-client';
@@ -17,6 +18,10 @@ import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
 import { getElectronAPI, isElectron } from '@/lib/shared/platform';
 import { SessionLifecycle } from '@/lib/shared/streaming/sessionLifecycle';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
+import { parseAuthJson } from './socketioAuth';
+
+/** SecretRefs of desktop secret tokens a connect / emit still holds; main resolves them (#890). */
+type SecretVariables = Record<string, SecretValue>;
 
 /** Inbound events are batched into one store update per tick (a flood must not re-render per frame). */
 const FLUSH_INTERVAL_MS = 100;
@@ -38,6 +43,7 @@ interface ConnectConfig {
   randomizationFactor: number;
   timeout: number;
   forceNew: boolean;
+  secretVariables?: SecretVariables;
 }
 
 /** Resolved by `connectWithVariables`, never written back; each replaces the connection's field. */
@@ -48,26 +54,7 @@ export interface ConnectOverrides {
   extraHeaders?: Record<string, string>;
   namespace?: string;
   path?: string;
-}
-
-export type ParsedAuthJson =
-  | { ok: true; auth: Record<string, unknown> }
-  | { ok: false; error: string };
-
-/** Parse handshake auth JSON (SIO-4). Socket.IO requires a plain object. */
-export function parseAuthJson(text: string): ParsedAuthJson {
-  const trimmed = text.trim();
-  if (!trimmed) return { ok: true, auth: {} };
-  let parsed: unknown;
-  try {
-    parsed = JSON.parse(trimmed);
-  } catch (err) {
-    return { ok: false, error: err instanceof Error ? err.message : 'Invalid JSON' };
-  }
-  if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    return { ok: false, error: 'Auth payload must be a JSON object' };
-  }
-  return { ok: true, auth: parsed as Record<string, unknown> };
+  secretVariables?: SecretVariables;
 }
 
 /** Unanswered server-requested acks kept per connection; oldest dropped beyond this. */
@@ -198,6 +185,7 @@ class SocketIOManager {
       randomizationFactor: connection.randomizationFactor ?? d.randomizationFactor,
       timeout: connection.timeout,
       forceNew: connection.forceNew,
+      ...(overrides.secretVariables ? { secretVariables: overrides.secretVariables } : {}),
     };
 
     store.updateConnectionStatus(connectionId, 'connecting');
@@ -233,7 +221,7 @@ class SocketIOManager {
     args: unknown[],
     withAck = false,
     display?: { eventName: string; args: unknown[] },
-    options: Partial<SocketIOEmitOptions> = {}
+    options: Partial<SocketIOEmitOptions> & { secretVariables?: SecretVariables } = {}
   ): void {
     // Binary args (Uint8Array) are logged as `{ $binary }` markers.
     const logged = display ?? { eventName, args: encodeBinaryArgs(args) };
@@ -267,6 +255,7 @@ class SocketIOManager {
           ...(ackId ? { ackId, ackTimeoutMs } : {}),
           ...(options.volatile ? { volatile: true } : {}),
           ...(options.compress === false ? { compress: false } : {}),
+          ...(options.secretVariables ? { secretVariables: options.secretVariables } : {}),
         })
         .then((res) => {
           if (!res?.success) failEmit(res?.error ?? 'unknown error');
@@ -332,7 +321,8 @@ class SocketIOManager {
     connectionId: string,
     serverAckId: string,
     args: unknown[],
-    display?: { args: unknown[] }
+    display?: { args: unknown[] },
+    secretVariables?: SecretVariables
   ): void {
     const logReply = () => {
       const s = useSocketIOStore.getState();
@@ -356,7 +346,12 @@ class SocketIOManager {
       if (this.inFlightServerAckReplies.has(serverAckId)) return;
       this.inFlightServerAckReplies.add(serverAckId);
       void api.socketio
-        .replyAck({ connectionId, serverAckId, args })
+        .replyAck({
+          connectionId,
+          serverAckId,
+          args,
+          ...(secretVariables ? { secretVariables } : {}),
+        })
         .then((res) => (res?.success ? logReply() : logFailure(res?.error ?? 'unknown error')))
         .catch((err: unknown) => logFailure(err instanceof Error ? err.message : 'IPC error'))
         .finally(() => this.inFlightServerAckReplies.delete(serverAckId));
@@ -377,6 +372,10 @@ class SocketIOManager {
       logFailure(err instanceof Error ? err.message : 'unknown error');
     }
   }
+
+  /** True when Electron main resolves desktop secret variables for this connection's sends (#890). */
+  resolvesSecretsInMain = (connectionId: string): boolean =>
+    this.electronConnections.has(connectionId);
 
   /** Whether a server-requested ack can still be answered from this renderer. */
   canReplyServerAck(connectionId: string, serverAckId: string): boolean {
@@ -617,6 +616,7 @@ class SocketIOManager {
         randomizationFactor: config.randomizationFactor,
         timeout: config.timeout,
         forceNew: config.forceNew,
+        ...(config.secretVariables ? { secretVariables: config.secretVariables } : {}),
       })
       .then((res) => {
         if (stale(res)) return;
