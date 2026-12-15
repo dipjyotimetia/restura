@@ -1,4 +1,4 @@
-import { copyFile, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
+import { copyFile, mkdtemp, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -43,18 +43,18 @@ async function inspect(...args: string[]) {
 }
 
 describe('migration inspect', () => {
-  it('identifies duplicate names without leaking script or URL and blocks a CLI bridge', async () => {
+  it('identifies duplicate names without leaking script or URL and flags a possible CLI bridge', async () => {
     await writeFile(resolve(dir, 'collection.json'), JSON.stringify(doc(`pm.sendRequest('${CANARY}')`)));
     const input = `${dir.split('/').at(-1)}/collection.json`;
     const { out, err } = await inspect(input, '--strict');
     expect(JSON.parse(out)).toMatchObject({
       verification: 'not-verified',
-      verdict: 'blocked',
+      verdict: 'not-verified',
       totals: { requests: 2, verified: 0 },
-      items: [{ id: 'request:1', status: 'candidate' }, { id: 'request:2', reason: 'unsupported-script-bridge' }],
+      items: [{ id: 'request:1', status: 'candidate' }, { id: 'request:2', status: 'unknown', reason: 'possible-unsupported-script-bridge' }],
     });
     expect(out + err).not.toContain(CANARY);
-    expect(process.exitCode).toBe(1);
+    expect(process.exitCode).toBe(2);
   });
 
   it('does not turn a static candidate report green in strict mode', async () => {
@@ -64,6 +64,14 @@ describe('migration inspect', () => {
     expect(out).toContain('script-behavior-unknown');
     expect(out).not.toContain('never execute scripts');
     expect(err).toBe('');
+    expect(process.exitCode).toBe(2);
+  });
+
+  it('never treats bridge mentions in literals or a shadowed namespace as definite blockers', async () => {
+    const script = '// pm.vault in a comment\nconst label = "pm.sendRequest"; const pm = { cookies: 1 }; pm.cookies;';
+    await writeFile(resolve(dir, 'collection.json'), JSON.stringify(doc(script)));
+    const { out } = await inspect(`${dir.split('/').at(-1)}/collection.json`, '--strict');
+    expect(JSON.parse(out)).toMatchObject({ verdict: 'not-verified' });
     expect(process.exitCode).toBe(2);
   });
 
@@ -80,6 +88,17 @@ describe('migration inspect', () => {
     expect(out).not.toContain('Local MCP');
     expect(err).toBe('');
     expect(process.exitCode).toBeUndefined();
+  });
+
+  it('refuses an oversized regular file without disclosing its contents or path', async () => {
+    const file = resolve(dir, 'oversize.json');
+    await writeFile(file, CANARY);
+    await truncate(file, 256 * 1024 * 1024);
+    const { out, err } = await inspect(`${dir.split('/').at(-1)}/oversize.json`);
+    expect(out).toBe('');
+    expect(err).not.toContain(CANARY);
+    expect(err).not.toContain(dir);
+    expect(process.exitCode).toBe(2);
   });
 
   it('refuses a symlink without disclosing its destination', async () => {

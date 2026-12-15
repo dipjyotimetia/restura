@@ -79,14 +79,11 @@ export function importPostmanDocument(
 /** A v3 `.zip`: archive size checked before it is read, then the shared reader. */
 export async function importPostmanZip(
   path: string,
-  limits: PostmanLimits = {}
+  limits: PostmanLimits = {},
+  readInput?: typeof readCappedFile
 ): Promise<PostmanLoadResult> {
   const cap = limits.maxArchiveBytes ?? POSTMAN_V3_LIMITS.maxArchiveBytes;
-  const info = await stat(path);
-  if (info.size > cap) {
-    throw new Error('Invalid Postman v3 collection: archive is too large');
-  }
-  const bytes = await readFile(path);
+  const bytes = await (readInput ?? readCappedFile)(path, cap, 'archive');
   const files = unzipPostmanV3Archive(new Uint8Array(bytes), limits);
   const { collection, report } = importPostmanV3Files(files, { v3: { limits } });
   return { collection, report };
@@ -208,13 +205,14 @@ function safeYaml(text: string): unknown {
  */
 export async function loadPostmanFile(
   target: string,
-  limits: PostmanLimits = {}
+  limits: PostmanLimits = {},
+  readInput?: typeof readCappedFile
 ): Promise<PostmanLoadResult | null> {
   const ext = extname(target).toLowerCase();
-  if (ext === '.zip') return importPostmanZip(target, limits);
+  if (ext === '.zip') return importPostmanZip(target, limits, readInput);
   if (ext === '.json') {
     // A UTF-8 BOM (Windows editors, some exporters) is not JSON whitespace.
-    const text = (await readCappedFile(target, singleFileCap(limits), 'the file'))
+    const text = (await (readInput ?? readCappedFile)(target, singleFileCap(limits), 'the file'))
       .toString('utf8')
       .replace(/^\uFEFF/, '');
     let data: unknown;
@@ -237,7 +235,7 @@ export async function loadPostmanFile(
       `Unsupported collection file extension: ${target}. Expected .yaml / .yml (OpenCollection or Postman v3), .json (Postman v2.x / v3) or .zip (Postman v3).`
     );
   }
-  const text = (await readCappedFile(target, singleFileCap(limits), 'the file')).toString('utf8');
+  const text = (await (readInput ?? readCappedFile)(target, singleFileCap(limits), 'the file')).toString('utf8');
   const doc = safeYaml(text);
   return isPostmanDocument(doc) ? importPostmanDocument(doc, limits) : null;
 }

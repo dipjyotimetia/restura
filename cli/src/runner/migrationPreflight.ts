@@ -1,4 +1,5 @@
-import { lstat, realpath } from 'node:fs/promises';
+import { constants } from 'node:fs';
+import { lstat, open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fromPostman, type LoadedCollection } from './collectionLoader.js';
 import {
@@ -10,7 +11,7 @@ import {
 type Reason =
   | 'runtime-refusal'
   | 'runtime-skip'
-  | 'unsupported-script-bridge'
+  | 'possible-unsupported-script-bridge'
   | 'script-behavior-unknown'
   | 'environment-required'
   | 'baseline-not-run'
@@ -44,7 +45,7 @@ export function analyseMigration(
     if (blocked) return { id, status: 'blocked', reason: 'runtime-refusal' };
     const scripts = [request.preRequestScript, request.testScript].filter(Boolean);
     if (scripts.some((script) => UNSUPPORTED_BRIDGE.test(script ?? ''))) {
-      return { id, status: 'blocked', reason: 'unsupported-script-bridge' };
+      return { id, status: 'unknown', reason: 'possible-unsupported-script-bridge' };
     }
     if (scripts.length > 0) return { id, status: 'unknown', reason: 'script-behavior-unknown' };
     if (secretVariableNames?.length || privateVariableNames?.length) {
@@ -72,6 +73,34 @@ export function analyseMigration(
   };
 }
 
+/** Read through one descriptor, never more than cap + 1 bytes. */
+async function readStaticInput(
+  path: string,
+  cap: number,
+  identity: { dev: number; ino: number }
+): Promise<Buffer> {
+  const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+  const handle = await open(path, flags);
+  try {
+    const info = await handle.stat();
+    if (!info.isFile() || info.dev !== identity.dev || info.ino !== identity.ino || info.size > cap) {
+      throw new Error('Invalid local Postman input');
+    }
+    const chunks: Buffer[] = [];
+    let total = 0;
+    while (total <= cap) {
+      const chunk = Buffer.alloc(Math.min(64 * 1024, cap - total + 1));
+      const { bytesRead } = await handle.read(chunk, 0, chunk.length, total);
+      if (bytesRead === 0) return Buffer.concat(chunks, total);
+      total += bytesRead;
+      chunks.push(chunk.subarray(0, bytesRead));
+    }
+    throw new Error('Invalid local Postman input');
+  } finally {
+    await handle.close();
+  }
+}
+
 export async function inspectPostmanMigration(source: string): Promise<MigrationPreflightReport> {
   // Accept a repository-relative local path only. Do not try a share, remote
   // resolver or ordinary collection fallback. CWD is the caller's input root.
@@ -91,7 +120,7 @@ export async function inspectPostmanMigration(source: string): Promise<Migration
   const parsed = info.isDirectory()
     ? await importPostmanFolder(target)
     : info.isFile()
-      ? await loadPostmanFile(target)
+      ? await loadPostmanFile(target, {}, (path, cap) => readStaticInput(path, cap, info))
       : null;
   if (!parsed) throw new Error('Invalid local Postman input');
   if (parsed.report.skippedSymlinks?.length) throw new Error('Invalid local Postman input');
