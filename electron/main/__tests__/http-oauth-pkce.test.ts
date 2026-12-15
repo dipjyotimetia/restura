@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { exchangeCodeForToken } from '@shared/auth/oauth2';
 import { describe, expect, it, vi } from 'vitest';
 import { authorizeDesktopHttp } from '../security/http-oauth-pkce';
 
@@ -93,7 +94,6 @@ describe('desktop HTTP authorization prerequisite', () => {
 });
 
 it('uses the real receiver and shared token exchange with a synthetic provider', async () => {
-  const { exchangeCodeForToken } = await import('@shared/auth/oauth2');
   let challenge: string | null = null;
   let expectedRedirect: string | null = null;
   const tokenFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
