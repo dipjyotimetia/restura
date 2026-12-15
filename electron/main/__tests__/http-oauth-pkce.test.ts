@@ -91,3 +91,52 @@ describe('desktop HTTP authorization prerequisite', () => {
     expect(deps.close).toHaveBeenCalled();
   });
 });
+
+it('uses the real receiver and shared token exchange with a synthetic provider', async () => {
+  const { exchangeCodeForToken } = await import('@shared/auth/oauth2');
+  let challenge: string | null = null;
+  let expectedRedirect: string | null = null;
+  const tokenFetch = vi.fn(async (_url: unknown, init?: RequestInit) => {
+    const body = new URLSearchParams(String(init?.body));
+    expect(body.get('redirect_uri')).toBe(expectedRedirect);
+    expect(body.get('code')).toBe('fixture-code');
+    const verifier = body.get('code_verifier');
+    expect(verifier).not.toBeNull();
+    expect(
+      createHash('sha256')
+        .update(verifier ?? '')
+        .digest('base64url')
+    ).toBe(challenge);
+    return Response.json({ access_token: 'fixture-token', token_type: 'Bearer' });
+  });
+  const saveTokens = vi.fn(async () => {});
+  await expect(
+    authorizeDesktopHttp(
+      authority,
+      {
+        async openBrowser(url) {
+          const auth = new URL(url);
+          challenge = auth.searchParams.get('code_challenge');
+          expectedRedirect = auth.searchParams.get('redirect_uri');
+          const callback = new URL(expectedRedirect ?? '');
+          callback.searchParams.set('state', 'unrelated-state');
+          callback.searchParams.set('code', 'fixture-code');
+          callback.searchParams.set('iss', authority.issuer);
+          const unrelated = await fetch(callback);
+          expect(unrelated.status).toBe(400);
+          await unrelated.text();
+          callback.searchParams.set('state', auth.searchParams.get('state') ?? '');
+          const valid = await fetch(callback);
+          expect(valid.status).toBe(200);
+          await valid.text();
+        },
+        redeem: (config, code, verifier, opts) =>
+          exchangeCodeForToken(config, code, verifier, { ...opts, fetch: tokenFetch }),
+        saveTokens,
+      },
+      new AbortController().signal
+    )
+  ).resolves.toBeUndefined();
+  expect(tokenFetch).toHaveBeenCalledTimes(1);
+  expect(saveTokens).toHaveBeenCalledTimes(1);
+});
