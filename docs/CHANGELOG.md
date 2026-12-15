@@ -47,6 +47,15 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
   credential chain, `RESTURA_SYNC_PASSPHRASE`).
 - **`restura://share` deep link** opens an encrypted share link in the desktop
   import review.
+- **Desktop secret variables in Socket.IO, MQTT and Kafka** (#890). A
+  `{{variable}}` stored in the OS keychain or an external secret manager can be
+  used in connect fields and sends (Socket.IO URL, query, headers, handshake
+  auth, emits and acks; MQTT broker URL, client ID, username, Last Will,
+  publish topics, payloads and properties; Kafka brokers, SASL username and a
+  produced message's topic, key, value and headers). The app never reads the
+  value: Electron main puts it in just before the wire and removes it from
+  everything sent back. The Socket.IO page no longer says key/value auth and
+  query rows are sent as typed: they resolve `{{variables}}`, as they already did.
 
 ### Changed
 
