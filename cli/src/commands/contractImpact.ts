@@ -5,6 +5,8 @@ import {
   compareOpenApiImpact,
   IMPACT_MAX_BYTES,
   type ImpactReport,
+  impactExitCode,
+  notVerifiedImpactReport,
 } from '@shared/contracts/impact';
 import type { Command } from 'commander';
 
@@ -39,24 +41,42 @@ async function readLocal(input: string): Promise<string> {
   }
 }
 
+/** Keep spec-provided names from breaking the Markdown table. */
+const cell = (text: string) => text.replace(/[\r\n]+/g, ' ').replace(/[|\\`]/g, '\\$&');
+
 function renderReport(report: ImpactReport, format: string): string {
   if (format === 'json') return JSON.stringify(report, null, 2);
+  const { summary } = report;
   return [
     '# OpenAPI contract impact (advisory)',
     '',
     `Base: ${report.base} · Head: ${report.head}`,
+    `Analyzer: ${report.analyzer.name} v${report.analyzer.version}`,
     `Status: ${report.status}${report.reason ? ` (${report.reason})` : ''}`,
+    `Changes: ${summary.impacting} impacting, ${summary.docsOnly} docs-only, ` +
+      `${summary.unknown} unknown`,
+    `Coverage: ${summary.mapped} mapped-not-run, ${summary.unmapped} unmapped, ` +
+      `${summary.ambiguous} ambiguous, ${summary.staleMappings} stale mapping keys`,
     '',
-    '| Operation | Change | Coverage | Case IDs | Reason |',
-    '| --- | --- | --- | --- | --- |',
-    ...report.findings.map(
-      (row) =>
-        '| ' +
-        [row.operation, row.change, row.coverage, row.caseIds.join(', '), row.reason ?? ''].join(
-          ' | '
-        ) +
-        ' |'
-    ),
+    '| Operation | Change | Impact | Coverage | Case IDs | Changed pointers | Reason |',
+    '| --- | --- | --- | --- | --- | --- | --- |',
+    ...report.findings.map((row) => {
+      const pointers = (row.changes ?? []).map((change) => change.pointer);
+      if (row.changesOmitted) pointers.push(`+${row.changesOmitted} more`);
+      const cells = [
+        row.operation,
+        row.change,
+        row.impact ?? '',
+        row.coverage,
+        row.caseIds.join(', '),
+        pointers.join(', '),
+        row.reason ?? '',
+      ];
+      return `| ${cells.map(cell).join(' | ')} |`;
+    }),
+    ...(report.staleMappings.length
+      ? ['', `Stale mapping keys: ${report.staleMappings.map(cell).join(', ')}`]
+      : []),
   ].join('\n');
 }
 
@@ -68,7 +88,10 @@ export function registerContractImpactCommand(program: Command): void {
     )
     .requiredOption('--before <file>', 'Base OpenAPI snapshot')
     .requiredOption('--after <file>', 'Head OpenAPI snapshot')
-    .requiredOption('--map <file>', 'JSON mapping from operationId to case ID arrays')
+    .requiredOption(
+      '--map <file>',
+      'JSON mapping from operationId or "METHOD /path" to case ID arrays'
+    )
     .requiredOption('--base <sha>', 'Pinned base revision supplied by the caller')
     .requiredOption('--head <sha>', 'Pinned head revision supplied by the caller')
     .option('--format <format>', 'json or markdown', 'json')
@@ -100,20 +123,10 @@ export function registerContractImpactCommand(program: Command): void {
           ]);
           const report = compareOpenApiImpact(before, after, map, opts.base, opts.head);
           process.stdout.write(`${renderReport(report, opts.format)}\n`);
-          if (report.status === 'not-verified') process.exitCode = 2;
+          process.exitCode = impactExitCode(report);
         } catch {
-          process.stdout.write(
-            `${renderReport(
-              {
-                schemaVersion: 1,
-                base: opts.base,
-                head: opts.head,
-                status: 'not-verified',
-                findings: [],
-              },
-              opts.format
-            )}\n`
-          );
+          const report = notVerifiedImpactReport(opts.base, opts.head, 'unreadable-input');
+          process.stdout.write(`${renderReport(report, opts.format)}\n`);
           process.exitCode = 2;
         }
       }

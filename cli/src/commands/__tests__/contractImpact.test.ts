@@ -1,6 +1,6 @@
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
-import { IMPACT_MAX_BYTES } from '@shared/contracts/impact';
+import { IMPACT_ANALYZER, IMPACT_MAX_BYTES } from '@shared/contracts/impact';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { registerContractImpactCommand } from '../contractImpact';
@@ -76,18 +76,33 @@ describe('restura contract-impact', () => {
     const result = await run();
     expect(result).toMatchObject({ exit: 0, stderr: '' });
     expect(JSON.parse(result.stdout)).toEqual({
-      schemaVersion: 1,
+      schemaVersion: 2,
+      analyzer: IMPACT_ANALYZER,
       base,
       head,
       status: 'evaluated',
+      summary: {
+        impacting: 1,
+        docsOnly: 0,
+        unknown: 0,
+        mapped: 1,
+        unmapped: 0,
+        ambiguous: 0,
+        staleMappings: 0,
+      },
       findings: [
         {
           operation: 'GET /orders',
+          operationId: 'readOrders',
+          pointer: '#/paths/~1orders/get',
           change: 'added',
+          impact: 'non-breaking',
           coverage: 'mapped-not-run',
+          mappingSource: 'operationId',
           caseIds: ['orders-smoke'],
         },
       ],
+      staleMappings: [],
     });
   });
 
@@ -95,7 +110,13 @@ describe('restura contract-impact', () => {
     const result = await run({ format: 'markdown' });
     expect(result).toMatchObject({ exit: 0, stderr: '' });
     expect(result.stdout).toContain('OpenAPI contract impact (advisory)');
-    expect(result.stdout).toContain('| GET /orders | added | mapped-not-run | orders-smoke |  |');
+    expect(result.stdout).toContain(
+      `Analyzer: ${IMPACT_ANALYZER.name} v${IMPACT_ANALYZER.version}`
+    );
+    expect(result.stdout).toContain('Coverage: 1 mapped-not-run, 0 unmapped, 0 ambiguous');
+    expect(result.stdout).toContain(
+      '| GET /orders | added | non-breaking | mapped-not-run | orders-smoke |  |  |'
+    );
   });
 
   it('exits 2 when a document is valid YAML but its OpenAPI version is unsupported', async () => {
@@ -131,14 +152,90 @@ describe('restura contract-impact', () => {
       if (scenario === 'invalid UTF-8') await writeFile(badFile, Buffer.from([0xff]));
       const result = await run({ input });
       expect(result).toMatchObject({ exit: 2, stderr: '' });
-      expect(JSON.parse(result.stdout)).toEqual({
-        schemaVersion: 1,
+      expect(JSON.parse(result.stdout)).toMatchObject({
+        schemaVersion: 2,
         base,
         head,
         status: 'not-verified',
+        reason: 'unreadable-input',
         findings: [],
+        staleMappings: [],
       });
       expect(result.stdout).not.toContain(input);
     }
   );
+});
+
+describe('restura contract-impact coverage and comparison contract', () => {
+  const spec = (paths: Record<string, unknown>, root: Record<string, unknown> = {}) =>
+    JSON.stringify({ openapi: '3.1.0', paths, ...root });
+  const write = (name: string, text: string) => writeFile(`${dir}/${name}`, text);
+
+  it('exits 0 for equal inputs that share root servers, security and webhooks', async () => {
+    const same = spec(
+      { '/orders': { get: { operationId: 'readOrders', responses: { 200: {} } } } },
+      {
+        servers: [{ url: 'https://api.example.test' }],
+        security: [{ key: [] }],
+        components: { securitySchemes: { key: { type: 'apiKey', in: 'header', name: 'k' } } },
+        webhooks: { shipped: { post: { responses: { 200: {} } } } },
+      }
+    );
+    await Promise.all([write('before.yaml', same), write('after.json', same)]);
+    const result = await run();
+    expect(result).toMatchObject({ exit: 0, stderr: '' });
+    expect(JSON.parse(result.stdout)).toMatchObject({ status: 'evaluated', findings: [] });
+  });
+
+  it('exits 1 and lists the gap when a changed operation is unmapped or a key is stale', async () => {
+    await write('cases.json', '{"listOrders":["orders-smoke"]}');
+    const result = await run({ format: 'markdown' });
+    expect(result).toMatchObject({ exit: 1, stderr: '' });
+    expect(result.stdout).toContain('Coverage: 0 mapped-not-run, 1 unmapped, 0 ambiguous');
+    expect(result.stdout).toContain('| GET /orders | added | non-breaking | unmapped |');
+    expect(result.stdout).toContain('Stale mapping keys: listOrders');
+  });
+
+  it('exits 2 on duplicate coverage map keys instead of keeping the last one', async () => {
+    await write('cases.json', '{"readOrders":["orders-smoke"],"readOrders":["other"]}');
+    const result = await run();
+    expect(result).toMatchObject({ exit: 2, stderr: '' });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: 'not-verified',
+      reason: 'duplicate-mapping-key',
+      findings: [],
+    });
+  });
+
+  it('maps by method and normalised path and keeps docs-only edits out of the gaps', async () => {
+    const users = (name: string, description: string) =>
+      spec({
+        [`/users/{${name}}`]: {
+          get: {
+            parameters: [{ name, in: 'path', required: true }],
+            responses: { 200: { description } },
+          },
+        },
+      });
+    await Promise.all([
+      write('before.yaml', users('id', 'old')),
+      write('after.json', users('userId', 'new')),
+      write('cases.json', '{"GET /users/{id}":["users-read"]}'),
+    ]);
+    const result = await run();
+    expect(result).toMatchObject({ exit: 0, stderr: '' });
+    expect(JSON.parse(result.stdout)).toMatchObject({
+      status: 'evaluated',
+      summary: { impacting: 0, docsOnly: 1, unmapped: 0, staleMappings: 0 },
+      findings: [
+        {
+          operation: 'GET /users/{userId}',
+          impact: 'docs-only',
+          changes: [{ pointer: '/responses/200/description', impact: 'docs-only' }],
+          mappingSource: 'method-path',
+          caseIds: ['users-read'],
+        },
+      ],
+    });
+  });
 });
