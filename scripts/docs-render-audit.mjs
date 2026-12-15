@@ -26,6 +26,7 @@ const routes = new Set(
 assert.ok(routes.has('/') && routes.has('/architecture/learning/'), 'Expected docs routes missing');
 
 const iphone = devices['iPhone 13'];
+/** @type {{ name: string, options: import('@playwright/test').BrowserContextOptions }[]} */
 const viewports = [
   {
     name: '320 px',
