@@ -5,17 +5,9 @@ const isObj = (x: unknown): x is Obj => x !== null && typeof x === 'object' && !
 const own = (o: object, k: string) => Object.hasOwn(o, k);
 const listOfObjects = (x: unknown): x is Obj[] => Array.isArray(x) && x.every(isObj);
 const methods = ['delete', 'get', 'head', 'options', 'patch', 'post', 'put', 'trace'];
-const ignored = new Set([
-  'description',
-  'summary',
-  'example',
-  'examples',
-  'externalDocs',
-  'tags',
-  'deprecated',
-]);
 /** Annotation members: compared only to report a docs-only change. */
 const docs = new Set(['description', 'summary', 'example', 'examples', 'externalDocs']);
+const ignored = new Set([...docs, 'tags', 'deprecated']);
 /** Members whose contents are data, never schema structure or references. */
 const literals = new Set(['const', 'enum', 'default']);
 /** Members whose keys are names (properties, media types, statuses...), not keywords. */
