@@ -42,6 +42,22 @@ describe('startLoopbackReceiver', () => {
     await expect(get(`${r.redirectUrl}?code=again&state=expected-state-123`)).rejects.toThrow();
   });
 
+  it('keeps the MCP success page by default and shows a caller-supplied one', async () => {
+    const mcp = await startLoopbackReceiver();
+    const mcpWait = mcp.waitForCallback('s');
+    const mcpPage = await get(`${mcp.redirectUrl}?code=c&state=s`);
+    await mcpWait;
+    expect(mcpPage.body).toContain('Signed in to the MCP server');
+    const custom = await startLoopbackReceiver({
+      successPage: { title: 'Response received', body: 'Return to Restura.' },
+    });
+    const customWait = custom.waitForCallback('s');
+    const customPage = await get(`${custom.redirectUrl}?code=c&state=s`);
+    await customWait;
+    expect(customPage.body).toContain('Response received');
+    expect(customPage.body).not.toContain('Signed in');
+  });
+
   it('accepts a callback that arrives before the caller awaits it', async () => {
     const r = await startLoopbackReceiver();
     const wait = r.waitForCallback('s1');
