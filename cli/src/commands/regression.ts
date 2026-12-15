@@ -1,6 +1,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { constants } from 'node:fs';
-import { open } from 'node:fs/promises';
+import { lstat, open } from 'node:fs/promises';
+import { join, parse, resolve, sep } from 'node:path';
 import {
   canonicalHttpAssertions,
   canonicalHttpObservation,
@@ -25,6 +26,7 @@ type NotVerifiedReason =
   | 'unreadable-case'
   | 'oversize-case'
   | 'invalid-json'
+  | 'invalid-number'
   | 'digest-mismatch';
 type VerifiedReport = {
   verdict: 'pass' | 'assertion-failed';
@@ -68,10 +70,31 @@ function verifyJourneyDocument(document: unknown): OfflineOutcome {
     revision: parsed.revision,
     observationDigest,
     assertionDigest: createHash('sha256')
-      .update('journey-v1:exactly-one:http,kafka,sse')
+      .update(
+        JSON.stringify(['journey-v1:exactly-one:http,kafka,sse', parsed.observation.correlation])
+      )
       .digest('hex'),
     failedSources: evidence.status === 'failed' ? evidence.sources : [],
   };
+}
+
+/**
+ * Reject symbolic aliases, including symlinked parent directories, before open.
+ * This is not a filesystem sandbox: trusted local roots and OS egress controls
+ * are still necessary for hostile filesystems, remote mounts and device policy.
+ */
+async function localCaseFile(path: string) {
+  const absolute = resolve(path);
+  const { root } = parse(absolute);
+  const parts = absolute.slice(root.length).split(sep);
+  let current = root;
+  for (const part of parts.slice(0, -1)) {
+    current = join(current, part);
+    const ancestor = await lstat(current);
+    if (!ancestor.isDirectory() || ancestor.isSymbolicLink()) return null;
+  }
+  const stat = await lstat(absolute);
+  return stat.isFile() && !stat.isSymbolicLink() ? { absolute, stat } : null;
 }
 
 async function readBoundedCase(
@@ -80,15 +103,22 @@ async function readBoundedCase(
   // Only a local regular-file path: no URL, stdin, device, FIFO or UNC source.
   const hasScheme = /^[a-z][a-z0-9+.-]*:/i.test(path);
   const isDrivePath = process.platform === 'win32' && /^[a-z]:[\\/]/i.test(path);
-  if (path === '-' || /^[\\/]{2}/.test(path) || (hasScheme && !isDrivePath)) {
+  if (path.length > 4096 || path === '-' || /^[\\/]{2}/.test(path) || (hasScheme && !isDrivePath)) {
     return { ok: false, reason: 'local-file-required' };
   }
 
   try {
-    const file = await open(path, constants.O_RDONLY | constants.O_NONBLOCK);
+    const candidate = await localCaseFile(path);
+    if (!candidate) return { ok: false, reason: 'local-file-required' };
+    const file = await open(
+      candidate.absolute,
+      constants.O_RDONLY | constants.O_NONBLOCK | (constants.O_NOFOLLOW ?? 0)
+    );
     try {
       const stat = await file.stat();
-      if (!stat.isFile()) return { ok: false, reason: 'local-file-required' };
+      if (!stat.isFile() || stat.dev !== candidate.stat.dev || stat.ino !== candidate.stat.ino) {
+        return { ok: false, reason: 'local-file-required' };
+      }
       if (stat.size > HTTP_REGRESSION_MAX_BYTES) return { ok: false, reason: 'oversize-case' };
       const bytes = new Uint8Array(HTTP_REGRESSION_MAX_BYTES + 1);
       let length = 0;
@@ -113,11 +143,26 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   const input = await readBoundedCase(path);
   if (!input.ok) return { verdict: 'not-verified', reason: input.reason };
   let document: unknown;
+  let invalidNumber = false;
   try {
-    document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.bytes));
+    document = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(input.bytes),
+      (_key: string, value: unknown, context?: { source?: string }) => {
+        if (
+          typeof value === 'number' &&
+          (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
+        ) {
+          // Check the original token, not only Number: a decimal or exponent
+          // can round to a safe integer before the reviver receives it.
+          invalidNumber = true;
+        }
+        return value;
+      }
+    );
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
   }
+  if (invalidNumber) return { verdict: 'not-verified', reason: 'invalid-number' };
   if (
     typeof document === 'object' &&
     document !== null &&
