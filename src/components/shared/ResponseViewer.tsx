@@ -3,7 +3,6 @@ import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from '
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ActiveCompareWithPrevious } from '@/components/shared/CompareWithPrevious';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
@@ -46,7 +45,7 @@ import {
   parseGraphQLErrorsFromBody,
   resolveExistingPath,
 } from '@/features/graphql/lib/graphqlErrors';
-import { SaveHttpRegression } from '@/features/http/components/SaveHttpRegression';
+import { HttpResponseRegressionActions } from '@/features/http/components/SaveHttpRegression';
 import { classifyRequestError } from '@/features/http/lib/classifyRequestError';
 import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
@@ -577,18 +576,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                         label={isBase64 ? 'Download file' : 'Download response'}
                         onClick={handleDownloadBody}
                       />
-                      <ActiveCompareWithPrevious response={currentResponse} />
-                      {protocol === 'http' &&
-                        activeTabId &&
-                        !isLoading &&
-                        !cancelled &&
-                        isElectron() && (
-                          <SaveHttpRegression
-                            key={currentResponse.id}
-                            tabId={activeTabId}
-                            responseId={currentResponse.id}
-                          />
-                        )}
+                      <HttpResponseRegressionActions response={currentResponse} />
                     </div>
                   ) : undefined
                 }

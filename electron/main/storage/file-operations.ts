@@ -14,7 +14,6 @@ import {
   ShellUrlSchema,
   WriteFileSchema,
 } from '../ipc/ipc-validators';
-import { SaveHttpRegressionSchema, saveHttpRegressionCase } from './http-regression-case';
 import { isMainOwnedUserDataFile, writeFileAtomic } from './userdata-guard';
 
 // Security: Maximum file size to prevent memory exhaustion
@@ -491,17 +490,6 @@ async function resolveFromExistingAncestor(target: string): Promise<string> {
 }
 
 export function registerFileOperationsIPC(getMainWindow: () => BrowserWindow | null): void {
-  ipcMain.handle(
-    IPC.fs.saveHttpRegression,
-    createValidatedHandler(IPC.fs.saveHttpRegression, SaveHttpRegressionSchema, async (input) => {
-      try {
-        return await saveHttpRegressionCase(input, resolveCheckedPath);
-      } catch {
-        return null;
-      }
-    })
-  );
-
   // Dialog handlers
   ipcMain.handle(
     IPC.dialog.openFile,

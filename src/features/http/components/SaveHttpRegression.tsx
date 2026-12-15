@@ -1,9 +1,12 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
+import { ActiveCompareWithPrevious } from '@/components/shared/CompareWithPrevious';
 import { inFlightSends } from '@/features/http/hooks/inFlightSends';
 import { getRegressionCapture } from '@/features/http/lib/regressionCapture';
+import { useActiveTabField } from '@/store/selectors';
 import { useFileCollectionStore } from '@/store/useFileCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
+import type { Response } from '@/types';
 
 interface Props {
   tabId: string;
@@ -72,7 +75,10 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
   return (
     <fieldset aria-label="Regression preview">
       <p>Observed HTTP status: {capture.status}. No URL, headers or body will be saved.</p>
-      <p>Destination: restura-regressions beside this collection folder. Git is unchanged.</p>
+      <p>
+        Destination: restura-regressions beside this collection folder. Restura will not stage or
+        commit the file.
+      </p>
       <label>
         Expected HTTP status
         <input
@@ -89,5 +95,18 @@ export function SaveHttpRegression({ tabId, responseId }: Props) {
         Write regression case
       </button>
     </fieldset>
+  );
+}
+
+export function HttpResponseRegressionActions({ response }: { response: Response }) {
+  const tabId = useActiveTabField((tab) => tab?.id);
+  const loading = useRequestStore((state) => state.isLoading);
+  return (
+    <>
+      <ActiveCompareWithPrevious response={response} />
+      {!loading && tabId && (
+        <SaveHttpRegression key={response.id} tabId={tabId} responseId={response.id} />
+      )}
+    </>
   );
 }

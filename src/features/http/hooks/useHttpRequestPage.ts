@@ -514,22 +514,8 @@ export function useHttpRequestPage() {
       );
 
       const responseData = result.response;
-      if (
-        savedRequestId &&
-        collection &&
-        responseData.status >= 100 &&
-        responseData.status <= 599 &&
-        !responseData.partial &&
-        !responseData.bodyNotice &&
-        !controller.signal.aborted &&
-        inFlightSends.get(originTabId) === controller
-      ) {
-        markRegressionCapture(originTabId, {
-          responseId: responseData.id,
-          requestId: savedRequestId,
-          collectionId: collection.id,
-          status: responseData.status,
-        });
+      if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
+        markRegressionCapture(originTabId, savedRequestId, collection?.id, responseData);
       }
       setCurrentResponseForTab(originTabId, responseData);
       recordSend(httpRequest, responseData, result.sentHeaders, scriptResult, resolvedUrl);

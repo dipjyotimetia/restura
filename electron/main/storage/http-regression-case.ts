@@ -2,7 +2,10 @@ import { createHash, randomUUID } from 'node:crypto';
 import { link, lstat, mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
 import { basename, dirname, join } from 'node:path';
 import { canonicalHttpObservation, parseHttpRegressionCase } from '@shared/regression/http-case';
+import { ipcMain } from 'electron';
 import { z } from 'zod';
+import { IPC } from '../../shared/channels';
+import { createValidatedHandler } from '../ipc/ipc-validators';
 
 const httpStatus = z.number().int().min(100).max(599);
 export const SaveHttpRegressionSchema = z.strictObject({
@@ -67,4 +70,17 @@ export async function saveHttpRegressionCase(
     await unlink(pending).catch(() => undefined);
   }
   return { fileName: basename(target) };
+}
+
+export function registerHttpRegressionIPC(resolvePath: (path: string) => Promise<string | null>) {
+  ipcMain.handle(
+    IPC.fs.saveHttpRegression,
+    createValidatedHandler(IPC.fs.saveHttpRegression, SaveHttpRegressionSchema, async (input) => {
+      try {
+        return await saveHttpRegressionCase(input, resolvePath);
+      } catch {
+        return null;
+      }
+    })
+  );
 }
