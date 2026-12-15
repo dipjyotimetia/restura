@@ -11,6 +11,17 @@ import { registerRegressionCommand, verifyOfflineCase } from '../regression.js';
 const fixture = (name: string) =>
   fileURLToPath(new URL(`./fixtures/regression/${name}`, import.meta.url));
 
+type JourneyDoc = {
+  schemaVersion: number;
+  observation: {
+    sources: Array<{
+      gap?: string;
+      observations: Array<{ offset: number; correlation: string | null }>;
+    }>;
+  };
+  assertions: Array<{ sourceId: string; count: string }>;
+};
+
 let scratch: string;
 beforeEach(async () => {
   scratch = await mkdtemp(join(await realpath(tmpdir()), 'restura-regression-'));
@@ -21,6 +32,119 @@ afterEach(async () => {
 });
 
 describe('regression verify', () => {
+  it.each([
+    ['journey.json', 'pass', 0, ['pass', 'pass', 'pass']],
+    ['journey-wrong-correlation.json', 'assertion-failed', 1, ['pass', 'missing', 'pass']],
+    ['journey-duplicate.json', 'assertion-failed', 1, ['pass', 'duplicate', 'pass']],
+    ['journey-missing.json', 'assertion-failed', 1, ['pass', 'pass', 'missing']],
+    ['journey-capture-gap.json', 'not-verified', 2, ['pass', 'pass', 'reconnected']],
+  ])(
+    'verifies the guided journey sample %s as %s (exit %i)',
+    async (file, verdict, exitCode, outcomes) => {
+      const program = new Command();
+      registerRegressionCommand(program);
+      const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+      const priorExitCode = process.exitCode;
+      try {
+        await program.parseAsync(['regression', 'verify', fixture(file)], { from: 'user' });
+        expect(process.exitCode).toBe(exitCode);
+        const raw = String(output.mock.calls[0]?.[0]);
+        const report = JSON.parse(raw);
+        expect(report).toMatchObject({ mode: 'offline-fixture', kind: 'journey', verdict });
+        expect(
+          report.assertions.map((result: { verdict: string; reason: string }) =>
+            result.verdict === 'pass' ? 'pass' : result.reason
+          )
+        ).toEqual(outcomes);
+        // Source IDs only: no correlation values, selectors or observations.
+        expect(raw).not.toMatch(
+          /demo-transfer-[0-9]|correlationId|x-correlation-id|"observations"/
+        );
+      } finally {
+        process.exitCode = priorExitCode;
+      }
+    }
+  );
+
+  it('gives the same verdict and digest when observations are out of order', async () => {
+    const raw = JSON.parse(await readFile(fixture('journey.json'), 'utf8'));
+    raw.observation.sources[1].observations.reverse();
+    const target = join(scratch, 'reordered.json');
+    await writeFile(target, JSON.stringify(raw));
+    const reordered = await verifyOfflineCase(target);
+    const original = await verifyOfflineCase(fixture('journey.json'));
+    expect(reordered).toEqual(original);
+    expect(reordered.verdict).toBe('pass');
+  });
+
+  it.each([
+    [
+      'digest-mismatch',
+      (doc: JourneyDoc) => {
+        doc.observation.sources[1].observations[1].correlation = 'demo-transfer-9';
+      },
+    ],
+    [
+      'unsupported-schema',
+      (doc: JourneyDoc) => {
+        doc.schemaVersion = 2;
+      },
+    ],
+    [
+      'invalid-case',
+      (doc: JourneyDoc) => {
+        // A complete window cannot also name a capture gap.
+        doc.observation.sources[0].gap = 'truncated';
+      },
+    ],
+    [
+      'unknown-source',
+      (doc: JourneyDoc) => {
+        doc.assertions.push({ sourceId: 'nowhere', count: 'at-least-one' });
+      },
+    ],
+    [
+      'duplicate-offset',
+      (doc: JourneyDoc) => {
+        doc.observation.sources[1].observations[0].offset = 42;
+      },
+    ],
+  ])('refuses a journey case with %s and exits 2', async (reason, edit) => {
+    const doc = JSON.parse(await readFile(fixture('journey.json'), 'utf8'));
+    edit(doc);
+    const target = join(scratch, `${reason}.json`);
+    await writeFile(target, JSON.stringify(doc));
+    const program = new Command();
+    registerRegressionCommand(program);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const priorExitCode = process.exitCode;
+    try {
+      await program.parseAsync(['regression', 'verify', target], { from: 'user' });
+      expect(process.exitCode).toBe(2);
+      expect(JSON.parse(String(output.mock.calls[0]?.[0]))).toMatchObject({
+        verdict: 'not-verified',
+        reason,
+      });
+    } finally {
+      process.exitCode = priorExitCode;
+    }
+  });
+
+  it('binds the journey report to its assertions, not to the correlation value', async () => {
+    const original = await verifyOfflineCase(fixture('journey.json'));
+    const doc = JSON.parse(await readFile(fixture('journey.json'), 'utf8'));
+    doc.assertions[2].count = 'exactly-one';
+    const target = join(scratch, 'stricter.json');
+    await writeFile(target, JSON.stringify(doc));
+    const stricter = await verifyOfflineCase(target);
+    expect(stricter).toMatchObject({ verdict: 'pass' });
+    if (!('assertionDigest' in stricter) || !('assertionDigest' in original)) {
+      throw new Error('expected journey reports');
+    }
+    expect(stricter.observationDigest).toBe(original.observationDigest);
+    expect(stricter.assertionDigest).not.toBe(original.assertionDigest);
+  });
+
   it.each([
     ['broken.json', 'assertion-failed', 1],
     ['corrected.json', 'pass', 0],

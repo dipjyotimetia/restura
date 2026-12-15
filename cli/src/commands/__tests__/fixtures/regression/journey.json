@@ -1,0 +1,75 @@
+{
+  "schemaVersion": 1,
+  "kind": "journey",
+  "caseId": "demo-transfer",
+  "revision": 1,
+  "observationDigest": "a5a01cecbfbd93c717d1a6a009fbbd08d1d6e5afd456e739328831a40f0d98ad",
+  "observation": {
+    "correlation": "demo-transfer-1",
+    "sources": [
+      {
+        "id": "checkout-api",
+        "kind": "http",
+        "selector": {
+          "kind": "header",
+          "name": "x-correlation-id"
+        },
+        "complete": true,
+        "observations": [
+          {
+            "offset": 0,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      },
+      {
+        "id": "transfers-topic",
+        "kind": "kafka",
+        "selector": {
+          "kind": "json",
+          "path": "$.meta.correlationId"
+        },
+        "complete": true,
+        "observations": [
+          {
+            "offset": 41,
+            "correlation": "demo-transfer-0"
+          },
+          {
+            "offset": 42,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      },
+      {
+        "id": "notifications-stream",
+        "kind": "sse",
+        "selector": {
+          "kind": "json",
+          "path": "$.correlationId"
+        },
+        "complete": true,
+        "observations": [
+          {
+            "offset": 7,
+            "correlation": "demo-transfer-1"
+          }
+        ]
+      }
+    ]
+  },
+  "assertions": [
+    {
+      "sourceId": "checkout-api",
+      "count": "exactly-one"
+    },
+    {
+      "sourceId": "transfers-topic",
+      "count": "exactly-one"
+    },
+    {
+      "sourceId": "notifications-stream",
+      "count": "at-least-one"
+    }
+  ]
+}
