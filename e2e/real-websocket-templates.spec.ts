@@ -64,7 +64,7 @@ test.describe('WebSocket saved messages + frame assertions', () => {
 
     await composer.fill('assert-me');
     await page.getByRole('button', { name: 'Send', exact: true }).click();
-    await expect(page.getByTestId('frame-assertion-badge').first()).toHaveText('✓ 1/1', {
+    await expect(page.getByTestId('message-assertion-badge').first()).toHaveText('✓ 1/1', {
       timeout: 15_000,
     });
 
