@@ -1,26 +1,26 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  FrameAssertionBadge,
-  FrameAssertionButton,
-  FrameAssertionDetails,
-} from '../FrameAssertionControls';
+  MessageAssertionBadge,
+  MessageAssertionButton,
+  MessageAssertionDetails,
+} from './MessageAssertionControls';
 
-describe('FrameAssertionBadge', () => {
+describe('MessageAssertionBadge', () => {
   it('renders nothing without a result', () => {
-    const { container } = render(<FrameAssertionBadge result={undefined} />);
+    const { container } = render(<MessageAssertionBadge result={undefined} />);
     expect(container).toBeEmptyDOMElement();
   });
 
   it('shows pass, fail and error summaries', () => {
     const { rerender } = render(
-      <FrameAssertionBadge
+      <MessageAssertionBadge
         result={{ status: 'passed', tests: [{ name: 'a', passed: true }], errors: [] }}
       />
     );
-    expect(screen.getByTestId('frame-assertion-badge').textContent).toBe('✓ 1/1');
+    expect(screen.getByTestId('message-assertion-badge').textContent).toBe('✓ 1/1');
     rerender(
-      <FrameAssertionBadge
+      <MessageAssertionBadge
         result={{
           status: 'failed',
           tests: [
@@ -31,18 +31,18 @@ describe('FrameAssertionBadge', () => {
         }}
       />
     );
-    expect(screen.getByTestId('frame-assertion-badge').textContent).toBe('✗ 1/2');
-    rerender(<FrameAssertionBadge result={{ status: 'error', tests: [], errors: ['x'] }} />);
-    expect(screen.getByTestId('frame-assertion-badge').textContent).toBe('! err');
+    expect(screen.getByTestId('message-assertion-badge').textContent).toBe('✗ 1/2');
+    rerender(<MessageAssertionBadge result={{ status: 'error', tests: [], errors: ['x'] }} />);
+    expect(screen.getByTestId('message-assertion-badge').textContent).toBe('! err');
   });
 });
 
-describe('FrameAssertionDetails', () => {
+describe('MessageAssertionDetails', () => {
   it('lists tests and, for errors, the error messages', () => {
-    const { rerender } = render(<FrameAssertionDetails result={undefined} />);
+    const { rerender } = render(<MessageAssertionDetails result={undefined} />);
     expect(screen.queryByRole('list')).toBeNull();
     rerender(
-      <FrameAssertionDetails
+      <MessageAssertionDetails
         result={{
           status: 'failed',
           tests: [
@@ -56,16 +56,16 @@ describe('FrameAssertionDetails', () => {
     expect(screen.getByText(/has type — expected 1 to equal 2/)).toBeInTheDocument();
     expect(screen.queryByText(/dup/)).toBeNull();
     rerender(
-      <FrameAssertionDetails result={{ status: 'error', tests: [], errors: ['SyntaxError'] }} />
+      <MessageAssertionDetails result={{ status: 'error', tests: [], errors: ['SyntaxError'] }} />
     );
     expect(screen.getByText(/SyntaxError/)).toBeInTheDocument();
   });
 });
 
-describe('FrameAssertionButton', () => {
+describe('MessageAssertionButton', () => {
   it('edits the script on blur and toggles enablement', () => {
     const onChange = vi.fn();
-    render(<FrameAssertionButton config={undefined} onChange={onChange} />);
+    render(<MessageAssertionButton noun="frame" config={undefined} onChange={onChange} />);
     fireEvent.click(screen.getByRole('button', { name: 'Frame assertions' }));
     const editor = screen.getByRole('textbox', { name: 'Frame assertion script' });
     fireEvent.change(editor, { target: { value: 'pm.test("t", () => {})' } });
@@ -77,9 +77,29 @@ describe('FrameAssertionButton', () => {
 
   it('does not emit a change when the script is unchanged', () => {
     const onChange = vi.fn();
-    render(<FrameAssertionButton config={{ enabled: true, script: 'x' }} onChange={onChange} />);
+    render(
+      <MessageAssertionButton
+        noun="frame"
+        config={{ enabled: true, script: 'x' }}
+        onChange={onChange}
+      />
+    );
     fireEvent.click(screen.getByRole('button', { name: 'Frame assertions' }));
     fireEvent.blur(screen.getByRole('textbox', { name: 'Frame assertion script' }));
     expect(onChange).not.toHaveBeenCalled();
+  });
+
+  it('defaults to "message" labels and shows a protocol hint', () => {
+    render(
+      <MessageAssertionButton
+        config={{ enabled: false, script: '' }}
+        onChange={vi.fn()}
+        hint={<span>Topic is a header.</span>}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Message assertions' }));
+    expect(screen.getByRole('textbox', { name: 'Message assertion script' })).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'Enable message assertions' })).toBeInTheDocument();
+    expect(screen.getByText('Topic is a header.')).toBeInTheDocument();
   });
 });

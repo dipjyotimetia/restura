@@ -131,6 +131,7 @@ export function kafkaPresetFromConnection(
       // 'last-n' is a browse-only start; presets carry the closest group-safe mode.
       mode: conn.consumer.mode === 'last-n' ? 'latest' : conn.consumer.mode,
     },
+    ...(conn.messageAssertion ? { messageAssertion: { ...conn.messageAssertion } } : {}),
   };
 }
 
@@ -170,6 +171,7 @@ export function applyKafkaPreset(connectionId: string, preset: KafkaRequest): vo
           ...(c.registry.username !== undefined ? { auth: { username: c.registry.username } } : {}),
         }
       : undefined,
+    ...(preset.messageAssertion ? { messageAssertion: { ...preset.messageAssertion } } : {}),
   });
   store.updateAuth(connectionId, presetAuth(c));
   store.updateConsumer(connectionId, {
