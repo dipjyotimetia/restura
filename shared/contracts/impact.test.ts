@@ -36,8 +36,7 @@ describe('OpenAPI impact', () => {
     ]);
     expect(result.status).toBe('evaluated');
   });
-  it('ignores schema descriptions, but not property names', () => {
-    expect(compare(doc({ description: 'old' }), doc({ description: 'new' })).findings).toEqual([]);
+  it('never drops schema property names', () => {
     expect(
       compare(
         doc({ properties: { description: { type: 'string' } } }),
@@ -66,5 +65,43 @@ describe('OpenAPI impact', () => {
       reason: 'invalid-input',
       findings: [],
     });
+  });
+});
+
+describe('unsupported or literal OpenAPI impact inputs', () => {
+  it.each(['const', 'enum', 'default'])(
+    'compares %s object contents as literal data',
+    (keyword) => {
+      const literal = (name: string) => ({ description: name, nested: [$literal()] });
+      const $literal = () => ({ $ref: 'not-a-schema-reference' });
+      const value = (name: string) => (keyword === 'enum' ? [literal(name)] : literal(name));
+      expect(
+        compare(doc({ [keyword]: value('old') }), doc({ [keyword]: value('new') }))
+      ).toMatchObject({
+        status: 'evaluated',
+        findings: [{ change: 'changed', coverage: 'mapped-not-run' }],
+      });
+    }
+  );
+
+  it.each([
+    { query: { responses: { 200: {} } } },
+    { parameters: { unexpected: true } },
+    { description: 123 },
+    { servers: [] },
+  ])('refuses unsupported or malformed Path Item members: %j', (item) => {
+    const unsupported = JSON.stringify({ openapi: '3.1.0', paths: { '/orders': item } });
+    expect(compare(unsupported, unsupported)).toMatchObject({
+      status: 'not-verified',
+      reason: 'unsupported-structure',
+    });
+  });
+
+  it('permits empty Path Items with valid metadata and extensions', () => {
+    const empty = JSON.stringify({
+      openapi: '3.1.0',
+      paths: { '/orders': { description: 'staged path', parameters: [], 'x-note': 1 } },
+    });
+    expect(compare(empty, empty)).toMatchObject({ status: 'evaluated', findings: [] });
   });
 });

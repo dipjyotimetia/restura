@@ -13,7 +13,7 @@ restura contract-impact --before base.yaml --after head.yaml --map cases.json \
 
 Use JSON (the default) for automation. The advisory compares OpenAPI 3.0 and
 3.1 operation parameters, request bodies, and declared responses structurally,
-not semantically. It reads bounded local files only; remote references, moved
+not semantically. Nested schema annotation changes may be reported as changes rather than silently discarded. It reads bounded local files only; remote references, moved
 or ambiguous operations and unsupported shapes (including security/server
 overrides) are not verified. A mapped case is **not run**; no network or test
 execution occurs. Exit 0 means the supported analysis completed, not that the

@@ -83,7 +83,11 @@ function operations(root: Obj): Map<string, Operation> {
   let remaining = 20_000;
   let remainingText = 2 * 1024 * 1024;
   const active = new WeakSet<object>();
-  function canonical(node: unknown, depth: number, names = false): unknown {
+  function canonical(
+    node: unknown,
+    depth: number,
+    context: 'structure' | 'names' | 'literal' = 'structure'
+  ): unknown {
     if (depth > 48 || --remaining < 0) throw new Unverified('input-limit');
     if (typeof node === 'string') remainingText -= node.length;
     if (remainingText < 0) throw new Unverified('input-limit');
@@ -91,8 +95,12 @@ function operations(root: Obj): Map<string, Operation> {
     if (active.has(node)) throw new Unverified('recursive-reference');
     active.add(node);
     try {
-      if (Array.isArray(node)) return node.map((x) => canonical(x, depth + 1));
-      if (!names && own(node, '$ref')) {
+      if (Array.isArray(node)) {
+        return node.map((x) =>
+          canonical(x, depth + 1, context === 'literal' ? 'literal' : 'structure')
+        );
+      }
+      if (context === 'structure' && own(node, '$ref')) {
         if (Object.keys(node).some((k) => k !== '$ref' && !ignored.has(k))) {
           throw new Unverified('unsupported-reference');
         }
@@ -101,21 +109,29 @@ function operations(root: Obj): Map<string, Operation> {
       return Object.fromEntries(
         Object.keys(node)
           .sort()
-          .filter((k) => names || !ignored.has(k))
           .map((k) => [
             k,
             canonical(
               node[k],
               depth + 1,
-              !names &&
-                [
-                  'properties',
-                  'patternProperties',
-                  'headers',
-                  'content',
-                  'responses',
-                  '$defs',
-                ].includes(k)
+              context === 'literal' ||
+                (context === 'structure' &&
+                  ['const', 'enum', 'default', 'example', 'examples'].includes(k))
+                ? 'literal'
+                : context === 'structure' &&
+                    [
+                      'properties',
+                      'patternProperties',
+                      'headers',
+                      'content',
+                      'responses',
+                      '$defs',
+                      'mapping',
+                      'dependentSchemas',
+                      'dependentRequired',
+                    ].includes(k)
+                  ? 'names'
+                  : 'structure'
             ),
           ])
       );
@@ -129,6 +145,15 @@ function operations(root: Obj): Map<string, Operation> {
       throw new Unverified('unsupported-structure');
     const item = paths[path];
     if (!isObj(item) || own(item, '$ref')) throw new Unverified('unsupported-structure');
+    const validPathItemKey = (key: string): boolean => {
+      if (methods.includes(key) || key.startsWith('x-')) return true;
+      if (key === 'summary' || key === 'description') return typeof item[key] === 'string';
+      if (key === 'parameters')
+        return Array.isArray(item.parameters) && item.parameters.every(isObj);
+      // Server/security overrides and unknown Path Item members are outside the first profile.
+      return false;
+    };
+    if (!Object.keys(item).every(validPathItemKey)) throw new Unverified('unsupported-structure');
     for (const method of methods) {
       if (!own(item, method)) continue;
       const op = item[method];
@@ -147,7 +172,15 @@ function operations(root: Obj): Map<string, Operation> {
         ) {
           throw new Unverified('unsupported-structure');
         }
-        if (!isObj(op.responses)) throw new Unverified('invalid-input');
+        if (
+          !isObj(op.responses) ||
+          (own(op, 'parameters') &&
+            (!Array.isArray(op.parameters) || !op.parameters.every(isObj))) ||
+          (own(op, 'requestBody') && !isObj(op.requestBody)) ||
+          (own(op, 'operationId') && !id)
+        ) {
+          throw new Unverified('invalid-input');
+        }
         out.set(`${method.toUpperCase()} ${path}`, {
           id,
           shape: JSON.stringify(
