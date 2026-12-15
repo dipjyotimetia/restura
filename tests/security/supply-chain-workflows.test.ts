@@ -325,4 +325,33 @@ describe('supply-chain workflow invariants', () => {
     expect(secretsJob).not.toContain('actions/checkout@');
     expect(secretsJob).not.toMatch(/\bnpm (ci|install|run|rebuild|exec)\b/);
   });
+
+  it('gives every release job below an opt-in job its own `if:`', () => {
+    // A job with no `if:` gets success(), which also skips when ANY ancestor
+    // was skipped. publish-docker is opt-in, so a job that only inherits that
+    // default is silently skipped on every normal release (the release-notes
+    // feed was skipped from v1.21.0 to v1.23.1 this way).
+    const source = workflows.find((w) => w.file === 'release.yml')?.source ?? '';
+    const jobs = new Map(jobsOf(source).map((j) => [j.id, j.body]));
+    const needsOf = (body: string): string[] => {
+      const m =
+        body.match(/^ {4}needs:\s*\[([^\]]*)\]/m) ?? body.match(/^ {4}needs:\s*([\w-]+)\s*$/m);
+      if (!m?.[1]) return [];
+      return m[1]
+        .split(',')
+        .map((n) => n.trim())
+        .filter(Boolean);
+    };
+    const below = (id: string, target: string, seen = new Set<string>()): boolean => {
+      if (seen.has(id)) return false;
+      seen.add(id);
+      return needsOf(jobs.get(id) ?? '').some((n) => n === target || below(n, target, seen));
+    };
+    expect(jobs.has('publish-docker')).toBe(true);
+    const offenders = [...jobs]
+      .filter(([id]) => below(id, 'publish-docker'))
+      .filter(([, body]) => !/^ {4}if:/m.test(body))
+      .map(([id]) => id);
+    expect(offenders).toEqual([]);
+  });
 });

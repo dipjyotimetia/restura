@@ -1032,7 +1032,11 @@ jobs:
     # After publication, so the feed never lists a draft. A failure here leaves
     # a correctly published release (the app falls back to the GitHub API);
     # re-run this job or dispatch release-feed.yml. Runs only if publish-release
-    # succeeded (the default `needs` condition).
+    # succeeded. The explicit `if:` matters: the default success() condition
+    # also looks at every ancestor, so an opt-in job that is skipped upstream
+    # (publish-docker is off by default) skipped the feed on every stable
+    # release from v1.21.0 to v1.23.1.
+    if: ${{ !cancelled() && needs.publish-release.result == 'success' }}
     permissions:
       contents: read
     uses: ./.github/workflows/release-feed.yml
