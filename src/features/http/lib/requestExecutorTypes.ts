@@ -6,6 +6,7 @@ import type { HttpStreamEvent } from './streamingResponseReader';
 
 export interface RequestExecutionResult {
   response: ApiResponse;
+  regressionToken?: string;
   /** True only when the parent proxy transport returned a response. */
   transportOk: boolean;
   scriptResult?: {

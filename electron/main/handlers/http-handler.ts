@@ -1,3 +1,7 @@
+import type { HttpResponse } from './http-response-types';
+
+export type { HttpResponse } from './http-response-types';
+
 import { STATUS_CODES } from 'node:http';
 import { Readable } from 'node:stream';
 import {
@@ -16,7 +20,6 @@ import type {
   FetcherResponse,
   ProtocolAuthConfig,
   RedirectPolicy,
-  ResponseTimings,
   ProtocolSecretValue as SecretValue,
 } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
@@ -52,6 +55,7 @@ import { proxyBasicToken } from '../security/required-secret';
 import { materializeSecretVariables } from '../security/secret-variable-materializer';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
+import { rememberRegressionStatus } from '../storage/regression-observations';
 import {
   withTimedLookup,
   wrapConnectorForAlpn,
@@ -173,28 +177,6 @@ interface ActiveHttpRequest {
 }
 
 const activeRequests = new Map<string, ActiveHttpRequest>();
-
-export interface HttpResponse {
-  status: number;
-  statusText: string;
-  headers: Record<string, string | string[]>;
-  /** Every Set-Cookie field, one entry each (RFC 6265 §3 — never folded). */
-  setCookies?: string[];
-  /** Redirect-chain end URL and each hop's cookies (see NormalizedResponse). */
-  finalUrl?: string;
-  cookieHops?: Array<{ url: string; setCookies: string[] }>;
-  data: unknown;
-  /** Decoded byte size of the response body. */
-  size?: number;
-  /** Set to 'base64' when `data` is base64 of a binary body (see shared/protocol/binary.ts). */
-  bodyEncoding?: 'base64';
-  /** Negotiated ALPN protocol (h2 or h1.1) when available — populated by undici's TLS handshake. */
-  negotiatedAlpn?: 'h1.1' | 'h2' | 'h3';
-  /** Why the body was left undecoded (e.g. unsupported Content-Encoding), when it was. */
-  bodyNotice?: string;
-  /** Timing breakdown of the final hop (see ResponseTimings). */
-  timings?: ResponseTimings;
-}
 
 function policyProxyForUrl(url: URL, policy: ExecutionPolicy): ElectronProxyConfig | undefined {
   const proxy = policy.proxy;
@@ -812,6 +794,14 @@ export function registerHttpHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             });
           }
           if (thrownError !== undefined) throw new Error(thrownError);
+          if (
+            result &&
+            result.status >= 100 &&
+            result.status <= 599 &&
+            !result.bodyNotice &&
+            !activeRequest.abort.signal.aborted
+          )
+            result.regressionToken = rememberRegressionStatus(event.sender.id, result.status);
           return result as HttpResponse;
         }
       )

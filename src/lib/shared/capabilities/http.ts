@@ -141,4 +141,11 @@ export const HTTP_CAPABILITIES = {
     notes:
       'Web opens the authorization URL in a popup and reads the redirect. Desktop denies renderer popups (the IdP would open in the system browser, where the redirect cannot be captured), so the editor disables the button and says so; use client credentials, password or device code, or paste a token. Desktop support needs a main-process loopback redirect like MCP OAuth (ADR 0031). Other grant types work on both',
   },
+  'http.saveAsRegression': {
+    label: 'Save an HTTP response status as an offline regression case',
+    web: false,
+    desktop: true,
+    notes:
+      'Desktop only, for a saved request in a file collection that sits in a subfolder of a Git repository. Saves only the observed and expected status (no URL, headers or body) to restura-regressions/ beside the collection after you confirm the folder and the exact file; never stages or commits. Web has no file access. Verify with `restura regression verify`',
+  },
 } as const satisfies Record<string, CapabilityRow>;

@@ -109,6 +109,7 @@ describe('executeProxiedRequest (Electron IPC)', () => {
 
   it('maps every optional spec and desktop field into the flat IPC config', async () => {
     const { request } = install({
+      regressionToken: 'main-receipt',
       setCookies: ['a=b'],
       finalUrl: 'https://x.test/home',
       cookieHops: [{ url: 'https://x.test/login', setCookies: ['sid=1'] }],
@@ -186,6 +187,7 @@ describe('executeProxiedRequest (Electron IPC)', () => {
       secretVariables: { a: 'b' },
     });
     expect(out).toMatchObject({
+      regressionToken: 'main-receipt',
       setCookies: ['a=b'],
       finalUrl: 'https://x.test/home',
       cookieHops: [{ url: 'https://x.test/login', setCookies: ['sid=1'] }],

@@ -60,6 +60,7 @@ describe('capability registry shape', () => {
         "http.largeRequestBody",
         "http.auth.ntlm",
         "http.auth.oauth2AuthCodePopup",
+        "http.saveAsRegression",
         "loadTesting.basic",
         "websocket.basic",
         "websocket.customHeaders",

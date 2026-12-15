@@ -37,6 +37,7 @@ export const platformApi: PlatformApi = {
   },
   fs: {
     readFile: invoke<ElectronAPI['fs']['readFile']>(IPC.fs.readFile),
+    saveHttpRegression: invoke<ElectronAPI['fs']['saveHttpRegression']>(IPC.fs.saveHttpRegression),
     writeFile: invoke<ElectronAPI['fs']['writeFile']>(IPC.fs.writeFile),
   },
   app: {

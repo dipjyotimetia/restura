@@ -3,7 +3,6 @@ import { AlertTriangle, Braces, Check, Copy, Download, FileDown, Search } from '
 import type * as Monaco from 'monaco-editor';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
-import { ActiveCompareWithPrevious } from '@/components/shared/CompareWithPrevious';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { ImagePreview } from '@/components/shared/ImagePreview';
 import { InFlightBar } from '@/components/shared/InFlightBar';
@@ -23,6 +22,7 @@ import {
   formatCancelElapsed,
   resolveResponsePaneState,
 } from '@/components/shared/responsePaneState';
+import { HttpResponseRegressionActions } from '@/components/shared/SaveHttpRegression';
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
@@ -576,7 +576,7 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                         label={isBase64 ? 'Download file' : 'Download response'}
                         onClick={handleDownloadBody}
                       />
-                      <ActiveCompareWithPrevious response={currentResponse} />
+                      <HttpResponseRegressionActions response={currentResponse} />
                     </div>
                   ) : undefined
                 }

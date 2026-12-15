@@ -60,7 +60,8 @@ describe('file operations IPC surface', () => {
     expect(channels.sort()).toEqual(
       [
         ...Object.values(IPC.dialog),
-        ...Object.values(IPC.fs),
+        // fs:saveHttpRegression has its own register function (http-regression-case.ts).
+        ...Object.values(IPC.fs).filter((channel) => channel !== IPC.fs.saveHttpRegression),
         ...Object.values(IPC.app).filter(
           (channel) => channel === IPC.app.getPath || channel === IPC.app.getVersion
         ),

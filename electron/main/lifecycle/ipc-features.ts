@@ -30,6 +30,9 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       const m =
         require('../storage/file-operations') as typeof import('../storage/file-operations');
       m.registerFileOperationsIPC(getMainWindow);
+      const regression =
+        require('../storage/http-regression-case') as typeof import('../storage/http-regression-case');
+      regression.registerHttpRegressionIPC(m.resolveCheckedPath);
     }),
     feature('bruno-export', () => {
       const m =
