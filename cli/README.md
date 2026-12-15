@@ -1,3 +1,6 @@
+Warning: truncated output (original token count: 16901)
+Total output lines: 517
+
 # restura-cli
 
 Run Restura API collections in CI — assert with scripts, get JUnit / HTML / JSON reports.
@@ -172,20 +175,7 @@ restura run [collection] [options]
 | `--s3-region <region>`      | `AWS_REGION` or `us-east-1` | `s3://` collections: bucket region. |
 | `--s3-path-style`           | `false`       | `s3://` collections: path-style addressing (MinIO, dotted bucket names). |
 | `--s3-require-encryption`   | `false`       | `s3://` collections: refuse a bucket collection that is not encrypted. |
-| `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unknown kinds).                                  |
-| `--fail-on-schema-drift [level]` | off      | gRPC: reflect each request's service (once per request per run, with its metadata and auth) and fail the request when the schema drifted from its saved snapshot. `breaking` (default) fails on breaking changes, `any` on every change; the changes are listed in a `Schema drift` assertion and as `schemaDrift` in the JSON report. A server that can't be reflected fails the check with the reason. Only reflected snapshots are compared; an uploaded schema is not checked. |
-
-TLS options apply to all HTTPS traffic for the run (HTTP/GraphQL/gRPC/SSE/MCP). They are global flags rather than per-request settings; per-domain client certificates (collection `clientCertificates`) are not yet honored — pass the cert that the run needs via `--client-cert`.
-
-Per-request settings: an HTTP/GraphQL request's own TLS and proxy settings (the desktop app's request **Settings**: `verifySsl: false`, `caCert`, `clientCert` PEM or PFX, `minTlsVersion`, `cipherSuites`, `serverCipherOrder`, and an HTTP(S) `proxy` with its `bypassList` and Basic proxy auth) are applied to that request on a dedicated connection, layered over the run's TLS flags (`verifySsl: true` is the default and does not undo `--insecure`); a request-level proxy replaces `--proxy` for that request. Settings the CLI cannot apply refuse the request instead of sending it differently: a SOCKS proxy, or a client-cert passphrase / proxy password held in the desktop keychain or an external secret store. Without `--proxy`, a request with its own TLS options connects directly rather than through the `HTTP_PROXY`/`HTTPS_PROXY` env vars, and `restura run` prints one warning for the run when that applies. A request whose saved client certificate has no private key (only the desktop app stores one; a collection saved on web or self-host never has it, and a PFX certificate saved there keeps only its format) is sent without mTLS, and `restura run` prints one warning before anything is sent, naming the request (`--client-cert` / `--client-key` supply a certificate for the whole run); `restura workflow run` prints the same warning but has no run-level certificate. The CLI agent tools (DNS-pinned transport) refuse requests that carry such settings, including a saved client certificate without its key. Other protocols (gRPC, SSE, WebSocket, MCP) use the run's flags only.
-
-Proxies: the standard `HTTP_PROXY` / `HTTPS_PROXY` / `NO_PROXY` environment variables are honored automatically, or pass `--proxy <url>` to set one explicitly (this is the form that composes with the TLS flags above — the env var does not). SOCKS proxies are not supported (a request that sets one is refused); a request's own HTTP(S) proxy setting is applied (see per-request settings above).
-
-HTTP version: a request's desktop-only **HTTP version** setting (`settings.httpVersion`, saved in OpenCollection as `x-restura-http`) is not applied by the CLI — undici negotiates the protocol as usual. When any request in the run sets a non-`auto` value, `restura run` prints one warning to stderr for the whole run rather than per request.
-
-### External secrets
-
-Auth fields can reference a secret held in a cloud secret manager instead of carrying the value. The CLI resolves those references only when you pass `--external-secrets-config` with an explicit profile for each provider; without it, a request that uses one errors instead of being sent unauthenticated. Profiles carry identity metadata only — never credentials — and no default credential chain or custom endpoint is used:
+| `--fail-on-skip`            | `false`       | Exit `1` if any item was skipped (Kafka / MQTT / Socket.IO presets, placeholders, unkn…901 tokens truncated…ndpoint is used:
 
 ```yaml
 profiles:
@@ -494,3 +484,24 @@ The CLI imports from the parent project at compile-time via path aliases (`@/`, 
 ## License
 
 MIT.
+
+### Review an OpenAPI change locally
+
+Materialize the base and head specs from the intended Git objects into files under
+the working directory; the CLI records the full SHAs you supply, it does not
+read Git or independently attest those file/revision bindings. Supply a JSON
+object of exact operation IDs to case ID arrays, for example
+`{"readOrders":["order-status-v1"]}`.
+
+```sh
+restura contract-impact --before base.yaml --after head.yaml --map cases.json \
+  --base "$BASE_SHA" --head "$HEAD_SHA" --format markdown
+```
+
+Use JSON (the default) for automation. The advisory compares OpenAPI 3.0 and
+3.1 operation parameters, request bodies, and declared responses structurally,
+not semantically. It reads bounded local files only; remote references, moved
+or ambiguous operations and unsupported shapes (including security/server
+overrides) are not verified. A mapped case is **not run**; no network or test
+execution occurs. Exit 0 means the supported analysis completed, not that the
+API is compatible or tests passed. Exit 2 means some analysis was not verified.

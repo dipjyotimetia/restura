@@ -3,6 +3,7 @@ import { Command } from 'commander';
 import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { version } from '../package.json';
 import { registerAgentCommand } from './commands/agent.js';
+import { registerContractImpactCommand } from './commands/contractImpact.js';
 import { registerEvalCommand } from './commands/eval.js';
 import { registerImportCommand } from './commands/import.js';
 import { registerMcpCommand } from './commands/mcp.js';
@@ -30,6 +31,7 @@ program.name('restura').description('Restura CLI — run API collections in CI')
 
 registerRunCommand(program);
 registerAgentCommand(program);
+registerContractImpactCommand(program);
 registerEvalCommand(program);
 registerMcpCommand(program);
 registerWorkflowCommand(program);
