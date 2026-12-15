@@ -515,7 +515,7 @@ export function useHttpRequestPage() {
 
       const { regressionToken, response: responseData } = result;
       if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
-        markRegressionCapture(originTabId, savedRequestId, collection?.id, {
+        markRegressionCapture(originTabId, savedRequestId, collection, {
           ...responseData,
           ...(regressionToken ? { regressionToken } : {}),
         });

@@ -130,6 +130,7 @@ describe('IPC channel registry shape', () => {
         "IPC.externalSecrets.list": "external-secrets:list",
         "IPC.externalSecrets.update": "external-secrets:update",
         "IPC.fs.readFile": "fs:readFile",
+        "IPC.fs.saveHttpRegression": "fs:saveHttpRegression",
         "IPC.fs.writeFile": "fs:writeFile",
         "IPC.git.add": "git:add",
         "IPC.git.branchList": "git:branch:list",

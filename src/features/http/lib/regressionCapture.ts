@@ -1,7 +1,14 @@
+import type { CollectionItem } from '@/types';
+
 export interface RegressionCapture {
   responseId: string;
   requestId: string;
   collectionId: string;
+  /**
+   * Folder names and the request name: the request's stable identity on disk.
+   * 'ambiguous' when another request shares it, so the case can't be saved.
+   */
+  requestPath: string[] | 'ambiguous';
   status: number;
   token: string;
 }
@@ -11,10 +18,38 @@ export function clearRegressionCapture(tabId: string): void {
   byTab.delete(tabId);
 }
 
+/**
+ * The request's name path inside its collection, the same key the collection's
+ * path-keyed extensions use. In-memory item IDs change on every load, so they
+ * can't identify a saved case. Two requests with the same path are ambiguous.
+ */
+export function requestNamePath(
+  items: CollectionItem[] | undefined,
+  requestId: string
+): string[] | 'ambiguous' | undefined {
+  const paths = new Map<string, number>();
+  let found: string[] | undefined;
+  const walk = (list: CollectionItem[] | undefined, parents: string[]) => {
+    for (const item of list ?? []) {
+      const path = [...parents, item.name];
+      if (item.type === 'folder') {
+        walk(item.items, path);
+        continue;
+      }
+      const key = JSON.stringify(path);
+      paths.set(key, (paths.get(key) ?? 0) + 1);
+      if (item.id === requestId) found = path;
+    }
+  };
+  walk(items, []);
+  if (!found) return undefined;
+  return (paths.get(JSON.stringify(found)) ?? 0) > 1 ? 'ambiguous' : found;
+}
+
 export function markRegressionCapture(
   tabId: string,
   requestId: string | undefined,
-  collectionId: string | undefined,
+  collection: { id: string; items?: CollectionItem[] } | undefined,
   response: {
     id: string;
     status: number;
@@ -23,10 +58,14 @@ export function markRegressionCapture(
     regressionToken?: string;
   }
 ): void {
+  const requestPath = requestId ? requestNamePath(collection?.items, requestId) : undefined;
   if (
     !response.regressionToken ||
     !requestId ||
-    !collectionId ||
+    !collection ||
+    !requestPath ||
+    (Array.isArray(requestPath) &&
+      (requestPath.length > 32 || requestPath.some((part) => !part || part.length > 256))) ||
     response.status < 100 ||
     response.status > 599 ||
     response.partial ||
@@ -36,7 +75,8 @@ export function markRegressionCapture(
   const capture = {
     responseId: response.id,
     requestId,
-    collectionId,
+    collectionId: collection.id,
+    requestPath,
     status: response.status,
     token: response.regressionToken,
   };

@@ -19,14 +19,31 @@ export interface ElectronDialogAPI {
   }>;
 }
 
+/** Why Save as Regression wrote nothing. Every refusal leaves no case file behind. */
+export type SaveHttpRegressionRefusal =
+  | 'cancelled'
+  | 'receipt-expired'
+  | 'folder-changed'
+  | 'not-a-repository'
+  | 'collection-is-repository-root'
+  | 'not-an-opencollection'
+  | 'unsafe-destination'
+  | 'different-case-exists'
+  | 'write-failed';
+
+export type SaveHttpRegressionResult =
+  | { ok: true; outcome: 'written' | 'duplicate'; file: string }
+  | { ok: false; reason: SaveHttpRegressionRefusal };
+
 export interface ElectronFSAPI {
+  /** Main confirms the folder and the exact file natively, then writes once. */
   saveHttpRegression: (input: {
     collectionDirectory: string;
-    collectionId: string;
-    requestId: string;
+    /** Folder names and the request name inside the collection. */
+    requestPath: string[];
     token: string;
     expectedStatus: number;
-  }) => Promise<{ fileName: string; outcome: 'written' | 'duplicate' } | null>;
+  }) => Promise<SaveHttpRegressionResult>;
 
   readFile: (filePath: string) => Promise<{
     success: boolean;
