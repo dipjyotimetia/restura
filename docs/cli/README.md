@@ -8,6 +8,7 @@ The full CLI reference lives in [`cli/README.md`](../../cli/README.md) — the s
 - the interactive wizard, supported collection formats and protocols, scripts, variables, and exit codes
 - remote sources for `restura run` ([ADR 0047](../adr/0047-collection-sync-and-sharing.md)): an end-to-end-encrypted share link (key in the link or in `RESTURA_SHARE_KEY`; `--allow-localhost` / `--allow-private-ips` for a self-hosted share server) and `s3://<bucket>/[prefix/]<collectionId>`, a read-only pull of a bucket-synced collection (`--s3-endpoint`, `--s3-region`, `--s3-path-style`, `--s3-require-encryption`; credentials from the AWS credential chain; `RESTURA_SYNC_PASSPHRASE` for an encrypted bucket)
 - `restura import <share-link|share-file> -o <file>` — decrypt a share to OpenCollection YAML (`--key` or `RESTURA_SHARE_KEY` for a share file, `--force` to overwrite); exits `0` when written, `2` on any error
+- `restura regression verify <case-file>` — verify one saved HTTP regression case or [synthetic journey case](./synthetic-journey-fixtures.md) offline; exits `0` on pass, `1` when an assertion failed, `2` when not verified
 - `restura migration inspect <source>` — a read-only Postman migration report (JSON or Markdown, optional `--exclusions`); with `--strict`, exits `1` when blocked and `2` when not verified; invalid input exits `3`
 
 ```bash
