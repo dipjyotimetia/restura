@@ -3,7 +3,10 @@ import { z } from 'zod';
 export const HTTP_REGRESSION_MAX_BYTES = 64 * 1024;
 const MAX_SELECTIONS = 32;
 const id = z.string().regex(/^[a-zA-Z0-9][a-zA-Z0-9_-]{0,79}$/);
-const scalar = z.union([z.string().max(1024), z.number(), z.boolean(), z.null()]);
+const safeInteger = z
+  .number()
+  .refine((value) => Number.isSafeInteger(value) && !Object.is(value, -0));
+const scalar = z.union([z.string().max(1024), safeInteger, z.boolean(), z.null()]);
 const status = z.number().int().min(100).max(599);
 const selection = z.discriminatedUnion('kind', [
   z.strictObject({ id, kind: z.literal('status'), value: status }),

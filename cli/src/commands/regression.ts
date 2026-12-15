@@ -19,6 +19,7 @@ type NotVerifiedReason =
   | 'unreadable-case'
   | 'oversize-case'
   | 'invalid-json'
+  | 'invalid-number'
   | 'digest-mismatch';
 type VerifiedReport = {
   verdict: 'pass' | 'assertion-failed';
@@ -95,11 +96,26 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   const input = await readBoundedCase(path);
   if (!input.ok) return { verdict: 'not-verified', reason: input.reason };
   let document: unknown;
+  let invalidNumber = false;
   try {
-    document = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(input.bytes));
+    document = JSON.parse(
+      new TextDecoder('utf-8', { fatal: true }).decode(input.bytes),
+      (_key: string, value: unknown, context?: { source?: string }) => {
+        if (
+          typeof value === 'number' &&
+          (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
+        ) {
+          // Check the original token, not only Number: a decimal or exponent
+          // can round to a safe integer before the reviver receives it.
+          invalidNumber = true;
+        }
+        return value;
+      }
+    );
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
   }
+  if (invalidNumber) return { verdict: 'not-verified', reason: 'invalid-number' };
   const parsed = parseHttpRegressionCase(document);
   if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
 

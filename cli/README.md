@@ -517,7 +517,10 @@ digest). An offline result never verifies a staging deployment. This command has
 The v1 case is a single JSON object containing `schemaVersion: 1`, `caseId`, numeric `revision`,
 `collectionId`, `requestId`, `observation`, `observationDigest`, and ordered `assertions`. Use opaque
 identifiers. An observation contains ordered `selections`, each with `id`, `kind` (status, json or
-header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`. The digest
+header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`.
+Numbers must be plain JSON integers in the safe range (−9007199254740991 to 9007199254740991).
+Decimal, exponent and negative-zero tokens are not verified. Use strings for large IDs or exact
+decimal values; distinct strings are compared without numeric coercion. The digest
 is lowercase SHA-256 hex over the UTF-8 compact JSON observation, preserving selection order and
 writing selection keys in the order `id`, `kind`, `value`. Store only intentionally selected safe
 values: the digest is an integrity check, not redaction or a signature. A positive

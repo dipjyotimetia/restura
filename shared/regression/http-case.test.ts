@@ -37,6 +37,29 @@ describe('saved HTTP regression case', () => {
     ]);
   });
 
+  it.each([Number.MAX_SAFE_INTEGER + 1, 0.5, -0])(
+    'rejects unsupported numbers (%s) at the shared boundary',
+    (value) => {
+      expect(
+        parseHttpRegressionCase({
+          ...input,
+          observation: { selections: [{ id: 'state', kind: 'json', value }] },
+          assertions: [{ selectionId: 'state', equals: 'literal' }],
+        })
+      ).toEqual({ ok: false, reason: 'invalid-case' });
+    }
+  );
+
+  it('preserves distinct large values when they are supplied as strings', () => {
+    const parsed = parseHttpRegressionCase({
+      ...input,
+      observation: { selections: [{ id: 'state', kind: 'json', value: '9007199254740992' }] },
+      assertions: [{ selectionId: 'state', equals: '9007199254740993' }],
+    });
+    if (!parsed.ok) throw new Error(parsed.reason);
+    expect(evaluateHttpRegressionCase(parsed.value)[0]?.verdict).toBe('assertion-failed');
+  });
+
   it('canonicalises key order without sorting selected fields', () => {
     expect(
       canonicalHttpObservation({

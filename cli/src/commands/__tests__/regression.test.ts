@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -70,6 +71,29 @@ describe('regression verify', () => {
     expect(changed.observationDigest).toBe(original.observationDigest);
     expect(changed.assertionDigest).not.toBe(original.assertionDigest);
   });
+
+  it.each([
+    ['9007199254740992', '9007199254740993'],
+    ['9007199254740990', '9007199254740990.1'],
+    ['1', '1e0'],
+    ['0', '-0'],
+  ])(
+    'does not greenlight distinct or unsupported numeric tokens %s and %s',
+    async (seen, expected) => {
+      const observation = { selections: [{ id: 'value', kind: 'json', value: Number(seen) }] };
+      const digest = createHash('sha256').update(JSON.stringify(observation)).digest('hex');
+      const target = join(scratch, 'number-case.json');
+      // Handwrite the literals: JS serialization would round before the CLI can inspect them.
+      await writeFile(
+        target,
+        `{"schemaVersion":1,"caseId":"synthetic-number","revision":1,"collectionId":"example","requestId":"read","observation":{"selections":[{"id":"value","kind":"json","value":${seen}}]},"observationDigest":"${digest}","assertions":[{"selectionId":"value","equals":${expected}}]}`
+      );
+      expect(await verifyOfflineCase(target)).toEqual({
+        verdict: 'not-verified',
+        reason: 'invalid-number',
+      });
+    }
+  );
 
   it('refuses malformed and unbounded input without quoting it', async () => {
     const target = join(scratch, 'bad.json');
