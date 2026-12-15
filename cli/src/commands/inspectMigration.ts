@@ -27,7 +27,9 @@ export function registerMigrationCommand(program: Command): void {
         if (opts.strict) process.exitCode = report.verdict === 'blocked' ? 1 : 2;
       } catch {
         // Parser text can quote attacker-controlled input or an absolute path.
-        process.stderr.write('[restura] expected a valid local Postman file, folder or archive without symlinks\n');
+        process.stderr.write(
+          '[restura] expected a valid local Postman file, folder or archive without symlinks\n'
+        );
         process.exitCode = 2;
       }
     });

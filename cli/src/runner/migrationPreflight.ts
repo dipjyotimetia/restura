@@ -2,11 +2,7 @@ import { constants } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve } from 'node:path';
 import { fromPostman, type LoadedCollection } from './collectionLoader.js';
-import {
-  importPostmanFolder,
-  importReportSize,
-  loadPostmanFile,
-} from './postmanImport.js';
+import { importPostmanFolder, importReportSize, loadPostmanFile } from './postmanImport.js';
 
 type Reason =
   | 'runtime-refusal'
@@ -40,19 +36,21 @@ const UNSUPPORTED_BRIDGE = /\b(?:pm|rs)\s*\.\s*(?:sendRequest|cookies|vault)\b/u
 export function analyseMigration(
   loaded: LoadedCollection & { format: MigrationPreflightReport['format'] }
 ): MigrationPreflightReport {
-  const items: Item[] = loaded.requests.map(({ blocked, request, secretVariableNames, privateVariableNames }, index) => {
-    const id = `request:${index + 1}`;
-    if (blocked) return { id, status: 'blocked', reason: 'runtime-refusal' };
-    const scripts = [request.preRequestScript, request.testScript].filter(Boolean);
-    if (scripts.some((script) => UNSUPPORTED_BRIDGE.test(script ?? ''))) {
-      return { id, status: 'unknown', reason: 'possible-unsupported-script-bridge' };
+  const items: Item[] = loaded.requests.map(
+    ({ blocked, request, secretVariableNames, privateVariableNames }, index) => {
+      const id = `request:${index + 1}`;
+      if (blocked) return { id, status: 'blocked', reason: 'runtime-refusal' };
+      const scripts = [request.preRequestScript, request.testScript].filter(Boolean);
+      if (scripts.some((script) => UNSUPPORTED_BRIDGE.test(script ?? ''))) {
+        return { id, status: 'unknown', reason: 'possible-unsupported-script-bridge' };
+      }
+      if (scripts.length > 0) return { id, status: 'unknown', reason: 'script-behavior-unknown' };
+      if (secretVariableNames?.length || privateVariableNames?.length) {
+        return { id, status: 'unknown', reason: 'environment-required' };
+      }
+      return { id, status: 'candidate', reason: 'baseline-not-run' };
     }
-    if (scripts.length > 0) return { id, status: 'unknown', reason: 'script-behavior-unknown' };
-    if (secretVariableNames?.length || privateVariableNames?.length) {
-      return { id, status: 'unknown', reason: 'environment-required' };
-    }
-    return { id, status: 'candidate', reason: 'baseline-not-run' };
-  });
+  );
   const runtimeSkips = loaded.skipped?.length ?? 0;
   const importDiagnostics = loaded.importReport ? importReportSize(loaded.importReport) : 0;
   for (let i = 0; i < runtimeSkips; i++) {
@@ -83,7 +81,12 @@ async function readStaticInput(
   const handle = await open(path, flags);
   try {
     const info = await handle.stat();
-    if (!info.isFile() || info.dev !== identity.dev || info.ino !== identity.ino || info.size > cap) {
+    if (
+      !info.isFile() ||
+      info.dev !== identity.dev ||
+      info.ino !== identity.ino ||
+      info.size > cap
+    ) {
       throw new Error('Invalid local Postman input');
     }
     const chunks: Buffer[] = [];

@@ -235,7 +235,9 @@ export async function loadPostmanFile(
       `Unsupported collection file extension: ${target}. Expected .yaml / .yml (OpenCollection or Postman v3), .json (Postman v2.x / v3) or .zip (Postman v3).`
     );
   }
-  const text = (await (readInput ?? readCappedFile)(target, singleFileCap(limits), 'the file')).toString('utf8');
+  const text = (
+    await (readInput ?? readCappedFile)(target, singleFileCap(limits), 'the file')
+  ).toString('utf8');
   const doc = safeYaml(text);
   return isPostmanDocument(doc) ? importPostmanDocument(doc, limits) : null;
 }

@@ -21,7 +21,10 @@ afterEach(async () => {
 
 function doc(script?: string) {
   return {
-    info: { name: CANARY, schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json' },
+    info: {
+      name: CANARY,
+      schema: 'https://schema.getpostman.com/json/collection/v2.1.0/collection.json',
+    },
     item: [
       { name: CANARY, request: { method: 'GET', url: `https://example.invalid/${CANARY}` } },
       {
@@ -39,26 +42,38 @@ async function inspect(...args: string[]) {
   const stdout = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
   const stderr = vi.spyOn(process.stderr, 'write').mockReturnValue(true);
   await program.parseAsync(['migration', 'inspect', ...args], { from: 'user' });
-  return { out: stdout.mock.calls.map(([value]) => String(value)).join(''), err: stderr.mock.calls.map(([value]) => String(value)).join('') };
+  return {
+    out: stdout.mock.calls.map(([value]) => String(value)).join(''),
+    err: stderr.mock.calls.map(([value]) => String(value)).join(''),
+  };
 }
 
 describe('migration inspect', () => {
   it('identifies duplicate names without leaking script or URL and flags a possible CLI bridge', async () => {
-    await writeFile(resolve(dir, 'collection.json'), JSON.stringify(doc(`pm.sendRequest('${CANARY}')`)));
+    await writeFile(
+      resolve(dir, 'collection.json'),
+      JSON.stringify(doc(`pm.sendRequest('${CANARY}')`))
+    );
     const input = `${dir.split('/').at(-1)}/collection.json`;
     const { out, err } = await inspect(input, '--strict');
     expect(JSON.parse(out)).toMatchObject({
       verification: 'not-verified',
       verdict: 'not-verified',
       totals: { requests: 2, verified: 0 },
-      items: [{ id: 'request:1', status: 'candidate' }, { id: 'request:2', status: 'unknown', reason: 'possible-unsupported-script-bridge' }],
+      items: [
+        { id: 'request:1', status: 'candidate' },
+        { id: 'request:2', status: 'unknown', reason: 'possible-unsupported-script-bridge' },
+      ],
     });
     expect(out + err).not.toContain(CANARY);
     expect(process.exitCode).toBe(2);
   });
 
   it('does not turn a static candidate report green in strict mode', async () => {
-    await writeFile(resolve(dir, 'collection.json'), JSON.stringify(doc('throw new Error("never execute scripts")')));
+    await writeFile(
+      resolve(dir, 'collection.json'),
+      JSON.stringify(doc('throw new Error("never execute scripts")'))
+    );
     const input = `${dir.split('/').at(-1)}/collection.json`;
     const { out, err } = await inspect(input, '--strict', '--format', 'markdown');
     expect(out).toContain('script-behavior-unknown');
@@ -68,7 +83,8 @@ describe('migration inspect', () => {
   });
 
   it('never treats bridge mentions in literals or a shadowed namespace as definite blockers', async () => {
-    const script = '// pm.vault in a comment\nconst label = "pm.sendRequest"; const pm = { cookies: 1 }; pm.cookies;';
+    const script =
+      '// pm.vault in a comment\nconst label = "pm.sendRequest"; const pm = { cookies: 1 }; pm.cookies;';
     await writeFile(resolve(dir, 'collection.json'), JSON.stringify(doc(script)));
     const { out } = await inspect(`${dir.split('/').at(-1)}/collection.json`, '--strict');
     expect(JSON.parse(out)).toMatchObject({ verdict: 'not-verified' });
@@ -77,7 +93,10 @@ describe('migration inspect', () => {
 
   it('reports v3 runtime skips separately from import diagnostics without leaking names', async () => {
     await copyFile(
-      new URL('../../../../shared/collections/postman/__fixtures__/v3/all-kinds.json', import.meta.url),
+      new URL(
+        '../../../../shared/collections/postman/__fixtures__/v3/all-kinds.json',
+        import.meta.url
+      ),
       resolve(dir, 'collection.json')
     );
     const { out, err } = await inspect(`${dir.split('/').at(-1)}/collection.json`);
