@@ -34,7 +34,7 @@ export interface MigrationPreflightReport {
   items: Item[];
 }
 
-const UNSUPPORTED_BRIDGE = /\bpm\s*\.\s*(?:sendRequest|cookies|vault)\b/u;
+const UNSUPPORTED_BRIDGE = /\b(?:pm|rs)\s*\.\s*(?:sendRequest|cookies|vault)\b/u;
 
 export function analyseMigration(
   loaded: LoadedCollection & { format: MigrationPreflightReport['format'] }
