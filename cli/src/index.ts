@@ -6,6 +6,7 @@ import { registerAgentCommand } from './commands/agent.js';
 import { registerEvalCommand } from './commands/eval.js';
 import { registerImportCommand } from './commands/import.js';
 import { registerMcpCommand } from './commands/mcp.js';
+import { registerMigrationCommand } from './commands/migration.js';
 import { registerRunCommand } from './commands/run.js';
 import { registerWorkflowCommand } from './commands/workflow.js';
 import { interactive } from './ui/colors.js';
@@ -34,6 +35,7 @@ registerEvalCommand(program);
 registerMcpCommand(program);
 registerWorkflowCommand(program);
 registerImportCommand(program);
+registerMigrationCommand(program);
 
 // Bare `restura` (no args) launches the interactive run wizard in a terminal by
 // routing through the `run` action (which detects the missing collection and
