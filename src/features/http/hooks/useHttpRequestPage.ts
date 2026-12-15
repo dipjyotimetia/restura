@@ -513,7 +513,7 @@ export function useHttpRequestPage() {
         updateRequestForTab(originTabId, { auth })
       );
 
-      const { regressionToken, ...responseData } = result.response;
+      const { regressionToken, response: responseData } = result;
       if (!controller.signal.aborted && inFlightSends.get(originTabId) === controller) {
         markRegressionCapture(originTabId, savedRequestId, collection?.id, {
           ...responseData,

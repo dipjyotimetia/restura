@@ -496,6 +496,7 @@ export async function executeRequest(
   } = built;
 
   let responseData: ApiResponse;
+  let regressionToken: string | undefined;
   let transportOk = false;
   // The response time measures the wire, not the pre-request script, pm.sendRequest
   // or token refresh that ran before it.
@@ -503,9 +504,8 @@ export async function executeRequest(
   try {
     signal?.throwIfAborted();
     transportStart = Date.now();
-    // The web proxy answers a streaming Accept with a raw pass-through, not the
-    // buffered JSON envelope; read that stream to completion so the caller
-    // still gets the whole body (the interactive page streams it live instead).
+    // The web proxy returns a raw stream for streaming Accept headers. Buffer it here;
+    // the interactive page shows it live instead.
     const onProgress =
       options.onResponseProgress ??
       (!isElectron() && proxyStreamsAccept(spec.headers ?? {}) ? ignoreProgress : undefined);
@@ -513,6 +513,7 @@ export async function executeRequest(
       ? await executeProxiedRequestWithProgress(spec, onProgress, signal ? { signal } : {}, desktop)
       : await executeProxiedRequest(spec, signal ? { signal } : {}, desktop);
     signal?.throwIfAborted();
+    regressionToken = proxyResponse.regressionToken;
     transportOk = true;
     if (!effectiveSettings.disableCookieJar) {
       persistResponseCookies(proxyResponse, spec.url);
@@ -523,7 +524,6 @@ export async function executeRequest(
       id: uuidv4(),
       requestId: request.id,
       status: proxyResponse.status,
-      ...(proxyResponse.regressionToken ? { regressionToken: proxyResponse.regressionToken } : {}),
       statusText: proxyResponse.statusText,
       headers: proxyResponse.headers,
       ...(proxyResponse.setCookies !== undefined ? { setCookies: proxyResponse.setCookies } : {}),
@@ -575,6 +575,7 @@ export async function executeRequest(
   // saved-request tools apply them to the owning collection only on success.
   signal?.throwIfAborted();
   const result: RequestExecutionResult = {
+    ...(regressionToken ? { regressionToken } : {}),
     response: responseData,
     transportOk,
     scriptResult: {

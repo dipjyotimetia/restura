@@ -162,7 +162,6 @@ export interface Response {
   requestId: string;
   status: number;
   statusText: string;
-  regressionToken?: string;
   headers: Record<string, string | string[]>;
   /**
    * Every `Set-Cookie` field, one entry each (RFC 6265 §3 — never folded).
