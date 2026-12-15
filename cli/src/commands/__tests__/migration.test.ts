@@ -2,7 +2,7 @@ import { copyFile, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import { Command } from 'commander';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { registerMigrationCommand } from '../migration.js';
+import { registerMigrationCommand } from '../inspectMigration.js';
 
 const CANARY = 'fixture-only-secret-canary';
 let dir = '';
