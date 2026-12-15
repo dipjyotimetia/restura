@@ -1,0 +1,32 @@
+{
+  "schemaVersion": 1,
+  "caseId": "order-status",
+  "revision": 1,
+  "collectionId": "synthetic-collection",
+  "requestId": "synthetic-read-order",
+  "observation": {
+    "selections": [
+      {
+        "id": "response-status",
+        "kind": "status",
+        "value": 200
+      },
+      {
+        "id": "order-state",
+        "kind": "json",
+        "value": "pending"
+      }
+    ]
+  },
+  "observationDigest": "805037b998e18f9685544bc3cee8e2c706c425bf72b7eeb9e9fbdcb9006ac6c7",
+  "assertions": [
+    {
+      "selectionId": "response-status",
+      "equals": 200
+    },
+    {
+      "selectionId": "order-state",
+      "equals": "ready"
+    }
+  ]
+}
