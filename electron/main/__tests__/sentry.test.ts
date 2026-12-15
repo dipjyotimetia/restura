@@ -65,6 +65,82 @@ describe('scrubEvent', () => {
     expect(out.message).toContain('[path]');
   });
 
+  // electron-updater JSON.stringify's a PowerShell result into its error, so the
+  // Windows path arrives with escaped backslashes (shape of a real RESTURA-6 event).
+  it('scrubs Windows profile paths, including JSON-escaped ones', () => {
+    const raw = {
+      StatusMessage: 'The file C:\\Users\\someone\\AppData\\Local\\x.exe is not digitally signed.',
+      Path: 'C:\\Users\\someone\\AppData\\Local\\x.exe',
+    };
+    const out = scrubEvent({
+      exception: {
+        values: [{ type: 'Error', value: `not signed, raw info: ${JSON.stringify(raw, null, 2)}` }],
+      },
+      message: 'a C:\\Users\\bob\\x b C:/users/carol/y c c:\\\\\\\\Users\\\\\\\\dave\\\\\\\\z',
+    } as Sentry.Event);
+    const value = out.exception?.values?.[0]?.value ?? '';
+    expect(value).toContain('[path]');
+    expect(value).not.toContain('someone');
+    expect(out.message).toBe('a [path]\\x b [path]/y c [path]\\\\\\\\z');
+  });
+
+  it('drops selector attributes from ui breadcrumbs, even when clipped', () => {
+    const out = scrubEvent({
+      breadcrumbs: [
+        {
+          category: 'ui.click',
+          message: 'div.space-y-0.5 > div.space-y-1[aria-label="Acme internal items"]',
+        },
+        {
+          category: 'ui.click',
+          message: 'button.entry[aria-label="GET https://api.corp.test/v1/u…',
+        },
+        { category: 'ui.input', message: "input.h-full[name='broker'][title=mqtt.corp.test]" },
+        { category: 'console', message: 'kept [as is]' },
+      ],
+    } as Sentry.Event);
+    const messages = out.breadcrumbs?.map((c) => c.message);
+    expect(messages).toEqual([
+      'div.space-y-0.5 > div.space-y-1',
+      'button.entry',
+      'input.h-full',
+      'kept [as is]',
+    ]);
+  });
+
+  it('keeps only coarse device and app context', () => {
+    const out = scrubEvent({
+      contexts: {
+        app: {
+          app_name: 'restura',
+          app_version: '1.24.0',
+          app_arch: 'x64',
+          app_start_time: '2026-11-10T07:12:35.797Z',
+          app_memory: 1014063104,
+        },
+        device: {
+          family: 'Desktop',
+          arch: 'x64',
+          processor_count: 4,
+          cpu_description: 'AMD EPYC 7713 64-Core Processor',
+          boot_time: '2026-11-03T19:02:45.542Z',
+          memory_size: 34358624256,
+          screen_resolution: '1920x1080',
+        },
+        culture: { locale: 'en-US', timezone: 'Asia/Calcutta' },
+        gpu_1: { name: 'Microsoft Basic Render Driver', driver_version: '10.0' },
+        os: { name: 'Windows', version: '10.0.20348' },
+        trace: { trace_id: 't', span_id: 's' },
+      },
+    } as Sentry.Event);
+    expect(out.contexts).toEqual({
+      app: { app_name: 'restura', app_version: '1.24.0', app_arch: 'x64' },
+      device: { family: 'Desktop', arch: 'x64', processor_count: 4 },
+      os: { name: 'Windows', version: '10.0.20348' },
+      trace: { trace_id: 't', span_id: 's' },
+    });
+  });
+
   it('drops stack-frame locals and breadcrumb data', () => {
     const out = scrubEvent({
       exception: {

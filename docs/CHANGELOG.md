@@ -120,6 +120,12 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 ### Fixed
 
 - UI/UX and correctness fixes from a multi-area review (#1422).
+- **Desktop error reports send less**: the Sentry scrubber now removes Windows
+  user folder names written with escaped backslashes (as electron-updater's
+  signature error does), drops element labels from click breadcrumbs (they held
+  collection names and request URLs), and keeps only coarse device and app
+  details (no CPU model, memory, GPU, screen, locale, time zone, boot or app
+  start time). The privacy page now lists what a desktop report contains.
 
 ## [1.21.0] - 2026-12-09
 

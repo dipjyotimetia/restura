@@ -72,9 +72,14 @@ export function isSentryEnabled(): boolean {
 // uses them to match uploaded source maps, and in packaged builds they point
 // inside the app bundle (no username).
 const FILE_PATH_PATTERNS: readonly RegExp[] = [
+  // Windows. The separator may be one backslash, a JSON-escaped pair (or a
+  // doubly escaped four), or a forward slash: electron-updater, for one, puts a
+  // JSON.stringify'd PowerShell result into its error message, so the path in
+  // the message reads `C:\\Users\\name\\…`. Runs first so `C:/Users/name`
+  // becomes one `[path]` rather than `C:[path]`.
+  /[A-Za-z]:(?:\\{1,4}|\/)Users(?:\\{1,4}|\/)[^\\/\s)'"]+/gi,
   /\/Users\/[^/\s)'"]+/g, // macOS
   /\/home\/[^/\s)'"]+/g, // Linux
-  /[A-Za-z]:\\Users\\[^\\\s)'"]+/g, // Windows
 ];
 
 function scrubString(value: string): string {
@@ -83,7 +88,48 @@ function scrubString(value: string): string {
   return out;
 }
 
-/** Strip request context, user identity, frame locals, breadcrumb data, and redact strings. */
+// Click and keypress breadcrumbs describe the element as a CSS-like selector, and
+// the SDK appends some of the element's attributes (aria-label, title, name, alt,
+// …) as `[attr="value"]`. Restura builds those attributes from user content: a
+// collection's name, a request's method and URL, an MQTT broker URL. Drop every
+// attribute selector and keep the tag/class path. The SDK clips long selectors, so
+// an attribute can be cut off before its closing quote or bracket.
+const SELECTOR_ATTRIBUTE = /\[[\w:-]+(?:[~|^$*]?=(?:"[^"]*(?:"|$)|'[^']*(?:'|$)|[^\]]*))?\]?/g;
+
+export function scrubSelector(value: string): string {
+  return value.replace(SELECTOR_ATTRIBUTE, '');
+}
+
+// Device and app details the SDK adds to every event. Combined (CPU model, memory,
+// GPU and driver, screen, boot time, app start time, locale, time zone) they can
+// single out one machine, and the app start time ties together every error from
+// one run. Keep only what is coarse and needed to triage: OS, runtime, versions,
+// architecture and CPU count. The privacy policy lists what is kept.
+const CONTEXT_KEEP: Readonly<Record<string, readonly string[]>> = {
+  app: ['type', 'app_name', 'app_version', 'app_arch'],
+  device: ['type', 'family', 'arch', 'processor_count'],
+};
+const CONTEXT_DROP = /^(?:culture|gpu(?:_\d+)?)$/;
+
+function scrubContexts(contexts: NonNullable<Sentry.Event['contexts']>): void {
+  for (const key of Object.keys(contexts)) {
+    if (CONTEXT_DROP.test(key)) {
+      delete contexts[key];
+      continue;
+    }
+    const keep = CONTEXT_KEEP[key];
+    const context = contexts[key];
+    if (!keep || !context) continue;
+    for (const field of Object.keys(context)) {
+      if (!keep.includes(field)) delete context[field];
+    }
+  }
+}
+
+/**
+ * Strip request context, user identity, frame locals, breadcrumb data and
+ * selector attributes, identifying device details, and redact strings.
+ */
 export function scrubEvent<T extends Sentry.Event>(event: T): T {
   // Request context can carry the upstream URL, headers, and body — drop it.
   delete event.request;
@@ -103,8 +149,16 @@ export function scrubEvent<T extends Sentry.Event>(event: T): T {
     }
   }
 
+  if (event.contexts) scrubContexts(event.contexts);
+
   for (const crumb of event.breadcrumbs ?? []) {
-    if (crumb.message) crumb.message = scrubString(crumb.message);
+    if (crumb.message) {
+      // ui.click / ui.input carry a selector whose attributes hold user content.
+      const message = crumb.category?.startsWith('ui.')
+        ? scrubSelector(crumb.message)
+        : crumb.message;
+      crumb.message = scrubString(message);
+    }
     // Network/navigation/console breadcrumb data holds URLs and bodies.
     delete crumb.data;
   }
