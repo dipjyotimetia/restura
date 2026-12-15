@@ -15,6 +15,10 @@ import {
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import { pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import {
+  clearRegressionCapture,
+  markRegressionCapture,
+} from '@/features/http/lib/regressionCapture';
+import {
   executeRequest,
   executeStreamingRequest,
   isStreamingAccept,
@@ -309,6 +313,7 @@ export function useHttpRequestPage() {
     // is the render closure's value, so two sends fired before a re-render
     // would both pass it and the second would orphan the first's controller.
     if (inFlightSends.has(originTabId)) return;
+    clearRegressionCapture(originTabId);
     // A new send replaces this tab's response, so end a stream still running.
     useActiveStreamStore.getState().stop(originTabId);
     useCancelledSendStore.getState().clear(originTabId); // and its "Cancelled after" notice
@@ -509,6 +514,23 @@ export function useHttpRequestPage() {
       );
 
       const responseData = result.response;
+      if (
+        savedRequestId &&
+        collection &&
+        responseData.status >= 100 &&
+        responseData.status <= 599 &&
+        !responseData.partial &&
+        !responseData.bodyNotice &&
+        !controller.signal.aborted &&
+        inFlightSends.get(originTabId) === controller
+      ) {
+        markRegressionCapture(originTabId, {
+          responseId: responseData.id,
+          requestId: savedRequestId,
+          collectionId: collection.id,
+          status: responseData.status,
+        });
+      }
       setCurrentResponseForTab(originTabId, responseData);
       recordSend(httpRequest, responseData, result.sentHeaders, scriptResult, resolvedUrl);
       // Contract: validate against the spec attached to the owning collection or

@@ -46,6 +46,7 @@ import {
   parseGraphQLErrorsFromBody,
   resolveExistingPath,
 } from '@/features/graphql/lib/graphqlErrors';
+import { SaveHttpRegression } from '@/features/http/components/SaveHttpRegression';
 import { classifyRequestError } from '@/features/http/lib/classifyRequestError';
 import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
@@ -577,6 +578,17 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
                         onClick={handleDownloadBody}
                       />
                       <ActiveCompareWithPrevious response={currentResponse} />
+                      {protocol === 'http' &&
+                        activeTabId &&
+                        !isLoading &&
+                        !cancelled &&
+                        isElectron() && (
+                          <SaveHttpRegression
+                            key={currentResponse.id}
+                            tabId={activeTabId}
+                            responseId={currentResponse.id}
+                          />
+                        )}
                     </div>
                   ) : undefined
                 }

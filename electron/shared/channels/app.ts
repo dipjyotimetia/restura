@@ -28,6 +28,7 @@ export const APP_IPC = {
   fs: {
     readFile: 'fs:readFile',
     writeFile: 'fs:writeFile',
+    saveHttpRegression: 'fs:saveHttpRegression',
   },
   shell: {
     openExternal: 'shell:openExternal',

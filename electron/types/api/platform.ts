@@ -20,6 +20,14 @@ export interface ElectronDialogAPI {
 }
 
 export interface ElectronFSAPI {
+  saveHttpRegression: (input: {
+    collectionDirectory: string;
+    collectionId: string;
+    requestId: string;
+    observedStatus: number;
+    expectedStatus: number;
+  }) => Promise<{ fileName: string } | null>;
+
   readFile: (filePath: string) => Promise<{
     success: boolean;
     content?: string;
