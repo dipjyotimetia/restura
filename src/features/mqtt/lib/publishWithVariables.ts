@@ -5,7 +5,9 @@
  * names and values are resolved
  * through the shared streaming resolver (same scopes as HTTP) at publish time.
  * Unresolved tokens are warned about in the message log and secret values are
- * masked in the logged copy; templates themselves are never rewritten.
+ * masked in the logged copy; templates themselves are never rewritten. A
+ * desktop secret variable (SecretRef) stays a token in every field but a hex /
+ * base64 payload, and Electron main resolves it right before the wire (#890).
  */
 
 import { type MqttPublishExtras, mqttManager } from '@/features/mqtt/lib/mqttManager';
@@ -15,6 +17,7 @@ import type { MqttPublishTemplate } from '@/lib/shared/streaming/messageTemplate
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  pickSecretVariables,
   type ResolvedStreamingText,
   resolveStreamingText,
   type StreamingVariableScope,
@@ -52,14 +55,16 @@ export async function publishWithVariables(
   scope: StreamingVariableScope = getActiveStreamingVariableScope(),
   options: PublishOptions = {}
 ): Promise<{ ok: true } | { ok: false; error: string }> {
-  const topic = resolveStreamingText(input.topic, scope);
-  const payload = resolveStreamingText(input.payload, scope);
-  const contentType =
-    input.contentType !== undefined ? resolveStreamingText(input.contentType, scope) : undefined;
+  // MQTT runs only on desktop, where main resolves desktop secret tokens.
+  const resolve = (text: string, deferSecrets = true) =>
+    resolveStreamingText(text, scope, { deferSecrets });
+  const topic = resolve(input.topic);
+  // Hex / base64 text becomes bytes here, so a token there cannot reach main.
+  const format = options.format ?? 'text';
+  const payload = resolve(input.payload, format === 'text' || format === 'json');
+  const contentType = input.contentType !== undefined ? resolve(input.contentType) : undefined;
   const responseTopic =
-    input.responseTopic !== undefined
-      ? resolveStreamingText(input.responseTopic, scope)
-      : undefined;
+    input.responseTopic !== undefined ? resolve(input.responseTopic) : undefined;
 
   const userPropertyResults: ResolvedStreamingText[] = [];
   let userProperties: Record<string, string> | undefined;
@@ -68,22 +73,25 @@ export async function publishWithVariables(
     userProperties = {};
     userPropertiesDisplay = {};
     for (const [name, value] of Object.entries(input.userProperties)) {
-      const resolvedName = resolveStreamingText(name, scope);
-      const resolvedValue = resolveStreamingText(value, scope);
+      const resolvedName = resolve(name);
+      const resolvedValue = resolve(value);
       userPropertyResults.push(resolvedName, resolvedValue);
       userProperties[resolvedName.wire] = resolvedValue.wire;
       userPropertiesDisplay[resolvedName.display] = resolvedValue.display;
     }
   }
   const userPropertiesUsedSecret = userPropertyResults.some((r) => r.usedSecret);
+  const results = [topic, payload, contentType, responseTopic, ...userPropertyResults].filter(
+    (r): r is ResolvedStreamingText => r !== undefined
+  );
+  const refusal = results.find((r) => r.refusal)?.refusal;
+  if (refusal) {
+    logError(connectionId, topic.display, input, `Not sent: ${refusal}`);
+    return { ok: false, error: `Not sent: ${refusal}` };
+  }
+  const deferred = [...new Set(results.flatMap((r) => r.secretRefs))];
 
-  const unresolved = [
-    ...new Set(
-      [topic, payload, contentType, responseTopic, ...userPropertyResults].flatMap((r) =>
-        r ? r.unresolved : []
-      )
-    ),
-  ];
+  const unresolved = [...new Set(results.flatMap((r) => r.unresolved))];
   if (unresolved.length > 0) {
     useMqttStore.getState().addMessage(connectionId, {
       direction: 'system',
@@ -96,7 +104,7 @@ export async function publishWithVariables(
 
   let encoded: ReturnType<typeof encodeMqttPayload>;
   try {
-    encoded = encodeMqttPayload(payload.wire, options.format ?? 'text');
+    encoded = encodeMqttPayload(payload.wire, format);
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     logError(connectionId, topic.display, input, msg);
@@ -117,6 +125,7 @@ export async function publishWithVariables(
     ...(options.correlationData
       ? { correlationData: options.correlationData, correlationDataEncoding: 'utf8' as const }
       : {}),
+    ...(deferred.length > 0 ? { secretVariables: pickSecretVariables(scope, deferred) } : {}),
   };
   const display =
     topic.usedSecret || payload.usedSecret || userPropertiesUsedSecret

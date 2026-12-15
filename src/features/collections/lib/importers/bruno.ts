@@ -1,5 +1,4 @@
 import { v4 as uuid } from 'uuid';
-import { migrateScriptPmToRs } from '@/features/scripts/lib/scriptMigrations';
 import type {
   AuthConfig,
   Collection,
@@ -11,6 +10,15 @@ import type {
   RequestBody,
 } from '@/types';
 import { type BrunoLangModule, loadBrunoLang } from '../bruno-lang';
+import {
+  bruAuthToInternal,
+  bruHeaders,
+  bruLostAuth,
+  bruScripts,
+  isRecord,
+  unmodelled,
+} from './brunoParts';
+import { type BrunoFileReader, bruStreamRequest } from './brunoStreaming';
 import { guardLostAuth, type LostAuth, mergeInheritedHeaders } from './hoppscotch';
 import { applyEnvironmentSecretPolicy, type EnvironmentImportOptions } from './postman-environment';
 import { mergeProtocolDowngrades, protocolDowngrade } from './protocolDowngrades';
@@ -51,7 +59,13 @@ export async function importBrunoCollection(
 
   if (source.kind === 'single') {
     const parsed = lang.bruToJsonV2(source.content) as Record<string, unknown>;
-    const item = bruRequestToItem(parsed, 'Imported request', ROOT_SCOPE, warnings);
+    const item = bruRequestToItem(
+      parsed,
+      'Imported request',
+      ROOT_SCOPE,
+      () => undefined,
+      warnings
+    );
     return {
       collection: { id: uuid(), name: 'Bruno Import', items: [item] },
       warnings,
@@ -198,51 +212,6 @@ function bruContainer(
   };
 }
 
-/**
- * Why a Bruno auth mode that converted to `none` is lossy: an explicit
- * `none`, or a mode Restura does not support (already reported as
- * `unsupported-auth`). `inherit` is exactly Restura's semantics.
- */
-function bruLostAuth(mode: string | undefined, converted: AuthConfig): LostAuth | undefined {
-  if (!mode || mode === 'inherit' || converted.type !== 'none') return undefined;
-  return mode === 'none' ? { kind: 'explicit-none' } : { kind: 'unsupported', type: mode };
-}
-
-function unmodelled(construct: string, requestName: string, detail: string): ImportWarning {
-  return { kind: 'unmodelled-construct', construct, requestName, detail };
-}
-
-function bruHeaders(raw: unknown): KeyValue[] {
-  if (!Array.isArray(raw)) return [];
-  return raw.filter(isRecord).map((h) => ({
-    id: uuid(),
-    key: typeof h.name === 'string' ? h.name : '',
-    value: typeof h.value === 'string' ? h.value : '',
-    enabled: h.enabled !== false,
-  }));
-}
-
-/** `script:pre-request` → pre-request; `script:post-response` + `tests` → test script. */
-function bruScripts(bru: Record<string, unknown>): {
-  preRequestScript?: string;
-  testScript?: string;
-} {
-  const script = isRecord(bru.script) ? bru.script : undefined;
-  const preReqScript = typeof script?.req === 'string' ? script.req : undefined;
-  const postResScript = typeof script?.res === 'string' ? script.res : undefined;
-  const testsBlock = typeof bru.tests === 'string' ? bru.tests : undefined;
-  const testScriptParts = [postResScript, testsBlock].filter(
-    (s): s is string => typeof s === 'string' && s.length > 0
-  );
-  const testScript =
-    testScriptParts.length > 0 ? testScriptParts.join('\n\n// --- tests block ---\n\n') : undefined;
-  // Bruno uses Postman's pm.* namespace; normalize to native rs.* on import.
-  return {
-    ...(preReqScript ? { preRequestScript: migrateScriptPmToRs(preReqScript) } : {}),
-    ...(testScript ? { testScript: migrateScriptPmToRs(testScript) } : {}),
-  };
-}
-
 /** A whole `:name` path segment (never a port like `host:8080` or a `{{var}}`). */
 const PATH_VARIABLE_SEGMENT = /^:([A-Za-z_][\w.-]*)$/;
 
@@ -291,10 +260,6 @@ function substitutePathParams(
 }
 
 // ---------- Helpers ----------
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
 
 function safeJsonParse(s: string): unknown {
   try {
@@ -359,7 +324,8 @@ function buildItemsFromEntries(
     }
   }
 
-  return treeToItems(root, rootScope, warnings);
+  const entriesByPath = new Map(entries.map((e) => [e.relativePath, e.content]));
+  return treeToItems(root, rootScope, (path) => entriesByPath.get(path), warnings);
 }
 
 type TreeNode = {
@@ -373,6 +339,7 @@ type TreeNode = {
 function treeToItems(
   node: TreeNode,
   scope: BrunoScope,
+  readFile: BrunoFileReader,
   warnings: ImportWarning[]
 ): CollectionItem[] {
   const out: CollectionItem[] = [];
@@ -388,14 +355,14 @@ function treeToItems(
       name,
       type: 'folder',
       ...(container?.fields ?? {}),
-      items: treeToItems(folder, container?.scope ?? scope, warnings),
+      items: treeToItems(folder, container?.scope ?? scope, readFile, warnings),
     };
     // An explicit `none` or unsupported folder auth below a configured
     // ancestor: refuse to send that ancestor's credential to its requests.
     out.push(guardLostAuth(item, container?.lostAuth, 'Bruno', name, scope.authSource, warnings));
   }
   for (const r of node.requests) {
-    out.push(bruRequestToItem(r.bru, r.name, scope, warnings));
+    out.push(bruRequestToItem(r.bru, r.name, scope, readFile, warnings));
   }
   return out;
 }
@@ -404,14 +371,27 @@ function bruRequestToItem(
   bru: Record<string, unknown>,
   fallbackName: string,
   scope: BrunoScope,
+  readFile: BrunoFileReader,
   warnings: ImportWarning[]
 ): CollectionItem {
   const meta = isRecord(bru.meta) ? bru.meta : {};
   const name = typeof meta.name === 'string' && meta.name.length > 0 ? meta.name : fallbackName;
-  // Bruno's meta.type can be 'http', 'graphql', 'grpc', 'ws'. Everything is
-  // modelled as HttpRequest (GraphQL via body.graphql); gRPC / WebSocket are
-  // downgraded and named in one merged warning per protocol (#909).
+  // Bruno's meta.type can be 'http', 'graphql', 'grpc', 'ws'. gRPC and
+  // WebSocket map natively (#909); HTTP and GraphQL (via body.graphql) are
+  // HttpRequests; any other type is downgraded and named in a warning.
   const metaType = typeof meta.type === 'string' ? meta.type : 'http';
+  if (metaType === 'grpc' || metaType === 'ws') {
+    const { request, lost } = bruStreamRequest(
+      bru,
+      metaType,
+      name,
+      scope.headers,
+      readFile,
+      warnings
+    );
+    const item: CollectionItem = { id: uuid(), name, type: 'request', request };
+    return guardLostAuth(item, lost, 'Bruno', name, scope.authSource, warnings);
+  }
   if (metaType !== 'http' && metaType !== 'graphql') {
     warnings.push(protocolDowngrade('Bruno', metaType, name));
   }
@@ -585,107 +565,6 @@ function bruBodyToInternal(
   }
   if (body.file !== undefined) return { type: 'binary' };
   return { type: 'none' };
-}
-
-function bruAuthToInternal(
-  authBlocks: Record<string, unknown> | undefined,
-  declaredType: string | undefined,
-  name: string,
-  warnings: ImportWarning[]
-): AuthConfig {
-  if (!declaredType || declaredType === 'none' || declaredType === 'inherit') {
-    return { type: 'none' };
-  }
-  const block = isRecord(authBlocks?.[declaredType])
-    ? (authBlocks?.[declaredType] as Record<string, unknown>)
-    : {};
-  const str = (k: string): string => (typeof block[k] === 'string' ? (block[k] as string) : '');
-
-  switch (declaredType) {
-    case 'basic':
-      return { type: 'basic', basic: { username: str('username'), password: str('password') } };
-    case 'bearer':
-      return { type: 'bearer', bearer: { token: str('token') } };
-    case 'apikey':
-      return {
-        type: 'api-key',
-        apiKey: {
-          key: str('key'),
-          value: str('value'),
-          in: block.placement === 'queryparams' ? 'query' : 'header',
-        },
-      };
-    case 'awsv4':
-      return {
-        type: 'aws-signature',
-        awsSignature: {
-          accessKey: str('accessKeyId'),
-          secretKey: str('secretAccessKey'),
-          region: str('region') || 'us-east-1',
-          service: str('service') || 'execute-api',
-        },
-      };
-    case 'digest':
-      return { type: 'digest', digest: { username: str('username'), password: str('password') } };
-    case 'oauth2': {
-      const grantTypeRaw = str('grantType');
-      type OAuth2Grant = NonNullable<NonNullable<AuthConfig['oauth2']>['grantType']>;
-      let grantType: OAuth2Grant | undefined;
-      if (grantTypeRaw === 'authorization_code') grantType = 'authorization_code';
-      else if (grantTypeRaw === 'client_credentials') grantType = 'client_credentials';
-      else if (grantTypeRaw === 'password') grantType = 'password';
-      else if (grantTypeRaw === 'device_code' || grantTypeRaw === 'device_authorization')
-        grantType = 'device_code';
-      return {
-        type: 'oauth2',
-        oauth2: {
-          accessToken: str('accessToken'),
-          ...(grantType ? { grantType } : {}),
-          ...(str('clientId') ? { clientId: str('clientId') } : {}),
-          ...(str('clientSecret') ? { clientSecret: str('clientSecret') } : {}),
-          ...(str('callbackUrl') ? { redirectUri: str('callbackUrl') } : {}),
-          ...(str('authorizationUrl') ? { authorizationUrl: str('authorizationUrl') } : {}),
-          ...(str('accessTokenUrl') ? { tokenUrl: str('accessTokenUrl') } : {}),
-          ...(str('scope') ? { scope: str('scope') } : {}),
-        },
-      };
-    }
-    case 'oauth1': {
-      const sm = str('signatureMethod');
-      const signatureMethod =
-        sm === 'HMAC-SHA1' || sm === 'HMAC-SHA256' || sm === 'PLAINTEXT' ? sm : undefined;
-      return {
-        type: 'oauth1',
-        oauth1: {
-          consumerKey: str('consumerKey'),
-          consumerSecret: str('consumerSecret'),
-          ...(str('accessToken') ? { accessToken: str('accessToken') } : {}),
-          ...(str('accessTokenSecret') ? { accessTokenSecret: str('accessTokenSecret') } : {}),
-          ...(signatureMethod ? { signatureMethod } : {}),
-          ...(str('realm') ? { realm: str('realm') } : {}),
-          ...(str('nonce') ? { nonce: str('nonce') } : {}),
-          ...(str('timestamp') ? { timestamp: str('timestamp') } : {}),
-        },
-      };
-    }
-    case 'ntlm': {
-      return {
-        type: 'ntlm',
-        ntlm: {
-          username: str('username'),
-          password: str('password'),
-          ...(str('domain') ? { domain: str('domain') } : {}),
-          ...(str('workstation') ? { workstation: str('workstation') } : {}),
-        },
-      };
-    }
-    case 'wsse': {
-      return { type: 'wsse', wsse: { username: str('username'), password: str('password') } };
-    }
-    default:
-      warnings.push({ kind: 'unsupported-auth', authType: declaredType, requestName: name });
-      return { type: 'none' };
-  }
 }
 
 function bruEnvToEnvironment(name: string, parsed: Record<string, unknown>): Environment {

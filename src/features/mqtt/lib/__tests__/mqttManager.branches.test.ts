@@ -112,6 +112,12 @@ describe('resolveConnect', () => {
     expect(ipc).toMatchObject({ username: 'u', password: 'plain', connectionId: c.id });
   });
 
+  it('carries desktop secret variables for main to resolve (#890)', async () => {
+    const vars = { host: { kind: 'handle' as const, id: 'h-host' } };
+    expect(await resolveConnect(make(), vars)).toMatchObject({ secretVariables: vars });
+    expect(await resolveConnect(make())).not.toHaveProperty('secretVariables');
+  });
+
   it('returns null when a sentinel password has nothing stored', async () => {
     expect(await resolveConnect(make({ password: MQTT_SECRET_SENTINEL }))).toBeNull();
   });

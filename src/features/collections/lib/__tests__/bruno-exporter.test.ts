@@ -446,7 +446,31 @@ describe('Bruno exporter — filename sanitisation', () => {
 });
 
 describe('Bruno exporter — lossy-export warnings', () => {
-  it('emits a non-http-request warning for gRPC/WS/SSE/MCP requests', async () => {
+  it('emits a non-http-request warning for protocols Bruno has no type for (SSE/MCP/…)', async () => {
+    const source = makeCollection([
+      {
+        id: 'i-sse',
+        name: 'ticker-sse',
+        type: 'request',
+        request: {
+          id: 'r-sse',
+          name: 'ticker-sse',
+          type: 'sse',
+          // Minimal shape — exporter only reads url+name for non-HTTP stubs.
+          url: 'https://api.example.com/events',
+        } as unknown as CollectionItem['request'],
+      },
+    ]);
+
+    const exported = await exportBrunoCollection(source);
+    if (exported.kind !== 'directory') throw new Error('expected directory output');
+    expect(exported.warnings).toHaveLength(1);
+    expect(exported.warnings[0]?.kind).toBe('non-http-request');
+    expect(exported.warnings[0]?.path).toMatch(/ticker-sse\.bru$/);
+    expect(exported.warnings[0]?.message).toMatch(/which Bruno has no request type for/);
+  });
+
+  it('writes gRPC as a native .bru request with no warning (#909)', async () => {
     const source = makeCollection([
       {
         id: 'i-grpc',
@@ -456,24 +480,22 @@ describe('Bruno exporter — lossy-export warnings', () => {
           id: 'r-grpc',
           name: 'list-users-grpc',
           type: 'grpc',
-          // Minimal shape — exporter only reads url+name for non-HTTP stubs.
           url: 'grpc://api.example.com',
           method: 'ListUsers',
           methodType: 'unary',
           service: 'users.UserService',
-          requestBody: '{}',
+          message: '{}',
           metadata: [],
           auth: { type: 'none' },
-        } as unknown as CollectionItem['request'],
+        },
       },
     ]);
-
     const exported = await exportBrunoCollection(source);
     if (exported.kind !== 'directory') throw new Error('expected directory output');
-    expect(exported.warnings).toHaveLength(1);
-    expect(exported.warnings[0]?.kind).toBe('non-http-request');
-    expect(exported.warnings[0]?.path).toMatch(/list-users-grpc\.bru$/);
-    expect(exported.warnings[0]?.message).toMatch(/Bruno only supports HTTP/);
+    expect(exported.warnings).toEqual([]);
+    expect(
+      exported.entries.find((e) => e.relativePath === 'list-users-grpc.bru')?.content
+    ).toContain('method: /users.UserService/ListUsers');
   });
 
   it('reports zero warnings for an HTTP-only collection', async () => {
@@ -503,19 +525,19 @@ describe('Bruno exporter — lossy-export warnings', () => {
   it('throws in strict mode when a non-HTTP request is encountered', async () => {
     const source = makeCollection([
       {
-        id: 'i-ws',
+        id: 'i-sio',
         name: 'subscribe',
         type: 'request',
         request: {
-          id: 'r-ws',
+          id: 'r-sio',
           name: 'subscribe',
-          type: 'websocket',
-          url: 'wss://example.com/socket',
+          type: 'socketio',
+          url: 'https://example.com/socket',
         } as unknown as CollectionItem['request'],
       },
     ]);
     await expect(exportBrunoCollection(source, { strict: true })).rejects.toThrow(
-      /Bruno only supports HTTP/
+      /which Bruno has no request type for/
     );
   });
 });

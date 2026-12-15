@@ -3,6 +3,11 @@ import { Activity, Search, Trash2 } from 'lucide-react';
 import { useEffect, useMemo, useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
+  MessageAssertionBadge,
+  MessageAssertionButton,
+  MessageAssertionDetails,
+} from '@/components/shared/messageLog/MessageAssertionControls';
+import {
   DroppedNotice,
   FreezeToggle,
   JumpToLatestPill,
@@ -59,6 +64,34 @@ function PartitionMiniPill({ partition }: { partition: number }) {
     >
       P{partition}
     </span>
+  );
+}
+
+const ASSERTION_EXAMPLE = `pm.test('order has an id', () => {
+  pm.expect(pm.response.headers.get('kafka-topic')).to.equal('orders');
+  pm.expect(pm.response.json()).to.have.property('orderId');
+});`;
+
+/** The record-assertion editor (#936) bound to one connection. */
+function KafkaAssertionButton({ connection }: { connection: KafkaConnection }) {
+  return (
+    <MessageAssertionButton
+      noun="record"
+      example={ASSERTION_EXAMPLE}
+      hint={
+        <>
+          The body is the value; <code className="font-mono">pm.response.headers</code> holds the
+          record headers plus <code className="font-mono">kafka-topic</code>,{' '}
+          <code className="font-mono">kafka-partition</code>,{' '}
+          <code className="font-mono">kafka-offset</code> and{' '}
+          <code className="font-mono">kafka-key</code>.
+        </>
+      }
+      config={connection.messageAssertion}
+      onChange={(config) =>
+        useKafkaStore.getState().updateConnection(connection.id, { messageAssertion: config })
+      }
+    />
   );
 }
 
@@ -200,6 +233,7 @@ export function KafkaMessagesPanel({
               />
             </div>
             <FreezeToggle frozen={paused} newCount={newCount} onChange={onPausedChange} />
+            <KafkaAssertionButton connection={connection} />
             <LogExportMenu
               entries={() => kafkaToLogEntries(filteredMessages)}
               name={`${connection.name}-kafka`}
@@ -289,7 +323,7 @@ export function KafkaMessagesPanel({
                             ? 'bg-sp-active border-l-sp-accent'
                             : 'border-l-transparent hover:bg-sp-hover'
                         )}
-                        style={{ gridTemplateColumns: '40px 80px 110px 130px 1fr' }}
+                        style={{ gridTemplateColumns: '40px 80px 110px 130px 1fr auto' }}
                       >
                         <div>
                           {message.partition !== undefined ? (
@@ -317,6 +351,7 @@ export function KafkaMessagesPanel({
                               ? '<tombstone>'
                               : message.value}
                         </span>
+                        <MessageAssertionBadge result={message.assertion} />
                       </button>
                     </li>
                   );
@@ -351,6 +386,7 @@ export function KafkaMessagesPanel({
               </div>
               <ScrollArea className="flex-1 min-h-0">
                 <div className="p-3 space-y-3">
+                  <MessageAssertionDetails result={selectedMessage.assertion} />
                   {selectedMessage.topic && (
                     <div className="space-y-1">
                       <div className="sp-label">Topic</div>

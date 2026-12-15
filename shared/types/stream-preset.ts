@@ -116,6 +116,8 @@ export interface SocketIoRequest {
   /** Saved emits, stored unresolved. */
   templates: SocketIoPresetEmit[];
   options?: SocketIoPresetOptions;
+  /** Assertion script run on every received event (#936). */
+  messageAssertion?: { enabled: boolean; script: string };
 }
 
 export type StreamPresetRequest = WebSocketRequest | SocketIoRequest;

@@ -8,6 +8,11 @@ import { createPersistedStore } from '@/lib/shared/persistence/createPersistedSt
 import { clearComposerDrafts } from '@/lib/shared/streaming/composerDrafts';
 import { createConnectionListeners } from '@/lib/shared/streaming/connectionListeners';
 import {
+  type MessageAssertionConfig,
+  type MessageAssertionResult,
+  sanitizeAssertionConfigs,
+} from '@/lib/shared/streaming/messageAssertionState';
+import {
   type MqttPublishTemplate,
   migrateConnectionTemplates,
   mqttTemplateSchema,
@@ -113,6 +118,8 @@ export interface MqttMessage {
   packetId?: number;
   timestamp: number;
   error?: string;
+  /** Outcome of the connection's assertion script (received messages only, #936). */
+  assertion?: MessageAssertionResult;
 }
 
 export interface MqttConnection {
@@ -146,6 +153,8 @@ export interface MqttConnection {
   droppedCount?: number;
   /** Saved publishes, stored unresolved — `{{var}}` is substituted at publish time. */
   templates: MqttPublishTemplate[];
+  /** QuickJS assertion script run on every received message (#936). */
+  messageAssertion?: MessageAssertionConfig;
   createdAt: number;
   lastConnectedAt?: number;
 }
@@ -479,6 +488,7 @@ export const useMqttStore = create<MqttState>()(
           }),
         },
       ],
+      onRehydrate: (state) => sanitizeAssertionConfigs(state?.connections, 'messageAssertion'),
       partialize: (state) => ({
         connections: Object.fromEntries(
           Object.entries(state.connections).map(([id, conn]) => [
