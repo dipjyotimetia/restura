@@ -78,6 +78,8 @@ export interface KafkaRequest {
   connection: KafkaPresetConnection;
   produce: KafkaPresetProduce;
   consume: KafkaPresetConsume;
+  /** Assertion script run on every consumed record (#936). */
+  messageAssertion?: { enabled: boolean; script: string };
 }
 
 export type MqttPresetQoS = 0 | 1 | 2;
@@ -148,6 +150,8 @@ export interface MqttRequest {
   subscribe: { topicFilter: string; qos: MqttPresetQoS };
   /** Saved publishes, stored unresolved. */
   templates: MqttPresetPublish[];
+  /** Assertion script run on every received message (#936). */
+  messageAssertion?: { enabled: boolean; script: string };
 }
 
 export type BrokerRequest = KafkaRequest | MqttRequest;

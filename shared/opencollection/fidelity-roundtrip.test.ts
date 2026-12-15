@@ -277,6 +277,7 @@ const KAFKA_FIELDS = {
   connection: 'roundtrip',
   produce: 'roundtrip',
   consume: 'roundtrip',
+  messageAssertion: 'roundtrip',
 } as const satisfies Record<keyof KafkaRequest, FieldPolicy>;
 
 const KAFKA_FIXTURE: Required<KafkaRequest> = {
@@ -311,6 +312,7 @@ const KAFKA_FIXTURE: Required<KafkaRequest> = {
     partition: 3,
   },
   consume: { groupId: 'restura-orders', topics: ['orders.{{env}}', 'dlq'], mode: 'earliest' },
+  messageAssertion: { enabled: true, script: 'rs.test("has id", () => {});' },
 };
 
 const MQTT_FIELDS = {
@@ -322,6 +324,7 @@ const MQTT_FIELDS = {
   publish: 'roundtrip',
   subscribe: 'roundtrip',
   templates: 'roundtrip',
+  messageAssertion: 'roundtrip',
 } as const satisfies Record<keyof MqttRequest, FieldPolicy>;
 
 const MQTT_FIXTURE: Required<MqttRequest> = {
@@ -356,6 +359,7 @@ const MQTT_FIXTURE: Required<MqttRequest> = {
       userProperties: { source: 'restura' },
     },
   ],
+  messageAssertion: { enabled: true, script: 'rs.test("topic", () => {});' },
 };
 
 // WebSocket / Socket.IO connections (#1209). WebSocket is a native OC item
@@ -419,6 +423,7 @@ const SOCKETIO_FIELDS = {
   emit: 'roundtrip',
   templates: 'roundtrip',
   options: 'roundtrip',
+  messageAssertion: 'roundtrip',
 } as const satisfies Record<keyof SocketIoRequest, FieldPolicy>;
 
 const SOCKETIO_FIXTURE: Required<SocketIoRequest> = {
@@ -450,6 +455,7 @@ const SOCKETIO_FIXTURE: Required<SocketIoRequest> = {
     compress: false,
     ackTimeoutMs: 2500,
   },
+  messageAssertion: { enabled: false, script: 'rs.test("event", () => {});' },
 };
 
 interface Case {

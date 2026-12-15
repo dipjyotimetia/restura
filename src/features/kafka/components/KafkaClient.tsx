@@ -19,6 +19,7 @@ import {
   VariableText,
 } from '@/components/ui/spatial';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
+import { startKafkaAssertionWatcher } from '@/features/kafka/lib/kafkaAssertions';
 import { isValidManualOffset } from '@/features/kafka/lib/kafkaConsumerValidation';
 import { type KafkaSubjectSelection, kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import {
@@ -103,6 +104,10 @@ export function KafkaClient() {
   const [produceKeySubject, setProduceKeySubject] = useState<KafkaSubjectSelection | null>(null);
   const [produceError, setProduceError] = useState<string | null>(null);
   useConnectionStatusAnnouncements('Kafka cluster', connection?.status);
+  // App-wide, idempotent: record assertions keep running for background tabs (#936).
+  useEffect(() => {
+    startKafkaAssertionWatcher();
+  }, []);
   const connectError = useConnectAttemptError(
     connection?.id,
     connection?.messages,

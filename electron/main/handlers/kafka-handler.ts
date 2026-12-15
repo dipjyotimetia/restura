@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type * as KafkaLib from '@platformatic/kafka';
 import { createLogger } from '@shared/runtime/logger';
 import type { WebContents } from 'electron';
@@ -12,7 +11,7 @@ import {
   createValidatedEventHandler,
   type KafkaCommitMessageConfig,
   KafkaCommitMessageSchema,
-  KafkaConnectSchema,
+  KafkaConnectTemplateSchema,
   KafkaDisconnectSchema,
   KafkaSubscribeSchema,
   KafkaUnsubscribeSchema,
@@ -21,6 +20,10 @@ import {
 import { emitToEntry, StreamRegistry } from '../ipc/stream-registry';
 import type { LogEntry } from '../lifecycle/request-logger';
 import { getExecutionPolicy } from '../security/execution-policy';
+import {
+  createGrowingSecretRedactor,
+  type GrowingSecretRedactor,
+} from '../security/ws-handshake-auth';
 import { registerKafkaAdminHandlers } from './kafka/admin-handlers';
 import {
   bindBrowseDelivery,
@@ -31,6 +34,7 @@ import {
 import { buildClientOptions, type KafkaClientOptions } from './kafka/client-options';
 import { closeQuietly } from './kafka/close-quietly';
 import { guardKafkaConnect, resolveKafkaConnect } from './kafka/connect-preflight';
+import { emitConsumedMessage } from './kafka/consumed-message';
 import { registerKafkaConsumerControlHandlers } from './kafka/consumer-control-handlers';
 import {
   assignedKeys,
@@ -50,8 +54,8 @@ import {
 } from './kafka/producer-handlers';
 import { createKafkaRegistryClient, type KafkaRegistryClient } from './kafka/registry';
 import { registerKafkaRegistryHandlers } from './kafka/registry-handlers';
+import { materializeKafkaConnect, redactKafka } from './kafka/secret-vars';
 import { timestampStartOffsets } from './kafka/timestamp-start';
-import { decodeDisplayField, headersFromMap } from './kafka-serde';
 
 const log = createLogger('kafka');
 type Consumer<K, V, HK, HV> = KafkaLib.Consumer<K, V, HK, HV>;
@@ -97,6 +101,8 @@ interface ActiveKafka extends KafkaProducerEntry {
   manualCommit: boolean;
   wc?: WebContents;
   createdAt: number;
+  /** Scrubs desktop secret variable values from what goes to the renderer (#890). */
+  redactor: GrowingSecretRedactor;
 }
 
 interface KafkaClaimFields {
@@ -128,48 +134,6 @@ async function closeConnection(entry: ActiveKafka): Promise<void> {
   entry.registry?.close();
 }
 
-async function emitConsumedMessage(
-  entry: ActiveKafka,
-  msg: AppMessage,
-  signal?: AbortSignal
-): Promise<boolean> {
-  const key = msg.key == null ? undefined : await decodeDisplayField(entry.registry, msg.key);
-  const value =
-    msg.value == null
-      ? { value: '', encoding: 'utf8' as const }
-      : await decodeDisplayField(entry.registry, msg.value);
-  if (signal?.aborted || activeConnections.get(entry.connectionId, entry.webContentsId) !== entry)
-    return false;
-  let commitToken: string | undefined;
-  if (entry.manualCommit) {
-    commitToken = randomUUID();
-    entry.pendingCommits.set(commitToken, msg);
-    while (entry.pendingCommits.size > 1000) {
-      const oldest = entry.pendingCommits.keys().next().value;
-      if (oldest) entry.pendingCommits.delete(oldest);
-      else break;
-    }
-  }
-  emitToEntry(entry, kafkaChannel(KAFKA_CHANNEL.MESSAGE, entry.connectionId), {
-    topic: msg.topic,
-    partition: msg.partition,
-    offset: msg.offset.toString(),
-    ...(key ? { key: key.value, keyEncoding: key.encoding } : {}),
-    ...(key?.schema ? { keySchema: key.schema } : {}),
-    value: value.value,
-    valueEncoding: value.encoding,
-    ...(value.schema ? { valueSchema: value.schema } : {}),
-    ...(msg.value == null ? { tombstone: true } : {}),
-    headers: headersFromMap(msg.headers),
-    binaryHeaders: Array.from(msg.headers ?? [], ([headerKey, headerValue]) => ({
-      key: headerKey.toString('base64'),
-      value: headerValue.toString('base64'),
-    })),
-    timestamp: typeof msg.timestamp === 'bigint' ? Number(msg.timestamp) : Date.now(),
-    ...(commitToken ? { commitToken } : {}),
-  });
-  return true;
-}
 /**
  * Drop manual-commit tokens for partitions a rebalance took from this member:
  * the broker accepts a commit for a partition this member no longer owns, so a
@@ -186,10 +150,11 @@ function pruneRevokedCommitTokens(entry: ActiveKafka, assigned: ReadonlySet<stri
 function consumerStreamHooks(entry: ActiveKafka): ConsumerStreamHooks {
   const isCurrent = () => activeConnections.get(entry.connectionId, entry.webContentsId) === entry;
   const emit = (prefix: KafkaChannelPrefix, payload: unknown): void => {
-    if (isCurrent()) emitToEntry(entry, kafkaChannel(prefix, entry.connectionId), payload);
+    const scrubbed = redactKafka(payload, entry.redactor);
+    if (isCurrent()) emitToEntry(entry, kafkaChannel(prefix, entry.connectionId), scrubbed);
   };
   return {
-    deliver: (msg, signal) => emitConsumedMessage(entry, msg, signal),
+    deliver: (msg, signal) => emitConsumedMessage(entry, msg, isCurrent, signal),
     onError: (err) => emit(KAFKA_CHANNEL.ERROR, { scope: 'consumer', message: err.message }),
     // A stream ending on its own frees the consumer slot before reporting it, or
     // the next subscribe is refused ("Already subscribed") while the UI is idle.
@@ -217,14 +182,16 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
       if (activeConnections.get(entry.connectionId, entry.webContentsId) !== entry) return;
       emitToEntry(entry, kafkaChannel(KAFKA_CHANNEL.ERROR, entry.connectionId), {
         scope: 'producer',
-        message: `Producer stream failed: ${err.message}`,
+        message: entry.redactor.redact(`Producer stream failed: ${err.message}`),
       });
     }
   );
   ipcMain.handle(IPC.kafka.connect, async (event, rawConfig: unknown) => {
     assertTrustedSender(IPC.kafka.connect, event);
-    const cfg = validateIpcInput(KafkaConnectSchema, rawConfig, IPC.kafka.connect);
+    const input = validateIpcInput(KafkaConnectTemplateSchema, rawConfig, IPC.kafka.connect);
+    let cfg = input; // the substituted config once secret variables resolve (#890)
     const { connectionId } = cfg;
+    const redactor = createGrowingSecretRedactor();
     const webContentsId = event.sender.id;
     const startTime = Date.now();
     // Connection metadata only; message bodies are never logged.
@@ -284,9 +251,10 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
       }
 
       try {
+        cfg = await materializeKafkaConnect(input, redactor);
         await guardKafkaConnect(cfg, getExecutionPolicy().security); // SSRF + DNS (SEC-K1)
       } catch (err) {
-        const msg = errorMessage(err);
+        const msg = redactor.redact(errorMessage(err));
         log.warn('connection rejected by transport guard', { connectionId });
         logEntry(400, msg);
         return { success: false, error: msg };
@@ -350,6 +318,7 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
           ...(registry ? { registry } : {}),
           ...(wc ? { wc } : {}),
           createdAt: Date.now(),
+          redactor,
         };
         const claimed = activeConnections.tryAdd(connectionId, event.sender, entry);
         if (!claimed) {
@@ -381,7 +350,7 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
         if (!activeConnections.isClaimLive(claim)) {
           return { success: false, error: 'Not connected' };
         }
-        const msg = errorMessage(err);
+        const msg = redactor.redact(errorMessage(err));
         log.warn('connect failed', { connectionId });
         logEntry(500, msg);
         return { success: false, error: msg };
@@ -554,7 +523,7 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
         return { success: true };
       } catch (err) {
         if (consumer) await closeQuietly(consumer);
-        return { success: false, error: errorMessage(err) };
+        return { success: false, error: entry.redactor.redact(errorMessage(err)) };
       }
     })
   );
@@ -591,7 +560,7 @@ export function registerKafkaHandlerIPC(onComplete?: (entry: LogEntry) => void):
           entry.pendingCommits.delete(cfg.commitToken);
           return { success: true };
         } catch (err) {
-          return { success: false, error: errorMessage(err) };
+          return { success: false, error: entry.redactor.redact(errorMessage(err)) };
         }
       }
     )

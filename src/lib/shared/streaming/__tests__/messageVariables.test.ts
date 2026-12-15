@@ -15,6 +15,7 @@ vi.mock('@/lib/shared/activeRequestScopes', () => ({
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  parsedSecretTokenRefusal,
   pickSecretVariables,
   resolveStreamingText,
   SECRET_MASK,
@@ -263,5 +264,31 @@ describe('resolveStreamingText — desktop secret handles deferred to main (#890
       deferSecrets: true,
     });
     expect(out.refusal).toMatch(/apiKey/);
+  });
+});
+
+describe('parsedSecretTokenRefusal (#890)', () => {
+  const handled: StreamingVariableScope = {
+    ...scope({}),
+    secretVariables: { api: { kind: 'handle', id: 'h1' } },
+  };
+
+  it('allows parsed JSON that holds exactly the written tokens', () => {
+    const wire = '{"{{api}}":["{{api}}",1,null]}';
+    expect(parsedSecretTokenRefusal(JSON.parse(wire), wire, handled)).toBeUndefined();
+  });
+
+  it('refuses a token that only a JSON escape spells', () => {
+    const wire = '{"a":"\\u007b{api}}"}';
+    expect(parsedSecretTokenRefusal(JSON.parse(wire), wire, handled)).toMatch(/api/);
+  });
+
+  it('checks object keys and nested arrays too', () => {
+    const wire = '[[{"\\u007b{api}}":1}]]';
+    expect(parsedSecretTokenRefusal(JSON.parse(wire), wire, handled)).toBeDefined();
+  });
+
+  it('has nothing to check without SecretRefs', () => {
+    expect(parsedSecretTokenRefusal(['{{api}}'], '[]', scope({}))).toBeUndefined();
   });
 });

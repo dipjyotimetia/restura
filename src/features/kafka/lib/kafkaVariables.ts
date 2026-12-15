@@ -1,14 +1,20 @@
 /**
  * `{{var}}` resolution for Kafka sends (#984, XC-8).
  *
- * Brokers and the SASL username (at connect, #890), consume topics / group id (at subscribe) and the
- * produced record — topic, key, value and header names/values — resolve
- * through the shared streaming resolver (same scopes as HTTP) at send time.
+ * Brokers and the SASL username (at connect), consume topics / group id (at
+ * subscribe) and the produced record — topic, key, value and header
+ * names/values — resolve through the shared streaming resolver (same scopes as
+ * HTTP) at send time.
  * Presets and drafts are stored unresolved; nothing is written back. Values of
  * secret variables are masked in the transcript copy, and unresolved tokens
  * are flagged as a system message (they are sent literally, like MQTT/WS).
+ * A desktop secret variable (SecretRef) stays a token in the brokers, the SASL
+ * username and every produced text field (not a Base64 key / value), and
+ * Electron main resolves it right before the wire (#890). Kafka is
+ * desktop-only, so such tokens are always deferred.
  */
 
+import type { SecretValue } from '@shared/secrets/secret-ref';
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import {
   isKafkaPasswordSasl,
@@ -18,6 +24,7 @@ import {
 import {
   formatUnresolvedWarning,
   getActiveStreamingVariableScope,
+  pickSecretVariables,
   type ResolvedStreamingText,
   resolveStreamingText,
   type StreamingVariableScope,
@@ -26,6 +33,19 @@ import {
 export interface ResolvedList {
   values: string[];
   unresolved: string[];
+}
+
+const DEFER = { deferSecrets: true } as const;
+
+/** The SecretRefs for the desktop secret tokens left in `results`, if any. */
+function deferredSecrets(
+  results: ReadonlyArray<ResolvedStreamingText | undefined>,
+  scope: StreamingVariableScope
+): { secretVariables?: Record<string, SecretValue>; refusal?: string } {
+  const refusal = results.find((r) => r?.refusal)?.refusal;
+  if (refusal) return { refusal };
+  const names = new Set(results.flatMap((r) => r?.secretRefs ?? []));
+  return names.size > 0 ? { secretVariables: pickSecretVariables(scope, names) } : {};
 }
 
 function collectUnresolved(results: ReadonlyArray<ResolvedStreamingText | undefined>): string[] {
@@ -51,23 +71,29 @@ export function resolveKafkaConnectFields<
 >(
   connection: T,
   scope: StreamingVariableScope = getActiveStreamingVariableScope()
-): { connection: T; unresolved: string[] } {
-  const brokers = resolveKafkaList(connection.bootstrapBrokers, scope);
+): {
+  connection: T;
+  unresolved: string[];
+  secretVariables?: Record<string, SecretValue>;
+  refusal?: string;
+} {
+  const brokers = connection.bootstrapBrokers.map((v) => resolveStreamingText(v, scope, DEFER));
+  const bootstrapBrokers = brokers.map((r) => r.wire);
   const { sasl } = connection.auth;
-  if (!isKafkaPasswordSasl(sasl)) {
-    return {
-      connection: { ...connection, bootstrapBrokers: brokers.values },
-      unresolved: brokers.unresolved,
-    };
-  }
-  const username = resolveStreamingText(sasl.username, scope);
+  const username = isKafkaPasswordSasl(sasl)
+    ? resolveStreamingText(sasl.username, scope, DEFER)
+    : undefined;
+  const results = [...brokers, username];
   return {
     connection: {
       ...connection,
-      bootstrapBrokers: brokers.values,
-      auth: { ...connection.auth, sasl: { ...sasl, username: username.wire } },
+      bootstrapBrokers,
+      ...(username && isKafkaPasswordSasl(sasl)
+        ? { auth: { ...connection.auth, sasl: { ...sasl, username: username.wire } } }
+        : {}),
     },
-    unresolved: [...new Set([...brokers.unresolved, ...username.unresolved])],
+    unresolved: collectUnresolved(results),
+    ...deferredSecrets(results, scope),
   };
 }
 
@@ -89,29 +115,42 @@ export function produceWithVariables(
   options: { json?: boolean; keyJson?: boolean } = {},
   scope: StreamingVariableScope = getActiveStreamingVariableScope()
 ): ReturnType<typeof kafkaManager.produce> {
-  const topic = resolveStreamingText(input.topic, scope);
+  const topic = resolveStreamingText(input.topic, scope, DEFER);
+  // Base64 text is decoded to bytes in main, so a token there cannot be resolved.
   const key =
     input.key !== undefined
-      ? resolveStreamingText(input.key, scope, { json: options.keyJson === true })
+      ? resolveStreamingText(input.key, scope, {
+          json: options.keyJson === true,
+          deferSecrets: input.keyEncoding !== 'base64',
+        })
       : undefined;
   const value =
     input.value !== null
-      ? resolveStreamingText(input.value, scope, { json: options.json === true })
+      ? resolveStreamingText(input.value, scope, {
+          json: options.json === true,
+          deferSecrets: input.valueEncoding !== 'base64',
+        })
       : undefined;
   const headers = Object.entries(input.headers ?? {}).map(([k, v]) => ({
-    key: resolveStreamingText(k, scope),
-    value: resolveStreamingText(v, scope),
+    key: resolveStreamingText(k, scope, DEFER),
+    value: resolveStreamingText(v, scope, DEFER),
   }));
+  const results = [topic, key, value, ...headers.flatMap((h) => [h.key, h.value])];
+  const deferred = deferredSecrets(results, scope);
+  if (deferred.refusal) {
+    const error = `Not sent: ${deferred.refusal}`;
+    useKafkaStore.getState().addMessage(input.connectionId, {
+      direction: 'system',
+      topic: topic.display,
+      value: error,
+      error,
+    });
+    return Promise.resolve({ ok: false, error });
+  }
 
-  warnUnresolved(
-    input.connectionId,
-    topic.display,
-    collectUnresolved([topic, key, value, ...headers.flatMap((h) => [h.key, h.value])])
-  );
+  warnUnresolved(input.connectionId, topic.display, collectUnresolved(results));
 
-  const usedSecret = [topic, key, value, ...headers.flatMap((h) => [h.key, h.value])].some(
-    (r) => r?.usedSecret
-  );
+  const usedSecret = results.some((r) => r?.usedSecret);
   const toRecord = (pick: 'wire' | 'display') =>
     Object.fromEntries(headers.map((h) => [h.key[pick], h.value[pick]]));
 
@@ -121,6 +160,14 @@ export function produceWithVariables(
     ...(key ? { key: key.wire } : {}),
     value: value ? value.wire : null,
     ...(input.headers ? { headers: toRecord('wire') } : {}),
+    ...(deferred.secretVariables
+      ? {
+          secrets: {
+            secretVariables: deferred.secretVariables,
+            secretJson: { key: options.keyJson === true, value: options.json === true },
+          },
+        }
+      : {}),
     ...(usedSecret
       ? {
           display: {

@@ -25,6 +25,8 @@ import type {
   RequestBody,
 } from '@/types';
 import { loadBrunoLang } from './bruno-lang';
+import { BrunoProtoFiles, brunoStreamJson } from './brunoStreamExport';
+import { streamExportLosses } from './streamExportLosses';
 
 /**
  * Bruno's `.bru` format is text-only — renders handles as `{{handle:<label>}}`
@@ -45,19 +47,19 @@ function brunoSecretValue(value: SecretValue | undefined): string {
  * particular) should display these so the user knows what survived the
  * round-trip and what didn't.
  *
- * Today the dominant case is non-HTTP protocols: Bruno's `.bru` schema is
- * HTTP-only at v2, so gRPC/WebSocket/SSE/MCP requests are exported as
- * URL-only stubs and won't be runnable from Bruno. The auth case fires
- * when `strict: false` (default) silently dropped an auth descriptor
- * Bruno doesn't recognise.
+ * gRPC and WebSocket requests export natively (#909); a field Bruno can't
+ * hold is a `lossy-field` warning naming the item. Other protocols (SSE,
+ * MCP, Socket.IO, brokers) have no `.bru` type and are exported as URL-only
+ * stubs that won't run in Bruno. The auth case fires when `strict: false`
+ * (default) silently dropped an auth descriptor Bruno doesn't recognise.
  */
 export interface BrunoExportWarning {
-  kind: 'non-http-request' | 'unsupported-auth' | 'secret-value-omitted';
+  kind: 'non-http-request' | 'lossy-field' | 'unsupported-auth' | 'secret-value-omitted';
   /** Bruno-relative path to the affected file (or '' for collection-level). */
   path: string;
   /** Short human-readable explanation. */
   message: string;
-  /** The affected request's name (`non-http-request`), so summaries can list it (#909). */
+  /** The affected request's name (`non-http-request`, `lossy-field`), so summaries can list it (#909). */
   itemName?: string;
   /** The affected request's Restura protocol (`non-http-request`). */
   requestType?: string;
@@ -127,14 +129,14 @@ export async function exportBrunoRequest(request: HttpRequest): Promise<string> 
   return lang.jsonToBruV2(json);
 }
 
-/** Bruno's `.bru` schema is HTTP-only as of v2 — flag non-HTTP requests. */
+/** Bruno's `.bru` has HTTP, GraphQL, gRPC and WebSocket requests — flag any other kind. */
 function nonHttpWarning(name: string, type: string, path: string): BrunoExportWarning {
   return {
     kind: 'non-http-request',
     path,
     itemName: name,
     requestType: type,
-    message: `Request "${name}" is type "${type}". Bruno only supports HTTP — exported as a URL-only stub; protocol-specific data (proto, schema, subscription frames, MCP messages) was dropped.`,
+    message: `Request "${name}" is type "${type}", which Bruno has no request type for — exported as a URL-only stub; protocol-specific data (subscription frames, MCP messages, broker settings) was dropped.`,
   };
 }
 
@@ -211,7 +213,9 @@ export async function exportBrunoCollection(
     });
   }
 
-  // Walk the item tree, emitting one .bru file per request.
+  // Walk the item tree, emitting one .bru file per request (+ any `.proto`).
+  const protos = new BrunoProtoFiles();
+  const streamAuth = (auth: AuthConfig) => authToBruno(auth, false);
   let seq = 1;
   const writeItems = (items: CollectionItem[], folderPath: string) => {
     // Sanitised names can collide ("a/b" vs "a:b", or differ only by case on
@@ -228,11 +232,23 @@ export async function exportBrunoCollection(
         const req = item.request;
         const fileName = uniqueName(sanitiseFileName(item.name), usedFiles);
         const relPath = folderPath ? `${folderPath}/${fileName}.bru` : `${fileName}.bru`;
-        // Only HTTP requests round-trip cleanly through V2. gRPC/WebSocket/SSE/MCP
-        // each have their own runtime model in Restura, but Bruno's `.bru` schema
-        // can only represent HTTP. Emit a URL-only stub AND surface a warning so
-        // the user knows the export is lossy. In strict mode the warning becomes
-        // a thrown error.
+        // gRPC / WebSocket have native `.bru` types (#909); the fields Bruno
+        // can't hold are reported by name.
+        if (req.type === 'grpc' || req.type === 'websocket') {
+          const json = brunoStreamJson(req, item.name, seq++, streamAuth, protos);
+          entries.push({ relativePath: relPath, content: lang.jsonToBruV2(json) });
+          for (const loss of streamExportLosses(req, 'bruno')) {
+            warnings.push({
+              kind: 'lossy-field',
+              path: relPath,
+              itemName: item.name,
+              message: loss,
+            });
+          }
+          continue;
+        }
+        // SSE / MCP / Socket.IO / brokers have no `.bru` type: emit a URL-only
+        // stub AND a warning; in strict mode the warning becomes a thrown error.
         if (req.type !== 'http') {
           const message = nonHttpWarning(item.name, req.type, relPath);
           if (opts.strict) {
@@ -250,6 +266,7 @@ export async function exportBrunoCollection(
   };
 
   writeItems(collection.items, '');
+  entries.push(...protos.entries);
   return { kind: 'directory', entries, warnings };
 }
 

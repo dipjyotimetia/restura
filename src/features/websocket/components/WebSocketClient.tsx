@@ -5,6 +5,11 @@ import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAn
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
+  MessageAssertionBadge,
+  MessageAssertionButton,
+  MessageAssertionDetails,
+} from '@/components/shared/messageLog/MessageAssertionControls';
+import {
   DroppedNotice,
   FreezeToggle,
   JumpToLatestPill,
@@ -76,11 +81,6 @@ import { useComposerDraftSync } from '@/lib/shared/streaming/useComposerDraftSyn
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { cn, formatUptime } from '@/lib/shared/utils';
 import { useActiveTabField, useActiveTabId } from '@/store/selectors';
-import {
-  FrameAssertionBadge,
-  FrameAssertionButton,
-  FrameAssertionDetails,
-} from './FrameAssertionControls';
 
 type SendFormat = WebSocketSendFormat;
 
@@ -242,8 +242,7 @@ function WebSocketClient() {
     setSearchQuery('');
   }, [activeConnectionId, setMessageFilter, setSearchQuery]);
 
-  // App-wide and idempotent: per-frame assertion scripts (#931) keep running
-  // for background tabs, so the watcher is never torn down on unmount.
+  // App-wide, idempotent, never torn down: frame assertions run in background tabs.
   useEffect(() => {
     startFrameAssertionWatcher();
   }, []);
@@ -438,7 +437,8 @@ function WebSocketClient() {
               </SelectContent>
             </Select>
             <FreezeToggle frozen={frozen} newCount={newCount} onChange={setFrozen} />
-            <FrameAssertionButton
+            <MessageAssertionButton
+              noun="frame"
               config={connection.frameAssertion}
               onChange={(config) => setFrameAssertion(activeConnectionId, config)}
             />
@@ -518,7 +518,7 @@ function WebSocketClient() {
                     <span className="text-sp-dim text-sp-11">{summary.size}</span>
                     <span className="flex min-w-0 items-center text-sp-12 text-sp-text">
                       <span className="truncate">{summary.preview}</span>
-                      <FrameAssertionBadge result={msg.assertion} />
+                      <MessageAssertionBadge result={msg.assertion} />
                     </span>
                   </button>
                 );
@@ -554,7 +554,7 @@ function WebSocketClient() {
             <div className="flex-1 min-h-0 overflow-hidden p-2">
               {selectedMessage ? (
                 <CodeEditorFrame gutter={false} className="h-full">
-                  <FrameAssertionDetails result={selectedMessage.assertion} />
+                  <MessageAssertionDetails result={selectedMessage.assertion} />
                   <pre className="whitespace-pre-wrap break-words text-sp-12 text-sp-text">
                     {selectedPretty}
                   </pre>
