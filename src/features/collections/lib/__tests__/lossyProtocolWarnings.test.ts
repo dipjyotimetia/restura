@@ -17,7 +17,7 @@ import {
 } from '../importers/protocolDowngrades';
 import { summarizeWarnings } from '../importers/types';
 
-/** #909: every lossy gRPC / WebSocket conversion names the affected items. */
+/** #909: every lossy protocol conversion names the affected items. */
 
 const downgrades = (warnings: Array<{ kind: string }>) =>
   warnings.filter((w) => w.kind === 'protocol-downgraded');
@@ -80,54 +80,52 @@ describe('Insomnia v4 import of gRPC / WebSocket requests', () => {
         parentId: 'fld_1',
       },
       {
-        _id: 'greq_2',
-        _type: 'grpc_request',
-        name: 'Health',
-        url: 'localhost:50051',
-        parentId: 'wrk_1',
-      },
-      {
         _id: 'ws-req_1',
         _type: 'websocket_request',
         name: 'Chat',
         url: 'wss://chat.test',
         parentId: 'fld_1',
       },
+      {
+        _id: 'socketio-req_1',
+        _type: 'socketio_request',
+        name: 'Rooms',
+        url: 'https://io.test',
+        parentId: 'wrk_1',
+      },
+      {
+        _id: 'socketio-req_2',
+        _type: 'socketio_request',
+        name: 'Lobby',
+        url: 'https://io.test',
+        parentId: 'fld_1',
+      },
     ],
   };
 
-  it('imports them as HTTP instead of dropping them, in their folders', () => {
+  it('imports gRPC and WebSocket natively, in their folders', () => {
     const result = importInsomniaCollection(v4);
-    expect(requestNames(result.collection.items).sort()).toEqual([
-      'Chat',
-      'Greeter',
-      'Health',
-      'Plain',
-    ]);
     const folder = result.collection.items.find((item) => item.name === 'Folder');
-    expect(folder?.items?.map((item) => item.name)).toEqual(['Greeter', 'Chat']);
+    expect(folder?.items?.map((item) => [item.name, item.request?.type])).toEqual([
+      ['Greeter', 'grpc'],
+      ['Chat', 'websocket'],
+      ['Lobby', 'http'],
+    ]);
   });
 
-  it('warns once per protocol, naming every affected request', () => {
+  it('warns once for the Socket.IO requests it still models as HTTP, naming each', () => {
     const { warnings } = importInsomniaCollection(v4);
     expect(downgrades(warnings)).toEqual([
       {
         kind: 'protocol-downgraded',
         format: 'Insomnia',
-        protocol: 'gRPC',
-        requestNames: ['Greeter', 'Health'],
-      },
-      {
-        kind: 'protocol-downgraded',
-        format: 'Insomnia',
-        protocol: 'WebSocket',
-        requestNames: ['Chat'],
+        protocol: 'Socket.IO',
+        requestNames: ['Rooms', 'Lobby'],
       },
     ]);
     expect(warnings.map(describeWarning)).toEqual(
       expect.arrayContaining([
-        '2 gRPC requests from Insomnia were imported as HTTP (protocol-specific data was dropped): "Greeter", "Health"',
-        '1 WebSocket request from Insomnia was imported as HTTP (protocol-specific data was dropped): "Chat"',
+        '2 Socket.IO requests from Insomnia were imported as HTTP (protocol-specific data was dropped): "Rooms", "Lobby"',
       ])
     );
   });
@@ -160,25 +158,41 @@ describe('Insomnia v5 import of gRPC / WebSocket requests', () => {
       },
       { name: 'Ticker', meta: { id: 'some-id' }, url: 'ws://ticker.test' },
       { meta: { id: 'greq_2' }, url: 'localhost:1' },
+      { name: 'Rooms', meta: { id: 'socketio-req_1' }, url: 'https://io.test' },
     ],
   };
 
-  it('keeps importing them as HTTP but now names each one in a warning', () => {
+  it('imports gRPC and WebSocket natively and names only the Socket.IO downgrade', () => {
     const result = importInsomniaCollection(v5);
-    expect(requestNames(result.collection.items)).toHaveLength(5);
+    expect(requestNames(result.collection.items)).toHaveLength(6);
+    const types = (items: CollectionItem[]): string[] =>
+      items.flatMap((item) =>
+        item.type === 'folder' ? types(item.items ?? []) : [String(item.request?.type)]
+      );
+    expect(types(result.collection.items)).toEqual([
+      'http',
+      'grpc',
+      'websocket',
+      'websocket',
+      'grpc',
+      'http',
+    ]);
     expect(downgrades(result.warnings)).toEqual([
-      expect.objectContaining({ protocol: 'gRPC', requestNames: ['Greeter', 'Unnamed Request'] }),
-      expect.objectContaining({ protocol: 'WebSocket', requestNames: ['Chat', 'Ticker'] }),
+      expect.objectContaining({ protocol: 'Socket.IO', requestNames: ['Rooms'] }),
     ]);
   });
 
-  it('summarizeWarnings describes the downgrade with its names', () => {
-    const summary = summarizeWarnings(importInsomniaCollection(v5).warnings);
-    expect(summary.find((s) => s.kind === 'protocol-downgraded')?.sample).toContain('"Greeter"');
+  it('summarizeWarnings names the missing proto files', () => {
+    const { warnings } = importInsomniaCollection(v5);
+    const summary = summarizeWarnings(warnings);
+    expect(summary.find((s) => s.kind === 'protocol-downgraded')?.sample).toContain('"Rooms"');
+    expect(warnings.map(describeWarning).join('\n')).toMatch(
+      /Insomnia v5 exports leave out proto files; .*\("Greeter"\)/
+    );
   });
 });
 
-describe('Bruno import of gRPC / WebSocket requests', () => {
+describe('Bruno import of request types it cannot model', () => {
   const bru = (name: string, type: string) => `meta {
   name: ${name}
   type: ${type}
@@ -197,19 +211,19 @@ get {
       kind: 'directory',
       entries: [
         { relativePath: 'bruno.json', content: '{"name":"B"}' },
-        { relativePath: 'a.bru', content: bru('Alpha', 'grpc') },
-        { relativePath: 'b.bru', content: bru('Beta', 'grpc') },
-        { relativePath: 'c.bru', content: bru('Gamma', 'ws') },
+        { relativePath: 'a.bru', content: bru('Alpha', 'mqtt') },
+        { relativePath: 'b.bru', content: bru('Beta', 'mqtt') },
+        { relativePath: 'c.bru', content: bru('Gamma', 'sse') },
         { relativePath: 'd.bru', content: bru('Delta', 'http') },
       ],
     });
     expect(downgrades(result.warnings)).toEqual([
       expect.objectContaining({
         format: 'Bruno',
-        protocol: 'gRPC',
+        protocol: 'mqtt',
         requestNames: ['Alpha', 'Beta'],
       }),
-      expect.objectContaining({ format: 'Bruno', protocol: 'WebSocket', requestNames: ['Gamma'] }),
+      expect.objectContaining({ format: 'Bruno', protocol: 'sse', requestNames: ['Gamma'] }),
     ]);
   });
 });
@@ -228,16 +242,18 @@ describe('export warnings name every lossy item', () => {
     id: 'c',
     name: 'C',
     items: [
-      nonHttp('Greeter', 'grpc'),
-      { id: 'f', name: 'Folder', type: 'folder', items: [nonHttp('Health', 'grpc')] },
-      nonHttp('Chat', 'websocket'),
+      nonHttp('Ticker', 'sse'),
+      { id: 'f', name: 'Folder', type: 'folder', items: [nonHttp('Tools', 'mcp')] },
+      nonHttp('Rooms', 'socketio'),
+      nonHttp('Events', 'sse'),
     ],
   };
 
   it('Insomnia export lists each stubbed request by protocol', () => {
     expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual([
-      '2 GRPC requests are exported as non-runnable stubs: "Greeter", "Health"',
-      '1 WEBSOCKET request is exported as a non-runnable stub: "Chat"',
+      '2 SSE requests are exported as non-runnable stubs: "Ticker", "Events"',
+      '1 MCP request is exported as a non-runnable stub: "Tools"',
+      '1 SOCKETIO request is exported as a non-runnable stub: "Rooms"',
     ]);
   });
 
@@ -245,18 +261,19 @@ describe('export warnings name every lossy item', () => {
     const many: Collection = {
       id: 'm',
       name: 'M',
-      items: Array.from({ length: 12 }, (_, i) => nonHttp(`G${i}`, 'grpc')),
+      items: Array.from({ length: 12 }, (_, i) => nonHttp(`G${i}`, 'sse')),
     };
     const [line] = getCollectionExportWarnings(many, 'insomnia');
-    expect(line).toMatch(/^12 GRPC requests .*"G7" and 4 more$/);
+    expect(line).toMatch(/^12 SSE requests .*"G7" and 4 more$/);
   });
 
   it('Bruno export summary lists the URL-only stubs by name', async () => {
     const exported = await exportBrunoCollection(collection);
     if (exported.kind !== 'directory') throw new Error('expected directory output');
     expect(summarizeBrunoExportWarnings(exported.warnings)).toEqual([
-      '2 GRPC requests are exported as URL-only stubs (Bruno .bru is HTTP-only): "Greeter", "Health"',
-      '1 WEBSOCKET request is exported as a URL-only stub (Bruno .bru is HTTP-only): "Chat"',
+      '2 SSE requests are exported as URL-only stubs (Bruno has no such request type): "Ticker", "Events"',
+      '1 MCP request is exported as a URL-only stub (Bruno has no such request type): "Tools"',
+      '1 SOCKETIO request is exported as a URL-only stub (Bruno has no such request type): "Rooms"',
     ]);
   });
 

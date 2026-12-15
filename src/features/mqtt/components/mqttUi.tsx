@@ -1,3 +1,4 @@
+import { DesktopAppDownloadLink } from '@/components/shared/messageLog/MessageLogControls';
 import {
   Select,
   SelectContent,
@@ -5,6 +6,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
+import { Floater } from '@/components/ui/spatial';
 import type { MqttQoS } from '@/features/mqtt/store/useMqttStore';
 
 export const MQTT_GREEN = 'var(--color-proto-mqtt)';
@@ -58,5 +60,20 @@ export function QosSelect({
         ))}
       </SelectContent>
     </Select>
+  );
+}
+
+export function DesktopOnlyPanel() {
+  return (
+    <div className="flex flex-1 items-center justify-center p-8">
+      <Floater radius="panel" className="max-w-md p-6 text-center space-y-3">
+        <h2 className="text-lg font-semibold text-sp-text">MQTT is a desktop-only feature</h2>
+        <p className="text-sm text-sp-muted">
+          The MQTT client opens raw TCP/TLS sockets to your broker, which the browser cannot do.
+          Download the Restura desktop app to publish and subscribe over MQTT.
+        </p>
+        <DesktopAppDownloadLink />
+      </Floater>
+    </div>
   );
 }

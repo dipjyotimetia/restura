@@ -70,4 +70,5 @@ export const socketIoRequestSchema = z.object({
       ackTimeoutMs: nonNegInt.optional(),
     })
     .optional(),
+  messageAssertion: z.object({ enabled: z.boolean(), script: z.string() }).optional(),
 });

@@ -158,3 +158,36 @@ describe('KafkaMessagesPanel', () => {
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'off');
   });
 });
+
+describe('KafkaMessagesPanel record assertions (#936)', () => {
+  it('shows the per-record badge, the selected record results and edits the config', async () => {
+    const record = {
+      ...messages[1]!,
+      assertion: {
+        status: 'passed',
+        tests: [{ name: 'has key', passed: true }],
+        errors: [],
+      },
+    } satisfies KafkaMessage;
+    const withResult = { ...connection, messages: [messages[0]!, record] };
+    useKafkaStore.setState((state) => ({
+      ...state,
+      connections: { ...state.connections, [connection.id]: withResult },
+      messageFilter: 'all',
+      searchQuery: '',
+    }));
+    const user = userEvent.setup();
+    render(<MessagesPanel conn={withResult} />);
+
+    expect(screen.getByTestId('message-assertion-badge')).toHaveTextContent('✓ 1/1');
+    await user.click(screen.getByRole('button', { name: /Kafka record.*offset 42/i }));
+    expect(screen.getByLabelText('Assertion results')).toHaveTextContent('has key');
+
+    await user.click(screen.getByRole('button', { name: 'Record assertions' }));
+    await user.click(screen.getByRole('switch', { name: 'Enable record assertions' }));
+    expect(useKafkaStore.getState().connections[connection.id]?.messageAssertion).toEqual({
+      enabled: true,
+      script: '',
+    });
+  });
+});

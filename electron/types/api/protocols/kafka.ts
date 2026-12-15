@@ -144,6 +144,8 @@ export interface KafkaRecordIpc {
   timestamp?: string;
 }
 
+export type KafkaSecretVariablesIpc = Record<string, ProtocolSecretValue>;
+
 export interface KafkaSendOptionsIpc {
   connectionId: string;
   acks: 0 | 1 | -1;
@@ -263,9 +265,17 @@ export interface ElectronKafkaAPI {
     transactionalId?: string;
     /** Confluent Schema Registry — when set, the consumer decodes via it. */
     registry?: KafkaRegistryIpc;
+    /** Desktop secret `{{vars}}` in the brokers / SASL username, resolved by main (#890). */
+    secretVariables?: KafkaSecretVariablesIpc;
   }) => Promise<{ success: boolean; error?: string }>;
   produce: (
-    config: KafkaSendOptionsIpc & { record: KafkaRecordIpc }
+    config: KafkaSendOptionsIpc & {
+      record: KafkaRecordIpc;
+      /** Desktop secret `{{vars}}` in the topic, key, value or headers, resolved by main (#890). */
+      secretVariables?: KafkaSecretVariablesIpc;
+      /** Substitute JSON-aware (a value inside a JSON string is escaped) in the key / value. */
+      secretJson?: { key?: boolean; value?: boolean };
+    }
   ) => Promise<{ success: boolean; ack?: KafkaAck; error?: string }>;
   produceBatch: (
     config: KafkaSendOptionsIpc & { records: KafkaRecordIpc[] }

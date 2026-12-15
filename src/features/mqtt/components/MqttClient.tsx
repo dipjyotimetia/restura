@@ -6,7 +6,6 @@ import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
 import {
   ConnectErrorBanner,
-  DesktopAppDownloadLink,
   FreezeToggle,
   useConnectAttemptError,
   useFrozenView,
@@ -35,7 +34,7 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Textarea } from '@/components/ui/textarea';
 import { MQTT_SECRET_LABELS, mqttManager, mqttSecretKey } from '@/features/mqtt/lib/mqttManager';
-import { resolveMqttConnectFields, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
+import { connectMqttWithVariables, resolveMqttText } from '@/features/mqtt/lib/mqttVariables';
 import { type PublishInput, publishWithVariables } from '@/features/mqtt/lib/publishWithVariables';
 import type { MqttQoS, MqttSubscriptionOptions } from '@/features/mqtt/store/useMqttStore';
 import { MQTT_SECRET_SENTINEL, useMqttStore } from '@/features/mqtt/store/useMqttStore';
@@ -51,6 +50,7 @@ import { getActiveStreamingVariableScope } from '@/lib/shared/streaming/messageV
 import { useRapidAppendFlag } from '@/lib/shared/useRapidAppendFlag';
 import { useActiveTabId } from '@/store/selectors';
 import { useMqttComposer } from '../hooks/useMqttComposer';
+import { startMqttAssertionWatcher } from '../lib/mqttAssertions';
 import { MqttCodeButton } from './MqttCodeDialog';
 import { MQTT_BROKER_URL_FIELD_ID, MqttConnectionForm } from './MqttConnectionForm';
 import { MqttMessagesPanel } from './MqttMessagesPanel';
@@ -60,22 +60,7 @@ import {
   type MqttPublishSettings,
 } from './MqttPublishOptions';
 import { MqttSubscriptionsPanel } from './MqttSubscriptionsPanel';
-import { MQTT_GREEN } from './mqttUi';
-
-function DesktopOnlyPanel() {
-  return (
-    <div className="flex flex-1 items-center justify-center p-8">
-      <Floater radius="panel" className="max-w-md p-6 text-center space-y-3">
-        <h2 className="text-lg font-semibold text-sp-text">MQTT is a desktop-only feature</h2>
-        <p className="text-sm text-sp-muted">
-          The MQTT client opens raw TCP/TLS sockets to your broker, which the browser cannot do.
-          Download the Restura desktop app to publish and subscribe over MQTT.
-        </p>
-        <DesktopAppDownloadLink />
-      </Floater>
-    </div>
-  );
-}
+import { DesktopOnlyPanel, MQTT_GREEN } from './mqttUi';
 
 function MqttClient() {
   const isDesktop = hasCapability('mqtt.basic');
@@ -112,6 +97,7 @@ function MqttClient() {
   );
 
   useEffect(() => {
+    startMqttAssertionWatcher(); // app-wide, idempotent: covers background tabs (#936)
     if (activeTabId && isDesktop) ensureConnectionForTab(activeTabId);
   }, [activeTabId, ensureConnectionForTab, isDesktop]);
 
@@ -234,7 +220,7 @@ function MqttClient() {
       return;
     }
     // Broker URL, username, client id and last will may hold {{var}} tokens (#984, #890).
-    await mqttManager.connect(resolveMqttConnectFields(next, scope));
+    await connectMqttWithVariables(next, scope);
   };
 
   const handleDisconnect = async (): Promise<void> => {

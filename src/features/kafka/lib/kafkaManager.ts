@@ -55,6 +55,7 @@ import { isKafkaBrowse, type KafkaSubscribePayload, toBrowseSubscribe } from './
 import { type KafkaSecretField, kafkaSecretKey } from './kafkaSecretKeys';
 
 type KafkaEventKind = keyof typeof EVENT_PREFIX.kafka;
+type SecretVars = Parameters<ElectronKafkaAPI['produce']>[0]['secretVariables'];
 
 /** Everything but `message`, which is bound per subscribe. `connected` is never listened to but is cleared with the rest. */
 const LIFECYCLE_KINDS = [
@@ -136,11 +137,10 @@ export async function resolveRegistry(
 }
 
 /**
- * Resolve the persisted SASL block into its IPC shape. Sentinel-marked
- * password / static-token secrets go as the connection's broker-secret handle;
- * SecretRef handles for OAuth client secrets and AWS keys are forwarded as
- * handles. Both resolve only in main. Returns null when a required credential
- * is missing.
+ * Resolve the persisted SASL block into its IPC shape. Sentinel-marked password /
+ * static-token secrets go as the connection's broker-secret handle; OAuth client
+ * secret and AWS key SecretRefs go as handles. Both resolve only in main. Null
+ * when a required credential is missing.
  */
 async function resolveSasl(connectionId: string, sasl: KafkaSasl): Promise<KafkaSaslIpc | null> {
   if (isKafkaPasswordSasl(sasl)) {
@@ -282,7 +282,7 @@ class KafkaManager {
     channels: (id) => kafkaChannels(id, ['message']),
   });
 
-  async connect(connection: KafkaConnection): Promise<SessionResult> {
+  async connect(connection: KafkaConnection, vars?: SecretVars): Promise<SessionResult> {
     if (!hasCapability('kafka.basic')) {
       return { ok: false, error: 'Kafka is only available in the Restura desktop app.' };
     }
@@ -304,8 +304,7 @@ class KafkaManager {
       resolveError: 'Failed to resolve Kafka credentials',
       missingError: 'Missing SASL credentials or TLS material — re-enter credentials.',
       // Reconnecting with the same id must replace, not stack, renderer event
-      // handlers. Otherwise every broker event is processed once per prior
-      // connection attempt.
+      // handlers, or every broker event is processed once per prior attempt.
       bind: () => this.bindLifecycleListeners(id),
       unbind: () => this.lifecycle.unbind(id),
       dial: ({ auth, registry }) =>
@@ -317,6 +316,7 @@ class KafkaManager {
           ...(connection.idempotent ? { idempotent: true } : {}),
           ...(connection.transactionalId ? { transactionalId: connection.transactionalId } : {}),
           ...(registry ? { registry } : {}),
+          ...(vars ? { secretVariables: vars } : {}),
         }),
       dialError: 'Kafka connect failed',
       onConnected: () => {
@@ -348,6 +348,7 @@ class KafkaManager {
     /** Subject + version alternative to a numeric schema id (resolved in main). */
     valueSubject?: KafkaSubjectSelection;
     keySubject?: KafkaSubjectSelection;
+    secrets?: { secretVariables?: SecretVars; secretJson?: { key?: boolean; value?: boolean } };
   }): Promise<
     | { ok: true; ack: { topic: string; partition: number; offset: string; timestamp: number } }
     | { ok: false; error: string }
@@ -362,6 +363,7 @@ class KafkaManager {
       result = await api.kafka.produce({
         connectionId: params.connectionId,
         record: buildKafkaProduceRecord(params),
+        ...params.secrets,
         acks: params.acks,
         ...(params.compression && params.compression !== 'none'
           ? { compression: params.compression }

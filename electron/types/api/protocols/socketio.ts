@@ -1,4 +1,11 @@
 // Socket.IO IPC types (`window.electron.socketio`).
+import type { ProtocolSecretValue } from './shared';
+
+/**
+ * Desktop secret variables (#890) whose `{{name}}` tokens the payload still
+ * holds; Electron main resolves the SecretRefs right before the wire.
+ */
+type SecretVariables = Record<string, ProtocolSecretValue>;
 
 export interface SocketIoConnectIpcConfig {
   connectionId: string;
@@ -17,6 +24,7 @@ export interface SocketIoConnectIpcConfig {
   randomizationFactor?: number;
   timeout?: number;
   forceNew?: boolean;
+  secretVariables?: SecretVariables;
 }
 
 export interface SocketIoEmitIpcConfig {
@@ -29,6 +37,7 @@ export interface SocketIoEmitIpcConfig {
   volatile?: boolean;
   /** `false` → `socket.compress(false)`. */
   compress?: boolean;
+  secretVariables?: SecretVariables;
 }
 
 /** Reply to a server-requested acknowledgement surfaced as `serverAckId` on an event. */
@@ -36,6 +45,7 @@ export interface SocketIoReplyAckIpcConfig {
   connectionId: string;
   serverAckId: string;
   args: unknown[];
+  secretVariables?: SecretVariables;
 }
 
 export interface ElectronSocketIoAPI {

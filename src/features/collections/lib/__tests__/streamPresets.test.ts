@@ -226,24 +226,28 @@ describe('runner, docs, validation and exporters', () => {
     expect(buildDocModel(collection).operations).toHaveLength(1);
   });
 
-  it('v2.1 drops them with a report; Insomnia / Bruno emit named stubs and warn', async () => {
+  it('v2.1 drops them with a report; Insomnia / Bruno map WebSocket natively and stub Socket.IO', async () => {
     const postman = exportToPostmanV21(collection);
     expect(
       postman.report.entries
         .filter((e) => e.construct === 'non-http-request')
         .map((e) => e.itemName)
     ).toEqual(['Feed', 'Chat']);
-    expect(JSON.stringify(exportToInsomnia(collection))).toContain(
-      'Feed [WEBSOCKET — not supported in Insomnia]'
-    );
-    expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual(
-      expect.arrayContaining([
-        '1 WEBSOCKET request is exported as a non-runnable stub: "Feed"',
-        '1 SOCKETIO request is exported as a non-runnable stub: "Chat"',
-      ])
-    );
+    const insomnia = exportToInsomnia(collection);
+    expect(insomnia.resources.find((r) => r.name === 'Feed')?._type).toBe('websocket_request');
+    expect(JSON.stringify(insomnia)).toContain('Chat [SOCKETIO — not supported in Insomnia]');
+    expect(getCollectionExportWarnings(collection, 'insomnia')).toEqual([
+      'Insomnia export omits WebSocket reconnect and heartbeat options: "Feed"',
+      'Insomnia export omits WebSocket frame assertions: "Feed"',
+      'Insomnia export omits WebSocket messages beyond the first (Insomnia keeps one per request): "Feed"',
+      '1 SOCKETIO request is exported as a non-runnable stub: "Chat"',
+    ]);
     const bruno = await exportBrunoCollection(collection);
-    expect(bruno.warnings.map((w) => w.kind)).toEqual(['non-http-request', 'non-http-request']);
+    expect(bruno.warnings.map((w) => [w.kind, w.itemName])).toEqual([
+      ['lossy-field', 'Feed'],
+      ['lossy-field', 'Feed'],
+      ['non-http-request', 'Chat'],
+    ]);
   });
 
   it('the sidebar has a badge label for both kinds', () => {

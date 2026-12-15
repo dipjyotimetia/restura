@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
-import type { MqttConnection, MqttMessage } from '@/features/mqtt/store/useMqttStore';
+import {
+  type MqttConnection,
+  type MqttMessage,
+  useMqttStore,
+} from '@/features/mqtt/store/useMqttStore';
 import { formatClockTime } from '@/lib/shared/console-format';
 import { MqttMessagesPanel } from '../MqttMessagesPanel';
 
@@ -228,5 +232,33 @@ describe('MqttMessagesPanel detail', () => {
   it('keeps the fast message list out of the live region', () => {
     setup({ messages: [msg()] });
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'off');
+  });
+});
+
+describe('MqttMessagesPanel message assertions (#936)', () => {
+  const failed = {
+    status: 'failed' as const,
+    tests: [{ name: 'in range', passed: false, error: 'expected 200 to be within 0..100' }],
+    errors: [],
+  };
+
+  it('shows the per-message badge and the selected message results', () => {
+    const m = msg({ assertion: failed });
+    setup({ messages: [m], selected: m });
+    expect(screen.getByTestId('message-assertion-badge').textContent).toBe('✗ 0/1');
+    expect(screen.getByLabelText('Assertion results')).toBeTruthy();
+    expect(screen.getByText(/in range — expected 200/)).toBeTruthy();
+  });
+
+  it('writes the edited assertion config to the connection', () => {
+    const id = useMqttStore.getState().createConnection();
+    setup({ connection: { ...useMqttStore.getState().connections[id]!, messages: [] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Message assertions' }));
+    fireEvent.click(screen.getByRole('switch', { name: 'Enable message assertions' }));
+    expect(useMqttStore.getState().connections[id]?.messageAssertion).toEqual({
+      enabled: true,
+      script: '',
+    });
+    useMqttStore.getState().removeConnection(id);
   });
 });

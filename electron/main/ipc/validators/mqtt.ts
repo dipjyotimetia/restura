@@ -1,6 +1,6 @@
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { z } from 'zod';
-import { ConnectionIdSchema } from './core';
+import { ConnectionIdSchema, StreamingSecretVariablesSchema } from './core';
 
 // MQTT Schemas
 
@@ -194,6 +194,9 @@ export const MqttConnectSchema = z
     lwt: MqttLwtSchema.optional(),
     sessionExpiryInterval: z.number().int().nonnegative().max(UINT32).optional(),
     properties: MqttConnectPropertiesSchema.optional(),
+    // Desktop secret `{{vars}}` main substitutes into the broker URL, username,
+    // client id and Will topic / text payload (#890).
+    secretVariables: StreamingSecretVariablesSchema.optional(),
   })
   .refine((c) => c.clientId.length > 0 || (c.protocolVersion === 5 && c.cleanStart), {
     message: 'Client ID is required (an empty ID is only allowed on MQTT 5 with Clean Start)',
@@ -213,6 +216,9 @@ const MqttPublishFields = {
   contentType: z.string().max(256).optional(),
   // §3.3.2.3.2 — true = payload is UTF-8 character data.
   payloadFormatIndicator: z.boolean().optional(),
+  // Desktop secret `{{vars}}` main substitutes into the topic, text payload,
+  // user properties, content type and response topic (#890).
+  secretVariables: StreamingSecretVariablesSchema.optional(),
 };
 
 export const MqttPublishSchema = z
