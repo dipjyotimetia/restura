@@ -330,6 +330,20 @@ Opens an encrypted share link, or a `.restura-share.json` share file, and writes
 
 Exit codes: `0` when the collection was written, `2` on any error (not a share link, no key, a wrong key or a tampered share, an expired or unknown share, a download the SSRF guard refuses, or an existing output file without `--force`). Error messages never contain the key.
 
+## `restura migration inspect`
+
+```bash
+restura migration inspect <source> [--format json|markdown] [--exclusions <file>] [--strict]
+```
+
+A read-only compatibility report for a local Postman export (v2.0 / v2.1 JSON, a v3 JSON or YAML document, a v3 folder or a v3 `.zip`). It sends no request, runs no script and contacts no share, URL or bucket. `<source>` is a path relative to the working directory, which is the input root: absolute, drive-letter, remote (`scheme://`) and `..` paths outside the root are refused, and so are symlinks, including a symlink inside a v3 folder.
+
+Each request or unsupported item is listed once, with a `status` (`candidate`, `blocked` or `unknown`), a `reason` code and the importer's own reason codes (`diagnostics`, e.g. `unsupported-item-kind`). An item is identified by its declared Postman ID (`postman:<uuid>`, single JSON documents only) or by its pointer into the ordered source tree (`item:/0/2`), never by its name. A diagnostic whose item name several items share is listed under `unattributedDiagnostics` with every candidate, and those items are `unknown`. Reports carry no names, URLs, scripts, values or absolute paths. Nothing is verified in this release: a static candidate is not a pass, and a report with no eligible items says so (`verificationReason: "no-eligible-items"`).
+
+`--exclusions <file>` takes a relative JSON file `{ "exclusions": [{ "id", "explanation", "approver" }] }`. An excluded item stays in the report and in `totals.declared` with its exclusion shown; it no longer blocks. An unknown or repeated ID is an input error. See [`cli/MIGRATION.md`](https://github.com/dipjyotimetia/restura/blob/main/cli/MIGRATION.md).
+
+Exit codes: `0` when a report was written (without `--strict`); with `--strict`, `1` when an item that is not excluded is blocked and `2` when nothing blocks but nothing is verified, including an empty collection or one whose every item is excluded; `3`, with or without `--strict`, for input that could not be inspected (a refused path or symlink, a missing, unreadable, corrupt, oversized or non-Postman input, or an invalid exclusions file), with a `{ "verdict": "invalid-input", "error": { "input", "code" } }` report on stdout; `2` for a bad flag or an internal error.
+
 ## Exit codes
 
 | Code | Meaning |
