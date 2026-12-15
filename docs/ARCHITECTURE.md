@@ -2,6 +2,8 @@
 
 ## Overview
 
+For a guided tour with lifecycle diagrams and runnable TLA+ examples, see the [state-machine learning guide](learning/README.md) and [executable models](learning/models/README.md).
+
 Restura is a multi-protocol API testing client that ships to three targets from one codebase: a **web application** (Cloudflare Pages + Workers), a **self-hostable Node/Docker server**, and an **Electron desktop app**. The same Vite-built React SPA is the renderer for all three; only the transport layer differs (chosen at runtime by `isElectron()`). The two HTTP backends — the Cloudflare Worker and the Node/Docker server — share a single Hono app via the `createApp(deps)` factory (see ADR 0009).
 
 ---
