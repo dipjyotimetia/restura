@@ -54,7 +54,7 @@ describe('regression verify', () => {
       (raw: string) => raw.replace('"schemaVersion": 1', '"schemaVersion": 2'),
     ],
     ['invalid-case', (raw: string) => raw.replace('"revision": 1', '"revision": 0')],
-    ['duplicate-key', (raw: string) => raw.replace('{', '{"caseId":"shadowed",')],
+    ['duplicate-key', (raw: string) => raw.replace(/^\{/, '{"caseId":"shadowed",')],
   ])('exits 2 with %s through the command', async (reason, edit) => {
     const target = join(scratch, `${reason}.json`);
     await writeFile(target, edit(await readFile(fixture('broken.json'), 'utf8')));

@@ -139,20 +139,17 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
   let invalidNumber = false;
   try {
     text = new TextDecoder('utf-8', { fatal: true }).decode(input.bytes);
-    document = JSON.parse(
-      text,
-      (_key: string, value: unknown, context?: { source?: string }) => {
-        if (
-          typeof value === 'number' &&
-          (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
-        ) {
-          // Check the original token, not only Number: a decimal or exponent
-          // can round to a safe integer before the reviver receives it.
-          invalidNumber = true;
-        }
-        return value;
+    document = JSON.parse(text, (_key: string, value: unknown, context?: { source?: string }) => {
+      if (
+        typeof value === 'number' &&
+        (!Number.isSafeInteger(value) || !/^(?:0|-?[1-9][0-9]*)$/.test(context?.source ?? ''))
+      ) {
+        // Check the original token, not only Number: a decimal or exponent
+        // can round to a safe integer before the reviver receives it.
+        invalidNumber = true;
       }
-    );
+      return value;
+    });
   } catch {
     return { verdict: 'not-verified', reason: 'invalid-json' };
   }
