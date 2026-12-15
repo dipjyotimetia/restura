@@ -28,22 +28,66 @@ type Start = Pick<
 export interface StartReceipt {
   readonly executionId: string;
   readonly actionDigest: string;
+  readonly actorId: string;
   readonly targetId: string;
+  readonly method: 'GET' | 'HEAD';
   readonly policyRevision: string;
   readonly receiptId: string;
 }
 
+/** What happened to the upstream send, as reported to the terminal audit event. */
+export type ManagedOutcome = 'returned' | 'uncertain' | 'policy-denied';
+
+/**
+ * Fixed reason codes. None of them echoes input, so they are safe to export as audit or
+ * report metadata. A receipt only evidences the sink's acknowledgment of the start event;
+ * it never proves that a send completed or that an assertion passed.
+ */
+export type ManagedDenialReason =
+  /** Action fields are malformed (ID, digest, method or target URL). */
+  | 'action_invalid'
+  /** No usable workload or operator identity was supplied. */
+  | 'identity_unavailable'
+  /** The gate itself is misconfigured (for example an out-of-range audit timeout). */
+  | 'config_invalid'
+  /** The execution ID was already claimed; a duplicate never grants a new send. */
+  | 'already_attempted'
+  /** The claim store failed, so the execution could not be reserved. */
+  | 'claim_failed'
+  /** No verified policy is available, or the policy source failed. */
+  | 'policy_absent'
+  /** The verified policy is malformed or has an ambiguous target record. */
+  | 'policy_invalid'
+  /** The verified policy has expired. */
+  | 'policy_expired'
+  /** The policy does not authorise this exact target and method. */
+  | 'target_denied'
+  /** The audit sink did not acknowledge the start event before the deadline. */
+  | 'receipt_timeout'
+  /** The audit sink adapter failed or returned an unusable answer. */
+  | 'receipt_unconfirmed'
+  /** The receipt does not match this execution, action, target, method or policy revision. */
+  | 'receipt_mismatch'
+  /** The receipt could not be durably associated with the run before sending. */
+  | 'receipt_unrecorded'
+  /** Policy changed (revision, scope, expiry) between authorisation and dispatch. */
+  | 'policy_changed'
+  /** The send was attempted but its completion is not evidenced. */
+  | 'dispatch_unconfirmed';
+
 export type ManagedResult<T> =
   | { readonly status: 'dispatched'; readonly value: T; readonly receiptId: string }
+  | { readonly status: 'not_verified'; readonly reason: ManagedDenialReason }
   | {
+      /**
+       * The terminal audit event was not acknowledged. `outcome` still says whether
+       * staging was reached, and `receiptId` links the run to its start receipt, so a
+       * sent-but-unaudited run stays distinguishable from a denied one. Never a pass.
+       */
       readonly status: 'not_verified';
-      readonly reason:
-        | 'action_invalid'
-        | 'already_attempted'
-        | 'policy_denied'
-        | 'audit_start_unconfirmed'
-        | 'dispatch_unconfirmed'
-        | 'audit_terminal_incomplete';
+      readonly reason: 'audit_terminal_incomplete';
+      readonly outcome: ManagedOutcome;
+      readonly receiptId: string;
     };
 
 export interface ManagedGateDeps<T> {
@@ -64,7 +108,7 @@ export interface ManagedGateDeps<T> {
    */
   readonly dispatch: (action: ManagedAction) => Promise<T>;
   readonly acknowledgeTerminal: (
-    event: Start & { readonly outcome: 'returned' | 'uncertain' | 'policy-denied' },
+    event: Start & { readonly outcome: ManagedOutcome },
     signal: AbortSignal
   ) => Promise<boolean>;
   readonly auditTimeoutMs: number;
@@ -89,6 +133,8 @@ function canonicalTarget(value: string): boolean {
   }
 }
 
+class AuditDeadline extends Error {}
+
 async function auditWithin<T>(
   timeoutMs: number,
   fn: (signal: AbortSignal) => Promise<T>
@@ -101,7 +147,7 @@ async function auditWithin<T>(
       new Promise<never>((_, reject) => {
         timer = setTimeout(() => {
           controller.abort();
-          reject(new Error('Audit deadline exceeded'));
+          reject(new AuditDeadline('Audit deadline exceeded'));
         }, timeoutMs);
       }),
     ]);
@@ -110,32 +156,43 @@ async function auditWithin<T>(
   }
 }
 
-function allowedRevision<T>(action: ManagedAction, deps: ManagedGateDeps<T>): string | undefined {
+type PolicyDecision =
+  | { readonly allowed: true; readonly revision: string }
+  | {
+      readonly allowed: false;
+      readonly reason: 'policy_absent' | 'policy_invalid' | 'policy_expired' | 'target_denied';
+    };
+
+function decide<T>(action: ManagedAction, deps: ManagedGateDeps<T>): PolicyDecision {
   try {
     const policy = deps.readVerifiedPolicy();
+    if (!policy) return { allowed: false, reason: 'policy_absent' };
     const now = deps.now();
     if (
-      !policy ||
       !validId(policy.revision) ||
       !Number.isFinite(now) ||
       !Number.isFinite(policy.expiresAt) ||
-      policy.expiresAt <= now
+      !Array.isArray(policy.stagingTargets)
     ) {
-      return undefined;
+      return { allowed: false, reason: 'policy_invalid' };
     }
+    if (policy.expiresAt <= now) return { allowed: false, reason: 'policy_expired' };
     const records = policy.stagingTargets.filter((target) => target.id === action.targetId);
+    if (records.length > 1) return { allowed: false, reason: 'policy_invalid' };
     const target = records[0];
     if (
-      records.length === 1 &&
-      target?.url === action.url &&
+      target !== undefined &&
+      target.url === action.url &&
+      Array.isArray(target.methods) &&
       target.methods.includes(action.method)
     ) {
-      return policy.revision;
+      return { allowed: true, revision: policy.revision };
     }
+    return { allowed: false, reason: 'target_denied' };
   } catch {
     // Neither a policy source error nor a malformed runtime record grants access.
+    return { allowed: false, reason: 'policy_absent' };
   }
-  return undefined;
 }
 
 export async function executeManagedStaging<T>(
@@ -145,23 +202,30 @@ export async function executeManagedStaging<T>(
   // Pick the fields explicitly; never spread possibly credential-bearing input into audit.
   const { executionId, actionDigest, actorId, targetId, method, url } = input;
   if (
-    ![executionId, actorId, targetId].every(validId) ||
+    ![executionId, targetId].every(validId) ||
     !/^[a-f0-9]{64}$/.test(actionDigest) ||
     (method !== 'GET' && method !== 'HEAD') ||
     !canonicalTarget(url)
   ) {
     return { status: 'not_verified', reason: 'action_invalid' };
   }
+  if (!validId(actorId)) return { status: 'not_verified', reason: 'identity_unavailable' };
+  // Validate configuration before claiming, so a misconfigured gate does not burn the ID.
+  const timeout = deps.auditTimeoutMs;
+  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 30_000) {
+    return { status: 'not_verified', reason: 'config_invalid' };
+  }
   const action = Object.freeze({ executionId, actionDigest, actorId, targetId, method, url });
-  const policyRevision = allowedRevision(action, deps);
-  if (!policyRevision) return { status: 'not_verified', reason: 'policy_denied' };
+  const decision = decide(action, deps);
+  if (!decision.allowed) return { status: 'not_verified', reason: decision.reason };
+  const policyRevision = decision.revision;
 
   try {
     if (deps.claimExecution(executionId) !== true) {
       return { status: 'not_verified', reason: 'already_attempted' };
     }
   } catch {
-    return { status: 'not_verified', reason: 'already_attempted' };
+    return { status: 'not_verified', reason: 'claim_failed' };
   }
 
   const event = Object.freeze({
@@ -172,42 +236,57 @@ export async function executeManagedStaging<T>(
     method,
     policyRevision,
   });
-  const timeout = deps.auditTimeoutMs;
-  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > 30_000) {
-    return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
-  }
 
+  let receipt: StartReceipt;
+  try {
+    receipt = await auditWithin(timeout, (signal) => deps.acknowledgeStart(event, signal));
+  } catch (error) {
+    return {
+      status: 'not_verified',
+      reason: error instanceof AuditDeadline ? 'receipt_timeout' : 'receipt_unconfirmed',
+    };
+  }
   let receiptId: string;
   try {
-    const receipt = await auditWithin(timeout, (signal) => deps.acknowledgeStart(event, signal));
     if (
+      typeof receipt !== 'object' ||
+      receipt === null ||
       receipt.executionId !== executionId ||
       receipt.actionDigest !== actionDigest ||
+      receipt.actorId !== actorId ||
       receipt.targetId !== targetId ||
+      receipt.method !== method ||
       receipt.policyRevision !== policyRevision ||
       !validId(receipt.receiptId)
     ) {
-      return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
+      return { status: 'not_verified', reason: 'receipt_mismatch' };
     }
     receiptId = receipt.receiptId;
     const safeReceipt = Object.freeze({
       executionId,
       actionDigest,
+      actorId,
       targetId,
+      method,
       policyRevision,
       receiptId,
     });
     if (deps.recordReceipt(safeReceipt) !== true) {
-      return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
+      return { status: 'not_verified', reason: 'receipt_unrecorded' };
     }
   } catch {
-    return { status: 'not_verified', reason: 'audit_start_unconfirmed' };
+    return { status: 'not_verified', reason: 'receipt_unrecorded' };
   }
 
+  // Recheck against a clock read after the audit wait; any change requires a new decision.
   let result: ManagedResult<T>;
-  let outcome: 'returned' | 'uncertain' | 'policy-denied';
-  if (allowedRevision(action, deps) !== policyRevision) {
-    result = { status: 'not_verified', reason: 'policy_denied' };
+  let outcome: ManagedOutcome;
+  const recheck = decide(action, deps);
+  if (!recheck.allowed || recheck.revision !== policyRevision) {
+    result = {
+      status: 'not_verified',
+      reason: recheck.allowed ? 'policy_changed' : recheck.reason,
+    };
     outcome = 'policy-denied';
   } else {
     try {
@@ -218,16 +297,22 @@ export async function executeManagedStaging<T>(
       outcome = 'uncertain';
     }
   }
+  const incomplete = {
+    status: 'not_verified',
+    reason: 'audit_terminal_incomplete',
+    outcome,
+    receiptId,
+  } as const;
   try {
     if (
       (await auditWithin(timeout, (signal) =>
         deps.acknowledgeTerminal(Object.freeze({ ...event, outcome }), signal)
       )) !== true
     ) {
-      return { status: 'not_verified', reason: 'audit_terminal_incomplete' };
+      return incomplete;
     }
   } catch {
-    return { status: 'not_verified', reason: 'audit_terminal_incomplete' };
+    return incomplete;
   }
   return result;
 }
