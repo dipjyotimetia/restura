@@ -8,7 +8,8 @@ import {
 } from '@shared/protocol/kafka-sasl-policy';
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { z } from 'zod';
-import { ConnectionIdSchema } from './core';
+import { ConnectionIdSchema, StreamingSecretVariablesSchema } from './core';
+import { KafkaDataFieldSchema } from './kafka-data-fields';
 import {
   KafkaOptionalStoredSecretSchema,
   KafkaSecretValueSchema,
@@ -250,6 +251,8 @@ export const KafkaConnectSchema = z
     idempotent: z.boolean().optional(),
     transactionalId: z.string().min(1).max(256).optional(),
     registry: KafkaRegistrySchema.optional(),
+    // Desktop secret `{{vars}}` in the brokers / SASL username (#890): see kafka-secret-template.
+    secretVariables: StreamingSecretVariablesSchema.optional(),
   })
   .refine((cfg) => cfg.transactionalId === undefined || cfg.idempotent === true, {
     message: 'Producer transactions require idempotent mode.',
@@ -291,23 +294,6 @@ export const KafkaTopicSchema = z
 // queueing a 1GB string over IPC.
 const KAFKA_MAX_VALUE_BYTES = 10 * 1024 * 1024;
 const KAFKA_MAX_KEY_BYTES = 1 * 1024 * 1024;
-
-const strictBase64 = (max: number) =>
-  z
-    .string()
-    .max(max)
-    .refine(
-      (value) =>
-        value.length % 4 === 0 &&
-        /^(?:[A-Za-z0-9+/]{4})*(?:[A-Za-z0-9+/]{2}==|[A-Za-z0-9+/]{3}=)?$/.test(value),
-      'Invalid Base64 payload'
-    );
-
-const KafkaDataFieldSchema = (max: number) =>
-  z.discriminatedUnion('encoding', [
-    z.object({ encoding: z.literal('utf8'), data: z.string().max(max) }).strict(),
-    z.object({ encoding: z.literal('base64'), data: strictBase64(max) }).strict(),
-  ]);
 
 // Registry subject names are free-form strings; cap length and forbid control
 // characters (they are interpolated into registry REST paths, URL-encoded).
@@ -401,6 +387,9 @@ const KafkaSendOptionsSchema = z.object({
 
 export const KafkaProduceSchema = KafkaSendOptionsSchema.extend({
   record: KafkaProduceRecordSchema,
+  // Desktop secret `{{vars}}` in the record's text fields (#890): see kafka-secret-template.
+  secretVariables: StreamingSecretVariablesSchema.optional(),
+  secretJson: z.object({ key: z.boolean().optional(), value: z.boolean().optional() }).optional(),
 });
 
 export const KafkaProduceBatchSchema = KafkaSendOptionsSchema.extend({

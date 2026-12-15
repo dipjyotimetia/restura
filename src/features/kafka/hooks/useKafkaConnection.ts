@@ -272,8 +272,20 @@ export function useKafkaConnection() {
     // collection preset, #984, #890); resolve them at connect time, in the scope
     // pinned above — the stored connection stays unresolved.
     const resolved = resolveKafkaConnectFields(fresh, scope);
+    if (resolved.refusal) {
+      const error = `Not connected: ${resolved.refusal}`;
+      useKafkaStore
+        .getState()
+        .addMessage(id, { direction: 'system', topic: '', value: error, error });
+      return;
+    }
     warnUnresolved(id, '', resolved.unresolved);
-    await kafkaManager.connect(resolved.connection);
+    // Desktop secret tokens stay in the fields; main resolves them (#890).
+    if (resolved.secretVariables) {
+      await kafkaManager.connect(resolved.connection, resolved.secretVariables);
+    } else {
+      await kafkaManager.connect(resolved.connection);
+    }
   };
 
   const disconnect = async (): Promise<void> => {

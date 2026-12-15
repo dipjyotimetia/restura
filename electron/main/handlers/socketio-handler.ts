@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Agent as HttpAgent } from 'node:http';
 import { Agent as HttpsAgent } from 'node:https';
+import type { ProtocolSecretValue as SecretVariable } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import { SOCKETIO_RESERVED_EVENTS, socketioChannels } from '@shared/socketio-constants';
 import { prepareIncomingArgs, SOCKETIO_MAX_INCOMING_BYTES } from '@shared/socketio-payload';
@@ -29,7 +30,17 @@ import {
   resolvePolicyTransport,
 } from '../security/policy-transport';
 import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import {
+  redactDeep,
+  resolveSecretSubstitution,
+  secretVariableError,
+} from '../security/secret-substitution';
+import {
+  createGrowingSecretRedactor,
+  type GrowingSecretRedactor,
+} from '../security/ws-handshake-auth';
 import { createPinnedPollingTransport } from './socketio-pinned-polling';
+import { substituteSocketIoConnect } from './socketio-secret-vars';
 
 const log = createLogger('socketio');
 
@@ -87,6 +98,10 @@ interface ActiveSocketIO {
   serverAcks: Map<string, (...args: unknown[]) => void>;
   /** Pinned-DNS agent backing every transport for this connection; destroyed on teardown. */
   agent: HttpAgent | HttpsAgent;
+  /** Scrubs every desktop secret this connection resolved (connect, emits, acks — #890). */
+  redactor: GrowingSecretRedactor;
+  /** Emits and ack replies go out in call order even while one awaits a secret (#890). */
+  sendChain: Promise<unknown>;
 }
 
 /** Tear down a connection's transport + timers + pinned agent. */
@@ -124,12 +139,48 @@ function connectErrorMessage(err: Error & { description?: { message?: unknown } 
     : err.message;
 }
 
+type SendResult = { success: boolean; error?: string };
+type SecretVariables = Record<string, SecretVariable>;
+
+/** Run `send` after every earlier emit / ack reply of this connection settled (#890). */
+function inOrder(entry: ActiveSocketIO, send: () => Promise<SendResult>): Promise<SendResult> {
+  const result = entry.sendChain.then(send, send);
+  entry.sendChain = result.catch(() => undefined);
+  return result;
+}
+
+/**
+ * The event name and args with desktop secret variables (#890) substituted, the
+ * plaintext added to the connection's redactor before anything is sent (an
+ * instant echo must already be scrubbed). Plain sends pass through unchanged.
+ */
+async function resolveSend(
+  entry: ActiveSocketIO,
+  ownerId: number,
+  config: { eventName: string; args: unknown[]; secretVariables?: SecretVariables | undefined }
+): Promise<{ ok: true; value: [string, unknown[]] } | { ok: false; error: string }> {
+  if (!config.secretVariables) return { ok: true, value: [config.eventName, config.args] };
+  let sub: Awaited<ReturnType<typeof resolveSecretSubstitution>>;
+  try {
+    sub = await resolveSecretSubstitution(config.secretVariables);
+  } catch (err) {
+    return { ok: false, error: secretVariableError(err) };
+  }
+  const value: [string, unknown[]] = [sub.text(config.eventName), sub.deep(config.args)];
+  entry.redactor.add(sub.secrets);
+  // The connection may have gone while the secret resolved.
+  const current = activeConnections.getForOwner(entry.connectionId, ownerId);
+  if (current !== entry || !entry.socket.connected) return { ok: false, error: 'Not connected' };
+  return { ok: true, value };
+}
+
 export function registerSocketIoHandlerIPC(): void {
   // socketio:connect is handled manually so we can capture event.sender.id
   // and target IPC emissions to the originating renderer window.
   ipcMain.handle(IPC.socketio.connect, async (event, rawConfig: unknown) => {
     assertTrustedSender(IPC.socketio.connect, event);
-    const config = validateIpcInput(SocketIoConnectSchema, rawConfig, IPC.socketio.connect);
+    const validated = validateIpcInput(SocketIoConnectSchema, rawConfig, IPC.socketio.connect);
+    let config = validated;
     const connectionId = config.connectionId;
     const webContentsId = event.sender.id;
 
@@ -163,7 +214,32 @@ export function registerSocketIoHandlerIPC(): void {
     const claim = activeConnections.reserveClaim(connectionId, event.sender);
     if (!claim) return { success: false, error: 'Not connected' };
 
+    // Scrubs desktop secrets (#890) from everything sent back to the renderer.
+    const redactor = createGrowingSecretRedactor();
+    const redact = redactor.redact;
+
     try {
+      if (validated.secretVariables) {
+        // After the rate / capacity gates (no free keychain or vault lookups)
+        // and BEFORE the SSRF check, which must see the final URL.
+        try {
+          const sub = await resolveSecretSubstitution(validated.secretVariables);
+          redactor.add(sub.secrets);
+          config = substituteSocketIoConnect(validated, sub);
+          policyConfig = resolveSocketIoExecutionPolicy({
+            url: config.url,
+            timeout: config.timeout,
+          });
+          assertPinnedFetchCanHonorPolicy(policyConfig);
+        } catch (err) {
+          if (!activeConnections.isClaimLive(claim))
+            return { success: false, error: 'Not connected' };
+          return { success: false, error: redact(secretVariableError(err)) };
+        }
+        if (!activeConnections.isClaimLive(claim))
+          return { success: false, error: 'Not connected' };
+      }
+
       // Resolve + validate once, then PIN every transport to that IP. socket.io
       // re-resolves DNS on connect (and on each reconnect), so a one-shot
       // pre-flight check leaves a rebind/TOCTOU window open — matching the WS and
@@ -181,7 +257,7 @@ export function registerSocketIoHandlerIPC(): void {
       } catch (err) {
         return {
           success: false,
-          error: err instanceof Error ? err.message : 'URL rejected by SSRF policy',
+          error: redact(err instanceof Error ? err.message : 'URL rejected by SSRF policy'),
         };
       }
 
@@ -244,6 +320,8 @@ export function registerSocketIoHandlerIPC(): void {
           pendingAcks: new Map(),
           serverAcks: new Map(),
           agent,
+          redactor,
+          sendChain: Promise.resolve(),
         };
 
         socket.on('connect', () => {
@@ -259,7 +337,7 @@ export function registerSocketIoHandlerIPC(): void {
             // "reconnecting" instead of a transient, actionable "disconnected".
             const willReconnect = socket.active && socket.io.reconnection();
             emitTo(webContentsId, socketioChannels.close(connectionId), {
-              reason,
+              reason: redact(reason),
               willReconnect,
             });
             // Terminal (server-initiated disconnect, or reconnection off, so no
@@ -271,12 +349,12 @@ export function registerSocketIoHandlerIPC(): void {
 
         socket.on('connect_error', (err: Error) => {
           if (activeConnections.get(connectionId, webContentsId) !== entry) return;
-          log.warn('connect error', { connectionId, error: err.message });
+          log.warn('connect error', { connectionId, error: redact(err.message) });
           // False for a middleware refusal (the socket deactivates) or with
           // reconnection off: the renderer must stop showing "connecting".
           const willRetry = socket.active && socket.io.reconnection();
           emitTo(webContentsId, socketioChannels.error(connectionId), {
-            message: connectErrorMessage(err),
+            message: redact(connectErrorMessage(err)),
             willRetry,
           });
           // Nothing will retry: release the entry (and its socket + pinned
@@ -318,9 +396,10 @@ export function registerSocketIoHandlerIPC(): void {
               if (oldest !== undefined) entry.serverAcks.delete(oldest);
             }
           }
+          // A server reflecting a resolved secret must not hand it to the renderer.
           emitTo(webContentsId, socketioChannels.event(connectionId), {
-            eventName,
-            args,
+            eventName: redact(eventName),
+            args: redactor.active ? redactDeep(args, redact) : args,
             ...(serverAckId ? { serverAckId } : {}),
           });
         });
@@ -335,7 +414,7 @@ export function registerSocketIoHandlerIPC(): void {
 
         return { success: true };
       } catch (err) {
-        const message = err instanceof Error ? err.message : 'Failed to connect';
+        const message = redact(err instanceof Error ? err.message : 'Failed to connect');
         log.warn('connect failed', { connectionId, error: message });
         return {
           success: false,
@@ -357,46 +436,53 @@ export function registerSocketIoHandlerIPC(): void {
       if (!entry.socket.connected) {
         return { success: false, error: 'Socket is not currently connected' };
       }
+      return inOrder(entry, async () => {
+        const resolved = await resolveSend(entry, event.sender.id, config);
+        if (!resolved.ok) return { success: false, error: resolved.error };
+        const [eventName, args] = resolved.value;
+        try {
+          // Per-emit modifiers (SIO-5). Both return the socket with a one-shot flag set.
+          let emitter: Socket = entry.socket;
+          if (config.volatile) emitter = emitter.volatile;
+          if (config.compress === false) emitter = emitter.compress(false);
+          if (config.ackId) {
+            const ackId = config.ackId;
+            const timeoutMs = config.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
+            const webContentsId = entry.webContentsId;
 
-      try {
-        // Per-emit modifiers (SIO-5). Both return the socket with a one-shot flag set.
-        let emitter: Socket = entry.socket;
-        if (config.volatile) emitter = emitter.volatile;
-        if (config.compress === false) emitter = emitter.compress(false);
-        if (config.ackId) {
-          const ackId = config.ackId;
-          const timeoutMs = config.ackTimeoutMs ?? DEFAULT_ACK_TIMEOUT_MS;
-          const webContentsId = entry.webContentsId;
+            const timeoutHandle = setTimeout(() => {
+              entry.pendingAcks.delete(ackId);
+              emitTo(webContentsId, socketioChannels.ack(entry.connectionId), {
+                ackId,
+                error: 'timeout',
+              });
+            }, timeoutMs);
+            entry.pendingAcks.set(ackId, timeoutHandle);
 
-          const timeoutHandle = setTimeout(() => {
-            entry.pendingAcks.delete(ackId);
-            emitTo(webContentsId, socketioChannels.ack(entry.connectionId), {
-              ackId,
-              error: 'timeout',
+            emitter.emit(eventName, ...args, (...ackArgs: unknown[]) => {
+              const handle = entry.pendingAcks.get(ackId);
+              if (handle === undefined) return; // already timed out
+              clearTimeout(handle);
+              entry.pendingAcks.delete(ackId);
+              const { args: replyArgs } = prepareIncomingArgs(ackArgs);
+              emitTo(webContentsId, socketioChannels.ack(entry.connectionId), {
+                ackId,
+                args: entry.redactor.active
+                  ? redactDeep(replyArgs, entry.redactor.redact)
+                  : replyArgs,
+              });
             });
-          }, timeoutMs);
-          entry.pendingAcks.set(ackId, timeoutHandle);
-
-          emitter.emit(config.eventName, ...config.args, (...ackArgs: unknown[]) => {
-            const handle = entry.pendingAcks.get(ackId);
-            if (handle === undefined) return; // already timed out
-            clearTimeout(handle);
-            entry.pendingAcks.delete(ackId);
-            emitTo(webContentsId, socketioChannels.ack(entry.connectionId), {
-              ackId,
-              args: prepareIncomingArgs(ackArgs).args,
-            });
-          });
-        } else {
-          emitter.emit(config.eventName, ...config.args);
+          } else {
+            emitter.emit(eventName, ...args);
+          }
+          return { success: true };
+        } catch (err) {
+          return {
+            success: false,
+            error: entry.redactor.redact(err instanceof Error ? err.message : 'Emit failed'),
+          };
         }
-        return { success: true };
-      } catch (err) {
-        return {
-          success: false,
-          error: err instanceof Error ? err.message : 'Emit failed',
-        };
-      }
+      });
     })
   );
 
@@ -408,20 +494,30 @@ export function registerSocketIoHandlerIPC(): void {
       async (config, event) => {
         const entry = activeConnections.getForOwner(config.connectionId, event.sender.id);
         if (!entry) return { success: false, error: 'Not connected' };
-        const ack = entry.serverAcks.get(config.serverAckId);
-        if (!ack) {
+        if (!entry.serverAcks.has(config.serverAckId)) {
           return { success: false, error: 'Acknowledgement already answered or expired' };
         }
-        entry.serverAcks.delete(config.serverAckId);
-        try {
-          ack(...config.args);
-          return { success: true };
-        } catch (err) {
-          return {
-            success: false,
-            error: err instanceof Error ? err.message : 'Ack reply failed',
-          };
-        }
+        return inOrder(entry, async () => {
+          const resolved = await resolveSend(entry, event.sender.id, {
+            eventName: '',
+            ...config,
+          });
+          if (!resolved.ok) return { success: false, error: resolved.error };
+          const ack = entry.serverAcks.get(config.serverAckId);
+          if (!ack) {
+            return { success: false, error: 'Acknowledgement already answered or expired' };
+          }
+          entry.serverAcks.delete(config.serverAckId);
+          try {
+            ack(...resolved.value[1]);
+            return { success: true };
+          } catch (err) {
+            return {
+              success: false,
+              error: entry.redactor.redact(err instanceof Error ? err.message : 'Ack reply failed'),
+            };
+          }
+        });
       }
     )
   );

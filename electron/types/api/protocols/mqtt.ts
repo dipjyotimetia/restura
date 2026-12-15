@@ -1,6 +1,7 @@
 // MQTT — desktop-only pub/sub over mqtt:// (TCP), mqtts:// (TLS) and MQTT over
 // WebSocket (ws:// / wss://).
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import type { ProtocolSecretValue } from './shared';
 
 export type MqttProtocolVersion = 4 | 5; // 4 = MQTT 3.1.1, 5 = MQTT 5.0
 export type MqttQoS = 0 | 1 | 2;
@@ -74,6 +75,8 @@ export interface MqttConnectIpc {
   lwt?: MqttLwtIpc;
   sessionExpiryInterval?: number;
   properties?: MqttConnectPropertiesIpc;
+  /** Desktop secret `{{vars}}` main substitutes at connect time (#890). */
+  secretVariables?: Record<string, ProtocolSecretValue>;
 }
 
 /** Payload of the CONNECTED event (CONNACK). */
@@ -135,6 +138,8 @@ export interface MqttPublishIpc {
   responseTopic?: string;
   correlationData?: string;
   correlationDataEncoding?: MqttBinaryEncoding;
+  /** Desktop secret `{{vars}}` main substitutes at publish time (#890). */
+  secretVariables?: Record<string, ProtocolSecretValue>;
 }
 
 export interface MqttPublishAck {

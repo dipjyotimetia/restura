@@ -2,6 +2,7 @@ import { redactVariableValue } from '@shared/collections/postman/text-redaction'
 import type { AuthType, Collection, CollectionItem, Environment } from '@/types';
 import type { BrunoExportWarning } from './bruno-exporter';
 import { listNames } from './importers/protocolDowngrades';
+import { streamExportLosses } from './streamExportLosses';
 
 /** Auth types `convertAuthToInsomnia` cannot carry; they export as no-auth. */
 const INSOMNIA_DROPPED_AUTH: Partial<Record<AuthType, string>> = {
@@ -77,7 +78,12 @@ export function getCollectionExportWarnings(
         continue;
       }
       if (!item.request) continue;
-      if (item.request.type !== 'http' && format !== 'opencollection') {
+      const request = item.request;
+      if (format === 'insomnia' && (request.type === 'grpc' || request.type === 'websocket')) {
+        for (const loss of streamExportLosses(request, 'insomnia')) {
+          named.add(`Insomnia export omits ${loss}`, item.name);
+        }
+      } else if (item.request.type !== 'http' && format !== 'opencollection') {
         const type = item.request.type.toUpperCase();
         named.add(`stub:${type}`, item.name, (count) => stubHead(type, count));
       }
@@ -116,8 +122,9 @@ export function getCollectionExportWarnings(
 }
 
 /**
- * Bruno export warnings as user-facing lines: per-request stub warnings fold
- * into one line per protocol that names every request; the rest pass through.
+ * Bruno export warnings as user-facing lines: per-request stub and lossy-field
+ * warnings fold into one line per protocol / lost field that names every
+ * request; the rest pass through.
  */
 export function summarizeBrunoExportWarnings(warnings: readonly BrunoExportWarning[]): string[] {
   const named = new NamedWarnings();
@@ -127,9 +134,11 @@ export function summarizeBrunoExportWarnings(warnings: readonly BrunoExportWarni
       const type = warning.requestType.toUpperCase();
       named.add(type, warning.itemName, (count) =>
         count === 1
-          ? `1 ${type} request is exported as a URL-only stub (Bruno .bru is HTTP-only)`
-          : `${count} ${type} requests are exported as URL-only stubs (Bruno .bru is HTTP-only)`
+          ? `1 ${type} request is exported as a URL-only stub (Bruno has no such request type)`
+          : `${count} ${type} requests are exported as URL-only stubs (Bruno has no such request type)`
       );
+    } else if (warning.kind === 'lossy-field' && warning.itemName) {
+      named.add(`Bruno export omits ${warning.message}`, warning.itemName);
     } else {
       rest.push(warning.message);
     }

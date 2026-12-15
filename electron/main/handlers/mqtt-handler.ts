@@ -1,12 +1,10 @@
-import { type MqttSecretField, mqttBoundSecretHandleId } from '@shared/protocol/broker-secret-id';
 import { createLogger } from '@shared/runtime/logger';
-import type { SecretValue } from '@shared/secrets/secret-ref';
 import type { WebContents } from 'electron';
 import { ipcMain, webContents } from 'electron';
 import type * as MqttLib from 'mqtt';
 import type { IConnackPacket, IDisconnectPacket, IPublishPacket, MqttClient } from 'mqtt';
 import { IPC } from '../../shared/channels';
-import { MQTT_CHANNEL, mqttChannel } from '../../shared/mqtt-channels';
+import { MQTT_CHANNEL, type MqttChannelPrefix, mqttChannel } from '../../shared/mqtt-channels';
 import { createKeyedRateLimiter, rateLimited } from '../ipc/ipc-rate-limiter';
 import { emitTo, errorMessage } from '../ipc/ipc-utils';
 import {
@@ -31,9 +29,19 @@ import {
 import { loadBrokerTlsFiles } from '../security/broker-tls-files';
 import { getExecutionPolicy } from '../security/execution-policy';
 import { assertMqttBrokerSafe } from '../security/mqtt-broker-guard';
-import { describeSecretHandle, unwrapSecretValueMain } from '../security/secret-handle-store';
+import {
+  createGrowingSecretRedactor,
+  type GrowingSecretRedactor,
+} from '../security/ws-handshake-auth';
+import { resolveMqttSecret } from './mqtt/credentials';
 import { endMqttClient } from './mqtt/end-client';
 import { type PendingRequest, runMqttRequest } from './mqtt/request';
+import {
+  materializeMqttConnect,
+  prepareMqttSend,
+  redactMqttMessage,
+  redactMqttPayload,
+} from './mqtt/secret-vars';
 import {
   buildClientOptions,
   decodeBinary,
@@ -44,34 +52,6 @@ import {
 } from './mqtt/wire';
 
 const log = createLogger('mqtt');
-
-const MISSING_SECRET: Record<MqttSecretField, string> = {
-  password: 'Stored MQTT password is missing — re-enter it.',
-  'tls-passphrase': 'Stored TLS key passphrase is missing — re-enter it.',
-  'auth-data': 'Stored MQTT authentication data is missing — re-enter it.',
-};
-
-/**
- * Resolve one MQTT credential (ADR-0007). A handle resolves only when it is
- * the one bound to THIS connection's field (deterministic id derived from the
- * connection id), so a crafted connect payload cannot send another feature's
- * stored secret to an arbitrary broker. Unresolvable → explicit error.
- */
-function resolveMqttSecret(
-  connectionId: string,
-  field: MqttSecretField,
-  value: SecretValue
-): string {
-  if (typeof value === 'object' && value.kind === 'handle') {
-    if (value.id !== mqttBoundSecretHandleId(connectionId, field)) {
-      throw new Error('This stored secret is not available to this MQTT connection.');
-    }
-    if (!describeSecretHandle(value.id)) throw new Error(MISSING_SECRET[field]);
-  }
-  const plaintext = unwrapSecretValueMain(value);
-  if (plaintext === undefined) throw new Error(MISSING_SECRET[field]);
-  return plaintext;
-}
 
 // `mqtt` is moderately heavy and most sessions never open a connection. Load it
 // lazily on first use rather than at module load (which runs before
@@ -119,6 +99,8 @@ interface ActiveMqtt {
   refused?: string;
   /** mqtt.js retries after a drop only when this is set (reconnectPeriod > 0). */
   autoReconnect: boolean;
+  /** Scrubs desktop secret variable values from what goes to the renderer (#890). */
+  redactor: GrowingSecretRedactor;
 }
 
 /**
@@ -146,13 +128,19 @@ function bindClientListeners(entry: ActiveMqtt): void {
   const { client } = entry;
   const current = (): boolean =>
     activeConnections.get(entry.connectionId, entry.webContentsId) === entry;
+  const emit = (channel: MqttChannelPrefix, payload: object): void =>
+    emitToEntry(
+      entry,
+      mqttChannel(channel, entry.connectionId),
+      redactMqttPayload(payload, entry.redactor)
+    );
 
   client.on('connect', (connack: IConnackPacket) => {
     if (!current()) return;
     const props = connack.properties ?? {};
     if (props.assignedClientIdentifier) entry.clientId = props.assignedClientIdentifier;
     entry.topicAliasMaximum = props.topicAliasMaximum ?? 0;
-    emitToEntry(entry, mqttChannel(MQTT_CHANNEL.CONNECTED, entry.connectionId), {
+    emit(MQTT_CHANNEL.CONNECTED, {
       timestamp: Date.now(),
       sessionPresent: connack.sessionPresent ?? false,
       ...(connack.reasonCode !== undefined ? { reasonCode: connack.reasonCode } : {}),
@@ -173,7 +161,7 @@ function bindClientListeners(entry: ActiveMqtt): void {
 
   client.on('message', (topic: string, payload: Buffer, packet: IPublishPacket) => {
     if (!current()) return;
-    const event = toMessageEvent(topic, payload, packet);
+    const event = redactMqttMessage(toMessageEvent(topic, payload, packet), entry.redactor);
     emitToEntry(entry, mqttChannel(MQTT_CHANNEL.MESSAGE, entry.connectionId), event);
     // MQTT 5 request/response: settle the request whose correlation bytes match.
     const correlation = packet.properties?.correlationData;
@@ -191,7 +179,7 @@ function bindClientListeners(entry: ActiveMqtt): void {
   // Broker-initiated MQTT 5 DISCONNECT (§3.14) — surface the reason (MQTT-6).
   client.on('disconnect', (packet: IDisconnectPacket) => {
     if (!current()) return;
-    emitToEntry(entry, mqttChannel(MQTT_CHANNEL.DISCONNECTED, entry.connectionId), {
+    emit(MQTT_CHANNEL.DISCONNECTED, {
       timestamp: Date.now(),
       reasonCode: packet.reasonCode ?? 0,
       ...(packet.properties?.reasonString ? { reasonString: packet.properties.reasonString } : {}),
@@ -203,31 +191,25 @@ function bindClientListeners(entry: ActiveMqtt): void {
 
   client.on('reconnect', () => {
     if (!current()) return;
-    emitToEntry(entry, mqttChannel(MQTT_CHANNEL.RECONNECT, entry.connectionId), {
-      timestamp: Date.now(),
-    });
+    emit(MQTT_CHANNEL.RECONNECT, { timestamp: Date.now() });
   });
 
   client.on('offline', () => {
     if (!current()) return;
-    emitToEntry(entry, mqttChannel(MQTT_CHANNEL.OFFLINE, entry.connectionId), {
-      timestamp: Date.now(),
-    });
+    emit(MQTT_CHANNEL.OFFLINE, { timestamp: Date.now() });
   });
 
   client.on('error', (err: Error) => {
     if (!current()) return;
-    if (isConnackRefusal(err)) entry.refused = err.message;
+    const message = entry.redactor.redact(err.message);
+    if (isConnackRefusal(err)) entry.refused = message;
     const code = (err as NodeJS.ErrnoException).code;
     log.warn('client error', {
       connectionId: entry.connectionId,
-      error: err.message,
+      error: message,
       ...(code ? { code } : {}),
     });
-    emitToEntry(entry, mqttChannel(MQTT_CHANNEL.ERROR, entry.connectionId), {
-      message: err.message,
-      ...(code ? { code } : {}),
-    });
+    emit(MQTT_CHANNEL.ERROR, { message, ...(code ? { code } : {}) });
   });
 
   client.on('close', () => {
@@ -269,8 +251,11 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
   delete process.env.MQTTJS_SOCKS_PROXY;
   ipcMain.handle(IPC.mqtt.connect, async (event, rawConfig: unknown) => {
     assertTrustedSender(IPC.mqtt.connect, event);
-    const cfg = validateIpcInput(MqttConnectSchema, rawConfig, IPC.mqtt.connect);
+    const input = validateIpcInput(MqttConnectSchema, rawConfig, IPC.mqtt.connect);
+    // `cfg` becomes the substituted config; logs keep the `{{var}}` template.
+    let cfg = input;
     const { connectionId } = cfg;
+    const redactor = createGrowingSecretRedactor();
     const webContentsId = event.sender.id;
     const startTime = Date.now();
     // Connect attempts are logged as metadata only — never message payloads —
@@ -280,7 +265,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       onComplete({
         ts: startTime,
         method: 'CONNECT',
-        url: cfg.brokerUrl,
+        url: input.brokerUrl,
         status,
         durationMs: Date.now() - startTime,
         protocol: 'mqtt',
@@ -333,6 +318,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
       let policyConfig: ReturnType<typeof resolveMqttExecutionPolicy>;
       const resolved: MqttResolvedConnect = {};
       try {
+        cfg = await materializeMqttConnect(input, redactor);
         const security = getExecutionPolicy().security;
         assertMqttBrokerSafe(cfg.brokerUrl, security);
         // Secrets arrive as SecretRef handles and TLS material as file paths;
@@ -365,7 +351,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           resolved.pinned = await resolveMqttBrokerAddress(cfg.brokerUrl, security);
         }
       } catch (err) {
-        const msg = errorMessage(err);
+        const msg = redactor.redact(errorMessage(err));
         logEntry(400, msg);
         return { success: false, error: msg };
       }
@@ -384,13 +370,14 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           webContentsId,
           ...(wc ? { wc } : {}),
           subscriptions: new Set<string>(),
-          brokerUrl: cfg.brokerUrl,
+          brokerUrl: input.brokerUrl,
           createdAt: Date.now(),
           protocolVersion: cfg.protocolVersion,
           clientId: cfg.clientId,
           topicAliasMaximum: 0,
           pendingRequests: new Map(),
           autoReconnect: cfg.autoReconnect,
+          redactor,
         };
         if (!activeConnections.tryAdd(connectionId, event.sender, entry)) {
           await endClient(entry);
@@ -403,7 +390,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         logEntry(0);
         return { success: true };
       } catch (err) {
-        const msg = errorMessage(err);
+        const msg = redactor.redact(errorMessage(err));
         logEntry(500, msg);
         return { success: false, error: msg };
       }
@@ -416,9 +403,16 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
     IPC.mqtt.publish,
     rateLimited(
       mqttOpRateLimiter,
-      createValidatedEventHandler(IPC.mqtt.publish, MqttPublishSchema, async (cfg, event) => {
-        const entry = activeConnections.getForOwner(cfg.connectionId, event.sender.id);
+      createValidatedEventHandler(IPC.mqtt.publish, MqttPublishSchema, async (input, event) => {
+        const entry = activeConnections.getForOwner(input.connectionId, event.sender.id);
         if (!entry) return { success: false, error: 'Not connected' };
+        const pending = prepareMqttSend(entry, input);
+        const prepared = pending instanceof Promise ? await pending : pending;
+        if (!prepared.ok) return { success: false, error: prepared.error };
+        if (activeConnections.getForOwner(input.connectionId, event.sender.id) !== entry) {
+          return { success: false, error: 'Not connected' };
+        }
+        const cfg = prepared.cfg;
 
         const v5Fields = entry.protocolVersion === 5 ? [] : v5OnlyPublishFields(cfg);
         if (v5Fields.length > 0) {
@@ -465,7 +459,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
                 return;
               }
               if (err) {
-                resolve({ success: false, error: errorMessage(err) });
+                resolve({ success: false, error: entry.redactor.redact(errorMessage(err)) });
                 return;
               }
               // `packet` is the PUBACK/PUBCOMP for QoS 1/2; undefined for QoS 0.
@@ -473,7 +467,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
               resolve({
                 success: true,
                 ack: {
-                  topic: cfg.topic,
+                  topic: input.topic,
                   qos: cfg.qos,
                   ...(ackPacket?.messageId !== undefined ? { packetId: ackPacket.messageId } : {}),
                   ...(ackPacket?.reasonCode !== undefined
@@ -493,13 +487,17 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
     IPC.mqtt.request,
     rateLimited(
       mqttOpRateLimiter,
-      createValidatedEventHandler(IPC.mqtt.request, MqttRequestSchema, async (cfg, event) => {
-        const entry = activeConnections.getForOwner(cfg.connectionId, event.sender.id);
+      createValidatedEventHandler(IPC.mqtt.request, MqttRequestSchema, async (input, event) => {
+        const entry = activeConnections.getForOwner(input.connectionId, event.sender.id);
         if (!entry) return { success: false, error: 'Not connected' };
-        return runMqttRequest(
-          entry,
-          cfg,
-          () => activeConnections.get(entry.connectionId, entry.webContentsId) === entry
+        const prepared = await prepareMqttSend(entry, input);
+        if (!prepared.ok) return { success: false, error: prepared.error };
+        const isCurrent = () =>
+          activeConnections.get(entry.connectionId, entry.webContentsId) === entry;
+        if (!isCurrent()) return { success: false, error: 'Not connected' };
+        return redactMqttPayload(
+          await runMqttRequest(entry, prepared.cfg, isCurrent),
+          entry.redactor
         );
       })
     )
