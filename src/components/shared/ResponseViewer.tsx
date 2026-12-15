@@ -22,6 +22,7 @@ import {
   formatCancelElapsed,
   resolveResponsePaneState,
 } from '@/components/shared/responsePaneState';
+import { HttpResponseRegressionActions } from '@/components/shared/SaveHttpRegression';
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
@@ -45,7 +46,6 @@ import {
   parseGraphQLErrorsFromBody,
   resolveExistingPath,
 } from '@/features/graphql/lib/graphqlErrors';
-import { HttpResponseRegressionActions } from '@/features/http/components/SaveHttpRegression';
 import { classifyRequestError } from '@/features/http/lib/classifyRequestError';
 import { base64ToBytes } from '@/lib/shared/binaryBody';
 import { detectLanguage } from '@/lib/shared/console-format';
