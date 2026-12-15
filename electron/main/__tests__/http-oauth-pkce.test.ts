@@ -51,7 +51,7 @@ function harness(callbackIssuer = authority.issuer) {
     }
   );
   const saveTokens = vi.fn(() => undefined);
-  const prepareTokens = vi.fn(async () => saveTokens);
+  const prepareTokens = vi.fn(async (): Promise<() => undefined> => saveTokens);
   return { listen, openBrowser, redeem, saveTokens, prepareTokens, close };
 }
 
@@ -121,7 +121,7 @@ it('uses the real receiver and shared token exchange with a synthetic provider',
     return Response.json({ access_token: 'fixture-token', token_type: 'Bearer' });
   });
   const saveTokens = vi.fn(() => undefined);
-  const prepareTokens = vi.fn(async () => saveTokens);
+  const prepareTokens = vi.fn(async (): Promise<() => undefined> => saveTokens);
   await expect(
     authorizeDesktopHttp(
       authority,
