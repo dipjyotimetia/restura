@@ -1,0 +1,72 @@
+import { describe, expect, it } from 'vitest';
+import {
+  canonicalHttpObservation,
+  evaluateHttpRegressionCase,
+  parseHttpRegressionCase,
+} from './http-case';
+
+const input = {
+  schemaVersion: 1,
+  caseId: 'read-order',
+  revision: 1,
+  collectionId: 'collection',
+  requestId: 'request',
+  observation: {
+    selections: [
+      { id: 'header', kind: 'header', value: 'synthetic' },
+      { id: 'state', kind: 'json', value: null },
+      { id: 'status', kind: 'status', value: 200 },
+    ],
+  },
+  observationDigest: '0'.repeat(64),
+  assertions: [
+    { selectionId: 'status', equals: 200 },
+    { selectionId: 'header', equals: 'synthetic' },
+    { selectionId: 'state', equals: false },
+  ],
+};
+
+describe('saved HTTP regression case', () => {
+  it('compares exact scalar values in assertion order', () => {
+    const parsed = parseHttpRegressionCase(input);
+    if (!parsed.ok) throw new Error(parsed.reason);
+    expect(evaluateHttpRegressionCase(parsed.value)).toEqual([
+      { index: 0, verdict: 'pass', reason: 'exact-match' },
+      { index: 1, verdict: 'pass', reason: 'exact-match' },
+      { index: 2, verdict: 'assertion-failed', reason: 'value-mismatch' },
+    ]);
+  });
+
+  it('canonicalises key order without sorting selected fields', () => {
+    expect(
+      canonicalHttpObservation({
+        selections: [
+          { value: 200, id: 'status', kind: 'status' },
+          { kind: 'json', value: null, id: 'state' },
+        ],
+      })
+    ).toBe(
+      '{"selections":[{"id":"status","kind":"status","value":200},{"id":"state","kind":"json","value":null}]}'
+    );
+  });
+
+  it.each([
+    [{ schemaVersion: 2 }, 'unsupported-schema'],
+    [{ assertions: [] }, 'invalid-case'],
+    [{ rawBody: 'secret-canary' }, 'invalid-case'],
+    [{ observation: { selections: [{ id: 'status', kind: 'status', value: 0 }] } }, 'invalid-case'],
+    [
+      {
+        observation: {
+          selections: [...input.observation.selections, input.observation.selections[0]],
+        },
+      },
+      'duplicate-selection',
+    ],
+    [{ assertions: [...input.assertions, input.assertions[0]] }, 'duplicate-assertion'],
+    [{ assertions: [{ selectionId: 'missing', equals: 1 }] }, 'unknown-selection'],
+    [{ assertions: [{ selectionId: 'status', equals: '200' }] }, 'invalid-expected-value'],
+  ])('rejects invalid evidence with %j as %s', (changes, reason) => {
+    expect(parseHttpRegressionCase({ ...input, ...changes })).toEqual({ ok: false, reason });
+  });
+});

@@ -1,0 +1,106 @@
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { HTTP_REGRESSION_MAX_BYTES } from '@shared/regression/http-case';
+import { Command } from 'commander';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { registerRegressionCommand, verifyOfflineCase } from '../regression.js';
+
+const fixture = (name: string) =>
+  fileURLToPath(new URL(`./fixtures/regression/${name}`, import.meta.url));
+
+let scratch: string;
+beforeEach(async () => {
+  scratch = await mkdtemp(join(tmpdir(), 'restura-regression-'));
+});
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await rm(scratch, { recursive: true, force: true });
+});
+
+describe('regression verify', () => {
+  it.each([
+    ['broken.json', 'assertion-failed', 1],
+    ['corrected.json', 'pass', 0],
+    ['missing.json', 'not-verified', 2],
+  ])('reports %s as %s, with exit %i and no captured values', async (file, verdict, exitCode) => {
+    const program = new Command();
+    registerRegressionCommand(program);
+    const output = vi.spyOn(process.stdout, 'write').mockReturnValue(true);
+    const priorExitCode = process.exitCode;
+    try {
+      await program.parseAsync(['regression', 'verify', fixture(file)], { from: 'user' });
+      expect(process.exitCode).toBe(exitCode);
+      expect(output).toHaveBeenCalledTimes(1);
+      const line = String(output.mock.calls[0]?.[0]);
+      expect(JSON.parse(line)).toMatchObject({
+        schemaVersion: 1,
+        mode: 'offline-fixture',
+        executionId: expect.any(String),
+        verdict,
+      });
+      expect(line).not.toMatch(/pending|ready|response-status|order-state|missing\.json/);
+    } finally {
+      process.exitCode = priorExitCode;
+    }
+  });
+
+  it('does not accept a modified observation whose digest came from the broken fixture', async () => {
+    const raw = await readFile(fixture('broken.json'), 'utf8');
+    const target = join(scratch, 'modified.json');
+    await writeFile(target, raw.replace('"pending"', '"ready"'));
+    expect(await verifyOfflineCase(target)).toEqual({
+      verdict: 'not-verified',
+      reason: 'digest-mismatch',
+    });
+  });
+
+  it('binds the report to the checked expectations independently of the observation', async () => {
+    const original = await verifyOfflineCase(fixture('broken.json'));
+    const raw = await readFile(fixture('broken.json'), 'utf8');
+    const target = join(scratch, 'changed-expectation.json');
+    await writeFile(target, raw.replace('"equals": "ready"', '"equals": "pending"'));
+    const changed = await verifyOfflineCase(target);
+    expect(original.verdict).toBe('assertion-failed');
+    expect(changed.verdict).toBe('pass');
+    if (original.verdict === 'not-verified' || changed.verdict === 'not-verified') {
+      throw new Error('both valid cases must carry evidence digests');
+    }
+    expect(changed.observationDigest).toBe(original.observationDigest);
+    expect(changed.assertionDigest).not.toBe(original.assertionDigest);
+  });
+
+  it('refuses malformed and unbounded input without quoting it', async () => {
+    const target = join(scratch, 'bad.json');
+    await writeFile(target, '{"secret-canary":');
+    expect(await verifyOfflineCase(target)).toEqual({
+      verdict: 'not-verified',
+      reason: 'invalid-json',
+    });
+    await writeFile(target, Buffer.alloc(HTTP_REGRESSION_MAX_BYTES + 1));
+    expect(await verifyOfflineCase(target)).toEqual({
+      verdict: 'not-verified',
+      reason: 'oversize-case',
+    });
+  });
+
+  it.each([
+    'https://example.org/case.json',
+    'file:/tmp/case.json',
+    '\\\\host\\share\\case.json',
+    '-',
+  ])('refuses non-local path %s', async (path) => {
+    expect(await verifyOfflineCase(path)).toEqual({
+      verdict: 'not-verified',
+      reason: 'local-file-required',
+    });
+  });
+
+  it('refuses directories before reading contents', async () => {
+    expect(await verifyOfflineCase(scratch)).toEqual({
+      verdict: 'not-verified',
+      reason: 'local-file-required',
+    });
+  });
+});

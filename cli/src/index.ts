@@ -6,6 +6,7 @@ import { registerAgentCommand } from './commands/agent.js';
 import { registerEvalCommand } from './commands/eval.js';
 import { registerImportCommand } from './commands/import.js';
 import { registerMcpCommand } from './commands/mcp.js';
+import { registerRegressionCommand } from './commands/regression.js';
 import { registerRunCommand } from './commands/run.js';
 import { registerWorkflowCommand } from './commands/workflow.js';
 import { interactive } from './ui/colors.js';
@@ -17,10 +18,11 @@ import { interactive } from './ui/colors.js';
 // dispatcher, so installing it here covers every request. No-op when neither
 // proxy var is set.
 if (
-  process.env.HTTP_PROXY ||
-  process.env.http_proxy ||
-  process.env.HTTPS_PROXY ||
-  process.env.https_proxy
+  process.argv[2] !== 'regression' &&
+  (process.env.HTTP_PROXY ||
+    process.env.http_proxy ||
+    process.env.HTTPS_PROXY ||
+    process.env.https_proxy)
 ) {
   setGlobalDispatcher(new EnvHttpProxyAgent());
 }
@@ -34,6 +36,7 @@ registerEvalCommand(program);
 registerMcpCommand(program);
 registerWorkflowCommand(program);
 registerImportCommand(program);
+registerRegressionCommand(program);
 
 // Bare `restura` (no args) launches the interactive run wizard in a terminal by
 // routing through the `run` action (which detects the missing collection and

@@ -494,3 +494,29 @@ The CLI imports from the parent project at compile-time via path aliases (`@/`, 
 ## License
 
 MIT.
+
+## Verify a saved HTTP regression offline
+
+Run `restura regression verify path/to/case.json` from a clean checkout. This command reads one
+local regular file (up to 64 KiB), validates the case and its SHA-256 observation digest, and
+compares the saved selections with the expected assertions. It does not discover collections,
+load environments, execute scripts, or contact a service. A credential or proxy is not needed.
+
+The command writes one versioned JSON report with `mode: "offline-fixture"`, an execution ID,
+and the verdict. Evaluated reports include SHA-256 digests of the canonical observation and ordered
+assertions, so changing an expectation changes the assertion evidence identity. The report does
+not include paths, selectors, response values or expectations. Use non-sensitive case identifiers.
+Exit `0` means all assertions passed, `1` means an assertion did not match, and `2` means the
+case was not verified (for example, bad input, unsupported schema, missing evidence or invalid
+digest). An offline result never verifies a staging deployment. This command has no live mode.
+
+The v1 case is a single JSON object containing `schemaVersion: 1`, `caseId`, numeric `revision`,
+`collectionId`, `requestId`, `observation`, `observationDigest`, and ordered `assertions`. Use opaque
+identifiers. An observation contains ordered `selections`, each with `id`, `kind` (status, json or
+header), and one reviewed scalar `value`. Assertions contain `selectionId` and `equals`. The digest
+is lowercase SHA-256 hex over the UTF-8 compact JSON observation, preserving selection order and
+writing selection keys in the order `id`, `kind`, `value`. Store only intentionally selected safe
+values: the digest is an integrity check, not redaction or a signature. Keep the original
+failing case immutable and save corrected observations as new revisions in a directory outside
+the OpenCollection tree. The checked-in synthetic [broken](src/commands/__tests__/fixtures/regression/broken.json)
+and [corrected](src/commands/__tests__/fixtures/regression/corrected.json) cases show the format.
