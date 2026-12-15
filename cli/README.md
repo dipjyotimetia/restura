@@ -538,6 +538,14 @@ failing case immutable and save corrected observations as new revisions in a dir
 the OpenCollection tree. The checked-in synthetic [broken](src/commands/__tests__/fixtures/regression/broken.json)
 and [corrected](src/commands/__tests__/fixtures/regression/corrected.json) cases show the format.
 
+A case with `kind: "journey"` is a synthetic HTTP → Kafka → SSE journey verified the same way,
+with per-source assertions such as exactly one matching event. A journey that has no failed
+assertion but an assertion that a capture gap left open is not verified with the reason
+`journey-not-verified`; its report still lists every assertion. Journey cases are also refused
+with `duplicate-source`, `duplicate-offset` or `unknown-source`. See
+[synthetic journey fixtures](../docs/cli/synthetic-journey-fixtures.md) for the format and the
+guided samples.
+
 ## CI examples
 
 Copy-paste pipelines for [GitHub Actions](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/github-actions.yml), [GitLab CI](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/gitlab-ci.yml), and [CircleCI](https://github.com/dipjyotimetia/restura/blob/main/docs/cli/ci-examples/circleci.yml).

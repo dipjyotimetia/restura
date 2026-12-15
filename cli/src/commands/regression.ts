@@ -11,10 +11,21 @@ import {
   httpObservationDigest,
   parseHttpRegressionCase,
 } from '@shared/regression/http-case';
+import {
+  evaluateJourneyCase,
+  type JourneyAssertionResult,
+  type JourneyCaseError,
+  journeyAssertionsDigest,
+  journeyObservationDigest,
+  journeyVerdict,
+  parseJourneyCase,
+} from '@shared/regression/journey-case';
 import type { Command, CommanderError } from 'commander';
 
 type NotVerifiedReason =
   | HttpRegressionCaseError
+  | JourneyCaseError
+  | 'journey-not-verified'
   | 'local-file-required'
   | 'unreadable-case'
   | 'oversize-case'
@@ -31,7 +42,43 @@ type VerifiedReport = {
   assertionDigest: string;
   assertions: HttpRegressionAssertionResult[];
 };
-type OfflineOutcome = VerifiedReport | { verdict: 'not-verified'; reason: NotVerifiedReason };
+/** Carries source IDs and per-assertion results, never observations or correlation values. */
+type JourneyReport = {
+  verdict: 'pass' | 'assertion-failed' | 'not-verified';
+  reason?: 'journey-not-verified';
+  kind: 'journey';
+  caseId: string;
+  revision: number;
+  observationDigest: string;
+  assertionDigest: string;
+  assertions: JourneyAssertionResult[];
+};
+type OfflineOutcome =
+  | VerifiedReport
+  | JourneyReport
+  | { verdict: 'not-verified'; reason: NotVerifiedReason };
+
+async function verifyJourneyDocument(document: unknown): Promise<OfflineOutcome> {
+  const parsed = parseJourneyCase(document);
+  if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
+  const journey = parsed.value;
+  const observationDigest = await journeyObservationDigest(journey.observation);
+  if (journey.observationDigest !== observationDigest) {
+    return { verdict: 'not-verified', reason: 'digest-mismatch' };
+  }
+  const assertions = evaluateJourneyCase(journey);
+  const verdict = journeyVerdict(assertions);
+  return {
+    verdict,
+    ...(verdict === 'not-verified' ? { reason: 'journey-not-verified' as const } : {}),
+    kind: 'journey',
+    caseId: journey.caseId,
+    revision: journey.revision,
+    observationDigest,
+    assertionDigest: await journeyAssertionsDigest(journey.assertions),
+    assertions,
+  };
+}
 
 /**
  * Reject symbolic aliases, including symlinked parent directories, before open.
@@ -165,6 +212,14 @@ export async function verifyOfflineCase(path: string): Promise<OfflineOutcome> {
     return { verdict: 'not-verified', reason: 'unsupported-schema' };
   }
   if (invalidNumber) return { verdict: 'not-verified', reason: 'invalid-number' };
+  if (
+    typeof document === 'object' &&
+    document !== null &&
+    'kind' in document &&
+    document.kind === 'journey'
+  ) {
+    return verifyJourneyDocument(document);
+  }
   const parsed = parseHttpRegressionCase(document);
   if (!parsed.ok) return { verdict: 'not-verified', reason: parsed.reason };
 
@@ -216,7 +271,7 @@ export function registerRegressionCommand(program: Command): void {
     // Set before adding `verify` so the subcommand inherits it.
     .exitOverride(usageErrorExit)
     .command('verify <case-file>')
-    .description('Verify one local HTTP regression case and emit JSON evidence')
+    .description('Verify one local HTTP or synthetic journey case and emit JSON evidence')
     .action(async (path: string) => {
       const result = await verifyOfflineCase(path);
       writeReport(result);
