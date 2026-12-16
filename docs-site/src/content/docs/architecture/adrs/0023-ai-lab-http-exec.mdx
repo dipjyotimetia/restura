@@ -1,6 +1,6 @@
 ---
 title: ADR 0023 — AI Lab http-exec
-description: Scoring AI-generated requests by executing them through Restura's real request executor — inheriting the SSRF guard and cookie jar rather than building a parallel client.
+description: Scoring AI-generated requests by executing them through Restura's real request executor — inheriting the SSRF guard, redirects, and cookie jar rather than building a parallel client.
 sidebar:
   order: 23
 ---
@@ -22,7 +22,7 @@ Answering that means executing a model-authored request. The design tension: doi
 Add an **`http-exec` eval target** (`EvalConfig.target`). When set, a cell runs `prompt → complete → parse a request out of the output → EXECUTE it → score the upstream response` instead of scoring the model prose.
 
 - **Parse, don't trust.** `lib/requestExtractor.ts` is a pure parser: it pulls a `{ method, url, headers?, body? }` object out of the completion (a bare JSON object, or the first fenced <code>```json</code> block), method-allowlisted to a fixed set, never throwing — a parse failure fails the cell cleanly. No `eval`, no template execution.
-- **Reuse the real executor, never a parallel client.** `lib/execCell.ts` builds a minimal `HttpRequest` (`auth: none`) and calls `executeRequest()` — the exact function user-issued requests use. So the model-authored request inherits the **renderer pre-check + the authoritative proxy-layer SSRF/DNS guard and cookie jar** with zero new addressing code. There is no second transport to drift. GraphQL is the same path with a forced POST + JSON content type (the model must emit the endpoint `url`).
+- **Reuse the real executor, never a parallel client.** `lib/execCell.ts` builds a minimal `HttpRequest` (`auth: none`) and calls `executeRequest()` — the exact function user-issued requests use. So the model-authored request inherits the **renderer pre-check + the authoritative proxy-layer SSRF/DNS guard, redirect policy, and cookie jar** _(redirect policy superseded by the 2026-12-16 amendment)_ with zero new addressing code. There is no second transport to drift. GraphQL is the same path with a forced POST + JSON content type (the model must emit the endpoint `url`).
 - **Inject the executor into the runner.** The eval runner stays pure and unit-testable: it receives `runRequest` injected, parallel to how the judge/script capabilities are injected. The executed response body becomes the scoring input, so existing scorers (`contains`, `json-schema`, `script`, `judge`, …) grade the real upstream result. An `executed` summary (status, latency, body excerpt) is stored on the cell.
 
 ## Amendment (2026-12-16): no redirects
