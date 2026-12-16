@@ -27,6 +27,7 @@ export const DEFAULT_LOCKFILES = [
   '.github/tools/claude-code/package-lock.json',
   '.github/tools/cyclonedx/package-lock.json',
   '.github/tools/publish/package-lock.json',
+  '.github/tools/quint/package-lock.json',
 ];
 
 export function packageNameFromKey(key) {

@@ -210,9 +210,9 @@
     },
 
     // CI tools pinned by lockfile (.github/tools/*): Claude Code for evals,
-    // CycloneDX, the marketplace publishers. Checked monthly. A bump
-    // that adds an install script fails `npm run lockfile:check` until
-    // someone reviews it.
+    // CycloneDX, the marketplace publishers, Quint for the learning models.
+    // Checked monthly. A bump that adds an install script fails
+    // `npm run lockfile:check` until someone reviews it.
     {
       matchManagers: ['npm'],
       matchFileNames: ['.github/tools/**'],
@@ -233,6 +233,18 @@
       matchUpdateTypes: ['major'],
       groupName: 'ci-tools major',
       groupSlug: 'ci-tools-major',
+    },
+    // Quint is 0.x, so any bump can change the checker's behaviour (and may
+    // need a newer pinned Apalache in scripts/check-quint-models.mjs). Keep
+    // it out of the auto-merged group; a person reads the Formal models run.
+    {
+      matchManagers: ['npm'],
+      matchFileNames: ['.github/tools/quint/**'],
+      matchPackageNames: ['@informalsystems/quint'],
+      matchUpdateTypes: ['minor', 'patch'],
+      groupName: 'quint',
+      groupSlug: 'ci-tools-quint',
+      automerge: false,
     },
 
     // ── GitHub Actions ────────────────────────────────────────────────────
