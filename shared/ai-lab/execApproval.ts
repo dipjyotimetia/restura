@@ -3,6 +3,9 @@
 // the user approves its method and origin. Each distinct (method, origin) pair
 // is asked once per run; GET/HEAD/OPTIONS to an origin the user already
 // approved for any method go through without asking again.
+// The approval covers only the origin of the URL shown, so the injected
+// executor must not follow redirects (the renderer's `executeExtractedRequest`
+// sends with followRedirects:false and returns the 3xx as the response).
 import type { RunRequestFn } from './evalCore';
 
 export interface ExecApprovalRequest {

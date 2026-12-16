@@ -1,5 +1,5 @@
 import type { Usage } from '@shared/protocol/ai/types';
-import { Bot, Check, Plus, Square, Wand2, X } from 'lucide-react';
+import { Bot, Plus, Square, Wand2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
@@ -11,7 +11,7 @@ import {
   onAgentTurnComplete,
   startAgentSession,
 } from '@/features/ai/agent/agentSession';
-import { applyAgentToolWithUndo, describeProposal } from '@/features/ai/agent/proposalPreview';
+import { applyAgentToolWithUndo } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
 import { conversationCost, replayablePriorTurns } from '@/features/ai/lib/priorTurns';
@@ -25,6 +25,7 @@ import { useRequestStore } from '@/store/useRequestStore';
 import { Composer } from './Composer';
 import { ContextPill } from './ContextPill';
 import { MessageList } from './MessageList';
+import { ProposalCard } from './ProposalCard';
 import { ProviderSetupCard } from './ProviderSetupCard';
 
 interface PendingToolCall {
@@ -37,6 +38,12 @@ interface PendingToolCall {
    * tabs would hit the wrong request — so apply re-checks this.
    */
   contextTabId?: string;
+  /**
+   * Which send produced it. Only an Agent-Mode proposal advances (or ends) the
+   * agent run when applied or dismissed; a chat / inline-action proposal never
+   * touches the run's state machine.
+   */
+  origin: 'agent' | 'chat';
 }
 
 /** Tools that mutate whatever request is ACTIVE (not ones that open a new tab). */
@@ -234,12 +241,28 @@ export function ChatPanel({ onClose }: Props) {
     flushBufferRef.current = { msgId: assistantMsgId, buffer: '' };
     cancelRef.current = () => void ai.cancel({ streamId });
 
-    const result = await ai.chat(spec);
+    // A rejected invoke (IPC failure, main-process throw) takes the same
+    // cleanup path as a refusal; otherwise the panel stays locked "streaming".
+    let result: Awaited<ReturnType<typeof ai.chat>>;
+    try {
+      result = await ai.chat(spec);
+    } catch (e) {
+      result = { ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
     if (!result.ok) {
       await iterator.return?.(); // tear down the subscription we opened above
-      useAiChatStore
-        .getState()
-        .setMessageError(assistantMsgId, 'error' in result ? result.error : 'Unknown error');
+      if (result.cancelled === true) {
+        // Stopped before the stream started (e.g. during the provider DNS
+        // lookup): end quietly, like a Stop mid-stream, not as an error.
+        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId);
+      } else {
+        useAiChatStore
+          .getState()
+          .setMessageError(
+            assistantMsgId,
+            'error' in result && result.error ? result.error : 'Unknown error'
+          );
+      }
       setStreamingId(null);
       cancelRef.current = null;
       flushBufferRef.current = null;
@@ -263,7 +286,13 @@ export function ChatPanel({ onClose }: Props) {
           sawToolCall = true;
           setToolCalls((prev) => [
             ...prev,
-            { id: ev.id, name: ev.name, input: ev.input, contextTabId: snapshot.contextRef.tabId },
+            {
+              id: ev.id,
+              name: ev.name,
+              input: ev.input,
+              contextTabId: snapshot.contextRef.tabId,
+              origin: opts?.agentMode ? 'agent' : 'chat',
+            },
           ]);
         } else if (ev.type === 'usage') {
           lastUsage = ev.usage;
@@ -342,7 +371,8 @@ export function ChatPanel({ onClose }: Props) {
     if (appliedIdsRef.current.has(tc.id)) return;
     appliedIdsRef.current.add(tc.id);
 
-    const inAgentStep = useAiChatStore.getState().agentSession?.status === 'awaiting-apply';
+    const inAgentStep =
+      tc.origin === 'agent' && useAiChatStore.getState().agentSession?.status === 'awaiting-apply';
 
     // Guard against applying an active-request mutation after the user switched
     // tabs — the proposal was built against a different request's context.
@@ -354,7 +384,9 @@ export function ChatPanel({ onClose }: Props) {
       toast.error('The active request changed — re-run the action on the intended request.');
       setToolCalls((prev) => prev.filter((t) => t.id !== tc.id));
       const cur = useAiChatStore.getState().agentSession;
-      if (cur && cur.status === 'awaiting-apply') setAgentSession(onAgentError(cur));
+      if (inAgentStep && cur && cur.status === 'awaiting-apply') {
+        setAgentSession(onAgentError(cur));
+      }
       return;
     }
 
@@ -396,34 +428,32 @@ export function ChatPanel({ onClose }: Props) {
     }
   };
 
-  const dismissToolCall = (id: string) => {
-    setToolCalls((prev) => prev.filter((t) => t.id !== id));
+  const dismissToolCall = (tc: PendingToolCall) => {
+    setToolCalls((prev) => prev.filter((t) => t.id !== tc.id));
     // Dismissing a proposed step ends an Agent-Mode run (the user rejected the
     // agent's next move).
     const current = useAiChatStore.getState().agentSession;
-    if (current && current.status === 'awaiting-apply') setAgentSession(onAgentStopped(current));
-  };
-
-  const prettyInput = (raw: string): string => {
-    try {
-      return JSON.stringify(JSON.parse(raw), null, 2);
-    } catch {
-      return raw;
+    if (tc.origin === 'agent' && current && current.status === 'awaiting-apply') {
+      setAgentSession(onAgentStopped(current));
     }
   };
 
   // Consume a queued inline action ("Fix request", "Generate tests", …). Gated
   // so it never races the manual send path: it waits until a provider is
-  // configured AND no stream is in flight (streamingId null + sendingRef clear).
-  // streamingId is in the deps so the effect re-fires when a stream finishes,
-  // draining an action queued mid-stream. We clear BEFORE sending so a given
+  // configured AND no stream is in flight (streamingId null + sendingRef clear)
+  // AND no Agent-Mode run is live: between agent turns no stream is in flight,
+  // so without that check an action would interleave with the run and its
+  // proposal could be applied as an agent step. streamingId and agentSession
+  // are in the deps so the effect re-fires when a stream or a run ends,
+  // draining an action queued meanwhile. We clear BEFORE sending so a given
   // action fires exactly once.
   useEffect(() => {
     if (!queuedAction || !apiKeyConfigured || streamingId || sendingRef.current) return;
+    if (isAgentActive(agentSession)) return;
     const action = queuedAction;
     clearQueuedAction();
     void handleSendRef.current(action.userText, false, { forceTools: action.forceTools });
-  }, [queuedAction, apiKeyConfigured, streamingId, clearQueuedAction]);
+  }, [queuedAction, apiKeyConfigured, streamingId, agentSession, clearQueuedAction]);
 
   // Panel unmount (user closed the AI panel): cancel any in-flight stream and
   // mark an active agent run stopped so it can't dangle "running" forever.
@@ -523,68 +553,16 @@ export function ChatPanel({ onClose }: Props) {
       {toolCalls.length > 0 && (
         <div className="border-t border-border/40 p-2 space-y-2 max-h-60 overflow-auto">
           <div className="text-sp-11 text-muted-foreground px-0.5">Proposed actions</div>
-          {toolCalls.map((tc) => {
-            const preview = describeProposal(tc.name, tc.input, activeHttpRequest);
-            return (
-              <div
-                key={tc.id}
-                className="rounded-md border border-border/40 bg-muted/30 p-2"
-                data-testid="ai-proposal-card"
-              >
-                <div className="flex items-center gap-1.5 text-xs font-medium">
-                  <Wand2 className="h-3.5 w-3.5 text-sp-accent" aria-hidden="true" />{' '}
-                  {preview.title}
-                </div>
-                {preview.changes.length > 0 && (
-                  <ul className="mt-1 max-h-32 space-y-1 overflow-auto text-sp-11">
-                    {preview.changes.map((c, i) => (
-                      // biome-ignore lint/suspicious/noArrayIndexKey: static per-render diff list
-                      <li key={`${c.label}-${i}`} className="break-words">
-                        <span className="font-medium text-sp-text">{c.label}</span>{' '}
-                        {c.before !== undefined && c.after === undefined && (
-                          <span className="text-danger">(removed)</span>
-                        )}
-                        {c.before === undefined && c.after !== undefined && (
-                          <span className="text-success">(added)</span>
-                        )}
-                        {c.before !== undefined && (
-                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-danger/10 px-1 text-danger line-through">
-                            {c.before}
-                          </pre>
-                        )}
-                        {c.after !== undefined && (
-                          <pre className="mt-0.5 whitespace-pre-wrap rounded bg-success/10 px-1 text-success">
-                            {c.after}
-                          </pre>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                {/* Expanded when the summary shows nothing or hid a placeholder
-                    value: the raw input is then the only full account of what
-                    Apply will do, so it must not sit behind a click. */}
-                <details
-                  className="mt-1 text-sp-11 text-muted-foreground"
-                  open={preview.changes.length === 0 || preview.suppressed}
-                  data-testid="ai-proposal-details"
-                >
-                  <summary className="cursor-pointer select-none">Details ({tc.name})</summary>
-                  <pre className="mt-1 whitespace-pre-wrap break-words max-h-24 overflow-auto">
-                    {prettyInput(tc.input)}
-                  </pre>
-                </details>
-                <div className="mt-1.5 flex gap-1.5">
-                  <Button size="sm" onClick={() => applyToolCall(tc)}>
-                    <Check className="mr-1 h-3.5 w-3.5" /> Apply
-                  </Button>
-                  <Button size="sm" variant="ghost" onClick={() => dismissToolCall(tc.id)}>
-                    Dismiss
-                  </Button>
-                </div>
-              </div>
-            );
-          })}
+          {toolCalls.map((tc) => (
+            <ProposalCard
+              key={tc.id}
+              name={tc.name}
+              input={tc.input}
+              activeRequest={activeHttpRequest}
+              onApply={() => applyToolCall(tc)}
+              onDismiss={() => dismissToolCall(tc)}
+            />
+          ))}
         </div>
       )}
       {agentSession && (

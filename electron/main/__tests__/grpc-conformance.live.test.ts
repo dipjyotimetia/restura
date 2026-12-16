@@ -45,7 +45,7 @@ import {
   executeConnectUnary,
   runConnectStream,
 } from '../handlers/grpc-connect';
-import { mergeMainSideAuth } from '../handlers/grpc-handler';
+import { mergeMainSideAuth } from '../handlers/grpc-metadata';
 
 const PROTO = CONFORMANCE_PROTO;
 const DESCRIPTORS = CONFORMANCE_DESCRIPTORS;

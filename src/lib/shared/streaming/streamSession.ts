@@ -16,6 +16,11 @@ export type StreamListener = (payload: unknown) => void;
 export interface StreamConnectResult {
   success: boolean;
   error?: string | undefined;
+  /** The upstream's HTTP status, when it answered (SSE: a non-2xx answer fails the connect). */
+  status?: number | undefined;
+  statusText?: string | undefined;
+  /** A non-2xx answer's bounded body (SSE). */
+  body?: string | undefined;
 }
 
 /** The transport behind a session. `K` names the stream's event kinds. */

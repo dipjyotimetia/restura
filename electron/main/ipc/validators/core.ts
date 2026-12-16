@@ -1,5 +1,5 @@
 import { GrpcReflectionMetadataSchema } from '@shared/protocol/grpc-schema';
-import { FormFieldSchema } from '@shared/protocol/proxy-schema';
+import { FormFieldSchema, ProxyRequestBodySchema } from '@shared/protocol/proxy-schema';
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { httpVersionPreferenceSchema } from '@shared/schemas/app';
 import { z } from 'zod';
@@ -20,11 +20,11 @@ const ProxyConfigSchema = z.object({
   auth: z
     .object({
       username: z.string(),
-      // SecretValue per ADR-0007 — accepts a plain string (legacy / inline),
-      // an inline SecretRef, or a handle resolved main-side at wire time.
+      // SecretValue (ADR-0007): plain / inline string or a handle resolved main-side.
       password: protocolSecretValueSchema,
     })
     .optional(),
+  bypassList: z.array(z.string().max(253)).max(100).optional(), // checked on every redirect hop
 });
 
 const ClientCertSchema = z.object({
@@ -269,7 +269,7 @@ export const HttpRequestConfigSchema = z.object({
     .enum(['none', 'json', 'text', 'raw', 'form-urlencoded', 'form-data', 'binary'])
     .optional(),
   formData: z.array(FormFieldSchema).optional(),
-  timeout: z.number().int().positive().optional(),
+  timeout: ProxyRequestBodySchema.shape.timeout, // Worker bounds; 0 = no deadline (cURL imports)
   maxRedirects: z.number().int().min(0).optional(),
   proxy: ProxyConfigSchema.optional(),
   verifySsl: z.boolean().optional(),

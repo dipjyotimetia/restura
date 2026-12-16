@@ -101,23 +101,29 @@ export async function draftSamplingWithAi(
   const streamId = uuidv4();
   // Subscribe BEFORE invoking chat — see consumeStream's contract.
   const iterator = consumeStream(streamId)[Symbol.asyncIterator]();
-  const started = await ai.chat({
-    streamId,
-    provider: activeProvider,
-    model: config.defaultModel,
-    messages: [
-      ...(view.systemPrompt ? [{ role: 'system' as const, content: view.systemPrompt }] : []),
-      ...view.messages.map((message) => ({ role: message.role, content: message.text })),
-    ],
-    ...(config.apiKeyRef?.id ? { apiKeyHandleId: config.apiKeyRef.id } : {}),
-    ...(config.baseUrlOverride ? { baseUrlOverride: config.baseUrlOverride } : {}),
-    // Keep the secret-redaction guard on: server-supplied prompts are untrusted.
-    rawMode: false,
-    maxOutputTokens: Math.min(
-      view.maxTokens ?? MAX_SAMPLING_DRAFT_TOKENS,
-      MAX_SAMPLING_DRAFT_TOKENS
-    ),
-  });
+  let started: Awaited<ReturnType<typeof ai.chat>>;
+  try {
+    started = await ai.chat({
+      streamId,
+      provider: activeProvider,
+      model: config.defaultModel,
+      messages: [
+        ...(view.systemPrompt ? [{ role: 'system' as const, content: view.systemPrompt }] : []),
+        ...view.messages.map((message) => ({ role: message.role, content: message.text })),
+      ],
+      ...(config.apiKeyRef?.id ? { apiKeyHandleId: config.apiKeyRef.id } : {}),
+      ...(config.baseUrlOverride ? { baseUrlOverride: config.baseUrlOverride } : {}),
+      // Keep the secret-redaction guard on: server-supplied prompts are untrusted.
+      rawMode: false,
+      maxOutputTokens: Math.min(
+        view.maxTokens ?? MAX_SAMPLING_DRAFT_TOKENS,
+        MAX_SAMPLING_DRAFT_TOKENS
+      ),
+    });
+  } catch (err) {
+    await iterator.return?.();
+    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  }
   if (!started.ok) {
     await iterator.return?.();
     return { ok: false, error: started.error };

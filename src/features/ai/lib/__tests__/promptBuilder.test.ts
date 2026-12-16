@@ -1,3 +1,4 @@
+import { detectUnredactedSecrets } from '@shared/protocol/ai/redaction';
 import { describe, expect, it } from 'vitest';
 import type { RawSnapshot } from '@/features/ai/lib/contextSnapshot';
 import { buildMessages, SYSTEM_EXPLAIN_PROMPT } from '@/features/ai/lib/promptBuilder';
@@ -126,5 +127,55 @@ describe('buildMessages untrusted-content and URL handling', () => {
 
   it('warns about untrusted data in the system prompts', () => {
     expect(SYSTEM_EXPLAIN_PROMPT).toContain('untrusted_data');
+  });
+});
+
+describe('buildMessages prior-turn redaction', () => {
+  const replyWithToken = {
+    role: 'assistant' as const,
+    content: 'Add the header `Authorization: Bearer abcdefghijkl` and retry.',
+  };
+
+  it('redacts a token echoed in an earlier reply so the next send passes the guard', () => {
+    const msgs = buildMessages({
+      snapshot,
+      priorTurns: [{ role: 'user', content: 'how do I auth?' }, replyWithToken],
+      userText: 'thanks, what next?',
+      rawMode: false,
+    });
+    const blob = msgs
+      .flatMap((m) => [m.content, ...(m.toolCalls ?? []).map((c) => c.input)])
+      .join('\n');
+    expect(detectUnredactedSecrets(blob)).toBe(false);
+    expect(msgs[2]?.content).toContain('[REDACTED]');
+    expect(msgs[2]?.content).not.toContain('abcdefghijkl');
+  });
+
+  it('redacts environment values and tool-call arguments in prior turns', () => {
+    const msgs = buildMessages({
+      snapshot: { ...snapshot, environment: { apiToken: 'plain-opaque-value-123' } },
+      priorTurns: [
+        {
+          role: 'assistant',
+          content: 'Your token is plain-opaque-value-123.',
+          toolCalls: [{ id: 'c1', name: 'x', input: '{"h":"Bearer abcdefghijkl"}' }],
+        },
+      ],
+      userText: 'ok',
+      rawMode: false,
+    });
+    expect(msgs[1]?.content).not.toContain('plain-opaque-value-123');
+    expect(msgs[1]?.toolCalls?.[0]?.input).not.toContain('abcdefghijkl');
+    expect(msgs[1]?.toolCalls?.[0]?.id).toBe('c1');
+  });
+
+  it('replays prior turns untouched in raw mode', () => {
+    const msgs = buildMessages({
+      snapshot,
+      priorTurns: [replyWithToken],
+      userText: 'ok',
+      rawMode: true,
+    });
+    expect(msgs[1]).toEqual(replyWithToken);
   });
 });

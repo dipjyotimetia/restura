@@ -3,6 +3,7 @@ import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { validateURL } from '@shared/protocol/url-validation';
+import { parseHexBytes, WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
 import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
@@ -81,11 +82,28 @@ export async function executeWebSocketItem(
   const body = draft?.body ? resolve(draft.body) : undefined;
   let initialMessage: string | Buffer | undefined = body;
   if (body !== undefined && draft?.format === 'hex') {
-    const hex = body.replace(/\s+/g, '');
-    if (!/^(?:[0-9a-fA-F]{2})*$/.test(hex)) {
-      return refusedOutcome('WebSocket opening message is not valid hex.');
+    // The app's composer parser: 0x-prefixed tokens, whole bytes per token.
+    try {
+      initialMessage = Buffer.from(parseHexBytes(body));
+    } catch (err) {
+      return refusedOutcome(
+        `WebSocket opening message is not valid hex: ${err instanceof Error ? err.message : String(err)}`
+      );
     }
-    initialMessage = Buffer.from(hex, 'hex');
+  }
+
+  // Every app backend refuses an outgoing frame over 1 MiB; fail it here too
+  // rather than send what the app would not.
+  const openingBytes =
+    initialMessage === undefined
+      ? 0
+      : typeof initialMessage === 'string'
+        ? Buffer.byteLength(initialMessage, 'utf8')
+        : initialMessage.byteLength;
+  if (openingBytes > WS_MAX_FRAME_BYTES) {
+    return refusedOutcome(
+      `WebSocket opening message is ${openingBytes} bytes; the limit is ${WS_MAX_FRAME_BYTES} (1 MiB), as in the app`
+    );
   }
 
   try {
@@ -193,6 +211,9 @@ export async function executeWebSocket(
       ...tlsConnectOptions(opts.tls),
       headers: spec.headers ?? {},
       handshakeTimeout: opts.timeoutMs,
+      // Same per-frame cap as the desktop handler and the relays: a bigger
+      // frame is refused before it is buffered and the socket closes 1009.
+      maxPayload: WS_MAX_FRAME_BYTES,
       // Validate every address the handshake actually dials (the string-level
       // validateURL above cannot see what a name resolves to).
       lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true) as never,
@@ -228,14 +249,16 @@ export async function executeWebSocket(
         ws.send(spec.initialMessage);
       }
     });
-    ws.on('message', (raw: Buffer | ArrayBuffer | Buffer[]) => {
+    ws.on('message', (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
       const buf = Buffer.isBuffer(raw)
         ? raw
         : Array.isArray(raw)
           ? Buffer.concat(raw)
           : Buffer.from(raw as ArrayBuffer);
       bodyBytes += buf.byteLength;
-      const text = isLikelyText(buf) ? buf.toString('utf-8') : buf.toString('base64');
+      // The frame's opcode decides, as in the app: binary is base64 (the
+      // shared ws-binary-codec's encoding), text is UTF-8.
+      const text = isBinary ? buf.toString('base64') : buf.toString('utf-8');
       events.push({ event: 'message', data: text, timestamp: Date.now() });
       if (
         maxMessages !== undefined &&
@@ -295,15 +318,4 @@ function flattenResponseHeaders(headers: IncomingMessage['headers']): Record<str
     out[name] = Array.isArray(value) ? value.join(', ') : value;
   }
   return out;
-}
-
-function isLikelyText(buf: Buffer): boolean {
-  // Heuristic: if every byte is printable ASCII or common whitespace, treat as text.
-  for (let i = 0; i < Math.min(buf.length, 256); i++) {
-    const b = buf[i]!;
-    if (b === 9 || b === 10 || b === 13 || (b >= 32 && b <= 126)) continue;
-    if (b >= 128) continue; // allow UTF-8 high bytes
-    return false;
-  }
-  return true;
 }

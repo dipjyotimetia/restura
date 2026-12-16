@@ -1,11 +1,12 @@
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import { RedirectPolicyError } from '@shared/protocol/redirect-follower';
 import { isReconnectableSseResponse } from '@shared/protocol/sse-parser';
+import { readSseErrorBody } from '@shared/protocol/sse-run';
 import type { Fetcher } from '@shared/protocol/types';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import { EVENT_PREFIX, IPC } from '../../shared/channels';
-import type { SseClosePayload } from '../../types/api/protocols';
+import type { SseClosePayload, SseConnectResult } from '../../types/api/protocols';
 import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
 import {
   assertTrustedSender,
@@ -40,6 +41,11 @@ const log = createLogger('sse');
 
 export const sseRateLimiter = createKeyedRateLimiter(20, 60_000);
 const MAX_CONCURRENT_SSE_CONNECTIONS = 50;
+/**
+ * Longest wait for a non-2xx answer's body before the connect result returns
+ * with what arrived: an error answer can be an event-stream that never ends.
+ */
+const SSE_ERROR_BODY_TIMEOUT_MS = 5000;
 
 /** Apply acknowledged desktop defaults before establishing an SSE stream. */
 export function resolveSseExecutionPolicy<T extends PolicyTransportConfig>(config: T) {
@@ -371,7 +377,21 @@ export function registerSseHandlerIPC(): void {
 
       const response = result.response;
       if (response.status < 200 || response.status >= 300) {
-        discardBody(response.body);
+        // A bounded run shows the body as the answer's (as `restura run` does):
+        // bounded in bytes and time, and read while the entry is live so a
+        // disconnect aborts it. Never with main-resolved credentials (#882): a
+        // reflected secret could be encoded past the redactor, so that body is
+        // released unread, as before.
+        let body: string | undefined;
+        if (materialize) discardBody(response.body);
+        else {
+          body = await readSseErrorBody(response.body, {
+            timeoutMs: SSE_ERROR_BODY_TIMEOUT_MS,
+          }).then(
+            (read) => read.text,
+            () => undefined
+          );
+        }
         const message = redact(`HTTP ${response.status} ${response.statusText}`);
         if (connections.get(connectionId, webContentsId) === entry) {
           connections.emit(connectionId, webContentsId, 'error', { message });
@@ -380,7 +400,13 @@ export function registerSseHandlerIPC(): void {
             fatal: true,
           } satisfies SseClosePayload);
         }
-        return { success: false, error: message };
+        return {
+          success: false,
+          error: message,
+          status: response.status,
+          statusText: redact(response.statusText),
+          ...(body !== undefined ? { body } : {}),
+        } satisfies SseConnectResult;
       }
 
       if (connections.get(connectionId, webContentsId) !== entry) {
@@ -400,7 +426,11 @@ export function registerSseHandlerIPC(): void {
         response.body ?? null,
         isReconnectableSseResponse(response.status, contentType ?? null)
       ).finally(transport.close);
-      return { success: true };
+      return {
+        success: true,
+        status: response.status,
+        statusText: redact(response.statusText),
+      } satisfies SseConnectResult;
     } catch (err) {
       if (claimedEntry && connections.get(connectionId, webContentsId) === claimedEntry) {
         connections.remove(connectionId, webContentsId);

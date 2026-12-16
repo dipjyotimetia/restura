@@ -737,6 +737,51 @@ describe('AgentWorkbench runs', () => {
     expect(screen.queryByRole('alertdialog', { name: 'Tool approval required' })).toBeNull();
   });
 
+  it('keeps a pending approval across a tab switch (unmount and remount)', async () => {
+    let decision: 'approved' | 'denied' | undefined;
+    runDesktopAgentSuite.mockImplementationOnce(
+      async (
+        _suite: unknown,
+        _providers: unknown,
+        options: {
+          requestApproval?: (request: {
+            approvalId: string;
+            toolCallId: string;
+            toolName: string;
+            arguments: unknown;
+            permissionClass: 'mutation';
+          }) => Promise<'approved' | 'denied'>;
+        }
+      ) => {
+        decision = await options.requestApproval?.({
+          approvalId: 'approval',
+          toolCallId: 'call',
+          toolName: 'write',
+          arguments: { id: '1' },
+          permissionClass: 'mutation',
+        });
+        return REPORT;
+      }
+    );
+    const user = userEvent.setup();
+    const first = render(<AgentWorkbench />);
+    fireEvent.change(screen.getByLabelText('Agent suite JSON'), {
+      target: { value: JSON.stringify(SUITE) },
+    });
+    await user.click(screen.getByRole('button', { name: 'Run' }));
+    await screen.findByRole('alertdialog', { name: 'Tool approval required' });
+
+    first.unmount();
+    expect(decision).toBeUndefined();
+
+    render(<AgentWorkbench />);
+    expect(
+      await screen.findByRole('alertdialog', { name: 'Tool approval required' })
+    ).toHaveTextContent('write');
+    await user.click(screen.getByRole('button', { name: 'Approve tool call' }));
+    await waitFor(() => expect(decision).toBe('approved'));
+  });
+
   it('marks a desktop bundle report failed when its committed baseline regresses', async () => {
     runDesktopAgentBundle.mockResolvedValue({
       report: { ...REPORT, status: 'failed' },

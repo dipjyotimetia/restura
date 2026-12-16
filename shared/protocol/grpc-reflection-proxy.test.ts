@@ -179,9 +179,21 @@ describe('executeGrpcReflectionProxy', () => {
     expect(r.ok && r.response.fileDescriptorResponse).toEqual({});
   });
 
-  it('explains HTTP/2 and Connect-protocol refusals', async () => {
-    const { fetcher } = versionedFetcher({
+  it('explains an HTTP/2 refusal without retrying v1alpha', async () => {
+    const { fetcher, calls } = versionedFetcher({
       [REFLECTION_SERVICE_V1]: () => response({ status: 505, statusText: '' }),
+    });
+    const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
+    expect(r.ok).toBe(false);
+    if (r.ok) return;
+    expect(r.status).toBe(500);
+    expect(r.payload.error).toContain('v1 (HTTP 505 — the server requires HTTP/2');
+    expect(calls).toHaveLength(1);
+  });
+
+  it('explains a Connect-protocol refusal on the v1alpha fallback', async () => {
+    const { fetcher } = versionedFetcher({
+      [REFLECTION_SERVICE_V1]: () => response({ status: 404, statusText: 'Not Found' }),
       [REFLECTION_SERVICE_V1_ALPHA]: () =>
         response({ status: 415, statusText: 'Unsupported Media Type' }),
     });
@@ -189,20 +201,55 @@ describe('executeGrpcReflectionProxy', () => {
     expect(r.ok).toBe(false);
     if (r.ok) return;
     expect(r.status).toBe(500);
-    expect(r.payload.error).toContain('v1 (HTTP 505 — the server requires HTTP/2');
+    expect(r.payload.error).toContain('v1 (HTTP 404 Not Found)');
     expect(r.payload.error).toContain(
       'v1alpha (HTTP 415 Unsupported Media Type — the server does not accept the Connect protocol'
     );
   });
 
+  it('falls back to v1alpha when v1 answers UNIMPLEMENTED in the end-stream', async () => {
+    const unimplemented = concat(
+      encodeConnectEnvelope({ error: { code: 'unimplemented', message: 'unknown service' } }, 0b10)
+    );
+    const { fetcher, calls } = versionedFetcher({
+      [REFLECTION_SERVICE_V1]: () =>
+        response({ body: new Response(unimplemented as Uint8Array<ArrayBuffer>).body! }),
+      [REFLECTION_SERVICE_V1_ALPHA]: () => response(),
+    });
+    const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
+    expect(r.ok && r.response.reflectionVersion).toBe('v1alpha');
+    expect(calls).toHaveLength(2);
+  });
+
+  it('does not retry v1alpha after an auth failure on v1', async () => {
+    const denied = encodeConnectEnvelope(
+      { error: { code: 'unauthenticated', message: 'bad token' } },
+      0b10
+    );
+    const { fetcher, calls } = versionedFetcher({
+      [REFLECTION_SERVICE_V1]: () =>
+        response({ body: new Response(denied as Uint8Array<ArrayBuffer>).body! }),
+    });
+    const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
+    expect(!r.ok && r.payload.error).toBe('Reflection failed on v1 (unauthenticated: bad token)');
+    expect(calls).toHaveLength(1);
+  });
+
   it('rejects a non-Connect content-type (array-valued or missing)', async () => {
     const { fetcher } = versionedFetcher({
       [REFLECTION_SERVICE_V1]: () => response({ headers: { 'Content-Type': ['text/html'] } }),
-      [REFLECTION_SERVICE_V1_ALPHA]: () => response({ headers: {} }),
     });
     const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
     expect(!r.ok && r.payload.error).toBe(
-      'Reflection failed on v1 (Unexpected reflection content-type "text/html") and v1alpha (Unexpected reflection content-type "none")'
+      'Reflection failed on v1 (Unexpected reflection content-type "text/html")'
+    );
+    const missing = versionedFetcher({
+      [REFLECTION_SERVICE_V1]: () => response({ status: 404 }),
+      [REFLECTION_SERVICE_V1_ALPHA]: () => response({ headers: {} }),
+    });
+    const r2 = await executeGrpcReflectionProxy(SPEC, missing.fetcher, OPTS);
+    expect(!r2.ok && r2.payload.error).toBe(
+      'Reflection failed on v1 (HTTP 404 OK) and v1alpha (Unexpected reflection content-type "none")'
     );
   });
 
@@ -211,11 +258,18 @@ describe('executeGrpcReflectionProxy', () => {
     const { fetcher } = versionedFetcher({
       [REFLECTION_SERVICE_V1]: () =>
         response({ body: undefined, arrayBuffer: async () => empty.slice().buffer as ArrayBuffer }),
-      [REFLECTION_SERVICE_V1_ALPHA]: () => response({ body: undefined }),
     });
     const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
     expect(!r.ok && r.payload.error).toBe(
-      'Reflection failed on v1 (Reflection stream ended without a response message) and v1alpha (Fetcher exposes no binary body for a Connect stream)'
+      'Reflection failed on v1 (Reflection stream ended without a response message)'
+    );
+    const noBody = versionedFetcher({
+      [REFLECTION_SERVICE_V1]: () => response({ status: 501 }),
+      [REFLECTION_SERVICE_V1_ALPHA]: () => response({ body: undefined }),
+    });
+    const r2 = await executeGrpcReflectionProxy(SPEC, noBody.fetcher, OPTS);
+    expect(!r2.ok && r2.payload.error).toBe(
+      'Reflection failed on v1 (HTTP 501 OK) and v1alpha (Fetcher exposes no binary body for a Connect stream)'
     );
   });
 
@@ -262,9 +316,15 @@ describe('executeGrpcReflectionProxy', () => {
       await vi.advanceTimersByTimeAsync(50);
       await vi.advanceTimersByTimeAsync(50);
       const r = await pending;
-      expect(!r.ok && r.payload.error).toBe(
-        'Reflection failed on v1 (Reflection request timed out) and v1alpha (Reflection request timed out)'
-      );
+      // A deadline is not "v1 missing": no v1alpha retry, reported as a timeout.
+      expect(r).toEqual({
+        ok: false,
+        status: 504,
+        payload: {
+          error: 'Reflection failed on v1 (Reflection request timed out)',
+          grpcStatusText: 'DEADLINE_EXCEEDED',
+        },
+      });
     } finally {
       vi.useRealTimers();
     }
@@ -275,8 +335,41 @@ describe('executeGrpcReflectionProxy', () => {
       throw 'socket hang up';
     };
     const r = await executeGrpcReflectionProxy(SPEC, fetcher, OPTS);
-    expect(!r.ok && r.payload.error).toBe(
-      'Reflection failed on v1 (socket hang up) and v1alpha (socket hang up)'
-    );
+    expect(!r.ok && r.payload.error).toBe('Reflection failed on v1 (socket hang up)');
+  });
+
+  it('reports a caller abort as cancelled, not a timeout, and does not retry', async () => {
+    const caller = new AbortController();
+    const calls: FetcherRequest[] = [];
+    const fetcher: Fetcher = (req) => {
+      calls.push(req);
+      return new Promise((_, reject) => {
+        req.signal?.addEventListener('abort', () =>
+          reject(Object.assign(new Error('aborted'), { name: 'AbortError' }))
+        );
+      });
+    };
+    const pending = executeGrpcReflectionProxy(SPEC, fetcher, {
+      ...OPTS,
+      signal: caller.signal,
+    });
+    await vi.waitFor(() => expect(calls).toHaveLength(1));
+    caller.abort();
+    const r = await pending;
+    expect(r).toEqual({
+      ok: false,
+      status: 499,
+      payload: { error: 'Reflection cancelled', grpcStatusText: 'CANCELLED' },
+    });
+    expect(calls).toHaveLength(1);
+  });
+
+  it('sends nothing when the caller already aborted', async () => {
+    const caller = new AbortController();
+    caller.abort();
+    const fetcher = vi.fn<Fetcher>();
+    const r = await executeGrpcReflectionProxy(SPEC, fetcher, { ...OPTS, signal: caller.signal });
+    expect(!r.ok && r.status).toBe(499);
+    expect(fetcher).not.toHaveBeenCalled();
   });
 });

@@ -175,6 +175,15 @@ async function runArenaPhases(
       { signal }
     );
 
+  // What the contestants were asked: without it the judge compares two answers
+  // to an unknown task and can only reward style.
+  const caseTask: Record<string, Record<string, string>> = {};
+  for (const c of input.dataset.cases) {
+    caseTask[c.id] = {
+      ...(input.system?.trim() ? { system: input.system.trim() } : {}),
+      prompt: caseUserText(c.vars),
+    };
+  }
   const judgeTasks: Array<{ caseId: string; aKey: string; bKey: string }> = [];
   for (const c of input.dataset.cases) {
     for (let i = 0; i < modelKeys.length; i++) {
@@ -203,7 +212,12 @@ async function runArenaPhases(
       } else {
         try {
           const v = await runPairwiseJudge(
-            { outputA: outA, outputB: outB, swapPositions: true },
+            {
+              outputA: outA,
+              outputB: outB,
+              ...(caseTask[t.caseId] ? { vars: caseTask[t.caseId] } : {}),
+              swapPositions: true,
+            },
             complete
           );
           const winner = v.winner === 'A' ? 'a' : v.winner === 'B' ? 'b' : 'tie';

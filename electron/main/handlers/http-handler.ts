@@ -9,10 +9,8 @@ import {
   text as readStreamText,
 } from 'node:stream/consumers';
 import type { FormField, ProxyBodyType } from '@shared/protocol/body-builder';
-import { selectCertForUrl } from '@shared/protocol/cert-matcher';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { executeHttpProxy, UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/http-proxy';
-import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import type {
   ConnectionTimings,
   Fetcher,
@@ -45,11 +43,7 @@ import {
 import type { LogEntry } from '../lifecycle/request-logger';
 import { smithySigV4Signer } from '../security/aws-sigv4-smithy';
 import { resolveEnvProxy } from '../security/env-proxy';
-import {
-  assertExecutionPolicyReady,
-  type ExecutionPolicy,
-  getExecutionPolicy,
-} from '../security/execution-policy';
+import { getExecutionPolicy } from '../security/execution-policy';
 import { materializeHttpAuth, requiredSecretResolver } from '../security/http-auth-materializer';
 import { proxyBasicToken } from '../security/required-secret';
 import { materializeSecretVariables } from '../security/secret-variable-materializer';
@@ -66,6 +60,11 @@ import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
 import { createSecureLookup, openSocksSocket } from './http-secure-connection';
 import { createSocksDispatcher } from './http-socks-dispatcher';
+import {
+  createHopTransportResolver,
+  type HopTransport,
+  resolveHttpExecutionPolicy,
+} from './http-transport-policy';
 import { h2NotNegotiatedError, resolveHttpVersionPlan } from './http-version';
 import { interceptorRegistry } from './interceptor-registry';
 import {
@@ -78,6 +77,7 @@ import {
 
 export { decodeBodyStream } from './http-response-stream';
 export { openSocksSocket } from './http-secure-connection';
+export { createHopTransportResolver, resolveHttpExecutionPolicy } from './http-transport-policy';
 
 const log = createLogger('http');
 // Migration map: node:http/https → undici.
@@ -118,6 +118,8 @@ export interface ElectronProxyConfig {
     // unwrapSecretValueMain just before the proxy auth header / SOCKS5 handshake.
     password: SecretValue;
   };
+  /** Hosts that go direct; evaluated per redirect hop (see createHopTransportResolver). */
+  bypassList?: string[];
 }
 
 interface ClientCert {
@@ -178,55 +180,6 @@ interface ActiveHttpRequest {
 
 const activeRequests = new Map<string, ActiveHttpRequest>();
 
-function policyProxyForUrl(url: URL, policy: ExecutionPolicy): ElectronProxyConfig | undefined {
-  const proxy = policy.proxy;
-  const type = proxy.type;
-  if (
-    !proxy.enabled ||
-    type === 'none' ||
-    !proxy.host ||
-    isProxyBypassed(url.hostname, proxy.bypassList)
-  ) {
-    return undefined;
-  }
-  return {
-    enabled: proxy.enabled,
-    type,
-    host: proxy.host,
-    port: proxy.port,
-    ...(proxy.auth ? { auth: proxy.auth } : {}),
-  };
-}
-
-/**
- * Fill the acknowledged desktop execution policy into an HTTP request after
- * its target URL is known. IPC-provided values are intentional per-request
- * overrides, so they always win over policy defaults.
- *
- * The returned fields are consumed directly by executeHttpProxy, Undici, and
- * the SOCKS dispatcher; keeping the fold here prevents a renderer bypass from
- * silently falling back to direct/default transport settings.
- */
-export function resolveHttpExecutionPolicy(config: HttpRequestConfig): HttpRequestConfig {
-  assertExecutionPolicyReady();
-  const policy = getExecutionPolicy();
-  const url = new URL(config.url);
-  const hostClientCert = selectCertForUrl(url, policy.certificates.clientCertificates);
-  const hostCaCert = selectCertForUrl(url, policy.certificates.caCertificates);
-
-  return {
-    ...config,
-    timeout: config.timeout ?? policy.timeout,
-    proxy: config.proxy ?? policyProxyForUrl(url, policy),
-    verifySsl: config.verifySsl ?? policy.tls.verifySsl,
-    clientCert: config.clientCert ?? hostClientCert?.cert ?? policy.certificates.clientCert,
-    caCert: config.caCert ?? (hostCaCert ? { pem: hostCaCert.pem } : policy.certificates.caCert),
-    serverCipherOrder: config.serverCipherOrder ?? policy.tls.serverCipherOrder,
-    minTlsVersion: config.minTlsVersion ?? policy.tls.minTlsVersion,
-    cipherSuites: config.cipherSuites ?? policy.tls.cipherSuites,
-  };
-}
-
 // Connection timeout (10 seconds) — operates below the shared core's request timeout.
 const CONNECTION_TIMEOUT = 10000;
 
@@ -277,11 +230,16 @@ function buildConnectOptions(
 // Exported as a test seam so the full form-data/binary/gzip round-trip can be
 // exercised against a local mock upstream without standing up IPC.
 export function buildElectronFetcher(
-  electronConfig: HttpRequestConfig,
-  ntlmAuth?: NtlmFetchAuth
+  requestConfig: HttpRequestConfig,
+  ntlmAuth?: NtlmFetchAuth,
+  // Re-selects proxy / client cert / CA for each hop's host (redirects).
+  // Omitted: every hop uses requestConfig as-is (test seam / single-hop callers).
+  hopTransport?: (hop: URL) => HopTransport | undefined
 ): Fetcher {
   return async (req: FetcherRequest): Promise<FetcherResponse> => {
     const url = new URL(req.url);
+    const hop = hopTransport?.(url);
+    const electronConfig: HttpRequestConfig = hop ? { ...requestConfig, ...hop } : requestConfig;
     // NTLM (#1069) only for the origin the user targeted, on one pinned socket.
     const ntlm = ntlmAuth?.origin === url.origin ? ntlmAuth.credentials : undefined;
     const pin = ntlm ? createNtlmConnectionPin() : {};
@@ -672,7 +630,8 @@ async function makeHttpRequest(config: HttpRequestConfig): Promise<HttpResponse>
 
   const fetcher = buildElectronFetcher(
     interceptedConfig,
-    ntlmFetchAuthFor(mainAuth.auth, interceptedConfig.url)
+    ntlmFetchAuthFor(mainAuth.auth, interceptedConfig.url),
+    createHopTransportResolver(config.proxy, interceptedConfig.url)
   );
   const redirectPolicy: RedirectPolicy = {};
   if (interceptedConfig.followOriginalMethod !== undefined) {

@@ -44,7 +44,11 @@ vi.mock('node:dns', async (importOriginal) => {
 });
 
 import {
+  collectionTlsOverrideWarning,
   guardedProxyLookup,
+  HopRoutingDispatcher,
+  isKeylessClientCert,
+  keylessClientCertWarning,
   requestConnectOptions,
   requestDispatcher,
 } from '../../cli/src/runner/executors/http-transport';
@@ -67,7 +71,10 @@ function dispatcherFor(
   const result = requestDispatcher(settings, url, opts);
   if (!result.ok) throw new Error(result.error);
   if (result.dispatcher) opened.push(result.dispatcher);
-  return result.dispatcher;
+  // Per-hop routing wraps the real dispatchers: assert on the one `url` uses.
+  return result.dispatcher instanceof HopRoutingDispatcher
+    ? result.dispatcher.dispatcherFor(url)
+    : result.dispatcher;
 }
 
 afterEach(async () => {
@@ -502,5 +509,255 @@ describe('guardedProxyLookup — the SSRF guard on the address actually dialled'
     dnsAnswer.current = () => ({ err: failure, records: [] });
     expect(await lookupWith(false, {})).toEqual({ err: failure, address: '', family: undefined });
     expect((await lookupWith(false, { all: true })).address).toEqual([]);
+  });
+});
+
+describe('requestConnectOptions — --no-collection-tls-overrides', () => {
+  it('drops verification, CA, cipher and TLS-floor overrides but keeps the client cert', () => {
+    const result = requestConnectOptions(
+      {
+        verifySsl: false,
+        caCert: { pem: 'CA' },
+        cipherSuites: 'AES128-SHA',
+        minTlsVersion: 'TLSv1',
+        serverCipherOrder: true,
+        clientCert: { format: 'pem', cert: 'C', key: 'K' },
+      },
+      true
+    );
+    expect(result).toEqual({
+      ok: true,
+      connect: { cert: 'C', key: 'K', honorCipherOrder: true },
+    });
+  });
+});
+
+describe('collectionTlsOverrideWarning', () => {
+  const insecure = { name: 'Insecure', settings: { verifySsl: false } };
+  const customCa = { name: 'Custom CA', settings: { caCert: { pem: 'CA' } } };
+  const plain = { name: 'Plain', settings: undefined };
+
+  it('says nothing when the operator ignores collection overrides', () => {
+    expect(collectionTlsOverrideWarning([insecure], true)).toBeUndefined();
+  });
+
+  it('says nothing when no request relaxes verification or replaces the CA', () => {
+    expect(
+      collectionTlsOverrideWarning(
+        [plain, { name: 'Empty CA', settings: { caCert: { pem: '' } } }],
+        false
+      )
+    ).toBeUndefined();
+  });
+
+  it('names a request that disables verification', () => {
+    const warning = collectionTlsOverrideWarning([plain, insecure], false);
+    expect(warning).toContain('request "Insecure" disables TLS certificate verification.');
+    expect(warning).toContain('--no-collection-tls-overrides');
+    expect(warning).not.toContain('more');
+  });
+
+  it('names the first request that replaces the CA and counts the rest', () => {
+    const warning = collectionTlsOverrideWarning([customCa, insecure, plain], false);
+    expect(warning).toContain('request "Custom CA" (and 1 more) replaces the trusted CA.');
+  });
+});
+
+describe('isKeylessClientCert / keylessClientCertWarning', () => {
+  it.each([
+    ['no settings', undefined, false],
+    ['no client cert', { verifySsl: true }, false],
+    ['a PFX bundle', { clientCert: { format: 'pfx', pfx: 'AAAA' } }, false],
+    ['a PEM cert and key', { clientCert: { format: 'pem', cert: 'C', key: 'K' } }, false],
+    ['a bare format stub', { clientCert: { format: 'pfx' } }, true],
+    ['a PEM cert without its key', { clientCert: { format: 'pem', cert: 'C' } }, true],
+  ] as const)('%s → keyless=%s', (_label, settings, keyless) => {
+    expect(isKeylessClientCert(settings as RequestSettingsOverride | undefined)).toBe(keyless);
+  });
+
+  const stub = {
+    name: 'Stub',
+    settings: { clientCert: { format: 'pfx' } } as RequestSettingsOverride,
+  };
+  const certOnly = {
+    name: 'Cert only',
+    settings: { clientCert: { format: 'pem', cert: 'C' } } as RequestSettingsOverride,
+  };
+
+  it('says nothing when the run supplies its own client certificate and key', () => {
+    expect(keylessClientCertWarning([stub], { cert: 'C', key: 'K' })).toBeUndefined();
+  });
+
+  it('says nothing when every saved certificate is usable', () => {
+    expect(
+      keylessClientCertWarning(
+        [{ name: 'Ok', settings: { clientCert: { format: 'pem', cert: 'C', key: 'K' } } }],
+        { cert: 'C' }
+      )
+    ).toBeUndefined();
+  });
+
+  it('names the first keyless request and counts the rest', () => {
+    expect(keylessClientCertWarning([stub], undefined)).toContain(
+      'request "Stub" has no private key'
+    );
+    const warning = keylessClientCertWarning([certOnly, stub], undefined);
+    expect(warning).toContain('request "Cert only" (and 1 more) has no private key');
+    expect(warning).toContain('--client-cert and --client-key');
+  });
+});
+
+describe('HopRoutingDispatcher', () => {
+  function hopRouter(
+    overrides: Partial<ConstructorParameters<typeof HopRoutingDispatcher>[0]> = {}
+  ) {
+    const made: Array<{ route: { proxied: boolean; initialOrigin: boolean }; d: Dispatcher }> = [];
+    const router = new HopRoutingDispatcher({
+      initialOrigin: 'https://api.example.com',
+      proxyActive: true,
+      bypassList: ['api.example.com'],
+      hostScopedTls: true,
+      make: (route) => {
+        const d = new Agent();
+        made.push({ route, d });
+        return d;
+      },
+      ...overrides,
+    });
+    return { router, made };
+  }
+
+  it('never proxies when the request has no proxy of its own', () => {
+    const { router } = hopRouter({ proxyActive: false });
+    expect(router.routesThroughProxy('https://elsewhere.example.org/')).toBe(false);
+  });
+
+  it('proxies a target whose host cannot be parsed, and scopes TLS to the initial origin', () => {
+    const { router } = hopRouter();
+    expect(router.routeFor('not a url')).toEqual({ proxied: true, initialOrigin: false });
+    expect(router.routeFor('https://api.example.com/next')).toEqual({
+      proxied: false,
+      initialOrigin: true,
+    });
+    expect(router.routeFor('https://other.example.org/')).toEqual({
+      proxied: true,
+      initialOrigin: false,
+    });
+  });
+
+  it('treats every origin as initial when nothing host-scoped applies', () => {
+    const { router } = hopRouter({ hostScopedTls: false });
+    expect(router.routeFor('https://other.example.org/').initialOrigin).toBe(true);
+  });
+
+  it('builds one dispatcher per route and reuses it', async () => {
+    const { router, made } = hopRouter();
+    const first = router.dispatcherFor('https://api.example.com/a');
+    expect(router.dispatcherFor('https://api.example.com/b')).toBe(first);
+    expect(router.dispatcherFor('https://other.example.org/')).not.toBe(first);
+    expect(made.map((m) => m.route)).toEqual([
+      { proxied: false, initialOrigin: true },
+      { proxied: true, initialOrigin: false },
+    ]);
+    await router.close();
+  });
+
+  it('throws the refusal for a hop whose route cannot be built', () => {
+    const { router } = hopRouter({ make: () => ({ ok: false, error: 'no route' }) });
+    expect(() => router.dispatcherFor('https://other.example.org/')).toThrow('no route');
+  });
+
+  it('dispatches through the route of the request origin (or an empty one)', () => {
+    const { router, made } = hopRouter();
+    const handler = {} as Dispatcher.DispatchHandler;
+    const spy = vi.fn(() => true);
+    router.dispatcherFor('https://api.example.com/');
+    made[0]!.d.dispatch = spy;
+    const options = { origin: 'https://api.example.com', path: '/', method: 'GET' } as const;
+    expect(router.dispatch(options, handler)).toBe(true);
+    expect(spy).toHaveBeenCalledWith(options, handler);
+
+    // No origin: '' does not parse, so the hop is proxied off-origin.
+    router.dispatcherFor('https://other.example.org/');
+    made[1]!.d.dispatch = spy;
+    router.dispatch({ path: '/', method: 'GET' }, handler);
+    expect(spy).toHaveBeenCalledTimes(2);
+  });
+
+  it('closes every built dispatcher, with or without a callback', async () => {
+    const { router, made } = hopRouter();
+    router.dispatcherFor('https://api.example.com/');
+    router.dispatcherFor('https://other.example.org/');
+    await new Promise<void>((resolve) => router.close(resolve));
+    for (const { d } of made) expect((d as Agent).closed).toBe(true);
+
+    const second = hopRouter();
+    second.router.dispatcherFor('https://api.example.com/');
+    await expect(second.router.close()).resolves.toBeUndefined();
+    expect((second.made[0]!.d as Agent).closed).toBe(true);
+  });
+
+  it('destroys every built dispatcher in each call shape', async () => {
+    const shapes: Array<(r: HopRoutingDispatcher) => Promise<void>> = [
+      (r) => r.destroy(),
+      (r) => r.destroy(new Error('boom')),
+      (r) => new Promise<void>((resolve) => r.destroy(resolve)),
+      (r) => new Promise<void>((resolve) => r.destroy(null, resolve)),
+    ];
+    for (const shape of shapes) {
+      const { router, made } = hopRouter();
+      router.dispatcherFor('https://api.example.com/');
+      await shape(router);
+      expect((made[0]!.d as Agent).destroyed).toBe(true);
+    }
+    const { router, made } = hopRouter();
+    router.dispatcherFor('https://api.example.com/');
+    const destroy = vi.spyOn(made[0]!.d, 'destroy');
+    const err = new Error('boom');
+    await router.destroy(err);
+    expect(destroy).toHaveBeenNthCalledWith(1, err);
+  });
+});
+
+describe('requestDispatcher — per-hop routes', () => {
+  it('a redirect to another origin connects without the request CA', () => {
+    const result = requestDispatcher({ caCert: { pem: 'CA' } }, TARGET, { allowLocalhost: false });
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const router = result.dispatcher as HopRoutingDispatcher;
+    opened.push(router);
+    expect(router).toBeInstanceOf(HopRoutingDispatcher);
+    const initial = router.dispatcherFor(TARGET);
+    const other = router.dispatcherFor('https://other.example.org/');
+    expect(initial).toBeInstanceOf(Agent);
+    expect(other).toBeInstanceOf(Agent);
+    expect(other).not.toBe(initial);
+  });
+
+  it('builds the proxy for a later hop when the first hop was bypassed', () => {
+    const result = requestDispatcher(
+      proxySettings({ bypassList: ['api.example.com', '  '] }),
+      TARGET,
+      { allowLocalhost: false }
+    );
+    if (!result.ok) throw new Error(result.error);
+    const router = result.dispatcher as HopRoutingDispatcher;
+    opened.push(router);
+    expect(router.dispatcherFor(TARGET)).not.toBeInstanceOf(ProxyAgent);
+    expect(router.dispatcherFor('https://other.example.org/')).toBeInstanceOf(ProxyAgent);
+  });
+
+  it('fails a later hop that needs a SOCKS proxy after a bypassed first hop', () => {
+    const result = requestDispatcher(
+      proxySettings({ type: 'socks5', bypassList: ['api.example.com'] }),
+      TARGET,
+      { allowLocalhost: false }
+    );
+    if (!result.ok) throw new Error(result.error);
+    const router = result.dispatcher as HopRoutingDispatcher;
+    opened.push(router);
+    expect(() => router.dispatcherFor('https://other.example.org/')).toThrow(
+      /SOCKS5 proxy.*desktop-only/
+    );
   });
 });

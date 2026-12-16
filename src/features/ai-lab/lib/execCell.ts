@@ -1,6 +1,8 @@
 // Renderer bridge that executes an AI-generated request through the SAME
-// request executor the app uses (SSRF guard, redirects, cookies all come for
-// free). Kept separate from evalRunner so the runner stays pure/unit-testable:
+// request executor the app uses (SSRF guard, cookies all come for free).
+// Redirects are NOT followed: the http-exec approval gate approves one
+// (method, origin) pair, and a followed 3xx would replay the request to an
+// origin the user never approved. Kept separate from evalRunner so the runner stays pure/unit-testable:
 // the runner receives `runRequest` injected, and only this module pulls in the
 // renderer-heavy executor + stores.
 
@@ -47,6 +49,10 @@ export function buildHttpRequest(req: ExtractedRequest): HttpRequest {
     params: [],
     body: { type: inferBodyType(req), raw: req.body || undefined },
     auth: { type: 'none' },
+    // Per-request override beats the workspace default (followRedirects:true):
+    // the executor maps this to maxRedirects:0, so the 3xx comes back as the
+    // response on every backend instead of being followed.
+    settings: { followRedirects: false },
   };
 }
 

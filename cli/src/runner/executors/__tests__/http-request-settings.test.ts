@@ -177,6 +177,27 @@ describe.skipIf(!hasOpenssl)('CLI per-request TLS settings', () => {
     expect(outcome.passed).toBe(true);
   });
 
+  it("does not present the request's client certificate to a redirect target on another origin", async () => {
+    const settings: RequestSettingsOverride = {
+      verifySsl: false,
+      clientCert: { format: 'pem', cert: pem.cert, key: pem.key },
+    };
+    // Control: the mTLS origin itself gets the certificate.
+    expect((await executeHttp(item(mtlsUrl, settings), opts)).passed).toBe(true);
+    const redirector = createHttpsServer({ key: pem.key, cert: pem.cert }, (_req, res) => {
+      res.writeHead(302, { location: `${mtlsUrl}/landing` });
+      res.end();
+    });
+    const port = await listen(redirector);
+    try {
+      const outcome = await executeHttp(item(`https://127.0.0.1:${port}/start`, settings), opts);
+      // Without the certificate, the mTLS origin refuses the handshake.
+      expect(outcome.passed).toBe(false);
+    } finally {
+      await new Promise<void>((r) => redirector.close(() => r()));
+    }
+  });
+
   it('minTlsVersion is enforced', async () => {
     const base = { caCert: { pem: pem.cert } };
     expect((await executeHttp(item(tls12Url, base), opts)).passed).toBe(true);
@@ -219,6 +240,26 @@ describe('CLI per-request proxy settings', () => {
     );
     expect(outcome.passed).toBe(true);
     expect(proxyHits).toBe(0);
+  });
+
+  it('evaluates the bypass list per redirect hop: a bypassed host redirecting out uses the proxy', async () => {
+    const redirector = createHttpServer((_req, res) => {
+      res.writeHead(302, { location: `${upstreamUrl.replace('127.0.0.1', 'localhost')}/landing` });
+      res.end();
+    });
+    const port = await listen(redirector);
+    try {
+      const outcome = await executeHttp(
+        item(`http://127.0.0.1:${port}/start`, proxySettings({ bypassList: ['127.0.0.1'] })),
+        opts
+      );
+      expect(outcome.errorMessage).toBeUndefined();
+      expect(outcome.passed).toBe(true);
+      // The first hop went direct; only the hop to the external host was proxied.
+      expect(proxyHits).toBe(1);
+    } finally {
+      await new Promise<void>((r) => redirector.close(() => r()));
+    }
   });
 
   it('ignores a disabled proxy', async () => {

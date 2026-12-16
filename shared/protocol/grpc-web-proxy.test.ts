@@ -474,3 +474,78 @@ describe('GrpcWebProxyRequestBodySchema — metadata bounds', () => {
     );
   });
 });
+
+describe('server-stream size cap (per message, not per stream — desktop parity #879)', () => {
+  const frames = (count: number, size: number) =>
+    concat(
+      ...Array.from({ length: count }, () => encodeGrpcWebFrame(new Uint8Array(size))),
+      trailerFrame('grpc-status: 0\r\n')
+    );
+
+  it('relays a server stream whose total exceeds the cap when every message fits', async () => {
+    const out = await run(spec({ serverStreaming: true }), fetcherReturning(frames(4, 40)), {
+      ...OPTS,
+      maxResponseBytes: 64,
+    });
+    expect(out.end.grpcStatus).toBe(0);
+    expect(out.messages).toHaveLength(4);
+  });
+
+  it('ignores a content-length over the cap on a server stream', async () => {
+    const body = frames(2, 40);
+    const fetcher: Fetcher = async () => ({
+      status: 200,
+      statusText: 'OK',
+      headers: new Headers({ 'content-type': 'application/grpc-web+proto' }),
+      text: async () => '',
+      contentLengthHeader: String(body.length),
+      body: streamOf([body]),
+    });
+    const out = await run(spec({ serverStreaming: true }), fetcher, {
+      ...OPTS,
+      maxResponseBytes: 64,
+    });
+    expect(out.end.grpcStatus).toBe(0);
+    expect(out.messages).toHaveLength(2);
+  });
+
+  it('ends a server stream with RESOURCE_EXHAUSTED when one message is over the cap', async () => {
+    const out = await run(spec({ serverStreaming: true }), fetcherReturning(frames(1, 100)), {
+      ...OPTS,
+      maxResponseBytes: 64,
+    });
+    expect(out.end.grpcStatus).toBe(8);
+    expect(out.end.grpcMessage).toMatch(/exceeds/);
+  });
+
+  it('keeps the whole-body cap on unary and ignores the stream-only cap there', async () => {
+    const out = await run(spec(), fetcherReturning(frames(1, 100)), {
+      ...OPTS,
+      maxResponseBytes: 1024,
+      maxStreamResponseBytes: 1,
+    });
+    // Unary keeps its whole-body cap (maxResponseBytes); maxStreamResponseBytes is stream-only.
+    expect(out.end.grpcStatus).toBe(0);
+    const capped = await run(spec(), fetcherReturning(frames(1, 100)), {
+      ...OPTS,
+      maxResponseBytes: 64,
+    });
+    expect(capped.end.grpcStatus).toBe(8);
+  });
+
+  it('keeps an opt-in whole-stream cap (the CLI buffers the stream)', async () => {
+    const out = await run(spec({ serverStreaming: true }), fetcherReturning(frames(4, 40)), {
+      ...OPTS,
+      maxResponseBytes: 64,
+      maxStreamResponseBytes: 100,
+    });
+    expect(out.end.grpcStatus).toBe(8);
+    expect(out.end.grpcMessage).toMatch(/too large/);
+  });
+
+  it('the relay schema accepts serverStreaming', () => {
+    expect(GrpcWebProxyRequestBodySchema.safeParse(spec({ serverStreaming: true })).success).toBe(
+      true
+    );
+  });
+});

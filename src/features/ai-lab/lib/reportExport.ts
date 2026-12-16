@@ -1,6 +1,7 @@
 // Flatten an EvalRun into shareable report formats (CSV / JSON / Markdown).
 // Pure — the ReportView wires download buttons to these.
 import Papa from 'papaparse';
+import { sanitizeEvalRunForExport } from '../run-engine/reportSanitizer';
 import type { EvalCellResult, EvalRun } from '../types';
 
 function modelLabel(cell: EvalCellResult): string {
@@ -8,7 +9,8 @@ function modelLabel(cell: EvalCellResult): string {
 }
 
 /** One row per cell: case, model, pass, latency, cost, scorer summary. */
-export function runToCsv(run: EvalRun): string {
+export function runToCsv(input: EvalRun): string {
+  const run = sanitizeEvalRunForExport(input);
   const header = [
     'caseId',
     'model',
@@ -40,13 +42,18 @@ export function runToCsv(run: EvalRun): string {
   return Papa.unparse([header, ...rows]);
 }
 
-/** Full structured export (the run object verbatim, pretty-printed). */
+/**
+ * Full structured export, pretty-printed. Compacted to the storage budgets and
+ * redacted like a persisted report: http-exec outputs can carry upstream
+ * tokens, and an export is shared outside the app.
+ */
 export function runToJson(run: EvalRun): string {
-  return JSON.stringify(run, null, 2);
+  return JSON.stringify(sanitizeEvalRunForExport(run), null, 2);
 }
 
 /** Human-readable Markdown summary: per-model pass rates + a cells table. */
-export function runToMarkdown(run: EvalRun): string {
+export function runToMarkdown(input: EvalRun): string {
+  const run = sanitizeEvalRunForExport(input);
   const lines: string[] = [];
   lines.push(`# Eval report: ${run.configName}`);
   lines.push('');

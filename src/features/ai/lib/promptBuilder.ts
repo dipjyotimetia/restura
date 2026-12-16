@@ -132,12 +132,35 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
   return lines.join('\n');
 }
 
+/**
+ * Default-mode redaction for replayed turns: the same body patterns and
+ * env-value scrub the context gets. Without it, one earlier reply that quoted a
+ * token (or a turn sent raw) would trip the backend guard on every later send.
+ */
+function redactPriorTurn(
+  turn: ChatMessageWire,
+  env: Record<string, string> | undefined
+): ChatMessageWire {
+  const scrub = (text: string) => redactEnvValues(redactBody(text, 'default'), env);
+  return {
+    ...turn,
+    content: scrub(turn.content),
+    ...(turn.toolCalls
+      ? { toolCalls: turn.toolCalls.map((call) => ({ ...call, input: scrub(call.input) })) }
+      : {}),
+  };
+}
+
 export function buildMessages(args: BuildArgs): ChatMessageWire[] {
   const mode: RedactionMode = args.rawMode ? 'raw' : 'default';
   const ctx = renderContext(args.snapshot, mode);
+  const priorTurns =
+    mode === 'default'
+      ? args.priorTurns.map((t) => redactPriorTurn(t, args.snapshot.environment))
+      : args.priorTurns;
   return [
     { role: 'system', content: args.system ?? SYSTEM_EXPLAIN_PROMPT },
-    ...args.priorTurns,
+    ...priorTurns,
     { role: 'user', content: `${args.userText}\n\n${ctx}` },
   ];
 }

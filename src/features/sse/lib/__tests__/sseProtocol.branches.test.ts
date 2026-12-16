@@ -246,14 +246,59 @@ describe('sseProtocol.startStream (web)', () => {
     await expect(it.return?.(undefined)).resolves.toBeDefined();
   });
 
-  it('a read error ends the stream quietly', async () => {
+  it('a read error fails the stream instead of ending it as normal', async () => {
     const c = controlled();
     mockExecute.mockResolvedValue(c.response);
     const handle = await start(req());
     const it = handle.events[Symbol.asyncIterator]();
     const next = it.next();
     c.fail(new Error('reset'));
+    await expect(next).rejects.toThrow('reset');
+  });
+
+  it('a read error after close() is not reported', async () => {
+    const c = controlled();
+    mockExecute.mockResolvedValue(c.response);
+    const handle = await start(req());
+    const it = handle.events[Symbol.asyncIterator]();
+    const next = it.next();
+    await handle.close();
     expect((await next).done).toBe(true);
+  });
+
+  it('runs a non-2xx answer with its real status and body, not a transport error (web)', async () => {
+    platform.electron = false;
+    mockExecute.mockReset();
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(enc.encode('{"error":"denied"}'));
+        controller.close();
+      },
+    });
+    mockExecute.mockResolvedValue({ ok: false, status: 401, statusText: 'Unauthorized', body });
+    const onTransportError = vi.fn();
+    const onScriptResult = vi.fn();
+    const response = await sseProtocol.runRequest(
+      req({ testScript: "rs.test('401', () => rs.response.to.have.status(401));" }),
+      { signal: new AbortController().signal, variables: {}, onTransportError, onScriptResult }
+    );
+    expect(response).toMatchObject({ status: 401, body: '{"error":"denied"}' });
+    expect(onTransportError).not.toHaveBeenCalled();
+    expect(onScriptResult.mock.calls[0]![0].test.tests[0]).toMatchObject({ passed: true });
+  });
+
+  it('runs a 2xx stream with its real status (web)', async () => {
+    platform.electron = false;
+    mockExecute.mockReset();
+    const c = controlled();
+    mockExecute.mockResolvedValue({ ...c.response, status: 201, statusText: 'Created' });
+    const run = sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      protocolOptions: { sseMaxEvents: 1 },
+    });
+    c.send('data: one\n\n');
+    await expect(run).resolves.toMatchObject({ status: 201, body: 'one' });
   });
 
   it('an abort fed by the caller aborts the transport signal', async () => {
@@ -330,6 +375,50 @@ describe('sseProtocol.startStream (Electron)', () => {
   it('throws when the bridge is unavailable', async () => {
     platform.api = {};
     await expect(start(req())).rejects.toThrow(/not available/);
+  });
+
+  it('runs a non-2xx answer with its real status and body over sse:connect', async () => {
+    connect.mockImplementationOnce(async () => {
+      // Main emits error + close for the interactive client before it returns.
+      emit('sse:error', { message: 'HTTP 401 Unauthorized' });
+      emit('sse:close', { reason: 'HTTP 401', fatal: true });
+      return {
+        success: false,
+        error: 'HTTP 401 Unauthorized',
+        status: 401,
+        statusText: 'Unauthorized',
+        body: 'denied',
+      };
+    });
+    const onTransportError = vi.fn();
+    const response = await sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      onTransportError,
+    });
+    expect(response).toMatchObject({ status: 401, statusText: 'Unauthorized', body: 'denied' });
+    expect(onTransportError).not.toHaveBeenCalled();
+  });
+
+  it('keeps the 2xx status sse:connect reports', async () => {
+    connect.mockImplementationOnce(async () => ({
+      success: true,
+      status: 201,
+      statusText: 'Created',
+    }));
+    const run = sseProtocol.runRequest(req(), {
+      signal: new AbortController().signal,
+      variables: {},
+      protocolOptions: { sseMaxEvents: 1 },
+    });
+    await vi.waitFor(() => expect(connect).toHaveBeenCalled());
+    emit('sse:event', { data: 'z' });
+    await expect(run).resolves.toMatchObject({ status: 201, body: 'z' });
+  });
+
+  it('still fails the workflow stream on a non-2xx answer over sse:connect', async () => {
+    connect.mockResolvedValueOnce({ success: false, error: 'HTTP 503 Busy', status: 503 });
+    await expect(start(req())).rejects.toThrow('HTTP 503 Busy');
   });
 
   it('rejects with a default message when connect fails without detail', async () => {

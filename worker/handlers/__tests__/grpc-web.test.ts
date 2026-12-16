@@ -201,6 +201,46 @@ describe('/api/grpc-web Worker fetcher security', () => {
   });
 });
 
+describe('/api/grpc-web stream total bound', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('keeps a whole-stream ceiling even when the body claims serverStreaming', async () => {
+    // `serverStreaming` is client-supplied, so it must not lift every bound.
+    const fetchMock = vi.fn(
+      async () =>
+        new Response(new Uint8Array(0), {
+          status: 200,
+          headers: {
+            'content-type': 'application/grpc-web+proto',
+            'content-length': String(300 * 1024 * 1024),
+          },
+        })
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    const app = new Hono();
+    app.post('/api/grpc-web', grpcWebBodyLimit, createGrpcWebHandler());
+    const res = await app.request(
+      '/api/grpc-web',
+      {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({
+          ...base,
+          url: 'https://grpc.example.com',
+          serverStreaming: true,
+          timeout: 0,
+        }),
+      },
+      {}
+    );
+    const end = JSON.parse((await res.text()).trim().split('\n').at(-1) as string);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(end.grpcStatus).toBe(8);
+  });
+});
+
 describe('/api/grpc-web body cap', () => {
   it('rejects an oversized declared body with 413', async () => {
     const res = await app.request(

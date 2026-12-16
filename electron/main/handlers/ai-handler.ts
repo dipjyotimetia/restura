@@ -175,20 +175,41 @@ export function registerAiHandlers(): void {
     // fetcher locked to it. Replaces the old pre-flight-only string check, which
     // left the default-provider path unpinned and let an overridden host follow a
     // 3xx to a private/metadata address.
+    // A Stop that lands during the await removes the entry and records this
+    // generation in cancelledGenerations. runChat (whose finally clears that
+    // record) never starts, so clear it here and report a quiet cancel rather
+    // than an error the user did not cause.
+    const settleCancelledBeforeStart = () => {
+      const wasCancelled = activeStream.cancelled;
+      if (cancelledGenerations.get(registryKey) === activeStream) {
+        cancelledGenerations.delete(registryKey);
+      }
+      return wasCancelled
+        ? { ok: false as const, cancelled: true as const, error: 'Cancelled.' }
+        : null;
+    };
+
     let fetcher: Fetcher;
     try {
       fetcher = await buildSafeFetcher(data.provider, data.baseUrlOverride);
     } catch (e) {
+      const cancelled = settleCancelledBeforeStart();
+      if (cancelled) return cancelled;
       if (active.getForOwner(registryKey, senderId) === activeStream) {
         active.remove(registryKey, senderId);
       }
       return { ok: false as const, error: errorMessage(e) };
     }
 
-    // If the renderer went away during the await, the cleanup listener already
-    // aborted + removed the entry — don't start the stream.
+    // If the renderer went away (or the user pressed Stop) during the await,
+    // the entry was already aborted + removed — don't start the stream.
     if (active.getForOwner(registryKey, senderId) !== activeStream) {
-      return { ok: false as const, error: 'Renderer closed before stream started.' };
+      return (
+        settleCancelledBeforeStart() ?? {
+          ok: false as const,
+          error: 'Renderer closed before stream started.',
+        }
+      );
     }
 
     const spec: ChatRequestSpec = {
@@ -237,4 +258,7 @@ export function unregisterAiHandlers(): void {
   cancelledGenerations.clear();
 }
 
-export const __testing = { resolveSecretFn };
+export const __testing = {
+  resolveSecretFn,
+  cancelledGenerationCount: () => cancelledGenerations.size,
+};

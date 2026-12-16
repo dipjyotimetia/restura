@@ -10,8 +10,11 @@ import {
 } from '@shared/mcp-server/consent';
 import type { ControlToolInput } from '@shared/mcp-server/control-tools';
 import { v4 as uuidv4 } from 'uuid';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import type { Environment } from '@/types';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
+import type { Environment, ScopedVariable } from '@/types';
+import { movedCredentialLines } from '../credentialGuard';
 import { containsPlaceholder } from '../savedRedaction';
 import {
   editableEnvironment,
@@ -21,6 +24,39 @@ import {
   UndoConflictError,
 } from './editShared';
 import { clip, refuse, SETTINGS_HINT, type ToolImpl } from './types';
+
+/**
+ * Card lines for credentialed requests a variable edit would point at a new
+ * origin. Checked for the user's next Send and for a later switch to the
+ * edited environment or one built on it, so an edit to an inactive
+ * environment cannot pre-arm a redirect either.
+ */
+function variableEditCredentialLines(
+  environment: Environment,
+  variables: ScopedVariable[]
+): string[] {
+  const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
+  const collections = useCollectionStore.getState().collections;
+  const globals = useGlobalsStore.getState().vars;
+  const edited = environments.map((e) => (e.id === environment.id ? { ...e, variables } : e));
+  const actives = new Set([
+    activeEnvironmentId,
+    environment.id,
+    ...environments.filter((e) => e.parentId === environment.id).map((e) => e.id),
+  ]);
+  const lines = new Set<string>();
+  for (const id of actives) {
+    for (const line of movedCredentialLines(
+      collections,
+      { environments, activeEnvironmentId: id },
+      { environments: edited, activeEnvironmentId: id },
+      globals
+    )) {
+      lines.add(line);
+    }
+  }
+  return [...lines];
+}
 
 const createEnvironment: ToolImpl<ControlToolInput<'create_environment'>> = (input, env) => {
   if (
@@ -81,9 +117,32 @@ const setEnvironmentVariable: ToolImpl<ControlToolInput<'set_environment_variabl
       `“${input.key}” is a secret variable. Use request_secret_variable so the user types the value.`
     );
   }
+  const credentialLines = variableEditCredentialLines(
+    environment,
+    existing
+      ? environment.variables.map((v) =>
+          v.id === existing.id
+            ? {
+                ...v,
+                value: input.value,
+                ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+              }
+            : v
+        )
+      : [
+          ...environment.variables,
+          { id: 'new', key: input.key, value: input.value, enabled: input.enabled ?? true },
+        ]
+  );
   return {
     title: `${existing ? 'Update' : 'Add'} variable “${input.key}”`,
-    details: [`In environment “${environment.name}”`, `Value: ${clip(input.value)}`],
+    details: [
+      `In environment “${environment.name}”`,
+      `Value: ${clip(input.value)}`,
+      ...credentialLines,
+    ],
+    // The user's next Send would carry credentials to an agent-chosen origin.
+    alwaysAsk: credentialLines.length > 0,
     fingerprint: fingerprint(environment),
     run: () => {
       const snapshot = structuredClone(environment);
@@ -178,9 +237,17 @@ const setActiveEnvironment: ToolImpl<ControlToolInput<'set_active_environment'>>
       `The active environment is not shared for editing, so it cannot be switched. ${SETTINGS_HINT}`
     );
   }
+  const credentialLines = movedCredentialLines(
+    useCollectionStore.getState().collections,
+    store,
+    { environments: store.environments, activeEnvironmentId: target?.id ?? null },
+    useGlobalsStore.getState().vars
+  );
   return {
     title: target ? `Switch to environment “${target.name}”` : 'Clear the active environment',
-    details: [],
+    details: credentialLines,
+    // Switching can point a credentialed request at another origin.
+    alwaysAsk: credentialLines.length > 0,
     run: () => {
       const previous = useEnvironmentStore.getState().activeEnvironmentId;
       useEnvironmentStore.getState().setActiveEnvironment(target?.id ?? null);
@@ -206,9 +273,14 @@ const deleteEnvironmentVariable: ToolImpl<ControlToolInput<'delete_environment_v
   if ('refused' in environment) return environment;
   const variable = environment.variables.find((v) => v.key === input.key);
   if (!variable) return refuse(`No variable “${input.key}” in “${environment.name}”`);
+  const credentialLines = variableEditCredentialLines(
+    environment,
+    environment.variables.filter((v) => v.id !== variable.id)
+  );
   return {
     title: `Delete variable “${input.key}”`,
-    details: [`From environment “${environment.name}”`],
+    details: [`From environment “${environment.name}”`, ...credentialLines],
+    alwaysAsk: credentialLines.length > 0,
     fingerprint: fingerprint(environment),
     run: () => {
       const snapshot = structuredClone(environment);

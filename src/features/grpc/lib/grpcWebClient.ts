@@ -25,6 +25,7 @@ import {
 } from '@shared/protocol/grpc-status-details';
 import { base64ToBytes, bytesToBase64 } from '@shared/protocol/grpc-web-framing';
 import type { GrpcWebEndEvent, GrpcWebEvent, GrpcWebSpec } from '@shared/protocol/grpc-web-proxy';
+import { enforceUnaryCardinality } from '@shared/protocol/grpc-web-unary';
 import { NdjsonParser } from '@shared/protocol/ndjson-parser';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/proxy-limits';
 import { v4 as uuidv4 } from 'uuid';
@@ -250,6 +251,8 @@ export function prepareGrpcWebCall(
       format: request.wireProtocol === 'grpc-web-text' ? 'text' : 'binary',
       // The relay builds a fresh x-wsse header for this call (#1098).
       ...withWsse(request.auth),
+      // A stream is capped per message only, as on desktop (#879).
+      ...(kind === 'server-streaming' ? { serverStreaming: true } : {}),
     },
   };
 }
@@ -274,23 +277,42 @@ export async function makeGrpcWebRequest(
       timeoutMs,
       src
     );
+    const streaming = callKindOf(method) === 'server-streaming';
     let headers: Record<string, string> = {};
     const messages: unknown[] = [];
+    let received = 0;
+    // The relay caps a stream per message only; this call buffers the whole
+    // stream, so it caps the total as desktop's buffered collect does.
+    let buffered = 0;
     let decodeError: unknown;
     let end: GrpcWebEndEvent | undefined;
     for await (const ev of streamGrpcWebViaWorker(spec, signal)) {
       if (ev.type === 'headers') headers = ev.headers;
       else if (ev.type === 'message') {
+        received += 1;
         // Keep reading after a bad message so the terminal status and
         // trailers still reach the response.
         try {
-          messages.push(decodeGrpcWebMessage(method, ev.data));
+          const decoded = decodeGrpcWebMessage(method, ev.data);
+          buffered += JSON.stringify(decoded ?? null).length;
+          messages.push(decoded);
         } catch (error: unknown) {
+          buffered += ev.data.length;
           decodeError ??= error;
+        }
+        if (streaming && buffered > MAX_RESPONSE_SIZE) {
+          // Leaving the loop cancels the relay fetch, which aborts upstream.
+          end = syntheticEnd(
+            GrpcStatusCode.RESOURCE_EXHAUSTED,
+            `Response size exceeded maximum limit of ${MAX_RESPONSE_SIZE / 1024 / 1024}MB`
+          );
+          break;
         }
       } else end = ev;
     }
     end ??= syntheticEnd(GrpcStatusCode.INTERNAL, 'gRPC-Web stream ended without a status');
+    // Exactly one reply for unary, as desktop's connect-es transport enforces.
+    if (!streaming) end = enforceUnaryCardinality(end, received);
     if (decodeError !== undefined && end.grpcStatus === GrpcStatusCode.OK) {
       // The server succeeded but we couldn't decode its reply: fail locally,
       // keeping the received trailers.
@@ -306,11 +328,10 @@ export async function makeGrpcWebRequest(
     }
 
     const ok = end.grpcStatus === GrpcStatusCode.OK;
-    const streaming = callKindOf(method) === 'server-streaming';
     const payload = ok
       ? streaming
         ? messages
-        : (messages[0] ?? {})
+        : messages[0]
       : { error: end.grpcMessage ?? end.grpcStatusText };
     const body = JSON.stringify(payload, null, 2);
     const messageStrs = streaming ? messages.map((m) => JSON.stringify(m)) : undefined;

@@ -24,6 +24,7 @@
  * pipeline applies uniformly either way.
  */
 import { authHeaderNames } from '@shared/protocol/request-spec';
+import { readSseErrorBody } from '@shared/protocol/sse-run';
 import { v4 as uuidv4 } from 'uuid';
 import { buildAuthCredential } from '@/features/auth/lib/buildAuthCredential';
 import type { ProtocolModule, ProtocolStreamHandle } from '@/features/registry/types';
@@ -39,7 +40,7 @@ import type { SseRequest } from '@/types';
 import { sseUnsupportedAuthError } from './lib/sseAuth';
 import { buildSseStreamSpec } from './lib/sseManager';
 import { type ParsedSseEvent, SseParser } from './lib/sseParser';
-import { runSseRequest } from './lib/sseRunRequest';
+import { runSseRequest, type SseRunStreamHandle } from './lib/sseRunRequest';
 import { sseProtocolMeta } from './protocolMeta';
 
 function flattenHeaders(
@@ -70,19 +71,38 @@ function buildUrlWithParams(req: SseRequest, authParams: Record<string, string>)
   }
 }
 
+/** An opened SSE answer; `httpError` is set for a non-2xx one. */
+type OpenedSse = SseRunStreamHandle & { httpError?: string };
+
+/** A non-2xx answer: its status and (bounded) body, and no events. */
+function httpAnswerHandle(
+  status: number,
+  statusText: string,
+  httpError: string,
+  body?: string
+): OpenedSse {
+  return {
+    status,
+    statusText,
+    httpError,
+    ...(body !== undefined ? { body } : {}),
+    events: (async function* () {})(),
+    close: async () => undefined,
+  };
+}
+
 /**
  * Open a streaming connection to the request's URL and return an
- * async-iterable handle. Honours `ctx.signal` — abort closes the
- * underlying stream and ends the iterator.
- *
- * The iterator's value shape is `ParsedSseEvent`; the executor narrows
- * via `event as ParsedSseEvent` since `ProtocolStreamHandle.events` is
- * typed as `AsyncIterable<unknown>` (protocols differ in event shape).
+ * async-iterable handle with the upstream's real status. Honours `ctx.signal`
+ * — abort closes the underlying stream and ends the iterator. A non-2xx
+ * answer does not throw: it comes back with its status (and, with
+ * `readErrorBody`, its bounded body) so a bounded run's script sees it.
  */
-async function sseStartStream(
+async function openSseStream(
   request: unknown,
-  ctx: { signal: AbortSignal }
-): Promise<ProtocolStreamHandle> {
+  ctx: { signal: AbortSignal },
+  readErrorBody: boolean
+): Promise<OpenedSse> {
   if (
     request === null ||
     typeof request !== 'object' ||
@@ -135,11 +155,55 @@ async function sseStartStream(
   );
 
   if (!response.ok) {
+    let body: string | undefined;
+    if (readErrorBody) {
+      // Bounded; the caller's window (via the signal) cuts a body that never ends.
+      body = await readSseErrorBody(response.body).then(
+        (read) => read.text,
+        () => undefined
+      );
+    }
     ourCtrl.abort();
-    throw new Error(`SSE HTTP ${response.status} ${response.statusText}`);
+    ctx.signal.removeEventListener('abort', linkAbort);
+    return httpAnswerHandle(
+      response.status,
+      response.statusText,
+      `SSE HTTP ${response.status} ${response.statusText}`,
+      body
+    );
   }
+  return {
+    status: response.status,
+    statusText: response.statusText,
+    ...readSseBody(response, ourCtrl, () => ctx.signal.removeEventListener('abort', linkAbort)),
+  };
+}
+
+/**
+ * The `startStream` the DAG executor's `sseSubscribe` node uses. The iterator's
+ * value shape is `ParsedSseEvent`; the executor narrows via
+ * `event as ParsedSseEvent` since `ProtocolStreamHandle.events` is typed as
+ * `AsyncIterable<unknown>` (protocols differ in event shape). A non-2xx
+ * answer fails the node.
+ */
+async function sseStartStream(
+  request: unknown,
+  ctx: { signal: AbortSignal }
+): Promise<ProtocolStreamHandle> {
+  const opened = await openSseStream(request, ctx, false);
+  if (opened.httpError !== undefined) throw new Error(opened.httpError);
+  return { events: opened.events, close: opened.close };
+}
+
+/** Parse a 2xx answer's body into events, in the background. */
+function readSseBody(
+  response: Response,
+  ourCtrl: AbortController,
+  unlink: () => void
+): ProtocolStreamHandle {
   if (!response.body) {
     ourCtrl.abort();
+    unlink();
     throw new Error('SSE response has no body');
   }
 
@@ -150,7 +214,8 @@ async function sseStartStream(
   const onEvent = (e: ParsedSseEvent) => sequence.push(e);
 
   // Drain the reader in the background — fills the sequence as events arrive.
-  // Errors / EOF / abort each end it, waking any pending waiter.
+  // EOF / abort end it; a read error fails it (as the desktop path and the
+  // CLI do), unless we closed the stream ourselves. Either wakes any waiter.
   const drain = (async () => {
     try {
       while (true) {
@@ -160,8 +225,10 @@ async function sseStartStream(
         parser.feed(decoder.decode(value, { stream: true }), onEvent);
       }
       parser.feed(decoder.decode(), onEvent);
-    } catch {
-      // swallow — closing is the only outcome we care about here
+    } catch (err) {
+      if (!ourCtrl.signal.aborted) {
+        sequence.fail(err instanceof Error ? err : new Error(String(err)));
+      }
     } finally {
       sequence.end();
     }
@@ -188,7 +255,7 @@ async function sseStartStream(
         /* ignore */
       }
       ourCtrl.abort();
-      ctx.signal.removeEventListener('abort', linkAbort);
+      unlink();
       // Wait for the drain loop to settle so we don't leak the reader.
       await drain;
     },
@@ -210,7 +277,7 @@ async function sseStartStreamElectron(
   headers: Record<string, string>,
   authHeaders: string[],
   ctx: { signal: AbortSignal }
-): Promise<ProtocolStreamHandle> {
+): Promise<OpenedSse> {
   // Destructured up front rather than closing over `ctx` itself: the
   // executor's actual runtime `ctx` also carries `variables` (this
   // function's declared type just doesn't need it) — capturing only the
@@ -245,6 +312,7 @@ async function sseStartStreamElectron(
     }
   );
 
+  let answer: { status?: number; statusText?: string } = {};
   if (signal.aborted) {
     // Never opened: a handle whose events end at once. Connecting now would
     // leave a main-process stream nothing can close — the one disconnect has
@@ -261,11 +329,26 @@ async function sseStartStreamElectron(
     }
     if (!connectResult.success) {
       session.dispose();
-      throw new Error(connectResult.error || 'SSE connect failed');
+      const error = connectResult.error || 'SSE connect failed';
+      // Main got an HTTP answer (non-2xx): a server answer, not a transport failure.
+      if (typeof connectResult.status === 'number') {
+        return httpAnswerHandle(
+          connectResult.status,
+          connectResult.statusText ?? '',
+          error,
+          connectResult.body
+        );
+      }
+      throw new Error(error);
     }
+    answer = {
+      ...(connectResult.status !== undefined ? { status: connectResult.status } : {}),
+      ...(connectResult.statusText !== undefined ? { statusText: connectResult.statusText } : {}),
+    };
   }
 
   return {
+    ...answer,
     events: sequence.iterate(session.close),
     close: async () => session.close(),
   };
@@ -273,6 +356,6 @@ async function sseStartStreamElectron(
 
 export const sseProtocol: ProtocolModule = {
   ...sseProtocolMeta,
-  runRequest: (request, ctx) => runSseRequest(request, ctx, sseStartStream),
+  runRequest: (request, ctx) => runSseRequest(request, ctx, (r, c) => openSseStream(r, c, true)),
   startStream: sseStartStream,
 };

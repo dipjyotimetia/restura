@@ -87,6 +87,41 @@ describe('useEvalRun', () => {
     expect(Object.values(useAiLabStore.getState().runReports)).toHaveLength(1);
   });
 
+  it('holds only a redacted copy of the report as the pending fallback', async () => {
+    setAiLabReportRepositoryForTests({
+      load: async () => ({}),
+      save: vi.fn().mockRejectedValue(new Error('quota')),
+    });
+    const secretCell: EvalCellResult = {
+      ...CELL,
+      output: '{"access_token":"pending-access-token-123456"}',
+      executed: {
+        status: 200,
+        latencyMs: 1,
+        bodyExcerpt: '{"access_token":"pending-access-token-123456"}',
+        ok: true,
+      },
+    };
+    mockRunEval.mockImplementation(async (_input, onProgress: (p: unknown) => void) => {
+      onProgress({ completed: 1, total: 1, cells: [secretCell], done: true });
+      return [secretCell];
+    });
+    const config = seedConfig();
+    const { result } = renderHook(() => useEvalRun());
+
+    await act(async () => {
+      result.current.start(config);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(result.current.pendingReport).not.toBeNull();
+    expect(JSON.stringify(result.current.pendingReport)).not.toContain(
+      'pending-access-token-123456'
+    );
+    act(() => dismissPendingReport());
+  });
+
   it('refuses a later eval while a failed report save is still pending', async () => {
     const save = vi.fn().mockRejectedValueOnce(new Error('quota')).mockResolvedValue(undefined);
     setAiLabReportRepositoryForTests({

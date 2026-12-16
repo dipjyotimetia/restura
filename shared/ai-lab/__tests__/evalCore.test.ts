@@ -326,3 +326,37 @@ describe('runEvalCore', () => {
     });
   });
 });
+
+describe('pairwise scorer sees the task', () => {
+  it('passes the case vars into the pairwise judge prompt', async () => {
+    const judgeModel: ModelRef = { providerConfigId: 'cfg', model: 'judge' };
+    const complete = vi.fn(async (ref: ModelRef, _messages: unknown) =>
+      ref.model === 'judge'
+        ? okCompletion('', {
+            toolCalls: [
+              {
+                id: 'cmp',
+                name: 'submit_comparison',
+                input: JSON.stringify({ winner: 'A', reasoning: 'ok' }),
+              },
+            ],
+          })
+        : okCompletion('candidate answer')
+    );
+    const { cells } = await run(
+      makeInput({
+        dataset: {
+          cases: [{ id: 'c1', vars: { q: 'What is the capital of Peru?' }, reference: 'Lima' }],
+        },
+        scorers: [
+          { id: 'p', kind: 'pairwise', judgeModel, baseline: 'reference', passThreshold: 0.5 },
+        ],
+        port: makePort({ complete }),
+      })
+    );
+    expect(cells[0]?.scores[0]).toMatchObject({ kind: 'pairwise', passed: true });
+    const judgeCall = complete.mock.calls.find(([ref]) => ref.model === 'judge');
+    const judgeText = JSON.stringify(judgeCall?.[1]);
+    expect(judgeText).toContain('What is the capital of Peru?');
+  });
+});

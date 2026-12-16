@@ -6,7 +6,7 @@
  */
 
 import { unsupportedAuthLabels } from './auth-capabilities';
-import { MAX_GRPC_METADATA_BYTES } from './header-policy';
+import { MAX_GRPC_METADATA_BYTES, sanitizeRequestHeaders } from './header-policy';
 
 /**
  * Auth types with no gRPC binding (#900), from the shared auth capability
@@ -121,4 +121,41 @@ export function normalizeBinaryMetadata(metadata: Record<string, string>): Recor
     out[key] = btoa(bin);
   }
   return out ?? metadata;
+}
+
+/**
+ * Protocol headers a gRPC transport owns, across the native gRPC, Connect and
+ * gRPC-Web wires: a superset of the relays' own reserved sets
+ * (`CONNECT_RESERVED_REQUEST_HEADERS`, `GRPC_WEB_RESERVED_REQUEST_HEADERS`).
+ */
+export const GRPC_TRANSPORT_RESERVED_HEADERS: ReadonlySet<string> = new Set([
+  'content-type',
+  'content-encoding',
+  'accept',
+  'accept-encoding',
+  'te',
+  'grpc-timeout',
+  'grpc-encoding',
+  'grpc-accept-encoding',
+  'x-grpc-web',
+  'connect-protocol-version',
+  'connect-timeout-ms',
+  'connect-content-encoding',
+  'connect-accept-encoding',
+]);
+
+/**
+ * User call metadata for a backend that dials gRPC itself (the desktop main
+ * process, which speaks all three wires): hop-by-hop / proxy headers dropped
+ * as the relays do (`sanitizeRequestHeaders`), and the transport-owned headers
+ * above. Apply before merging backend-resolved auth, so that auth is kept.
+ */
+export function sanitizeGrpcCallMetadata(
+  metadata: Record<string, string> | undefined
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(sanitizeRequestHeaders(metadata))) {
+    if (!GRPC_TRANSPORT_RESERVED_HEADERS.has(k.toLowerCase())) out[k] = v;
+  }
+  return out;
 }

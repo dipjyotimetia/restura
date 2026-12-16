@@ -10,6 +10,7 @@
 
 import { useRequestStore } from '@/store/useRequestStore';
 import type { HttpRequest, KeyValue, Request } from '@/types';
+import { testScriptWarning } from './scriptRisk';
 import { type AgentToolResult, keepsCurrentValue, runAgentTool } from './tools';
 
 export interface ProposalChange {
@@ -29,6 +30,11 @@ export interface ProposalPreview {
    * card then shows the raw tool input expanded, so nothing is hidden.
    */
   suppressed: boolean;
+  /**
+   * A risk the user should weigh before applying, shown prominently on the
+   * card (e.g. a test script that makes network calls). Absent when none.
+   */
+  warning?: string;
 }
 
 const TOOL_TITLES: Record<string, string> = {
@@ -128,6 +134,7 @@ export function describeProposal(
   const input = parse(rawInput);
   const d: Diff = { tool: name, changes: [], suppressed: false };
   if (!input) return { title, changes: d.changes, suppressed: false };
+  let warning: string | undefined;
 
   switch (name) {
     case 'create_http_request': {
@@ -139,9 +146,12 @@ export function describeProposal(
       diffField(d, 'body', 'Body', undefined, str(input.body));
       break;
     }
-    case 'set_test_script':
-      diffField(d, 'script', 'Test script', active?.testScript, str(input.script));
+    case 'set_test_script': {
+      const script = str(input.script);
+      diffField(d, 'script', 'Test script', active?.testScript, script);
+      if (script !== undefined) warning = testScriptWarning(script);
       break;
+    }
     case 'enrich_docs':
       diffField(d, 'documentation', 'Documentation', active?.description, str(input.documentation));
       break;
@@ -164,7 +174,12 @@ export function describeProposal(
       break;
     }
   }
-  return { title, changes: d.changes, suppressed: d.suppressed };
+  return {
+    title,
+    changes: d.changes,
+    suppressed: d.suppressed,
+    ...(warning ? { warning } : {}),
+  };
 }
 
 /** Fields the active-request tools can change; restored as a unit on Undo. */

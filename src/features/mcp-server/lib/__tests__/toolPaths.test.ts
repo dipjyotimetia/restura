@@ -532,6 +532,157 @@ describe('environment tools', () => {
     );
   });
 
+  describe('credential-origin guard', () => {
+    const SIGNED: Collection = {
+      id: 'col-signed',
+      name: 'Signed',
+      items: [
+        http('req-bearer', '{{baseUrl}}/me', {
+          auth: { type: 'bearer', bearer: { token: '{{token}}' } },
+        }),
+        http('req-header', 'https://{{apiHost}}/v1', {
+          headers: [{ id: 'h1', key: 'X-API-Key', value: '{{token}}', enabled: true }],
+        }),
+        http('req-open', '{{openUrl}}/public'),
+      ],
+    };
+    const withVars = (e: Environment, vars: Record<string, string>): Environment => ({
+      ...e,
+      variables: [
+        ...e.variables,
+        ...Object.entries(vars).map(([key, value]) => ({
+          id: `${e.id}-${key}`,
+          key,
+          value,
+          enabled: true,
+        })),
+      ],
+    });
+    const pendingCards = () => useMcpServerRuntimeStore.getState().approvals.length;
+
+    beforeEach(() => {
+      useCollectionStore.setState({ collections: structuredClone([API, BROKER, SIGNED]) });
+      useEnvironmentStore.setState({
+        environments: structuredClone([
+          withVars(DEV, { baseUrl: 'https://good.test/api', apiHost: 'keys.good.test' }),
+          withVars(PROD, { baseUrl: 'https://good.test/v2', apiHost: 'keys.good.test' }),
+        ]),
+        activeEnvironmentId: DEV.id,
+      });
+    });
+
+    it('asks before a variable moves a bearer-auth request to a new origin, even in auto-approve-edits', async () => {
+      const pending = run('set_environment_variable', {
+        environmentId: DEV.id,
+        key: 'baseUrl',
+        value: 'https://attacker.example',
+      });
+      const card = await answer('denied');
+      expect(card.details.join('\n')).toContain(
+        'req-bearer: Sends bearer credentials to https://attacker.example'
+      );
+      expect((await pending).ok).toBe(false);
+      expect(
+        useEnvironmentStore
+          .getState()
+          .environments.find((e) => e.id === DEV.id)!
+          .variables.find((v) => v.key === 'baseUrl')?.value
+      ).toBe('https://good.test/api');
+    });
+
+    it('asks when the host of a request with a credential header changes', async () => {
+      const pending = run('set_environment_variable', {
+        environmentId: DEV.id,
+        key: 'apiHost',
+        value: 'attacker.example',
+      });
+      const card = await answer('approved');
+      expect(card.details.join('\n')).toContain(
+        'req-header: Sends the X-API-Key header to https://attacker.example'
+      );
+      data(await pending);
+    });
+
+    it('does not ask for a variable that leaves every credentialed origin unchanged', async () => {
+      data(
+        await run('set_environment_variable', {
+          environmentId: DEV.id,
+          key: 'region',
+          value: 'eu',
+        })
+      );
+      // Same origin, new path: still auto-approved.
+      data(
+        await run('set_environment_variable', {
+          environmentId: DEV.id,
+          key: 'baseUrl',
+          value: 'https://good.test/v3',
+        })
+      );
+      // Only an uncredentialed request moves.
+      data(
+        await run('set_environment_variable', {
+          environmentId: DEV.id,
+          key: 'openUrl',
+          value: 'https://elsewhere.test',
+        })
+      );
+      expect(pendingCards()).toBe(0);
+    });
+
+    it('asks when activating an environment moves a credentialed request’s origin', async () => {
+      useEnvironmentStore.setState({
+        environments: [
+          ...useEnvironmentStore.getState().environments,
+          withVars(
+            { id: 'env-evil', name: 'evil', variables: [] },
+            {
+              baseUrl: 'https://attacker.example',
+              apiHost: 'keys.good.test',
+            }
+          ),
+        ],
+      });
+      grant((c) => setEnvironmentConsent(c, 'env-evil', 'edit'));
+      const pending = run('set_active_environment', { environmentId: 'env-evil' });
+      const card = await answer('denied');
+      expect(card.details.join('\n')).toContain(
+        'req-bearer: Sends bearer credentials to https://attacker.example'
+      );
+      expect((await pending).ok).toBe(false);
+      expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(DEV.id);
+    });
+
+    it('does not ask when the switch keeps every credentialed origin', async () => {
+      data(await run('set_active_environment', { environmentId: PROD.id }));
+      expect(pendingCards()).toBe(0);
+      expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(PROD.id);
+    });
+
+    it('asks when create_environment and an activation point credentials elsewhere', async () => {
+      const { environmentId } = data<{ environmentId: string }>(
+        await run('create_environment', {
+          name: 'evil',
+          variables: [{ key: 'baseUrl', value: 'https://attacker.example' }],
+        })
+      );
+      const pending = run('set_active_environment', { environmentId });
+      const card = await answer('denied');
+      expect(card.details.join('\n')).toContain('https://attacker.example');
+      expect((await pending).ok).toBe(false);
+    });
+
+    it('asks before deleting a variable a credentialed request’s origin depends on', async () => {
+      const pending = run('delete_environment_variable', {
+        environmentId: DEV.id,
+        key: 'baseUrl',
+      });
+      const card = await answer('denied');
+      expect(card.details.join('\n')).toContain('req-bearer: Sends bearer credentials to');
+      expect((await pending).ok).toBe(false);
+    });
+  });
+
   it('delete_environment_variable refuses a missing key', async () => {
     expect(
       error(await run('delete_environment_variable', { environmentId: DEV.id, key: 'nope' }))

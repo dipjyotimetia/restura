@@ -192,6 +192,56 @@ describe('sse-handler (StreamRegistry-backed)', () => {
     expect(mockEmitTo.mock.calls.some((c) => c[1] === 'sse:close:c2')).toBe(true);
   });
 
+  it('returns a non-2xx answer with its status and bounded body, then error + fatal close', async () => {
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('{"error":"denied"}'));
+        controller.close();
+      },
+    });
+    mockStreaming.mockResolvedValue({
+      ok: true,
+      response: { status: 401, statusText: 'Unauthorized', body },
+    });
+    const { event } = makeEvent(7);
+    const res = await handlerFor('sse:connect')(event, { connectionId: 'c401', url: 'https://x' });
+    expect(res).toEqual({
+      success: false,
+      error: 'HTTP 401 Unauthorized',
+      status: 401,
+      statusText: 'Unauthorized',
+      body: '{"error":"denied"}',
+    });
+    expect(mockEmitTo.mock.calls.some((c) => c[1] === 'sse:error:c401')).toBe(true);
+    const closeCall = mockEmitTo.mock.calls.find((c) => c[1] === 'sse:close:c401');
+    expect(closeCall?.[2]).toMatchObject({ fatal: true });
+  });
+
+  it('a non-2xx body that never ends does not hold the connect result forever', async () => {
+    vi.useFakeTimers();
+    try {
+      const body = new ReadableStream<Uint8Array>({
+        start(controller) {
+          controller.enqueue(new TextEncoder().encode('data: busy\n\n'));
+        },
+      });
+      mockStreaming.mockResolvedValue({
+        ok: true,
+        response: { status: 503, statusText: 'Busy', body },
+      });
+      const { event } = makeEvent(7);
+      const pending = handlerFor('sse:connect')(event, { connectionId: 'c503', url: 'https://x' });
+      await vi.advanceTimersByTimeAsync(5_000);
+      await expect(pending).resolves.toMatchObject({
+        success: false,
+        status: 503,
+        body: 'data: busy\n\n',
+      });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('fails clearly rather than connecting directly when its policy proxy cannot be honored', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
@@ -256,7 +306,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
         connectionId: 'shared',
         url: 'https://first.example/stream',
       })
-    ).resolves.toEqual({ success: true });
+    ).resolves.toEqual({ success: true, status: 200, statusText: 'OK' });
     await expect(
       handlerFor('sse:disconnect')(second.event, { connectionId: 'shared' })
     ).resolves.toEqual({ success: true });
@@ -273,7 +323,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
         connectionId: 'shared',
         url: 'https://second.example/stream',
       })
-    ).resolves.toEqual({ success: true });
+    ).resolves.toEqual({ success: true, status: 200, statusText: 'OK' });
     expect(mockResolveSafe).toHaveBeenCalledTimes(2);
     expect(mockStreaming).toHaveBeenCalledTimes(2);
     expect(mockEmitTo).toHaveBeenCalledWith(7, 'sse:open:shared', undefined);
@@ -318,7 +368,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
     });
 
     expect(mockResolveSafe).toHaveBeenCalledTimes(2);
-    await expect(secondConnect).resolves.toEqual({ success: true });
+    await expect(secondConnect).resolves.toEqual({ success: true, status: 200, statusText: 'OK' });
     expect(mockStreaming).toHaveBeenCalledTimes(1);
 
     firstDns.resolve({
@@ -327,7 +377,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
       port: 443,
       family: 4,
     });
-    await expect(firstConnect).resolves.toEqual({ success: true });
+    await expect(firstConnect).resolves.toEqual({ success: true, status: 200, statusText: 'OK' });
     expect(mockStreaming).toHaveBeenCalledTimes(2);
     expect(mockEmitTo).toHaveBeenCalledWith(10, 'sse:open:raced', undefined);
     expect(mockEmitTo).toHaveBeenCalledWith(11, 'sse:open:raced', undefined);
@@ -353,7 +403,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
     // The pending slot is released: a fresh connect for the same id succeeds.
     await expect(
       handlerFor('sse:connect')(event, { connectionId: 'pending', url: 'https://example.com/s' })
-    ).resolves.toEqual({ success: true });
+    ).resolves.toEqual({ success: true, status: 200, statusText: 'OK' });
   });
 
   it('tears down a connection when its renderer is destroyed', async () => {

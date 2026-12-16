@@ -8,14 +8,17 @@ import {
   aggregateJudgeVotes,
   applyAgentBundleBaseline,
   CallbackProviderAdapter,
+  clampToolDescription,
   completionToGenerationResponse,
   createAgentToolResolver,
   createFixtureToolSourceAdapter,
   createSandboxToolSourceAdapter,
   evaluateAgentBundleBaseline,
+  type GenerationRequest,
   generationMessagesToWire,
   type JudgeFailure,
   type JudgeModelVote,
+  MAX_AGENT_TOOLS_PER_CALL,
   type ModelRef,
   ProviderRegistry,
   validateGenerationRequest,
@@ -23,6 +26,7 @@ import {
 import { createDefaultSandboxRegistry } from '@shared/agent-lab/sandbox-quickjs';
 import { extractFirstJsonObject } from '@shared/protocol/ai/json-extract';
 import type { CompletionResult } from '@shared/protocol/ai/types';
+import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '@shared/protocol/ai/untrusted';
 import type { AiLabProviderConfig } from '../types';
 import { createDesktopA2aToolSourceAdapter } from './agentA2aTools';
 import { resolveDesktopGrounding } from './agentGrounding';
@@ -121,6 +125,19 @@ function suiteModelRefs(suite: AgentSuite): Array<{ ref: ModelRef; path: string 
  * from the selected AI Lab provider config. Reject portable ModelRef fields it
  * cannot honor so imported suites never silently change execution semantics. */
 export function preflightDesktopAgentSuite(suite: AgentSuite): void {
+  suite.agents.forEach((agent, agentIndex) => {
+    agent.tools.forEach((source, sourceIndex) => {
+      if (
+        source.kind === 'mcp' &&
+        source.allowedTools &&
+        source.allowedTools.length > MAX_AGENT_TOOLS_PER_CALL
+      ) {
+        throw new Error(
+          `agents[${agentIndex}].tools[${sourceIndex}] allows ${source.allowedTools.length} MCP tools; desktop agent runs send at most ${MAX_AGENT_TOOLS_PER_CALL} tools per model call, so list at most ${MAX_AGENT_TOOLS_PER_CALL} in allowedTools`
+        );
+      }
+    });
+  });
   for (const { ref, path } of suiteModelRefs(suite)) {
     if (ref.credential) {
       throw new Error(
@@ -168,6 +185,23 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
+type GenerationTools = GenerationRequest['tools'];
+
+/**
+ * Fit an agent's tool set to the desktop IPC limits. Descriptions are clamped
+ * (every source, not just MCP); a set over the per-call tool cap is refused
+ * with the fix rather than left to fail as an opaque IPC validation error.
+ */
+function desktopToolsForIpc(tools: GenerationTools): GenerationTools {
+  if (!tools) return tools;
+  if (tools.length > MAX_AGENT_TOOLS_PER_CALL) {
+    throw new Error(
+      `This agent has ${tools.length} tools; desktop agent runs send at most ${MAX_AGENT_TOOLS_PER_CALL} per model call. Set allowedTools on its MCP sources (or remove tool sources) to bring the total to ${MAX_AGENT_TOOLS_PER_CALL} or fewer.`
+    );
+  }
+  return tools.map((tool) => ({ ...tool, description: clampToolDescription(tool.description) }));
+}
+
 export function createDesktopAgentProviders(
   configs: Record<string, AiLabProviderConfig>,
   complete: Complete = completeLlm,
@@ -186,6 +220,7 @@ export function createDesktopAgentProviders(
             }));
           },
           async generate(request, context) {
+            const tools = desktopToolsForIpc(request.tools);
             const capabilities = capabilitiesForDesktopModel(
               config,
               request.model.model
@@ -201,7 +236,7 @@ export function createDesktopAgentProviders(
                   ...(request.maxOutputTokens !== undefined
                     ? { maxOutputTokens: request.maxOutputTokens }
                     : {}),
-                  ...(request.tools ? { tools: request.tools } : {}),
+                  ...(tools ? { tools } : {}),
                   ...(sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
                 }
               ),
@@ -302,13 +337,16 @@ export async function runDesktopAgentSuite(
                         type: 'text',
                         text: [
                           'Act as a strict evaluation judge. Return only JSON with keys label, score, reasoning.',
+                          UNTRUSTED_DATA_NOTICE,
                           `Allowed labels: ${grader.labels.join(', ')}`,
                           `Rubric: ${grader.rubric}`,
                           `Task input: ${candidateInput}`,
                           candidateReference !== undefined
-                            ? `Reference: ${candidateReference}`
+                            ? `Reference:\n${fenceUntrusted('reference-answer', candidateReference)}`
                             : '',
-                          `Candidate output: ${candidateOutput}`,
+                          // The agent's output can carry text from tools and remote
+                          // servers: fence it so it cannot steer the verdict.
+                          `Candidate output:\n${fenceUntrusted('candidate-output', candidateOutput)}`,
                           `Response schema: ${JSON.stringify(responseSchema)}`,
                         ]
                           .filter(Boolean)

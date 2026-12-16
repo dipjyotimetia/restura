@@ -26,6 +26,7 @@ import {
   executeGrpcWebProxy,
   type GrpcWebEvent,
 } from '@shared/protocol/grpc-web-proxy';
+import { enforceUnaryCardinality } from '@shared/protocol/grpc-web-unary';
 import type { Fetcher } from '@shared/protocol/types';
 import type { GrpcRequest, GrpcSchemaSnapshot } from '@shared/types';
 import { hasVariableToken } from '@shared/variables/tokens';
@@ -520,15 +521,13 @@ async function executeGrpcWeb(
     opts.signal?.removeEventListener('abort', onAbort);
   }
   const durationMs = Date.now() - start;
-  let { end } = collected;
+  // Exactly one reply, as the app's desktop transport (connect-es) enforces.
+  let end = enforceUnaryCardinality(collected.end, collected.messages.length);
   let body: unknown;
   if (end.grpcStatus === GrpcStatusCode.OK) {
     try {
-      const first = collected.messages[0];
-      body =
-        first === undefined
-          ? {}
-          : outputToJson(method, fromBinary(method.output, base64ToBytes(first)));
+      const only = collected.messages[0] as string;
+      body = outputToJson(method, fromBinary(method.output, base64ToBytes(only)));
     } catch (err) {
       const reason = err instanceof Error ? err.message : String(err);
       end = {

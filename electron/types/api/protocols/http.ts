@@ -12,6 +12,8 @@ export interface ElectronHttpProxyConfig {
     // SecretValue (ADR-0007) — resolved to plaintext in the main process.
     password: ProtocolSecretValue;
   };
+  /** The proxy's bypass list; main re-evaluates it on every redirect hop. */
+  bypassList?: string[];
 }
 
 export interface ElectronHttpClientCert {

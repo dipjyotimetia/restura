@@ -1,13 +1,17 @@
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
-import { getEffectiveProxy, shouldBypassProxy } from '@/features/http/lib/proxyHelper';
+import { getEffectiveProxy } from '@/features/http/lib/proxyHelper';
 import type { DesktopTransportConfig } from '@/lib/shared/transport';
 import type { AppSettings, RequestSettings } from '@/types';
+
+/** The IPC schema's caps on a proxy bypass list (same as the execution-policy mirror). */
+const MAX_BYPASS_ENTRY_LEN = 253;
+const MAX_BYPASS_ENTRIES = 100;
 
 /**
  * Assemble the desktop-only transport config from per-request settings,
  * falling back to global settings. Proxy precedence follows
- * `getEffectiveProxy` (per-request overrides global); a proxy whose host is
- * on its own bypass list is dropped for this URL. Cert / verifySsl / TLS
+ * `getEffectiveProxy` (per-request overrides global); the proxy travels with
+ * its bypass list, which main applies to the URL and to every redirect hop. Cert / verifySsl / TLS
  * knobs prefer the per-request value and fall back to the global one.
  *
  * Returns undefined when nothing desktop-specific applies, so the web path
@@ -29,13 +33,11 @@ export function buildDesktopTransportConfig(
   const proxyHost = proxy?.host?.trim();
   const bypassList = proxy?.bypassList
     ?.map((entry) => entry.trim())
-    .filter((entry) => entry.length > 0);
-  if (
-    proxy?.enabled &&
-    proxy.type !== 'none' &&
-    proxyHost &&
-    !shouldBypassProxy(resolvedUrl, bypassList)
-  ) {
+    .filter((entry) => entry.length > 0 && entry.length <= MAX_BYPASS_ENTRY_LEN)
+    .slice(0, MAX_BYPASS_ENTRIES);
+  // Sent even when this URL's host is bypassed: a redirect can leave for a
+  // host that is not, so main evaluates the bypass list on every hop.
+  if (proxy?.enabled && proxy.type !== 'none' && proxyHost) {
     out.proxy = {
       ...proxy,
       host: proxyHost,

@@ -136,6 +136,18 @@ describe('draftSamplingWithAi', () => {
       ok: false,
       error: 'bad key',
     });
+
+    // The IPC call itself throws (an Error or anything else).
+    ai.chat.mockRejectedValueOnce(new Error('ipc closed'));
+    await expect(draftSamplingWithAi(describeSamplingRequest(PARAMS))).resolves.toEqual({
+      ok: false,
+      error: 'ipc closed',
+    });
+    ai.chat.mockRejectedValueOnce('handler missing');
+    await expect(draftSamplingWithAi(describeSamplingRequest(PARAMS))).resolves.toEqual({
+      ok: false,
+      error: 'handler missing',
+    });
   });
 
   it('requires a configured provider and the desktop bridge', async () => {

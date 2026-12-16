@@ -38,8 +38,10 @@ beforeAll(async () => {
         // Echo the request message straight back, then an OK trailer frame.
         const payload = new Uint8Array(frame.subarray(5));
         const trailer = new TextEncoder().encode('grpc-status: 0\r\n');
+        // `x-reply-count` makes the server answer with that many messages.
+        const count = Number(req.headers['x-reply-count'] ?? 1);
         const out = Buffer.concat([
-          Buffer.from(encodeGrpcWebFrame(payload)),
+          ...Array.from({ length: count }, () => Buffer.from(encodeGrpcWebFrame(payload))),
           Buffer.from(encodeGrpcWebFrame(trailer, 0x80)),
         ]);
         res.setHeader('content-type', text ? 'application/grpc-web-text' : ct);
@@ -172,5 +174,32 @@ describe('CLI gRPC metadata cap (#895)', () => {
     );
     expect(seen).toHaveLength(1);
     expect(outcome.errorMessage ?? '').not.toMatch(/exceeds maximum/);
+  });
+});
+
+describe('CLI gRPC-Web unary reply count (desktop/connect-es parity)', () => {
+  const replies = (n: number) =>
+    item({
+      wireProtocol: 'grpc-web',
+      metadata: [{ id: 'm', key: 'x-reply-count', value: String(n), enabled: true }],
+    });
+
+  it('fails an OK unary with no reply message as UNIMPLEMENTED', async () => {
+    const outcome = await executeGrpc(replies(0), opts);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.grpcStatus?.code).toBe(12);
+    expect(outcome.errorMessage).toMatch(/missing output message for unary method/);
+  });
+
+  it('fails a unary with two reply messages as UNIMPLEMENTED', async () => {
+    const outcome = await executeGrpc(replies(2), opts);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.grpcStatus?.code).toBe(12);
+    expect(outcome.errorMessage).toMatch(/received extra output message for unary method/);
+  });
+
+  it('passes with exactly one reply message', async () => {
+    const outcome = await executeGrpc(replies(1), opts);
+    expect(outcome.passed).toBe(true);
   });
 });

@@ -47,6 +47,8 @@ export interface ScorerContext {
     outputA: string;
     outputB: string;
     passThreshold: number;
+    /** The case's input variables, so the judge knows the task both answers address. */
+    vars?: Record<string, string>;
     criteria?: JudgeCriterion[];
     swapPositions?: boolean;
   }) => Promise<PairwiseVerdict>;
@@ -143,6 +145,7 @@ export async function runScorer(scorer: ScorerConfig, ctx: ScorerContext): Promi
           outputA: ctx.output,
           outputB,
           passThreshold: scorer.passThreshold,
+          vars: ctx.testCase.vars,
           ...(scorer.criteria ? { criteria: scorer.criteria } : {}),
           ...(scorer.swapPositions !== undefined ? { swapPositions: scorer.swapPositions } : {}),
         });

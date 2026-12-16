@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   parseStreamPayload,
+  readSseErrorBody,
   SSE_RUN_DEFAULT_DURATION_MS,
   sseEventFilter,
   sseEventName,
@@ -31,5 +32,55 @@ describe('sse-run', () => {
     expect(parseStreamPayload('plain')).toBe('plain');
     expect(parseStreamPayload('  ')).toBe('  ');
     expect(streamScriptFields(['1', 'x'])).toEqual({ messages: [1, 'x'], body: '1\nx' });
+  });
+});
+
+describe('readSseErrorBody', () => {
+  const enc = new TextEncoder();
+  const streamOf = (chunks: string[], keepOpen = false) => {
+    const cancelled = { value: false };
+    const body = new ReadableStream<Uint8Array>({
+      start(controller) {
+        for (const c of chunks) controller.enqueue(enc.encode(c));
+        if (!keepOpen) controller.close();
+      },
+      cancel() {
+        cancelled.value = true;
+      },
+    });
+    return { body, cancelled };
+  };
+
+  it('reads a whole body', async () => {
+    const { body } = streamOf(['{"error":', '"denied"}']);
+    await expect(readSseErrorBody(body)).resolves.toEqual({
+      text: '{"error":"denied"}',
+      bytes: 18,
+      truncated: false,
+    });
+  });
+
+  it('gives an empty body for none', async () => {
+    await expect(readSseErrorBody(null)).resolves.toEqual({ text: '', bytes: 0, truncated: false });
+  });
+
+  it('stops at the byte cap and cancels the upstream', async () => {
+    const { body, cancelled } = streamOf(['abcd', 'efgh'], true);
+    await expect(readSseErrorBody(body, { maxBytes: 6 })).resolves.toEqual({
+      text: 'abcdef',
+      bytes: 6,
+      truncated: true,
+    });
+    expect(cancelled.value).toBe(true);
+  });
+
+  it('keeps what arrived when a body that never ends hits the time limit', async () => {
+    const { body, cancelled } = streamOf(['data: busy\n\n'], true);
+    await expect(readSseErrorBody(body, { timeoutMs: 20 })).resolves.toEqual({
+      text: 'data: busy\n\n',
+      bytes: 12,
+      truncated: true,
+    });
+    expect(cancelled.value).toBe(true);
   });
 });

@@ -52,9 +52,26 @@ describe('buildDesktopTransportConfig', () => {
     ).toBeUndefined();
   });
 
-  it('drops a proxy whose host is on its own bypass list for this URL', () => {
+  it('keeps a proxy whose bypass list matches this URL, so main can apply it per redirect hop', () => {
+    // A bypassed origin can redirect to an external host that must use the
+    // proxy; main evaluates the list against the URL and every hop.
     const p = proxy({ bypassList: ['*.example.com'] });
-    expect(buildDesktopTransportConfig(settings(), app({ proxy: p }), URL_)?.proxy).toBeUndefined();
+    expect(buildDesktopTransportConfig(settings(), app({ proxy: p }), URL_)?.proxy).toMatchObject({
+      host: 'proxy.example.com',
+      bypassList: ['*.example.com'],
+    });
+  });
+
+  it('caps the bypass list to what the IPC schema accepts', () => {
+    const long = 'a'.repeat(254);
+    const many = Array.from({ length: 150 }, (_, i) => `h${i}.test`);
+    const sent = buildDesktopTransportConfig(
+      settings(),
+      app({ proxy: proxy({ bypassList: [long, ...many] }) }),
+      URL_
+    )?.proxy?.bypassList;
+    expect(sent).toHaveLength(100);
+    expect(sent).not.toContain(long);
   });
 
   it('trims the proxy host and bypass entries, and drops a blank-host proxy', () => {
@@ -73,8 +90,8 @@ describe('buildDesktopTransportConfig', () => {
         settings(),
         app({ proxy: proxy({ bypassList: [' *.example.com '] }) }),
         URL_
-      )?.proxy
-    ).toBeUndefined();
+      )?.proxy?.bypassList
+    ).toEqual(['*.example.com']);
   });
 
   it('per-request proxy overrides the global proxy', () => {

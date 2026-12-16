@@ -209,6 +209,8 @@ describe('pairwise scorer (injected)', () => {
     };
     const r = await runScorer(s, ctx({ pairwise }));
     expect(pairwise).toHaveBeenCalledOnce();
+    // The judge must see the task both answers address, not just the answers.
+    expect(pairwise).toHaveBeenCalledWith(expect.objectContaining({ vars: CASE.vars }));
     expect(r.passed).toBe(true);
     expect(r.score).toBe(1);
   });

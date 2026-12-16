@@ -120,6 +120,43 @@ describe('validateIpcInput', () => {
       expect(() => validateIpcInput(HttpRequestConfigSchema, input, 'http:request')).not.toThrow();
     });
 
+    it('accepts timeout 0 (no deadline), as every cURL import saves and the Worker allows', () => {
+      const parsed = HttpRequestConfigSchema.safeParse({
+        requestId: '11111111-1111-4111-8111-111111111111',
+        method: 'GET',
+        url: 'https://example.com',
+        timeout: 0,
+      });
+      expect(parsed.success).toBe(true);
+      expect(parsed.data?.timeout).toBe(0);
+    });
+
+    it.each([-1, 600_001, 1.5])('rejects timeout %s (Worker schema bounds)', (timeout) => {
+      const parsed = HttpRequestConfigSchema.safeParse({
+        requestId: '11111111-1111-4111-8111-111111111111',
+        method: 'GET',
+        url: 'https://example.com',
+        timeout,
+      });
+      expect(parsed.success).toBe(false);
+    });
+
+    it('carries a proxy bypass list so main can re-evaluate it on each redirect hop', () => {
+      const parsed = HttpRequestConfigSchema.parse({
+        requestId: '11111111-1111-4111-8111-111111111111',
+        method: 'GET',
+        url: 'https://example.com',
+        proxy: {
+          enabled: true,
+          type: 'http',
+          host: 'proxy.test',
+          port: 8080,
+          bypassList: ['*.internal'],
+        },
+      });
+      expect(parsed.proxy?.bypassList).toEqual(['*.internal']);
+    });
+
     it('rejects an invalid minTlsVersion literal', () => {
       const input = {
         method: 'GET',

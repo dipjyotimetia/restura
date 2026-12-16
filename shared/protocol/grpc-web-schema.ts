@@ -31,6 +31,7 @@ export const GrpcWebProxyRequestBodySchema = z.object({
   timeout: z.number().int().min(0).max(GRPC_PROXY_MAX_TIMEOUT_MS).optional(),
   format: z.enum(['binary', 'text']).optional(),
   wsse: GrpcWsseCredentialSchema.optional(),
+  serverStreaming: z.boolean().optional(),
 });
 
 export type GrpcWebProxyRequestBody = z.infer<typeof GrpcWebProxyRequestBodySchema>;

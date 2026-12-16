@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import { isValidGrpcMethodName, isValidGrpcServiceName } from '../grpc-names';
+import { CONNECT_RESERVED_REQUEST_HEADERS } from '../grpc-proxy';
 import {
+  GRPC_TRANSPORT_RESERVED_HEADERS,
   grpcMetadataBytes,
   grpcMetadataSizeError,
   grpcUnsupportedAuthMessage,
   isBase64MetadataValue,
   normalizeBinaryMetadata,
+  sanitizeGrpcCallMetadata,
 } from '../grpc-request-policy';
+import { GRPC_WEB_RESERVED_REQUEST_HEADERS } from '../grpc-web-proxy';
 import { MAX_GRPC_METADATA_BYTES } from '../header-policy';
 
 describe('grpcUnsupportedAuthMessage (#900)', () => {
@@ -127,5 +131,30 @@ describe('gRPC identifier rules', () => {
         { signsSigV4: true }
       )
     ).toBeNull();
+  });
+});
+
+describe('sanitizeGrpcCallMetadata (desktop parity with the relays)', () => {
+  it('covers every header the Connect and gRPC-Web relays reserve', () => {
+    for (const h of [...CONNECT_RESERVED_REQUEST_HEADERS, ...GRPC_WEB_RESERVED_REQUEST_HEADERS]) {
+      expect(GRPC_TRANSPORT_RESERVED_HEADERS.has(h)).toBe(true);
+    }
+  });
+
+  it('drops hop-by-hop, proxy and transport-owned headers case-insensitively', () => {
+    expect(
+      sanitizeGrpcCallMetadata({
+        Connection: 'keep-alive',
+        Host: 'evil',
+        'Proxy-Authorization': 'Basic x',
+        'GRPC-Timeout': '1S',
+        'Content-Type': 'application/json',
+        'connect-timeout-ms': '5',
+        'x-grpc-web': '1',
+        authorization: 'Bearer kept',
+        'x-trace-bin': 'AAE=',
+      })
+    ).toEqual({ authorization: 'Bearer kept', 'x-trace-bin': 'AAE=' });
+    expect(sanitizeGrpcCallMetadata(undefined)).toEqual({});
   });
 });

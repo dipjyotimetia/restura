@@ -226,6 +226,12 @@ describe('prepareGrpcWebCall', () => {
     expect(spec.format).toBe('text');
     expect(prepareGrpcWebCall(request(), (s) => s, 1000, {}).spec.format).toBe('binary');
   });
+
+  it('marks a server stream so the relay caps it per message only (#879)', () => {
+    const stream = prepareGrpcWebCall(request({ method: 'Watch' }), (s) => s, 1000, {}).spec;
+    expect(stream.serverStreaming).toBe(true);
+    expect(prepareGrpcWebCall(request(), (s) => s, 1000, {}).spec.serverStreaming).toBeUndefined();
+  });
 });
 
 describe('makeGrpcWebRequest', () => {
@@ -239,13 +245,33 @@ describe('makeGrpcWebRequest', () => {
     expect(JSON.parse(res.body)).toEqual({ error: 'gRPC-Web stream ended without a status' });
   });
 
-  it('answers an OK unary call without a message with an empty object', async () => {
-    stubRelay([end(0)]);
+  // Desktop's connect-es transport fails these; web must too (parity).
+  it('fails an OK unary call without a message as UNIMPLEMENTED', async () => {
+    stubRelay([end(0, { trailers: { 'x-t': '1' } })]);
     const res = await makeGrpcWebRequest(request(), (s) => s, 1000, {});
-    expect(res.grpcStatus).toBe(GrpcStatusCode.OK);
-    expect(JSON.parse(res.body)).toEqual({});
+    expect(res.grpcStatus).toBe(GrpcStatusCode.UNIMPLEMENTED);
+    expect(JSON.parse(res.body)).toEqual({
+      error: 'protocol error: missing output message for unary method',
+    });
+    expect(res.trailers).toEqual({ 'x-t': '1' });
     expect(res.size).toBe(new Blob([res.body]).size);
     expect(res.messages).toBeUndefined();
+  });
+
+  it('fails a unary call with two messages as UNIMPLEMENTED', async () => {
+    stubRelay([{ type: 'message', data: pong('a') }, { type: 'message', data: pong('b') }, end(0)]);
+    const res = await makeGrpcWebRequest(request(), (s) => s, 1000, {});
+    expect(res.grpcStatus).toBe(GrpcStatusCode.UNIMPLEMENTED);
+    expect(JSON.parse(res.body)).toEqual({
+      error: 'protocol error: received extra output message for unary method',
+    });
+  });
+
+  it('answers a unary call with its one message', async () => {
+    stubRelay([{ type: 'message', data: pong('a') }, end(0)]);
+    const res = await makeGrpcWebRequest(request(), (s) => s, 1000, {});
+    expect(res.grpcStatus).toBe(GrpcStatusCode.OK);
+    expect(JSON.parse(res.body)).toEqual({ text: 'a' });
   });
 
   it('falls back to the status name when an error carries no message', async () => {
@@ -253,6 +279,23 @@ describe('makeGrpcWebRequest', () => {
     const res = await makeGrpcWebRequest(request(), (s) => s, 1000, {});
     expect(JSON.parse(res.body)).toEqual({ error: 'NOT_FOUND' });
     expect(res.size).toBe(12);
+  });
+
+  it('caps a buffered server stream at the whole-response limit, as desktop collect does', async () => {
+    // Each message is under the relay's per-message cap; together they exceed 10 MB.
+    const big = pong('x'.repeat(3 * 1024 * 1024));
+    stubRelay([
+      { type: 'message', data: big },
+      { type: 'message', data: big },
+      { type: 'message', data: big },
+      { type: 'message', data: big },
+      end(0),
+    ]);
+    const res = await makeGrpcWebRequest(request({ method: 'Watch' }), (s) => s, 1000, {});
+    expect(res.grpcStatus).toBe(GrpcStatusCode.RESOURCE_EXHAUSTED);
+    expect(JSON.parse(res.body)).toEqual({
+      error: 'Response size exceeded maximum limit of 10MB',
+    });
   });
 
   it('buffers a server stream into its messages', async () => {

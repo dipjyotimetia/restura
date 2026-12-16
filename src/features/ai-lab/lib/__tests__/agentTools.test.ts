@@ -82,6 +82,30 @@ describe('Restura request agent tools', () => {
     ]);
   });
 
+  it('redacts credential headers and token-looking body fields before the model sees them', async () => {
+    const tool = createResturaRequestTool(request(), async () =>
+      response({
+        headers: {
+          'content-type': 'application/json',
+          'set-cookie': ['sid=session-abc123456; HttpOnly', 'csrf=zzzzzzzzzz'],
+          'x-auth-token': 'opaque-session-value',
+        },
+        body: '{"access_token":"abcdefghijklmnop","user":"alice"}',
+      })
+    );
+    const [result] = await tool.execute({}, { signal: new AbortController().signal });
+    const value = (result as { value: { headers: Record<string, unknown>; body: string } }).value;
+    expect(value.headers).toEqual({
+      'content-type': 'application/json',
+      'set-cookie': ['[REDACTED]', '[REDACTED]'],
+      'x-auth-token': '[REDACTED]',
+    });
+    expect(value.body).not.toContain('abcdefghijklmnop');
+    expect(value.body).toContain('[REDACTED]');
+    expect(value.body).toContain('"user":"alice"');
+    expect(JSON.stringify(value)).not.toContain('session-abc123456');
+  });
+
   it.each(['HEAD', 'OPTIONS'] as const)('classifies %s as a read-only request', (method) => {
     expect(createResturaRequestTool(request({ method }), vi.fn()).permissionClass).toBe('read');
   });

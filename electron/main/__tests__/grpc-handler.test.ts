@@ -39,12 +39,12 @@ import { ipcMain } from 'electron';
 import { IPC } from '../../shared/channels';
 import {
   DEFAULT_SYNC_DEADLINE_MS,
-  mergeMainSideAuth,
   registerGrpcHandlerIPC,
   STREAM_IDLE_TIMEOUT_MS,
   stopStreamCleanup,
   sweepIdleStreams,
 } from '../handlers/grpc-handler';
+import { mergeMainSideAuth } from '../handlers/grpc-metadata';
 import { activeUnaryCallCount } from '../handlers/grpc-unary-calls';
 
 type StreamControls = {
@@ -306,6 +306,32 @@ describe('grpc stream ownership', () => {
 
     expect(mockRunConnectStream).not.toHaveBeenCalled();
     expect(owner.send).not.toHaveBeenCalled();
+  });
+
+  it('sanitises user metadata like the other backends, then merges main-side auth', async () => {
+    const owner = makeEvent();
+    listenerFor(IPC.grpc.startStream)(owner.event, {
+      ...validStream('sanitised'),
+      metadata: {
+        Connection: 'keep-alive',
+        'transfer-encoding': 'chunked',
+        'proxy-authorization': 'Basic leak',
+        'grpc-timeout': '1S',
+        'Content-Type': 'application/json',
+        'connect-timeout-ms': '5',
+        'x-grpc-web': '1',
+        'x-trace': 'kept',
+      },
+      auth: { type: 'bearer', bearer: { token: { kind: 'handle', id: 'h-9' } } },
+    });
+    await waitForStreamCount(1);
+    const args = mockRunConnectStream.mock.calls[0]![0] as {
+      metadata: () => Record<string, string>;
+    };
+    expect(args.metadata()).toEqual({
+      'x-trace': 'kept',
+      authorization: 'Bearer resolved-secret',
+    });
   });
 
   it('cancels an active stream when its owner renderer is destroyed', async () => {
