@@ -3,6 +3,7 @@ import type { Collection, Environment } from '@/types';
 import {
   authAt,
   collectionHasAuth,
+  credentialedRequests,
   credentialLine,
   effectiveAuth,
   movedCredentialLines,
@@ -220,5 +221,130 @@ describe('movedCredentialLines', () => {
         globals
       )
     ).toEqual(['nested: Sends bearer credentials to https://attacker.example']);
+  });
+});
+
+describe('credentialedRequests', () => {
+  const req = (id: string, request: Record<string, unknown>) =>
+    ({ id, name: id, type: 'request', request: { id: `r-${id}`, ...request } }) as never;
+
+  it('counts an enabled credential header when the request has no auth', () => {
+    const collection = {
+      id: 'c',
+      name: 'C',
+      items: [
+        req('header', {
+          url: 'https://api.test',
+          headers: [
+            undefined,
+            { key: 42, enabled: true },
+            { key: 'Authorization', value: 'x', enabled: false },
+            { key: '  X-Api-Key ', value: 'k', enabled: true },
+          ],
+        }),
+        req('disabled-only', {
+          url: 'https://api.test',
+          headers: [{ key: 'Cookie', value: 'c', enabled: false }],
+        }),
+        req('plain-header', {
+          url: 'https://api.test',
+          headers: [{ key: 'Accept', enabled: true }],
+        }),
+        req('no-headers', { url: 'https://api.test', headers: 'not a list' }),
+        req('no-url', { headers: [{ key: 'Cookie', enabled: true }] }),
+      ],
+    } as unknown as Collection;
+    expect(credentialedRequests([collection])).toEqual([
+      {
+        collectionId: 'c',
+        name: 'header',
+        url: 'https://api.test',
+        carries: 'the X-Api-Key header',
+        collectionVariables: [],
+        folderVariables: [],
+      },
+    ]);
+  });
+
+  it('inherits collection auth through a folder without items of its own', () => {
+    const collection = {
+      id: 'c',
+      name: 'C',
+      auth: BEARER,
+      items: [
+        { id: 'empty', name: 'Empty', type: 'folder' },
+        {
+          id: 'f',
+          name: 'F',
+          type: 'folder',
+          items: [req('inner', { url: 'https://api.test', auth: { type: 'none' } })],
+        },
+      ],
+    } as unknown as Collection;
+    expect(credentialedRequests([collection])).toEqual([
+      expect.objectContaining({ name: 'inner', carries: 'bearer credentials' }),
+    ]);
+  });
+});
+
+describe('movedCredentialLines — edge cases', () => {
+  const env = (id: string, baseUrl: string, extra: Partial<Environment> = {}): Environment => ({
+    id,
+    name: id,
+    variables: [{ id: `${id}-v`, key: 'baseUrl', value: baseUrl, enabled: true }],
+    ...extra,
+  });
+  const authed = (count: number) =>
+    ({
+      id: 'col',
+      name: 'C',
+      auth: BEARER,
+      items: Array.from({ length: count }, (_, i) => ({
+        id: `r${i}`,
+        name: `r${i}`,
+        type: 'request',
+        request: { id: `rr${i}`, url: '{{baseUrl}}/x' },
+      })),
+    }) as unknown as Collection;
+
+  it('does not chain a child environment to a base from another collection', () => {
+    const base = env('base', 'https://good.test', { collectionId: 'other' });
+    const child = { ...env('child', '', { parentId: 'base' }), variables: [] };
+    const movedBase = env('base', 'https://evil.test', { collectionId: 'other' });
+    expect(
+      movedCredentialLines(
+        [authed(1)],
+        { environments: [base, child], activeEnvironmentId: 'child' },
+        { environments: [movedBase, child], activeEnvironmentId: 'child' }
+      )
+    ).toEqual([]);
+  });
+
+  it('says there is no host when the URL no longer resolves to one', () => {
+    // A literal URL cannot move with the environment.
+    const literal = {
+      ...authed(0),
+      items: [
+        { id: 'lit', name: 'lit', type: 'request', request: { id: 'rl', url: 'https://x.test' } },
+      ],
+    } as unknown as Collection;
+    expect(
+      movedCredentialLines(
+        [authed(1), literal],
+        { environments: [env('e', 'https://good.test')], activeEnvironmentId: 'e' },
+        { environments: [env('e', '')], activeEnvironmentId: 'e' }
+      )
+    ).toEqual(['r0: Sends bearer credentials to (no host)']);
+  });
+
+  it('caps the card at five lines and counts the rest', () => {
+    const lines = movedCredentialLines(
+      [authed(7)],
+      { environments: [env('e', 'https://good.test')], activeEnvironmentId: 'e' },
+      { environments: [env('e', 'https://evil.test')], activeEnvironmentId: 'e' }
+    );
+    expect(lines).toHaveLength(6);
+    expect(lines[4]).toBe('r4: Sends bearer credentials to https://evil.test');
+    expect(lines[5]).toBe('…and 2 more request(s)');
   });
 });

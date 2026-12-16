@@ -244,4 +244,62 @@ describe('runSseRequest', () => {
     expect(onTransportError).toHaveBeenCalledWith('connection reset');
     expect(response).toMatchObject({ status: 200, body: 'a' });
   });
+
+  it('rejects an already-cancelled run without connecting', async () => {
+    const s = fakeStream();
+    const controller = new AbortController();
+    controller.abort();
+    await expect(
+      runSseRequest(req(), ctx({ signal: controller.signal }), s.start)
+    ).rejects.toMatchObject({ name: 'AbortError' });
+    expect(s.start).not.toHaveBeenCalled();
+  });
+
+  it('connects with an already-aborted signal when cancelled during the pre-request script', async () => {
+    const s = fakeStream();
+    const controller = new AbortController();
+    const run = runSseRequest(
+      req({ preRequestScript: "rs.variables.set('x', '1');" }),
+      ctx({ signal: controller.signal }),
+      s.start
+    );
+    controller.abort();
+    await expect(run).rejects.toMatchObject({ name: 'AbortError' });
+    // The stream is handed an already-aborted signal and closed straight away.
+    expect(s.start).toHaveBeenCalledOnce();
+    expect(s.signal()?.aborted).toBe(true);
+    expect(s.close).toHaveBeenCalled();
+  });
+
+  it('runs a request without auth, keeping events that carry an id', async () => {
+    const s = fakeStream();
+    s.sequence.push({ data: 'one', lastEventId: '7' } as ParsedSseEvent);
+    s.sequence.end();
+    const response = await runSseRequest(
+      req({ url: 'https://example.com/events', headers: [], auth: undefined }),
+      { signal: new AbortController().signal, variables: {} },
+      s.start
+    );
+    expect(s.seen()).toMatchObject({ url: 'https://example.com/events' });
+    expect(s.seen()?.auth).toBeUndefined();
+    expect(response).toMatchObject({ status: 200, statusText: 'OK', body: 'one' });
+  });
+
+  it('leaves the status text empty when the upstream gives a status without one', async () => {
+    const start = vi.fn<SseStartStream>(async () => ({
+      status: 204,
+      events: (async function* () {})(),
+      close: async () => undefined,
+    }));
+    const response = await runSseRequest(req(), ctx(), start);
+    expect(response).toMatchObject({ status: 204, statusText: '' });
+  });
+
+  it('reports a non-Error connect failure as text', async () => {
+    const start = vi.fn<SseStartStream>().mockRejectedValue('socket hang up');
+    const onTransportError = vi.fn();
+    const response = await runSseRequest(req(), ctx({ onTransportError }), start);
+    expect(onTransportError).toHaveBeenCalledWith('socket hang up');
+    expect(response).toMatchObject({ status: 0, statusText: 'socket hang up' });
+  });
 });
