@@ -24,7 +24,7 @@ npm run models:check
 
 ## Run one model by hand
 
-With the pinned CLI on PATH (`export PATH="$PWD/.github/tools/quint/node_modules/.bin:$PATH"`), from this directory:
+Run `npm run models:check` once first: it installs Apalache where Quint looks for it. The pinned CLI overrides `tar` to a patched 8.x release, which Quint's own downloader can't use, so pass `--backend typescript` to `quint test` and `quint run` (the default Rust backend would try to download its evaluator). With the pinned CLI on PATH (`export PATH="$PWD/.github/tools/quint/node_modules/.bin:$PATH"`), from this directory:
 
 ```sh
 quint typecheck StreamSession.qnt

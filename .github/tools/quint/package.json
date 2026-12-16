@@ -1,11 +1,14 @@
 {
   "name": "restura-ci-tool-quint",
   "private": true,
-  "description": "Lockfile-pinned Quint CLI for the formal learning models in docs/learning/models (checked by scripts/check-quint-models.mjs). Bump the version here and regenerate package-lock.json with: npm install --package-lock-only --engine-strict=false --ignore-scripts. The Apalache release Quint runs is pinned, with its SHA-256, in that script.",
+  "description": "Lockfile-pinned Quint CLI for the formal learning models in docs/learning/models (checked by scripts/check-quint-models.mjs). Bump the version here and regenerate package-lock.json with: npm install --package-lock-only --engine-strict=false --ignore-scripts. The Apalache release Quint runs is pinned, with its SHA-256, in that script, which downloads and unpacks it itself. tar is overridden to 8.x because Quint's ^7.5 range only resolves to releases with open high-severity advisories. tar 8 changed the stream extract API, so Quint's own downloader (Apalache, Rust evaluator) fails with it: the script pre-installs Apalache and every check uses --backend typescript, so that path never runs.",
   "dependencies": {
     "@informalsystems/quint": "0.35.0"
   },
   "allowScripts": {
     "protobufjs": false
+  },
+  "overrides": {
+    "tar": "8.1.9"
   }
 }
