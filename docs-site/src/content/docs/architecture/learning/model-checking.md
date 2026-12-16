@@ -44,7 +44,7 @@ Reference check (Quint 0.35.0, Apalache 0.62.4, Java 21). The counts match the e
 | AgentRunSafe | 18 | 12 | Invariants hold |
 | CollectionSyncSafe | 2,075 | 682 | Invariants hold |
 
-The negative controls are separate instance modules in the same files: `StreamSessionBroken` and `CollectionSyncBroken`. Both are **supposed** to end with a counterexample, not a parse or type error:
+The negative controls are separate instance modules in the same files: `StreamSessionBroken` and `CollectionSyncBroken`. Both are **supposed** to end with a counterexample for the named invariant, not a parse or type error, and the script also checks that `TypeOK` still holds on them:
 
 ```sh
 cd docs/learning/models
@@ -55,7 +55,7 @@ quint verify CollectionSync.qnt --main CollectionSyncBroken --backend tlc --inva
 1. **Stream fence off:** Start → queue A's callback → replace A with B → deliver A. Expect `NoStale` to fail. The `supersededCallback` run replays exactly this. Translate it into a manager regression: observe both resulting B status and visible frames, not status alone.
 2. **Compare condition off:** A and B both read revision 1; A publishes; B publishes from its stale read. Expect `NoStaleWrite` to fail; the `racingWriters` run sets it up. Translate this into a guarded adapter test: the stale writer receives a conflict, not a successful overwrite.
 
-For quick exploration, `quint run <file> --main <instance> --invariant <name> --backend typescript` simulates random traces. It is fast but samples; only `quint verify` covers every reachable state.
+Each `quint verify` starts an Apalache server on port 8822 unless you pass `--server-endpoint localhost:<port>`, so don't run two by hand at once (the script gives each call its own port). For quick exploration, `quint run <file> --main <instance> --invariant <name> --backend typescript` simulates random traces. It is fast but samples; only `quint verify` covers every reachable state.
 
 ## When to extend a model
 
