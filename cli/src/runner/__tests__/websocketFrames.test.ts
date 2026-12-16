@@ -95,3 +95,18 @@ describe('CLI WebSocket hex opening message', () => {
     expect(outcome.errorMessage).toMatch(/not valid hex/);
   });
 });
+
+describe('CLI WebSocket opening message size', () => {
+  it('refuses an opening message over 1 MiB, like every app backend', async () => {
+    received.length = 0;
+    const item = hexItem('');
+    (item.request as unknown as { message: { body: string; format: string } }).message = {
+      body: 'a'.repeat(1024 * 1024 + 1),
+      format: 'text',
+    };
+    const outcome = await executeWebSocketItem(item, opts);
+    expect(outcome.passed).toBe(false);
+    expect(outcome.errorMessage).toMatch(/limit is 1048576/);
+    expect(received).toEqual([]);
+  });
+});

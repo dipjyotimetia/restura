@@ -13,8 +13,12 @@ Answering that means executing a model-authored request. The design tension: doi
 Add an **`http-exec` eval target** (`EvalConfig.target`). When set, a cell runs `prompt → complete → parse a request out of the output → EXECUTE it → score the upstream response` instead of scoring the model prose.
 
 - **Parse, don't trust.** `lib/requestExtractor.ts` is a pure parser: it pulls a `{ method, url, headers?, body? }` object out of the completion (a bare JSON object, or the first fenced ```json block), method-allowlisted to a fixed set, never throwing — a parse failure fails the cell cleanly. No `eval`, no template execution.
-- **Reuse the real executor, never a parallel client.** `lib/execCell.ts` builds a minimal `HttpRequest` (`auth: { type: 'none' }`) and calls `executeRequest()` (`src/features/http/lib/requestExecutor.ts`) — the exact function user-issued requests use. So the model-authored request inherits the **renderer pre-check + the authoritative proxy-layer SSRF/DNS guard, redirect policy, and cookie jar** with zero new addressing code. There is no second transport to drift. GraphQL is the same path with a forced POST + JSON content type.
+- **Reuse the real executor, never a parallel client.** `lib/execCell.ts` builds a minimal `HttpRequest` (`auth: { type: 'none' }`) and calls `executeRequest()` (`src/features/http/lib/requestExecutor.ts`) — the exact function user-issued requests use. So the model-authored request inherits the **renderer pre-check + the authoritative proxy-layer SSRF/DNS guard and cookie jar** with zero new addressing code. There is no second transport to drift. GraphQL is the same path with a forced POST + JSON content type.
 - **Inject the executor into the runner.** The eval runner (`lib/evalRunner.ts`) stays pure/unit-testable: it receives `runRequest` injected (the hook supplies `executeExtractedRequest`), parallel to how the judge/script capabilities are injected. The executed response body becomes the scoring input; existing scorers (`contains`, `json-schema`, `script`, `judge`, …) grade the real upstream result. An `executed` summary (status, latency, body excerpt) is stored on the cell.
+
+## Amendment (2026-12-16): no redirects
+
+The run approval is keyed on the first request's origin, so `execCell.ts` now sends every `http-exec` request with `followRedirects: false` whatever the workspace setting. A 3xx is scored as the response instead of being replayed (method and body included) to an origin the user never approved.
 
 ## Consequences
 

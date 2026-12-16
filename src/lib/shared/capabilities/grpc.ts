@@ -36,6 +36,6 @@ export const GRPC_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'Unary + server-streaming to gRPC-Web endpoints (e.g. Envoy grpc_web); needs reflection or a .proto. Web/self-host relay via /api/grpc-web (binary or grpc-web-text, messages streamed as they arrive); desktop pins connect-node gRPC-Web (binary only). The same selector pins native gRPC (desktop only) or Connect. A unary reply must carry exactly one message on every platform (UNIMPLEMENTED otherwise, as connect-es reports). Size cap: 10 MB per message in the app (web relay and desktop), so a long server stream is not cut short (#879); the CLI, which buffers the whole stream, also caps the stream total at 10 MB.',
+      'Unary + server-streaming to gRPC-Web endpoints (e.g. Envoy grpc_web); needs reflection or a .proto. Web/self-host relay via /api/grpc-web (binary or grpc-web-text, messages streamed as they arrive); desktop pins connect-node gRPC-Web (binary only). The same selector pins native gRPC (desktop only) or Connect. A unary reply must carry exactly one message on every platform (UNIMPLEMENTED otherwise, as connect-es reports). Size cap: 10 MB per message in the app (web relay and desktop), so a long server stream is not cut short (#879); the web/self-host relay also bounds the stream total at 256 MB, and the CLI, which buffers the whole stream, also caps the stream total at 10 MB.',
   },
 } as const satisfies Record<string, CapabilityRow>;

@@ -18,8 +18,9 @@ export interface SseClosePayload {
 
 /**
  * `sse:connect` result. `status` / `statusText` are the upstream's answer when
- * there was one; a non-2xx answer fails the connect and carries its bounded,
- * redacted `body`, so a bounded run reports it as a server answer, not a
+ * there was one; a non-2xx answer fails the connect and carries its bounded
+ * `body` (read only when main resolved no secrets for the request, so it needs
+ * no redaction), so a bounded run reports it as a server answer, not a
  * transport failure.
  */
 export interface SseConnectResult {

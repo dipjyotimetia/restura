@@ -1,4 +1,7 @@
-import { executeGrpcWebProxy } from '@shared/protocol/grpc-web-proxy';
+import {
+  executeGrpcWebProxy,
+  MAX_RELAY_STREAM_RESPONSE_BYTES,
+} from '@shared/protocol/grpc-web-proxy';
 import {
   GrpcWebProxyRequestBodySchema,
   MAX_GRPC_WEB_MESSAGE_FIELD_CHARS,
@@ -97,7 +100,12 @@ export function createGrpcWebHandler(nodeFetch?: NodeGuardedFetch) {
     const result = executeGrpcWebProxy(
       parsed.value,
       buildFetcher(isDev, permitPrivateIPs, nodeFetch),
-      { allowLocalhost: isDev, allowPrivateIPs: permitPrivateIPs }
+      {
+        allowLocalhost: isDev,
+        allowPrivateIPs: permitPrivateIPs,
+        // `serverStreaming` is client-supplied: never let it remove every bound.
+        maxStreamResponseBytes: MAX_RELAY_STREAM_RESPONSE_BYTES,
+      }
     );
     if (!result.ok) {
       return c.json(result.payload, result.status);

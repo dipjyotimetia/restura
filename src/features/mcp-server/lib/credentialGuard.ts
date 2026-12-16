@@ -9,7 +9,15 @@
 import { CREDENTIAL_HEADER_NAMES } from '@shared/protocol/credential-header-names';
 import { expandVariablesInOrder } from '@shared/variables/resolver';
 import { isConfiguredAuth } from '@/features/auth/lib/authInheritance';
-import type { AuthConfig, Collection, CollectionItem, Environment, ScopedVariable } from '@/types';
+import { buildValueMap } from '@/lib/shared/variableScopes';
+import type {
+  AuthConfig,
+  Collection,
+  CollectionItem,
+  Environment,
+  KeyValue,
+  ScopedVariable,
+} from '@/types';
 import { ancestorFolders, locateItem } from './tree';
 
 /**
@@ -91,6 +99,10 @@ export interface CredentialedRequest {
   url: string;
   /** What the send carries, phrased for a card line. */
   carries: string;
+  /** The collection's variables: a send resolves the URL with them too. */
+  collectionVariables: readonly ScopedVariable[];
+  /** Ancestor folders' variables, outermost first. */
+  folderVariables: readonly (readonly ScopedVariable[])[];
 }
 
 function credentialHeader(request: unknown): string | undefined {
@@ -108,10 +120,18 @@ function credentialHeader(request: unknown): string | undefined {
 export function credentialedRequests(collections: readonly Collection[]): CredentialedRequest[] {
   const found: CredentialedRequest[] = [];
   for (const collection of collections) {
-    const walk = (items: readonly CollectionItem[], inherited: AuthConfig | undefined) => {
+    const walk = (
+      items: readonly CollectionItem[],
+      inherited: AuthConfig | undefined,
+      folderVariables: readonly (readonly ScopedVariable[])[]
+    ) => {
       for (const item of items) {
         if (item.type !== 'request') {
-          walk(item.items ?? [], isConfiguredAuth(item.auth) ? item.auth : inherited);
+          walk(
+            item.items ?? [],
+            isConfiguredAuth(item.auth) ? item.auth : inherited,
+            item.variables ? [...folderVariables, item.variables] : folderVariables
+          );
           continue;
         }
         const request = item.request as { auth?: AuthConfig; url?: unknown } | undefined;
@@ -124,10 +144,12 @@ export function credentialedRequests(collections: readonly Collection[]): Creden
           name: item.name,
           url: request.url,
           carries: auth ? `${auth.type} credentials` : `the ${header} header`,
+          collectionVariables: collection.variables ?? [],
+          folderVariables,
         });
       }
     };
-    walk(collection.items, isConfiguredAuth(collection.auth) ? collection.auth : undefined);
+    walk(collection.items, isConfiguredAuth(collection.auth) ? collection.auth : undefined, []);
   }
   return found;
 }
@@ -147,25 +169,50 @@ function activeChain(state: EnvironmentState): Environment[] {
   return parent && parent.collectionId === active.collectionId ? [parent, active] : [active];
 }
 
+/** Enabled, non-secret rows: secret values stay unresolved so they never reach a card. */
+function plainRows(rows: readonly ScopedVariable[] | undefined): KeyValue[] {
+  return (rows ?? []).filter(
+    (v) => v.enabled && v.key?.trim() && v.secret !== true && v.secretRef === undefined
+  );
+}
+
 /**
- * The environment entries a request in `collectionId` resolves its URL with, in
- * the store's order (a child's row wins over its base's). Secret rows stay
- * unresolved so their values never reach a card.
+ * The values a request's URL resolves with on its next send, in send order
+ * (globals < environment < collection < folders, as `buildValueMap`). An
+ * environment value can reach the URL through a collection or folder variable
+ * (`baseUrl = https://{{host}}`), so every scope a send uses is included.
  */
-function urlEntries(chain: readonly Environment[], collectionId: string) {
-  const rows = new Map<string, ScopedVariable>();
-  for (const environment of chain) {
-    if (environment.collectionId !== undefined && environment.collectionId !== collectionId) {
-      continue;
-    }
-    for (const variable of environment.variables) {
-      const key = variable.key?.trim();
-      if (variable.enabled && key) rows.set(key, { ...variable, key });
-    }
+function urlEntries(
+  chain: readonly Environment[],
+  request: CredentialedRequest,
+  globals: Record<string, string> | undefined
+): Array<readonly [string, string]> {
+  const scoped = chain.filter(
+    (e) => e.collectionId === undefined || e.collectionId === request.collectionId
+  );
+  const [baseEnvironment, subEnvironment] = scoped;
+  return Object.entries(
+    buildValueMap({
+      globals,
+      baseEnvironment: plainRows(baseEnvironment?.variables),
+      subEnvironment: plainRows(subEnvironment?.variables),
+      collection: plainRows(request.collectionVariables),
+      folders: request.folderVariables.map((rows) => plainRows(rows)),
+    })
+  );
+}
+
+/** Nested references (`{{baseUrl}}` → `https://{{host}}`) need more than one pass. */
+const MAX_EXPANSION_PASSES = 8;
+
+function resolveUrl(url: string, entries: Array<readonly [string, string]>): string {
+  let current = url;
+  for (let pass = 0; pass < MAX_EXPANSION_PASSES && current.includes('{{'); pass++) {
+    const next = expandVariablesInOrder(current, entries);
+    if (next === current) break;
+    current = next;
   }
-  return [...rows.values()]
-    .filter((v) => v.secret !== true && v.secretRef === undefined)
-    .map((v) => [v.key, v.value] as const);
+  return current;
 }
 
 const MAX_MOVED_LINES = 5;
@@ -180,7 +227,8 @@ const MAX_MOVED_LINES = 5;
 export function movedCredentialLines(
   collections: readonly Collection[],
   before: EnvironmentState,
-  after: EnvironmentState
+  after: EnvironmentState,
+  globals?: Record<string, string>
 ): string[] {
   const beforeChain = activeChain(before);
   const afterChain = activeChain(after);
@@ -188,7 +236,7 @@ export function movedCredentialLines(
   for (const request of credentialedRequests(collections)) {
     if (!request.url.includes('{{')) continue;
     const resolved = (chain: Environment[]) =>
-      urlOriginKey(expandVariablesInOrder(request.url, urlEntries(chain, request.collectionId)));
+      urlOriginKey(resolveUrl(request.url, urlEntries(chain, request, globals)));
     const origin = resolved(afterChain);
     if (resolved(beforeChain) === origin) continue;
     lines.push(`${request.name}: Sends ${request.carries} to ${origin || '(no host)'}`);

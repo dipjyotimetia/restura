@@ -156,4 +156,69 @@ describe('movedCredentialLines', () => {
     );
     expect(lines.join('\n')).not.toContain('hidden.test');
   });
+
+  // A send resolves collection and folder variables too, so an environment
+  // value can reach the URL through one of them.
+  const nested = (variables: Record<string, string>, folderVars: Record<string, string> = {}) => {
+    const rows = (vars: Record<string, string>, prefix: string) =>
+      Object.entries(vars).map(([key, value]) => ({
+        id: `${prefix}-${key}`,
+        key,
+        value,
+        enabled: true,
+      }));
+    return {
+      id: 'col',
+      name: 'C',
+      variables: rows(variables, 'c'),
+      items: [
+        {
+          id: 'fld',
+          name: 'F',
+          type: 'folder',
+          variables: rows(folderVars, 'f'),
+          items: [withUrl('nested', '{{baseUrl}}/users', { auth: BEARER })],
+        },
+      ],
+    } as unknown as Collection;
+  };
+
+  it('sees an environment edit that reaches the URL through a collection variable', () => {
+    const good = env('e', { host: 'api.good.test' });
+    const evil = env('e', { host: 'attacker.example' });
+    expect(
+      movedCredentialLines(
+        [nested({ baseUrl: 'https://{{host}}' })],
+        { environments: [good], activeEnvironmentId: 'e' },
+        { environments: [evil], activeEnvironmentId: 'e' }
+      )
+    ).toEqual(['nested: Sends bearer credentials to https://attacker.example']);
+  });
+
+  it('sees an environment edit that reaches the URL through a folder variable', () => {
+    const good = env('e', { host: 'api.good.test' });
+    const evil = env('e', { host: 'attacker.example' });
+    expect(
+      movedCredentialLines(
+        [nested({}, { baseUrl: 'https://{{host}}' })],
+        { environments: [good], activeEnvironmentId: 'e' },
+        { environments: [evil], activeEnvironmentId: 'e' }
+      )
+    ).toHaveLength(1);
+  });
+
+  it('sees a switch that moves a URL built from globals and the environment', () => {
+    const globals = { baseUrl: 'https://{{host}}' };
+    const good = env('good', { host: 'api.good.test' });
+    const evil = env('evil', { host: 'attacker.example' });
+    const col = nested({});
+    expect(
+      movedCredentialLines(
+        [col],
+        { environments: [good, evil], activeEnvironmentId: 'good' },
+        { environments: [good, evil], activeEnvironmentId: 'evil' },
+        globals
+      )
+    ).toEqual(['nested: Sends bearer credentials to https://attacker.example']);
+  });
 });

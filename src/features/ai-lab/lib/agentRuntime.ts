@@ -26,6 +26,7 @@ import {
 import { createDefaultSandboxRegistry } from '@shared/agent-lab/sandbox-quickjs';
 import { extractFirstJsonObject } from '@shared/protocol/ai/json-extract';
 import type { CompletionResult } from '@shared/protocol/ai/types';
+import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '@shared/protocol/ai/untrusted';
 import type { AiLabProviderConfig } from '../types';
 import { createDesktopA2aToolSourceAdapter } from './agentA2aTools';
 import { resolveDesktopGrounding } from './agentGrounding';
@@ -336,13 +337,16 @@ export async function runDesktopAgentSuite(
                         type: 'text',
                         text: [
                           'Act as a strict evaluation judge. Return only JSON with keys label, score, reasoning.',
+                          UNTRUSTED_DATA_NOTICE,
                           `Allowed labels: ${grader.labels.join(', ')}`,
                           `Rubric: ${grader.rubric}`,
                           `Task input: ${candidateInput}`,
                           candidateReference !== undefined
-                            ? `Reference: ${candidateReference}`
+                            ? `Reference:\n${fenceUntrusted('reference-answer', candidateReference)}`
                             : '',
-                          `Candidate output: ${candidateOutput}`,
+                          // The agent's output can carry text from tools and remote
+                          // servers: fence it so it cannot steer the verdict.
+                          `Candidate output:\n${fenceUntrusted('candidate-output', candidateOutput)}`,
                           `Response schema: ${JSON.stringify(responseSchema)}`,
                         ]
                           .filter(Boolean)

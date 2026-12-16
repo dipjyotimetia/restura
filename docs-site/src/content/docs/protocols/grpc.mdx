@@ -133,7 +133,7 @@ Restura **auto-injects a W3C `traceparent`** header on every gRPC request by def
 
 ## Reflection over the web
 
-The web app reflects through a dedicated route, `/api/grpc/reflection`, which calls the server's `ServerReflectionInfo` with Connect streaming framing (reflection v1, falling back to v1alpha). It works against any Connect-protocol server that exposes reflection. Because reflection is a bidirectional-streaming RPC, the hop from the proxy to your server must be HTTP/2: the self-hosted server negotiates HTTP/2 over TLS automatically, but a plaintext (h2c) server or a gRPC-only server (no Connect protocol) needs the desktop app, which speaks native gRPC.
+The web app reflects through a dedicated route, `/api/grpc/reflection`, which calls the server's `ServerReflectionInfo` with Connect streaming framing (reflection v1, falling back to v1alpha only when the server has no v1 service). It works against any Connect-protocol server that exposes reflection. Because reflection is a bidirectional-streaming RPC, the hop from the proxy to your server must be HTTP/2: the self-hosted server negotiates HTTP/2 over TLS automatically, but a plaintext (h2c) server or a gRPC-only server (no Connect protocol) needs the desktop app, which speaks native gRPC.
 
 ## Related
 

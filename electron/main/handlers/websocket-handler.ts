@@ -1,4 +1,5 @@
 import { decodeWsBinaryFrame, encodeWsBinaryFrame } from '@shared/protocol/ws-binary-codec';
+import { WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
 import { createLogger } from '@shared/runtime/logger';
 import { ipcMain } from 'electron';
 import WebSocket from 'ws';
@@ -132,8 +133,8 @@ const connections = new StreamRegistry<ActiveWebSocket, WebSocketClaimFields>({
   disposeClaim: (claim) => claim.abort?.abort(),
 });
 
-// Maximum message size (1MB)
-const MAX_MESSAGE_SIZE = 1024 * 1024;
+// Maximum message size (1 MiB), shared with the CLI and both relays.
+const MAX_MESSAGE_SIZE = WS_MAX_FRAME_BYTES;
 
 export function resolveWebsocketExecutionPolicy<T extends PolicyTransportConfig>(config: T) {
   return resolvePolicyTransport(config);

@@ -12,6 +12,7 @@ import type { ControlToolInput } from '@shared/mcp-server/control-tools';
 import { v4 as uuidv4 } from 'uuid';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { Environment, ScopedVariable } from '@/types';
 import { movedCredentialLines } from '../credentialGuard';
 import { containsPlaceholder } from '../savedRedaction';
@@ -36,6 +37,7 @@ function variableEditCredentialLines(
 ): string[] {
   const { environments, activeEnvironmentId } = useEnvironmentStore.getState();
   const collections = useCollectionStore.getState().collections;
+  const globals = useGlobalsStore.getState().vars;
   const edited = environments.map((e) => (e.id === environment.id ? { ...e, variables } : e));
   const actives = new Set([
     activeEnvironmentId,
@@ -47,7 +49,8 @@ function variableEditCredentialLines(
     for (const line of movedCredentialLines(
       collections,
       { environments, activeEnvironmentId: id },
-      { environments: edited, activeEnvironmentId: id }
+      { environments: edited, activeEnvironmentId: id },
+      globals
     )) {
       lines.add(line);
     }
@@ -234,10 +237,12 @@ const setActiveEnvironment: ToolImpl<ControlToolInput<'set_active_environment'>>
       `The active environment is not shared for editing, so it cannot be switched. ${SETTINGS_HINT}`
     );
   }
-  const credentialLines = movedCredentialLines(useCollectionStore.getState().collections, store, {
-    environments: store.environments,
-    activeEnvironmentId: target?.id ?? null,
-  });
+  const credentialLines = movedCredentialLines(
+    useCollectionStore.getState().collections,
+    store,
+    { environments: store.environments, activeEnvironmentId: target?.id ?? null },
+    useGlobalsStore.getState().vars
+  );
   return {
     title: target ? `Switch to environment “${target.name}”` : 'Clear the active environment',
     details: credentialLines,

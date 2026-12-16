@@ -115,6 +115,14 @@ export interface ExecuteGrpcWebOptions {
   maxStreamResponseBytes?: number;
 }
 
+/**
+ * Whole-stream ceiling the Worker and self-host relay apply to a server
+ * stream. `serverStreaming` comes from the request body, so the relay cannot
+ * trust it to lift every bound: this keeps one in place (well above the
+ * 10 MB per-message cap, so a long stream is not cut short as in #879).
+ */
+export const MAX_RELAY_STREAM_RESPONSE_BYTES = 256 * 1024 * 1024;
+
 /** gRPC's conventional default max message size. */
 export const MAX_GRPC_WEB_REQUEST_BYTES = 4 * 1024 * 1024;
 

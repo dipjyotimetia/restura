@@ -92,6 +92,20 @@ export async function executeWebSocketItem(
     }
   }
 
+  // Every app backend refuses an outgoing frame over 1 MiB; fail it here too
+  // rather than send what the app would not.
+  const openingBytes =
+    initialMessage === undefined
+      ? 0
+      : typeof initialMessage === 'string'
+        ? Buffer.byteLength(initialMessage, 'utf8')
+        : initialMessage.byteLength;
+  if (openingBytes > WS_MAX_FRAME_BYTES) {
+    return refusedOutcome(
+      `WebSocket opening message is ${openingBytes} bytes; the limit is ${WS_MAX_FRAME_BYTES} (1 MiB), as in the app`
+    );
+  }
+
   try {
     const unsupported = websocketUnsupportedAuthError(req.auth);
     if (unsupported) return refusedOutcome(unsupported);
