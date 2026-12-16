@@ -45,6 +45,7 @@ vi.mock('node:dns', async (importOriginal) => {
 
 import {
   guardedProxyLookup,
+  HopRoutingDispatcher,
   requestConnectOptions,
   requestDispatcher,
 } from '../../cli/src/runner/executors/http-transport';
@@ -67,7 +68,10 @@ function dispatcherFor(
   const result = requestDispatcher(settings, url, opts);
   if (!result.ok) throw new Error(result.error);
   if (result.dispatcher) opened.push(result.dispatcher);
-  return result.dispatcher;
+  // Per-hop routing wraps the real dispatchers: assert on the one `url` uses.
+  return result.dispatcher instanceof HopRoutingDispatcher
+    ? result.dispatcher.dispatcherFor(url)
+    : result.dispatcher;
 }
 
 afterEach(async () => {

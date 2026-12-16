@@ -226,11 +226,9 @@ export class HopRoutingDispatcher extends Dispatcher {
     };
   }
 
-  override dispatch(
-    options: Dispatcher.DispatchOptions,
-    handler: Dispatcher.DispatchHandler
-  ): boolean {
-    const route = this.routeFor(options.origin ?? '');
+  /** The dispatcher a request to `url` goes through (built once per route). */
+  dispatcherFor(url: string | URL): Dispatcher {
+    const route = this.routeFor(url);
     const key = `${route.proxied}:${route.initialOrigin}`;
     let dispatcher = this.#byRoute.get(key);
     if (!dispatcher) {
@@ -240,7 +238,14 @@ export class HopRoutingDispatcher extends Dispatcher {
       dispatcher = made;
       this.#byRoute.set(key, dispatcher);
     }
-    return dispatcher.dispatch(options, handler);
+    return dispatcher;
+  }
+
+  override dispatch(
+    options: Dispatcher.DispatchOptions,
+    handler: Dispatcher.DispatchHandler
+  ): boolean {
+    return this.dispatcherFor(options.origin ?? '').dispatch(options, handler);
   }
 
   override close(): Promise<void>;
