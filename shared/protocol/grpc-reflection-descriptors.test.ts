@@ -193,12 +193,28 @@ describe('reflectServiceDescriptors (#1100)', () => {
     );
     const controller = new AbortController();
     controller.abort();
+    const result = await reflectServiceDescriptors({ url: URL_, symbol: 'pkg.Svc' }, fetcher, {
+      ...OPTS,
+      signal: controller.signal,
+    });
+    // An already-cancelled caller sends nothing at all (not even the symbol query).
+    expect(result).toEqual({ ok: false, error: 'Reflection cancelled' });
+    expect(seen).toEqual([]);
+    expect(sent).toEqual([]);
+  });
+
+  it('stops looking up imports when the caller cancels mid-closure', async () => {
+    const seen: Record<string, string>[] = [];
+    const controller = new AbortController();
+    const fetcher = reflectionFetcher((r) => {
+      controller.abort();
+      return one(r, [file('svc.proto', ['dep.proto'])]);
+    }, seen);
     await reflectServiceDescriptors({ url: URL_, symbol: 'pkg.Svc' }, fetcher, {
       ...OPTS,
       signal: controller.signal,
     });
     expect(seen).toEqual([{ fileContainingSymbol: 'pkg.Svc' }]);
-    expect(sent[0]?.signal?.aborted).toBe(true);
   });
 
   it('asks for a shared import once, even when the server lacks it', async () => {

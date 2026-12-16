@@ -8,6 +8,7 @@ import {
   type GrpcWebEndEvent,
   type GrpcWebFormat,
 } from '@shared/protocol/grpc-web-proxy';
+import { MAX_RESPONSE_SIZE } from '@shared/protocol/proxy-limits';
 import {
   StreamMessageBuffer,
   type StreamRetentionLimits,
@@ -221,10 +222,16 @@ export async function executeGrpcWebServerStream(
   opts: ExecuteOptions,
   start: number
 ): Promise<ExecuteOutcome> {
-  const result = executeGrpcWebProxy({ ...target, message: encoded, format }, fetcher, {
-    allowLocalhost: opts.allowLocalhost,
-    allowPrivateIPs: opts.allowPrivateIps === true,
-  });
+  const result = executeGrpcWebProxy(
+    { ...target, message: encoded, format, serverStreaming: true },
+    fetcher,
+    {
+      allowLocalhost: opts.allowLocalhost,
+      allowPrivateIPs: opts.allowPrivateIps === true,
+      // The CLI buffers the whole stream, so it keeps a whole-stream cap.
+      maxStreamResponseBytes: MAX_RESPONSE_SIZE,
+    }
+  );
   if (!result.ok) {
     return coreRefusal(result.status, result.payload.error, start, Boolean(opts.proxy));
   }

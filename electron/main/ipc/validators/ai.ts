@@ -1,4 +1,8 @@
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
+import {
+  MAX_AGENT_TOOL_DESCRIPTION_LENGTH,
+  MAX_AGENT_TOOLS_PER_CALL,
+} from '@shared/agent-lab/tools';
 import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
 import { z } from 'zod';
 
@@ -21,7 +25,7 @@ export const AiChatMessageSchema = z.object({
 
 export const AiChatToolSchema = z.object({
   name: z.string().min(1).max(64),
-  description: z.string().max(4000),
+  description: z.string().max(MAX_AGENT_TOOL_DESCRIPTION_LENGTH),
   inputSchema: z.record(z.string(), z.unknown()),
 });
 
@@ -48,7 +52,7 @@ export const AiChatRequestSchema = z
     baseUrlOverride: z.url().optional(),
     rawMode: z.boolean(),
     maxOutputTokens: z.number().int().positive().max(8192).optional(),
-    tools: z.array(AiChatToolSchema).max(32).optional(),
+    tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
   })
   // openai-compatible has no default endpoint — it must carry a base URL.
   .refine((v) => v.provider !== 'openai-compatible' || !!v.baseUrlOverride, {
@@ -93,7 +97,7 @@ const AiLabCompleteBase = z.object({
   baseUrlOverride: z.url().optional(),
   rawMode: z.boolean(),
   maxOutputTokens: z.number().int().positive().max(32_768).optional(),
-  tools: z.array(AiChatToolSchema).max(32).optional(),
+  tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
 });
 
 /** Providers with no usable default endpoint: the user's resource URL is required. */

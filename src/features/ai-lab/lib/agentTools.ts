@@ -1,5 +1,6 @@
 import type { AgentTool, AgentToolSourceAdapter, ToolSource } from '@shared/agent-lab';
 import { postmanBlockedReasonFor } from '@shared/collections/postman/auth-guard';
+import { redactBody, redactHeaders } from '@shared/protocol/ai/redaction';
 import { redactToolUrl } from '@shared/protocol/ai/url-redaction';
 import {
   findInheritedAuthWithSource,
@@ -18,6 +19,26 @@ import type { Collection, CollectionItem, HttpRequest, Response } from '@/types'
 type ExecuteHttp = (request: HttpRequest, signal?: AbortSignal) => Promise<Response>;
 
 export { redactToolUrl };
+
+/**
+ * Tool results go to the agent's model (often a cloud provider), so apply the
+ * same default-mode redaction the assistant applies to response context:
+ * credential headers (Set-Cookie, Authorization, ...) are masked and
+ * token-looking body fragments are replaced. Without this, session cookies
+ * leak to the provider and a body with `access_token` trips the proxy's
+ * `detectUnredactedSecrets` guard, failing the whole run.
+ */
+function redactToolResponseHeaders(
+  headers: Response['headers']
+): Record<string, string | string[]> {
+  const out: Record<string, string | string[]> = {};
+  for (const [name, value] of Object.entries(headers)) {
+    out[name] = Array.isArray(value)
+      ? value.map((entry) => redactHeaders({ [name]: entry }, 'default')[name] ?? '')
+      : (redactHeaders({ [name]: value }, 'default')[name] ?? '');
+  }
+  return out;
+}
 
 export function createResturaRequestTool(
   request: HttpRequest,
@@ -46,8 +67,8 @@ export function createResturaRequestTool(
           value: {
             status: response.status,
             statusText: response.statusText,
-            headers: response.headers,
-            body: response.body,
+            headers: redactToolResponseHeaders(response.headers),
+            body: redactBody(response.body, 'default'),
             timeMs: response.time,
             sizeBytes: response.size,
           },

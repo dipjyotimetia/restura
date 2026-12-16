@@ -8,8 +8,11 @@ vi.mock('../../lib/agentRuntime', () => ({
 }));
 
 import {
+  cancelAgentRun,
   dismissAgentReport,
+  requestAgentApproval,
   resetAgentRunServiceForTests,
+  resolveAgentApproval,
   setAgentRunRepositoryForTests,
   startAgentRun,
   useAgentRunLiveStore,
@@ -122,5 +125,90 @@ describe('agent report persistence failures (#1031)', () => {
     dismissAgentReport();
     expect(startAgentRun(SUITE, {})).toBe(true);
     await settled();
+  });
+});
+
+const APPROVAL = {
+  approvalId: 'approval-1',
+  toolCallId: 'call-1',
+  toolName: 'write',
+  arguments: { id: 1 },
+  permissionClass: 'mutation' as const,
+};
+
+type RequestApproval = (request: typeof APPROVAL) => Promise<'approved' | 'denied'>;
+
+/** A run that asks for one approval and records the decision. */
+function runAskingForApproval(decisions: Array<'approved' | 'denied' | undefined>) {
+  runDesktopAgentSuite.mockImplementationOnce(
+    async (
+      _suite: unknown,
+      _providers: unknown,
+      options: { requestApproval?: RequestApproval }
+    ) => {
+      decisions.push(await options.requestApproval?.(APPROVAL));
+      return REPORT;
+    }
+  );
+}
+
+describe('agent tool approval queue (module-level, survives tab switches)', () => {
+  beforeEach(() => {
+    runDesktopAgentSuite.mockReset();
+    resetAgentRunServiceForTests();
+    setAgentRunRepositoryForTests({ load: async () => ({}), save: vi.fn(async () => {}) });
+  });
+
+  it('holds a request with no component mounted and resolves it on answer', async () => {
+    const decisions: Array<'approved' | 'denied' | undefined> = [];
+    runAskingForApproval(decisions);
+    expect(startAgentRun(SUITE, {})).toBe(true);
+    await vi.waitFor(() =>
+      expect(useAgentRunLiveStore.getState().pendingApproval).toMatchObject({
+        toolName: 'write',
+      })
+    );
+    expect(decisions).toEqual([]);
+
+    resolveAgentApproval('approved');
+    await settled();
+    expect(decisions).toEqual(['approved']);
+    expect(useAgentRunLiveStore.getState().pendingApproval).toBeNull();
+  });
+
+  it('shows queued approvals one at a time in request order', async () => {
+    const first = requestAgentApproval({ ...APPROVAL, approvalId: 'a' });
+    const second = requestAgentApproval({ ...APPROVAL, approvalId: 'b' });
+    expect(useAgentRunLiveStore.getState().pendingApproval?.approvalId).toBe('a');
+    resolveAgentApproval('denied');
+    await expect(first).resolves.toBe('denied');
+    expect(useAgentRunLiveStore.getState().pendingApproval?.approvalId).toBe('b');
+    resolveAgentApproval('approved');
+    await expect(second).resolves.toBe('approved');
+    expect(useAgentRunLiveStore.getState().pendingApproval).toBeNull();
+  });
+
+  it('denies pending approvals when the run is stopped', async () => {
+    const decisions: Array<'approved' | 'denied' | undefined> = [];
+    runAskingForApproval(decisions);
+    expect(startAgentRun(SUITE, {})).toBe(true);
+    await vi.waitFor(() => expect(useAgentRunLiveStore.getState().pendingApproval).not.toBeNull());
+
+    cancelAgentRun();
+    await vi.waitFor(() => expect(decisions).toEqual(['denied']));
+    expect(useAgentRunLiveStore.getState().pendingApproval).toBeNull();
+    await settled();
+  });
+
+  it('denies an approval left queued when the run finishes', async () => {
+    let leftover: Promise<'approved' | 'denied'> | undefined;
+    runDesktopAgentSuite.mockImplementationOnce(async () => {
+      leftover = requestAgentApproval(APPROVAL);
+      return REPORT;
+    });
+    expect(startAgentRun(SUITE, {})).toBe(true);
+    await settled();
+    await expect(leftover).resolves.toBe('denied');
+    expect(useAgentRunLiveStore.getState().pendingApproval).toBeNull();
   });
 });

@@ -568,7 +568,7 @@ export interface ElectronAiAPI {
     rawMode: boolean;
     maxOutputTokens?: number;
     tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
-  }) => Promise<{ ok: true; streamId: string } | { ok: false; error: string }>;
+  }) => Promise<{ ok: true; streamId: string } | { ok: false; error: string; cancelled?: true }>;
   cancel: (args: {
     streamId: string;
   }) => Promise<{ ok: boolean; alreadyDone?: boolean; error?: string }>;

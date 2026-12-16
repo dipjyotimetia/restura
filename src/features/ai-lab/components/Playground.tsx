@@ -23,10 +23,11 @@ import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { capabilitiesForDesktopModel } from '../lib/agentModelCapabilities';
 import { finalCellStatus } from '../lib/cellStatus';
-import { type StreamHandle, specFor, streamLlm } from '../lib/llmClient';
+import { specFor, streamLlm } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
 import { plural } from '../lib/plural';
 import { extractVars, renderTemplate } from '../lib/promptTemplate';
+import { StreamRunGuard } from '../lib/streamRunGuard';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { EmptyState } from './EmptyState';
@@ -64,7 +65,11 @@ export function Playground() {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [saveOpen, setSaveOpen] = useState(false);
   const [saveName, setSaveName] = useState('');
-  const handlesRef = useRef<StreamHandle[]>([]);
+  // One generation per run: Stop/unmount/new run cancels streams that are
+  // still starting the moment their handle arrives, and drops their events.
+  const streamsRef = useRef<StreamRunGuard | null>(null);
+  streamsRef.current ??= new StreamRunGuard();
+  const streams = streamsRef.current;
   // Token deltas are buffered here and flushed on a short timer: each chunk
   // arrives as its own IPC event (React can't batch across them), so applying
   // them directly meant a full re-render per token per model. Usage/error/end
@@ -139,16 +144,33 @@ export function Playground() {
   // the unmounted component. Only `.cancel()` here — no setState on unmount.
   useEffect(() => {
     return () => {
-      for (const h of handlesRef.current) h.cancel();
-      handlesRef.current = [];
+      streams.stopAll();
       if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
     };
-  }, []);
+  }, [streams]);
 
   const stop = () => {
-    for (const h of handlesRef.current) h.cancel();
-    handlesRef.current = [];
+    // Events from the stopped run are ignored from here on (including the
+    // cancelled onEnd), so finalise its cells here: still-starting streams
+    // never got a handle and would otherwise sit in "streaming" for good.
+    streams.stopAll();
+    if (flushTimerRef.current) clearTimeout(flushTimerRef.current);
+    flushDeltas();
     setActiveCount(0);
+    setCells((prev) =>
+      Object.fromEntries(
+        Object.entries(prev).map(([key, cell]) => [
+          key,
+          cell.status === 'streaming'
+            ? {
+                ...cell,
+                status: finalCellStatus(cell.status, 'cancelled'),
+                error: 'Stopped before completion',
+              }
+            : cell,
+        ])
+      )
+    );
   };
 
   // Finished outputs as dataset cases. The save dialog gates on this being
@@ -193,6 +215,8 @@ export function Playground() {
     const chosen = modelOptions.filter((m) => selectedSet.has(m.key));
     if (chosen.length === 0) return;
     recordRecentModels(chosen.map((model) => model.key));
+    const generation = streams.begin();
+    const live = () => streams.isCurrent(generation);
 
     setActiveCount(chosen.length);
     setExpanded(new Set());
@@ -200,10 +224,11 @@ export function Playground() {
       Object.fromEntries(chosen.map((m) => [m.key, { text: '', status: 'streaming' as const }]))
     );
 
-    // allSettled (not all): if one stream fails to start (e.g. hitting the
+    // Each stream is adopted as soon as it starts, not after every start
+    // settles, so Stop reaches it. If one fails to start (e.g. hitting the
     // per-sender concurrency cap), the others still run and remain cancellable,
     // and the failed cell shows an error instead of stranding the UI in "Stop".
-    const settled = await Promise.allSettled(
+    await Promise.all(
       chosen.map(async (m) => {
         const messages = sys
           ? [
@@ -211,89 +236,88 @@ export function Playground() {
               { role: 'user' as const, content: usr },
             ]
           : [{ role: 'user' as const, content: usr }];
-        return streamLlm(
-          specFor(m.cfg, m.model, messages, {
-            ...(maxTokens
-              ? {
-                  maxOutputTokens: clampOutputTokens(
-                    maxTokens,
-                    capabilitiesForDesktopModel(m.cfg, m.model).capabilities.maxOutputTokens
-                  ),
+        let handle: Awaited<ReturnType<typeof streamLlm>>;
+        try {
+          handle = await streamLlm(
+            specFor(m.cfg, m.model, messages, {
+              ...(maxTokens
+                ? {
+                    maxOutputTokens: clampOutputTokens(
+                      maxTokens,
+                      capabilitiesForDesktopModel(m.cfg, m.model).capabilities.maxOutputTokens
+                    ),
+                  }
+                : {}),
+              ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
+            }),
+            {
+              onChunk: (ev) => {
+                if (!live()) return;
+                if (ev.type === 'delta') {
+                  queueDelta(m.key, ev.text);
+                  return;
                 }
-              : {}),
-            ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
-          }),
-          {
-            onChunk: (ev) => {
-              if (ev.type === 'delta') {
-                queueDelta(m.key, ev.text);
-                return;
-              }
-              setCells((prev) => {
-                const cell = prev[m.key] ?? { text: '', status: 'streaming' as const };
-                if (ev.type === 'usage') {
-                  const cost =
-                    m.cfg.provider === 'ollama'
-                      ? 0
-                      : m.cfg.pricingKnown && !ev.usage.costUnknown
-                        ? ev.usage.estimatedCostUSD
-                        : null;
+                setCells((prev) => {
+                  const cell = prev[m.key] ?? { text: '', status: 'streaming' as const };
+                  if (ev.type === 'usage') {
+                    const cost =
+                      m.cfg.provider === 'ollama'
+                        ? 0
+                        : m.cfg.pricingKnown && !ev.usage.costUnknown
+                          ? ev.usage.estimatedCostUSD
+                          : null;
+                    return {
+                      ...prev,
+                      [m.key]: {
+                        ...cell,
+                        promptTokens: ev.usage.promptTokens,
+                        completionTokens: ev.usage.completionTokens,
+                        cost,
+                      },
+                    };
+                  }
+                  if (ev.type === 'error')
+                    return { ...prev, [m.key]: { ...cell, status: 'error', error: ev.message } };
+                  return prev;
+                });
+              },
+              onEnd: (reason) => {
+                if (!live()) return;
+                // Apply any buffered tail before finalising the cell status.
+                flushDeltas();
+                setActiveCount((c) => Math.max(0, c - 1));
+                setCells((prev) => {
+                  const cell = prev[m.key];
+                  if (!cell) return prev;
                   return {
                     ...prev,
                     [m.key]: {
                       ...cell,
-                      promptTokens: ev.usage.promptTokens,
-                      completionTokens: ev.usage.completionTokens,
-                      cost,
+                      status: finalCellStatus(cell.status, reason),
+                      ...(reason === 'cancelled' && cell.status !== 'error'
+                        ? { error: 'Stopped before completion' }
+                        : {}),
                     },
                   };
-                }
-                if (ev.type === 'error')
-                  return { ...prev, [m.key]: { ...cell, status: 'error', error: ev.message } };
-                return prev;
-              });
-            },
-            onEnd: (reason) => {
-              // Apply any buffered tail before finalising the cell status.
-              flushDeltas();
-              setActiveCount((c) => Math.max(0, c - 1));
-              setCells((prev) => {
-                const cell = prev[m.key];
-                if (!cell) return prev;
-                return {
-                  ...prev,
-                  [m.key]: {
-                    ...cell,
-                    status: finalCellStatus(cell.status, reason),
-                    ...(reason === 'cancelled' && cell.status !== 'error'
-                      ? { error: 'Stopped before completion' }
-                      : {}),
-                  },
-                };
-              });
-            },
-          }
-        );
+                });
+              },
+            }
+          );
+        } catch (cause) {
+          if (!live()) return;
+          // Stream never started: surface the error and release its activeCount slot.
+          setActiveCount((c) => Math.max(0, c - 1));
+          const message = cause instanceof Error ? cause.message : String(cause);
+          setCells((prev) => ({
+            ...prev,
+            [m.key]: { ...(prev[m.key] ?? { text: '' }), status: 'error', error: message },
+          }));
+          return;
+        }
+        // Stopped, unmounted or superseded while starting: cancel it now.
+        streams.adopt(generation, handle);
       })
     );
-
-    const handles: StreamHandle[] = [];
-    settled.forEach((r, i) => {
-      const m = chosen[i];
-      if (!m) return;
-      if (r.status === 'fulfilled') {
-        handles.push(r.value);
-      } else {
-        // Stream never started: surface the error and release its activeCount slot.
-        setActiveCount((c) => Math.max(0, c - 1));
-        const message = r.reason instanceof Error ? r.reason.message : String(r.reason);
-        setCells((prev) => ({
-          ...prev,
-          [m.key]: { ...(prev[m.key] ?? { text: '' }), status: 'error', error: message },
-        }));
-      }
-    });
-    handlesRef.current = handles;
   };
 
   const canRun = selectedSet.size > 0 && activeCount === 0;

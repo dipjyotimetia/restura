@@ -16,6 +16,7 @@
  * Electron does not use this path (it speaks native gRPC via connect-node).
  */
 import { readStreamToBytes } from './binary';
+import { isReflectionUnavailable } from './grpc-reflection-fallback';
 import type { GrpcReflectionRequestBody } from './grpc-schema';
 import { grpcMethodUrl } from './grpc-url';
 import { sanitizeRequestHeaders } from './header-policy';
@@ -55,6 +56,22 @@ class ReflectionTooLargeError extends Error {
   constructor() {
     super(`Response size exceeds maximum limit of ${MAX_RESPONSE_SIZE / 1024 / 1024}MB`);
     this.name = 'ReflectionTooLargeError';
+  }
+}
+
+/** The round trip hit its deadline. */
+class ReflectionTimeoutError extends Error {
+  constructor() {
+    super('Reflection request timed out');
+    this.name = 'ReflectionTimeoutError';
+  }
+}
+
+/** The caller aborted (`options.signal`): not a timeout, and never retried. */
+class ReflectionCancelledError extends Error {
+  constructor() {
+    super('Reflection cancelled');
+    this.name = 'ReflectionCancelledError';
   }
 }
 
@@ -219,14 +236,21 @@ async function reflectOnce(
     }
     return first as Record<string, unknown>;
   } catch (err) {
+    if (signal?.aborted) throw new ReflectionCancelledError();
     if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
-      throw new Error('Reflection request timed out');
+      throw new ReflectionTimeoutError();
     }
     throw err;
   } finally {
     clearTimeout(timer);
   }
 }
+
+const CANCELLED: GrpcReflectionResult = {
+  ok: false,
+  status: 499,
+  payload: { error: 'Reflection cancelled', grpcStatusText: 'CANCELLED' },
+};
 
 function tooLarge(err: ReflectionTooLargeError): GrpcReflectionResult {
   return {
@@ -236,10 +260,21 @@ function tooLarge(err: ReflectionTooLargeError): GrpcReflectionResult {
   };
 }
 
+const messageOf = (err: unknown): string => (err instanceof Error ? err.message : String(err));
+
+/** A failed query; a deadline on the last attempt is reported as one (504). */
+function failed(error: string, last: unknown): GrpcReflectionResult {
+  return last instanceof ReflectionTimeoutError
+    ? { ok: false, status: 504, payload: { error, grpcStatusText: 'DEADLINE_EXCEEDED' } }
+    : { ok: false, status: 500, payload: { error } };
+}
+
 /**
- * Run one reflection query, trying v1 then falling back to v1alpha. A body
- * over the size cap short-circuits to 413 (the server answered, retrying the
- * other version would only re-download it).
+ * Run one reflection query on v1, falling back to v1alpha only when the server
+ * has no v1 service (`isReflectionUnavailable`: 404 / 501 / UNIMPLEMENTED /
+ * NOT_FOUND) — an auth, network, deadline or protocol failure would only
+ * repeat. A body over the size cap short-circuits to 413 (the server answered,
+ * retrying would only re-download it), and a caller abort to CANCELLED (499).
  */
 export async function executeGrpcReflectionProxy(
   spec: GrpcReflectionSpec,
@@ -254,6 +289,7 @@ export async function executeGrpcReflectionProxy(
     return { ok: false, status: 400, payload: { error: `Invalid URL: ${validation.error}` } };
   }
   const timeout = spec.timeout ?? DEFAULT_TIMEOUT_MS;
+  if (options.signal?.aborted) return CANCELLED;
 
   let v1Error: unknown;
   try {
@@ -268,6 +304,10 @@ export async function executeGrpcReflectionProxy(
     return { ok: true, response: { ...message, reflectionVersion: 'v1' } };
   } catch (err) {
     if (err instanceof ReflectionTooLargeError) return tooLarge(err);
+    if (err instanceof ReflectionCancelledError || options.signal?.aborted) return CANCELLED;
+    if (!isReflectionUnavailable(err)) {
+      return failed(`Reflection failed on v1 (${messageOf(err)})`, err);
+    }
     v1Error = err;
   }
   try {
@@ -282,12 +322,10 @@ export async function executeGrpcReflectionProxy(
     return { ok: true, response: { ...message, reflectionVersion: 'v1alpha' } };
   } catch (alphaErr) {
     if (alphaErr instanceof ReflectionTooLargeError) return tooLarge(alphaErr);
-    const v1Msg = v1Error instanceof Error ? v1Error.message : String(v1Error);
-    const alphaMsg = alphaErr instanceof Error ? alphaErr.message : String(alphaErr);
-    return {
-      ok: false,
-      status: 500,
-      payload: { error: `Reflection failed on v1 (${v1Msg}) and v1alpha (${alphaMsg})` },
-    };
+    if (alphaErr instanceof ReflectionCancelledError || options.signal?.aborted) return CANCELLED;
+    return failed(
+      `Reflection failed on v1 (${messageOf(v1Error)}) and v1alpha (${messageOf(alphaErr)})`,
+      alphaErr
+    );
   }
 }

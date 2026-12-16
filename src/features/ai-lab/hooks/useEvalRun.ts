@@ -10,6 +10,7 @@ import { type EvalProgress, runEval } from '../lib/evalRunner';
 import { executeExtractedRequest } from '../lib/execCell';
 import { modelKey, modelLabelFor } from '../lib/modelOptions';
 import { type AiLabReportEnvelope, adaptEvalRunReport } from '../run-engine/reportEnvelope';
+import { sanitizeEvalReportForPersistence } from '../run-engine/reportSanitizer';
 import { RunEngine } from '../run-engine/runEngine';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useEvalRunStore } from '../store/useEvalRunStore';
@@ -163,10 +164,11 @@ function start(config: EvalConfig): void {
   const persistReport = async () => {
     const completed = useEvalRunStore.getState().runs[runId];
     if (!completed) return;
-    const envelope = adaptEvalRunReport(completed) as Extract<
-      AiLabReportEnvelope,
-      { kind: 'eval' }
-    >;
+    // Compact + redact before the envelope is held as the pending fallback:
+    // that copy is retried, displayed and can outlive the run.
+    const envelope = sanitizeEvalReportForPersistence(
+      adaptEvalRunReport(completed) as Extract<AiLabReportEnvelope, { kind: 'eval' }>
+    );
     useEvalLiveStore.setState({ pendingReport: envelope });
     try {
       await useAiLabStore.getState().saveRunReport(envelope);

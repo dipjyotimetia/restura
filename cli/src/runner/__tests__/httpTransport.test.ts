@@ -2,7 +2,11 @@ import type { LookupAddress } from 'node:dns';
 import type { RequestSettingsOverride } from '@shared/types';
 import { ProxyAgent } from 'undici';
 import { describe, expect, it } from 'vitest';
-import { guardedProxyLookup, requestDispatcher } from '../executors/http-transport';
+import {
+  guardedProxyLookup,
+  HopRoutingDispatcher,
+  requestDispatcher,
+} from '../executors/http-transport';
 
 function proxySettings(bypassList: string[], host = 'proxy.example.test'): RequestSettingsOverride {
   return {
@@ -17,7 +21,11 @@ async function usesProxy(
 ): Promise<boolean> {
   const result = requestDispatcher(settings, url, { allowLocalhost });
   if (!result.ok) throw new Error(result.error);
-  const proxied = result.dispatcher instanceof ProxyAgent;
+  // A proxy with a bypass list routes each hop by host (redirects included).
+  const proxied =
+    result.dispatcher instanceof ProxyAgent ||
+    (result.dispatcher instanceof HopRoutingDispatcher &&
+      result.dispatcher.routesThroughProxy(url));
   await result.dispatcher?.close();
   return proxied;
 }

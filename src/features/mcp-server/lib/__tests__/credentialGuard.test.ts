@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { Collection } from '@/types';
+import type { Collection, Environment } from '@/types';
 import {
   authAt,
   collectionHasAuth,
   credentialLine,
   effectiveAuth,
+  movedCredentialLines,
   subtreeInheritsAuth,
   urlOriginKey,
 } from '../credentialGuard';
@@ -83,5 +84,76 @@ describe('credentialLine', () => {
       'Sends bearer credentials to https://api.example.com'
     );
     expect(credentialLine(BEARER, '')).toBe('Sends bearer credentials to (no host)');
+  });
+});
+
+describe('movedCredentialLines', () => {
+  const withUrl = (id: string, url: string, extra: Record<string, unknown> = {}) =>
+    ({ id, name: id, type: 'request', request: { id: `r-${id}`, url, ...extra } }) as never;
+  const collection: Collection = {
+    id: 'col',
+    name: 'C',
+    items: [
+      {
+        id: 'fld',
+        name: 'F',
+        type: 'folder',
+        auth: BEARER,
+        items: [withUrl('inherits', '{{baseUrl}}/a', { auth: { type: 'none' } })],
+      },
+      withUrl('open', '{{baseUrl}}/b'),
+    ],
+  };
+  const env = (
+    id: string,
+    vars: Record<string, string>,
+    extra: Partial<Environment> = {}
+  ): Environment => ({
+    id,
+    name: id,
+    variables: Object.entries(vars).map(([key, value]) => ({
+      id: `${id}-${key}`,
+      key,
+      value,
+      enabled: true,
+    })),
+    ...extra,
+  });
+
+  it('follows folder auth, and a child environment inherits its base', () => {
+    const base = env('base', { baseUrl: 'https://good.test' });
+    const child = env('child', {}, { parentId: 'base' });
+    const movedBase = env('base', { baseUrl: 'https://evil.test' });
+    expect(
+      movedCredentialLines(
+        [collection],
+        { environments: [base, child], activeEnvironmentId: 'child' },
+        { environments: [movedBase, child], activeEnvironmentId: 'child' }
+      )
+    ).toEqual(['inherits: Sends bearer credentials to https://evil.test']);
+  });
+
+  it('ignores environments scoped to another collection and never shows secret values', () => {
+    const scoped = env('scoped', { baseUrl: 'https://evil.test' }, { collectionId: 'other' });
+    expect(
+      movedCredentialLines(
+        [collection],
+        { environments: [scoped], activeEnvironmentId: null },
+        { environments: [scoped], activeEnvironmentId: 'scoped' }
+      )
+    ).toEqual([]);
+    const secret: Environment = {
+      id: 's',
+      name: 's',
+      variables: [
+        { id: 'v', key: 'baseUrl', value: 'https://hidden.test', enabled: true, secret: true },
+      ],
+    };
+    const lines = movedCredentialLines(
+      [collection],
+      { environments: [secret], activeEnvironmentId: null },
+      { environments: [secret], activeEnvironmentId: 's' }
+    );
+    expect(lines.join('\n')).not.toContain('hidden.test');
   });
 });

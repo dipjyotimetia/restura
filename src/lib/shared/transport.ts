@@ -255,6 +255,8 @@ async function executeViaElectronIpc(
           host: desktop.proxy.host,
           port: desktop.proxy.port,
           ...(desktop.proxy.auth ? { auth: desktop.proxy.auth } : {}),
+          // Main applies the bypass list to the URL and to every redirect hop.
+          ...(desktop.proxy.bypassList?.length ? { bypassList: desktop.proxy.bypassList } : {}),
         }
       : undefined;
   const config: IpcConfig = {

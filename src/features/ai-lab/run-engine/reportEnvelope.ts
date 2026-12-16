@@ -269,6 +269,13 @@ export const AiLabReportEnvelopeSchema = z.discriminatedUnion('kind', [
   }),
 ]) as unknown as z.ZodType<AiLabReportEnvelope>;
 
+/**
+ * Wraps the live run as-is, for display. Anything that leaves memory (saved
+ * report, pending fallback) must go through `sanitizeEvalReportForPersistence`,
+ * which compacts and redacts. Compaction cannot live here: this module is in
+ * the store-validators import graph, and importing the eval-run store would
+ * create a cycle.
+ */
 export function adaptEvalRunReport(run: EvalRun): AiLabReportEnvelope {
   const { status, reason } = evalStatus(run);
   return {

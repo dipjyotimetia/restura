@@ -27,6 +27,7 @@ import type { LookupAddress } from 'node:dns';
 import type { LookupFunction } from 'node:net';
 import { sanitizeRequestHeaders } from '@shared/protocol/header-policy';
 import { validateWsUrl } from '@shared/protocol/websocket-proxy';
+import { WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
 import type { Context } from 'hono';
 import type { WSContext, WSEvents } from 'hono/ws';
 import WebSocket from 'ws';
@@ -37,7 +38,7 @@ import { isLocalDevBypass, allowPrivateIPs as readAllowPrivateIPs } from '../sha
 import { closeReason, errorText, relayCloseCode } from '../shared/ws-relay';
 import { consumeTicket } from './ws-ticket';
 
-const MAX_FRAME_BYTES = 1 * 1024 * 1024;
+const MAX_FRAME_BYTES = WS_MAX_FRAME_BYTES;
 /** Cap on client frames buffered before the upstream is open (DNS check + dial). */
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
 const TEXT_ENCODER = new TextEncoder();
@@ -55,6 +56,18 @@ function sizeOf(data: string | ArrayBufferLike | Uint8Array | Buffer): number {
   }
   if (data instanceof Uint8Array) return data.byteLength;
   return data.byteLength;
+}
+
+/**
+ * Cap client frames at the relay's accept side. `@hono/node-ws` builds its
+ * `WebSocketServer` with no options (so `ws`'s 100 MiB default), and the
+ * `onMessage` size check only runs after a frame is fully buffered. `ws` reads
+ * `options.maxPayload` at every upgrade, so setting it on the server it exposes
+ * refuses an oversize client frame while it is read, closing with 1009 — the
+ * same cap `maxPayload` sets on the upstream socket below.
+ */
+export function capRelayClientFrames(wss: { options: { maxPayload?: number | undefined } }): void {
+  wss.options.maxPayload = MAX_FRAME_BYTES;
 }
 
 /** Normalise the `ws` library's `RawData` (Buffer | ArrayBuffer | Buffer[])

@@ -1,5 +1,72 @@
 import { describe, expect, it } from 'vitest';
-import { createMcpTools, mcpAgentToolName, SandboxRegistry } from '../tools';
+import {
+  createMcpTools,
+  MAX_AGENT_TOOL_DESCRIPTION_LENGTH,
+  MAX_AGENT_TOOLS_PER_CALL,
+  mcpAgentToolName,
+  SandboxRegistry,
+} from '../tools';
+
+function listingClient(count: number, description?: string) {
+  return {
+    async listTools() {
+      return Array.from({ length: count }, (_, index) => ({
+        name: `tool${index}`,
+        ...(description !== undefined ? { description } : {}),
+        inputSchema: {},
+      }));
+    },
+    async callTool() {
+      return [];
+    },
+  };
+}
+
+describe('MCP agent tool limits', () => {
+  it('clamps a server-supplied description to the per-call ceiling', async () => {
+    const tools = await createMcpTools(
+      { kind: 'mcp', connectionId: 'server' },
+      listingClient(1, 'x'.repeat(MAX_AGENT_TOOL_DESCRIPTION_LENGTH + 500))
+    );
+    expect(tools[0]?.definition.description).toHaveLength(MAX_AGENT_TOOL_DESCRIPTION_LENGTH);
+    expect(tools[0]?.definition.description.endsWith('…')).toBe(true);
+  });
+
+  it('keeps a description at the ceiling unchanged', async () => {
+    const exact = 'y'.repeat(MAX_AGENT_TOOL_DESCRIPTION_LENGTH);
+    const tools = await createMcpTools(
+      { kind: 'mcp', connectionId: 'server' },
+      listingClient(1, exact)
+    );
+    expect(tools[0]?.definition.description).toBe(exact);
+  });
+
+  it('refuses a server over maxTools with an actionable allowedTools message', async () => {
+    await expect(
+      createMcpTools({ kind: 'mcp', connectionId: 'server' }, listingClient(40), undefined, {
+        maxTools: MAX_AGENT_TOOLS_PER_CALL,
+        sourceLabel: 'Big server',
+      })
+    ).rejects.toThrow(
+      'MCP server "Big server" exposes 40 tools; set allowedTools to at most 32 of them'
+    );
+  });
+
+  it('accepts a large server once allowedTools narrows it under maxTools', async () => {
+    const tools = await createMcpTools(
+      { kind: 'mcp', connectionId: 'server', allowedTools: ['tool1', 'tool2'] },
+      listingClient(40),
+      undefined,
+      { maxTools: MAX_AGENT_TOOLS_PER_CALL }
+    );
+    expect(tools).toHaveLength(2);
+  });
+
+  it('applies no tool cap when maxTools is unset (CLI)', async () => {
+    const tools = await createMcpTools({ kind: 'mcp', connectionId: 'server' }, listingClient(40));
+    expect(tools).toHaveLength(40);
+  });
+});
 
 describe('MCP agent tools', () => {
   it('honours allowlists and maps MCP safety annotations to approvals', async () => {

@@ -180,4 +180,68 @@ describe('runSseRequest', () => {
     await expect(run).resolves.toMatchObject({ status: 0 });
     expect(onTransportError).toHaveBeenCalledWith('SSE upstream sent no response within 100ms');
   });
+
+  it('gives the script a non-2xx answer with its real status, not a transport error', async () => {
+    const start = vi.fn<SseStartStream>(async () => ({
+      status: 401,
+      statusText: 'Unauthorized',
+      body: '{"error":"denied"}',
+      events: (async function* () {})(),
+      close: async () => undefined,
+    }));
+    const onTransportError = vi.fn();
+    const onScriptResult = vi.fn();
+    const response = await runSseRequest(
+      req({
+        testScript: [
+          "rs.test('status', () => rs.response.to.have.status(401));",
+          "rs.test('body', () => rs.expect(rs.response.json().error).to.equal('denied'));",
+          "rs.test('no messages', () => rs.expect(rs.response.messages.count()).to.equal(0));",
+        ].join('\n'),
+      }),
+      ctx({ onTransportError, onScriptResult }),
+      start
+    );
+    expect(onTransportError).not.toHaveBeenCalled();
+    expect(response).toMatchObject({
+      status: 401,
+      statusText: 'Unauthorized',
+      body: '{"error":"denied"}',
+    });
+    expect(onScriptResult.mock.calls[0]![0].test.tests).toEqual([
+      expect.objectContaining({ name: 'status', passed: true }),
+      expect.objectContaining({ name: 'body', passed: true }),
+      expect.objectContaining({ name: 'no messages', passed: true }),
+    ]);
+  });
+
+  it('keeps the real 2xx status of an opened stream', async () => {
+    const s = fakeStream();
+    const start = vi.fn<SseStartStream>(async (r, c) => ({
+      ...(await s.start(r, c)),
+      status: 201,
+      statusText: 'Created',
+    }));
+    s.send('x');
+    s.sequence.end();
+    const response = await runSseRequest(req(), ctx(), start);
+    expect(response).toMatchObject({ status: 201, statusText: 'Created', body: 'x' });
+  });
+
+  it('reports a stream that fails after opening as a transport error', async () => {
+    const sequence = createStreamSequence<ParsedSseEvent>();
+    sequence.push({ data: 'a' } as ParsedSseEvent);
+    sequence.fail(new Error('connection reset'));
+    sequence.end();
+    const start = vi.fn<SseStartStream>(async () => ({
+      status: 200,
+      statusText: 'OK',
+      events: sequence.iterate(),
+      close: async () => undefined,
+    }));
+    const onTransportError = vi.fn();
+    const response = await runSseRequest(req(), ctx({ onTransportError }), start);
+    expect(onTransportError).toHaveBeenCalledWith('connection reset');
+    expect(response).toMatchObject({ status: 200, body: 'a' });
+  });
 });

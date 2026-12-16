@@ -10,7 +10,8 @@ import {
 import { materializeExternalProtocolAuth } from '../security/external-secret-materializer';
 import { executeConnectReflection, resolveGrpcDialAddress } from './grpc-connect';
 import { resolveGrpcReflectionExecutionPolicy } from './grpc-credentials';
-import { mergeMainSideAuth, sanitizeErrorMessage } from './grpc-handler';
+import { sanitizeErrorMessage } from './grpc-handler';
+import { mergeMainSideAuth } from './grpc-metadata';
 import { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
 
 /** The subset of ServerReflectionResponse the renderer consumes. */

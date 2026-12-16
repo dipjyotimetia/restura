@@ -16,6 +16,20 @@ export interface SseClosePayload {
   retry?: number;
 }
 
+/**
+ * `sse:connect` result. `status` / `statusText` are the upstream's answer when
+ * there was one; a non-2xx answer fails the connect and carries its bounded,
+ * redacted `body`, so a bounded run reports it as a server answer, not a
+ * transport failure.
+ */
+export interface SseConnectResult {
+  success: boolean;
+  error?: string;
+  status?: number;
+  statusText?: string;
+  body?: string;
+}
+
 export interface ElectronSseAPI {
   connect: (config: {
     connectionId: string;
@@ -29,7 +43,7 @@ export interface ElectronSseAPI {
     jsonBody?: string;
     /** Header names removed on a redirect to another origin (auth-added ones). */
     stripOnOriginChange?: string[];
-  }) => Promise<{ success: boolean; error?: string }>;
+  }) => Promise<SseConnectResult>;
   disconnect: (config: { connectionId: string }) => Promise<{ success: boolean }>;
   on: (channel: string, callback: (...args: unknown[]) => void) => void;
   removeListener: (channel: string, callback: (...args: unknown[]) => void) => void;

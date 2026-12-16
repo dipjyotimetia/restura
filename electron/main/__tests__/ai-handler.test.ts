@@ -291,4 +291,65 @@ describe('ai-handler', () => {
     expect(successorStream.getSignal()?.aborted).toBe(true);
     successorStream.finish();
   });
+
+  it('a Stop during the provider DNS lookup is a quiet cancel and leaves no cancel record', async () => {
+    let resolveDns!: (v: { host: string; ip: string }) => void;
+    mockResolveSafeAddress.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDns = resolve;
+        })
+    );
+    const pending = handlerFor('ai:chat')(TRUSTED, CHAT_REQUEST);
+    await vi.waitFor(() => expect(resolveDns).toBeDefined());
+
+    await expect(handlerFor('ai:chat:cancel')(TRUSTED, { streamId: STREAM_ID })).resolves.toEqual({
+      ok: true,
+    });
+    resolveDns({ host: 'api.openai.com', ip: '203.0.113.7' });
+
+    const result = await pending;
+    expect(result).toMatchObject({ ok: false, cancelled: true });
+    expect(result.error).not.toMatch(/Renderer closed/);
+    expect(mockExecuteAiChat).not.toHaveBeenCalled();
+    expect(__testing.cancelledGenerationCount()).toBe(0);
+  });
+
+  it('a Stop during a DNS lookup that then fails is still a quiet cancel with no leak', async () => {
+    let rejectDns!: (e: Error) => void;
+    mockResolveSafeAddress.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          rejectDns = reject;
+        })
+    );
+    const pending = handlerFor('ai:chat')(TRUSTED, CHAT_REQUEST);
+    await vi.waitFor(() => expect(rejectDns).toBeDefined());
+    await handlerFor('ai:chat:cancel')(TRUSTED, { streamId: STREAM_ID });
+    rejectDns(new Error('getaddrinfo ENOTFOUND'));
+
+    await expect(pending).resolves.toMatchObject({ ok: false, cancelled: true });
+    expect(__testing.cancelledGenerationCount()).toBe(0);
+  });
+
+  it('a renderer torn down during the DNS lookup is not reported as a cancel', async () => {
+    let resolveDns!: (v: { host: string; ip: string }) => void;
+    mockResolveSafeAddress.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveDns = resolve;
+        })
+    );
+    const pending = handlerFor('ai:chat')(TRUSTED, CHAT_REQUEST);
+    await vi.waitFor(() => expect(resolveDns).toBeDefined());
+    // Teardown disposes the entry without an explicit cancel.
+    unregisterAiHandlers();
+    registerAiHandlers();
+    resolveDns({ host: 'api.openai.com', ip: '203.0.113.7' });
+
+    const result = await pending;
+    expect(result.ok).toBe(false);
+    expect(result.cancelled).toBeUndefined();
+    expect(mockExecuteAiChat).not.toHaveBeenCalled();
+  });
 });

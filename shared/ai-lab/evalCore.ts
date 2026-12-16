@@ -138,6 +138,7 @@ async function scoreCell(
     outputA,
     outputB,
     passThreshold,
+    vars,
     criteria,
     swapPositions,
   }) =>
@@ -146,6 +147,7 @@ async function scoreCell(
         outputA,
         outputB,
         passThreshold,
+        ...(vars ? { vars } : {}),
         ...(criteria ? { criteria } : {}),
         ...(swapPositions !== undefined ? { swapPositions } : {}),
       },

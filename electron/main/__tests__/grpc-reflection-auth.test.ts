@@ -13,7 +13,7 @@ const mockMaterialize = vi.hoisted(() => vi.fn());
 vi.mock('../handlers/grpc-connect', () => ({
   executeConnectReflection: mockExecuteConnectReflection,
   resolveGrpcDialAddress: mockResolveGrpcDialAddress,
-  // grpc-handler (imported for mergeMainSideAuth) pulls these too.
+  // grpc-handler (imported for sanitizeErrorMessage) pulls these too.
   executeConnectServerStreamCollect: vi.fn(),
   executeConnectUnary: vi.fn(),
   runConnectStream: vi.fn(),

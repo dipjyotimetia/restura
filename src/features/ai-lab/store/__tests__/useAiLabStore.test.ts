@@ -113,6 +113,85 @@ describe('useAiLabStore — canonical reports', () => {
   });
 });
 
+function evalReport(
+  id: string,
+  startedAt: number,
+  output: string
+): Extract<AiLabReportEnvelope, { kind: 'eval' }> {
+  return {
+    id,
+    kind: 'eval',
+    name: id,
+    startedAt,
+    finishedAt: startedAt + 1,
+    status: 'passed',
+    payload: {
+      id,
+      evalConfigId: 'cfg',
+      configName: id,
+      startedAt,
+      status: 'done',
+      totalCells: 1,
+      cells: [
+        {
+          caseId: 'c',
+          modelRef: { providerConfigId: 'p', model: 'm' },
+          output,
+          ok: true,
+          latencyMs: 1,
+          cost: null,
+          scores: [],
+          passed: true,
+          executed: { status: 200, latencyMs: 1, bodyExcerpt: output, ok: true },
+        },
+      ],
+    },
+  };
+}
+
+describe('useAiLabStore — eval report persistence', () => {
+  beforeEach(reset);
+
+  it('redacts and compacts an http-exec eval report before storing it', async () => {
+    let persisted: Record<string, AiLabReportEnvelope> = {};
+    setAiLabReportRepositoryForTests({
+      load: async () => persisted,
+      save: async (next) => {
+        persisted = structuredClone(next);
+      },
+    });
+    const output = `{"access_token":"eval-access-token-123456"}${'x'.repeat(10_000)}`;
+
+    await useAiLabStore.getState().saveRunReport(evalReport('e-1', 1, output));
+
+    const stored = JSON.stringify(persisted['e-1']);
+    expect(stored).not.toContain('eval-access-token-123456');
+    expect(stored).toContain('[REDACTED]');
+    expect(stored.length).toBeLessThan(10_000);
+    expect(JSON.stringify(useAiLabStore.getState().runReports['e-1'])).toBe(stored);
+  });
+
+  it('rejects a save whose report retention immediately evicts', async () => {
+    const save = vi.fn(async () => {});
+    setAiLabReportRepositoryForTests({ load: async () => ({}), save });
+    // A full eval budget of newer reports: the older report being saved is the
+    // one retention drops, so the save must fail rather than report success.
+    const newer = Object.fromEntries(
+      Array.from({ length: 50 }, (_, index) => {
+        const value = evalReport(`n-${index}`, 1_000 + index, 'ok');
+        return [value.id, value];
+      })
+    );
+    useAiLabStore.setState({ runReports: newer });
+
+    await expect(
+      useAiLabStore.getState().saveRunReport(evalReport('old', 1, 'ok'))
+    ).rejects.toThrow(/not saved/);
+    expect(save).not.toHaveBeenCalled();
+    expect(useAiLabStore.getState().runReports.old).toBeUndefined();
+  });
+});
+
 describe('useAiLabStore — providers', () => {
   beforeEach(reset);
 

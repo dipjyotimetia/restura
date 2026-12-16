@@ -128,7 +128,7 @@ describe('sse:connect — graphql-sse main-side auth', () => {
       makeEvent().event,
       gqlSse('s1', { auth: handleBearer })
     );
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, status: 200, statusText: 'OK' });
     const spec = mockStreaming.mock.calls[0]?.[0] as {
       method: string;
       headers: Record<string, string>;
@@ -379,7 +379,7 @@ describe('sse:connect — upstream lifetime, body release and event redaction', 
       });
       const { event } = makeEvent();
       const res = await handlerFor(IPC.sse.connect)(event, gqlSse('live', extra));
-      expect(res).toEqual({ success: true });
+      expect(res).toEqual({ success: true, status: 200, statusText: 'OK' });
       const signal = streamingSignal();
       expect(signal?.aborted).toBe(false);
 
@@ -415,7 +415,13 @@ describe('sse:connect — upstream lifetime, body release and event redaction', 
       makeEvent().event,
       gqlSse('401', { auth: handleBearer })
     );
-    expect(res).toEqual({ success: false, error: 'HTTP 401 bad token [redacted]' });
+    // Status (redacted line) but no body: main-resolved credentials never read it.
+    expect(res).toEqual({
+      success: false,
+      error: 'HTTP 401 bad token [redacted]',
+      status: 401,
+      statusText: 'bad token [redacted]',
+    });
     expect(cancel).toHaveBeenCalled();
     expect(JSON.stringify(mockEmitTo.mock.calls)).not.toContain(SECRET);
   });
@@ -435,7 +441,12 @@ describe('sse:connect — upstream lifetime, body release and event redaction', 
       makeEvent().event,
       gqlSse('302', { auth: handleBearer })
     );
-    expect(res).toEqual({ success: false, error: 'HTTP 302 Found' });
+    expect(res).toEqual({
+      success: false,
+      error: 'HTTP 302 Found',
+      status: 302,
+      statusText: 'Found',
+    });
     expect(cancel).toHaveBeenCalled();
     expect(JSON.stringify(mockEmitTo.mock.calls)).not.toContain(SECRET);
   });

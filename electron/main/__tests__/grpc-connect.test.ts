@@ -873,3 +873,76 @@ describe('Connect fallback: streams', () => {
     expect(fallbackCalled).toBe(false);
   });
 });
+
+// Strict unknown-field rejection (#944) must reach a server stream as
+// INVALID_ARGUMENT, as on the unary path and the other backends — not as a
+// setup failure (UNKNOWN).
+describe('request encoding failures', () => {
+  const neverCalled = vi.fn();
+  const strictStream = () =>
+    echoStreamTransport({
+      serverStreamingEcho: async function* () {
+        neverCalled();
+        yield { message: 'x', index: 0 };
+      },
+    });
+
+  it('server-streaming: an unknown field closes INVALID_ARGUMENT instead of throwing', async () => {
+    const { sink, handlers } = makeSink();
+    expect(() =>
+      runConnectStream(
+        {
+          ...streamBase,
+          method: 'ServerStreamingEcho',
+          message: { nmae: 'typo' },
+          transport: strictStream(),
+        },
+        handlers
+      )
+    ).not.toThrow();
+    // Settled asynchronously, so the caller can register the call first.
+    expect(sink.closed).toBeNull();
+    await vi.waitFor(() => {
+      if (!sink.closed) throw new Error('pending');
+    });
+    expect(sink.closed?.code).toBe(Code.InvalidArgument);
+    expect(sink.closed?.details).toMatch(/Unknown field\(s\).*nmae/);
+    expect(neverCalled).not.toHaveBeenCalled();
+  });
+
+  it('server-streaming: a mistyped value closes INVALID_ARGUMENT', async () => {
+    const { sink, handlers } = makeSink();
+    runConnectStream(
+      {
+        ...streamBase,
+        method: 'ServerStreamingEcho',
+        message: { count: 'many' },
+        transport: strictStream(),
+      },
+      handlers
+    );
+    await vi.waitFor(() => {
+      if (!sink.closed) throw new Error('pending');
+    });
+    expect(sink.closed?.code).toBe(Code.InvalidArgument);
+  });
+
+  it('collected server stream: an unknown field is INVALID_ARGUMENT', async () => {
+    const r = await executeConnectServerStreamCollect({
+      ...streamBase,
+      method: 'ServerStreamingEcho',
+      message: { nmae: 'typo' },
+      transport: strictStream(),
+    });
+    expect(r.status).toBe(Code.InvalidArgument);
+    expect(r.statusText).toBe('INVALID_ARGUMENT');
+  });
+
+  it('unary: a mistyped value is INVALID_ARGUMENT, like an unknown field', async () => {
+    const transport = echoTransport(() => ({ message: 'x', index: 0 }));
+    const typed = await executeConnectUnary({ ...baseArgs, message: { count: 'many' }, transport });
+    expect(typed.status).toBe(Code.InvalidArgument);
+    const unknown = await executeConnectUnary({ ...baseArgs, message: { nmae: 'x' }, transport });
+    expect(unknown.status).toBe(Code.InvalidArgument);
+  });
+});

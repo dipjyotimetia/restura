@@ -4,7 +4,6 @@ import {
   AgentBundleSchema,
   type AgentSuite,
   AgentSuiteSchema,
-  type ApprovalRequest,
   migrateAgentSuite,
   stripImportedAutoApprove,
 } from '@shared/agent-lab';
@@ -19,6 +18,7 @@ import {
   cancelAgentRun,
   dismissAgentReport,
   registerAgentRunOwner,
+  resolveAgentApproval,
   retryAgentReportPersistence,
   startAgentRun,
   useAgentRunLiveStore,
@@ -35,10 +35,6 @@ type DraftPayload =
   | { bundle: false; value: NormalizedAgentSuite }
   | { bundle: true; value: NormalizedAgentBundle };
 type BuilderStep = 'task' | 'model' | 'tools' | 'checks' | 'review';
-interface PendingApproval {
-  request: ApprovalRequest;
-  resolve: (decision: 'approved' | 'denied') => void;
-}
 
 const BUILDER_STEPS: Array<{ id: BuilderStep; label: string }> = [
   { id: 'task', label: 'Task' },
@@ -99,7 +95,6 @@ export function AgentWorkbench() {
     'Schema v3 · selected grounding is sanitized before it reaches a model'
   );
   const [builderStep, setBuilderStep] = useState<BuilderStep>('task');
-  const [pendingApproval, setPendingApproval] = useState<PendingApproval | null>(null);
   const running = useAgentRunLiveStore((state) => state.running);
   const progress = useAgentRunLiveStore((state) => state.progress);
   const runStatus = useAgentRunLiveStore((state) => state.status);
@@ -107,16 +102,10 @@ export function AgentWorkbench() {
   const persistenceError = useAgentRunLiveStore((state) => state.persistenceError);
   const navigationReportId = useAgentRunLiveStore((state) => state.navigationReportId);
   const telemetryStatus = useAgentRunLiveStore((state) => state.telemetryStatus);
+  // Module-level queue: a pending approval survives a tab switch with the run.
+  const pendingApproval = useAgentRunLiveStore((state) => state.pendingApproval);
   const fileRef = useRef<HTMLInputElement>(null);
   const seenNavigationReportId = useRef(navigationReportId);
-  const pendingApprovalRef = useRef<PendingApproval | null>(null);
-
-  const resolvePendingApproval = (decision: 'approved' | 'denied') => {
-    const pending = pendingApprovalRef.current;
-    pendingApprovalRef.current = null;
-    pending?.resolve(decision);
-    setPendingApproval(null);
-  };
 
   useEffect(() => {
     if (navigationReportId && navigationReportId !== seenNavigationReportId.current) {
@@ -126,14 +115,6 @@ export function AgentWorkbench() {
   }, [navigationReportId, openReport]);
 
   useEffect(() => registerAgentRunOwner(), []);
-  useEffect(
-    () => () => {
-      const pending = pendingApprovalRef.current;
-      pendingApprovalRef.current = null;
-      pending?.resolve('denied');
-    },
-    []
-  );
 
   const select = (id: string) => {
     setActiveId(id);
@@ -225,16 +206,7 @@ export function AgentWorkbench() {
         parsed.bundle ? parsed.value.suite.id : parsed.value.id
       );
       if (!parsed.bundle) upsert(parsed.value);
-      const started = startAgentRun(
-        parsed.value,
-        providers,
-        (request) =>
-          new Promise<'approved' | 'denied'>((resolve) => {
-            const pending = { request, resolve };
-            pendingApprovalRef.current = pending;
-            setPendingApproval(pending);
-          })
-      );
+      const started = startAgentRun(parsed.value, providers);
       if (!started)
         setMessage('An agent run is already active. Cancel it before starting another.');
       else if (cleared) setMessage(`Running. ${OVERRIDE_CLEARED}`);
@@ -369,7 +341,7 @@ export function AgentWorkbench() {
               size="sm"
               variant="outline"
               onClick={() => {
-                resolvePendingApproval('denied');
+                // Cancelling denies any queued approval in the run service.
                 cancelAgentRun();
               }}
             >
@@ -519,10 +491,7 @@ export function AgentWorkbench() {
         </div>
         <AgentTelemetrySettings />
         {pendingApproval && (
-          <ToolApprovalDialog
-            request={pendingApproval.request}
-            onResolve={resolvePendingApproval}
-          />
+          <ToolApprovalDialog request={pendingApproval} onResolve={resolveAgentApproval} />
         )}
       </section>
     </div>

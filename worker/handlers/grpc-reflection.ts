@@ -6,6 +6,7 @@ import {
 import type { Fetcher } from '@shared/protocol/types';
 import type { Context } from 'hono';
 import { bodyLimit } from 'hono/body-limit';
+import type { UnofficialStatusCode } from 'hono/utils/http-status';
 import { type NodeGuardedFetch, upstreamFetch } from '../adapters';
 import type { Env } from '../env';
 import { allowPrivateIPs, isLocalDevBypass } from '../shared/env';
@@ -94,10 +95,16 @@ export function createGrpcReflectionHandler(
     const result = await executeGrpcReflectionProxy(
       parsed.value,
       buildFetcher(fetchImpl, isDev, permitPrivateIPs, nodeFetch, c.req.raw.signal),
-      { allowLocalhost: isDev, allowPrivateIPs: permitPrivateIPs }
+      {
+        allowLocalhost: isDev,
+        allowPrivateIPs: permitPrivateIPs,
+        // The browser going away is a cancel (499), not a timeout, and is never retried.
+        signal: c.req.raw.signal,
+      }
     );
     if (!result.ok) {
-      return c.json(result.payload, result.status as 400 | 413 | 500);
+      // 499 (caller cancelled) is unofficial; Hono types it as UnofficialStatusCode.
+      return c.json(result.payload, result.status as 400 | 413 | 500 | 504 | UnofficialStatusCode);
     }
     return c.json(result.response);
   };

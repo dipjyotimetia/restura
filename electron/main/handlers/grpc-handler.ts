@@ -1,4 +1,4 @@
-import { normalizeBinaryMetadata } from '@shared/protocol/grpc-request-policy';
+import { sanitizeGrpcCallMetadata } from '@shared/protocol/grpc-request-policy';
 import { GrpcStatusCode } from '@shared/protocol/grpc-status';
 import type { GrpcStatusDetail } from '@shared/protocol/grpc-status-details';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
@@ -16,7 +16,6 @@ import {
 } from '../ipc/ipc-validators';
 import { type StreamClaim, StreamRegistry } from '../ipc/stream-registry';
 import type { LogEntry } from '../lifecycle/request-logger';
-import { applyNonSignAtWireAuth } from '../security/auth-applier';
 import { materializeExternalProtocolAuth } from '../security/external-secret-materializer';
 import {
   executeConnectServerStreamCollect,
@@ -25,6 +24,7 @@ import {
   runConnectStream,
 } from './grpc-connect';
 import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
+import { mergeMainSideAuth } from './grpc-metadata';
 import {
   estimateSize,
   reportInvalidStreamStart,
@@ -272,28 +272,6 @@ function tlsFromConfig(config: GrpcRequestConfig): GrpcTlsConfig {
   };
 }
 
-/**
- * Merge handle-backed auth (WSSE included, #1098) into the gRPC metadata: the
- * renderer drops SecretRef-handle credentials, so we resolve them here via the
- * OS keychain and add lowercase metadata keys (gRPC's canonical form).
- * api-key `in:'query'` placement has no meaning for gRPC, so params are dropped.
- */
-export function mergeMainSideAuth(
-  metadata: Record<string, string>,
-  auth: GrpcRequestConfig['auth']
-): Record<string, string> {
-  if (!auth) return metadata;
-  const { headers } = applyNonSignAtWireAuth(auth as Parameters<typeof applyNonSignAtWireAuth>[0], {
-    basicRequiresUsername: true,
-    signWsse: true,
-  });
-  if (Object.keys(headers).length === 0) return metadata;
-  const merged = { ...metadata };
-  for (const [k, v] of Object.entries(headers)) merged[k.toLowerCase()] = v;
-  // A main-resolved credential on a `-bin` key travels base64 like any other.
-  return normalizeBinaryMetadata(merged);
-}
-
 // connect-node call args (unary / streaming) from a config + its SSRF-validated dial.
 function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = config.timeoutMs) {
   return {
@@ -305,7 +283,8 @@ function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = 
     descriptors: config.descriptors,
     protoContent: config.protoContent,
     message: config.message,
-    metadata: () => mergeMainSideAuth(config.metadata, config.auth), // fresh per attempt (#1098)
+    // Fresh per attempt (#1098); user metadata sanitised before main-side auth merges in.
+    metadata: () => mergeMainSideAuth(sanitizeGrpcCallMetadata(config.metadata), config.auth),
     interceptors: grpcSigV4Interceptors(config.auth), // AWS SigV4, per attempt (#1098)
     // 0 / undefined = no deadline (grpc-connect only sets a truthy timeoutMs).
     timeoutMs,

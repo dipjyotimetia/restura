@@ -2,6 +2,7 @@ import {
   type AgentBundle,
   type AgentSuite,
   type AgentSuiteReport,
+  type ApprovalRequest,
   projectTraceForTelemetry,
 } from '@shared/agent-lab';
 import { create } from 'zustand';
@@ -22,7 +23,9 @@ import {
 import { isRunCancelledWithResult, RunEngine } from './runEngine';
 
 type AgentEnvelope = Extract<AiLabReportEnvelope, { kind: 'agent-suite' }>;
-type Approval = NonNullable<Parameters<typeof runDesktopAgentSuite>[2]>['requestApproval'];
+type Approval = NonNullable<
+  NonNullable<Parameters<typeof runDesktopAgentSuite>[2]>['requestApproval']
+>;
 
 interface AgentRunLiveState {
   running: boolean;
@@ -34,6 +37,8 @@ interface AgentRunLiveState {
   persistedReportId: string | null;
   navigationReportId: string | null;
   telemetryStatus: string | null;
+  /** Tool call waiting for the user's approval (head of the module queue). */
+  pendingApproval: ApprovalRequest | null;
 }
 
 const initialState: AgentRunLiveState = {
@@ -46,6 +51,7 @@ const initialState: AgentRunLiveState = {
   persistedReportId: null,
   navigationReportId: null,
   telemetryStatus: null,
+  pendingApproval: null,
 };
 
 export const useAgentRunLiveStore = create<AgentRunLiveState>()(() => initialState);
@@ -53,6 +59,43 @@ const engine = new RunEngine<AgentSuiteReport>();
 let ownerSequence = 0;
 let currentOwner: number | null = null;
 const mountedOwners = new Set<number>();
+
+// Tool approvals live here, beside the run, not in the workbench component: the
+// run outlives a tab switch, and a request written to an unmounted component's
+// state would be lost (the run then waits until its wall-time limit). One
+// prompt at a time; pending ones are denied when the run stops or finishes.
+type ApprovalDecision = 'approved' | 'denied';
+interface QueuedApproval {
+  request: ApprovalRequest;
+  resolve: (decision: ApprovalDecision) => void;
+}
+let approvalQueue: QueuedApproval[] = [];
+
+function showNextApproval(): void {
+  useAgentRunLiveStore.setState({ pendingApproval: approvalQueue[0]?.request ?? null });
+}
+
+/** Queue a tool approval for the user; resolves when they answer or the run ends. */
+export function requestAgentApproval(request: ApprovalRequest): Promise<ApprovalDecision> {
+  return new Promise<ApprovalDecision>((resolve) => {
+    approvalQueue.push({ request, resolve });
+    if (approvalQueue.length === 1) showNextApproval();
+  });
+}
+
+/** Answer the approval currently shown. */
+export function resolveAgentApproval(decision: ApprovalDecision): void {
+  const head = approvalQueue.shift();
+  head?.resolve(decision);
+  showNextApproval();
+}
+
+function denyQueuedAgentApprovals(): void {
+  const queued = approvalQueue;
+  approvalQueue = [];
+  for (const entry of queued) entry.resolve('denied');
+  useAgentRunLiveStore.setState({ pendingApproval: null });
+}
 
 export function registerAgentRunOwner(): () => void {
   const owner = ++ownerSequence;
@@ -72,6 +115,7 @@ export function resetAgentRunServiceForTests(): void {
   const active = useAgentRunLiveStore.getState().activeJobId;
   if (active) engine.cancel(active);
   resetAiLabReportRepositoryForTests();
+  denyQueuedAgentApprovals();
   mountedOwners.clear();
   currentOwner = null;
   useAgentRunLiveStore.setState(initialState);
@@ -80,7 +124,7 @@ export function resetAgentRunServiceForTests(): void {
 export function startAgentRun(
   input: AgentSuite | AgentBundle,
   providers: Record<string, AiLabProviderConfig>,
-  requestApproval?: Approval
+  requestApproval: Approval = requestAgentApproval
 ): boolean {
   const suite = 'suite' in input ? input.suite : input;
   const live = useAgentRunLiveStore.getState();
@@ -101,7 +145,7 @@ export function startAgentRun(
               if (useAgentRunLiveStore.getState().activeJobId === context.jobId)
                 useAgentRunLiveStore.setState({ progress });
             },
-            ...(requestApproval ? { requestApproval } : {}),
+            requestApproval,
             ...(sendUnredactedToCloud ? { sendUnredactedToCloud } : {}),
           }).then((result) => result.report)
         : runDesktopAgentSuite(suite, providers, {
@@ -111,7 +155,7 @@ export function startAgentRun(
               if (useAgentRunLiveStore.getState().activeJobId === context.jobId)
                 useAgentRunLiveStore.setState({ progress });
             },
-            ...(requestApproval ? { requestApproval } : {}),
+            requestApproval,
             ...(sendUnredactedToCloud ? { sendUnredactedToCloud } : {}),
           }),
     {
@@ -135,6 +179,7 @@ export function startAgentRun(
 export function cancelAgentRun(): boolean {
   const jobId = useAgentRunLiveStore.getState().activeJobId;
   if (!jobId) return false;
+  denyQueuedAgentApprovals();
   const cancelled = engine.cancel(jobId);
   if (cancelled) useAgentRunLiveStore.setState({ status: 'CANCELLING…' });
   return cancelled;
@@ -185,6 +230,9 @@ async function finishAgentRun(
     });
   } finally {
     if (useAgentRunLiveStore.getState().activeJobId === jobId) {
+      // Only one run is active at a time, so any approval still queued belongs
+      // to this run and can never be acted on now.
+      denyQueuedAgentApprovals();
       useAgentRunLiveStore.setState({ running: false, activeJobId: null });
     }
     engine.release(jobId);

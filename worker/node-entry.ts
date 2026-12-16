@@ -18,7 +18,7 @@ import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import type { WebSocketHandler } from './adapters';
 import { createApp } from './app';
 import type { Env } from './env';
-import { createNodeWebsocketHandler } from './handlers/websocket-node';
+import { capRelayClientFrames, createNodeWebsocketHandler } from './handlers/websocket-node';
 import { socketClientIpMiddleware } from './middleware/rateLimiter';
 import { parseHeadersFile, securityHeadersMiddleware } from './middleware/securityHeaders';
 import { MIN_PROXY_TOKEN_LENGTH, nodeDnsGuardOptions } from './shared/env';
@@ -109,7 +109,9 @@ try {
 }
 app.use('*', securityHeadersMiddleware(spaHeaders, process.env.TRUST_PROXY === 'true'));
 
-const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app });
+const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({ app });
+// 1 MiB client frames, as the Cloudflare relay and the desktop handler cap them.
+capRelayClientFrames(wss);
 
 // DNS-guard configuration is a process-level concern (operator sets it via
 // .env), so snapshot it at startup and bake it into the adapter closures.

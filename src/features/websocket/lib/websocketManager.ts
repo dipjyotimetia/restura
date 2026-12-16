@@ -3,6 +3,7 @@ import {
   encodeWsBinaryFrame,
   WS_IPC_MAX_MESSAGE_LENGTH,
 } from '@shared/protocol/ws-binary-codec';
+import { parseHexBytes } from '@shared/protocol/ws-frame';
 import type { SecretValue } from '@shared/secrets/secret-ref';
 import {
   bufferReceivedMessage,
@@ -674,17 +675,8 @@ class WebSocketManager {
    * nothing malformed is ever sent (#912).
    */
   hexToArrayBuffer(hex: string): ArrayBuffer {
-    const bytes: number[] = [];
-    for (const token of hex.split(/\s+/).filter((s) => s.length > 0)) {
-      const digits = token.replace(/^0x/i, '');
-      if (!/^(?:[0-9a-f]{2})+$/i.test(digits)) {
-        throw new Error(
-          `Invalid hex token "${token}" (expected whole bytes, optional 0x prefix, e.g. "48" or "0x48")`
-        );
-      }
-      for (let i = 0; i < digits.length; i += 2) bytes.push(parseInt(digits.slice(i, i + 2), 16));
-    }
-    return new Uint8Array(bytes).buffer;
+    // Shared with `restura run` so the CLI sends exactly what the app sends.
+    return parseHexBytes(hex).buffer;
   }
 
   cleanup(): void {

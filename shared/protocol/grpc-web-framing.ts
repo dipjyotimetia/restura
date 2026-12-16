@@ -29,6 +29,14 @@ export class GrpcWebFramingError extends Error {
   }
 }
 
+/** A frame declared a length over the decoder's per-message cap. */
+export class GrpcWebFrameTooLargeError extends GrpcWebFramingError {
+  constructor(message: string) {
+    super(message);
+    this.name = 'GrpcWebFrameTooLargeError';
+  }
+}
+
 /** Wrap one payload in a gRPC-Web frame. */
 export function encodeGrpcWebFrame(payload: Uint8Array, flags = 0): Uint8Array {
   const out = new Uint8Array(HEADER_BYTES + payload.length);
@@ -66,7 +74,7 @@ export class GrpcWebFrameDecoder {
       const length = new DataView(header.buffer, header.byteOffset + 1, 4).getUint32(0, false);
       // Checked before the payload is buffered or assembled.
       if (length > this.maxFrameBytes) {
-        throw new GrpcWebFramingError(
+        throw new GrpcWebFrameTooLargeError(
           `gRPC-Web frame of ${length} bytes exceeds the ${this.maxFrameBytes}-byte limit`
         );
       }

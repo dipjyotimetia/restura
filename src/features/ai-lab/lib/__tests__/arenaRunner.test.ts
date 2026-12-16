@@ -210,6 +210,50 @@ describe('runArena', () => {
     ]);
   });
 
+  it('gives the pairwise judge the task prompt and system prompt', async () => {
+    const judgeMessages: unknown[] = [];
+    mockComplete.mockImplementation(async (spec: { tools?: unknown[]; messages: unknown }) => {
+      if (spec.tools) {
+        judgeMessages.push(spec.messages);
+        return {
+          ok: true,
+          text: '',
+          toolCalls: [
+            {
+              id: 'cmp',
+              name: 'submit_comparison',
+              input: JSON.stringify({ winner: 'A', reasoning: 'r' }),
+            },
+          ],
+        };
+      }
+      return { ok: true, text: 'Paris', toolCalls: [] };
+    });
+
+    await runArena(
+      {
+        dataset: DATASET,
+        models: [
+          { providerConfigId: 'p1', model: 'gpt-4o' },
+          { providerConfigId: 'p2', model: 'claude' },
+        ],
+        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        providers: { p1: PROVIDER_A, p2: PROVIDER_B },
+        concurrency: 2,
+        system: 'Answer in one word.',
+      },
+      () => {},
+      new AbortController().signal
+    );
+
+    expect(judgeMessages.length).toBeGreaterThan(0);
+    for (const messages of judgeMessages) {
+      const text = JSON.stringify(messages);
+      expect(text).toContain('Capital of France?');
+      expect(text).toContain('Answer in one word.');
+    }
+  });
+
   it('does not call the judge when both contestant generations fail', async () => {
     mockComplete.mockResolvedValue({
       ok: false,

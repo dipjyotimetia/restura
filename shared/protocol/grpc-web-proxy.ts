@@ -30,6 +30,7 @@ import {
   GRPC_WEB_COMPRESSED_FLAG,
   GRPC_WEB_TRAILER_FLAG,
   GrpcWebFrameDecoder,
+  GrpcWebFrameTooLargeError,
   GrpcWebFramingError,
   GrpcWebTextDecoder,
   isBase64,
@@ -60,6 +61,11 @@ export interface GrpcWebSpec {
   format?: GrpcWebFormat;
   /** Inline WSSE credentials: a fresh `x-wsse` header is built for this call (#1098). */
   wsse?: GrpcWsseCredential;
+  /**
+   * The method is server-streaming: only each message is size-capped, not the
+   * whole response (see module doc). Omitted = unary.
+   */
+  serverStreaming?: boolean;
 }
 
 export type GrpcWebEvent =
@@ -97,8 +103,16 @@ export interface ExecuteGrpcWebOptions {
   allowLocalhost: boolean;
   /** Self-hosted opt-in for RFC 1918 / link-local / CGNAT targets. */
   allowPrivateIPs?: boolean;
-  /** Response body cap in bytes (default: the shared MAX_RESPONSE_SIZE). */
+  /**
+   * Per-message cap in bytes, and the whole-body cap of a unary response
+   * (default: the shared MAX_RESPONSE_SIZE).
+   */
   maxResponseBytes?: number;
+  /**
+   * Whole-response cap for a server stream. Omitted = none (only each message
+   * is capped); set by callers that buffer the entire stream.
+   */
+  maxStreamResponseBytes?: number;
 }
 
 /** gRPC's conventional default max message size. */
@@ -107,7 +121,7 @@ export const MAX_GRPC_WEB_REQUEST_BYTES = 4 * 1024 * 1024;
 const DEFAULT_TIMEOUT_MS = 30_000;
 
 /** Protocol headers the caller's metadata must not override. */
-const RESERVED_REQUEST_HEADERS = new Set([
+export const GRPC_WEB_RESERVED_REQUEST_HEADERS: ReadonlySet<string> = new Set([
   'content-type',
   'accept',
   'x-grpc-web',
@@ -232,10 +246,12 @@ export function executeGrpcWebProxy(
   // 0 = "No deadline" (streaming opt-out): no timer and no grpc-timeout header.
   const timeout = spec.timeout === 0 ? 0 : (spec.timeout ?? DEFAULT_TIMEOUT_MS);
   const maxBytes = options.maxResponseBytes ?? MAX_RESPONSE_SIZE;
+  // Whole-response cap: unary always; a server stream only when the caller opts in.
+  const totalCap = spec.serverStreaming ? options.maxStreamResponseBytes : maxBytes;
 
   const metadata: Record<string, string> = {};
   for (const [k, v] of Object.entries(sanitizeRequestHeaders(spec.metadata))) {
-    if (!RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) metadata[k.toLowerCase()] = v;
+    if (!GRPC_WEB_RESERVED_REQUEST_HEADERS.has(k.toLowerCase())) metadata[k.toLowerCase()] = v;
   }
   Object.assign(metadata, wsseMetadata(spec.wsse));
   const headers: Record<string, string> = {
@@ -291,7 +307,7 @@ export function executeGrpcWebProxy(
       }
 
       const responseHeaders = lowerCaseRecord(sanitizeResponseHeaders(res.headers));
-      const tooLarge = `Response too large (max ${maxBytes / 1024 / 1024}MB)`;
+      const tooLarge = `Response too large (max ${(totalCap ?? maxBytes) / 1024 / 1024}MB)`;
 
       // Trailers-only response: status travels in the HTTP headers.
       const headerTrailers: Record<string, string> = {};
@@ -323,7 +339,11 @@ export function executeGrpcWebProxy(
         );
         return;
       }
-      if (res.contentLengthHeader && Number(res.contentLengthHeader) > maxBytes) {
+      if (
+        totalCap !== undefined &&
+        res.contentLengthHeader &&
+        Number(res.contentLengthHeader) > totalCap
+      ) {
         yield endEvent(GrpcStatusCode.RESOURCE_EXHAUSTED, tooLarge, {}, 0);
         return;
       }
@@ -334,7 +354,7 @@ export function executeGrpcWebProxy(
       const frames = new GrpcWebFrameDecoder(maxBytes);
       for await (const chunk of readChunks(res, textDecoder !== null)) {
         size += chunk.length;
-        if (size > maxBytes) {
+        if (totalCap !== undefined && size > totalCap) {
           yield endEvent(GrpcStatusCode.RESOURCE_EXHAUSTED, tooLarge, {}, size);
           return;
         }
@@ -376,7 +396,11 @@ export function executeGrpcWebProxy(
       }
       const message = err instanceof Error ? err.message : String(err);
       yield endEvent(
-        err instanceof GrpcWebFramingError ? GrpcStatusCode.INTERNAL : GrpcStatusCode.UNAVAILABLE,
+        err instanceof GrpcWebFrameTooLargeError
+          ? GrpcStatusCode.RESOURCE_EXHAUSTED
+          : err instanceof GrpcWebFramingError
+            ? GrpcStatusCode.INTERNAL
+            : GrpcStatusCode.UNAVAILABLE,
         message,
         {},
         size

@@ -98,6 +98,23 @@ describe('MCP agent tool adapter', () => {
     expect(client.disconnect).toHaveBeenCalledTimes(2);
   });
 
+  it('refuses a server exposing more than 32 tools with an allowedTools hint', async () => {
+    client.connect.mockResolvedValue({ ok: true });
+    client.disconnect.mockResolvedValue(undefined);
+    client.discoverCapabilities.mockResolvedValue({
+      tools: Array.from({ length: 33 }, (_, index) => ({
+        name: `tool${index}`,
+        description: 'd',
+        inputSchema: { type: 'object' },
+      })),
+    });
+    const adapter = createMcpAgentToolSourceAdapter(() => client);
+
+    await expect(adapter.resolve({ kind: 'mcp', connectionId: 'profile' })).rejects.toThrow(
+      'MCP server "profile" exposes 33 tools; set allowedTools to at most 32 of them'
+    );
+  });
+
   it('rejects a missing saved profile before model execution can begin', () => {
     const adapter = createMcpAgentToolSourceAdapter(() => client);
     expect(() => adapter.assertSource?.({ kind: 'mcp', connectionId: 'missing' })).toThrow(

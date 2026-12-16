@@ -19,6 +19,34 @@ export interface CreateMcpToolsOptions {
   nameForTool?(remoteName: string): string;
   /** Sees the allowed server descriptors (annotations included) before tools are built. */
   inspectDescriptors?(descriptors: McpToolDescriptor[]): void;
+  /**
+   * Refuse a server that would expose more tools than one model call can carry
+   * (the desktop IPC limit), with an actionable message instead of an opaque
+   * validation failure at the call. Unset means no cap (the CLI).
+   */
+  maxTools?: number;
+  /** Human label for the server in errors (defaults to the connection id). */
+  sourceLabel?: string;
+}
+
+/** Most tools one desktop AI Lab model call carries (IPC `tools max(32)`). */
+export const MAX_AGENT_TOOLS_PER_CALL = 32;
+
+/** Longest tool description one desktop AI Lab model call carries (IPC `description max(4000)`). */
+export const MAX_AGENT_TOOL_DESCRIPTION_LENGTH = 4_000;
+
+const DESCRIPTION_TRUNCATION_MARK = '…';
+
+/**
+ * Bound a tool description to the per-call ceiling. MCP servers control their
+ * descriptions; an overlong one must not make every model call fail.
+ */
+export function clampToolDescription(description: string): string {
+  if (description.length <= MAX_AGENT_TOOL_DESCRIPTION_LENGTH) return description;
+  return (
+    description.slice(0, MAX_AGENT_TOOL_DESCRIPTION_LENGTH - DESCRIPTION_TRUNCATION_MARK.length) +
+    DESCRIPTION_TRUNCATION_MARK
+  );
 }
 
 /** Provider tool-name ceiling (OpenAI/Anthropic) and the desktop IPC `name max(64)`. */
@@ -62,11 +90,19 @@ export async function createMcpTools(
       throw new Error(`MCP server did not expose allowed tools: ${missing.join(', ')}`);
   }
   const exposed = descriptors.filter((tool) => !allowed || allowed.has(tool.name));
+  if (options.maxTools !== undefined && exposed.length > options.maxTools) {
+    const label = options.sourceLabel ?? source.connectionId;
+    throw new Error(
+      allowed
+        ? `MCP server "${label}" allows ${exposed.length} tools; list at most ${options.maxTools} in allowedTools`
+        : `MCP server "${label}" exposes ${exposed.length} tools; set allowedTools to at most ${options.maxTools} of them`
+    );
+  }
   options.inspectDescriptors?.(exposed);
   return exposed.map((tool) => ({
     definition: {
       name: options.nameForTool?.(tool.name) ?? tool.name,
-      description: tool.description ?? tool.name,
+      description: clampToolDescription(tool.description ?? tool.name),
       inputSchema: tool.inputSchema,
     },
     permissionClass: permissionForMcpTool(tool),

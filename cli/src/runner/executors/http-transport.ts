@@ -15,7 +15,7 @@ import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import { validateURL } from '@shared/protocol/url-validation';
 import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import type { RequestSettingsOverride } from '@shared/types';
-import { Agent, type Dispatcher, ProxyAgent } from 'undici';
+import { Agent, Dispatcher, ProxyAgent } from 'undici';
 import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import type { ExecuteOptions } from './types';
 
@@ -125,27 +125,22 @@ export function collectionTlsOverrideWarning(
   );
 }
 
-type ProxyChoice =
-  | { ok: true; kind: 'none' }
-  | { ok: true; kind: 'direct' }
-  | { ok: true; kind: 'proxy'; uri: string; token?: string };
+type ProxyTarget = { ok: true; uri: string; token?: string };
 
-/** What the request's own proxy setting asks for at `url`. */
-function requestProxy(
-  settings: RequestSettingsOverride | undefined,
-  url: string,
-  allowLocalhost: boolean
-): ProxyChoice | Refusal {
+/** The request's own proxy, when it sets an enabled one with a host. */
+function activeProxy(
+  settings: RequestSettingsOverride | undefined
+): NonNullable<RequestSettingsOverride['proxy']> | undefined {
   const proxy = settings?.proxy;
-  if (!proxy?.enabled || proxy.type === 'none' || !proxy.host) return { ok: true, kind: 'none' };
-  let hostname: string;
-  try {
-    hostname = new URL(url).hostname;
-  } catch {
-    return { ok: true, kind: 'none' };
-  }
-  // Same bypass syntax as the desktop app: a bypassed host goes direct.
-  if (isProxyBypassed(hostname, proxy.bypassList ?? [])) return { ok: true, kind: 'direct' };
+  if (!proxy?.enabled || proxy.type === 'none' || !proxy.host) return undefined;
+  return proxy;
+}
+
+/** Where the request's own proxy is, or why the CLI cannot use it. */
+function proxyTarget(
+  proxy: NonNullable<RequestSettingsOverride['proxy']>,
+  allowLocalhost: boolean
+): ProxyTarget | Refusal {
   if (proxy.type === 'socks4' || proxy.type === 'socks5') {
     return {
       ok: false,
@@ -157,11 +152,123 @@ function requestProxy(
   const refusal = proxyHostRefusal(host, proxy.port, allowLocalhost);
   if (refusal) return refusal;
   const uri = `${proxy.type}://${host}:${proxy.port}`;
-  if (!proxy.auth?.username) return { ok: true, kind: 'proxy', uri };
+  if (!proxy.auth?.username) return { ok: true, uri };
   const password = readSecret(proxy.auth.password, 'proxy password');
   if (isRefusal(password)) return password;
   const token = `Basic ${Buffer.from(`${proxy.auth.username}:${password ?? ''}`).toString('base64')}`;
-  return { ok: true, kind: 'proxy', uri, token };
+  return { ok: true, uri, token };
+}
+
+function hostnameOf(url: string | URL | undefined): string | undefined {
+  if (url === undefined) return undefined;
+  try {
+    return new URL(String(url)).hostname;
+  } catch {
+    return undefined;
+  }
+}
+
+/** How one hop is sent: through the request's proxy or not, with its own cert / CA or not. */
+export interface HopRoute {
+  proxied: boolean;
+  /** The hop is on the request URL's origin (or nothing host-scoped applies). */
+  initialOrigin: boolean;
+}
+
+interface HopRoutingOptions {
+  initialOrigin: string;
+  /** The request's own proxy applies at all (an enabled one with a host). */
+  proxyActive: boolean;
+  bypassList: readonly string[];
+  /** The request sets a client certificate or CA (scoped to its origin). */
+  hostScopedTls: boolean;
+  make: (route: HopRoute) => Dispatcher | Refusal;
+}
+
+/**
+ * Routes each dispatch by its origin, because the shared redirect follower
+ * sends every hop through the same fetcher (and so this dispatcher):
+ *  - a host on the request proxy's bypass list goes direct, any other host
+ *    through the proxy — so a bypassed host that redirects to an external one
+ *    still uses the proxy;
+ *  - the request's own client certificate / CA belong to the origin it names
+ *    and are not presented to a redirect target on another origin.
+ * The desktop app selects proxy, certificate and CA per hop the same way.
+ * Each route's dispatcher is built on first use; a proxy the CLI cannot use
+ * fails the hop that needs it.
+ */
+export class HopRoutingDispatcher extends Dispatcher {
+  readonly #byRoute = new Map<string, Dispatcher>();
+  readonly #options: HopRoutingOptions;
+
+  constructor(options: HopRoutingOptions) {
+    super();
+    this.#options = options;
+  }
+
+  /** Whether a request to `url` goes through the request's own proxy. */
+  routesThroughProxy(url: string | URL): boolean {
+    if (!this.#options.proxyActive) return false;
+    const host = hostnameOf(url);
+    return host === undefined || !isProxyBypassed(host, this.#options.bypassList);
+  }
+
+  routeFor(url: string | URL): HopRoute {
+    let origin: string | undefined;
+    try {
+      origin = new URL(String(url)).origin;
+    } catch {
+      origin = undefined;
+    }
+    return {
+      proxied: this.routesThroughProxy(url),
+      initialOrigin: !this.#options.hostScopedTls || origin === this.#options.initialOrigin,
+    };
+  }
+
+  override dispatch(
+    options: Dispatcher.DispatchOptions,
+    handler: Dispatcher.DispatchHandler
+  ): boolean {
+    const route = this.routeFor(options.origin ?? '');
+    const key = `${route.proxied}:${route.initialOrigin}`;
+    let dispatcher = this.#byRoute.get(key);
+    if (!dispatcher) {
+      const made = this.#options.make(route);
+      // Thrown from dispatch, undici rejects that request with this error.
+      if (isRefusal(made)) throw new Error(made.error);
+      dispatcher = made;
+      this.#byRoute.set(key, dispatcher);
+    }
+    return dispatcher.dispatch(options, handler);
+  }
+
+  override close(): Promise<void>;
+  override close(callback: () => void): void;
+  override close(callback?: () => void): Promise<void> | void {
+    const done = Promise.all([...this.#byRoute.values()].map((d) => d.close())).then(
+      () => undefined
+    );
+    if (!callback) return done;
+    void done.then(callback, callback);
+  }
+
+  override destroy(): Promise<void>;
+  override destroy(err: Error | null): Promise<void>;
+  override destroy(callback: () => void): void;
+  override destroy(err: Error | null, callback: () => void): void;
+  override destroy(
+    errOrCallback?: Error | null | (() => void),
+    callback?: () => void
+  ): Promise<void> | void {
+    const err = typeof errOrCallback === 'function' ? null : (errOrCallback ?? null);
+    const cb = typeof errOrCallback === 'function' ? errOrCallback : callback;
+    const done = Promise.all([...this.#byRoute.values()].map((d) => d.destroy(err))).then(
+      () => undefined
+    );
+    if (!cb) return done;
+    void done.then(cb, cb);
+  }
 }
 
 /**
@@ -207,6 +314,15 @@ export function keylessClientCertWarning(
   );
 }
 
+/** The request's settings minus its origin-scoped client certificate and CA. */
+function withoutHostScopedTls(
+  settings: RequestSettingsOverride | undefined
+): RequestSettingsOverride | undefined {
+  if (!settings) return settings;
+  const { clientCert: _clientCert, caCert: _caCert, ...rest } = settings;
+  return rest;
+}
+
 /**
  * A dispatcher for this request when its settings need one (the caller closes
  * it once the response is read), `undefined` to use the run's transport, or a
@@ -222,38 +338,83 @@ export function requestDispatcher(
     'tls' | 'proxy' | 'allowLocalhost' | 'allowPrivateIps' | 'ignoreCollectionTlsOverrides'
   >
 ): { ok: true; dispatcher?: Dispatcher } | Refusal {
-  const tls = requestConnectOptions(settings, opts.ignoreCollectionTlsOverrides === true);
+  const ignoreOverrides = opts.ignoreCollectionTlsOverrides === true;
+  const tls = requestConnectOptions(settings, ignoreOverrides);
   if (!tls.ok) return tls;
-  const proxy = requestProxy(settings, url, opts.allowLocalhost);
-  if (!proxy.ok) return proxy;
-  if (Object.keys(tls.connect).length === 0 && proxy.kind === 'none') return { ok: true };
-
-  const connect = { ...tlsConnectOptions(opts.tls), ...tls.connect };
-  const hasTls = Object.keys(connect).length > 0;
-  const proxyUri =
-    proxy.kind === 'proxy' ? proxy.uri : proxy.kind === 'none' ? opts.proxy : undefined;
-  if (proxyUri) {
-    return {
-      ok: true,
-      dispatcher: new ProxyAgent({
-        uri: proxyUri,
-        ...(proxy.kind === 'proxy' && proxy.token ? { token: proxy.token } : {}),
-        // The collection's proxy host dials through the SSRF-guarded lookup.
-        ...(proxy.kind === 'proxy'
-          ? { proxyTls: { lookup: guardedProxyLookup(opts.allowLocalhost) } }
-          : {}),
-        ...(hasTls ? { requestTls: connect } : {}),
-      }),
-    };
+  let initial: URL | undefined;
+  try {
+    initial = new URL(url);
+  } catch {
+    initial = undefined;
   }
+  // An unparseable URL fails in the shared core; no proxy decision to make.
+  const proxy = initial === undefined ? undefined : activeProxy(settings);
+  if (Object.keys(tls.connect).length === 0 && !proxy) return { ok: true };
+
+  // The request's client certificate / CA are for the origin it names; a
+  // redirect to another origin connects without them (run-level flags stay).
+  const hostScopedTls = initial !== undefined && !!(settings?.clientCert || settings?.caCert);
+  const otherOriginTls = hostScopedTls
+    ? requestConnectOptions(withoutHostScopedTls(settings), ignoreOverrides)
+    : tls;
+  if (!otherOriginTls.ok) return otherOriginTls;
+
+  const connectFor = (initialOrigin: boolean): Record<string, unknown> => ({
+    ...tlsConnectOptions(opts.tls),
+    ...(initialOrigin ? tls.connect : otherOriginTls.connect),
+  });
   // Direct: the target dials through the SSRF-guarded lookup.
-  return {
-    ok: true,
-    dispatcher: new Agent({
+  const direct = (connect: Record<string, unknown>): Dispatcher =>
+    new Agent({
       connect: {
         ...connect,
         lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true),
       },
+    });
+  const viaProxy = (
+    connect: Record<string, unknown>,
+    uri: string,
+    token?: string,
+    own = true
+  ): Dispatcher =>
+    new ProxyAgent({
+      uri,
+      ...(token ? { token } : {}),
+      // The collection's proxy host dials through the SSRF-guarded lookup.
+      ...(own ? { proxyTls: { lookup: guardedProxyLookup(opts.allowLocalhost) } } : {}),
+      ...(Object.keys(connect).length > 0 ? { requestTls: connect } : {}),
+    });
+
+  const bypassList = (proxy?.bypassList ?? []).filter((entry) => entry.trim() !== '');
+  const initialBypassed = !!proxy && isProxyBypassed(initial?.hostname ?? '', bypassList);
+  // Refuse up front unless the first hop goes direct; then a later hop that
+  // needs the proxy fails on its own (HopRoutingDispatcher).
+  const target = proxy && !initialBypassed ? proxyTarget(proxy, opts.allowLocalhost) : undefined;
+  if (target && !target.ok) return target;
+
+  const make = (route: HopRoute): Dispatcher | Refusal => {
+    const connect = connectFor(route.initialOrigin);
+    // No proxy of its own: the run's --proxy (or a direct, guarded connection).
+    if (!proxy)
+      return opts.proxy ? viaProxy(connect, opts.proxy, undefined, false) : direct(connect);
+    if (!route.proxied) return direct(connect);
+    const resolved = target ?? proxyTarget(proxy, opts.allowLocalhost);
+    return resolved.ok ? viaProxy(connect, resolved.uri, resolved.token) : resolved;
+  };
+
+  // One route for every hop: a plain dispatcher, as before.
+  if (!hostScopedTls && bypassList.length === 0) {
+    const single = make({ proxied: !!proxy, initialOrigin: true });
+    return isRefusal(single) ? single : { ok: true, dispatcher: single };
+  }
+  return {
+    ok: true,
+    dispatcher: new HopRoutingDispatcher({
+      initialOrigin: initial?.origin ?? '',
+      proxyActive: !!proxy,
+      bypassList,
+      hostScopedTls,
+      make,
     }),
   };
 }

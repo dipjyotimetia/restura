@@ -1,3 +1,4 @@
+import { isReflectionUnavailable as isSharedReflectionUnavailable } from '@shared/protocol/grpc-reflection-fallback';
 import type { GrpcWsseCredential } from '@shared/protocol/grpc-schema';
 import { isElectron, workerAuthHeaders, workerBaseUrl } from '@/lib/shared/platform';
 import type { AuthConfig, GrpcRequest, ReflectionResult, ReflectionServiceInfo } from '@/types';
@@ -56,16 +57,10 @@ export function reflectionCredentialsFor(
 
 /** v1 reflection is missing on the server (UNIMPLEMENTED / NOT_FOUND), as opposed to failing. */
 function isReflectionUnavailable(error: unknown): boolean {
-  if (error instanceof GrpcClientError) {
-    if (
-      error.statusCode === GrpcStatusCode.UNIMPLEMENTED ||
-      error.statusCode === GrpcStatusCode.NOT_FOUND
-    ) {
-      return true;
-    }
-  }
-  const message = error instanceof Error ? error.message : String(error);
-  return /unimplemented|not[ _]?found|\b(404|501)\b/i.test(message);
+  return isSharedReflectionUnavailable(
+    error,
+    error instanceof GrpcClientError ? error.statusCode : undefined
+  );
 }
 
 export class GrpcReflectionClient {

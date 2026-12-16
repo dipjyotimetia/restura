@@ -113,7 +113,7 @@ describe('sse:connect — redirects on desktop', () => {
 
     const res = await connect({ connectionId: 'r1', url: 'https://api.example.com/events' });
 
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, status: 200, statusText: '' });
     expect(mockResolveSafe.mock.calls.map((c) => c[0])).toEqual([
       'https://api.example.com/events',
       'https://stream.example-cdn.com/events?t=1',
@@ -152,7 +152,7 @@ describe('sse:connect — redirects on desktop', () => {
         : eventStream()
     );
     const res = await connect({ connectionId: 'r3', url: 'https://api.example.com/events' });
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, status: 200, statusText: '' });
     await flush();
     expect(closedAgents.sort()).toEqual(['api.example.com', 'stream.example-cdn.com']);
   });
@@ -184,7 +184,7 @@ describe('sse:connect — redirects on desktop', () => {
         )
     );
     const res = await connect({ connectionId: 'r5', url: 'https://api.example.com/events' });
-    expect(res).toEqual({ success: true });
+    expect(res).toEqual({ success: true, status: 200, statusText: '' });
     await flush();
     expect(closedAgents).toEqual([]);
     stopSseCleanup();

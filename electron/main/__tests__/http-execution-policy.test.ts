@@ -96,6 +96,27 @@ describe('HTTP execution policy', () => {
     });
   });
 
+  it("drops an explicit proxy for a URL on that proxy's own bypass list", () => {
+    const requestProxy = {
+      enabled: true,
+      type: 'http' as const,
+      host: 'request-proxy.example.test',
+      port: 3128,
+      bypassList: ['*.example.test'],
+    };
+    expect(
+      resolveHttpExecutionPolicy({
+        method: 'GET',
+        url: 'https://api.example.test/v1',
+        proxy: requestProxy,
+      }).proxy
+    ).toBeUndefined();
+    expect(
+      resolveHttpExecutionPolicy({ method: 'GET', url: 'https://other.test/', proxy: requestProxy })
+        .proxy
+    ).toEqual(requestProxy);
+  });
+
   it('treats wildcard bypass entries as globs, not raw regular expressions', () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },

@@ -17,8 +17,8 @@ import { type AiLabReportEnvelope, AiLabReportEnvelopeSchema } from '../run-engi
 import { getAiLabReportRepository } from '../run-engine/reportRepository';
 import {
   retainAgentReports,
+  retainSavedReport,
   sanitizeAgentSuiteReportForPersistence,
-  sanitizeArenaReportForPersistence,
 } from '../run-engine/reportSanitizer';
 import type {
   AiLabModelDetail,
@@ -555,13 +555,8 @@ export const useAiLabStore = create<AiLabState>()(
         }),
       saveRunReport: (report) =>
         enqueueReportMutation(async () => {
-          const safe =
-            report.kind === 'agent-suite'
-              ? sanitizeAgentSuiteReportForPersistence(report)
-              : report.kind === 'arena'
-                ? sanitizeArenaReportForPersistence(report)
-                : report;
-          const reports = retainAgentReports({ ...get().runReports, [safe.id]: safe });
+          // Sanitizes per kind; throws when retention would drop this report.
+          const reports = retainSavedReport(get().runReports, report);
           await getAiLabReportRepository().save(reports);
           set({ runReports: reports });
         }),

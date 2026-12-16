@@ -336,6 +336,69 @@ describe('ai-lab-handler', () => {
       expect(mockRunToCompletion).not.toHaveBeenCalled();
     });
 
+    it('does not let the limiter fail a local runtime at a loopback/private address', async () => {
+      mockRateCheck.mockReturnValue(false);
+      mockResolveSafe.mockResolvedValueOnce({
+        host: 'localhost',
+        ip: '127.0.0.1',
+        port: 11434,
+        family: 4 as const,
+      });
+      const res = await handlerFor('ai-lab:complete')(TRUSTED, completeArgs);
+      expect(res.ok).toBe(true);
+      expect(mockRateCheck).not.toHaveBeenCalled();
+      expect(mockRunToCompletion).toHaveBeenCalledOnce();
+    });
+
+    it('still limits a local kind that resolves to a public host (a remote call)', async () => {
+      mockRateCheck.mockReturnValue(false);
+      mockResolveSafe.mockResolvedValueOnce({
+        host: 'api.example.com',
+        ip: '104.18.2.1',
+        port: 443,
+        family: 4 as const,
+      });
+      const res = await handlerFor('ai-lab:complete')(TRUSTED, {
+        ...completeArgs,
+        provider: 'openai-compatible',
+        baseUrlOverride: 'https://api.example.com/v1',
+      });
+      expect(res.ok).toBe(false);
+      expect(res.error).toMatch(/rate limit/i);
+      expect(mockRunToCompletion).not.toHaveBeenCalled();
+    });
+
+    it('counts a remote call when it takes a slot, not while it waits in the queue', async () => {
+      const releases: Array<(value: { ok: true; text: string; toolCalls: never[] }) => void> = [];
+      mockRunToCompletion.mockImplementation(
+        () =>
+          new Promise((resolve) => {
+            releases.push(resolve);
+          })
+      );
+      const complete = handlerFor('ai-lab:complete');
+      const calls = Array.from({ length: 12 }, (_, index) =>
+        complete(TRUSTED, {
+          ...completeArgs,
+          operationId: `66666666-6666-4666-8666-${String(index).padStart(12, '0')}`,
+        })
+      );
+      // Eight run (the concurrency ceiling); four wait without touching the budget.
+      await vi.waitFor(() => expect(mockRunToCompletion).toHaveBeenCalledTimes(8));
+      expect(mockRateCheck).toHaveBeenCalledTimes(8);
+
+      releases[0]?.({ ok: true, text: 'done', toolCalls: [] });
+      await vi.waitFor(() => expect(mockRunToCompletion).toHaveBeenCalledTimes(9));
+      expect(mockRateCheck).toHaveBeenCalledTimes(9);
+
+      for (let index = 1; index < 12; index++) {
+        await vi.waitFor(() => expect(releases[index]).toBeDefined());
+        releases[index]?.({ ok: true, text: 'done', toolCalls: [] });
+      }
+      await Promise.all(calls);
+      expect(mockRateCheck).toHaveBeenCalledTimes(12);
+    });
+
     it('telemetry export rejects when the limiter denies', async () => {
       mockRateCheck.mockReturnValue(false);
       const res = await handlerFor('ai-lab:telemetry:export')(TRUSTED, {

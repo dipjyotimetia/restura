@@ -29,13 +29,13 @@ export const GRPC_CAPABILITIES = {
     web: true,
     desktop: true,
     notes:
-      'Web reflects Connect-protocol servers (v1 with v1alpha fallback) via /api/grpc/reflection; the bidi RPC needs an HTTP/2 upstream hop (self-host negotiates h2 over TLS) — gRPC-only servers need desktop. Every platform walks the import closure (fileByFilename) so the saved descriptor set is complete',
+      'Web reflects Connect-protocol servers (v1, falling back to v1alpha only when the server has no v1 service: 404 / 501 / UNIMPLEMENTED / NOT_FOUND) via /api/grpc/reflection; the bidi RPC needs an HTTP/2 upstream hop (self-host negotiates h2 over TLS) — gRPC-only servers need desktop. Every platform walks the import closure (fileByFilename) so the saved descriptor set is complete',
   },
   'grpc.web': {
     label: 'gRPC-Web wire protocol (per-request selector)',
     web: true,
     desktop: true,
     notes:
-      'Unary + server-streaming to gRPC-Web endpoints (e.g. Envoy grpc_web); needs reflection or a .proto. Web/self-host relay via /api/grpc-web (binary or grpc-web-text, messages streamed as they arrive); desktop pins connect-node gRPC-Web (binary only). The same selector pins native gRPC (desktop only) or Connect.',
+      'Unary + server-streaming to gRPC-Web endpoints (e.g. Envoy grpc_web); needs reflection or a .proto. Web/self-host relay via /api/grpc-web (binary or grpc-web-text, messages streamed as they arrive); desktop pins connect-node gRPC-Web (binary only). The same selector pins native gRPC (desktop only) or Connect. A unary reply must carry exactly one message on every platform (UNIMPLEMENTED otherwise, as connect-es reports). Size cap: 10 MB per message in the app (web relay and desktop), so a long server stream is not cut short (#879); the CLI, which buffers the whole stream, also caps the stream total at 10 MB.',
   },
 } as const satisfies Record<string, CapabilityRow>;

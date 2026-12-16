@@ -9,6 +9,7 @@ import {
 import { signAtWireAuthLabel } from '@shared/protocol/sign-at-wire-auth';
 import { SseParser } from '@shared/protocol/sse-parser';
 import {
+  readSseErrorBody,
   SSE_RUN_DEFAULT_DURATION_MS,
   sseEventFilter,
   sseEventName,
@@ -181,14 +182,16 @@ export async function executeSse(
     responseHeaders = response.headers;
 
     if (status < 200 || status >= 300) {
-      const text = await new Response(response.body).text();
+      // Bounded: the duration timer still runs, and an error answer can be an
+      // event-stream that never ends (the catch below names the status then).
+      const body = await readSseErrorBody(response.body);
       return {
         status,
         passed: false,
         durationMs: Date.now() - start,
-        bodyBytes: text.length,
+        bodyBytes: body.bytes,
         responseHeaders,
-        responseBody: text,
+        responseBody: body.text,
         errorMessage: `SSE upstream returned ${status}`,
       };
     }
@@ -219,6 +222,9 @@ export async function executeSse(
       errorMessage = err instanceof Error ? err.message : String(err);
     } else if (status === 0) {
       errorMessage = `SSE upstream sent no response within ${durationMs}ms`;
+    } else if (status < 200 || status >= 300) {
+      // The window ended while a non-2xx answer's body was still arriving.
+      errorMessage = `SSE upstream returned ${status}`;
     }
   } finally {
     clearTimeout(timer);

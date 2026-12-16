@@ -11,12 +11,13 @@
 
 import { sanitizeRequestHeaders } from '@shared/protocol/header-policy';
 import { validateWsUrl } from '@shared/protocol/websocket-proxy';
+import { WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
 import type { Context } from 'hono';
 import type { Env } from '../env';
 import { isLocalDevBypass, allowPrivateIPs as readAllowPrivateIPs } from '../shared/env';
 import { consumeTicket } from './ws-ticket';
 
-const MAX_FRAME_BYTES = 1 * 1024 * 1024; // mirror Electron's MAX_MESSAGE_SIZE
+const MAX_FRAME_BYTES = WS_MAX_FRAME_BYTES; // the cap every backend shares
 
 import { closeReason, errorText, relayCloseCode } from '../shared/ws-relay';
 

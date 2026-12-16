@@ -43,10 +43,10 @@ describe('grpcReflection handler', () => {
     expect(json.services).toEqual(['helloworld.Greeter']);
   });
 
-  it('v1 fails and v1alpha succeeds returns reflectionVersion v1alpha', async () => {
+  it('v1 missing (404) and v1alpha succeeds returns reflectionVersion v1alpha', async () => {
     const mockFetch = vi
       .fn()
-      .mockRejectedValueOnce(new Error('v1 not implemented'))
+      .mockResolvedValueOnce(new Response('', { status: 404, statusText: 'Not Found' }))
       .mockResolvedValueOnce(connectStreamResponse({ services: ['helloworld.Greeter'] }));
     vi.stubGlobal('fetch', mockFetch);
 
@@ -60,12 +60,12 @@ describe('grpcReflection handler', () => {
     expect(json.reflectionVersion).toBe('v1alpha');
   });
 
-  it('both v1 and v1alpha fail returns 500 with both error messages', async () => {
+  it('v1 missing and v1alpha failing returns 500 with both error messages', async () => {
     vi.stubGlobal(
       'fetch',
       vi
         .fn()
-        .mockRejectedValueOnce(new Error('v1 error'))
+        .mockRejectedValueOnce(new Error('v1 error: unimplemented'))
         .mockRejectedValueOnce(new Error('v1alpha error'))
     );
 
@@ -152,7 +152,25 @@ describe('grpcReflection handler', () => {
     expect(mockFetch).not.toHaveBeenCalled();
   });
 
-  it('v1 AbortError falls through to v1alpha and succeeds', async () => {
+  it('a v1 failure other than "v1 missing" is reported without retrying v1alpha', async () => {
+    const mockFetch = vi
+      .fn()
+      .mockResolvedValueOnce(new Response('', { status: 401, statusText: 'Unauthorized' }))
+      .mockResolvedValueOnce(connectStreamResponse({ services: ['helloworld.Greeter'] }));
+    vi.stubGlobal('fetch', mockFetch);
+
+    const res = await makeRequest({
+      url: 'https://api.example.com',
+      request: { listServices: '' },
+    });
+
+    expect(res.status).toBe(500);
+    const json = (await res.json()) as Record<string, unknown>;
+    expect(json.error).toBe('Reflection failed on v1 (HTTP 401 Unauthorized)');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('a v1 AbortError (deadline) is a timeout (504) and is not retried on v1alpha', async () => {
     const abortError = Object.assign(new Error('aborted'), { name: 'AbortError' });
     const mockFetch = vi
       .fn()
@@ -165,9 +183,10 @@ describe('grpcReflection handler', () => {
       request: { listServices: '' },
     });
 
-    expect(res.status).toBe(200);
+    expect(res.status).toBe(504);
     const json = (await res.json()) as Record<string, unknown>;
-    expect(json.reflectionVersion).toBe('v1alpha');
+    expect(json.grpcStatusText).toBe('DEADLINE_EXCEEDED');
+    expect(mockFetch).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -230,6 +249,13 @@ describe('grpcReflection client cancellation', () => {
     await vi.waitFor(() => expect(fetchImpl).toHaveBeenCalled());
     client.abort();
     await vi.waitFor(() => expect(upstreamSignal?.aborted).toBe(true));
-    await Promise.resolve(pending).catch(() => undefined);
+    const res = await Promise.resolve(pending);
+    // A cancel, not a timeout, and v1alpha is not tried.
+    expect(res.status).toBe(499);
+    expect(await res.json()).toEqual({
+      error: 'Reflection cancelled',
+      grpcStatusText: 'CANCELLED',
+    });
+    expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 });

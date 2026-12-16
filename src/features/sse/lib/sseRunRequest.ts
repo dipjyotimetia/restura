@@ -7,9 +7,12 @@
  * (default 5 s, connect included) or until `sseMaxEvents` kept events, then
  * closed; the request's `eventFilter` keeps only the listed event names; the
  * test script reads `pm.response.messages` and a body of the joined payloads.
- * A failure to connect (or a stream error) is a transport failure: the test
- * script still runs against a status-0 response and a collection run fails the
- * item, as the CLI does.
+ * The upstream's real status reaches the script: a non-2xx answer is a server
+ * answer (status, statusText and a bounded body, no events) that test
+ * assertions decide, as in the CLI. Only no HTTP answer at all (a connect
+ * failure, nothing within the window) is a transport failure: the script still
+ * runs against a status-0 response and a collection run fails the item. A
+ * stream that breaks after it opened is reported as a transport error too.
  *
  * The stream itself is `sseStartStream` (injected to avoid an import cycle
  * with `protocol.ts`): the proxied fetch on web, the `sse:connect` IPC channel
@@ -42,10 +45,21 @@ export const SSE_DURATION_OPTION = 'sseDurationMs';
 /** `protocolOptions` key: stop after this many kept events (the CLI's `--sse-events`). */
 export const SSE_MAX_EVENTS_OPTION = 'sseMaxEvents';
 
+/**
+ * A run's stream: the events plus the upstream's answer. `status` is the real
+ * HTTP status (200 assumed when absent); a non-2xx answer carries its bounded
+ * `body` and no events.
+ */
+export interface SseRunStreamHandle extends ProtocolStreamHandle {
+  status?: number;
+  statusText?: string;
+  body?: string;
+}
+
 export type SseStartStream = (
   request: SseRequest,
   ctx: { signal: AbortSignal }
-) => Promise<ProtocolStreamHandle>;
+) => Promise<SseRunStreamHandle>;
 
 /** One kept event of a run. */
 export interface SseRunEvent {
@@ -88,8 +102,12 @@ interface Capture {
   events: SseRunEvent[];
   /** Why the stream failed, when it did (not set for the window or event cap ending it). */
   error?: string;
-  /** True once the stream opened (the upstream answered 2xx). */
+  /** True once the upstream answered (any HTTP status). */
   opened: boolean;
+  status?: number;
+  statusText?: string;
+  /** A non-2xx answer's body. */
+  body?: string;
 }
 
 /**
@@ -119,10 +137,13 @@ async function captureStream(
     else ctrl.signal.addEventListener('abort', () => resolve('stop'), { once: true });
   });
 
-  let handle: ProtocolStreamHandle | undefined;
+  let handle: SseRunStreamHandle | undefined;
   try {
     handle = await startStream(request, { signal: ctrl.signal });
     capture.opened = true;
+    capture.status = handle.status ?? 200;
+    capture.statusText = handle.statusText ?? (handle.status === undefined ? 'OK' : '');
+    if (handle.body !== undefined) capture.body = handle.body;
     const iterator = handle.events[Symbol.asyncIterator]();
     try {
       while (true) {
@@ -249,9 +270,11 @@ export async function runSseRequest(
 
   const time = Date.now() - started;
   const fields = streamScriptFields(capture.events.map((e) => e.data));
-  // A stream that never opened has no status (the CLI's transport error).
-  const status = capture.opened ? 200 : 0;
-  const statusText = capture.opened ? 'OK' : '';
+  // A stream that never got an answer has no status (the CLI's transport error).
+  const status = capture.opened ? (capture.status ?? 200) : 0;
+  const statusText = capture.opened ? (capture.statusText ?? '') : '';
+  // A non-2xx answer's body is what the script reads (as `restura run` gives it).
+  if (capture.body !== undefined && fields.messages.length === 0) fields.body = capture.body;
   const size = new TextEncoder().encode(fields.body).length;
   const response: ApiResponse = {
     id: uuidv4(),

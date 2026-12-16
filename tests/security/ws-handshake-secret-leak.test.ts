@@ -255,13 +255,15 @@ describe('sse:connect (graphql-sse) never echoes main-resolved secrets', () => {
     registerSseHandlerIPC();
   });
 
-  it('applies the secrets on the wire but returns only { success: true }', async () => {
+  it('applies the secrets on the wire but returns only the success flag and status line', async () => {
     mockStreaming.mockResolvedValue({
       ok: true,
       response: { status: 200, statusText: 'OK', body: sseBody() },
     });
     const reply = await sseHandler()(makeEvent(), sseSecretConnect('ok'));
-    expect(reply).toEqual({ success: true });
+    // The run verdict needs the real status (parity with the CLI), so the reply
+    // now carries the status line too, but nothing else from the response.
+    expect(reply).toEqual({ success: true, status: 200, statusText: 'OK' });
     const spec = mockStreaming.mock.calls[0]?.[0] as {
       url: string;
       headers: Record<string, string>;
@@ -269,6 +271,16 @@ describe('sse:connect (graphql-sse) never echoes main-resolved secrets', () => {
     expect(spec.url).toContain(encodeURIComponent(HOST_PART));
     expect(spec.headers['X-Echo']).toBe(`v=${SECRET}`);
     assertNoPlaintext('sse open events', mockEmitTo.mock.calls);
+  });
+
+  it('redacts a success status line that echoes a main-resolved secret', async () => {
+    mockStreaming.mockResolvedValue({
+      ok: true,
+      response: { status: 200, statusText: `OK ${SECRET}`, body: sseBody() },
+    });
+    const reply = await sseHandler()(makeEvent(), sseSecretConnect('ok-echo'));
+    expect(reply.success).toBe(true);
+    assertNoPlaintext('sse success status line', reply);
   });
 
   it('redacts an SSRF/DNS failure that quotes the resolved URL', async () => {

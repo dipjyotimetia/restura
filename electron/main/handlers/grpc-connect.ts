@@ -12,7 +12,7 @@
 //  - SSRF IP-pinning is a `nodeOptions.lookup` that returns the pre-validated
 //    IP; the authority/SNI stay on the hostname so cert validation is unchanged.
 import type { DescMethod, Registry } from '@bufbuild/protobuf';
-import { ConnectError, createClient, type Transport } from '@connectrpc/connect';
+import { Code, ConnectError, createClient, type Transport } from '@connectrpc/connect';
 import {
   callKindOf,
   inputFromJson,
@@ -28,6 +28,7 @@ import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { resolveUrlHostnameSafe } from '../security/dns-guard';
 import { getExecutionPolicy } from '../security/execution-policy';
 import type { GrpcTlsConfig } from './grpc-credentials';
+import { InputQueue } from './grpc-input-queue';
 import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
 import {
   combinedErrorMessage,
@@ -101,6 +102,20 @@ function resolveInvoker(
   return { method, invoke };
 }
 
+/**
+ * Encode the editor JSON for a method's input. A message the encoder rejects
+ * is the caller's bad argument: an unknown key (#944) already throws
+ * INVALID_ARGUMENT, and a mistyped value does too, as on the other backends.
+ */
+function encodeInput(method: DescMethod, json: unknown): unknown {
+  try {
+    return inputFromJson(method, json);
+  } catch (err) {
+    if (err instanceof ConnectError) throw err;
+    throw new ConnectError(err instanceof Error ? err.message : String(err), Code.InvalidArgument);
+  }
+}
+
 export interface ConnectUnaryArgs extends WireProtocolArgs, TransportHooks {
   url: string;
   dial: PinnedDial;
@@ -161,7 +176,7 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
     const headers: Record<string, string> = {};
     const trailers: Record<string, string> = {};
     try {
-      const res = await invoke(inputFromJson(method, args.message), {
+      const res = await invoke(encodeInput(method, args.message), {
         headers: attemptMetadata(args.metadata),
         ...(args.signal ? { signal: args.signal } : {}),
         ...(args.timeoutMs ? { timeoutMs: args.timeoutMs } : {}),
@@ -209,44 +224,6 @@ export async function executeConnectUnary(args: ConnectUnaryArgs): Promise<Conne
 // ---------------------------------------------------------------------------
 // Streaming (server / client / bidi)
 // ---------------------------------------------------------------------------
-
-/**
- * An async-iterable backed by a push queue — the outbound side of a client- or
- * bidi-streaming call. `write()` enqueues a message; `end()` signals EOF;
- * connect-node pulls from the iterator as it sends.
- */
-class InputQueue<T> implements AsyncIterable<T> {
-  private buffer: T[] = [];
-  private waiter: (() => void) | null = null;
-  private closed = false;
-
-  push(value: T): void {
-    if (this.closed) return;
-    this.buffer.push(value);
-    this.wake();
-  }
-
-  close(): void {
-    this.closed = true;
-    this.wake();
-  }
-
-  private wake(): void {
-    const w = this.waiter;
-    this.waiter = null;
-    w?.();
-  }
-
-  async *[Symbol.asyncIterator](): AsyncGenerator<T> {
-    while (true) {
-      while (this.buffer.length > 0) yield this.buffer.shift() as T;
-      if (this.closed) return;
-      await new Promise<void>((resolve) => {
-        this.waiter = resolve;
-      });
-    }
-  }
-}
 
 /** Callbacks bridging a connect stream to the handler's finalize/emit plumbing. */
 export interface ConnectStreamHandlers {
@@ -405,7 +382,17 @@ export function runConnectStream(
     };
 
     if (kind === 'server-streaming') {
-      void drain(invoke(inputFromJson(method, args.message), callOpts) as AsyncIterable<unknown>);
+      let input: unknown;
+      try {
+        input = encodeInput(method, args.message);
+      } catch (err) {
+        // A request the encoder rejects closes the stream with its own code
+        // (INVALID_ARGUMENT), not a setup failure. Settled on a microtask so
+        // the caller has registered the call before its terminal event.
+        queueMicrotask(() => finishErr(err, flushHeld));
+        return;
+      }
+      void drain(invoke(input, callOpts) as AsyncIterable<unknown>);
       return;
     }
 
@@ -445,7 +432,7 @@ export function runConnectStream(
     cancel,
     write: (msg: unknown) => {
       if (!currentMethod) return;
-      const encoded = inputFromJson(currentMethod, msg);
+      const encoded = encodeInput(currentMethod, msg);
       if (replay.length < MAX_REPLAY_MESSAGES) replay.push(encoded);
       else replayOverflow = true;
       currentQueue?.push(encoded);

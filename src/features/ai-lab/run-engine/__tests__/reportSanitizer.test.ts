@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest';
 import { type AiLabReportEnvelope, AiLabReportEnvelopeSchema } from '../reportEnvelope';
 import {
   AgentReportTooLargeError,
+  ReportNotRetainedError,
   retainAgentReports,
+  retainSavedReport,
   sanitizeAgentSuiteReportForPersistence,
   sanitizeArenaReportForPersistence,
 } from '../reportSanitizer';
@@ -431,5 +433,22 @@ describe('arena report retention (#1046)', () => {
       },
     });
     expect(sanitized.payload.matches[0]?.error).not.toContain('sk-secret');
+  });
+});
+
+describe('retainSavedReport', () => {
+  it('fails when the newest report alone exceeds its byte budget instead of dropping it silently', () => {
+    const existing = { small: evalEnvelope('small', 1) };
+    expect(() =>
+      retainSavedReport(existing, evalEnvelope('big', 2, 'x'.repeat(3_000)), { evalBytes: 2_000 })
+    ).toThrow(ReportNotRetainedError);
+  });
+
+  it('stores a compacted, redacted eval report when it fits', () => {
+    const output = `{"access_token":"retained-access-token-123456"}${'y'.repeat(20_000)}`;
+    const reports = retainSavedReport({}, evalEnvelope('e', 1, output));
+    const stored = JSON.stringify(reports.e);
+    expect(stored).not.toContain('retained-access-token-123456');
+    expect(stored.length).toBeLessThan(10_000);
   });
 });

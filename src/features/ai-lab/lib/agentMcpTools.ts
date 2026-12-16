@@ -3,6 +3,7 @@ import {
   type AgentToolSourceAdapter,
   ContentBlockSchema,
   createMcpTools,
+  MAX_AGENT_TOOLS_PER_CALL,
   mcpAgentToolName,
   type ToolSource,
 } from '@shared/agent-lab';
@@ -167,8 +168,13 @@ export function createMcpAgentToolSourceAdapter(
             }),
         },
         signal,
-        // Same rule as the CLI: sanitized and capped at 64 chars (IPC `name max(64)`).
-        { nameForTool: (name) => mcpAgentToolName(source.connectionId, name) }
+        {
+          // Same rule as the CLI: sanitized and capped at 64 chars (IPC `name max(64)`).
+          nameForTool: (name) => mcpAgentToolName(source.connectionId, name),
+          // One desktop model call carries at most 32 tools (IPC `tools max(32)`):
+          // refuse a larger server up front with the fix, not a zod failure later.
+          maxTools: MAX_AGENT_TOOLS_PER_CALL,
+        }
       );
       return tools;
     },

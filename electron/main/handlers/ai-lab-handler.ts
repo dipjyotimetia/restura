@@ -53,10 +53,17 @@ const log = createLogger('ai-lab');
 // Per-webContents budget for Playground streams (a handful of models at a time).
 const streamRateLimiter = createKeyedRateLimiter(300, 60_000);
 // `complete` is throttled primarily by COMPLETE_CONCURRENCY (the real bound); this
-// per-minute ceiling sits well ABOVE the semaphore's sustainable throughput so it
-// never trips a legitimate eval run — it only stops a runaway/compromised renderer
-// from firing unbounded completes.
+// per-minute ceiling is an abuse guard for REMOTE endpoints only — it stops a
+// runaway/compromised renderer from firing unbounded paid/cloud completes. A call
+// is counted when it takes a concurrency slot (not at submission), so a large
+// eval queued behind the semaphore does not burn the budget while it waits, and a
+// call the limiter rejects is not counted at all. Local runtimes (local kind at a
+// loopback/RFC1918 address, the same rule as the secret check) are exempt: a fast
+// local model can legitimately exceed any fixed per-minute count, and the
+// semaphore still bounds them.
 const completeRateLimiter = createKeyedRateLimiter(1200, 60_000);
+const COMPLETE_RATE_LIMITED =
+  'Rate limited: too many remote AI Lab completions in the last minute. Slow down.';
 // Discovery is user-initiated (click "test connection" / "refresh models"); a modest
 // cap is plenty and bounds a renderer probing arbitrary hosts in a tight loop.
 const discoveryRateLimiter = createKeyedRateLimiter(60, 60_000);
@@ -309,12 +316,6 @@ export function registerAiLabHandlers(): void {
     const parsed = AiLabCompleteSchema.safeParse(raw);
     if (!parsed.success) return { ok: false as const, error: z.prettifyError(parsed.error) };
     const senderId = event.sender.id;
-    // The concurrency semaphore (COMPLETE_CONCURRENCY) is the real throttle for
-    // eval fan-out; completeRateLimiter is only a high abuse ceiling that sits
-    // above sustainable throughput, so it won't spuriously fail a legitimate run.
-    if (!completeRateLimiter.check(senderId)) {
-      return { ok: false as const, error: 'Rate limited. Slow down.' };
-    }
     const data = parsed.data;
     const abort = new AbortController();
     const activeComplete = { webContentsId: senderId, abort };
@@ -339,14 +340,21 @@ export function registerAiLabHandlers(): void {
 
     let slotAcquired = false;
     try {
+      // The slot is taken before address resolution so the semaphore bounds the
+      // whole call (DNS included) and the rate limit counts running calls only.
+      await completeSlots.acquire(abort.signal);
+      slotAcquired = true;
+      if (abort.signal.aborted) return { ok: false as const, error: 'Operation cancelled.' };
       const { fetcher, resolvedAddress } = await buildSafeFetcher(
         data.provider,
         data.baseUrlOverride
       );
       if (abort.signal.aborted) return { ok: false as const, error: 'Operation cancelled.' };
-      await completeSlots.acquire(abort.signal);
-      slotAcquired = true;
-      if (abort.signal.aborted) return { ok: false as const, error: 'Operation cancelled.' };
+      // Locality from the pinned address, never a renderer flag (see effectiveRawMode).
+      const local = effectiveRawMode(false, data.provider, resolvedAddress);
+      if (!local && !completeRateLimiter.check(senderId)) {
+        return { ok: false as const, error: COMPLETE_RATE_LIMITED };
+      }
       const result = await runToCompletion(
         { ...buildSpec(data, resolvedAddress), signal: abort.signal },
         fetcher,

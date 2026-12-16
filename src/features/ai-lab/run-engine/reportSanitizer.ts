@@ -1,4 +1,6 @@
 import { redactBody, redactHeaders } from '@shared/protocol/ai/redaction';
+import { compactRunForStorage } from '../store/useEvalRunStore';
+import type { EvalRun } from '../types';
 import type { AiLabReportEnvelope } from './reportEnvelope';
 
 export const MAX_AGENT_REPORT_BYTES = 2 * 1024 * 1024;
@@ -64,6 +66,64 @@ export function sanitizeArenaReportForPersistence(
   envelope: Extract<AiLabReportEnvelope, { kind: 'arena' }>
 ): Extract<AiLabReportEnvelope, { kind: 'arena' }> {
   return sanitizeValue(envelope, AGGRESSIVE_CONTENT_CHARS) as typeof envelope;
+}
+
+/**
+ * Eval reports carry model output and, for `http-exec` targets, upstream
+ * response bodies that can hold tokens (`access_token`, cookies, signed URLs).
+ * Compact to the storage budgets first (bounded size), then run the same
+ * redaction as agent reports. Used for persisted reports and the pending
+ * live fallback alike.
+ */
+export function sanitizeEvalReportForPersistence(
+  envelope: Extract<AiLabReportEnvelope, { kind: 'eval' }>
+): Extract<AiLabReportEnvelope, { kind: 'eval' }> {
+  return sanitizeValue(
+    { ...envelope, payload: compactRunForStorage(envelope.payload) },
+    MAX_CONTENT_CHARS
+  ) as typeof envelope;
+}
+
+/** Compacted, redacted copy of an eval run for CSV / JSON / Markdown export. */
+export function sanitizeEvalRunForExport(run: EvalRun): EvalRun {
+  return sanitizeValue(compactRunForStorage(run), MAX_CONTENT_CHARS) as EvalRun;
+}
+
+/**
+ * Thrown by `saveRunReport` when the report being saved does not survive
+ * retention (it alone exceeds its kind's byte budget, or is older than every
+ * retained report). The caller keeps its pending copy instead of linking to a
+ * report that was never stored.
+ */
+export class ReportNotRetainedError extends Error {
+  constructor() {
+    super('The report exceeds the storage budget and was not saved');
+    this.name = 'ReportNotRetainedError';
+  }
+}
+
+/** The persisted form of any report kind: compacted (eval) and redacted. */
+export function sanitizeReportForPersistence(report: AiLabReportEnvelope): AiLabReportEnvelope {
+  if (report.kind === 'agent-suite') return sanitizeAgentSuiteReportForPersistence(report);
+  if (report.kind === 'arena') return sanitizeArenaReportForPersistence(report);
+  return sanitizeEvalReportForPersistence(report);
+}
+
+/**
+ * Sanitize `report`, add it to `existing` and apply retention. Throws
+ * ReportNotRetainedError when retention drops the report being saved (over its
+ * kind's byte budget), so `saveRunReport` fails instead of reporting success
+ * for a report the UI would then link to but that was never stored.
+ */
+export function retainSavedReport(
+  existing: Record<string, AiLabReportEnvelope>,
+  report: AiLabReportEnvelope,
+  limits: Partial<ReportRetentionLimits> = {}
+): Record<string, AiLabReportEnvelope> {
+  const safe = sanitizeReportForPersistence(report);
+  const reports = retainAgentReports({ ...existing, [safe.id]: safe }, limits);
+  if (!(safe.id in reports)) throw new ReportNotRetainedError();
+  return reports;
 }
 
 export interface ReportRetentionLimits {
