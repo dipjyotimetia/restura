@@ -21,6 +21,7 @@ export default defineConfig({
       'electron/main/__tests__/secret-handle-store.test.ts',
       'electron/main/__tests__/http-execution-policy.test.ts',
       'electron/main/__tests__/http-handler*.test.ts',
+      'electron/main/__tests__/http-secure-connection*.test.ts',
       'electron/main/ipc/__tests__/**/*.test.ts',
       'electron/main/ipc/validators/__tests__/**/*.test.ts',
       'electron/main/__tests__/startup-resilience.test.ts',
