@@ -71,11 +71,25 @@ function backupName(base: string, when: Date): string {
 function backupUnreadableFile(file: string): void {
   const dir = path.dirname(file);
   const base = path.basename(file, path.extname(file));
+  const prefix = `${base}.corrupt-`;
+  const listBackups = () =>
+    fs
+      .readdirSync(dir)
+      .filter((f) => f.startsWith(prefix) && f.endsWith('.json'))
+      .sort();
+  const newest = listBackups().at(-1);
   let when = new Date();
-  // Fixed-width timestamps sort chronologically; bump the ms on collision so
-  // ordering (and therefore pruning) stays correct and nothing is overwritten.
-  while (fs.existsSync(path.join(dir, backupName(base, when)))) {
-    when = new Date(when.getTime() + 1);
+  // Fixed-width timestamps sort chronologically. Bump the ms until the name
+  // sorts after every existing backup: several resets in one millisecond (or a
+  // pruned earlier name) must not reuse a slot that sorts as the oldest, or
+  // pruning would delete the newest backup.
+  if (newest !== undefined && backupName(base, when) <= newest) {
+    const stamp = newest.slice(prefix.length, -'.json'.length);
+    // `2026-12-16T13-50-53-769Z` back to `2026-12-16T13:50:53.769Z`.
+    const iso = stamp.replace(/T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/, 'T$1:$2:$3.$4Z');
+    const last = Date.parse(iso);
+    when = new Date((Number.isNaN(last) ? when.getTime() : last) + 1);
+    while (backupName(base, when) <= newest) when = new Date(when.getTime() + 1);
   }
   const target = backupName(base, when);
   fs.renameSync(file, path.join(dir, target));
@@ -87,11 +101,7 @@ function backupUnreadableFile(file: string): void {
   }
   log.warn('unreadable store file preserved before reset', { store: base, backup: target });
 
-  const prefix = `${base}.corrupt-`;
-  const existing = fs
-    .readdirSync(dir)
-    .filter((f) => f.startsWith(prefix) && f.endsWith('.json'))
-    .sort();
+  const existing = listBackups();
   for (const old of existing.slice(0, Math.max(0, existing.length - MAX_CORRUPT_BACKUPS))) {
     try {
       fs.unlinkSync(path.join(dir, old));

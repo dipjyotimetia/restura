@@ -73,6 +73,22 @@ describe('createResilientStore', () => {
     expect(contents).toEqual(seen.slice(-MAX_CORRUPT_BACKUPS));
   });
 
+  it('names a new backup after every existing one, so pruning keeps it', () => {
+    // A backup already sorts after "now" (several resets in one millisecond,
+    // or a clock step back). The new backup must still sort newest.
+    for (const stamp of ['2099-01-01T00-00-00-000Z', '2099-01-01T00-00-00-001Z']) {
+      fs.writeFileSync(path.join(dir, `d.corrupt-${stamp}.json`), `old ${stamp}`);
+    }
+    for (let i = 0; i < MAX_CORRUPT_BACKUPS; i++) {
+      fs.writeFileSync(path.join(dir, 'd.json'), `{ bad ${i}`);
+      createResilientStore({ name: 'd', cwd: dir });
+    }
+    const files = backups('d');
+    expect(files).toHaveLength(MAX_CORRUPT_BACKUPS);
+    const contents = files.map((f) => fs.readFileSync(path.join(dir, f), 'utf8'));
+    expect(contents).toEqual(['{ bad 0', '{ bad 1', '{ bad 2']);
+  });
+
   it('does not touch other stores backups', () => {
     fs.writeFileSync(path.join(dir, 'other.corrupt-2020-01-01T00-00-00-000Z.json'), 'x');
     fs.writeFileSync(path.join(dir, 'c.json'), '{ bad');
