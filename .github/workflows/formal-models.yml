@@ -1,0 +1,60 @@
+name: Formal models
+
+# Checks the Quint learning models in docs/learning/models: typecheck, the
+# `quint test` scenarios, and exhaustive TLC model checking through
+# `quint verify --backend tlc`, including the two negative controls that must
+# fail. See scripts/check-quint-models.mjs and docs/learning/models/README.md.
+# Run the same check locally:
+#   npm ci --prefix .github/tools/quint --ignore-scripts && npm run models:check
+
+on:
+  pull_request:
+    paths:
+      - "docs/learning/models/**"
+      - "scripts/check-quint-models.mjs"
+      - ".github/tools/quint/**"
+      - ".github/workflows/formal-models.yml"
+  push:
+    branches: [main]
+    paths:
+      - "docs/learning/models/**"
+      - "scripts/check-quint-models.mjs"
+      - ".github/tools/quint/**"
+      - ".github/workflows/formal-models.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  quint:
+    name: Quint models
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node-npm
+        with:
+          node-version-file: ".nvmrc"
+          cache: ""
+
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Install the pinned Quint CLI
+        # Lockfile-pinned (.github/tools/quint); no install scripts run.
+        run: npm ci --prefix .github/tools/quint --ignore-scripts --no-audit --no-fund
+
+      - name: Check the models
+        # The script downloads the pinned Apalache release Quint runs and
+        # checks its SHA-256 before unpacking it.
+        run: node scripts/check-quint-models.mjs

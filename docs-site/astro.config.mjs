@@ -210,7 +210,7 @@ export default defineConfig({
                 { label: 'Streaming protocols', slug: 'architecture/learning/streams' },
                 { label: 'AI assistant and AI Lab', slug: 'architecture/learning/ai-lab' },
                 { label: 'Shared features', slug: 'architecture/learning/shared-features' },
-                { label: 'Run the TLA+ models', slug: 'architecture/learning/model-checking' },
+                { label: 'Run the Quint models', slug: 'architecture/learning/model-checking' },
               ],
             },
             { label: 'Shared protocol layer', slug: 'architecture/shared-protocol' },

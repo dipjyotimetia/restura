@@ -103,3 +103,6 @@ extension/chrome/dist
 # Mutation testing (npm run mutation:changed)
 /.stryker-tmp/
 /vitest.mutation.config.mts
+
+# Quint/Apalache output from `quint verify` (docs/learning/models)
+_apalache-out/

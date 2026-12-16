@@ -78,6 +78,7 @@
     "capabilities:matrix": "node scripts/generate-capability-matrix.mjs",
     "capabilities:check": "node scripts/generate-capability-matrix.mjs --check",
     "architecture:check": "node scripts/check-architecture.mts",
+    "models:check": "node scripts/check-quint-models.mjs",
     "architecture:tighten": "node scripts/tighten-architecture.mts",
     "skills:report": "node scripts/skill-usage-report.mjs",
     "metrics:snapshot": "node scripts/skill-usage-report.mjs --snapshot",
