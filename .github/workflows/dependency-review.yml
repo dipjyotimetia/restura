@@ -47,9 +47,13 @@ jobs:
           # .github/tools/publish (vsce, ovsx, chrome-webstore-upload-cli) and
           # .github/tools/cyclonedx (release SBOM generator). Most already
           # sat in the root tree via the VS Code extension's @vscode/vsce.
+          # @informalsystems/quint (.github/tools/quint, the learning-model
+          # checker) is Apache-2.0 but declares it as "Apache 2.0", which is
+          # not an SPDX id.
           # Add a package here only when it is used solely by such a tool.
           allow-dependencies-licenses: >-
             pkg:npm/nan,
+            pkg:npm/%40informalsystems/quint,
             pkg:npm/normalize-package-data,
             pkg:npm/spdx-exceptions,
             pkg:npm/uri-js,

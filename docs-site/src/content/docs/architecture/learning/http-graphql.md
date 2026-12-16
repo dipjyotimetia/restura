@@ -82,18 +82,17 @@ A useful distinction is *operation semantics* versus *wire framing*. [The GraphQ
 
 For actual versioned limits, private-network defaults, proxy and mTLS caveats, use [the capability matrix][capabilities]. For relay route controls, read [the Hono app registration][worker-app] before the handler. For the Desktop architecture, read the [HTTP IPC registration][desktop-http] before assuming equivalent support on the other three runtimes.
 
-## 5. Check tab ownership with TLA+
+## 5. Check tab ownership with Quint
 
-[HttpSend.tla and HttpSend.cfg](https://github.com/dipjyotimetia/restura/tree/main/docs/learning/models) are executable learning artifacts, not generated from TypeScript. Follow [the TLC setup](/architecture/learning/model-checking/) to set the absolute path to the jar outside the checkout. From the repository root:
+[HttpSend.qnt](https://github.com/dipjyotimetia/restura/tree/main/docs/learning/models) is an executable learning artifact in [Quint](https://github.com/quint-co/quint), not generated from TypeScript. Follow [the model-checking setup](/architecture/learning/model-checking/) to install the pinned Quint CLI and Java. Then, from `docs/learning/models`:
 
 ```sh
-cd docs/learning/models
-tmp=$(mktemp -d)
-java -cp "$TLA2TOOLS_JAR" tlc2.TLC -workers 1 -metadir "$tmp/HttpSend" \
-  -config HttpSend.cfg HttpSend.tla
+quint verify HttpSend.qnt --main HttpSendSafe --backend tlc \
+  --invariants TypeOK SlotOwnership HistoryRespectsAbort NoStaleView
+quint test HttpSend.qnt --main HttpSendSafe --backend typescript
 ```
 
-TLC checks two tabs and three unique send identities. `pending[t]` models the controller latch; `live[t]` models the stream callback; `owner[s]` is the originating tab captured at start; `view[t]` stores the currently displayed **buffered** response identity, not stream rendering. A pending cancel marks a send aborted and keeps its slot until cleanup. Stream cancellation removes the active callback immediately, leaving old async work to unwind. A new stream can open before that old cleanup. `AbortCleanup` changes a slot only when it still points to the old send. `ContractDone` attaches only to the response still displayed, so a new response can make a late contract reply stale. In the model a stale attempt can stutter rather than requiring explicit “late error” bookkeeping.
+The `HttpSendSafe` instance checks two tabs and three unique send identities. `pending.get(t)` models the controller latch; `live.get(t)` models the stream callback; `owner.get(s)` is the originating tab captured at start; `view.get(t)` stores the currently displayed **buffered** response identity, not stream rendering. A pending cancel marks a send aborted and keeps its slot until cleanup. Stream cancellation removes the active callback immediately, leaving old async work to unwind. A new stream can open before that old cleanup. `AbortCleanup` changes a slot only when it still points to the old send. `ContractDone` attaches only to the response still displayed, so a new response can make a late contract reply stale. In the model a stale attempt is simply not enabled rather than requiring explicit “late error” bookkeeping. The `quint test` scenarios replay three of these cases: a late contract reply after a newer response, an old stream's cleanup after a new stream opened, and a result arriving after its tab closed.
 
 | Checked property | Why it matters |
 | --- | --- |
@@ -102,9 +101,9 @@ TLC checks two tabs and three unique send identities. `pending[t]` models the co
 | `HistoryRespectsAbort` | An aborted send cannot appear as finished history. |
 | `NoStaleView` | Buffered results belong to the originating open tab; a contract annotation can belong only to the response still displayed there. |
 
-The model deliberately allows all tabs to close, with no more sends; the config disables deadlock checking for this finite teaching scenario. No liveness or fairness is claimed. There is no socket, timer, real wire auth, interceptor, cookie jar, script evaluator, URL selector, or GraphQL state machine. Stream setup and actual response/error transitions are abstracted. A cancelled request may already have affected the server; only the modeled UI/history commit is forbidden. Working within this bound does not prove the product implements the model. Keep the TypeScript regression cases alongside it.
+The model deliberately allows all tabs to close, with no more sends; deadlock checking is off for this finite teaching scenario. No liveness or fairness is claimed. There is no socket, timer, real wire auth, interceptor, cookie jar, script evaluator, URL selector, or GraphQL state machine. Stream setup and actual response/error transitions are abstracted. A cancelled request may already have affected the server; only the modeled UI/history commit is forbidden. Working within this bound does not prove the product implements the model. Keep the TypeScript regression cases alongside it.
 
-**Exercise:** in a temporary copy only, change the last `live'` update in `AbortCleanup` to clear the tab unconditionally. Run TLC again. Look for an interleaving in which A's old stream releases its loading latch, a new stream takes the tab, and A's cleanup removes the new stream's slot. Explain why checking only the tab ID is not enough. Then read the owner check in [the active stream store][active-stream].
+**Exercise:** in a temporary copy only, change the `live'` update in `AbortCleanup` to clear the tab unconditionally (`live' = live.set(t, None)`). Run `quint verify` again with `--invariant SlotOwnership`. Look for an interleaving in which A's old stream releases its loading latch, a new stream takes the tab, and A's cleanup removes the new stream's slot. Explain why checking only the tab ID is not enough. Then read the owner check in [the active stream store][active-stream].
 
 ### What to read next
 

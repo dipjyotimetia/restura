@@ -1,16 +1,19 @@
 ---
-title: Run the Restura TLA+ learning models
+title: Run the Restura Quint learning models
 description: Check four bounded Restura state machines and inspect two deliberately failing controls.
 ---
 
 A useful model is smaller than the thing it describes. These examples sample four hard boundaries from the code: owning a tab's send slot, fencing stale stream events, authorising an agent tool action, and publishing a collection revision without overwriting a newer write. **They check the abstraction, not the TypeScript implementation.** Use the linked code and tests for the latter.
 
-## Read one transition before running TLC
+The models are written in [Quint](https://github.com/quint-co/quint), a specification language with TLA+ semantics and a typed, programming-style syntax.
 
-- **State** is the information that matters to the question. In a stream model that is the current owner, pending callbacks and which callbacks reached the view, not a TCP packet.
-- **Init** tells TLC where to start. **Next** lists the actions that can occur; the checker explores eligible orderings rather than playing one hand-written scenario.
-- An **invariant** must hold in every reachable state of this finite configuration. A **counterexample** is an ordering that breaks one. It is typically more useful than a screenshot of the happy path.
-- **Liveness** asks whether something eventually happens. The configurations here check safety, not fairness, eventual replies, recovery time, or throughput. Intentional terminal/stuttering states are allowed; deadlock checking is disabled explicitly.
+## Read one transition before running the checker
+
+- **State** is the information that matters to the question, declared with `var`. In a stream model that is the current owner, pending callbacks and which callbacks reached the view, not a TCP packet.
+- **`init`** tells the checker where to start. **`step`** lists the actions that can occur; the checker explores eligible orderings rather than playing one hand-written scenario.
+- An **invariant** (a `val` such as `NoStale`) must hold in every reachable state of this finite configuration. A **counterexample** is an ordering that breaks one. It is typically more useful than a screenshot of the happy path.
+- A **`run`** is a fixed scenario that `quint test` replays. Each model keeps the lesson's key interleaving as a test, so the safe and broken instances show their difference without a search.
+- **Liveness** asks whether something eventually happens. These checks cover safety, not fairness, eventual replies, recovery time, or throughput. Intentional terminal states are allowed; deadlock checking is off.
 
 | Model | Checked claim | What the model leaves out |
 | --- | --- | --- |
@@ -23,38 +26,39 @@ The HTTP and stream chapters tie the identity model to the code; the AI Lab chap
 
 ## Run the safe and broken configurations
 
-Use Java 21 or a compatible Java runtime and [TLC from the official TLA+ tools release](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0). See [the command-line documentation](https://github.com/tlaplus/tlaplus/blob/master/USE.md). Clone the repository and follow the [model directory instructions](https://github.com/dipjyotimetia/restura/tree/main/docs/learning/models). The jar stays outside the repo; nothing here starts Restura, contacts an upstream service, or needs credentials.
+You need Node.js and Java 17 or later. Clone the repository; nothing here starts Restura, contacts an upstream service, or needs credentials. From the repository root:
+
+```sh
+npm ci --prefix .github/tools/quint --ignore-scripts   # the pinned Quint CLI
+npm run models:check
+```
+
+The script typechecks every model, runs its `quint test` scenarios, and model-checks each invariant exhaustively with `quint verify --backend tlc`. Quint compiles the spec to TLA+ through Apalache, which the script downloads from a pinned release and checks against its SHA-256, then runs TLC on it. CI runs the same script whenever a model changes. See [the model directory instructions](https://github.com/dipjyotimetia/restura/tree/main/docs/learning/models) to run one model by hand.
+
+Reference check (Quint 0.35.0, Apalache 0.62.4, Java 21). The counts match the earlier TLA+ versions of these models exactly, and the script fails if they drift:
+
+| Instance | Generated states | Distinct states | Result |
+| --- | ---: | ---: | --- |
+| HttpSendSafe | 299,125 | 55,986 | Invariants hold |
+| StreamSessionSafe | 113 | 43 | Invariants hold |
+| AgentRunSafe | 18 | 12 | Invariants hold |
+| CollectionSyncSafe | 2,075 | 682 | Invariants hold |
+
+The negative controls are separate instance modules in the same files: `StreamSessionBroken` and `CollectionSyncBroken`. Both are **supposed** to end with a counterexample, not a parse or type error:
 
 ```sh
 cd docs/learning/models
-# Set TLA2TOOLS_JAR to the absolute path of the official tla2tools.jar first.
-(
-set -e
-: "${TLA2TOOLS_JAR:?Set the absolute path to the TLC jar first}"
-tmp=$(mktemp -d)
-for model in HttpSend StreamSession AgentRun CollectionSync; do
-  java -cp "$TLA2TOOLS_JAR" tlc2.TLC -workers 1 -metadir "$tmp/$model" \
-    -config "$model.cfg" "$model.tla"
-done
-)
+quint verify StreamSession.qnt --main StreamSessionBroken --backend tlc --invariant NoStale
+quint verify CollectionSync.qnt --main CollectionSyncBroken --backend tlc --invariant NoStaleWrite
 ```
 
-Verified reference check (one worker, Java 21, TLC from release tag v1.8.0):
+1. **Stream fence off:** Start → queue A's callback → replace A with B → deliver A. Expect `NoStale` to fail. The `supersededCallback` run replays exactly this. Translate it into a manager regression: observe both resulting B status and visible frames, not status alone.
+2. **Compare condition off:** A and B both read revision 1; A publishes; B publishes from its stale read. Expect `NoStaleWrite` to fail; the `racingWriters` run sets it up. Translate this into a guarded adapter test: the stale writer receives a conflict, not a successful overwrite.
 
-| Configuration | Generated states | Distinct states | Result |
-| --- | ---: | ---: | --- |
-| HttpSend | 299,125 | 55,986 | Invariants hold |
-| StreamSession | 113 | 43 | Invariants hold |
-| AgentRun | 18 | 12 | Invariants hold |
-| CollectionSync | 2,075 | 682 | Invariants hold |
-
-For the negative controls, use the same command with `-config StreamSessionBroken.cfg StreamSession.tla` or `-config CollectionSyncBroken.cfg CollectionSync.tla` and a fresh metadata directory. Add `-noGenerateSpecTE` to keep trace-exploration files out of the checkout. Both are **supposed** to return nonzero with an invariant violation, not a parser error:
-
-1. **Stream fence off:** Start → queue A's callback → replace A with B → deliver A. Expect `NoStale` to fail. Translate this into a manager regression: observe both resulting B status and visible frames, not status alone.
-2. **Compare condition off:** A and B both read revision 1; A publishes; B publishes from its stale read. Expect `NoStaleWrite` to fail. Translate this into a guarded adapter test: the stale writer receives a conflict, not a successful overwrite.
+For quick exploration, `quint run <file> --main <instance> --invariant <name>` simulates random traces. It is fast but samples; only `quint verify` covers every reachable state.
 
 ## When to extend a model
 
-Add a state or transition only when it answers a specific unanswered question. If you want to know whether a retry after cancellation can append a live frame, keep the owner and actual write separate. If you want to know whether the UI stays responsive under a burst, this model is not the right evidence: use a bounded runtime test and measure it.
+Add a state or transition only when it answers a specific unanswered question. If you want to know whether a retry after cancellation can append a live frame, keep the owner and actual write separate. If you want to know whether the UI stays responsive under a burst, this model is not the right evidence: use a bounded runtime test and measure it. When you change a model, update its expected state count in `scripts/check-quint-models.mjs` and say why in the pull request.
 
 [Return to the architecture learning map](/architecture/learning/).

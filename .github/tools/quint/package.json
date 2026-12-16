@@ -1,0 +1,11 @@
+{
+  "name": "restura-ci-tool-quint",
+  "private": true,
+  "description": "Lockfile-pinned Quint CLI for the formal learning models in docs/learning/models (checked by scripts/check-quint-models.mjs). Bump the version here and regenerate package-lock.json with: npm install --package-lock-only --engine-strict=false --ignore-scripts. The Apalache release Quint runs is pinned, with its SHA-256, in that script.",
+  "dependencies": {
+    "@informalsystems/quint": "0.35.0"
+  },
+  "allowScripts": {
+    "protobufjs": false
+  }
+}

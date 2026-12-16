@@ -8,6 +8,6 @@ The [published learning map](https://docs.restura.dev/architecture/learning/) gr
 - [WebSocket, Socket.IO, SSE, Kafka and MQTT](../../docs-site/src/content/docs/architecture/learning/streams.md)
 - [AI assistant and AI Lab](../../docs-site/src/content/docs/architecture/learning/ai-lab.md)
 - [Collections, workflows and shared features](../../docs-site/src/content/docs/architecture/learning/shared-features.md)
-- [Run the TLA+ models locally](models/README.md)
+- [Run the Quint models locally](models/README.md)
 
 The code-backed chapters and small checked models are learning aids, not a production correctness certification.

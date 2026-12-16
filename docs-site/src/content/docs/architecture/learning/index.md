@@ -1,6 +1,6 @@
 ---
 title: Learn Restura with state machines
-description: Follow requests, stream sessions, AI runs and collection data through Restura, then check small TLA+ models.
+description: Follow requests, stream sessions, AI runs and collection data through Restura, then check small Quint models.
 ---
 
 Follow a request, stream, or AI run from the UI to the code that owns it. Each chapter pairs a real execution path with an exercise you can run without a paid API or production broker.
@@ -12,7 +12,7 @@ Follow a request, stream, or AI run from the UI to the code that owns it. Each c
 - **What survives a reconnect?** Read [WebSocket, Socket.IO, SSE, Kafka and MQTT](/architecture/learning/streams/). Cancel A, open B, and predict what happens to a late frame for A.
 - **Where does a prompt turn into an action?** Read [AI assistant and AI Lab](/architecture/learning/ai-lab/). In a mocked tool trial, identify the approval, the effect, and the grade.
 - **What gets saved, shared, synced, or reported?** Read [shared features and workflows](/architecture/learning/shared-features/). Walk through an import loss, a script refusal, or two writers of the same revision.
-- **What breaks if I remove a guard?** [Run the TLA+ models](/architecture/learning/model-checking/) with a deliberately broken configuration and compare the counterexample with the implementation.
+- **What breaks if I remove a guard?** [Run the Quint models](/architecture/learning/model-checking/) with a deliberately broken configuration and compare the counterexample with the implementation.
 
 Code links are pinned to [Restura main at 278b480](https://github.com/dipjyotimetia/restura/tree/278b480b421ff06d586c42433f4b1a759f29619d). The [capability matrix](/reference/capability-matrix/) describes current platform support. The chapters describe the pinned baseline, not roadmap work or a production security proof.
 

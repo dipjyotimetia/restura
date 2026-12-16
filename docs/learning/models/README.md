@@ -1,23 +1,40 @@
 # Restura formal learning examples
 
-The code-based [learning guide](../../../docs-site/src/content/docs/architecture/learning/index.md) covers all Restura protocols, AI Lab and shared features. These four finite models teach selected boundaries; they do not model-check the production TypeScript.
+The code-based [learning guide](../../../docs-site/src/content/docs/architecture/learning/index.md) covers all Restura protocols, AI Lab and shared features. These four finite [Quint](https://github.com/quint-co/quint) models teach selected boundaries; they do not model-check the production TypeScript.
 
-Download the official [TLA+ tools v1.8.0](https://github.com/tlaplus/tlaplus/releases/tag/v1.8.0) `tla2tools.jar` and use Java 21 or a compatible runtime. Keep the jar outside this repository. See [tool usage](https://github.com/tlaplus/tlaplus/blob/master/USE.md).
+| File | Safe instance | Negative control |
+| --- | --- | --- |
+| `HttpSend.qnt` | `HttpSendSafe` | none |
+| `StreamSession.qnt` | `StreamSessionSafe` | `StreamSessionBroken` (violates `NoStale`) |
+| `AgentRun.qnt` | `AgentRunSafe` | none |
+| `CollectionSync.qnt` | `CollectionSyncSafe` | `CollectionSyncBroken` (violates `NoStaleWrite`) |
 
-Starting in this directory, set `TLA2TOOLS_JAR` to the jar's absolute path, then run:
+Each file holds one parameterised module, plus instance modules that fix its constants (the old TLC `.cfg` files) and carry `quint test` scenarios.
+
+## Run every check
+
+You need Node.js and Java 17 or later. From the repository root:
 
 ```sh
-(
-set -e
-: "${TLA2TOOLS_JAR:?Set the absolute path to the TLC jar first}"
-tmp=$(mktemp -d)
-for model in HttpSend StreamSession AgentRun CollectionSync; do
-  java -cp "$TLA2TOOLS_JAR" tlc2.TLC -workers 1 -metadir "$tmp/$model" \
-    -config "$model.cfg" "$model.tla"
-done
-)
+npm ci --prefix .github/tools/quint --ignore-scripts
+npm run models:check
 ```
 
-Expected successes at the checked bounds: HttpSend 55,986 distinct states, StreamSession 43, AgentRun 12, CollectionSync 682. For exercises, use `StreamSessionBroken.cfg` with `StreamSession.tla` or `CollectionSyncBroken.cfg` with `CollectionSync.tla`. They intentionally violate `NoStale` and `NoStaleWrite` respectively. A parser error is not a passing negative control.
+`scripts/check-quint-models.mjs` typechecks each model, runs its tests, and model-checks every invariant exhaustively with `quint verify --backend tlc`, which compiles the spec to TLA+ through Apalache and runs TLC on it. It downloads the pinned Apalache release and checks its SHA-256 first. The safe instances must hold and reach exactly these distinct state counts, the same as the original TLA+ models: HttpSend 55,986, StreamSession 43, AgentRun 12, CollectionSync 682. Both negative controls must end in a counterexample; a parse or type error fails the check. CI runs the same script (`.github/workflows/formal-models.yml`).
 
-Use a fresh `-metadir` when changing configurations; `-noGenerateSpecTE` avoids writing trace-exploration files into this folder during failing controls. All models model safety at finite bounds and allow terminal stuttering; no liveness or production coverage claim. Native/browser integration, auth, scripts, persistence recovery, real provider execution, transport fidelity and runtime performance need separate tests.
+## Run one model by hand
+
+With the pinned CLI on PATH (`export PATH="$PWD/.github/tools/quint/node_modules/.bin:$PATH"`), from this directory:
+
+```sh
+quint typecheck StreamSession.qnt
+quint test StreamSession.qnt --main StreamSessionSafe --backend typescript
+quint verify StreamSession.qnt --main StreamSessionSafe --backend tlc \
+  --invariants TypeOK NoStale CurrentVisible
+quint verify StreamSession.qnt --main StreamSessionBroken --backend tlc --invariant NoStale
+quint run StreamSession.qnt --main StreamSessionBroken --invariant NoStale --max-steps 10
+```
+
+The last two are supposed to fail with a counterexample. `quint run` is a random simulator: quick for exploring, but only `quint verify` covers every reachable state. `quint verify` writes `_apalache-out/` into the working directory; delete it afterwards.
+
+All models check safety at finite bounds and allow terminal states (TLC's deadlock check is off); no liveness or production coverage claim. Native/browser integration, auth, scripts, persistence recovery, real provider execution, transport fidelity and runtime performance need separate tests.
