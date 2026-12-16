@@ -43,8 +43,9 @@ test('every model file exists and declares the modules and invariants the checke
     for (const main of mains) assert.match(source, new RegExp(`^module ${main} \\{`, 'm'), main);
     const invariants = [
       ...model.safe.flatMap((c) => c.invariants),
-      ...model.broken.map((c) => c.violates),
+      ...model.broken.flatMap((c) => [c.violates, ...c.holds]),
     ];
-    for (const name of invariants) assert.match(source, new RegExp(`^  val ${name} =`, 'm'), name);
+    for (const name of invariants)
+      assert.match(source, new RegExp(`^\\s*(?:pure\\s+)?val\\s+${name}\\s*=`, 'm'), name);
   }
 });

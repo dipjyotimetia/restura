@@ -20,7 +20,7 @@ npm ci --prefix .github/tools/quint --ignore-scripts
 npm run models:check
 ```
 
-`scripts/check-quint-models.mjs` typechecks each model, runs its tests, and model-checks every invariant exhaustively with `quint verify --backend tlc`, which compiles the spec to TLA+ through Apalache and runs TLC on it. It downloads the pinned Apalache release and checks its SHA-256 first. The safe instances must hold and reach exactly these distinct state counts, the same as the original TLA+ models: HttpSend 55,986, StreamSession 43, AgentRun 12, CollectionSync 682. Both negative controls must end in a counterexample; a parse or type error fails the check. CI runs the same script (`.github/workflows/formal-models.yml`).
+`scripts/check-quint-models.mjs` typechecks each model, runs its tests, and model-checks every invariant exhaustively with `quint verify --backend tlc`, which compiles the spec to TLA+ through Apalache and runs TLC on it. It downloads the pinned Apalache release and checks its SHA-256 first. The safe instances must hold and reach exactly these distinct state counts, the same as the original TLA+ models: HttpSend 55,986, StreamSession 43, AgentRun 12, CollectionSync 682. Both negative controls must end in a counterexample for their named invariant while `TypeOK` still holds; a parse or type error fails the check. CI runs the same script (`.github/workflows/formal-models.yml`).
 
 ## Run one model by hand
 
@@ -32,9 +32,9 @@ quint test StreamSession.qnt --main StreamSessionSafe --backend typescript
 quint verify StreamSession.qnt --main StreamSessionSafe --backend tlc \
   --invariants TypeOK NoStale CurrentVisible
 quint verify StreamSession.qnt --main StreamSessionBroken --backend tlc --invariant NoStale
-quint run StreamSession.qnt --main StreamSessionBroken --invariant NoStale --max-steps 10
+quint run StreamSession.qnt --main StreamSessionBroken --invariant NoStale --max-steps 10 --backend typescript
 ```
 
-The last two are supposed to fail with a counterexample. `quint run` is a random simulator: quick for exploring, but only `quint verify` covers every reachable state. `quint verify` writes `_apalache-out/` into the working directory; delete it afterwards.
+The last two are supposed to fail with a counterexample. `quint run` is a random simulator: quick for exploring, but only `quint verify` covers every reachable state. `quint verify` writes `_apalache-out/` into the working directory (ignored by git). Each `quint verify` starts an Apalache server on port 8822 unless you pass `--server-endpoint`, so don't run two by hand at once; the script gives each call its own port.
 
 All models check safety at finite bounds and allow terminal states (TLC's deadlock check is off); no liveness or production coverage claim. Native/browser integration, auth, scripts, persistence recovery, real provider execution, transport fidelity and runtime performance need separate tests.

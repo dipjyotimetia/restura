@@ -7,7 +7,8 @@
 // The safe configurations must hold and reach exactly the pinned number of
 // distinct states, so a change that silently shrinks the state space fails.
 // The broken configurations are negative controls: each must produce a
-// counterexample for its named invariant, not a parse or type error.
+// counterexample for its named invariant, not a parse or type error, while
+// their `TypeOK` still holds.
 //
 // Quint comes from the lockfile-pinned folder .github/tools/quint
 // (`npm ci --prefix .github/tools/quint --ignore-scripts`), or from QUINT_BIN.
@@ -19,6 +20,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -37,7 +39,7 @@ export const APALACHE = {
  * Each model file, the instance modules that hold its `quint test` runs, the
  * safe configurations with the distinct-state count TLC reached on the
  * original TLA+ models, and the broken configurations with the invariant
- * each one must violate.
+ * each one must violate and the invariants that must still hold there.
  */
 export const MODELS = [
   {
@@ -62,7 +64,7 @@ export const MODELS = [
         distinctStates: 43,
       },
     ],
-    broken: [{ main: 'StreamSessionBroken', violates: 'NoStale' }],
+    broken: [{ main: 'StreamSessionBroken', violates: 'NoStale', holds: ['TypeOK'] }],
   },
   {
     file: 'AgentRun.qnt',
@@ -80,7 +82,7 @@ export const MODELS = [
         distinctStates: 682,
       },
     ],
-    broken: [{ main: 'CollectionSyncBroken', violates: 'NoStaleWrite' }],
+    broken: [{ main: 'CollectionSyncBroken', violates: 'NoStaleWrite', holds: ['TypeOK'] }],
   },
 ];
 
@@ -156,6 +158,52 @@ function quint(args, cwd) {
   return { status: run.status, output: `${run.stdout}${run.stderr}` };
 }
 
+/**
+ * A free local TCP port. Each `quint verify` starts its own Apalache server
+ * on it, so this run never collides with another one on Apalache's default
+ * port 8822 (two worktrees, or a hand-run `quint verify`).
+ * @returns {Promise<number>}
+ */
+function freePort() {
+  return new Promise((resolve, reject) => {
+    const server = createServer();
+    server.once('error', reject);
+    server.listen(0, '127.0.0.1', () => {
+      const address = server.address();
+      const port = typeof address === 'object' && address ? address.port : 0;
+      server.close(() => (port ? resolve(port) : reject(new Error('No free port'))));
+    });
+  });
+}
+
+/**
+ * Exhaustive TLC check of `invariants` (all must hold) on one instance module.
+ * @param {string} file
+ * @param {string} main
+ * @param {string[]} invariants
+ * @param {string} cwd
+ */
+async function verify(file, main, invariants, cwd) {
+  const port = await freePort();
+  return quint(
+    [
+      'verify',
+      file,
+      '--main',
+      main,
+      '--backend',
+      'tlc',
+      '--apalache-version',
+      APALACHE.version,
+      '--server-endpoint',
+      `localhost:${port}`,
+      '--invariants',
+      ...invariants,
+    ],
+    cwd
+  );
+}
+
 async function main() {
   const java = spawnSync('java', ['-version'], { encoding: 'utf8' });
   if (java.error || java.status !== 0) throw new Error('Java 17 or later must be on PATH.');
@@ -199,21 +247,7 @@ async function main() {
       }
 
       for (const config of model.safe) {
-        const run = quint(
-          [
-            'verify',
-            file,
-            '--main',
-            config.main,
-            '--backend',
-            'tlc',
-            '--apalache-version',
-            APALACHE.version,
-            '--invariants',
-            ...config.invariants,
-          ],
-          work
-        );
+        const run = await verify(file, config.main, config.invariants, work);
         const outcome = verifyOutcome(run.status, run.output);
         const stats = parseTlcStats(run.output);
         const ok = outcome === 'holds' && stats?.distinct === config.distinctStates;
@@ -226,27 +260,21 @@ async function main() {
       }
 
       for (const config of model.broken) {
-        const run = quint(
-          [
-            'verify',
-            file,
-            '--main',
-            config.main,
-            '--backend',
-            'tlc',
-            '--apalache-version',
-            APALACHE.version,
-            '--invariant',
-            config.violates,
-          ],
-          work
-        );
+        const run = await verify(file, config.main, [config.violates], work);
         const outcome = verifyOutcome(run.status, run.output);
         report(
           `${config.main} negative control`,
           outcome === 'violated',
           `${config.violates} ${outcome === 'violated' ? 'violated, as intended' : outcome}`,
           run.output
+        );
+        const rest = await verify(file, config.main, config.holds, work);
+        const restOutcome = verifyOutcome(rest.status, rest.output);
+        report(
+          `${config.main} verify`,
+          restOutcome === 'holds',
+          `${config.holds.join(', ')} ${restOutcome}`,
+          rest.output
         );
       }
     }

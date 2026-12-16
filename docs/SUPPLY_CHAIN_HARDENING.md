@@ -75,8 +75,11 @@ review like any other code.
   `desktop`, `build-cli`, `deploy-web`). PR/push CI does not run it: the npm
   attestations endpoint kept returning non-JSON to GitHub runners.
 - **Pinned CI tools.** Tools that run in CI or release jobs (Claude Code,
-  OpenWiki, the CycloneDX SBOM generator, the marketplace publishers) install
-  from lockfiles under `.github/tools/`, never from a floating `npx` download.
+  OpenWiki, the CycloneDX SBOM generator, the marketplace publishers, Quint)
+  install from lockfiles under `.github/tools/`, never from a floating `npx`
+  download. Quint runs Apalache, which is not an npm package:
+  `scripts/check-quint-models.mjs` downloads the pinned release and checks it
+  against a SHA-256 in that script before unpacking it.
 
 ### Publishing and signing
 

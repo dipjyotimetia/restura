@@ -55,7 +55,7 @@ quint verify CollectionSync.qnt --main CollectionSyncBroken --backend tlc --inva
 1. **Stream fence off:** Start → queue A's callback → replace A with B → deliver A. Expect `NoStale` to fail. The `supersededCallback` run replays exactly this. Translate it into a manager regression: observe both resulting B status and visible frames, not status alone.
 2. **Compare condition off:** A and B both read revision 1; A publishes; B publishes from its stale read. Expect `NoStaleWrite` to fail; the `racingWriters` run sets it up. Translate this into a guarded adapter test: the stale writer receives a conflict, not a successful overwrite.
 
-For quick exploration, `quint run <file> --main <instance> --invariant <name>` simulates random traces. It is fast but samples; only `quint verify` covers every reachable state.
+For quick exploration, `quint run <file> --main <instance> --invariant <name> --backend typescript` simulates random traces. It is fast but samples; only `quint verify` covers every reachable state.
 
 ## When to extend a model
 

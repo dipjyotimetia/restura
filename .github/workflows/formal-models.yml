@@ -40,10 +40,10 @@ jobs:
         with:
           persist-credentials: false
 
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: ./.github/actions/setup-node-npm
         with:
-          node-version-file: .nvmrc
-          package-manager-cache: false
+          node-version-file: ".nvmrc"
+          cache: ""
 
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
