@@ -3,12 +3,28 @@ title: Kafka
 description: Produce and consume Kafka topics with SASL authentication, TLS, and Confluent Schema Registry. Desktop only.
 ---
 
-import { Badge } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
 
-<Badge text="desktop only" variant="caution" /> Kafka needs a long-lived raw TCP session, which a browser page can't open, so it is available only in the [desktop app](/overview/install/).
+<Availability feature="kafka.basic" cli="no" />
+
+Kafka needs a long-lived raw TCP session, which a browser page can't open, so it is available only in the [desktop app](/overview/install/).
 
 <TryIt protocol="kafka" />
+
+## Example
+
+There is no public broker, so this uses [echo-local](/testing/local-stack/), which runs Redpanda in Docker. Start it with `docker compose -f echo-local/docker-compose.yml up -d`, then:
+
+1. Connect to `localhost:9092` with no auth.
+2. Produce to topic `echo`, with key `user-1` and this JSON value:
+
+   ```json
+   { "event": "signup", "plan": "free" }
+   ```
+
+3. Switch to **Consume**, choose the same topic, start from **Earliest**, and the message shows up with its key, partition, offset and timestamp.
+
 
 ## What works
 
@@ -49,7 +65,7 @@ import TryIt from '../../../components/TryIt.astro';
 - **Save to a collection**: **Save to Collection** on a Kafka tab stores a shareable *connection preset* (brokers, auth mode, TLS paths, client id, produce topic / key / payload template / headers, consumer group and topics). Opening it from the sidebar opens this panel prefilled. Passwords, OAuth tokens, and key passphrases stay in the encrypted secret-handle store and are never exported. The main process copies them between the connection and the preset. See [Kafka and MQTT connection presets](/guides/collections/#kafka-and-mqtt-connection-presets).
 - **`{{variables}}`**: bootstrap brokers and the SASL username (at connect), consumer group and topics (at subscribe), and the produced topic, key, value and header names/values (at send) are resolved with the same scopes as HTTP. In **JSON** mode a value substituted inside a string literal is JSON-escaped. Unresolved names are sent literally and flagged in the message log; secret values are masked in the logged copy.
 - **Desktop secret variables**: a variable stored in the OS keychain or an external secret manager can be used in the bootstrap brokers and SASL username, and in a produced message's topic, UTF-8 or schema key and value (JSON-escaped inside a JSON string) and header names / values. The app never reads its value: the token stays `{{name}}` in the message log, the main process puts the value in just before it goes to the broker, and the value is removed from consumed messages, admin results and errors. A variable whose own value spells another secret's `{{token}}` is refused, and an error names the variable, never its value. Consumer groups and topics, Base64 keys / values, and batch, stream and transaction produces don't take secret variables.
-- **Confluent Schema Registry**: point a connection at a registry URL (HTTP Basic or Bearer auth, HTTPS with your custom CA / mTLS); produce schema-encoded **keys and values** by **subject + version** (or `latest`) or by raw schema ID, browse subjects and view schemas, and consume with automatic Avro / Protobuf / JSON decode of both. Follows the Confluent wire format (verified against the official Confluent serializers). See [Schema Registry](#schema-registry).
+- **Confluent Schema Registry**: point a connection at a registry URL (HTTP Basic or Bearer auth, HTTPS with your custom CA / mTLS); produce schema-encoded **keys and values** by **subject + version** (or `latest`) or by raw schema ID, browse subjects and view schemas, and consume with automatic Avro / Protobuf / JSON decode of both. Follows the Confluent wire format (verified against the official Confluent serializers). See [Kafka Schema Registry](/protocols/kafka-schema-registry/).
 
 ## Producing, consuming and administering
 
@@ -80,20 +96,6 @@ import TryIt from '../../../components/TryIt.astro';
   - **Client quotas**: describe, validate and apply the producer byte-rate quota (`producer_byte_rate`) for a user entity.
 
 Writes in the advanced sections need you to type a confirmation phrase such as `ALTER <topic>`, `DELETE RECORDS <topic>`, `CREATE ACL`, `DELETE ACLS`, or `ALTER QUOTAS`. The desktop main process checks the phrase again before it calls the broker. Admin actions run with the connection's own credentials, so the broker's ACLs decide what succeeds.
-
-## Schema Registry
-
-Enable **Schema Registry** on the connection form and enter the registry URL.
-
-- **Auth**: choose **HTTP Basic** (username + password, stored encrypted) or **Bearer token** (for OAuth-fronted registries such as Confluent Cloud with OAuth, Apicurio or Karapace behind a gateway). The bearer token field supports inline entry, a keychain-stored secret handle, or an external secret reference; handles and external references are resolved only in the desktop main process and never reach the renderer. Stored handles must be created from the Kafka token field (they are scoped to Kafka); a handle stored for another feature is refused. Credentials are resolved when you connect, so **reconnect after rotating a stored token**. Credentials are only sent over plain `http://` to a loopback or private-network registry; public registries need `https://`.
-- **TLS**: HTTPS registries use the same TLS selection as the brokers' policy: the host-matched (or global) **custom CA** and **client certificate** (mTLS) from **Settings → Certificates**, plus the **Verify SSL certificates** toggle and TLS version / cipher settings. An active global proxy is not supported for the registry connection and fails the connect rather than bypassing the proxy.
-- **Network policy**: the same as the brokers: the URL as written is checked against the **Settings → Security** localhost / private-network toggles (so a literal private IP needs **Allow private / internal IPs**), and cloud-metadata endpoints are always refused. A registry **hostname** on a Docker or VPC network that resolves to a private address works with the default settings, just like a broker hostname. Every new registry connection re-checks the DNS answers, refusing cloud-metadata addresses always and loopback addresses when **Allow localhost** is off.
-
-**Producing with a subject.** In the producer, set the key or value **schema** to **Registry subject**. The subject list is filtered to `<topic>-value` / `<topic>-key` by default (and pre-selected when it exists); pick a **version** or `latest`. The desktop app resolves the subject and version to a schema ID when you publish, so `latest` always follows the newest registered version. The selected schema is shown read-only next to the editor, and **Generate example** fills the payload with a JSON skeleton for **Avro** and **JSON Schema** subjects (Protobuf schemas are viewable but not yet generated). Avro `bytes`, `fixed`, and `decimal` values are written as strings, and shown that way when consumed, one character (code point 0-255) per byte, following the Avro JSON convention. The numeric **Schema ID** mode is still available.
-
-**Wire compatibility.** Records use the Confluent wire format, so they interoperate with the official Confluent serializers in both directions (verified byte-for-byte against the official Python serializers). Integers beyond JavaScript's safe range can be typed as plain numbers: 64-bit Avro `long` and Protobuf `int64`/`uint64` keep every digit, and are shown as **strings** when consumed so nothing is rounded. JSON Schema records keep every digit when produced, inspected and exported. Protobuf payloads use the standard proto3 JSON mapping (the same as the gRPC client): field names from the `.proto` file (camelCase names are also accepted), enum names or numbers, Base64 for `bytes`, RFC 3339 strings for `google.protobuf.Timestamp`, and `google.protobuf.Any` with `@type`; the file's first message type is produced. Protobuf message types are located using the descriptor the registry itself serves (Confluent Schema Registry and Redpanda), so Restura agrees with the registry's own deserializers. Two edge cases remain for a `.proto` that declares a map field before a nested message: registries that cannot serve descriptors, and Redpanda, which reorders stored schemas. In both cases a producer built from the original `.proto` may disagree about which nested message a record holds. Avro unions can be written either unwrapped or in the Avro JSON wrapped form (`{"string": "x"}`); unions that mix `long` with another number or string type are shown wrapped (`{"long": 5}`), because a bare JSON value would be ambiguous. JSON Schema drafts 04, 06, 07, 2019-09 and 2020-12 are supported, and `format` keywords are informational and never block a publish.
-
-**Consuming.** When the registry can map a schema ID back to a subject and version, decoded keys and values show which schema decoded them, for example `Schema 12 (orders-value v3)`. Each ID is looked up once and cached.
 
 ## Consume modes
 

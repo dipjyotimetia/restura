@@ -3,14 +3,16 @@ title: Capability matrix
 description: What works on web and what needs desktop. The table is generated from src/lib/shared/capabilities.ts.
 ---
 
-import { Aside } from '@astrojs/starlight/components';
-import CapabilityTable from './_capability-table.md';
+import CapabilityFilter from '../../../components/CapabilityFilter.astro';
+import CapabilityTable from '../../../components/CapabilityTable.astro';
 
-The table on this page is generated from [`src/lib/shared/capabilities.ts`](https://github.com/dipjyotimetia/restura/blob/main/src/lib/shared/capabilities.ts), and CI (`npm run capabilities:check`) fails if the published table no longer matches the code.
+Restura runs as a web app, a desktop app, and a self-hosted server. Most features work everywhere; the ones that need raw sockets, the OS keychain or the filesystem are desktop only. This page lists both, first as a summary and then [area by area](#by-area).
+
+Self-hosted (Docker) has the same capabilities as **web**, because the app still runs in your browser; only the server is yours. If you need self-hosting *and* desktop-only features, run the desktop app and point it at your self-hosted gateway as a normal upstream.
 
 ## Quick summary
 
-### Available on both web and desktop
+### On web and desktop
 
 - HTTP / REST (standard methods and body types; see the matrix for hosted method restrictions).
 - GraphQL: queries, mutations, subscriptions over WebSocket (`graphql-transport-ws` / legacy `subscriptions-transport-ws`) or `graphql-sse`.
@@ -49,21 +51,63 @@ The table on this page is generated from [`src/lib/shared/capabilities.ts`](http
 - **AI Lab**: prompt/model testing workbench (Playground, dataset evals with deterministic + script + LLM-as-judge + tool-call + pairwise scorers, an execute-and-score `http-exec` target, model-vs-model Arena, and versioned agent suites) against local and cloud models. Needs the localhost SSRF carve-out.
 - **AI Lab agent tools**: saved HTTP requests and MCP servers run through the existing execution/security boundaries; non-read requests require explicit approval. The QuickJS provider runs bounded JavaScript without filesystem or network access; Docker and Podman are not shipped providers.
 
-<Aside title="Canonical reference">
-The full, auto-generated matrix lives at [`docs/CAPABILITY_MATRIX.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/CAPABILITY_MATRIX.md). Run `npm run capabilities:matrix` to regenerate after updating `capabilities.ts`.
-</Aside>
+## By area
 
-## Full matrix
+Each table is generated from [`src/lib/shared/capabilities.ts`](https://github.com/dipjyotimetia/restura/blob/main/src/lib/shared/capabilities.ts), and CI (`npm run capabilities:check`) fails if it falls out of date. Open **Details** on a row for the limits and edge cases. The same data is in [`docs/CAPABILITY_MATRIX.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/CAPABILITY_MATRIX.md) as one table.
 
-This table is generated from `src/lib/shared/capabilities.ts`, and CI fails if it is stale. The quick summary above is written by hand.
+<CapabilityFilter />
 
-<CapabilityTable />
+### HTTP and load testing
 
-## Self-hosted
+<CapabilityTable group="http" />
 
-Self-hosted (Docker) has the same capabilities as **web**, because the SPA still runs in a browser; it's just served from your own server. Kafka, SOCKS, mTLS, and the other desktop features need Node-level networking that a browser doesn't have.
+### GraphQL
 
-If you need both self-hosted *and* the desktop-only capabilities, run the desktop app locally and point it at your self-hosted gateway as a normal upstream.
+<CapabilityTable group="graphql" />
+
+### gRPC
+
+<CapabilityTable group="grpc" />
+
+### WebSocket
+
+<CapabilityTable group="websocket" />
+
+### Socket.IO
+
+<CapabilityTable group="socketio" />
+
+### Server-Sent Events
+
+<CapabilityTable group="sse" />
+
+### Kafka
+
+<CapabilityTable group="kafka" />
+
+### MQTT
+
+<CapabilityTable group="mqtt" />
+
+### MCP
+
+<CapabilityTable group="mcp" />
+
+### Scripts
+
+<CapabilityTable group="scripts" />
+
+### Collections, workflows and capture
+
+<CapabilityTable group="workspace" />
+
+### Storage and desktop integration
+
+<CapabilityTable group="storage" />
+
+### AI assistant and AI Lab
+
+<CapabilityTable group="ai" />
 
 ## Related
 

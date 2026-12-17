@@ -3,12 +3,29 @@ title: MQTT
 description: Connect to MQTT brokers to publish and subscribe, with QoS, TLS, and MQTT 5.0 properties. Desktop only.
 ---
 
-import { Badge } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
 
-<Badge text="desktop only" variant="caution" /> MQTT holds a long-lived publish/subscribe session over a raw TCP, TLS, or WebSocket socket. The desktop main process opens that socket, because a browser page can't, so MQTT is available only in the [desktop app](/overview/install/).
+<Availability feature="mqtt.basic" cli="no" />
+
+MQTT holds a long-lived publish/subscribe session over a raw TCP, TLS, or WebSocket socket. The desktop main process opens that socket, because a browser page can't, so MQTT is available only in the [desktop app](/overview/install/).
 
 <TryIt protocol="mqtt" />
+
+## Example
+
+There is no public broker, so this uses [echo-local](/testing/local-stack/), which runs EMQX in Docker. Start it with `docker compose -f echo-local/docker-compose.yml up -d`, then:
+
+1. Connect to `mqtt://localhost:1883` as **MQTT 5.0**.
+2. Subscribe to `test/#` at QoS 1.
+3. Publish this payload to `test/echo`:
+
+   ```json
+   { "temperature": 21.5 }
+   ```
+
+The message comes straight back on your `test/#` subscription, with its topic, QoS and retain flag.
+
 
 ## What works
 

@@ -1,0 +1,110 @@
+---
+/**
+ * One area of the capability matrix, from src/data/capabilities.json (which
+ * `npm run capabilities:matrix` generates from src/lib/shared/capabilities.ts).
+ * The notes sit in a disclosure under each label so the table stays short.
+ */
+import { type CapabilityGroupId, capabilitiesIn, notesHtml } from '../data/capabilities';
+
+interface Props {
+  group: CapabilityGroupId;
+}
+
+const rows = capabilitiesIn(Astro.props.group);
+const support = (web: boolean, desktop: boolean) =>
+  web && desktop ? 'both' : desktop ? 'desktop' : web ? 'web' : 'neither';
+---
+
+<div class="cap-table doc-table-scroll not-content" tabindex="0" role="region" aria-label="Scrollable table">
+  <table>
+    <thead>
+      <tr>
+        <th scope="col">Capability</th>
+        <th scope="col">Web</th>
+        <th scope="col">Desktop</th>
+      </tr>
+    </thead>
+    <tbody>
+      {rows.map((row) => (
+        <tr data-support={support(row.web, row.desktop)} id={`cap-${row.name}`}>
+          <th scope="row">
+            <span class="cap-label">{row.label}</span>
+            {row.notes && (
+              <details>
+                <summary>Details</summary>
+                <p set:html={notesHtml(row.notes)} />
+              </details>
+            )}
+          </th>
+          <td>{row.web ? <span class="cap-yes">Yes</span> : <span class="cap-no">No</span>}</td>
+          <td>{row.desktop ? <span class="cap-yes">Yes</span> : <span class="cap-no">No</span>}</td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+</div>
+
+<style>
+  .cap-table {
+    margin: 0.75rem 0 1.5rem;
+  }
+  table {
+    inline-size: 100%;
+    font-size: var(--sl-text-sm);
+    line-height: 1.5;
+  }
+  thead th {
+    text-align: start;
+    font-weight: 600;
+    padding: 0.5rem 0.85rem;
+  }
+  thead th:not(:first-child),
+  td {
+    inline-size: 5.5rem;
+    text-align: center;
+  }
+  tbody th {
+    text-align: start;
+    font-weight: 500;
+    color: var(--sl-color-white);
+    overflow-wrap: anywhere;
+  }
+  tbody :is(th, td) {
+    padding: 0.6rem 0.85rem;
+    vertical-align: top;
+  }
+  details {
+    margin-top: 0.25rem;
+    font-weight: 400;
+  }
+  summary {
+    cursor: pointer;
+    inline-size: fit-content;
+    color: var(--sl-color-gray-3);
+    font-size: var(--sl-text-xs);
+  }
+  summary:hover {
+    color: var(--sl-color-text-accent);
+  }
+  details p {
+    margin: 0.4rem 0 0.2rem;
+    color: var(--sl-color-gray-2);
+    overflow-wrap: anywhere;
+  }
+  details p :global(code) {
+    font-size: 0.9em;
+    padding: 0.05em 0.3em;
+    border-radius: 0.25rem;
+    background: var(--surface-sunken);
+  }
+  tr[hidden] {
+    display: none;
+  }
+  @media (max-width: 30rem) {
+    thead th:not(:first-child),
+    td {
+      inline-size: 4rem;
+      padding-inline: 0.4rem;
+    }
+  }
+</style>

@@ -3,11 +3,37 @@ title: WebSocket
 description: Connect, send text or binary frames, read the session transcript, send ping, pong, and close frames, and reconnect automatically.
 ---
 
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import wsShot from '../../../assets/screenshots/app-websocket.webp';
+
+<Availability feature="websocket.basic" cli="yes" note="Handshake headers need desktop" />
 
 The WebSocket client records every frame you send and receive, with its timestamp and payload type, and you can search the whole transcript.
 
 <TryIt protocol="websocket" />
+
+## Example
+
+Connect to `wss://echo.restura.dev/ws` and send a JSON message. The server echoes each frame back with what it parsed, and both frames land in the transcript.
+
+```json title="Sent"
+{"hello":"world"}
+```
+
+```json title="Received"
+{
+  "echo": true,
+  "received": "{\"hello\":\"world\"}",
+  "size": 17,
+  "parsed": { "hello": "world" },
+  "timestamp": "2026-12-17T05:09:20.893Z"
+}
+```
+
+
+<Screenshot src={wsShot} alt="Restura web app: a WebSocket connection to echo.restura.dev with sent and received JSON frames in the transcript and one received frame open in the inspector." caption="Sent and received frames in the transcript. Select a frame to inspect it." />
 
 ## What works
 

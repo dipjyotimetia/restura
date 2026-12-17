@@ -12,7 +12,9 @@ import {
   mapHeight,
   mapWidth,
   nodeSize,
+  rootX,
   type Status,
+  startScale,
   statuses,
   trackingLinks,
   treeParent,
@@ -97,15 +99,22 @@ function initializeTree() {
     panel.style.left = `${viewport.offsetLeft + Math.max(gap, Math.min(viewport.clientWidth - width - gap, left))}px`;
     panel.style.top = `${viewport.offsetTop + Math.max(gap, Math.min(viewport.clientHeight - panel.offsetHeight - gap, top))}px`;
   }
-  function fit(animate = true) {
+  /** Frames the tree. `whole` (the Fit tree button) shows the entire map
+   * however small; otherwise the tree opens at a scale whose labels can be read. */
+  function fit(animate = true, whole = false) {
     if (!viewport.clientWidth) return;
-    scale = fitScale(viewport.clientWidth, viewport.clientHeight);
-    // A map wider than the viewport (phones) starts at its first column.
-    const whole = mapWidth * scale <= viewport.clientWidth;
-    // The root sits off-screen in that case, so begin at the branch hubs.
-    offset = whole
-      ? { x: (viewport.clientWidth - mapWidth * scale) / 2, y: 16 }
-      : { x: 0, y: 16 - (layout.hubY - 60) * scale };
+    const fitAll = fitScale(viewport.clientWidth, viewport.clientHeight);
+    scale = whole ? fitAll : startScale(viewport.clientWidth, viewport.clientHeight);
+    const fits = mapWidth * scale <= viewport.clientWidth;
+    if (fits) {
+      offset = { x: (viewport.clientWidth - mapWidth * scale) / 2, y: 16 };
+    } else if (viewport.clientWidth >= 640) {
+      // Desktop at a readable scale: centre the root and the branch hubs.
+      offset = { x: viewport.clientWidth / 2 - rootX * scale, y: 16 };
+    } else {
+      // Phones start at the first column, below the off-screen root.
+      offset = { x: 0, y: 16 - (layout.hubY - 60) * scale };
+    }
     userMoved = false;
     paint(animate);
   }
@@ -475,7 +484,7 @@ function initializeTree() {
     activeBranch = 'all';
     updateBranchControls();
     applyFilters();
-    fit();
+    fit(true, true);
   });
   document.querySelectorAll<HTMLButtonElement>('[data-branch-filter]').forEach((button) =>
     button.addEventListener('click', () => {

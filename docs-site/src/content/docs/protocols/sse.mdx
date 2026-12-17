@@ -4,11 +4,35 @@ description: Live event stream viewer with reconnection, event-type filtering, a
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import sseShot from '../../../assets/screenshots/app-sse.webp';
+
+<Availability feature="sse.basic" cli="yes" />
 
 Point Restura at a `text/event-stream` endpoint and watch events arrive as the server sends them. You can filter by event type, see each reconnect, and export the log.
 
 <TryIt protocol="sse" />
+
+## Example
+
+Connect to `https://echo.restura.dev/sse`. The server sends a `connected` event, then an `echo` event every two seconds for a minute, and each one appears in the event list as it arrives:
+
+```text title="Event stream"
+event: connected
+data: {"seq":0,"message":"connected","url":"/sse","query":{}}
+id: 0
+
+event: echo
+data: {"seq":1,"message":"echo","url":"/sse","query":{},"remainingMs":58000}
+id: 1
+```
+
+Filter the list to `echo` to hide the `connected` event, or reconnect to see Restura send the last `id` back as `Last-Event-ID`.
+
+
+<Screenshot src={sseShot} alt="Restura web app: a streaming Server-Sent Events session showing an event timeline, counters and status." caption="The event list fills as the stream runs, with counters and connection status above it." />
 
 ## What works
 
@@ -47,7 +71,7 @@ Reconnection is **automatic** (WHATWG §9.2.3) while **Auto-reconnect** is on (t
 - **WebSocket** is bidirectional. Use it when the client also needs to send mid-stream.
 - **GraphQL subscriptions** can use either one. See [GraphQL](/protocols/graphql/).
 
-## Gotchas
+## Things to know
 
 - **Line endings**: LF, CR and CRLF are all accepted, including a CRLF pair split across network packets.
 - **`retry:` must be plain digits**: values like `1e3`, `0x10` or `-1` are ignored, per spec.

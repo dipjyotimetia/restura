@@ -5,15 +5,22 @@ import {
   highlights,
   issueUrl,
   progress,
-  statuses,
   trackingLinks,
 } from '../data/product-tree';
 import FeatureIcon from './FeatureIcon.astro';
 
 const horizons = [
-  { status: 'in-progress', name: 'Now', blurb: 'Being built or improved right now.' },
-  { status: 'planned', name: 'Next', blurb: 'Scoped and intended, with the groundwork in place.' },
-  { status: 'exploring', name: 'Later', blurb: 'Ideas being weighed. These are not commitments.' },
+  { status: 'in-progress', name: 'In progress', blurb: 'Being built or improved right now.' },
+  {
+    status: 'planned',
+    name: 'Planned',
+    blurb: 'Scoped and intended, with the groundwork in place.',
+  },
+  {
+    status: 'exploring',
+    name: 'Exploring',
+    blurb: 'Ideas being weighed. These are not commitments.',
+  },
 ] as const;
 const unshipped = features.filter((feature) => feature.status !== 'shipped');
 const milestones = unshipped.flatMap((feature) => feature.plan?.milestones ?? []);
@@ -87,7 +94,7 @@ const shippedDays = [...new Set(highlights.map((highlight) => highlight.date))].
         <header>
           <h2 id={`horizon-${status}`}>
             <i class={`dp-dot ${status}`} aria-hidden="true"></i>
-            {name} <span class="dp-horizon-status">{statuses[status]}</span>
+            {name}
           </h2>
           <p>{blurb}</p>
         </header>

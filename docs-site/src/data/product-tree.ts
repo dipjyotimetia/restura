@@ -1956,6 +1956,17 @@ export function fitScale(viewportWidth: number, viewportHeight: number): number 
   return Math.max(0.1, Math.min(1, width, (viewportHeight * 1.6) / mapHeight));
 }
 
+/** Below this scale the 12 px node labels shrink to about 5 px and can't be read. */
+export const minReadableScale = 0.6;
+
+/** The scale the tree opens at. A desktop viewport too small to fit the whole
+ * map at a readable size opens at the top of the tree instead, where the labels
+ * can be read; "Fit tree" still shows the whole map. */
+export function startScale(viewportWidth: number, viewportHeight: number): number {
+  const fit = fitScale(viewportWidth, viewportHeight);
+  return viewportWidth >= 640 && fit < minReadableScale ? 0.85 : fit;
+}
+
 /** Prefix matching on words supports typing without matching HAR in "share".
  * Prefer name matches over descriptions; retain editorial order for ties. */
 export function findFeatures(

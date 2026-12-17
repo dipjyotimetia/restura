@@ -1,6 +1,7 @@
 ---
 import '@fontsource-variable/geist/index.css';
 import FeatureIcon from '../components/FeatureIcon.astro';
+import { siteNav } from '../data/site-nav';
 import '../styles/tree.css';
 import {
   branches,
@@ -60,8 +61,8 @@ const totals = Object.keys(statuses).map((status) => ({
   <body>
     <a class="skip-link" href="#roadmap">Skip to roadmap</a>
     <header class="site-header">
-      <a class="brand" href="/" aria-label="Restura Docs home"><img src="/favicon.svg" alt="" width="28" height="28" /> Restura <span> / Roadmap</span></a>
-      <nav aria-label="Page navigation"><a href="/overview/quick-start/">Documentation</a><a class="header-action" href="/overview/delivery-plan/">Delivery plan</a><a class="header-action" href="https://github.com/dipjyotimetia/restura/releases">Releases</a><button id="theme-toggle" class="icon-button enhanced" aria-label="Switch color theme" title="Switch color theme">◐</button></nav>
+      <a class="brand" href="/" aria-label="Restura Docs home"><img src="/favicon.svg" alt="" width="28" height="28" /> Restura Docs</a>
+      <nav aria-label="Main">{siteNav.map((link) => <a href={link.href} aria-current={link.label === 'Roadmap' ? 'page' : undefined}>{link.label}</a>)}<a href="/overview/delivery-plan/">Delivery plan</a><button id="theme-toggle" class="icon-button enhanced" aria-label="Switch color theme" title="Switch color theme">◐</button></nav>
     </header>
     <main data-pagefind-body>
       <h1 class="sr-only">Restura roadmap</h1>

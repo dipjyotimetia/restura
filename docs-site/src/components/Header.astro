@@ -1,0 +1,182 @@
+---
+/**
+ * Starlight Header override: the default header plus top-level section links,
+ * so every page (the splash home page included, which has no sidebar) can
+ * reach the main sections. On narrow screens the links move into the sidebar
+ * menu; pages without a sidebar get a small "Menu" disclosure instead.
+ */
+import LanguageSelect from '@astrojs/starlight/components/LanguageSelect.astro';
+import Search from '@astrojs/starlight/components/Search.astro';
+import SiteTitle from '@astrojs/starlight/components/SiteTitle.astro';
+import SocialIcons from '@astrojs/starlight/components/SocialIcons.astro';
+import ThemeSelect from '@astrojs/starlight/components/ThemeSelect.astro';
+import { currentSection, siteNav } from '../data/site-nav';
+
+const { hasSidebar } = Astro.locals.starlightRoute;
+const current = currentSection(Astro.url.pathname);
+---
+
+<div class="header">
+  <div class="title-wrapper sl-flex"><SiteTitle /></div>
+  <div class="sl-flex print:hidden"><Search /></div>
+  <div class="sl-flex print:hidden right-group">
+    <nav class="site-nav" aria-label="Main">
+      {siteNav.map((link) => (
+        <a href={link.href} aria-current={link.label === current ? 'page' : undefined}>
+          {link.label}
+        </a>
+      ))}
+    </nav>
+    {!hasSidebar && (
+      <details class="site-nav-menu">
+        <summary>Menu</summary>
+        <nav aria-label="Main">
+          {siteNav.map((link) => (
+            <a href={link.href} aria-current={link.label === current ? 'page' : undefined}>
+              {link.label}
+            </a>
+          ))}
+        </nav>
+      </details>
+    )}
+    <div class="sl-hidden md:sl-flex right-extras">
+      <div class="sl-flex social-icons"><SocialIcons /></div>
+      <ThemeSelect />
+      <LanguageSelect />
+    </div>
+  </div>
+</div>
+
+<style>
+  @layer starlight.core {
+    .header {
+      display: flex;
+      gap: var(--sl-nav-gap);
+      justify-content: space-between;
+      align-items: center;
+      height: 100%;
+    }
+
+    .title-wrapper {
+      overflow: clip;
+      padding: 0.25rem;
+      margin: -0.25rem;
+      min-width: 0;
+    }
+
+    .right-group,
+    .right-extras,
+    .social-icons {
+      gap: 1rem;
+      align-items: center;
+    }
+    .social-icons::after {
+      content: '';
+      height: 2rem;
+      border-inline-end: 1px solid var(--sl-color-gray-5);
+    }
+
+    @media (min-width: 50rem) {
+      :global(:root[data-has-sidebar]) {
+        --__sidebar-pad: calc(2 * var(--sl-nav-pad-x));
+      }
+      :global(:root:not([data-has-toc])) {
+        --__toc-width: 0rem;
+      }
+      .header {
+        --__sidebar-width: max(0rem, var(--sl-content-inline-start, 0rem) - var(--sl-nav-pad-x));
+        --__main-column-fr: calc(
+          (
+              100% + var(--__sidebar-pad, 0rem) - var(--__toc-width, var(--sl-sidebar-width)) -
+                (2 * var(--__toc-width, var(--sl-nav-pad-x))) - var(--sl-content-inline-start, 0rem) -
+                var(--sl-content-width)
+            ) / 2
+        );
+        display: grid;
+        grid-template-columns:
+          minmax(
+            calc(var(--__sidebar-width) + max(0rem, var(--__main-column-fr) - var(--sl-nav-gap))),
+            auto
+          )
+          1fr
+          auto;
+        align-content: center;
+      }
+    }
+  }
+
+  .site-nav {
+    display: none;
+    align-items: center;
+    gap: 1.25rem;
+    font-size: var(--sl-text-sm);
+  }
+  .site-nav a {
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+    font-weight: 500;
+    white-space: nowrap;
+  }
+  .site-nav a:hover {
+    color: var(--sl-color-white);
+  }
+  .site-nav a[aria-current='page'] {
+    color: var(--sl-color-white);
+    text-decoration: underline;
+    text-decoration-color: var(--sl-color-accent);
+    text-decoration-thickness: 2px;
+    text-underline-offset: 0.45em;
+  }
+
+  /* The links need about 30rem; show them once the header has that room. */
+  @media (min-width: 68rem) {
+    .site-nav {
+      display: flex;
+    }
+    .site-nav-menu {
+      display: none;
+    }
+  }
+
+  .site-nav-menu {
+    position: relative;
+  }
+  .site-nav-menu summary {
+    list-style: none;
+    cursor: pointer;
+    padding: 0.45rem 0.8rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    font-size: var(--sl-text-sm);
+    font-weight: 500;
+    color: var(--sl-color-white);
+  }
+  .site-nav-menu summary::-webkit-details-marker {
+    display: none;
+  }
+  .site-nav-menu nav {
+    position: absolute;
+    inset-inline-end: 0;
+    top: calc(100% + 0.5rem);
+    display: flex;
+    flex-direction: column;
+    min-width: 12rem;
+    padding: 0.4rem;
+    border: 1px solid var(--sl-color-gray-5);
+    border-radius: 0.5rem;
+    background: var(--sl-color-bg-nav);
+    box-shadow: 0 8px 24px rgb(0 0 0 / 0.18);
+    z-index: 10;
+  }
+  .site-nav-menu nav a {
+    padding: 0.55rem 0.75rem;
+    border-radius: 0.375rem;
+    color: var(--sl-color-gray-2);
+    text-decoration: none;
+  }
+  .site-nav-menu nav a:hover,
+  .site-nav-menu nav a[aria-current='page'] {
+    background: var(--sl-color-gray-6);
+    color: var(--sl-color-white);
+  }
+</style>

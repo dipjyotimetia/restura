@@ -1,0 +1,834 @@
+{
+  "$comment": "Generated from src/lib/shared/capabilities.ts by `npm run capabilities:matrix`. Do not edit by hand.",
+  "rows": [
+    {
+      "name": "http.basic",
+      "area": "http",
+      "label": "HTTP / REST requests",
+      "web": true,
+      "desktop": true,
+      "notes": "Hosted web (Cloudflare Workers) sends only the runtime fixed method list (standard, WebDAV, PURGE, QUERY and a few more), upper-cased; other extension methods need desktop or self-host"
+    },
+    {
+      "name": "graphql.basic",
+      "area": "graphql",
+      "label": "GraphQL query / mutation",
+      "web": true,
+      "desktop": true,
+      "notes": "Rides the HTTP proxy: POST { query, variables, operationName } or, for queries, GET with them URL-encoded; sends Accept: application/graphql-response+json, application/json;q=0.9"
+    },
+    {
+      "name": "graphql.incrementalDelivery",
+      "area": "graphql",
+      "label": "GraphQL @defer / @stream (multipart/mixed incremental delivery)",
+      "web": true,
+      "desktop": true,
+      "notes": "Both merge the multipart parts into one result. Web renders each part as it arrives (Worker streaming pass-through); desktop shows the merged result once the response completes (Electron HTTP IPC buffers)"
+    },
+    {
+      "name": "http.proxy.socks",
+      "area": "http",
+      "label": "SOCKS5 proxy",
+      "web": false,
+      "desktop": true,
+      "notes": "Browser fetch cannot route through SOCKS"
+    },
+    {
+      "name": "http.proxy.perRequest",
+      "area": "http",
+      "label": "Per-request proxy override (and the global HTTP proxy)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop routes the request through the configured HTTP / HTTPS / SOCKS proxy. The web client ignores proxy settings — the browser and the Worker relay connect to the target directly"
+    },
+    {
+      "name": "http.proxy.pac",
+      "area": "http",
+      "label": "PAC proxy script resolution",
+      "web": false,
+      "desktop": false,
+      "notes": "Not supported: Settings cannot choose a PAC proxy, and the desktop IPC validator rejects a PAC proxy type with an explicit error rather than falling back to the system proxy. Needs a PAC option in Settings and a PAC script loaded through a dedicated desktop session."
+    },
+    {
+      "name": "http.mtls",
+      "area": "http",
+      "label": "mTLS client certificates",
+      "web": false,
+      "desktop": true,
+      "notes": "Web build inherits browser cert store; no per-request control. Web and self-host disable client-certificate entry and never store the private key, .pfx bundle or inline passphrase (IndexedDB there is not encrypted at rest). Desktop keeps them in the encrypted settings store. The CLI takes them from --client-cert / --client-key or the request settings; a saved certificate without usable key material (a web / self-host save) is sent without mTLS after a warning from `restura run` / `workflow run`, and CLI agent tools refuse the request. History keeps no per-request client certificate on any platform, so a re-sent entry uses the host or workspace certificate"
+    },
+    {
+      "name": "http.customCa",
+      "area": "http",
+      "label": "Custom CA bundle",
+      "web": false,
+      "desktop": true
+    },
+    {
+      "name": "http.cookieJar.persist",
+      "area": "http",
+      "label": "Cookie jar survives a restart",
+      "web": false,
+      "desktop": true,
+      "notes": "Session cookies (no Expires / Max-Age) are never stored on any platform, as in a browser. Desktop stores persistent cookies in its encrypted store. Web and self-host keep the jar in memory only, because browser storage there is not encrypted at rest"
+    },
+    {
+      "name": "http.privateNetwork",
+      "area": "http",
+      "label": "Private-network targets (RFC 1918 / CGNAT / link-local)",
+      "web": false,
+      "desktop": true,
+      "notes": "Refused by default everywhere and cloud-metadata addresses are never allowed. Opt in per harness: desktop \"Allow private IPs\" setting, self-host ALLOW_PRIVATE_IPS (the hosted Worker keeps them blocked), CLI --allow-private-ips (loopback still needs --allow-localhost)"
+    },
+    {
+      "name": "http.manualRedirect",
+      "area": "http",
+      "label": "Manual redirect handling",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "http.connectionTimings",
+      "area": "http",
+      "label": "DNS / connect timing breakdown",
+      "web": false,
+      "desktop": true,
+      "notes": "Both show time to headers, download and the remaining overhead; DNS and connect (incl. TLS) are measured only on desktop direct connections, not through proxies"
+    },
+    {
+      "name": "http.dnsPinning",
+      "area": "http",
+      "label": "DNS-pinning SSRF guard",
+      "web": false,
+      "desktop": true,
+      "notes": "Browser fetch resolves DNS opaquely"
+    },
+    {
+      "name": "http.tls.cipherSuite",
+      "area": "http",
+      "label": "TLS cipher suite + server-order control",
+      "web": false,
+      "desktop": true,
+      "notes": "No per-request TLS handshake control in Cloudflare Workers / browsers"
+    },
+    {
+      "name": "http.tls.minVersion",
+      "area": "http",
+      "label": "TLS minimum protocol version",
+      "web": false,
+      "desktop": true,
+      "notes": "Web client uses the runtime's default TLS floor"
+    },
+    {
+      "name": "http.tls.pqHybridKeyExchange",
+      "area": "http",
+      "label": "Post-quantum hybrid TLS key exchange (X25519MLKEM768)",
+      "web": true,
+      "desktop": true,
+      "notes": "Web: negotiated by the browser / Cloudflare edge, not configurable. Desktop: Electron main prefers X25519MLKEM768 on HTTP, gRPC, WebSocket, Socket.IO, Kafka and MQTT when the embedded runtime accepts the group (feature-detected, falls back to runtime defaults). CLI and self-host Node outbound rely on the OpenSSL 3.5 default (Node 24), which already prefers it. Self-host inbound TLS depends on the operator reverse proxy"
+    },
+    {
+      "name": "http.version",
+      "area": "http",
+      "label": "HTTP version control (force HTTP/1.1, HTTP/2, h2c prior knowledge)",
+      "web": false,
+      "desktop": true,
+      "notes": "Web always negotiates via the runtime (Auto). h2c prior knowledge works direct and through SOCKS, not through an HTTP proxy"
+    },
+    {
+      "name": "http.streamingResponse",
+      "area": "http",
+      "label": "Incremental HTTP response streaming",
+      "web": true,
+      "desktop": false,
+      "notes": "Web streams via the Worker proxy; Electron IPC buffers the full response (renderer falls back to the buffered path)"
+    },
+    {
+      "name": "http.getBody",
+      "area": "http",
+      "label": "Request body on GET",
+      "web": false,
+      "desktop": true,
+      "notes": "The Worker and self-host proxies send through fetch(), which forbids a GET body: they refuse it with an explicit 400 (an empty body editor sends no body and is allowed). Desktop sends it; the CLI sends it too"
+    },
+    {
+      "name": "http.largeRequestBody",
+      "area": "http",
+      "label": "Request bodies over 20 MB",
+      "web": false,
+      "desktop": true,
+      "notes": "The hosted web proxy (Cloudflare Worker) accepts a request envelope of at most 20 MB and refuses a larger one with 413, because parsing holds several copies of the body and a Worker isolate has 128 MB of memory. Self-host Node accepts envelopes up to 64 MB and desktop IPC bodies up to 50 MB; the CLI sends directly, with no proxy envelope"
+    },
+    {
+      "name": "http.auth.ntlm",
+      "area": "http",
+      "label": "NTLM authentication",
+      "web": false,
+      "desktop": true,
+      "notes": "NTLMv2 handshake (type 1 → 2 → 3) on one pinned HTTP/1.1 connection, only for the requested origin; fails explicitly if the server drops the connection or HTTP/2 is required. Web and self-host send the request without authentication and the editor says so; the CLI refuses NTLM requests (#1069)"
+    },
+    {
+      "name": "http.auth.oauth2AuthCodePopup",
+      "area": "http",
+      "label": "OAuth 2.0 Authorization Code (PKCE) \"Get token\" flow",
+      "web": true,
+      "desktop": false,
+      "notes": "Web opens the authorization URL in a popup and reads the redirect. Desktop denies renderer popups (the IdP would open in the system browser, where the redirect cannot be captured), so the editor disables the button and says so; use client credentials, password or device code, or paste a token. Desktop support needs a main-process loopback redirect like MCP OAuth (ADR 0031). Other grant types work on both"
+    },
+    {
+      "name": "http.saveAsRegression",
+      "area": "http",
+      "label": "Save an HTTP response status as an offline regression case",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop only, for a saved request in a file collection that sits in a subfolder of a Git repository. Saves only the observed and expected status (no URL, headers or body) to restura-regressions/ beside the collection after you confirm the folder and the exact file; never stages or commits. Web has no file access. Verify with `restura regression verify`"
+    },
+    {
+      "name": "loadTesting.basic",
+      "area": "loadTesting",
+      "label": "Load / performance testing",
+      "web": true,
+      "desktop": true,
+      "notes": "Fidelity differs: web is capped by ~6 browser connections per origin and the Worker proxy rate limit (100 req/min); desktop by the IPC rate budget. Results above those budgets include self-inflicted throttling"
+    },
+    {
+      "name": "websocket.basic",
+      "area": "websocket",
+      "label": "WebSocket connect",
+      "web": true,
+      "desktop": true,
+      "notes": "The CLI (`restura run`) runs saved WebSocket items too (#881): variables, handshake headers, subprotocols and the opening message resolve, the SSRF guard and DNS-pinned dial apply, and it captures frames for --ws-duration / --ws-messages. Handshake auth (own or inherited) applies as in the app. CLI gaps: no saved-message templates, heartbeat or auto-reconnect. See “WebSocket / Socket.IO connections in collections” for collection-runner support"
+    },
+    {
+      "name": "websocket.customHeaders",
+      "area": "websocket",
+      "label": "WebSocket custom request headers",
+      "web": false,
+      "desktop": true,
+      "notes": "Browser WS API forbids handshake headers; web connects directly and warns when headers would be dropped. The /api/ws-ticket → /api/ws Worker relay exists but is not wired into the renderer yet"
+    },
+    {
+      "name": "websocket.auth",
+      "area": "websocket",
+      "label": "WebSocket handshake auth (Bearer, Basic, API key, OAuth 2.0)",
+      "web": false,
+      "desktop": true,
+      "notes": "The connection's own auth, or the folder / collection auth a saved item inherits, becomes handshake headers (#894). Desktop and the CLI send them, and a keychain-stored secret is applied in the main process. The browser WebSocket API cannot send headers, so web warns and only an API key sent as a query parameter reaches the server. Sign-at-wire auth (AWS Signature, OAuth 1.0, Digest, NTLM, WSSE) is refused everywhere. A desktop secret variable (OS keychain or external) in the URL, headers, subprotocols, auth or a sent text/JSON frame is resolved by the main process at connect/send time and a server echo of it is redacted; the transcript shows the {{name}} token. Web refuses such a connect and warns on such a frame (#890)"
+    },
+    {
+      "name": "websocket.viaWorkerProxy",
+      "area": "websocket",
+      "label": "WS through Worker (SSRF gate, header policy)",
+      "web": false,
+      "desktop": false,
+      "notes": "Worker routes exist (/api/ws-ticket, /api/ws) but the web renderer connects directly via the browser WebSocket API (as do Socket.IO and GraphQL subscriptions), so an in-app check refuses loopback / private / cloud-metadata targets unless \"Allow private / internal IPs\" is on, and confirms before sending credentials over ws:// (#898); desktop uses Node ws with the DNS-pinned guard"
+    },
+    {
+      "name": "websocket.ping",
+      "area": "websocket",
+      "label": "WebSocket ping / pong frames (with RTT)",
+      "web": false,
+      "desktop": true,
+      "notes": "The browser WebSocket API exposes no ping/pong control frames; web disables the Ping control with an explanatory tooltip. Custom close code/reason and the negotiated subprotocol/extensions work on both"
+    },
+    {
+      "name": "websocket.perMessageDeflateToggle",
+      "area": "websocket",
+      "label": "Disable WebSocket permessage-deflate per connection",
+      "web": false,
+      "desktop": true,
+      "notes": "The browser always negotiates compression itself; desktop can turn the offer off"
+    },
+    {
+      "name": "sse.basic",
+      "area": "sse",
+      "label": "Server-Sent Events",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "sse.customHeaders",
+      "area": "sse",
+      "label": "SSE with custom headers",
+      "web": true,
+      "desktop": true,
+      "notes": "Web streams via the Worker /api/proxy (fetch-based, not EventSource), so custom headers are forwarded"
+    },
+    {
+      "name": "sse.auth",
+      "area": "sse",
+      "label": "SSE auth (Bearer, Basic, API key, OAuth 2.0)",
+      "web": true,
+      "desktop": true,
+      "notes": "Own or inherited header auth on every platform and the CLI. The auth picker offers only these types, and the editor warns when the request or its folder uses a sign-at-wire type, which every platform refuses (#894)"
+    },
+    {
+      "name": "sse.autoReconnect",
+      "area": "sse",
+      "label": "SSE automatic reconnect (retry + Last-Event-ID)",
+      "web": true,
+      "desktop": true,
+      "notes": "WHATWG §9.2.3 reestablish with the server retry and Last-Event-ID; not after non-2xx, 204 or a non-event-stream Content-Type. The CLI captures a fixed window and does not reconnect"
+    },
+    {
+      "name": "mcp.basic",
+      "area": "mcp",
+      "label": "MCP streamable-http / http-sse",
+      "web": true,
+      "desktop": true,
+      "notes": "http-sse transport is desktop-only; web supports streamable-http and rejects http-sse at connect time. Web runs the initialize/initialized handshake, MCP-Protocol-Version, DELETE on disconnect and one re-initialize on 404 session expiry, and surfaces server messages interleaved in a reply; it has no standalone GET listening stream and no Last-Event-ID resumption (desktop only)"
+    },
+    {
+      "name": "mcp.clientRequests",
+      "area": "mcp",
+      "label": "MCP elicitation, sampling and roots (incl. 2026-07-28 input_required)",
+      "web": false,
+      "desktop": true,
+      "notes": "Server→client requests need a persistent channel back to the client; the web Worker proxy is request/response only. Desktop: form-mode elicitation (URL mode not advertised), sampling with per-request human approval (manual text or an AI-assistant provider draft), per-connection file:// roots with list_changed"
+    },
+    {
+      "name": "mcp.serverNotifications",
+      "area": "mcp",
+      "label": "MCP server notifications (progress, logging, list_changed, resources/updated)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop streams server→client events over IPC into the Events pane and re-discovers on list_changed; on 2026-07-28 servers list_changed rides an auto-opened subscriptions/listen stream. The web Worker proxy is request/response only, so there is no server→client channel"
+    },
+    {
+      "name": "mcp.resourceSubscriptions",
+      "area": "mcp",
+      "label": "MCP resource subscriptions",
+      "web": false,
+      "desktop": true,
+      "notes": "Subscribe/Unsubscribe toggle when the server advertises resources.subscribe; 2025-era servers use resources/subscribe, 2026-07-28 servers a per-resource subscriptions/listen stream (max 32 per connection). Needs the desktop server→client channel"
+    },
+    {
+      "name": "mcp.auth",
+      "area": "mcp",
+      "label": "MCP connection auth (Bearer / API-key header)",
+      "web": true,
+      "desktop": true,
+      "notes": "Desktop can store the credential as an OS-keychain or external SecretRef handle, resolved in the main process at connect time; web is inline-only and never persists the request’s own MCP credentials to IndexedDB (re-enter after reload). a SecretRef-backed {{secret variable}} in MCP auth or headers refuses the connection on either platform"
+    },
+    {
+      "name": "mcp.oauth",
+      "area": "mcp",
+      "label": "MCP OAuth 2.1 sign-in (PKCE, PRM discovery, dynamic registration)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop runs the flow in the main process: system browser + 127.0.0.1 loopback redirect, tokens kept only in the OS-keychain-encrypted secret store and refreshed automatically (ADR 0031). Web/self-host and the CLI do not run the browser sign-in — paste an access token as Bearer auth instead"
+    },
+    {
+      "name": "mcp.stdio",
+      "area": "mcp",
+      "label": "MCP stdio transport (local server process)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop main process spawns the command without a shell after a per-launch native consent prompt; the child gets an allowlisted environment, and is killed on disconnect/quit. Web and the CLI never spawn processes. Stdio items from a Postman v3 import arrive as disabled placeholders (argument and env values are not imported) and cannot be launched by the app or the CLI"
+    },
+    {
+      "name": "mcp.configImport",
+      "area": "mcp",
+      "label": "Import MCP servers from Claude Desktop / Cursor / VS Code configs",
+      "web": true,
+      "desktop": true,
+      "notes": "Desktop reads the well-known config locations or a native file picker in the main process, stores credential-named stdio env values as secret handles, and imported stdio servers still need the per-launch consent prompt. Web accepts pasted or uploaded JSON (1 MB cap) and imports remote (HTTP) servers only; stdio entries are shown as desktop-only"
+    },
+    {
+      "name": "mcp.conformance",
+      "area": "mcp",
+      "label": "MCP era/conformance report",
+      "web": true,
+      "desktop": true,
+      "notes": "Desktop connects in both protocol eras (legacy initialize and pinned modern 2026-07-28) and diffs them. Web runs the legacy era only: /api/mcp is a stateless JSON-RPC proxy with no era negotiation, so the modern era needs the desktop app or `restura mcp conformance`"
+    },
+    {
+      "name": "mcp.serverMode",
+      "area": "mcp",
+      "label": "Restura as an MCP server (agents such as Claude Code and Codex control the app)",
+      "web": false,
+      "desktop": true,
+      "notes": "The running desktop app hosts a 127.0.0.1-only streamable-HTTP MCP server (bearer token, browser-origin and DNS-rebind refusal) and `Restura --mcp-server` is a stdio shim that relays to it (ADR 0041). Agents read, build and send collections, folders, requests and environments within per-collection / per-environment consent; edits, deletes and sends wait for in-app approval per the approval mode; secrets are typed by the user, never passed through the agent; responses are redacted. Web and self-host have no long-lived local process to host it; the CLI does not serve MCP"
+    },
+    {
+      "name": "grpc.basic",
+      "area": "grpc",
+      "label": "gRPC unary + streaming",
+      "web": true,
+      "desktop": true,
+      "notes": "Web uses Connect transport (unary via /api/grpc; server-streaming connects directly, CORS permitting) — client/bidi streaming is desktop-only; desktop uses native gRPC with a Connect-protocol fallback only when the server refuses native gRPC (4xx except 408/429, 501, 505 — never on transient 5xx); the CLI auto mode is Connect-only and says so when a server refuses it, and the CLI runs unary and server-streaming calls (Connect or gRPC-Web) and client/bidi streams over Connect on HTTP/2, half-duplex like a collection run (all messages sent, then the replies read); desktop gRPC dials the DNS-pinned address directly, so a Settings proxy that applies to the target fails closed (\"Configured … proxy cannot be honored\") instead of being bypassed"
+    },
+    {
+      "name": "grpc.auth.wsse",
+      "area": "grpc",
+      "label": "WSSE UsernameToken auth as gRPC metadata",
+      "web": true,
+      "desktop": true,
+      "notes": "A fresh x-wsse header (nonce, created time, digest) for every call, reflection calls included, alongside Bearer, Basic, API key and OAuth 2.0 metadata (#1098). It is built at the wire (ADR-0016): by the Worker relay on web, the main process on desktop (keychain-stored passwords too), the browser only for its direct server-streaming connection, and the CLI. Web needs an inline or variable password. OAuth 1.0, Digest and NTLM are refused for gRPC"
+    },
+    {
+      "name": "grpc.auth.sigv4",
+      "area": "grpc",
+      "label": "AWS SigV4 auth for gRPC calls",
+      "web": false,
+      "desktop": true,
+      "notes": "Signed per call and per transport attempt (reflection too) with x-amz-content-sha256: UNSIGNED-PAYLOAD over POST, the method path and host, as VPC Lattice requires (#1098). Signed at the wire (ADR-0016): by the desktop main process (keychain-stored secret keys too) and by the CLI. The web relays do not sign it, so web refuses the call with the reason instead of sending it unsigned"
+    },
+    {
+      "name": "grpc.reflection",
+      "area": "grpc",
+      "label": "gRPC reflection",
+      "web": true,
+      "desktop": true,
+      "notes": "Web reflects Connect-protocol servers (v1, falling back to v1alpha only when the server has no v1 service: 404 / 501 / UNIMPLEMENTED / NOT_FOUND) via /api/grpc/reflection; the bidi RPC needs an HTTP/2 upstream hop (self-host negotiates h2 over TLS) — gRPC-only servers need desktop. Every platform walks the import closure (fileByFilename) so the saved descriptor set is complete"
+    },
+    {
+      "name": "grpc.web",
+      "area": "grpc",
+      "label": "gRPC-Web wire protocol (per-request selector)",
+      "web": true,
+      "desktop": true,
+      "notes": "Unary + server-streaming to gRPC-Web endpoints (e.g. Envoy grpc_web); needs reflection or a .proto. Web/self-host relay via /api/grpc-web (binary or grpc-web-text, messages streamed as they arrive); desktop pins connect-node gRPC-Web (binary only). The same selector pins native gRPC (desktop only) or Connect. A unary reply must carry exactly one message on every platform (UNIMPLEMENTED otherwise, as connect-es reports). Size cap: 10 MB per message in the app (web relay and desktop), so a long server stream is not cut short (#879); the web/self-host relay also bounds the stream total at 256 MB, and the CLI, which buffers the whole stream, also caps the stream total at 10 MB."
+    },
+    {
+      "name": "kafka.basic",
+      "area": "kafka",
+      "label": "Kafka produce / consume",
+      "web": false,
+      "desktop": true,
+      "notes": "Native broker protocol; no browser TCP"
+    },
+    {
+      "name": "kafka.schemaRegistry",
+      "area": "kafka",
+      "label": "Kafka Confluent Schema Registry (subject produce, browse, decode)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop main-process client: Basic or Bearer (SecretRef) auth, Settings TLS policy (custom CA, mTLS, verify) for HTTPS, broker-aligned SSRF policy (per-socket DNS checks refuse metadata and disabled loopback), no credentials over public plain HTTP; Avro/JSON Schema example generation, Protobuf view-only"
+    },
+    {
+      "name": "kafka.saslOAuthRefresh",
+      "area": "kafka",
+      "label": "Kafka SASL/OAUTHBEARER client-credentials (auto-refresh)",
+      "web": false,
+      "desktop": true,
+      "notes": "Token fetched in main through the SSRF-guarded, DNS-pinned fetch; https is required except for loopback hosts and private IP literals (private addresses still need the \"allow private IPs\" setting); refreshed once < max(30s, 25% of lifetime) remains; client secret is a kafka-scoped SecretRef handle"
+    },
+    {
+      "name": "kafka.saslMskIam",
+      "area": "kafka",
+      "label": "Kafka AWS MSK IAM",
+      "web": false,
+      "desktop": true,
+      "notes": "SigV4-presigned OAUTHBEARER token; access keys (SecretRef handles) or a named AWS profile; SASL_SSL only; brokers must be MSK hosts in the region unless explicitly opted out"
+    },
+    {
+      "name": "kafka.saslGssapi",
+      "area": "kafka",
+      "label": "Kafka SASL/GSSAPI (Kerberos)",
+      "web": false,
+      "desktop": false,
+      "notes": "Authenticator is implemented, but the native kerberos module is not bundled; the option is disabled in the form"
+    },
+    {
+      "name": "kafka.secretVariables",
+      "area": "kafka",
+      "label": "Kafka desktop secret variables",
+      "web": false,
+      "desktop": true,
+      "notes": "A desktop secret variable (OS keychain or external) in the bootstrap brokers, the SASL username, or a single produce's topic, UTF-8 / schema key or value (JSON-aware) and header names / values is resolved by the main process at connect/send time; consumed records, admin results and errors are redacted and the transcript shows the {{name}} token. A value that spells another secret token is refused. Not resolved: consume topics / group ids, Base64 keys / values, batch, stream and transaction produces (#890)"
+    },
+    {
+      "name": "mqtt.basic",
+      "area": "mqtt",
+      "label": "MQTT publish / subscribe",
+      "web": false,
+      "desktop": true,
+      "notes": "Native broker protocol (MQTT 3.1.1 / 5.0) over raw TCP/TLS or WebSocket; broker hostnames are DNS-checked against the private-IP / localhost policy and the dial is pinned; password and TLS passphrase are SecretRef handles resolved in main, TLS files are read in main; no browser TCP"
+    },
+    {
+      "name": "mqtt.websocket",
+      "area": "mqtt",
+      "label": "MQTT over WebSocket (ws:// / wss://)",
+      "web": false,
+      "desktop": true,
+      "notes": "Same broker guard, DNS pinning and Settings TLS policy as mqtt:// / mqtts://; any configured proxy fails closed for WebSocket transports (SOCKS is honoured for mqtt:// / mqtts:// only)"
+    },
+    {
+      "name": "mqtt.binaryPayloads",
+      "area": "mqtt",
+      "label": "MQTT binary payloads (Text / JSON / Hex / Base64)",
+      "web": false,
+      "desktop": true,
+      "notes": "Payloads and correlation data cross IPC as UTF-8 or base64 — non-UTF-8 bytes are shown as hex/base64, never lossy-decoded"
+    },
+    {
+      "name": "mqtt.v5Properties",
+      "area": "mqtt",
+      "label": "MQTT 5 properties (CONNECT, Will, publish, subscription options)",
+      "web": false,
+      "desktop": true,
+      "notes": "CONNECT properties incl. initial enhanced-auth method/data (multi-step AUTH challenges are reported as errors), server-assigned client IDs, Will properties, payload format indicator, topic alias (bounded by CONNACK maximum), No Local / Retain As Published / Retain Handling / subscription identifier, server DISCONNECT reason codes"
+    },
+    {
+      "name": "mqtt.requestResponse",
+      "area": "mqtt",
+      "label": "MQTT 5 request/response with round-trip latency",
+      "web": false,
+      "desktop": true,
+      "notes": "Publishes with a generated response topic + correlation data, waits in main for the reply matched on raw correlation bytes; timeout and cancel supported"
+    },
+    {
+      "name": "mqtt.secretVariables",
+      "area": "mqtt",
+      "label": "MQTT desktop secret variables",
+      "web": false,
+      "desktop": true,
+      "notes": "A desktop secret variable (OS keychain or external) in the broker URL, client ID, username, Last Will topic / text payload, or a publish / request topic, text or JSON payload, content type, response topic or user properties is resolved by the main process at connect/send time; received messages, statuses and errors are redacted and the transcript shows the {{name}} token. A value that spells another secret token is refused. Not resolved: subscribe filters, Base64 / hex payloads and the stored password field (#890)"
+    },
+    {
+      "name": "socketio.basic",
+      "area": "socketio",
+      "label": "Socket.IO client",
+      "web": true,
+      "desktop": true,
+      "notes": "Desktop refuses a redirected handshake or polling request and reports it; on web, the browser handles polling redirects. Every connect creates a fresh Manager (never multiplexed); the saved forceNew option has no effect"
+    },
+    {
+      "name": "socketio.secretVariables",
+      "area": "socketio",
+      "label": "Socket.IO desktop secret variables",
+      "web": false,
+      "desktop": true,
+      "notes": "A desktop secret variable (OS keychain or external) in the URL, namespace, path, query, extra header values, handshake auth (key-value or inside a JSON string), an emitted event name or args (inside a JSON string), or an ack reply is resolved by the main process at connect/send time; whatever the server sends back is redacted and the transcript shows the {{name}} token. A value that spells another secret token is refused. Web sends such a token literally and warns (#890)"
+    },
+    {
+      "name": "ai.basic",
+      "area": "ai",
+      "label": "AI assistant (streaming chat)",
+      "web": false,
+      "desktop": true,
+      "notes": "Electron-only; tokens stream over IPC (ai:chat:chunk/end). No Worker /api/ai route"
+    },
+    {
+      "name": "ai.toolCalls",
+      "area": "ai",
+      "label": "AI assistant tool calls",
+      "web": false,
+      "desktop": true,
+      "notes": "Provider tool-call decoding (OpenAI / Anthropic / OpenRouter) in the chat path"
+    },
+    {
+      "name": "ai.inlineActions",
+      "area": "ai",
+      "label": "Inline AI actions (Fix request / Generate tests / Enrich docs)",
+      "web": false,
+      "desktop": true,
+      "notes": "One-click request/response actions that seed a chat send through the propose-&-apply harness; reuse the ai.basic IPC path"
+    },
+    {
+      "name": "ai.agentMode",
+      "area": "ai",
+      "label": "AI Agent Mode (multi-step, strict propose-&-apply)",
+      "web": false,
+      "desktop": true,
+      "notes": "Goal-driven loop over the existing ai:chat channel; one tool proposal per turn, every mutation user-approved, hard step cap. No new IPC/provider surface"
+    },
+    {
+      "name": "aiLab.basic",
+      "area": "aiLab",
+      "label": "AI Lab (prompt/model workbench)",
+      "web": false,
+      "desktop": true,
+      "notes": "Electron-only; model calls + SSRF localhost carve-out run in main"
+    },
+    {
+      "name": "aiLab.localProviders",
+      "area": "aiLab",
+      "label": "AI Lab local runtimes (Ollama / OpenAI-compatible)",
+      "web": false,
+      "desktop": true,
+      "notes": "Needs the localhost SSRF carve-out; no browser access to 127.0.0.1"
+    },
+    {
+      "name": "aiLab.evals",
+      "area": "aiLab",
+      "label": "AI Lab dataset evals (deterministic + script + tool-call + pairwise scorers)",
+      "web": false,
+      "desktop": true,
+      "notes": "QuickJS scorers + bounded-concurrency runner over case × model cells; datasets from history/collections/CSV/JSONL/red-team, multi-turn cases"
+    },
+    {
+      "name": "aiLab.judge",
+      "area": "aiLab",
+      "label": "AI Lab LLM-as-judge (incl. pairwise/preference)",
+      "web": false,
+      "desktop": true,
+      "notes": "Structured-output judge call via the AI Lab complete path; pairwise with position-bias swap"
+    },
+    {
+      "name": "aiLab.httpExec",
+      "area": "aiLab",
+      "label": "AI Lab http-exec target (execute AI-generated request, score upstream response)",
+      "web": false,
+      "desktop": true,
+      "notes": "Model emits an HTTP/GraphQL request; executed via the real request executor (same SSRF guard), upstream response scored. See ADR 0023"
+    },
+    {
+      "name": "aiLab.arena",
+      "area": "aiLab",
+      "label": "AI Lab Arena (pairwise model-vs-model Elo leaderboard)",
+      "web": false,
+      "desktop": true,
+      "notes": "Round-robin pairwise judging → Elo + win-rate matrix; persisted to the arenaRuns table"
+    },
+    {
+      "name": "aiLab.agentSuites",
+      "area": "aiLab",
+      "label": "AI Lab agent suites (multi-step trials, trajectory/outcome evals)",
+      "web": false,
+      "desktop": true,
+      "notes": "AI Lab UI authoring and in-app execution are Electron-only, with one cancellable lifecycle per run surface; v3 suites add explicit selected grounding with provenance traces, task-aware grading, hard run-wide budgets, repeated-trial reliability, and sanitized bounded report persistence. `restura agent eval` supports OpenAI Responses, Anthropic Messages, and Git-native fixture bundles with fail-closed baseline gates."
+    },
+    {
+      "name": "aiLab.agentProviders",
+      "area": "aiLab",
+      "label": "AI Lab agent provider transports",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop wires OpenAI Chat, Anthropic Messages, OpenRouter, Ollama, Hugging Face, generic OpenAI-compatible, Azure OpenAI (v1 API, api-key), Google Gemini (streamGenerateContent) and Amazon Bedrock (Converse; Bedrock API key or IAM credentials signed with SigV4) through cancellable keychain-backed IPC with conservative per-model capabilities and explicit user overrides. Headless CLI wires stateless OpenAI Responses, native Anthropic Messages, and azure.openai / google.generateContent / aws.bedrock.converse over the same shared wire routes as desktop (env credentials; Azure and Bedrock endpoints from the runtime manifest). Azure, Gemini and Bedrock have no static price table: cost is unknown unless the manifest prices the model."
+    },
+    {
+      "name": "aiLab.agentRequestTools",
+      "area": "aiLab",
+      "label": "AI Lab agents using saved Restura HTTP requests as tools",
+      "web": false,
+      "desktop": true,
+      "notes": "Runs through the normal request executor and security boundary with run-scoped cancellation; non-read methods require explicit per-call approval"
+    },
+    {
+      "name": "aiLab.agentMcpTools",
+      "area": "aiLab",
+      "label": "AI Lab agents using MCP servers as tools",
+      "web": false,
+      "desktop": true,
+      "notes": "Uses saved encrypted MCP profiles with fresh desktop-owned sessions, existing SSRF/DNS pinning and execution policy, allowlists, cancellation, and per-call approval. CLI supports manifest-listed MCP tools when CI explicitly asserts readOnly:true (operator-asserted); tools the server marks destructiveHint:true or readOnlyHint:false are still refused with exit 2 (unannotated tools pass on the operator assertion)."
+    },
+    {
+      "name": "aiLab.agentA2aTools",
+      "area": "aiLab",
+      "label": "AI Lab agents calling remote A2A (Agent2Agent) agents as tools",
+      "web": false,
+      "desktop": true,
+      "notes": "One tool per `a2a` source: agent card fetch (well-known path or direct card URL; card must stay on the suite origin), JSON-RPC message/send with tasks/get polling and tasks/cancel on abort. Desktop sends through the request executor (main-process SSRF guard) and every call is network-class, so approval is required. CLI runs only manifest-listed endpoints with readOnly:true over the DNS-pinned transport, with env-sourced headers. No A2A protocol tab"
+    },
+    {
+      "name": "aiLab.agentSandboxes",
+      "area": "aiLab",
+      "label": "AI Lab pluggable code sandboxes",
+      "web": false,
+      "desktop": true,
+      "notes": "QuickJS provider (`sandboxId: \"quickjs\"`) on desktop and in `restura agent eval`: JavaScript only, a fresh WASM runtime per call with the request-script memory/stack/time caps, no network, filesystem, timers or host bridges, bounded stdout/stderr. Docker/Podman providers are a follow-on"
+    },
+    {
+      "name": "collections.file",
+      "area": "collections",
+      "label": "Filesystem-backed collections",
+      "web": false,
+      "desktop": true
+    },
+    {
+      "name": "collections.git",
+      "area": "collections",
+      "label": "Git operations on collections",
+      "web": false,
+      "desktop": true,
+      "notes": "System-Git status, diff, staging, commits, branches, fetch/pull/push, and explicit resumable merges for registered OpenCollection directories; structured YAML conflict resolution validates before staging. Repo hooks and diff.external never run (core.hooksPath set to the null device, safe.bareRepository=explicit), and renderer file reads/writes refuse paths inside .git/"
+    },
+    {
+      "name": "collections.folderSync",
+      "area": "collections",
+      "label": "Collection sync through a synced folder (iCloud / Dropbox / OneDrive)",
+      "web": false,
+      "desktop": true,
+      "notes": "Shipped (ADR 0047 phase 1): opt-in, off by default (Settings > General > Collection sync & sharing; kill switch collections.sync). Electron main enforces both too: the renderer pushes { optIn, flag } over collection-sync:set-gate (closed until the first push) and main refuses enable and merge-external while it is closed, turning folder sync off everywhere when it closes at runtime. A filesystem-backed collection in a folder synced by iCloud Drive, Dropbox, OneDrive, Syncthing or Nextcloud: conflict copies are detected (shared/sync/conflict-copies.ts), merged against the per-file base the renderer last loaded (kept in userData, never advanced by a save) with the structured 3-way merge. Only Dropbox/Nextcloud/Syncthing copies with a trusted base auto-apply, when one-sided or cleanly combined; iCloud/OneDrive look-alikes, copies found at enable and overlaps go to the resolver. The overwritten original and the copy are archived in userData. Unsaved edits plus an external change merge in memory and stay unsaved, except while the window holds secret values that exist only in memory (an inline token, a secret-like header, param or variable, or a plaintext value in an imported provenance bag): then the user chooses keep local or load external. Merges are serialised per collection and acknowledged, so one adopted merge is not repeated. For every file collection (folder sync on or off), a clean in-place reload that would drop such in-memory secrets asks instead, including reloads after an in-app git checkout, pull, merge, discard or Sync that changed the files in the folder (a content hash before and after; commit-only steps ask nothing). Unsaved edits are never reloaded over after git, and watcher events during a git write (plus a 1.5 s grace) count as git changes: the dialog is worded for git and Keep local keeps the version unsaved instead of re-saving over what git brought in. In-memory secrets do not survive a restart: on open, disk is authoritative. Placeholders and partial downloads are ignored. Self-host and web have no filesystem; the CLI reads the folder as a normal OpenCollection directory and skips sync artefacts in OWS workflow folders. Deliberate difference: the CLI reads a synced folder as it is, so a high-confidence conflict copy (e.g. \"ping (conflicted copy).yaml\") that desktop would merge loads as an extra request; skipping it silently could hide requests, so resolve conflicts on desktop before a CLI run"
+    },
+    {
+      "name": "collections.gitSync",
+      "area": "collections",
+      "label": "One-click git Sync (commit, fetch, merge, push)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop Git dialog Sync button (ADR 0047): commits only OpenCollection-managed files (other changed paths are refused and listed) after an inline-secret scan, fetches, fast-forwards or merges through the structured conflict resolver, re-scans every outgoing commit for inline secrets, then pushes (publishing the branch on first push). Uses the same hook-free system Git (ADR 0043) and the user's credential manager or SSH agent; Restura stores no Git credentials. Gated by the collections.sync kill switch only, not the cloud-sync opt-in; Electron main refuses Sync and set-remote while the pushed kill switch is off (code sync-disabled). No git on web or self-host. CLI parity: none needed, the CLI reads a checked-out repository and users sync it with their own git. A git-backed collection cannot also bind another sync channel"
+    },
+    {
+      "name": "collections.shareLink",
+      "area": "collections",
+      "label": "End-to-end-encrypted collection share links",
+      "web": true,
+      "desktop": true,
+      "notes": "Opt-in (ADR 0047; Settings > General > Collection sync & sharing + kill switch collections.sync; the Worker and self-host share routes return 501 while the flag is off). The collection is always redacted through prepareCollectionForSync (auth fields and secret variables blanked; custom headers, bodies and scripts travel as-is; environments excluded), gzip-compressed and encrypted client-side with AES-256-GCM; the key is only in the link (https://<app>/#/s/<id>?[a=<api>&]k=<key>, all after #, never sent; a= only for split app/API deploys). Ciphertext goes to /api/share: Worker + R2 when the SHARE_BUCKET binding is configured, a filesystem store on self-host with SHARE_ENABLED=true, or 501 when neither; or to an encrypted share file (works with no server). Desktop has no share server of its own (creates links only when VITE_WORKER_URL points at one; share files always) and opens restura://share links through the import review. The CLI imports (restura import, restura run <share-url>). Where a link on another server can be opened from: a hosted or self-host web instance downloads through /api/import/fetch, so only from public HTTPS origins or from itself (its own /api/share); the CLI (--allow-localhost / --allow-private-ips) and desktop (Settings > Security: Allow localhost / Allow private IPs, through the DNS-pinned guard, /api/share/<id> only, no redirects) can opt into localhost and private networks. Pasted links accept any https origin and http only on loopback; restura://share deep links stay public-HTTPS-only (the parser runs in main, which cannot read the Security settings), so paste a LAN or localhost link instead"
+    },
+    {
+      "name": "collections.s3Sync",
+      "area": "collections",
+      "label": "Bring-your-own S3-compatible bucket sync",
+      "web": true,
+      "desktop": true,
+      "notes": "Opt-in (ADR 0047, Settings > General > Collection sync & sharing, kill switch collections.sync, enforced by the renderer service and by the /api/sync/s3 route, which returns 501 when off; and by Electron main, which refuses bind, sync and commit while the pushed gate is closed and cancels running syncs when it closes; list, cancel and unbind stay allowed): sync an app-stored collection to a bucket the user owns, or pull one into an empty local collection. SigV4 via shared/sync/s3, a compare-and-swap manifest (If-Match / If-None-Match; conditional-write support is verified by a probe at bind time and the provider is refused if it fails, so B2/Wasabi work only if the probe passes), immutable content-addressed blobs, per-file structured 3-way merge, rollback guard; client-side encryption on by default (PBKDF2 + AES-256-GCM, keyed blob names, encrypted file list). Desktop signs in main with the key as a keychain handle; web and self-host keep the key in memory for the session and sign through the narrow /api/sync/s3 Worker route (no bucket CORS; hosted refuses private endpoints, self-host honours ALLOW_PRIVATE_IPS). The merge base commits only after the pulled collection is applied; a pull never grafts a local secret onto a remotely changed, renamed, moved or removed item (untouched items stay local verbatim; a changed or vanished secret-bearing item asks keep local / take remote per item, and taken items are listed for re-entering their secrets). Hand-edited resolutions are redacted before upload. Throttling (429 / 503 SlowDown) backs off with jitter for idempotent requests in every backend. /api/sync/s3 has its own rate-limit bucket of 600 requests a minute per client (per isolate on Workers, also with the RATE_LIMITER binding; per process on self-host), separate from the 100/min proxy budget, and the web client waits out the full Retry-After (capped at 60 s). Desktop honours the Security settings for localhost and private IPs. The CLI pulls read-only (restura run s3://bucket/prefix/<id>), refuses a plaintext manifest when a passphrase or --s3-require-encryption is given, and keeps no rollback state between runs. No blob garbage collection. Folder/git-backed collections refuse a second channel"
+    },
+    {
+      "name": "collections.brokerPresets",
+      "area": "collections",
+      "label": "Kafka / MQTT connection presets in collections",
+      "web": false,
+      "desktop": true,
+      "notes": "Save a Kafka or MQTT tab to a collection and reopen it prefilled; {{var}} resolved at send time. Presets round-trip through OpenCollection (x-restura-kafka / x-restura-mqtt) and git-native collections; credentials stay in the desktop secure store and are never exported. Web lists imported presets but opens the desktop-only panel; the CLI skips them. Postman v3 imports and exports carry Kafka / MQTT items (broker-only options such as SASL, TLS paths and schema registry are reported as not exported); the CLI still skips them without counting it as import loss"
+    },
+    {
+      "name": "collections.streamPresets",
+      "area": "collections",
+      "label": "WebSocket / Socket.IO connections in collections",
+      "web": true,
+      "desktop": true,
+      "notes": "Save a WebSocket or Socket.IO tab to a collection and reopen it prefilled (URL, subprotocols / namespace / path, handshake headers, query and auth rows, reconnect options, subscribed events, composer draft and saved messages); {{var}} resolved at send time. OpenCollection: WebSocket is a native websocket item (Restura-only fields in x-restura-websocket), Socket.IO rides in x-restura-socketio; git-native collections round-trip. Postman v3 websocket-request / socket.io-request import as these items (older placeholder folders are upgraded) and export back. The in-app collection runner skips both with a notice. The CLI runs saved WebSocket items and reports Socket.IO as skipped. Postman v2.1 drops both (reported); Insomnia and Bruno get named stubs. Export redaction blanks credential-named header / query rows, every literal Socket.IO handshake auth value and URL userinfo; these rows are stored as typed (not keychain handles), like the live connection"
+    },
+    {
+      "name": "collections.postmanImport",
+      "area": "collections",
+      "label": "Postman v2.x / v3 import",
+      "web": true,
+      "desktop": true,
+      "notes": "Postman v2.0 / v2.1 JSON and v3 (a folder, a .zip, or a single JSON/YAML file) are auto-detected and parsed by one shared importer. Every dropped or approximated construct appears in an import report, and unmodelled data is kept in a store-scoped _postman sidecar (not in file-backed collections on disk; ADR 0034). Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) imports as none with a warning (the raw auth is kept in the sidecar); WebSocket / Socket.IO items import as native collection items (collections.streamPresets); LLM / data items become placeholder folders; vault secret variables and v2.1 type: \"secret\" variables import value-less with a warning; archives are capped at 50 MB and path traversal is refused. An explicit Postman noauth is marked (_postman.noauth) and cuts inheritance, with an explicit-noauth import-report entry. Requests that would otherwise pick up an ancestor credential (an explicit noauth below a configured auth, or anything below a hawk / jwt / … folder or collection) are refused at send on web, desktop and the CLI: single sends of every protocol, the collection runner (skipped), workflows and AI Lab tools; before, only the CLI refused them. The CLI (restura run) accepts the same inputs, prints the report on stderr and in the json reporter, and --strict-import exits 2 on any report entry, including explicit-noauth"
+    },
+    {
+      "name": "collections.postmanV3Export",
+      "area": "collections",
+      "label": "Postman export (v3 default, v2.1 single file)",
+      "web": true,
+      "desktop": true,
+      "notes": "Collection menu > Export: Postman v3 (folder / zip) is the default and listed first; Postman v2.1 (single file · Newman) is the Newman-compatible single-file option. v3: web and self-host download <name>.postman-v3.zip; desktop writes <picked>/<name>/, asks before replacing a non-empty folder and removes only Postman layout files. v2.1: one <name>.postman_collection.json download on every platform, valid against the v2.1.0 schema; all v2.1 auth types round-trip (basic, bearer, API key, digest, OAuth 1.0, OAuth 2.0, AWS SigV4, NTLM, no auth, inherit), and data kept from a v2.1 import (saved responses, protocolProfileBehavior, extra events, hawk / edgegrid auth, item and path variables, file paths) is restored. Both formats show an export report of what they cannot hold (v2.1: gRPC, SSE, MCP, WebSocket, Socket.IO, Kafka and MQTT items, WSSE and jwt / asap auth; both: secret variable values, keychain-stored secrets, Restura-only settings, and more). An explicit Postman noauth (kept from import) is exported as an explicit noauth block, never as inherit. Auth secrets follow the existing include-secrets prompt; with secrets excluded, credential-named form-body rows (urlencoded / form-data) and nested OAuth2 parameter rows are blanked too, in every exporter (Postman, Insomnia, OpenCollection, Bruno); keychain handles and secret variables are always exported empty. The CLI has no export command (#1204)"
+    },
+    {
+      "name": "workflows.ows",
+      "area": "workflows",
+      "label": "Workflows",
+      "web": true,
+      "desktop": true,
+      "notes": "Safe sequential, guarded, loop, and recovery controls execute with typed data/output, timeout/cancellation, and binding-only HTTP or GraphQL saved-request calls. GraphQL mutations require explicit approval. Other controls, event/process tasks, inline transport configuration, and unsupported transports are rejected before persistence or execution."
+    },
+    {
+      "name": "mock.localServer",
+      "area": "mock",
+      "label": "Local mock server",
+      "web": false,
+      "desktop": true,
+      "notes": "Binds a localhost HTTP listener; no browser TCP"
+    },
+    {
+      "name": "capture.desktopBridge",
+      "area": "capture",
+      "label": "Browser capture desktop bridge",
+      "web": false,
+      "desktop": true,
+      "notes": "Loopback receiver for the Restura capture extension; no browser TCP listener"
+    },
+    {
+      "name": "storage.osKeychain",
+      "area": "storage",
+      "label": "OS keychain (safeStorage) for secrets",
+      "web": false,
+      "desktop": true,
+      "notes": "Web has no OS keychain; its default IndexedDB persistence is plaintext"
+    },
+    {
+      "name": "storage.encryptedLocal",
+      "area": "storage",
+      "label": "Encrypted local storage",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop persistence uses safeStorage; web currently uses plaintext IndexedDB because the optional session-passphrase UI has not shipped"
+    },
+    {
+      "name": "storage.externalSecrets",
+      "area": "storage",
+      "label": "External cloud secret references (AWS Secrets Manager, Google Secret Manager, Azure Key Vault)",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop resolves references in the main process from profiles under Settings → Keychain secrets (identity locations only; provider credentials stay with the provider SDK). The CLI resolves them with --external-secrets-config; web has no resolver"
+    },
+    {
+      "name": "native.shell",
+      "area": "native",
+      "label": "Native shell.openExternal",
+      "web": false,
+      "desktop": true
+    },
+    {
+      "name": "native.notifications",
+      "area": "native",
+      "label": "Native OS notifications",
+      "web": false,
+      "desktop": true
+    },
+    {
+      "name": "native.tray",
+      "area": "native",
+      "label": "System tray icon",
+      "web": false,
+      "desktop": true
+    },
+    {
+      "name": "scripts.basic",
+      "area": "scripts",
+      "label": "Pre-request / test scripts (rs.* sandbox)",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "scripts.sendRequest",
+      "area": "scripts",
+      "label": "rs.sendRequest sub-requests inside scripts",
+      "web": true,
+      "desktop": true,
+      "notes": "Routes through the same SSRF-guarded proxy as a top-level send"
+    },
+    {
+      "name": "scripts.cookies",
+      "area": "scripts",
+      "label": "rs.cookies read/write against the cookie jar",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "scripts.setNextRequest",
+      "area": "scripts",
+      "label": "rs.execution.setNextRequest / skipRequest runner flow control",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "scripts.visualizer",
+      "area": "scripts",
+      "label": "rs.visualizer.set rendered in a sandboxed iframe tab",
+      "web": true,
+      "desktop": true
+    },
+    {
+      "name": "scripts.vault",
+      "area": "scripts",
+      "label": "rs.vault encrypted key-value secret store",
+      "web": false,
+      "desktop": true,
+      "notes": "Backed by OS keychain via electron safeStorage; no equivalent in browser"
+    },
+    {
+      "name": "scripts.judge",
+      "area": "scripts",
+      "label": "rs.judge LLM-as-judge semantic assertions",
+      "web": false,
+      "desktop": true,
+      "notes": "Routes through the AI Lab complete IPC; no Worker /api/ai route yet"
+    }
+  ]
+}

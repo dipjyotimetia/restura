@@ -126,6 +126,10 @@ html:not(.tree-ready) .enhanced {
 .site-header nav a:hover {
   color: var(--accent);
 }
+.site-header nav a[aria-current="page"] {
+  color: var(--ink);
+  font-weight: 600;
+}
 .icon-button {
   background: transparent;
   border: 1px solid var(--line);
@@ -670,9 +674,6 @@ footer span {
     gap: 12px;
     font-size: 12px;
   }
-  .site-header nav a:first-child {
-    display: none;
-  }
   .introduction {
     grid-template-columns: 1fr;
     gap: 22px;
@@ -1046,8 +1047,12 @@ h1 {
   }
   .site-header nav {
     width: 100%;
-    gap: 10px;
-    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px 14px;
+    justify-content: flex-start;
+  }
+  .site-header nav .icon-button {
+    margin-inline-start: auto;
   }
   .site-header nav .header-action {
     font-size: 13px;
