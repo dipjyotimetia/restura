@@ -1,53 +1,53 @@
 ---
 title: Capability matrix
-description: What works on web vs desktop. Auto-generated from src/lib/shared/capabilities.ts; this page links to the canonical version.
+description: What works on web and what needs desktop. The table is generated from src/lib/shared/capabilities.ts.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 import CapabilityTable from './_capability-table.md';
 
-Restura's capability matrix is **data-driven**: there's a single source of truth at [`src/lib/shared/capabilities.ts`](https://github.com/dipjyotimetia/restura/blob/main/src/lib/shared/capabilities.ts) and a CI gate (`npm run capabilities:check`) that fails if the published doc drifts from the code.
+The table on this page is generated from [`src/lib/shared/capabilities.ts`](https://github.com/dipjyotimetia/restura/blob/main/src/lib/shared/capabilities.ts), and CI (`npm run capabilities:check`) fails if the published table no longer matches the code.
 
 ## Quick summary
 
 ### Available on both web and desktop
 
 - HTTP / REST (standard methods and body types; see the matrix for hosted method restrictions).
-- GraphQL — queries, mutations, subscriptions over WebSocket (`graphql-transport-ws` / legacy `subscriptions-transport-ws`) or `graphql-sse`.
+- GraphQL: queries, mutations, subscriptions over WebSocket (`graphql-transport-ws` / legacy `subscriptions-transport-ws`) or `graphql-sse`.
 - gRPC unary + server streaming (via the Connect protocol).
-- WebSocket — connect, send/receive, session transcript with export (no request history).
-- Server-Sent Events — basic stream viewer with reconnection.
-- MCP — streamable-HTTP transport (`http-sse` is desktop-only).
-- Socket.IO — emit / listen / ack.
+- WebSocket: connect, send and receive, session transcript with export (no request history).
+- Server-Sent Events: basic stream viewer with reconnection.
+- MCP: streamable-HTTP transport (`http-sse` is desktop-only).
+- Socket.IO: emit, listen, and ack.
 - Collections, environments, scripts, and the safe OWS workflow profile: sequential, guarded (`if`), loop (`for`) and recovery (`try`/`catch`) controls with typed data/output, timeout/cancellation, and binding-only HTTP or GraphQL saved-request calls (GraphQL mutations need explicit approval). Other controls, event/process tasks, inline transport configuration and unsupported transports are rejected.
-- Load testing — fire an HTTP request at bounded concurrency (browser caps effective concurrency ~6).
+- Load testing: send an HTTP request at bounded concurrency. The browser limits effective concurrency to about 6.
 - Persistent IndexedDB storage (not encrypted at rest).
-- SSRF guard on every request proxied through the Worker (HTTP, GraphQL queries and `graphql-sse`, gRPC unary and gRPC-Web server streaming, SSE, MCP). WebSocket, Socket.IO and GraphQL WebSocket subscriptions connect browser-direct, so they get an in-app check instead: loopback, private-network and cloud-metadata targets are refused unless **Allow private / internal IPs** is on, and Restura asks before sending credentials over `ws://` / `http://`. gRPC server streaming over the Connect wire protocol also connects browser-direct and gets neither check — only the browser's own rules (CORS, CSP) apply.
+- SSRF guard on every request proxied through the Worker (HTTP, GraphQL queries and `graphql-sse`, gRPC unary and gRPC-Web server streaming, SSE, MCP). WebSocket, Socket.IO and GraphQL WebSocket subscriptions connect browser-direct, so they get an in-app check instead: loopback, private-network and cloud-metadata targets are refused unless **Allow private / internal IPs** is on, and Restura asks before sending credentials over `ws://` / `http://`. gRPC server streaming over the Connect wire protocol also connects browser-direct and gets neither check. Only the browser's own rules (CORS, CSP) apply.
 
 ### Desktop only
 
-- **Kafka** — produce / consume / SASL / TLS (needs raw TCP).
-- **MQTT** — publish / subscribe / QoS / TLS / MQTT 5.0 (needs raw TCP).
-- **MCP `http-sse` transport** — rejected in web mode; use `streamable-http` on web.
-- **MCP `stdio` transport** — starts a local MCP server process after a per-command-line consent prompt; the web app, self-hosted server and CLI never start processes.
-- **WebSocket custom handshake headers** — the browser `WebSocket` API can't set upgrade headers.
-- **WebSocket handshake auth** (Bearer, Basic, or an API key sent as a header) — the same limit; an API key sent as a query parameter works on the web too.
+- **Kafka**: produce / consume / SASL / TLS (needs raw TCP).
+- **MQTT**: publish / subscribe / QoS / TLS / MQTT 5.0 (needs raw TCP).
+- **MCP `http-sse` transport**: rejected in web mode; use `streamable-http` on web.
+- **MCP `stdio` transport**: starts a local MCP server process after a per-command-line consent prompt; the web app, self-hosted server and CLI never start processes.
+- **WebSocket custom handshake headers**: the browser `WebSocket` API can't set upgrade headers.
+- **WebSocket handshake auth** (Bearer, Basic, or an API key sent as a header): the same limit; an API key sent as a query parameter works on the web too.
 - **mTLS** client certificates.
 - **SOCKS4 / SOCKS5** proxies.
 - **Custom CA bundle**, disable TLS verification.
 - **Pre-flight DNS guard** against DNS-rebind.
 - **Filesystem-backed collections** + git operations.
 - **OS keychain** storage (via `safeStorage`).
-- **External cloud secret references** — auth fields can reference AWS Secrets Manager, Google Secret Manager or Azure Key Vault secrets, resolved in the main process at send time. See [Secrets & vaults](/guides/secrets/).
+- **External cloud secret references**: auth fields can reference AWS Secrets Manager, Google Secret Manager or Azure Key Vault secrets, resolved in the main process at send time. See [Secrets & vaults](/guides/secrets/).
 - **Encrypted local storage** backed by an OS-keychain-wrapped key.
 - **Native shell / notifications / tray**.
 - **Local mock HTTP server**.
-- **Browser capture desktop bridge** — a loopback receiver for the Restura browser-capture extension. See [Browser capture](/guides/browser-capture/).
-- **AI assistant** — request-aware chat (OpenAI / Anthropic / OpenRouter); Electron-first, streams over IPC. No Worker `/api/ai` route.
-- **Inline AI actions** — one-click *Fix request* / *Generate tests* / *Enrich docs* from a request or response, sent through the assistant's propose-and-apply flow. See the [AI assistant](/guides/ai-assistant/).
-- **`rs.vault` and `rs.judge` in scripts** — `rs.vault` is an encrypted key-value store backed by the OS keychain; `rs.judge` runs an LLM-as-judge semantic assertion. Both are desktop only. See [Scripts](/guides/scripts/).
-- **AI Lab** — prompt/model testing workbench (Playground, dataset evals with deterministic + script + LLM-as-judge + tool-call + pairwise scorers, an execute-and-score `http-exec` target, model-vs-model Arena, and versioned agent suites) against local and cloud models. Needs the localhost SSRF carve-out.
-- **AI Lab agent tools** — saved HTTP requests and MCP servers run through the existing execution/security boundaries; non-read requests require explicit approval. The QuickJS provider runs bounded JavaScript without filesystem or network access; Docker and Podman are not shipped providers.
+- **Browser capture desktop bridge**: a loopback receiver for the Restura browser-capture extension. See [Browser capture](/guides/browser-capture/).
+- **AI assistant**: request-aware chat (OpenAI / Anthropic / OpenRouter); Electron-first, streams over IPC. No Worker `/api/ai` route.
+- **Inline AI actions**: one-click *Fix request* / *Generate tests* / *Enrich docs* from a request or response, sent through the assistant's propose-and-apply flow. See the [AI assistant](/guides/ai-assistant/).
+- **`rs.vault` and `rs.judge` in scripts**: `rs.vault` is an encrypted key-value store backed by the OS keychain; `rs.judge` runs an LLM-as-judge semantic assertion. Both are desktop only. See [Scripts](/guides/scripts/).
+- **AI Lab**: prompt/model testing workbench (Playground, dataset evals with deterministic + script + LLM-as-judge + tool-call + pairwise scorers, an execute-and-score `http-exec` target, model-vs-model Arena, and versioned agent suites) against local and cloud models. Needs the localhost SSRF carve-out.
+- **AI Lab agent tools**: saved HTTP requests and MCP servers run through the existing execution/security boundaries; non-read requests require explicit approval. The QuickJS provider runs bounded JavaScript without filesystem or network access; Docker and Podman are not shipped providers.
 
 <Aside title="Canonical reference">
 The full, auto-generated matrix lives at [`docs/CAPABILITY_MATRIX.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/CAPABILITY_MATRIX.md). Run `npm run capabilities:matrix` to regenerate after updating `capabilities.ts`.
@@ -55,19 +55,19 @@ The full, auto-generated matrix lives at [`docs/CAPABILITY_MATRIX.md`](https://g
 
 ## Full matrix
 
-Generated from `src/lib/shared/capabilities.ts` — the quick summary above is hand-written, this table is not. CI fails if it is stale.
+This table is generated from `src/lib/shared/capabilities.ts`, and CI fails if it is stale. The quick summary above is written by hand.
 
 <CapabilityTable />
 
 ## Self-hosted
 
-Self-hosted (Docker) inherits the **web** capability profile — the SPA runs in a browser, just from your own server. Kafka, SOCKS, mTLS, etc. remain desktop-only because they require Node-level networking that the browser doesn't expose.
+Self-hosted (Docker) has the same capabilities as **web**, because the SPA still runs in a browser; it's just served from your own server. Kafka, SOCKS, mTLS, and the other desktop features need Node-level networking that a browser doesn't have.
 
 If you need both self-hosted *and* the desktop-only capabilities, run the desktop app locally and point it at your self-hosted gateway as a normal upstream.
 
 ## Related
 
-- [Platforms](/overview/platforms/) — how the three deployment targets differ.
-- [Self-hosting with Docker](/self-hosting/docker/) — the self-hosted capability profile.
-- [ADR 0012 — Capability matrix source of truth](/architecture/adrs/0012-capability-matrix-source-of-truth/) — why this is data-driven.
-- [Contract tests & CI](/testing/contract-and-ci/) — the `capabilities:check` gate that keeps this page honest.
+- [Platforms](/overview/platforms/): how the three deployment targets differ.
+- [Self-hosting with Docker](/self-hosting/docker/): the self-hosted capability profile.
+- [ADR 0012: Capability matrix source of truth](/architecture/adrs/0012-capability-matrix-source-of-truth/): why this is data-driven.
+- [Contract tests & CI](/testing/contract-and-ci/): the `capabilities:check` gate that fails CI when this page falls out of date.

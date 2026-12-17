@@ -1,40 +1,40 @@
 ---
 title: OpenCollection
-description: The open, vendor-neutral collection format Restura uses for export and round-trip.
+description: The open collection format Restura uses for export and round-trip, and what it does and doesn't preserve.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-**OpenCollection** is an open specification for API collections — designed for portability between tools, version control, and CI. Restura uses it as its native format for export.
+**OpenCollection** is an open specification for API collections, built so a collection can move between tools, live in version control, and run in CI. Restura uses it as its native export format.
 
 ## Why an open format
 
-Postman's format is locked. Insomnia's is locked. Bruno's is its own. Switching tools means a lossy migration every time. OpenCollection exists to be the format you can move *into* and *out of* without losing fidelity.
+Postman, Insomnia, and Bruno each define their own format, so every switch between them loses something in translation. OpenCollection is meant to be a format you can move *into* and *out of* without losing data.
 
 ## What it covers
 
-- Request-shaped protocols Restura can save and run: HTTP, GraphQL, gRPC, SSE, and MCP (SSE / MCP ride along as `x-restura-*` extensions — see [Restura extensions](#restura-extensions)).
-- **WebSocket and Socket.IO connections** ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): a WebSocket item is the spec's native `websocket` item (URL, headers, handshake `auth`, message or message variants), with Restura-only fields in `x-restura-websocket`; Socket.IO rides in `x-restura-socketio`. The app's collection runner skips both; the CLI runs WebSocket items and skips Socket.IO — see [Restura extensions](#restura-extensions).
-- **Kafka and MQTT connection presets** (desktop): broker connection plus the produce / consume or publish / subscribe drafts, carried in `x-restura-kafka` / `x-restura-mqtt`. Credentials are never part of a preset — see [Restura extensions](#restura-extensions).
+- Request-shaped protocols Restura can save and run: HTTP, GraphQL, gRPC, SSE, and MCP SSE and MCP are carried as `x-restura-*` extensions, described in [Restura extensions](#restura-extensions).
+- **WebSocket and Socket.IO connections** ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): a WebSocket item is the spec's native `websocket` item (URL, headers, handshake `auth`, message or message variants), with Restura-only fields in `x-restura-websocket`; Socket.IO rides in `x-restura-socketio`. The app's collection runner skips both; the CLI runs WebSocket items and skips Socket.IO. See [Restura extensions](#restura-extensions).
+- **Kafka and MQTT connection presets** (desktop): broker connection plus the produce / consume or publish / subscribe drafts, carried in `x-restura-kafka` and `x-restura-mqtt`. Credentials are never part of a preset; see [Restura extensions](#restura-extensions).
 - Nested folders with inherited auth, scripts, and variables (folder `request.variables`; variables marked **Keep local** are never written). Folder-level default headers in the spec aren't mapped yet.
 - Environments with scoped variables.
-- Scripts (pre-request and test) — sandbox-portable JavaScript.
-- Workflows — separately stored OWS orchestration artifacts that reference saved HTTP requests. The currently executable profile is deliberately bounded; see the [workflow guide](/guides/workflows/).
-- Auth schemes — Basic, Bearer, API key, OAuth 2.0, AWS SigV4, Digest, OAuth 1.0a, NTLM, and WSSE, at request, folder and collection level. Secrets held as `SecretRef` handles export value-less (`{{handle:label}}`), never as plaintext. NTLM round-trips and is sent by the desktop app only ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)); Digest is applied after the server's 401 challenge.
-- Vendor extensions via the `extensions` field — so tools can persist proprietary data while staying spec-compliant.
+- Scripts (pre-request and test), written in JavaScript that runs in any compatible sandbox.
+- Workflows, stored separately as OWS files that reference saved HTTP requests. The currently executable profile is deliberately bounded; see the [workflow guide](/guides/workflows/).
+- Auth schemes: Basic, Bearer, API key, OAuth 2.0, AWS SigV4, Digest, OAuth 1.0a, NTLM, and WSSE, at request, folder and collection level. Secrets held as `SecretRef` handles export value-less (`{{handle:label}}`), never as plaintext. NTLM round-trips and is sent by the desktop app only ([#1069](https://github.com/dipjyotimetia/restura/issues/1069)); Digest is applied after the server's 401 challenge.
+- Vendor extensions in the `extensions` field, so a tool can keep its own data and still produce a valid file.
 
 ## Two layouts
 
-- **Bundled YAML** — a single `.yml` / `.yaml` file. Easy to drop into another tool.
-- **Directory layout** — one file per request, in a folder structure that mirrors your collection tree. Friendly for `git`.
+- **Bundled YAML**: a single `.yml` / `.yaml` file. Easy to drop into another tool.
+- **Directory layout**: one file per request, in a folder structure that mirrors your collection tree. Friendly for `git`.
 
 Restura exports the bundled YAML everywhere and the directory layout on desktop (via **Save to Files / Sync to Disk**); import auto-detects either.
 
 ## Round-trip guarantees
 
-Exporting a collection and importing it back into Restura preserves HTTP, GraphQL, gRPC, SSE, and MCP requests — including their auth, scripts, and folder placement — Kafka and MQTT connection presets (everything except credentials, which never leave the machine), WebSocket and Socket.IO connections, plus collection- and folder-level auth, scripts, and variables. A round-trip test exports a fully-populated request of each type and checks every field comes back; a new request field can't be added without either carrying it or listing it as a known gap.
+Exporting a collection and importing it back into Restura preserves HTTP, GraphQL, gRPC, SSE, and MCP requests with their auth, scripts, and folder placement. It also preserves Kafka and MQTT connection presets (everything except credentials, which never leave the machine), WebSocket and Socket.IO connections, and collection- and folder-level auth, scripts, and variables. A round-trip test exports a fully-populated request of each type and checks every field comes back; a new request field can't be added without either carrying it or listing it as a known gap.
 
-Known gaps — these are **not** preserved yet:
+These are **not** preserved yet:
 
 - HTTP per-request **settings** (timeout, redirects, TLS verification) and the **contract link** (`contractRef`). The HTTP version preference is the exception: it round-trips through `x-restura-http`.
 - The **secret** marker on individual headers (the header value itself is exported).
@@ -69,5 +69,5 @@ The full OpenCollection spec, with schema definitions and examples, is in [`docs
 
 ## Related
 
-- [Import & export](/guides/import-export/) — using OpenCollection in Restura.
-- [Postman compatibility](/reference/postman-compat/) — what carries over.
+- [Import & export](/guides/import-export/): using OpenCollection in Restura.
+- [Postman compatibility](/reference/postman-compat/): what carries over.

@@ -1,11 +1,13 @@
 ---
 title: Authentication
-description: Every auth scheme Restura applies on send — Bearer, Basic, API Key, OAuth 2.0, OAuth 1.0a, AWS SigV4, WSSE, Digest, and mTLS — plus NTLM on desktop.
+description: The auth schemes Restura applies when it sends a request (Bearer, Basic, API Key, OAuth 2.0, OAuth 1.0a, AWS SigV4, WSSE, Digest, and mTLS), plus NTLM on desktop.
 ---
 
 import { Badge, Aside } from '@astrojs/starlight/components';
 
-Auth lives on each request and inherits from the parent collection by default — set it once on the folder, every request below uses it. Schemes whose signature depends on the final URL or body bytes (AWS SigV4, OAuth 1.0a, WSSE) are signed **at the wire** (Cloudflare Worker on web, Electron main process on desktop), so the signature matches the exact bytes the upstream receives. Header-shaped schemes (Bearer, Basic, API Key, OAuth 2.0) are applied before dispatch — in the main process when the secret is a desktop keychain handle.
+Each request has its own auth setting, and by default it inherits from the parent collection. Set auth once on a folder and every request inside it uses it.
+
+Some schemes sign the final URL or body bytes: AWS SigV4, OAuth 1.0a, and WSSE. Restura signs those **at the wire**, in the Cloudflare Worker on web and in the Electron main process on desktop, so the signature covers exactly what the upstream receives. Schemes that only add a header (Bearer, Basic, API Key, OAuth 2.0) are applied before the request is dispatched. When the secret is a desktop keychain handle, that happens in the main process.
 
 ## Supported schemes
 
@@ -19,30 +21,30 @@ Username + password, UTF-8 encoded and then base64-encoded (the same encoder in 
 
 ### API Key
 
-Choose where the key lives — a header or a query parameter — and its name.
+Choose whether the key goes in a header or a query parameter, and give it a name.
 
 ### OAuth 2.0
 
 Four grants. **PKCE (S256) is always sent on the authorization-code grant** and is not sent on the other three. There is no PKCE toggle:
 
-- **Authorization code** — on the web, **Get token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
-- **Client credentials** — service-to-service.
-- **Resource owner password** — when you must.
-- **Device code** — for CLIs and headless clients.
+- **Authorization code**: on the web, **Get token** opens the authorization URL in a popup and reads the redirect. The desktop app denies renderer popups, so the button is disabled with a notice there: use client credentials, password or device code, or paste a token. Desktop loopback support is a planned follow-up; the system-browser flow in the desktop app is MCP OAuth ([ADR 0031](/architecture/adrs/0031-mcp-oauth-in-electron-main/)).
+- **Client credentials**: service-to-service.
+- **Resource owner password**: when you must.
+- **Device code**: for CLIs and headless clients.
 
 **Get token** saves the issued access token, plus `refresh_token` and the expiry from `expires_in` when the server returns them, in the request's auth settings. When the token is expired or about to expire and a refresh token is present, an HTTP send refreshes it and saves the newly issued token back to the request.
 
-Token requests — **Get token**, the device-code request and auto-refresh — go through the app's own HTTP transport (the Worker's `/api/proxy` on web and self-hosted, the HTTP IPC channel on desktop), not a direct browser `fetch`. So:
+Token requests (**Get token**, the device-code request, and auto-refresh) go through the app's own HTTP transport rather than a direct browser `fetch`. That's the Worker's `/api/proxy` on web and self-hosted, and the HTTP IPC channel on desktop. As a result:
 
 - The SSRF guard applies to the token endpoint like any request you send: on the hosted web app an IdP on `localhost` or a private network is refused unless the server allows private upstreams (local dev, or `ALLOW_PRIVATE_IPS` on a self-hosted server).
 - Redirects from the token endpoint are not followed, so the client secret is never re-posted to wherever a redirect points.
 - IdPs that send no CORS headers work, and on desktop a `http://localhost` IdP is no longer blocked by the renderer's content-security policy.
 
-A client secret or password stored in the desktop keychain or an external secret store can't be read by the renderer, so **Get token** refuses with a message saying so (enter the value directly or paste an access token), and auto-refresh is skipped — the expired token then gets the upstream's `401`.
+A client secret or password stored in the desktop keychain or an external secret store can't be read by the renderer, so **Get token** refuses and tells you why. Enter the value directly or paste an access token instead. Auto-refresh is skipped too, so an expired token gets the upstream's `401`.
 
 ### OAuth 1.0a
 
-HMAC-SHA1 (the default), HMAC-SHA256, or PLAINTEXT, per request — useful for legacy APIs (Twitter v1, Magento, Etsy, Tumblr). Nonce and timestamp generated per send.
+Pick HMAC-SHA1 (the default), HMAC-SHA256, or PLAINTEXT per request. Older APIs such as Twitter v1, Magento, Etsy, and Tumblr still use it. A fresh nonce and timestamp are generated on every send.
 
 ### AWS Signature v4
 
@@ -50,11 +52,11 @@ For AWS APIs (S3, DynamoDB, EC2, etc.). Pick the region and service; Restura com
 
 ### WSSE
 
-`X-WSSE` UsernameToken header with `PasswordDigest` (default — fresh nonce and timestamp per send) or `PasswordText`. Common for SOAP-y APIs. Signed at the wire for HTTP requests and gRPC calls (sent as `x-wsse` metadata). SSE and WebSocket refuse it instead of connecting without it.
+Sends an `X-WSSE` UsernameToken header with either `PasswordDigest` (the default, with a fresh nonce and timestamp on every send) or `PasswordText`. SOAP-style APIs often use it. Signed at the wire for HTTP requests and gRPC calls (sent as `x-wsse` metadata). SSE and WebSocket refuse it instead of connecting without it.
 
 ### Digest
 
-HTTP Digest (RFC 7616) works on web, self-hosted, desktop, and the CLI. The first request goes out **without** credentials; when the server answers `401` with a `WWW-Authenticate: Digest …` challenge, Restura retries exactly once with an `Authorization: Digest …` header. Only a hash goes on the wire — never the password.
+HTTP Digest (RFC 7616) works on web, self-hosted, desktop, and the CLI. The first request goes out **without** credentials; when the server answers `401` with a `WWW-Authenticate: Digest …` challenge, Restura retries exactly once with an `Authorization: Digest …` header. Only a hash goes over the wire, never the password.
 
 - Algorithms: `MD5`, `MD5-sess`, `SHA-256`, `SHA-256-sess` (the strongest offered is picked), with `qop=auth` or the legacy no-qop form. `auth-int` and `SHA-512-256` are not supported.
 - The retry replays the same method and body, and the digest `uri` is the exact request-target that was sent.
@@ -83,10 +85,10 @@ Upload a `.pem` / `.p12` / `.pfx` with passphrase; the cert is presented during 
 
 Secret-bearing auth fields (tokens, passwords, client secrets, private keys) use a **handle-based pattern**: the encrypted value lives in the Electron main process keychain-protected store, and the renderer only sees a `SecretRef` handle. The plaintext is resolved at the wire, never touches the Zustand store, never lands in an exported collection, never appears in crash logs.
 
-If a keychain secret can't be resolved at send time (for example a collection opened on another machine), the desktop app fails the request with "… is unavailable on this device" rather than sending it without `Authorization` or signing with an empty secret. A pre-request script also can't add a secret variable's value to a header that didn't already reference it in the saved request — the send is refused.
+If a keychain secret can't be resolved at send time (for example a collection opened on another machine), the desktop app fails the request with "… is unavailable on this device". It won't send the request without `Authorization` or sign it with an empty secret. A pre-request script also can't copy a secret variable's value into a header that didn't already reference it in the saved request; if it tries, the send is refused.
 
 <Aside title="See">
-[ADR 0007 — SecretRef pattern](/architecture/adrs/0007-secret-ref-pattern/) for the design.
+[ADR 0007: SecretRef pattern](/architecture/adrs/0007-secret-ref-pattern/) for the design.
 </Aside>
 
 ## Inheritance
@@ -99,11 +101,11 @@ The guard holds while the collection stays in Restura's own store (and in Postma
 
 ## Tips
 
-- Store API keys as **environment variables** rather than inline on the request — they survive auth-type changes and are easy to swap.
-- Use **OAuth 2.0 client credentials** for CI runs — paste the client ID / secret into the [CLI](/reference/cli/) and your collection runs without browser prompts.
+- Store API keys as **environment variables** rather than inline on the request. They survive a change of auth type and are easy to swap.
+- Use **OAuth 2.0 client credentials** for CI runs. Give the client ID and secret to the [CLI](/reference/cli/) and the collection runs without a browser prompt.
 - For AWS endpoints, set `AWS_REGION` and the service name once on the collection and reuse across requests.
 
 ## Related
 
-- [Architecture / Security](/architecture/security/) — wire-level signing rationale.
-- [Capability matrix](/reference/capability-matrix/) — mTLS is desktop-only.
+- [Architecture / Security](/architecture/security/): wire-level signing rationale.
+- [Capability matrix](/reference/capability-matrix/): mTLS is desktop-only.

@@ -40,7 +40,7 @@ With neither configured, `/api/*` fails closed with `503`. `/health`, `/ready`, 
 
 Local dev bypasses auth only when `ENVIRONMENT=development` **and** either Miniflare is detected or `DEV_BYPASS_AUTH=true` is set in `.dev.vars`. In bypass mode a browser request whose `Origin` is neither the server's own origin nor listed in `ALLOWED_ORIGIN` is refused with `403 {"error":"Origin not allowed"}`.
 
-Every `POST /api/*` must send `Content-Type: application/json` (parameters such as `; charset=utf-8` are fine); anything else gets `415 {"error":"Content-Type must be application/json"}`. This check runs before auth, so it also applies to the public endpoints and in bypass mode — it stops a cross-site page from driving the proxy with a preflight-free `text/plain` or form POST.
+Every `POST /api/*` must send `Content-Type: application/json` (parameters such as `; charset=utf-8` are fine); anything else gets `415 {"error":"Content-Type must be application/json"}`. This check runs before auth, so it also applies to the public endpoints and in bypass mode. It stops a page on another site from driving the proxy with a `text/plain` or form POST that skips the CORS preflight.
 
 | Status | When |
 |---|---|
@@ -75,5 +75,5 @@ Request / response shapes for each endpoint (the `/api/proxy` body schema, the b
 
 ## Related
 
-- [Architecture / Shared protocol layer](/architecture/shared-protocol/) — how these endpoints map to the protocol cores.
-- [Security model](/architecture/security/) — auth gate, SSRF guard.
+- [Architecture / Shared protocol layer](/architecture/shared-protocol/): how these endpoints map to the protocol cores.
+- [Security model](/architecture/security/): auth gate, SSRF guard.

@@ -6,7 +6,7 @@ description: Connect to any MCP server over streamable HTTP, or over HTTP+SSE an
 import { Badge } from "@astrojs/starlight/components";
 import TryIt from '../../../components/TryIt.astro';
 
-MCP — the [Model Context Protocol](https://modelcontextprotocol.io/) — is the open standard for letting AI agents talk to tools and data sources. Restura plays both sides.
+The [Model Context Protocol](https://modelcontextprotocol.io/) (MCP) is an open standard that lets AI agents call tools and read data sources. Restura works on both sides of it: as a client, it connects to an MCP server so you can see what the server offers and what it sends back; as a server, it lets an agent use your collections.
 
 <TryIt protocol="mcp" />
 
@@ -14,42 +14,42 @@ MCP — the [Model Context Protocol](https://modelcontextprotocol.io/) — is th
 
 Point Restura at any MCP server and explore it like any other request target.
 
-- **`streamable-http`** transport — the modern wire shape.
-- **`http-sse`** transport — the legacy (2024-11-05) shape, shown as **HTTP + SSE** in the transport selector; <Badge text="desktop only" variant="caution" /> the web build supports only `streamable-http`. The transport is fixed while connected: disconnect to change it.
-- **`stdio`** transport <Badge text="desktop only" variant="caution" /> — start a local MCP server (`npx`, `uvx`, `docker run`, a binary) and talk to it over stdin/stdout. See [Local servers over stdio](#local-servers-over-stdio).
-- **`{{variables}}` in the URL** — autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time. A variable stored as a keychain or external secret refuses the connection.
-- **List tools** — see the server's exposed tool catalogue with schemas.
-- **Invoke a tool** — fill in the arguments form built from the tool's input schema (it validates arguments before sending), send, and inspect the result. `enum` arguments are selects, booleans are switches, numbers show and check their `minimum` / `maximum`, and schema `default`s prefill an unsaved form. **Raw JSON** edits the whole arguments object as JSON instead; a tool whose schema lists no argument fields always uses it. A tool call returns one result; on desktop, progress and log messages for an in-flight call show in the [Events tab](#server-notifications-and-resource-subscriptions).
-- **Result view** — Pretty / Raw / Tree, a JSONPath query, find, copy, and download for every tool result or error payload.
-- **Tool titles and hints** — discovery shows each tool's display `title` and its `annotations` as badges (read-only, destructive, idempotent, open-world). Hints are declared by the server and are not verified; invoking a tool marked `destructiveHint: true` (and not read-only) asks for confirmation first.
-- **Tool errors vs protocol errors** — a tool that fails reports `isError: true` inside a successful response; the result panel and call log show it as a red **TOOL ERROR**, distinct from a **PROTOCOL ERROR** (JSON-RPC or transport failure). `restura run` also fails the item for a tool error and words the message differently from a JSON-RPC error.
-- **Structured output** — when a tool declares an `outputSchema`, the result panel validates `structuredContent` against it and flags mismatches (or a missing `structuredContent`); you can view `structuredContent` on its own.
-- **Code** — the **Code** button generates a cURL (raw JSON-RPC) or TypeScript SDK (`@modelcontextprotocol/client`) snippet. Headers are used as typed: `{{variables}}` stay unresolved and Auth-tab credentials are not included.
-- **Connection headers** — bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row; values resolve `{{variables}}`.
-- **Scripts** — pre-request and test scripts in the app can use `rs.sendRequest`, cookies and the vault, and test scripts can use `rs.judge`, as gRPC scripts do. The CLI doesn't wire these.
-- **List prompts / list resources** — for servers that expose them. Lists follow `nextCursor` pagination automatically. **Read** a resource to see its contents, or **Get** a prompt (filling in its arguments) to see the messages it returns; each call appears in the Log tab.
-- **Resource templates** — when the server advertises `resources`, a Templates tab lists `resources/templates/list`. Selecting one opens a form with a field per RFC 6570 URI-template variable (levels 1–3, values percent-encoded), a live preview of the expanded URI, and Read.
-- **Argument completion** — when the server advertises `completions`, prompt arguments and template parameters suggest values via `completion/complete` (debounced, previously entered arguments sent as context).
-- **Log level and ping** — a Ping action shows the round-trip time; when the server advertises `logging`, a picker sends `logging/setLevel`. Both calls appear in the Log tab. These work on web, self-hosted, and desktop.
+- **`streamable-http`** transport, the current wire format.
+- **`http-sse`** transport, the older (2024-11-05) format, shown as **HTTP + SSE** in the transport selector; <Badge text="desktop only" variant="caution" /> the web build supports only `streamable-http`. You can't change the transport while connected, so disconnect first.
+- **`stdio`** transport <Badge text="desktop only" variant="caution" />: start a local MCP server (`npx`, `uvx`, `docker run`, a binary) and talk to it over stdin/stdout. See [Local servers over stdio](#local-servers-over-stdio).
+- **`{{variables}}` in the URL**: autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time. A variable stored as a keychain or external secret refuses the connection.
+- **List tools**: see the server's exposed tool catalogue with schemas.
+- **Invoke a tool**: fill in the arguments form built from the tool's input schema (it validates arguments before sending), send, and inspect the result. `enum` arguments are selects, booleans are switches, numbers show and check their `minimum` / `maximum`, and schema `default`s prefill an unsaved form. **Raw JSON** edits the whole arguments object as JSON instead; a tool whose schema lists no argument fields always uses it. A tool call returns one result; on desktop, progress and log messages for an in-flight call show in the [Events tab](#server-notifications-and-resource-subscriptions).
+- **Result view**: Pretty / Raw / Tree, a JSONPath query, find, copy, and download for every tool result or error payload.
+- **Tool titles and hints**: discovery shows each tool's display `title` and its `annotations` as badges (read-only, destructive, idempotent, open-world). Hints are declared by the server and are not verified; invoking a tool marked `destructiveHint: true` (and not read-only) asks for confirmation first.
+- **Tool errors vs protocol errors**: a tool that fails reports `isError: true` inside a successful response; the result panel and call log show it as a red **TOOL ERROR**, distinct from a **PROTOCOL ERROR** (JSON-RPC or transport failure). `restura run` also fails the item for a tool error and words the message differently from a JSON-RPC error.
+- **Structured output**: when a tool declares an `outputSchema`, the result panel validates `structuredContent` against it and flags mismatches (or a missing `structuredContent`); you can view `structuredContent` on its own.
+- **Code**: the **Code** button generates a cURL (raw JSON-RPC) or TypeScript SDK (`@modelcontextprotocol/client`) snippet. Headers are used as typed: `{{variables}}` stay unresolved and Auth-tab credentials are not included.
+- **Connection headers**: bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row; values resolve `{{variables}}`.
+- **Scripts**: pre-request and test scripts in the app can use `rs.sendRequest`, cookies and the vault, and test scripts can use `rs.judge`, as gRPC scripts do. The CLI doesn't wire these.
+- **List prompts / list resources**: for servers that expose them. Lists follow `nextCursor` pagination automatically. **Read** a resource to see its contents, or **Get** a prompt (filling in its arguments) to see the messages it returns; each call appears in the Log tab.
+- **Resource templates**: when the server advertises `resources`, a Templates tab lists `resources/templates/list`. Selecting one opens a form with a field per RFC 6570 URI-template variable (levels 1–3, values percent-encoded), a live preview of the expanded URI, and Read.
+- **Argument completion**: when the server advertises `completions`, prompt arguments and template parameters suggest values via `completion/complete` (debounced, previously entered arguments sent as context).
+- **Log level and ping**: a Ping action shows the round-trip time; when the server advertises `logging`, a picker sends `logging/setLevel`. Both calls appear in the Log tab. These work on web, self-hosted, and desktop.
 
 ### Authentication
 
 Open **Auth** under the URL bar to authenticate the connection:
 
-- **None** — no credential (folder / collection auth is still inherited, as for HTTP requests).
-- **Bearer** — sent as `Authorization: Bearer <token>` (the MCP authorization spec's header).
-- **API Key** — sent as a request header you name (e.g. `X-API-Key`). MCP credentials never go in the query string, so there is no query-param option.
-- **OAuth 2.1** <Badge text="desktop" variant="tip" /> — the MCP authorization flow. See [OAuth 2.1 sign-in](#oauth-21-sign-in) below.
+- **None**: no credential (folder / collection auth is still inherited, as for HTTP requests).
+- **Bearer**: sent as `Authorization: Bearer <token>` (the MCP authorization spec's header).
+- **API Key**: sent as a request header you name (e.g. `X-API-Key`). MCP credentials never go in the query string, so there is no query-param option.
+- **OAuth 2.1** <Badge text="desktop" variant="tip" />: the MCP authorization flow. See [OAuth 2.1 sign-in](#oauth-21-sign-in) below.
 
 Values resolve `{{variables}}` and apply on every request of the session, on every harness:
 
-- **Desktop** — the credential field can be **stored in the OS keychain** (or point at an external secret manager). Restura keeps only an opaque handle in the request; the desktop app resolves it at connect time, so the token never enters the UI, saved collections, or exports. A handle that no longer resolves fails the connect instead of opening an unauthenticated session.
-- **Web** <Badge text="not persisted" variant="note" /> — the browser has no OS keychain, so an MCP request's own credentials (its auth token, credential-named headers such as `Authorization` / `X-Auth`, and credentials in the server URL — `user:pass@` and `?api_key=`-style query values) are **never written to browser storage**: they live only for the current session and must be re-entered after a reload. Auth configured on a folder or collection is stored with the collection as usual. Keychain handles are desktop-only — a request that uses one fails to connect in the browser with a clear error.
-- **CLI** — `restura run` applies the same auth (handles are unavailable; supply the value with `--env`).
+- **Desktop**: the credential field can be **stored in the OS keychain** (or point at an external secret manager). Restura keeps only an opaque handle in the request; the desktop app resolves it at connect time, so the token never enters the UI, saved collections, or exports. A handle that no longer resolves fails the connect instead of opening an unauthenticated session.
+- **Web** <Badge text="not persisted" variant="note" />: the browser has no OS keychain, so an MCP request's own credentials are **never written to browser storage**. That covers its auth token, credential-named headers such as `Authorization` or `X-Auth`, and credentials in the server URL (`user:pass@` and `?api_key=`-style query values). They last only for the current session, and you re-enter them after a reload. Auth configured on a folder or collection is stored with the collection as usual. Keychain handles are desktop only, so a request that uses one fails to connect in the browser and says why.
+- **CLI**: `restura run` applies the same auth (handles are unavailable; supply the value with `--env`).
 
-Secret variables (keychain-backed `{{variables}}`) are not resolved inside MCP auth fields or headers yet — use a keychain-stored credential in the Auth field instead.
+Secret variables (keychain-backed `{{variables}}`) are not resolved inside MCP auth fields or headers yet. Use a keychain-stored credential in the Auth field instead.
 
-A redacted collection export (the default, without "include secrets") blanks MCP header and auth credentials (handles are kept as references); an export with secrets included keeps them. Imported Basic or OAuth 2.0 access-token auth is still sent as an `Authorization` header; schemes that sign the request (Digest, OAuth 1.0, AWS SigV4, NTLM, WSSE) aren't supported for MCP — a request's own one fails the connect, and an inherited one is skipped.
+A redacted collection export (the default, without "include secrets") blanks MCP header and auth credentials (handles are kept as references); an export with secrets included keeps them. Imported Basic or OAuth 2.0 access-token auth is still sent as an `Authorization` header; schemes that sign the request (Digest, OAuth 1.0, AWS SigV4, NTLM, WSSE) aren't supported for MCP. If the request sets one itself, the connect fails; if it inherits one, it is skipped.
 
 ### OAuth 2.1 sign-in
 
@@ -72,9 +72,9 @@ The browser build and the CLI don't run this sign-in. The web Auth panel hides t
 
 <Badge text="desktop only" variant="caution" /> Most MCP servers are local programs. Choose the **stdio** transport, enter the **command** (a name on your `PATH`, such as `npx`, or an absolute path), then open **Launch settings**:
 
-- **Arguments** — one per line, passed to the program exactly as written. Blank lines are ignored. No shell is involved, so quotes, `$VARS`, `*` and `|` are not interpreted.
-- **Working directory** — an absolute path. It defaults to your home directory.
-- **Environment** — the extra variables the server needs, such as an API key. Values resolve `{{variables}}`. A variable can also come from the desktop secret store; the app resolves it when the server starts.
+- **Arguments**: one per line, passed to the program exactly as written. Blank lines are ignored. No shell is involved, so quotes, `$VARS`, `*` and `|` are not interpreted.
+- **Working directory**: an absolute path. It defaults to your home directory.
+- **Environment**: the extra variables the server needs, such as an API key. Values resolve `{{variables}}`. A variable can also come from the desktop secret store; the app resolves it when the server starts.
 
 Connect starts the process, runs the MCP handshake, and lists the server's tools, prompts and resources, just like the HTTP transports. The server's **stderr** appears under the connection bar (the newest 64 KB; output beyond 512 KB per session is dropped), and a failed start shows the end of stderr in the error.
 
@@ -91,9 +91,9 @@ Starting a program is a different kind of risk from sending a request: the progr
 
 You then choose:
 
-- **Cancel** (the default) — nothing starts.
-- **Allow once** — start it this time and ask again next time.
-- **Always allow** — remember this exact command line on this computer.
+- **Cancel** (the default): nothing starts.
+- **Allow once**: start it this time and ask again next time.
+- **Always allow**: remember this exact command line on this computer.
 
 Any change to the program, an argument, the working directory or an environment variable (name or value) is a new command line and asks again. That includes a changed secret behind a secret-store variable.
 
@@ -159,7 +159,7 @@ The web and self-hosted clients send each JSON-RPC message through the `/api/mcp
 - **Version header.** Every request after `initialize` carries `MCP-Protocol-Version` with the negotiated value. `initialize` itself never carries it.
 - **Disconnect.** Disconnecting sends `DELETE` with `Mcp-Session-Id` through `/api/mcp/terminate`, so the server can free the session. Servers that answer `405` (termination not allowed) or `404` (session already gone) are treated as success. A reconnect also ends the previous session first.
 - **Session expiry.** A `404` on a request that carried a session id means the session expired. Restura re-runs the handshake once, which opens a new session, and retries the request once. If concurrent requests all hit `404`, they share a single re-initialize.
-- **Server messages in a reply.** A server can send other messages before its reply on the same SSE stream, such as progress, logging or server-to-client requests. These are returned to the client with the reply (`serverMessages`) instead of being dropped. The web client doesn't answer server-to-client requests or multi-round `input_required` results. It advertises no client capabilities, so tools that need elicitation, sampling or roots are not supported on the web — use the desktop app (see Elicitation, sampling and roots below).
+- **Server messages in a reply.** A server can send other messages before its reply on the same SSE stream, such as progress, logging or server-to-client requests. These are returned to the client with the reply (`serverMessages`) instead of being dropped. The web client doesn't answer server-to-client requests or multi-round `input_required` results. It advertises no client capabilities, so tools that need elicitation, sampling, or roots don't work on the web. Use the desktop app for those (see Elicitation, sampling and roots below).
 
 <Badge text="desktop only" variant="caution" /> Web limitations:
 
@@ -174,7 +174,7 @@ Restura's v2 test server exercises modern discovery alongside tools, prompts, re
 
 ### Elicitation, sampling and roots <Badge text="desktop only" variant="caution" />
 
-Servers sometimes need something from the client mid-call. The desktop app advertises the `elicitation` (form mode), `sampling` and `roots` (with `listChanged`) client capabilities and answers those requests, both as 2025-era server→client requests and as 2026-07-28 multi-round `input_required` tool, prompt and resource results. In the second case the tool call simply completes once you answer.
+Servers sometimes need something from the client mid-call. The desktop app advertises the `elicitation` (form mode), `sampling` and `roots` (with `listChanged`) client capabilities and answers those requests, both as 2025-era server→client requests and as 2026-07-28 multi-round `input_required` tool, prompt and resource results. In the second case the tool call completes once you answer.
 
 - **Elicitation** opens a form built from the server's `requestedSchema` (the same field editor as tool arguments). **Accept** sends the content only after it passes the schema check, which runs in the form and again in the main process. **Decline** and **Cancel** send the matching spec action. Closing the dialog counts as Cancel. URL-mode elicitation is not advertised.
 - **Sampling** is never answered automatically. The dialog shows the system prompt, every message, the model preferences and `maxTokens`. You write the assistant response, or click **Draft with …** to fill it in from the provider configured for the [AI assistant](/guides/ai-assistant/). The draft is sent with secret redaction on, and nothing reaches the server until you click **Approve & send**. **Reject** (or closing the dialog) returns a "user rejected" error to the server.
@@ -190,7 +190,7 @@ The web build cannot receive server→client requests because its Worker proxy i
 
 - **Progress** for in-flight tool calls, as a progress bar per call. Restura asks for progress on every `tools/call`, so servers that support it send `notifications/progress`.
 - **Log messages** (`notifications/message`) with their level and logger.
-- **List changes** — `tools`, `resources`, or `prompts` `list_changed`. Restura re-runs discovery so the catalogue stays current.
+- **List changes**: `tools`, `resources`, or `prompts` `list_changed`. Restura re-runs discovery so the catalogue stays current.
 - **Resource updates** (`notifications/resources/updated`) for resources you subscribed to.
 - **Connection errors and closure.** If the server drops the connection, the status changes to **Error** and shows the reason, such as the last transport error, instead of staying "connected".
 
@@ -269,9 +269,9 @@ The local echo stack's generated collection (`npm run echo:local`, see `echo-loc
 
 ## Using MCP elsewhere in Restura
 
-- **Collection runner and CLI** — saved MCP requests run with scripts and assertions; see [Testing MCP servers in collections and CI](#testing-mcp-servers-in-collections-and-ci).
-- **AI Lab agents** — in the desktop app, an agent can use a saved MCP connection as a tool source, optionally limited to an allowlist of tool names. Tool discovery and each tool call open a fresh session over `streamable-http` or `http-sse`; stdio connections are not supported as agent tool sources yet. In CI, `restura agent eval` accepts MCP tool sources only when the runtime manifest declares them read-only with a tool allowlist. See [AI Lab — Tools, grounding, and approval](/guides/ai-lab/#tools-grounding-and-approval) and [CLI — Agent eval](/reference/cli/#agent-eval).
-- **Workflows** — MCP tasks are not supported yet; a workflow that contains one is rejected. See [Workflows](/guides/workflows/).
+- **Collection runner and CLI**: saved MCP requests run with scripts and assertions; see [Testing MCP servers in collections and CI](#testing-mcp-servers-in-collections-and-ci).
+- **AI Lab agents**: in the desktop app, an agent can use a saved MCP connection as a tool source, optionally limited to an allowlist of tool names. Tool discovery and each tool call open a fresh session over `streamable-http` or `http-sse`; stdio connections are not supported as agent tool sources yet. In CI, `restura agent eval` accepts MCP tool sources only when the runtime manifest declares them read-only with a tool allowlist. See [AI Lab: Tools, grounding, and approval](/guides/ai-lab/#tools-grounding-and-approval) and [CLI: Agent eval](/reference/cli/#agent-eval).
+- **Workflows**: MCP tasks are not supported yet; a workflow that contains one is rejected. See [Workflows](/guides/workflows/).
 
 ## As an MCP server
 
@@ -287,5 +287,5 @@ See the [MCP server mode guide](/guides/mcp-server-mode/) for setup.
 
 ## Related
 
-- [AI assistant](/guides/ai-assistant/) — Restura's built-in chat with OpenAI / Anthropic / OpenRouter, which can use request context and tools.
-- [MCP server mode](/guides/mcp-server-mode/) — set up Restura as an MCP server in your agent.
+- [AI assistant](/guides/ai-assistant/): Restura's built-in chat with OpenAI / Anthropic / OpenRouter, which can use request context and tools.
+- [MCP server mode](/guides/mcp-server-mode/): set up Restura as an MCP server in your agent.

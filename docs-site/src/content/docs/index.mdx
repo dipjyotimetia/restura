@@ -57,10 +57,10 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
   <a href="/protocols/graphql/" data-color="pink"><div class="label" aria-hidden="true">GQL</div><div class="name">GraphQL</div><div class="desc">Query builder, introspection, subscriptions.</div></a>
   <a href="/protocols/grpc/" data-color="green"><div class="label" aria-hidden="true">RPC</div><div class="name">gRPC</div><div class="desc">Reflection, .proto upload, all four call types; client and bidi streams on desktop and CLI.</div></a>
   <a href="/protocols/websocket/" data-color="violet" data-live><div class="label" aria-hidden="true">WS</div><div class="name">WebSocket</div><div class="desc">Connect, send, receive, full history.</div></a>
-  <a href="/protocols/socket-io/" data-color="violet" data-live><div class="label" aria-hidden="true">IO</div><div class="name">Socket.IO</div><div class="desc">Emit, listen, ack — full transcript.</div></a>
+  <a href="/protocols/socket-io/" data-color="violet" data-live><div class="label" aria-hidden="true">IO</div><div class="name">Socket.IO</div><div class="desc">Emit, listen, and ack, with the full transcript.</div></a>
   <a href="/protocols/sse/" data-color="cyan" data-live><div class="label" aria-hidden="true">SSE</div><div class="name">Server-Sent Events</div><div class="desc">Live stream viewer with reconnection.</div></a>
-  <a href="/protocols/kafka/" data-color="magenta"><div class="label" aria-hidden="true">KFK</div><div class="name">Kafka</div><div class="desc">Produce / consume — desktop.</div></a>
-  <a href="/protocols/mqtt/" data-color="teal" data-live><div class="label" aria-hidden="true">MQTT</div><div class="name">MQTT</div><div class="desc">Publish / subscribe, QoS, TLS — desktop.</div></a>
+  <a href="/protocols/kafka/" data-color="magenta"><div class="label" aria-hidden="true">KFK</div><div class="name">Kafka</div><div class="desc">Produce and consume. Desktop only.</div></a>
+  <a href="/protocols/mqtt/" data-color="teal" data-live><div class="label" aria-hidden="true">MQTT</div><div class="name">MQTT</div><div class="desc">Publish and subscribe with QoS and TLS. Desktop only.</div></a>
   <a href="/protocols/mcp/" data-color="amber"><div class="label" aria-hidden="true">MCP</div><div class="name">Model Context Protocol</div><div class="desc">Inspect any MCP server’s tools, resources, and messages.</div></a>
 </div>
 
@@ -70,7 +70,7 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
 
 <CardGrid>
   <Card title="Web, desktop, or self-hosted" icon="laptop">
-    Runs as a web app on Cloudflare, a native desktop app for macOS / Windows / Linux, or a Docker container behind your own firewall. They share one renderer and protocol core; native networking features remain intentionally desktop-only.
+    Runs as a web app on Cloudflare, a native desktop app for macOS / Windows / Linux, or a Docker container behind your own firewall. All three share one renderer and one protocol core. Features that need native networking stay on desktop on purpose.
   </Card>
   <Card title="Local storage by default" icon="seti:lock">
     Collections, history, and environments are stored locally in IndexedDB on the web or encrypted storage on Desktop. [Bucket sync](/guides/s3-bucket-sync/) is opt-in and uses your own storage. Requests go to the selected endpoint; AI features send context to the provider you configure.
@@ -85,13 +85,13 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
     `restura run` executes a collection with the same protocol code as the app, including gRPC client and bidi streams over Connect, and reports as JUnit, HTML, JSON or a live terminal dashboard. Exit codes are CI-friendly, and `--fail-on-schema-drift` catches a changed gRPC schema. [CLI reference](/reference/cli/).
   </Card>
   <Card title="Ask an AI about your request" icon="seti:notebook">
-    In the desktop app, the AI assistant can see the current request and response — useful for explaining errors, writing test assertions, or generating follow-up requests. The assistant normally redacts sensitive fields, but the provider still receives the hostname and ordinary path segments. [Read what leaves the app](/guides/ai-assistant/) before using it on a private endpoint.
+    In the desktop app, the AI assistant sees the current request and response, so it can explain an error, write test assertions, or draft a follow-up request. It redacts sensitive fields, but the provider still receives the hostname and ordinary path segments. [Read what leaves the app](/guides/ai-assistant/) before using it on a private endpoint.
   </Card>
   <Card title="Debug MCP servers" icon="puzzle">
-    Connect to any MCP server as a client to inspect what's being sent and returned. Restura can also run as a local [MCP server](/guides/mcp-server-mode/) that agents like Claude Code and Codex use to build and run your collections — only what you share, with your approval.
+    Connect to any MCP server as a client and see what goes over the wire in each direction. Restura can also run as a local [MCP server](/guides/mcp-server-mode/) that agents such as Claude Code and Codex use to build and run your collections. They only see what you share, and each change needs your approval.
   </Card>
-  <Card title="Tested like it matters" icon="approve-check">
-    A layered suite of unit, integration, security, and end-to-end tests — plus API-contract checks that run the shared protocol core against Worker-style and Node-style fetchers — runs against every change, across the web, desktop, and self-hosted builds. [See how it's tested](/testing/overview/).
+  <Card title="Tested on every change" icon="approve-check">
+    Every change runs unit, integration, security, and end-to-end tests across the web, desktop, and self-hosted builds. Contract tests also run the shared protocol core against both a Worker-style and a Node-style fetcher, which is where the backends used to drift apart. [See how it's tested](/testing/overview/).
   </Card>
 </CardGrid>
 
@@ -114,7 +114,7 @@ import RoadmapTeaser from '../../components/RoadmapTeaser.astro';
   />
   <LinkCard
     title="vs other API clients"
-    description="Honest comparison with Postman, Hoppscotch, Bruno, Insomnia, and more."
+    description="How Restura differs from Postman, Hoppscotch, Bruno, Insomnia, and others."
     href="/overview/comparison/"
   />
   <LinkCard

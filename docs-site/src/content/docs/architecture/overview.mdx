@@ -1,23 +1,23 @@
 ---
 title: Architecture overview
-description: One React renderer, three deployment targets, a backend-agnostic protocol core.
+description: How one React renderer runs on web, desktop, and self-hosted targets on top of a shared protocol core.
 ---
 
 import { Card, CardGrid } from '@astrojs/starlight/components';
 
-Restura ships from a **single React renderer** to web, desktop, and self-hosted targets. The transport layer is the only thing that differs — chosen at runtime by `isElectron()` in `src/lib/shared/platform.ts`.
+Restura ships one **React renderer** to web, desktop, and self-hosted targets. Only the transport layer differs between them, and `isElectron()` in `src/lib/shared/platform.ts` picks it at runtime.
 
 ## The three backends
 
 <CardGrid>
-  <Card title="Web — Cloudflare" icon="rocket">
-    SPA on Cloudflare Pages → `https://api.restura.dev/api/...` (`VITE_WORKER_URL`) → Cloudflare Worker (Hono) → upstream. The Worker is cross-origin to the SPA and allows it through a CORS allowlist (`ALLOWED_ORIGIN`). A relative `/api/*` is the dev and self-host shape. The self-hosted Node server serves SPA and API on one origin.
+  <Card title="Web: Cloudflare" icon="rocket">
+    SPA on Cloudflare Pages → `https://api.restura.dev/api/...` (`VITE_WORKER_URL`) → Cloudflare Worker (Hono) → upstream. The Worker is cross-origin to the SPA and allows it through a CORS allowlist (`ALLOWED_ORIGIN`). A relative `/api/*` is only used in dev and self-host, where the Node server serves the SPA and the API on one origin.
   </Card>
-  <Card title="Self-hosted — Node + Docker" icon="seti:docker">
-    One Node process running the same Hono app that runs in the Worker. Serves both the SPA and `/api/*` on one port. Native WebSocket and CONNECT proxy adapters.
+  <Card title="Self-hosted: Node and Docker" icon="seti:docker">
+    One Node process runs the same Hono app as the Worker and serves both the SPA and `/api/*` on one port. It adds native WebSocket and CONNECT proxy adapters.
   </Card>
-  <Card title="Desktop — Electron" icon="laptop">
-    SPA loaded via `file://` → IPC over `window.electron` → Electron main process. HTTP uses undici; other native protocols use Node `net`/`tls`. Native capabilities (mTLS, SOCKS, Kafka, MQTT). The first renderer crash reloads; a second shows "Restura window crashed".
+  <Card title="Desktop: Electron" icon="laptop">
+    SPA loaded via `file://` → IPC over `window.electron` → Electron main process. HTTP uses undici, and the other native protocols use Node `net` and `tls`, which is what makes mTLS, SOCKS, Kafka, and MQTT possible. After the first renderer crash the window reloads; a second crash shows "Restura window crashed".
   </Card>
 </CardGrid>
 
@@ -45,9 +45,9 @@ flowchart TB
   class Web,SH,DT target;
 ```
 
-## Shared protocol core — the key idea
+## The shared protocol core
 
-Each protocol (HTTP, gRPC, MCP, SSE, WebSocket, AI) is implemented **once** as a backend-agnostic orchestrator in `shared/protocol/`. Each backend supplies a thin `Fetcher` adapter — and that's it. Everything else — SSRF validation, header sanitisation, body construction, response shape, gRPC status mapping, SSE / NDJSON parsing — lives in `shared/protocol/` and runs identically across Worker, Node, and Electron.
+Each protocol (HTTP, gRPC, MCP, SSE, WebSocket, AI) is implemented **once** as a backend-agnostic orchestrator in `shared/protocol/`. Each backend supplies only a thin `Fetcher` adapter. Everything else lives in `shared/protocol/` and runs the same way in the Worker, Node, and Electron: SSRF validation, header sanitisation, body construction, response shape, gRPC status mapping, and SSE and NDJSON parsing. Most bugs in this codebase have come from backends behaving differently, so keeping this logic in one place matters more than any other design choice here.
 
 ```mermaid
 flowchart TB
@@ -72,23 +72,23 @@ See [Shared protocol layer](/architecture/shared-protocol/) for the deep dive.
 
 All global state lives in **Zustand** stores with the `persist` middleware. Zod hydration checks run only for stores that wire a validator from `src/lib/shared/store-validators.ts`.
 
-- **Web and desktop** — `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie).
-- **Desktop encryption** — the Dexie key comes from `ElectronSafeStorageKeyProvider` in `src/lib/shared/keyProvider.ts` (Electron `safeStorage` → OS keychain). `src/lib/shared/secure-storage.ts` holds secret material only. Web uses `PlaintextKeyProvider`.
+- **Web and desktop**: `src/lib/shared/dexie-storage.ts` (IndexedDB via Dexie).
+- **Desktop encryption**: the Dexie key comes from `ElectronSafeStorageKeyProvider` in `src/lib/shared/keyProvider.ts` (Electron `safeStorage` → OS keychain). `src/lib/shared/secure-storage.ts` holds secret material only. Web uses `PlaintextKeyProvider`.
 
-Secret-bearing fields use the **`SecretRef` handle pattern** — see [ADR 0007](/architecture/adrs/0007-secret-ref-pattern/) — so plaintext never enters the Zustand store, the persistence layer, or exported collections.
+Fields that hold secrets use the **`SecretRef` handle pattern** ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)), so plaintext never enters the Zustand store, the persistence layer, or exported collections.
 
 ## Collection sync and sharing
 
 Opt-in sync and sharing ([ADR 0047](/architecture/adrs/0047-collection-sync-and-sharing/)) follows the same pattern: the logic lives once in `shared/`, and each backend adds a thin adapter.
 
-- **`shared/sync/`** — `prepareCollectionForSync` (the single always-redact path every upload goes through), the keyed-array structured 3-way merge, the AES-256-GCM envelope, synced-folder conflict-copy detection, and the bucket-sync engine with its SigV4 S3 client (`shared/sync/s3/`).
-- **`shared/share/`** — the share-link URL format, wire contract and bundle encryption, used by the renderer, the Worker and the CLI.
-- **Worker `ShareStore` port** — `/api/share` stores ciphertext through `ShareStore` (`worker/adapters.ts`): R2 on Cloudflare when `SHARE_BUCKET` is bound, a filesystem store on self-host when `SHARE_ENABLED=true`, otherwise `501`.
-- **`/api/sync/s3`** — the web and self-host bucket transport: it signs one S3 operation per request and sends it through the SSRF guard. Desktop signs in Electron main; the CLI pulls read-only from `s3://` URLs.
+- **`shared/sync/`**: `prepareCollectionForSync` (the single always-redact path every upload goes through), the keyed-array structured 3-way merge, the AES-256-GCM envelope, synced-folder conflict-copy detection, and the bucket-sync engine with its SigV4 S3 client (`shared/sync/s3/`).
+- **`shared/share/`**: the share-link URL format, wire contract and bundle encryption, used by the renderer, the Worker and the CLI.
+- **Worker `ShareStore` port**: `/api/share` stores ciphertext through `ShareStore` (`worker/adapters.ts`): R2 on Cloudflare when `SHARE_BUCKET` is bound, a filesystem store on self-host when `SHARE_ENABLED=true`, otherwise `501`.
+- **`/api/sync/s3`**: the web and self-host bucket transport: it signs one S3 operation per request and sends it through the SSRF guard. Desktop signs in Electron main; the CLI pulls read-only from `s3://` URLs.
 
 ## Capability parity is data-driven
 
-`src/lib/shared/capabilities.ts` is the **single source of truth** for what works on web vs. desktop. It feeds:
+`src/lib/shared/capabilities.ts` is the **one place** that declares what works on web and what needs desktop. It feeds:
 
 - The "Desktop only" badges you see in the UI.
 - The auto-generated [capability matrix](/reference/capability-matrix/).

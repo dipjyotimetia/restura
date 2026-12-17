@@ -1,44 +1,45 @@
 ---
 title: What is Restura?
-description: A multi-protocol API client for developers — HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, Kafka, MQTT, MCP — that runs in the browser, on your desktop, or self-hosted.
+description: A multi-protocol API client for HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, Kafka, MQTT, and MCP. Use it in the browser, on the desktop, or on your own server.
 ---
 
-Restura is an API client for developers who are tired of switching tools. You can test HTTP endpoints, debug gRPC services, send WebSocket frames, watch SSE streams, produce to Kafka topics, publish over MQTT, and call MCP servers — all from one interface.
+Restura is one API client for nine protocols. You can test an HTTP endpoint, debug a gRPC service, send WebSocket frames, watch an SSE stream, produce to a Kafka topic, publish over MQTT, and call an MCP server without leaving the same window.
 
-It ships from a single React renderer to three deployment targets:
+The same React renderer ships to three places:
 
-- **Web app** on Cloudflare Pages — open it and start sending requests.
-- **Desktop app** built with Electron for macOS, Windows, and Linux — gets capabilities the browser sandbox can't offer (mTLS, SOCKS, Kafka, MQTT, custom CAs).
-- **Self-hosted** via a single Docker image you can drop behind your own reverse proxy.
+- The **web app** runs on Cloudflare Pages. Open it and start sending requests.
+- The **desktop app** is an Electron build for macOS, Windows, and Linux. It can do things the browser sandbox blocks, such as mTLS, SOCKS proxies, Kafka, MQTT, and custom CAs.
+- The **self-hosted** build is a single Docker image that you can put behind your own reverse proxy.
 
 ## What it can do
 
-- **Nine protocols out of the box** — HTTP/REST, GraphQL, gRPC, WebSocket, Socket.IO, Server-Sent Events, Kafka, MQTT, and Model Context Protocol.
-- **Auth covered** — Bearer, Basic, API Key, OAuth 2.0 (authorization code always uses PKCE S256; client credentials, password, and device code do not), OAuth 1.0a (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT), AWS SigV4, WSSE, Digest, plus NTLM and mTLS on desktop. The auth-code **Get token** button is web-only.
-- **Collections & environments** — Group requests, share folders, scope variables, swap between staging and production in a click.
-- **OWS workflows** — Sequence saved HTTP and GraphQL requests with portable OWS JSON, typed bindings, guards, loops, `try`/`catch` recovery, timeout, and cancellation. Runs in the app or in CI; unsupported controls and transports fail closed.
-- **Scripts** — Pre-request and test scripts in an isolated QuickJS WASM sandbox, using the native `rs.*` API (`pm` is an alias). See the scripts guide for the Postman gaps.
-- **AI assistant** (desktop) — Chat to OpenAI, Anthropic, or OpenRouter with the current request and response as context. Secrets in headers and bodies are redacted before anything leaves the machine (the request URL has userinfo, fragment, query values and secret-looking path segments masked; the hostname and other path segments are still sent). [Web support is planned](/overview/delivery-plan/#plan-ai-web).
-- **Restura *as* an MCP server** (desktop) — Agents such as Claude Code and Codex can build, configure and send your collections, within the access you grant per collection and environment and with your approval for changes and sends. See [MCP server mode](/guides/mcp-server-mode/).
-- **Import / export** — Postman (v2.x and v3), Insomnia, OpenAPI / Swagger, Hoppscotch, Bruno, HAR, `.http` files, and OpenCollection. See [Import & export](/guides/import-export/).
-- **CLI runner** — `restura-cli` runs OpenCollection and legacy-format collections in CI with JUnit / HTML / JSON reporters.
+- **Nine protocols.** HTTP/REST, GraphQL, gRPC, WebSocket, Socket.IO, Server-Sent Events, Kafka, MQTT, and Model Context Protocol.
+- **Most common auth schemes.** Bearer, Basic, API Key, OAuth 2.0, OAuth 1.0a (HMAC-SHA1, HMAC-SHA256, or PLAINTEXT), AWS SigV4, WSSE, and Digest, plus NTLM and mTLS on desktop. OAuth 2.0 authorization code always uses PKCE S256; client credentials, password, and device code don't. The auth-code **Get token** button is web only.
+- **Collections and environments.** Group requests into folders, scope variables, and switch between staging and production in one click.
+- **OWS workflows.** Chain saved HTTP and GraphQL requests in a portable OWS JSON file with typed bindings, guards, loops, `try`/`catch` recovery, timeouts, and cancellation. Workflows run in the app or in CI, and a control or transport that isn't supported fails closed instead of being skipped.
+- **Scripts.** Pre-request and test scripts run in an isolated QuickJS WASM sandbox and use the native `rs.*` API, with `pm` as an alias. The scripts guide lists where it differs from Postman.
+- **AI assistant** (desktop). Chat with OpenAI, Anthropic, or OpenRouter about the current request and response. Secrets in headers and bodies are redacted before anything leaves the machine. In the URL, userinfo, the fragment, query values, and path segments that look like secrets are masked, but the hostname and the other path segments are still sent. [Web support is planned](/overview/delivery-plan/#plan-ai-web).
+- **Restura as an MCP server** (desktop). Agents such as Claude Code and Codex can build, configure, and send your collections. They only reach the collections and environments you grant, and changes and sends wait for your approval. See [MCP server mode](/guides/mcp-server-mode/).
+- **Import and export.** Postman (v2.x and v3), Insomnia, OpenAPI / Swagger, Hoppscotch, Bruno, HAR, `.http` files, and OpenCollection. See [Import & export](/guides/import-export/).
+- **CLI runner.** `restura-cli` runs OpenCollection and legacy-format collections in CI and reports as JUnit, HTML, or JSON.
 
 ## What it doesn't do
 
-- No accounts. No Restura-hosted sync and no hosted team workspaces: optional, off-by-default [sync and sharing](/guides/share-links/) go through storage you own (a synced folder, git, end-to-end-encrypted share links, your own S3 bucket), and Restura never holds a collection it can read. No per-user tracking or behavioural profiling. (The one exception: redacted crash & error reports, on by default and off with one switch in Settings — which on desktop also send session health with a random install ID, so we can count active installs. That ID isn't tied to you or attached to error reports; the self-hosted image collects nothing.)
-- The web app, the desktop app, and the self-hosted Docker image are all free, forever.
+- There are no accounts, no Restura-hosted sync, and no hosted team workspaces. [Sync and sharing](/guides/share-links/) are optional and off by default, and they go through storage you own: a synced folder, git, end-to-end-encrypted share links, or your own S3 bucket. Restura never holds a copy of a collection it can read.
+- There's no per-user tracking or behavioural profiling. The one exception is redacted crash and error reports, which are on by default and turned off with one switch in Settings. On desktop that switch also covers session health, which carries a random install ID so active installs can be counted. The ID isn't tied to you and isn't attached to error reports. The self-hosted image collects nothing.
+- Nothing costs money. The web app, the desktop app, and the self-hosted Docker image are all free.
 
 ## Who it's for
 
 - Backend engineers debugging a service.
-- Frontend engineers exploring an API.
-- SREs verifying staging vs. production.
-- Anyone running an MCP server who needs a quick way to poke at it.
-- Teams who want a Postman-shaped tool but don't want their requests living on someone else's server.
+- Frontend engineers learning an API.
+- SREs comparing staging with production.
+- Anyone who runs an MCP server and wants a quick way to poke at it.
+- Teams who want a tool shaped like Postman but don't want their requests stored on someone else's server.
 
 ## Next
 
-- [Install](/overview/install/) — pick a platform.
-- [Quick start](/overview/quick-start/) — send your first request.
-- [Platforms](/overview/platforms/) — what differs between web and desktop.
-- [vs other API clients](/overview/comparison/) — honest comparison with Postman, Hoppscotch, Bruno, Insomnia, and more.
+- [Install](/overview/install/) to pick a platform.
+- [Quick start](/overview/quick-start/) to send your first request.
+- [Platforms](/overview/platforms/) for what differs between web and desktop.
+- [vs other API clients](/overview/comparison/) for how Restura compares with Postman, Hoppscotch, Bruno, Insomnia, and others.

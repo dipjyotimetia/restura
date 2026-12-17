@@ -3,7 +3,7 @@ title: Security tests
 description: What each regression test in tests/security/ guards against, from SSRF to secret redaction to iframe sandboxing.
 ---
 
-`tests/security/` is a dedicated suite for regressions that are easy to reintroduce silently — SSRF bypasses, secret leaks, and sandbox weakening. Each file pins one specific failure mode.
+`tests/security/` holds tests for regressions that are easy to bring back without noticing: SSRF bypasses, secret leaks, and a weaker sandbox. Each file covers one specific failure.
 
 | File | Guards against |
 | --- | --- |

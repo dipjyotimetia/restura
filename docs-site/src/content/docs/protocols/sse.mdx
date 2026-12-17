@@ -6,26 +6,26 @@ description: Live event stream viewer with reconnection, event-type filtering, a
 import { Aside } from '@astrojs/starlight/components';
 import TryIt from '../../../components/TryIt.astro';
 
-A purpose-built viewer for `text/event-stream` endpoints. Connect, watch events flow in, filter by event type, and export the log.
+Point Restura at a `text/event-stream` endpoint and watch events arrive as the server sends them. You can filter by event type, see each reconnect, and export the log.
 
 <TryIt protocol="sse" />
 
 ## What works
 
 - **Connect** to any `text/event-stream` URL.
-- **`{{variables}}` in the URL** — autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time.
-- **Automatic reconnect with `Last-Event-ID` resume** — a dropped stream is reestablished after the server's `retry:` interval and sends the last-seen `id:` back as the `Last-Event-ID` header, so a well-behaved server can pick up where it left off. See [Reconnection behavior](#reconnection-behavior).
-- **Per-connection event-type filter** — narrow the view to a single event name; each connection keeps its own filter.
-- **Freeze & export the log** — freeze pauses the view while messages keep arriving (a counter shows how many are new; search and filters still apply), and export downloads the current filtered log as JSON or NDJSON (one message per line).
-- **Long-running session** — stays open until you disconnect; capped by your platform's connection budget.
-- **Per-tab streams** — each tab owns its stream, and a stream keeps running while its tab is in the background. Closing a tab with a live stream asks first.
-- **Capped log** — the log keeps the newest 1,000 events per connection; once older ones are dropped a notice shows how many. Scrolling up stops autoscroll and shows a **Jump to latest** pill.
-- **Cleartext guard** — connecting over `http://` with credentials configured (auth or auth headers) asks before sending them unencrypted.
-- **Resizable config pane** — the **Options (N)** toggle opens headers, query params, auth and the resume options (N counts what differs from a fresh request) in their own pane above the event timeline; drag the divider (or focus it and use the arrow keys) to resize. The position is remembered.
-- **JSON pretty-printing** — when the event `data:` is valid JSON.
-- **Custom request headers + structured auth** — Basic, Bearer, API Key, and OAuth 2.0 (API-key-in-query supported) applied at connect. In the CLI, external secret references on SSE items resolve like HTTP and fail the item explicitly when no resolver is available. Restura does **not** use the browser `EventSource` API — the stream is proxied through the Worker on web and over IPC on desktop, so custom headers and auth work on **both** platforms. A request with no auth inherits from its folder or collection. Auth or a variable stored as a keychain or external secret refuses the connection instead of connecting without it. Sign-at-wire and challenge schemes — AWS SigV4, OAuth 1.0a, WSSE, Digest, NTLM — can't be applied to SSE, so a connection that uses one (own or inherited) is refused with a message and not made, in the app, workflows and the CLI.
-- **Header table** — bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row; header values resolve `{{variables}}`.
-- **Code generation** — the **Code** button copies the connection as browser `EventSource` (no custom headers), `fetch` + `ReadableStream` (supports headers), or `curl -N`. Headers are used as typed: `{{variables}}` stay unresolved and Auth-tab credentials are not included.
+- **`{{variables}}` in the URL**: autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at connect time.
+- **Automatic reconnect with `Last-Event-ID` resume**: a dropped stream is reestablished after the server's `retry:` interval and sends the last-seen `id:` back as the `Last-Event-ID` header, so a well-behaved server can pick up where it left off. See [Reconnection behavior](#reconnection-behavior).
+- **Per-connection event-type filter**: narrow the view to a single event name; each connection keeps its own filter.
+- **Freeze & export the log**: freeze pauses the view while messages keep arriving (a counter shows how many are new; search and filters still apply), and export downloads the current filtered log as JSON or NDJSON (one message per line).
+- **Long-running session**: stays open until you disconnect; capped by your platform's connection budget.
+- **Per-tab streams**: each tab owns its stream, and a stream keeps running while its tab is in the background. Closing a tab with a live stream asks first.
+- **Capped log**: the log keeps the newest 1,000 events per connection; once older ones are dropped a notice shows how many. Scrolling up stops autoscroll and shows a **Jump to latest** pill.
+- **Cleartext guard**: connecting over `http://` with credentials configured (auth or auth headers) asks before sending them unencrypted.
+- **Resizable config pane**: the **Options (N)** toggle opens headers, query params, auth and the resume options (N counts what differs from a fresh request) in their own pane above the event timeline; drag the divider (or focus it and use the arrow keys) to resize. The position is remembered.
+- **JSON pretty-printing**: when the event `data:` is valid JSON.
+- **Custom request headers + structured auth**: Basic, Bearer, API Key, and OAuth 2.0 (API-key-in-query supported) applied at connect. In the CLI, external secret references on SSE items resolve like HTTP and fail the item explicitly when no resolver is available. Restura does **not** use the browser `EventSource` API. The stream goes through the Worker on web and over IPC on desktop, so custom headers and auth work on **both** platforms. A request with no auth inherits from its folder or collection. Auth or a variable stored as a keychain or external secret refuses the connection instead of connecting without it. Schemes that sign at the wire or need a challenge (AWS SigV4, OAuth 1.0a, WSSE, Digest, and NTLM) can't be applied to SSE, so a connection that uses one (own or inherited) is refused with a message and not made, in the app, workflows and the CLI.
+- **Header table**: bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row; header values resolve `{{variables}}`.
+- **Code generation**: the **Code** button copies the connection as browser `EventSource` (no custom headers), `fetch` + `ReadableStream` (supports headers), or `curl -N`. Headers are used as typed: `{{variables}}` stay unresolved and Auth-tab credentials are not included.
 
 ## Reconnection behavior
 
@@ -33,29 +33,29 @@ A purpose-built viewer for `text/event-stream` endpoints. Connect, watch events 
 Reconnection is **automatic** (WHATWG §9.2.3) while **Auto-reconnect** is on (the default). Turn it off in the config pane to make the stream stop for good when it drops.
 </Aside>
 
-- When an open stream ends or errors, the status changes to **reconnecting** and Restura reconnects after the reconnection time — 1 s by default, or the server's last `retry:` value. Each attempt is logged and counted in the **Reconnect** stat.
+- When an open stream ends or errors, the status changes to **reconnecting** and Restura reconnects after the reconnection time, which is 1 s by default or the server's last `retry:` value. Each attempt is logged and counted in the **Reconnect** stat.
 - Reconnects send `Last-Event-ID: <last id seen>` when "Reconnect on resume" is on (default), so a spec-compliant server replays only what you missed. The same header is sent when you click **Connect** again yourself.
-- The last event ID is tracked per the spec: an `id:` persists across later events until a new one arrives, a data-less heartbeat block carrying only `id:` still moves it, and an empty `id:` resets it — after which no `Last-Event-ID` header is sent.
+- The last event ID is tracked per the spec: an `id:` persists across later events until a new one arrives, a data-less heartbeat block carrying only `id:` still moves it, and an empty `id:` resets it, after which no `Last-Event-ID` header is sent.
 - Restura does **not** reconnect when the server says not to: a non-2xx status, `204 No Content`, or a response whose `Content-Type` isn't `text/event-stream`. A connect that fails before the stream has ever opened isn't retried either. Network failures on a reconnect (server unreachable, or the web proxy's own `502`/`504` while the upstream restarts) are retried.
-- Up to 5 consecutive reconnect attempts are made without receiving an event; after that the stream is marked disconnected. The count resets once a reconnected stream delivers an event — a server that accepts and immediately closes doesn't reconnect forever.
-- Clicking **Stop** cancels any pending reconnect — a deliberate stop leaves the connection closed.
+- Up to 5 consecutive reconnect attempts are made without receiving an event; after that the stream is marked disconnected. The count resets once a reconnected stream delivers an event, so a server that accepts and then closes straight away doesn't cause endless reconnects.
+- Clicking **Stop** cancels any pending reconnect and leaves the connection closed.
 - The [CLI](/reference/cli/) captures a stream for a fixed window and does not reconnect.
 
 ## When SSE vs WebSocket
 
 - **SSE** is one-way (server → client). Perfect for log tailing, AI streaming responses, live notifications.
 - **WebSocket** is bidirectional. Use it when the client also needs to send mid-stream.
-- **GraphQL subscriptions** can ride either — see [GraphQL](/protocols/graphql/).
+- **GraphQL subscriptions** can use either one. See [GraphQL](/protocols/graphql/).
 
 ## Gotchas
 
-- **Line endings** — LF, CR and CRLF are all accepted, including a CRLF pair split across network packets.
-- **`retry:` must be plain digits** — values like `1e3`, `0x10` or `-1` are ignored, per spec.
-- **Comment lines (`: ...`) are ignored**, per spec — servers use them as heartbeats to keep intermediaries from timing out the connection. They won't show up as events.
-- **Multi-line `data:` fields are joined with `\n`** before display — a server that splits one logical payload across several `data:` lines is reassembled, not shown as separate events.
-- **`event:` defaults to `message`** when the server omits it — the event-type filter and timeline both use that default name.
-- **Trailing data without a final blank line is dropped**, matching browser `EventSource` behavior — a stream that ends mid-event (no terminating `\n\n`) loses that last partial event.
-- **Sign-at-wire auth schemes don't apply to SSE** — with AWS SigV4, OAuth 1.0a, WSSE, Digest or NTLM the connection is refused (it is not made); use header-based auth (Bearer, API key, Basic, OAuth 2.0) instead.
+- **Line endings**: LF, CR and CRLF are all accepted, including a CRLF pair split across network packets.
+- **`retry:` must be plain digits**: values like `1e3`, `0x10` or `-1` are ignored, per spec.
+- **Comment lines (`: ...`) are ignored**, as the spec requires. Servers send them as heartbeats so that proxies don't time out the connection. They won't show up as events.
+- **Multi-line `data:` fields are joined with `\n`** before display, so a payload that the server splits across several `data:` lines shows as one event.
+- **`event:` defaults to `message`** when the server omits it, and the event-type filter and timeline both use that name.
+- **Trailing data without a final blank line is dropped**, as browser `EventSource` does. A stream that ends mid-event, without a terminating `\n\n`, loses that last partial event.
+- **Sign-at-wire auth schemes don't apply to SSE**: with AWS SigV4, OAuth 1.0a, WSSE, Digest or NTLM the connection is refused (it is not made); use header-based auth (Bearer, API key, Basic, OAuth 2.0) instead.
 
 ## Tips
 
@@ -64,10 +64,10 @@ Reconnection is **automatic** (WHATWG §9.2.3) while **Auto-reconnect** is on (t
 
 ## Test it locally
 
-The [local test stack](/testing/local-stack/) serves `/stream/sse` (plus `/stream/sse-named`, `/stream/sse-resume`, and `/stream/sse-comments` for exercising named events, `Last-Event-ID` resume, and comment/multi-line-data parsing) off the same `http://localhost:8080` the rest of the HTTP fixtures use — no auth required. Boot it with `npm run echo:local` (or `make echo-local`), then connect straight at it; the generated importable collection also includes a ready-to-send SSE request.
+The [local test stack](/testing/local-stack/) serves `/stream/sse` (plus `/stream/sse-named`, `/stream/sse-resume`, and `/stream/sse-comments` for exercising named events, `Last-Event-ID` resume, and comment/multi-line-data parsing) on the same `http://localhost:8080` as the other HTTP fixtures, with no auth required. Boot it with `npm run echo:local` (or `make echo-local`), then connect straight at it; the generated importable collection also includes a ready-to-send SSE request.
 
 ## Related
 
 - [WebSocket](/protocols/websocket/)
-- [AI assistant](/guides/ai-assistant/) — uses SSE internally to stream provider responses.
-- [Local test stack](/testing/local-stack/) — echo-local's SSE routes for exercising resume and parsing edge cases.
+- [AI assistant](/guides/ai-assistant/): uses SSE internally to stream provider responses.
+- [Local test stack](/testing/local-stack/): echo-local's SSE routes for exercising resume and parsing edge cases.

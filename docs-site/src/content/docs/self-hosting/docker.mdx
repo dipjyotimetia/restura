@@ -1,11 +1,11 @@
 ---
 title: Self-hosting with Docker
-description: One Node container serves both the SPA and the API proxy on a single port. Stateless server, browser-local storage.
+description: Run Restura on your own server as one Node container that serves the SPA and the API proxy on a single port.
 ---
 
 import { Code, Aside } from '@astrojs/starlight/components';
 
-The self-hosted Restura is a single Node container that serves the SPA and the `/api/*` proxy on one port. Same Hono app that runs in the Cloudflare Worker — just with Node adapters for CONNECT proxying and native WebSockets.
+Self-hosted Restura is one Node container that serves the SPA and the `/api/*` proxy on one port. It runs the same Hono app as the Cloudflare Worker, with Node adapters for CONNECT proxying and native WebSockets.
 
 ## Quick start
 
@@ -15,10 +15,10 @@ docker run -p 3000:3000 \
   ghcr.io/dipjyotimetia/restura:latest
 ```
 
-All user data lives in the browser's IndexedDB — the server is **stateless**. The one opt-in exception is [share links](/guides/share-links/) (`SHARE_ENABLED=true`): the server then stores client-side-encrypted collection ciphertext under `SHARE_DIR`, with its expiry and a SHA-256 hash of the delete token. It never stores the decryption key or an IP address. Mount a volume at `SHARE_DIR` if shares must survive a container restart.
+All user data lives in the browser's IndexedDB, so the server is **stateless**. The one opt-in exception is [share links](/guides/share-links/) (`SHARE_ENABLED=true`): the server then stores client-side-encrypted collection ciphertext under `SHARE_DIR`, with its expiry and a SHA-256 hash of the delete token. It never stores the decryption key or an IP address. Mount a volume at `SHARE_DIR` if shares must survive a container restart.
 
 <Aside type="caution" title="Browser access needs reverse-proxy auth">
-The token protects `/api/*` for scripted callers, but the stock image's web UI can't send it, so requests from the page are rejected with `401`. For browser use, put Cloudflare Access in front and set `REQUIRE_CF_ACCESS=true`, or have another authenticating proxy add the token header — see [Reverse proxy](/self-hosting/reverse-proxy/).
+The token protects `/api/*` for scripted callers, but the stock image's web UI can't send it, so requests from the page are rejected with `401`. For browser use, put Cloudflare Access in front and set `REQUIRE_CF_ACCESS=true`, or have another authenticating proxy add the token header. [Reverse proxy](/self-hosting/reverse-proxy/) shows both setups.
 </Aside>
 
 ## docker-compose
@@ -37,7 +37,7 @@ services:
 
 The repo ships a [`docker-compose.yml`](https://github.com/dipjyotimetia/restura/blob/main/docker-compose.yml) you can copy. It publishes the port on all interfaces, so it needs `WORKER_PROXY_TOKEN` or Cloudflare Access.
 
-`docker-compose.local.yml` is a source-build smoke stack that runs with `DEV_BYPASS_AUTH=true` (unauthenticated). It publishes on `127.0.0.1` only (`127.0.0.1:${RESTURA_LOCAL_PORT:-3000}`) — don't widen that binding.
+`docker-compose.local.yml` is a source-build smoke stack that runs with `DEV_BYPASS_AUTH=true` (unauthenticated). It publishes on `127.0.0.1` only (`127.0.0.1:${RESTURA_LOCAL_PORT:-3000}`). Don't widen that binding, because the stack has no auth.
 
 Every `POST /api/*` must carry `Content-Type: application/json`; other content types get `415`, in every auth mode.
 
@@ -71,12 +71,12 @@ Every `POST /api/*` must carry `Content-Type: application/json`; other content t
 
 You have two options:
 
-1. **Shared token** — set `WORKER_PROXY_TOKEN`; callers send it in the `X-Restura-Proxy-Token` header (or `Authorization: Bearer`). The SPA only sends a token baked in at build time (`VITE_WORKER_PROXY_TOKEN`), and the stock image has none — so this mode protects scripted access, but the bundled web UI gets `401`. Use reverse-proxy auth for browser users.
-2. **Cloudflare Access** — set `REQUIRE_CF_ACCESS=true`, `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`, and put Cloudflare Access in front. The server verifies the signed `Cf-Access-Jwt-Assertion` on every request and returns 503 if either variable is missing. Behind any other gateway, set a token and have the gateway add `X-Restura-Proxy-Token` after it authenticates the user.
+1. **Shared token**: set `WORKER_PROXY_TOKEN`; callers send it in the `X-Restura-Proxy-Token` header (or `Authorization: Bearer`). The SPA only sends a token baked in at build time (`VITE_WORKER_PROXY_TOKEN`), and the stock image has none. This mode protects scripted access, but the bundled web UI gets `401`. Use reverse-proxy auth for browser users.
+2. **Cloudflare Access**: set `REQUIRE_CF_ACCESS=true`, `CF_ACCESS_TEAM_DOMAIN` and `CF_ACCESS_AUD`, and put Cloudflare Access in front. The server verifies the signed `Cf-Access-Jwt-Assertion` on every request and returns 503 if either variable is missing. Behind any other gateway, set a token and have the gateway add `X-Restura-Proxy-Token` after it authenticates the user.
 
 ## Internal network access
 
-By default the SSRF guard blocks any RFC 1918 / link-local upstream — even from your self-hosted instance. If you genuinely want to proxy to internal services, set `ALLOW_PRIVATE_IPS=true`. Cloud metadata and credential endpoints (`169.254.169.254`, ECS `169.254.170.2`, `169.254.169.253`, `169.254.169.123`, Alibaba `100.100.100.200`, AWS/GCE IPv6 metadata) stay blocked regardless, as does loopback outside local development — both for literal addresses and for DNS names that resolve to them. Each upstream connection is pinned to the address the guard validated, so DNS rebinding cannot swap in an internal address after the check.
+By default the SSRF guard blocks any RFC 1918 or link-local upstream, even on your own instance. If you do want to proxy to internal services, set `ALLOW_PRIVATE_IPS=true`. Cloud metadata and credential endpoints (`169.254.169.254`, ECS `169.254.170.2`, `169.254.169.253`, `169.254.169.123`, Alibaba `100.100.100.200`, AWS/GCE IPv6 metadata) stay blocked regardless, and so does loopback outside local development. That applies both to literal addresses and to DNS names that resolve to them. Each upstream connection is pinned to the address the guard validated, so DNS rebinding cannot swap in an internal address after the check.
 
 ## WebSocket constraints (v1)
 
@@ -89,14 +89,14 @@ This will be revisited in a future release.
 
 ## Rate limiting
 
-Per-replica in-memory token bucket, keyed by client IP plus the authenticated principal. The client IP is the socket peer unless `TRUST_PROXY=true`, so behind a reverse proxy set `TRUST_PROXY=true` and have the proxy overwrite `True-Client-IP` (and strip any client-sent `CF-Connecting-IP`, which is read first) — otherwise every client shares the proxy's bucket. For multi-replica deployments, put a rate limiter (Cloudflare, nginx, Envoy) in front.
+Each replica keeps an in-memory token bucket, keyed by client IP plus the authenticated principal. The client IP is the socket peer unless `TRUST_PROXY=true`, so behind a reverse proxy set `TRUST_PROXY=true` and have the proxy overwrite `True-Client-IP` and strip any client-sent `CF-Connecting-IP`, which is read first. Otherwise every client shares the proxy's bucket. For multi-replica deployments, put a rate limiter (Cloudflare, nginx, Envoy) in front.
 
 <Aside title="Canonical docs">
-The full self-hosting guide — including reverse proxy snippets and the multi-replica caveat — lives in [`docs/SELF_HOSTING.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/SELF_HOSTING.md).
+The full self-hosting guide, with reverse proxy snippets and the multi-replica caveat, is in [`docs/SELF_HOSTING.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/SELF_HOSTING.md).
 </Aside>
 
 ## Related
 
-- [Reverse proxy](/self-hosting/reverse-proxy/) — nginx / Caddy / Traefik snippets.
-- [Security model](/architecture/security/) — the auth gate, SSRF guard.
-- [Capability matrix](/reference/capability-matrix/) — what does *not* work in self-hosted mode.
+- [Reverse proxy](/self-hosting/reverse-proxy/): nginx / Caddy / Traefik snippets.
+- [Security model](/architecture/security/): the auth gate, SSRF guard.
+- [Capability matrix](/reference/capability-matrix/): what does *not* work in self-hosted mode.

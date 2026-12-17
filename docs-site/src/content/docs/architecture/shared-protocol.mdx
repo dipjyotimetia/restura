@@ -1,15 +1,15 @@
 ---
 title: Shared protocol layer
-description: One implementation per protocol. Three thin adapters. Identical behaviour across Worker, Node, and Electron.
+description: Each protocol is implemented once and reached through a thin adapter per backend, so the Worker, Node, and Electron behave the same.
 ---
 
 import { Aside, FileTree } from '@astrojs/starlight/components';
 
-The shared protocol layer is the most important piece of Restura's architecture. It's the reason new protocols can be added in ~30 lines per backend instead of three full implementations.
+Restura has three backends that send requests: the Cloudflare Worker, the self-hosted Node server, and the Electron main process. If each one implemented HTTP on its own, they would drift apart, and that drift is the most common source of bugs in this codebase. So each protocol is written once in `shared/protocol/`, and a backend only supplies a small adapter that moves bytes.
 
 ## Request flow
 
-A single request, end to end, goes through these stages — every stage except the transport adapter is shared code:
+A request goes through these stages from start to finish. Every stage except the transport adapter is shared code:
 
 ```mermaid
 sequenceDiagram
@@ -39,12 +39,12 @@ sequenceDiagram
 
 ## The shape
 
-Every protocol implementation in `shared/protocol/` exposes a `execute<Name>Proxy(spec, fetcher, options)` function. The `Fetcher` interface is the only thing each backend has to supply — everything else (SSRF guard, header policy, body construction, parsing) is shared.
+Every protocol implementation in `shared/protocol/` exposes a `execute<Name>Proxy(spec, fetcher, options)` function. The `Fetcher` interface is the only thing each backend has to supply. The SSRF guard, header policy, body construction, and parsing are all shared.
 
 <FileTree>
 - shared/protocol/
   - types.ts                  `RequestSpec`, `Fetcher`, `ExecuteResult` (discriminated union)
-  - url-validation.ts         SSRF guard — single source of truth
+  - url-validation.ts         SSRF guard, the only copy
   - header-policy.ts          Hop-by-hop deny lists, header sanitisers
   - body-builder.ts           JSON, text, form-urlencoded, form-data, binary
   - request-spec.ts           Sendable rows, body mapping, header/query credential (renderer + CLI)
@@ -66,23 +66,23 @@ Every protocol implementation in `shared/protocol/` exposes a `execute<Name>Prox
     - redaction.ts
 </FileTree>
 
-## The SSRF guard — one definition
+## One SSRF guard for every backend
 
-`shared/protocol/url-validation.ts` is the single source of truth for what counts as a forbidden upstream:
+`shared/protocol/url-validation.ts` is the only place that decides which upstreams are forbidden:
 
 - RFC 1918 (private networks).
 - RFC 6598 (CGNAT range `100.64.0.0/10`).
-- Link-local `169.254/16` — includes the cloud-metadata endpoint.
+- Link-local `169.254/16`, which includes the cloud-metadata endpoint.
 - Loopback (`127.0.0.0/8`, `::1`).
 - IPv6 unique-local (`fc00::/7`).
 - IPv4-mapped IPv6 (`::ffff:0:0/96`).
 - The cloud-metadata addresses (`169.254.169.254`, GCE/AWS variants).
 
-This single module is called by the Worker, the Node server, and the Electron main process. Before the refactor that introduced the shared layer, the guard had **drifted** between backends — adding it once and reusing everywhere is the whole point.
+This single module is called by the Worker, the Node server, and the Electron main process. Before the refactor that introduced the shared layer, each backend had its own copy and the copies had **drifted** apart. Writing it once and calling it everywhere is the reason the shared layer exists.
 
 ## Auth signed at the wire
 
-`shared/protocol/auth-signer.ts`, `oauth1-signer.ts`, and `wsse-header.ts` sign **at the wire** — meaning the signing happens in the Worker / Electron main process, not in the renderer. This is necessary because:
+`shared/protocol/auth-signer.ts`, `oauth1-signer.ts`, and `wsse-header.ts` sign **at the wire**, which means the signing happens in the Worker or the Electron main process rather than in the renderer. It has to happen there because:
 
 - AWS SigV4 signs over the exact request bytes; signing in the renderer and then proxying through the Worker would change the bytes and invalidate the signature.
 - OAuth 1.0 has the same property.
@@ -114,7 +114,7 @@ SSRF guards, header sanitisers, body construction, and timeouts are all free.
 
 ## Where backend-specific code lives
 
-Electron-only capabilities (PAC resolution, SOCKS4/5, mTLS, custom CA, pre-flight DNS guard via `dns-guard.ts`, the HTTP version override) live **inside the Electron fetcher closure** — not in `shared/protocol/`. Keep `shared/` backend-agnostic. ADR 0006 codifies this rule.
+Electron-only capabilities (PAC resolution, SOCKS4/5, mTLS, custom CA, pre-flight DNS guard via `dns-guard.ts`, the HTTP version override) live **inside the Electron fetcher closure**, not in `shared/protocol/`, so that `shared/` stays independent of any one backend. ADR 0006 codifies this rule.
 
 Redirects are the counter-example: every backend's fetcher sends with `redirect: 'manual'` and the shared `followRedirects` (`redirect-follower.ts`) follows 301/302/303/307/308, re-validating each hop against the SSRF guard and stripping credentials across origins. Electron used to wrap this in its own outer loop; that loop was removed because it re-sent credentials for the 300/304/305/306 responses the follower deliberately returns, so desktop now returns those as-is, like the web.
 

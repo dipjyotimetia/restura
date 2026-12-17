@@ -5,27 +5,27 @@ description: Use the hosted web app, download the desktop client, or self-host w
 
 import { Tabs, TabItem, Card, CardGrid, Aside } from '@astrojs/starlight/components';
 
-You have three ways to run Restura. Pick the one that fits.
+Restura runs in three places. The web app needs no install, the desktop app has the most features, and the Docker image keeps everything on your own server.
 
 <CardGrid>
-  <Card title="Web — restura.dev" icon="rocket">
-    Nothing to install. Open the link, accept the default settings, and you're sending requests. Data stays in your browser (IndexedDB).
+  <Card title="Web: restura.dev" icon="rocket">
+    Nothing to install. Open the link and send a request. Your data stays in the browser's IndexedDB.
   </Card>
-  <Card title="Desktop — macOS / Windows / Linux" icon="laptop">
-    Full native capability: mTLS, SOCKS, custom CAs, Kafka, MQTT, the AI assistant + AI Lab, OS keychain. Built with Electron.
+  <Card title="Desktop: macOS, Windows, Linux" icon="laptop">
+    An Electron app with native networking, so it adds mTLS, SOCKS, custom CAs, Kafka, MQTT, the AI assistant, AI Lab, and the OS keychain.
   </Card>
-  <Card title="Self-hosted — Docker" icon="seti:docker">
-    Single image, one port. Drop it behind your reverse proxy, set an auth token, done. Stateless server, browser-local storage.
+  <Card title="Self-hosted: Docker" icon="seti:docker">
+    One image on one port. Put it behind your reverse proxy and set an auth token. The server keeps no state; data stays in each user's browser.
   </Card>
 </CardGrid>
 
 ## Web
 
-Open **[restura.dev](https://restura.dev/app/)**. That's it.
+Open **[restura.dev](https://restura.dev/app/)** and you're ready.
 
-All your data — collections, environments, history, secrets — is stored in your browser via IndexedDB. Clearing site data clears Restura.
+Collections, environments, history, and secrets are all stored in your browser's IndexedDB, so clearing site data for restura.dev also clears Restura.
 
-Some protocols and features need native networking and are **desktop only**. The web UI shows a "Desktop only" badge on those fields. See the [capability matrix](/reference/capability-matrix/) for the full list.
+Some protocols and features need native networking, so they are **desktop only**. The web UI marks those fields with a "Desktop only" badge, and the [capability matrix](/reference/capability-matrix/) has the full list.
 
 ## Desktop
 
@@ -56,7 +56,7 @@ Distributables land in `dist/`.
 </TabItem>
 </Tabs>
 
-Desktop builds unlock the full feature set — see [Platforms](/overview/platforms/) for the differences. Once installed, the app keeps itself up to date automatically — see [Desktop updates](/guides/electron-updates/).
+[Platforms](/overview/platforms/) lists what the desktop build adds over the web app. Once installed, the app updates itself; [Desktop updates](/guides/electron-updates/) explains how.
 
 ## Self-hosted (Docker)
 
@@ -68,10 +68,10 @@ docker run -p 3000:3000 \
   ghcr.io/dipjyotimetia/restura:latest
 ```
 
-The server is stateless — all collections, environments, and history live in the browser's IndexedDB, exactly like the web app. Your data does not leave the browser.
+The server keeps no state. Collections, environments, and history live in the browser's IndexedDB, as they do in the web app, so your data never leaves the browser.
 
 <Aside type="caution" title="Browser access needs reverse-proxy auth">
-The token protects `/api/*` for scripted callers, but the stock image's web UI can't send it, so requests from the page are rejected with `401`. For browser use, put Cloudflare Access in front and set `REQUIRE_CF_ACCESS=true`, or have another authenticating proxy add the token header — see [Reverse proxy](/self-hosting/reverse-proxy/).
+The token protects `/api/*` for scripted callers, but the stock image's web UI can't send it, so requests from the page are rejected with `401`. For browser use, put Cloudflare Access in front and set `REQUIRE_CF_ACCESS=true`, or have another authenticating proxy add the token header. [Reverse proxy](/self-hosting/reverse-proxy/) shows both setups.
 </Aside>
 
 For production setups (reverse proxy, TLS, multi-replica), see [Self-hosting → Docker](/self-hosting/docker/) and [Reverse proxy](/self-hosting/reverse-proxy/).
@@ -97,7 +97,7 @@ The full guide, including the SBOM and extension steps, is in [SECURITY.md](http
 
 ## Next
 
-- [Quick start](/overview/quick-start/) — send your first request.
-- [Platforms](/overview/platforms/) — what differs between web, desktop, and self-hosted.
-- [Self-hosting → Docker](/self-hosting/docker/) — production setup details.
-- [Desktop updates](/guides/electron-updates/) — how the desktop app keeps itself current.
+- [Quick start](/overview/quick-start/) to send your first request.
+- [Platforms](/overview/platforms/) for what differs between web, desktop, and self-hosted.
+- [Self-hosting → Docker](/self-hosting/docker/) for a production setup.
+- [Desktop updates](/guides/electron-updates/) for how the desktop app keeps itself current.

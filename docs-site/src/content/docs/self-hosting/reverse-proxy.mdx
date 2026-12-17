@@ -1,6 +1,6 @@
 ---
 title: Reverse proxy
-description: Putting Restura behind nginx, Caddy, or Traefik. WebSocket upgrades, headers, TLS.
+description: Put Restura behind nginx, Caddy, or Traefik, with the WebSocket upgrade, header, and TLS settings it needs.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
@@ -11,8 +11,8 @@ The container needs the proxy to:
 
 - Forward `/api/ws` as a **WebSocket upgrade** (don't terminate the upgrade).
 - Pass through the `X-Restura-Proxy-Token` header **or**, with Cloudflare Access, the `Cf-Access-Jwt-Assertion` header.
-- Not strip the `Content-Encoding` header — streaming responses (SSE, chunked) depend on it.
-- **Overwrite** `True-Client-IP` with the real client address, and run the container with `TRUST_PROXY=true`. The rate limiter keys on the socket peer by default, so without `TRUST_PROXY=true` every client shares the proxy's bucket. With it, the server reads `CF-Connecting-IP`, then `True-Client-IP` (`X-Real-IP` and `X-Forwarded-For` are not used outside development), so the proxy must overwrite `True-Client-IP` and strip any client-sent `CF-Connecting-IP` — a value passed through from the client lets the client choose its own bucket.
+- Keep the `Content-Encoding` header, because streaming responses (SSE, chunked) depend on it.
+- **Overwrite** `True-Client-IP` with the real client address, and run the container with `TRUST_PROXY=true`. The rate limiter keys on the socket peer by default, so without `TRUST_PROXY=true` every client shares the proxy's bucket. With it, the server reads `CF-Connecting-IP`, then `True-Client-IP` (`X-Real-IP` and `X-Forwarded-For` are not used outside development), so the proxy must overwrite `True-Client-IP` and strip any client-sent `CF-Connecting-IP`. If a client's value is passed through, that client can choose its own bucket.
 
 ## Example configs
 
@@ -67,7 +67,7 @@ restura.example.com {
 }
 ```
 
-Caddy handles WebSocket upgrades and SSE buffering correctly out of the box.
+Caddy handles WebSocket upgrades and SSE buffering correctly with its default settings.
 
 </TabItem>
 
@@ -111,5 +111,5 @@ Per-replica in-memory rate limiting means high-traffic deployments should put a 
 
 ## Related
 
-- [Docker](/self-hosting/docker/) — env vars and the single-image setup.
+- [Docker](/self-hosting/docker/): env vars and the single-image setup.
 - [Security model](/architecture/security/).
