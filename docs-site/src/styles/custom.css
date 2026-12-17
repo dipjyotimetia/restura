@@ -33,8 +33,7 @@
 
   --sl-font:
     "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --sl-font-mono:
-    "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+  --sl-font-mono: "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 
   /* Type scale: one step between levels, so a page reads as a document
      rather than a stack of slides. */
