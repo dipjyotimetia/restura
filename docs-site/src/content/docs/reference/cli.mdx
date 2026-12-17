@@ -1,13 +1,13 @@
 ---
-title: CLI — restura-cli
-description: Run Restura API collections in CI. Assert with scripts, get JUnit / HTML / JSON reports.
+title: "CLI: restura-cli"
+description: Run Restura collections in CI, assert with scripts, and get JUnit, HTML, or JSON reports.
 ---
 
 import { Aside, Tabs, TabItem } from '@astrojs/starlight/components';
 
-`restura-cli` runs your collections headlessly with the same protocol implementations as the desktop and web apps. Drop it into CI to assert your API, get JUnit XML for your dashboard, ship an HTML report to your team.
+`restura-cli` runs your collections without a UI, using the same protocol code as the desktop and web apps. Add it to CI to test your API, feed JUnit XML to your test dashboard, or send an HTML report to your team.
 
-![Live dashboard — restura run](/cli/dashboard.png)
+![Live dashboard: restura run](/cli/dashboard.png)
 
 ## How it fits
 
@@ -53,7 +53,7 @@ Exit code is `0` when every request passed, `1` if any failed (including a `--fa
 
 ## Interactive mode
 
-Run `restura` (or `restura run`) with **no collection** in a terminal to launch a guided wizard — pick the collection, reporters, output paths, an optional env file, and whether to allow localhost — then it runs.
+Run `restura` (or `restura run`) with **no collection** in a terminal to start a guided wizard. It asks for the collection, reporters, output paths, an optional env file, and whether to allow localhost, and then it runs.
 
 ![Interactive wizard](/cli/wizard.png)
 
@@ -63,7 +63,7 @@ restura run        # also → wizard when no collection is given
 ```
 
 <Aside type="tip" title="CI-safe by design">
-The wizard is **terminal-only**: piped output and CI never prompt. Only the TTY decides; `NO_COLOR` turns colour off but keeps the wizard. There, a missing collection is an error (exit 2) and bare `restura` prints help — so existing scripts and pipelines are unaffected. Cancelling (Ctrl-C / Esc) exits `130`.
+The wizard is **terminal-only**: piped output and CI never prompt. Only the TTY decides; `NO_COLOR` turns colour off but keeps the wizard. There, a missing collection is an error (exit 2) and bare `restura` prints help, so existing scripts and pipelines behave as before. Cancelling (Ctrl-C / Esc) exits `130`.
 </Aside>
 
 By default an interactive run shows the live `tui` dashboard; piped output and CI fall back to plain line output (`live`). See [Reporters](#reporters).
@@ -178,7 +178,7 @@ The workspace must be an OpenCollection directory with `opencollection.yml` and 
 
 ## Scripts and assertions
 
-Pre-request and test scripts run in a sandboxed QuickJS WASM VM — no DOM, no filesystem, no network escape; 64 MB memory cap, 5 s execution timeout. `pm.sendRequest`, `pm.cookies`, and `pm.vault` are not wired in the CLI and reject with a clear error. See [Scripts](/guides/scripts/) for the full Postman API surface.
+Pre-request and test scripts run in a sandboxed QuickJS WASM VM with no DOM, no filesystem, and no direct network access. Each script gets 64 MB of memory and 5 s to run. `pm.sendRequest`, `pm.cookies`, and `pm.vault` are not wired in the CLI and reject with a clear error. See [Scripts](/guides/scripts/) for the full Postman API surface.
 
 ```yaml
 # request.http.yaml
@@ -256,7 +256,7 @@ The default is chosen automatically: the live `tui` dashboard when stdout is a t
 Live, in-place dashboard with a progress bar and a spinner on the in-flight request. The default in an interactive terminal; on completion it collapses to a clean failure list + summary.
 </TabItem>
 <TabItem label="live">
-Plain one-line-per-request progress — the default when output is piped or in CI (no ANSI cursor control). Force it with `--reporter live` if the dashboard misbehaves. It also prints each script `console.*` line (pre-request, then test) to stderr under its request, as `[test log] …`, with control characters stripped; `pm.test` results are shown as assertions, not repeated as console lines. The `tui` dashboard does not print them.
+Prints one plain line per request. It is the default when output is piped or in CI, because it doesn't need ANSI cursor control. Force it with `--reporter live` if the dashboard misbehaves. It also prints each script `console.*` line (pre-request, then test) to stderr under its request, as `[test log] …`, with control characters stripped; `pm.test` results are shown as assertions, not repeated as console lines. The `tui` dashboard does not print them.
 </TabItem>
 <TabItem label="json">
 The `RunResult` dumped as JSON with a top-level `schemaVersion` (currently `1`; the contract is `docs/cli/run-result.schema.json` in the repository). Items the CLI cannot run (Kafka / MQTT / Socket.IO presets, placeholders) are listed under `skippedItems` as `{ name, path, type, status: "skipped", reason }` and are not part of `summary.total`. Path required (`--output` or `--reporter-output json=...`). A request checked against an attached OpenAPI spec also carries a `contract` field: `{ status: "pass" | "fail" | "skipped", operationId?, violations: [{ path, message, keyword? }], reason? }`. A `fail` also adds a failed `Contract: <operation>` assertion and fails the request; `skipped` (no matching operation, no response) never fails it. Each request is reported as `{ relativePath, folderPath, type, request: { name, type, method, url, auth } }` with every auth secret field shown as `[redacted]`; request headers, bodies, scripts and variables are not written. The `url` is written as saved in the collection, query string included and `{{variables}}` unresolved, so a credential typed literally into a URL does reach the artifact. Response bodies are not written. From the response, each `setCookies` entry keeps only its cookie name (`sid=[redacted]`), and credential headers are shown as `[redacted]`: `Set-Cookie`, `Set-Cookie2`, `Authorization`, `Proxy-Authorization`, the app's shared credential-header list and `api-key` / `x-*-key` / `x-*-token` / `x-*-secret` names. Script `console.*` output is written per request as `consoleLogs: [{ phase, type, message }]`. A gRPC request carries `grpcStatus: { code, message, details? }`, where `details` are the error's decoded `google.rpc.Status` details (strings token-scrubbed and capped), and a server stream carries `grpcStream: { received, retained, dropped }`; with `--fail-on-schema-drift` a checked request carries `schemaDrift: { status: "pass" | "fail" | "error", breaking, nonBreaking, changes: [{ rule, severity, path, message }], reason? }`; the stream's messages are not written. Secrets in error and assertion messages and in console lines are redacted by the same token scrubber, but a script that logs a credential in a shape the scrubber does not recognise does put it in the artifact. Still written as received: status, timings, other response headers, and SSE / WebSocket stream events (so a credential an upstream puts in an event or an unrecognised custom header does reach the artifact). The HTML and JUnit reports use the same redacted data.
@@ -272,7 +272,7 @@ Latency percentiles (p50/p90/p95/p99) + throughput at the end of the run.
 </TabItem>
 </Tabs>
 
-The `live` reporter — also what CI logs get — prints one line per request:
+The `live` reporter, which is also what CI logs get, prints one line per request:
 
 ![Line reporter output](/cli/live.png)
 
@@ -463,8 +463,8 @@ This page mirrors [`cli/README.md`](https://github.com/dipjyotimetia/restura/blo
 
 ## Related
 
-- [Scripts](/guides/scripts/) — the Postman `pm.*` API.
-- [Workflows](/guides/workflows/) — request chaining (also runs in CLI).
-- [OpenCollection](/reference/opencollection/) — the collection format.
-- [AI Lab](/guides/ai-lab/) — desktop authoring and execution for agent suites.
-- [ADR 0005 — CLI runner](/architecture/adrs/0005-cli-runner/).
+- [Scripts](/guides/scripts/): the Postman `pm.*` API.
+- [Workflows](/guides/workflows/): request chaining (also runs in CLI).
+- [OpenCollection](/reference/opencollection/): the collection format.
+- [AI Lab](/guides/ai-lab/): desktop authoring and execution for agent suites.
+- [ADR 0005: CLI runner](/architecture/adrs/0005-cli-runner/).

@@ -1,21 +1,21 @@
 ---
 title: Browser capture extension
-description: Capture multi-protocol browser traffic (HTTP, GraphQL, WebSocket, SSE, gRPC-web) with the Restura Chrome extension and turn it into a collection — or export standalone HAR/OpenCollection.
+description: Record HTTP, GraphQL, WebSocket, SSE, and gRPC-web traffic from a browser tab with the Restura Chrome extension, then turn it into a collection or export it as HAR or OpenCollection.
 ---
 
 import { Badge, Aside, Steps } from '@astrojs/starlight/components';
 
 <Badge text="Phase 1" variant="tip" /> <Badge text="Chrome / Chromium" variant="note" />
 
-The Restura **capture extension** records real browser traffic — HTTP, GraphQL, WebSocket, SSE, and gRPC-web — and turns it into a [collection](/guides/collections/) or a plain HAR file. It's Restura's answer to Postman Interceptor, built to capture protocols beyond plain HTTP and to keep secrets on your machine. The design is in [ADR 0024](/architecture/adrs/0024-browser-capture-extension/).
+The Restura **capture extension** records the traffic a browser tab really sends, including HTTP, GraphQL, WebSocket, SSE, and gRPC-web, and turns it into a [collection](/guides/collections/) or a plain HAR file. It does the job of Postman Interceptor, but it also captures protocols other than HTTP and redacts secrets before they leave your machine. The design is in [ADR 0024](/architecture/adrs/0024-browser-capture-extension/).
 
 <Aside type="note">
-Phase 1 ships two sinks: **standalone export** (no Restura instance required) and **Send to Desktop** (push into the desktop app). Web-app messaging is deferred to a later phase (see the [roadmap](/roadmap/#browser-capture)).
+Phase 1 ships two sinks: **standalone export** (no Restura instance required) and **Send to Desktop** (push into the desktop app). Sending captures to the web app comes in a later phase (see the [roadmap](/roadmap/#browser-capture)).
 </Aside>
 
 ## Why a debugger attachment
 
-MV3's `chrome.webRequest` can't see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). The extension attaches to a single, user-selected tab — you'll see Chrome's "is debugging this browser" banner while a capture is running. That banner is the visible cost of capturing response bodies.
+MV3's `chrome.webRequest` can't see response bodies, so rich capture uses the **Chrome DevTools Protocol** (`chrome.debugger`). The extension attaches to the one tab you pick, and Chrome shows its "is debugging this browser" banner while a capture runs. That banner is the price of seeing response bodies.
 
 ## Install
 
@@ -43,7 +43,7 @@ The extension isn't on the Chrome Web Store yet; load it unpacked from a build.
 
 2. Exercise the app in that tab. Requests appear in the list, classified by protocol, with secrets already redacted into `{{name}}` placeholders.
 
-3. Stop the capture and export to **OpenCollection** (`.opencollection.json`) or **HAR** (`.har`). Both run entirely in the extension — no Restura instance required.
+3. Stop the capture and export to **OpenCollection** (`.opencollection.json`) or **HAR** (`.har`). Both run entirely in the extension, so you don't need Restura running.
 
 </Steps>
 
@@ -57,17 +57,17 @@ To push a capture straight into the desktop app as a collection:
 
 2. Paste that code into the extension's **options page**.
 
-3. After a capture, click **Send to Desktop**. The desktop app shows a **confirmation dialog** before importing — it never imports silently.
+3. After a capture, click **Send to Desktop**. The desktop app always shows a **confirmation dialog** before it imports anything.
 
 </Steps>
 
 ## Security & privacy
 
 - The debugger attaches only to the tab you select and detaches on stop, tab close, or extension teardown.
-- **Redaction happens before anything is persisted, exported, or transmitted.** Credential headers, `x-*-(token|key|secret)` headers, and JWT / Bearer / `key=val` / prefixed-provider-token body patterns are replaced with `{{name}}` placeholders. The same audited redaction path the desktop app uses ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)).
-- The desktop bridge is loopback-only, requires the per-pairing bearer token, validates `Origin`/`Host` (DNS-rebind / CSRF defence), and caps body size. The token is shown only in the trusted desktop UI.
+- **Redaction happens before anything is persisted, exported, or transmitted.** Credential headers, `x-*-(token|key|secret)` headers, and JWT / Bearer / `key=val` / prefixed-provider-token body patterns are replaced with `{{name}}` placeholders. It is the same audited redaction code the desktop app uses ([ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)).
+- The desktop bridge is loopback-only, requires the per-pairing bearer token, checks `Origin` and `Host` to stop DNS-rebind and CSRF attacks, and caps the body size. The token is shown only in the trusted desktop UI.
 
 ## Related
 
-- [ADR 0024 — Browser capture extension](/architecture/adrs/0024-browser-capture-extension/)
+- [ADR 0024: Browser capture extension](/architecture/adrs/0024-browser-capture-extension/)
 - [Collections](/guides/collections/) · [Import & export](/guides/import-export/)

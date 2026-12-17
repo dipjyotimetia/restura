@@ -5,7 +5,7 @@ description: What Postman scripts and features work in Restura, and what doesn't
 
 import { Aside } from '@astrojs/starlight/components';
 
-Restura runs scripts in a **QuickJS WASM sandbox** built around a native `rs.*` API. **`pm` is a live alias of the same object**, so existing Postman scripts run unchanged — and full Postman v12 sandbox parity means most of the surface is present. Here's the mapping.
+Restura runs scripts in a **QuickJS WASM sandbox** built around a native `rs.*` API. **`pm` is an alias of the same object**, and the sandbox matches the Postman v12 surface closely, so most Postman scripts run. Some don't run unchanged, and this page lists where they differ.
 
 Looking for collection import/export (Postman v2.x and v3 files)? See [Import & export](/guides/import-export/#postman-import). Export: Postman v3 (folder / zip) is the default; Postman v2.1 (single file) is for Newman. The [Import & export](/guides/import-export/#export) guide has the details. This page covers script compatibility.
 
@@ -48,15 +48,15 @@ A `:name` path segment (`/users/:id`) takes its value from the request's **Path 
 
 ## What doesn't work
 
-- Raw `fetch` / `XMLHttpRequest` — use `pm.sendRequest(...)` for network access.
-- Arbitrary `require('...')` beyond the bundled set above — no reaching into npm or Node core.
-- DOM globals and the filesystem — the sandbox has neither.
+- Raw `fetch` or `XMLHttpRequest`. Use `pm.sendRequest(...)` for network access.
+- Arbitrary `require('...')` beyond the bundled set above. Scripts can't load npm packages or Node core modules.
+- DOM globals and the filesystem. The sandbox has neither.
 
 ## Why the limits
 
 The sandbox is intentionally narrow:
 
-- **Shared collections are everywhere.** Scripts from a downloaded collection should never be able to exfiltrate data or escape the request context — hence no raw network and no arbitrary modules.
+- **Collections get shared widely.** A script in a collection you downloaded shouldn't be able to send your data somewhere else or reach outside its request, so there's no raw network access and no arbitrary modules.
 - **Predictable runtime.** Memory and execution-time caps mean a malformed loop can't take down the app.
 
 <Aside title="Native namespace">
@@ -65,6 +65,6 @@ Restura's primary namespace is `rs.*`; `pm.*` is the compatibility alias. Import
 
 ## Related
 
-- [Scripts](/guides/scripts/) — the script editor, the `rs.*` API, and examples.
-- [Workflows](/guides/workflows/) — declarative chaining where you'd otherwise script.
-- [Import & export](/guides/import-export/) — importing Postman v2.1 collections.
+- [Scripts](/guides/scripts/): the script editor, the `rs.*` API, and examples.
+- [Workflows](/guides/workflows/): declarative chaining where you'd otherwise script.
+- [Import & export](/guides/import-export/): importing Postman v2.1 collections.

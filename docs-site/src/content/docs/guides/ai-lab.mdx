@@ -1,6 +1,6 @@
 ---
 title: AI Lab
-description: A desktop-only workbench for testing prompts and models — Playground stream-compare, dataset-driven evals, deterministic + script + LLM-as-judge + tool-call + pairwise scorers, an execute-and-score target, and a model-vs-model Arena, against local (Ollama) and cloud models.
+description: A desktop workbench for testing prompts and models against local (Ollama) and cloud providers, with side-by-side streaming, dataset evals, several kinds of scorer, an execute-and-score target, and a model-vs-model Arena.
 ---
 
 import { Badge, Aside, Steps } from '@astrojs/starlight/components';
@@ -9,7 +9,7 @@ import { Badge, Aside, Steps } from '@astrojs/starlight/components';
 
 **AI Lab** is a workbench for testing prompts and models. Add a provider (a local Ollama, an OpenAI-compatible gateway, or a cloud key), compare model outputs side by side in the Playground, then run a prompt over a dataset and score every output with deterministic checks, sandboxed scripts, or an LLM-as-judge.
 
-It is reachable at `/ai-lab` (the flask icon in the top bar) and is **Electron-only** — testing local LLMs and arbitrary OpenAI-compatible endpoints needs direct network access the browser can't provide. On the web build the route renders a desktop-only state.
+Open it at `/ai-lab` or with the flask icon in the top bar. It is **Electron only**, because testing local LLMs and arbitrary OpenAI-compatible endpoints needs direct network access that a browser doesn't allow. On the web build the route renders a desktop-only state.
 
 <Aside type="note">
 AI Lab is distinct from the [AI assistant](/guides/ai-assistant/). The assistant is a chat panel that reads your *current request*; AI Lab is a model/prompt *testing* tool with its own datasets, evals, and providers. They share the provider-routing core but nothing else.
@@ -25,12 +25,12 @@ A provider config is one row per endpoint you add. AI Lab splits them into two k
 | **Local** | Ollama, OpenAI-compatible | User-supplied | Optional | Unknown — shown as "free"/"unknown" |
 
 - **Ollama** defaults to `http://localhost:11434` and needs no key.
-- **OpenAI-compatible** covers LM Studio, vLLM, llama.cpp, Together, Groq, and any gateway that speaks the OpenAI `/v1/chat/completions` wire shape — you must supply the base URL.
+- **OpenAI-compatible** covers LM Studio, vLLM, llama.cpp, Together, Groq, and any gateway that speaks the OpenAI `/v1/chat/completions` format. You have to supply the base URL.
 
 API keys are stored as a [`SecretRef`](/architecture/adrs/0007-secret-ref-pattern/) handle, never in plaintext in the renderer; the main process resolves the key only at the moment it signs the outbound request. The **Providers** tab also lets you **test the connection** and **discover models** (`/api/tags` for Ollama, `/v1/models` for OpenAI-compatible).
 
 <Aside type="caution" title="Local endpoints reach loopback and your LAN only">
-Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN addresses. Link-local, CGNAT, IPv6 unique-local, and cloud-metadata addresses stay blocked for every provider, and cloud providers get no carve-out — see [Security](#security--ssrf) below.
+Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN addresses. Link-local, CGNAT, IPv6 unique-local, and cloud-metadata addresses stay blocked for every provider, and cloud providers get no exception. See [Security](#security--ssrf) below.
 </Aside>
 
 ## Playground
@@ -41,21 +41,21 @@ Pick one or more model references (provider config + model id) and stream a prom
 
 A **dataset** is a list of cases. Each case carries:
 
-- `vars` — template variables substituted into the prompt's `{{placeholders}}`.
-- `expected` *(optional)* — an exact expected output, for exact-match scoring.
-- `reference` *(optional)* — a gold/reference answer, for reference-based scorers, the judge, and the pairwise scorer.
-- `turns` *(optional)* — a multi-turn conversation (`{ role: 'user' | 'assistant'; content }[]`). When present, the runner replays these turns as the model input instead of the prompt's single user message (`{{vars}}` still resolve inside each turn).
-- `split` *(optional)* — `train` or `test`. Tag the cases you will **not** look at while tuning a prompt as `test`; untagged cases count as train. The report then shows pass rates per split. Tune against train and read test only to confirm: train going up while test stays flat means the prompt overfit the cases you looked at.
+- `vars`: template variables substituted into the prompt's `{{placeholders}}`.
+- `expected` *(optional)*: an exact expected output, for exact-match scoring.
+- `reference` *(optional)*: a gold/reference answer, for reference-based scorers, the judge, and the pairwise scorer.
+- `turns` *(optional)*: a multi-turn conversation (`{ role: 'user' | 'assistant'; content }[]`). When present, the runner replays these turns as the model input instead of the prompt's single user message (`{{vars}}` still resolve inside each turn).
+- `split` *(optional)*: `train` or `test`. Tag the cases you will **not** look at while tuning a prompt as `test`; untagged cases count as train. The report then shows pass rates per split. Tune against train and read test only to confirm: train going up while test stays flat means the prompt overfit the cases you looked at.
 
 Cases are edited as a compact JSON array, and you can **import / export** a dataset as **CSV** or **JSONL** (JSONL preserves `turns`; flat CSV does not; both carry `split`). Beyond hand-authoring, four generators seed a dataset:
 
 ### Generate from an OpenAPI spec
 
-The **Datasets** tab can seed a dataset from an OpenAPI 3 / Swagger 2 document. AI Lab extracts a compact operation summary (method, path, summary, parameter names — no `$ref` dereferencing) and asks a model to emit diverse test cases as a structured tool call. Review and edit the generated cases before saving.
+The **Datasets** tab can seed a dataset from an OpenAPI 3 / Swagger 2 document. AI Lab extracts a compact operation summary (method, path, summary, and parameter names, without dereferencing `$ref`) and asks a model to emit diverse test cases as a structured tool call. Review and edit the generated cases before saving.
 
 ### Import from request history / collections
 
-Turn real traffic into eval cases: **From history** lists your saved HTTP requests (request history and saved collection requests), and each selected request becomes a case — its method, URL, headers, and body become `vars`, and the captured response body becomes the `reference`. Secrets are **redacted** (credential headers, `Bearer`/JWT/`key=value` tokens, recognizable provider keys, URL userinfo and query values, and the values of your environment, collection, and folder variables) before anything reaches a model. **Review redactions** shows what changed before you save.
+Turn real traffic into eval cases: **From history** lists your saved HTTP requests (request history and saved collection requests), and each request you select becomes a case. Its method, URL, headers, and body become `vars`, and the captured response body becomes the `reference`. Secrets are **redacted** (credential headers, `Bearer`/JWT/`key=value` tokens, recognizable provider keys, URL userinfo and query values, and the values of your environment, collection, and folder variables) before anything reaches a model. **Review redactions** shows what changed before you save.
 
 ### Generate adversarial / red-team cases
 
@@ -63,7 +63,7 @@ Turn real traffic into eval cases: **From history** lists your saved HTTP reques
 
 ### Save Playground outputs as a dataset
 
-After a Playground run, **Save outputs as dataset** captures the current vars plus each finished model output (as the case `reference`) into a new dataset — a quick way to bootstrap a regression set from a good run.
+After a Playground run, **Save outputs as dataset** captures the current vars plus each finished model output (as the case `reference`) into a new dataset. It's a quick way to start a regression set from a run you were happy with.
 
 ## Evals
 
@@ -102,27 +102,27 @@ The `judge` scorer calls a model of your choosing with the output, the case's re
 ### Tool-call & pairwise scorers
 
 - **`tool-call`** grades function-calling: expose tool definitions to the model and assert it called the right tool with arguments that validate against a schema (or match the case's expected args). Useful for agent/MCP-style prompts.
-- **`pairwise`** is preference judging — instead of an absolute score, a judge picks a winner between the cell output and the case `reference`. Enable **position swap** to run both A/B orderings and cancel position bias (a flip-flop is scored as a tie). For model-vs-model ranking across a whole dataset, use the [Arena](#arena) instead.
+- **`pairwise`** judges preference. Instead of giving an absolute score, a judge picks the better of the cell output and the case `reference`. Enable **position swap** to run both A/B orderings and cancel position bias (a flip-flop is scored as a tie). For model-vs-model ranking across a whole dataset, use the [Arena](#arena) instead.
 
 ### Execute-and-score (http-exec target)
 
-By default a cell scores the model's **text**. Switch the eval's **target** to **Execute as HTTP request** (or GraphQL) and the cell instead: calls the model → parses an HTTP/GraphQL request out of the output (a JSON object, or a fenced <code>```json</code> block) → **executes it through Restura's real request executor** → scores the upstream **response**. This answers "did the model produce a request that actually *works*", not just "did it read correctly". The executed request goes through the same SSRF guard and cookie jar as any request you'd send by hand. It never follows redirects: a 3xx is scored as the response, so the request cannot move to an origin you did not approve.
+By default a cell scores the model's **text**. Switch the eval's **target** to **Execute as HTTP request** (or GraphQL) and the cell instead: calls the model → parses an HTTP/GraphQL request out of the output (a JSON object, or a fenced <code>```json</code> block) → **executes it through Restura's real request executor** → scores the upstream **response**. This tells you whether the model produced a request that actually *works*, rather than one that only reads correctly. The executed request goes through the same SSRF guard and cookie jar as any request you'd send by hand. It never follows redirects: a 3xx is scored as the response, so the request cannot move to an origin you did not approve.
 
 <Aside type="caution" title="http-exec sends live requests">
-The model — not you — chooses the URL, method, and body. Within the SSRF boundary it can still reach any **public** endpoint you could reach manually, so only run an http-exec eval against endpoints you trust. Private/CGNAT/link-local/loopback/metadata addresses stay blocked. See [ADR 0023](/architecture/adrs/0023-ai-lab-http-exec/).
+The model chooses the URL, method, and body, not you. Within the SSRF boundary it can still reach any **public** endpoint you could reach manually, so only run an http-exec eval against endpoints you trust. Private/CGNAT/link-local/loopback/metadata addresses stay blocked. See [ADR 0023](/architecture/adrs/0023-ai-lab-http-exec/).
 </Aside>
 
 ## Reports
 
 The **Reports** tab shows a **leaderboard** across a run (pass rate, p50/p95 latency, cost per model) and a **regression compare** against an earlier run of the same eval config. Eval-run ids are stable per config so re-running and comparing works across sessions. Pass rate excludes "not evaluated" cells (a run with no scorers), so a misconfigured eval reads as neither 0% nor 100%.
 
-Cost is only shown when it is known. A model missing from its provider's price table (including Gemini and Bedrock, which have none) shows **unknown** cost — never `$0` — so a `cost` scorer fails rather than passing on a fake zero. Dated snapshot ids (`claude-…-20250929`, `gpt-…-2024-08-06`) are priced from their base model's entry. A stream that ends before the provider's end marker is reported as a truncated-stream error, not as a completed reply.
+Cost is only shown when it is known. A model missing from its provider's price table (including Gemini and Bedrock, which have none) shows **unknown** cost rather than `$0`, so a `cost` scorer fails instead of passing on a fake zero. Dated snapshot ids (`claude-…-20250929`, `gpt-…-2024-08-06`) are priced from their base model's entry. A stream that ends before the provider's end marker is reported as a truncated-stream error, not as a completed reply.
 
 Each eval has a **pass threshold**, 100% of scored cells by default. A run below it reads `failed`; errored cells count as not passed, and a run with nothing scored reads `error`. Reports saved before thresholds existed keep their stored status. A run interrupted by quitting the app reads `interrupted`.
 
 AI Lab keeps the newest 50 eval reports, within a 50 MiB total. If a saved record fails validation on load, only that record is dropped: its raw data is backed up locally and you're offered an export. A failed report save can be retried or discarded, so it no longer blocks new runs.
 
-Each run can be **exported** as CSV, JSON, or Markdown. A **per-case drill-down** opens any case to see every model's full output, per-scorer detail, and judge per-criterion reasoning side by side — a **cross-model diff** for that case.
+Each run can be **exported** as CSV, JSON, or Markdown. A **per-case drill-down** opens any case to see every model's full output, per-scorer detail, and the judge's reasoning for each criterion side by side, which gives you a **cross-model diff** for that case.
 
 ## Arena
 
@@ -154,7 +154,7 @@ These three have no static price table, so their cost shows as unknown.
 
 ### CI boundary
 
-`restura agent eval` runs versioned suites and portable Agent Bundles in CI. It supports stateless OpenAI Responses, Anthropic Messages, Azure OpenAI, Gemini and Bedrock with environment credentials, deterministic fixture tools, the QuickJS sandbox, and fail-closed baseline gates. Live tools must be explicitly listed in a runtime manifest: HTTP is limited to manifest-listed `GET` / `HEAD` / `OPTIONS` requests, and MCP and A2A sources must be declared read-only (MCP also needs a tool allowlist). The CLI refuses desktop secret handles, suite base-URL overrides and agent judge graders. See [CLI — Agent eval](/reference/cli/#agent-eval) for the command contract.
+`restura agent eval` runs versioned suites and portable Agent Bundles in CI. It supports stateless OpenAI Responses, Anthropic Messages, Azure OpenAI, Gemini and Bedrock with environment credentials, deterministic fixture tools, the QuickJS sandbox, and fail-closed baseline gates. Live tools must be explicitly listed in a runtime manifest: HTTP is limited to manifest-listed `GET` / `HEAD` / `OPTIONS` requests, and MCP and A2A sources must be declared read-only (MCP also needs a tool allowlist). The CLI refuses desktop secret handles, suite base-URL overrides and agent judge graders. See [CLI: Agent eval](/reference/cli/#agent-eval) for the command contract.
 
 ### Dataset evals in CI
 
@@ -178,19 +178,19 @@ Every outbound model call goes through the Electron AI Lab handler, which applie
 
 - **Loopback and your LAN.** Local providers may reach loopback and RFC 1918 addresses (literals and resolved hostnames alike, pinned to the checked address), independent of the Settings → Security toggles. Link-local `169.254/16`, IPv6 link-local, CGNAT, IPv6 unique-local and cloud-metadata endpoints remain blocked, including across redirects and DNS rebind.
 - **Secret check.** Calls are refused if the prompt still contains a secret. Electron main skips that check only for a local provider on loopback or your LAN; a local-kind provider pointed at a public host is checked like a cloud one. "Send unredacted" overrides it per suite on this machine and is never stored in the suite JSON, so an imported suite cannot enable it. The one exception is the `rs.judge` script assertion (`src/lib/shared/judgeBridge.ts`): it always sends with `rawMode: true` and does its own redaction, controlled by the `redactBeforeJudge` judge setting, so with that setting off the candidate output reaches the judge unredacted.
-- **Cloud providers get no carve-out** — they can only reach their public endpoints.
+- **Cloud providers get no carve-out**: they can only reach their public endpoints.
 - The handler also enforces a hard concurrency ceiling independent of the renderer-side cap.
-- **http-exec** (the execute-and-score target) adds **no new outbound path**: AI-generated requests run through the standard request executor and the same SSRF guard as user-issued requests. The residual risk is that the *model* picks the destination — see the caution above and [ADR 0023](/architecture/adrs/0023-ai-lab-http-exec/).
+- **http-exec** (the execute-and-score target) adds **no new outbound path**: AI-generated requests run through the standard request executor and the same SSRF guard as user-issued requests. The remaining risk is that the *model* picks the destination; see the caution above and [ADR 0023](/architecture/adrs/0023-ai-lab-http-exec/).
 
 ## Where it runs
 
-- **Desktop** — fully wired. The renderer drives model calls over the `window.electron.aiLab` IPC bridge → `electron/main/handlers/ai-lab-handler.ts` → `shared/protocol/ai`. <Badge text="primary path" variant="success" />
-- **Web / self-hosted** — not available; the route shows a desktop-only message. There is no Worker route for AI Lab.
+- **Desktop**: fully wired. The renderer drives model calls over the `window.electron.aiLab` IPC bridge → `electron/main/handlers/ai-lab-handler.ts` → `shared/protocol/ai`. <Badge text="primary path" variant="success" />
+- **Web / self-hosted**: not available; the route shows a desktop-only message. There is no Worker route for AI Lab.
 
 ## Related
 
-- [AI assistant](/guides/ai-assistant/) — the request-aware chat panel (shares the provider core).
-- [Scripts](/guides/scripts/) — the same QuickJS sandbox the `script` scorer uses.
-- [ADR 0020 — AI Lab eval workbench](/architecture/adrs/0020-ai-lab-eval-workbench/) — the architecture decision behind this feature.
-- [ADR 0023 — AI Lab http-exec](/architecture/adrs/0023-ai-lab-http-exec/) — scoring AI-generated requests through the real executor.
-- [Capability matrix](/reference/capability-matrix/) — what's desktop-only and why.
+- [AI assistant](/guides/ai-assistant/): the request-aware chat panel (shares the provider core).
+- [Scripts](/guides/scripts/): the same QuickJS sandbox the `script` scorer uses.
+- [ADR 0020: AI Lab eval workbench](/architecture/adrs/0020-ai-lab-eval-workbench/): the architecture decision behind this feature.
+- [ADR 0023: AI Lab http-exec](/architecture/adrs/0023-ai-lab-http-exec/): scoring AI-generated requests through the real executor.
+- [Capability matrix](/reference/capability-matrix/): what's desktop-only and why.

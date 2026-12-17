@@ -1,6 +1,6 @@
 ---
 title: Development setup
-description: Install the pinned Node/npm toolchain, run npm ci, and learn the core dev, test, lint, and validate commands — plus the type-check vs type-check:all gotcha.
+description: Install the pinned Node and npm toolchain, run npm ci, and learn the main dev, test, lint, and validate commands, including why type-check is not enough.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
@@ -35,10 +35,10 @@ npm ci
 ```
 
 <Aside type="caution">
-A green `npm run type-check` tells you nothing about whether `worker/`, `electron/main/`, `cli/`, `extension/`, or `docs-site/` actually compile — they're all excluded from that command's scope.
+A green `npm run type-check` tells you nothing about whether `worker/`, `electron/main/`, `cli/`, `extension/`, or `docs-site/` compile, because that command doesn't check them.
 </Aside>
 
-`npm run type-check:all` is the command that actually covers them: it runs the base renderer check, the TypeScript-tooling and checked-JavaScript ratchets, five more `tsc --noEmit -p <tsconfig>` project builds (`electron/tsconfig.json`, `src/features/http/tsconfig.json`, `worker/tsconfig.json`, `echo/tsconfig.json`, `echo-local/tsconfig.json`), plus the CLI, Chrome extension, and VS Code workspace type-checks. `npm run validate` — and CI — use `type-check:all`, not the plain `type-check`.
+`npm run type-check:all` is the command that actually covers them: it runs the base renderer check, the TypeScript-tooling and checked-JavaScript ratchets, five more `tsc --noEmit -p <tsconfig>` project builds (`electron/tsconfig.json`, `src/features/http/tsconfig.json`, `worker/tsconfig.json`, `echo/tsconfig.json`, `echo-local/tsconfig.json`), plus the CLI, Chrome extension, and VS Code workspace type-checks. `npm run validate` and CI both use `type-check:all`, not the plain `type-check`.
 
 ## Related
 

@@ -1,6 +1,6 @@
 ---
 title: Delivery plan
-description: What Restura is building now, what comes next, and the ideas being weighed — with progress measured against milestones in the codebase.
+description: What Restura is building now, what comes next, and which ideas are still being weighed. Progress is measured against milestones in the codebase.
 tableOfContents: false
 ---
 
@@ -9,7 +9,7 @@ import { reviewedOn } from '../../../data/product-tree';
 
 export const reviewed = new Intl.DateTimeFormat('en-AU', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(reviewedOn));
 
-Work is grouped by horizon rather than by release date. **Progress counts milestones that already exist in the source tree** — not estimates — so a bar only moves when code lands. Scope and priorities can change as implementation and feedback progress.
+Work is grouped by horizon rather than by release date. **Progress counts milestones that already exist in the source tree**, not estimates, so a bar only moves when code lands. Scope and priorities can still change as the work and the feedback come in.
 
 See how features connect on the [roadmap](/roadmap/), or browse [every release on GitHub](https://github.com/dipjyotimetia/restura/releases) for full notes and downloads. Last reviewed <time datetime={reviewedOn}>{reviewed}</time>.
 

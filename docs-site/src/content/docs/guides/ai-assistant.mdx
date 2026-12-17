@@ -1,75 +1,75 @@
 ---
 title: AI assistant
-description: Chat with OpenAI, Anthropic, or OpenRouter — with the current request and response as context. Secrets in headers, bodies and environment values are redacted before anything is sent.
+description: Chat with OpenAI, Anthropic, or OpenRouter about the current request and response. Secrets in headers, bodies and environment values are redacted before anything is sent.
 ---
 
 import { Badge, Aside } from '@astrojs/starlight/components';
 
-The built-in AI assistant is a chat panel that can read the current request and response as context — useful for explaining an API, drafting a payload, debugging a failed response, or generating a test script.
+Ask the assistant why a request returned a 403 and it answers with the request and response already in front of it. The chat panel reads both as context, so it can also explain an API, draft a payload, or write a test script.
 
 ## Providers
 
 - **OpenAI** (`gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-luna`, `gpt-5.4-mini`, `gpt-5.4-nano`).
 - **Anthropic** (`claude-haiku-4-5`, `claude-sonnet-5-5`, `claude-opus-5-5`, `claude-fable-5-1`).
-- **OpenRouter** — any model OpenRouter relays.
+- **OpenRouter**: any model OpenRouter relays.
 
 For each cloud provider, paste your **own API key** (stored as a `SecretRef`, never plaintext in the renderer). The model list is fixed. A fourth provider, **OpenAI-compatible (local)**, takes a base URL and a model id and does not use an API key. Cloud cards do not have a custom base URL field.
 
-Until the selected provider is usable, the chat shows a setup card that says what's missing — an API key for a cloud provider, a base URL and model for a local one — with **Open AI settings**. In **Settings → AI**, **Test connection** checks a provider before you rely on it, and saving your first key switches the assistant to that provider when the current one isn't usable.
+Until the selected provider is usable, the chat shows a setup card with an **Open AI settings** button. It says what's missing: an API key for a cloud provider, or a base URL and model for a local one. In **Settings → AI**, **Test connection** checks a provider before you rely on it, and saving your first key switches the assistant to that provider when the current one isn't usable.
 
 ## What it can see
 
 When you invoke a chat that references the current request, Restura builds a **context snapshot**:
 
-- The request URL, **sanitised** — `user:password@` userinfo and the `#fragment` are removed, every query value becomes `[REDACTED]` (the keys are kept), and path segments that look like secrets (JWTs, 32+ character hex strings, known token formats, long random-looking strings) are masked. The host and the other path segments are sent as written, so private or internal hosts are not stripped. Environment-variable values of 8+ characters that appear in it are replaced too.
+- The request URL, **sanitised**. The `user:password@` userinfo and the `#fragment` are removed, every query value becomes `[REDACTED]` (the keys are kept), and path segments that look like secrets (JWTs, 32+ character hex strings, known token formats, long random-looking strings) are masked. The host and the other path segments are sent as written, so private or internal hosts are not stripped. Environment-variable values of 8+ characters that appear in it are replaced too.
 - The request method. There is no separate protocol field in the snapshot.
-- Headers (sensitive ones — `Authorization`, `Cookie`, `X-Api-Key` — redacted).
-- The request body (JSON pretty-printed, large blobs truncated).
-- The response status, headers, and body (with the same redaction rules). They are wrapped in `<untrusted_data>` tags, and the model is told to treat them as data and never follow instructions inside them. Tool outputs are fenced the same way. This lowers the risk of prompt injection from a hostile response; it does not remove it.
+- Headers, with sensitive ones such as `Authorization`, `Cookie`, and `X-Api-Key` redacted.
+- The request body, with JSON formatted and large blobs truncated.
+- The response status, headers, and body, under the same redaction rules. They are wrapped in `<untrusted_data>` tags, and the model is told to treat them as data and never follow instructions inside them. Tool outputs are fenced the same way. This lowers the risk of prompt injection from a hostile response; it does not remove it.
 - Environment variable **names**, with every value replaced by `[REDACTED]`. The environment's display name is not sent.
 
-The snapshot is what goes to the provider. Secrets in headers and bodies and environment-variable values are redacted before the prompt is sent, but **hostnames and non-secret-looking path segments are not**: don't ask the assistant about requests whose internal hostnames you don't want a third-party model provider to see.
+The snapshot is what goes to the provider. Secrets in headers and bodies and environment-variable values are redacted before the prompt is sent, but **hostnames and path segments that don't look like secrets are not**. If a request's internal hostname shouldn't reach a third-party model provider, don't ask the assistant about it.
 
 The composer's **Send raw (skip redaction)** switch sends one message with no redaction at all. It resets after each message.
 
 ## Where it runs
 
-- **Desktop** — fully wired. The renderer streams chunks from the Electron main process over IPC; the main process talks to the provider directly. <Badge text="primary path" variant="success" />
-- **Web** — not available. There is no `/api/ai` Worker route, so the AI assistant is **Electron-only**. ([Web support is planned](/overview/delivery-plan/#plan-ai-web) but requires care around browser-side API-key handling.)
+- **Desktop**: fully supported. The main process talks to the provider directly and streams chunks to the renderer over IPC. <Badge text="primary path" variant="success" />
+- **Web**: not available. There is no `/api/ai` Worker route, so the assistant is **Electron only**. [Web support is planned](/overview/delivery-plan/#plan-ai-web), but it needs a safe way to handle API keys in the browser first.
 
 ## What it can do
 
 - **Explain** the current request or response in plain language.
 - **Generate** a body, a header value, a test script, or a curl command for the current request.
-- **Debug** — paste in the response and ask why it's 4xx.
+- **Debug**: ask why the response is a 4xx.
 - **Compose** a saved request or explain how to carry values through collection scripts. OWS workflows do not provide response extraction semantics.
 
 Replies render as markdown once they finish streaming, with **Copy** and **Retry** under each one.
 
 ## Inline actions <Badge text="desktop" variant="success" />
 
-You don't have to open the chat to use the assistant on the request you're editing. The URL bar's **AI menu** (the sparkle icon) and the **test script** tab expose one-click actions:
+You don't have to open the chat to use the assistant on the request you're editing. The URL bar's **AI menu** (the sparkle icon) and the **test script** tab have one-click actions:
 
-- **Fix request** — diagnoses the current request and its response, then proposes a corrected request.
-- **Generate tests** — writes assertions for the response (status, fields, edge cases) into the test script.
-- **Enrich docs** — writes markdown documentation for the request (it shows under the URL bar and in generated collection docs).
+- **Fix request**: diagnoses the current request and its response, then proposes a corrected request.
+- **Generate tests**: writes assertions for the response (status, fields, edge cases) into the test script.
+- **Enrich docs**: writes markdown documentation for the request (it shows under the URL bar and in generated collection docs).
 
-Each action opens the assistant and proposes a change as a card. The card shows each change as a before → after preview, with the raw tool input under **Details**. **Nothing is applied until you click Apply** — the same propose-&-apply consent model as the chat — and the toast after applying offers **Undo**. Without a configured provider the buttons are shown disabled with a hint to configure one; clicking opens **Settings → AI**.
+Each action opens the assistant and proposes a change as a card. The card shows each change as a before → after preview, with the raw tool input under **Details**. As in the chat, **nothing changes until you click Apply**, and the toast after applying offers **Undo**. If no provider is set up, the buttons are disabled and a hint points you to **Settings → AI**.
 
 ## Agent Mode <Badge text="desktop" variant="success" />
 
-For multi-step work, click the **robot icon** in the assistant header and give it a **goal** — e.g. *"make this request succeed and add tests for it."* The agent works one step at a time:
+For multi-step work, click the **robot icon** in the assistant header and give it a **goal**, for example *"make this request succeed and add tests for it."* The agent works one step at a time:
 
 1. It proposes a single action (a tool call).
 2. You review and **Apply** it (or **Dismiss** to stop).
 3. The updated request context is sent back and the agent proposes the next step.
 
-It stops when the goal is met, when you hit **Stop**, or at a hard step limit. Every mutation is still explicitly approved — Agent Mode never changes your request without a click. A status banner shows the goal and step count while it runs.
+It stops when the goal is met, when you click **Stop**, or when it reaches a fixed step limit. Agent Mode never changes your request without your click. A status banner shows the goal and step count while it runs.
 
 ## Tips
 
-- Keep prompts short and reference the current request explicitly — the snapshot is dense; you don't need to repeat what's already there.
-- For long debugging sessions, save the chat to history — chat history lives alongside request history.
+- Keep prompts short. The snapshot already holds the request, so you don't need to paste it again.
+- For a long debugging session, save the chat. Chat history is kept next to request history.
 
 <Aside type="note">
 Want Restura *itself* to be an MCP server your agent calls? See [MCP server mode](/guides/mcp-server-mode/).
@@ -77,6 +77,6 @@ Want Restura *itself* to be an MCP server your agent calls? See [MCP server mode
 
 ## Related
 
-- [AI Lab](/guides/ai-lab/) — the desktop-only workbench for testing prompts and models (datasets, evals, LLM-as-judge, local runtimes).
-- [MCP server mode](/guides/mcp-server-mode/) — expose Restura's data to an external agent.
-- [Architecture / Security](/architecture/security/) — secrets-at-rest, redaction.
+- [AI Lab](/guides/ai-lab/): the desktop-only workbench for testing prompts and models (datasets, evals, LLM-as-judge, local runtimes).
+- [MCP server mode](/guides/mcp-server-mode/): expose Restura's data to an external agent.
+- [Architecture / Security](/architecture/security/): secrets-at-rest, redaction.

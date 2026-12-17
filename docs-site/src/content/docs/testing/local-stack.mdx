@@ -1,13 +1,13 @@
 ---
 title: Local test stack
-description: How echo-local, a full-protocol local upstream with native gRPC, real Kafka/MQTT brokers, and mTLS, lets you exercise a protocol against a real server instead of a mock.
+description: Run echo-local, a local upstream with native gRPC, real Kafka and MQTT brokers, and mTLS, to test a protocol against a real server instead of a mock.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-`echo-local` is a developer-facing local upstream that runs every Restura protocol on stable, documented ports so you can drive the installed or dev desktop client against it and exercise real auth, TLS, mTLS, and broker round-trips. It exists because the web-only `echo/` Cloudflare Worker (used by the web e2e suite) can't host native gRPC, real message brokers, or mTLS — those need a real process and, for Kafka/MQTT, real Docker containers.
+`echo-local` runs a server for every Restura protocol on fixed, documented ports. Point an installed or dev build of the desktop app at it to test real auth, TLS, mTLS, and broker round-trips. It exists because the `echo/` Cloudflare Worker that the web e2e suite uses can't host native gRPC, real message brokers, or mTLS. Those need a real process, and Kafka and MQTT also need real Docker containers.
 
-It reuses the existing `e2e/mocks/*` servers and the native gRPC dev server in place — the only new pieces are the launcher, a local CA + mTLS listener, and a generated importable collection.
+It reuses the existing `e2e/mocks/*` servers and the native gRPC dev server as they are. The only new pieces are the launcher, a local CA with an mTLS listener, and a generated collection you can import.
 
 ## Quick start
 
@@ -46,7 +46,7 @@ npm run echo:local -- manifest              # write + print the manifest, then e
 ```
 
 <Aside type="note">
-`--domain echo.local` requires a hosts entry — `127.0.0.1  echo.local` in `/etc/hosts`. Without it, stick to `localhost` / `127.0.0.1` (the default).
+`--domain echo.local` needs a hosts entry: add `127.0.0.1  echo.local` to `/etc/hosts`. Without it, use `localhost` or `127.0.0.1` (the default).
 </Aside>
 
 ## Ports
@@ -76,14 +76,14 @@ npm run echo:local -- manifest              # write + print the manifest, then e
 | Kafka SASL_SSL | `localhost:9095` | SCRAM-SHA-256 over TLS; self-signed broker cert (verify-SSL off) |
 | Schema Registry | `http://localhost:8081` | Confluent-compatible, bundled with Redpanda, no auth |
 
-Only MQTT (EMQX) and Kafka (Redpanda) need Docker — start them with `docker compose -f echo-local/docker-compose.yml up -d`. Everything else runs in-process via `npm run echo:local`.
+Only MQTT (EMQX) and Kafka (Redpanda) need Docker. Start them with `docker compose -f echo-local/docker-compose.yml up -d`. Everything else runs in-process via `npm run echo:local`.
 
 ## TLS, mTLS, and a custom CA
 
 `echo-local/certs/` holds a local CA and CA-signed server + client leaves.
 
 - **Custom CA**: import `certs/ca.crt` into Restura's custom-CA setting, and `https://localhost:8443` validates without turning `verifySsl` off.
-- **mTLS**: attach `certs/client.crt` + `certs/client.key` (or `certs/client.p12`, passphrase `restura`) and call `https://localhost:8444/mtls/whoami`. It returns the accepted client-cert subject — proof the mutual handshake worked. The same endpoint on `:8443` returns `mtls:false`.
+- **mTLS**: attach `certs/client.crt` + `certs/client.key` (or `certs/client.p12`, passphrase `restura`) and call `https://localhost:8444/mtls/whoami`. It returns the subject of the accepted client certificate, which shows that the mutual handshake worked. The same endpoint on `:8443` returns `mtls:false`.
 
 ## Credentials
 
@@ -106,16 +106,16 @@ These are the values echo-local's routes validate (most from `TEST_AUTH_FIXTURES
 
 Some protocols and auth schemes are connection-based, or lossy on OpenCollection import, and aren't in the generated collection:
 
-- **WebSocket / Socket.IO / MQTT / Kafka** — connect interactively using the manifest. WebSocket: `ws://localhost:8085/echo`, or for the packaged build `wss://localhost:8543/echo` (import the CA, or turn verify-SSL off). MQTT (EMQX, MQTT 5): subscribe `test/#`, publish `test/echo`; `mqtts://localhost:8883` uses EMQX's self-signed cert (verify-SSL off). Kafka: create topic `echo`, produce, then consume from earliest.
-- **OAuth2** — configure client-credentials manually: token URL `http://localhost:8080/oauth/token`, client `restura-client`/`restura-secret`, scope `read`; call `GET /oauth/protected`. OpenCollection import drops the grant type, so this can't be a click-Send collection entry.
-- **WSSE** — import is lossy, so configure manually (UsernameToken / PasswordDigest). `GET /wsse/protected` verifies the `X-WSSE` digest end-to-end.
-- **OAuth1** — signed at the wire; import is lossy, so configure manually. `GET /oauth1/protected` verifies the signature end-to-end via an independent RFC 5849 verifier (`e2e/mocks/oauth1Verify.ts`) that does not share code with the client signer.
-- **Digest** — the server's `/digest-auth/:user/:pass` route (MD5, `qop=auth`) exercises Restura's 401 challenge/retry on every platform.
-- **NTLM** — desktop only. `GET /ntlm/protected` with user `alice` / `wonderland`, domain `RESTURA`; the server verifies the NTLMv2 proof and rejects a type 3 message sent on a different connection. Web and self-host send NTLM requests unauthenticated; the CLI refuses them.
-- **MCP OAuth** — connect to `http://localhost:8093/mcp` with OAuth auth and no credentials: the 401 + `resource_metadata` challenge leads the client to the authorization server on `:8089` (dynamic registration, auto-approving PKCE `/authorize`, `/token`). `http://localhost:8088/mcp` is the v2-SDK server (modern/legacy era, resource subscriptions, `list_changed` pushes).
-- **GraphQL subscriptions** — graphql-transport-ws on `ws://localhost:8085/graphql`, Apollo legacy `graphql-ws` on `ws://localhost:8092/graphql`, graphql-sse on `http://localhost:8091/graphql/stream`; query `subscription { tick(count: 3) { n timestamp } }`.
+- **WebSocket / Socket.IO / MQTT / Kafka**: connect interactively using the manifest. WebSocket: `ws://localhost:8085/echo`, or for the packaged build `wss://localhost:8543/echo` (import the CA, or turn verify-SSL off). MQTT (EMQX, MQTT 5): subscribe `test/#`, publish `test/echo`; `mqtts://localhost:8883` uses EMQX's self-signed cert (verify-SSL off). Kafka: create topic `echo`, produce, then consume from earliest.
+- **OAuth2**: configure client-credentials manually: token URL `http://localhost:8080/oauth/token`, client `restura-client`/`restura-secret`, scope `read`; call `GET /oauth/protected`. OpenCollection import drops the grant type, so this can't be a click-Send collection entry.
+- **WSSE**: import is lossy, so configure manually (UsernameToken / PasswordDigest). `GET /wsse/protected` verifies the `X-WSSE` digest end-to-end.
+- **OAuth1**: signed at the wire; import is lossy, so configure manually. `GET /oauth1/protected` verifies the signature end-to-end via an independent RFC 5849 verifier (`e2e/mocks/oauth1Verify.ts`) that does not share code with the client signer.
+- **Digest**: the server's `/digest-auth/:user/:pass` route (MD5, `qop=auth`) exercises Restura's 401 challenge/retry on every platform.
+- **NTLM**: desktop only. `GET /ntlm/protected` with user `alice` / `wonderland`, domain `RESTURA`; the server verifies the NTLMv2 proof and rejects a type 3 message sent on a different connection. Web and self-host send NTLM requests unauthenticated; the CLI refuses them.
+- **MCP OAuth**: connect to `http://localhost:8093/mcp` with OAuth auth and no credentials: the 401 + `resource_metadata` challenge leads the client to the authorization server on `:8089` (dynamic registration, auto-approving PKCE `/authorize`, `/token`). `http://localhost:8088/mcp` is the v2-SDK server (modern/legacy era, resource subscriptions, `list_changed` pushes).
+- **GraphQL subscriptions**: graphql-transport-ws on `ws://localhost:8085/graphql`, Apollo legacy `graphql-ws` on `ws://localhost:8092/graphql`, graphql-sse on `http://localhost:8091/graphql/stream`; query `subscription { tick(count: 3) { n timestamp } }`.
 
 ## Related
 
-- [End-to-end tests](/testing/end-to-end/) — the desktop e2e suite drives this stack directly.
-- [Mock server](/guides/mock-server/) — a different, in-app feature (record-and-replay from a collection), not this local upstream.
+- [End-to-end tests](/testing/end-to-end/): the desktop e2e suite drives this stack directly.
+- [Mock server](/guides/mock-server/): a different, in-app feature (record-and-replay from a collection), not this local upstream.

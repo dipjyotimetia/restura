@@ -1,33 +1,33 @@
 ---
 title: gRPC
-description: Unary and streaming RPCs over the Connect protocol (web) and native gRPC (desktop) — including server reflection, .proto upload, and W3C traceparent injection.
+description: Unary and streaming RPCs over the Connect protocol on web and native gRPC on desktop, with server reflection, .proto upload, and W3C traceparent injection.
 ---
 
 import { Badge } from '@astrojs/starlight/components';
 import TryIt from '../../../components/TryIt.astro';
 
-Restura speaks the **Connect protocol** on the web target and **native gRPC** over HTTP/2 (with automatic Connect-protocol fallback) on desktop — no local toolchain either way. On the web, **Auto** and **Connect** send JSON over Connect; for binary protobuf on the web pick the **gRPC-Web** wire protocol. On desktop, native gRPC and gRPC-Web are binary.
+You can call a gRPC service without installing `protoc`, `grpcurl`, or any other local toolchain. The web app speaks the **Connect protocol**. The desktop app speaks **native gRPC** over HTTP/2 and falls back to Connect when a server refuses native gRPC. On the web, **Auto** and **Connect** send JSON over Connect; pick the **gRPC-Web** wire protocol if you need binary protobuf there. On desktop, native gRPC and gRPC-Web are binary.
 
 <TryIt protocol="grpc" />
 
 ## Discovering the service
 
-- **Server reflection** — the fastest path. Hit **Discover** (next to the service/method picker) and Restura lists available services and methods. Reflection sends the request's enabled **Metadata** and **Auth** (variables resolved), so servers that require credentials for reflection — API gateways, Envoy, Cloud Run with IAM — can be discovered. Automatic discovery, when a tab opens or its URL changes, sends the request's own auth only. **Discover** also sends auth inherited from its folder or collection. Credentials stored as secret handles are resolved by the desktop app only; on the web, switch them to an inline value.
-- **Upload `.proto` files** — pick one file, several files, or a whole folder (the folder button) and Restura compiles them on the fly. Imports resolve against the other uploaded files (by import path, relative to the importing file, or by file name). The `google/protobuf/*` well-known types (`timestamp.proto`, `empty.proto`, `struct.proto`, …) and `google/api/annotations.proto` / `http.proto` / `field_behavior.proto` are built in. An import that can't be resolved fails the upload with an error naming the missing file.
-- **Upload a FileDescriptorSet** — for monorepos that already ship a compiled set (`.binpb`, `.protoset`, `.desc`, `.pb` — e.g. `buf build -o api.binpb` or `protoc --include_imports -o api.binpb`). Well-known types the set leaves out are filled in.
-- **One picker** — services from an uploaded `.proto` or FileDescriptorSet appear in the same service/method picker as reflected ones (uploads first). Picking a method fills the message editor with a request template; after an upload, its first method is selected for you.
+- **Server reflection**: the fastest option. Click **Discover** (next to the service/method picker) and Restura lists available services and methods. Reflection sends the request's enabled **Metadata** and **Auth** (variables resolved), so servers that require credentials for reflection, such as API gateways, Envoy, or Cloud Run with IAM, can still be discovered. Automatic discovery, when a tab opens or its URL changes, sends the request's own auth only. **Discover** also sends auth inherited from its folder or collection. Credentials stored as secret handles are resolved by the desktop app only; on the web, switch them to an inline value.
+- **Upload `.proto` files**: pick one file, several files, or a whole folder (the folder button) and Restura compiles them on the fly. Imports resolve against the other uploaded files (by import path, relative to the importing file, or by file name). The `google/protobuf/*` well-known types (`timestamp.proto`, `empty.proto`, `struct.proto`, …) and `google/api/annotations.proto` / `http.proto` / `field_behavior.proto` are built in. An import that can't be resolved fails the upload with an error naming the missing file.
+- **Upload a FileDescriptorSet**: for monorepos that already ship a compiled set (`.binpb`, `.protoset`, `.desc`, or `.pb`, for example from `buf build -o api.binpb` or `protoc --include_imports -o api.binpb`). Well-known types the set leaves out are filled in.
+- **One picker**: services from an uploaded `.proto` or FileDescriptorSet appear in the same service/method picker as reflected ones (uploads first). Picking a method fills the message editor with a request template; after an upload, its first method is selected for you.
 
 ### Saved requests keep their schema
 
-When you save a gRPC request to a collection, Restura stores a snapshot of the schema you loaded — the reflected descriptors, the uploaded `.proto`, or the compiled descriptors of a multi-file / FileDescriptorSet upload — together with the request's timeout. Reopening the request, running it in the collection runner, and exporting it to OpenCollection all reuse that snapshot (exports deduplicate identical snapshots; see [Restura extensions](/reference/opencollection/#restura-extensions)). A saved request without a snapshot falls back to server reflection when it runs on desktop; if the server doesn't offer reflection, the run fails asking you to open the request and reflect or upload a `.proto`.
+When you save a gRPC request to a collection, Restura stores a snapshot of the schema you loaded, together with the request's timeout. The snapshot is the reflected descriptors, the uploaded `.proto`, or the compiled descriptors of a multi-file or FileDescriptorSet upload. Reopening the request, running it in the collection runner, and exporting it to OpenCollection all reuse that snapshot (exports deduplicate identical snapshots; see [Restura extensions](/reference/opencollection/#restura-extensions)). A saved request without a snapshot falls back to server reflection when it runs on desktop; if the server doesn't offer reflection, the run fails asking you to open the request and reflect or upload a `.proto`.
 
 ### Unknown request fields
 
-When the request has a schema (an upload, or reflection descriptors on desktop), the message editor flags JSON keys the method's input message doesn't define — nested, repeated and map-value messages included — as you type, with a **Rename to "…"** quick fix for near misses (`nmae` → `name`) and a **Remove** action. What happens on send follows **Settings → Requests → gRPC → Unknown request fields**:
+When the request has a schema (an upload, or reflection descriptors on desktop), the message editor flags JSON keys that the method's input message doesn't define as you type, including keys in nested, repeated, and map-value messages. It offers a **Rename to "…"** quick fix for near misses (`nmae` → `name`) and a **Remove** action. What happens on send follows **Settings → Requests → gRPC → Unknown request fields**:
 
-- **Warn** (default) — the editor shows the warning and the request is sent without the unknown keys.
-- **Block** — the send is refused with `INVALID_ARGUMENT` listing the keys and suggestions.
-- **Off** — no lint; unknown keys are dropped silently.
+- **Warn** (default): the editor shows the warning and the request is sent without the unknown keys.
+- **Block**: the send is refused with `INVALID_ARGUMENT` listing the keys and suggestions.
+- **Off**: no lint; unknown keys are dropped silently.
 
 The same policy applies to collection runs and to every message of a stream. Previously unknown keys were always dropped silently, so a typo sent the field's default value.
 
@@ -35,41 +35,41 @@ The same policy applies to collection runs and to every message of a stream. Pre
 
 The request's **Settings → Wire Protocol** selector is saved with the request (and in OpenCollection exports):
 
-- **Auto** (default) — desktop dials native gRPC and falls back to Connect only when the server *refuses* native gRPC (HTTP 4xx other than 408/429, or 501/505 — e.g. a 415 or an edge refusing the gRPC content type). A transient 502/503/504 or a 429 is reported as-is and the call is never re-sent over another protocol. A server that needed the fallback is remembered (desktop session), but native gRPC is still tried if the Connect path is later refused, so the memo heals itself. Web sends Connect JSON through the Worker (unary, no schema needed). The CLI's Auto is Connect only; a native-gRPC-only server fails with an explicit message saying so.
-- **gRPC** <Badge text="desktop" variant="caution" /> — native gRPC over HTTP/2 only, no fallback.
-- **gRPC-Web** — binary `application/grpc-web+proto`, for servers behind an Envoy `grpc_web` filter, grpcwebproxy, or any Connect/gRPC-Web server. Unary and server streaming work on web (relayed by the Worker's `/api/grpc-web`, messages streamed as they arrive) and desktop. Needs the schema — reflect or upload a `.proto` first.
-- **gRPC-Web text** <Badge text="web" variant="note" /> — the base64 `application/grpc-web-text` variant.
-- **Connect** — Connect protocol only.
+- **Auto** (default): desktop dials native gRPC and falls back to Connect only when the server *refuses* native gRPC (HTTP 4xx other than 408 and 429, or 501 and 505, such as a 415 from an edge that refuses the gRPC content type). A transient 502/503/504 or a 429 is reported as-is and the call is never re-sent over another protocol. A server that needed the fallback is remembered (desktop session), but native gRPC is still tried if the Connect path is later refused, so the memo heals itself. Web sends Connect JSON through the Worker (unary, no schema needed). The CLI's Auto is Connect only; a native-gRPC-only server fails with an explicit message saying so.
+- **gRPC** <Badge text="desktop" variant="caution" />: native gRPC over HTTP/2 only, with no fallback.
+- **gRPC-Web**: binary `application/grpc-web+proto`, for servers behind an Envoy `grpc_web` filter, grpcwebproxy, or any Connect/gRPC-Web server. Unary and server streaming work on web (relayed by the Worker's `/api/grpc-web`, messages streamed as they arrive) and desktop. It needs the schema, so reflect or upload a `.proto` first.
+- **gRPC-Web text** <Badge text="web" variant="note" />: the base64 `application/grpc-web-text` variant.
+- **Connect**: Connect protocol only.
 
 gRPC-Web has no request streaming, so client and bidirectional streaming need native gRPC on desktop.
 
 **Path prefixes** are kept on every wire protocol and target: `https://gateway.example.com/grpc/` calls `/grpc/pkg.Service/Method`. URLs may use `http://` / `https://` everywhere and `grpc://` / `grpcs://` on desktop.
 
-**Status codes for non-gRPC replies** — when something other than a gRPC server answers (an HTML 404 from a gateway, a native-gRPC-only server's 415), the status comes from the HTTP code per the gRPC/Connect mapping (404 → `UNIMPLEMENTED`, 401 → `UNAUTHENTICATED`, 403 → `PERMISSION_DENIED`, 429/502/503/504 → `UNAVAILABLE`, others → `UNKNOWN`), and the error names the HTTP status instead of echoing the page. The Connect relay sends your deadline as `Connect-Timeout-Ms`.
+**Status codes for non-gRPC replies.** When something other than a gRPC server answers (an HTML 404 from a gateway, a native-gRPC-only server's 415), the status comes from the HTTP code per the gRPC/Connect mapping (404 → `UNIMPLEMENTED`, 401 → `UNAUTHENTICATED`, 403 → `PERMISSION_DENIED`, 429/502/503/504 → `UNAVAILABLE`, others → `UNKNOWN`), and the error names the HTTP status instead of echoing the page. The Connect relay sends your deadline as `Connect-Timeout-Ms`.
 
 ### Schema drift
 
-Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **Schema changed since saved** with a count of breaking and non-breaking changes. **Details** lists each change with its rule — removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Update snapshot** saves the new schema; **Keep saved** leaves the saved one in place. In CI, `restura run --fail-on-schema-drift` runs the same comparison against server reflection and fails a request whose schema drifted ([CLI](/reference/cli/)). Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
+Each snapshot records a content hash and the time it was captured. When you reflect again and the server's schema no longer matches the saved snapshot, the builder shows **Schema changed since saved** with a count of breaking and non-breaking changes. **Details** lists each change with the rule it broke: removed services, methods, messages, fields, enums or enum values; changed request/response types; client- or server-streaming changes; field type, cardinality or oneof changes; and renamed fields, JSON names or enum values (breaking because requests are written as JSON). Additions are non-breaking. **Update snapshot** saves the new schema; **Keep saved** leaves the saved one in place. In CI, `restura run --fail-on-schema-drift` runs the same comparison against server reflection and fails a request whose schema drifted ([CLI](/reference/cli/)). Until you update, the collection runner keeps using the saved snapshot. An uploaded schema (a `.proto`, a multi-file upload or a FileDescriptorSet) is never replaced by reflection.
 
 ## Streaming
 
-- **Unary** — request-response.
-- **Server streaming** — single request, streamed responses. Live updates land in the response panel.
-- **Client streaming** — multiple requests, single response. <Badge text="desktop only" variant="caution" /> — not available on the web target.
-- **Bidirectional streaming** — <Badge text="desktop only" variant="caution" /> — not available on the web target. On the web the **Client** and **Bidi** method-type options are disabled with a *Desktop only* tooltip.
-- **Sending stream messages** — while a client or bidirectional call is live on desktop, a message box next to **Invoke** sends messages and ends the client side. **Cmd/Ctrl+Enter** in the box sends the message; elsewhere, Cmd/Ctrl+Enter while a call is in flight cancels it. While any call (unary or streaming) is in flight, the **Invoke** button itself becomes **Cancel**.
-- **Stream tab** — appears once a call has streamed messages and holds the message log.
-- **Web stream tab** — for any non-unary method the request builder adds a **Web stream** tab with a separate message composer for streaming calls (send messages, end the client side, watch the log); Cmd/Ctrl+Enter there sends the message.
-- **Collection runs** — the collection runner runs streaming requests to completion. Server streams run on web and desktop. Client and bidirectional streams run on desktop only: the runner sends the request message (a top-level JSON array sends one message per element), then closes the client side. On the web they're skipped.
-- **Retries** — the **Settings** tab retry policy also applies to server streams: a stream that ends with a non-OK status (other than a cancel) runs again. Client and bidirectional streams aren't retried.
-- **Stream log** — the Stream tab's messages can be searched, filtered by direction, frozen, cleared, and exported as JSON or NDJSON.
-- **Long streams** — a stream keeps its most recent 1,000 inbound messages (up to 10 MB of JSON). Older ones are dropped from the Stream tab, the response body and `pm.response.messages`, and a **N earlier messages dropped** notice shows how many.
-- **Response** — the **Body** tab offers Pretty / Raw / Tree views, a JSONPath query, find, copy, and download (a streamed response's frames appear as one JSON array, indexed by frame). **Headers** shows the server's leading metadata and **Trailers** the `grpc-status` / `grpc-message` and any trailing metadata.
-- **Rich error details** — when an error carries `google.rpc.Status` details (from the `grpc-status-details-bin` trailer or Connect's error JSON), an **Error details** tab decodes them: `BadRequest`, `ErrorInfo`, `RetryInfo`, `QuotaFailure`, `PreconditionFailure`, `DebugInfo`, `RequestInfo`, `ResourceInfo`, `Help` and `LocalizedMessage` as JSON, types from your loaded schema likewise, and anything else as its type plus raw base64 (Connect's `debug` rendering is shown too). Test scripts read the same list as `pm.response.statusDetails`. Works on web, self-hosted and desktop, unary and streaming, over every wire protocol (gRPC-Web included).
-- **Field violations in the editor** — when those details include a `google.rpc.BadRequest`, each rejected field is underlined in the request message with the server's description (nested and repeated paths such as `book.authors[1].email_address` are mapped to the JSON keys you wrote, using the request's schema when one is loaded). The Error details tab lists the violations; click one to jump to the field. A field that is missing from the message is marked on its parent object.
-- **`{{variables}}` in the URL, service and method** — autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at call time; the builder validates the resolved value when you send, not the template.
-- **Names** — service and method names follow protobuf identifier rules on every target: any-case package segments (`Company.Orders.OrderService`), package-less services, and non-PascalCase methods (`get_item`).
-- **`google.protobuf.Any`** — fields of type `Any` are encoded and decoded as JSON (`{"@type": "type.googleapis.com/pkg.Type", …}`) for any type in the loaded schema, on every wire protocol.
+- **Unary**: request-response.
+- **Server streaming**: single request, streamed responses. Live updates land in the response panel.
+- **Client streaming**: multiple requests, single response. <Badge text="desktop only" variant="caution" /> It isn't available on the web target.
+- **Bidirectional streaming**: <Badge text="desktop only" variant="caution" /> It isn't available on the web target either. On the web the **Client** and **Bidi** method-type options are disabled with a *Desktop only* tooltip.
+- **Sending stream messages**: while a client or bidirectional call is live on desktop, a message box next to **Invoke** sends messages and ends the client side. **Cmd/Ctrl+Enter** in the box sends the message; elsewhere, Cmd/Ctrl+Enter while a call is in flight cancels it. While any call (unary or streaming) is in flight, the **Invoke** button itself becomes **Cancel**.
+- **Stream tab**: appears once a call has streamed messages and holds the message log.
+- **Web stream tab**: for any non-unary method the request builder adds a **Web stream** tab with a separate message composer for streaming calls (send messages, end the client side, watch the log); Cmd/Ctrl+Enter there sends the message.
+- **Collection runs**: the collection runner runs streaming requests to completion. Server streams run on web and desktop. Client and bidirectional streams run on desktop only: the runner sends the request message (a top-level JSON array sends one message per element), then closes the client side. On the web they're skipped.
+- **Retries**: the **Settings** tab retry policy also applies to server streams: a stream that ends with a non-OK status (other than a cancel) runs again. Client and bidirectional streams aren't retried.
+- **Stream log**: the Stream tab's messages can be searched, filtered by direction, frozen, cleared, and exported as JSON or NDJSON.
+- **Long streams**: a stream keeps its most recent 1,000 inbound messages (up to 10 MB of JSON). Older ones are dropped from the Stream tab, the response body and `pm.response.messages`, and a **N earlier messages dropped** notice shows how many.
+- **Response**: the **Body** tab offers Pretty / Raw / Tree views, a JSONPath query, find, copy, and download (a streamed response's frames appear as one JSON array, indexed by frame). **Headers** shows the server's leading metadata and **Trailers** the `grpc-status` / `grpc-message` and any trailing metadata.
+- **Rich error details**: when an error carries `google.rpc.Status` details (from the `grpc-status-details-bin` trailer or Connect's error JSON), an **Error details** tab decodes them: `BadRequest`, `ErrorInfo`, `RetryInfo`, `QuotaFailure`, `PreconditionFailure`, `DebugInfo`, `RequestInfo`, `ResourceInfo`, `Help` and `LocalizedMessage` as JSON, types from your loaded schema likewise, and anything else as its type plus raw base64 (Connect's `debug` rendering is shown too). Test scripts read the same list as `pm.response.statusDetails`. Works on web, self-hosted and desktop, unary and streaming, over every wire protocol (gRPC-Web included).
+- **Field violations in the editor**: when those details include a `google.rpc.BadRequest`, each rejected field is underlined in the request message with the server's description (nested and repeated paths such as `book.authors[1].email_address` are mapped to the JSON keys you wrote, using the request's schema when one is loaded). The Error details tab lists the violations; click one to jump to the field. A field that is missing from the message is marked on its parent object.
+- **`{{variables}}` in the URL, service and method**: autocompleted and highlighted (unresolved names are flagged). Resolved from globals, the environment, the collection and its folders at call time; the builder validates the resolved value when you send, not the template.
+- **Names**: service and method names follow protobuf identifier rules on every target: any-case package segments (`Company.Orders.OrderService`), package-less services, and non-PascalCase methods (`get_item`).
+- **`google.protobuf.Any`**: fields of type `Any` are encoded and decoded as JSON (`{"@type": "type.googleapis.com/pkg.Type", …}`) for any type in the loaded schema, on every wire protocol.
 
 ### Deadlines and long-lived streams
 
@@ -81,15 +81,15 @@ On desktop, a stream with no messages in either direction for 15 minutes is clos
 
 The request's **Settings** tab holds, besides the wire protocol:
 
-- **Retry policy** — max attempts (1 = no retry) and delay between attempts; a unary call or server stream that ends with a non-OK status runs again.
-- **Compression** — *Send gzip-compressed requests* wraps outbound frames in gzip. <Badge text="desktop only" variant="caution" /> — the web build warns and ignores it.
+- **Retry policy**: max attempts (1 = no retry) and delay between attempts; a unary call or server stream that ends with a non-OK status runs again.
+- **Compression**: *Send gzip-compressed requests* wraps outbound frames in gzip. <Badge text="desktop only" variant="caution" /> The web build warns and ignores it.
 
 Retry policy and compression apply to sends from the request builder only. They aren't saved with the request or exported, and the collection runner doesn't use them.
 
 Two more settings live elsewhere:
 
-- **Timeout** — the **Timeout (ms)** field next to the request tabs (see above): 30 s by default, at least 1 s. Desktop accepts up to 600 s; through the web proxy the limit is 300 s, and a longer deadline is refused before sending.
-- **TLS** <Badge text="desktop only" variant="caution" /> — server certificate verification, custom CAs and client certificates (mTLS) come from the app's **Settings → Certificates**, the same store HTTP uses, with per-host (and optionally per-port) entries taking precedence over the global certificate. Browsers can't present client certificates or change the trust store.
+- **Timeout**: the **Timeout (ms)** field next to the request tabs (see above): 30 s by default, at least 1 s. Desktop accepts up to 600 s; through the web proxy the limit is 300 s, and a longer deadline is refused before sending.
+- **TLS** <Badge text="desktop only" variant="caution" />: server certificate verification, custom CAs and client certificates (mTLS) come from the app's **Settings → Certificates**, the same store HTTP uses, with per-host (and optionally per-port) entries taking precedence over the global certificate. Browsers can't present client certificates or change the trust store.
 
 ## Authentication
 
@@ -98,17 +98,17 @@ Pick the method in the request's **Auth** tab (**No Auth** reads **Inherit (…)
 - **WSSE** is built at the wire, like HTTP WSSE ([ADR 0016](/architecture/adrs/0016-wire-level-auth-signing/)): by the Worker relay on web (so the username and password travel to the relay, as they do for HTTP WSSE), by the main process on desktop, and by the CLI. Web server-streaming connects straight to the server, so there the browser builds the token. Each call, stream and reflection request gets its own nonce and timestamp, and so does the Connect retry when a server refuses native gRPC.
 - **AWS SigV4** <Badge text="desktop and CLI" variant="caution" /> is signed for each call (and each reflection request) at the wire: by the main process on desktop, where a keychain-stored secret key resolves, and by the CLI. gRPC bodies are streams, so the signature covers `POST`, the method path, the host and the date with `x-amz-content-sha256: UNSIGNED-PAYLOAD`, the mode AWS services that front gRPC, such as VPC Lattice, expect; other metadata is not signed. The web app can't sign it, so there Send is blocked with the reason.
 - **Not supported for gRPC yet:** OAuth 1.0, Digest and NTLM. These need the exact wire bytes or a challenge round-trip that the gRPC transports don't do. The auth tab shows a warning, and Send is blocked with an error rather than sending the call without credentials. As a workaround, set Auth to **No Auth** (on the request and on any folder or collection it inherits from) and put a pre-computed credential in a metadata entry. Inherited folder/collection auth is checked the same way as the request's own, for unary and streaming calls.
-- **Custom metadata** — gRPC uses metadata in place of HTTP headers; edit it in the same table as HTTP headers, with bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row. Values resolve `{{variables}}`. There is no per-entry size limit (multi-KB bearer JWTs are fine); total metadata, including auth, is capped at 16 KiB. Protocol headers the relay owns (`content-type`, `connect-*`, `grpc-timeout`, …) can't be overridden from metadata.
-- **Binary metadata** — keys ending in `-bin` travel base64-encoded on every wire protocol. A value that is already valid base64 (standard or URL-safe, padded or not) is sent as typed; any other value is treated as UTF-8 text and encoded for you. Short words made only of base64 characters (`test`, `user1`) are valid base64 too, so for text values in a `-bin` key enter the base64 yourself.
+- **Custom metadata**: gRPC uses metadata in place of HTTP headers; edit it in the same table as HTTP headers, with bulk edit (one `key: value` per line, `//` to disable a row) and an optional description per row. Values resolve `{{variables}}`. There is no per-entry size limit (multi-KB bearer JWTs are fine); total metadata, including auth, is capped at 16 KiB. Protocol headers the relay owns (`content-type`, `connect-*`, `grpc-timeout`, …) can't be overridden from metadata.
+- **Binary metadata**: keys ending in `-bin` travel base64-encoded on every wire protocol. A value that is already valid base64 (standard or URL-safe, padded or not) is sent as typed; any other value is treated as UTF-8 text and encoded for you. Short words made only of base64 characters (`test`, `user1`) are valid base64 too, so for text values in a `-bin` key enter the base64 yourself.
 
 ## Scripts
 
 Pre-request and test scripts run for every gRPC call type with the same `rs.*` / `pm.*` API as HTTP ([Scripts](/guides/scripts/)), on web and desktop. The [CLI](/reference/cli/) runs them for every call type (client and bidi streams over Connect on HTTP/2, sent half-duplex like a collection run); its scripts see the same `rs.response.messages`, trailers and `pm.response.statusDetails`, and its reporters list a failed call's error details.
 
-- **Streams** — the pre-request script runs before the stream opens and the test script once it ends. `rs.response.messages` holds every message received (`all()`, `count()`, `idx(i)`, `each(fn)`); `rs.response.code` is the final gRPC status and `rs.response.json()` returns the messages as an array. Each stream also gets one History entry.
+- **Streams**: the pre-request script runs before the stream opens and the test script once it ends. `rs.response.messages` holds every message received (`all()`, `count()`, `idx(i)`, `each(fn)`); `rs.response.code` is the final gRPC status and `rs.response.json()` returns the messages as an array. Each stream also gets one History entry.
 
-- **Edit outgoing metadata** — in a pre-request script, `rs.request.metadata` holds the enabled metadata rows (lowercased keys, `{{variables}}` resolved). Add, change or `delete` keys and the call is sent with the result. Auth metadata is added after the script and isn't visible to it.
-- **Assert on metadata and trailers** — in a test script, `rs.response.metadata` (alias of `rs.response.headers`) and `rs.response.trailers` expose the leading and trailing metadata; the raw maps are `response.headers` and `response.trailers`.
+- **Edit outgoing metadata**: in a pre-request script, `rs.request.metadata` holds the enabled metadata rows (lowercased keys, `{{variables}}` resolved). Add, change or `delete` keys and the call is sent with the result. Auth metadata is added after the script and isn't visible to it.
+- **Assert on metadata and trailers**: in a test script, `rs.response.metadata` (alias of `rs.response.headers`) and `rs.response.trailers` expose the leading and trailing metadata; the raw maps are `response.headers` and `response.trailers`.
 
 ```js
 // pre-request
@@ -125,11 +125,11 @@ rs.test('three updates', () => rs.expect(rs.response.messages.count()).to.equal(
 
 ## Code export
 
-The **Code** button next to the method picker exports the call as a `grpcurl` or `buf curl` command (unary or streaming). It uses the enabled **Metadata** entries as typed — `{{variables}}` stay unresolved and **Auth**-tab credentials are not included.
+The **Code** button next to the method picker exports the call as a `grpcurl` or `buf curl` command (unary or streaming). It uses the enabled **Metadata** entries as typed: `{{variables}}` stay unresolved, and credentials from the **Auth** tab are left out.
 
 ## Tracing
 
-Restura **auto-injects a W3C `traceparent`** header on every gRPC request by default — useful when your services participate in distributed tracing. Override it by setting your own `traceparent` metadata entry — there is no setting to turn the auto-injection off.
+By default Restura **adds a W3C `traceparent`** header to every gRPC request, so the call shows up in your distributed traces. To override it, set your own `traceparent` metadata entry. There is no setting that turns it off.
 
 ## Reflection over the web
 
@@ -137,6 +137,6 @@ The web app reflects through a dedicated route, `/api/grpc/reflection`, which ca
 
 ## Related
 
-- [Authentication](/guides/auth/) — Bearer, Basic, API Key, OAuth 2.0 and mTLS.
-- [Workflows](/guides/workflows/) — OWS orchestration currently supports bound HTTP calls only; gRPC workflow calls are rejected until a bounded dispatcher exists.
-- [Architecture](/architecture/shared-protocol/) — how gRPC, HTTP, and MCP share one core.
+- [Authentication](/guides/auth/): Bearer, Basic, API Key, OAuth 2.0 and mTLS.
+- [Workflows](/guides/workflows/): OWS orchestration currently supports bound HTTP calls only; gRPC workflow calls are rejected until a bounded dispatcher exists.
+- [Architecture](/architecture/shared-protocol/): how gRPC, HTTP, and MCP share one core.

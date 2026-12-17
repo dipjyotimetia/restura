@@ -1,11 +1,11 @@
 ---
 title: Quick start
-description: Send your first request, save it to a collection, add an environment, and try other protocols — in under five minutes.
+description: Send your first request, save it to a collection, add an environment, and try another protocol in about five minutes.
 ---
 
 import { Steps, Aside } from '@astrojs/starlight/components';
 
-This walkthrough uses the web app at [restura.dev](https://restura.dev/app/). The desktop app works the same way and adds native-only features such as Kafka, MQTT, mTLS, and the AI assistant.
+These steps use the web app at [restura.dev](https://restura.dev/app/). The desktop app works the same way and adds features that need native networking, such as Kafka, MQTT, mTLS, and the AI assistant.
 
 ## Send your first request
 
@@ -13,11 +13,11 @@ This walkthrough uses the web app at [restura.dev](https://restura.dev/app/). Th
 
 1. **Open Restura.** A fresh HTTP request tab is already open.
 
-2. **Type a URL.** Try `https://echo.restura.dev/get?hello=world`. This is the public echo server bundled with Restura — useful for poking around.
+2. **Type a URL.** Try `https://echo.restura.dev/get?hello=world`. It's Restura's public echo server, which reflects whatever you send it.
 
-3. **Hit Send** (or `Cmd+Enter` / `Ctrl+Enter`). You'll see the response on the right: status, headers, timing, and a pretty-printed body.
+3. **Click Send** (or press `Cmd+Enter` / `Ctrl+Enter`). The response appears on the right with its status, headers, timing, and a formatted body.
 
-4. **Switch the method.** Click `GET` and pick `POST`. Open the **Body** tab, choose **JSON**, paste `{"hello":"world"}`, and send. The echo server reflects it back.
+4. **Switch the method.** Click `GET` and pick `POST`. Open the **Body** tab, choose **JSON**, paste `{"hello":"world"}`, and send. The echo server sends the same JSON back.
 
 </Steps>
 
@@ -35,32 +35,32 @@ You can drag requests between folders, duplicate them, or right-click for more o
 
 ## Add an environment
 
-Environments let you swap variables (like `{{base_url}}`) between staging and production with one click.
+An environment holds variables such as `{{base_url}}`, so one request can point at staging or production depending on which environment is selected.
 
 <Steps>
 
 1. Click the environment selector (top right, says "No environment").
-2. **Manage environments** → **New environment** → name it `local`.
+2. Choose **Manage environments**, then **New environment**, and name it `local`.
 3. Add a variable: name `base_url`, value `https://echo.restura.dev`.
-4. Back in the request, change the URL to `{{base_url}}/get`. Send.
+4. Back in the request, change the URL to `{{base_url}}/get` and send it.
 
 </Steps>
 
-The placeholder resolves at send time. Switch environments → same request, different upstream.
+The placeholder is resolved when you send. If you switch to another environment, the same request goes to that environment's `base_url`.
 
 ## Try another protocol
 
-Click the protocol picker (left of the URL, says `HTTP`) and pick a different one:
+Click the protocol picker to the left of the URL (it says `HTTP`) and pick another protocol:
 
-- **GraphQL** — try `https://echo.restura.dev/graphql` with the query `{ echo(message: "hello") { message timestamp } }`.
-- **gRPC** — point at `https://echo.restura.dev`, load the schema with server reflection, and call `echo.v1.EchoService` → `UnaryEcho` (or `ServerStreamingEcho`). The echo server speaks the Connect protocol. For other servers you need reflection or a `.proto` file.
-- **WebSocket** — connect to `wss://echo.restura.dev/ws`, send a frame, watch it echo back.
-- **SSE** — connect to `https://echo.restura.dev/sse` and watch the live stream.
-- **MCP** — point at any HTTP-based MCP server.
+- **GraphQL.** Try `https://echo.restura.dev/graphql` with the query `{ echo(message: "hello") { message timestamp } }`.
+- **gRPC.** Point at `https://echo.restura.dev`, load the schema with server reflection, and call `UnaryEcho` or `ServerStreamingEcho` on `echo.v1.EchoService`. The echo server speaks the Connect protocol. For other servers you need reflection or a `.proto` file.
+- **WebSocket.** Connect to `wss://echo.restura.dev/ws` and send a frame. It comes straight back.
+- **SSE.** Connect to `https://echo.restura.dev/sse` and watch events arrive.
+- **MCP.** Point at any HTTP-based MCP server.
 
-Each protocol has its own guide with the full feature list — start with [HTTP](/protocols/http/), [GraphQL](/protocols/graphql/), or [gRPC](/protocols/grpc/), and check the [capability matrix](/reference/capability-matrix/) for what differs between web and desktop.
+Each protocol has its own guide with the full feature list. Start with [HTTP](/protocols/http/), [GraphQL](/protocols/graphql/), or [gRPC](/protocols/grpc/), and check the [capability matrix](/reference/capability-matrix/) for what differs between web and desktop.
 
-Prefer not to type? Each protocol page has a **Try it** panel with a ready-made sample collection for the echo server — [HTTP](/samples/http.opencollection.json), [GraphQL](/samples/graphql.opencollection.json), [gRPC](/samples/grpc.opencollection.json), [WebSocket](/samples/websocket.opencollection.json) and [SSE](/samples/sse.opencollection.json). In the web app, download one and import it with **Import → OpenCollection**; on desktop, **Open in Restura desktop** on the protocol page hands the sample to the import dialog, which shows the source and only downloads it after you choose **Download preview**.
+If you'd rather not type, each protocol page has a **Try it** panel with a sample collection for the echo server: [HTTP](/samples/http.opencollection.json), [GraphQL](/samples/graphql.opencollection.json), [gRPC](/samples/grpc.opencollection.json), [WebSocket](/samples/websocket.opencollection.json) and [SSE](/samples/sse.opencollection.json). In the web app, download one and import it with **Import → OpenCollection**. On desktop, **Open in Restura desktop** on the protocol page passes the sample to the import dialog. The dialog shows where it comes from and only downloads it after you choose **Download preview**.
 
 ## Next
 
@@ -68,8 +68,8 @@ Prefer not to type? Each protocol page has a **Try it** panel with a ready-made 
 Press `Cmd+K` (`Ctrl+K` on Linux/Windows) to open the command palette. Press `Cmd+/` to see all keyboard shortcuts.
 </Aside>
 
-- [**Authentication**](/guides/auth/) — Bearer, OAuth 2.0, AWS SigV4, mTLS.
-- [**Workflows**](/guides/workflows/) — run bounded OWS sequences over saved HTTP and GraphQL requests.
-- [**Scripts**](/guides/scripts/) — pre-request and test scripts in QuickJS.
-- [**AI assistant**](/guides/ai-assistant/) (desktop) — chat with OpenAI / Anthropic / OpenRouter, with the current request as context.
-- [**CLI**](/reference/cli/) — run your collections in CI.
+- [**Authentication**](/guides/auth/): Bearer, OAuth 2.0, AWS SigV4, and mTLS.
+- [**Workflows**](/guides/workflows/): chain saved HTTP and GraphQL requests into a bounded OWS sequence.
+- [**Scripts**](/guides/scripts/): pre-request and test scripts in QuickJS.
+- [**AI assistant**](/guides/ai-assistant/) (desktop): chat with OpenAI, Anthropic, or OpenRouter about the current request.
+- [**CLI**](/reference/cli/): run your collections in CI.

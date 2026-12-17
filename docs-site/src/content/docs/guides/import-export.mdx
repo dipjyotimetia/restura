@@ -1,15 +1,15 @@
 ---
 title: Import & export
-description: Move collections in and out of Restura — Postman v2/v3, Insomnia, OpenAPI, Hoppscotch, Bruno, OpenCollection.
+description: Move collections in and out of Restura with Postman v2/v3, Insomnia, OpenAPI, Hoppscotch, Bruno, and OpenCollection files.
 ---
 
 import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
 
-Restura imports from the major API client formats and exports to **OpenCollection** — the open, vendor-neutral collection spec — as well as Postman (v3 folder / zip, or v2.1 single file), Insomnia, Bruno, HAR and OpenAPI. Environments and globals export as Postman variable files.
+You can bring a collection in from Postman, Insomnia, OpenAPI, Hoppscotch, Bruno, `.http` files, HAR, or curl, and nothing runs until you confirm the import. Restura exports to **OpenCollection**, an open collection spec that no single vendor controls, and also to Postman (v3 folder or zip, or a v2.1 single file), Insomnia, Bruno, HAR, and OpenAPI. Environments and globals export as Postman variable files.
 
-**Drop a file anywhere** in the window to import it: Restura detects the format (Postman, Insomnia, OpenAPI, Hoppscotch, Bruno, `.http`, HAR, OpenCollection) and opens the import review — nothing is added until you confirm. You can also pick a format and choose a file from **Import collection**. If the file you pick looks like a different format than the card you chose, Restura says so and offers to import it as the detected format. Import errors stay on screen until you dismiss them.
+**Drop a file anywhere** in the window to import it: Restura detects the format (Postman, Insomnia, OpenAPI, Hoppscotch, Bruno, `.http`, HAR, OpenCollection) and opens the import review. Nothing is added until you confirm. You can also pick a format and choose a file from **Import collection**. If the file you pick looks like a different format than the card you chose, Restura says so and offers to import it as the detected format. Import errors stay on screen until you dismiss them.
 
-The review shows the collection's request and folder counts (the whole tree, nested folders included) and the first five warnings, with how many more there are. If a collection with the same name already exists, choose **Keep both** (the import is renamed, e.g. *Orders 2*) or **Replace** the existing collection (its linked workflows are removed). Nothing in the import is executed. After you confirm, the banner names the imported collection — with **Show all** and **Copy warnings** when there are warnings — and the sidebar scrolls to it.
+The review shows the collection's request and folder counts (the whole tree, nested folders included) and the first five warnings, with how many more there are. If a collection with the same name already exists, choose **Keep both** (the import is renamed, for example to *Orders 2*) or **Replace** the existing collection (its linked workflows are removed). Nothing in the import is executed. After you confirm, a banner names the imported collection and the sidebar scrolls to it. If there were warnings, the banner also has **Show all** and **Copy warnings**.
 
 ## Import
 
@@ -18,10 +18,10 @@ The review shows the collection's request and folder counts (the whole tree, nes
     Collections and environments. v3 is the multi-file YAML folder format; see [Postman import](#postman-import) and [Postman v3 export](#postman-v3-export). Scripts (`pm.*`) carry over thanks to the QuickJS sandbox supporting the Postman API. See [Postman compatibility](/reference/postman-compat/).
   </Card>
   <Card title="Insomnia (v4 & v5)" icon="seti:json">
-    Workspaces, requests, folders, environments. Both the classic **v4** export (`__export_format: 4`) and the newer **v5** layout (Insomnia 2024+) are detected automatically — bring your `insomnia.json` or `.yaml` straight in. Nunjucks references `{{ _.var }}` and `{{_['var']}}` become `{{var}}` in URLs, params, headers, bodies, auth and environment values (nested environment objects flatten to dotted keys); other template tags and filters are kept as written, with a warning. GraphQL requests' `application/graphql` JSON envelope is split into query, variables and operation name on import, and written back on export.
+    Workspaces, requests, folders, environments. Both the classic **v4** export (`__export_format: 4`) and the newer **v5** layout (Insomnia 2024+) are detected automatically, so you can import your `insomnia.json` or `.yaml` as it is. Nunjucks references `{{ _.var }}` and `{{_['var']}}` become `{{var}}` in URLs, params, headers, bodies, auth and environment values (nested environment objects flatten to dotted keys); other template tags and filters are kept as written, with a warning. GraphQL requests' `application/graphql` JSON envelope is split into query, variables and operation name on import, and written back on export.
   </Card>
   <Card title="OpenAPI / Swagger" icon="open-book">
-    Schema-driven import. Every operation in the spec becomes a request; example bodies pre-fill where available. Request URLs start with `{{baseUrl}}`, a collection variable holding the first server (server variables applied). A relative server such as `/api/v3` is resolved against the URL the spec was fetched from (remote-URL and desktop deep-link imports); from a local file it gets a placeholder origin and a warning. Multipart binary properties (`format: binary`, OAS 3.1 `contentMediaType` / `contentEncoding`, Swagger 2 `type: file`) import as file fields, and no boundary-less multipart `Content-Type` is added — the runtime sets it.
+    Schema-driven import. Every operation in the spec becomes a request; example bodies pre-fill where available. Request URLs start with `{{baseUrl}}`, a collection variable holding the first server (server variables applied). A relative server such as `/api/v3` is resolved against the URL the spec was fetched from (remote-URL and desktop deep-link imports); from a local file it gets a placeholder origin and a warning. Multipart binary properties (`format: binary`, OAS 3.1 `contentMediaType` / `contentEncoding`, Swagger 2 `type: file`) import as file fields, and no multipart `Content-Type` without a boundary is added, because the runtime sets it.
   </Card>
   <Card title="Hoppscotch" icon="seti:json">
     Native Hoppscotch JSON.
@@ -30,7 +30,7 @@ The review shows the collection's request and folder counts (the whole tree, nes
     Both legacy `.bru` files in a directory (read as a whole tree) and Bruno 3.1+ collections, the latter via Bruno's OpenCollection export. GraphQL bodies map to the query and variables editors (and back on export).
   </Card>
   <Card title=".http / .rest files" icon="seti:json">
-    VS Code REST Client and JetBrains HTTP Client files: `###`-separated requests, `@name` annotations and `@var = value` lines — at file level or inside a block before its request line — become requests and environment variables. JetBrains `< {% %}` / `> {% %}` script blocks are kept as pre-request and test scripts, with a warning in the import report because the JetBrains script API differs from `rs.*`.
+    VS Code REST Client and JetBrains HTTP Client files: `###`-separated requests, `@name` annotations and `@var = value` lines (at file level, or inside a block before its request line) become requests and environment variables. JetBrains `< {% %}` / `> {% %}` script blocks are kept as pre-request and test scripts, with a warning in the import report because the JetBrains script API differs from `rs.*`.
   </Card>
   <Card title="HAR" icon="seti:json">
     Browser or proxy captures. You choose which entries to import in the review step (state-changing methods are flagged), and credentials in captured headers and bodies are redacted before they reach the review.
@@ -38,7 +38,7 @@ The review shows the collection's request and folder counts (the whole tree, nes
   <Card title="cURL" icon="seti:shell">
     One POSIX-shell cURL command, from the **cURL** import card (paste it or pick a `.sh` / `.txt` file) or pasted straight into a request's URL bar. Method, URL, headers, cookies, Basic auth, raw / form / binary bodies (including bash `$'…'` ANSI-C quoted strings, as Chrome DevTools "Copy as cURL" emits, and empty quoted arguments such as `-d ''`) and settings such as `-L`, `-k`, `--max-time` and proxy options are filled in; unsupported options (such as `--compressed`, which the transports negotiate themselves) are shown as warnings. Shell expansions, substitutions and local-file reads are never evaluated.
 
-    Bodies follow curl's own rules: `-d` / `--data` / `--data-raw` / `--data-ascii` are form-urlencoded unless a `Content-Type` says otherwise, `--data-binary` text is sent verbatim, `--data-urlencode` encodes per curl's `name=content` rules, `-G` moves the data into the query string, and `--json` sets a JSON body with JSON `Content-Type` and `Accept` headers. `-A` (User-Agent), `-e` (Referer) and `-b` (Cookie) become headers, and every value-taking option consumes its value instead of being read as the URL (attached short forms, `--flag=value` and CRLF line continuations included). Query values are kept exactly as typed — a pasted `%2B` is not decoded to `+`.
+    Bodies follow curl's own rules: `-d` / `--data` / `--data-raw` / `--data-ascii` are form-urlencoded unless a `Content-Type` says otherwise, `--data-binary` text is sent verbatim, `--data-urlencode` encodes per curl's `name=content` rules, `-G` moves the data into the query string, and `--json` sets a JSON body with JSON `Content-Type` and `Accept` headers. `-A` (User-Agent), `-e` (Referer) and `-b` (Cookie) become headers, and every value-taking option consumes its value instead of being read as the URL (attached short forms, `--flag=value` and CRLF line continuations included). Query values are kept exactly as typed, so a pasted `%2B` is not decoded to `+`.
   </Card>
   <Card title="Postman environments" icon="seti:json">
     `*.postman_environment.json` files import as environments. Numeric and boolean values are imported as strings (`3` → `"3"`). Secret variables keep their value on desktop; in the browser the value is dropped and the import warnings list the keys to re-enter.
@@ -47,7 +47,7 @@ The review shows the collection's request and folder counts (the whole tree, nes
     Fetch a collection or spec from a public HTTPS URL (no embedded credentials) and review it before anything is saved. The format is detected from the content; HAR is not accepted this way. Private, local and metadata addresses and binary responses are refused. On web and self-host the fetch goes through the backend's `/api/import/fetch` route (10 MB cap, up to 5 redirects); on desktop it goes through the main process with the same URL and DNS checks.
   </Card>
   <Card title="OpenCollection" icon="open-book">
-    Native format — both the bundled YAML file and the directory layout. Round-trips HTTP, GraphQL, gRPC, SSE, and MCP requests with their auth, scripts, and folders — see the [round-trip guarantees and known gaps](/reference/opencollection/#round-trip-guarantees).
+    Restura's native format, as either the bundled YAML file or the directory layout. HTTP, GraphQL, gRPC, SSE, and MCP requests round-trip with their auth, scripts, and folders. See the [round-trip guarantees and known gaps](/reference/opencollection/#round-trip-guarantees).
   </Card>
 </CardGrid>
 
@@ -90,13 +90,13 @@ directly or paste it into **Import → URL**.
 
 From the collection menu:
 
-- **OpenCollection** (YAML) — the canonical export format. A single `.yml` file. See the [round-trip guarantees](/reference/opencollection/#round-trip-guarantees) for what is and isn't preserved.
-- **Postman v3 (folder / zip)** — the default and recommended Postman export: Postman's current YAML folder format. See [Postman v3 export](#postman-v3-export).
-- **Postman v2.1 (single file · Newman)** — one JSON file for Newman and other v2.1 tooling. See [Postman v2.1 export](#postman-v21-export).
-- **Insomnia** — for sharing with Insomnia users.
-- **Bruno** (`.bru` archive) — for sharing with Bruno users.
-- **HAR (HTTP requests)** — the collection's HTTP requests as a `.har` file, for proxies, browser tools and load-testing tools that read HAR.
-- **OpenAPI 3.0 (JSON)** — a `.openapi.json` spec drafted from the collection's HTTP requests: paths, methods, path and query parameters, headers and example bodies.
+- **OpenCollection** (YAML): the canonical export format. A single `.yml` file. See the [round-trip guarantees](/reference/opencollection/#round-trip-guarantees) for what is and isn't preserved.
+- **Postman v3 (folder / zip)**: the default and recommended Postman export: Postman's current YAML folder format. See [Postman v3 export](#postman-v3-export).
+- **Postman v2.1 (single file · Newman)**: one JSON file for Newman and other v2.1 tooling. See [Postman v2.1 export](#postman-v21-export).
+- **Insomnia**: for sharing with Insomnia users.
+- **Bruno** (`.bru` archive): for sharing with Bruno users.
+- **HAR (HTTP requests)**: the collection's HTTP requests as a `.har` file, for proxies, browser tools and load-testing tools that read HAR.
+- **OpenAPI 3.0 (JSON)**: a `.openapi.json` spec drafted from the collection's HTTP requests: paths, methods, path and query parameters, headers and example bodies.
 
 Exporting to a format that can't hold everything in the collection tells you what was left out:
 
@@ -110,9 +110,9 @@ Exporting to a format that can't hold everything in the collection tells you wha
 
 A toast lists up to four warnings, then says how many more there are; each warning lists up to eight item names, then `and N more`. Workflows are never part of a collection export; when the collection has any, every format shows a toast saying how many were not included.
 
-On desktop you can also **Save to Files / Sync to Disk** to write the collection as an OpenCollection **directory layout** — one file per request, friendly for `git`.
+On desktop you can also **Save to Files / Sync to Disk** to write the collection as an OpenCollection **directory layout**, with one file per request so `git` diffs stay readable.
 
-In OpenCollection exports, data the OpenCollection schema has no slot for — SSE/MCP requests, gRPC schema snapshots and timeouts, the desktop HTTP version preference, and a few auth options (OAuth 1.0a `addParamsToBody`, NTLM `workstation`, WSSE `passwordType`) — is stored in `x-restura-*` entries of the root `extensions` field so it round-trips; see [Restura extensions](/reference/opencollection/#restura-extensions). Postman, Insomnia, and Bruno exports keep only what those formats can express.
+Some data has no slot in the OpenCollection schema: SSE and MCP requests, gRPC schema snapshots and timeouts, the desktop HTTP version preference, and a few auth options (OAuth 1.0a `addParamsToBody`, NTLM `workstation`, WSSE `passwordType`). OpenCollection exports store it in `x-restura-*` entries of the root `extensions` field so it still round-trips. See [Restura extensions](/reference/opencollection/#restura-extensions). Postman, Insomnia, and Bruno exports keep only what those formats can express.
 
 ## Environment and globals export
 
@@ -175,14 +175,14 @@ Newman cannot run v3 collections. For Newman or CI on v2.1 tooling, export **Pos
 
 ## Secret redaction on export
 
-Auth credentials are **redacted by default** in collection exports. When a collection contains inline (plaintext) auth credentials, Restura warns before exporting and you choose **Export redacted** (the default — blanks every token, password, and key while keeping the auth shape: usernames, regions, key names, scopes) or explicitly opt in to **Include secrets**. `SecretRef` handles never carry plaintext; in Insomnia and Bruno exports they become opaque `{{handle:label}}` placeholders, while both Postman formats write them empty and report them as `secret-handle`. Bruno exports include only the exported collection's own environments, with secret values blanked; Postman exports always empty secret variables. When you exclude secrets, credential-named urlencoded and form-data text rows (`client_secret`, `password`, and so on) are counted by the prompt and blanked in every exporter: Postman v2.1 / v3, Insomnia, OpenCollection and Bruno, along with nested OAuth 2.0 values (`client_assertion`, `code_verifier`, `assertion`). Git-native desktop files are unchanged for now ([#1234](https://github.com/dipjyotimetia/restura/issues/1234)). Keychain handles found in sidecar auth are written empty and reported. The v2.1 export report also flags restored hidden scripts (`restored-events`) and local file paths (`restored-file-path`), because Newman may run or upload them. Always re-check an export before committing it to a public repo.
+Auth credentials are **redacted by default** in collection exports. When a collection contains inline (plaintext) auth credentials, Restura warns before exporting and you choose between **Export redacted** and **Include secrets**. **Export redacted** is the default. It blanks every token, password, and key but keeps the shape of the auth, such as usernames, regions, key names, and scopes. `SecretRef` handles never carry plaintext; in Insomnia and Bruno exports they become opaque `{{handle:label}}` placeholders, while both Postman formats write them empty and report them as `secret-handle`. Bruno exports include only the exported collection's own environments, with secret values blanked; Postman exports always empty secret variables. When you exclude secrets, credential-named urlencoded and form-data text rows (`client_secret`, `password`, and so on) are counted by the prompt and blanked in every exporter: Postman v2.1 / v3, Insomnia, OpenCollection and Bruno, along with nested OAuth 2.0 values (`client_assertion`, `code_verifier`, `assertion`). Git-native desktop files are unchanged for now ([#1234](https://github.com/dipjyotimetia/restura/issues/1234)). Keychain handles found in sidecar auth are written empty and reported. The v2.1 export report also flags restored hidden scripts (`restored-events`) and local file paths (`restored-file-path`), because Newman may run or upload them. Always re-check an export before committing it to a public repo.
 
-## OpenCollection — why it exists
+## Why OpenCollection exists
 
-Postman locked their format and Insomnia did too. **OpenCollection** is an open spec for API collections — see the [reference](/reference/opencollection/) — designed for portability between tools, version control, and CI.
+Postman and Insomnia each control their own format. **OpenCollection** is an open spec for API collections, built so a collection can move between tools, live in version control, and run in CI. The [reference](/reference/opencollection/) has the details.
 
 ## Related
 
-- [Collections](/guides/collections/) — how collections are organised.
-- [Postman compatibility](/reference/postman-compat/) — script-level compatibility details.
-- [OpenCollection](/reference/opencollection/) — the format spec.
+- [Collections](/guides/collections/): how collections are organised.
+- [Postman compatibility](/reference/postman-compat/): script-level compatibility details.
+- [OpenCollection](/reference/opencollection/): the format spec.

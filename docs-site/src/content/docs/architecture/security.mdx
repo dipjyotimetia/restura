@@ -1,20 +1,20 @@
 ---
 title: Security model
-description: Asymmetric capabilities, wire-level signing, sandboxed scripts, OS-keychain secret storage.
+description: How Restura protects data at rest and in transit, why web and desktop differ, and where scripts and AI context are contained.
 ---
 
 import { Aside } from '@astrojs/starlight/components';
 
-Restura's security posture is **asymmetric** between platforms by virtue of capability gaps. The UI surfaces "Desktop only" badges on fields whose underlying capability isn't available in the browser. Here's the model.
+Web and desktop don't get the same protections, because a browser page can't do some things a desktop process can. The desktop app can encrypt data with a key held in the OS keychain and pin every connection to the IP address it checked; the web app can do neither. The UI marks fields that depend on a missing capability with a "Desktop only" badge. This page goes through what is protected where.
 
 ## At rest
 
 ### Desktop
 
-- Encryption keys are persisted via Electron's `safeStorage`, which wraps them with the **OS keychain** — macOS Keychain, Windows Credential Manager, Linux libsecret.
+- Encryption keys are persisted via Electron's `safeStorage`, which wraps them with the **OS keychain**: macOS Keychain, Windows Credential Manager, or libsecret on Linux.
 - Stored data (collections, history, environments, secrets) is encrypted with **AES-256-GCM** using a key derived from the keychain-wrapped key.
-- With no keychain the key falls back to a `0o600` plaintext file (with a startup warning); it is re-sealed — same key, no reset — once a keychain is available. A sealed key with the keychain unavailable fails closed: the store stays unopened that session rather than being reset. Linux `basic_text` storage is reported as plaintext.
-- Secret-bearing auth fields use the **`SecretRef` handle pattern** (ADR 0007): the plaintext lives in `electron/main/security/secret-handle-store.ts` and the renderer only ever sees a handle (`{ kind: 'handle', id, label? }`). Plaintext is resolved only at wire-signing time in the main process — never enters the Zustand store, persistence layer, or exported collections.
+- With no keychain, the key falls back to a `0o600` plaintext file and the app warns at startup. Once a keychain is available the same key is sealed again, so nothing is reset. If a sealed key exists but the keychain is unavailable, the app fails closed: the store stays unopened for that session rather than being reset. Linux `basic_text` storage is reported as plaintext.
+- Secret-bearing auth fields use the **`SecretRef` handle pattern** (ADR 0007): the plaintext lives in `electron/main/security/secret-handle-store.ts` and the renderer only ever sees a handle (`{ kind: 'handle', id, label? }`). The main process resolves the plaintext only when it signs the request, so it never enters the Zustand store, the persistence layer, or exported collections.
 
 - **History** entries are redacted when written: literal credentials in headers, auth and the resolved URL are blanked, while values that are only a `{{var}}` template are kept so an entry can be re-sent. A store migration scrubs entries saved before this.
 
@@ -23,7 +23,7 @@ Restura's security posture is **asymmetric** between platforms by virtue of capa
 - Persisted state uses **plaintext IndexedDB** by default and is protected only by the browser's same-origin policy.
 - WebSocket headers, Socket.IO `auth` / query / extra headers and MCP connection headers are **not persisted** on web or self-host; re-enter them after a reload. Desktop keeps them in its encrypted store.
 - Future: an opt-in passphrase prompt can derive an encryption key via PBKDF2; that UI has not shipped and is not advertised as an available capability.
-- mTLS, custom CA, SOCKS, and "Verify SSL = off" are **not** available — the browser sandbox doesn't expose them.
+- mTLS, custom CA, SOCKS, and "Verify SSL = off" are **not** available, because the browser doesn't expose them.
 
 ## In transit
 
@@ -33,20 +33,20 @@ Every outbound URL passes through `shared/protocol/url-validation.ts`, which blo
 
 - RFC 1918 (private networks).
 - RFC 6598 (CGNAT, `100.64.0.0/10`).
-- Link-local `169.254/16` — covers the cloud-metadata endpoint.
+- Link-local `169.254/16`, which includes the cloud-metadata endpoint.
 - Loopback and IPv6 loopback.
 - IPv6 unique-local (`fc00::/7`).
 - IPv4-mapped IPv6, and every other embedded-IPv4 form (SIIT `::ffff:0:0/96`, 6to4, NAT64): the embedded address is re-checked as IPv4.
-- Special-use IPv4: `192.0.0.0/24` (IETF protocol assignments), `198.18.0.0/15` (benchmarking — also the "fake-IP" pool of Clash/sing-box style resolvers), multicast `224.0.0.0/4`, and reserved `240.0.0.0/4` including the `255.255.255.255` broadcast address. TEST-NETs are deliberately not blocked.
+- Special-use IPv4: `192.0.0.0/24` (IETF protocol assignments), `198.18.0.0/15` (benchmarking, and also the "fake-IP" pool that Clash and sing-box style resolvers use), multicast `224.0.0.0/4`, and reserved `240.0.0.0/4` including the `255.255.255.255` broadcast address. TEST-NETs are deliberately not blocked.
 - IPv6 tunnels and multicast: Teredo `2001::/32`, local-use NAT64 `64:ff9b:1::/48`, multicast `ff00::/8`.
 - Private-namespace host names (`*.local`, `*.internal`, `instance-data`, `*.kubernetes`, `kubernetes.default.svc`): blocked like the private ranges, and allowed only where private IPs are allowed. Cloud-metadata names (`metadata`, `metadata.google.internal`) stay blocked either way.
 - A path segment that is itself a `javascript:` or `data:<type>/<subtype>` URI (raw or percent-decoded). AIP-136 custom-method paths such as `/v1/data:query` or `/v1/users/42/metadata:batchUpdate` pass.
 
-Non-special schemes (`kafka:`, `mqtt:`, …) get an opaque host from the URL parser, so the guard percent-decodes it and applies NFKC plus the IDN full-stop mappings before checking — `kafka://%31%32%37.0.0.1` and full-width digits are caught like `127.0.0.1`. Malformed percent-encoding is refused.
+Non-special schemes (`kafka:`, `mqtt:`, …) get an opaque host from the URL parser, so the guard percent-decodes it and applies NFKC plus the IDN full-stop mappings before checking. That way `kafka://%31%32%37.0.0.1` and full-width digits are caught just like `127.0.0.1`. Malformed percent-encoding is refused.
 
-OAuth2 token requests (Get Token, device code, auto-refresh) go through the app's own HTTP transport — the Worker's `/api/proxy` on web and self-host, IPC on desktop — not a renderer `fetch`, so the same SSRF policy applies to the identity provider and redirects are not followed.
+OAuth2 token requests (Get Token, device code, auto-refresh) go through the app's own HTTP transport (the Worker's `/api/proxy` on web and self-host, IPC on desktop) rather than a renderer `fetch`. The same SSRF policy therefore applies to the identity provider and redirects are not followed.
 
-The guard is the **single source of truth** — before the shared-protocol refactor it had drifted between backends.
+Every backend calls this one guard. Before the shared-protocol refactor, each backend had its own copy, and the copies had drifted apart.
 
 ### DNS-rebind guard (desktop and self-host WebSocket relay)
 
@@ -56,7 +56,7 @@ The Electron main process resolves hostnames and calls `assertResolvedAddressAll
 
 ### Wire-level auth signing
 
-AWS SigV4, OAuth 1.0a, and WSSE are all signed in the **Worker / Electron main process**, not the renderer. The signature matches the exact bytes the upstream receives — proxying through a layer that re-encodes the body would silently invalidate it.
+AWS SigV4, OAuth 1.0a, and WSSE are all signed in the **Worker / Electron main process**, not the renderer. The signature covers the exact bytes the upstream receives. If a proxy layer re-encoded the body after signing, the signature would break without any warning.
 
 ### Hop-by-hop header sanitisation
 
@@ -108,9 +108,9 @@ Through an HTTP proxy, NTLM always uses a `CONNECT` tunnel, even for `http:` tar
 
 The Electron renderer is sandboxed (`sandbox: true`, `contextIsolation: true`, `nodeIntegration: false`) and pinned down by these policies:
 
-- **Trusted IPC sender** — every IPC handler accepts only the main frame of the pinned packaged entry (`file://…/web/index.html`). The Vite dev origin (`http://localhost:5173`) is trusted only for an unpackaged dev run; a packaged build rejects it.
-- **Default-deny web permissions** — `setPermissionRequestHandler`/`setPermissionCheckHandler` on the default session reject every web-platform permission except `clipboard-sanitized-write` (copy buttons). Everything privileged goes through the validated IPC surface instead. Growing the allowlist is an explicit, test-guarded change ([ADR 0026](/architecture/adrs/0026-electron-csp-and-permission-hardening/)).
-- **CSP** — production loads enforce `default-src 'self' file:` with `object-src 'none'`, `worker-src 'self' file:`, `wasm-unsafe-eval` only (QuickJS), and no `unsafe-eval`. The policy exists twice — a response header in `electron/main/main.ts` and a `<meta>` fallback injected at build time in `vite.config.mts` — and a structural test (`electron/main/__tests__/security-hardening.test.ts`) fails if the two ever diverge.
+- **Trusted IPC sender**: every IPC handler accepts only the main frame of the pinned packaged entry (`file://…/web/index.html`). The Vite dev origin (`http://localhost:5173`) is trusted only for an unpackaged dev run; a packaged build rejects it.
+- **Default-deny web permissions**: `setPermissionRequestHandler`/`setPermissionCheckHandler` on the default session reject every web-platform permission except `clipboard-sanitized-write` (copy buttons). Everything privileged goes through the validated IPC surface instead. Growing the allowlist is an explicit, test-guarded change ([ADR 0026](/architecture/adrs/0026-electron-csp-and-permission-hardening/)).
+- **CSP**: production loads enforce `default-src 'self' file:` with `object-src 'none'`, `worker-src 'self' file:`, `wasm-unsafe-eval` only (QuickJS), and no `unsafe-eval`. The policy exists twice, as a response header in `electron/main/main.ts` and as a `<meta>` fallback injected at build time in `vite.config.mts`. A structural test (`electron/main/__tests__/security-hardening.test.ts`) fails if the two ever diverge.
 
 ## Scripts
 
@@ -118,26 +118,27 @@ Pre-request and test scripts run in a **QuickJS WASM sandbox** (`shared/scripts/
 
 - No DOM.
 - No filesystem.
-- No network escape — `fetch` and `XMLHttpRequest` are absent.
+- No direct network access: `fetch` and `XMLHttpRequest` don't exist.
 - Memory cap (64 MB per script runtime).
 - Execution time cap (5 seconds for synchronous scripts; 30 seconds when a host bridge such as `rs.sendRequest` is in use).
 
-This matters because shared collections might carry scripts from anywhere; the sandbox guarantees they can't exfiltrate or pivot.
+A shared collection can carry scripts written by anyone, so the sandbox has to stop them from reading your files or reaching other hosts on their own.
 
-## AI assistant — prompt redaction
+## AI assistant prompt redaction
 
 Before any prompt goes to a provider, the renderer's prompt builder (`src/features/ai/lib/promptBuilder.ts`, using `shared/protocol/ai/redaction.ts`) scrubs sensitive material from the context snapshot:
 
 - Sensitive header names (`Authorization`, `Cookie`, `X-Api-Key`).
 - Token-shaped secret values in bodies, and environment-variable values (8+ characters) wherever they appear in the URL, headers or body.
+- In the request URL, userinfo and the fragment are removed, query values are masked, and path segments that look like secrets are masked (`shared/protocol/ai/url-redaction.ts`).
 
-The request URL itself is **not** redacted: the host and path reach the provider as written ([ADR 0010 amendment](/architecture/adrs/0010-ai-assistant-architecture/#amendment-2026-10-31-url-host-redaction-was-never-implemented)). The composer's **Send raw (skip redaction)** switch turns redaction off for a single message.
+The host and the remaining path segments still reach the provider as written ([ADR 0010 amendment](/architecture/adrs/0010-ai-assistant-architecture/#amendment-2026-10-31-url-host-redaction-was-never-implemented)). The composer's **Send raw (skip redaction)** switch turns redaction off for a single message.
 
 ## Telemetry and privacy
 
 Error reporting is **on by default and can be disabled in Settings → Privacy**. Desktop errors and native crashes go to Sentry only while that preference is enabled; tracing is disabled, `sendDefaultPii` is false, and the scrubber removes request context, hostnames, users, breadcrumb data, stack-frame locals, secrets, and file paths. The same opt-out also controls Sentry Release Health's desktop session data (active installs, crash-free rate and version adoption). Sessions carry a random install ID that isn't derived from the device or user, is never attached to error reports, and is deleted on opt-out ([ADR 0040](/architecture/adrs/0040-random-install-id-for-release-health/)).
 
-For the hosted web app, `/api/telemetry/error` is a redacted, rate-limited, allowlist-only log sink and is never stored or forwarded to a third party. Self-hosted deployments collect no server-side usage telemetry. See [ADR 0027 — Telemetry and privacy-preserving usage signal](/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics/) for the full decision.
+For the hosted web app, `/api/telemetry/error` is a redacted, rate-limited, allowlist-only log sink and is never stored or forwarded to a third party. Self-hosted deployments collect no server-side usage telemetry. See [ADR 0027: Telemetry and privacy-preserving usage signal](/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics/) for the full decision.
 
 ## MCP server mode
 
@@ -172,19 +173,19 @@ Local dev bypasses auth only when `ENVIRONMENT=development` **and** either Minif
 
 CSRF defences that hold even with the bypass on:
 
-- Every `POST /api/*` must be `Content-Type: application/json` (`415` otherwise), checked before auth — so another site can't drive the proxy with a preflight-free `text/plain` or form POST.
+- Every `POST /api/*` must be `Content-Type: application/json` (`415` otherwise), checked before auth, so another site can't drive the proxy with a `text/plain` or form POST that skips the CORS preflight.
 - In bypass mode a browser request whose `Origin` is neither the server's own nor in `ALLOWED_ORIGIN` is refused with `403`.
 - `docker-compose.local.yml`, which runs the bypass, publishes on `127.0.0.1` only.
 
 <Aside title="Read the source">
-- [`docs/security.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/security.md) — at-rest encryption details.
-- [ADR 0004 — Security hardening](/architecture/adrs/0004-security-hardening/)
-- [ADR 0006 — Electron connection + DNS hardening](/architecture/adrs/0006-connection-and-dns-hardening/)
-- [ADR 0007 — SecretRef pattern](/architecture/adrs/0007-secret-ref-pattern/)
-- [ADR 0027 — Telemetry and privacy-preserving usage signal](/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics/)
-- [ADR 0029 — Digest auth via challenge-retry](/architecture/adrs/0029-digest-auth-challenge-retry/)
-- [ADR 0036 — NTLM as a desktop-only fetcher handshake](/architecture/adrs/0036-ntlm-desktop-fetcher-handshake/)
-- [ADR 0047 — Collection sync and sharing](/architecture/adrs/0047-collection-sync-and-sharing/)
+- [`docs/security.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/security.md): at-rest encryption details.
+- [ADR 0004: Security hardening](/architecture/adrs/0004-security-hardening/)
+- [ADR 0006: Electron connection + DNS hardening](/architecture/adrs/0006-connection-and-dns-hardening/)
+- [ADR 0007: SecretRef pattern](/architecture/adrs/0007-secret-ref-pattern/)
+- [ADR 0027: Telemetry and privacy-preserving usage signal](/architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics/)
+- [ADR 0029: Digest auth via challenge-retry](/architecture/adrs/0029-digest-auth-challenge-retry/)
+- [ADR 0036: NTLM as a desktop-only fetcher handshake](/architecture/adrs/0036-ntlm-desktop-fetcher-handshake/)
+- [ADR 0047: Collection sync and sharing](/architecture/adrs/0047-collection-sync-and-sharing/)
 </Aside>
 
 ## Reporting

@@ -1,39 +1,39 @@
 ---
 title: VS Code extension
-description: Bring Restura's git-native OpenCollection files into VS Code — schema diagnostics, a native Test Explorer backed by the restura CLI, and inline Send through the shared protocol core.
+description: Work with Restura's OpenCollection files in VS Code, with schema diagnostics, a Test Explorer backed by the restura CLI, and inline Send through the shared protocol core.
 ---
 
 import { Badge, Aside, Steps } from '@astrojs/starlight/components';
 
-The **Restura for VS Code** extension makes [OpenCollection](/reference/opencollection/) files first-class citizens of your repo. It deliberately does only what an editor does better than a separate GUI: structured editing, a native Test Explorer, and inline send — all over the same files your team already commits. The design is in [ADR 0025](/architecture/adrs/0025-vscode-extension/).
+If your team commits [OpenCollection](/reference/opencollection/) files to the repo, the **Restura for VS Code** extension lets you edit, test, and send them without leaving the editor. It only does what an editor does better than a separate app: structured editing, a native Test Explorer, and inline send, all on the files you already commit. The design is in [ADR 0025](/architecture/adrs/0025-vscode-extension/).
 
 <Aside type="note">
-This is **not** the full Restura app in a panel. Test runs shell out to the `restura` CLI (so local results match CI), and inline sends go through the same shared protocol core the app uses — no re-implemented execution or assertions.
+This is **not** the full Restura app in a panel. Test runs shell out to the `restura` CLI (so local results match CI), and inline sends go through the same shared protocol core the app uses. Nothing about execution or assertions is reimplemented.
 </Aside>
 
 ## Three offerings
 
 ### 1. OpenCollection language support
 
-- **Schema validation** of request files (`http` / `grpc` / `graphql` / `websocket`) against the OpenCollection element schemas — squiggles on missing or invalid fields, located to the offending line.
+- **Schema validation** of request files (`http` / `grpc` / `graphql` / `websocket`) against the OpenCollection element schemas, with squiggles on the exact line of a missing or invalid field.
 - **Autocomplete + hover** on root `opencollection.{yml,yaml}` files via the bundled JSON Schema (requires the [Red Hat YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml); request-file validation works without it).
 
 ### 2. Test Explorer
 
-Your collections appear in VS Code's native **Testing** view, mirroring the folder structure. Run the whole collection, a folder, or a single request — pass/fail, durations, and assertion details show inline. Runs shell out to the `restura` CLI, so local results match CI exactly.
+Your collections appear in VS Code's native **Testing** view, mirroring the folder structure. Run the whole collection, a folder, or a single request, and see pass or fail, durations, and assertion details inline. Runs shell out to the `restura` CLI, so local results match CI exactly.
 
 ### 3. Inline Send / Run test
 
 CodeLens actions above each request:
 
-- **▶ Send** (HTTP/GraphQL) — sends through Restura's shared protocol core (SSRF guard, header policy, redirect handling, wire-level auth) and shows the response in a side panel. Variables resolve from the collection's default environment.
-- **▶ Run test** — runs just that request through the CLI and reports assertions.
+- **▶ Send** (HTTP/GraphQL): sends through Restura's shared protocol core (SSRF guard, header policy, redirect handling, wire-level auth) and shows the response in a side panel. Variables resolve from the collection's default environment.
+- **▶ Run test**: runs just that request through the CLI and reports assertions.
 
 ## Requirements
 
 - The [`restura` CLI](/reference/cli/) on `PATH` or in your workspace `node_modules` (used by the Test Explorer and **Run test**). Override the path with `restura.cliPath`.
 - Node.js 24+.
-- Trusted, local workspaces only — the extension spawns a CLI and makes network requests, so it doesn't run in virtual or untrusted workspaces.
+- Trusted, local workspaces only. The extension starts a CLI process and makes network requests, so it doesn't run in virtual or untrusted workspaces.
 
 ## Settings
 
@@ -50,5 +50,5 @@ Two further offerings are scoped but not yet shipped (see the [roadmap](/roadmap
 
 ## Related
 
-- [ADR 0025 — VS Code extension](/architecture/adrs/0025-vscode-extension/)
+- [ADR 0025: VS Code extension](/architecture/adrs/0025-vscode-extension/)
 - [CLI reference](/reference/cli/) · [OpenCollection format](/reference/opencollection/)

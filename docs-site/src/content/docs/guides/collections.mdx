@@ -1,29 +1,29 @@
 ---
 title: Collections
-description: Organise requests into nested folders, share auth/headers/variables from a parent.
+description: Organise requests into nested folders that pass auth, headers, and variables down from the parent.
 ---
 
-Collections are the unit of organisation in Restura: a tree of folders and requests, with auth and variables that cascade.
+A collection is a tree of folders and requests. Auth and variables set on a folder flow down to everything inside it.
 
-New to Restura? With no collections yet, choose **Try sample collection** (in the Collections sidebar or the empty workspace) to add *Restura Echo (sample)* — ready-to-send HTTP, GraphQL, gRPC and SSE requests against the echo server, with a folder, a collection variable and a test script to explore.
+New to Restura? With no collections yet, choose **Try sample collection** (in the Collections sidebar or the empty workspace) to add *Restura Echo (sample)*. It holds HTTP, GraphQL, gRPC, and SSE requests that are ready to send to the echo server, along with a folder, a collection variable, and a test script you can look at.
 
 ## Structure
 
-- **Collection** — top-level folder. Can carry its own auth, scripts, variables, and markdown docs (with a live preview in collection settings).
-- **Folder** — nested inside a collection or another folder. Carries its own auth, scripts, and variables (right-click → **Folder settings**).
-- **Request** — leaf node. Inherits from parents unless overridden.
+- **Collection**: top-level folder. Can carry its own auth, scripts, variables, and markdown docs (with a live preview in collection settings).
+- **Folder**: nested inside a collection or another folder. Carries its own auth, scripts, and variables (right-click → **Folder settings**).
+- **Request**: leaf node. Inherits from parents unless overridden.
 
 ## Saving requests
 
-**Save to Collection** stores the request exactly as configured in its tab: HTTP, GraphQL, and gRPC requests (gRPC with its schema snapshot and timeout), SSE requests with their URL, headers, query params, auth, event filter, and reconnect setting, and MCP requests as one operation — the method (for example `tools/call`, `resources/read`, `prompts/get`) plus its parameters. Opening a saved item restores that configuration in the builder.
+**Save to Collection** stores the request exactly as configured in its tab: HTTP, GraphQL, and gRPC requests (gRPC with its schema snapshot and timeout), SSE requests with their URL, headers, query params, auth, event filter, and reconnect setting, and MCP requests as one operation: the method (for example `tools/call`, `resources/read`, or `prompts/get`) and its parameters. Opening a saved item restores that configuration in the builder.
 
-WebSocket and Socket.IO tabs save as native collection items — see [WebSocket and Socket.IO connections](#websocket-and-socketio-connections) below.
+WebSocket and Socket.IO tabs save as native collection items, described in [WebSocket and Socket.IO connections](#websocket-and-socketio-connections) below.
 
 ### Kafka and MQTT connection presets
 
-On desktop, **Save to Collection** on a Kafka or MQTT tab stores a *connection preset*: the broker connection (brokers / URL, auth mode, TLS file paths, client id) plus what you were about to send or receive — the Kafka topic, key, payload template, headers and consumer group/topics, or the MQTT publish / subscribe drafts and saved publish templates — plus the connection's record / message assertion script, if you set one. Opening the preset from the sidebar (it shows a **KAFKA** / **MQTT** badge) opens the matching panel prefilled; it doesn't connect until you press **Connect**.
+On desktop, **Save to Collection** on a Kafka or MQTT tab stores a *connection preset*. The preset holds the broker connection (brokers or URL, auth mode, TLS file paths, client id) and what you were about to send or receive. For Kafka that's the topic, key, payload template, headers, and consumer group and topics. For MQTT it's the publish and subscribe drafts and saved publish templates. The connection's record or message assertion script is saved too, if you set one. Opening the preset from the sidebar (it shows a **KAFKA** / **MQTT** badge) opens the matching panel prefilled; it doesn't connect until you press **Connect**.
 
-- **Credentials stay local.** SASL passwords, OAuth tokens, TLS key passphrases and MQTT passwords (including ones typed but not yet connected) are copied into the desktop's encrypted store under the preset, never into the collection. They're never exported, written to a git-native collection or shared — a teammate enters their own after importing. Deleting a preset (or its folder / collection) removes them; duplicating copies them. A `user:password@` part typed into a broker or registry address is not saved — use the password fields.
+- **Credentials stay local.** SASL passwords, OAuth tokens, TLS key passphrases and MQTT passwords (including ones typed but not yet connected) are copied into the desktop's encrypted store under the preset, never into the collection. They're never exported, written to a git-native collection, or shared, so a teammate enters their own after importing. Deleting a preset (or its folder / collection) removes them; duplicating copies them. A `user:password@` part typed into a broker or registry address is not saved, so use the password fields.
 - **Save changes** (tab menu or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) on a tab opened from a preset updates that preset in place.
 - The collection runner and the CLI skip presets (the runner lists how many).
 - **Per-environment presets.** Brokers, topics, keys, payloads and headers can hold `{{variables}}`; they're resolved from the active environment when you connect, produce, subscribe or publish (unresolved ones are sent as typed and flagged in the message log).
@@ -32,12 +32,12 @@ On desktop, **Save to Collection** on a Kafka or MQTT tab stores a *connection p
 
 ### WebSocket and Socket.IO connections
 
-On web and desktop, **Save to Collection** on a WebSocket or Socket.IO tab stores the connection ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): the URL, handshake headers, WebSocket auth and the protocol settings (WebSocket subprotocols, reconnect, heartbeat, permessage-deflate and frame assertion; Socket.IO namespace, path, transports, query rows, handshake `auth` as rows or JSON, reconnect, timeout and emit options, subscribed events, event assertion), the message you were composing and your saved messages / emits. Values are stored as typed — `{{variables}}` stay unresolved and are resolved when you connect or send.
+On web and desktop, **Save to Collection** on a WebSocket or Socket.IO tab stores the connection ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)): the URL, handshake headers, WebSocket auth and the protocol settings (WebSocket subprotocols, reconnect, heartbeat, permessage-deflate and frame assertion; Socket.IO namespace, path, transports, query rows, handshake `auth` as rows or JSON, reconnect, timeout and emit options, subscribed events, event assertion), the message you were composing, and your saved messages or emits. Values are stored as typed: `{{variables}}` stay unresolved until you connect or send.
 
 - Opening the item from the sidebar (it shows a **WS** / **SIO** badge), the command palette or a deep link opens a connection tab prefilled; it doesn't connect until you press **Connect**. **Save changes** (tab menu or <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>+<kbd>S</kbd>) on that tab updates the item in place.
 - They are connections, not requests: the app's collection runner skips WebSocket and Socket.IO items with a notice (counted as skipped presets). The CLI runs WebSocket items (`--ws-duration`, `--ws-messages`) and lists Socket.IO, Kafka and MQTT items under `skippedItems` in its reports; `--fail-on-skip` turns any skipped item into exit `1`.
-- They round-trip through OpenCollection and git-native collections — WebSocket as a native `websocket` item, Socket.IO in `x-restura-socketio` (see the [reference](/reference/opencollection/#restura-extensions)) — and through Postman v3 (`websocket-request` / `socket.io-request`). Postman v2.1 cannot hold them (reported), and Insomnia / Bruno exports write a named "not supported" stub.
-- **Secrets.** Handshake headers, query rows and Socket.IO `auth` rows are stored like the live connection keeps them — in the collection, not converted to keychain handles. On export (with secrets excluded) credential-named header and query values, URL credentials (`user:password@` and `?access_token=`-style query values) and **every** Socket.IO handshake `auth` value are blanked — in a JSON auth payload, every literal value at any depth (`{{variable}}` references are kept). Message payloads and subprotocols are not redacted, like HTTP bodies — keep secrets in variables.
+- They round-trip through OpenCollection and git-native collections, with WebSocket as a native `websocket` item and Socket.IO in `x-restura-socketio` (see the [reference](/reference/opencollection/#restura-extensions)). They also round-trip through Postman v3 (`websocket-request` / `socket.io-request`). Postman v2.1 cannot hold them (reported), and Insomnia / Bruno exports write a named "not supported" stub.
+- **Secrets.** Handshake headers, query rows and Socket.IO `auth` rows are stored the way the live connection keeps them: in the collection, not as keychain handles. On export (with secrets excluded) credential-named header and query values, URL credentials (`user:password@` and `?access_token=`-style query values) and **every** Socket.IO handshake `auth` value are blanked. In a JSON auth payload that means every literal value at any depth, though `{{variable}}` references are kept. Message payloads and subprotocols are not redacted, just like HTTP bodies, so keep secrets in variables.
 
 ## Contract testing (OpenAPI)
 
@@ -55,9 +55,9 @@ Known gaps: the CLI does not fetch URL-sourced specs (it warns and validates not
 
 Anything you set on a folder cascades to every descendant unless that descendant explicitly overrides it. Concretely:
 
-- **Auth** — `Inherit from parent` is the default on new requests.
-- **Scripts** — collection scripts run first, then folder scripts (outermost first), then the request's own, in a collection run.
-- **Variables** — visible to all descendants; the nearest folder wins over outer folders and the collection, and all of them win over the active environment. See [resolution order](/guides/environments/#variable-resolution-order).
+- **Auth**: `Inherit from parent` is the default on new requests.
+- **Scripts**: collection scripts run first, then folder scripts (outermost first), then the request's own, in a collection run.
+- **Variables**: visible to all descendants; the nearest folder wins over outer folders and the collection, and all of them win over the active environment. See [resolution order](/guides/environments/#variable-resolution-order).
 
 ## Drag, duplicate, organise
 
@@ -65,13 +65,13 @@ Anything you set on a folder cascades to every descendant unless that descendant
 - **Duplicate** with right-click → Duplicate.
 - **Rename** inline with double-click.
 - **Sort** by name or by drag order.
-- **Select several** — <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>-click toggles an item; <kbd>Shift</kbd>-click selects the range from the last selected item.
-- **Keyboard** — the sidebar is one tree across all collections: <kbd>↑</kbd>/<kbd>↓</kbd> move between rows (collection headers included), <kbd>Home</kbd>/<kbd>End</kbd> jump to the first and last row, <kbd>→</kbd>/<kbd>←</kbd> expand and collapse, <kbd>Enter</kbd>/<kbd>Space</kbd> open or toggle, <kbd>F2</kbd> renames and <kbd>Delete</kbd> asks to delete.
-- **Delete** — the confirm names what goes: the request, or the folder with how many items and requests it holds (or each selected item). Deleting a collection names it with its request count, any linked workflows and any environments scoped to it, which are deleted with it; open tabs stay open as unsaved copies. An in-memory collection can be brought back with **Undo** on the toast. For a filesystem-backed collection the files stay on disk and Restura stops tracking them — that can't be undone in Restura.
+- **Select several**: <kbd>Ctrl</kbd>/<kbd>Cmd</kbd>-click toggles an item; <kbd>Shift</kbd>-click selects the range from the last selected item.
+- **Keyboard**: the sidebar is one tree across all collections: <kbd>↑</kbd>/<kbd>↓</kbd> move between rows (collection headers included), <kbd>Home</kbd>/<kbd>End</kbd> jump to the first and last row, <kbd>→</kbd>/<kbd>←</kbd> expand and collapse, <kbd>Enter</kbd>/<kbd>Space</kbd> open or toggle, <kbd>F2</kbd> renames and <kbd>Delete</kbd> asks to delete.
+- **Delete**: the confirm names what goes: the request, or the folder with how many items and requests it holds (or each selected item). Deleting a collection names it with its request count, any linked workflows and any environments scoped to it, which are deleted with it; open tabs stay open as unsaved copies. An in-memory collection can be brought back with **Undo** on the toast. For a filesystem-backed collection, the files stay on disk and Restura stops tracking them. You can't undo that from inside Restura.
 
 ## History
 
-The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or **Clear history** — it asks first and says how many entries go, favorites included.
+The **History** sidebar lists past sends grouped by time. Filter by HTTP method or by protocol (a chip appears for each non-HTTP protocol in your history), remove a single entry with its delete button, or use **Clear history**. It asks first and tells you how many entries will go, favorites included.
 
 Streaming sessions are recorded too. A WebSocket, Socket.IO, SSE, Kafka or MQTT session adds one entry when it ends (you disconnect, it fails for good, or you close its tab), showing how many messages were sent and received. The entry keeps the connection settings, the start and end time and a short sample of the first and last few messages. Each message in the sample is cut to a short preview, and credentials are removed, as in the rest of history. Each MCP tool call, prompt or resource read adds an entry with its reply. Opening a session entry opens a new connection tab with those settings; it does not reconnect on its own, and Kafka or MQTT passwords must be entered again.
 
@@ -145,6 +145,6 @@ The same rule applies to every folder-backed collection, with or without folder 
 
 ## Related
 
-- [Environments](/guides/environments/) — scope variables independently of collections.
-- [Import & export](/guides/import-export/) — formats supported.
-- [Authentication](/guides/auth/) — set once on the collection, inherit everywhere.
+- [Environments](/guides/environments/): scope variables independently of collections.
+- [Import & export](/guides/import-export/): formats supported.
+- [Authentication](/guides/auth/): set once on the collection, inherit everywhere.
