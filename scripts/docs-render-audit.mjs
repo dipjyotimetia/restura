@@ -85,21 +85,18 @@ try {
             await page.locator('#dd-primary').getAttribute('href'),
             '/overview/install/'
           );
-          await page.goto(new URL('/reference/capability-matrix/#full-matrix', base).href);
+          await page.goto(new URL('/reference/capability-matrix/#by-area', base).href);
           const table = page
             .locator('.doc-table-scroll')
             .filter({ has: page.locator('th', { hasText: 'Capability' }) })
             .first();
           await table.waitFor({ state: 'visible' });
-          await table.focus();
-          const initial = await table.evaluate((region) => region.scrollLeft);
-          await page.keyboard.press('ArrowRight');
-          await page.waitForFunction(
-            (initialScroll) =>
-              document.activeElement?.classList.contains('doc-table-scroll') &&
-              document.activeElement.scrollLeft > initialScroll,
-            initial
+          // The by-area tables wrap their labels, so they fit a phone without
+          // sideways scrolling.
+          const fits = await table.evaluate(
+            (region) => region.scrollWidth <= region.clientWidth + 1
           );
+          assert.ok(fits, 'Capability tables must fit a phone without horizontal scrolling');
           assert.ok(
             await table.getByRole('table').isVisible(),
             'Matrix table must keep native semantics'

@@ -28,7 +28,7 @@ The ownership map (code surface → owning docs) and the "does this change warra
 ### Missing docs (must create)
 - <path> — <what it should cover>
 ### ADR
-- <warranted? if yes: proposed number + title + which adrs.mdx entry to add | if no: why not>
+- <warranted? if yes: proposed number + title + which docs-site ADR page and sidebar entry to add | if no: why not>
 ### In parity
 - <docs confirmed still accurate>
 ### Verify

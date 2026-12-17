@@ -15,7 +15,7 @@ The review shows the collection's request and folder counts (the whole tree, nes
 
 <CardGrid>
   <Card title="Postman v2.0 / v2.1 / v3" icon="seti:json">
-    Collections and environments. v3 is the multi-file YAML folder format; see [Postman import](#postman-import) and [Postman v3 export](#postman-v3-export). Scripts (`pm.*`) carry over thanks to the QuickJS sandbox supporting the Postman API. See [Postman compatibility](/reference/postman-compat/).
+    Collections and environments. v3 is the multi-file YAML folder format; see [Postman import](/guides/postman/#postman-import) and [Postman v3 export](/guides/postman/#postman-v3-export). Scripts (`pm.*`) carry over thanks to the QuickJS sandbox supporting the Postman API. See [Postman compatibility](/reference/postman-compat/).
   </Card>
   <Card title="Insomnia (v4 & v5)" icon="seti:json">
     Workspaces, requests, folders, environments. Both the classic **v4** export (`__export_format: 4`) and the newer **v5** layout (Insomnia 2024+) are detected automatically, so you can import your `insomnia.json` or `.yaml` as it is. Nunjucks references `{{ _.var }}` and `{{_['var']}}` become `{{var}}` in URLs, params, headers, bodies, auth and environment values (nested environment objects flatten to dotted keys); other template tags and filters are kept as written, with a warning. GraphQL requests' `application/graphql` JSON envelope is split into query, variables and operation name on import, and written back on export.
@@ -60,7 +60,7 @@ Everything dropped or approximated is reported where the importer can see it, bu
 | Insomnia v4 | HTTP/GraphQL `request` resources are read. gRPC (`grpc_request`) requests import as Restura gRPC requests: URL (`grpc://` becomes `http://`, `grpcs://` becomes `https://`, a bare host is plaintext), service and method, metadata, message and the exported `.proto` file, from which the streaming kind is read. A `.proto` that belongs to a proto directory, or Buf Schema Registry reflection, is named in a warning; use server reflection or upload the `.proto`. Insomnia gRPC requests send no auth, so one under an authed folder is marked like an explicit **No Auth** below. WebSocket (`websocket_request`) requests import as WebSocket connections with their headers, subprotocols (`Sec-WebSocket-Protocol`), query parameters (added to the URL; disabled ones are named), auth WebSocket can send, description and saved message. Socket.IO requests still import as plain HTTP, with one warning that names every affected request. Items get fresh ids, so importing the same export twice never collides; a folder whose parent chain loops back to itself is placed at the root. Folder auth and folder scripts are imported (v4 and v5). A request or folder under an authed folder whose own auth is an explicit **No Auth**, a disabled scheme or an unsupported type is marked, with an import warning, and its send is refused rather than inheriting the folder's credentials. |
 | Insomnia v5 | gRPC and WebSocket nodes import as gRPC requests and WebSocket connections, as for v4 (the WebSocket node's body is its message). v5 exports leave out `.proto` files, so each gRPC request is named in a warning; use server reflection or upload the `.proto`, and the streaming kind is set once the schema is loaded. Socket.IO nodes import as plain HTTP, with a warning that names them. |
 | Bruno `.bru` | `grpc` requests import as Restura gRPC requests: URL (a bare host is TLS unless it is `localhost` or a loopback address), method, method type, metadata, auth, pre-request and test scripts, the first message, and the `.proto` at `protoPath` when it is inside the imported folder or zip (otherwise it is named in a warning). Later messages and gRPC lifecycle scripts are named in a warning. `ws` requests import as WebSocket connections with headers, subprotocols, auth and messages: a single message becomes the composer message; several become saved messages, with the selected one in the composer. WebSocket scripts are named in a warning. Any other request type imports as HTTP, with one warning per type that names every affected request. Multipart file rows import without their contents (named after the file, with a `form-file` warning) — re-pick the file. Bruno export writes a file row's file name, never its bytes. |
-| Postman | Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) becomes no auth — see [Postman import](#postman-import). |
+| Postman | Unsupported auth (hawk, jwt, edgegrid, asap, azure, sasl, akamai) becomes no auth — see [Postman import](/guides/postman/#postman-import). |
 
 ### Desktop deep-link imports
 
@@ -91,8 +91,8 @@ directly or paste it into **Import → URL**.
 From the collection menu:
 
 - **OpenCollection** (YAML): the canonical export format. A single `.yml` file. See the [round-trip guarantees](/reference/opencollection/#round-trip-guarantees) for what is and isn't preserved.
-- **Postman v3 (folder / zip)**: the default and recommended Postman export: Postman's current YAML folder format. See [Postman v3 export](#postman-v3-export).
-- **Postman v2.1 (single file · Newman)**: one JSON file for Newman and other v2.1 tooling. See [Postman v2.1 export](#postman-v21-export).
+- **Postman v3 (folder / zip)**: the default and recommended Postman export: Postman's current YAML folder format. See [Postman v3 export](/guides/postman/#postman-v3-export).
+- **Postman v2.1 (single file · Newman)**: one JSON file for Newman and other v2.1 tooling. See [Postman v2.1 export](/guides/postman/#postman-v21-export).
 - **Insomnia**: for sharing with Insomnia users.
 - **Bruno** (`.bru` archive): for sharing with Bruno users.
 - **HAR (HTTP requests)**: the collection's HTTP requests as a `.har` file, for proxies, browser tools and load-testing tools that read HAR.
@@ -102,7 +102,7 @@ Exporting to a format that can't hold everything in the collection tells you wha
 
 | Format | How losses are reported |
 |---|---|
-| Postman v3 / v2.1 | A structured export report listing every dropped or approximated item (for example, v2.1 has no item kind for gRPC, SSE, MCP, Kafka, MQTT or WebSocket). See [Postman v3 export](#postman-v3-export) and [Postman v2.1 export](#postman-v21-export). |
+| Postman v3 / v2.1 | A structured export report listing every dropped or approximated item (for example, v2.1 has no item kind for gRPC, SSE, MCP, Kafka, MQTT or WebSocket). See [Postman v3 export](/guides/postman/#postman-v3-export) and [Postman v2.1 export](/guides/postman/#postman-v21-export). |
 | Insomnia | A warning toast. gRPC requests are written as `grpc_request` (with an uploaded `.proto` as a `proto_file`) and WebSocket connections as `websocket_request` with one `websocket_payload`; what Insomnia can't hold (gRPC auth, reflection snapshots, deadlines and wire protocol, the streaming kind without a `.proto`, WebSocket reconnect options, frame assertions, hex messages and every saved message after the first) is named per request as `Insomnia export omits …`. Other non-HTTP requests are written as non-runnable stubs, listed by name per protocol; request scripts, folder auth and scripts, collection auth, variables and scripts, and attached contract specs are left out. HTTP requests using auth Insomnia can't carry (Digest, OAuth 1.0, NTLM, AWS Signature, WSSE) are exported without authentication, with an `Insomnia export omits … auth` warning. Each warning names the affected requests or folders. |
 | OpenCollection | A warning toast if folders have contract attachments, which aren't exported. Everything else round-trips (see below). |
 | Bruno | A warning toast. gRPC requests are written as `type: grpc` `.bru` files, with an uploaded `.proto` under `protos/` and referenced by `protoPath`; WebSocket connections are written as `type: ws`, with their saved messages and composer message. What Bruno can't hold (gRPC reflection snapshots, deadlines and wire protocol, WebSocket reconnect options, frame assertions, hex messages) is named per request as `Bruno export omits …`. Other non-HTTP requests are written as URL-only stubs and listed by name per protocol; credentials in environments are not exported. |
@@ -126,53 +126,6 @@ Export an environment from **Environments**: open the environment, then **⋯ �
 
 To run a redacted file in CI, supply the blanked values with `--env-var` (for example `--env-var api_token=$API_TOKEN`), or edit the file to use `${VAR}` placeholders, which `restura run` expands from the environment.
 
-## Postman import
-
-Pick a Postman v2.0 / v2.1 JSON file, a v3 **folder** (**Import folder**), a `.zip`, or a single v3 JSON/YAML file. The version is detected automatically and every format goes through the same parser the CLI uses.
-
-- **Import report, no silent loss.** Anything dropped or approximated is listed after import: unsupported auth, saved responses, item variables, extra events, file-body paths and similar. The raw Postman data is kept in a `_postman` sidecar in the Restura store (not in file-backed, Git-friendly collections, so it is lost when a desktop file collection is saved and reloaded; see [ADR 0034](/architecture/adrs/0034-postman-shared-parser-and-sidecar/)).
-- **Auth.** OAuth 1.0a and NTLM map directly. Unsupported types (hawk, jwt, edgegrid, asap, azure, sasl, akamai) import as no auth with an `unsupported-auth` warning. The raw auth is kept in the `_postman` sidecar. v3 export restores it; v2.1 export restores only hawk and edgegrid, because jwt, asap, akamai, azure and sasl have no v2.1 type and are written as `noauth` and reported.
-- **Variables.** v2.x folder-level variables import as the folder's variables (as in v3) and are written back by the v2.1 export; request-level variables stay in the sidecar. Path variables (`url.variable`, including v2.0 entries identified by `id` with no `key`) import as the request's Path variables rows with `:id` kept in the URL, are substituted at send time, and are re-exported with a `key`.
-- **Secret variables.** v2.1 variables marked `type: "secret"` (off-schema, but Postman emits them) import value-less with a warning.
-- **Environment files.** In Postman (`*.postman_environment.json`) and Hoppscotch environment files, and Bruno environments (`environments/*.bru` in a Bruno import), secret variables keep their value on desktop, like a secret you type in. In the browser (web and self-host) the value is dropped, and the import warnings list the keys to re-enter. `restura run --env` also reads a Postman environment export (and `--globals` a globals export), using the values as they are.
-- **Other kinds.** v3 WebSocket and Socket.IO items import as native WebSocket / Socket.IO collection items ([#1209](https://github.com/dipjyotimetia/restura/issues/1209)); placeholder folders from older imports are upgraded automatically. LLM and data items become placeholder folders. MCP stdio items import as an empty placeholder folder named `<name> (MCP stdio, disabled)` with no request inside, so nothing can launch them. Restura keeps the program, option names and env variable names in the `_postman` sidecar, but never argument or env values; recreate the request and re-enter them before you connect. Vault (secret) variables import without a value.
-- **Explicit No Auth.** When a configured auth exists above an explicit Postman `noauth`, the import report gets an `explicit-noauth` entry, so `restura run --strict-import` exits 2. Export writes an explicit `noauth` (v2.1 and v3), never inherit, and markers on ancestors survive edits to child requests.
-- **Request settings.** v2.x `protocolProfileBehavior` and v3 `settings` are applied as Restura request settings: `followRedirects`, `maxRedirects`, `strictSSL`, `followOriginalHttpMethod`, `followAuthorizationHeader`, `removeRefererHeaderOnRedirect`, `disableUrlEncoding`, `disableCookies`, `protocolVersion` and TLS cipher options. Keys without a Restura equivalent (such as `disableBodyPruning`) are kept in the sidecar and reported.
-- **Security downgrades** such as `strictSSL: false` are called out as warnings.
-- **Descriptions and scripts.** Request and folder descriptions are kept (folder descriptions in the sidecar, for export). A disabled v2.x event is never run; it is kept for reference and exported again as disabled.
-- **Other kinds, details.** gRPC and MCP descriptions are kept for export (those Restura items have no description field). MQTT 5 message properties `contentType`, `responseTopic` and `userProperties` are imported and exported; other message properties are kept and reported. Form-data part content types are kept in v2.x and v3.
-- **AWS Signature.** A `sessionToken` (temporary STS credentials) is not applied by the Restura signer: the import report gets an `awsv4-options` entry, and both exports restore the token from the sidecar.
-- **Limits.** Archives up to 50 MB, with per-file, total, file-count and folder-depth limits; path traversal in archives is refused.
-
-<Aside type="caution" title="Imported No Auth and unsupported auth are not sent">
-Restura's `none` auth means "inherit", so an imported "No Auth" or unsupported-auth request could otherwise pick up a parent's credentials. Restura refuses to send these instead ("Not sent: ..."): an explicit Postman `noauth` request below a configured ancestor, and any request below a folder whose auth is unsupported (hawk, jwt, and so on). The explicit `noauth` choice is remembered in the `_postman` sidecar and cuts inheritance. This applies on web, desktop and the CLI, to single send on every protocol, the collection runner (items are skipped with the reason), workflows and AI Lab tools. The Auth tab shows a "Not sent" banner. Configure the request's own auth or exclude it to send. This is an interim guard until Restura models "No Auth" natively ([#1232](https://github.com/dipjyotimetia/restura/issues/1232)).
-
-The guard holds while the collection stays in Restura's own store (and in Postman export), but OpenCollection and git-folder saves do not preserve it until [#1232](https://github.com/dipjyotimetia/restura/issues/1232) adds an explicit no-auth to the model: they write `none` as omitted, which means inherit, so the request inherits the ancestor credential again after the round trip. Set the auth explicitly on those requests before saving to those formats.
-</Aside>
-
-## Postman v3 export
-
-**Postman v3 (folder / zip)** writes Postman's YAML folder format.
-
-- **Web and self-hosted:** downloads `<name>.postman-v3.zip`.
-- **Desktop:** writes `<picked folder>/<name>/`. If that folder is not empty Restura asks before replacing it, and replacing removes only Postman layout files, never other files you keep there.
-- **Export report.** Items v3 cannot hold are listed after export: a disabled v2.x script (v3 scripts are always active) is left out and reported as `disabled-script`; SSE requests are dropped, WSSE auth becomes no auth, secret variables are written with an empty value, Restura-only HTTP settings, GraphQL / gRPC extras, attached contract specs and folder variables are not exported, MCP Streamable HTTP is written as SSE, and some Kafka / MQTT broker options are left out.
-- **Secrets** follow the include-secrets prompt below.
-- **Inherited auth.** Requests that inherit their auth are exported as `inherit`, including after an import with "store secrets as handles" turned on.
-- **WebSocket / Socket.IO.** Native items are exported as v3 `websocket-request` / `socket.io-request`. Restura-only options (such as subprotocols, heartbeat, namespace and transports) are listed as `websocket-extras` / `socketio-extras` in the report. Credentials in the URL, query, headers and Socket.IO handshake auth are redacted.
-
-<Aside type="caution" title="Newman cannot run v3">
-Newman cannot run v3 collections. For Newman or CI on v2.1 tooling, export **Postman v2.1**. The Restura CLI (`restura run`) runs both formats.
-</Aside>
-
-## Postman v2.1 export
-
-**Postman v2.1 (single file · Newman)** writes one `.json` file.
-
-- **Round trip.** The export restores the `_postman` sidecar: saved responses / examples, `protocolProfileBehavior`, extra events and unsupported auth.
-- **Auth.** basic, bearer, apikey, oauth1, oauth2, digest, awsv4 and ntlm are exported. Inline auth secrets follow the include-secrets prompt below (excluded means blanked, included means written). Secret variables and keychain or other external secret handles are always exported empty.
-- **Export report.** Non-HTTP items (gRPC, SSE, MCP, Kafka, MQTT, WebSocket and Socket.IO) are reported in the export report and not exported, because v2.1 has no item kinds for them. GraphQL subscriptions are HTTP requests and are exported; only the subscription setting is dropped, reported as `graphql-extras`.
-
 ## Secret redaction on export
 
 Auth credentials are **redacted by default** in collection exports. When a collection contains inline (plaintext) auth credentials, Restura warns before exporting and you choose between **Export redacted** and **Include secrets**. **Export redacted** is the default. It blanks every token, password, and key but keeps the shape of the auth, such as usernames, regions, key names, and scopes. `SecretRef` handles never carry plaintext; in Insomnia and Bruno exports they become opaque `{{handle:label}}` placeholders, while both Postman formats write them empty and report them as `secret-handle`. Bruno exports include only the exported collection's own environments, with secret values blanked; Postman exports always empty secret variables. When you exclude secrets, credential-named urlencoded and form-data text rows (`client_secret`, `password`, and so on) are counted by the prompt and blanked in every exporter: Postman v2.1 / v3, Insomnia, OpenCollection and Bruno, along with nested OAuth 2.0 values (`client_assertion`, `code_verifier`, `assertion`). Git-native desktop files are unchanged for now ([#1234](https://github.com/dipjyotimetia/restura/issues/1234)). Keychain handles found in sidecar auth are written empty and reported. The v2.1 export report also flags restored hidden scripts (`restored-events`) and local file paths (`restored-file-path`), because Newman may run or upload them. Always re-check an export before committing it to a public repo.
@@ -183,6 +136,7 @@ Postman and Insomnia each control their own format. **OpenCollection** is an ope
 
 ## Related
 
+- [Postman import & export](/guides/postman/): Postman v2.x and v3 files, and Newman.
 - [Collections](/guides/collections/): how collections are organised.
 - [Postman compatibility](/reference/postman-compat/): script-level compatibility details.
 - [OpenCollection](/reference/opencollection/): the format spec.

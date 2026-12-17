@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Generate docs/CAPABILITY_MATRIX.md and the docs-site capability table partial
- * from src/lib/shared/capabilities.ts.
+ * Generate docs/CAPABILITY_MATRIX.md and the docs site's capability data
+ * (docs-site/src/data/capabilities.json) from src/lib/shared/capabilities.ts.
  * Run with `--check` to fail when either is stale (CI gate).
  *
  * Loads the real composed `CAPABILITIES` object rather than regex-parsing the
@@ -19,12 +19,10 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const repoRoot = path.resolve(__dirname, '..');
 const sourcePath = path.join(repoRoot, 'src/lib/shared/capabilities.ts');
 const docPath = path.join(repoRoot, 'docs/CAPABILITY_MATRIX.md');
-// Rendered by docs-site/.../reference/capability-matrix.mdx. The leading
-// underscore keeps Starlight from publishing the partial as a page of its own.
-const sitePartialPath = path.join(
-  repoRoot,
-  'docs-site/src/content/docs/reference/_capability-table.md'
-);
+// Read by the docs site: the capability matrix page and the per-page
+// availability strip (docs-site/src/components/CapabilityMatrix.astro and
+// Availability.astro).
+const siteDataPath = path.join(repoRoot, 'docs-site/src/data/capabilities.json');
 
 const bundled = await build({
   entryPoints: [sourcePath],
@@ -113,24 +111,28 @@ if (expected === 0 || rendered.length !== expected) {
   );
 }
 
-// The docs site renders this through Astro's Markdown pipeline, which keeps raw
-// HTML: a note such as "<name>" would be parsed as an unknown element and vanish.
-const escapeHtml = (text) => text.replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-const siteRows = rows.map(
-  (r) =>
-    `| ${escapeHtml(r.label)} | ${yesNo(r.web)} | ${yesNo(r.desktop)} | ${escapeHtml(r.notes)} |`
-);
-
-const sitePartial = `<!-- Generated from src/lib/shared/capabilities.ts by \`npm run capabilities:matrix\`. Do not edit by hand. -->
-
-| Capability | Web | Desktop | Notes |
-| --- | :-: | :-: | --- |
-${siteRows.join('\n')}
-`;
+// The docs site gets the rows as data, in source order, with the area taken
+// from the key's first segment (`websocket.auth` → `websocket`).
+const siteData = `${JSON.stringify(
+  {
+    $comment:
+      'Generated from src/lib/shared/capabilities.ts by `npm run capabilities:matrix`. Do not edit by hand.',
+    rows: Object.entries(CAPABILITIES).map(([name, row]) => ({
+      name,
+      area: name.split('.')[0],
+      label: row.label,
+      web: row.web,
+      desktop: row.desktop,
+      ...(row.notes ? { notes: row.notes } : {}),
+    })),
+  },
+  null,
+  2
+)}\n`;
 
 const outputs = [
   { file: docPath, content: doc, label: 'CAPABILITY_MATRIX.md' },
-  { file: sitePartialPath, content: sitePartial, label: path.relative(repoRoot, sitePartialPath) },
+  { file: siteDataPath, content: siteData, label: path.relative(repoRoot, siteDataPath) },
 ];
 
 const check = process.argv.includes('--check');

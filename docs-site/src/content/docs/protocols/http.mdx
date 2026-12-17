@@ -4,11 +4,40 @@ description: All HTTP methods, body types, headers, cookies, query parameters, c
 ---
 
 import { Badge } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import httpShot from '../../../assets/screenshots/app-http.webp';
+
+<Availability feature="http.basic" cli="yes" />
 
 Most of what you send will be HTTP. Restura's HTTP client supports standard and custom methods and every common body type, and it shows each response with a full timeline and timing breakdown.
 
 <TryIt protocol="http" />
+
+## Example
+
+Send a GET with a query parameter to the public echo server. It answers with what it received, so you can see exactly what Restura sent.
+
+```http title="Request"
+GET https://echo.restura.dev/get?hello=world
+```
+
+```json title="Response (200 OK, trimmed)"
+{
+  "echo": true,
+  "method": "GET",
+  "path": "/get",
+  "query": { "hello": "world" },
+  "headers": { "accept": "*/*", "host": "echo.restura.dev" },
+  "body": null
+}
+```
+
+To send a body, switch the method to **POST**, point it at `https://echo.restura.dev/anything`, and choose **JSON** on the **Body** tab. The echo comes back with your body in `body` and the `content-type` header Restura added.
+
+
+<Screenshot src={httpShot} alt="Restura web app: an HTTP POST to echo.restura.dev with a JSON body on the left and a 200 OK pretty-printed JSON response on the right." caption="A POST with a JSON body. The echo server returns the body and headers Restura sent." />
 
 ## Methods
 
@@ -94,12 +123,12 @@ Every send is recorded to history with status, timing, request hash, and a quick
 - **Compare with previous**: once a request has an earlier response in history, a toolbar button diffs the two side by side.
 - **Cancel**: while a request runs, the response panel shows the elapsed time and a **Cancel** button. GraphQL can be cancelled too. Loading and Cancel are per tab: you can switch tabs and send another request while one is in flight, and Cancel only stops the visible tab's send. If you cancel while an earlier response is on screen, it stays visible with a notice ("Cancelled after 1.2s — showing previous response"). A request that gets no HTTP response shows its classified failure (for example "Connection refused") in the status pill instead of a bare `0`.
 
-## Worth knowing
+## Things to know
 
 - The **SSRF guard** blocks requests to RFC 1918, RFC 6598 (CGNAT), link-local, loopback, IPv4-mapped IPv6, cloud metadata endpoints (`169.254.169.254`), IPv6 unique-local, and other special-use ranges such as multicast and reserved space (see [Security model](/architecture/security/)). You can allow some of them explicitly, for example with `ENVIRONMENT=development` in the Worker or `--allow-localhost` in the CLI.
 - The **desktop client** also enforces a **pre-flight DNS guard** against DNS-rebind: hostnames are resolved before connecting, and every record is validated.
 - **Custom CAs**, **disabled TLS verification**, **client certificates (mTLS)**, and **SOCKS4/5** proxies are <Badge text="desktop only" variant="caution" />, because the browser doesn't expose them.
-- **Proxy settings** (the global HTTP proxy and a request's *Custom Proxy for this Request*) are <Badge text="desktop only" variant="caution" /> (`http.proxy.perRequest`); the web client connects directly and badges the setting. `restura run` applies a request's own HTTP(S) proxy and refuses a SOCKS one.
+- **Proxy settings** (the global HTTP proxy and a request's *Custom Proxy for this Request*) are (`http.proxy.perRequest`); the web client connects directly and badges the setting. `restura run` applies a request's own HTTP(S) proxy and refuses a SOCKS one.
 - **HTTP version** <Badge text="desktop only" variant="caution" />: in a request's **Settings** tab, choose *Auto* (h2 offered via ALPN over TLS, the default), *HTTP/1.1 only*, *HTTP/2 only* (the request fails if the server can't negotiate h2; on direct and SOCKS connections this is checked before anything is sent, but through an HTTP proxy (including one from `HTTP_PROXY`/`HTTPS_PROXY`) only after the response, so the request may already have gone out over HTTP/1.1), or *HTTP/2 cleartext (h2c, prior knowledge)* for `http://` servers that speak HTTP/2 without an Upgrade. The protocol actually used shows as the **HTTP** stat on the response. h2c works on direct connections and through SOCKS, but not through an HTTP proxy. On the web the runtime negotiates the protocol, so the setting stays on *Auto*. The setting is saved with the request and round-trips through OpenCollection (`x-restura-http`); importing it changes only the HTTP version, not the request's other settings. `restura run` doesn't apply it and prints a warning instead.
 
 ## Related

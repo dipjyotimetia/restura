@@ -1,0 +1,92 @@
+---
+/**
+ * Filters every capability table on the page by where a capability runs.
+ * Without JavaScript the buttons stay hidden and every row shows.
+ */
+---
+
+<div class="cap-filter not-content" data-cap-filter hidden>
+  <span id="cap-filter-label">Show</span>
+  <div role="group" aria-labelledby="cap-filter-label">
+    <button type="button" data-show="all" aria-pressed="true">Everything</button>
+    <button type="button" data-show="both" aria-pressed="false">Web and desktop</button>
+    <button type="button" data-show="desktop" aria-pressed="false">Desktop only</button>
+    <button type="button" data-show="web" aria-pressed="false">Web only</button>
+  </div>
+  <p role="status" aria-live="polite" data-cap-count></p>
+</div>
+
+<script>
+  const root = document.querySelector<HTMLElement>('[data-cap-filter]');
+  if (root) {
+    root.hidden = false;
+    const rows = [...document.querySelectorAll<HTMLTableRowElement>('tr[data-support]')];
+    const count = root.querySelector<HTMLElement>('[data-cap-count]');
+    const buttons = [...root.querySelectorAll<HTMLButtonElement>('button[data-show]')];
+    const apply = (show: string) => {
+      let visible = 0;
+      for (const row of rows) {
+        const match = show === 'all' || row.dataset.support === show;
+        row.hidden = !match;
+        if (match) visible += 1;
+      }
+      // Hide an area whose table has no matching rows, with its heading.
+      document.querySelectorAll<HTMLElement>('.cap-table').forEach((table) => {
+        const empty = !table.querySelector('tr[data-support]:not([hidden])');
+        table.hidden = empty;
+        const heading = table.previousElementSibling;
+        if (heading instanceof HTMLElement && heading.matches('.sl-heading-wrapper')) {
+          heading.hidden = empty;
+        }
+      });
+      for (const button of buttons) {
+        button.setAttribute('aria-pressed', String(button.dataset.show === show));
+      }
+      if (count) count.textContent = `${visible} of ${rows.length} capabilities`;
+    };
+    for (const button of buttons) {
+      button.addEventListener('click', () => apply(button.dataset.show ?? 'all'));
+    }
+    apply('all');
+  }
+</script>
+
+<style>
+  .cap-filter {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem 0.75rem;
+    margin: 1rem 0 0.5rem;
+    font-size: var(--sl-text-sm);
+  }
+  .cap-filter[hidden] {
+    display: none;
+  }
+  .cap-filter > span {
+    color: var(--sl-color-gray-3);
+  }
+  [role='group'] {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.375rem;
+  }
+  button {
+    font: inherit;
+    padding: 0.3rem 0.7rem;
+    border-radius: 999px;
+    border: 1px solid var(--line-strong);
+    background: var(--surface-raised);
+    color: var(--sl-color-gray-2);
+    cursor: pointer;
+  }
+  button[aria-pressed='true'] {
+    background: var(--sl-color-accent-low);
+    border-color: var(--sl-color-accent);
+    color: var(--sl-color-accent-high);
+  }
+  p {
+    margin: 0;
+    color: var(--sl-color-gray-3);
+  }
+</style>

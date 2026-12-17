@@ -1,5 +1,11 @@
 import { afterAll, afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { featurePosition, features, fitScale } from '../src/data/product-tree';
+import {
+  featurePosition,
+  features,
+  fitScale,
+  minReadableScale,
+  startScale,
+} from '../src/data/product-tree';
 
 const windowListeners = vi.spyOn(window, 'addEventListener');
 const documentListeners = vi.spyOn(document, 'addEventListener');
@@ -105,7 +111,7 @@ it('pans to a node that receives focus off screen', () => {
   node.getBoundingClientRect = () => rect(1000, 1062);
   node.focus();
   const graphQL = features.find((feature) => feature.id === 'graphql')!;
-  const expectedY = 300 - featurePosition(graphQL).y * fitScale(1000, 600);
+  const expectedY = 300 - featurePosition(graphQL).y * startScale(1000, 600);
   // jsdom 31 serialises transform lengths to 3 d.p., so compare numerically.
   const match = /translate\(\s*-?[\d.]+px,\s*(-?[\d.]+)px\)/.exec(
     document.getElementById('tree-canvas')!.style.transform
@@ -178,6 +184,12 @@ it('pans sideways on Shift + wheel instead of zooming', () => {
 it('frames one readable column on phones but fits the whole map on desktop', () => {
   expect(fitScale(390, 600)).toBe(1);
   expect(fitScale(800, 600)).toBeLessThan(0.5);
+});
+
+it('opens the tree at a readable scale when the whole map would be too small', () => {
+  expect(fitScale(1440, 800)).toBeLessThan(minReadableScale);
+  expect(startScale(1440, 800)).toBeGreaterThanOrEqual(minReadableScale);
+  expect(startScale(390, 600)).toBe(fitScale(390, 600));
 });
 
 it('links a feature to its GitHub epic, issues, and known gaps', () => {

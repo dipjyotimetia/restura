@@ -3,23 +3,17 @@ title: Architecture overview
 description: How one React renderer runs on web, desktop, and self-hosted targets on top of a shared protocol core.
 ---
 
-import { Card, CardGrid } from '@astrojs/starlight/components';
-
 Restura ships one **React renderer** to web, desktop, and self-hosted targets. Only the transport layer differs between them, and `isElectron()` in `src/lib/shared/platform.ts` picks it at runtime.
 
 ## The three backends
 
-<CardGrid>
-  <Card title="Web: Cloudflare" icon="rocket">
-    SPA on Cloudflare Pages → `https://api.restura.dev/api/...` (`VITE_WORKER_URL`) → Cloudflare Worker (Hono) → upstream. The Worker is cross-origin to the SPA and allows it through a CORS allowlist (`ALLOWED_ORIGIN`). A relative `/api/*` is only used in dev and self-host, where the Node server serves the SPA and the API on one origin.
-  </Card>
-  <Card title="Self-hosted: Node and Docker" icon="seti:docker">
-    One Node process runs the same Hono app as the Worker and serves both the SPA and `/api/*` on one port. It adds native WebSocket and CONNECT proxy adapters.
-  </Card>
-  <Card title="Desktop: Electron" icon="laptop">
-    SPA loaded via `file://` → IPC over `window.electron` → Electron main process. HTTP uses undici, and the other native protocols use Node `net` and `tls`, which is what makes mTLS, SOCKS, Kafka, and MQTT possible. After the first renderer crash the window reloads; a second crash shows "Restura window crashed".
-  </Card>
-</CardGrid>
+| Target | The app loads from | Requests go through | What the target adds |
+| --- | --- | --- | --- |
+| Web | Cloudflare Pages | `https://api.restura.dev/api/...` (`VITE_WORKER_URL`) to the Cloudflare Worker (Hono), then upstream | Nothing to install |
+| Self-hosted | The Node server, on the same port | `/api/*` on the same Node process, which runs the same Hono app | Native WebSocket and CONNECT proxy adapters |
+| Desktop | `file://` | IPC over `window.electron` to the Electron main process (undici for HTTP, Node `net` and `tls` for the rest) | mTLS, SOCKS, Kafka and MQTT |
+
+The Worker is on a different origin from the web app and lets it through a CORS allowlist (`ALLOWED_ORIGIN`). A relative `/api/*` is used only in development and self-hosting, where the Node server serves the app and the API on one origin. On desktop, the window reloads after the first renderer crash; a second crash shows "Restura window crashed".
 
 The two HTTP backends (Cloudflare Worker and Node/Docker server) share a single Hono app via the `createApp(deps)` factory in `worker/app.ts`. Each entry supplies its own adapters for the platform-specific bits (CONNECT proxy, native WebSocket).
 
@@ -41,7 +35,7 @@ flowchart TB
   N --> U
   EM --> U
 
-  classDef target fill:#7b6ef622,stroke:#7b6ef6,color:inherit;
+  classDef target fill:#2e91ff1f,stroke:#2e91ff,color:inherit;
   class Web,SH,DT target;
 ```
 
@@ -56,8 +50,8 @@ flowchart TB
   SP -->|Fetcher| E[electron/main/*-handler.ts<br/>undici / Node net]
   SP -->|Fetcher| C[cli<br/>undici]
 
-  classDef core fill:#7b6ef6,stroke:#4f46e5,color:#fff;
-  classDef adapter fill:#6366f122,stroke:#7b6ef6,color:#7b6ef6;
+  classDef core fill:#1f63c4,stroke:#1a56ad,color:#fff;
+  classDef adapter fill:#2e91ff1f,stroke:#2e91ff,color:#2672d6;
   class SP core;
   class W,E,C adapter;
 ```

@@ -3,21 +3,16 @@ title: Install
 description: Use the hosted web app, download the desktop client, or self-host with Docker.
 ---
 
-import { Tabs, TabItem, Card, CardGrid, Aside } from '@astrojs/starlight/components';
+import { Tabs, TabItem, Aside } from '@astrojs/starlight/components';
 
 Restura runs in three places. The web app needs no install, the desktop app has the most features, and the Docker image keeps everything on your own server.
 
-<CardGrid>
-  <Card title="Web: restura.dev" icon="rocket">
-    Nothing to install. Open the link and send a request. Your data stays in the browser's IndexedDB.
-  </Card>
-  <Card title="Desktop: macOS, Windows, Linux" icon="laptop">
-    An Electron app with native networking, so it adds mTLS, SOCKS, custom CAs, Kafka, MQTT, the AI assistant, AI Lab, and the OS keychain.
-  </Card>
-  <Card title="Self-hosted: Docker" icon="seti:docker">
-    One image on one port. Put it behind your reverse proxy and set an auth token. The server keeps no state; data stays in each user's browser.
-  </Card>
-</CardGrid>
+| | [Web](#web) | [Desktop](#desktop) | [Self-hosted](#self-hosted-docker) |
+| --- | --- | --- | --- |
+| **Install** | Nothing. Open [restura.dev](https://restura.dev/app/) | An app for macOS, Windows or Linux | One Docker image on one port |
+| **Your data** | The browser's IndexedDB | Encrypted local storage on your machine | Each user's browser; the server keeps no state |
+| **Adds** | The baseline: HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP | mTLS, SOCKS, custom CAs, Kafka, MQTT, the AI assistant, AI Lab and the OS keychain | Requests leave from your own network |
+| **Best for** | Trying Restura, everyday HTTP work | Daily use and every protocol | Teams that must keep traffic in-house |
 
 ## Web
 

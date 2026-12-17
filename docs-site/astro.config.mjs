@@ -17,8 +17,14 @@ export default defineConfig({
   },
   integrations: [
     mermaid({
-      theme: 'forest',
+      // autoTheme follows the site's light/dark switch (mermaid's default and
+      // dark themes); node colours come from classDefs in the pages, which use
+      // the site's cobalt palette.
+      theme: 'default',
       autoTheme: true,
+      mermaidConfig: {
+        fontFamily: '"Geist Variable", ui-sans-serif, system-ui, sans-serif',
+      },
     }),
     starlight({
       title: 'Restura Docs',
@@ -79,6 +85,7 @@ export default defineConfig({
       ],
       components: {
         Footer: './src/components/Footer.astro',
+        Header: './src/components/Header.astro',
       },
       description:
         'Free, open-source API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT, and MCP. Privacy-first: web, desktop, and self-hosted Docker.',
@@ -141,15 +148,12 @@ export default defineConfig({
       ],
       sidebar: [
         {
-          label: 'Overview',
+          label: 'Get started',
           items: [
             { label: 'What is Restura?', slug: 'overview/what-is-restura' },
             { label: 'Install', slug: 'overview/install' },
             { label: 'Quick start', slug: 'overview/quick-start' },
             { label: 'Platforms', slug: 'overview/platforms' },
-            { label: 'Roadmap', link: '/roadmap/' },
-            { label: 'Delivery plan', slug: 'overview/delivery-plan' },
-            { label: 'Releases ↗', link: 'https://github.com/dipjyotimetia/restura/releases' },
             { label: 'vs other API clients', slug: 'overview/comparison' },
           ],
         },
@@ -163,256 +167,61 @@ export default defineConfig({
             { label: 'Socket.IO', slug: 'protocols/socket-io' },
             { label: 'Server-Sent Events', slug: 'protocols/sse' },
             { label: 'Kafka', slug: 'protocols/kafka' },
+            { label: 'Kafka Schema Registry', slug: 'protocols/kafka-schema-registry' },
             { label: 'MQTT', slug: 'protocols/mqtt' },
             { label: 'MCP', slug: 'protocols/mcp' },
+            { label: 'MCP local servers', slug: 'protocols/mcp-local-servers' },
+            { label: 'Test MCP servers', slug: 'protocols/mcp-testing' },
           ],
         },
         {
-          label: 'Guides',
+          label: 'Build requests',
           items: [
             { label: 'Authentication', slug: 'guides/auth' },
-            { label: 'Collections', slug: 'guides/collections' },
             { label: 'Environments', slug: 'guides/environments' },
             { label: 'Secrets & vaults', slug: 'guides/secrets' },
-            { label: 'Workflows', slug: 'guides/workflows' },
             { label: 'Scripts', slug: 'guides/scripts' },
-            { label: 'Streaming timeline', slug: 'guides/streaming-timeline' },
-            { label: 'Debugging tools', slug: 'guides/debugging-tools' },
-            { label: 'Load testing', slug: 'guides/load-testing' },
-            { label: 'Mock server', slug: 'guides/mock-server' },
-            { label: 'AI assistant', slug: 'guides/ai-assistant' },
-            { label: 'AI Lab', slug: 'guides/ai-lab' },
-            { label: 'MCP server mode', slug: 'guides/mcp-server-mode' },
-            { label: 'Browser capture extension', slug: 'guides/browser-capture' },
-            { label: 'VS Code extension', slug: 'guides/vscode-extension' },
-            { label: 'Desktop updates', slug: 'guides/electron-updates' },
-            { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
+            { label: 'Proxy & TLS settings', slug: 'guides/network-settings' },
+          ],
+        },
+        {
+          label: 'Organise & share',
+          items: [
+            { label: 'Collections', slug: 'guides/collections' },
             { label: 'Import & export', slug: 'guides/import-export' },
+            { label: 'Postman import & export', slug: 'guides/postman' },
             { label: 'Backup & restore', slug: 'guides/backup' },
             { label: 'Share links', slug: 'guides/share-links' },
             { label: 'S3 bucket sync', slug: 'guides/s3-bucket-sync' },
             { label: 'Folder sync & Git Sync', slug: 'guides/folder-and-git-sync' },
-            { label: 'Proxy & TLS settings', slug: 'guides/network-settings' },
+          ],
+        },
+        {
+          label: 'Run & debug',
+          items: [
+            { label: 'Workflows', slug: 'guides/workflows' },
+            { label: 'Load testing', slug: 'guides/load-testing' },
+            { label: 'Mock server', slug: 'guides/mock-server' },
+            { label: 'Streaming timeline', slug: 'guides/streaming-timeline' },
+            { label: 'Debugging tools', slug: 'guides/debugging-tools' },
+          ],
+        },
+        {
+          label: 'AI & agents',
+          items: [
+            { label: 'AI assistant', slug: 'guides/ai-assistant' },
+            { label: 'AI Lab', slug: 'guides/ai-lab' },
+            { label: 'MCP server mode', slug: 'guides/mcp-server-mode' },
+          ],
+        },
+        {
+          label: 'Desktop & integrations',
+          items: [
+            { label: 'Browser capture extension', slug: 'guides/browser-capture' },
+            { label: 'VS Code extension', slug: 'guides/vscode-extension' },
+            { label: 'Desktop updates', slug: 'guides/electron-updates' },
             { label: 'Deep links', slug: 'guides/deep-links' },
-          ],
-        },
-        {
-          label: 'Architecture',
-          items: [
-            { label: 'Overview', slug: 'architecture/overview' },
-            {
-              label: 'Learn with state machines',
-              collapsed: true,
-              items: [
-                { label: 'Learning map', slug: 'architecture/learning' },
-                { label: 'HTTP and GraphQL', slug: 'architecture/learning/http-graphql' },
-                { label: 'gRPC and MCP', slug: 'architecture/learning/grpc-mcp' },
-                { label: 'Streaming protocols', slug: 'architecture/learning/streams' },
-                { label: 'AI assistant and AI Lab', slug: 'architecture/learning/ai-lab' },
-                { label: 'Shared features', slug: 'architecture/learning/shared-features' },
-                { label: 'Run the Quint models', slug: 'architecture/learning/model-checking' },
-              ],
-            },
-            { label: 'Shared protocol layer', slug: 'architecture/shared-protocol' },
-            { label: 'Security model', slug: 'architecture/security' },
-            {
-              label: 'Design decisions (ADRs)',
-              collapsed: true,
-              items: [
-                { label: 'ADR index', slug: 'architecture/adrs' },
-                {
-                  label: '0001 — Shared protocol layer',
-                  slug: 'architecture/adrs/0001-shared-protocol-layer',
-                },
-                { label: '0002 — Multi-tab store', slug: 'architecture/adrs/0002-multi-tab-store' },
-                {
-                  label: '0003 — Streaming + HTTP/2',
-                  slug: 'architecture/adrs/0003-streaming-and-http2',
-                },
-                {
-                  label: '0004 — Security hardening',
-                  slug: 'architecture/adrs/0004-security-hardening',
-                },
-                { label: '0005 — CLI runner', slug: 'architecture/adrs/0005-cli-runner' },
-                {
-                  label: '0006 — Connection + DNS hardening',
-                  slug: 'architecture/adrs/0006-connection-and-dns-hardening',
-                },
-                {
-                  label: '0007 — SecretRef pattern',
-                  slug: 'architecture/adrs/0007-secret-ref-pattern',
-                },
-                {
-                  label: '0008 — OpenCollection native format',
-                  slug: 'architecture/adrs/0008-opencollection-native-format',
-                },
-                {
-                  label: '0009 — Shared Hono app factory',
-                  slug: 'architecture/adrs/0009-shared-hono-app-factory',
-                },
-                {
-                  label: '0010 — AI assistant architecture',
-                  slug: 'architecture/adrs/0010-ai-assistant-architecture',
-                },
-                {
-                  label: '0011 — Restura as an MCP server',
-                  slug: 'architecture/adrs/0011-mcp-server-mode',
-                },
-                {
-                  label: '0012 — Capability matrix source of truth',
-                  slug: 'architecture/adrs/0012-capability-matrix-source-of-truth',
-                },
-                { label: '0013 — Hash routing', slug: 'architecture/adrs/0013-hash-routing' },
-                {
-                  label: '0014 — Zustand persistence',
-                  slug: 'architecture/adrs/0014-zustand-persistence',
-                },
-                {
-                  label: '0015 — QuickJS script sandbox',
-                  slug: 'architecture/adrs/0015-quickjs-script-sandbox',
-                },
-                {
-                  label: '0016 — Wire-level auth signing',
-                  slug: 'architecture/adrs/0016-wire-level-auth-signing',
-                },
-                {
-                  label: '0017 — Runtime platform detection',
-                  slug: 'architecture/adrs/0017-runtime-platform-detection',
-                },
-                {
-                  label: '0018 — Rate limiting strategy',
-                  slug: 'architecture/adrs/0018-rate-limiting-strategy',
-                },
-                {
-                  label: '0019 — Response viewer architecture',
-                  slug: 'architecture/adrs/0019-response-viewer-architecture',
-                },
-                {
-                  label: '0020 — AI Lab eval workbench',
-                  slug: 'architecture/adrs/0020-ai-lab-eval-workbench',
-                },
-                {
-                  label: '0021 — Maintenance harness',
-                  slug: 'architecture/adrs/0021-maintenance-harness',
-                },
-                {
-                  label: '0022 — gRPC over ConnectRPC',
-                  slug: 'architecture/adrs/0022-grpc-connectrpc-transport',
-                },
-                {
-                  label: '0023 — AI Lab http-exec',
-                  slug: 'architecture/adrs/0023-ai-lab-http-exec',
-                },
-                {
-                  label: '0024 — Browser capture extension',
-                  slug: 'architecture/adrs/0024-browser-capture-extension',
-                },
-                {
-                  label: '0025 — VS Code extension',
-                  slug: 'architecture/adrs/0025-vscode-extension',
-                },
-                {
-                  label: '0026 — Electron CSP + permission hardening',
-                  slug: 'architecture/adrs/0026-electron-csp-and-permission-hardening',
-                },
-                {
-                  label: '0027 — Telemetry + privacy-preserving usage',
-                  slug: 'architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics',
-                },
-                {
-                  label: '0028 — TypeScript architecture boundaries',
-                  slug: 'architecture/adrs/0028-typescript-architecture-boundaries',
-                },
-                {
-                  label: '0029 — Digest auth via challenge-retry',
-                  slug: 'architecture/adrs/0029-digest-auth-challenge-retry',
-                },
-                {
-                  label: '0030 — MCP stdio transport',
-                  slug: 'architecture/adrs/0030-mcp-stdio-transport',
-                },
-                {
-                  label: '0031 — MCP OAuth 2.1 in Electron main',
-                  slug: 'architecture/adrs/0031-mcp-oauth-in-electron-main',
-                },
-                {
-                  label: '0032 — Agent harness: evals first',
-                  slug: 'architecture/adrs/0032-agent-harness-evals-hooks-progressive-disclosure',
-                },
-                {
-                  label: '0033 — Evals gate harness changes',
-                  slug: 'architecture/adrs/0033-evals-gate-harness-changes',
-                },
-                {
-                  label: '0034 — Shared Postman parser',
-                  slug: 'architecture/adrs/0034-postman-shared-parser-and-sidecar',
-                },
-                {
-                  label: '0035 — Review depth tiers',
-                  slug: 'architecture/adrs/0035-review-depth-tiers-verification-and-review-md',
-                },
-                {
-                  label: '0036 — NTLM desktop handshake',
-                  slug: 'architecture/adrs/0036-ntlm-desktop-fetcher-handshake',
-                },
-                {
-                  label: '0037 — Agent Lab suites',
-                  slug: 'architecture/adrs/0037-agent-lab-suites-runtime-telemetry',
-                },
-                {
-                  label: '0038 — CLI judges and dataset evals',
-                  slug: 'architecture/adrs/0038-cli-judges-and-dataset-evals',
-                },
-                {
-                  label: '0039 — Variable token grammar',
-                  slug: 'architecture/adrs/0039-variable-token-grammar',
-                },
-                {
-                  label: '0040 — Random install ID',
-                  slug: 'architecture/adrs/0040-random-install-id-for-release-health',
-                },
-                {
-                  label: '0041 — Desktop MCP control server',
-                  slug: 'architecture/adrs/0041-mcp-control-server',
-                },
-                {
-                  label: '0042 — Rate-limit principal',
-                  slug: 'architecture/adrs/0042-rate-limit-principal-and-trusted-proxy',
-                },
-                {
-                  label: '0043 — Electron Git runtime hardening',
-                  slug: 'architecture/adrs/0043-electron-git-runtime-hardening',
-                },
-                {
-                  label: '0044 — Fail closed on store key',
-                  slug: 'architecture/adrs/0044-fail-closed-on-undecryptable-store-key',
-                },
-                {
-                  label: '0045 — Execution event schema',
-                  slug: 'architecture/adrs/0045-execution-event-schema',
-                },
-                {
-                  label: '0046 — Policy decision layer',
-                  slug: 'architecture/adrs/0046-policy-decision-layer',
-                },
-                {
-                  label: '0047 — Collection sync and sharing',
-                  slug: 'architecture/adrs/0047-collection-sync-and-sharing',
-                },
-              ],
-            },
-          ],
-        },
-        {
-          label: 'Testing & Quality',
-          collapsed: false,
-          items: [
-            { label: 'Overview', slug: 'testing/overview' },
-            { label: 'Local test stack', slug: 'testing/local-stack' },
-            { label: 'Unit & integration tests', slug: 'testing/unit-integration' },
-            { label: 'End-to-end tests', slug: 'testing/end-to-end' },
-            { label: 'Security tests', slug: 'testing/security' },
-            { label: 'Contract tests & CI', slug: 'testing/contract-and-ci' },
+            { label: 'Keyboard shortcuts', slug: 'guides/keyboard-shortcuts' },
           ],
         },
         {
@@ -426,19 +235,248 @@ export default defineConfig({
           label: 'Reference',
           items: [
             { label: 'Capability matrix', slug: 'reference/capability-matrix' },
-            { label: 'Docs for agents', slug: 'reference/agents' },
-            { label: 'API', slug: 'reference/api' },
             { label: 'CLI (restura-cli)', slug: 'reference/cli' },
+            { label: 'API', slug: 'reference/api' },
             { label: 'OpenCollection', slug: 'reference/opencollection' },
             { label: 'Postman compatibility', slug: 'reference/postman-compat' },
+            { label: 'Docs for agents', slug: 'reference/agents' },
           ],
         },
         {
-          label: 'Contributing',
-          collapsed: false,
+          label: 'Project',
           items: [
-            { label: 'Overview', slug: 'contributing/overview' },
+            { label: 'Roadmap', link: '/roadmap/' },
+            { label: 'Delivery plan', slug: 'overview/delivery-plan' },
+            { label: 'Releases ↗', link: 'https://github.com/dipjyotimetia/restura/releases' },
+          ],
+        },
+        {
+          label: 'For contributors',
+          collapsed: true,
+          items: [
+            { label: 'Contributing', slug: 'contributing/overview' },
             { label: 'Development setup', slug: 'contributing/dev-setup' },
+            {
+              label: 'Architecture',
+              items: [
+                { label: 'Overview', slug: 'architecture/overview' },
+                {
+                  label: 'Learn with state machines',
+                  collapsed: true,
+                  items: [
+                    { label: 'Learning map', slug: 'architecture/learning' },
+                    { label: 'HTTP and GraphQL', slug: 'architecture/learning/http-graphql' },
+                    { label: 'gRPC and MCP', slug: 'architecture/learning/grpc-mcp' },
+                    { label: 'Streaming protocols', slug: 'architecture/learning/streams' },
+                    { label: 'AI assistant and AI Lab', slug: 'architecture/learning/ai-lab' },
+                    { label: 'Shared features', slug: 'architecture/learning/shared-features' },
+                    { label: 'Run the Quint models', slug: 'architecture/learning/model-checking' },
+                  ],
+                },
+                { label: 'Shared protocol layer', slug: 'architecture/shared-protocol' },
+                { label: 'Security model', slug: 'architecture/security' },
+                {
+                  label: 'Design decisions (ADRs)',
+                  collapsed: true,
+                  items: [
+                    { label: 'ADR index', slug: 'architecture/adrs' },
+                    {
+                      label: '0001 — Shared protocol layer',
+                      slug: 'architecture/adrs/0001-shared-protocol-layer',
+                    },
+                    {
+                      label: '0002 — Multi-tab store',
+                      slug: 'architecture/adrs/0002-multi-tab-store',
+                    },
+                    {
+                      label: '0003 — Streaming + HTTP/2',
+                      slug: 'architecture/adrs/0003-streaming-and-http2',
+                    },
+                    {
+                      label: '0004 — Security hardening',
+                      slug: 'architecture/adrs/0004-security-hardening',
+                    },
+                    { label: '0005 — CLI runner', slug: 'architecture/adrs/0005-cli-runner' },
+                    {
+                      label: '0006 — Connection + DNS hardening',
+                      slug: 'architecture/adrs/0006-connection-and-dns-hardening',
+                    },
+                    {
+                      label: '0007 — SecretRef pattern',
+                      slug: 'architecture/adrs/0007-secret-ref-pattern',
+                    },
+                    {
+                      label: '0008 — OpenCollection native format',
+                      slug: 'architecture/adrs/0008-opencollection-native-format',
+                    },
+                    {
+                      label: '0009 — Shared Hono app factory',
+                      slug: 'architecture/adrs/0009-shared-hono-app-factory',
+                    },
+                    {
+                      label: '0010 — AI assistant architecture',
+                      slug: 'architecture/adrs/0010-ai-assistant-architecture',
+                    },
+                    {
+                      label: '0011 — Restura as an MCP server',
+                      slug: 'architecture/adrs/0011-mcp-server-mode',
+                    },
+                    {
+                      label: '0012 — Capability matrix source of truth',
+                      slug: 'architecture/adrs/0012-capability-matrix-source-of-truth',
+                    },
+                    { label: '0013 — Hash routing', slug: 'architecture/adrs/0013-hash-routing' },
+                    {
+                      label: '0014 — Zustand persistence',
+                      slug: 'architecture/adrs/0014-zustand-persistence',
+                    },
+                    {
+                      label: '0015 — QuickJS script sandbox',
+                      slug: 'architecture/adrs/0015-quickjs-script-sandbox',
+                    },
+                    {
+                      label: '0016 — Wire-level auth signing',
+                      slug: 'architecture/adrs/0016-wire-level-auth-signing',
+                    },
+                    {
+                      label: '0017 — Runtime platform detection',
+                      slug: 'architecture/adrs/0017-runtime-platform-detection',
+                    },
+                    {
+                      label: '0018 — Rate limiting strategy',
+                      slug: 'architecture/adrs/0018-rate-limiting-strategy',
+                    },
+                    {
+                      label: '0019 — Response viewer architecture',
+                      slug: 'architecture/adrs/0019-response-viewer-architecture',
+                    },
+                    {
+                      label: '0020 — AI Lab eval workbench',
+                      slug: 'architecture/adrs/0020-ai-lab-eval-workbench',
+                    },
+                    {
+                      label: '0021 — Maintenance harness',
+                      slug: 'architecture/adrs/0021-maintenance-harness',
+                    },
+                    {
+                      label: '0022 — gRPC over ConnectRPC',
+                      slug: 'architecture/adrs/0022-grpc-connectrpc-transport',
+                    },
+                    {
+                      label: '0023 — AI Lab http-exec',
+                      slug: 'architecture/adrs/0023-ai-lab-http-exec',
+                    },
+                    {
+                      label: '0024 — Browser capture extension',
+                      slug: 'architecture/adrs/0024-browser-capture-extension',
+                    },
+                    {
+                      label: '0025 — VS Code extension',
+                      slug: 'architecture/adrs/0025-vscode-extension',
+                    },
+                    {
+                      label: '0026 — Electron CSP + permission hardening',
+                      slug: 'architecture/adrs/0026-electron-csp-and-permission-hardening',
+                    },
+                    {
+                      label: '0027 — Telemetry + privacy-preserving usage',
+                      slug: 'architecture/adrs/0027-telemetry-and-privacy-preserving-usage-analytics',
+                    },
+                    {
+                      label: '0028 — TypeScript architecture boundaries',
+                      slug: 'architecture/adrs/0028-typescript-architecture-boundaries',
+                    },
+                    {
+                      label: '0029 — Digest auth via challenge-retry',
+                      slug: 'architecture/adrs/0029-digest-auth-challenge-retry',
+                    },
+                    {
+                      label: '0030 — MCP stdio transport',
+                      slug: 'architecture/adrs/0030-mcp-stdio-transport',
+                    },
+                    {
+                      label: '0031 — MCP OAuth 2.1 in Electron main',
+                      slug: 'architecture/adrs/0031-mcp-oauth-in-electron-main',
+                    },
+                    {
+                      label: '0032 — Agent harness: evals first',
+                      slug: 'architecture/adrs/0032-agent-harness-evals-hooks-progressive-disclosure',
+                    },
+                    {
+                      label: '0033 — Evals gate harness changes',
+                      slug: 'architecture/adrs/0033-evals-gate-harness-changes',
+                    },
+                    {
+                      label: '0034 — Shared Postman parser',
+                      slug: 'architecture/adrs/0034-postman-shared-parser-and-sidecar',
+                    },
+                    {
+                      label: '0035 — Review depth tiers',
+                      slug: 'architecture/adrs/0035-review-depth-tiers-verification-and-review-md',
+                    },
+                    {
+                      label: '0036 — NTLM desktop handshake',
+                      slug: 'architecture/adrs/0036-ntlm-desktop-fetcher-handshake',
+                    },
+                    {
+                      label: '0037 — Agent Lab suites',
+                      slug: 'architecture/adrs/0037-agent-lab-suites-runtime-telemetry',
+                    },
+                    {
+                      label: '0038 — CLI judges and dataset evals',
+                      slug: 'architecture/adrs/0038-cli-judges-and-dataset-evals',
+                    },
+                    {
+                      label: '0039 — Variable token grammar',
+                      slug: 'architecture/adrs/0039-variable-token-grammar',
+                    },
+                    {
+                      label: '0040 — Random install ID',
+                      slug: 'architecture/adrs/0040-random-install-id-for-release-health',
+                    },
+                    {
+                      label: '0041 — Desktop MCP control server',
+                      slug: 'architecture/adrs/0041-mcp-control-server',
+                    },
+                    {
+                      label: '0042 — Rate-limit principal',
+                      slug: 'architecture/adrs/0042-rate-limit-principal-and-trusted-proxy',
+                    },
+                    {
+                      label: '0043 — Electron Git runtime hardening',
+                      slug: 'architecture/adrs/0043-electron-git-runtime-hardening',
+                    },
+                    {
+                      label: '0044 — Fail closed on store key',
+                      slug: 'architecture/adrs/0044-fail-closed-on-undecryptable-store-key',
+                    },
+                    {
+                      label: '0045 — Execution event schema',
+                      slug: 'architecture/adrs/0045-execution-event-schema',
+                    },
+                    {
+                      label: '0046 — Policy decision layer',
+                      slug: 'architecture/adrs/0046-policy-decision-layer',
+                    },
+                    {
+                      label: '0047 — Collection sync and sharing',
+                      slug: 'architecture/adrs/0047-collection-sync-and-sharing',
+                    },
+                  ],
+                },
+              ],
+            },
+            {
+              label: 'Testing & quality',
+              items: [
+                { label: 'Overview', slug: 'testing/overview' },
+                { label: 'Local test stack', slug: 'testing/local-stack' },
+                { label: 'Unit & integration tests', slug: 'testing/unit-integration' },
+                { label: 'End-to-end tests', slug: 'testing/end-to-end' },
+                { label: 'Security tests', slug: 'testing/security' },
+                { label: 'Contract tests & CI', slug: 'testing/contract-and-ci' },
+              ],
+            },
           ],
         },
       ],

@@ -4,11 +4,39 @@ description: Unary and streaming RPCs over the Connect protocol on web and nativ
 ---
 
 import { Badge } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import grpcShot from '../../../assets/screenshots/app-grpc.webp';
+
+<Availability feature="grpc.basic" cli="yes" note="Client and bidi streams need desktop or the CLI" />
 
 You can call a gRPC service without installing `protoc`, `grpcurl`, or any other local toolchain. The web app speaks the **Connect protocol**. The desktop app speaks **native gRPC** over HTTP/2 and falls back to Connect when a server refuses native gRPC. On the web, **Auto** and **Connect** send JSON over Connect; pick the **gRPC-Web** wire protocol if you need binary protobuf there. On desktop, native gRPC and gRPC-Web are binary.
 
 <TryIt protocol="grpc" />
+
+## Example
+
+The echo server runs `echo.v1.EchoService` with reflection on. Enter the URL, click **Discover**, pick `UnaryEcho`, and send this message:
+
+```json title="Request message (echo.v1.EchoService/UnaryEcho)"
+{ "message": "hello", "count": 3 }
+```
+
+```json title="Response message (status OK)"
+{ "message": "echo: hello" }
+```
+
+On the web this goes out over the Connect protocol, so the same call works from `curl`:
+
+```bash
+curl https://echo.restura.dev/echo.v1.EchoService/UnaryEcho \
+  -H 'content-type: application/json' -H 'connect-protocol-version: 1' \
+  -d '{"message":"hello","count":3}'
+```
+
+
+<Screenshot src={grpcShot} alt="Restura web app: a gRPC unary call to echo.v1.EchoService/UnaryEcho, discovered by reflection, with a 200 OK response and trailers tab." caption="UnaryEcho after Discover. The method list comes from server reflection." />
 
 ## Discovering the service
 
@@ -55,8 +83,8 @@ Each snapshot records a content hash and the time it was captured. When you refl
 
 - **Unary**: request-response.
 - **Server streaming**: single request, streamed responses. Live updates land in the response panel.
-- **Client streaming**: multiple requests, single response. <Badge text="desktop only" variant="caution" /> It isn't available on the web target.
-- **Bidirectional streaming**: <Badge text="desktop only" variant="caution" /> It isn't available on the web target either. On the web the **Client** and **Bidi** method-type options are disabled with a *Desktop only* tooltip.
+- **Client streaming**: multiple requests, single response. It isn't available on the web target.
+- **Bidirectional streaming**: It isn't available on the web target either. On the web the **Client** and **Bidi** method-type options are disabled with a *Desktop only* tooltip.
 - **Sending stream messages**: while a client or bidirectional call is live on desktop, a message box next to **Invoke** sends messages and ends the client side. **Cmd/Ctrl+Enter** in the box sends the message; elsewhere, Cmd/Ctrl+Enter while a call is in flight cancels it. While any call (unary or streaming) is in flight, the **Invoke** button itself becomes **Cancel**.
 - **Stream tab**: appears once a call has streamed messages and holds the message log.
 - **Web stream tab**: for any non-unary method the request builder adds a **Web stream** tab with a separate message composer for streaming calls (send messages, end the client side, watch the log); Cmd/Ctrl+Enter there sends the message.
@@ -82,7 +110,7 @@ On desktop, a stream with no messages in either direction for 15 minutes is clos
 The request's **Settings** tab holds, besides the wire protocol:
 
 - **Retry policy**: max attempts (1 = no retry) and delay between attempts; a unary call or server stream that ends with a non-OK status runs again.
-- **Compression**: *Send gzip-compressed requests* wraps outbound frames in gzip. <Badge text="desktop only" variant="caution" /> The web build warns and ignores it.
+- **Compression**: *Send gzip-compressed requests* wraps outbound frames in gzip. The web build warns and ignores it.
 
 Retry policy and compression apply to sends from the request builder only. They aren't saved with the request or exported, and the collection runner doesn't use them.
 

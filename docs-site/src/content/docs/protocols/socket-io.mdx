@@ -3,12 +3,34 @@ title: Socket.IO
 description: Connect to a Socket.IO server, emit events, listen, and answer acks.
 ---
 
-import { Aside, Badge } from '@astrojs/starlight/components';
+import { Aside } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import socketioShot from '../../../assets/screenshots/app-socketio.webp';
+
+<Availability feature="socketio.basic" cli="no" />
 
 A plain WebSocket client can't talk to a Socket.IO server, because Socket.IO adds its own framing, namespaces, ack callbacks, and a long-polling fallback. Restura implements the Socket.IO protocol itself, so you can connect, emit, and answer acks directly.
 
 <TryIt protocol="socketio" />
+
+## Example
+
+There is no public Socket.IO echo, so this uses [echo-local](/testing/local-stack/). Start it with `npm run echo:local`, connect to `http://localhost:8086`, and emit an event. The default namespace sends every event back with `:echo` added to its name.
+
+```json title="Emit greet"
+{ "name": "Ada" }
+```
+
+```json title="Received greet:echo"
+{ "name": "Ada" }
+```
+
+Turn on **Ack** before you emit, and the server answers the ack instead, with `{ "ack": true, "original": { "name": "Ada" } }`.
+
+
+<Screenshot src={socketioShot} alt="Restura web app: a Socket.IO connection to echo-local on localhost:8086 with emitted events and their :echo replies in the event log." caption="Emitted events and their echoes in the event log." />
 
 ## What works
 
@@ -39,7 +61,7 @@ Socket.IO authenticates at the handshake, not per event, and Restura exposes eve
 
 - **Auth payload**: sent in the handshake's `auth` field (`io(url, { auth: {...} })`), either as key/value pairs or as a JSON object (use JSON mode for nested payloads and to pull a token from `{{variables}}`). This is the usual place for a token, such as `{ token: 'Bearer xyz' }`, which the server checks in an `io.use()` middleware.
 - **Query parameters**: appended to the connection URL, for servers that read credentials off the query string instead.
-- **Custom headers (`extraHeaders`)** on the initial HTTP handshake request. <Badge text="desktop only" variant="caution" /> in practice: browsers silently drop `extraHeaders` on the WebSocket transport, so the web build only delivers them if you force the **polling** transport. The desktop app applies them on every transport because the handshake runs in the Electron main process, not the browser. The [WebSocket protocol](/protocols/websocket/) page describes the same pattern.
+- **Custom headers (`extraHeaders`)** on the initial HTTP handshake request. in practice: browsers silently drop `extraHeaders` on the WebSocket transport, so the web build only delivers them if you force the **polling** transport. The desktop app applies them on every transport because the handshake runs in the Electron main process, not the browser. The [WebSocket protocol](/protocols/websocket/) page describes the same pattern.
 - There's no Socket.IO-specific OAuth, SigV4, or mTLS flow. Pass a bearer token in the auth payload, in whatever shape your server's `io.use()` middleware expects.
 
 <Aside type="caution">
@@ -60,7 +82,7 @@ Both builds cap **incoming events at 1 MiB**, matching the WebSocket client: a l
 
 **Save to Collection** stores the connection as a collection item that you can reopen from the sidebar, where it shows an **SIO** badge. The item holds the URL, namespace, path, transports, handshake auth (key/value rows or the JSON payload, with the selected mode), query and header rows, reconnect options (attempts, delay, max delay, randomization), timeout, force new, emit options (volatile, compress, ack timeout), the emit you're composing, and your saved emits; see [WebSocket and Socket.IO connections](/guides/collections/#websocket-and-socketio-connections). It isn't run by the collection runner or the CLI. The rows are stored like the live connection keeps them (not as keychain handles); on export with secrets excluded every literal handshake `auth` value, credential-named query / header values and URL credentials are blanked. For a JSON auth payload that means every literal value at any depth (strings, numbers, booleans) becomes `""` while keys, structure and `{{variable}}` references are kept; a payload that isn't valid JSON is blanked entirely. Emit payloads are not redacted.
 
-## Gotchas
+## Things to know
 
 <Aside type="note">
 Reconnection settings (attempts, delay) only apply if **auto-reconnect** is on. A manual disconnect never reconnects, regardless of that setting.

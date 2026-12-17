@@ -1,0 +1,47 @@
+---
+/**
+ * "Works on" strip under a page title. Web and Desktop come from the
+ * capability data (src/lib/shared/capabilities.ts via capabilities.json), so
+ * the strip can't drift from the matrix. Self-hosted serves the same browser
+ * app as the web build, so it follows Web. The CLI is passed in, because the
+ * CLI's protocol support is not part of the capability data.
+ */
+import { capability } from '../data/capabilities';
+
+type State = 'yes' | 'no' | 'partial';
+
+interface Props {
+  /** A capability key, such as `kafka.basic`. */
+  feature: string;
+  /** Whether `restura run` runs this. Leave out where the CLI doesn't apply. */
+  cli?: State;
+  /** A short qualifier after the strip, such as "Client and bidi streams on desktop". */
+  note?: string;
+}
+
+const { feature, cli, note } = Astro.props;
+const row = capability(feature);
+const on = (value: boolean): State => (value ? 'yes' : 'no');
+const items: { label: string; state: State }[] = [
+  { label: 'Web', state: on(row.web) },
+  { label: 'Desktop', state: on(row.desktop) },
+  { label: 'Self-hosted', state: on(row.web) },
+  ...(cli ? [{ label: 'CLI', state: cli }] : []),
+];
+const describe = (state: State) =>
+  state === 'yes' ? 'supported' : state === 'partial' ? 'partly supported' : 'not supported';
+---
+
+<ul class="availability not-content" aria-label="Where this works">
+  <li class="availability-label" aria-hidden="true">Works on</li>
+  {items.map(({ label, state }) => (
+    <li data-state={state}>
+      {label}
+      <span class="sr-only">: {describe(state)}</span>
+    </li>
+  ))}
+  {note && <li class="availability-label">{note}</li>}
+  <li class="availability-label">
+    <a href={`/reference/capability-matrix/#cap-${feature}`}>Details</a>
+  </li>
+</ul>

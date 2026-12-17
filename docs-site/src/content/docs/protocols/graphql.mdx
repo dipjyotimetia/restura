@@ -4,11 +4,49 @@ description: Query builder with schema introspection, schema import, multi-opera
 ---
 
 import { Aside } from '@astrojs/starlight/components';
+import Availability from '../../../components/Availability.astro';
 import TryIt from '../../../components/TryIt.astro';
+import Screenshot from '../../../components/Screenshot.astro';
+import graphqlShot from '../../../assets/screenshots/app-graphql.webp';
+
+<Availability feature="graphql.basic" cli="yes" />
 
 GraphQL requests travel over HTTP, but the editor understands GraphQL. It introspects the endpoint, completes fields from the schema, and runs subscriptions over WebSocket (`graphql-transport-ws` or legacy Apollo `subscriptions-transport-ws`) or Server-Sent Events (`graphql-sse`).
 
 <TryIt protocol="graphql" />
+
+## Example
+
+The echo server has one query, `echo`, that returns the message you pass in. Paste the query into the editor and the variables into the **Variables** pane.
+
+```graphql title="Query"
+query Echo($message: String!) {
+  echo(message: $message) {
+    message
+    operation
+    timestamp
+  }
+}
+```
+
+```json title="Variables"
+{ "message": "hello" }
+```
+
+```json title="Response"
+{
+  "data": {
+    "echo": {
+      "message": "hello",
+      "operation": "query",
+      "timestamp": "2026-12-17T05:09:28.747Z"
+    }
+  }
+}
+```
+
+
+<Screenshot src={graphqlShot} alt="Restura web app: a GraphQL query editor with a variables panel and the JSON data response." caption="The query editor with its variables pane, and the response on the right." />
 
 ## What works
 

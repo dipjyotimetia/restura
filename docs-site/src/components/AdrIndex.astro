@@ -1,0 +1,154 @@
+---
+/**
+ * The ADR index table. Reads every ADR page so the list, status and date
+ * stay in step with the records themselves: a new ADR file shows up here
+ * without editing this page.
+ */
+const files = import.meta.glob('../content/docs/architecture/adrs/*.mdx', {
+  query: '?raw',
+  import: 'default',
+  eager: true,
+}) as Record<string, string>;
+
+interface AdrRow {
+  number: string;
+  slug: string;
+  title: string;
+  summary: string;
+  status: string;
+  tone: string;
+  date: string;
+}
+
+function field(source: string, name: string): string {
+  const match = source.match(new RegExp(`^${name}:\\s*(.+)$`, 'm'));
+  return match?.[1] ? match[1].trim().replace(/^['"]|['"]$/g, '') : '';
+}
+
+const rows: AdrRow[] = Object.entries(files)
+  .map(([path, source]) => {
+    const slug = (path.split('/').pop() ?? '').replace(/\.mdx$/, '');
+    const number = slug.slice(0, 4);
+    const badge = source.match(/<Badge text="([^"]+)"(?: variant="([a-z]+)")?/);
+    const badgeText = badge?.[1] ?? '';
+    const status = badgeText.split('·')[0]?.trim() || 'Unknown';
+    const date = badgeText.match(/\d{4}-\d{2}-\d{2}/)?.[0] ?? '';
+    const title = field(source, 'title').replace(/^ADR \d{4}\s*[—:-]\s*/, '');
+    return {
+      number,
+      slug,
+      title,
+      summary: field(source, 'description'),
+      status,
+      tone: badge?.[2] ?? 'default',
+      date,
+    };
+  })
+  .sort((a, b) => b.number.localeCompare(a.number));
+---
+
+<table class="adr-index">
+  <thead>
+    <tr>
+      <th scope="col">ADR</th>
+      <th scope="col">Decision</th>
+      <th scope="col">Status</th>
+      <th scope="col">Date</th>
+    </tr>
+  </thead>
+  <tbody>
+    {
+      rows.map((row) => (
+        <tr>
+          <td class="adr-number">{row.number}</td>
+          <td>
+            <a href={`/architecture/adrs/${row.slug}/`}>{row.title}</a>
+            {row.summary && <span class="adr-summary">{row.summary}</span>}
+          </td>
+          <td>
+            <span class={`adr-status adr-status-${row.tone}`}>{row.status}</span>
+          </td>
+          <td class="adr-date">{row.date && <time datetime={row.date}>{row.date}</time>}</td>
+        </tr>
+      ))
+    }
+  </tbody>
+</table>
+
+<style>
+  .adr-index {
+    display: table;
+    inline-size: 100%;
+    table-layout: fixed;
+  }
+  .adr-index th:nth-child(1) {
+    inline-size: 4.25rem;
+  }
+  .adr-index th:nth-child(3) {
+    inline-size: 7.5rem;
+  }
+  .adr-index th:nth-child(4) {
+    inline-size: 7.25rem;
+  }
+  .adr-index td {
+    vertical-align: top;
+  }
+  .adr-number,
+  .adr-date {
+    font-family: var(--sl-font-mono);
+    font-size: var(--sl-text-sm);
+    white-space: nowrap;
+    color: var(--sl-color-gray-2);
+  }
+  .adr-index a {
+    font-weight: 600;
+  }
+  .adr-summary {
+    display: block;
+    margin-top: 0.15rem;
+    font-size: var(--sl-text-sm);
+    color: var(--sl-color-gray-3);
+  }
+  .adr-status {
+    display: inline-block;
+    font-size: 0.78rem;
+    font-weight: 600;
+    padding: 0.05rem 0.45rem;
+    border-radius: 0.3rem;
+    white-space: nowrap;
+    background: var(--surface-sunken);
+  }
+  .adr-status-success {
+    background: rgb(34 160 90 / 0.14);
+    color: rgb(18 112 60);
+  }
+  .adr-status-caution {
+    background: rgb(214 140 20 / 0.16);
+    color: rgb(140 84 0);
+  }
+  .adr-status-note {
+    background: rgb(46 145 255 / 0.14);
+    color: rgb(30 90 180);
+  }
+  :global([data-theme='dark']) .adr-status-success {
+    color: rgb(120 220 160);
+  }
+  :global([data-theme='dark']) .adr-status-caution {
+    color: rgb(250 196 100);
+  }
+  :global([data-theme='dark']) .adr-status-note {
+    color: rgb(140 190 255);
+  }
+  @media (max-width: 40rem) {
+    .adr-index th:nth-child(1) {
+      inline-size: 4rem;
+    }
+    .adr-index th:nth-child(3) {
+      inline-size: 6.25rem;
+    }
+    .adr-index th:nth-child(4),
+    .adr-index td:nth-child(4) {
+      display: none;
+    }
+  }
+</style>
