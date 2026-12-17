@@ -33,7 +33,7 @@
     "@astrojs/mdx": "^8.1.6",
     "@astrojs/starlight": "^0.43.2",
     "@fontsource-variable/geist": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
+    "@fontsource/jetbrains-mono": "^5.3.1",
     "astro": "^7.4.14",
     "astro-mermaid": "^2.2.2",
     "mermaid": "^12.4.1",

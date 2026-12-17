@@ -1,9 +1,10 @@
-/* Geist Variable and JetBrains Mono Variable are the app's typefaces
+/* Geist Variable and JetBrains Mono are the app's typefaces
    (src/styles/globals.css). Both ship with the site through Starlight's
    customCss bundle, so readers never fall back to a system monospace.
    The imports must precede all rules below. */
 @import "@fontsource-variable/geist";
-@import "@fontsource-variable/jetbrains-mono";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/600.css";
 
 /* =========================================================================
    Restura Docs design system
@@ -33,7 +34,7 @@
   --sl-font:
     "Geist Variable", Geist, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --sl-font-mono:
-    "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
+    "JetBrains Mono", ui-monospace, Menlo, Consolas, monospace;
 
   /* Type scale: one step between levels, so a page reads as a document
      rather than a stack of slides. */
