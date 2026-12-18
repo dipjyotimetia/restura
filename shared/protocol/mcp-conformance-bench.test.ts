@@ -464,3 +464,45 @@ describe('runMcpConformance with error probes', () => {
     expect(conformanceReportToMarkdown(off)).not.toContain('Error probes');
   });
 });
+
+describe('MCP 2026-07-28 sessions (tasks are an extension there)', () => {
+  it('still checks tool names but not core task support', () => {
+    const c = collector();
+    const raw = [
+      { name: 'bad name', execution: { taskSupport: 'required' } },
+      { name: 'odd', execution: { taskSupport: 'sometimes' } },
+      { name: 'junk', execution: 'x' },
+    ];
+    const taskOnly = checkToolExtras(raw, {}, c.add, '2026-07-28');
+    expect(c.found).toEqual([
+      { severity: 'warning', code: 'tools.name-format', subject: 'bad name' },
+    ]);
+    // A tool that needs a task still is not sent a plain invalid-arguments call.
+    expect([...taskOnly]).toEqual(['bad name']);
+    const legacy = collector();
+    checkToolExtras(raw, {}, legacy.add, '2025-11-25');
+    expect(legacy.codes()).toEqual([
+      'tools.name-format',
+      'tasks.tool-calls-not-declared',
+      'tools.task-support-invalid',
+      'tools.execution-malformed',
+    ]);
+  });
+
+  it('skips the core task probes but keeps the error-handling probes', async () => {
+    const calls: Array<{ method: string; params: unknown }> = [];
+    const c = collector();
+    const modern = {
+      ...session(
+        (method) => (method === 'tools/call' ? { content: [], isError: true } : {}),
+        calls
+      ),
+      protocolVersion: '2026-07-28',
+    };
+    await probe(modern, { tasks: {}, tools: {} }, [tool('lookup')], 'read-only', new Set(), c.add);
+    const methods = calls.map((x) => x.method);
+    expect(methods.some((m) => m.startsWith('tasks/'))).toBe(false);
+    expect(methods.filter((m) => m === 'tools/call')).toHaveLength(2);
+    expect(c.codes()).toEqual(['tools.unknown-tool-not-protocol-error']);
+  });
+});

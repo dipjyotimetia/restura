@@ -484,7 +484,7 @@ restura mcp conformance https://mcp.example.test/mcp \
 | `--eras <list>`            | `legacy,modern`   | Eras to test (`legacy` alone by default over `http-sse`).                                                          |
 | `--sample-calls <mode>`    | `off`             | `off`; `read-only` calls tools annotated `readOnlyHint`; `selected` also calls each `--approve-tool`.               |
 | `--approve-tool <name>`    |                   | Non-read-only tool you approve calling (repeatable, needs `--sample-calls selected`). Destructive tools are never called. |
-| `--error-probes`           | off               | Also probe error handling: an unknown tool, unknown task ids and (with `--sample-calls`) calls missing required arguments. |
+| `--error-probes`           | off               | Also probe error handling: an unknown tool, unknown task ids (2025-11-25 sessions only) and (with `--sample-calls`) calls missing required arguments. |
 | `-H, --header <h>`         |                   | `"Name: value"` request header (repeatable).                                                                        |
 | `--header-env <spec>`      |                   | `"Name=ENV_VAR"`: header value read from the environment, keeping secrets out of argv (repeatable).                  |
 | `--format <f>`             | `markdown`        | `markdown` or `json`.                                                                                               |

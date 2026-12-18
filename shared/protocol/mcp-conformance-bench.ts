@@ -1,13 +1,17 @@
 /**
  * MCP server test bench: spec checks the base conformance run (#911) leaves
- * out, from MCP 2025-11-25.
+ * out, from MCP 2025-11-25 and the current revision, 2026-07-28.
  *
- *  - Tool names: 1-128 chars of A-Z a-z 0-9 _ - . (Server > Tools > Tool Names).
- *  - Tasks (experimental): `execution.taskSupport` values, tools that need
- *    tasks on a server that does not offer them, and the task methods' error
- *    codes for an unknown task id (-32602).
- *  - Error handling: an unknown tool is a protocol error (-32602), and invalid
- *    arguments are a tool execution error (`isError: true`) a model can read.
+ *  - Tool names: 1-128 chars of A-Z a-z 0-9 _ - . (Server > Tools > Tool Names;
+ *    the same rule in both revisions).
+ *  - Tasks (2025-11-25 sessions only): `execution.taskSupport` values, tools
+ *    that need tasks on a server that does not offer them, and the task
+ *    methods' error codes for an unknown task id (-32602). 2026-07-28 moved
+ *    tasks out of the core into the `io.modelcontextprotocol/tasks` extension
+ *    (no `capabilities.tasks`, no `tasks/list`), so these checks do not apply.
+ *  - Error handling (both revisions): an unknown tool is a protocol error
+ *    (-32602), and invalid arguments are a tool execution error
+ *    (`isError: true`) a model can read.
  *
  * Unknown-tool and unknown-task probes use random names and ids, so they
  * never reach a real tool or task. The invalid-arguments probe calls only
@@ -35,6 +39,13 @@ const MAX_INVALID_ARG_PROBES = 5;
 const MAX_TASK_ITEM_CHECKS = 20;
 /** The revision that made input validation errors tool results (`isError`), not -32602. */
 const TOOL_ERROR_REVISION = '2025-11-25';
+/** The revision that moved tasks from the core protocol into an extension. */
+const TASKS_EXTENSION_REVISION = '2026-07-28';
+
+/** Whether a session runs the core (2025-11-25) tasks that these checks grade. */
+function hasCoreTasks(protocolVersion: string): boolean {
+  return protocolVersion < TASKS_EXTENSION_REVISION;
+}
 
 /** Whether the server lets clients run `tools/call` as a task. */
 function serverRunsToolTasks(caps: Record<string, unknown> | undefined): boolean {
@@ -51,8 +62,10 @@ function serverRunsToolTasks(caps: Record<string, unknown> | undefined): boolean
 export function checkToolExtras(
   raw: unknown[],
   caps: Record<string, unknown> | undefined,
-  add: Add
+  add: Add,
+  protocolVersion = ''
 ): Set<string> {
+  const coreTasks = hasCoreTasks(protocolVersion);
   const toolTasks = serverRunsToolTasks(caps);
   const taskOnly = new Set<string>();
   for (const entry of raw) {
@@ -68,12 +81,14 @@ export function checkToolExtras(
     }
     if (!('execution' in entry)) continue;
     if (!isRecord(entry.execution)) {
+      if (!coreTasks) continue;
       add('error', 'tools.execution-malformed', 'execution must be an object', name);
       continue;
     }
     const support = entry.execution.taskSupport;
     if (support === 'required') taskOnly.add(name);
-    if (support === undefined) continue;
+    // Tasks became an extension in 2026-07-28: the core capability checks below no longer apply.
+    if (support === undefined || !coreTasks) continue;
     if (typeof support !== 'string' || !TASK_SUPPORT.has(support)) {
       add(
         'error',
@@ -262,7 +277,9 @@ export async function probeServerErrors(
   const live: Add = (...finding) => {
     if (!opts.signal?.aborted) add(...finding);
   };
-  if ('tasks' in caps) await probeTasks(session, caps.tasks, live);
+  if ('tasks' in caps && hasCoreTasks(session.protocolVersion)) {
+    await probeTasks(session, caps.tasks, live);
+  }
   if (!('tools' in caps) || opts.signal?.aborted) return;
   await probeUnknownTool(session, live);
   // Earlier revisions answered invalid arguments with -32602; only grade the current rule.

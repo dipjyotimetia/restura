@@ -601,7 +601,7 @@ async function runEra(
       const raw = await listAll(session, 'tools/list', 'tools', opts.maxPages, add);
       if (raw) {
         fullTools = checkTools(raw, add);
-        taskOnly = checkToolExtras(raw, caps, add);
+        taskOnly = checkToolExtras(raw, caps, add, session.protocolVersion);
         result.listing.tools = fullTools.map(snapshotTool);
       }
     }
