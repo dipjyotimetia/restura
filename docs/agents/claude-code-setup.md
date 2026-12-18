@@ -58,7 +58,7 @@ list, or your entries replace the built-in ones.
   `docker *` to `sandbox.excludedCommands`.
 - Optional: put `"Bash(git push *)"` in your own `permissions.ask` to approve every push.
   Do not put it in the repo's settings, or cloud sessions stall waiting for you.
-- Remove stale allow rules in `.claude/settings.local.json` that predate auto mode:
+- Remove stale allow rules in your local settings file (settings.local.json, gitignored) that predate auto mode:
   a specific rule such as `Bash(git push *)` skips the classifier and also matches
   `git push --force`.
 - Check the result with `/permissions` in a new session.
