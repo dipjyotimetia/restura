@@ -6,6 +6,7 @@ import {
   executeArazzoWorkflow,
 } from '../executor';
 import { createInMemoryMessageBus } from '../memory-bus';
+import { createBufferedSubscription, MAX_BUFFERED_MESSAGES } from '../messages';
 import type { ArazzoLoadedSource } from '../sources';
 import { fakeHttp, json, loadFixture, loadSources, petCouponsRunnable } from './helpers';
 
@@ -561,7 +562,6 @@ describe('Arazzo executor: control flow', () => {
 
 describe('Arazzo message buffer', () => {
   it('drops the oldest unmatched message on a busy channel instead of failing', async () => {
-    const { createBufferedSubscription, MAX_BUFFERED_MESSAGES } = await import('../messages');
     const buffered = createBufferedSubscription(() => undefined);
     for (let i = 0; i <= MAX_BUFFERED_MESSAGES + 10; i += 1) {
       buffered.push({ headers: {}, payload: i });
