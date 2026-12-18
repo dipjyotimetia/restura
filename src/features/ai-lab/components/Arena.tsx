@@ -144,7 +144,13 @@ export function Arena() {
   }, [activeRun]);
 
   const judgeIsContestant = !!draft.judgeKey && selectedSet.has(draft.judgeKey);
-  const canRun = !!draft.datasetId && selectedSet.size >= 2 && !!draft.judgeKey && !running;
+  // Same rule as Evals (judgePolicy): a judge never grades its own answers.
+  const canRun =
+    !!draft.datasetId &&
+    selectedSet.size >= 2 &&
+    !!draft.judgeKey &&
+    !judgeIsContestant &&
+    !running;
   const estimatedMatches = (() => {
     const cases = datasets[draft.datasetId]?.cases.length ?? 0;
     return cases * ((selectedSet.size * (selectedSet.size - 1)) / 2);
@@ -155,7 +161,9 @@ export function Arena() {
       ? 'Select at least two contestant models.'
       : !draft.judgeKey
         ? 'Pick a judge model.'
-        : null;
+        : judgeIsContestant
+          ? 'The judge is also a contestant. Pick a judge that is not competing.'
+          : null;
 
   return (
     <>
@@ -218,10 +226,10 @@ export function Arena() {
               </SelectContent>
             </Select>
             {judgeIsContestant && (
-              <p className="flex items-start gap-1.5 text-sp-11 text-warning">
+              <p className="flex items-start gap-1.5 text-sp-11 text-destructive">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                The judge is also a contestant — models tend to prefer their own outputs, which
-                skews the ranking. Prefer a neutral judge.
+                The judge is also a contestant. Models tend to prefer their own answers, so Arena
+                and Evals both refuse a judge that is being tested. Pick a different judge.
               </p>
             )}
           </div>

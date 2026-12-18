@@ -9,6 +9,7 @@ import { completeWithRetry } from '@/lib/shared/completeRetry';
 import type { AiLabProviderConfig, ArenaRunStatus, Dataset, ModelRef } from '../types';
 import { runPool } from './concurrencyPool';
 import type { PairwiseMatch } from './elo';
+import { sameModelRef, selfJudgingMessage } from './judgePolicy';
 import { completeLlm, type LlmCallSpec, type LlmChatMessage, specFor } from './llmClient';
 
 export interface ArenaInput {
@@ -93,6 +94,9 @@ export async function runArena(
     if (!input.providers[m.providerConfigId]) {
       throw new Error(`Provider config for contestant "${modelKeyOf(m)}" no longer exists.`);
     }
+  }
+  if (input.models.some((model) => sameModelRef(model, input.judgeModel))) {
+    throw new Error(selfJudgingMessage(input.judgeModel));
   }
   if (!input.providers[input.judgeModel.providerConfigId]) {
     throw new Error(
