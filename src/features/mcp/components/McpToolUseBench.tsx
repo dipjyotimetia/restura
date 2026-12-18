@@ -124,6 +124,8 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
     setProbesFor(toolKey);
     setProbes([]);
     setReport(null);
+    // A run for the old list must not land its probes or report on the new one.
+    abortRef.current?.abort();
   }
 
   if (!hasCapability('aiLab.basic')) return null;

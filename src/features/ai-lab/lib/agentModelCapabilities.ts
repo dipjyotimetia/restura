@@ -104,17 +104,10 @@ const EFFORT_PROVIDERS: ReadonlySet<Provider> = new Set([
  * model data says: effort where the route sends it, and a structured-output
  * schema where the provider enforces it strictly.
  */
-function withWireControls(
-  provider: Provider,
-  capabilities: ModelCapabilities,
-  userStructuredOutput?: boolean
-): ModelCapabilities {
+function withWireControls(provider: Provider, capabilities: ModelCapabilities): ModelCapabilities {
   return {
     ...capabilities,
-    // A user override can turn structured output off, never on past what the wire enforces.
-    structuredOutput:
-      userStructuredOutput !== false &&
-      (capabilities.structuredOutput || judgeVerdictFormat(provider) === 'schema'),
+    structuredOutput: capabilities.structuredOutput || judgeVerdictFormat(provider) === 'schema',
     reasoning: capabilities.reasoning || EFFORT_PROVIDERS.has(provider),
   };
 }
@@ -142,11 +135,7 @@ export function capabilitiesForDesktopModel(
   const override = config.capabilityOverrides?.[model];
   if (override) {
     return {
-      capabilities: withWireControls(
-        config.provider,
-        normalizeDesktopCapabilities(override),
-        typeof override.structuredOutput === 'boolean' ? override.structuredOutput : undefined
-      ),
+      capabilities: withWireControls(config.provider, normalizeDesktopCapabilities(override)),
       assertedByUser: true,
       provenance: { source: 'user-override' },
     };

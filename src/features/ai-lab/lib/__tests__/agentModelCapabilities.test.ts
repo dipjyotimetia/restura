@@ -52,8 +52,9 @@ describe('desktop model capability negotiation', () => {
     });
   });
 
-  it('lets a user override turn structured output off on a schema provider', () => {
-    const off = capabilitiesForDesktopModel(
+  it('keeps the schema-enforcing wire for a provider whatever a saved override says', () => {
+    // Saved overrides always carry structuredOutput: false (the editor cannot assert it).
+    const result = capabilitiesForDesktopModel(
       config({
         provider: 'openai',
         models: ['gpt'],
@@ -61,16 +62,7 @@ describe('desktop model capability negotiation', () => {
       }),
       'gpt'
     );
-    expect(off.capabilities.structuredOutput).toBe(false);
-    const on = capabilitiesForDesktopModel(
-      config({
-        provider: 'openai',
-        models: ['gpt'],
-        capabilityOverrides: { gpt: { ...TOOL_CAPABILITIES, structuredOutput: true } },
-      }),
-      'gpt'
-    );
-    expect(on.capabilities.structuredOutput).toBe(true);
+    expect(result.capabilities).toMatchObject({ toolCalling: true, structuredOutput: true });
   });
 
   it('uses only discovered model-specific capability metadata', () => {

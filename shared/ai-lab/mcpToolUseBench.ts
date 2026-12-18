@@ -254,7 +254,11 @@ async function scoreOne(
   const usage = res.usage;
   const scored = (result: ToolUseProbeResult) => ({ result, usage, answered: true as const });
   if (!res.ok) {
-    return scored({ ...probe, outcome: 'error', error: res.error?.message ?? 'Model call failed' });
+    // A refused call bills nothing we can see: leave it out of the cost, like a thrown one.
+    return {
+      result: { ...probe, outcome: 'error', error: res.error?.message ?? 'Model call failed' },
+      usage,
+    };
   }
   // A reply cut off at the output limit drops its tool calls: not the model's choice.
   if (res.stopReason === 'max_tokens') {

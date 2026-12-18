@@ -36,7 +36,7 @@ export function wireControls(request: GenerationRequest): {
     ...(effort && effort !== 'none' ? { effort } : {}),
     ...(request.structuredOutput
       ? {
-          // The runner validates the reply against the full schema afterwards.
+          // Strict and bound-free so every schema route accepts it; the caller checks the reply.
           responseSchema: {
             name: 'agent_output',
             schema: wireSafeSchema(request.structuredOutput) as Record<string, unknown>,

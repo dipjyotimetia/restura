@@ -78,9 +78,9 @@ export async function runBatch(
   const pollMs = options.pollMs ?? BATCH_POLL_MS;
   const wait = () => sleep(pollMs, signal);
   const batchId = await transport.submit(items, signal);
-  options.onStatus?.({ state: 'running', total: items.length, done: 0, failed: 0 });
   let ended = false;
   try {
+    options.onStatus?.({ state: 'running', total: items.length, done: 0, failed: 0 });
     // Submit can resolve after a cancel: the batch exists, so stop it below.
     signal.throwIfAborted();
     for (;;) {

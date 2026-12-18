@@ -26,6 +26,9 @@ export function judgeVerdictFormat(provider: Provider | undefined): JudgeVerdict
   return provider && STRICT_SCHEMA_PROVIDERS.has(provider) ? 'schema' : 'tool';
 }
 
+/** Keywords whose value maps names to subschemas (names are not keywords). */
+const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs', 'definitions']);
+
 /**
  * Strict form of a tool's input schema: every object closes its properties and
  * requires all of them, which OpenAI strict mode and Anthropic structured
@@ -36,7 +39,16 @@ export function strictSchema(schema: unknown): unknown {
   if (!schema || typeof schema !== 'object') return schema;
   const out: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(schema as Record<string, unknown>)) {
-    out[key] = key === 'enum' || key === 'required' ? value : strictSchema(value);
+    if (key === 'enum' || key === 'required' || key === 'const') out[key] = value;
+    else if (SCHEMA_MAPS.has(key) && value && typeof value === 'object' && !Array.isArray(value)) {
+      // Property names are not keywords: a property called "required" is still a schema.
+      out[key] = Object.fromEntries(
+        Object.entries(value as Record<string, unknown>).map(([name, sub]) => [
+          name,
+          strictSchema(sub),
+        ])
+      );
+    } else out[key] = strictSchema(value);
   }
   if (out.type === 'object' && out.properties && typeof out.properties === 'object') {
     out.required = Object.keys(out.properties as Record<string, unknown>);
@@ -56,9 +68,6 @@ const UNSUPPORTED_BOUNDS = new Set([
   'maxLength',
   'maxItems',
 ]);
-
-/** Keywords whose value maps names to subschemas (names are not keywords). */
-const SCHEMA_MAPS = new Set(['properties', 'patternProperties', '$defs', 'definitions']);
 
 function dropBounds(schema: unknown): unknown {
   if (Array.isArray(schema)) return schema.map(dropBounds);
@@ -91,8 +100,8 @@ function dropBounds(schema: unknown): unknown {
 /**
  * A schema every structured-output route accepts: strict (every property
  * required, no extra properties) for OpenAI and Azure, without the bounds
- * Anthropic rejects. The caller still validates the reply against its own,
- * full schema.
+ * Anthropic rejects. Callers check the reply themselves (the agent judge
+ * range-checks its score).
  */
 export function wireSafeSchema(schema: unknown): unknown {
   return strictSchema(dropBounds(schema));

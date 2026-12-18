@@ -65,6 +65,29 @@ describe('strictSchema', () => {
   });
 });
 
+describe('strictSchema property names', () => {
+  it('treats properties named like keywords as schemas', () => {
+    expect(
+      strictSchema({
+        type: 'object',
+        properties: { required: { type: 'object', properties: { x: { type: 'string' } } } },
+      })
+    ).toEqual({
+      type: 'object',
+      properties: {
+        required: {
+          type: 'object',
+          properties: { x: { type: 'string' } },
+          required: ['x'],
+          additionalProperties: false,
+        },
+      },
+      required: ['required'],
+      additionalProperties: false,
+    });
+  });
+});
+
 describe('judgeCallArgs', () => {
   const tool = {
     name: 'submit_x',
