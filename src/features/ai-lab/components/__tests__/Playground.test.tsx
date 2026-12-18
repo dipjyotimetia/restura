@@ -170,6 +170,25 @@ describe('Playground run results', () => {
     expect(screen.getByRole('button', { name: /^Run on 1 model/ })).toBeEnabled();
   });
 
+  it("sends a follow-up with each model's own earlier answer", async () => {
+    render(<Playground />);
+    await runAndStart();
+    act(() => {
+      starts[0]!.handlers.onChunk({ type: 'delta', text: 'Caches keep copies.' });
+      starts[0]!.handlers.onEnd('done');
+    });
+    const box = await screen.findByLabelText(/Follow-up to 1 model/);
+    fireEvent.change(box, { target: { value: 'Shorter please' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await waitFor(() => expect(starts).toHaveLength(2));
+    expect(starts[1]!.spec.messages).toEqual([
+      { role: 'system', content: 'Be brief.' },
+      { role: 'user', content: 'Explain caching.' },
+      { role: 'assistant', content: 'Caches keep copies.' },
+      { role: 'user', content: 'Shorter please' },
+    ]);
+  });
+
   it('omits the system message when the system prompt is blank and sends options', async () => {
     setDraft({ system: '   ', user: 'Hi', maxTokensText: '100', sendUnredactedToCloud: true });
     render(<Playground />);

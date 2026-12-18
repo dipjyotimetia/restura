@@ -3,6 +3,7 @@
 // bridge. Electron-only — throws a clear error on web.
 import { MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
 import type {
+  ChatAttachment,
   ChatStreamEvent,
   CompletionResult,
   Provider,
@@ -21,6 +22,8 @@ export interface LlmChatMessage {
   toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
   /** Provider-signed reasoning from this assistant turn, replayed unchanged. */
   reasoning?: ReasoningBlock[];
+  /** Images and PDFs sent with a user turn. */
+  attachments?: ChatAttachment[];
 }
 
 export interface LlmCallSpec {
@@ -34,6 +37,7 @@ export interface LlmCallSpec {
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
   effort?: ReasoningEffort;
   responseSchema?: ResponseSchema;
+  temperature?: number;
 }
 
 function api() {
@@ -52,6 +56,7 @@ export function specFor(
     tools?: LlmCallSpec['tools'];
     effort?: ReasoningEffort;
     responseSchema?: ResponseSchema;
+    temperature?: number;
     /** Per-suite override: skip the main-process secret check for a cloud provider. */
     sendUnredactedToCloud?: boolean;
   } = {}
@@ -76,6 +81,7 @@ export function specFor(
     ...(opts.tools ? { tools: opts.tools } : {}),
     ...(opts.effort ? { effort: opts.effort } : {}),
     ...(opts.responseSchema ? { responseSchema: opts.responseSchema } : {}),
+    ...(opts.temperature !== undefined ? { temperature: opts.temperature } : {}),
   };
 }
 

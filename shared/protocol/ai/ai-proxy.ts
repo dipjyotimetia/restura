@@ -63,7 +63,13 @@ async function* executeAiChatInner(
     // Replayed assistant tool calls carry arguments the model (or a tool result
     // it echoed) produced, so scan those too, not just `content`.
     const blob = spec.messages
-      .flatMap((m) => [m.content, ...(m.toolCalls ?? []).map((call) => call.input)])
+      // Attachment bytes are images and PDFs, not text the patterns can read;
+      // their names are text and are scanned.
+      .flatMap((m) => [
+        m.content,
+        ...(m.toolCalls ?? []).map((call) => call.input),
+        ...(m.attachments ?? []).map((file) => file.name),
+      ])
       .concat(spec.responseSchema ? [JSON.stringify(spec.responseSchema.schema)] : [])
       .join('\n');
     if (detectUnredactedSecrets(blob)) {

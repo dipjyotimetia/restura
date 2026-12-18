@@ -593,6 +593,7 @@ export interface AiLabModelSpec {
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
   effort?: import('../../../shared/protocol/ai/types').ReasoningEffort;
   responseSchema?: import('../../../shared/protocol/ai/types').ResponseSchema;
+  temperature?: number;
 }
 
 export interface AiLabDiscoverArgs {

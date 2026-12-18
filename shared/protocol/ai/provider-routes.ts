@@ -10,6 +10,12 @@
  */
 
 import { signSigV4 } from '../auth-signer';
+import {
+  anthropicMessages,
+  bedrockMessages,
+  geminiContents,
+  openaiMessages,
+} from './provider-messages';
 import { bedrockRegionFromUrl, parseBedrockIamCredentials } from './providers/bedrock';
 import type { ChatRequestSpec, Provider } from './types';
 
@@ -107,93 +113,9 @@ function openaiTools(spec: ChatRequestSpec) {
   }));
 }
 
-function parseToolInput(input: string): unknown {
-  try {
-    return JSON.parse(input);
-  } catch {
-    return input;
-  }
-}
-
-function openaiMessages(spec: ChatRequestSpec) {
-  return spec.messages.map((message) => {
-    if (message.role === 'assistant' && message.toolCalls?.length) {
-      return {
-        role: 'assistant',
-        content: message.content,
-        tool_calls: message.toolCalls.map((call) => ({
-          id: call.id,
-          type: 'function',
-          function: { name: call.name, arguments: call.input },
-        })),
-      };
-    }
-    if (message.role === 'tool') {
-      return { role: 'tool', tool_call_id: message.toolCallId, content: message.content };
-    }
-    return { role: message.role, content: message.content };
-  });
-}
-
-/** An assistant turn with neither text nor tool calls; providers reject these. */
-function isEmptyAssistant(message: ChatRequestSpec['messages'][number]): boolean {
-  return (
-    message.role === 'assistant' && !message.content?.trim() && !(message.toolCalls?.length ?? 0)
-  );
-}
-
-function anthropicMessages(spec: ChatRequestSpec) {
-  return spec.messages
-    .filter((message) => message.role !== 'system')
-    .filter((message) => !isEmptyAssistant(message))
-    .map((message) => {
-      // Signed thinking blocks go back first and unchanged: current Claude
-      // models always think and expect them on the next turn of a tool loop.
-      const reasoning = (message.role === 'assistant' ? (message.reasoning ?? []) : []).map(
-        (block) =>
-          block.type === 'thinking'
-            ? { type: 'thinking', thinking: block.thinking, signature: block.signature }
-            : { type: 'redacted_thinking', data: block.data }
-      );
-      if (message.role === 'assistant' && message.toolCalls?.length) {
-        return {
-          role: 'assistant',
-          content: [
-            ...reasoning,
-            ...(message.content ? [{ type: 'text', text: message.content }] : []),
-            ...message.toolCalls.map((call) => ({
-              type: 'tool_use',
-              id: call.id,
-              name: call.name,
-              input: parseToolInput(call.input),
-            })),
-          ],
-        };
-      }
-      if (message.role === 'tool') {
-        return {
-          role: 'user',
-          content: [
-            {
-              type: 'tool_result',
-              tool_use_id: message.toolCallId,
-              content: message.content,
-              ...(message.isError ? { is_error: true } : {}),
-            },
-          ],
-        };
-      }
-      if (reasoning.length > 0) {
-        return {
-          role: 'assistant',
-          content: [
-            ...reasoning,
-            ...(message.content ? [{ type: 'text', text: message.content }] : []),
-          ],
-        };
-      }
-      return { role: message.role, content: message.content };
-    });
+/** `temperature` when the caller set one; absent means the provider default. */
+function temperature(spec: ChatRequestSpec): { temperature?: number } {
+  return spec.temperature !== undefined ? { temperature: spec.temperature } : {};
 }
 
 /** OpenAI Chat Completions takes low/medium/high; the higher Claude levels map to high. */
@@ -246,6 +168,7 @@ const openaiRoute: ProviderRoute = {
         max_completion_tokens: spec.maxOutputTokens ?? OPENAI_DEFAULT_MAX_COMPLETION_TOKENS,
         ...openAiEffort(spec),
         ...openAiResponseFormat(spec),
+        ...temperature(spec),
         ...(tools ? { tools } : {}),
       }),
     };
@@ -279,6 +202,8 @@ const anthropicRoute: ProviderRoute = {
         stream: true,
         max_tokens: spec.maxOutputTokens ?? ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
         ...anthropicOutputConfig(spec),
+        // Anthropic's range is 0-1.
+        ...(spec.temperature !== undefined ? { temperature: Math.min(spec.temperature, 1) } : {}),
         // Anthropic tools: [{ name, description, input_schema }].
         ...(spec.tools && spec.tools.length > 0
           ? {
@@ -314,6 +239,7 @@ const openrouterRoute: ProviderRoute = {
         max_tokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
         ...(spec.effort ? { reasoning: { effort: openAiEffort(spec).reasoning_effort } } : {}),
         ...openAiResponseFormat(spec),
+        ...temperature(spec),
         ...(openaiTools(spec) ? { tools: openaiTools(spec) } : {}),
       }),
     };
@@ -344,6 +270,7 @@ function openAiCompatibleRoute(): ProviderRoute {
           stream_options: { include_usage: true },
           max_tokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
           ...openAiResponseFormat(spec),
+          ...temperature(spec),
           ...(tools ? { tools } : {}),
         }),
       };
@@ -366,75 +293,12 @@ const azureOpenAiRoute: ProviderRoute = {
         max_completion_tokens: spec.maxOutputTokens ?? OPENAI_DEFAULT_MAX_COMPLETION_TOKENS,
         ...openAiEffort(spec),
         ...openAiResponseFormat(spec),
+        ...temperature(spec),
         ...(tools ? { tools } : {}),
       }),
     };
   },
 };
-
-/** Map each tool call id to its function name (Gemini answers tool results by name). */
-function toolNamesById(spec: ChatRequestSpec): Map<string, string> {
-  const names = new Map<string, string>();
-  for (const message of spec.messages) {
-    for (const call of message.toolCalls ?? []) names.set(call.id, call.name);
-  }
-  return names;
-}
-
-/** Providers that reject consecutive same-role turns: merge them into one. */
-function mergeConsecutive<T extends { role: string; parts?: unknown[]; content?: unknown[] }>(
-  turns: T[],
-  key: 'parts' | 'content'
-): T[] {
-  const merged: T[] = [];
-  for (const turn of turns) {
-    const previous = merged[merged.length - 1];
-    if (previous && previous.role === turn.role) {
-      (previous[key] as unknown[]).push(...((turn[key] as unknown[]) ?? []));
-    } else {
-      merged.push({ ...turn, [key]: [...((turn[key] as unknown[]) ?? [])] });
-    }
-  }
-  return merged;
-}
-
-function geminiContents(spec: ChatRequestSpec) {
-  const names = toolNamesById(spec);
-  const turns = spec.messages
-    .filter((message) => message.role !== 'system')
-    .filter((message) => !isEmptyAssistant(message))
-    .map((message) => {
-      if (message.role === 'tool') {
-        return {
-          role: 'user',
-          parts: [
-            {
-              functionResponse: {
-                name: names.get(message.toolCallId ?? '') ?? message.toolCallId ?? 'tool',
-                response: { content: message.content },
-              },
-            },
-          ],
-        };
-      }
-      if (message.role === 'assistant') {
-        return {
-          role: 'model',
-          parts: [
-            ...(message.content ? [{ text: message.content }] : []),
-            ...(message.toolCalls ?? []).map((call) => ({
-              functionCall: { name: call.name, args: parseToolInput(call.input) },
-              // Gemini rejects (or degrades) a tool loop whose replayed call
-              // lost the thoughtSignature it was returned with.
-              ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
-            })),
-          ],
-        };
-      }
-      return { role: 'user', parts: [{ text: message.content }] };
-    });
-  return mergeConsecutive(turns, 'parts');
-}
 
 /** Gemini API generateContent, streamed as SSE; key in `x-goog-api-key` (never the URL). */
 const geminiRoute: ProviderRoute = {
@@ -451,6 +315,7 @@ const geminiRoute: ProviderRoute = {
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         generationConfig: {
           maxOutputTokens: spec.maxOutputTokens ?? GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+          ...temperature(spec),
           ...(spec.responseSchema
             ? {
                 responseMimeType: 'application/json',
@@ -477,40 +342,6 @@ const geminiRoute: ProviderRoute = {
   },
 };
 
-function bedrockMessages(spec: ChatRequestSpec) {
-  const turns = spec.messages
-    .filter((message) => message.role !== 'system')
-    .filter((message) => !isEmptyAssistant(message))
-    .map((message) => {
-      if (message.role === 'tool') {
-        return {
-          role: 'user',
-          content: [
-            {
-              toolResult: {
-                toolUseId: message.toolCallId,
-                content: [{ text: message.content }],
-              },
-            },
-          ],
-        };
-      }
-      if (message.role === 'assistant') {
-        return {
-          role: 'assistant',
-          content: [
-            ...(message.content ? [{ text: message.content }] : []),
-            ...(message.toolCalls ?? []).map((call) => ({
-              toolUse: { toolUseId: call.id, name: call.name, input: parseToolInput(call.input) },
-            })),
-          ],
-        };
-      }
-      return { role: 'user', content: [{ text: message.content }] };
-    });
-  return mergeConsecutive(turns, 'content');
-}
-
 /**
  * Amazon Bedrock Converse. The secret is either a Bedrock API key (Bearer) or
  * IAM credentials as JSON, which `sign` turns into a SigV4 signature over the
@@ -533,7 +364,10 @@ const bedrockRoute: ProviderRoute = {
       body: JSON.stringify({
         messages: bedrockMessages(spec),
         ...(system.length > 0 ? { system } : {}),
-        inferenceConfig: { maxTokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS },
+        inferenceConfig: {
+          maxTokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+          ...temperature(spec),
+        },
         ...(spec.tools && spec.tools.length > 0
           ? {
               toolConfig: {

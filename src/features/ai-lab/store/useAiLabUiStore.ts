@@ -44,6 +44,10 @@ export interface PlaygroundDraft {
   effort?: EffortChoice;
   /** Optional JSON Schema the reply must match ('' = none). */
   responseSchemaText?: string;
+  /** Sampling temperature ('' = provider default). */
+  temperatureText?: string;
+  /** Tool definitions offered to every model, as a JSON array ('' = none). */
+  toolsText?: string;
 }
 
 export interface EvalDraft {

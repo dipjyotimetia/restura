@@ -4,7 +4,7 @@ import {
   MAX_AGENT_TOOLS_PER_CALL,
   MAX_PER_CALL_OUTPUT_TOKENS,
 } from '@shared/agent-lab/tools';
-import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
+import { ATTACHMENT_MEDIA_TYPES, isLocalProvider, type Provider } from '@shared/protocol/ai/types';
 import { z } from 'zod';
 
 // AI Chat Schemas
@@ -38,6 +38,32 @@ export const AiChatMessageSchema = z.object({
   isError: z.boolean().optional(),
   toolCalls: z.array(AiChatToolCallSchema).max(64).optional(),
   reasoning: z.array(AiReasoningBlockSchema).max(64).optional(),
+});
+
+/** ~6 MB of file per attachment once decoded; four per turn. */
+export const MAX_ATTACHMENT_BASE64_CHARS = 8_000_000;
+export const MAX_ATTACHMENTS_PER_MESSAGE = 4;
+const ATTACHMENT_TYPES: Record<'image' | 'file', readonly string[]> = ATTACHMENT_MEDIA_TYPES;
+
+const AiLabAttachmentSchema = z
+  .object({
+    kind: z.enum(['image', 'file']),
+    mediaType: z.string().max(100),
+    name: z.string().min(1).max(200),
+    data: z
+      .string()
+      .min(1)
+      .max(MAX_ATTACHMENT_BASE64_CHARS)
+      .regex(/^[A-Za-z0-9+/]+={0,2}$/, 'attachment data must be base64'),
+  })
+  .refine((file) => ATTACHMENT_TYPES[file.kind].includes(file.mediaType), {
+    message: 'unsupported attachment type',
+    path: ['mediaType'],
+  });
+
+/** AI Lab turns may also carry images and PDFs (Playground); the assistant's may not. */
+const AiLabMessageSchema = AiChatMessageSchema.extend({
+  attachments: z.array(AiLabAttachmentSchema).max(MAX_ATTACHMENTS_PER_MESSAGE).optional(),
 });
 
 export const AiChatToolSchema = z.object({
@@ -109,13 +135,14 @@ const AiLabProviderSchema = z.enum([
 const AiLabCompleteBase = z.object({
   provider: AiLabProviderSchema,
   model: z.string().min(1).max(200),
-  messages: z.array(AiChatMessageSchema).min(1).max(200),
+  messages: z.array(AiLabMessageSchema).min(1).max(200),
   apiKeyHandleId: z.uuid().optional(),
   baseUrlOverride: z.url().optional(),
   rawMode: z.boolean(),
   maxOutputTokens: z.number().int().positive().max(MAX_PER_CALL_OUTPUT_TOKENS).optional(),
   tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  temperature: z.number().min(0).max(2).optional(),
   responseSchema: z
     .object({
       name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),

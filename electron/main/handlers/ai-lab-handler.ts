@@ -241,6 +241,7 @@ function buildSpec(
     maxOutputTokens?: number;
     tools?: ChatRequestSpec['tools'];
     effort?: ChatRequestSpec['effort'];
+    temperature?: number;
     responseSchema?: ChatRequestSpec['responseSchema'];
   },
   resolvedAddress: string
@@ -255,6 +256,7 @@ function buildSpec(
     ...(data.maxOutputTokens ? { maxOutputTokens: data.maxOutputTokens } : {}),
     ...(data.tools ? { tools: data.tools } : {}),
     ...(data.effort ? { effort: data.effort } : {}),
+    ...(data.temperature !== undefined ? { temperature: data.temperature } : {}),
     ...(data.responseSchema ? { responseSchema: data.responseSchema } : {}),
   };
 }

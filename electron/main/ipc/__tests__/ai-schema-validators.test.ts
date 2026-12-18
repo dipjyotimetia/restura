@@ -179,3 +179,55 @@ describe('AiLabDiscoverSchema — API-key requirement for discovery', () => {
     }
   );
 });
+
+describe('AiLabStreamSchema — Playground attachments and temperature', () => {
+  const stream = (over: Record<string, unknown>) =>
+    AiLabStreamSchema.safeParse(
+      inferenceSpec({
+        streamId: crypto.randomUUID(),
+        provider: 'ollama',
+        ...over,
+      })
+    );
+  const imageMessage = (attachment: Record<string, unknown>) => ({
+    messages: [{ role: 'user', content: 'what is this?', attachments: [attachment] }],
+  });
+  const png = { kind: 'image', mediaType: 'image/png', name: 'a.png', data: 'iVBORw0KGgo=' };
+
+  it('accepts an image and a PDF attachment', () => {
+    expect(stream(imageMessage(png)).success).toBe(true);
+    expect(
+      stream(
+        imageMessage({
+          kind: 'file',
+          mediaType: 'application/pdf',
+          name: 'a.pdf',
+          data: 'JVBERi0=',
+        })
+      ).success
+    ).toBe(true);
+  });
+
+  it('rejects a media type that does not match the attachment kind', () => {
+    expect(stream(imageMessage({ ...png, mediaType: 'application/pdf' })).success).toBe(false);
+    expect(stream(imageMessage({ ...png, mediaType: 'image/svg+xml' })).success).toBe(false);
+  });
+
+  it('rejects data that is not base64', () => {
+    expect(stream(imageMessage({ ...png, data: 'not base64!' })).success).toBe(false);
+  });
+
+  it('rejects more than four attachments on one message', () => {
+    const r = stream({
+      messages: [{ role: 'user', content: 'x', attachments: Array.from({ length: 5 }, () => png) }],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('bounds temperature to 0..2', () => {
+    expect(stream({ temperature: 0 }).success).toBe(true);
+    expect(stream({ temperature: 2 }).success).toBe(true);
+    expect(stream({ temperature: -0.1 }).success).toBe(false);
+    expect(stream({ temperature: 2.5 }).success).toBe(false);
+  });
+});
