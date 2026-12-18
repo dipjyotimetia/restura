@@ -605,6 +605,8 @@ export interface AiLabModelSpec {
   rawMode: boolean;
   maxOutputTokens?: number;
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
+  effort?: import('../../../shared/protocol/ai/types').ReasoningEffort;
+  responseSchema?: import('../../../shared/protocol/ai/types').ResponseSchema;
 }
 
 export interface AiLabDiscoverArgs {

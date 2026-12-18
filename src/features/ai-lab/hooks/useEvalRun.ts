@@ -194,6 +194,7 @@ function start(config: EvalConfig): void {
         target,
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
+        ...(config.effort ? { effort: config.effort } : {}),
         // Model-written requests are sent only once the user approves each new
         // method and origin (review #7); approvals last for this run.
         ...(target.kind === 'http-exec'

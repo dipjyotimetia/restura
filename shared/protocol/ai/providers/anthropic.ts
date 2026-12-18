@@ -167,7 +167,10 @@ class AnthropicDecoder implements StreamDecoder {
           typeof p.content_block.data === 'string' &&
           p.index != null
         ) {
-          this.thinkingBlocks.set(p.index, { type: 'redacted_thinking', data: p.content_block.data });
+          this.thinkingBlocks.set(p.index, {
+            type: 'redacted_thinking',
+            data: p.content_block.data,
+          });
         }
         break;
       case 'content_block_delta':

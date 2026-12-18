@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import type { DatasetDraft, EditableCase } from '../lib/datasetDraft';
+import type { EffortChoice } from '../lib/generationOptions';
 import type { AiToolDef, ScorerConfig } from '../types';
 
 /**
@@ -39,6 +40,10 @@ export interface PlaygroundDraft {
   maxTokensText: string;
   /** Session-only override: skip the secret check for cloud providers (default off). */
   sendUnredactedToCloud?: boolean;
+  /** Reasoning effort ('' = provider default). */
+  effort?: EffortChoice;
+  /** Optional JSON Schema the reply must match ('' = none). */
+  responseSchemaText?: string;
 }
 
 export interface EvalDraft {
@@ -57,6 +62,8 @@ export interface EvalDraft {
   passThresholdPct: number;
   /** Tool definitions offered to the model (needed by the tool-call scorer). */
   tools: AiToolDef[];
+  /** Reasoning effort ('' = provider default). */
+  effort?: EffortChoice;
 }
 
 export interface ArenaDraft {

@@ -111,7 +111,11 @@ export function completionToGenerationResponse(
       : {}),
     stopReason: generationStopReason(completion.stopReason, completion.toolCalls.length > 0),
     ...(completion.reasoning?.length
-      ? { providerState: { chatWireReasoning: completion.reasoning } satisfies ChatWireProviderState }
+      ? {
+          providerState: {
+            chatWireReasoning: completion.reasoning,
+          } satisfies ChatWireProviderState,
+        }
       : {}),
   };
 }

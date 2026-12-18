@@ -794,7 +794,12 @@ describe('AgentRunner', () => {
     });
     const failFast = suite();
     failFast.agents[0]!.limits.toolErrors = 'fail-run';
-    const result = await runner.run({ suite: failFast, taskId: 'task', agentId: 'agent', trial: 1 });
+    const result = await runner.run({
+      suite: failFast,
+      taskId: 'task',
+      agentId: 'agent',
+      trial: 1,
+    });
     expect(executed).toBe(false);
     expect(result.error).toContain('invalid arguments for tool typed');
     expect(result.trace.events.map((event) => event.type)).toContain('tool.failed');

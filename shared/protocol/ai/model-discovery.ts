@@ -308,9 +308,7 @@ async function fetchAnthropicModels(base: string, args: DiscoverArgs): Promise<D
     afterId = json.last_id;
   }
   const out = rows
-    .filter(
-      (m): m is Row & { id: string } => typeof m.id === 'string' && m.id.length > 0
-    )
+    .filter((m): m is Row & { id: string } => typeof m.id === 'string' && m.id.length > 0)
     .map((m) => {
       const detail: DiscoveredModel = { id: m.id, vendor: 'anthropic' };
       if (typeof m.display_name === 'string' && m.display_name.length > 0) {

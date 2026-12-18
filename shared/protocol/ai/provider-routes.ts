@@ -186,11 +186,45 @@ function anthropicMessages(spec: ChatRequestSpec) {
       if (reasoning.length > 0) {
         return {
           role: 'assistant',
-          content: [...reasoning, ...(message.content ? [{ type: 'text', text: message.content }] : [])],
+          content: [
+            ...reasoning,
+            ...(message.content ? [{ type: 'text', text: message.content }] : []),
+          ],
         };
       }
       return { role: message.role, content: message.content };
     });
+}
+
+/** OpenAI Chat Completions takes low/medium/high; the higher Claude levels map to high. */
+function openAiEffort(spec: ChatRequestSpec): Record<string, unknown> {
+  if (!spec.effort) return {};
+  const effort = spec.effort === 'xhigh' || spec.effort === 'max' ? 'high' : spec.effort;
+  return { reasoning_effort: effort };
+}
+
+function openAiResponseFormat(spec: ChatRequestSpec): Record<string, unknown> {
+  if (!spec.responseSchema) return {};
+  return {
+    response_format: {
+      type: 'json_schema',
+      json_schema: {
+        name: spec.responseSchema.name,
+        strict: true,
+        schema: spec.responseSchema.schema,
+      },
+    },
+  };
+}
+
+function anthropicOutputConfig(spec: ChatRequestSpec): Record<string, unknown> {
+  const config: Record<string, unknown> = {
+    ...(spec.effort ? { effort: spec.effort } : {}),
+    ...(spec.responseSchema
+      ? { format: { type: 'json_schema', schema: spec.responseSchema.schema } }
+      : {}),
+  };
+  return Object.keys(config).length > 0 ? { output_config: config } : {};
 }
 
 const openaiRoute: ProviderRoute = {
@@ -210,6 +244,8 @@ const openaiRoute: ProviderRoute = {
         stream_options: { include_usage: true },
         // GPT-5+ / GPT-6 reject the legacy `max_tokens` on Chat Completions.
         max_completion_tokens: spec.maxOutputTokens ?? OPENAI_DEFAULT_MAX_COMPLETION_TOKENS,
+        ...openAiEffort(spec),
+        ...openAiResponseFormat(spec),
         ...(tools ? { tools } : {}),
       }),
     };
@@ -242,6 +278,7 @@ const anthropicRoute: ProviderRoute = {
         messages: turnMessages,
         stream: true,
         max_tokens: spec.maxOutputTokens ?? ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
+        ...anthropicOutputConfig(spec),
         // Anthropic tools: [{ name, description, input_schema }].
         ...(spec.tools && spec.tools.length > 0
           ? {
@@ -275,6 +312,8 @@ const openrouterRoute: ProviderRoute = {
         // OpenRouter is OpenAI-compatible; opt in to usage in the stream.
         stream_options: { include_usage: true },
         max_tokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+        ...(spec.effort ? { reasoning: { effort: openAiEffort(spec).reasoning_effort } } : {}),
+        ...openAiResponseFormat(spec),
         ...(openaiTools(spec) ? { tools: openaiTools(spec) } : {}),
       }),
     };
@@ -304,6 +343,7 @@ function openAiCompatibleRoute(): ProviderRoute {
           stream: true,
           stream_options: { include_usage: true },
           max_tokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+          ...openAiResponseFormat(spec),
           ...(tools ? { tools } : {}),
         }),
       };
@@ -324,6 +364,8 @@ const azureOpenAiRoute: ProviderRoute = {
         stream: true,
         stream_options: { include_usage: true },
         max_completion_tokens: spec.maxOutputTokens ?? OPENAI_DEFAULT_MAX_COMPLETION_TOKENS,
+        ...openAiEffort(spec),
+        ...openAiResponseFormat(spec),
         ...(tools ? { tools } : {}),
       }),
     };
@@ -409,6 +451,12 @@ const geminiRoute: ProviderRoute = {
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
         generationConfig: {
           maxOutputTokens: spec.maxOutputTokens ?? GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+          ...(spec.responseSchema
+            ? {
+                responseMimeType: 'application/json',
+                responseJsonSchema: spec.responseSchema.schema,
+              }
+            : {}),
         },
         ...(spec.tools && spec.tools.length > 0
           ? {

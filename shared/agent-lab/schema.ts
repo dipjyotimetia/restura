@@ -68,9 +68,7 @@ export const ToolSourceSchema = z.discriminatedUnion('kind', [
      * tool whose live definition no longer matches, so a server cannot
      * silently rewrite a tool description the agent will read.
      */
-    pinnedTools: z
-      .record(z.string().min(1), z.string().regex(/^sha256:[0-9a-f]{64}$/))
-      .optional(),
+    pinnedTools: z.record(z.string().min(1), z.string().regex(/^sha256:[0-9a-f]{64}$/)).optional(),
   }),
   z.object({ kind: z.literal('sandbox'), sandboxId: IdentifierSchema }),
   z.object({ kind: z.literal('a2a'), endpoint: z.url() }),

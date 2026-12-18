@@ -491,6 +491,7 @@ const EvalConfigSchema = z.object({
     )
     .optional(),
   sendUnredactedToCloud: z.boolean().optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   passThreshold: z.number().min(0).max(1).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),

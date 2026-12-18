@@ -9,7 +9,7 @@ import {
   type RunRequestFn,
   runEvalCore,
 } from '@shared/ai-lab/evalCore';
-import type { Usage } from '@shared/protocol/ai/types';
+import type { ReasoningEffort, Usage } from '@shared/protocol/ai/types';
 import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
 import type {
   AiLabProviderConfig,
@@ -42,6 +42,8 @@ export interface EvalRunInput {
   runRequest?: RunRequestFn;
   /** Per-suite override: skip the main-process secret check for cloud providers. */
   sendUnredactedToCloud?: boolean;
+  /** Reasoning effort for the models under test. */
+  effort?: ReasoningEffort;
 }
 
 /** USD cost: Ollama is free ($0); priced cloud uses the estimate; else unknown. */
@@ -61,12 +63,13 @@ export function desktopEvalPort(
 ): EvalModelPort {
   return {
     has: (model) => Boolean(providers[model.providerConfigId]),
-    complete(model, messages, { tools, signal }) {
+    complete(model, messages, { tools, effort, signal }) {
       const cfg = providers[model.providerConfigId];
       if (!cfg) throw new Error('provider config not found');
       return completeLlm(
         specFor(cfg, model.model, messages, {
           ...(tools ? { tools } : {}),
+          ...(effort ? { effort } : {}),
           ...(sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
         }),
         { signal }
@@ -101,6 +104,7 @@ export function runEval(
       ...(input.tools ? { tools: input.tools } : {}),
       ...(input.target ? { target: input.target } : {}),
       ...(input.runRequest ? { runRequest: input.runRequest } : {}),
+      ...(input.effort ? { effort: input.effort } : {}),
     },
     onProgress,
     signal

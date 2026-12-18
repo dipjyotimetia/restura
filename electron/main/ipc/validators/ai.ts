@@ -115,6 +115,16 @@ const AiLabCompleteBase = z.object({
   rawMode: z.boolean(),
   maxOutputTokens: z.number().int().positive().max(MAX_PER_CALL_OUTPUT_TOKENS).optional(),
   tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  responseSchema: z
+    .object({
+      name: z.string().regex(/^[a-zA-Z0-9_-]{1,64}$/),
+      schema: z.record(z.string(), z.unknown()),
+    })
+    .refine((value) => JSON.stringify(value.schema).length <= 64_000, {
+      message: 'response schema is too large',
+    })
+    .optional(),
 });
 
 /** Providers with no usable default endpoint: the user's resource URL is required. */

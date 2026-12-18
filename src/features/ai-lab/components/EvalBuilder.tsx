@@ -17,6 +17,7 @@ import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../type
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
+import { EffortSelect } from './GenerationOptions';
 import { SCORER_LABEL, ScorerEditor } from './ScorerEditor';
 import { VerdictChip } from './VerdictChip';
 
@@ -168,6 +169,7 @@ export function EvalBuilder() {
         ...(config.passThreshold !== undefined ? { passThreshold: config.passThreshold } : {}),
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.target ? { target: config.target } : {}),
+        ...(config.effort ? { effort: config.effort } : {}),
         providers: Object.fromEntries(
           Object.values(providers).map((cfg) => [
             cfg.id,
@@ -261,6 +263,13 @@ export function EvalBuilder() {
           />
           <div className="mt-4 border-t border-sp-line pt-4">
             <EvalToolsEditor tools={draft.tools} onChange={(tools) => patchDraft({ tools })} />
+          </div>
+          <div className="mt-4 border-t border-sp-line pt-4">
+            <EffortSelect
+              id="eval-effort"
+              effort={draft.effort ?? ''}
+              onChange={(effort) => patchDraft({ effort })}
+            />
           </div>
           {progress && progress.cells.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-sp-line pt-4">

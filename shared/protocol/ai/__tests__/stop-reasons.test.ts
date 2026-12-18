@@ -4,7 +4,7 @@ import { PROVIDER_ROUTES } from '../provider-routes';
 import { anthropicModule, anthropicStopReason } from '../providers/anthropic';
 import { bedrockStopReason } from '../providers/bedrock';
 import { geminiStopReason } from '../providers/gemini';
-import { openaiModule, openAiStopReason } from '../providers/openai';
+import { openAiStopReason, openaiModule } from '../providers/openai';
 import { type ChatStreamEvent, isIncompleteStop, stopReasonLabel } from '../types';
 
 function feedAnthropic(events: Array<Record<string, unknown>>): ChatStreamEvent[] {
@@ -62,7 +62,12 @@ describe('Anthropic stop reasons', () => {
       { type: 'message_delta', delta: { stop_reason: 'tool_use' } },
       { type: 'message_stop' },
     ]);
-    expect(events).toContainEqual({ type: 'tool_call', id: 'tu_1', name: 'send', input: '{"a":1}' });
+    expect(events).toContainEqual({
+      type: 'tool_call',
+      id: 'tu_1',
+      name: 'send',
+      input: '{"a":1}',
+    });
     expect(events).toContainEqual({ type: 'stop', reason: 'tool_use' });
   });
 
@@ -77,8 +82,16 @@ describe('Anthropic stop reasons', () => {
   it('emits signed thinking blocks for replay, and skips unsigned ones', () => {
     const events = feedAnthropic([
       { type: 'content_block_start', index: 0, content_block: { type: 'thinking', thinking: '' } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'thinking_delta', thinking: 'plan' } },
-      { type: 'content_block_delta', index: 0, delta: { type: 'signature_delta', signature: 'sig' } },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'thinking_delta', thinking: 'plan' },
+      },
+      {
+        type: 'content_block_delta',
+        index: 0,
+        delta: { type: 'signature_delta', signature: 'sig' },
+      },
       { type: 'content_block_stop', index: 0 },
       {
         type: 'content_block_start',

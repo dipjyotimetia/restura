@@ -133,6 +133,23 @@ export interface AiToolDef {
   inputSchema: Record<string, unknown>;
 }
 
+/** Reasoning effort for models that take one (Claude 5.x, OpenAI reasoning models). */
+export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const REASONING_EFFORTS: readonly ReasoningEffort[] = [
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
+
+/** A JSON Schema the model's whole reply must match (structured output). */
+export interface ResponseSchema {
+  /** Short identifier, `[a-zA-Z0-9_-]` (OpenAI requires a name). */
+  name: string;
+  schema: Record<string, unknown>;
+}
+
 export interface ChatRequestSpec {
   provider: Provider;
   model: string; // e.g. "claude-sonnet-5-5"
@@ -142,6 +159,18 @@ export interface ChatRequestSpec {
   rawMode: boolean; // toggles the backend paranoia pass
   maxOutputTokens?: number; // default per provider in provider-routes
   tools?: AiToolDef[]; // agentic tool definitions (optional)
+  /**
+   * Reasoning effort. Sent to Anthropic (`output_config.effort`), OpenAI and
+   * Azure (`reasoning_effort`, xhigh/max sent as high) and OpenRouter
+   * (`reasoning.effort`); other providers ignore it.
+   */
+  effort?: ReasoningEffort;
+  /**
+   * Constrain the reply to this JSON Schema: Anthropic `output_config.format`,
+   * OpenAI/Azure/OpenRouter/compatible `response_format: json_schema`, Gemini
+   * `responseJsonSchema`. Bedrock ignores it.
+   */
+  responseSchema?: ResponseSchema;
   signal?: AbortSignal; // wired from the handler's AbortController
 }
 

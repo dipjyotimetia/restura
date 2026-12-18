@@ -191,7 +191,10 @@ describe('MCP tool definition pinning', () => {
   };
   const client = (description: string) => ({
     async listTools() {
-      return [{ ...descriptor, description }, { name: 'other', inputSchema: {} }];
+      return [
+        { ...descriptor, description },
+        { name: 'other', inputSchema: {} },
+      ];
     },
     async callTool() {
       return [];

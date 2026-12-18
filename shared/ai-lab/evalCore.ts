@@ -8,6 +8,7 @@ import {
   type ChatMessageWire,
   type CompletionResult,
   isIncompleteStop,
+  type ReasoningEffort,
   stopReasonLabel,
   type Usage,
 } from '../protocol/ai/types';
@@ -62,7 +63,7 @@ export interface EvalModelPort {
   complete(
     model: ModelRef,
     messages: ChatMessageWire[],
-    options: { tools?: AiToolDef[]; signal: AbortSignal }
+    options: { tools?: AiToolDef[]; effort?: ReasoningEffort; signal: AbortSignal }
   ): Promise<CompletionResult>;
   /** USD cost of a completion; null = unknown (an unpriced model is never free). */
   cost(model: ModelRef, usage: Usage | undefined): number | null;
@@ -86,6 +87,8 @@ export interface EvalCoreInput {
   runRequest?: RunRequestFn;
   /** QuickJS runner for `script` scorers. */
   runScript?: RunScriptFn;
+  /** Reasoning effort for the models under test (judges keep the provider default). */
+  effort?: ReasoningEffort;
 }
 
 export interface EvalProgress {
@@ -195,6 +198,7 @@ async function runCell(
       () =>
         input.port.complete(modelRef, buildEvalMessages(input.prompt, c), {
           ...(input.tools ? { tools: input.tools } : {}),
+          ...(input.effort ? { effort: input.effort } : {}),
           signal,
         }),
       { signal }

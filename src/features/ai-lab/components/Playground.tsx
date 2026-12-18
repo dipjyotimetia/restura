@@ -24,6 +24,7 @@ import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { capabilitiesForDesktopModel } from '../lib/agentModelCapabilities';
 import { finalCellStatus } from '../lib/cellStatus';
+import { parseResponseSchema } from '../lib/generationOptions';
 import { specFor, streamLlm } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
 import { plural } from '../lib/plural';
@@ -33,6 +34,7 @@ import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { CompletionBadges } from './CompletionBadges';
 import { EmptyState } from './EmptyState';
+import { GenerationOptions } from './GenerationOptions';
 import { ModelChecklist } from './ModelChecklist';
 import { StatusChip } from './StatusChip';
 
@@ -135,6 +137,11 @@ export function Playground() {
     }
   }, [draft.varsText]);
   const varsError = promptVars.length > 0 ? parsedVars.error : null;
+
+  const responseSchema = useMemo(
+    () => parseResponseSchema(draft.responseSchemaText ?? ''),
+    [draft.responseSchemaText]
+  );
 
   const maxTokens = useMemo(() => {
     const n = Number(draft.maxTokensText);
@@ -253,6 +260,8 @@ export function Playground() {
                   }
                 : {}),
               ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
+              ...(draft.effort ? { effort: draft.effort } : {}),
+              ...(responseSchema.schema ? { responseSchema: responseSchema.schema } : {}),
             }),
             {
               onChunk: (ev) => {
@@ -329,7 +338,7 @@ export function Playground() {
     );
   };
 
-  const canRun = selectedSet.size > 0 && activeCount === 0;
+  const canRun = selectedSet.size > 0 && activeCount === 0 && !responseSchema.error;
 
   useCmdEnterRun(() => {
     if (canRun) void run();
@@ -409,6 +418,14 @@ export function Playground() {
                 onChange={(e) => patchDraft({ maxTokensText: e.target.value })}
               />
             </div>
+            <GenerationOptions
+              idPrefix="playground"
+              effort={draft.effort ?? ''}
+              onEffortChange={(effort) => patchDraft({ effort })}
+              schemaText={draft.responseSchemaText ?? ''}
+              onSchemaTextChange={(responseSchemaText) => patchDraft({ responseSchemaText })}
+              schemaError={responseSchema.error}
+            />
             <div className="flex items-start gap-2">
               <Checkbox
                 id="playground-send-unredacted"

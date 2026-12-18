@@ -68,3 +68,39 @@ describe('provider request shape', () => {
     }
   });
 });
+
+describe('reasoning effort and response schema', () => {
+  const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] };
+  const responseSchema = { name: 'response', schema };
+
+  it('sends Anthropic effort and format under output_config', () => {
+    const b = body('anthropic', { effort: 'xhigh', responseSchema });
+    expect(b.output_config).toEqual({ effort: 'xhigh', format: { type: 'json_schema', schema } });
+  });
+
+  it('sends nothing extra when neither is set', () => {
+    expect(body('anthropic').output_config).toBeUndefined();
+    expect(body('openai').reasoning_effort).toBeUndefined();
+    expect(body('openai').response_format).toBeUndefined();
+  });
+
+  it('maps OpenAI effort to its scale and uses a strict json_schema format', () => {
+    const b = body('openai', { effort: 'max', responseSchema });
+    expect(b.reasoning_effort).toBe('high');
+    expect(b.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'response', strict: true, schema },
+    });
+    expect(body('azure-openai', { effort: 'low' }).reasoning_effort).toBe('low');
+  });
+
+  it('sends OpenRouter effort as reasoning.effort', () => {
+    expect(body('openrouter', { effort: 'medium' }).reasoning).toEqual({ effort: 'medium' });
+  });
+
+  it('asks Gemini for JSON matching the schema', () => {
+    const b = body('gemini', { responseSchema });
+    expect(b.generationConfig.responseMimeType).toBe('application/json');
+    expect(b.generationConfig.responseJsonSchema).toEqual(schema);
+  });
+});

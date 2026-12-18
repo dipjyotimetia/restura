@@ -2,7 +2,6 @@ import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '../protocol/ai/untrusted'
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
 import { type ContextPacket, type GroundingSelection, renderContextPacket } from './grounding';
 import { evaluateToolPolicy, type PermissionClass } from './policy';
-import { MAX_PER_CALL_OUTPUT_TOKENS } from './tools';
 import {
   type AgentToolDefinition,
   type GenerationMessage,
@@ -11,6 +10,7 @@ import {
   validateGenerationRequest,
 } from './provider';
 import { TraceEventSchema } from './schema';
+import { MAX_PER_CALL_OUTPUT_TOKENS } from './tools';
 import type {
   AgentDefinition,
   AgentPolicyProfile,
@@ -23,8 +23,6 @@ import type {
 } from './types';
 
 export type { PermissionClass } from './policy';
-
-
 
 /**
  * `maxTokens` is a run-wide budget; a single call may ask for at most the
@@ -630,7 +628,11 @@ export class AgentRunner {
               throw new Error(`tool ${toolCall.name} failed: ${toolError}`);
             }
             if (!returnErrorsToModel) throw new Error(`tool ${toolCall.name} failed: ${toolError}`);
-            recoverToolError(toolCall.id, toolCall.name, `tool ${toolCall.name} failed: ${toolError}`);
+            recoverToolError(
+              toolCall.id,
+              toolCall.name,
+              `tool ${toolCall.name} failed: ${toolError}`
+            );
             continue;
           }
           totalOutputBytes += outputBytes(toolOutput);
