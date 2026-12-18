@@ -388,12 +388,13 @@ describe('runEvalCore stop reasons', () => {
     });
   });
 
-  it('fails a refusal even when the scorer would have passed', async () => {
+  it('scores a refusal as the answer and marks its stop reason', async () => {
     const port = makePort({
       complete: vi.fn(async () => okCompletion('yes', { stopReason: 'refusal' })),
     });
     const { cells } = await run(makeInput({ port }));
-    expect(cells[0]).toMatchObject({ passed: false, stopReason: 'refusal' });
+    expect(cells[0]).toMatchObject({ passed: true, stopReason: 'refusal' });
+    expect(cells[0]?.error).toBeUndefined();
   });
 
   it('scores a normal end of turn and records no stop reason', async () => {

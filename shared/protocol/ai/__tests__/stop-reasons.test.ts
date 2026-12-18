@@ -118,6 +118,15 @@ describe('Anthropic stop reasons', () => {
 });
 
 describe('OpenAI-format stop reasons', () => {
+  it('surfaces a structured refusal as text and a refusal stop', () => {
+    const events = feedOpenAi([
+      { choices: [{ delta: { content: null, refusal: 'I can not help with that.' } }] },
+      { choices: [{ delta: {}, finish_reason: 'stop' }] },
+    ]);
+    expect(events).toContainEqual({ type: 'delta', text: 'I can not help with that.' });
+    expect(events).toContainEqual({ type: 'stop', reason: 'refusal' });
+  });
+
   it('reports length and drops tool calls cut by it', () => {
     const events = feedOpenAi([
       {

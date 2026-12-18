@@ -63,4 +63,45 @@ describe('previous response for the diff explainer', () => {
     expect(content).toContain('previous-response-body');
     expect(content).toContain('{"v":1}');
   });
+
+  it('matches a stored URL whose literal credentials history stripped', () => {
+    const secretRequest = { ...request, url: 'https://api/users?api_key=abc123&page=2' };
+    vi.mocked(useRequestStore.getState).mockReturnValue({
+      activeTabId: 't1',
+      tabs: [{ id: 't1', request: secretRequest, response: response('now', 500, '') }],
+    } as never);
+    vi.mocked(useHistoryStore.getState).mockReturnValue({
+      history: [
+        {
+          id: 'h1',
+          request: { ...request, url: 'https://api/users?api_key=&page=2' },
+          response: response('prev', 200, '{"v":1}'),
+          timestamp: 2,
+        },
+      ],
+    } as never);
+    const snap = captureActive(undefined, { withPreviousResponse: true });
+    expect(snap.previousResponse).toMatchObject({ status: 200 });
+  });
+
+  it('prefers the same saved request over another one on the same URL', () => {
+    const saved = { ...request, id: 'req-a', method: 'POST' };
+    vi.mocked(useRequestStore.getState).mockReturnValue({
+      activeTabId: 't1',
+      tabs: [{ id: 't1', request: saved, response: response('now', 500, '') }],
+    } as never);
+    vi.mocked(useHistoryStore.getState).mockReturnValue({
+      history: [
+        { id: 'h1', request: saved, response: response('mine', 201, 'a'), timestamp: 1 },
+        {
+          id: 'h2',
+          request: { ...saved, id: 'req-b' },
+          response: response('other', 400, 'b'),
+          timestamp: 5,
+        },
+      ],
+    } as never);
+    const snap = captureActive(undefined, { withPreviousResponse: true });
+    expect(snap.previousResponse).toMatchObject({ status: 201, body: 'a' });
+  });
 });

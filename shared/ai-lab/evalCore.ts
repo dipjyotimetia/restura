@@ -7,7 +7,6 @@ import {
   type AiToolDef,
   type ChatMessageWire,
   type CompletionResult,
-  isIncompleteStop,
   type ReasoningEffort,
   stopReasonLabel,
   type Usage,
@@ -242,11 +241,12 @@ async function runCell(
       ? { stopReason: completion.stopReason }
       : {};
 
-  // A cut-off, refused or filtered answer is not the model's answer: grading
-  // it would score a truncation as a wrong answer (or a refusal as a pass for
-  // a "must not contain" check). Keep the partial text, fail the cell, and say
-  // why, so the fix (raise the output cap, reword the prompt) is obvious.
-  if (completion.stopReason && isIncompleteStop(completion.stopReason)) {
+  // A cut-off answer is not the model's answer: grading it would score a
+  // truncation as a wrong answer. Keep the partial text, fail the cell, and say
+  // why, so the fix (raise the output cap) is obvious. A refusal or provider
+  // filter IS the model's answer (red-team cases expect one), so it is scored
+  // like any other output and only marked with its stop reason.
+  if (completion.stopReason === 'max_tokens') {
     return {
       ...base,
       ok: true,

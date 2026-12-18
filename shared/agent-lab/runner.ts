@@ -427,7 +427,11 @@ export class AgentRunner {
         assertFinishedResponse(response.stopReason);
         continuationId = capabilities.continuation ? response.continuationId : undefined;
 
-        if (response.toolCalls.length === 0) return response.output;
+        // A refusal is the agent's final answer (graders decide if that is right);
+        // never run tool calls alongside it.
+        if (response.toolCalls.length === 0 || response.stopReason === 'refusal') {
+          return response.output;
+        }
 
         messages.push({
           role: 'assistant',

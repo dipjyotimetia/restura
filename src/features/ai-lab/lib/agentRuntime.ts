@@ -438,6 +438,14 @@ export async function runDesktopAgentSuite(
             if (!pending) {
               pending = calibrateJudge(grader, (output, input) => invoke(output, input));
               calibrations.set(calibrationKey, pending);
+              // A transport error (429, timeout) is not a verdict on the judge:
+              // let the next trial calibrate again instead of failing them all.
+              pending.catch((cause: unknown) => {
+                const message = cause instanceof Error ? cause.message : '';
+                if (!message.startsWith('judge calibration failed')) {
+                  calibrations.delete(calibrationKey);
+                }
+              });
             }
             calibration = await pending;
           }

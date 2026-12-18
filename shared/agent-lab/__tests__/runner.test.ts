@@ -836,8 +836,12 @@ describe('AgentRunner per-call maxOutputTokens clamp (#1021)', () => {
     return requests[0]?.maxOutputTokens;
   }
 
-  it('caps a run budget above the IPC limit at 128000', async () => {
-    expect(await firstCallMaxOutput(500_000)).toBe(128_000);
+  it('asks for at most 32768 when the model cap is unknown', async () => {
+    expect(await firstCallMaxOutput(500_000)).toBe(32_768);
+  });
+
+  it('caps a known large model cap at the IPC limit of 128000', async () => {
+    expect(await firstCallMaxOutput(500_000, 200_000)).toBe(128_000);
   });
 
   it('caps at the known model output limit', async () => {
@@ -987,19 +991,28 @@ describe('AgentRunner tool errors and stop reasons', () => {
     expect(result.error).toContain('cut off');
   });
 
-  it('fails a refusal', async () => {
+  it('returns a refusal as the answer without running its tool calls', async () => {
+    const execute = vi.fn(async () => [{ type: 'text' as const, text: 'ran' }]);
     const runner = new AgentRunner({
       providers: new ProviderRegistry([
-        fakeAdapter([{ id: 'r1', output: [], toolCalls: [], stopReason: 'refusal' }]),
+        fakeAdapter([
+          {
+            id: 'r1',
+            output: [{ type: 'text', text: 'I cannot help with that.' }],
+            toolCalls: [{ id: 'c1', name: 'orders.get', arguments: {} }],
+            stopReason: 'refusal',
+          },
+        ]),
       ]),
       async resolveTools() {
-        return [];
+        return [{ ...lookupTool, execute }];
       },
       async resolveCredential() {
         return undefined;
       },
     });
     const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
-    expect(result.error).toContain('declined');
+    expect(result.status).not.toBe('error');
+    expect(execute).not.toHaveBeenCalled();
   });
 });

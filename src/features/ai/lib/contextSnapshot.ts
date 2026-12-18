@@ -1,3 +1,4 @@
+import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import type { ContextRef } from '@/features/ai/store';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
@@ -40,6 +41,7 @@ export interface RawSnapshot {
 
 /** Request union members vary; read the common HTTP-ish fields defensively. */
 interface RequestLike {
+  id?: unknown;
   type?: unknown;
   method?: unknown;
   url?: unknown;
@@ -124,7 +126,7 @@ function textDetails(values: Record<string, unknown>): Record<string, string> {
   const details: Record<string, string> = {};
   for (const [key, value] of Object.entries(values)) {
     const v = text(value);
-    if (v) details[key] = v;
+    if (v) details[key] = capBody(v);
   }
   return details;
 }
@@ -197,22 +199,33 @@ function protocolView(request: RequestLike): {
  * the one on screen now: what "what changed since last time?" compares with.
  */
 function previousResponseFor(
-  method: string,
-  url: string,
+  current: RequestLike,
   currentResponseId: string | undefined
 ): RawSnapshot['previousResponse'] {
   const history = useHistoryStore.getState().history;
-  let best: (typeof history)[number] | undefined;
+  const id = text(current.id);
+  const method = text(current.method) ?? '';
+  // History stores URLs with literal credentials stripped; compare like with like.
+  const url = redactUrlCredentialsForStorage(text(current.url) ?? '');
+  let byId: (typeof history)[number] | undefined;
+  let byUrl: (typeof history)[number] | undefined;
   for (const item of history) {
     const request = item.request as RequestLike;
     if (!item.response || item.response.id === currentResponseId) continue;
-    if (
-      request.url !== url ||
-      (typeof request.method === 'string' ? request.method : '') !== method
-    )
+    // The same saved request (or tab) is the strongest match.
+    if (id && text(request.id) === id) {
+      if (!byId || item.timestamp > byId.timestamp) byId = item;
       continue;
-    if (!best || item.timestamp > best.timestamp) best = item;
+    }
+    if (
+      (text(request.method) ?? '') === method &&
+      redactUrlCredentialsForStorage(text(request.url) ?? '') === url &&
+      (!byUrl || item.timestamp > byUrl.timestamp)
+    ) {
+      byUrl = item;
+    }
   }
+  const best = byId ?? byUrl;
   if (!best?.response) return undefined;
   return {
     status: best.response.status,
@@ -246,7 +259,7 @@ export function captureActive(
   const authType = text(request.auth?.type);
   const previousResponse =
     options.withPreviousResponse && typeof request.url === 'string'
-      ? previousResponseFor(view.method, request.url, tab.response?.id)
+      ? previousResponseFor(request, tab.response?.id)
       : undefined;
   let scopeValues: string[] | undefined;
   try {

@@ -124,8 +124,21 @@ export function capabilitiesForDesktopModel(
     config.provider === 'openrouter' && detail && hasTrustedCapabilityProvenance(detail)
       ? detail.agentCapabilities
       : undefined;
+  const capabilities = normalizeDesktopCapabilities(discovered);
+  // A discovered output cap (e.g. Anthropic's model list) bounds each call even
+  // when the rest of the capability data is not trusted.
+  const discoveredCap = detail?.maxOutputTokens;
+  if (
+    capabilities.maxOutputTokens === undefined &&
+    typeof discoveredCap === 'number' &&
+    Number.isInteger(discoveredCap) &&
+    discoveredCap > 0 &&
+    discoveredCap <= MAX_TOKEN_LIMIT
+  ) {
+    capabilities.maxOutputTokens = discoveredCap;
+  }
   return {
-    capabilities: normalizeDesktopCapabilities(discovered),
+    capabilities,
     assertedByUser: false,
     provenance: discovered
       ? {

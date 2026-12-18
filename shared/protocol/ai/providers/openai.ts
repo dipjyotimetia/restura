@@ -77,6 +77,7 @@ class OpenAIDecoder implements StreamDecoder {
   // each new `id` so parallel calls don't collapse onto one bucket.
   private autoToolIdx = -1;
   private stopReason: StopReason | undefined;
+  private refused = false;
   private errored = false;
 
   private readonly model: string;
@@ -104,6 +105,8 @@ class OpenAIDecoder implements StreamDecoder {
       choices?: Array<{
         delta?: {
           content?: string;
+          // Structured refusal (content stays null); finish_reason is still `stop`.
+          refusal?: string | null;
           tool_calls?: Array<{
             index?: number;
             id?: string;
@@ -128,6 +131,11 @@ class OpenAIDecoder implements StreamDecoder {
     const delta = p.choices?.[0]?.delta?.content;
     if (typeof delta === 'string' && delta.length > 0) {
       this.buffered.push({ type: 'delta', text: delta });
+    }
+    const refusal = p.choices?.[0]?.delta?.refusal;
+    if (typeof refusal === 'string' && refusal.length > 0) {
+      this.refused = true;
+      this.buffered.push({ type: 'delta', text: refusal });
     }
     const toolDeltas = p.choices?.[0]?.delta?.tool_calls;
     if (toolDeltas) {
@@ -154,7 +162,8 @@ class OpenAIDecoder implements StreamDecoder {
     const finishReason = p.choices?.[0]?.finish_reason;
     if (finishReason != null) {
       this.finished = true;
-      this.stopReason = openAiStopReason(finishReason);
+      const mapped = openAiStopReason(finishReason);
+      this.stopReason = this.refused && mapped === 'end' ? 'refusal' : mapped;
     }
     if (p.usage?.prompt_tokens != null && p.usage.completion_tokens != null) {
       this.pendingUsage = {

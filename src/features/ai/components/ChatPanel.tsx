@@ -163,7 +163,7 @@ export function ChatPanel({ onClose }: Props) {
        */
       retryContext?: ContextRef;
     }
-  ): Promise<{ ok: boolean; sawToolCall: boolean }> => {
+  ): Promise<{ ok: boolean; sawToolCall: boolean; cutOff?: boolean }> => {
     if (!providerConfig || sendingRef.current) return { ok: false, sawToolCall: false };
     sendingRef.current = true;
     setToolCalls([]);
@@ -329,7 +329,7 @@ export function ChatPanel({ onClose }: Props) {
       flushBufferRef.current = null;
       sendingRef.current = false;
     }
-    return { ok: !errored, sawToolCall };
+    return { ok: !errored, sawToolCall, cutOff: lastStop === 'max_tokens' };
   };
 
   // Keep the latest handleSend reachable from effects / agent orchestration
@@ -349,8 +349,8 @@ export function ChatPanel({ onClose }: Props) {
     const res = await handleSendRef.current(text, false, { agentMode: true, forceTools: true });
     const current = useAiChatStore.getState().agentSession;
     if (!isAgentActive(current)) return; // stopped/closed mid-flight
-    if (!res.ok) {
-      // A proposal streamed before the turn failed belongs to a dead run:
+    if (!res.ok || res.cutOff) {
+      // A cut-off turn is no final answer; a proposal streamed before it belongs to a dead run:
       // left on screen, applying it would run the tool outside any session.
       setToolCalls([]);
       setAgentSession(onAgentError(current));

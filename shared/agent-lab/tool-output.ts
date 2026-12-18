@@ -3,14 +3,19 @@ import { MAX_PER_CALL_OUTPUT_TOKENS } from './tools';
 import type { ContentBlock } from './types';
 
 /**
+ * Per-call output request when the model's own cap is unknown. Many models
+ * reject `max_tokens` above their cap, so only a known cap may go higher.
+ */
+export const UNKNOWN_MODEL_OUTPUT_TOKENS = 32_768;
+
+/**
  * `maxTokens` is a run-wide budget; a single call may ask for at most the
- * remaining budget, the model's known output cap, and the transport ceiling.
+ * remaining budget, the model's known output cap (or a safe default when it is
+ * unknown), and the transport ceiling.
  */
 export function clampOutputTokens(remaining: number, modelCap?: number): number {
-  return Math.max(
-    1,
-    Math.min(remaining, modelCap && modelCap > 0 ? modelCap : Infinity, MAX_PER_CALL_OUTPUT_TOKENS)
-  );
+  const cap = modelCap && modelCap > 0 ? modelCap : UNKNOWN_MODEL_OUTPUT_TOKENS;
+  return Math.max(1, Math.min(remaining, cap, MAX_PER_CALL_OUTPUT_TOKENS));
 }
 
 /**
@@ -66,16 +71,14 @@ export function fenceToolOutput(toolName: string, blocks: ContentBlock[]): Conte
 }
 
 /**
- * A reply cut at the output cap, or a refusal, is not a finished answer: never
- * score it as one, and never run tool calls it may have half-written.
+ * A reply cut at the output cap is not a finished answer: never score it as
+ * one, and never run tool calls it may have half-written. (A refusal is an
+ * answer, so the runner returns it for grading.)
  */
 export function assertFinishedResponse(stopReason: string | undefined): void {
   if (stopReason === 'max-tokens') {
     throw new Error(
       'model output was cut off at the output token limit; raise maxTokens or the model cap'
     );
-  }
-  if (stopReason === 'refusal') {
-    throw new Error('model declined to answer (refusal or provider content filter)');
   }
 }

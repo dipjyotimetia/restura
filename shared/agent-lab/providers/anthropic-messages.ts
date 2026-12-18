@@ -158,8 +158,13 @@ function parseResponse(
           : toolCalls.length > 0 || response.stop_reason === 'tool_use'
             ? 'tool-calls'
             : 'completed',
-    // The raw content array, replayed as-is on the next turn (see messageContent).
-    providerState: response.content,
+    // Signed thinking must be replayed as-is (see messageContent). Keep the raw
+    // content only then: it counts toward maxOutputBytes alongside the output.
+    ...((response.content as Array<Record<string, unknown>>).some(
+      (block) => block.type === 'thinking' || block.type === 'redacted_thinking'
+    )
+      ? { providerState: response.content }
+      : {}),
   };
 }
 
@@ -221,7 +226,8 @@ export class AnthropicMessagesAdapter implements ProviderAdapter {
       },
       body: JSON.stringify({
         model: request.model.model,
-        max_tokens: request.maxOutputTokens ?? 32_000,
+        // Non-streaming: keep the default under the long-request timeout threshold.
+        max_tokens: request.maxOutputTokens ?? 16_000,
         // Agent loops resend the same system prompt + tools every turn: cache the
         // stable prefix explicitly and the growing tail automatically.
         cache_control: { type: 'ephemeral' },
