@@ -195,4 +195,31 @@ describe('desktop Arazzo transport', () => {
     expect(bridge.sse.disconnect).toHaveBeenCalledWith({ connectionId: 'arazzo-s' });
     await expect(transport.subscribe(sse)).rejects.toThrow('has ended');
   });
+
+  it('closes a connection that finishes opening after the run was stopped, and sends nothing', async () => {
+    const { bridge } = fakeBridge();
+    let connected: (() => void) | undefined;
+    bridge.mqtt.connect.mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          connected = () => resolve({ success: true });
+        })
+    );
+    const transport = createArazzoDesktopTransport(
+      bridge as unknown as ArazzoDesktopBridge,
+      () => 'late'
+    );
+    const sending = transport.send(
+      target({ protocol: 'mqtt', serverUrl: 'mqtt://localhost:1883' }),
+      {
+        headers: {},
+        payload: 'x',
+      }
+    );
+    await transport.dispose();
+    connected?.();
+    await expect(sending).rejects.toThrow('has ended');
+    expect(bridge.mqtt.publish).not.toHaveBeenCalled();
+    expect(bridge.mqtt.disconnect).toHaveBeenLastCalledWith({ connectionId: 'arazzo-late' });
+  });
 });

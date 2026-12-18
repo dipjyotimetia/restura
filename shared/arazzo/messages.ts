@@ -63,11 +63,10 @@ export function createBufferedSubscription(
   return {
     push(message) {
       if (closed) return;
-      if (buffer.length >= MAX_BUFFERED_MESSAGES) {
-        failure = new Error(`More than ${MAX_BUFFERED_MESSAGES} unmatched messages were buffered.`);
-      } else {
-        buffer.push(message);
-      }
+      // A ring: on a busy channel the oldest unmatched message is dropped, so
+      // a correlated wait keeps working instead of failing for good.
+      if (buffer.length >= MAX_BUFFERED_MESSAGES) buffer.shift();
+      buffer.push(message);
       notify();
     },
     fail(error) {
@@ -138,5 +137,37 @@ export function readCorrelation(message: ArazzoMessage, location: string): unkno
     steps: {},
     workflows: {},
     sourceDescriptions: {},
+  });
+}
+
+/**
+ * Waits for a subscription to open, but gives up when `signal` aborts (Stop or
+ * the workflow timeout); a subscription that opens after that is closed.
+ */
+export function armSubscription(
+  pending: Promise<ArazzoSubscription>,
+  signal: AbortSignal
+): Promise<ArazzoSubscription> {
+  return new Promise<ArazzoSubscription>((resolve, reject) => {
+    const onAbort = () => {
+      void pending.then((late) => late.close()).catch(() => {});
+      reject(signal.reason instanceof Error ? signal.reason : new Error('Stopped.'));
+    };
+    if (signal.aborted) {
+      onAbort();
+      return;
+    }
+    signal.addEventListener('abort', onAbort, { once: true });
+    pending.then(
+      (subscription) => {
+        signal.removeEventListener('abort', onAbort);
+        if (signal.aborted) void subscription.close();
+        else resolve(subscription);
+      },
+      (error: unknown) => {
+        signal.removeEventListener('abort', onAbort);
+        reject(error);
+      }
+    );
   });
 }

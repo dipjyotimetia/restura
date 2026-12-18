@@ -39,10 +39,22 @@ export function sseRequestFor(target: ArazzoMessageTarget): LoadedRequestOf<'sse
 export async function subscribeSse(
   target: ArazzoMessageTarget,
   options: Pick<ExecuteOptions, 'allowLocalhost' | 'allowPrivateIps' | 'dispatcher'>,
-  execute: typeof executeSse = executeSse
+  execute: typeof executeSse = executeSse,
+  signal?: AbortSignal
 ): Promise<ArazzoSubscription> {
   const controller = new AbortController();
-  const buffered = createBufferedSubscription(() => controller.abort());
+  const onAbort = () => controller.abort();
+  signal?.addEventListener('abort', onAbort, { once: true });
+  const buffered = createBufferedSubscription(() => {
+    signal?.removeEventListener('abort', onAbort);
+    controller.abort();
+  });
+  // Resolves once the stream answered 2xx, so an event that an earlier step
+  // triggers cannot arrive before the subscription is listening.
+  let opened!: () => void;
+  const open = new Promise<void>((resolve) => {
+    opened = resolve;
+  });
   const run = execute(sseRequestFor(target), {
     vars: {},
     timeoutMs: ARAZZO_SSE_MAX_STREAM_MS,
@@ -51,19 +63,32 @@ export async function subscribeSse(
     ...(options.dispatcher ? { dispatcher: options.dispatcher } : {}),
     signal: controller.signal,
     sseDurationMs: ARAZZO_SSE_MAX_STREAM_MS,
+    sseStreamOnly: true,
+    sseOnOpen: () => opened(),
     sseOnEvent: (event) =>
       buffered.push({
         headers: { event: event.event ?? 'message' },
         payload: decodeMessagePayload(event.data),
       }),
   });
-  void run.then(
+  const ended = run.then(
     (outcome) => {
-      if (!controller.signal.aborted && outcome.errorMessage) {
-        buffered.fail(new Error(`SSE stream ${target.address} failed: ${outcome.errorMessage}`));
-      }
+      const error = new Error(
+        `SSE stream ${target.address} ${outcome.errorMessage ? `failed: ${outcome.errorMessage}` : 'ended.'}`
+      );
+      if (!controller.signal.aborted) buffered.fail(error);
+      return error;
     },
-    (error: unknown) => buffered.fail(error instanceof Error ? error : new Error(String(error)))
+    (error: unknown) => {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      buffered.fail(failure);
+      return failure;
+    }
   );
+  const first = await Promise.race([open.then(() => undefined), ended]);
+  if (first instanceof Error) {
+    await buffered.subscription.close();
+    throw first;
+  }
   return buffered.subscription;
 }

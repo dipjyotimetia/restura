@@ -133,18 +133,38 @@ export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
-/** Throws when a parsed tree carries prototype-polluting keys or is too deep. */
-export function assertSafeTree(value: unknown, label: string, depth = 0): void {
-  if (depth > MAX_ARAZZO_DEPTH) throw new Error(`${label} is nested too deeply.`);
-  if (Array.isArray(value)) {
-    for (const item of value) assertSafeTree(item, label, depth + 1);
-    return;
-  }
-  if (!isRecord(value)) return;
-  for (const [key, item] of Object.entries(value)) {
-    if (FORBIDDEN_KEYS.has(key)) throw new Error(`${label} contains a forbidden key '${key}'.`);
-    assertSafeTree(item, label, depth + 1);
-  }
+const MAX_ARAZZO_NODES = 200_000;
+
+/**
+ * Throws when a parsed tree carries prototype-polluting keys, is too deep or
+ * too large, or reuses a node. js-yaml returns one shared object for every
+ * alias of an anchor, so a few hundred bytes of nested aliases ("billion
+ * laughs") expand exponentially in any later walk or JSON.stringify; a reused
+ * node is refused before anything walks it twice.
+ */
+export function assertSafeTree(value: unknown, label: string): void {
+  const seen = new WeakSet<object>();
+  let nodes = 0;
+  const walk = (item: unknown, depth: number): void => {
+    if (depth > MAX_ARAZZO_DEPTH) throw new Error(`${label} is nested too deeply.`);
+    if (typeof item !== 'object' || item === null) return;
+    if (seen.has(item)) {
+      throw new Error(`${label} reuses a node through a YAML alias; aliases are not supported.`);
+    }
+    seen.add(item);
+    nodes += 1;
+    if (nodes > MAX_ARAZZO_NODES)
+      throw new Error(`${label} has more than ${MAX_ARAZZO_NODES} nodes.`);
+    if (Array.isArray(item)) {
+      for (const child of item) walk(child, depth + 1);
+      return;
+    }
+    for (const [key, child] of Object.entries(item)) {
+      if (FORBIDDEN_KEYS.has(key)) throw new Error(`${label} contains a forbidden key '${key}'.`);
+      walk(child, depth + 1);
+    }
+  };
+  walk(value, 0);
 }
 
 /** Parses a JSON or YAML document with the JSON schema (no YAML-only types). */

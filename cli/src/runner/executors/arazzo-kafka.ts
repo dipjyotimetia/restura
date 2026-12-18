@@ -12,7 +12,7 @@ import { assertBrokerUrlAllowed, type BrokerPolicy } from './broker-guard';
 /**
  * Kafka transport for Arazzo message steps: a one-shot producer per send and a
  * fresh consumer group per receive subscription (`restura-arazzo-<uuid>`,
- * LATEST offsets, autocommit off) so a run never moves another group's
+ * starting at the end offsets read when it is armed, autocommit off) so a run never moves another group's
  * offsets. Unauthenticated and TLS brokers only. `@platformatic/kafka` is
  * imported lazily so other CLI commands do not load it.
  */
@@ -77,9 +77,19 @@ export async function subscribeKafka(
     await consumer.close(true).catch(() => {});
   });
   try {
+    // Pin the start to the end offsets read now (ListOffsets), not to LATEST,
+    // which the stream resolves only after consume() returns: a message an
+    // earlier step triggers in that gap would otherwise be skipped.
+    const latest = await consumer.listOffsets({ topics: [target.address] });
+    const offsets = (latest.get(target.address) ?? []).map((offset, partition) => ({
+      topic: target.address,
+      partition,
+      offset,
+    }));
     stream = await consumer.consume({
       topics: [target.address],
-      mode: kafka.MessagesStreamModes.LATEST,
+      mode: kafka.MessagesStreamModes.MANUAL,
+      offsets,
     });
   } catch (error) {
     await consumer.close(true).catch(() => {});

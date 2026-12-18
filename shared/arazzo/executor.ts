@@ -17,6 +17,13 @@ import { MAX_OWS_EXECUTED_TASKS, type OwsExecutionStatus } from '../ows/executor
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
 import { evaluateCriteria } from './criterion';
 import type { ArazzoAction, ArazzoDocument, ArazzoStep, ArazzoWorkflow } from './document';
+import {
+  actionTarget,
+  evaluateOutputs,
+  firstMatching,
+  resolveAddress,
+  stepKind,
+} from './executor-steps';
 import { type ArazzoRuntimeContext, resolveArazzoValue } from './expression';
 import {
   buildHttpRequest,
@@ -24,7 +31,12 @@ import {
   resolvePayload,
   retryAfterSeconds,
 } from './http-request';
-import { type ArazzoMessage, type ArazzoSubscription, readCorrelation } from './messages';
+import {
+  type ArazzoMessage,
+  type ArazzoSubscription,
+  armSubscription,
+  readCorrelation,
+} from './messages';
 import { effectiveActions, effectiveParameters, resolveInputsSchema } from './references';
 import {
   type ArazzoMessageTarget,
@@ -63,7 +75,9 @@ export interface ArazzoDispatcher {
   subscribe(target: ArazzoMessageTarget, signal: AbortSignal): Promise<ArazzoSubscription>;
 }
 
-export type ArazzoStepKind = 'http' | 'send' | 'receive' | 'workflow';
+import type { ArazzoStepKind } from './executor-steps';
+
+export type { ArazzoStepKind };
 
 export interface ArazzoExecutionStep {
   workflowId: string;
@@ -121,24 +135,6 @@ interface StepOutcome {
 }
 
 class StepFailure extends Error {}
-
-function stepKind(step: ArazzoStep, target: ArazzoResolvedTarget | undefined): ArazzoStepKind {
-  if (typeof step.workflowId === 'string') return 'workflow';
-  if (target?.kind === 'message') return target.action;
-  return 'http';
-}
-
-function evaluateOutputs(
-  outputs: Record<string, unknown> | undefined,
-  context: ArazzoRuntimeContext
-): Record<string, unknown> {
-  const result: Record<string, unknown> = {};
-  for (const [name, expression] of Object.entries(outputs ?? {})) {
-    const value = resolveArazzoValue(expression, context);
-    if (value !== undefined) result[name] = value;
-  }
-  return result;
-}
 
 export async function executeArazzoWorkflow(
   options: ArazzoExecutorOptions
@@ -212,6 +208,7 @@ export async function executeArazzoWorkflow(
           error: `Dependency '${dependency}' failed: ${run.error ?? 'unknown error'}`,
         };
       }
+      completedWorkflows.set(dependency, run);
     }
     if (workflow.inputs !== undefined) {
       const { schema } = resolveInputsSchema(document, workflow.inputs);
@@ -256,7 +253,10 @@ export async function executeArazzoWorkflow(
           continue; // reported when the step runs
         }
         if (target.kind === 'message' && target.action === 'receive') {
-          subscriptions.set(step.stepId, await options.dispatcher.subscribe(target, signal));
+          subscriptions.set(
+            step.stepId,
+            await armSubscription(options.dispatcher.subscribe(target, signal), signal)
+          );
         }
       }
 
@@ -507,6 +507,13 @@ export async function executeArazzoWorkflow(
         ? undefined
         : resolveArazzoValue(step.correlationId, context);
     const location = target.correlationLocation;
+    // A declared correlationId must correlate: never accept the first message on the channel.
+    if (step.correlationId !== undefined && (correlation === undefined || !location))
+      throw new StepFailure(
+        location
+          ? `correlationId of step '${step.stepId}' resolved to no value.`
+          : `The AsyncAPI message for step '${step.stepId}' declares no correlationId location.`
+      );
     const timeout = Math.max(1, step.timeout ?? DEFAULT_RECEIVE_TIMEOUT_MS);
     const matches = (message: ArazzoMessage): boolean => {
       if (correlation !== undefined && location) {
@@ -551,42 +558,4 @@ export async function executeArazzoWorkflow(
   } finally {
     scope.dispose();
   }
-}
-
-function firstMatching(
-  actions: ArazzoAction[],
-  context: ArazzoRuntimeContext
-): ArazzoAction | undefined {
-  return actions.find((action) => evaluateCriteria(action.criteria, context).passed);
-}
-
-function actionTarget(
-  action: ArazzoAction | undefined,
-  workflow: ArazzoWorkflow,
-  index: number,
-  endState: 'end-success' | 'end-failed'
-): number | 'end-success' | 'end-failed' | undefined {
-  if (!action) return endState === 'end-success' ? index + 1 : 'end-failed';
-  if (action.type === 'end') return endState;
-  if (action.type === 'goto' && typeof action.stepId === 'string') {
-    const target = workflow.steps.findIndex((step) => step.stepId === action.stepId);
-    if (target !== -1) return target;
-  }
-  throw new Error(`Action '${action.name}' cannot be executed.`);
-}
-
-/** Substitutes `{name}` channel parameters from `in: path` step parameters (AsyncAPI 3). */
-function resolveAddress(
-  address: string,
-  parameters: ReadonlyArray<{ name: string; in?: string; value: unknown }>,
-  context: ArazzoRuntimeContext
-): string {
-  return address.replace(/\{([^}]+)\}/g, (whole, name: string) => {
-    const parameter = parameters.find(
-      (candidate) => candidate.name === name && candidate.in === 'path'
-    );
-    if (!parameter) return whole;
-    const value = resolveArazzoValue(parameter.value, context);
-    return value === undefined ? whole : String(value);
-  });
 }

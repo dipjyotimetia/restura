@@ -19,8 +19,41 @@ export const MAX_REGEX_INPUT_LENGTH = 64 * 1024;
 
 /** RFC 9535 function extensions jsonpath-plus does not implement. */
 const JSONPATH_FUNCTION_PATTERN = /\b(count|length|match|search|value)\s*\(/;
-/** Nested unbounded quantifiers such as `(a+)+`, the usual catastrophic-backtracking shape. */
-const NESTED_QUANTIFIER = /\((?:[^()\\]|\\.)*[+*}](?:[^()\\]|\\.)*\)\s*(?:[+*]|\{\d+,\d*\})/;
+const QUANTIFIER_AT = /^(?:[*+]|\{\d+(?:,\d*)?\})/;
+
+/**
+ * True when a group that repeats (`*`, `+`, `{n}`, `{n,m}`) contains a
+ * quantifier or an alternation, at any depth: `(a+)+`, `((a+))+`, `(a|aa)+`,
+ * `(.*a){20}`. Those are the catastrophic-backtracking shapes; a regex runs
+ * synchronously, so no timeout could interrupt one. Backreferences are refused
+ * for the same reason.
+ */
+function hasRepeatedAmbiguousGroup(pattern: string): boolean {
+  const stack: { ambiguous: boolean }[] = [{ ambiguous: false }];
+  for (let i = 0; i < pattern.length; i += 1) {
+    const char = pattern[i] as string;
+    const top = stack[stack.length - 1] as { ambiguous: boolean };
+    if (char === '\\') {
+      if (/[1-9k]/.test(pattern[i + 1] ?? '')) return true;
+      i += 1;
+    } else if (char === '[') {
+      for (i += 1; i < pattern.length && pattern[i] !== ']'; i += 1) {
+        if (pattern[i] === '\\') i += 1;
+      }
+    } else if (char === '(') {
+      stack.push({ ambiguous: false });
+    } else if (char === ')' && stack.length > 1) {
+      const inner = stack.pop() as { ambiguous: boolean };
+      const repeated = QUANTIFIER_AT.test(pattern.slice(i + 1));
+      if (repeated && inner.ambiguous) return true;
+      const parent = stack[stack.length - 1] as { ambiguous: boolean };
+      parent.ambiguous ||= inner.ambiguous || repeated;
+    } else if (char === '|' || char === '*' || char === '+' || char === '{') {
+      top.ambiguous = true;
+    }
+  }
+  return false;
+}
 
 export interface CriterionResult {
   passed: boolean;
@@ -40,8 +73,8 @@ export function regexProblem(pattern: string): string | undefined {
   if (pattern.length > MAX_REGEX_PATTERN_LENGTH) {
     return `Regex pattern is longer than ${MAX_REGEX_PATTERN_LENGTH} characters.`;
   }
-  if (NESTED_QUANTIFIER.test(pattern)) {
-    return 'Regex pattern nests unbounded quantifiers, which can backtrack catastrophically.';
+  if (hasRepeatedAmbiguousGroup(pattern)) {
+    return 'Regex pattern repeats a group that contains a quantifier, an alternation or a backreference, which can backtrack catastrophically.';
   }
   try {
     new RegExp(pattern);

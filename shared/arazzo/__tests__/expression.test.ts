@@ -152,7 +152,7 @@ describe('criteria', () => {
   });
 
   it('rejects catastrophic and invalid regex patterns', () => {
-    expect(regexProblem('(a+)+$')).toMatch(/nests unbounded quantifiers/);
+    expect(regexProblem('(a+)+$')).toMatch(/backtrack catastrophically/);
     expect(regexProblem('(')).toMatch(/Invalid regex/);
     expect(regexProblem('x'.repeat(600))).toMatch(/longer than/);
   });

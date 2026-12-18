@@ -255,6 +255,89 @@ describe('Arazzo executor: specification examples', () => {
   });
 });
 
+describe('Arazzo executor: review regressions', () => {
+  const crossSources = () =>
+    loadSources({
+      shopApi: { file: 'shop.openapi.yaml', type: 'openapi' },
+      shopEvents: { file: 'shop-events.asyncapi.yaml', type: 'asyncapi' },
+    });
+
+  it('runs a dependency shared by sub-workflows only once', async () => {
+    const http = fakeHttp([() => json(200, {})]);
+    const document = inline(
+      [
+        { stepId: 'first', workflowId: 'sub' },
+        { stepId: 'second', workflowId: 'sub' },
+      ],
+      { dependsOn: ['setup'] }
+    );
+    document.workflows.push(
+      { workflowId: 'setup', steps: [getPet('prepare')] },
+      { workflowId: 'sub', dependsOn: ['setup'], steps: [getPet('work')] }
+    );
+    const result = await run({ document, workflowId: 'flow', dispatcher: dispatcherFrom(http) });
+    expect(result.status).toBe('success');
+    expect(result.steps.filter((step) => step.stepId === 'prepare')).toHaveLength(1);
+  });
+
+  it('fails a correlated receive whose correlation value is missing instead of taking any message', async () => {
+    const bus = createInMemoryMessageBus();
+    const http = fakeHttp([
+      () => {
+        setTimeout(
+          () =>
+            bus.publish('kafka', 'shop.orders.created', {
+              headers: {},
+              payload: { orderId: 'someone-else', status: 'CREATED', total: 1 },
+            }),
+          5
+        );
+        return json(201, {}); // no orderId, so correlationId resolves to nothing
+      },
+    ]);
+    const result = await executeArazzoWorkflow({
+      document: loadFixture('cross-protocol.arazzo.yaml'),
+      sources: crossSources(),
+      workflowId: 'orderToShipment',
+      inputs: { sku: 'S' },
+      dispatcher: dispatcherFrom({
+        http: http.http,
+        send: (t, m) => bus.send(t, m),
+        subscribe: (t) => bus.subscribe(t),
+      }),
+    });
+    expect(result.status).toBe('failed');
+    expect(result.steps.find((step) => step.stepId === 'orderCreated')?.error).toMatch(
+      /resolved to no value/
+    );
+    expect(bus.sent).toEqual([]);
+  });
+
+  it('stops while a subscription is still opening and closes it when it opens late', async () => {
+    const close = vi.fn(async () => undefined);
+    let open: (() => void) | undefined;
+    const controller = new AbortController();
+    const pending = executeArazzoWorkflow({
+      document: loadFixture('cross-protocol.arazzo.yaml'),
+      sources: crossSources(),
+      workflowId: 'orderToShipment',
+      inputs: { sku: 'S' },
+      signal: controller.signal,
+      dispatcher: dispatcherFrom({
+        subscribe: () =>
+          new Promise((resolve) => {
+            open = () => resolve({ next: () => new Promise(() => {}), close });
+          }),
+      }),
+    });
+    setTimeout(() => controller.abort(), 5);
+    expect((await pending).status).toBe('stopped');
+    open?.();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(close).toHaveBeenCalled();
+  });
+});
+
 function inline(
   steps: ArazzoStep[],
   extra: Partial<ArazzoDocument['workflows'][number]> = {}
@@ -473,5 +556,28 @@ describe('Arazzo executor: control flow', () => {
       status: 'failed',
       error: 'Message steps run in the Restura CLI.',
     });
+  });
+});
+
+describe('Arazzo message buffer', () => {
+  it('drops the oldest unmatched message on a busy channel instead of failing', async () => {
+    const { createBufferedSubscription, MAX_BUFFERED_MESSAGES } = await import('../messages');
+    const buffered = createBufferedSubscription(() => undefined);
+    for (let i = 0; i <= MAX_BUFFERED_MESSAGES + 10; i += 1) {
+      buffered.push({ headers: {}, payload: i });
+    }
+    const match = await buffered.subscription.next(
+      (message) => message.payload === MAX_BUFFERED_MESSAGES + 10,
+      100,
+      new AbortController().signal
+    );
+    expect(match.payload).toBe(MAX_BUFFERED_MESSAGES + 10);
+    await expect(
+      buffered.subscription.next(
+        (message) => message.payload === 0,
+        10,
+        new AbortController().signal
+      )
+    ).rejects.toThrow('No matching message');
   });
 });

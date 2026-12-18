@@ -94,7 +94,7 @@ export async function executeSse(
     const name = sseEventName(ev.event);
     if (keepEvent && !keepEvent(name)) return false;
     const event = { event: name, data: ev.data, timestamp: Date.now() };
-    events.push(event);
+    if (!(opts.sseStreamOnly && opts.sseOnEvent)) events.push(event);
     opts.sseOnEvent?.(event);
     return true;
   };
@@ -198,6 +198,7 @@ export async function executeSse(
       };
     }
 
+    opts.sseOnOpen?.();
     const parser = new SseParser();
     for await (const chunk of response.body) {
       const bytes = chunk instanceof Uint8Array ? chunk : new Uint8Array(chunk as ArrayBuffer);

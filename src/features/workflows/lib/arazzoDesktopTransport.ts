@@ -69,9 +69,7 @@ function brokerUrl(target: ArazzoMessageTarget, schemes: readonly string[]): URL
   try {
     url = new URL(target.serverUrl);
   } catch {
-    throw new Error(
-      `Server ${target.serverName ?? target.source} has an invalid URL: ${target.serverUrl}`
-    );
+    throw new Error(`Server ${target.serverName ?? target.source} has an invalid URL.`);
   }
   if (!schemes.includes(url.protocol)) {
     throw new Error(
@@ -131,8 +129,9 @@ export function createArazzoDesktopTransport(
           ? { securityProtocol: 'SSL', tls: {} }
           : { securityProtocol: 'PLAINTEXT' },
     });
-    if (!result.success) await close();
+    if (!result.success || disposed) await close();
     failure(`Kafka connect to ${url.host}`, result);
+    assertOpen();
     return connectionId;
   }
 
@@ -151,8 +150,9 @@ export function createArazzoDesktopTransport(
       cleanStart: true,
       autoReconnect: false,
     });
-    if (!result.success) await close();
+    if (!result.success || disposed) await close();
     failure(`MQTT connect to ${url.host}`, result);
+    assertOpen();
     return connectionId;
   }
 
@@ -211,8 +211,9 @@ export function createArazzoDesktopTransport(
       topics: [target.address],
       mode: 'latest',
     });
-    if (!result.success) await close();
+    if (!result.success || disposed) await close();
     failure(`Kafka subscribe to ${target.address}`, result);
+    assertOpen();
     return buffered.subscription;
   }
 
@@ -245,8 +246,9 @@ export function createArazzoDesktopTransport(
       topicFilter: target.address,
       qos: 1,
     });
-    if (!result.success) await close();
+    if (!result.success || disposed) await close();
     failure(`MQTT subscribe to ${target.address}`, result);
+    assertOpen();
     return buffered.subscription;
   }
 
@@ -273,11 +275,12 @@ export function createArazzoDesktopTransport(
       })
     );
     const result = await bridge.sse.connect({ connectionId, url });
-    if (!result.success) await close();
+    if (!result.success || disposed) await close();
     failure(`SSE connect to ${url}`, {
       success: result.success,
       error: result.error ?? (result.status ? `HTTP ${result.status}` : undefined),
     });
+    assertOpen();
     return buffered.subscription;
   }
 
@@ -287,6 +290,7 @@ export function createArazzoDesktopTransport(
       const payload = encodeMessagePayload(message.payload);
       if (target.protocol === 'kafka') {
         const connectionId = await shared(kafkaProducers, target, connectKafka);
+        assertOpen();
         const result = await bridge.kafka.produce({
           connectionId,
           acks: -1,
@@ -304,6 +308,7 @@ export function createArazzoDesktopTransport(
       }
       if (target.protocol === 'mqtt') {
         const connectionId = await shared(mqttPublishers, target, connectMqtt);
+        assertOpen();
         const result = await bridge.mqtt.publish({
           connectionId,
           topic: target.address,

@@ -38,11 +38,12 @@ The CLI exits `0` when the workflow succeeds, `1` when a step fails, and `2` whe
 ## Supported profile
 
 - Runtime expressions: `$inputs`, `$steps`, `$workflows`, `$sourceDescriptions`, `$statusCode`, `$request`, `$response`, `$message.header` / `$message.payload`, `$outputs`, `$url`, `$method`, embedded `{$expr}` and JSON Pointer fragments.
-- Criteria: `simple`, `regex` (length-capped, nested quantifiers refused) and `jsonpath` (RFC 9535 without function extensions).
+- Criteria: `simple`, `regex` (length-capped; a repeated group that holds a quantifier, an alternation or a backreference is refused, since a regex cannot be interrupted) and `jsonpath` (RFC 9535 without function extensions).
+- Correlation: a receive step with `correlationId` only accepts a message whose AsyncAPI correlation location holds the same value. A missing correlation location is an error, and a correlation value that resolves to nothing fails the step, so a step never takes someone else's event.
 - Actions: `end`, `goto` a step, `retry` with `retryAfter` / `retryLimit` (a `Retry-After` header wins), reusable `components`, `dependsOn`, sub-workflows up to depth 8.
 
 <Aside type="caution">
-Unsupported constructs are reported as validation issues and never silently dropped: XPath criteria, `in: querystring` parameters, multipart bodies, JSONPath function extensions, workflows from another Arazzo document, and `goto` a workflow. A step that passes an undeclared path parameter is an error (the upstream pet-coupons example has this bug).
+Unsupported constructs are reported as validation issues and never silently dropped: XPath criteria, `in: querystring` parameters, multipart bodies, JSONPath function extensions, workflows from another Arazzo document, and `goto` a workflow. A step that passes an undeclared path parameter is an error (the upstream pet-coupons example has this bug). YAML aliases that reuse a mapping or list are refused, which stops alias-expansion bombs.
 </Aside>
 
 ## Related

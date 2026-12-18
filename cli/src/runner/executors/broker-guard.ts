@@ -25,14 +25,15 @@ export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolic
   try {
     url = new URL(rawUrl);
   } catch {
-    throw new Error(`Broker URL "${rawUrl}" is not a valid URL.`);
+    // Never echo the raw URL: it may carry credentials, and errors reach reports.
+    throw new Error('The broker URL is not a valid URL.');
   }
   if (!SCHEMES.includes(url.protocol)) {
-    throw new Error(`Broker URL "${rawUrl}" must use ${SCHEMES.join(', ')}.`);
+    throw new Error(`Broker ${url.host} must use ${SCHEMES.join(', ')}.`);
   }
   if (url.username || url.password) {
     throw new Error(
-      `Broker URL "${rawUrl}" carries credentials; authenticated brokers are not supported.`
+      `Broker ${url.host} URL carries credentials; authenticated brokers are not supported.`
     );
   }
   const result = validateURL(url.toString(), {

@@ -1,6 +1,6 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { parseArazzoDocument, serializeArazzo } from '../document';
+import { parseArazzoDocument, parseStructuredText, serializeArazzo } from '../document';
 import { validateArazzoDocument } from '../validate';
 import { FIXTURES, fixtureText } from './helpers';
 
@@ -45,5 +45,23 @@ describe('Arazzo export round trip', () => {
       expect(second).toEqual(first);
       expect(validateArazzoDocument(second)).toEqual(validateArazzoDocument(first));
     }
+  });
+});
+
+describe('hostile YAML', () => {
+  it('refuses nested aliases (billion laughs) before walking them', () => {
+    const levels = ['a: &a [x, x, x, x, x, x, x, x, x, x]'];
+    for (let level = 1; level < 9; level += 1) {
+      const prev = String.fromCharCode(96 + level);
+      const name = String.fromCharCode(97 + level);
+      levels.push(`${name}: &${name} [${Array(10).fill(`*${prev}`).join(', ')}]`);
+    }
+    const started = Date.now();
+    expect(() => parseStructuredText(levels.join('\n'), 'doc')).toThrow('YAML alias');
+    expect(Date.now() - started).toBeLessThan(1000);
+  });
+
+  it('still accepts a scalar alias', () => {
+    expect(parseStructuredText('a: &v hello\nb: *v', 'doc')).toEqual({ a: 'hello', b: 'hello' });
   });
 });

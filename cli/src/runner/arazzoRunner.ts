@@ -71,7 +71,7 @@ export function syntheticHttpRequest(
       id: `arazzo:${name}`,
       name,
       type: 'http',
-      method: (HTTP_METHODS.has(method) ? method : 'GET') as HttpMethod,
+      method: method.toUpperCase() as HttpMethod,
       url,
       headers: Object.entries(headers).map(([key, value], index) => ({
         id: `h${index}`,
@@ -148,18 +148,23 @@ function brokerPolicy(options: ArazzoRunOptions): BrokerPolicy {
 function defaultTransport(options: ArazzoRunOptions): ArazzoMessageTransport {
   const policy = brokerPolicy(options);
   return {
-    async send(target, message) {
+    async send(target, message, signal) {
       if (target.protocol === 'kafka') return sendKafkaMessage(target, message, policy);
-      if (target.protocol === 'mqtt') return sendMqttMessage(target, message, policy);
+      if (target.protocol === 'mqtt') return sendMqttMessage(target, message, policy, signal);
       throw new Error(`Sending on ${target.protocol} is not supported.`);
     },
-    async subscribe(target) {
+    async subscribe(target, signal) {
       if (target.protocol === 'kafka') return subscribeKafka(target, policy);
-      if (target.protocol === 'mqtt') return subscribeMqtt(target, policy);
-      return subscribeSse(target, {
-        allowLocalhost: options.allowLocalhost,
-        ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
-      });
+      if (target.protocol === 'mqtt') return subscribeMqtt(target, policy, signal);
+      return subscribeSse(
+        target,
+        {
+          allowLocalhost: options.allowLocalhost,
+          ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
+        },
+        undefined,
+        signal
+      );
     },
   };
 }
@@ -220,6 +225,9 @@ export async function runArazzoWorkflow(
   const transport = dependencies.transport ?? defaultTransport(options);
   const dispatcher: ArazzoDispatcher = {
     async http(call) {
+      if (!HTTP_METHODS.has(call.method.toUpperCase())) {
+        throw new Error(`HTTP method ${call.method} is not supported.`);
+      }
       const outcome = await dependencies.executeHttp(
         syntheticHttpRequest(
           `${call.workflowId}/${call.stepId}`,

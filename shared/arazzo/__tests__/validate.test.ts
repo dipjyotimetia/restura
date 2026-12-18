@@ -216,3 +216,20 @@ describe('Arazzo validation', () => {
     );
   });
 });
+
+describe('Arazzo validation: malformed dependsOn', () => {
+  it('reports a non-list or non-string dependsOn instead of throwing', () => {
+    const stepLevel = validateArazzoDocument(
+      docWith({ dependsOn: 'x' as unknown as string[] })
+    ).map((issue) => issue.code);
+    expect(stepLevel).toContain('invalid-depends-on');
+    const document = docWith({});
+    (document.workflows[0] as { dependsOn?: unknown }).dependsOn = [1];
+    const issues = validateArazzoDocument(document);
+    expect(issues.find((issue) => issue.code === 'invalid-depends-on')).toMatchObject({
+      severity: 'error',
+      path: '/workflows/0/dependsOn/0',
+    });
+    expect(blockingIssues(document, issues, 'flow').length).toBeGreaterThan(0);
+  });
+});

@@ -185,7 +185,7 @@ function validateWorkflow(
         `Input schema reference '${ref}' is not local and is not checked.`
       );
   }
-  for (const [index, dependency] of (workflow.dependsOn ?? []).entries()) {
+  for (const [index, dependency] of dependencyList(workflow.dependsOn, `${path}/dependsOn`, err)) {
     if (dependency.startsWith('$sourceDescriptions.')) {
       err(
         'unsupported-external-workflow',
@@ -353,7 +353,7 @@ function validateStep(
       'timeout must be a positive integer number of milliseconds.'
     );
   }
-  for (const [index, dependency] of (step.dependsOn ?? []).entries()) {
+  for (const [index, dependency] of dependencyList(step.dependsOn, `${path}/dependsOn`, err)) {
     if (dependency.startsWith('$')) {
       err(
         'unsupported-cross-workflow-dependency',
@@ -450,7 +450,7 @@ function validateStep(
         );
       }
       if (step.correlationId !== undefined && !resolved.target.correlationLocation) {
-        warn(
+        err(
           'missing-correlation-location',
           path,
           'The AsyncAPI message declares no correlationId location, so messages cannot be correlated.'
@@ -464,11 +464,36 @@ function validateStep(
   }
 }
 
+function stringsOf(value: unknown): string[] {
+  return Array.isArray(value)
+    ? value.filter((item): item is string => typeof item === 'string')
+    : [];
+}
+
+/** The string entries of a `dependsOn` list, with an error for any other shape. */
+function dependencyList(
+  value: unknown,
+  path: string,
+  err: (code: string, path: string, message: string) => void
+): [number, string][] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    err('invalid-depends-on', path, 'dependsOn must be a list of ids.');
+    return [];
+  }
+  const out: [number, string][] = [];
+  value.forEach((item, index) => {
+    if (typeof item === 'string') out.push([index, item]);
+    else err('invalid-depends-on', `${path}/${index}`, 'dependsOn entries must be strings.');
+  });
+  return out;
+}
+
 function detectDependencyCycles(document: ArazzoDocument, add: Add): void {
   const edges = new Map<string, string[]>();
   for (const workflow of document.workflows) {
     if (!isRecord(workflow) || typeof workflow.workflowId !== 'string') continue;
-    const next = [...(workflow.dependsOn ?? [])];
+    const next = stringsOf(workflow.dependsOn);
     for (const step of Array.isArray(workflow.steps) ? workflow.steps : []) {
       if (isRecord(step) && typeof step.workflowId === 'string') next.push(step.workflowId);
     }
@@ -504,7 +529,7 @@ export function workflowClosure(document: ArazzoDocument, workflowId: string): S
     seen.add(id);
     const workflow = document.workflows.find((candidate) => candidate.workflowId === id);
     if (!workflow) continue;
-    queue.push(...(workflow.dependsOn ?? []));
+    queue.push(...stringsOf(workflow.dependsOn));
     for (const step of workflow.steps ?? [])
       if (typeof step.workflowId === 'string') queue.push(step.workflowId);
   }

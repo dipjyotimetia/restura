@@ -19,7 +19,11 @@ const CONNECT_TIMEOUT_MS = 10_000;
 
 type MqttClient = import('mqtt').MqttClient;
 
-async function connect(target: ArazzoMessageTarget, policy: BrokerPolicy): Promise<MqttClient> {
+async function connect(
+  target: ArazzoMessageTarget,
+  policy: BrokerPolicy,
+  signal?: AbortSignal
+): Promise<MqttClient> {
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
   const mqtt = await import('mqtt');
   const client = mqtt.connect(url.toString(), {
@@ -29,16 +33,33 @@ async function connect(target: ArazzoMessageTarget, policy: BrokerPolicy): Promi
     clean: true,
     lookup: guardedLookup(policy.allowLocalhost, 'Broker', policy.allowPrivateIps === true),
   } as Parameters<typeof mqtt.connect>[1]);
+  // Settles on CONNACK, an error, the socket closing (mqtt.js emits nothing
+  // more after `close` with reconnectPeriod 0) or abort, so it can never hang.
   await new Promise<void>((resolve, reject) => {
-    const onError = (error: Error) => {
-      client.end(true);
-      reject(new Error(`MQTT broker ${url.host} refused the connection: ${error.message}`));
-    };
-    client.once('connect', () => {
+    const cleanup = () => {
+      client.removeListener('connect', onConnect);
       client.removeListener('error', onError);
+      client.removeListener('close', onClose);
+      signal?.removeEventListener('abort', onAbort);
+    };
+    const fail = (message: string) => {
+      cleanup();
+      client.end(true);
+      reject(new Error(message));
+    };
+    const onConnect = () => {
+      cleanup();
       resolve();
-    });
+    };
+    const onError = (error: Error) =>
+      fail(`MQTT broker ${url.host} refused the connection: ${error.message}`);
+    const onClose = () => fail(`MQTT broker ${url.host} closed the connection before CONNACK.`);
+    const onAbort = () => fail('Stopped.');
+    if (signal?.aborted) return onAbort();
+    client.once('connect', onConnect);
     client.once('error', onError);
+    client.once('close', onClose);
+    signal?.addEventListener('abort', onAbort, { once: true });
   });
   return client;
 }
@@ -50,9 +71,10 @@ function userProperties(headers: Record<string, string>): Record<string, string>
 export async function sendMqttMessage(
   target: ArazzoMessageTarget,
   message: ArazzoMessage,
-  policy: BrokerPolicy
+  policy: BrokerPolicy,
+  signal?: AbortSignal
 ): Promise<void> {
-  const client = await connect(target, policy);
+  const client = await connect(target, policy, signal);
   try {
     const properties = userProperties(message.headers);
     await client.publishAsync(target.address, encodeMessagePayload(message.payload), {
@@ -66,9 +88,10 @@ export async function sendMqttMessage(
 
 export async function subscribeMqtt(
   target: ArazzoMessageTarget,
-  policy: BrokerPolicy
+  policy: BrokerPolicy,
+  signal?: AbortSignal
 ): Promise<ArazzoSubscription> {
-  const client = await connect(target, policy);
+  const client = await connect(target, policy, signal);
   const buffered = createBufferedSubscription(async () => {
     await client.endAsync().catch(() => {});
   });
@@ -88,6 +111,9 @@ export async function subscribeMqtt(
     buffered.push({ headers, payload: decodeMessagePayload(payload) });
   });
   client.on('error', (error) => buffered.fail(error));
+  client.on('close', () =>
+    buffered.fail(new Error(`MQTT connection for ${target.address} closed.`))
+  );
   try {
     await client.subscribeAsync(target.address, { qos: 1 });
   } catch (error) {
