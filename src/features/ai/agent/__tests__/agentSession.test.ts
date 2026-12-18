@@ -5,6 +5,7 @@ import {
   isAgentTerminal,
   onAgentApplied,
   onAgentError,
+  onAgentRejected,
   onAgentStopped,
   onAgentTurnComplete,
   startAgentSession,
@@ -75,5 +76,23 @@ describe('agentSession state machine', () => {
     s = onAgentError(s);
     expect(s.status).toBe('error');
     expect(isAgentTerminal(s)).toBe(true);
+  });
+});
+
+describe('onAgentRejected', () => {
+  it('sends the agent back to work and counts the rejection as a step', () => {
+    const s = onAgentTurnComplete(startAgentSession('goal'), true);
+    const next = onAgentRejected(s);
+    expect(next).toMatchObject({ status: 'running', stepCount: 1 });
+  });
+
+  it('stops at the step cap so reject-and-retry cannot loop forever', () => {
+    const s = { ...onAgentTurnComplete(startAgentSession('goal', 2), true), stepCount: 1 };
+    expect(onAgentRejected(s).status).toBe('max-steps');
+  });
+
+  it('ignores a rejection when no step is awaiting apply', () => {
+    const s = startAgentSession('goal');
+    expect(onAgentRejected(s)).toBe(s);
   });
 });

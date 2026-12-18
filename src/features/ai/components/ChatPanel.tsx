@@ -7,6 +7,7 @@ import {
   isAgentActive,
   onAgentApplied,
   onAgentError,
+  onAgentRejected,
   onAgentStopped,
   onAgentTurnComplete,
   startAgentSession,
@@ -435,6 +436,21 @@ export function ChatPanel({ onClose }: Props) {
     }
   };
 
+  // Agent Mode: the user turned the step down with a note. Drop every pending
+  // proposal and send the note back so the agent tries another approach.
+  const rejectToolCall = (tc: PendingToolCall, feedback: string) => {
+    const current = useAiChatStore.getState().agentSession;
+    if (tc.origin !== 'agent' || !current || current.status !== 'awaiting-apply') return;
+    setToolCalls([]);
+    const next = onAgentRejected(current);
+    setAgentSession(next);
+    if (next.status === 'running') {
+      void runAgentTurn(
+        `The user rejected the proposed step (${tc.name}) and did not apply it. Their feedback:\n${feedback}\nPropose a different next step that follows this feedback.`
+      );
+    }
+  };
+
   const dismissToolCall = (tc: PendingToolCall) => {
     setToolCalls((prev) => prev.filter((t) => t.id !== tc.id));
     // Dismissing a proposed step ends an Agent-Mode run (the user rejected the
@@ -568,6 +584,9 @@ export function ChatPanel({ onClose }: Props) {
               activeRequest={activeHttpRequest}
               onApply={() => applyToolCall(tc)}
               onDismiss={() => dismissToolCall(tc)}
+              {...(tc.origin === 'agent' && agentSession?.status === 'awaiting-apply'
+                ? { onReject: (feedback: string) => rejectToolCall(tc, feedback) }
+                : {})}
             />
           ))}
         </div>
