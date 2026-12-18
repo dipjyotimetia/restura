@@ -337,6 +337,7 @@ const AiLabModelDetailSchema = z
   .object({
     label: z.string().optional(),
     contextLength: z.number().optional(),
+    maxOutputTokens: z.number().optional(),
     modality: z.string().optional(),
     pricing: z
       .object({

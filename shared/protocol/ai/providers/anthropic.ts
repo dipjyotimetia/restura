@@ -9,9 +9,19 @@ import {
 } from './types';
 
 // Pricing snapshot from platform.claude.com/docs/en/about-claude/pricing
-// (checked 2026-09-30). 5-minute cache writes are 1.25x input; reads are 0.1x
-// (0.05x on Opus 5.5, 0.025x on Fable 5.1).
+// (checked 2026-12-18). 5-minute cache writes are 1.25x input; reads are 0.1x
+// (0.05x on Sonnet 5.5 and Opus 5.5, 0.025x on Fable 5.1 and 5.2). Haiku 5.5
+// is priced for prompts up to 100K tokens; longer prompts bill at 5x.
 const MODELS: ModelInfo[] = [
+  {
+    id: 'claude-haiku-5-5',
+    label: 'Claude Haiku 5.5',
+    contextWindow: 1_000_000,
+    inputUSDPerMTok: 0.1,
+    outputUSDPerMTok: 0.5,
+    cacheReadUSDPerMTok: 0.01,
+    cacheWriteUSDPerMTok: 0.125,
+  },
   {
     id: 'claude-haiku-4-5',
     label: 'Claude Haiku 4.5',
@@ -27,7 +37,7 @@ const MODELS: ModelInfo[] = [
     contextWindow: 1_000_000,
     inputUSDPerMTok: 2.0,
     outputUSDPerMTok: 10.0,
-    cacheReadUSDPerMTok: 0.2,
+    cacheReadUSDPerMTok: 0.1,
     cacheWriteUSDPerMTok: 2.5,
   },
   {
@@ -38,6 +48,15 @@ const MODELS: ModelInfo[] = [
     outputUSDPerMTok: 20.0,
     cacheReadUSDPerMTok: 0.2,
     cacheWriteUSDPerMTok: 5.0,
+  },
+  {
+    id: 'claude-fable-5-2',
+    label: 'Claude Fable 5.2',
+    contextWindow: 1_000_000,
+    inputUSDPerMTok: 8.0,
+    outputUSDPerMTok: 40.0,
+    cacheReadUSDPerMTok: 0.2,
+    cacheWriteUSDPerMTok: 10.0,
   },
   {
     id: 'claude-fable-5-1',

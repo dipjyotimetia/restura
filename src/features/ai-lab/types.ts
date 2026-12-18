@@ -82,8 +82,10 @@ export interface AiLabModelDetail {
   label?: string;
   /** Short model description, surfaced as a tooltip (OpenRouter). */
   description?: string;
-  /** Max context window in tokens (OpenRouter). */
+  /** Max context window in tokens (OpenRouter, Anthropic). */
   contextLength?: number;
+  /** Max output tokens per response (Anthropic Models API). */
+  maxOutputTokens?: number;
   /** Modality string, e.g. "text+image->text" (OpenRouter). */
   modality?: string;
   /** Per-million-token USD prices (OpenRouter). */

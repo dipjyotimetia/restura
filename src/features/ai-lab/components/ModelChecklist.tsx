@@ -206,6 +206,8 @@ function summarizeDetail(detail: AiLabModelDetail | undefined): string[] {
   if (detail.parameterSize) parts.push(detail.parameterSize);
   if (detail.quantizationLevel) parts.push(detail.quantizationLevel);
   if (detail.contextLength !== undefined) parts.push(formatContext(detail.contextLength));
+  if (detail.maxOutputTokens !== undefined)
+    parts.push(formatContext(detail.maxOutputTokens).replace(' ctx', ' out'));
   if (detail.modality) parts.push(detail.modality as string);
   if (detail.vendor) parts.push(detail.vendor);
   if (detail.createdAt) {

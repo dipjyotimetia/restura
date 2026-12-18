@@ -124,6 +124,7 @@ export function splitDiscoveredModels(models: DiscoveredModel[]): {
     if (model.label) detail.label = model.label;
     if (model.description) detail.description = model.description;
     if (model.contextLength) detail.contextLength = model.contextLength;
+    if (model.maxOutputTokens) detail.maxOutputTokens = model.maxOutputTokens;
     if (model.modality) detail.modality = model.modality;
     if (model.pricing) detail.pricing = model.pricing;
     if (

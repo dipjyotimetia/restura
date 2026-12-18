@@ -325,6 +325,37 @@ describe('listModels', () => {
     expect(headers.Authorization).toBeUndefined();
   });
 
+  it('reads context window and output cap from the Anthropic Models API', async () => {
+    const fetcher = jsonFetcher({
+      'https://api.anthropic.com/v1/models?limit=1000': {
+        json: {
+          data: [
+            {
+              id: 'claude-haiku-5-5',
+              display_name: 'Claude Haiku 5.5',
+              max_input_tokens: 1_000_000,
+              max_tokens: 128_000,
+            },
+            { id: 'claude-odd', max_input_tokens: 'lots', max_tokens: -1 },
+          ],
+          has_more: false,
+        },
+      },
+    });
+    const models = await listModels({
+      provider: 'anthropic',
+      baseUrl: 'https://api.anthropic.com',
+      apiKey: 'sk-ant-test',
+      fetcher,
+    });
+    const haiku = models.find((m) => m.id === 'claude-haiku-5-5')!;
+    expect(haiku.contextLength).toBe(1_000_000);
+    expect(haiku.maxOutputTokens).toBe(128_000);
+    const odd = models.find((m) => m.id === 'claude-odd')!;
+    expect(odd.contextLength).toBeUndefined();
+    expect(odd.maxOutputTokens).toBeUndefined();
+  });
+
   it('discovers Ollama models with rich `details` block (family, parameterSize, quantization)', async () => {
     const fetcher = jsonFetcher({
       'http://localhost:11434/api/tags': {

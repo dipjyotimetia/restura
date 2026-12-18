@@ -142,6 +142,8 @@ function metadata(option: ModelOption): string[] {
   if (detail.parameterSize) values.push(detail.parameterSize);
   if (detail.quantizationLevel) values.push(detail.quantizationLevel);
   if (detail.contextLength) values.push(formatTokens(detail.contextLength));
+  if (detail.maxOutputTokens)
+    values.push(formatTokens(detail.maxOutputTokens).replace(' ctx', ' out'));
   if (detail.modality) values.push(detail.modality);
   if (detail.vendor) values.push(detail.vendor);
   if (detail.pricing?.promptPerMTokUSD !== undefined) {
