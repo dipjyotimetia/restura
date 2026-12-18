@@ -285,7 +285,8 @@ function ArenaReportDetail({
           <tr>
             <th className="py-1 text-left font-medium">#</th>
             <th className="py-1 text-left font-medium">Model</th>
-            <th className="py-1 text-right font-medium">Elo</th>
+            <th className="py-1 text-right font-medium">Rating</th>
+            <th className="py-1 text-right font-medium">95% range</th>
             <th className="py-1 text-right font-medium">W / L / T</th>
           </tr>
         </thead>
@@ -297,6 +298,9 @@ function ArenaReportDetail({
                 {run.modelLabels[entry.key] ?? entry.key}
               </td>
               <td className="py-1 text-right tabular-nums">{Math.round(entry.rating)}</td>
+              <td className="py-1 text-right text-sp-muted tabular-nums">
+                {entry.games > 0 ? `${entry.ciLow}–${entry.ciHigh}` : '—'}
+              </td>
               <td className="py-1 text-right text-sp-muted tabular-nums">
                 {entry.wins} / {entry.losses} / {entry.ties}
               </td>

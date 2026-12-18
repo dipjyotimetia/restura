@@ -63,7 +63,8 @@ function findStdioInItems(items: CollectionItem[], id: string): McpStdioConfig |
 export function stdioConfigForConnection(connectionId: string): McpStdioConfig | undefined {
   for (const tab of useRequestStore.getState().tabs) {
     const request = tab.request as { id?: string; type?: string; stdio?: McpStdioConfig };
-    if (request.type === 'mcp' && request.id === connectionId && request.stdio) return request.stdio;
+    if (request.type === 'mcp' && request.id === connectionId && request.stdio)
+      return request.stdio;
   }
   for (const collection of useCollectionStore.getState().collections) {
     const found = findStdioInItems(collection.items ?? [], connectionId);

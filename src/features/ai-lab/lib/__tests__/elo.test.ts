@@ -64,3 +64,38 @@ describe('errored matches (#1023)', () => {
     expect(matrix.x?.y).toEqual({ rate: 1, wins: 1, losses: 0, ties: 0 });
   });
 });
+
+describe('Bradley-Terry ratings with confidence intervals', () => {
+  it('does not depend on match order', () => {
+    const matches: PairwiseMatch[] = [
+      { a: 'A', b: 'B', winner: 'a' },
+      { a: 'B', b: 'C', winner: 'a' },
+      { a: 'A', b: 'C', winner: 'tie' },
+      { a: 'A', b: 'B', winner: 'b' },
+    ];
+    const forward = computeElo(['A', 'B', 'C'], matches);
+    const reversed = computeElo(['A', 'B', 'C'], [...matches].reverse());
+    expect(reversed.map((e) => [e.key, e.rating])).toEqual(forward.map((e) => [e.key, e.rating]));
+  });
+
+  it('keeps an undefeated model finite and brackets each rating with its interval', () => {
+    const matches: PairwiseMatch[] = Array.from({ length: 20 }, () => ({
+      a: 'A',
+      b: 'B',
+      winner: 'a' as const,
+    }));
+    const board = computeElo(['A', 'B'], matches);
+    for (const entry of board) {
+      expect(Number.isFinite(entry.rating)).toBe(true);
+      expect(entry.ciLow).toBeLessThanOrEqual(entry.rating);
+      expect(entry.ciHigh).toBeGreaterThanOrEqual(entry.rating);
+    }
+    expect(board[0]!.rating - board[1]!.rating).toBeGreaterThan(200);
+  });
+
+  it('shows wide, overlapping intervals for a single close result', () => {
+    const board = computeElo(['A', 'B'], [{ a: 'A', b: 'B', winner: 'a' }]);
+    const [first, second] = board;
+    expect(first!.ciLow).toBeLessThanOrEqual(second!.ciHigh);
+  });
+});

@@ -267,12 +267,16 @@ async function calibrateJudge(
   invoke: (output: string, input: string) => Promise<{ label: string; score: number }>
 ): Promise<string> {
   const anchors = grader.anchors ?? [];
-  const anchorVotes = await Promise.all(anchors.map((anchor) => invoke(anchor.output, anchor.input)));
+  const anchorVotes = await Promise.all(
+    anchors.map((anchor) => invoke(anchor.output, anchor.input))
+  );
   const correct = anchorVotes.filter((vote, index) => vote.label === anchors[index]!.label).length;
   const accuracy = correct / anchorVotes.length;
   const meanAbsoluteError =
-    anchorVotes.reduce((sum, vote, index) => sum + Math.abs(vote.score - anchors[index]!.score), 0) /
-    anchorVotes.length;
+    anchorVotes.reduce(
+      (sum, vote, index) => sum + Math.abs(vote.score - anchors[index]!.score),
+      0
+    ) / anchorVotes.length;
   if (accuracy < 0.8 || meanAbsoluteError > 0.25) {
     throw new Error(
       `judge calibration failed (${(accuracy * 100).toFixed(0)}% label accuracy, ${meanAbsoluteError.toFixed(3)} score MAE)`

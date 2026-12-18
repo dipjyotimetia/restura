@@ -395,9 +395,10 @@ export function Arena() {
                       <th className="py-2 pr-3 font-medium">Model</th>
                       <th className="py-2 pr-3 text-right font-medium">
                         <abbr title={METRIC_HELP.elo} className="cursor-help no-underline">
-                          Elo
+                          Rating
                         </abbr>
                       </th>
+                      <th className="py-2 pr-3 text-right font-medium">95% range</th>
                       <th className="py-2 pr-3 text-right font-medium">W</th>
                       <th className="py-2 pr-3 text-right font-medium">L</th>
                       <th className="py-2 pr-3 text-right font-medium">T</th>
@@ -415,6 +416,9 @@ export function Arena() {
                         </td>
                         <td className="py-2 pr-3 text-right font-medium tabular-nums text-sp-text">
                           {e.rating}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-sp-muted">
+                          {e.games > 0 ? `${e.ciLow}–${e.ciHigh}` : '—'}
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{e.wins}</td>
                         <td className="py-2 pr-3 text-right tabular-nums">{e.losses}</td>
@@ -481,7 +485,7 @@ export function Arena() {
             <EmptyState
               fill
               icon={Trophy}
-              message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them by Elo."
+              message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them with a 95% range for each rating."
             />
           )}
         </div>
