@@ -135,7 +135,7 @@ const SCAFFOLDS: Scaffold[] = [
 ];
 
 interface EmptyStateProps {
-  onCreate: (name: string) => void;
+  onCreate: (name: string, blank?: boolean) => void;
   onOpenView: (view: 'globals' | 'scope') => void;
 }
 
@@ -178,7 +178,7 @@ function EmptyState({ onCreate, onOpenView }: EmptyStateProps) {
       </div>
       <button
         type="button"
-        onClick={() => onCreate('New environment')}
+        onClick={() => onCreate('New environment', true)}
         className={cn(
           'mt-5 inline-flex items-center gap-1.5 h-9 px-4 rounded-sp-btn',
           'bg-sp-accent text-white text-sp-12-5 font-semibold',
@@ -288,17 +288,18 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
     return [...ordered, ...filteredEnvs.filter((environment) => !placed.has(environment.id))];
   }, [filteredEnvs]);
 
-  // The environment just created: its header opens straight into renaming.
+  // A blank environment (placeholder name) opens straight into renaming.
   const [renameOnOpenId, setRenameOnOpenId] = useState<string | null>(null);
-  const createEnv = (name: string) => {
+  const createEnv = (name: string, blank = false) => {
     setView('env');
     const env = createNewEnvironment(name);
     addEnvironment(env);
     setSelectedEnvId(env.id);
+    if (!blank) return;
     setRenameOnOpenId(env.id);
-    // With nothing active, the first environment someone makes is the one they
-    // mean to use: activate it so its {{vars}} resolve without a second step.
-    if (!activeEnvironmentId) setActiveEnvironment(env.id);
+    // The very first blank environment is the one they mean to use: activate it
+    // so its {{vars}} resolve without a second step.
+    if (environments.length === 0 && !activeEnvironmentId) setActiveEnvironment(env.id);
   };
 
   const createSubEnvironment = () => {
@@ -481,7 +482,7 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
                   <div className="p-2 border-t border-sp-line">
                     <button
                       type="button"
-                      onClick={() => createEnv(`Environment ${environments.length + 1}`)}
+                      onClick={() => createEnv(`Environment ${environments.length + 1}`, true)}
                       className={cn(
                         'inline-flex items-center justify-center gap-1.5 w-full h-8 rounded-sp-btn',
                         'bg-sp-surface-lo border border-sp-line text-sp-text text-sp-12 font-medium',

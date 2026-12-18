@@ -45,8 +45,9 @@ describe('EnvironmentManager empty state', () => {
       'aria-current',
       'true'
     );
-    // A new environment opens straight into renaming.
-    expect(screen.getByRole('textbox', { name: 'Environment name' })).toHaveValue('Staging');
+    // A scaffold already has a real name: no rename prompt, and it is not activated.
+    expect(screen.getByTitle('Click to rename')).toHaveTextContent('Staging');
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBeNull();
   });
 
   it('creates a blank environment, opens it for renaming and activates it', async () => {
