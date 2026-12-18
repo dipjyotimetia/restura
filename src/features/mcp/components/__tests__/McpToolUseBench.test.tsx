@@ -1,0 +1,148 @@
+import type { CompletionResult } from '@shared/protocol/ai/types';
+import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAiLabStore } from '@/features/ai-lab/store/useAiLabStore';
+import type { McpToolDescriptor } from '@/types';
+
+const caps = vi.hoisted(() => ({ desktop: true }));
+vi.mock('@/lib/shared/capabilityHere', () => ({ hasCapability: () => caps.desktop }));
+vi.mock('@/components/ui/select', () => ({
+  Select: ({
+    onValueChange,
+    children,
+  }: {
+    onValueChange: (v: string) => void;
+    children: React.ReactNode;
+  }) => (
+    <div>
+      {children}
+      <button type="button" onClick={() => onValueChange('cfg:m1')}>
+        pick model
+      </button>
+    </div>
+  ),
+  SelectTrigger: ({ children }: { children: React.ReactNode }) => <span>{children}</span>,
+  SelectValue: () => null,
+  SelectContent: ({ children }: { children: React.ReactNode }) => <ul>{children}</ul>,
+  SelectItem: ({ children }: { children: React.ReactNode }) => <li>{children}</li>,
+}));
+
+import { McpToolUseBench } from '../McpToolUseBench';
+
+const tool = (name: string): McpToolDescriptor => ({
+  name,
+  description: `${name} tool`,
+  inputSchema: { type: 'object', properties: { q: { type: 'string' } }, required: ['q'] },
+});
+
+function seed(withProvider = true) {
+  useAiLabStore.setState({
+    providers: withProvider
+      ? {
+          cfg: {
+            id: 'cfg',
+            provider: 'openai',
+            label: 'OpenAI',
+            pricingKnown: true,
+            isLocal: false,
+            models: ['m1'],
+            createdAt: 0,
+          },
+        }
+      : {},
+  });
+}
+
+const reply = (extra: Partial<CompletionResult>): CompletionResult => ({
+  ok: true,
+  text: '',
+  toolCalls: [],
+  ...extra,
+});
+
+describe('McpToolUseBench', () => {
+  beforeEach(() => {
+    caps.desktop = true;
+    seed();
+  });
+
+  it('renders nothing where AI Lab is unavailable', () => {
+    caps.desktop = false;
+    const { container } = render(<McpToolUseBench tools={[tool('a')]} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+
+  it('asks for tools, then for a provider', () => {
+    const { rerender } = render(<McpToolUseBench tools={[]} />);
+    expect(screen.getByText(/discover tools first/)).toBeInTheDocument();
+    seed(false);
+    rerender(<McpToolUseBench tools={[tool('a')]} />);
+    expect(screen.getByText(/Add a provider in AI Lab/)).toBeInTheDocument();
+  });
+
+  it('writes probes, lets one be removed, scores the rest and shows the report', async () => {
+    const complete = vi.fn(async (req: { tools?: unknown[]; prompt: string }) => {
+      if (!req.tools) {
+        return reply({
+          text: JSON.stringify({
+            probes: [
+              { tool: 'search', request: 'Find invoices' },
+              { tool: 'lookup', request: 'Who is user 7?' },
+              { tool: 'extra', request: 'Drop me' },
+            ],
+          }),
+        });
+      }
+      return req.prompt === 'Find invoices'
+        ? reply({ toolCalls: [{ id: '1', name: 'search', input: '{"q":"invoices"}' }] })
+        : reply({ toolCalls: [{ id: '2', name: 'search', input: '{}' }] });
+    });
+    const makeModel = vi.fn(() => ({ complete }));
+    render(
+      <McpToolUseBench
+        tools={[tool('search'), tool('lookup'), tool('extra')]}
+        makeModel={makeModel}
+      />
+    );
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    await screen.findByText('Find invoices');
+    expect(makeModel).toHaveBeenCalledWith(expect.objectContaining({ id: 'cfg' }), 'm1');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove probe 3' }));
+    expect(screen.queryByText('Drop me')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /score 2 probes/i }));
+    const report = await screen.findByTestId('tool-use-report');
+    expect(report).toHaveTextContent('50% picked the right tool (1 of 2 scored)');
+    expect(report).toHaveTextContent('(1 of 2)');
+    expect(report).toHaveTextContent('lookup → search ×1');
+    expect(report).toHaveTextContent(/arguments: \$/);
+    expect(complete).toHaveBeenCalledTimes(3);
+  });
+
+  it('shows errors and notes when tools exceed one call', async () => {
+    const complete = vi.fn(async () => reply({ text: 'nothing useful' }));
+    const many = Array.from({ length: 34 }, (_, i) => tool(`t${i}`));
+    render(<McpToolUseBench tools={many} makeModel={() => ({ complete })} />);
+    expect(screen.getByText(/first 32 of 34 tools/)).toBeInTheDocument();
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent(/did not return JSON/));
+  });
+
+  it('cancels a run without showing an error', async () => {
+    let release: () => void = () => undefined;
+    const complete = vi.fn(
+      (_req: unknown, signal?: AbortSignal) =>
+        new Promise<CompletionResult>((_resolve, reject) => {
+          release = () => reject(new Error('aborted'));
+          signal?.addEventListener('abort', () => release());
+        })
+    );
+    render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+});

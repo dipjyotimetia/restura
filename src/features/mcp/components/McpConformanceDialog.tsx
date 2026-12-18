@@ -22,6 +22,7 @@ import {
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { McpToolDescriptor } from '@/types';
+import { McpToolUseBench } from './McpToolUseBench';
 
 /** The connection's endpoint, or why its configured auth can't be applied to a probe. */
 export type McpConformanceEndpoint =
@@ -287,6 +288,7 @@ export function McpConformanceDialog({
           </div>
         )}
         {report && <ReportView report={report} />}
+        <McpToolUseBench tools={tools} />
       </DialogContent>
     </Dialog>
   );

@@ -6,6 +6,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
+import { occurrenceKeys } from '@/lib/shared/occurrenceKeys';
 import type { LlmChatMessage } from '../lib/llmClient';
 import { MAX_ATTACHMENTS, readAttachment } from '../lib/playgroundConversation';
 
@@ -242,18 +243,4 @@ function turnLabel(m: LlmChatMessage): string {
 
 export function toolCallText(m: Pick<LlmChatMessage, 'toolCalls'>): string {
   return (m.toolCalls ?? []).map((call) => `called ${call.name}(${call.input})`).join('\n');
-}
-
-/**
- * Stable React keys for a list that can hold equal items: the item's own key,
- * plus how many equal ones came before it.
- */
-function occurrenceKeys<T>(items: readonly T[], keyOf: (item: T) => string): Array<[string, T]> {
-  const seen = new Map<string, number>();
-  return items.map((item) => {
-    const base = keyOf(item);
-    const n = seen.get(base) ?? 0;
-    seen.set(base, n + 1);
-    return [`${base}#${n}`, item];
-  });
 }

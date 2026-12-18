@@ -49,6 +49,8 @@ Per era it checks:
 - that an unknown method is rejected with JSON-RPC `-32601`;
 - `tools/list`, `resources/list` and `prompts/list` (only the ones the server advertised): result shape, `nextCursor` pagination (empty or repeated cursors, runaway paging), duplicate names or URIs, and tool descriptors that fail normalization (missing `inputSchema`, malformed `outputSchema` or `annotations`);
 - optional **sample tool calls**: `structuredContent` validated against the tool's `outputSchema`, a missing `structuredContent` when an `outputSchema` is declared, and `structuredContent` without a text content block.
+- tool names against the MCP 2025-11-25 rule (1-128 characters of letters, digits, `_`, `-` and `.`), `execution.taskSupport` values, and tools that need task execution on a server that does not declare `capabilities.tasks.requests.tools.call`;
+- optional **error probes** (the **Probe error handling** box, or `--error-probes` in the CLI): a call to a tool that does not exist must be a JSON-RPC `-32602` error; `tasks/get` and `tasks/cancel` with an unknown task id must return `-32602`, and `tasks/list` entries need a task id, a known status and timestamps; with sample calls on, up to five of the tools sample calls may run get a call missing their required arguments, which should come back as a tool result with `isError: true` so a model can correct itself. Probes never call a destructive tool or touch a real task.
 
 It then **diffs** the two eras (protocol version, `serverInfo`, capabilities, and the tool, resource and prompt listings including changed descriptors). A server that only speaks one era is reported as such, not as a violation of the other; failing to connect in the legacy era is an error.
 
@@ -61,6 +63,10 @@ Sample calls are off by default. **Read-only tools** calls only tools the server
 | CLI (`restura mcp conformance <url>`) | Both, over `streamable-http` or `http-sse` (the modern era needs `streamable-http`) |
 
 The desktop and CLI runs use the official SDK client's list calls, which validate and aggregate pages themselves, so a server that violates the wire schema surfaces as a failed list call rather than as individual descriptor findings.
+
+## Model tool-use score
+
+In the desktop app the conformance dialog also scores how well a model uses the server's tools. Pick a model from your AI Lab providers and choose **Write probes**: the model writes one realistic request per tool without naming it. Remove any you don't want, then choose **Score**. Each request goes to the model with every tool attached; nothing runs on the server. The score shows how often the model picked the tool the request was written for, how many calls had arguments that match the tool's `inputSchema`, which tools it confused, and the tokens and estimated cost. A request the provider failed or cut off at the output limit is not scored. One model call carries at most 32 tools, so the bench uses the first 32.
 
 ## Related
 
