@@ -240,3 +240,16 @@ describe('MCP tool definition pinning', () => {
     ).rejects.toThrow(/no longer exposes pinned tools: gone/);
   });
 });
+
+describe('MCP definition hash defaults', () => {
+  it('treats a missing description and schema as empty', async () => {
+    const bare = await mcpToolDefinitionHash({ name: 'ping' } as never);
+    const explicit = await mcpToolDefinitionHash({
+      name: 'ping',
+      description: '',
+      inputSchema: {},
+    } as never);
+    expect(bare).toBe(explicit);
+    expect(bare).toMatch(/^sha256:[0-9a-f]{64}$/);
+  });
+});

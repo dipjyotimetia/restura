@@ -99,3 +99,24 @@ describe('Bradley-Terry ratings with confidence intervals', () => {
     expect(first!.ciLow).toBeLessThanOrEqual(second!.ciHigh);
   });
 });
+
+describe('ratings with unexpected keys', () => {
+  it('adds a key seen only in matches and ignores self-matches', () => {
+    const entries = computeElo(
+      ['a', 'b'],
+      [
+        { a: 'a', b: 'c', winner: 'a' },
+        { a: 'b', b: 'b', winner: 'tie' },
+        { a: 'b', b: 'c', winner: 'b' },
+      ]
+    );
+    expect(entries.map((e) => e.key).sort()).toEqual(['a', 'b', 'c']);
+    const c = entries.find((e) => e.key === 'c');
+    expect(c).toMatchObject({ wins: 1, losses: 1 });
+  });
+
+  it('builds a matrix for keys that only appear in matches', () => {
+    const matrix = winRateMatrix(['a'], [{ a: 'a', b: 'z', winner: 'b' }]);
+    expect(matrix.z?.a?.wins).toBe(1);
+  });
+});
