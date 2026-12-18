@@ -47,3 +47,29 @@ describe('regression cases', () => {
     expect(next?.cases.at(-1)?.id).toBe('c1-regression-2');
   });
 });
+
+describe('regression case details', () => {
+  it('describes failed scores with and without detail, or a bare failure', () => {
+    const cell = {
+      scores: [
+        { kind: 'contains', passed: false, detail: 'missing "ok"' },
+        { kind: 'regex', passed: false },
+        { kind: 'exact', passed: true },
+      ],
+    } as never;
+    expect(failureNote(cell, 'm')).toBe('Failed on m: contains: missing "ok"; regex');
+    expect(failureNote({ scores: [] } as never, 'm')).toBe('Failed on m: failed');
+  });
+
+  it('copies turns and split onto the new case', () => {
+    const next = withRegressionCase(
+      undefined,
+      { id: 'c', vars: {}, turns: [{ role: 'user', content: 'hi' }], split: 'test' } as never,
+      'note'
+    );
+    expect(next?.cases[0]).toMatchObject({
+      turns: [{ role: 'user', content: 'hi' }],
+      split: 'test',
+    });
+  });
+});

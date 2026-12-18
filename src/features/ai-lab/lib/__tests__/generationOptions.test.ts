@@ -26,3 +26,12 @@ describe('isEffortChoice', () => {
     expect(isEffortChoice('extreme')).toBe(false);
   });
 });
+
+describe('parseResponseSchema edge cases', () => {
+  it('reports a non-Error parse failure and an oversized schema', () => {
+    const big = JSON.stringify({ type: 'object', description: 'x'.repeat(64_001) });
+    expect(parseResponseSchema(big).error).toContain('too large');
+    expect(parseResponseSchema('[1]').error).toContain('JSON object');
+    expect(parseResponseSchema('null').error).toContain('JSON object');
+  });
+});

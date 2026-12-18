@@ -90,6 +90,26 @@ describe('captureActive edge cases', () => {
     });
   });
 
+  it('handles sparse gRPC, MCP, SSE and GraphQL shapes', () => {
+    withTab({ type: 'grpc' });
+    expect(captureActive().request).toMatchObject({
+      method: 'GRPC',
+      headers: {},
+      body: '',
+      details: {},
+    });
+    withTab({ type: 'mcp' });
+    expect(captureActive().request).toMatchObject({ method: 'MCP', body: '', details: {} });
+    withTab({ type: 'sse', url: 'https://s' });
+    expect(captureActive().request?.method).toBe('SSE');
+    withTab({
+      type: 'graphql',
+      method: 'POST',
+      body: { type: 'graphql', raw: 'query { a }', graphqlVariables: '{"id":1}' },
+    });
+    expect(captureActive().request?.details).toEqual({ graphqlVariables: '{"id":1}' });
+  });
+
   it('renders form fields with missing keys/values as empty strings', () => {
     withTab({ body: { type: 'form-data', formData: [{ value: 'v' }, { key: 'k' }] } });
     expect(captureActive().request?.body).toBe('=v\nk=');

@@ -104,4 +104,45 @@ describe('previous response for the diff explainer', () => {
     const snap = captureActive(undefined, { withPreviousResponse: true });
     expect(snap.previousResponse).toMatchObject({ status: 201, body: 'a' });
   });
+
+  it('skips entries without a response and handles sparse history requests', () => {
+    vi.mocked(useHistoryStore.getState).mockReturnValue({
+      history: [
+        { id: 'h0', request, timestamp: 1 },
+        { id: 'h1', request: {}, response: response('x', 200, ''), timestamp: 2 },
+        {
+          id: 'h2',
+          request,
+          response: { ...response('p', 204, ''), body: undefined },
+          timestamp: 3,
+        },
+        { id: 'h3', request, response: response('older', 200, 'old'), timestamp: 0 },
+      ],
+    } as never);
+    const snap = captureActive(undefined, { withPreviousResponse: true });
+    expect(snap.previousResponse).toMatchObject({ status: 204, body: '' });
+  });
+
+  it('keeps the newest of several entries for the same saved request', () => {
+    const saved = { ...request, id: 'req-a' };
+    vi.mocked(useRequestStore.getState).mockReturnValue({
+      activeTabId: 't1',
+      tabs: [{ id: 't1', request: saved }],
+    } as never);
+    vi.mocked(useHistoryStore.getState).mockReturnValue({
+      history: [
+        { id: 'h1', request: saved, response: response('a', 200, 'new'), timestamp: 5 },
+        { id: 'h2', request: saved, response: response('b', 200, 'old'), timestamp: 1 },
+      ],
+    } as never);
+    const snap = captureActive(undefined, { withPreviousResponse: true });
+    expect(snap.previousResponse?.body).toBe('new');
+  });
+
+  it('finds nothing when no entry matches', () => {
+    vi.mocked(useHistoryStore.getState).mockReturnValue({ history: [] } as never);
+    expect(
+      captureActive(undefined, { withPreviousResponse: true }).previousResponse
+    ).toBeUndefined();
+  });
 });

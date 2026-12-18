@@ -190,11 +190,6 @@ function protocolView(request: RequestLike): {
 }
 
 /**
- * Snapshot the active tab's (or the given tab's) request + its last response + the active
- * environment at the moment of capture. Returns plain objects (no store
- * references), safe to pass through promptBuilder -> redaction -> IPC.
- */
-/**
  * The newest history entry for the same method and URL whose response is not
  * the one on screen now: what "what changed since last time?" compares with.
  */
@@ -235,6 +230,11 @@ function previousResponseFor(
   };
 }
 
+/**
+ * Snapshot the active tab's (or the given tab's) request + its last response + the active
+ * environment at the moment of capture. Returns plain objects (no store
+ * references), safe to pass through promptBuilder -> redaction -> IPC.
+ */
 export function captureActive(
   tabId?: string,
   options: { withPreviousResponse?: boolean } = {}

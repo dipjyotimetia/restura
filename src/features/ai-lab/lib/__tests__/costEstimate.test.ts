@@ -78,3 +78,53 @@ describe('estimateArenaCost', () => {
     expect(estimate.outputTokens).toBeGreaterThanOrEqual(2 * ASSUMED_OUTPUT_TOKENS);
   });
 });
+
+describe('cost estimate edge cases', () => {
+  it('prices local, discovered and unknown providers', () => {
+    expect(priceFor(undefined, 'm')).toBeNull();
+    expect(priceFor({ ...gateway, provider: 'ollama' } as AiLabProviderConfig, 'm')).toEqual({
+      input: 0,
+      output: 0,
+    });
+    expect(priceFor({ ...gateway, costPolicy: 'local-zero' } as AiLabProviderConfig, 'm')).toEqual({
+      input: 0,
+      output: 0,
+    });
+    const discovered = {
+      ...gateway,
+      modelDetails: { mystery: { pricing: { promptPerMTokUSD: 1, completionPerMTokUSD: 2 } } },
+    } as AiLabProviderConfig;
+    expect(priceFor(discovered, 'mystery')).toEqual({ input: 1, output: 2 });
+    expect(priceFor({ ...gateway, provider: 'nope' } as never, 'm')).toBeNull();
+  });
+
+  it('counts both pairwise orders for an arena judge and multi-turn cases', () => {
+    const estimate = estimateArenaCost({
+      system: 'sys',
+      cases: [{ id: 'c1', vars: {}, turns: [{ role: 'user', content: 'hello there' }] } as never],
+      models: [
+        { providerConfigId: 'a', model: 'claude-haiku-5-5' },
+        { providerConfigId: 'g', model: 'mystery' },
+      ],
+      judge: { providerConfigId: 'a', model: 'claude-haiku-5-5' },
+      providers,
+    });
+    expect(estimate.calls).toBe(4);
+    expect(estimate.unpricedModels).toEqual(['g:mystery']);
+  });
+
+  it('formats large, tiny, free and multi-unpriced estimates', () => {
+    const base = { calls: 1, inputTokens: 2_000_000, outputTokens: 0, usd: 0, unpricedModels: [] };
+    expect(formatCostEstimate(base)).toContain('$0 for 1 calls (≈ 2.0M tokens');
+    expect(formatCostEstimate({ ...base, inputTokens: 5_000, usd: 0.001 })).toContain('≈ $0.0010');
+    expect(
+      formatCostEstimate({ ...base, inputTokens: 10, usd: 3, unpricedModels: ['x', 'y'] })
+    ).toContain('≥ $3.00 for 1 calls (≈ 10 tokens');
+    expect(formatCostEstimate({ ...base, usd: 1, unpricedModels: ['x'] })).toContain(
+      'no price for 1 model'
+    );
+    expect(formatCostEstimate({ ...base, usd: 1, unpricedModels: ['x', 'y'] })).toContain(
+      'no price for 2 models'
+    );
+  });
+});

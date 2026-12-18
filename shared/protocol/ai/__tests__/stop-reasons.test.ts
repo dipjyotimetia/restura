@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { PROVIDER_ROUTES } from '../provider-routes';
+import { getProviderModule } from '../providers';
 import { anthropicModule, anthropicStopReason } from '../providers/anthropic';
 import { bedrockStopReason } from '../providers/bedrock';
 import { geminiStopReason } from '../providers/gemini';
@@ -157,6 +158,56 @@ describe('Gemini and Bedrock stop reasons', () => {
     expect(geminiStopReason('SAFETY')).toBe('content_filter');
     expect(bedrockStopReason('guardrail_intervened')).toBe('content_filter');
     expect(bedrockStopReason('max_tokens')).toBe('max_tokens');
+    expect(bedrockStopReason('end_turn')).toBe('end');
+    expect(bedrockStopReason('stop_sequence')).toBe('end');
+    expect(bedrockStopReason('model_context_window_exceeded')).toBe('max_tokens');
+    expect(bedrockStopReason('tool_use')).toBe('tool_use');
+    expect(bedrockStopReason('content_filtered')).toBe('content_filter');
+    expect(bedrockStopReason('weird')).toBe('other');
+  });
+
+  it('decodes a Bedrock Converse reply: text, tools, cache usage and stop', () => {
+    const decode = (body: unknown) => {
+      const decoder = getProviderModule('bedrock').createDecoder('m');
+      return [...decoder.feed(JSON.stringify(body)), ...decoder.flush()];
+    };
+    const content = [{ text: 'hi' }, { text: '' }, { toolUse: { toolUseId: 't1', name: 'send' } }];
+    const events = decode({
+      output: { message: { content } },
+      usage: {
+        inputTokens: 10,
+        outputTokens: 2,
+        cacheReadInputTokens: 5,
+        cacheWriteInputTokens: 3,
+      },
+      stopReason: 'tool_use',
+    });
+    expect(events).toContainEqual({ type: 'delta', text: 'hi' });
+    expect(events).toContainEqual({ type: 'tool_call', id: 't1', name: 'send', input: '{}' });
+    expect(events).toContainEqual(
+      expect.objectContaining({
+        type: 'usage',
+        usage: expect.objectContaining({
+          promptTokens: 18,
+          cacheReadTokens: 5,
+          cacheWriteTokens: 3,
+        }),
+      })
+    );
+    expect(events).toContainEqual({ type: 'stop', reason: 'tool_use' });
+
+    const cut = decode({ output: { message: { content } }, stopReason: 'max_tokens' });
+    expect(cut.some((e) => e.type === 'tool_call')).toBe(false);
+    const bare = decode({ output: { message: {} }, usage: { inputTokens: 1, outputTokens: 1 } });
+    expect(bare.some((e) => e.type === 'stop')).toBe(false);
+    expect(decode({ message: 'denied' })).toContainEqual(
+      expect.objectContaining({ type: 'error', message: 'denied' })
+    );
+    expect(decode({})).toContainEqual(
+      expect.objectContaining({ type: 'error', message: 'Converse response has no output message' })
+    );
+    const malformed = getProviderModule('bedrock').createDecoder('m').feed('{nope');
+    expect(malformed).toContainEqual(expect.objectContaining({ code: 'parse' }));
   });
 });
 

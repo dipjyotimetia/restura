@@ -40,4 +40,27 @@ describe('ProposalCard reject with feedback', () => {
     expect(screen.queryByRole('button', { name: /Try another way/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Dismiss' })).toBeTruthy();
   });
+
+  it('focuses the note, sends it with Ctrl+Enter, and ignores a blank note', () => {
+    const onReject = vi.fn();
+    render(
+      <ProposalCard
+        name="create_request"
+        input={input}
+        activeRequest={null}
+        onApply={() => {}}
+        onDismiss={() => {}}
+        onReject={onReject}
+      />
+    );
+    fireEvent.click(screen.getByRole('button', { name: /Try another way/ }));
+    const box = screen.getByLabelText('What should the agent do instead?');
+    expect(document.activeElement).toBe(box);
+    fireEvent.keyDown(box, { key: 'Enter', ctrlKey: true });
+    expect(onReject).not.toHaveBeenCalled();
+    fireEvent.keyDown(box, { key: 'Enter' });
+    fireEvent.change(box, { target: { value: 'retry with auth' } });
+    fireEvent.keyDown(box, { key: 'Enter', metaKey: true });
+    expect(onReject).toHaveBeenCalledWith('retry with auth');
+  });
 });
