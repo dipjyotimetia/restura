@@ -1649,7 +1649,7 @@ export const highlights: readonly Highlight[] = [
   {
     date: '2026-12-18',
     title: 'Arazzo 1.1 cross-protocol workflows (HTTP, Kafka, MQTT, SSE)',
-    pr: 1512,
+    pr: 1518,
     branch: 'automation',
   },
   {
