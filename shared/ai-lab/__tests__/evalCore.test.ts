@@ -360,3 +360,49 @@ describe('pairwise scorer sees the task', () => {
     expect(judgeText).toContain('What is the capital of Peru?');
   });
 });
+
+describe('runEvalCore stop reasons', () => {
+  it('fails a cut-off answer without scoring and keeps the partial text', async () => {
+    const port = makePort({
+      complete: vi.fn(async () =>
+        okCompletion('ye', {
+          stopReason: 'max_tokens',
+          usage: {
+            promptTokens: 10,
+            completionTokens: 5,
+            estimatedCostUSD: 0,
+            cacheReadTokens: 8,
+          },
+        })
+      ),
+    });
+    const { cells } = await run(makeInput({ port }));
+    expect(cells[0]).toMatchObject({
+      ok: true,
+      output: 'ye',
+      passed: false,
+      scores: [],
+      stopReason: 'max_tokens',
+      error: 'Cut off at the output token limit',
+      usage: { promptTokens: 10, completionTokens: 5, cacheReadTokens: 8 },
+    });
+  });
+
+  it('scores a refusal as the answer and marks its stop reason', async () => {
+    const port = makePort({
+      complete: vi.fn(async () => okCompletion('yes', { stopReason: 'refusal' })),
+    });
+    const { cells } = await run(makeInput({ port }));
+    expect(cells[0]).toMatchObject({ passed: true, stopReason: 'refusal' });
+    expect(cells[0]?.error).toBeUndefined();
+  });
+
+  it('scores a normal end of turn and records no stop reason', async () => {
+    const port = makePort({
+      complete: vi.fn(async () => okCompletion('yes', { stopReason: 'end' })),
+    });
+    const { cells } = await run(makeInput({ port }));
+    expect(cells[0]?.passed).toBe(true);
+    expect(cells[0]?.stopReason).toBeUndefined();
+  });
+});

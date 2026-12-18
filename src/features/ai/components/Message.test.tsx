@@ -135,3 +135,38 @@ describe('MessageList (M7)', () => {
     expect(screen.getByRole('log')).toHaveAttribute('aria-live', 'polite');
   });
 });
+
+describe('Message stop reasons and streaming', () => {
+  it('tells the user a reply was cut off at the output limit', () => {
+    render(<Message message={{ ...reply(undefined), stopReason: 'max_tokens' }} />);
+    expect(screen.getByRole('note').textContent).toMatch(
+      /Cut off at the output token limit\. The reply is incomplete/
+    );
+  });
+
+  it('shows no notice for a normal end of turn', () => {
+    render(<Message message={{ ...reply(undefined), stopReason: 'end' }} />);
+    expect(screen.queryByRole('note')).toBeNull();
+  });
+
+  it('shows cached prompt tokens in the usage footer', () => {
+    render(
+      <Message
+        message={reply({
+          promptTokens: 3,
+          completionTokens: 2,
+          estimatedCostUSD: 0.001,
+          cacheReadTokens: 1200,
+        })}
+      />
+    );
+    expect(screen.getByText(/1,200 cached/)).toBeTruthy();
+  });
+
+  it('renders markdown while the reply is still streaming', () => {
+    const { container } = render(
+      <Message message={{ ...reply(undefined), text: '**bold** text', status: 'streaming' }} />
+    );
+    expect(container.querySelector('strong')?.textContent).toBe('bold');
+  });
+});

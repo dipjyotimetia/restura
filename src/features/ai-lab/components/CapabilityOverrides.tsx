@@ -90,7 +90,7 @@ export function CapabilityOverrides({
       {config.isLocal && (
         <div className="mt-2 space-y-2 border-t border-sp-line pt-2">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5 text-sp-10 font-medium text-sp-muted">
+            <div className="flex min-w-0 items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
               <SlidersHorizontal className="h-3 w-3" /> Advanced cost classification
               {config.costPolicy === 'local-zero' && (
                 <Badge variant="warning">local zero asserted</Badge>
@@ -110,13 +110,13 @@ export function CapabilityOverrides({
           </div>
           {costEditing && (
             <div className="space-y-2 rounded border border-sp-line p-2">
-              <p className="text-sp-10 text-sp-muted">
+              <p className="text-sp-11 text-sp-muted">
                 Cost stays unknown unless you explicitly confirm this endpoint runs locally without
                 usage charges.
               </p>
               <label
                 htmlFor={`cost-${config.id}-local-zero`}
-                className="flex items-start gap-2 text-sp-10 text-sp-text"
+                className="flex items-start gap-2 text-sp-11 text-sp-text"
               >
                 <Checkbox
                   id={`cost-${config.id}-local-zero`}
@@ -161,7 +161,7 @@ export function CapabilityOverrides({
 
       {config.models.length > 0 && (
         <div className="mt-2 space-y-1.5 border-t border-sp-line pt-2">
-          <div className="flex items-center gap-1.5 text-sp-10 font-medium text-sp-muted">
+          <div className="flex items-center gap-1.5 text-sp-11 font-medium text-sp-muted">
             <SlidersHorizontal className="h-3 w-3" /> Advanced model capabilities
           </div>
           {config.models.map((model) => {
@@ -170,7 +170,7 @@ export function CapabilityOverrides({
             return (
               <div key={model} className="rounded border border-sp-line p-2">
                 <div className="flex items-center justify-between gap-2">
-                  <span className="min-w-0 truncate text-sp-10 text-sp-text" title={model}>
+                  <span className="min-w-0 truncate text-sp-11 text-sp-text" title={model}>
                     {config.modelDetails?.[model]?.label ?? model}
                   </span>
                   <div className="flex shrink-0 items-center gap-1.5">
@@ -190,11 +190,11 @@ export function CapabilityOverrides({
 
                 {editorOpen && capabilityEditing && (
                   <div className="mt-2 space-y-3 border-t border-sp-line pt-2">
-                    <p className="text-sp-10 text-sp-muted">
+                    <p className="text-sp-11 text-sp-muted">
                       Starts from discovered metadata, or the conservative text-only default when
                       discovery did not verify a feature.
                     </p>
-                    <p className="text-sp-10 text-sp-muted">
+                    <p className="text-sp-11 text-sp-muted">
                       The desktop transport currently supports text and tool calling only. Media
                       input/output, structured output, reasoning controls, continuation, and server
                       tools cannot be asserted here.
@@ -206,7 +206,7 @@ export function CapabilityOverrides({
                           <label
                             key={key}
                             htmlFor={id}
-                            className="flex items-center gap-2 text-sp-10 text-sp-text"
+                            className="flex items-center gap-2 text-sp-11 text-sp-text"
                           >
                             <Checkbox
                               id={id}
@@ -223,7 +223,7 @@ export function CapabilityOverrides({
                     </div>
                     <label
                       htmlFor={`cap-${config.id}-${model}-assertion`}
-                      className="flex items-start gap-2 text-sp-10 text-sp-text"
+                      className="flex items-start gap-2 text-sp-11 text-sp-text"
                     >
                       <Checkbox
                         id={`cap-${config.id}-${model}-assertion`}

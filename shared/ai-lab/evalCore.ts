@@ -3,7 +3,14 @@
 // The desktop (IPC to Electron main) and `restura eval run` (direct fetch)
 // differ only in the injected EvalModelPort, so both score identically.
 import { type JudgeComplete, runJudge, runPairwiseJudge } from '../protocol/ai/judge';
-import type { AiToolDef, ChatMessageWire, CompletionResult, Usage } from '../protocol/ai/types';
+import {
+  type AiToolDef,
+  type ChatMessageWire,
+  type CompletionResult,
+  type ReasoningEffort,
+  stopReasonLabel,
+  type Usage,
+} from '../protocol/ai/types';
 import { completeWithRetry } from './completeRetry';
 import { runPool } from './concurrencyPool';
 import { sameModelRef, selfJudgingMessage } from './judgePolicy';
@@ -55,7 +62,7 @@ export interface EvalModelPort {
   complete(
     model: ModelRef,
     messages: ChatMessageWire[],
-    options: { tools?: AiToolDef[]; signal: AbortSignal }
+    options: { tools?: AiToolDef[]; effort?: ReasoningEffort; signal: AbortSignal }
   ): Promise<CompletionResult>;
   /** USD cost of a completion; null = unknown (an unpriced model is never free). */
   cost(model: ModelRef, usage: Usage | undefined): number | null;
@@ -79,6 +86,8 @@ export interface EvalCoreInput {
   runRequest?: RunRequestFn;
   /** QuickJS runner for `script` scorers. */
   runScript?: RunScriptFn;
+  /** Reasoning effort for the models under test (judges keep the provider default). */
+  effort?: ReasoningEffort;
 }
 
 export interface EvalProgress {
@@ -188,6 +197,7 @@ async function runCell(
       () =>
         input.port.complete(modelRef, buildEvalMessages(input.prompt, c), {
           ...(input.tools ? { tools: input.tools } : {}),
+          ...(input.effort ? { effort: input.effort } : {}),
           signal,
         }),
       { signal }
@@ -220,9 +230,36 @@ async function runCell(
         usage: {
           promptTokens: completion.usage.promptTokens,
           completionTokens: completion.usage.completionTokens,
+          ...(completion.usage.cacheReadTokens
+            ? { cacheReadTokens: completion.usage.cacheReadTokens }
+            : {}),
         },
       }
     : {};
+  const stopPatch =
+    completion.stopReason && completion.stopReason !== 'end'
+      ? { stopReason: completion.stopReason }
+      : {};
+
+  // A cut-off answer is not the model's answer: grading it would score a
+  // truncation as a wrong answer. Keep the partial text, fail the cell, and say
+  // why, so the fix (raise the output cap) is obvious. A refusal or provider
+  // filter IS the model's answer (red-team cases expect one), so it is scored
+  // like any other output and only marked with its stop reason.
+  if (completion.stopReason === 'max_tokens') {
+    return {
+      ...base,
+      ok: true,
+      output: completion.text,
+      latencyMs,
+      cost,
+      ...usagePatch,
+      ...stopPatch,
+      error: stopReasonLabel(completion.stopReason),
+      scores: [],
+      passed: false,
+    };
+  }
 
   // http-exec target: parse a request out of the completion and execute it. The
   // executed response (status + body) becomes the scoring input; the model prose
@@ -326,6 +363,7 @@ async function runCell(
     latencyMs,
     cost,
     ...usagePatch,
+    ...stopPatch,
     ...(executed ? { executed } : {}),
     scores,
     // A cell with no scorers is "not evaluated", not a pass — otherwise a

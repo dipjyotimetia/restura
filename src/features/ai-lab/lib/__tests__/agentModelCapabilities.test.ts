@@ -34,6 +34,21 @@ describe('desktop model capability negotiation', () => {
     });
   });
 
+  it('bounds calls by a discovered output cap without trusting other data', () => {
+    const result = capabilitiesForDesktopModel(
+      config({
+        provider: 'anthropic',
+        models: ['claude-haiku-4-5'],
+        modelDetails: { 'claude-haiku-4-5': { maxOutputTokens: 64_000 } },
+      }),
+      'claude-haiku-4-5'
+    );
+    expect(result.capabilities).toEqual({
+      ...CONSERVATIVE_DESKTOP_CAPABILITIES,
+      maxOutputTokens: 64_000,
+    });
+  });
+
   it('uses only discovered model-specific capability metadata', () => {
     const result = capabilitiesForDesktopModel(
       config({

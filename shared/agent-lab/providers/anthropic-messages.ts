@@ -41,6 +41,7 @@ function messageContent(message: GenerationMessage): Array<Record<string, unknow
         type: 'tool_result',
         tool_use_id: message.toolCallId,
         content: contentText(message.content),
+        ...(message.isError ? { is_error: true } : {}),
       },
     ];
   }
@@ -57,6 +58,11 @@ function messageContent(message: GenerationMessage): Array<Record<string, unknow
     }
     return [{ type: 'text', text: `[${block.type}]` }];
   });
+  // Replay the provider's own content (signed thinking, text, tool_use) unchanged
+  // when we have it: thinking blocks are only valid with their signatures.
+  if (message.role === 'assistant' && Array.isArray(message.providerState)) {
+    return message.providerState as Array<Record<string, unknown>>;
+  }
   if (message.role === 'assistant') {
     blocks.push(
       ...(message.toolCalls ?? []).map((tool) => ({
@@ -144,11 +150,21 @@ function parseResponse(
       : {}),
     ...(costUSD !== undefined ? { costUSD } : {}),
     stopReason:
-      toolCalls.length > 0 || response.stop_reason === 'tool_use'
-        ? 'tool-calls'
-        : response.stop_reason === 'max_tokens'
-          ? 'max-tokens'
-          : 'completed',
+      response.stop_reason === 'max_tokens' ||
+      response.stop_reason === 'model_context_window_exceeded'
+        ? 'max-tokens'
+        : response.stop_reason === 'refusal'
+          ? 'refusal'
+          : toolCalls.length > 0 || response.stop_reason === 'tool_use'
+            ? 'tool-calls'
+            : 'completed',
+    // Signed thinking must be replayed as-is (see messageContent). Keep the raw
+    // content only then: it counts toward maxOutputBytes alongside the output.
+    ...((response.content as Array<Record<string, unknown>>).some(
+      (block) => block.type === 'thinking' || block.type === 'redacted_thinking'
+    )
+      ? { providerState: response.content }
+      : {}),
   };
 }
 
@@ -210,7 +226,8 @@ export class AnthropicMessagesAdapter implements ProviderAdapter {
       },
       body: JSON.stringify({
         model: request.model.model,
-        max_tokens: request.maxOutputTokens ?? 8192,
+        // Non-streaming: keep the default under the long-request timeout threshold.
+        max_tokens: request.maxOutputTokens ?? 16_000,
         // Agent loops resend the same system prompt + tools every turn: cache the
         // stable prefix explicitly and the growing tail automatically.
         cache_control: { type: 'ephemeral' },

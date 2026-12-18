@@ -47,7 +47,7 @@ describe('provider request shape', () => {
     expect(b.system).toEqual([
       { type: 'text', text: 'You are terse.', cache_control: { type: 'ephemeral' } },
     ]);
-    expect(b.max_tokens).toBe(8192);
+    expect(b.max_tokens).toBe(32_000);
   });
 
   it('Anthropic omits system entirely when there is none', () => {
@@ -57,7 +57,7 @@ describe('provider request shape', () => {
 
   it('OpenAI uses max_completion_tokens (GPT-5+/6 reject max_tokens)', () => {
     const b = body('openai');
-    expect(b.max_completion_tokens).toBe(16384);
+    expect(b.max_completion_tokens).toBe(32_768);
     expect(b.max_tokens).toBeUndefined();
     expect(body('openai', { maxOutputTokens: 500 }).max_completion_tokens).toBe(500);
   });
@@ -66,5 +66,71 @@ describe('provider request shape', () => {
     for (const p of ['openrouter', 'ollama', 'openai-compatible'] as const) {
       expect(body(p).max_tokens).toBe(8192);
     }
+  });
+});
+
+describe('reasoning effort and response schema', () => {
+  const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'] };
+  const responseSchema = { name: 'response', schema };
+
+  it('sends Anthropic effort and format under output_config', () => {
+    const b = body('anthropic', { effort: 'xhigh', responseSchema });
+    expect(b.output_config).toEqual({ effort: 'xhigh', format: { type: 'json_schema', schema } });
+  });
+
+  it('sends nothing extra when neither is set', () => {
+    expect(body('anthropic').output_config).toBeUndefined();
+    expect(body('openai').reasoning_effort).toBeUndefined();
+    expect(body('openai').response_format).toBeUndefined();
+  });
+
+  it('maps OpenAI effort to its scale and uses a strict json_schema format', () => {
+    const b = body('openai', { effort: 'max', responseSchema });
+    expect(b.reasoning_effort).toBe('high');
+    expect(b.response_format).toEqual({
+      type: 'json_schema',
+      json_schema: { name: 'response', strict: true, schema },
+    });
+    expect(body('azure-openai', { effort: 'low' }).reasoning_effort).toBe('low');
+  });
+
+  it('sends OpenRouter effort as reasoning.effort', () => {
+    expect(body('openrouter', { effort: 'medium' }).reasoning).toEqual({ effort: 'medium' });
+  });
+
+  it('asks Gemini for JSON matching the schema', () => {
+    const b = body('gemini', { responseSchema });
+    expect(b.generationConfig.responseMimeType).toBe('application/json');
+    expect(b.generationConfig.responseJsonSchema).toEqual(schema);
+  });
+});
+
+describe('Anthropic thinking replay', () => {
+  const thinking = { type: 'thinking' as const, thinking: 't', signature: 's' };
+  const redacted = { type: 'redacted_thinking' as const, data: 'd' };
+
+  it('puts thinking first on tool-call and plain assistant turns', () => {
+    const b = body('anthropic', {
+      messages: [
+        { role: 'user', content: 'go' },
+        {
+          role: 'assistant',
+          content: '',
+          reasoning: [thinking],
+          toolCalls: [{ id: 'c1', name: 'send', input: '{}' }],
+        },
+        { role: 'tool', toolCallId: 'c1', content: 'boom', isError: true },
+        { role: 'assistant', content: 'done', reasoning: [redacted] },
+        { role: 'assistant', content: '', reasoning: [thinking] },
+        { role: 'user', content: 'again' },
+      ],
+    });
+    expect(b.messages[1].content[0]).toEqual({ type: 'thinking', thinking: 't', signature: 's' });
+    expect(b.messages[1].content[1]).toMatchObject({ type: 'tool_use', id: 'c1' });
+    expect(b.messages[2].content[0]).toMatchObject({ type: 'tool_result', is_error: true });
+    expect(b.messages[3].content).toEqual([
+      { type: 'redacted_thinking', data: 'd' },
+      { type: 'text', text: 'done' },
+    ]);
   });
 });

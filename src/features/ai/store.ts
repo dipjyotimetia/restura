@@ -1,4 +1,4 @@
-import type { ChatProvider, Provider } from '@shared/protocol/ai/types';
+import type { ChatProvider, Provider, StopReason } from '@shared/protocol/ai/types';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -41,7 +41,17 @@ export interface ChatMessage {
     estimatedCostUSD: number;
     /** No price entry for the model: the cost is unknown, not $0. */
     costUnknown?: boolean;
+    /** Prompt tokens served from the provider's cache. */
+    cacheReadTokens?: number;
   };
+  /** Why the model stopped, when it was not a normal end of turn. */
+  stopReason?: StopReason;
+  /**
+   * One redacted line naming what this user turn was about (e.g.
+   * "GET https://api/users?id=[REDACTED] → 401"), replayed with the turn so a
+   * follow-up can compare against it. Never holds headers or bodies.
+   */
+  contextDigest?: string;
   contextRef?: ContextRef;
   rawMode?: boolean;
   createdAt: number;
@@ -92,6 +102,8 @@ function capPersistedConversations(
 export interface QueuedAction {
   userText: string;
   forceTools: boolean;
+  /** Add the previous response to the same request to the context (diff explainer). */
+  compareWithPrevious?: boolean;
 }
 
 // `conversations` is re-typed with the hand-written `Conversation`/`ChatMessage`
@@ -104,7 +116,11 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   conversations: Record<string, Conversation>;
   /** Set by enqueueAction; consumed (and cleared) by the ChatPanel effect. */
   queuedAction: QueuedAction | null;
-  enqueueAction: (action: { userText: string }) => void;
+  enqueueAction: (action: {
+    userText: string;
+    forceTools?: boolean;
+    compareWithPrevious?: boolean;
+  }) => void;
   clearQueuedAction: () => void;
   /** Active Agent Mode run (ephemeral, never persisted). */
   agentSession: AgentSession | null;
@@ -112,10 +128,19 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   newConversation: () => string;
   setActive: (id: string) => void;
   deleteConversation: (id: string) => void;
-  appendUserMessage: (text: string, ref: ContextRef, rawMode: boolean) => string;
+  appendUserMessage: (
+    text: string,
+    ref: ContextRef,
+    rawMode: boolean,
+    contextDigest?: string
+  ) => string;
   appendAssistantPlaceholder: () => string;
   appendAssistantDelta: (id: string, delta: string) => void;
-  finalizeAssistantMessage: (id: string, usage?: ChatMessage['usage']) => void;
+  finalizeAssistantMessage: (
+    id: string,
+    usage?: ChatMessage['usage'],
+    stopReason?: StopReason
+  ) => void;
   setMessageError: (id: string, error: string) => void;
   /** Drop a message and everything after it in its conversation (used by Retry). */
   truncateMessagesFrom: (id: string) => void;
@@ -227,7 +252,14 @@ export const useAiChatStore = create<AiChatState>()(
       enqueueAction: (action) =>
         // Open the panel so the ChatPanel mounts and its effect can consume the
         // queued action; force tools on for this send.
-        set({ queuedAction: { userText: action.userText, forceTools: true }, panelOpen: true }),
+        set({
+          queuedAction: {
+            userText: action.userText,
+            forceTools: action.forceTools ?? true,
+            ...(action.compareWithPrevious ? { compareWithPrevious: true } : {}),
+          },
+          panelOpen: true,
+        }),
       clearQueuedAction: () => set({ queuedAction: null }),
 
       agentSession: null,
@@ -258,7 +290,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
-      appendUserMessage: (text, contextRef, rawMode) => {
+      appendUserMessage: (text, contextRef, rawMode, contextDigest) => {
         const id = uuidv4();
         const now = Date.now();
         set((s) => {
@@ -272,7 +304,16 @@ export const useAiChatStore = create<AiChatState>()(
             title: isFirst ? deriveTitle(text) : conv.title,
             messages: [
               ...conv.messages,
-              { id, role: 'user', text, status: 'done', contextRef, rawMode, createdAt: now },
+              {
+                id,
+                role: 'user',
+                text,
+                status: 'done',
+                contextRef,
+                rawMode,
+                ...(contextDigest ? { contextDigest } : {}),
+                createdAt: now,
+              },
             ],
             updatedAt: now,
           };
@@ -341,7 +382,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
-      finalizeAssistantMessage: (id, usage) =>
+      finalizeAssistantMessage: (id, usage, stopReason) =>
         set((s) => {
           const conv = findConversationByMessageId(s.conversations, id);
           if (!conv) return s;
@@ -351,7 +392,14 @@ export const useAiChatStore = create<AiChatState>()(
               [conv.id]: {
                 ...conv,
                 messages: conv.messages.map((m) =>
-                  m.id === id ? { ...m, status: 'done' as const, ...(usage ? { usage } : {}) } : m
+                  m.id === id
+                    ? {
+                        ...m,
+                        status: 'done' as const,
+                        ...(usage ? { usage } : {}),
+                        ...(stopReason && stopReason !== 'end' ? { stopReason } : {}),
+                      }
+                    : m
                 ),
                 updatedAt: Date.now(),
               },

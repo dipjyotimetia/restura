@@ -85,12 +85,12 @@ export function ProviderCatalog({
                   )}
                 </div>
                 <p
-                  className="mt-0.5 truncate text-sp-10 text-sp-muted"
+                  className="mt-0.5 truncate text-sp-11 text-sp-muted"
                   title={effectiveProviderBaseUrl(config)}
                 >
                   {effectiveProviderBaseUrl(config)}
                 </p>
-                <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sp-10 text-sp-muted">
+                <div className="mt-1 flex flex-wrap items-center gap-x-2 text-sp-11 text-sp-muted">
                   <span>{plural(config.models.length, 'model')}</span>
                   {config.lastDiscoveredAt && (
                     <span>updated {formatRelativeTime(config.lastDiscoveredAt)}</span>
@@ -98,7 +98,7 @@ export function ProviderCatalog({
                 </div>
                 {config.lastTest && !config.lastTest.ok && (
                   <p
-                    className="mt-1 line-clamp-2 text-sp-10 text-destructive"
+                    className="mt-1 line-clamp-2 text-sp-11 text-destructive"
                     title={config.lastTest.error}
                   >
                     {config.lastTest.error ?? 'Connection failed'}

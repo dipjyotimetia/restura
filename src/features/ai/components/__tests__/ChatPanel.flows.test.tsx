@@ -726,9 +726,25 @@ describe('ChatPanel agent mode', () => {
     render(<ChatPanel onClose={() => {}} />);
     startAgent('do something');
     await waitFor(() => expect(status()).toBe('awaiting-apply'));
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss and stop' }));
     expect(status()).toBe('stopped');
     expect(screen.getByText('Stopped · step 0/8')).toBeInTheDocument();
+  });
+
+  it('Try another way sends the feedback and keeps the run going', async () => {
+    h.turns.push([toolCall('t1', 'mystery_tool', {})]);
+    h.turns.push([{ type: 'delta', text: 'Done another way.' }]);
+    render(<ChatPanel onClose={() => {}} />);
+    startAgent('do something');
+    await waitFor(() => expect(status()).toBe('awaiting-apply'));
+    fireEvent.click(screen.getByRole('button', { name: /Try another way/ }));
+    fireEvent.change(screen.getByLabelText('What should the agent do instead?'), {
+      target: { value: 'use the staging host' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send feedback' }));
+    await waitFor(() => expect(h.chat).toHaveBeenCalledTimes(2));
+    const second = h.chat.mock.calls[1]?.[0] as { messages: Array<{ content: string }> };
+    expect(second.messages.at(-1)?.content).toContain('use the staging host');
   });
 
   it('Stop cancels the stream and clears proposals', async () => {

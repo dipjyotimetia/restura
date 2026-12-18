@@ -76,7 +76,49 @@ export interface ChatMessageWire {
   role: ChatRole;
   content: string;
   toolCallId?: string;
+  /** A `tool` message that reports a failed call (Anthropic `is_error`). */
+  isError?: boolean;
   toolCalls?: ChatToolCall[];
+  /**
+   * Provider-signed reasoning blocks from this assistant turn (Anthropic
+   * `thinking` / `redacted_thinking`). Replayed unchanged on the next turn of a
+   * tool loop: current Claude models always think and expect them back. Other
+   * providers ignore the field.
+   */
+  reasoning?: ReasoningBlock[];
+}
+
+/** An opaque, provider-signed reasoning block (Anthropic thinking). Never edited. */
+export type ReasoningBlock =
+  | { type: 'thinking'; thinking: string; signature: string }
+  | { type: 'redacted_thinking'; data: string };
+
+/**
+ * Why the model stopped, normalised across providers. `end` = finished
+ * naturally (or on a stop sequence); `max_tokens` = cut at the output cap;
+ * `tool_use` = stopped to call tools; `refusal` = the model declined;
+ * `content_filter` = a provider safety filter cut the output; `other` = any
+ * other provider reason (e.g. Anthropic `pause_turn`).
+ */
+export type StopReason = 'end' | 'max_tokens' | 'tool_use' | 'refusal' | 'content_filter' | 'other';
+
+/** True when the reply is not a complete answer the user (or a scorer) should trust. */
+export function isIncompleteStop(reason: StopReason | undefined): boolean {
+  return reason === 'max_tokens' || reason === 'refusal' || reason === 'content_filter';
+}
+
+/** Short human label for an incomplete stop, for chips and error text. */
+export function stopReasonLabel(reason: StopReason | undefined): string | undefined {
+  switch (reason) {
+    case 'max_tokens':
+      return 'Cut off at the output token limit';
+    case 'refusal':
+      return 'The model declined to answer';
+    case 'content_filter':
+      return 'Stopped by the provider content filter';
+    default:
+      return undefined;
+  }
 }
 
 /**
@@ -91,6 +133,23 @@ export interface AiToolDef {
   inputSchema: Record<string, unknown>;
 }
 
+/** Reasoning effort for models that take one (Claude 5.x, OpenAI reasoning models). */
+export type ReasoningEffort = 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+export const REASONING_EFFORTS: readonly ReasoningEffort[] = [
+  'low',
+  'medium',
+  'high',
+  'xhigh',
+  'max',
+];
+
+/** A JSON Schema the model's whole reply must match (structured output). */
+export interface ResponseSchema {
+  /** Short identifier, `[a-zA-Z0-9_-]` (OpenAI requires a name). */
+  name: string;
+  schema: Record<string, unknown>;
+}
+
 export interface ChatRequestSpec {
   provider: Provider;
   model: string; // e.g. "claude-sonnet-5-5"
@@ -100,6 +159,18 @@ export interface ChatRequestSpec {
   rawMode: boolean; // toggles the backend paranoia pass
   maxOutputTokens?: number; // default per provider in provider-routes
   tools?: AiToolDef[]; // agentic tool definitions (optional)
+  /**
+   * Reasoning effort. Sent to Anthropic (`output_config.effort`), OpenAI and
+   * Azure (`reasoning_effort`, xhigh/max sent as high) and OpenRouter
+   * (`reasoning.effort`); other providers ignore it.
+   */
+  effort?: ReasoningEffort;
+  /**
+   * Constrain the reply to this JSON Schema: Anthropic `output_config.format`,
+   * OpenAI/Azure/OpenRouter/compatible `response_format: json_schema`, Gemini
+   * `responseJsonSchema`. Bedrock ignores it.
+   */
+  responseSchema?: ResponseSchema;
   signal?: AbortSignal; // wired from the handler's AbortController
 }
 
@@ -135,6 +206,10 @@ export type ChatStreamEvent =
       thoughtSignature?: string;
     }
   | { type: 'usage'; usage: Usage }
+  // Why the model stopped. Emitted once, before `done`, when the provider says.
+  | { type: 'stop'; reason: StopReason }
+  // A complete provider-signed reasoning block, to replay on the next turn.
+  | { type: 'reasoning'; block: ReasoningBlock }
   | { type: 'error'; code: ChatErrorCode; message: string }
   | { type: 'done' };
 
@@ -162,4 +237,8 @@ export interface CompletionResult {
   usage?: Usage;
   toolCalls: ChatToolCall[];
   error?: { code: ChatErrorCode; message: string };
+  /** Why the model stopped, when the provider said. */
+  stopReason?: StopReason;
+  /** Provider-signed reasoning blocks to replay with this turn (Anthropic). */
+  reasoning?: ReasoningBlock[];
 }

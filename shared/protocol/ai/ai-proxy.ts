@@ -64,6 +64,7 @@ async function* executeAiChatInner(
     // it echoed) produced, so scan those too, not just `content`.
     const blob = spec.messages
       .flatMap((m) => [m.content, ...(m.toolCalls ?? []).map((call) => call.input)])
+      .concat(spec.responseSchema ? [JSON.stringify(spec.responseSchema.schema)] : [])
       .join('\n');
     if (detectUnredactedSecrets(blob)) {
       yield {

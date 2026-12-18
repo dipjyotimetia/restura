@@ -4,10 +4,12 @@
 // cancellation shape. Model calls cross IPC via completeLlm; the comparison
 // algorithm lives in the shared runPairwiseJudge.
 import { type JudgeComplete, runPairwiseJudge } from '@shared/protocol/ai/judge';
+import { stopReasonLabel } from '@shared/protocol/ai/types';
 import { completeWithRetry } from '@/lib/shared/completeRetry';
 import type { AiLabProviderConfig, ArenaRunStatus, Dataset, ModelRef } from '../types';
 import { runPool } from './concurrencyPool';
 import type { PairwiseMatch } from './elo';
+import { sameModelRef, selfJudgingMessage } from './judgePolicy';
 import { completeLlm, type LlmCallSpec, type LlmChatMessage, specFor } from './llmClient';
 
 export interface ArenaInput {
@@ -93,6 +95,9 @@ export async function runArena(
       throw new Error(`Provider config for contestant "${modelKeyOf(m)}" no longer exists.`);
     }
   }
+  if (input.models.some((model) => sameModelRef(model, input.judgeModel))) {
+    throw new Error(selfJudgingMessage(input.judgeModel));
+  }
   if (!input.providers[input.judgeModel.providerConfigId]) {
     throw new Error(
       `Provider config for judge "${modelKeyOf(input.judgeModel)}" no longer exists.`
@@ -147,8 +152,13 @@ async function runArenaPhases(
             ),
           { signal }
         );
-        if (completion.ok) outputs[t.caseId]![key] = completion.text;
-        else failures[t.caseId]![key] = completion.error?.message ?? 'completion failed';
+        if (!completion.ok)
+          failures[t.caseId]![key] = completion.error?.message ?? 'completion failed';
+        // A cut-off answer is not comparable: the judge would rank a truncation
+        // against a full answer. A refusal is an answer the judge can weigh.
+        else if (completion.stopReason === 'max_tokens')
+          failures[t.caseId]![key] = stopReasonLabel(completion.stopReason) ?? 'incomplete answer';
+        else outputs[t.caseId]![key] = completion.text;
       } catch (e) {
         // A call aborted by Stop is a cancellation, not a failed contestant.
         if (signal.aborted) return;

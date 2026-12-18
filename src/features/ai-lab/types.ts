@@ -3,7 +3,7 @@
 // the aiLab / evalRuns Dexie tables.
 import type { ModelCapabilities } from '@shared/agent-lab';
 import type { CriterionVerdict, JudgeAnchor, JudgeCriterion } from '@shared/protocol/ai/judge';
-import type { AiToolDef, ChatToolCall, Provider } from '@shared/protocol/ai/types';
+import type { AiToolDef, ChatToolCall, Provider, ReasoningEffort } from '@shared/protocol/ai/types';
 
 export type {
   ConversationTurn,
@@ -82,8 +82,10 @@ export interface AiLabModelDetail {
   label?: string;
   /** Short model description, surfaced as a tooltip (OpenRouter). */
   description?: string;
-  /** Max context window in tokens (OpenRouter). */
+  /** Max context window in tokens (OpenRouter, Anthropic). */
   contextLength?: number;
+  /** Max output tokens per response (Anthropic Models API). */
+  maxOutputTokens?: number;
   /** Modality string, e.g. "text+image->text" (OpenRouter). */
   modality?: string;
   /** Per-million-token USD prices (OpenRouter). */
@@ -136,6 +138,8 @@ export interface EvalConfig {
   tools?: AiToolDef[];
   /** Visible per-suite override: skip the secret check for cloud providers (default off). */
   sendUnredactedToCloud?: boolean;
+  /** Reasoning effort for the models under test; absent = provider default. */
+  effort?: ReasoningEffort;
   /** Fraction (0-1) of scored cells that must pass for the run to read `passed`. Default 1. */
   passThreshold?: number;
   createdAt: number;

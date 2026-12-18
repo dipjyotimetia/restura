@@ -18,7 +18,11 @@
 import type { AnyOpenAPISpec, OperationMatch } from '@shared/contracts/operationMatcher';
 import { validateResponse } from '@shared/contracts/validator';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { GenerationResponse, ProviderAdapter } from '../../shared/agent-lab/provider';
+import type {
+  GenerationRequest,
+  GenerationResponse,
+  ProviderAdapter,
+} from '../../shared/agent-lab/provider';
 import { ProviderRegistry } from '../../shared/agent-lab/provider';
 import { AgentRunner, type AgentRunResult, type AgentTool } from '../../shared/agent-lab/runner';
 import { AgentSuiteRunner } from '../../shared/agent-lab/suite-runner';
@@ -162,16 +166,24 @@ describe('AgentRunner tool input schemas without eval', () => {
 
   it('still rejects arguments that violate the input schema', async () => {
     let executed = false;
+    const seen: GenerationRequest[] = [];
+    const responses: GenerationResponse[] = [
+      {
+        id: 'r1',
+        output: [],
+        toolCalls: [{ id: 'call', name: 'orders.get', arguments: { id: 'wrong' } }],
+      },
+      { id: 'r2', output: [{ type: 'text', text: 'done' }], toolCalls: [] },
+    ];
+    const recording: ProviderAdapter = {
+      ...adapter(responses),
+      async generate(request) {
+        seen.push(structuredClone(request));
+        return responses[Math.min(seen.length - 1, 1)] as GenerationResponse;
+      },
+    };
     const runner = new AgentRunner({
-      providers: new ProviderRegistry([
-        adapter([
-          {
-            id: 'r1',
-            output: [],
-            toolCalls: [{ id: 'call', name: 'orders.get', arguments: { id: 'wrong' } }],
-          },
-        ]),
-      ]),
+      providers: new ProviderRegistry([recording]),
       async resolveCredential() {
         return undefined;
       },
@@ -179,12 +191,21 @@ describe('AgentRunner tool input schemas without eval', () => {
         return [typedTool(() => (executed = true))];
       },
     });
-    const result = await runner.run({
-      suite: agentSuite,
-      taskId: 'task',
-      agentId: 'agent',
-      trial: 1,
-    });
+    const run = (suite: AgentSuite) =>
+      runner.run({ suite, taskId: 'task', agentId: 'agent', trial: 1 });
+
+    // Default: the validation error goes back to the model as a tool error result.
+    await run(agentSuite);
+    expect(executed).toBe(false);
+    const toolResult = JSON.stringify(seen[1]?.messages.at(-1));
+    expect(toolResult).toContain('invalid arguments for tool orders.get');
+    expect(toolResult).toContain('/id');
+
+    // fail-run: the same violation fails the run.
+    seen.length = 0;
+    const failFast = structuredClone(agentSuite);
+    for (const agent of failFast.agents) agent.limits.toolErrors = 'fail-run';
+    const result = await run(failFast);
     expect(executed).toBe(false);
     expect(result.error).toContain('invalid arguments for tool orders.get');
     expect(result.error).toContain('/id');

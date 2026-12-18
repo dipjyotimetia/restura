@@ -31,6 +31,7 @@ export function draftFromConfig(
     sendUnredactedToCloud: config.sendUnredactedToCloud === true,
     passThresholdPct: Math.round((config.passThreshold ?? DEFAULT_PASS_THRESHOLD) * 100),
     tools: config.tools ?? [],
+    effort: config.effort ?? '',
   };
 }
 
@@ -51,6 +52,7 @@ export function evalConfigFromDraft(
     passThreshold: draft.passThresholdPct / 100,
     ...(draft.tools.length > 0 ? { tools: draft.tools } : {}),
     ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
+    ...(draft.effort ? { effort: draft.effort } : {}),
     createdAt: init.now,
     updatedAt: init.now,
   };

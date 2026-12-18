@@ -92,3 +92,52 @@ describe('AiLabWorkspace', () => {
     expect(screen.getByText('Models view')).toBeVisible();
   });
 });
+
+describe('AiLabWorkspace tab shortcuts', () => {
+  beforeEach(() => {
+    useAiLabUiStore.setState({ tab: 'playground' });
+  });
+
+  it('switches tabs with Alt+digit', () => {
+    render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+    fireEvent.keyDown(window, { code: 'Digit2', altKey: true });
+    expect(useAiLabUiStore.getState().tab).not.toBe('playground');
+  });
+
+  it('ignores Alt+digit while a dialog is open', () => {
+    render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+    const dialog = document.createElement('div');
+    dialog.setAttribute('role', 'dialog');
+    dialog.setAttribute('data-state', 'open');
+    document.body.appendChild(dialog);
+    try {
+      fireEvent.keyDown(window, { code: 'Digit2', altKey: true });
+      expect(useAiLabUiStore.getState().tab).toBe('playground');
+    } finally {
+      dialog.remove();
+    }
+  });
+});
+
+describe('AiLabWorkspace first-run checklist', () => {
+  it('lists the getting-started steps and opens Models from the first one', () => {
+    useAiLabUiStore.setState({ tab: 'playground' });
+    render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+    const section = screen.getByRole('region', { name: 'Getting started' });
+    expect(section.textContent).toContain('0/4');
+    fireEvent.click(screen.getByRole('button', { name: /Add a model/ }));
+    expect(useAiLabUiStore.getState().tab).toBe('providers');
+  });
+});

@@ -1,7 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
+import { useCollectionStore } from '@/store/useCollectionStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
-import { createMcpAgentToolSourceAdapter } from '../agentMcpTools';
+import { useRequestStore } from '@/store/useRequestStore';
+import { createMcpAgentToolSourceAdapter, stdioConfigForConnection } from '../agentMcpTools';
 
 const client = {
   connect: vi.fn(),
@@ -216,7 +218,7 @@ describe('MCP agent tool adapter', () => {
     );
   });
 
-  it('refuses stdio profiles without spawning a client (not wired for agents yet)', async () => {
+  it('refuses a stdio profile with no launch command, without spawning a client', async () => {
     useMcpStore.setState((state) => ({
       connections: {
         ...state.connections,
@@ -226,9 +228,52 @@ describe('MCP agent tool adapter', () => {
     const factory = vi.fn(() => client);
     const adapter = createMcpAgentToolSourceAdapter(factory);
     await expect(adapter.resolve({ kind: 'mcp', connectionId: 'local' })).rejects.toThrow(
-      /stdio MCP connections are not supported/
+      /has no launch command/
     );
     expect(factory).not.toHaveBeenCalled();
+  });
+
+  it('launches a stdio server from its MCP request, for the user to approve', async () => {
+    useMcpStore.setState((state) => ({
+      connections: {
+        ...state.connections,
+        local: { ...state.connections.profile!, id: 'local', url: '', transport: 'stdio' },
+      },
+    }));
+    const previousTabs = useRequestStore.getState().tabs;
+    useRequestStore.setState({
+      tabs: [
+        {
+          id: 'tab',
+          request: {
+            id: 'local',
+            name: 'Local MCP',
+            type: 'mcp',
+            url: '',
+            transport: 'stdio',
+            stdio: { command: 'npx', args: ['-y', 'server', ' '] },
+            headers: [],
+            auth: { type: 'none' },
+          },
+        } as unknown as ReturnType<typeof useRequestStore.getState>['tabs'][number],
+      ],
+    });
+    try {
+      client.connect.mockResolvedValue({ ok: true });
+      client.discoverCapabilities.mockResolvedValue({ tools: [] });
+      client.disconnect.mockResolvedValue(undefined);
+      const factory = vi.fn(() => client);
+      const adapter = createMcpAgentToolSourceAdapter(factory);
+      await adapter.resolve({ kind: 'mcp', connectionId: 'local', allowedTools: [] });
+      expect(factory).toHaveBeenCalledWith(
+        expect.objectContaining({
+          transport: 'stdio',
+          stdio: { command: 'npx', args: ['-y', 'server'] },
+        })
+      );
+    } finally {
+      useRequestStore.setState({ tabs: previousTabs });
+    }
   });
 
   it('carries MCP safety annotations through so destructive tools stay destructive', async () => {
@@ -290,5 +335,40 @@ describe('MCP agent tool adapter', () => {
     await expect(adapter.resolve({ kind: 'fixture', fixtureId: 'fixture' })).rejects.toThrow(
       'MCP adapter cannot resolve fixture tools'
     );
+  });
+
+  it('finds a stdio launch in a nested saved collection request', () => {
+    const previousCollections = useCollectionStore.getState().collections;
+    const previousTabs = useRequestStore.getState().tabs;
+    try {
+      useRequestStore.setState({
+        tabs: [{ id: 't', request: { id: 'other', type: 'mcp' } }] as never,
+      });
+      useCollectionStore.setState({
+        collections: [
+          {
+            id: 'c',
+            items: [
+              { id: 'i0', request: { id: 'http-1', type: 'http' } },
+              {
+                id: 'folder',
+                items: [
+                  {
+                    id: 'i1',
+                    request: { id: 'saved', type: 'mcp', stdio: { command: 'node', args: [] } },
+                  },
+                ],
+              },
+            ],
+          },
+          { id: 'empty' },
+        ] as never,
+      });
+      expect(stdioConfigForConnection('saved')).toEqual({ command: 'node', args: [] });
+      expect(stdioConfigForConnection('missing')).toBeUndefined();
+    } finally {
+      useCollectionStore.setState({ collections: previousCollections });
+      useRequestStore.setState({ tabs: previousTabs });
+    }
   });
 });

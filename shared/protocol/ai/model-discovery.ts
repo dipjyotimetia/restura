@@ -10,8 +10,10 @@ export interface DiscoveredModel {
   // (the OpenRouter public API returns these in /v1/models); other providers
   // leave them undefined and the UI falls back to the model id.
   description?: string;
-  /** Max context window in tokens (OpenRouter's `context_length`). */
+  /** Max context window in tokens (OpenRouter's `context_length`, Anthropic's `max_input_tokens`). */
   contextLength?: number;
+  /** Max output tokens per response (Anthropic's `max_tokens`). */
+  maxOutputTokens?: number;
   /** OpenRouter's `modality` string, e.g. "text+image->text". */
   modality?: string;
   inputModalities?: string[];
@@ -277,10 +279,20 @@ async function fetchOpenAiModels(base: string, args: DiscoverArgs): Promise<Disc
  * `has_more` cannot loop discovery forever.
  */
 const ANTHROPIC_PAGE_LIMIT = 1000;
+
+function isPositiveTokenCount(value: unknown): value is number {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0;
+}
 const ANTHROPIC_MAX_PAGES = 10;
 
 async function fetchAnthropicModels(base: string, args: DiscoverArgs): Promise<DiscoveredModel[]> {
-  type Row = { id?: string; display_name?: string; created_at?: string };
+  type Row = {
+    id?: string;
+    display_name?: string;
+    created_at?: string;
+    max_input_tokens?: unknown;
+    max_tokens?: unknown;
+  };
   const rows: Row[] = [];
   let afterId: string | undefined;
   for (let page = 0; page < ANTHROPIC_MAX_PAGES; page++) {
@@ -296,10 +308,7 @@ async function fetchAnthropicModels(base: string, args: DiscoverArgs): Promise<D
     afterId = json.last_id;
   }
   const out = rows
-    .filter(
-      (m): m is { id: string; display_name?: string; created_at?: string } =>
-        typeof m.id === 'string' && m.id.length > 0
-    )
+    .filter((m): m is Row & { id: string } => typeof m.id === 'string' && m.id.length > 0)
     .map((m) => {
       const detail: DiscoveredModel = { id: m.id, vendor: 'anthropic' };
       if (typeof m.display_name === 'string' && m.display_name.length > 0) {
@@ -308,6 +317,10 @@ async function fetchAnthropicModels(base: string, args: DiscoverArgs): Promise<D
       if (typeof m.created_at === 'string' && m.created_at.length > 0) {
         detail.createdAt = m.created_at;
       }
+      // The Models API reports each model's limits, so a model released after
+      // this build still gets the right context window and output cap.
+      if (isPositiveTokenCount(m.max_input_tokens)) detail.contextLength = m.max_input_tokens;
+      if (isPositiveTokenCount(m.max_tokens)) detail.maxOutputTokens = m.max_tokens;
       return detail;
     });
   return dedupeSort(out);

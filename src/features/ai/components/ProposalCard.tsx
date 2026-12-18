@@ -1,4 +1,5 @@
-import { Check, TriangleAlert, Wand2 } from 'lucide-react';
+import { Check, TriangleAlert, Undo2, Wand2 } from 'lucide-react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { describeProposal } from '@/features/ai/agent/proposalPreview';
 import type { HttpRequest } from '@/types';
@@ -10,7 +11,14 @@ interface Props {
   activeRequest: HttpRequest | null;
   onApply: () => void;
   onDismiss: () => void;
+  /**
+   * Agent Mode only: turn the step down with a note and let the agent try
+   * another way. Omitted outside an agent run.
+   */
+  onReject?: (feedback: string) => void;
 }
+
+const MAX_FEEDBACK = 1_000;
 
 function prettyInput(raw: string): string {
   try {
@@ -21,8 +29,20 @@ function prettyInput(raw: string): string {
 }
 
 /** One proposed tool call awaiting the user's Apply / Dismiss. */
-export function ProposalCard({ name, input, activeRequest, onApply, onDismiss }: Props) {
+export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, onReject }: Props) {
   const preview = describeProposal(name, input, activeRequest);
+  const [rejecting, setRejecting] = useState(false);
+  const [feedback, setFeedback] = useState('');
+  const feedbackRef = useRef<HTMLTextAreaElement>(null);
+  // Move focus into the feedback box when the user opens it.
+  useEffect(() => {
+    if (rejecting) feedbackRef.current?.focus();
+  }, [rejecting]);
+  const feedbackId = useId();
+  const submitReject = () => {
+    const note = feedback.trim();
+    if (note && onReject) onReject(note);
+  };
   return (
     <div
       className="rounded-md border border-border/40 bg-muted/30 p-2"
@@ -84,10 +104,51 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss }:
         <Button size="sm" onClick={onApply}>
           <Check className="mr-1 h-3.5 w-3.5" /> Apply
         </Button>
+        {onReject && !rejecting && (
+          <Button size="sm" variant="outline" onClick={() => setRejecting(true)}>
+            <Undo2 className="mr-1 h-3.5 w-3.5" /> Try another way
+          </Button>
+        )}
         <Button size="sm" variant="ghost" onClick={onDismiss}>
-          Dismiss
+          {onReject ? 'Dismiss and stop' : 'Dismiss'}
         </Button>
       </div>
+      {onReject && rejecting && (
+        <form
+          className="mt-1.5 flex flex-col gap-1"
+          onSubmit={(event) => {
+            event.preventDefault();
+            submitReject();
+          }}
+        >
+          <label htmlFor={feedbackId} className="text-sp-11 text-muted-foreground">
+            What should the agent do instead?
+          </label>
+          <textarea
+            id={feedbackId}
+            value={feedback}
+            maxLength={MAX_FEEDBACK}
+            rows={2}
+            ref={feedbackRef}
+            onChange={(event) => setFeedback(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {
+                event.preventDefault();
+                submitReject();
+              }
+            }}
+            className="rounded border border-border/60 bg-background px-1.5 py-1 text-xs"
+          />
+          <div className="flex gap-1.5">
+            <Button size="sm" type="submit" disabled={!feedback.trim()}>
+              Send feedback
+            </Button>
+            <Button size="sm" variant="ghost" type="button" onClick={() => setRejecting(false)}>
+              Cancel
+            </Button>
+          </div>
+        </form>
+      )}
     </div>
   );
 }

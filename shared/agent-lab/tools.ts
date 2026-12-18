@@ -32,6 +32,13 @@ export interface CreateMcpToolsOptions {
 /** Most tools one desktop AI Lab model call carries (IPC `tools max(32)`). */
 export const MAX_AGENT_TOOLS_PER_CALL = 32;
 
+/**
+ * Per-call output ceiling: the desktop IPC schema (`AiLabCompleteBase`) rejects
+ * larger values. 128K matches current Claude / GPT output caps; reasoning
+ * counts as output, so a lower ceiling starves thinking models.
+ */
+export const MAX_PER_CALL_OUTPUT_TOKENS = 128_000;
+
 /** Longest tool description one desktop AI Lab model call carries (IPC `description max(4000)`). */
 export const MAX_AGENT_TOOL_DESCRIPTION_LENGTH = 4_000;
 
@@ -75,6 +82,66 @@ function permissionForMcpTool(tool: McpToolDescriptor): PermissionClass {
   return 'mutation';
 }
 
+function canonicalJson(value: unknown): string {
+  return JSON.stringify(value, (_key, candidate: unknown) => {
+    if (!candidate || typeof candidate !== 'object' || Array.isArray(candidate)) return candidate;
+    return Object.fromEntries(
+      Object.entries(candidate as Record<string, unknown>).sort(([left], [right]) =>
+        left < right ? -1 : left > right ? 1 : 0
+      )
+    );
+  });
+}
+
+/**
+ * Stable `sha256:<hex>` fingerprint of what a model reads about an MCP tool:
+ * its name, description, input schema and annotations. Key order does not
+ * change it; any wording or schema change does.
+ */
+export async function mcpToolDefinitionHash(tool: McpToolDescriptor): Promise<string> {
+  const canonical = canonicalJson({
+    name: tool.name,
+    description: tool.description ?? '',
+    inputSchema: tool.inputSchema ?? {},
+    annotations: tool.annotations ?? {},
+  });
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
+  const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0'));
+  return `sha256:${hex.join('')}`;
+}
+
+/** Pins for every descriptor, keyed by remote tool name (what `pinnedTools` stores). */
+export async function pinMcpToolDefinitions(
+  descriptors: readonly McpToolDescriptor[]
+): Promise<Record<string, string>> {
+  const entries = await Promise.all(
+    descriptors.map(async (tool) => [tool.name, await mcpToolDefinitionHash(tool)] as const)
+  );
+  return Object.fromEntries(entries);
+}
+
+async function assertPinnedDefinitions(
+  source: Extract<ToolSource, { kind: 'mcp' }>,
+  descriptors: readonly McpToolDescriptor[],
+  label: string
+): Promise<void> {
+  const pins = source.pinnedTools;
+  if (!pins) return;
+  const byName = new Map(descriptors.map((tool) => [tool.name, tool]));
+  const missing = Object.keys(pins).filter((name) => !byName.has(name));
+  if (missing.length > 0)
+    throw new Error(`MCP server "${label}" no longer exposes pinned tools: ${missing.join(', ')}`);
+  const changed: string[] = [];
+  for (const [name, expected] of Object.entries(pins)) {
+    const tool = byName.get(name);
+    if (tool && (await mcpToolDefinitionHash(tool)) !== expected) changed.push(name);
+  }
+  if (changed.length > 0)
+    throw new Error(
+      `MCP server "${label}" changed pinned tool definitions since they were reviewed: ${changed.join(', ')}. Review the new definitions and pin them again`
+    );
+}
+
 export async function createMcpTools(
   source: Extract<ToolSource, { kind: 'mcp' }>,
   client: AgentMcpClient,
@@ -98,6 +165,7 @@ export async function createMcpTools(
         : `MCP server "${label}" exposes ${exposed.length} tools; set allowedTools to at most ${options.maxTools} of them`
     );
   }
+  await assertPinnedDefinitions(source, descriptors, options.sourceLabel ?? source.connectionId);
   options.inspectDescriptors?.(exposed);
   return exposed.map((tool) => ({
     definition: {

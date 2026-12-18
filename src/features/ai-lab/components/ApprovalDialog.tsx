@@ -77,7 +77,7 @@ export function ApprovalDialog({
           <AlertDialogTitle className="text-sp-13">{title}</AlertDialogTitle>
           <AlertDialogDescription className="text-sp-11">{description}</AlertDialogDescription>
         </AlertDialogHeader>
-        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-10 text-sp-text">
+        <pre className="max-h-48 overflow-auto rounded-sp-btn bg-sp-bg p-3 text-sp-11 text-sp-text">
           {details}
         </pre>
         <AlertDialogFooter className="gap-2">

@@ -8,6 +8,7 @@ import { downloadBlob } from '@/lib/shared/file-utils';
 import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useEvalRun } from '../hooks/useEvalRun';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { estimateEvalCost, formatCostEstimate } from '../lib/costEstimate';
 import { draftFromConfig, evalConfigFromDraft } from '../lib/evalDraft';
 import { selfJudgingScorer } from '../lib/judgePolicy';
 import { modelKey } from '../lib/modelOptions';
@@ -17,6 +18,7 @@ import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../type
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
+import { EffortSelect } from './GenerationOptions';
 import { SCORER_LABEL, ScorerEditor } from './ScorerEditor';
 import { VerdictChip } from './VerdictChip';
 
@@ -109,6 +111,22 @@ export function EvalBuilder() {
     [modelOptions, selectedSet]
   );
   const selfJudging = selfJudgingScorer(scorers, selectedModelRefs);
+  const costEstimate = useMemo(() => {
+    const dataset = datasets[draft.datasetId];
+    if (!dataset || selectedModelRefs.length === 0) return null;
+    const judgeModels = scorers.flatMap((scorer) =>
+      (scorer.kind === 'judge' || scorer.kind === 'pairwise') && scorer.judgeModel.model
+        ? [scorer.judgeModel]
+        : []
+    );
+    return estimateEvalCost({
+      prompt: { system: draft.system, user: draft.user },
+      cases: dataset.cases,
+      models: selectedModelRefs,
+      judgeModels,
+      providers,
+    });
+  }, [datasets, draft.datasetId, draft.system, draft.user, selectedModelRefs, scorers, providers]);
 
   const run = () => {
     if (!draft.datasetId) {
@@ -168,6 +186,7 @@ export function EvalBuilder() {
         ...(config.passThreshold !== undefined ? { passThreshold: config.passThreshold } : {}),
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.target ? { target: config.target } : {}),
+        ...(config.effort ? { effort: config.effort } : {}),
         providers: Object.fromEntries(
           Object.values(providers).map((cfg) => [
             cfg.id,
@@ -262,6 +281,18 @@ export function EvalBuilder() {
           <div className="mt-4 border-t border-sp-line pt-4">
             <EvalToolsEditor tools={draft.tools} onChange={(tools) => patchDraft({ tools })} />
           </div>
+          <div className="mt-4 border-t border-sp-line pt-4">
+            <EffortSelect
+              id="eval-effort"
+              effort={draft.effort ?? ''}
+              onChange={(effort) => patchDraft({ effort })}
+            />
+          </div>
+          {costEstimate && (
+            <p className="mt-3 text-sp-11 text-sp-muted" data-testid="eval-cost-estimate">
+              Estimated cost before you run: {formatCostEstimate(costEstimate)}
+            </p>
+          )}
           {progress && progress.cells.length > 0 && (
             <div className="mt-4 space-y-2 border-t border-sp-line pt-4">
               <span className="sp-label">Live results</span>

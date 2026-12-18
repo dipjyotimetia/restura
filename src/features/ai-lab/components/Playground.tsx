@@ -23,28 +23,23 @@ import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { capabilitiesForDesktopModel } from '../lib/agentModelCapabilities';
 import { finalCellStatus } from '../lib/cellStatus';
+import { parseResponseSchema } from '../lib/generationOptions';
 import { specFor, streamLlm } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
+import { applyCellEvent, type CellState } from '../lib/playgroundCell';
 import { plural } from '../lib/plural';
 import { extractVars, renderTemplate } from '../lib/promptTemplate';
 import { StreamRunGuard } from '../lib/streamRunGuard';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
+import { CompletionBadges } from './CompletionBadges';
 import { EmptyState } from './EmptyState';
+import { GenerationOptions } from './GenerationOptions';
 import { ModelChecklist } from './ModelChecklist';
 import { StatusChip } from './StatusChip';
 
 /** The vars textarea: a JSON object whose values are the placeholder strings. */
 const PromptVarsSchema = z.record(z.string(), z.string());
-
-interface CellState {
-  text: string;
-  status: 'streaming' | 'done' | 'error';
-  error?: string;
-  promptTokens?: number;
-  completionTokens?: number;
-  cost?: number | null;
-}
 
 export function Playground() {
   const providers = useAiLabStore((s) => s.providers);
@@ -131,6 +126,11 @@ export function Playground() {
     }
   }, [draft.varsText]);
   const varsError = promptVars.length > 0 ? parsedVars.error : null;
+
+  const responseSchema = useMemo(
+    () => parseResponseSchema(draft.responseSchemaText ?? ''),
+    [draft.responseSchemaText]
+  );
 
   const maxTokens = useMemo(() => {
     const n = Number(draft.maxTokensText);
@@ -249,6 +249,8 @@ export function Playground() {
                   }
                 : {}),
               ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
+              ...(draft.effort ? { effort: draft.effort } : {}),
+              ...(responseSchema.schema ? { responseSchema: responseSchema.schema } : {}),
             }),
             {
               onChunk: (ev) => {
@@ -258,27 +260,8 @@ export function Playground() {
                   return;
                 }
                 setCells((prev) => {
-                  const cell = prev[m.key] ?? { text: '', status: 'streaming' as const };
-                  if (ev.type === 'usage') {
-                    const cost =
-                      m.cfg.provider === 'ollama'
-                        ? 0
-                        : m.cfg.pricingKnown && !ev.usage.costUnknown
-                          ? ev.usage.estimatedCostUSD
-                          : null;
-                    return {
-                      ...prev,
-                      [m.key]: {
-                        ...cell,
-                        promptTokens: ev.usage.promptTokens,
-                        completionTokens: ev.usage.completionTokens,
-                        cost,
-                      },
-                    };
-                  }
-                  if (ev.type === 'error')
-                    return { ...prev, [m.key]: { ...cell, status: 'error', error: ev.message } };
-                  return prev;
+                  const next = applyCellEvent(prev[m.key], ev, m.cfg);
+                  return next ? { ...prev, [m.key]: next } : prev;
                 });
               },
               onEnd: (reason) => {
@@ -320,7 +303,7 @@ export function Playground() {
     );
   };
 
-  const canRun = selectedSet.size > 0 && activeCount === 0;
+  const canRun = selectedSet.size > 0 && activeCount === 0 && !responseSchema.error;
 
   useCmdEnterRun(() => {
     if (canRun) void run();
@@ -400,6 +383,14 @@ export function Playground() {
                 onChange={(e) => patchDraft({ maxTokensText: e.target.value })}
               />
             </div>
+            <GenerationOptions
+              idPrefix="playground"
+              effort={draft.effort ?? ''}
+              onEffortChange={(effort) => patchDraft({ effort })}
+              schemaText={draft.responseSchemaText ?? ''}
+              onSchemaTextChange={(responseSchemaText) => patchDraft({ responseSchemaText })}
+              schemaError={responseSchema.error}
+            />
             <div className="flex items-start gap-2">
               <Checkbox
                 id="playground-send-unredacted"
@@ -480,6 +471,10 @@ export function Playground() {
                           {m.label}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
+                          <CompletionBadges
+                            stopReason={cell.stopReason}
+                            cacheReadTokens={cell.cacheReadTokens}
+                          />
                           <StatusChip state={cell.status} />
                           <Button
                             variant="ghost"

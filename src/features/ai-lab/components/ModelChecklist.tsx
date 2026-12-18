@@ -131,7 +131,7 @@ export const ModelChecklist = memo(function ModelChecklist({
         {groups.map((group) => (
           <div key={group.name || '__ungrouped'}>
             {group.name && (
-              <div className="sticky top-0 z-10 -mx-1.5 bg-sp-surface-hi px-3 py-1 text-sp-10 font-semibold text-sp-muted">
+              <div className="sticky top-0 z-10 -mx-1.5 bg-sp-surface-hi px-3 py-1 text-sp-11 font-semibold text-sp-muted">
                 {group.name}
               </div>
             )}
@@ -162,7 +162,7 @@ export const ModelChecklist = memo(function ModelChecklist({
                       </div>
                     )}
                     {!summary && idSuffix && (
-                      <div className="mt-0.5 truncate font-mono text-sp-10 text-sp-muted">
+                      <div className="mt-0.5 truncate font-mono text-sp-11 text-sp-muted">
                         {idSuffix}
                       </div>
                     )}
@@ -206,6 +206,8 @@ function summarizeDetail(detail: AiLabModelDetail | undefined): string[] {
   if (detail.parameterSize) parts.push(detail.parameterSize);
   if (detail.quantizationLevel) parts.push(detail.quantizationLevel);
   if (detail.contextLength !== undefined) parts.push(formatContext(detail.contextLength));
+  if (detail.maxOutputTokens !== undefined)
+    parts.push(formatContext(detail.maxOutputTokens).replace(' ctx', ' out'));
   if (detail.modality) parts.push(detail.modality as string);
   if (detail.vendor) parts.push(detail.vendor);
   if (detail.createdAt) {

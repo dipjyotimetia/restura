@@ -557,12 +557,7 @@ export interface ElectronAiAPI {
     streamId: string;
     provider: 'openai' | 'anthropic' | 'openrouter' | 'openai-compatible';
     model: string;
-    messages: Array<{
-      role: 'system' | 'user' | 'assistant' | 'tool';
-      content: string;
-      toolCallId?: string;
-      toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
-    }>;
+    messages: import('../../../shared/protocol/ai/types').ChatMessageWire[];
     apiKeyHandleId?: string;
     baseUrlOverride?: string;
     rawMode: boolean;
@@ -590,17 +585,14 @@ export interface ElectronAiAPI {
 export interface AiLabModelSpec {
   provider: import('../../../shared/protocol/ai/types').Provider;
   model: string;
-  messages: Array<{
-    role: 'system' | 'user' | 'assistant' | 'tool';
-    content: string;
-    toolCallId?: string;
-    toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
-  }>;
+  messages: import('../../../shared/protocol/ai/types').ChatMessageWire[];
   apiKeyHandleId?: string;
   baseUrlOverride?: string;
   rawMode: boolean;
   maxOutputTokens?: number;
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
+  effort?: import('../../../shared/protocol/ai/types').ReasoningEffort;
+  responseSchema?: import('../../../shared/protocol/ai/types').ResponseSchema;
 }
 
 export interface AiLabDiscoverArgs {

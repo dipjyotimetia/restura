@@ -69,6 +69,23 @@ export function onAgentApplied(s: AgentSession): AgentSession {
   return { ...s, stepCount, status: 'running' };
 }
 
+/**
+ * The user rejected the proposed step with feedback: the agent tries another
+ * way. A rejection counts as a step, so reject-and-retry cannot loop past the
+ * step cap.
+ */
+export function onAgentRejected(s: AgentSession): AgentSession {
+  if (s.status !== 'awaiting-apply') return s;
+  const stepCount = s.stepCount + 1;
+  if (stepCount >= s.maxSteps) return { ...s, stepCount, status: 'max-steps' };
+  return { ...s, stepCount, status: 'running' };
+}
+
+/** The turn sent back to the agent after the user rejects a step with feedback. */
+export function agentRejectionPrompt(toolName: string, feedback: string): string {
+  return `The user rejected the proposed step (${toolName}) and did not apply it. Their feedback:\n${feedback}\nPropose a different next step that follows this feedback.`;
+}
+
 export function onAgentStopped(s: AgentSession): AgentSession {
   if (isAgentTerminal(s)) return s;
   return { ...s, status: 'stopped' };

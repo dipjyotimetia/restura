@@ -201,7 +201,7 @@ export function ProviderManager() {
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>
             <h2 className="text-sp-13 font-semibold text-sp-text">Connections</h2>
-            <p className="text-sp-10 text-sp-muted">
+            <p className="text-sp-11 text-sp-muted">
               {plural(providerList.length, 'provider')} · {plural(modelOptions.length, 'model')}
             </p>
           </div>
@@ -232,12 +232,12 @@ export function ProviderManager() {
         <div className="flex shrink-0 items-center justify-between gap-3 border-b border-sp-line px-4 py-3">
           <div>
             <h2 className="text-sp-13 font-semibold text-sp-text">Model catalog</h2>
-            <p className="mt-0.5 text-sp-10 text-sp-muted">
+            <p className="mt-0.5 text-sp-11 text-sp-muted">
               Search every discovered model. Favorites and recent models appear first in run
               pickers.
             </p>
           </div>
-          <div className="flex shrink-0 items-center gap-2 text-sp-10 text-sp-muted">
+          <div className="flex shrink-0 items-center gap-2 text-sp-11 text-sp-muted">
             <span>{plural(favoriteModelKeys.length, 'favorite')}</span>
             <span>·</span>
             <span>{plural(modelOptions.length, 'model')}</span>

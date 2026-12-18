@@ -1,6 +1,7 @@
 // AI Lab dataset-eval domain types shared by the desktop workbench and
 // `restura eval run`. Runtime-neutral: no renderer, IPC or storage concerns.
 import type { CriterionVerdict, JudgeAnchor, JudgeCriterion } from '../protocol/ai/judge';
+import type { StopReason } from '../protocol/ai/types';
 
 /** A concrete model selection: which provider config + which model id. */
 export interface ModelRef {
@@ -168,7 +169,12 @@ export interface EvalCellResult {
   ok: boolean;
   error?: string;
   latencyMs: number;
-  usage?: { promptTokens: number; completionTokens: number };
+  usage?: { promptTokens: number; completionTokens: number; cacheReadTokens?: number };
+  /**
+   * Why the model stopped, when it was not a normal end of turn. A cut-off,
+   * refused or filtered answer fails the cell without scoring.
+   */
+  stopReason?: StopReason;
   /** USD cost; null = unknown (unpriced gateway/compat model). */
   cost: number | null;
   scores: ScoreResult[];

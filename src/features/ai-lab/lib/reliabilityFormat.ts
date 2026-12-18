@@ -23,5 +23,5 @@ export function formatReliability(
 export const METRIC_HELP = {
   passAtK:
     'pass@k: chance that at least one of k attempts passes. pass^k: chance that all k attempts pass (consistency).',
-  elo: 'Elo: relative rating from pairwise votes; a win against a higher-rated model gains more points. Models start at 1000.',
+  elo: 'Rating: Bradley-Terry strength from pairwise votes on the Elo scale (1000 = average); a win against a stronger model counts for more. The range is a 95% interval: when two ranges overlap, more cases could swap the order.',
 } as const;

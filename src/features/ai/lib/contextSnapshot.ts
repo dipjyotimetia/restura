@@ -1,22 +1,63 @@
+import { redactUrlCredentialsForStorage } from '@shared/collections/postman/text-redaction';
 import type { ContextRef } from '@/features/ai/store';
+import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { KeyValue } from '@/types';
 
 export interface RawSnapshot {
   contextRef: ContextRef;
-  request?: { method: string; url: string; headers: Record<string, string>; body: string };
+  request?: {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body: string;
+    /** Request kind: http, graphql, grpc, sse, mcp, websocket, kafka, mqtt… */
+    protocol?: string;
+    /** Auth scheme name only (e.g. "bearer", "oauth2"); never a credential. */
+    authType?: string;
+    /** Protocol details the model needs (gRPC service/method, MCP transport…). */
+    details?: Record<string, string>;
+  };
   response?: { status: number; headers: Record<string, string>; body: string };
+  /** The previous response to the same request, from history (diff explainer only). */
+  previousResponse?: {
+    status: number;
+    headers: Record<string, string>;
+    body: string;
+    capturedAt: number;
+  };
   environment?: Record<string, string>;
+  /**
+   * Every value in the request's merged variable scope (globals, environment,
+   * collection, folders), so default-mode redaction scrubs a global or
+   * collection secret that was interpolated into the URL, headers or body,
+   * not only active-environment values. Never rendered.
+   */
+  scopeValues?: string[];
 }
 
 /** Request union members vary; read the common HTTP-ish fields defensively. */
 interface RequestLike {
+  id?: unknown;
+  type?: unknown;
   method?: unknown;
   url?: unknown;
   headers?: unknown;
+  metadata?: unknown;
   body?: RequestBodyLike | null;
+  auth?: { type?: unknown } | null;
+  // gRPC
+  service?: unknown;
+  methodType?: unknown;
+  message?: unknown;
+  wireProtocol?: unknown;
+  // MCP
+  transport?: unknown;
+  defaultMethod?: unknown;
+  defaultParams?: unknown;
 }
 
 /** A loose view of RequestBody covering the body types we can render to text. */
@@ -76,12 +117,128 @@ function bodyToText(body: RequestBodyLike | null | undefined): string {
   return '';
 }
 
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/** Keep only the non-empty string values, in order. */
+function textDetails(values: Record<string, unknown>): Record<string, string> {
+  const details: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const v = text(value);
+    if (v) details[key] = capBody(v);
+  }
+  return details;
+}
+
+/**
+ * The fields a model needs to reason about a non-HTTP request: without them a
+ * gRPC call read as `GET <url>` with no service, method or message, and an
+ * MCP request as a bare URL.
+ */
+function protocolView(request: RequestLike): {
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  details?: Record<string, string>;
+} {
+  const protocol = text(request.type) ?? 'http';
+  const headers = Array.isArray(request.headers)
+    ? keyValuePairsToRecord(request.headers as KeyValue[])
+    : {};
+  if (protocol === 'grpc') {
+    const details = textDetails({
+      service: request.service,
+      method: request.method,
+      methodType: request.methodType,
+      wireProtocol: request.wireProtocol,
+    });
+    return {
+      method: 'GRPC',
+      headers: Array.isArray(request.metadata)
+        ? keyValuePairsToRecord(request.metadata as KeyValue[])
+        : {},
+      body: text(request.message) ?? '',
+      details,
+    };
+  }
+  if (protocol === 'mcp') {
+    const details = textDetails({
+      transport: request.transport,
+      jsonRpcMethod: request.defaultMethod,
+    });
+    return {
+      method: 'MCP',
+      headers,
+      body: text(request.defaultParams) ?? '',
+      details,
+    };
+  }
+  const body = request.body ?? null;
+  const details = textDetails({
+    graphqlVariables:
+      body?.type === 'graphql'
+        ? (body as { graphqlVariables?: unknown }).graphqlVariables
+        : undefined,
+  });
+  return {
+    method: typeof request.method === 'string' ? request.method : protocol === 'sse' ? 'SSE' : '',
+    headers,
+    body: bodyToText(body),
+    ...(Object.keys(details).length > 0 ? { details } : {}),
+  };
+}
+
+/**
+ * The newest history entry for the same method and URL whose response is not
+ * the one on screen now: what "what changed since last time?" compares with.
+ */
+function previousResponseFor(
+  current: RequestLike,
+  currentResponseId: string | undefined
+): RawSnapshot['previousResponse'] {
+  const history = useHistoryStore.getState().history;
+  const id = text(current.id);
+  const method = text(current.method) ?? '';
+  // History stores URLs with literal credentials stripped; compare like with like.
+  const url = redactUrlCredentialsForStorage(text(current.url) ?? '');
+  let byId: (typeof history)[number] | undefined;
+  let byUrl: (typeof history)[number] | undefined;
+  for (const item of history) {
+    const request = item.request as RequestLike;
+    if (!item.response || item.response.id === currentResponseId) continue;
+    // The same saved request (or tab) is the strongest match.
+    if (id && text(request.id) === id) {
+      if (!byId || item.timestamp > byId.timestamp) byId = item;
+      continue;
+    }
+    if (
+      (text(request.method) ?? '') === method &&
+      redactUrlCredentialsForStorage(text(request.url) ?? '') === url &&
+      (!byUrl || item.timestamp > byUrl.timestamp)
+    ) {
+      byUrl = item;
+    }
+  }
+  const best = byId ?? byUrl;
+  if (!best?.response) return undefined;
+  return {
+    status: best.response.status,
+    headers: normalizeHeaders(best.response.headers),
+    body: capBody(best.response.body ?? ''),
+    capturedAt: best.timestamp,
+  };
+}
+
 /**
  * Snapshot the active tab's (or the given tab's) request + its last response + the active
  * environment at the moment of capture. Returns plain objects (no store
  * references), safe to pass through promptBuilder -> redaction -> IPC.
  */
-export function captureActive(tabId?: string): RawSnapshot {
+export function captureActive(
+  tabId?: string,
+  options: { withPreviousResponse?: boolean } = {}
+): RawSnapshot {
   const reqState = useRequestStore.getState();
   const envState = useEnvironmentStore.getState();
 
@@ -97,9 +254,19 @@ export function captureActive(tabId?: string): RawSnapshot {
   }
 
   const request: RequestLike = tab.request;
-  const reqHeaders = Array.isArray(request.headers)
-    ? keyValuePairsToRecord(request.headers as KeyValue[])
-    : {};
+  const view = protocolView(request);
+  const protocol = text(request.type) ?? 'http';
+  const authType = text(request.auth?.type);
+  const previousResponse =
+    options.withPreviousResponse && typeof request.url === 'string'
+      ? previousResponseFor(request, tab.response?.id)
+      : undefined;
+  let scopeValues: string[] | undefined;
+  try {
+    scopeValues = Object.values(buildActiveRequestVariableResolution(tab.id).values);
+  } catch {
+    scopeValues = undefined; // a scope that cannot be built leaves env-only scrubbing
+  }
 
   const response = tab.response ?? undefined;
 
@@ -115,10 +282,13 @@ export function captureActive(tabId?: string): RawSnapshot {
       capturedAt: Date.now(),
     },
     request: {
-      method: typeof request.method === 'string' ? request.method : '',
+      method: view.method,
       url: typeof request.url === 'string' ? request.url : '',
-      headers: reqHeaders,
-      body: capBody(bodyToText(request.body)),
+      headers: view.headers,
+      body: capBody(view.body),
+      protocol,
+      ...(authType ? { authType } : {}),
+      ...(view.details ? { details: view.details } : {}),
     },
     ...(response
       ? {
@@ -130,5 +300,7 @@ export function captureActive(tabId?: string): RawSnapshot {
         }
       : {}),
     ...(environment ? { environment } : {}),
+    ...(scopeValues && scopeValues.length > 0 ? { scopeValues } : {}),
+    ...(previousResponse ? { previousResponse } : {}),
   };
 }

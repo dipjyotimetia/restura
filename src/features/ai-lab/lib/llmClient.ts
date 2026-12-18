@@ -2,7 +2,14 @@
 // the rest of the feature (runner, scorers, Playground) never touches the raw
 // bridge. Electron-only — throws a clear error on web.
 import { MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
-import type { ChatStreamEvent, CompletionResult, Provider } from '@shared/protocol/ai/types';
+import type {
+  ChatStreamEvent,
+  CompletionResult,
+  Provider,
+  ReasoningBlock,
+  ReasoningEffort,
+  ResponseSchema,
+} from '@shared/protocol/ai/types';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { AiLabProviderConfig } from '../types';
 
@@ -10,7 +17,10 @@ export interface LlmChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   toolCallId?: string;
+  isError?: boolean;
   toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
+  /** Provider-signed reasoning from this assistant turn, replayed unchanged. */
+  reasoning?: ReasoningBlock[];
 }
 
 export interface LlmCallSpec {
@@ -22,6 +32,8 @@ export interface LlmCallSpec {
   rawMode?: boolean;
   maxOutputTokens?: number;
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
+  effort?: ReasoningEffort;
+  responseSchema?: ResponseSchema;
 }
 
 function api() {
@@ -38,6 +50,8 @@ export function specFor(
   opts: {
     maxOutputTokens?: number;
     tools?: LlmCallSpec['tools'];
+    effort?: ReasoningEffort;
+    responseSchema?: ResponseSchema;
     /** Per-suite override: skip the main-process secret check for a cloud provider. */
     sendUnredactedToCloud?: boolean;
   } = {}
@@ -60,6 +74,8 @@ export function specFor(
       ? { maxOutputTokens: Math.min(opts.maxOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS) }
       : {}),
     ...(opts.tools ? { tools: opts.tools } : {}),
+    ...(opts.effort ? { effort: opts.effort } : {}),
+    ...(opts.responseSchema ? { responseSchema: opts.responseSchema } : {}),
   };
 }
 

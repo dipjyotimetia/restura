@@ -1,12 +1,14 @@
-import type { Usage } from '@shared/protocol/ai/types';
+import type { StopReason, Usage } from '@shared/protocol/ai/types';
 import { Bot, Plus, Square, Wand2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
+  agentRejectionPrompt,
   isAgentActive,
   onAgentApplied,
   onAgentError,
+  onAgentRejected,
   onAgentStopped,
   onAgentTurnComplete,
   startAgentSession,
@@ -14,7 +16,11 @@ import {
 import { applyAgentToolWithUndo } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
-import { conversationCost, replayablePriorTurns } from '@/features/ai/lib/priorTurns';
+import {
+  contextDigest,
+  conversationCost,
+  replayablePriorTurns,
+} from '@/features/ai/lib/priorTurns';
 import { buildMessages, SYSTEM_AGENT_PROMPT } from '@/features/ai/lib/promptBuilder';
 import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
@@ -56,6 +62,7 @@ const EMPTY_MESSAGES: ChatMessage[] = [];
 interface SendOptions {
   forceTools?: boolean;
   agentMode?: boolean;
+  compareWithPrevious?: boolean;
 }
 
 function uuid(): string {
@@ -156,7 +163,7 @@ export function ChatPanel({ onClose }: Props) {
        */
       retryContext?: ContextRef;
     }
-  ): Promise<{ ok: boolean; sawToolCall: boolean }> => {
+  ): Promise<{ ok: boolean; sawToolCall: boolean; cutOff?: boolean }> => {
     if (!providerConfig || sendingRef.current) return { ok: false, sawToolCall: false };
     sendingRef.current = true;
     setToolCalls([]);
@@ -166,7 +173,9 @@ export function ChatPanel({ onClose }: Props) {
     const retryTabId = retryContext?.tabId;
     const retryTabOpen =
       !!retryTabId && useRequestStore.getState().tabs.some((t) => t.id === retryTabId);
-    const snapshot = captureActive(retryTabOpen ? retryTabId : undefined);
+    const snapshot = captureActive(retryTabOpen ? retryTabId : undefined, {
+      withPreviousResponse: opts?.compareWithPrevious === true,
+    });
     const rawMode =
       requestedRawMode &&
       (!retryContext ||
@@ -184,11 +193,8 @@ export function ChatPanel({ onClose }: Props) {
 
     const userMsgId = useAiChatStore
       .getState()
-      .appendUserMessage(text, snapshot.contextRef, rawMode);
-    const sendOpts: SendOptions = {
-      ...(opts?.forceTools ? { forceTools: true } : {}),
-      ...(opts?.agentMode ? { agentMode: true } : {}),
-    };
+      .appendUserMessage(text, snapshot.contextRef, rawMode, contextDigest(snapshot));
+    const { retryContext: _retry, ...sendOpts } = opts ?? {}; // a retry re-captures its own
     sendOptsRef.current.set(userMsgId, sendOpts);
     const assistantMsgId = useAiChatStore.getState().appendAssistantPlaceholder();
 
@@ -271,6 +277,7 @@ export function ChatPanel({ onClose }: Props) {
     }
 
     let lastUsage: Usage | undefined;
+    let lastStop: StopReason | undefined;
     let errored = false;
     try {
       for (;;) {
@@ -296,6 +303,8 @@ export function ChatPanel({ onClose }: Props) {
           ]);
         } else if (ev.type === 'usage') {
           lastUsage = ev.usage;
+        } else if (ev.type === 'stop') {
+          lastStop = ev.reason;
         } else if (ev.type === 'error') {
           errored = true;
           useAiChatStore.getState().setMessageError(assistantMsgId, ev.message);
@@ -313,14 +322,14 @@ export function ChatPanel({ onClose }: Props) {
       // providers close without a trailing `[DONE]`; gating finalize on a
       // `done` event left those messages stuck "streaming".
       if (!errored) {
-        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId, lastUsage);
+        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId, lastUsage, lastStop);
       }
       setStreamingId(null);
       cancelRef.current = null;
       flushBufferRef.current = null;
       sendingRef.current = false;
     }
-    return { ok: !errored, sawToolCall };
+    return { ok: !errored, sawToolCall, cutOff: lastStop === 'max_tokens' };
   };
 
   // Keep the latest handleSend reachable from effects / agent orchestration
@@ -340,8 +349,8 @@ export function ChatPanel({ onClose }: Props) {
     const res = await handleSendRef.current(text, false, { agentMode: true, forceTools: true });
     const current = useAiChatStore.getState().agentSession;
     if (!isAgentActive(current)) return; // stopped/closed mid-flight
-    if (!res.ok) {
-      // A proposal streamed before the turn failed belongs to a dead run:
+    if (!res.ok || res.cutOff) {
+      // A cut-off turn is no final answer; a proposal streamed before it belongs to a dead run:
       // left on screen, applying it would run the tool outside any session.
       setToolCalls([]);
       setAgentSession(onAgentError(current));
@@ -428,6 +437,15 @@ export function ChatPanel({ onClose }: Props) {
     }
   };
 
+  const rejectToolCall = (tc: PendingToolCall, feedback: string) => {
+    const current = useAiChatStore.getState().agentSession;
+    if (tc.origin !== 'agent' || current?.status !== 'awaiting-apply') return;
+    setToolCalls([]);
+    const next = onAgentRejected(current);
+    setAgentSession(next);
+    if (next.status === 'running') void runAgentTurn(agentRejectionPrompt(tc.name, feedback));
+  };
+
   const dismissToolCall = (tc: PendingToolCall) => {
     setToolCalls((prev) => prev.filter((t) => t.id !== tc.id));
     // Dismissing a proposed step ends an Agent-Mode run (the user rejected the
@@ -452,7 +470,8 @@ export function ChatPanel({ onClose }: Props) {
     if (isAgentActive(agentSession)) return;
     const action = queuedAction;
     clearQueuedAction();
-    void handleSendRef.current(action.userText, false, { forceTools: action.forceTools });
+    const { userText, forceTools, compareWithPrevious = false } = action;
+    void handleSendRef.current(userText, false, { forceTools, compareWithPrevious });
   }, [queuedAction, apiKeyConfigured, streamingId, agentSession, clearQueuedAction]);
 
   // Panel unmount (user closed the AI panel): cancel any in-flight stream and
@@ -561,6 +580,9 @@ export function ChatPanel({ onClose }: Props) {
               activeRequest={activeHttpRequest}
               onApply={() => applyToolCall(tc)}
               onDismiss={() => dismissToolCall(tc)}
+              {...(tc.origin === 'agent' && agentSession?.status === 'awaiting-apply'
+                ? { onReject: (feedback: string) => rejectToolCall(tc, feedback) }
+                : {})}
             />
           ))}
         </div>

@@ -2,7 +2,14 @@ import { describe, expect, it, vi } from 'vitest';
 import { UNTRUSTED_DATA_NOTICE } from '../../protocol/ai/untrusted';
 import type { GenerationRequest, GenerationResponse, ProviderAdapter } from '../provider';
 import { ProviderRegistry } from '../provider';
-import { AgentRunner, type AgentTool, fenceToolOutput } from '../runner';
+import { AgentRunner, type AgentTool } from '../runner';
+import {
+  assertFinishedResponse,
+  clampOutputTokens,
+  fenceToolOutput,
+  truncateToolOutputForModel,
+  UNKNOWN_MODEL_OUTPUT_TOKENS,
+} from '../tool-output';
 import type { AgentSuite } from '../types';
 
 const capabilities = {
@@ -96,5 +103,34 @@ describe('untrusted tool output fencing', () => {
       '<untrusted_data kind=\\"tool-output:orders.get\\"'
     );
     expect(JSON.stringify(second[0]?.content)).toContain(UNTRUSTED_DATA_NOTICE);
+  });
+});
+
+describe('tool output helpers', () => {
+  it('fences JSON blocks as text and passes other blocks through', () => {
+    const image = { type: 'image' as const, mimeType: 'image/png', data: 'AA' };
+    const out = fenceToolOutput('t', [{ type: 'json', value: { a: 1 } }, image]);
+    expect(out[0]).toMatchObject({ type: 'text' });
+    expect((out[0] as { text: string }).text).toContain('{"a":1}');
+    expect(out[1]).toBe(image);
+  });
+
+  it('counts JSON and reasoning text toward the truncation limit', () => {
+    const out = truncateToolOutputForModel(
+      [
+        { type: 'json', value: 'x'.repeat(20) },
+        { type: 'reasoning-summary', text: 'y'.repeat(20) },
+      ],
+      10
+    );
+    expect((out[0] as { text: string }).text).toContain('[truncated');
+  });
+
+  it('bounds per-call output by the model cap, a safe default, and the transport ceiling', () => {
+    expect(clampOutputTokens(500_000)).toBe(UNKNOWN_MODEL_OUTPUT_TOKENS);
+    expect(clampOutputTokens(500_000, 0)).toBe(UNKNOWN_MODEL_OUTPUT_TOKENS);
+    expect(clampOutputTokens(0, 10)).toBe(1);
+    expect(() => assertFinishedResponse('max-tokens')).toThrow('cut off');
+    expect(() => assertFinishedResponse('refusal')).not.toThrow();
   });
 });

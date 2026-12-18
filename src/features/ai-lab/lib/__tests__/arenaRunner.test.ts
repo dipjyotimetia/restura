@@ -65,7 +65,7 @@ describe('runArena', () => {
             { providerConfigId: 'p1', model: 'gpt-4o' },
             { providerConfigId: 'missing', model: 'ghost' },
           ],
-          judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+          judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
           // 'missing' is intentionally absent — simulates a provider removed
           // after being selected in the Arena config.
           providers: { p1: PROVIDER_A },
@@ -122,7 +122,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 1,
         system: '  Be concise.  ',
@@ -164,7 +164,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 1,
         system: '   ',
@@ -197,7 +197,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 2,
       },
@@ -237,7 +237,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 2,
         system: 'Answer in one word.',
@@ -269,7 +269,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 2,
       },
@@ -296,7 +296,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 2,
       },
@@ -307,6 +307,39 @@ describe('runArena', () => {
     expect(mockComplete).toHaveBeenCalledTimes(2); // no judge call on a failed contestant
     expect(result.matches).toEqual([
       { a: 'p1:gpt-4o', b: 'p2:claude', winner: 'error', error: 'p2:claude: bad key' },
+    ]);
+  });
+
+  it('marks a match errored when a contestant answer was cut off', async () => {
+    mockComplete.mockImplementation(async (spec: { model: string }) =>
+      spec.model === 'claude'
+        ? { ok: true, text: 'half an ans', toolCalls: [], stopReason: 'max_tokens' }
+        : { ok: true, text: 'answer', toolCalls: [], stopReason: 'end' }
+    );
+
+    const result = await runArena(
+      {
+        dataset: DATASET,
+        models: [
+          { providerConfigId: 'p1', model: 'gpt-4o' },
+          { providerConfigId: 'p2', model: 'claude' },
+        ],
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
+        providers: { p1: PROVIDER_A, p2: PROVIDER_B },
+        concurrency: 2,
+      },
+      () => {},
+      new AbortController().signal
+    );
+
+    expect(mockComplete).toHaveBeenCalledTimes(2);
+    expect(result.matches).toEqual([
+      {
+        a: 'p1:gpt-4o',
+        b: 'p2:claude',
+        winner: 'error',
+        error: 'p2:claude: Cut off at the output token limit',
+      },
     ]);
   });
 
@@ -322,7 +355,7 @@ describe('runArena', () => {
           { providerConfigId: 'p1', model: 'gpt-4o' },
           { providerConfigId: 'p2', model: 'claude' },
         ],
-        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
         providers: { p1: PROVIDER_A, p2: PROVIDER_B },
         concurrency: 1,
       },
@@ -347,7 +380,7 @@ describe('runArena cancellation (#1020)', () => {
     input: {
       dataset: DATASET,
       models: MODELS,
-      judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+      judgeModel: { providerConfigId: 'p1', model: 'judge-4o' },
       providers: { p1: PROVIDER_A, p2: PROVIDER_B },
       concurrency: 2,
     },
@@ -441,5 +474,26 @@ describe('arenaRunStatus', () => {
   });
   it('is cancelled when aborted regardless of errored matches', () => {
     expect(arenaRunStatus([ok, bad], true)).toBe('cancelled');
+  });
+});
+
+describe('runArena judge rule', () => {
+  it('refuses a judge that is also a contestant, like Evals', async () => {
+    await expect(
+      runArena(
+        {
+          dataset: DATASET,
+          models: [
+            { providerConfigId: 'p1', model: 'gpt-4o' },
+            { providerConfigId: 'p2', model: 'claude' },
+          ],
+          judgeModel: { providerConfigId: 'p2', model: 'claude' },
+          providers: { p1: PROVIDER_A, p2: PROVIDER_B },
+          concurrency: 2,
+        },
+        () => {},
+        new AbortController().signal
+      )
+    ).rejects.toThrow('judge model claude is the model under test; pick a different judge');
   });
 });

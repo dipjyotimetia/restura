@@ -266,7 +266,7 @@ function cliEvalPort(
   };
   return {
     has: (model) => endpoints.has(model.providerConfigId),
-    complete: (model, messages, { tools, signal }) =>
+    complete: (model, messages, { tools, effort, signal }) =>
       underBudget(async () => {
         if (spend.maxCost !== undefined && spend.costUSD >= spend.maxCost) {
           const error = new BudgetExceededError(spend.costUSD, spend.maxCost);
@@ -286,6 +286,7 @@ function cliEvalPort(
             rawMode,
             ...(endpoint.baseUrl ? { baseUrlOverride: endpoint.baseUrl } : {}),
             ...(tools ? { tools } : {}),
+            ...(effort ? { effort } : {}),
             signal,
           },
           fetcher ?? guardedUndiciFetcher(allowLocal, allowLocal),
@@ -363,6 +364,7 @@ export async function evaluateEvalFile(
         port: cliEvalPort(file, endpoints, dependencies.fetcher, spend),
         runScript: runScriptScorer,
         ...(file.tools ? { tools: file.tools } : {}),
+        ...(file.effort ? { effort: file.effort } : {}),
       },
       (progress) => {
         cells = [...progress.cells];

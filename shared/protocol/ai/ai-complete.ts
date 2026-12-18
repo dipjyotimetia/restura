@@ -1,7 +1,14 @@
 import type { Fetcher } from '@shared/protocol/types';
 import { executeAiChat } from './ai-proxy';
 import type { ProviderRouteContext } from './provider-routes';
-import type { ChatRequestSpec, ChatToolCall, CompletionResult, Usage } from './types';
+import type {
+  ChatRequestSpec,
+  ChatToolCall,
+  CompletionResult,
+  ReasoningBlock,
+  StopReason,
+  Usage,
+} from './types';
 
 type SecretResolver = (handleId: string) => Promise<string | undefined>;
 
@@ -27,6 +34,8 @@ export async function runToCompletion(
   let usage: Usage | undefined;
   const toolCalls: ChatToolCall[] = [];
   let error: CompletionResult['error'];
+  let stopReason: StopReason | undefined;
+  const reasoning: ReasoningBlock[] = [];
 
   for await (const ev of executeAiChat(spec, fetcher, secretResolver, routeContext)) {
     switch (ev.type) {
@@ -48,6 +57,12 @@ export async function runToCompletion(
         // Keep the first error; the orchestrator emits at most one before `done`.
         if (!error) error = { code: ev.code, message: ev.message };
         break;
+      case 'stop':
+        stopReason = ev.reason;
+        break;
+      case 'reasoning':
+        reasoning.push(ev.block);
+        break;
       case 'done':
         break;
     }
@@ -59,5 +74,7 @@ export async function runToCompletion(
     toolCalls,
     ...(usage ? { usage } : {}),
     ...(error ? { error } : {}),
+    ...(stopReason ? { stopReason } : {}),
+    ...(reasoning.length > 0 ? { reasoning } : {}),
   };
 }

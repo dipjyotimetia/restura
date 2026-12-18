@@ -9,6 +9,8 @@ import type {
   ChatMessageWire,
   CompletionResult,
   EnterpriseProvider,
+  ReasoningBlock,
+  StopReason,
 } from '../../protocol/ai/types';
 import type { Fetcher } from '../../protocol/types';
 import type {
@@ -23,31 +25,60 @@ import type {
 import { STANDARD_PROVIDER_PROFILES } from './callback';
 import { type AgentModelPriceOverrides, knownCostUSD, resolveModelPrice } from './pricing';
 
+/** Opaque per-turn state the chat wire keeps on an assistant message for replay. */
+interface ChatWireProviderState {
+  chatWireReasoning: ReasoningBlock[];
+}
+
+function reasoningFromProviderState(state: unknown): ReasoningBlock[] | undefined {
+  if (typeof state !== 'object' || state === null) return undefined;
+  const blocks = (state as Partial<ChatWireProviderState>).chatWireReasoning;
+  return Array.isArray(blocks) && blocks.length > 0 ? blocks : undefined;
+}
+
+/** Chat-wire stop reason → the agent runner's stop reason. */
+function generationStopReason(
+  stop: StopReason | undefined,
+  hasToolCalls: boolean
+): NonNullable<GenerationResponse['stopReason']> {
+  if (stop === 'max_tokens') return 'max-tokens';
+  if (stop === 'refusal' || stop === 'content_filter') return 'refusal';
+  return hasToolCalls ? 'tool-calls' : 'completed';
+}
+
 /** Flatten agent content blocks into the text-only chat wire messages. */
 export function generationMessagesToWire(messages: GenerationMessage[]): ChatMessageWire[] {
-  return messages.map((message) => ({
-    role: message.role,
-    content: message.content
-      .map((block) => {
-        if (block.type === 'text' || block.type === 'reasoning-summary') return block.text;
-        if (block.type === 'json') return JSON.stringify(block.value);
-        if (block.type === 'refusal') return block.reason;
-        return `[${block.type}]`;
-      })
-      .join('\n'),
-    ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
-    ...(message.toolCalls
-      ? {
-          toolCalls: message.toolCalls.map((call) => ({
-            id: call.id,
-            name: call.name,
-            input:
-              typeof call.arguments === 'string' ? call.arguments : JSON.stringify(call.arguments),
-            ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
-          })),
-        }
-      : {}),
-  }));
+  return messages.map((message): ChatMessageWire => {
+    const reasoning =
+      message.role === 'assistant' ? reasoningFromProviderState(message.providerState) : undefined;
+    return {
+      role: message.role,
+      content: message.content
+        .map((block) => {
+          if (block.type === 'text' || block.type === 'reasoning-summary') return block.text;
+          if (block.type === 'json') return JSON.stringify(block.value);
+          if (block.type === 'refusal') return block.reason;
+          return `[${block.type}]`;
+        })
+        .join('\n'),
+      ...(message.toolCallId ? { toolCallId: message.toolCallId } : {}),
+      ...(message.isError ? { isError: true } : {}),
+      ...(message.toolCalls
+        ? {
+            toolCalls: message.toolCalls.map((call) => ({
+              id: call.id,
+              name: call.name,
+              input:
+                typeof call.arguments === 'string'
+                  ? call.arguments
+                  : JSON.stringify(call.arguments),
+              ...(call.thoughtSignature ? { thoughtSignature: call.thoughtSignature } : {}),
+            })),
+          }
+        : {}),
+      ...(reasoning ? { reasoning } : {}),
+    };
+  });
 }
 
 /** Map a drained chat completion onto the agent runner's response shape. */
@@ -82,7 +113,14 @@ export function completionToGenerationResponse(
           ...(costUSD !== undefined ? { costUSD } : {}),
         }
       : {}),
-    stopReason: completion.toolCalls.length ? 'tool-calls' : 'completed',
+    stopReason: generationStopReason(completion.stopReason, completion.toolCalls.length > 0),
+    ...(completion.reasoning?.length
+      ? {
+          providerState: {
+            chatWireReasoning: completion.reasoning,
+          } satisfies ChatWireProviderState,
+        }
+      : {}),
   };
 }
 

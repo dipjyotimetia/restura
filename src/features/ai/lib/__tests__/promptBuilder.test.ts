@@ -179,3 +179,88 @@ describe('buildMessages prior-turn redaction', () => {
     expect(msgs[1]).toEqual(replyWithToken);
   });
 });
+
+describe('buildMessages merged variable scope and protocol context', () => {
+  it('scrubs a global or collection value interpolated into the request', () => {
+    const msgs = buildMessages({
+      snapshot: {
+        ...snapshot,
+        request: {
+          method: 'POST',
+          url: 'https://api/users',
+          headers: { 'X-Tenant': 'tenant-global-abc123' },
+          body: '{"key":"collection-secret-xyz789"}',
+        },
+        environment: {},
+        scopeValues: ['tenant-global-abc123', 'collection-secret-xyz789'],
+      },
+      priorTurns: [],
+      userText: 'why',
+      rawMode: false,
+    });
+    const content = msgs.at(-1)?.content ?? '';
+    expect(content).not.toContain('tenant-global-abc123');
+    expect(content).not.toContain('collection-secret-xyz789');
+    expect(content).toContain('[REDACTED]');
+  });
+
+  it('names the protocol, auth scheme and protocol details without a credential', () => {
+    const msgs = buildMessages({
+      snapshot: {
+        contextRef: { kind: 'request', tabId: 't1', capturedAt: 0 },
+        request: {
+          method: 'GRPC',
+          url: 'grpc://localhost:50051',
+          headers: {},
+          body: '{"name":"Ada"}',
+          protocol: 'grpc',
+          authType: 'bearer',
+          details: { service: 'greeter.Greeter', method: 'SayHello' },
+        },
+      },
+      priorTurns: [],
+      userText: 'why',
+      rawMode: false,
+    });
+    const content = msgs.at(-1)?.content ?? '';
+    expect(content).toContain('PROTOCOL: grpc');
+    expect(content).toContain('AUTH: bearer (configured in the Auth tab; value not shown)');
+    expect(content).toContain('  service: greeter.Greeter');
+  });
+
+  it('renders details and the previous response unredacted in raw mode', () => {
+    const snapshot: RawSnapshot = {
+      contextRef: { kind: 'response', tabId: 't', capturedAt: 0 },
+      request: {
+        method: 'POST',
+        url: 'https://api/graphql',
+        headers: {},
+        body: '',
+        details: { graphqlVariables: '{"id":1}' },
+      },
+      previousResponse: {
+        status: 200,
+        headers: { 'x-trace': 'abc' },
+        body: '{"v":1}',
+        capturedAt: 0,
+      },
+    };
+    const content =
+      buildMessages({ snapshot, priorTurns: [], userText: 'diff', rawMode: true }).at(-1)
+        ?.content ?? '';
+    expect(content).toContain('graphqlVariables: {"id":1}');
+    expect(content).toContain('x-trace: abc');
+    expect(content).toContain('previous-response-body');
+    const empty = buildMessages({
+      snapshot: {
+        ...snapshot,
+        previousResponse: { status: 204, headers: {}, body: '', capturedAt: 0 },
+      },
+      priorTurns: [],
+      userText: 'diff',
+      rawMode: false,
+    }).at(-1)?.content;
+    expect(empty).toContain('PREVIOUS RESPONSE to the same request');
+    expect(empty).not.toContain('previous-response-body');
+  });
+});

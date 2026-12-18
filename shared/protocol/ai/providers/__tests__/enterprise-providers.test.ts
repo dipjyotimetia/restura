@@ -117,6 +117,7 @@ describe('Gemini route (#1044)', () => {
         type: 'usage',
         usage: { promptTokens: 10, completionTokens: 6, estimatedCostUSD: 0, costUnknown: true },
       },
+      { type: 'stop', reason: 'end' },
       { type: 'done' },
     ]);
   });
@@ -292,6 +293,7 @@ describe('Bedrock Converse route (#1044)', () => {
           costUnknown: true,
         },
       },
+      { type: 'stop', reason: 'tool_use' },
       { type: 'done' },
     ]);
   });

@@ -1,0 +1,73 @@
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+
+const h = vi.hoisted(() => ({
+  store: vi.fn(async () => ({ ok: true as boolean, id: 'handle-12345678', error: '' })),
+  remove: vi.fn(async () => undefined),
+}));
+
+vi.mock('@/lib/shared/platform', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/shared/platform')>()),
+  getElectronAPI: () => ({ secrets: { store: h.store, delete: h.remove } }),
+}));
+
+import { useSettingsStore } from '@/store/useSettingsStore';
+import { DEFAULT_JUDGE_SETTINGS } from '@/types';
+import { JudgeSettingsSection } from '../JudgeSettingsSection';
+
+function judge() {
+  return useSettingsStore.getState().settings.judge ?? DEFAULT_JUDGE_SETTINGS;
+}
+
+describe('JudgeSettingsSection', () => {
+  beforeEach(() => {
+    h.store.mockClear();
+    h.remove.mockClear();
+    act(() => {
+      useSettingsStore.getState().updateJudge({
+        ...DEFAULT_JUDGE_SETTINGS,
+        enabled: true,
+        provider: 'openai',
+        apiKeyHandleId: undefined,
+      });
+    });
+  });
+
+  it('edits the model, toggles and stores a cloud API key', async () => {
+    render(<JudgeSettingsSection />);
+    fireEvent.change(screen.getByPlaceholderText('gpt-6-luna'), { target: { value: 'm1' } });
+    expect(judge().model).toBe('m1');
+    expect(screen.getByText(/Required for cloud providers/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Redact before judging'));
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: ' key ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(judge().apiKeyHandleId).toBe('handle-12345678'));
+    expect(h.store).toHaveBeenCalledWith({ scope: 'ai:judge', value: 'key', label: 'judge key' });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    await waitFor(() => expect(judge().apiKeyHandleId).toBeUndefined());
+    expect(h.remove).toHaveBeenCalledWith('handle-12345678');
+  });
+
+  it('keeps the key when the keychain refuses it', async () => {
+    h.store.mockResolvedValueOnce({ ok: false, id: '', error: 'locked' });
+    render(<JudgeSettingsSection />);
+    fireEvent.change(screen.getByPlaceholderText('sk-…'), { target: { value: 'k' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(h.store).toHaveBeenCalled());
+    expect(judge().apiKeyHandleId).toBeUndefined();
+  });
+
+  it('asks for a base URL for a local judge', () => {
+    render(<JudgeSettingsSection />);
+    act(() => {
+      useSettingsStore.getState().updateJudge({ provider: 'ollama' });
+    });
+    fireEvent.change(screen.getByPlaceholderText('http://localhost:11434'), {
+      target: { value: 'http://localhost:11434' },
+    });
+    expect(judge().baseUrl).toBe('http://localhost:11434');
+    expect(screen.getByText(/Optional for local runtimes/)).toBeInTheDocument();
+    fireEvent.click(screen.getByLabelText('Enable LLM judge'));
+    expect(judge().enabled).toBe(false);
+  });
+});

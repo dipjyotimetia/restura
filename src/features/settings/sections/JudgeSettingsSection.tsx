@@ -70,7 +70,7 @@ export function JudgeSettingsSection() {
       />
       <FieldRow
         label="Judge model"
-        hint="e.g. gpt-6-luna, claude-haiku-4-5, or a local Ollama model."
+        hint="e.g. gpt-6-luna, claude-haiku-5-5, or a local Ollama model."
         control={
           <TextField
             mono

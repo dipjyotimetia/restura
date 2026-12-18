@@ -1,6 +1,9 @@
-// Fold pairwise match results into an Elo leaderboard + win-rate matrix. Pure
-// and deterministic (fixed K-factor, caller-ordered matches) so the Arena view
-// and its tests produce identical ratings for identical inputs.
+// Fold pairwise match results into a rating leaderboard + win-rate matrix.
+// Ratings are a Bradley-Terry fit (order-independent, unlike sequential Elo,
+// where the same matches in another order gave different ratings) reported on
+// the familiar Elo scale, with a 95% interval from the fit's standard error,
+// so a gap that a few matches could flip shows as overlapping ranges. Pure and
+// deterministic.
 
 /** One head-to-head result between two model keys. */
 export interface PairwiseMatch {
@@ -13,7 +16,11 @@ export interface PairwiseMatch {
 
 export interface EloEntry {
   key: string;
+  /** Bradley-Terry strength on the Elo scale (1000 = average). */
   rating: number;
+  /** 95% interval for `rating`; equal to `rating` when the model has no games. */
+  ciLow: number;
+  ciHigh: number;
   wins: number;
   losses: number;
   ties: number;
@@ -29,42 +36,94 @@ export interface WinRateCell {
 }
 
 const DEFAULT_RATING = 1000;
-const K = 32;
+const ELO_SCALE = 400 / Math.LN10;
+const Z_95 = 1.96;
+const MM_ITERATIONS = 200;
 
-function expectedScore(ra: number, rb: number): number {
-  return 1 / (1 + 10 ** ((rb - ra) / 400));
+type Scored = { a: string; b: string; scoreA: number };
+
+/** Index a dense array built to length n (never out of range here). */
+const at = (values: readonly number[], i: number): number => values[i] ?? 0;
+
+/**
+ * Bradley-Terry strengths by the minorization-maximization update. Each model
+ * also plays one virtual tie against a fixed average opponent: a light prior
+ * that keeps an undefeated model's strength finite and pulls models with few
+ * games toward the average. Returns each rating on the Elo scale and its
+ * standard error from the fit's Fisher information.
+ */
+function fitBradleyTerry(
+  keys: readonly string[],
+  matches: readonly Scored[]
+): Map<string, { rating: number; standardError: number }> {
+  const index = new Map(keys.map((key, i) => [key, i]));
+  const n = keys.length;
+  const wins = new Array<number>(n).fill(0.5); // the virtual tie's half win
+  const pairs: Array<[number, number]> = [];
+  for (const match of matches) {
+    const i = index.get(match.a);
+    const j = index.get(match.b);
+    if (i === undefined || j === undefined || i === j) continue;
+    wins[i] = at(wins, i) + match.scoreA;
+    wins[j] = at(wins, j) + 1 - match.scoreA;
+    pairs.push([i, j]);
+  }
+  let strength = new Array<number>(n).fill(1);
+  for (let iteration = 0; iteration < MM_ITERATIONS; iteration++) {
+    const denominator = strength.map((p) => 1 / (p + 1)); // the virtual opponent
+    for (const [i, j] of pairs) {
+      const shared = 1 / (at(strength, i) + at(strength, j));
+      denominator[i] = at(denominator, i) + shared;
+      denominator[j] = at(denominator, j) + shared;
+    }
+    const next = strength.map((_, i) => at(wins, i) / at(denominator, i));
+    let delta = 0;
+    for (let i = 0; i < n; i++) delta = Math.max(delta, Math.abs(at(next, i) - at(strength, i)));
+    strength = next;
+    if (delta < 1e-9) break;
+  }
+  // Information about log-strength: sum of p_i p_j / (p_i + p_j)^2 over games.
+  const information = strength.map((p) => p / (p + 1) ** 2);
+  for (const [i, j] of pairs) {
+    const pi = at(strength, i);
+    const pj = at(strength, j);
+    const term = (pi * pj) / (pi + pj) ** 2;
+    information[i] = at(information, i) + term;
+    information[j] = at(information, j) + term;
+  }
+  const logMean = strength.reduce((sum, p) => sum + Math.log(p), 0) / Math.max(1, n);
+  return new Map(
+    keys.map((key, i) => [
+      key,
+      {
+        rating: DEFAULT_RATING + ELO_SCALE * (Math.log(at(strength, i)) - logMean),
+        standardError: ELO_SCALE / Math.sqrt(at(information, i)),
+      },
+    ])
+  );
 }
 
 /**
- * Compute Elo ratings from a sequence of matches. Order matters (Elo is path
- * dependent), so callers pass matches in a stable order for reproducibility.
- * A tie scores 0.5 / 0.5.
+ * Compute ratings from a set of matches. A tie scores 0.5 / 0.5; errored
+ * matches are left out. The result does not depend on match order.
  */
 export function computeElo(keys: string[], matches: PairwiseMatch[]): EloEntry[] {
-  const rating = new Map<string, number>();
+  const all = [...keys];
   const stat = new Map<string, { wins: number; losses: number; ties: number; games: number }>();
-  for (const k of keys) {
-    rating.set(k, DEFAULT_RATING);
-    stat.set(k, { wins: 0, losses: 0, ties: 0, games: 0 });
-  }
   const ensure = (k: string) => {
-    if (!rating.has(k)) rating.set(k, DEFAULT_RATING);
-    if (!stat.has(k)) stat.set(k, { wins: 0, losses: 0, ties: 0, games: 0 });
+    if (!stat.has(k)) {
+      stat.set(k, { wins: 0, losses: 0, ties: 0, games: 0 });
+      if (!all.includes(k)) all.push(k);
+    }
   };
+  for (const k of keys) ensure(k);
 
+  const scored: Scored[] = [];
   for (const m of matches) {
     if (m.winner === 'error') continue;
     ensure(m.a);
     ensure(m.b);
-    const ra = rating.get(m.a)!;
-    const rb = rating.get(m.b)!;
-    const ea = expectedScore(ra, rb);
-    const eb = expectedScore(rb, ra);
-    const sa = m.winner === 'a' ? 1 : m.winner === 'b' ? 0 : 0.5;
-    const sb = 1 - sa;
-    rating.set(m.a, ra + K * (sa - ea));
-    rating.set(m.b, rb + K * (sb - eb));
-
+    scored.push({ a: m.a, b: m.b, scoreA: m.winner === 'a' ? 1 : m.winner === 'b' ? 0 : 0.5 });
     const stA = stat.get(m.a)!;
     const stB = stat.get(m.b)!;
     stA.games++;
@@ -81,12 +140,23 @@ export function computeElo(keys: string[], matches: PairwiseMatch[]): EloEntry[]
     }
   }
 
-  return [...rating.entries()]
-    .map(([key, r]) => {
+  const fitted = fitBradleyTerry(all, scored);
+  return all
+    .map((key) => {
       const s = stat.get(key)!;
-      return { key, rating: Math.round(r), ...s };
+      const fit = fitted.get(key);
+      const exact = fit?.rating ?? DEFAULT_RATING;
+      const rating = Math.round(exact);
+      const margin = s.games > 0 && fit ? Z_95 * fit.standardError : 0;
+      return {
+        key,
+        rating,
+        ciLow: Math.round(exact - margin),
+        ciHigh: Math.round(exact + margin),
+        ...s,
+      };
     })
-    .sort((x, y) => y.rating - x.rating);
+    .sort((x, y) => y.rating - x.rating || x.key.localeCompare(y.key));
 }
 
 /** Build a row×column win-rate matrix (row vs column) keyed by model. */

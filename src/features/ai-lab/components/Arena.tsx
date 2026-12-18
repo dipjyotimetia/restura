@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { estimateArenaCost, formatCostEstimate } from '../lib/costEstimate';
 import { computeElo, winRateMatrix } from '../lib/elo';
 import { newestFirst } from '../lib/newestFirst';
 import { plural } from '../lib/plural';
@@ -144,7 +145,35 @@ export function Arena() {
   }, [activeRun]);
 
   const judgeIsContestant = !!draft.judgeKey && selectedSet.has(draft.judgeKey);
-  const canRun = !!draft.datasetId && selectedSet.size >= 2 && !!draft.judgeKey && !running;
+  // Same rule as Evals (judgePolicy): a judge never grades its own answers.
+  const canRun =
+    !!draft.datasetId &&
+    selectedSet.size >= 2 &&
+    !!draft.judgeKey &&
+    !judgeIsContestant &&
+    !running;
+  const costEstimate = useMemo(() => {
+    const dataset = datasets[draft.datasetId];
+    if (!dataset || selectedSet.size < 2) return null;
+    const judge = modelOptions.find((m) => m.key === draft.judgeKey);
+    return estimateArenaCost({
+      system: draft.system,
+      cases: dataset.cases,
+      models: modelOptions
+        .filter((m) => selectedSet.has(m.key))
+        .map((m) => ({ providerConfigId: m.cfg.id, model: m.model })),
+      judge: judge ? { providerConfigId: judge.cfg.id, model: judge.model } : undefined,
+      providers,
+    });
+  }, [
+    datasets,
+    draft.datasetId,
+    draft.judgeKey,
+    draft.system,
+    modelOptions,
+    selectedSet,
+    providers,
+  ]);
   const estimatedMatches = (() => {
     const cases = datasets[draft.datasetId]?.cases.length ?? 0;
     return cases * ((selectedSet.size * (selectedSet.size - 1)) / 2);
@@ -155,7 +184,9 @@ export function Arena() {
       ? 'Select at least two contestant models.'
       : !draft.judgeKey
         ? 'Pick a judge model.'
-        : null;
+        : judgeIsContestant
+          ? 'The judge is also a contestant. Pick a judge that is not competing.'
+          : null;
 
   return (
     <>
@@ -218,10 +249,10 @@ export function Arena() {
               </SelectContent>
             </Select>
             {judgeIsContestant && (
-              <p className="flex items-start gap-1.5 text-sp-11 text-warning">
+              <p className="flex items-start gap-1.5 text-sp-11 text-destructive">
                 <AlertTriangle className="mt-0.5 h-3 w-3 shrink-0" aria-hidden />
-                The judge is also a contestant — models tend to prefer their own outputs, which
-                skews the ranking. Prefer a neutral judge.
+                The judge is also a contestant. Models tend to prefer their own answers, so Arena
+                and Evals both refuse a judge that is being tested. Pick a different judge.
               </p>
             )}
           </div>
@@ -284,6 +315,11 @@ export function Arena() {
                 {plural(estimatedMatches, 'judged match', 'judged matches')}
               </span>
             </div>
+          )}
+          {costEstimate && (
+            <p className="text-sp-11 text-sp-muted" data-testid="arena-cost-estimate">
+              Estimated cost: {formatCostEstimate(costEstimate)}
+            </p>
           )}
           {running ? (
             <Button variant="destructive" size="cta" onClick={stop} className="w-full">
@@ -395,9 +431,10 @@ export function Arena() {
                       <th className="py-2 pr-3 font-medium">Model</th>
                       <th className="py-2 pr-3 text-right font-medium">
                         <abbr title={METRIC_HELP.elo} className="cursor-help no-underline">
-                          Elo
+                          Rating
                         </abbr>
                       </th>
+                      <th className="py-2 pr-3 text-right font-medium">95% range</th>
                       <th className="py-2 pr-3 text-right font-medium">W</th>
                       <th className="py-2 pr-3 text-right font-medium">L</th>
                       <th className="py-2 pr-3 text-right font-medium">T</th>
@@ -415,6 +452,9 @@ export function Arena() {
                         </td>
                         <td className="py-2 pr-3 text-right font-medium tabular-nums text-sp-text">
                           {e.rating}
+                        </td>
+                        <td className="py-2 pr-3 text-right tabular-nums text-sp-muted">
+                          {e.games > 0 ? `${e.ciLow}–${e.ciHigh}` : '—'}
                         </td>
                         <td className="py-2 pr-3 text-right tabular-nums">{e.wins}</td>
                         <td className="py-2 pr-3 text-right tabular-nums">{e.losses}</td>
@@ -481,7 +521,7 @@ export function Arena() {
             <EmptyState
               fill
               icon={Trophy}
-              message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them by Elo."
+              message="Pick a dataset, two or more contestant models, and a judge, then run a round-robin to rank them with a 95% range for each rating."
             />
           )}
         </div>

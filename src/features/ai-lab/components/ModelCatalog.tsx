@@ -91,7 +91,7 @@ export function ModelCatalog({
                         <Badge variant="mono">recent</Badge>
                       )}
                     </div>
-                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sp-10 text-sp-muted">
+                    <div className="mt-0.5 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-sp-11 text-sp-muted">
                       <span className="font-medium text-sp-dim">{option.cfg.label}</span>
                       <span className="truncate font-mono" title={option.model}>
                         {option.model}
@@ -142,6 +142,8 @@ function metadata(option: ModelOption): string[] {
   if (detail.parameterSize) values.push(detail.parameterSize);
   if (detail.quantizationLevel) values.push(detail.quantizationLevel);
   if (detail.contextLength) values.push(formatTokens(detail.contextLength));
+  if (detail.maxOutputTokens)
+    values.push(formatTokens(detail.maxOutputTokens).replace(' ctx', ' out'));
   if (detail.modality) values.push(detail.modality);
   if (detail.vendor) values.push(detail.vendor);
   if (detail.pricing?.promptPerMTokUSD !== undefined) {

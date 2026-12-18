@@ -224,6 +224,8 @@ function buildSpec(
     rawMode: boolean;
     maxOutputTokens?: number;
     tools?: ChatRequestSpec['tools'];
+    effort?: ChatRequestSpec['effort'];
+    responseSchema?: ChatRequestSpec['responseSchema'];
   },
   resolvedAddress: string
 ): ChatRequestSpec {
@@ -236,6 +238,8 @@ function buildSpec(
     ...(data.baseUrlOverride ? { baseUrlOverride: data.baseUrlOverride } : {}),
     ...(data.maxOutputTokens ? { maxOutputTokens: data.maxOutputTokens } : {}),
     ...(data.tools ? { tools: data.tools } : {}),
+    ...(data.effort ? { effort: data.effort } : {}),
+    ...(data.responseSchema ? { responseSchema: data.responseSchema } : {}),
   };
 }
 
