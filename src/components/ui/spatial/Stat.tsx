@@ -16,7 +16,9 @@ export function Stat({ label, value, align = 'left', className, ref, ...props }:
       {...props}
     >
       <span className="sp-label">{label}</span>
-      <span className="font-mono font-medium text-sp-12 text-sp-text tabular-nums">{value}</span>
+      <span className="font-mono font-medium text-sp-12 text-sp-text tabular-nums whitespace-nowrap">
+        {value}
+      </span>
     </div>
   );
 }

@@ -109,6 +109,11 @@ export function ParamHeaderTable({
   // never blur — a blur commit means the user is leaving, so stealing focus
   // would hijack wherever they clicked).
   const focusNewRow = useRef(false);
+  // A Cmd/Ctrl+Enter that committed the draft: replayed once the new row has
+  // rendered, so the send shortcut sees the request with that row in it.
+  const pendingSend = useRef<{ target: EventTarget; ctrlKey: boolean; metaKey: boolean } | null>(
+    null
+  );
   const prevRowCount = useRef(rows.length);
   const activeCount = rows.filter((r) => r.enabled && r.key.trim()).length;
 
@@ -121,6 +126,25 @@ export function ParamHeaderTable({
     }
     focusNewRow.current = false;
     prevRowCount.current = rows.length;
+    const send = pendingSend.current;
+    pendingSend.current = null;
+    if (send && rows.length > 0) {
+      // A macrotask later, every effect of this commit has run, so the
+      // protocol's send listener holds a closure over the updated request.
+      setTimeout(() => {
+        const target =
+          send.target instanceof Node && send.target.isConnected ? send.target : window;
+        target.dispatchEvent(
+          new KeyboardEvent('keydown', {
+            key: 'Enter',
+            ctrlKey: send.ctrlKey,
+            metaKey: send.metaKey,
+            bubbles: true,
+            cancelable: true,
+          })
+        );
+      }, 0);
+    }
   }, [rows.length]);
 
   function commitDraft(refocus: boolean) {
@@ -137,10 +161,19 @@ export function ParamHeaderTable({
   function handleGhostKeyDown(e: React.KeyboardEvent) {
     // A defaultPrevented Enter means a ComboboxInput consumed it to pick a
     // suggestion — the user is still composing the row, so don't commit yet.
-    if (e.key === 'Enter' && !e.defaultPrevented) {
+    if (e.key !== 'Enter' || e.defaultPrevented) return;
+    if (e.metaKey || e.ctrlKey) {
+      // Cmd/Ctrl+Enter sends. With nothing to commit, let it through; else
+      // hold it, commit the row, and replay it once the row has rendered —
+      // sending now would send the request without the row just typed.
+      if (!draft.key.trim() && !draft.value.trim()) return;
       e.preventDefault();
-      commitDraft(true);
+      pendingSend.current = { target: e.target, ctrlKey: e.ctrlKey, metaKey: e.metaKey };
+      commitDraft(false);
+      return;
     }
+    e.preventDefault();
+    commitDraft(true);
   }
 
   function handleGhostBlur(e: React.FocusEvent<HTMLDivElement>) {

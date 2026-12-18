@@ -38,6 +38,7 @@ import {
   readStreamSideChannels,
 } from '@/features/http/lib/progressTransport';
 import { readStreamingResponse } from '@/features/http/lib/streamingResponseReader';
+import { assertResolvedUrlHost } from '@/features/http/lib/unresolvedHost';
 import { validateURL } from '@/features/http/lib/urlValidator';
 import { useCookieStore } from '@/features/http/store/useCookieStore';
 import { isElectron } from '@/lib/shared/platform';
@@ -197,11 +198,9 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
   const graphql = shapeGraphQLBody(options.request, (text) => resolveLocal(text, 'body'));
   const request = graphql?.request ?? options.request;
 
-  // `:name` path segments take their (resolved) path-variable values here, the
-  // shared rule the CLI and code generators use. A desktop secret token in a
-  // value stays verbatim for Electron main to substitute.
-  // A scheme-less URL (`api.example.com/x`, `localhost:3000/x`) gets the scheme the
-  // URL bar promises: http:// for loopback, https:// otherwise.
+  // `:name` path segments take their resolved values (the CLI's and codegen's rule); a
+  // desktop secret token stays verbatim for Electron main. A scheme-less URL gets the
+  // URL bar's scheme: http:// for loopback, https:// otherwise.
   const resolvedUrl = withDefaultScheme(
     applyPathVariables(resolveLocal(request.url, 'URL'), request.pathVariables, {
       resolve: (row) => resolveLocal(row.value, `path variable "${row.key}"`),
@@ -210,6 +209,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     })
   );
 
+  assertResolvedUrlHost(resolvedUrl, secretVariables);
   const urlValidation = validateURL(resolvedUrl, {
     allowPrivateIPs: globalSettings.allowPrivateIPs === true,
     allowLocalhost: globalSettings.allowLocalhost ?? true,

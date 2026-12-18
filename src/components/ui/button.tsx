@@ -21,7 +21,7 @@ export const buttonVariants = cva(
           'border border-sp-line bg-sp-surface-hi text-secondary-foreground hover:bg-sp-surface-lo',
         ghost: 'hover:bg-sp-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        glow: 'bg-primary/10 text-primary border border-primary/30 hover:bg-primary/20',
+        glow: 'bg-primary/[0.07] text-primary border border-primary/30 hover:bg-primary/20',
         // Canonical primary action (Send / Invoke / Connect / Stream) — flat
         // solid accent, white label, the one saturated element. Pair size="cta".
         cta: 'sp-cta text-white hover:brightness-110 disabled:opacity-50',

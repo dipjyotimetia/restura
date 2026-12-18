@@ -1,3 +1,4 @@
+import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { useSocketIOStore } from '@/features/socketio/store/useSocketIOStore';
 import { useWebSocketStore } from '@/features/websocket/store/useWebSocketStore';
@@ -52,6 +53,8 @@ export function seedUrl(tabId: string, mode: RequestMode, url: string): void {
     useWebSocketStore.getState().ensureConnectionForTab(tabId, next);
   } else if (mode === 'socketio') {
     useSocketIOStore.getState().ensureConnectionForTab(tabId, next);
+  } else if (mode === 'http') {
+    setActiveHttpUrl(next); // splits the query into Params, as the URL bar does
   } else {
     useRequestStore.getState().updateRequest({ url: next });
   }

@@ -138,7 +138,7 @@ export function FirstRunWelcome({
           </div>
           <p className="leading-relaxed">
             Reports carry only the error, stack, app version and browser/OS — never your requests,
-            URLs, headers or response bodies. Change it anytime in Settings → Privacy.
+            URLs, headers or response bodies. Change it anytime in Settings → General → Privacy.
           </p>
           <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
             <Button variant="ghost" size="sm" className="px-0" onClick={onTakeTour}>

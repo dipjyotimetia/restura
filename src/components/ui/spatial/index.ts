@@ -29,7 +29,7 @@ export { PrimaryAction } from './PrimaryAction';
 export type { ProtoChipProps, ProtocolName } from './ProtoChip';
 export { isKnownProtocol, normalizeProtocol, ProtoChip, protocolLabel } from './ProtoChip';
 export type { RequestChipProps } from './RequestChip';
-export { RequestChip } from './RequestChip';
+export { RequestChip, requestChipProps } from './RequestChip';
 export type { SegmentedOption, SegmentedProps } from './Segmented';
 export { Segmented } from './Segmented';
 export type { StatProps } from './Stat';

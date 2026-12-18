@@ -34,8 +34,8 @@ describe('TabBar pinned tabs', () => {
     expect(tabNames()).toEqual(['C', 'A', 'B']);
     expect(screen.getByRole('tab', { name: 'C, pinned' })).toBeInTheDocument();
     expect(screen.getAllByTestId('tab-pin-icon')).toHaveLength(1);
-    expect(screen.queryByRole('button', { name: 'close C' })).toBeNull();
-    expect(screen.getByRole('button', { name: 'close A' })).toBeInTheDocument();
+    expect(screen.queryByLabelText('close C')).toBeNull();
+    expect(screen.getByLabelText('close A')).toBeInTheDocument();
   });
 
   it('keeps pinned tabs through Close all and can unpin', async () => {

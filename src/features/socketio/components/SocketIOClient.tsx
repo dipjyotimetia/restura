@@ -305,6 +305,7 @@ function SocketIOClient() {
                 placeholder="/"
                 className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
                 aria-label="Namespace"
+                title="Socket.IO namespace (default /)"
               />
             </>
           )}

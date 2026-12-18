@@ -94,6 +94,7 @@ Open [restura.dev](https://restura.dev/app/) to send HTTP, GraphQL, WebSocket, S
 git clone https://github.com/dipjyotimetia/restura.git
 cd restura
 npm ci
+cp .dev.vars.example .dev.vars # local Worker settings; without it every send fails with 503
 npm run dev # http://localhost:5173
 ```
 

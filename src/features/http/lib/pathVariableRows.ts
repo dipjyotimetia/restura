@@ -1,4 +1,5 @@
 import { syncPathVariableRows } from '@shared/protocol/path-variables';
+import { applyUrlInput } from '@/features/http/lib/urlQuery';
 import type { HttpRequest, KeyValue } from '@/types';
 
 /**
@@ -15,4 +16,20 @@ export function pathVariablesPatch(
   const next = syncPathVariableRows(url, current, makeId);
   if (next === current || (current === undefined && next.length === 0)) return {};
   return { pathVariables: next };
+}
+
+/**
+ * The request patch for a URL typed or set as a whole: the query moves into
+ * `params` (so the stored url keeps none and the Params table stays in sync)
+ * and `:name` path segments keep the path-variable rows in step. Every path
+ * that sets an HTTP request's URL from text goes through this, not
+ * `updateRequest({ url })`.
+ */
+export function httpUrlPatch(
+  request: Pick<HttpRequest, 'params' | 'pathVariables'>,
+  text: string,
+  makeId: () => string
+): Pick<HttpRequest, 'url' | 'params'> & Partial<Pick<HttpRequest, 'pathVariables'>> {
+  const next = applyUrlInput(text, request.params, makeId);
+  return { ...next, ...pathVariablesPatch(next.url, request.pathVariables, makeId) };
 }

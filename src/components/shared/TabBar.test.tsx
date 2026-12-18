@@ -138,7 +138,7 @@ describe('TabBar', () => {
   it('clicking the close button on a tab closes it', () => {
     useRequestStore.getState().openTab(makeHttp({ name: 'A' }));
     render(<TabBar />);
-    const closeBtn = screen.getByRole('button', { name: /close A/i });
+    const closeBtn = screen.getByLabelText(/close A/i);
     fireEvent.click(closeBtn);
     expect(useRequestStore.getState().tabs).toHaveLength(0);
   });
@@ -199,7 +199,7 @@ describe('TabBar', () => {
       openDirtyTab('Bound', 'saved-1');
       render(<TabBar />);
 
-      await user.click(screen.getByRole('button', { name: /close Bound/i }));
+      await user.click(screen.getByLabelText(/close Bound/i));
       await user.click(screen.getByRole('button', { name: 'Save & close' }));
 
       expect(saveBack.saveTabBackToCollection).toHaveBeenCalledWith(
@@ -232,7 +232,7 @@ describe('TabBar', () => {
       openDirtyTab('Bound', 'saved-1');
       render(<TabBar />);
 
-      await user.click(screen.getByRole('button', { name: /close Bound/i }));
+      await user.click(screen.getByLabelText(/close Bound/i));
       await user.click(screen.getByRole('button', { name: 'Save & close' }));
 
       expect(useRequestStore.getState().tabs).toHaveLength(1);
@@ -251,7 +251,7 @@ describe('TabBar', () => {
       const id = openDirtyTab('Fresh');
       render(<TabBar onSaveToCollection={onSaveToCollection} />);
 
-      await user.click(screen.getByRole('button', { name: /close Fresh/i }));
+      await user.click(screen.getByLabelText(/close Fresh/i));
       await user.click(screen.getByRole('button', { name: 'Save…' }));
 
       expect(onSaveToCollection).toHaveBeenCalledWith(id);
@@ -264,7 +264,7 @@ describe('TabBar', () => {
       useRequestStore.getState().openTab(makeHttp({ name: 'Clean' }));
       render(<TabBar />);
 
-      await user.click(screen.getByRole('button', { name: /close Clean/i }));
+      await user.click(screen.getByLabelText(/close Clean/i));
 
       expect(useRequestStore.getState().tabs).toHaveLength(0);
       expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
@@ -275,7 +275,7 @@ describe('TabBar', () => {
       openDirtyTab('Edited');
       render(<TabBar />);
 
-      await user.click(screen.getByRole('button', { name: /close Edited/i }));
+      await user.click(screen.getByLabelText(/close Edited/i));
 
       expect(screen.getByRole('alertdialog')).toHaveTextContent(/unsaved changes/i);
       expect(useRequestStore.getState().tabs).toHaveLength(1);
@@ -290,7 +290,7 @@ describe('TabBar', () => {
       openDirtyTab('Edited');
       render(<TabBar />);
 
-      await user.click(screen.getByRole('button', { name: /close Edited/i }));
+      await user.click(screen.getByLabelText(/close Edited/i));
       await user.click(screen.getByRole('button', { name: 'Discard' }));
 
       expect(useRequestStore.getState().tabs).toHaveLength(0);
@@ -465,7 +465,7 @@ describe('TabBar', () => {
       }));
       render(<TabBar onSaveToCollection={vi.fn()} />);
 
-      await user.click(screen.getByRole('button', { name: /^close / }));
+      await user.click(screen.getByLabelText(/^close /));
       expect(screen.getByRole('alertdialog')).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Save…' })).toBeInTheDocument();
       expect(screen.getByRole('button', { name: 'Discard' })).toBeInTheDocument();

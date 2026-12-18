@@ -81,12 +81,14 @@ export function ProtoChip({
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-9 rounded-sp-chip',
+        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-10 rounded-sp-chip',
         className
       )}
       style={{
-        color: `var(${token})`,
-        background: `color-mix(in srgb, var(${token}) 15%, transparent)`,
+        // Tinted toward the text colour so the small label keeps 4.5:1 on its
+        // own tint (pure accent tones measured 3.9:1 on dark), in both themes.
+        color: `color-mix(in srgb, var(${token}) 75%, var(--sp-text))`,
+        background: `color-mix(in srgb, var(${token}) 12%, transparent)`,
         ...style,
       }}
       {...props}

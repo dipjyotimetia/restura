@@ -20,6 +20,7 @@ import {
 } from '@shared/protocol/request-spec';
 import type { RedirectPolicy } from '@shared/protocol/types';
 import type { HttpRequest, KeyValue } from '@shared/types';
+import { unresolvedHostVariable } from '@shared/variables/tokens';
 import type { LoadedRequest } from '../collectionLoader';
 import { createUndiciFetcher, guardedUndiciFetcher } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
@@ -90,6 +91,13 @@ export async function executeHttp(
       ...encodeUrl,
     })
   );
+  // Same rule as the app: a {{var}} left in the host is refused, not sent.
+  const unresolvedHost = unresolvedHostVariable(baseUrl, (name) => name.startsWith('handle:'));
+  if (unresolvedHost !== undefined) {
+    return refusedOutcome(
+      `not sent: unresolved variable {{${unresolvedHost}}} in the URL; provide it with --env, --env-var or --data.`
+    );
+  }
   // Param names resolve `{{vars}}` as well; GraphQL-built rows are already final.
   const queryPairs = collectQueryPairs(
     req.params.map((p) => ({

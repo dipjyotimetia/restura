@@ -72,6 +72,29 @@ export function useActiveRequest(
   });
 }
 
+/**
+ * The active tab's HTTP request as the store holds it now (not as of the last
+ * render), or null when the active tab is not HTTP. For event handlers that
+ * may run before React re-renders after a store write.
+ */
+export function readActiveHttpRequest(): HttpRequest | null {
+  const s = useRequestStore.getState();
+  const tab = s.activeTabId ? s.tabs.find((t) => t.id === s.activeTabId) : null;
+  return tab?.request.type === 'http' ? (tab.request as HttpRequest) : null;
+}
+
+/** The active tab when it is an untouched, unsaved blank HTTP request, else null. */
+export function readPristineHttpTabId(): string | null {
+  const s = useRequestStore.getState();
+  const tab = s.tabs.find((t) => t.id === s.activeTabId);
+  const pristine =
+    tab?.request.type === 'http' &&
+    tab.modeOverride === undefined &&
+    !tab.isDirty &&
+    tab.savedRequestId === undefined;
+  return pristine ? tab.id : null;
+}
+
 /** The active tab's last response, or null. */
 export function useActiveResponse(): ApiResponse | null {
   return useRequestStore((s) => {

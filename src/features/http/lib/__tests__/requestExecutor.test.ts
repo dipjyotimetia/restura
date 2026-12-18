@@ -184,6 +184,18 @@ describe('executeRequest — cookie settings inheritance', () => {
     expect(executeProxiedRequestMock).not.toHaveBeenCalled();
   });
 
+  it('refuses a URL whose host is still an unresolved {{variable}}, before any transport', async () => {
+    await expect(
+      executeRequest({
+        request: makeRequest({ url: 'https://{{base}}/anything' }),
+        envVars: {},
+        globalSettings: originalSettings,
+        resolveVariables: (text) => text,
+      })
+    ).rejects.toThrow(/Unresolved variable \{\{base\}\} in the URL/);
+    expect(executeProxiedRequestMock).not.toHaveBeenCalled();
+  });
+
   it('reports whether the parent transport completed successfully', async () => {
     const success = await executeRequest({
       request: makeRequest(),

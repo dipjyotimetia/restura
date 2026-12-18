@@ -55,6 +55,9 @@ import { ProtocolMenuItems, ProtocolPicker } from './ProtocolPicker';
 import { TabBarOverflowMenu, useOverflowing } from './TabBarOverflowMenu';
 import { ShortcutTooltip } from './TopBar';
 
+// Tablists own only tabs: chip buttons are mouse-only (keys: Delete; Shift+F10 menu).
+const CHIP_ACTION = { 'aria-hidden': true, tabIndex: -1 } as const;
+
 type NewRequestMode = RequestMode;
 
 export { CLOSE_ACTIVE_TAB_EVENT, moveTab, tabDisplayName };
@@ -336,6 +339,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           role="tab"
                           aria-selected={isActive}
                           aria-label={accessibleName}
+                          aria-keyshortcuts="Delete Shift+F10"
                           tabIndex={isActive ? 0 : -1}
                           onClick={() => switchTab(tab.id)}
                           onKeyDown={(e) => {
@@ -411,16 +415,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       )}
 
                       {isActive && !isRenaming && (
-                        // The active tab's chip is a visible "Open as…" control,
-                        // so changing protocol isn't hidden in the context menu. It
-                        // follows the tab in the DOM (focus lands on the tab first) but
-                        // renders before the name via `order-first`.
                         <ProtocolPicker
                           exclude={[tabMode(tab)]}
                           onSelect={(mode) => handleOpenAs(tab, mode)}
                           trigger={
                             <button
                               type="button"
+                              {...CHIP_ACTION}
                               aria-label={`Open as another protocol (current: ${MODE_DESCRIPTORS[tabMode(tab)].label})`}
                               className="order-first -ml-1 inline-flex items-center gap-0.5 rounded-sp-chip pr-0.5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                             >
@@ -433,6 +434,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                       {tab.isDirty && tab.savedRequestId && (
                         <button
                           type="button"
+                          {...CHIP_ACTION}
                           aria-label="Save changes to collection"
                           title="Save changes"
                           onClick={() => handleSaveBack(tab.id, tab.savedRequestId!)}
@@ -453,9 +455,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         <button
                           type="button"
                           aria-label={`close ${displayName}`}
-                          // Out of the tab order: Delete closes the focused tab, and a
-                          // close stop per tab makes the strip slow to tab through.
-                          tabIndex={-1}
+                          {...CHIP_ACTION}
                           onClick={() => requestClose(tab.id)}
                           className={cn(
                             'inline-flex items-center justify-center size-4 rounded-[5px]',

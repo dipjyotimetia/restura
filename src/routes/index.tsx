@@ -22,6 +22,7 @@ import {
   saveTabBackToCollection,
 } from '@/features/collections/lib/saveBack';
 import { queueAutoSend } from '@/features/http/lib/autoSend';
+import { setActiveHttpUrl } from '@/features/http/lib/setActiveHttpUrl';
 import { useShareLinkImport } from '@/features/share/hooks/useShareLinkImport';
 import { type Keybinding, matchesModLetter, useKeybindings } from '@/hooks/useKeybindings';
 import { useNarrowWorkspace, useSidebarOverlay } from '@/hooks/useNarrowWorkspace';
@@ -42,7 +43,7 @@ import { LazyDialogFallback, lazyComponent } from '@/lib/shared/lazyComponent';
 import { isModalOpen } from '@/lib/shared/modal';
 import { isElectron, onMenuEvent, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutCombo } from '@/lib/shared/shortcuts';
-import { useActiveTabField } from '@/store/selectors';
+import { readPristineHttpTabId, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { ActivePanel, RequestMode } from '@/types';
@@ -413,15 +414,9 @@ export default function Home() {
   // the real executor once it mounts.
   const handleRunDemo = useCallback(() => {
     const state = useRequestStore.getState();
-    const active = state.tabs.find((t) => t.id === state.activeTabId);
-    const reusable =
-      active !== undefined &&
-      active.request.type === 'http' &&
-      active.modeOverride === undefined &&
-      !active.isDirty &&
-      active.savedRequestId === undefined;
-    const tabId = reusable ? active.id : state.createNewRequest('http');
-    if (useRequestStore.getState().updateRequest({ url: DEMO_REQUEST_URL, method: 'GET' })) {
+    const pristine = readPristineHttpTabId();
+    const tabId = pristine ?? state.createNewRequest('http');
+    if (setActiveHttpUrl(DEMO_REQUEST_URL, { method: 'GET' })) {
       queueAutoSend(tabId);
     }
     finishWelcome();
@@ -429,7 +424,12 @@ export default function Home() {
 
   const handleWelcomeNewRequest = useCallback(
     (mode: RequestMode) => {
-      handleRequestModeChange(mode);
+      // Reuse the blank HTTP tab behind the welcome screen, or drop it: no stray tab.
+      const pristine = readPristineHttpTabId();
+      if (!(pristine && mode === 'http')) {
+        handleRequestModeChange(mode);
+        if (pristine) useRequestStore.getState().closeTab(pristine);
+      }
       finishWelcome();
     },
     [handleRequestModeChange, finishWelcome]

@@ -70,7 +70,8 @@ describe('ProtoChip glyph', () => {
     expect(svg).not.toBeNull();
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
     expect(chip.textContent).toBe('Kafka');
-    expect(chip.style.color).toBe('var(--color-proto-kafka)');
+    // The protocol token, tinted toward the text colour for contrast.
+    expect(chip.style.color).toContain('var(--color-proto-kafka)');
   });
 
   it('omits the glyph when icon is false', () => {
