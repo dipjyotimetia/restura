@@ -196,3 +196,39 @@ export function winRateMatrix(
   }
   return matrix;
 }
+
+/** Two models next to each other on the leaderboard whose 95% ranges overlap. */
+export interface UnsettledPair {
+  higher: string;
+  lower: string;
+  /**
+   * Rough count of further games each of the two needs before the ranges
+   * separate, assuming the gap holds (ranges narrow with the square root of
+   * games). Undefined when the ratings are tied, so no amount is enough.
+   */
+  moreGames?: number;
+}
+
+/**
+ * Adjacent leaderboard pairs whose order a few more matches could flip. The
+ * leaderboard must be sorted by rating, highest first, as computeElo returns it.
+ */
+export function unsettledPairs(leaderboard: EloEntry[]): UnsettledPair[] {
+  const out: UnsettledPair[] = [];
+  for (let i = 0; i + 1 < leaderboard.length; i++) {
+    const hi = leaderboard[i];
+    const lo = leaderboard[i + 1];
+    if (!hi || !lo || hi.games === 0 || lo.games === 0) continue;
+    if (lo.ciHigh < hi.ciLow) continue;
+    const gap = hi.rating - lo.rating;
+    const halfWidths = (hi.ciHigh - hi.ciLow) / 2 + (lo.ciHigh - lo.ciLow) / 2;
+    const pair: UnsettledPair = { higher: hi.key, lower: lo.key };
+    if (gap > 0 && halfWidths > 0) {
+      const games = Math.min(hi.games, lo.games);
+      const needed = Math.ceil(games * (halfWidths / gap) ** 2);
+      pair.moreGames = Math.max(1, needed - games);
+    }
+    out.push(pair);
+  }
+  return out;
+}

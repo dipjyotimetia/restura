@@ -1,3 +1,4 @@
+import { diffCollectionRuns } from '@shared/collection-run/run-diff';
 import { CheckCircle2, Download, MinusCircle, Play, XCircle } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -192,6 +193,9 @@ export function CollectionRunDetail({
               inconclusive.
             </p>
           )}
+          {comparisonRun && comparisonRun.id !== run.id && (
+            <RunDiffSummary run={run} comparisonRun={comparisonRun} />
+          )}
         </DialogHeader>
         <ScrollArea className="flex-1 border rounded-md">
           {iterations.map((iter) => (
@@ -233,5 +237,46 @@ export function CollectionRunDetail({
         </ScrollArea>
       </DialogContent>
     </Dialog>
+  );
+}
+
+const MAX_LISTED_CHANGES = 12;
+
+/** "What changed": the two runs' differences in plain words, oldest run as the baseline. */
+function RunDiffSummary({
+  run,
+  comparisonRun,
+}: {
+  run: CollectionRunResult;
+  comparisonRun: CollectionRunResult;
+}) {
+  const [older, newer] =
+    comparisonRun.startedAt <= run.startedAt ? [comparisonRun, run] : [run, comparisonRun];
+  const diff = diffCollectionRuns(older, newer);
+  const hidden = diff.changes.length - MAX_LISTED_CHANGES;
+  return (
+    <section
+      aria-label="What changed between the runs"
+      className="rounded-md border border-border/60 bg-muted/20 p-2 text-sp-11"
+    >
+      <p className="font-medium text-foreground">{diff.headline}</p>
+      {diff.setup.length > 0 && (
+        <ul className="mt-1 list-disc pl-4 text-muted-foreground">
+          {diff.setup.map((line) => (
+            <li key={line}>{line}</li>
+          ))}
+        </ul>
+      )}
+      {diff.changes.length > 0 && (
+        <ul className="mt-1 max-h-32 list-disc overflow-auto pl-4 text-muted-foreground">
+          {diff.changes.slice(0, MAX_LISTED_CHANGES).map((change) => (
+            <li key={`${change.kind}:${change.itemId}:${change.iteration}:${change.visit}`}>
+              {change.detail}
+            </li>
+          ))}
+          {hidden > 0 && <li>…and {hidden} more changes below.</li>}
+        </ul>
+      )}
+    </section>
   );
 }

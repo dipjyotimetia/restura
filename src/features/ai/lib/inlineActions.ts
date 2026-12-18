@@ -7,7 +7,7 @@
  *
  * Electron-only, like the rest of the AI assistant.
  */
-import { providerReadiness } from '@/features/ai/lib/providerReadiness';
+import { useAssistantTarget } from '@/features/ai/lib/assistantTarget';
 import { useAiChatStore } from '@/features/ai/store';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 
@@ -76,10 +76,9 @@ export function dispatchInlineAiAction(action: InlineAiAction): void {
  * readiness rule as the chat composer.
  */
 export function useAiActionsState(): 'hidden' | 'unconfigured' | 'ready' {
-  const activeProvider = useAiChatStore((s) => s.activeProvider);
-  const cfg = useAiChatStore((s) => s.providerConfigs[s.activeProvider]);
+  const { readiness } = useAssistantTarget();
   if (!hasCapability('ai.inlineActions')) return 'hidden';
-  return providerReadiness(activeProvider, cfg) === 'ready' ? 'ready' : 'unconfigured';
+  return readiness === 'ready' ? 'ready' : 'unconfigured';
 }
 
 /** Whether inline AI actions can run right now (desktop + a usable provider). */

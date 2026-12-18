@@ -462,6 +462,7 @@ OPENAI_API_KEY=... ANTHROPIC_API_KEY=... restura eval run ./support.eval.json --
 | `--split <split>`    |         | Run only the `train` or `test` cases.                                                |
 | `--concurrency <n>`  | file    | Override the file's concurrency (1-32).                                              |
 | `--allow-localhost`  | `false` | Permit local runtime endpoints (Ollama, OpenAI-compatible).                         |
+| `--batch`            | file    | Send Anthropic and OpenAI models through their batch APIs (half price, answers within 24 hours); other models and judges run live. Refused with `--max-cost` and with a `latency` scorer. The report gets `"batched": true` whenever batch mode is on. |
 
 Judge and pairwise scorers call their judge model with its endpoint's env key. A judge that is also a model under test is refused. Judges are stochastic, so with judge scorers set a pass threshold below 100%, and consider judge `samples` and calibration anchors. The outgoing secret check is on for cloud providers and off for local runtimes, as on desktop. The `http-exec` target (it runs model-authored requests through the app's request executor) and the Arena are desktop-only.
 
@@ -483,6 +484,7 @@ restura mcp conformance https://mcp.example.test/mcp \
 | `--eras <list>`            | `legacy,modern`   | Eras to test (`legacy` alone by default over `http-sse`).                                                          |
 | `--sample-calls <mode>`    | `off`             | `off`; `read-only` calls tools annotated `readOnlyHint`; `selected` also calls each `--approve-tool`.               |
 | `--approve-tool <name>`    |                   | Non-read-only tool you approve calling (repeatable, needs `--sample-calls selected`). Destructive tools are never called. |
+| `--error-probes`           | off               | Also probe error handling: an unknown tool, unknown task ids (2025-11-25 sessions only) and (with `--sample-calls`) calls missing required arguments. |
 | `-H, --header <h>`         |                   | `"Name: value"` request header (repeatable).                                                                        |
 | `--header-env <spec>`      |                   | `"Name=ENV_VAR"`: header value read from the environment, keeping secrets out of argv (repeatable).                  |
 | `--format <f>`             | `markdown`        | `markdown` or `json`.                                                                                               |

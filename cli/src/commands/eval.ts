@@ -1,11 +1,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { knownCostUSD } from '@shared/agent-lab';
-import { type EvalModelPort, runEvalCore } from '@shared/ai-lab/evalCore';
+import { batchBlocker, type EvalModelPort, runEvalCore } from '@shared/ai-lab/evalCore';
 import { type EvalEndpoint, type EvalFile, EvalFileSchema } from '@shared/ai-lab/evalFile';
 import { evalPassOutcome } from '@shared/ai-lab/evalPassThreshold';
 import { selfJudgingScorer } from '@shared/ai-lab/judgePolicy';
 import type { EvalCellResult, ModelRef } from '@shared/ai-lab/types';
 import { runToCompletion } from '@shared/protocol/ai/ai-complete';
+import { BATCH_PRICE_FACTOR } from '@shared/protocol/ai/batch-results';
 import { resolveBaseUrl } from '@shared/protocol/ai/provider-routes';
 import { getProviderModule } from '@shared/protocol/ai/providers';
 import { effectiveRawMode } from '@shared/protocol/ai/redaction';
@@ -16,6 +17,7 @@ import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
 import type { Command } from 'commander';
 import { escapeXml } from '../reporters/junit.js';
 import { guardedUndiciFetcher } from '../runner/undiciFetcher.js';
+import { cliBatchTransport } from './evalBatch.js';
 
 export interface EvalRunOptions {
   output?: string;
@@ -26,6 +28,8 @@ export interface EvalRunOptions {
   split?: string;
   concurrency?: string;
   allowLocalhost?: boolean;
+  /** Send Anthropic and OpenAI calls through their batch APIs (also set by the file). */
+  batch?: boolean;
   signal?: AbortSignal;
 }
 
@@ -40,6 +44,8 @@ export interface EvalRunDependencies {
    */
   fetcher?: Fetcher;
   environment: Readonly<Record<string, string | undefined>>;
+  /** Test seam: delay between batch status checks. */
+  batchPollMs?: number;
 }
 
 const defaultDependencies: EvalRunDependencies = {
@@ -74,6 +80,8 @@ export interface EvalRunReport {
   costUSD: number;
   /** Calls whose cost could not be priced. */
   unpricedCalls: number;
+  /** Batch mode: batchable models answered through a provider batch API (latency not measured). */
+  batched?: true;
   startedAt: string;
   finishedAt: string;
   cells: EvalCellResult[];
@@ -222,7 +230,8 @@ function cliEvalPort(
   file: EvalFile,
   endpoints: Map<string, ResolvedEvalEndpoint>,
   fetcher: Fetcher | undefined,
-  spend: { costUSD: number; unpricedCalls: number; maxCost?: number; abort(reason: unknown): void }
+  spend: { costUSD: number; unpricedCalls: number; maxCost?: number; abort(reason: unknown): void },
+  batchPollMs?: number
 ): EvalModelPort {
   const costOf = (model: ModelRef, usage: Usage | undefined): number | null => {
     const resolved = endpoints.get(model.providerConfigId);
@@ -233,14 +242,15 @@ function cliEvalPort(
     if (override) {
       const cacheRead = usage.cacheReadTokens ?? 0;
       const cacheWrite = usage.cacheWriteTokens ?? 0;
-      return (
-        knownCostUSD(override, {
-          input: usage.promptTokens - cacheRead - cacheWrite,
-          cacheRead,
-          cacheWrite,
-          output: usage.completionTokens,
-        }) ?? null
-      );
+      const cost = knownCostUSD(override, {
+        input: usage.promptTokens - cacheRead - cacheWrite,
+        cacheRead,
+        cacheWrite,
+        output: usage.completionTokens,
+      });
+      if (cost === undefined) return null;
+      // Batch APIs bill at a discount; the override is the live price.
+      return usage.batched ? cost * BATCH_PRICE_FACTOR : cost;
     }
     // An unpriced model is unknown cost, never $0 — a cost scorer must not pass it.
     if (usage.costUnknown) return null;
@@ -266,7 +276,8 @@ function cliEvalPort(
   };
   return {
     has: (model) => endpoints.has(model.providerConfigId),
-    complete: (model, messages, { tools, effort, signal }) =>
+    provider: (model) => endpoints.get(model.providerConfigId)?.endpoint.provider,
+    complete: (model, messages, { tools, effort, responseSchema, signal }) =>
       underBudget(async () => {
         if (spend.maxCost !== undefined && spend.costUSD >= spend.maxCost) {
           const error = new BudgetExceededError(spend.costUSD, spend.maxCost);
@@ -287,6 +298,7 @@ function cliEvalPort(
             ...(endpoint.baseUrl ? { baseUrlOverride: endpoint.baseUrl } : {}),
             ...(tools ? { tools } : {}),
             ...(effort ? { effort } : {}),
+            ...(responseSchema ? { responseSchema } : {}),
             signal,
           },
           fetcher ?? guardedUndiciFetcher(allowLocal, allowLocal),
@@ -307,6 +319,21 @@ function cliEvalPort(
         return result;
       }),
     cost: costOf,
+    ...(batchPollMs !== undefined ? { batchPollMs } : {}),
+    // Batched answers are counted when they land; --max-cost refuses batch mode
+    // at preflight because a submitted batch cannot be stopped call by call.
+    batch: (model, options) =>
+      cliBatchTransport(
+        endpoints.get(model.providerConfigId),
+        model.model,
+        options,
+        fetcher,
+        (result) => {
+          const cost = costOf(model, result.usage);
+          if (cost === null) spend.unpricedCalls += 1;
+          else spend.costUSD += cost;
+        }
+      ),
   };
 }
 
@@ -333,6 +360,14 @@ export async function evaluateEvalFile(
     ? file.dataset.cases.filter((c) => (c.split ?? 'train') === options.split)
     : file.dataset.cases;
   if (cases.length === 0) throw new EvalPreflightError('no dataset cases match the selected split');
+  const batch = Boolean(options.batch || file.batch);
+  if (batch && maxCost !== undefined) {
+    throw new EvalPreflightError(
+      '--max-cost cannot bound batch mode: a submitted batch is billed as a whole'
+    );
+  }
+  const blocked = batch ? batchBlocker(file.scorers) : null;
+  if (blocked) throw new EvalPreflightError(blocked);
   const endpoints = preflightEvalFile(file, {
     environment: dependencies.environment,
     ...(maxCost !== undefined ? { maxCost } : {}),
@@ -361,10 +396,11 @@ export async function evaluateEvalFile(
         models: file.models,
         scorers: file.scorers,
         concurrency: Math.max(1, Math.min(32, Math.floor(concurrency ?? file.concurrency))),
-        port: cliEvalPort(file, endpoints, dependencies.fetcher, spend),
+        port: cliEvalPort(file, endpoints, dependencies.fetcher, spend, dependencies.batchPollMs),
         runScript: runScriptScorer,
         ...(file.tools ? { tools: file.tools } : {}),
         ...(file.effort ? { effort: file.effort } : {}),
+        ...(batch ? { batch: true } : {}),
       },
       (progress) => {
         cells = [...progress.cells];
@@ -403,6 +439,7 @@ export async function evaluateEvalFile(
     totalCells: cases.length * file.models.length,
     costUSD: spend.costUSD,
     unpricedCalls: spend.unpricedCalls,
+    ...(batch ? { batched: true as const } : {}),
     startedAt: startedAt.toISOString(),
     finishedAt: new Date().toISOString(),
     cells,
@@ -504,6 +541,10 @@ export function registerEvalCommand(program: Command): void {
     .option('--max-cost <usd>', 'Stop once model + judge spend reaches this many USD (exit 1)')
     .option('--split <split>', 'Run only the train or test cases')
     .option('--concurrency <n>', 'Override the eval file concurrency (1-32)')
+    .option(
+      '--batch',
+      'Send Anthropic and OpenAI calls through their batch APIs (half price; minutes to hours)'
+    )
     .option(
       '--allow-localhost',
       'Permit local runtime endpoints (Ollama, OpenAI-compatible)',

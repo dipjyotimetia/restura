@@ -22,6 +22,26 @@ const ProviderConfigSchema = z.object({
   baseUrlOverride: z.url().optional(),
 });
 
+/** An AI Lab provider the assistant uses instead of its own (one shared setup). */
+const SharedProviderSchema = z.object({
+  labConfigId: z.string().min(1),
+  label: z.string(),
+  provider: z.enum([
+    'openai',
+    'anthropic',
+    'openrouter',
+    'ollama',
+    'huggingface',
+    'openai-compatible',
+    'azure-openai',
+    'gemini',
+    'bedrock',
+  ]),
+  model: z.string().min(1).max(200),
+  apiKeyHandleId: z.uuid().optional(),
+  baseUrlOverride: z.url().optional(),
+});
+
 const ContextRefSchema = z.object({
   kind: z.enum(['request', 'response', 'history-entry', 'none']),
   tabId: z.string().optional(),
@@ -85,6 +105,7 @@ export const AiChatStateSchema = z.object({
   // won't propose actions. Optional + default so older persisted state upgrades
   // cleanly to the enabled-by-default behaviour.
   agentToolsEnabled: z.boolean().optional().default(true),
+  sharedProvider: SharedProviderSchema.nullable().optional().default(null),
 });
 
 export type PersistedAiChatState = z.infer<typeof AiChatStateSchema>;

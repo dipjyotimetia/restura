@@ -44,7 +44,10 @@ export interface GenerationRequest {
   messages: GenerationMessage[];
   tools?: AgentToolDefinition[];
   structuredOutput?: Record<string, unknown>;
-  reasoning?: { effort?: 'none' | 'low' | 'medium' | 'high'; summary?: boolean };
+  reasoning?: {
+    effort?: 'none' | 'low' | 'medium' | 'high' | 'xhigh' | 'max';
+    summary?: boolean;
+  };
   continuationId?: string;
   maxOutputTokens?: number;
 }

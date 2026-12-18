@@ -1,4 +1,9 @@
-import type { ChatStreamEvent, StopReason } from '@shared/protocol/ai/types';
+import type {
+  ChatStreamEvent,
+  ChatToolCall,
+  ReasoningBlock,
+  StopReason,
+} from '@shared/protocol/ai/types';
 import type { AiLabProviderConfig } from '../types';
 
 /** One Playground output cell: a model's streamed answer and its accounting. */
@@ -11,6 +16,10 @@ export interface CellState {
   cacheReadTokens?: number;
   stopReason?: StopReason;
   cost?: number | null;
+  /** Tools the model called; shown, and answered by the next follow-up. */
+  toolCalls?: ChatToolCall[];
+  /** Signed reasoning to replay on the next turn (Anthropic). */
+  reasoning?: ReasoningBlock[];
 }
 
 /**
@@ -40,6 +49,11 @@ export function applyCellEvent(
     };
   }
   if (ev.type === 'stop') return { ...cell, stopReason: ev.reason };
+  if (ev.type === 'tool_call') {
+    const { type: _type, ...call } = ev;
+    return { ...cell, toolCalls: [...(cell.toolCalls ?? []), call] };
+  }
+  if (ev.type === 'reasoning') return { ...cell, reasoning: [...(cell.reasoning ?? []), ev.block] };
   if (ev.type === 'error') return { ...cell, status: 'error', error: ev.message };
   return undefined;
 }

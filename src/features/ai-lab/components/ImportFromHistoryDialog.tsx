@@ -27,6 +27,7 @@ import {
   secretValuesFromScopes,
 } from '../lib/datasetFromHistory';
 import { plural } from '../lib/plural';
+import { REGRESSION_DATASET_NAME, withRegressionCase } from '../lib/regressionCase';
 import { useAiLabStore } from '../store/useAiLabStore';
 
 interface Candidate {
@@ -156,6 +157,34 @@ export function ImportFromHistoryDialog({
     onCreated?.(id);
   };
 
+  /**
+   * Append the reviewed requests to the shared regression dataset instead of a
+   * new one: real traffic that once broke is re-checked on every later eval.
+   */
+  const addToRegression = () => {
+    let dataset = Object.values(useAiLabStore.getState().datasets).find(
+      (d) => d.name === REGRESSION_DATASET_NAME
+    );
+    let added = 0;
+    capturedRequestsToCases(
+      chosen.map((c) => c.captured),
+      { secretValues: collectSecretValues() }
+    ).forEach((c, i) => {
+      // No note: a placeholder reference would read as the expected answer to scorers.
+      const next = withRegressionCase(dataset, { id: `request-${Date.now()}-${i}`, ...c });
+      if (!next) return;
+      added++;
+      const id = upsertDataset(next);
+      dataset = useAiLabStore.getState().datasets[id];
+    });
+    if (added === 0) toast.info(`These requests are already in ${REGRESSION_DATASET_NAME}.`);
+    else toast.success(`Added ${plural(added, 'case')} to ${REGRESSION_DATASET_NAME}.`);
+    setOpen(false);
+    setReviewing(false);
+    setPicked(new Set());
+    if (dataset) onCreated?.(dataset.id);
+  };
+
   return (
     <Dialog
       open={open}
@@ -242,6 +271,16 @@ export function ImportFromHistoryDialog({
           >
             {reviewing ? 'Back' : 'Cancel'}
           </Button>
+          {reviewing && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={addToRegression}
+              title={`Append to the ${REGRESSION_DATASET_NAME} dataset instead of creating a new one`}
+            >
+              Add to {REGRESSION_DATASET_NAME}
+            </Button>
+          )}
           {reviewing ? (
             <Button size="sm" onClick={create}>
               {`Save ${plural(picked.size, 'case')}`}

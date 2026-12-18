@@ -140,6 +140,11 @@ export interface EvalConfig {
   sendUnredactedToCloud?: boolean;
   /** Reasoning effort for the models under test; absent = provider default. */
   effort?: ReasoningEffort;
+  /**
+   * Send Anthropic and OpenAI models' calls through their batch APIs: half
+   * price, answers in minutes to hours. Other providers still run live.
+   */
+  batch?: boolean;
   /** Fraction (0-1) of scored cells that must pass for the run to read `passed`. Default 1. */
   passThreshold?: number;
   createdAt: number;
@@ -168,6 +173,10 @@ export interface EvalRun {
   interrupted?: boolean;
   /** Pass threshold in force when the run started; absent on runs that predate it. */
   passThreshold?: number;
+  /** Reasoning effort the models ran at; absent = provider default. */
+  effort?: ReasoningEffort;
+  /** The models' calls went through provider batch APIs (no latency recorded). */
+  batched?: boolean;
   cells: EvalCellResult[];
   totalCells: number;
 }

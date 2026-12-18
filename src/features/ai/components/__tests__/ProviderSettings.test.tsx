@@ -381,3 +381,23 @@ describe('ProviderSettings conversation history', () => {
     await waitFor(() => expect(useAiChatStore.getState().conversations).toEqual({}));
   });
 });
+
+describe('ProviderSettings shared AI Lab provider', () => {
+  afterEach(() => useAiChatStore.setState({ sharedProvider: null }));
+
+  it('says when the assistant uses an AI Lab provider and switches back', () => {
+    useAiChatStore.setState({
+      sharedProvider: {
+        labConfigId: 'cfg',
+        label: 'Gemini',
+        provider: 'gemini',
+        model: 'gemini-3-pro',
+        apiKeyHandleId: ID1,
+      },
+    });
+    render(<ProviderSettings />);
+    expect(screen.getByRole('status')).toHaveTextContent('uses Gemini · gemini-3-pro from AI Lab');
+    fireEvent.click(screen.getByRole('button', { name: 'Use these settings' }));
+    expect(useAiChatStore.getState().sharedProvider).toBeNull();
+  });
+});

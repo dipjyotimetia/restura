@@ -15,6 +15,7 @@ import {
   type JudgeVerdict,
   runJudge,
 } from '@shared/protocol/ai/judge';
+import { judgeVerdictFormat } from '@shared/protocol/ai/judge-format';
 import { redactBody } from '@shared/protocol/ai/redaction';
 import { isLocalProvider } from '@shared/protocol/ai/types';
 import { isElectron } from '@/lib/shared/platform';
@@ -62,14 +63,15 @@ export function makeRendererJudge(
     // the backend paranoia pass would only false-positive on legitimate rubric
     // text (e.g. a rubric that mentions "token"). The local-provider SSRF
     // carve-out still requires baseUrlOverride to be present.
-    const runComplete: JudgeComplete = async (messages, tools) => {
+    const runComplete: JudgeComplete = async (messages, tools, responseSchema) => {
       const spec = {
         operationId: crypto.randomUUID(),
         provider: cfg.provider,
         model: cfg.model,
         messages,
         rawMode: true as const,
-        tools: tools as JudgeTool[],
+        ...(tools.length > 0 ? { tools: tools as JudgeTool[] } : {}),
+        ...(responseSchema ? { responseSchema } : {}),
         ...(cfg.apiKeyHandleId !== undefined ? { apiKeyHandleId: cfg.apiKeyHandleId } : {}),
         ...(cfg.baseUrl !== undefined ? { baseUrlOverride: cfg.baseUrl } : {}),
       };
@@ -83,6 +85,9 @@ export function makeRendererJudge(
       return res.result;
     };
 
-    return runJudge(redactedInput, runComplete);
+    return runJudge(
+      { ...redactedInput, verdictFormat: judgeVerdictFormat(cfg.provider) },
+      runComplete
+    );
   };
 }

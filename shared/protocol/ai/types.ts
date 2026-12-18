@@ -86,6 +86,22 @@ export interface ChatMessageWire {
    * providers ignore the field.
    */
   reasoning?: ReasoningBlock[];
+  /** Images and documents sent with a user turn (AI Lab Playground). */
+  attachments?: ChatAttachment[];
+}
+
+/** Media types a user turn can carry, per kind. */
+export const ATTACHMENT_MEDIA_TYPES = {
+  image: ['image/png', 'image/jpeg', 'image/gif', 'image/webp'],
+  file: ['application/pdf'],
+} as const;
+
+/** An image or PDF sent with a user turn, base64 without a `data:` prefix. */
+export interface ChatAttachment {
+  kind: 'image' | 'file';
+  mediaType: string;
+  name: string;
+  data: string;
 }
 
 /** An opaque, provider-signed reasoning block (Anthropic thinking). Never edited. */
@@ -171,6 +187,11 @@ export interface ChatRequestSpec {
    * `responseJsonSchema`. Bedrock ignores it.
    */
   responseSchema?: ResponseSchema;
+  /**
+   * Sampling temperature, sent only when set. Many reasoning models (current
+   * Claude, OpenAI reasoning models) reject it; the provider's error says so.
+   */
+  temperature?: number;
   signal?: AbortSignal; // wired from the handler's AbortController
 }
 
@@ -189,6 +210,8 @@ export interface Usage {
   cacheReadTokens?: number;
   /** Prompt tokens written to the provider's cache. Omitted when zero. */
   cacheWriteTokens?: number;
+  /** Answered through a provider batch API: `estimatedCostUSD` already has the batch discount. */
+  batched?: true;
 }
 
 export type ChatErrorCode = 'provider' | 'network' | 'parse' | 'aborted' | 'guard';

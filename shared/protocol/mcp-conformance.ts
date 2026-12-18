@@ -15,9 +15,19 @@
  * in the report (only status/timings/violations).
  */
 import type { McpToolDescriptor } from '../types/streaming';
+import { checkToolExtras, probeServerErrors } from './mcp-conformance-bench';
 import { computeMcpEraDiff, type McpEraDiff } from './mcp-conformance-report';
 import { runSamples, snapshotTool, synthesizeSample } from './mcp-conformance-samples';
-import { clipText, hashJson, MAX_ERROR_TEXT, sanitizeText } from './mcp-conformance-text';
+import {
+  clipText,
+  errCode,
+  errMessage,
+  hashJson,
+  isRecord,
+  MAX_ERROR_TEXT,
+  sanitizeText,
+  summarizeFindings,
+} from './mcp-conformance-text';
 import { normalizeMcpToolDescriptor } from './mcp-tool-descriptor';
 
 export type McpEra = 'legacy' | 'modern';
@@ -57,6 +67,8 @@ export interface McpConformanceOptions {
   sampleCalls?: McpSampleCallMode;
   /** Non-read-only tool names the user explicitly approved. Never overrides destructive. */
   approvedTools?: string[];
+  /** Test bench probes: unknown tool, invalid arguments, unknown task id. Off by default. */
+  errorProbes?: boolean;
   /** Hard cap on pagination iterations per list. */
   maxPages?: number;
   /** Target label for the report; credentials/query are stripped. */
@@ -110,7 +122,7 @@ export interface McpConformanceReport {
   schemaVersion: 1;
   generatedAt: string;
   target: string;
-  options: { sampleCalls: McpSampleCallMode; approvedTools: string[] };
+  options: { sampleCalls: McpSampleCallMode; approvedTools: string[]; errorProbes?: boolean };
   eras: McpEraResult[];
   /** Legacy-vs-modern diff; null unless both eras connected. */
   diff: McpEraDiff | null;
@@ -136,19 +148,6 @@ function isNonNegotiationFailure(err: unknown, signal: AbortSignal | undefined):
   return /time(d)? ?out|abort|ECONN|ENOTFOUND|EAI_AGAIN|EHOSTUNREACH|ETIMEDOUT|fetch failed|network|socket|refused|\b(401|403|407|429)\b|unauthori[sz]ed|forbidden|certificate/i.test(
     text
   );
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
-
-function errCode(err: unknown): number | undefined {
-  const code = (err as { code?: unknown } | null)?.code;
-  return typeof code === 'number' ? code : undefined;
 }
 
 /** Strip credentials, query and fragment: reports are shareable. */
@@ -454,12 +453,13 @@ function checkPrompts(raw: unknown[], add: Add): McpDescriptorSnapshot[] {
   return out;
 }
 
-export { synthesizeSample };
+export { summarizeFindings, synthesizeSample };
 
 // ---------- per-era run ----------
 
 interface EraRunOptions {
   sampleCalls: McpSampleCallMode;
+  errorProbes: boolean;
   maxPages: number;
   approved: Set<string>;
   secrets: readonly string[];
@@ -596,10 +596,12 @@ async function runEra(
     // List only what the server advertised.
     const advertised = (k: string) => caps !== undefined && k in caps;
     let fullTools: McpToolDescriptor[] = [];
+    let taskOnly = new Set<string>();
     if (advertised('tools')) {
       const raw = await listAll(session, 'tools/list', 'tools', opts.maxPages, add);
       if (raw) {
         fullTools = checkTools(raw, add);
+        taskOnly = checkToolExtras(raw, caps, add, session.protocolVersion);
         result.listing.tools = fullTools.map(snapshotTool);
       }
     }
@@ -628,6 +630,9 @@ async function runEra(
       ...(r.mimeType ? { mimeType: clean(r.mimeType) } : {}),
     }));
     L.prompts = L.prompts.map((p) => ({ ...p, name: clean(p.name) }));
+    if (opts.errorProbes) {
+      await probeServerErrors(session, caps, fullTools, opts, add, taskOnly);
+    }
     const samples = await runSamples(
       session,
       fullTools,
@@ -647,14 +652,6 @@ async function runEra(
   return result;
 }
 
-export function summarizeFindings(findings: McpConformanceFinding[]) {
-  return {
-    errors: findings.filter((f) => f.severity === 'error').length,
-    warnings: findings.filter((f) => f.severity === 'warning').length,
-    info: findings.filter((f) => f.severity === 'info').length,
-  };
-}
-
 /** Run the scripted sequence for each requested era (sequentially) and assemble the report. */
 export async function runMcpConformance(
   deps: McpConformanceDeps,
@@ -663,11 +660,13 @@ export async function runMcpConformance(
   const eras = options.eras ?? ['legacy', 'modern'];
   const sampleCalls = options.sampleCalls ?? 'off';
   const approvedTools = [...new Set(options.approvedTools ?? [])];
+  const errorProbes = options.errorProbes === true;
   const results: McpEraResult[] = [];
   for (const era of eras) {
     results.push(
       await runEra(era, deps, {
         sampleCalls,
+        errorProbes,
         maxPages: options.maxPages ?? DEFAULT_MAX_PAGES,
         approved: new Set(approvedTools),
         secrets: options.secrets ?? [],
@@ -682,7 +681,7 @@ export async function runMcpConformance(
     schemaVersion: 1,
     generatedAt: new Date((deps.now ?? Date.now)()).toISOString(),
     target: sanitizeText(redactConformanceTarget(options.target ?? ''), options.secrets ?? []),
-    options: { sampleCalls, approvedTools },
+    options: { sampleCalls, approvedTools, ...(errorProbes ? { errorProbes } : {}) },
     eras: results,
     diff: diff?.diff ?? null,
     findings,

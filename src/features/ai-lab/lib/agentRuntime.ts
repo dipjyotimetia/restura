@@ -8,13 +8,11 @@ import {
   aggregateJudgeVotes,
   applyAgentBundleBaseline,
   CallbackProviderAdapter,
-  clampToolDescription,
   completionToGenerationResponse,
   createAgentToolResolver,
   createFixtureToolSourceAdapter,
   createSandboxToolSourceAdapter,
   evaluateAgentBundleBaseline,
-  type GenerationRequest,
   generationMessagesToWire,
   type JudgeFailure,
   type JudgeModelVote,
@@ -33,6 +31,7 @@ import { resolveDesktopGrounding } from './agentGrounding';
 import { createMcpAgentToolSourceAdapter } from './agentMcpTools';
 import { capabilitiesForDesktopModel, knownCostForCompletion } from './agentModelCapabilities';
 import { createResturaRequestToolSourceAdapter } from './agentTools';
+import { desktopToolsForIpc, wireControls } from './agentWire';
 import { completeLlm, type LlmCallSpec, specFor } from './llmClient';
 
 type Complete = (
@@ -187,23 +186,6 @@ function errorMessage(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause);
 }
 
-type GenerationTools = GenerationRequest['tools'];
-
-/**
- * Fit an agent's tool set to the desktop IPC limits. Descriptions are clamped
- * (every source, not just MCP); a set over the per-call tool cap is refused
- * with the fix rather than left to fail as an opaque IPC validation error.
- */
-function desktopToolsForIpc(tools: GenerationTools): GenerationTools {
-  if (!tools) return tools;
-  if (tools.length > MAX_AGENT_TOOLS_PER_CALL) {
-    throw new Error(
-      `This agent has ${tools.length} tools; desktop agent runs send at most ${MAX_AGENT_TOOLS_PER_CALL} per model call. Set allowedTools on its MCP sources (or remove tool sources) to bring the total to ${MAX_AGENT_TOOLS_PER_CALL} or fewer.`
-    );
-  }
-  return tools.map((tool) => ({ ...tool, description: clampToolDescription(tool.description) }));
-}
-
 export function createDesktopAgentProviders(
   configs: Record<string, AiLabProviderConfig>,
   complete: Complete = completeLlm,
@@ -239,6 +221,7 @@ export function createDesktopAgentProviders(
                     ? { maxOutputTokens: request.maxOutputTokens }
                     : {}),
                   ...(tools ? { tools } : {}),
+                  ...wireControls(request),
                   ...(sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
                 }
               ),
@@ -353,6 +336,11 @@ export async function runDesktopAgentSuite(
       const settled = await Promise.allSettled(
         grader.judgeModels.map(async (model) => {
           const adapter = providers.require(model.providerId);
+          const judgeConfig = configs[model.providerId];
+          // Where the provider enforces a schema, the verdict cannot come back malformed.
+          const enforceSchema =
+            judgeConfig !== undefined &&
+            capabilitiesForDesktopModel(judgeConfig, model.model).capabilities.structuredOutput;
           const invoke = async (
             candidateOutput: string,
             candidateInput: string,
@@ -388,6 +376,7 @@ export async function runDesktopAgentSuite(
                     ],
                   },
                 ],
+                ...(enforceSchema ? { structuredOutput: responseSchema } : {}),
                 maxOutputTokens: grader.maxOutputTokens ?? DEFAULT_JUDGE_MAX_OUTPUT_TOKENS,
               },
               {

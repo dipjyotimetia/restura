@@ -22,6 +22,7 @@ import {
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { McpToolDescriptor } from '@/types';
+import { McpToolUseBench } from './McpToolUseBench';
 
 /** The connection's endpoint, or why its configured auth can't be applied to a probe. */
 export type McpConformanceEndpoint =
@@ -164,6 +165,7 @@ export function McpConformanceDialog({
 }: McpConformanceDialogProps) {
   const [mode, setMode] = useState<McpSampleCallMode>('off');
   const [approved, setApproved] = useState<Set<string>>(new Set());
+  const [errorProbes, setErrorProbes] = useState(false);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<McpConformanceReport | null>(null);
@@ -187,6 +189,7 @@ export function McpConformanceDialog({
       ...endpoint,
       sampleCalls: mode,
       approvedTools: mode === 'selected' ? [...approved] : [],
+      ...(errorProbes ? { errorProbes: true } : {}),
     });
     setRunning(false);
     if (result.ok) setReport(result.report);
@@ -257,6 +260,22 @@ export function McpConformanceDialog({
           )}
         </fieldset>
 
+        <label className="flex items-start gap-2 text-sp-12">
+          <input
+            type="checkbox"
+            checked={errorProbes}
+            onChange={(e) => setErrorProbes(e.target.checked)}
+            className="mt-0.5"
+          />
+          <span>
+            Probe error handling
+            <span className="block text-sp-dim">
+              Calls a tool that does not exist, asks for an unknown task id and, when sample calls
+              are on, sends the allowed tools a call missing its required arguments
+            </span>
+          </span>
+        </label>
+
         <div>
           <Button variant="cta" size="cta" onClick={handleRun} loading={running}>
             Run conformance check
@@ -269,6 +288,7 @@ export function McpConformanceDialog({
           </div>
         )}
         {report && <ReportView report={report} />}
+        <McpToolUseBench tools={tools} />
       </DialogContent>
     </Dialog>
   );

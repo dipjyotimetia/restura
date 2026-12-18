@@ -4,6 +4,7 @@ import {
   type ExecApprovalDecision,
   type ExecApprovalRequest,
 } from '@shared/ai-lab/execApproval';
+import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { create } from 'zustand';
 import { DEFAULT_PASS_THRESHOLD } from '../lib/evalPassThreshold';
 import { type EvalProgress, runEval } from '../lib/evalRunner';
@@ -34,6 +35,8 @@ interface EvalLiveState {
   pendingReport: Extract<AiLabReportEnvelope, { kind: 'eval' }> | null;
   /** http-exec request waiting for the user to approve its method and origin. */
   execApproval: ExecApprovalRequest | null;
+  /** Effort-sweep runs still queued after the current one. */
+  sweepRemaining: number;
 }
 
 const useEvalLiveStore = create<EvalLiveState>()(() => ({
@@ -44,6 +47,7 @@ const useEvalLiveStore = create<EvalLiveState>()(() => ({
   lastRunId: null,
   pendingReport: null,
   execApproval: null,
+  sweepRemaining: 0,
 }));
 
 // http-exec approvals: one prompt at a time; the gate asks once per
@@ -86,6 +90,39 @@ export function useEvalExecApproval(): ExecApprovalRequest | null {
 // Module-scoped so Stop keeps working after the Evals tab remounts.
 const runEngine = new RunEngine<EvalCellResult[]>();
 let activeJobId: string | null = null;
+/** Remaining efforts of an effort sweep: each starts when the previous run ends. */
+let sweepQueue: Array<{ config: EvalConfig; effort: ReasoningEffort }> = [];
+
+/**
+ * Run the eval once per effort, one after another, so the reports can be
+ * compared as quality against cost. Stop ends the whole sweep.
+ */
+function startSweep(config: EvalConfig, efforts: readonly ReasoningEffort[]): void {
+  if (activeJobId || efforts.length === 0) return;
+  const [first, ...rest] = efforts;
+  sweepQueue = rest.map((effort) => ({ config, effort }));
+  useEvalLiveStore.setState({ sweepRemaining: sweepQueue.length });
+  start({ ...config, effort: first as ReasoningEffort });
+  // start() refuses when the run cannot begin: drop the rest rather than run
+  // them against a missing prompt or a blocked report.
+  if (!activeJobId) clearSweep();
+}
+
+function clearSweep(): void {
+  sweepQueue = [];
+  useEvalLiveStore.setState({ sweepRemaining: 0 });
+}
+
+function continueSweep(lastStatus: 'done' | 'cancelled' | 'error'): void {
+  const next = sweepQueue.shift();
+  if (!next || lastStatus !== 'done') {
+    clearSweep();
+    return;
+  }
+  useEvalLiveStore.setState({ sweepRemaining: sweepQueue.length });
+  start({ ...next.config, effort: next.effort });
+  if (!activeJobId) clearSweep();
+}
 
 function start(config: EvalConfig): void {
   if (activeJobId) return; // a run is already in flight
@@ -127,6 +164,8 @@ function start(config: EvalConfig): void {
     datasetName: dataset.name,
     modelLabels,
     passThreshold: config.passThreshold ?? DEFAULT_PASS_THRESHOLD,
+    ...(config.effort ? { effort: config.effort } : {}),
+    ...(config.batch ? { batched: true } : {}),
   });
   useEvalLiveStore.setState({ lastRunId: runId });
 
@@ -195,6 +234,7 @@ function start(config: EvalConfig): void {
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
         ...(config.effort ? { effort: config.effort } : {}),
+        ...(config.batch ? { batch: true } : {}),
         // Model-written requests are sent only once the user approves each new
         // method and origin (review #7); approvals last for this run.
         ...(target.kind === 'http-exec'
@@ -207,12 +247,14 @@ function start(config: EvalConfig): void {
   });
   activeJobId = execution.jobId;
 
+  let endStatus: 'done' | 'cancelled' | 'error' = 'error';
   void (async () => {
     try {
       await execution.result;
       flushCells(); // defensive — the done-flagged progress event normally flushed already
       finished = true;
       useEvalRunStore.getState().finishRun(runId, 'done');
+      endStatus = 'done';
       runEngine.release(execution.jobId);
       await persistReport();
     } catch (e: unknown) {
@@ -221,6 +263,7 @@ function start(config: EvalConfig): void {
       const snapshot = runEngine.get(execution.jobId);
       if (snapshot?.status === 'cancelled') {
         useEvalRunStore.getState().finishRun(runId, 'cancelled');
+        endStatus = 'cancelled';
       } else {
         useEvalLiveStore.setState({ error: e instanceof Error ? e.message : String(e) });
         useEvalRunStore.getState().finishRun(runId, 'error');
@@ -234,10 +277,12 @@ function start(config: EvalConfig): void {
       reportEngineProgress = null;
       useEvalLiveStore.setState({ running: false });
     }
+    continueSweep(endStatus);
   })();
 }
 
 function stop(): void {
+  clearSweep();
   if (!activeJobId) return;
   runEngine.cancel(activeJobId);
   denyQueuedExecApprovals();
@@ -279,7 +324,10 @@ export function useEvalRun() {
   const persistenceError = useEvalLiveStore((s) => s.persistenceError);
   const lastRunId = useEvalLiveStore((s) => s.lastRunId);
   const pendingReport = useEvalLiveStore((s) => s.pendingReport);
+  const sweepRemaining = useEvalLiveStore((s) => s.sweepRemaining);
   return {
+    sweepRemaining,
+    startSweep,
     running,
     progress,
     error,

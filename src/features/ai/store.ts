@@ -22,6 +22,20 @@ export interface ProviderConfig {
   baseUrlOverride?: string;
 }
 
+/**
+ * An AI Lab provider (any of its nine kinds) the assistant uses in place of
+ * its own provider settings. A copy of the lab config's connection, kept in
+ * step by AI Lab (syncAssistantProvider) when that config changes or goes.
+ */
+export interface SharedProviderRef {
+  labConfigId: string;
+  label: string;
+  provider: Provider;
+  model: string;
+  apiKeyHandleId?: string;
+  baseUrlOverride?: string;
+}
+
 export interface ContextRef {
   kind: 'request' | 'response' | 'history-entry' | 'none';
   tabId?: string;
@@ -150,6 +164,7 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   setActiveProvider: (p: ChatProvider) => void;
   setRedactionMode: (m: 'default' | 'raw') => void;
   setAgentToolsEnabled: (enabled: boolean) => void;
+  setSharedProvider: (ref: SharedProviderRef | null) => void;
 }
 
 const DEFAULT_STATE: PersistedAiChatState = {
@@ -161,6 +176,7 @@ const DEFAULT_STATE: PersistedAiChatState = {
   activeProvider: 'anthropic',
   redactionMode: 'default',
   agentToolsEnabled: true,
+  sharedProvider: null,
 };
 
 /**
@@ -214,6 +230,7 @@ function sanitizePersistedAiChatState(
       activeProvider: field('activeProvider'),
       redactionMode: field('redactionMode'),
       agentToolsEnabled: field('agentToolsEnabled'),
+      sharedProvider: field('sharedProvider'),
     },
     dropped,
   };
@@ -432,6 +449,7 @@ export const useAiChatStore = create<AiChatState>()(
       setActiveProvider: (p) => set({ activeProvider: p }),
       setRedactionMode: (m) => set({ redactionMode: m }),
       setAgentToolsEnabled: (enabled) => set({ agentToolsEnabled: enabled }),
+      setSharedProvider: (ref) => set({ sharedProvider: ref }),
     }),
     createPersistedStore<AiChatState>({
       store: 'aiChat',
@@ -450,6 +468,7 @@ export const useAiChatStore = create<AiChatState>()(
         activeProvider: state.activeProvider,
         redactionMode: state.redactionMode,
         agentToolsEnabled: state.agentToolsEnabled,
+        sharedProvider: state.sharedProvider,
       }),
       onRehydrate: (state) => {
         if (!state) return;

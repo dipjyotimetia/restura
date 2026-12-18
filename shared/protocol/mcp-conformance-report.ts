@@ -222,6 +222,7 @@ export function conformanceReportToMarkdown(report: McpConformanceReport): strin
         : ''
     }`
   );
+  if (report.options.errorProbes) out.push('- Error probes: on');
   out.push(
     `- Result: ${report.summary.errors} error(s), ${report.summary.warnings} warning(s), ${report.summary.info} note(s)`,
     ''

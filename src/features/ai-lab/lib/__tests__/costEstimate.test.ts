@@ -49,6 +49,22 @@ describe('estimateEvalCost', () => {
     expect(estimate.unpricedModels).toEqual([]);
   });
 
+  it('halves batchable model calls in batch mode, but not the judges', () => {
+    const args = {
+      prompt: { system: '', user: '{{q}}' },
+      cases,
+      models: [{ providerConfigId: 'a', model: 'claude-haiku-5-5' }],
+      judgeModels: [] as Array<{ providerConfigId: string; model: string }>,
+      providers,
+    };
+    const live = estimateEvalCost(args).usd;
+    expect(estimateEvalCost({ ...args, batch: true }).usd).toBeCloseTo(live / 2);
+    const judged = { ...args, judgeModels: args.models };
+    expect(estimateEvalCost({ ...judged, batch: true }).usd).toBeCloseTo(
+      estimateEvalCost(judged).usd - live / 2
+    );
+  });
+
   it('marks the estimate as a lower bound when a model has no price', () => {
     const estimate = estimateEvalCost({
       prompt: { system: '', user: '{{q}}' },

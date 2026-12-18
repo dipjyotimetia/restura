@@ -15,6 +15,7 @@ import {
 } from '@/features/ai/agent/agentSession';
 import { applyAgentToolWithUndo } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
+import { useAssistantTarget } from '@/features/ai/lib/assistantTarget';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
 import {
   contextDigest,
@@ -22,7 +23,6 @@ import {
   replayablePriorTurns,
 } from '@/features/ai/lib/priorTurns';
 import { buildMessages, SYSTEM_AGENT_PROMPT } from '@/features/ai/lib/promptBuilder';
-import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
 import { type ChatMessage, type ContextRef, useAiChatStore } from '@/features/ai/store';
 import { getElectronAPI } from '@/lib/shared/platform';
@@ -84,8 +84,7 @@ export function ChatPanel({ onClose }: Props) {
       ? (s.conversations[s.activeConversationId]?.messages ?? EMPTY_MESSAGES)
       : EMPTY_MESSAGES
   );
-  const activeProvider = useAiChatStore((s) => s.activeProvider);
-  const providerConfig = useAiChatStore((s) => s.providerConfigs[s.activeProvider]);
+  const target = useAssistantTarget();
   const panelWidth = useAiChatStore((s) => s.panelWidth);
   const newConversation = useAiChatStore((s) => s.newConversation);
   const agentToolsEnabled = useAiChatStore((s) => s.agentToolsEnabled);
@@ -96,8 +95,7 @@ export function ChatPanel({ onClose }: Props) {
   const setAgentSession = useAiChatStore((s) => s.setAgentSession);
   // A cloud provider is ready once its API-key handle is set; a local
   // (openai-compatible) provider is ready once its base URL is set (no key).
-  const apiKeyConfigured =
-    !!providerConfig && providerReadiness(activeProvider, providerConfig) === 'ready';
+  const apiKeyConfigured = target.readiness === 'ready';
 
   const [streamingId, setStreamingId] = useState<string | null>(null);
   // Tool calls proposed by the assistant, awaiting user approval ("propose &
@@ -164,7 +162,7 @@ export function ChatPanel({ onClose }: Props) {
       retryContext?: ContextRef;
     }
   ): Promise<{ ok: boolean; sawToolCall: boolean; cutOff?: boolean }> => {
-    if (!providerConfig || sendingRef.current) return { ok: false, sawToolCall: false };
+    if (!apiKeyConfigured || sendingRef.current) return { ok: false, sawToolCall: false };
     sendingRef.current = true;
     setToolCalls([]);
     appliedIdsRef.current.clear();
@@ -209,15 +207,13 @@ export function ChatPanel({ onClose }: Props) {
     const streamId = uuid();
     const spec = {
       streamId,
-      provider: activeProvider,
-      model: providerConfig.defaultModel,
+      provider: target.provider,
+      model: target.model,
       messages,
       // Omit (don't empty-string) for a key-less local provider — the IPC schema
       // is `z.uuid().optional()`, which rejects ''.
-      ...(providerConfig.apiKeyRef?.id ? { apiKeyHandleId: providerConfig.apiKeyRef.id } : {}),
-      ...(providerConfig.baseUrlOverride
-        ? { baseUrlOverride: providerConfig.baseUrlOverride }
-        : {}),
+      ...(target.apiKeyHandleId ? { apiKeyHandleId: target.apiKeyHandleId } : {}),
+      ...(target.baseUrlOverride ? { baseUrlOverride: target.baseUrlOverride } : {}),
       rawMode,
       // Advertise agent tools so the model can propose actions (create request,
       // write a test) — when the user has tools enabled, OR for a one-shot

@@ -9,6 +9,8 @@ export const McpConformanceSchema = McpConnectSchema.omit({ connectionId: true }
   sampleCalls: z.enum(['off', 'read-only', 'selected']).default('off'),
   /** Non-read-only tools the user explicitly approved (never overrides destructive). */
   approvedTools: z.array(z.string().min(1).max(256)).max(200).default([]),
+  /** Test bench probes: unknown tool, invalid arguments, unknown task id. */
+  errorProbes: z.boolean().default(false),
   eras: z
     .array(z.enum(['legacy', 'modern']))
     .min(1)

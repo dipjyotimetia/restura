@@ -30,6 +30,7 @@ import {
   assertTrustedSender,
 } from '../ipc/ipc-validators';
 import { StreamRegistry } from '../ipc/stream-registry';
+import { smithyAwsRequestSigner } from '../security/aws-sigv4-smithy';
 import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import { resolveSecretHandle } from '../security/secret-handle-store';
 import { makeFetchFetcher } from './fetch-fetcher';
@@ -99,7 +100,9 @@ async function runChat(
     for await (const ev of executeAiChat(
       { ...spec, signal: activeStream.abort.signal },
       fetcher,
-      resolveSecretFn
+      resolveSecretFn,
+      // Bedrock (an AI Lab provider the assistant may use) signs with SigV4.
+      { awsSigner: smithyAwsRequestSigner }
     )) {
       if (!isCurrent()) return;
       emitTo(activeStream.webContentsId, chunkChannel, ev);

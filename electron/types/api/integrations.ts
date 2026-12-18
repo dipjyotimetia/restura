@@ -8,6 +8,7 @@ import type {
 } from '@shared/git-types';
 import type { AgentLaunchCommand } from '@shared/mcp-server/control-bridge';
 import type { ShareLinkSource } from '@shared/share/url';
+import type { ElectronAiLabBatchAPI } from './ai-lab-batch';
 import type { ProtocolSecretValue } from './protocols';
 
 export interface ElectronNotificationAPI {
@@ -555,7 +556,7 @@ export interface ElectronVaultAPI {
 export interface ElectronAiAPI {
   chat: (spec: {
     streamId: string;
-    provider: 'openai' | 'anthropic' | 'openrouter' | 'openai-compatible';
+    provider: import('../../../shared/protocol/ai/types').Provider;
     model: string;
     messages: import('../../../shared/protocol/ai/types').ChatMessageWire[];
     apiKeyHandleId?: string;
@@ -593,6 +594,7 @@ export interface AiLabModelSpec {
   tools?: Array<{ name: string; description: string; inputSchema: Record<string, unknown> }>;
   effort?: import('../../../shared/protocol/ai/types').ReasoningEffort;
   responseSchema?: import('../../../shared/protocol/ai/types').ResponseSchema;
+  temperature?: number;
 }
 
 export interface AiLabDiscoverArgs {
@@ -603,7 +605,7 @@ export interface AiLabDiscoverArgs {
   apiKey?: string;
 }
 
-export interface ElectronAiLabAPI {
+export interface ElectronAiLabAPI extends ElectronAiLabBatchAPI {
   exportTelemetry: (args: {
     config: import('../../../shared/agent-lab/telemetry-config').AgentTelemetryConfig;
     trace: import('../../../shared/agent-lab/telemetry').TelemetryTrace;

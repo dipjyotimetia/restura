@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { computeElo, type PairwiseMatch, winRateMatrix } from '../elo';
+import { computeElo, type PairwiseMatch, unsettledPairs, winRateMatrix } from '../elo';
 
 describe('computeElo', () => {
   it('ranks a consistent winner above the loser', () => {
@@ -118,5 +118,49 @@ describe('ratings with unexpected keys', () => {
   it('builds a matrix for keys that only appear in matches', () => {
     const matrix = winRateMatrix(['a'], [{ a: 'a', b: 'z', winner: 'b' }]);
     expect(matrix.z?.a?.wins).toBe(1);
+  });
+});
+
+describe('unsettledPairs', () => {
+  const entry = (key: string, rating: number, ciLow: number, ciHigh: number, games = 10) => ({
+    key,
+    rating,
+    ciLow,
+    ciHigh,
+    wins: 0,
+    losses: 0,
+    ties: 0,
+    games,
+  });
+
+  it('flags adjacent ranks whose 95% ranges overlap, with a games estimate', () => {
+    const pairs = unsettledPairs([
+      entry('a', 1100, 1050, 1150),
+      entry('b', 1080, 1030, 1130),
+      entry('c', 900, 880, 920),
+    ]);
+    // Half-widths 50 + 50 against a 20-point gap: 10 × (100/20)² = 250 games.
+    expect(pairs).toEqual([{ higher: 'a', lower: 'b', moreGames: 240 }]);
+  });
+
+  it('gives no estimate for a tie and skips models with no games', () => {
+    expect(unsettledPairs([entry('a', 1000, 950, 1050), entry('b', 1000, 950, 1050)])).toEqual([
+      { higher: 'a', lower: 'b' },
+    ]);
+    expect(
+      unsettledPairs([entry('a', 1000, 1000, 1000, 0), entry('b', 1000, 1000, 1000, 0)])
+    ).toEqual([]);
+  });
+
+  it('finds the real matches unsettled after a single split result', () => {
+    const board = computeElo(
+      ['x', 'y'],
+      [
+        { a: 'x', b: 'y', winner: 'a' },
+        { a: 'x', b: 'y', winner: 'b' },
+        { a: 'x', b: 'y', winner: 'a' },
+      ]
+    );
+    expect(unsettledPairs(board)).toHaveLength(1);
   });
 });

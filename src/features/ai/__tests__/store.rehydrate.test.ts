@@ -64,4 +64,21 @@ describe('useAiChatStore — rehydrate validation', () => {
     expect(s.activeConversationId).toBe('a');
     expect(s.panelWidth).toBe(380);
   });
+
+  it('keeps a valid shared AI Lab provider and drops an invalid one', () => {
+    const shared = {
+      labConfigId: 'cfg',
+      label: 'Gemini',
+      provider: 'gemini' as const,
+      model: 'gemini-3-pro',
+    };
+    useAiChatStore.setState({ sharedProvider: shared });
+    rehydrate();
+    expect(useAiChatStore.getState().sharedProvider).toEqual(shared);
+    useAiChatStore.setState({
+      sharedProvider: { ...shared, provider: 'mistral' } as unknown as typeof shared,
+    });
+    rehydrate();
+    expect(useAiChatStore.getState().sharedProvider).toBeNull();
+  });
 });

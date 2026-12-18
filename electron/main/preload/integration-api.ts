@@ -158,6 +158,10 @@ export const integrationApi: IntegrationApi = {
     cancelStream: invoke<ElectronAPI['aiLab']['cancelStream']>(IPC.aiLab.streamCancel),
     listModels: invoke<ElectronAPI['aiLab']['listModels']>(IPC.aiLab.listModels),
     testConnection: invoke<ElectronAPI['aiLab']['testConnection']>(IPC.aiLab.testConnection),
+    batchSubmit: invoke<ElectronAPI['aiLab']['batchSubmit']>(IPC.aiLab.batchSubmit),
+    batchStatus: invoke<ElectronAPI['aiLab']['batchStatus']>(IPC.aiLab.batchStatus),
+    batchResults: invoke<ElectronAPI['aiLab']['batchResults']>(IPC.aiLab.batchResults),
+    batchCancel: invoke<ElectronAPI['aiLab']['batchCancel']>(IPC.aiLab.batchCancel),
     onChunk: (streamId, callback) =>
       subscribe<ChatStreamEvent>(eventChannel(EVENT_PREFIX.aiLab.chunk, streamId), callback),
     onEnd: (streamId, callback) =>

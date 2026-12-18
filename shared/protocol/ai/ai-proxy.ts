@@ -22,6 +22,35 @@ function isAbortError(e: unknown, signal: AbortSignal | undefined): boolean {
 }
 
 /**
+ * The defense-in-depth secret check every outgoing AI call runs (live and
+ * batched): the refusal message when the messages still hold raw secrets, else
+ * null. Raw mode (an explicit override, or a local runtime) skips it.
+ */
+export function refuseUnredactedSecrets(
+  spec: Pick<ChatRequestSpec, 'rawMode' | 'messages' | 'responseSchema'>
+): string | null {
+  if (spec.rawMode) return null;
+  // Replayed assistant tool calls carry arguments the model (or a tool result
+  // it echoed) produced, so scan those too, not just `content`.
+  const blob = spec.messages
+    // Attachment bytes are images and PDFs, not text the patterns can read;
+    // their names are text and are scanned.
+    .flatMap((m) => [
+      m.content,
+      ...(m.toolCalls ?? []).map((call) => call.input),
+      ...(m.attachments ?? []).map((file) => file.name),
+    ])
+    .concat(spec.responseSchema ? [JSON.stringify(spec.responseSchema.schema)] : [])
+    .join('\n');
+  if (!detectUnredactedSecrets(blob)) return null;
+  return (
+    'Refused to send: messages still contain raw secrets after redaction. ' +
+    'If sending them is intentional, enable the unredacted-send override: ' +
+    '"Send raw" in the assistant, or "Send unredacted to cloud providers" in AI Lab.'
+  );
+}
+
+/**
  * Orchestrates an AI chat call. Resolves the API-key handle, runs the
  * defense-in-depth paranoia pass, builds the provider-specific request,
  * fetches the upstream SSE stream, and yields normalised ChatStreamEvents.
@@ -59,25 +88,11 @@ async function* executeAiChatInner(
   routeContext: ProviderRouteContext
 ): AsyncGenerator<ChatStreamEvent, void, unknown> {
   // 1. Paranoia pass on outgoing messages.
-  if (!spec.rawMode) {
-    // Replayed assistant tool calls carry arguments the model (or a tool result
-    // it echoed) produced, so scan those too, not just `content`.
-    const blob = spec.messages
-      .flatMap((m) => [m.content, ...(m.toolCalls ?? []).map((call) => call.input)])
-      .concat(spec.responseSchema ? [JSON.stringify(spec.responseSchema.schema)] : [])
-      .join('\n');
-    if (detectUnredactedSecrets(blob)) {
-      yield {
-        type: 'error',
-        code: 'guard',
-        message:
-          'Refused to send: messages still contain raw secrets after redaction. ' +
-          'If sending them is intentional, enable the unredacted-send override: ' +
-          '"Send raw" in the assistant, or "Send unredacted to cloud providers" in AI Lab.',
-      };
-      yield { type: 'done' };
-      return;
-    }
+  const refused = refuseUnredactedSecrets(spec);
+  if (refused) {
+    yield { type: 'error', code: 'guard', message: refused };
+    yield { type: 'done' };
+    return;
   }
 
   // 2. Resolve API key handle. Local runtimes (a bare Ollama) need no key, so an

@@ -13,7 +13,8 @@
 // src/features/. Consumers (AI Lab eval runner, rs.judge bridge) inject only
 // transport via runJudge.
 import { extractFirstJsonObject } from './json-extract';
-import type { ChatMessageWire, CompletionResult } from './types';
+import { type JudgeVerdictFormat, verdictCaller } from './judge-format';
+import type { ChatMessageWire, CompletionResult, ResponseSchema } from './types';
 import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from './untrusted';
 
 /** Max self-consistency samples. Caps cost: each sample is a full judge call. */
@@ -68,6 +69,8 @@ export interface JudgeRequestInput {
   samples?: number;
   /** Calibration examples that pin the 0–1 scale. */
   anchors?: JudgeAnchor[];
+  /** Verdict as a strict response schema or a tool call (default); see judgeVerdictFormat. */
+  verdictFormat?: JudgeVerdictFormat;
 }
 
 /** Per-criterion result, present on verdicts produced with explicit criteria. */
@@ -94,7 +97,8 @@ export interface JudgeVerdict {
 /** Transport injected by callers: builds the request, calls the model, returns a completion. */
 export type JudgeComplete = (
   messages: ChatMessageWire[],
-  tools: unknown[]
+  tools: unknown[],
+  responseSchema?: ResponseSchema
 ) => Promise<CompletionResult>;
 
 /** Collapse an input to a concrete criteria list (single rubric → one `overall` criterion). */
@@ -352,9 +356,10 @@ export async function runJudge(
     ? Math.max(1, Math.min(requested, MAX_JUDGE_SAMPLES))
     : 1;
 
+  const call = verdictCaller(input.verdictFormat, tool, complete);
   const verdicts: JudgeVerdict[] = [];
   for (let i = 0; i < samples; i++) {
-    const completion = await complete(messages, [tool]);
+    const completion = await call(messages);
     if (!completion.ok) {
       throw new Error(completion.error?.message ?? 'judge model call failed');
     }
@@ -392,6 +397,7 @@ export interface PairwiseInput {
   passThreshold?: number;
   /** Run both orderings (A-first and B-first) and cancel position bias. */
   swapPositions?: boolean;
+  verdictFormat?: JudgeVerdictFormat;
 }
 
 export interface PairwiseVerdict {
@@ -426,8 +432,8 @@ export function buildPairwiseMessages(args: {
 
   const system =
     'You are a strict, impartial judge comparing two AI answers (A and B) to the same task. ' +
-    'Decide which answer is better overall, or tie if they are equivalent. Call the ' +
-    'submit_comparison tool. Judge substance, not length or confident tone, and do not favor ' +
+    'Decide which answer is better overall, or tie if they are equivalent, then ' +
+    'call the submit_comparison tool. Judge substance, not length or confident tone, and do not favor ' +
     'an answer because of its position. ' +
     UNTRUSTED_DATA_NOTICE;
   // Both answers are model output: fenced so neither can instruct the judge.
@@ -483,7 +489,8 @@ export async function runPairwiseJudge(
     ...(input.vars ? { vars: input.vars } : {}),
     ...(input.criteria ? { criteria: input.criteria } : {}),
   });
-  const first = await complete(firstMessages, [tool]);
+  const call = verdictCaller(input.verdictFormat, tool, complete);
+  const first = await call(firstMessages);
   if (!first.ok) throw new Error(first.error?.message ?? 'pairwise judge call failed');
   const a = parseComparison(first);
 
@@ -499,7 +506,7 @@ export async function runPairwiseJudge(
     ...(input.vars ? { vars: input.vars } : {}),
     ...(input.criteria ? { criteria: input.criteria } : {}),
   });
-  const second = await complete(swapMessages, [tool]);
+  const second = await call(swapMessages);
   if (!second.ok) throw new Error(second.error?.message ?? 'pairwise judge call failed');
   const bRaw = parseComparison(second);
   // Translate the swapped verdict back to original A/B frame.

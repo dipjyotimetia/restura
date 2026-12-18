@@ -105,3 +105,58 @@ describe('AnthropicMessagesAdapter', () => {
     ]);
   });
 });
+
+describe('AnthropicMessagesAdapter output_config', () => {
+  const model = {
+    providerId: 'anthropic.messages',
+    model: 'claude-sonnet',
+    credential: { source: 'env' as const, name: 'ANTHROPIC_API_KEY' },
+  };
+  const reply = {
+    id: 'msg_2',
+    stop_reason: 'end_turn',
+    content: [{ type: 'text', text: '{"ok":true}' }],
+    usage: { input_tokens: 1, output_tokens: 1 },
+  };
+
+  it('sends effort and a structured-output schema', async () => {
+    const transport = fetcher(reply);
+    const adapter = new AnthropicMessagesAdapter({ fetcher: transport });
+    expect((await adapter.getCapabilities('claude-sonnet')).reasoning).toBe(true);
+    await adapter.generate(
+      {
+        model,
+        messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+        reasoning: { effort: 'xhigh' },
+        structuredOutput: { type: 'object', properties: { ok: { type: 'boolean' } } },
+      },
+      { resolveCredential: async () => 'k' }
+    );
+    const request = JSON.parse(vi.mocked(transport).mock.calls[0]?.[0].body as string);
+    expect(request.output_config).toEqual({
+      effort: 'xhigh',
+      format: {
+        type: 'json_schema',
+        schema: { type: 'object', properties: { ok: { type: 'boolean' } } },
+      },
+    });
+  });
+
+  it("leaves the default for effort 'none' and sends no output_config without controls", async () => {
+    const transport = fetcher(reply);
+    const adapter = new AnthropicMessagesAdapter({ fetcher: transport });
+    for (const reasoning of [{ effort: 'none' as const }, undefined]) {
+      await adapter.generate(
+        {
+          model,
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+          ...(reasoning ? { reasoning } : {}),
+        },
+        { resolveCredential: async () => 'k' }
+      );
+    }
+    for (const call of vi.mocked(transport).mock.calls) {
+      expect(JSON.parse(call[0].body as string)).not.toHaveProperty('output_config');
+    }
+  });
+});

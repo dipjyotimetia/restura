@@ -1,11 +1,7 @@
 import { Settings } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import {
-  AI_PROVIDER_LABELS,
-  openAiSettings,
-  providerReadiness,
-} from '@/features/ai/lib/providerReadiness';
-import { useAiChatStore } from '@/features/ai/store';
+import { useAssistantTarget } from '@/features/ai/lib/assistantTarget';
+import { openAiSettings } from '@/features/ai/lib/providerReadiness';
 
 /**
  * Empty-state card shown in the chat panel while the active provider is not
@@ -13,11 +9,8 @@ import { useAiChatStore } from '@/features/ai/store';
  * provider, a base URL for a local one), with a shortcut to Settings → AI.
  */
 export function ProviderSetupCard() {
-  const activeProvider = useAiChatStore((s) => s.activeProvider);
-  const cfg = useAiChatStore((s) => s.providerConfigs[s.activeProvider]);
-  const readiness = providerReadiness(activeProvider, cfg);
+  const { readiness, label } = useAssistantTarget();
   if (readiness === 'ready') return null;
-  const label = AI_PROVIDER_LABELS[activeProvider];
   return (
     <div
       data-testid="ai-provider-setup"

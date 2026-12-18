@@ -5,6 +5,8 @@ export interface ModelInfo {
   id: string; // "gpt-6-luna"
   label: string; // "GPT-6 Luna"
   contextWindow: number; // tokens
+  /** Largest `max_tokens` the model accepts, when the provider documents it. */
+  maxOutputTokens?: number;
   inputUSDPerMTok: number; // pricing snapshot, refresh quarterly
   outputUSDPerMTok: number;
   /** Prompt-cache read rate. Omitted → cache reads are billed at the input rate. */

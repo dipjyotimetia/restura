@@ -1,9 +1,10 @@
 import { ChevronUp, Plus } from 'lucide-react';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Button } from '@/components/ui/button';
 import { getElectronAPI } from '@/lib/shared/platform';
+import { syncAssistantProvider } from '../lib/assistantProvider';
 import { listModels, testConnection } from '../lib/llmClient';
 import { buildModelOptions } from '../lib/modelOptions';
 import { plural } from '../lib/plural';
@@ -17,6 +18,7 @@ import {
 import { effectiveProviderBaseUrl } from '../lib/providerPolicy';
 import { useAiLabStore } from '../store/useAiLabStore';
 import type { AiLabProviderConfig } from '../types';
+import { AssistantProviderPicker } from './AssistantProviderPicker';
 import { ModelCatalog } from './ModelCatalog';
 import { ProviderCatalog } from './ProviderCatalog';
 import { ConnectProviderEditor, type ProviderCredentialDraft } from './ProviderCredentialEditor';
@@ -32,6 +34,14 @@ export function ProviderManager() {
   const toggleFavoriteModel = useAiLabStore((state) => state.toggleFavoriteModel);
 
   const providerList = useMemo(() => Object.values(providers), [providers]);
+  // Keep the assistant's copy of a shared provider in step (new key, removal).
+  // Not before hydration: an empty list then is not a removal.
+  useEffect(() => {
+    if (!useAiLabStore.persist.hasHydrated()) return;
+    if (syncAssistantProvider(providers) === 'cleared') {
+      toast.info('The assistant went back to its own provider settings.');
+    }
+  }, [providers]);
   const modelOptions = useMemo(
     () => buildModelOptions(providers, { favoriteModelKeys, recentModelKeys }),
     [providers, favoriteModelKeys, recentModelKeys]
@@ -238,6 +248,7 @@ export function ProviderManager() {
             </p>
           </div>
           <div className="flex shrink-0 items-center gap-2 text-sp-11 text-sp-muted">
+            <AssistantProviderPicker options={modelOptions} />
             <span>{plural(favoriteModelKeys.length, 'favorite')}</span>
             <span>·</span>
             <span>{plural(modelOptions.length, 'model')}</span>

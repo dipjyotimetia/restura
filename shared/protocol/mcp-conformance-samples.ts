@@ -103,7 +103,7 @@ function guarded<T>(fn: () => T): { ok: true; value: T } | { ok: false } {
 
 type SampleDecision = { call: true } | { call: false; reason: string };
 
-function decideSample(
+export function decideSample(
   tool: McpToolDescriptor,
   mode: McpSampleCallMode,
   approved: Set<string>

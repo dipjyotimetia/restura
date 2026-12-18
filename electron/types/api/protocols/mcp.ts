@@ -105,6 +105,8 @@ export interface ElectronMcpAPI {
     auth?: import('../../../../shared/types/auth').AuthConfig;
     sampleCalls?: 'off' | 'read-only' | 'selected';
     approvedTools?: string[];
+    /** Test bench probes (unknown tool, invalid arguments, unknown task id). */
+    errorProbes?: boolean;
     eras?: Array<'legacy' | 'modern'>;
   }) => Promise<
     | {

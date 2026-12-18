@@ -28,6 +28,7 @@ import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { AiLabProviderConfig } from '../types';
 import { AgentTelemetrySettings } from './AgentTelemetrySettings';
 import { ToolApprovalDialog } from './ApprovalDialog';
+import { EffortSelect } from './GenerationOptions';
 
 type NormalizedAgentSuite = ReturnType<typeof migrateAgentSuite>;
 type NormalizedAgentBundle = AgentBundle & { suite: NormalizedAgentSuite };
@@ -551,10 +552,26 @@ function GuidedStep({
   }
   if (step === 'model') {
     return (
-      <p className="mt-3 text-sp-11 text-sp-muted">
-        Primary model: {agent.model.providerId}/{agent.model.model}. Configure provider credentials
-        in Models; suites never contain inline credentials.
-      </p>
+      <div className="mt-3 space-y-3">
+        <p className="text-sp-11 text-sp-muted">
+          Primary model: {agent.model.providerId}/{agent.model.model}. Configure provider
+          credentials in Models; suites never contain inline credentials.
+        </p>
+        <EffortSelect
+          id="agent-effort"
+          effort={agent.effort ?? ''}
+          onChange={(effort) =>
+            onChange((current) => ({
+              ...current,
+              agents: current.agents.map((candidate, index) => {
+                if (index !== 0) return candidate;
+                const { effort: _previous, ...rest } = candidate;
+                return effort ? { ...rest, effort } : rest;
+              }),
+            }))
+          }
+        />
+      </div>
     );
   }
   if (step === 'tools') {

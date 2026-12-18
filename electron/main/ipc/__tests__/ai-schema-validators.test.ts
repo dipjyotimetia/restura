@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   AiChatRequestSchema,
+  AiLabBatchResultsSchema,
+  AiLabBatchStatusSchema,
+  AiLabBatchSubmitSchema,
   AiLabCompleteCancelSchema,
   AiLabCompleteSchema,
   AiLabDiscoverSchema,
@@ -178,4 +181,116 @@ describe('AiLabDiscoverSchema — API-key requirement for discovery', () => {
       expect(r.success).toBe(true);
     }
   );
+});
+
+describe('AiLabStreamSchema — Playground attachments and temperature', () => {
+  const stream = (over: Record<string, unknown>) =>
+    AiLabStreamSchema.safeParse(
+      inferenceSpec({
+        streamId: crypto.randomUUID(),
+        provider: 'ollama',
+        ...over,
+      })
+    );
+  const imageMessage = (attachment: Record<string, unknown>) => ({
+    messages: [{ role: 'user', content: 'what is this?', attachments: [attachment] }],
+  });
+  const png = { kind: 'image', mediaType: 'image/png', name: 'a.png', data: 'iVBORw0KGgo=' };
+
+  it('accepts an image and a PDF attachment', () => {
+    expect(stream(imageMessage(png)).success).toBe(true);
+    expect(
+      stream(
+        imageMessage({
+          kind: 'file',
+          mediaType: 'application/pdf',
+          name: 'a.pdf',
+          data: 'JVBERi0=',
+        })
+      ).success
+    ).toBe(true);
+  });
+
+  it('rejects a media type that does not match the attachment kind', () => {
+    expect(stream(imageMessage({ ...png, mediaType: 'application/pdf' })).success).toBe(false);
+    expect(stream(imageMessage({ ...png, mediaType: 'image/svg+xml' })).success).toBe(false);
+  });
+
+  it('rejects data that is not base64', () => {
+    expect(stream(imageMessage({ ...png, data: 'not base64!' })).success).toBe(false);
+  });
+
+  it('rejects more than four attachments on one message', () => {
+    const r = stream({
+      messages: [{ role: 'user', content: 'x', attachments: Array.from({ length: 5 }, () => png) }],
+    });
+    expect(r.success).toBe(false);
+  });
+
+  it('bounds temperature to 0..2', () => {
+    expect(stream({ temperature: 0 }).success).toBe(true);
+    expect(stream({ temperature: 2 }).success).toBe(true);
+    expect(stream({ temperature: -0.1 }).success).toBe(false);
+    expect(stream({ temperature: 2.5 }).success).toBe(false);
+  });
+});
+
+describe('AI Lab batch schemas', () => {
+  const target = { provider: 'anthropic', apiKeyHandleId: crypto.randomUUID() };
+  const submit = (over: Record<string, unknown>) =>
+    AiLabBatchSubmitSchema.safeParse({
+      ...target,
+      model: 'claude-opus-5-5',
+      rawMode: false,
+      requests: [{ customId: 'case-0', messages: [{ role: 'user', content: 'hi' }] }],
+      ...over,
+    });
+
+  it('accepts a batch for a provider with a batch API', () => {
+    expect(submit({}).success).toBe(true);
+    expect(submit({ provider: 'openai', effort: 'low' }).success).toBe(true);
+  });
+
+  it('rejects other providers, a missing key, bad ids and unknown fields', () => {
+    expect(submit({ provider: 'gemini' }).success).toBe(false);
+    expect(submit({ apiKeyHandleId: undefined }).success).toBe(false);
+    expect(
+      submit({ requests: [{ customId: 'a/b', messages: [{ role: 'user', content: 'x' }] }] })
+        .success
+    ).toBe(false);
+    expect(submit({ requests: [] }).success).toBe(false);
+    expect(submit({ apiKey: 'sk-plain' }).success).toBe(false);
+  });
+
+  it('accepts only plain-token batch ids', () => {
+    expect(AiLabBatchStatusSchema.safeParse({ ...target, batchId: 'msgbatch_01' }).success).toBe(
+      true
+    );
+    expect(AiLabBatchStatusSchema.safeParse({ ...target, batchId: '../x' }).success).toBe(false);
+    expect(AiLabBatchResultsSchema.safeParse({ ...target, batchId: 'b', model: 'm' }).success).toBe(
+      true
+    );
+  });
+});
+
+describe('AiChatRequestSchema — AI Lab provider kinds for the assistant', () => {
+  const chat = (over: Record<string, unknown>) =>
+    AiChatRequestSchema.safeParse(
+      inferenceSpec({ streamId: crypto.randomUUID(), apiKeyHandleId: crypto.randomUUID(), ...over })
+    );
+
+  it('accepts every AI Lab provider kind', () => {
+    for (const provider of ['gemini', 'bedrock', 'huggingface']) {
+      expect(chat({ provider }).success).toBe(true);
+    }
+    expect(chat({ provider: 'ollama', apiKeyHandleId: undefined }).success).toBe(true);
+  });
+
+  it('requires a base URL for Azure, like openai-compatible', () => {
+    expect(chat({ provider: 'azure-openai' }).success).toBe(false);
+    expect(
+      chat({ provider: 'azure-openai', baseUrlOverride: 'https://x.openai.azure.com' }).success
+    ).toBe(true);
+    expect(chat({ provider: 'mistral' }).success).toBe(false);
+  });
 });

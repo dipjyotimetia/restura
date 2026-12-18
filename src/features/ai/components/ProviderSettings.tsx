@@ -242,9 +242,11 @@ export function ProviderSettings() {
   return (
     <div className="space-y-6">
       <p className="text-sp-11-5 text-muted-foreground">
-        Used by the AI assistant. The LLM judge (below) and AI Lab models (AI Lab › Models) are
-        configured separately.
+        Used by the AI assistant, unless it uses a provider set up in AI Lab › Models (any of nine
+        kinds, including Gemini, Bedrock, Azure and Ollama). The LLM judge (below) is configured
+        separately.
       </p>
+      <SharedProviderNotice />
       <div className="space-y-2">
         <Label htmlFor="ai-active-provider" className="text-sm">
           Active provider
@@ -435,6 +437,27 @@ export function ProviderSettings() {
 
       <RemoveKeyDialog />
       <ClearAllDialog />
+    </div>
+  );
+}
+
+/** Says when the assistant uses an AI Lab provider, with a way back to these settings. */
+function SharedProviderNotice() {
+  const shared = useAiChatStore((s) => s.sharedProvider);
+  const setSharedProvider = useAiChatStore((s) => s.setSharedProvider);
+  if (!shared) return null;
+  return (
+    <div
+      role="status"
+      className="flex items-center justify-between gap-3 rounded-md border border-sp-line p-3 text-sp-12"
+    >
+      <span>
+        The assistant uses <strong>{shared.label}</strong> · {shared.model} from AI Lab. The
+        settings below apply when you switch back.
+      </span>
+      <Button size="sm" variant="outline" onClick={() => setSharedProvider(null)}>
+        Use these settings
+      </Button>
     </div>
   );
 }

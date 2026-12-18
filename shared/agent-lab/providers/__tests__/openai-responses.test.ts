@@ -492,3 +492,34 @@ describe('OpenAiResponsesAdapter', () => {
     ).resolves.toMatchObject({ stopReason: 'max-tokens' });
   });
 });
+
+describe('OpenAiResponsesAdapter effort', () => {
+  it('sends xhigh and max as high, which is the Responses ceiling', async () => {
+    const bodies: string[] = [];
+    const fetcher: Fetcher = async (request) => {
+      bodies.push(typeof request.body === 'string' ? request.body : '');
+      return {
+        status: 200,
+        statusText: 'OK',
+        headers: new Headers({ 'content-type': 'application/json' }),
+        body: null,
+        contentLengthHeader: null,
+        async text() {
+          return JSON.stringify({ id: 'r', output: [], status: 'completed' });
+        },
+      };
+    };
+    const adapter = new OpenAiResponsesAdapter({ fetcher });
+    for (const effort of ['xhigh', 'max', 'low'] as const) {
+      await adapter.generate(
+        {
+          model: { providerId: 'openai.responses', model: 'gpt-test' },
+          messages: [{ role: 'user', content: [{ type: 'text', text: 'hi' }] }],
+          reasoning: { effort },
+        },
+        { resolveCredential: async () => 'k' }
+      );
+    }
+    expect(bodies.map((b) => JSON.parse(b).reasoning.effort)).toEqual(['high', 'high', 'low']);
+  });
+});

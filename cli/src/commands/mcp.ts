@@ -31,6 +31,7 @@ export interface McpConformanceCommandOpts {
   eras?: string;
   sampleCalls: string;
   approveTool?: string[];
+  errorProbes?: boolean;
   header?: string[];
   headerEnv?: string[];
   format: string;
@@ -275,6 +276,7 @@ export async function executeMcpConformanceCommand(
     eras,
     sampleCalls,
     approvedTools,
+    ...(opts.errorProbes ? { errorProbes: true } : {}),
     target: url,
     secrets: Object.values(validation.headers),
     // Hard stop for the whole run, whatever the server does.
@@ -328,6 +330,10 @@ export function registerMcpCommand(program: Command): void {
       '--approve-tool <name>',
       'Non-read-only tool you approve calling (repeatable; destructive tools are never called)',
       collect
+    )
+    .option(
+      '--error-probes',
+      'Also probe error handling: an unknown tool, unknown task ids and (with --sample-calls) invalid arguments'
     )
     .option('-H, --header <header>', 'Request header "Name: value" (repeatable)', collect)
     .option(

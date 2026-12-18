@@ -199,7 +199,7 @@ describe('CollectionRunDetail', () => {
         req({ itemId: 'changed', httpStatus: 200, durationMs: 10 }),
         req({ itemId: 'changedNoStatus', httpStatus: undefined, status: 'failed' }),
       ],
-      { scopeName: 'Yesterday' }
+      { scopeName: 'Yesterday', id: 'run-0' }
     );
     render(<CollectionRunDetail run={current} onClose={vi.fn()} comparisonRun={previous} />);
     expect(screen.getByText(/Comparing with Yesterday/)).toBeTruthy();
@@ -207,6 +207,9 @@ describe('CollectionRunDetail', () => {
     expect(screen.getByText('Changed: 200 → 500 · 20ms latency delta')).toBeTruthy();
     expect(screen.getByText('Changed: - → - · -12ms latency delta')).toBeTruthy();
     expect(screen.getByText('No matching request in comparison run.')).toBeTruthy();
+    const summary = screen.getByRole('region', { name: 'What changed between the runs' });
+    expect(summary.textContent).toContain('1 request started failing');
+    expect(summary.textContent).toContain('ran only in the newer run');
   });
 
   it('calls onClose when the dialog is dismissed', () => {
@@ -214,5 +217,18 @@ describe('CollectionRunDetail', () => {
     render(<CollectionRunDetail run={run([req()])} onClose={onClose} />);
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it('treats the later-started run as the newer one, lists setup changes and caps the list', () => {
+    const many = Array.from({ length: 14 }, (_, i) => req({ itemId: `r${i}`, itemName: `R${i}` }));
+    const later = run(many, { id: 'later', startedAt: 10, iterations: 2, outcome: 'aborted' });
+    const earlier = run([], { id: 'earlier', startedAt: 5 });
+    // The run on screen started first: the comparison run is the newer one.
+    render(<CollectionRunDetail run={earlier} onClose={vi.fn()} comparisonRun={later} />);
+    const summary = screen.getByRole('region', { name: 'What changed between the runs' });
+    expect(summary.textContent).toContain('Iterations changed: 1 → 2.');
+    expect(summary.textContent).toContain('The newer run was stopped before it finished.');
+    expect(summary.textContent).toContain('…and 2 more changes below.');
+    expect(summary.textContent).toContain('ran only in the newer run');
   });
 });

@@ -1,4 +1,6 @@
+import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
+import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -9,12 +11,14 @@ import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useEvalRun } from '../hooks/useEvalRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { estimateEvalCost, formatCostEstimate } from '../lib/costEstimate';
+import { sweepEffortsFor } from '../lib/effortSweep';
 import { draftFromConfig, evalConfigFromDraft } from '../lib/evalDraft';
 import { selfJudgingScorer } from '../lib/judgePolicy';
 import { modelKey } from '../lib/modelOptions';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../types';
+import { BatchModeToggle } from './BatchModeToggle';
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
@@ -41,6 +45,8 @@ export function EvalBuilder() {
     lastRunId,
     pendingReport,
     start,
+    startSweep,
+    sweepRemaining,
     stop,
     retrySave,
   } = useEvalRun();
@@ -125,10 +131,33 @@ export function EvalBuilder() {
       models: selectedModelRefs,
       judgeModels,
       providers,
+      batch: draft.batch === true,
     });
-  }, [datasets, draft.datasetId, draft.system, draft.user, selectedModelRefs, scorers, providers]);
+  }, [
+    datasets,
+    draft.datasetId,
+    draft.system,
+    draft.user,
+    draft.batch,
+    selectedModelRefs,
+    scorers,
+    providers,
+  ]);
 
-  const run = () => {
+  const sweepEffort = () => {
+    const efforts = sweepEffortsFor(
+      selectedModelRefs.map((ref) => providers[ref.providerConfigId]?.provider)
+    );
+    if (efforts.length === 0) {
+      toast.error(
+        'None of the selected models takes an effort setting, so there is nothing to sweep.'
+      );
+      return;
+    }
+    run(efforts);
+  };
+
+  const run = (efforts?: readonly ReasoningEffort[]) => {
     if (!draft.datasetId) {
       toast.error('Pick a dataset.');
       return;
@@ -150,6 +179,11 @@ export function EvalBuilder() {
       toast.error(selfJudgingReason(selfJudging));
       return;
     }
+    const blocked = draft.batch ? batchBlocker(scorers) : null;
+    if (blocked) {
+      toast.error(blocked);
+      return;
+    }
     const promptId = upsertPrompt({
       name: `${draft.name} prompt`,
       system: draft.system,
@@ -157,7 +191,8 @@ export function EvalBuilder() {
     });
     const config = evalConfigFromDraft(draft, { promptId, models, now: Date.now() });
     upsertEvalConfig(config);
-    start(config);
+    if (efforts) startSweep(config, efforts);
+    else start(config);
   };
 
   /**
@@ -187,6 +222,7 @@ export function EvalBuilder() {
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.target ? { target: config.target } : {}),
         ...(config.effort ? { effort: config.effort } : {}),
+        ...(config.batch ? { batch: true } : {}),
         providers: Object.fromEntries(
           Object.values(providers).map((cfg) => [
             cfg.id,
@@ -264,7 +300,9 @@ export function EvalBuilder() {
             hasPendingReport={!!pendingReport}
             passCount={passCount}
             runDisabledReason={runDisabledReason}
-            onRun={run}
+            onRun={() => run()}
+            onSweepEffort={sweepEffort}
+            sweepRemaining={sweepRemaining}
             onExportForCli={exportForCli}
             onStop={stop}
             onRetrySave={() => void retrySave()}
@@ -286,6 +324,13 @@ export function EvalBuilder() {
               id="eval-effort"
               effort={draft.effort ?? ''}
               onChange={(effort) => patchDraft({ effort })}
+            />
+            <BatchModeToggle
+              checked={draft.batch === true}
+              blocker={batchBlocker(scorers)}
+              models={selectedModelRefs}
+              providers={providers}
+              onChange={(batch) => patchDraft({ batch })}
             />
           </div>
           {costEstimate && (

@@ -14,6 +14,10 @@ export const AI_IPC = {
     listModels: 'ai-lab:list-models',
     testConnection: 'ai-lab:test-connection',
     exportTelemetry: 'ai-lab:telemetry:export',
+    batchSubmit: 'ai-lab:batch:submit',
+    batchStatus: 'ai-lab:batch:status',
+    batchResults: 'ai-lab:batch:results',
+    batchCancel: 'ai-lab:batch:cancel',
   },
 } as const;
 

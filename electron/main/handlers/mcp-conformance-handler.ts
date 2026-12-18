@@ -185,6 +185,7 @@ export function registerMcpConformanceIPC(): void {
               eras: config.eras,
               sampleCalls: config.sampleCalls,
               approvedTools: config.approvedTools,
+              errorProbes: config.errorProbes,
               target: policyConfig.url,
               // Resolved header values stay in main; the engine scrubs them from the report.
               secrets: Object.values(headers),

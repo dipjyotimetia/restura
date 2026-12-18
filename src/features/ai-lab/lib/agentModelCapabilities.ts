@@ -1,5 +1,6 @@
 import type { Modality, ModelCapabilities } from '@shared/agent-lab';
-import type { Usage } from '@shared/protocol/ai/types';
+import { judgeVerdictFormat } from '@shared/protocol/ai/judge-format';
+import type { Provider, Usage } from '@shared/protocol/ai/types';
 import type { AiLabModelDetail, AiLabProviderConfig } from '../types';
 
 export const CONSERVATIVE_DESKTOP_CAPABILITIES: ModelCapabilities = {
@@ -90,6 +91,27 @@ export function normalizeDesktopCapabilities(
   };
 }
 
+/** Providers whose wire sends reasoning effort (see ChatRequestSpec.effort). */
+const EFFORT_PROVIDERS: ReadonlySet<Provider> = new Set([
+  'anthropic',
+  'openai',
+  'azure-openai',
+  'openrouter',
+]);
+
+/**
+ * Controls the desktop wire itself implements for a provider, whatever the
+ * model data says: effort where the route sends it, and a structured-output
+ * schema where the provider enforces it strictly.
+ */
+function withWireControls(provider: Provider, capabilities: ModelCapabilities): ModelCapabilities {
+  return {
+    ...capabilities,
+    structuredOutput: capabilities.structuredOutput || judgeVerdictFormat(provider) === 'schema',
+    reasoning: capabilities.reasoning || EFFORT_PROVIDERS.has(provider),
+  };
+}
+
 export function hasTrustedCapabilityProvenance(detail: AiLabModelDetail): boolean {
   const provenance = detail?.agentCapabilityProvenance;
   return (
@@ -113,7 +135,7 @@ export function capabilitiesForDesktopModel(
   const override = config.capabilityOverrides?.[model];
   if (override) {
     return {
-      capabilities: normalizeDesktopCapabilities(override),
+      capabilities: withWireControls(config.provider, normalizeDesktopCapabilities(override)),
       assertedByUser: true,
       provenance: { source: 'user-override' },
     };
@@ -138,7 +160,7 @@ export function capabilitiesForDesktopModel(
     capabilities.maxOutputTokens = discoveredCap;
   }
   return {
-    capabilities,
+    capabilities: withWireControls(config.provider, capabilities),
     assertedByUser: false,
     provenance: discovered
       ? {

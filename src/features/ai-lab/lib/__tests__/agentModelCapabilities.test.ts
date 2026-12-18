@@ -43,10 +43,26 @@ describe('desktop model capability negotiation', () => {
       }),
       'claude-haiku-4-5'
     );
+    // The Anthropic wire itself sends effort and enforces a response schema.
     expect(result.capabilities).toEqual({
       ...CONSERVATIVE_DESKTOP_CAPABILITIES,
+      structuredOutput: true,
+      reasoning: true,
       maxOutputTokens: 64_000,
     });
+  });
+
+  it('keeps the schema-enforcing wire for a provider whatever a saved override says', () => {
+    // Saved overrides always carry structuredOutput: false (the editor cannot assert it).
+    const result = capabilitiesForDesktopModel(
+      config({
+        provider: 'openai',
+        models: ['gpt'],
+        capabilityOverrides: { gpt: { ...TOOL_CAPABILITIES, structuredOutput: false } },
+      }),
+      'gpt'
+    );
+    expect(result.capabilities).toMatchObject({ toolCalling: true, structuredOutput: true });
   });
 
   it('uses only discovered model-specific capability metadata', () => {
@@ -84,8 +100,9 @@ describe('desktop model capability negotiation', () => {
     expect(result.capabilities).toMatchObject({
       inputModalities: ['text'],
       toolCalling: true,
+      // OpenRouter passes a schema on without enforcing it; it does send effort.
       structuredOutput: false,
-      reasoning: false,
+      reasoning: true,
       continuation: false,
       maxContextTokens: 32_000,
     });
@@ -112,7 +129,8 @@ describe('desktop model capability negotiation', () => {
 
     expect(result.capabilities).toMatchObject({
       toolCalling: false,
-      structuredOutput: false,
+      // From the Anthropic wire, not from the rejected discovery data.
+      structuredOutput: true,
     });
   });
 
