@@ -21,12 +21,15 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { isNameTaken } from '@/features/collections/lib/names';
+import { useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import {
   normalizeWorkflowName,
   type OwsStoredWorkflow,
   useWorkflowStore,
 } from '@/store/useWorkflowStore';
+import { isArazzoText, parseArazzoImport } from '../lib/arazzoIO';
 import { exportWorkflow, parseWorkflowImport } from '../lib/workflowIO';
+import { ArazzoWorkflowList } from './ArazzoWorkflowList';
 
 interface WorkflowManagerProps {
   collectionId: string;
@@ -48,6 +51,10 @@ export function WorkflowManager({
   const addWorkflow = useWorkflowStore((state) => state.addWorkflow);
   const renameWorkflow = useWorkflowStore((state) => state.renameWorkflow);
   const removeWorkflow = useWorkflowStore((state) => state.removeWorkflow);
+  const addArazzoDocument = useArazzoWorkflowStore((state) => state.addDocument);
+  const arazzoCount = useArazzoWorkflowStore(
+    (state) => state.documents.filter((document) => document.collectionId === collectionId).length
+  );
   const [showNewDialog, setShowNewDialog] = useState(false);
   const [editingWorkflow, setEditingWorkflow] = useState<OwsStoredWorkflow | null>(null);
   const [workflowName, setWorkflowName] = useState('');
@@ -103,8 +110,34 @@ export function WorkflowManager({
     link.click();
     URL.revokeObjectURL(url);
   };
-  const importArtifact = async (file: File) => {
-    const result = parseWorkflowImport(await file.text(), collectionId);
+  const importFiles = async (fileList: FileList) => {
+    const files = await Promise.all(
+      Array.from(fileList).map(async (file) => ({ name: file.name, text: await file.text() }))
+    );
+    // An Arazzo description is imported with the OpenAPI / AsyncAPI files
+    // selected next to it; anything else is an OWS workflow artifact.
+    if (files.some((file) => isArazzoText(file.text))) {
+      const result = parseArazzoImport(files, collectionId);
+      if (!result.ok) {
+        toast.error(`Import failed — ${result.error}`);
+        return;
+      }
+      addArazzoDocument(result.stored);
+      const errors = result.issues.filter((issue) => issue.severity === 'error').length;
+      const warnings = result.issues.length - errors;
+      const title = result.stored.document.info?.title ?? result.stored.fileName;
+      if (result.issues.length === 0) toast.success(`Imported Arazzo "${title}"`);
+      else
+        toast.warning(
+          `Imported Arazzo "${title}" with ${errors} error${errors === 1 ? '' : 's'} and ${warnings} warning${warnings === 1 ? '' : 's'}; see Validation issues.`
+        );
+      return;
+    }
+    const [file] = files;
+    if (file) importArtifact(file.text);
+  };
+  const importArtifact = (text: string) => {
+    const result = parseWorkflowImport(text, collectionId);
     if (!result.ok) {
       toast.error(`Import failed — ${result.error}`);
       return;
@@ -123,11 +156,12 @@ export function WorkflowManager({
             ref={importInputRef}
             type="file"
             accept="application/json,application/yaml,text/yaml,.json,.yaml,.yml"
+            multiple
             className="hidden"
             aria-label="Import workflow"
             onChange={(event) => {
-              const file = event.target.files?.[0];
-              if (file) void importArtifact(file);
+              const files = event.target.files;
+              if (files && files.length > 0) void importFiles(files);
               event.target.value = '';
             }}
           />
@@ -135,7 +169,7 @@ export function WorkflowManager({
             variant="ghost"
             size="icon"
             className="h-6 w-6"
-            title="Import workflow JSON or YAML"
+            title="Import workflow JSON or YAML, or an Arazzo file with its OpenAPI / AsyncAPI files"
             aria-label="Import workflow JSON or YAML"
             onClick={() => importInputRef.current?.click()}
           >
@@ -153,7 +187,7 @@ export function WorkflowManager({
           </Button>
         </div>
       </div>
-      {workflows.length === 0 ? (
+      {workflows.length === 0 && arazzoCount === 0 ? (
         <div className="flex flex-col items-center gap-3 px-3 py-8 text-center">
           <p className="text-sm text-muted-foreground">
             Chain saved requests, passing values from one response into the next.
@@ -239,6 +273,7 @@ export function WorkflowManager({
           ))}
         </div>
       )}
+      <ArazzoWorkflowList collectionId={collectionId} />
       <Dialog open={showNewDialog} onOpenChange={setShowNewDialog}>
         <DialogContent>
           <DialogHeader icon={Workflow}>

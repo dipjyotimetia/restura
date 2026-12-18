@@ -74,6 +74,20 @@ export const WORKSPACE_CAPABILITIES = {
     notes:
       'Safe sequential, guarded, loop, and recovery controls execute with typed data/output, timeout/cancellation, and binding-only HTTP or GraphQL saved-request calls. GraphQL mutations require explicit approval. Other controls, event/process tasks, inline transport configuration, and unsupported transports are rejected before persistence or execution.',
   },
+  'workflows.arazzo': {
+    label: 'Arazzo workflows (import, validate, export, run HTTP steps)',
+    web: true,
+    desktop: true,
+    notes:
+      'Arazzo 1.0 / 1.1 descriptions import with the OpenAPI 3.x / AsyncAPI 3.x files they name (matched by file name; nothing is fetched), are validated against the shared profile (shared/arazzo/, ADR 0048) and export to YAML or JSON unchanged. Unsupported constructs (XPath, querystring parameters, multipart bodies, JSONPath function extensions, cross-document workflows, goto a workflow) are listed as issues, never dropped. HTTP steps run through the same HTTP adapter as a Send, so the Worker / Electron SSRF guard and header policy apply. The CLI runs the same files with restura workflow run <file> [workflow-id]',
+  },
+  'workflows.arazzoMessageSteps': {
+    label: 'Arazzo Kafka / MQTT / SSE message steps',
+    web: false,
+    desktop: false,
+    notes:
+      'CLI only in this release: restura workflow run sends and receives Kafka and MQTT messages and receives SSE events, with correlation and timeouts, behind the broker SSRF guard (--allow-localhost / --allow-private-ips; unauthenticated and TLS brokers only). The app fails these steps with an explicit error naming the CLI; desktop support over the existing Kafka / MQTT clients is a follow-up',
+  },
   'mock.localServer': {
     label: 'Local mock server',
     web: false,
