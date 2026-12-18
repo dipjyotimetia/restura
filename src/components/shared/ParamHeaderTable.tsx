@@ -111,9 +111,14 @@ export function ParamHeaderTable({
   const focusNewRow = useRef(false);
   // A Cmd/Ctrl+Enter that committed the draft: replayed once the new row has
   // rendered, so the send shortcut sees the request with that row in it.
-  const pendingSend = useRef<{ target: EventTarget; ctrlKey: boolean; metaKey: boolean } | null>(
-    null
-  );
+  // Expires quickly, so an add that never lands (a rejected update) can't arm
+  // a send that a later, unrelated row change would fire.
+  const pendingSend = useRef<{
+    target: EventTarget;
+    ctrlKey: boolean;
+    metaKey: boolean;
+    expires: number;
+  } | null>(null);
   const prevRowCount = useRef(rows.length);
   const activeCount = rows.filter((r) => r.enabled && r.key.trim()).length;
 
@@ -128,7 +133,7 @@ export function ParamHeaderTable({
     prevRowCount.current = rows.length;
     const send = pendingSend.current;
     pendingSend.current = null;
-    if (send && rows.length > 0) {
+    if (send && send.expires > Date.now() && rows.length > 0) {
       // A macrotask later, every effect of this commit has run, so the
       // protocol's send listener holds a closure over the updated request.
       setTimeout(() => {
@@ -168,7 +173,12 @@ export function ParamHeaderTable({
       // sending now would send the request without the row just typed.
       if (!draft.key.trim() && !draft.value.trim()) return;
       e.preventDefault();
-      pendingSend.current = { target: e.target, ctrlKey: e.ctrlKey, metaKey: e.metaKey };
+      pendingSend.current = {
+        target: e.target,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        expires: Date.now() + 1000,
+      };
       commitDraft(false);
       return;
     }

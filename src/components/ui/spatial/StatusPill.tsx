@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 type StatusTone = 'success' | 'info' | 'danger' | 'neutral';
 
@@ -28,8 +29,7 @@ function pickColor(tone: StatusTone): { color: string; bg: string; glow: string 
   }
   if (tone === 'danger') {
     return {
-      // Tinted toward the text colour: pure danger red on its own tint is under 4.5:1.
-      color: 'color-mix(in srgb, var(--color-danger) 75%, var(--sp-text))',
+      color: onTintText('var(--color-danger)'),
       bg: 'color-mix(in srgb, var(--color-danger) 18%, transparent)',
       glow: '0 0 8px color-mix(in srgb, var(--color-danger) 45%, transparent)',
     };

@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 export type ProtocolName =
   | 'HTTP'
@@ -85,9 +86,7 @@ export function ProtoChip({
         className
       )}
       style={{
-        // Tinted toward the text colour so the small label keeps 4.5:1 on its
-        // own tint (pure accent tones measured 3.9:1 on dark), in both themes.
-        color: `color-mix(in srgb, var(${token}) 75%, var(--sp-text))`,
+        color: onTintText(`var(${token})`),
         background: `color-mix(in srgb, var(${token}) 12%, transparent)`,
         ...style,
       }}

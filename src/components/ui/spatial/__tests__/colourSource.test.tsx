@@ -58,7 +58,10 @@ describe('method / protocol colour source of truth', () => {
     const colours = [...container.querySelectorAll('span')]
       .map((el) => (el as HTMLElement).style.color)
       .filter(Boolean);
-    expect(new Set(colours)).toEqual(new Set(['var(--color-method-post)']));
+    // Both sizes draw from the one POST token (the small chip tints it toward
+    // the text colour for contrast).
+    expect(colours).toHaveLength(2);
+    for (const colour of colours) expect(colour).toContain('var(--color-method-post)');
   });
 });
 

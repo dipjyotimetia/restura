@@ -9,7 +9,15 @@ import { KeyValueTable } from './KeyValueTable';
 
 let latest: KeyValue[] = [];
 
-function Harness({ initial, resolves }: { initial: KeyValue[]; resolves?: boolean }) {
+function Harness({
+  initial,
+  resolves,
+  headers,
+}: {
+  initial: KeyValue[];
+  resolves?: boolean;
+  headers?: boolean;
+}) {
   const [items, setItems] = useState(initial);
   latest = items;
   return (
@@ -19,6 +27,7 @@ function Harness({ initial, resolves }: { initial: KeyValue[]; resolves?: boolea
       itemLabel="Kafka header"
       addLabel="Add header"
       {...(resolves && { resolvesVariables: 'connection' as const })}
+      {...(headers && { httpHeaders: true })}
     />
   );
 }
@@ -113,6 +122,17 @@ describe('KeyValueTable add-row line and the send shortcut', () => {
     await user.keyboard('{Control>}{Enter}{/Control}');
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]?.map((r) => [r.key, r.value])).toEqual([['a', '1']]);
+  });
+
+  it('Ctrl+Enter in a header-name field with suggestions sends, not picks a suggestion', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} headers />);
+    const key = screen.getByLabelText('New entry key');
+    await user.type(key, 'X-Debug');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]?.map((r) => r.key)).toEqual(['X-Debug']);
+    expect(key).toHaveValue('');
   });
 
   it('Ctrl+Enter with nothing typed passes straight through to send', async () => {

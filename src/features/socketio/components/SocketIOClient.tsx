@@ -297,16 +297,17 @@ function SocketIOClient() {
                 className="h-7 flex-1"
                 textClassName="px-1 text-sp-13 placeholder:italic"
               />
-              <Input
-                value={connection.namespace}
-                onChange={(e) =>
-                  updateConnectionField(activeConnectionId, 'namespace', e.target.value || '/')
-                }
-                placeholder="/"
-                className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
-                aria-label="Namespace"
-                title="Socket.IO namespace (default /)"
-              />
+              <label className="flex shrink-0 items-center gap-1.5">
+                <span className="sp-label">Namespace</span>
+                <Input
+                  value={connection.namespace}
+                  onChange={(e) =>
+                    updateConnectionField(activeConnectionId, 'namespace', e.target.value || '/')
+                  }
+                  placeholder="/"
+                  className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
+                />
+              </label>
             </>
           )}
         </div>

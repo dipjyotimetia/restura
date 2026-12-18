@@ -1,6 +1,14 @@
-import { type HTMLAttributes, type ReactNode, useEffect, useRef, useState } from 'react';
+import {
+  type HTMLAttributes,
+  type ReactNode,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 export interface SubTab<T extends string> {
   value: T;
@@ -56,10 +64,19 @@ export function SubTabBar<T extends string>({
   // ("Cookies" cut to "Coo"). Measured from natural widths, which don't change
   // with the layout choice, so the two layouts can't flip back and forth.
   const [stacked, setStacked] = useState(false);
-  const tabsCallbackRef = (node: HTMLDivElement | null) => {
-    tabsRef.current = node;
-    fadeRef(node);
-  };
+  // Stable, and hands back useOverflowFade's cleanup so its listeners and
+  // observers are removed when the node goes (React 19 ref cleanup).
+  const tabsCallbackRef = useCallback(
+    (node: HTMLDivElement | null) => {
+      tabsRef.current = node;
+      const cleanup = fadeRef(node);
+      return () => {
+        tabsRef.current = null;
+        if (typeof cleanup === 'function') cleanup();
+      };
+    },
+    [fadeRef]
+  );
 
   useEffect(() => {
     const row = rowRef.current;
@@ -147,11 +164,12 @@ export function SubTabBar<T extends string>({
               {typeof t.count === 'number' && t.count > 0 && (
                 <span
                   className={cn(
-                    'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-[5px] text-sp-9 font-mono font-bold tabular-nums transition-colors',
+                    'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-[5px] text-sp-10 font-mono font-bold tabular-nums transition-colors',
                     selected
-                      ? 'bg-[var(--sp-accent-glow-33)] text-sp-accent'
+                      ? 'bg-[var(--sp-accent-glow-33)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
+                  style={selected ? { color: onTintText('var(--sp-accent)') } : undefined}
                 >
                   {t.count}
                 </span>
@@ -161,9 +179,10 @@ export function SubTabBar<T extends string>({
                   className={cn(
                     'inline-flex items-center h-4 px-1.5 rounded-[5px] text-sp-10 font-mono font-semibold transition-colors',
                     selected
-                      ? 'bg-[var(--sp-accent-glow-15)] text-[color-mix(in_srgb,var(--sp-accent)_75%,var(--sp-text))]'
+                      ? 'bg-[var(--sp-accent-glow-15)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
+                  style={selected ? { color: onTintText('var(--sp-accent)') } : undefined}
                 >
                   {t.badge}
                 </span>

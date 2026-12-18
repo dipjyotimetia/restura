@@ -18,7 +18,7 @@ import type {
   SseRequest,
   StreamEventLike,
 } from '@/types';
-import { useRequestStore } from './useRequestStore';
+import { DEFAULT_REQUEST_URLS, useRequestStore } from './useRequestStore';
 
 interface HistoryState {
   history: HistoryItem[];
@@ -91,7 +91,9 @@ export function readPristineHttpTabId(): string | null {
     tab?.request.type === 'http' &&
     tab.modeOverride === undefined &&
     !tab.isDirty &&
-    tab.savedRequestId === undefined;
+    tab.savedRequestId === undefined &&
+    // Only an untouched default request: a tab opened from history or a share link is kept.
+    (tab.request.url === '' || DEFAULT_REQUEST_URLS.get(tab.request.name) === tab.request.url);
   return pristine ? tab.id : null;
 }
 

@@ -100,7 +100,10 @@ export const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
         e.preventDefault();
         setActiveIdx((i) => Math.max(i - 1, 0));
       } else if (e.key === 'Enter') {
-        if (open && filtered[activeIdx]) {
+        // Cmd/Ctrl+Enter is the app's send shortcut, never "pick a suggestion".
+        if (e.metaKey || e.ctrlKey) {
+          setOpen(false);
+        } else if (open && filtered[activeIdx]) {
           e.preventDefault();
           select(filtered[activeIdx]);
         }

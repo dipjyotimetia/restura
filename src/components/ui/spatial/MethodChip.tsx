@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 export type MethodBadge =
   | 'GET'
@@ -76,12 +77,12 @@ export function MethodChip({
         'inline-flex items-center font-mono font-bold tabular-nums',
         key && 'uppercase',
         size === 'sm'
-          ? 'h-5 px-1.5 text-sp-9 rounded-sp-chip'
+          ? 'h-5 px-1.5 text-sp-10 rounded-sp-chip'
           : 'h-7 px-3 text-sp-12 rounded-sp-btn',
         className
       )}
       style={{
-        color: `var(${token})`,
+        color: size === 'sm' ? onTintText(`var(${token})`) : `var(${token})`,
         background: `color-mix(in srgb, var(${token}) 15%, transparent)`,
         ...style,
       }}
