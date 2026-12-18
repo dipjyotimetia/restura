@@ -20,7 +20,8 @@ import type { TelemetryCredentialRef } from '@shared/agent-lab/telemetry-config'
 import { runToCompletion } from '@shared/protocol/ai/ai-complete';
 import { executeAiChat } from '@shared/protocol/ai/ai-proxy';
 import { listModels, testConnection } from '@shared/protocol/ai/model-discovery';
-import { resolveBaseUrl } from '@shared/protocol/ai/provider-routes';
+import { bedrockControlPlaneBase } from '@shared/protocol/ai/model-discovery-bedrock';
+import { type AwsRequestSigner, resolveBaseUrl } from '@shared/protocol/ai/provider-routes';
 import { truncatedStreamError } from '@shared/protocol/ai/providers/types';
 import { effectiveRawMode, scrubSecretText } from '@shared/protocol/ai/redaction';
 import { type ChatRequestSpec, isLocalProvider, type Provider } from '@shared/protocol/ai/types';
@@ -211,6 +212,21 @@ async function buildSafeFetcher(
     // no second lookup between the decision and the connection.
     resolvedAddress: pinned.ip,
   };
+}
+
+/**
+ * Bedrock lists models on its control-plane host, not the runtime host the
+ * main fetcher is pinned to: pin a second fetcher there, and sign with smithy.
+ */
+async function discoveryExtras(
+  provider: Provider,
+  baseUrl: string | undefined
+): Promise<{ controlPlaneFetcher?: Fetcher; awsSigner?: AwsRequestSigner }> {
+  if (provider !== 'bedrock') return {};
+  const controlBase = bedrockControlPlaneBase(resolveBaseUrl(provider, baseUrl));
+  if (!controlBase) return {};
+  const { fetcher } = await buildSafeFetcher(provider, controlBase);
+  return { controlPlaneFetcher: fetcher, awsSigner: smithyAwsRequestSigner };
 }
 
 function buildSpec(
@@ -466,6 +482,7 @@ export function registerAiLabHandlers(): void {
         provider,
         baseUrl,
         fetcher,
+        ...(await discoveryExtras(provider, baseUrl)),
         ...(apiKey ? { apiKey } : {}),
       });
       return { ok: true as const, models };
@@ -497,6 +514,7 @@ export function registerAiLabHandlers(): void {
         provider,
         baseUrl,
         fetcher,
+        ...(await discoveryExtras(provider, baseUrl)),
         ...(apiKey ? { apiKey } : {}),
       });
       return result;

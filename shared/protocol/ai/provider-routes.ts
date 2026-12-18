@@ -559,7 +559,7 @@ const bedrockRoute: ProviderRoute = {
         'Bedrock IAM signing needs a bedrock-runtime.{region}.amazonaws.com base URL'
       );
     }
-    const signer = context.awsSigner ?? builtInAwsSigner;
+    const signer = context.awsSigner ?? defaultAwsSigner;
     const signed = await signer(
       { method: 'POST', url: request.url, headers: request.headers, body: request.body },
       { ...iam, region, service: 'bedrock' }
@@ -568,7 +568,8 @@ const bedrockRoute: ProviderRoute = {
   },
 };
 
-const builtInAwsSigner: AwsRequestSigner = (request, credentials) =>
+/** The Web Crypto SigV4 signer used when the backend injects none. */
+export const defaultAwsSigner: AwsRequestSigner = (request, credentials) =>
   signSigV4(
     { method: request.method, url: request.url, headers: request.headers, body: request.body },
     {

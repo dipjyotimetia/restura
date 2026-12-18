@@ -1,7 +1,10 @@
-import type { Fetcher } from '@shared/protocol/types';
-import { readBoundedText, readErrorPreview } from './bounded-read';
-import { scrubProviderError, scrubSecretText } from './redaction';
-import { isLocalProvider, type Provider } from './types';
+import { enrichFromCatalog } from './model-catalog-enrich';
+import { listBedrockModels } from './model-discovery-bedrock';
+import { type DiscoverArgs, fetchJson } from './model-discovery-http';
+import { isLocalProvider } from './types';
+
+export type { DiscoverArgs } from './model-discovery-http';
+export { MODEL_DISCOVERY_TIMEOUT_MS } from './model-discovery-http';
 
 export interface DiscoveredModel {
   id: string;
@@ -63,20 +66,6 @@ export interface DiscoveredModel {
   modifiedAt?: string;
 }
 
-export interface DiscoverArgs {
-  provider: Provider;
-  /** Resolved base URL (no trailing slash needed; normalised here). */
-  baseUrl: string;
-  apiKey?: string;
-  fetcher: Fetcher;
-  signal?: AbortSignal;
-  /** Per-request deadline; defaults to {@link MODEL_DISCOVERY_TIMEOUT_MS}. */
-  timeoutMs?: number;
-}
-
-/** A discovery GET against a hung or blackholed host must not wait forever. */
-export const MODEL_DISCOVERY_TIMEOUT_MS = 15_000;
-
 /**
  * Ollama lists models at `GET /api/tags` → `{ models: [{ name, details, ... }] }`.
  * OpenAI exposes `GET /v1/models` → `{ data: [{ id, created, owned_by }] }`.
@@ -91,6 +80,11 @@ export const MODEL_DISCOVERY_TIMEOUT_MS = 15_000;
  * parse failure so the caller can surface a connection error.
  */
 export async function listModels(args: DiscoverArgs): Promise<DiscoveredModel[]> {
+  // The live catalog wins; the built-in table fills limits it leaves out.
+  return enrichFromCatalog(args.provider, await listProviderModels(args));
+}
+
+async function listProviderModels(args: DiscoverArgs): Promise<DiscoveredModel[]> {
   const base = args.baseUrl.replace(/\/+$/, '');
   if (args.provider === 'ollama') {
     return fetchOllamaTags(base, args);
@@ -115,9 +109,7 @@ export async function listModels(args: DiscoverArgs): Promise<DiscoveredModel[]>
     return fetchOpenAiCompatibleModels(`${base}/openai`, args);
   }
   if (args.provider === 'bedrock') {
-    // The runtime endpoint has no catalog (that is the separate control-plane
-    // API); model ids are entered by hand.
-    return [];
+    return dedupeSort(await listBedrockModels({ ...args, baseUrl: base }));
   }
   return fetchOpenAiCompatibleModels(base, args);
 }
@@ -131,61 +123,6 @@ export async function testConnection(
     return { ok: true, modelCount: models.length };
   } catch (e) {
     return { ok: false, error: e instanceof Error ? e.message : String(e) };
-  }
-}
-
-async function fetchJson(url: string, args: DiscoverArgs): Promise<unknown> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
-  // Anthropic needs its own auth header shape; everything else uses Bearer.
-  // OpenRouter's public /v1/models endpoint is also accessible without auth
-  // (rate-limited); the auth header is only sent when an apiKey is present.
-  if (args.apiKey) {
-    if (args.provider === 'anthropic') {
-      headers['x-api-key'] = args.apiKey;
-      headers['anthropic-version'] = '2023-06-01';
-    } else if (args.provider === 'azure-openai') {
-      headers['api-key'] = args.apiKey;
-    } else if (args.provider === 'gemini') {
-      headers['x-goog-api-key'] = args.apiKey;
-    } else {
-      headers.Authorization = `Bearer ${args.apiKey}`;
-    }
-  }
-  const timeoutMs = args.timeoutMs ?? MODEL_DISCOVERY_TIMEOUT_MS;
-  const timeout = AbortSignal.timeout(timeoutMs);
-  let res: Awaited<ReturnType<Fetcher>>;
-  try {
-    res = await args.fetcher({
-      url,
-      method: 'GET',
-      headers,
-      body: undefined,
-      signal: args.signal ? AbortSignal.any([args.signal, timeout]) : timeout,
-    });
-  } catch (e) {
-    if (timeout.aborted && !args.signal?.aborted) {
-      throw new Error(`Model discovery timed out after ${timeoutMs}ms`);
-    }
-    if (e instanceof Error && e.name === 'AbortError') throw e;
-    // Transport errors can quote the request headers, key included.
-    throw new Error(scrubSecretText(e instanceof Error ? e.message : String(e), args.apiKey));
-  }
-  if (res.status < 200 || res.status >= 300) {
-    let detail = '';
-    try {
-      detail = await readErrorPreview(res);
-    } catch {
-      detail = '';
-    }
-    throw new Error(
-      `Model discovery failed (${res.status}): ${scrubProviderError(detail, args.apiKey, 300)}`
-    );
-  }
-  const raw = await readBoundedText(res);
-  try {
-    return JSON.parse(raw);
-  } catch {
-    throw new Error('Model discovery returned malformed JSON.');
   }
 }
 
@@ -569,6 +506,7 @@ interface GeminiModelWire {
   displayName?: string;
   description?: string;
   inputTokenLimit?: number;
+  outputTokenLimit?: number;
   supportedGenerationMethods?: string[];
 }
 
@@ -587,7 +525,10 @@ async function fetchGeminiModels(base: string, args: DiscoverArgs): Promise<Disc
         id,
         ...(m.displayName ? { label: m.displayName } : {}),
         ...(m.description ? { description: m.description } : {}),
-        ...(typeof m.inputTokenLimit === 'number' ? { contextLength: m.inputTokenLimit } : {}),
+        ...(isPositiveTokenCount(m.inputTokenLimit) ? { contextLength: m.inputTokenLimit } : {}),
+        ...(isPositiveTokenCount(m.outputTokenLimit)
+          ? { maxOutputTokens: m.outputTokenLimit }
+          : {}),
         vendor: 'google',
       },
     ];
