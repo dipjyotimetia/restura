@@ -8,10 +8,14 @@ import {
   type ToolSource,
 } from '@shared/agent-lab';
 import { normalizeMcpToolDescriptor } from '@shared/protocol/mcp-tool-descriptor';
-import { McpClient } from '@/features/mcp/lib/mcpClient';
+import { McpClient, type McpClientStdioOptions } from '@/features/mcp/lib/mcpClient';
+import { buildStdioLaunch } from '@/features/mcp/lib/mcpStdioLaunch';
 import { useMcpStore } from '@/features/mcp/store/useMcpStore';
 import { collectionScopedResolver } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
+import { useCollectionStore } from '@/store/useCollectionStore';
+import { useRequestStore } from '@/store/useRequestStore';
+import type { CollectionItem, McpStdioConfig } from '@/types';
 
 interface McpAgentClient {
   connect(): Promise<{ ok: true } | { ok: false; error: string }>;
@@ -35,10 +39,38 @@ interface McpAgentClient {
 
 export type McpAgentClientFactory = (config: {
   url: string;
-  transport: 'streamable-http' | 'http-sse';
+  transport: 'streamable-http' | 'http-sse' | 'stdio';
   headers: Record<string, string>;
   connectionId: string;
+  /** stdio only: the launch the desktop app asks the user to approve. */
+  stdio?: McpClientStdioOptions;
 }) => McpAgentClient;
+
+function findStdioInItems(items: CollectionItem[], id: string): McpStdioConfig | undefined {
+  for (const item of items) {
+    if (item.request?.id === id && item.request.type === 'mcp') return item.request.stdio;
+    const nested = item.items ? findStdioInItems(item.items, id) : undefined;
+    if (nested) return nested;
+  }
+  return undefined;
+}
+
+/**
+ * The stdio launch config for an MCP connection. A connection is keyed by the
+ * MCP request that opened it, so look that request up in the open tabs first,
+ * then in saved collections.
+ */
+export function stdioConfigForConnection(connectionId: string): McpStdioConfig | undefined {
+  for (const tab of useRequestStore.getState().tabs) {
+    const request = tab.request as { id?: string; type?: string; stdio?: McpStdioConfig };
+    if (request.type === 'mcp' && request.id === connectionId && request.stdio) return request.stdio;
+  }
+  for (const collection of useCollectionStore.getState().collections) {
+    const found = findStdioInItems(collection.items ?? [], connectionId);
+    if (found) return found;
+  }
+  return undefined;
+}
 
 function sourceProfile(source: Extract<ToolSource, { kind: 'mcp' }>) {
   const profile = useMcpStore.getState().connections[source.connectionId];
@@ -79,10 +111,6 @@ export function createMcpAgentToolSourceAdapter(
     operation: (client: McpAgentClient) => Promise<Result>
   ): Promise<Result> => {
     const profile = sourceProfile(source);
-    if (profile.transport === 'stdio') {
-      // Not wired yet: agent tool sources only speak the remote transports.
-      throw new Error('stdio MCP connections are not supported as agent tool sources yet');
-    }
     const transport = profile.transport;
     // An MCP connection profile belongs to no collection, so resolve with no
     // collection scope rather than the store's default (the tab active when
@@ -91,7 +119,20 @@ export function createMcpAgentToolSourceAdapter(
     // server's URL and headers, and made the same agent run resolve
     // differently depending on tab focus.
     const resolve = collectionScopedResolver(null);
+    let stdio: McpClientStdioOptions | undefined;
+    if (transport === 'stdio') {
+      // A local server process: the desktop app asks the user to approve the
+      // exact command before it is spawned (main-process stdio consent).
+      const config = stdioConfigForConnection(source.connectionId);
+      if (!config?.command.trim()) {
+        throw new Error(
+          `stdio MCP connection ${source.connectionId} has no launch command; open its MCP request and set one`
+        );
+      }
+      stdio = buildStdioLaunch(config, resolve);
+    }
     const client = factory({
+      ...(stdio ? { stdio } : {}),
       url: resolve(profile.url),
       transport,
       headers: Object.fromEntries(
