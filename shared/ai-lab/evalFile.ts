@@ -174,6 +174,8 @@ export const EvalFileSchema = z
       .optional(),
     /** Reasoning effort for the models under test; omitted = provider default. */
     effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+    /** Send Anthropic and OpenAI calls through their batch APIs (half price, slower). */
+    batch: z.boolean().optional(),
     /** USD per million tokens by model id, for providers without a static price table. */
     modelPrices: z.record(z.string().min(1).max(500), ModelPriceSchema).optional(),
   })
@@ -222,6 +224,7 @@ export interface EvalFileSource {
   tools?: EvalFile['tools'];
   target?: EvalTarget;
   effort?: EvalFile['effort'];
+  batch?: boolean;
   /** Provider configs keyed by id; only the ones the eval references are exported. */
   providers: Record<string, { provider: Provider; label?: string; baseUrl?: string }>;
 }
@@ -260,5 +263,6 @@ export function buildEvalFile(source: EvalFileSource): EvalFile {
     ...(source.tools ? { tools: source.tools } : {}),
     ...(source.target ? { target: source.target } : {}),
     ...(source.effort ? { effort: source.effort } : {}),
+    ...(source.batch ? { batch: true } : {}),
   });
 }

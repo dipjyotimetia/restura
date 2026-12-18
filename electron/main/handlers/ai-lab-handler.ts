@@ -74,7 +74,7 @@ const telemetryRateLimiter = createKeyedRateLimiter(120, 60_000);
 const MAX_CONCURRENT_STREAMS = 6; // Playground compares a handful of models at once.
 const COMPLETE_CONCURRENCY = 8; // Hard ceiling on simultaneous upstream model calls.
 
-async function resolveSecretFn(handleId: string): Promise<string | undefined> {
+export async function resolveSecretFn(handleId: string): Promise<string | undefined> {
   const v = resolveSecretHandle(handleId);
   return typeof v === 'string' ? v : undefined;
 }
@@ -191,7 +191,7 @@ function completionRegistryKey(webContentsId: number, operationId: string): stri
  * `allowLocalhost` is gated by provider kind — true only for local runtimes
  * (Ollama, openai-compatible), never for cloud providers.
  */
-async function buildSafeFetcher(
+export async function buildSafeFetcher(
   provider: Provider,
   baseUrlOverride?: string
 ): Promise<{ fetcher: Fetcher; resolvedAddress: string }> {

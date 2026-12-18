@@ -378,3 +378,90 @@ describe('eval outgoing-secret check follows the resolved address (B4)', () => {
     expect(fetcher).toHaveBeenCalled();
   });
 });
+
+describe('restura eval run --batch', () => {
+  /** OpenAI batch API double: upload, create, one status poll, then the answers. */
+  function batchFetcher() {
+    let lines: Array<{ custom_id: string; body: { messages: Array<{ content: string }> } }> = [];
+    return vi.fn<Fetcher>(async (request) => {
+      const json = (body: unknown): FetcherResponse => ({
+        status: 200,
+        statusText: 'OK',
+        headers: {},
+        contentLengthHeader: null,
+        text: async () => (typeof body === 'string' ? body : JSON.stringify(body)),
+      });
+      if (request.url.endsWith('/v1/files')) {
+        const jsonl =
+          String(request.body)
+            .split('\r\n')
+            .find((l) => l.startsWith('{')) ?? '';
+        lines = jsonl.split('\n').map((l) => JSON.parse(l));
+        return json({ id: 'file-in' });
+      }
+      if (request.url.endsWith('/v1/batches')) return json({ id: 'batch_1' });
+      if (request.url.endsWith('/content')) {
+        return json(
+          lines
+            .map((line) =>
+              JSON.stringify({
+                custom_id: line.custom_id,
+                response: {
+                  status_code: 200,
+                  body: {
+                    choices: [
+                      {
+                        message: {
+                          content: line.body.messages.at(-1)?.content.replace('Say ', ''),
+                        },
+                        finish_reason: 'stop',
+                      },
+                    ],
+                    usage: { prompt_tokens: 1_000_000, completion_tokens: 0 },
+                  },
+                },
+              })
+            )
+            .join('\n')
+        );
+      }
+      return json({
+        status: 'completed',
+        request_counts: { total: 2, completed: 2, failed: 0 },
+        output_file_id: 'file-out',
+      });
+    });
+  }
+
+  it('answers through the batch API and counts the halved cost', async () => {
+    const fetcher = batchFetcher();
+    const { dependencies } = deps(file(), fetcher);
+    dependencies.batchPollMs = 0;
+    const report = await evaluateEvalFile('/e.json', { batch: true }, dependencies);
+    expect(report.status).toBe('passed');
+    expect(fetcher.mock.calls.map(([r]) => new URL(r.url).pathname)).toEqual([
+      '/v1/files',
+      '/v1/batches',
+      '/v1/batches/batch_1',
+      '/v1/batches/batch_1',
+      '/v1/files/file-out/content',
+    ]);
+  });
+
+  it('turns batch mode on from the eval file too, and refuses it with --max-cost', async () => {
+    const { dependencies } = deps(file({ batch: true }), batchFetcher());
+    await expect(evaluateEvalFile('/e.json', { maxCost: '1' }, dependencies)).rejects.toThrow(
+      /--max-cost cannot bound batch mode/
+    );
+  });
+
+  it('refuses batch mode with a latency scorer', async () => {
+    const { dependencies } = deps(
+      file({ scorers: [{ id: 'l', kind: 'latency', maxMs: 10 }] }),
+      batchFetcher()
+    );
+    await expect(evaluateEvalFile('/e.json', { batch: true }, dependencies)).rejects.toThrow(
+      /latency/
+    );
+  });
+});

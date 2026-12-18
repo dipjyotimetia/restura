@@ -17,6 +17,8 @@ export interface ModelStats {
   passRate: number;
   p50: number;
   p95: number;
+  /** The model answered through a provider batch: its latencies are not recorded. */
+  batched?: boolean;
   cost: number | null;
 }
 
@@ -51,6 +53,7 @@ export function statsByModel(run: EvalRun): ModelStats[] {
       passRate: evaluated.length ? passed / evaluated.length : 0,
       p50: percentile(latencies, 50),
       p95: percentile(latencies, 95),
+      ...(run.batched && latencies.every((ms) => ms === 0) ? { batched: true } : {}),
       cost,
     };
   });
@@ -166,6 +169,7 @@ export function ReportSummary({
           <p className="truncate text-sp-11 text-sp-muted">
             {formatRelativeTime(run.startedAt)}
             {run.datasetName ? ` · ${run.datasetName}` : ''}
+            {run.batched ? ' · batch mode' : ''}
           </p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
@@ -236,8 +240,12 @@ export function ReportSummary({
                       </span>
                     )}
                   </td>
-                  <td className="py-2 pr-3 tabular-nums">{Math.round(model.p50)}ms</td>
-                  <td className="py-2 pr-3 tabular-nums">{Math.round(model.p95)}ms</td>
+                  <td className="py-2 pr-3 tabular-nums">
+                    {model.batched ? 'batched' : `${Math.round(model.p50)}ms`}
+                  </td>
+                  <td className="py-2 pr-3 tabular-nums">
+                    {model.batched ? 'batched' : `${Math.round(model.p95)}ms`}
+                  </td>
                   <td className="py-2 pr-3 tabular-nums">
                     {model.cost === null
                       ? '—'

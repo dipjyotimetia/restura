@@ -147,6 +147,12 @@ export function EvalRunControls({
             </div>
           </div>
           <Progress value={(progress.completed / Math.max(1, progress.total)) * 100} />
+          {progress.batch && !progress.done && (
+            <p className="text-sp-11 text-sp-muted" data-testid="eval-batch-status">
+              Waiting for the provider batch: {progress.batch.answered} of {progress.batch.total}{' '}
+              answers back. Scoring starts when every batch ends.
+            </p>
+          )}
           {progress.done && lastRunId && (
             <Button
               variant="outline"

@@ -68,6 +68,8 @@ export interface EvalDraft {
   tools: AiToolDef[];
   /** Reasoning effort ('' = provider default). */
   effort?: EffortChoice;
+  /** Run Anthropic and OpenAI models through their batch APIs. */
+  batch?: boolean;
 }
 
 export interface ArenaDraft {

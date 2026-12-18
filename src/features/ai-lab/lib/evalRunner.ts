@@ -21,6 +21,7 @@ import type {
   PromptTemplate,
   ScorerConfig,
 } from '../types';
+import { desktopBatchTransport } from './batchTransport';
 import { completeLlm, specFor } from './llmClient';
 
 export type { EvalProgress, RunRequestFn };
@@ -44,6 +45,8 @@ export interface EvalRunInput {
   sendUnredactedToCloud?: boolean;
   /** Reasoning effort for the models under test. */
   effort?: ReasoningEffort;
+  /** Send the models' calls through provider batch APIs (half price, slower). */
+  batch?: boolean;
 }
 
 /** USD cost: Ollama is free ($0); priced cloud uses the estimate; else unknown. */
@@ -81,6 +84,12 @@ export function desktopEvalPort(
       const cfg = providers[model.providerConfigId];
       return cfg ? computeCost(cfg, usage) : null;
     },
+    batch(model, options) {
+      const cfg = providers[model.providerConfigId];
+      return cfg
+        ? desktopBatchTransport(cfg, model.model, { ...options, sendUnredactedToCloud })
+        : undefined;
+    },
   };
 }
 
@@ -107,6 +116,7 @@ export function runEval(
       ...(input.target ? { target: input.target } : {}),
       ...(input.runRequest ? { runRequest: input.runRequest } : {}),
       ...(input.effort ? { effort: input.effort } : {}),
+      ...(input.batch ? { batch: true } : {}),
     },
     onProgress,
     signal

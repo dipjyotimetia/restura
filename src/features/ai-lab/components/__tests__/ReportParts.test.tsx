@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiLabReportEnvelope } from '../../run-engine/reportEnvelope';
 import type { Dataset, EvalRun } from '../../types';
@@ -162,6 +162,33 @@ describe('report components', () => {
         { name: 'Style', passed: 0, total: 1 },
       ],
     });
+  });
+
+  it('marks batched models instead of reporting a 0ms latency', () => {
+    const batched: EvalRun = {
+      ...RUN,
+      batched: true,
+      cells: RUN.cells.map((cell) =>
+        cell.modelRef.model === 'model-a' ? { ...cell, latencyMs: 0 } : cell
+      ),
+    };
+    const stats = statsByModel(batched);
+    expect(stats.find((s) => s.key === 'provider-a:model-a')?.batched).toBe(true);
+    expect(stats.find((s) => s.key === 'provider-b:model-b')?.batched).toBeUndefined();
+    render(
+      <ReportSummary
+        run={batched}
+        stats={stats}
+        previousStatsByKey={new Map()}
+        judge={{ judged: 0, avgVariance: null, criteria: [] }}
+        hasPreviousRun={false}
+        onExport={vi.fn()}
+        onDelete={vi.fn()}
+      />
+    );
+    expect(screen.getAllByText('batched')).toHaveLength(2);
+    expect(screen.getByText(/batch mode/)).toBeVisible();
+    cleanup();
   });
 
   it('splits pass rates by train and held-out test cases only when the dataset holds some out', () => {

@@ -26,6 +26,7 @@ interface EvalRunState extends PersistedEvalRunState {
     modelLabels?: Record<string, string>;
     passThreshold?: number;
     effort?: ReasoningEffort;
+    batched?: boolean;
   }) => string;
   /** Single-cell convenience over addCells. */
   addCell: (runId: string, cell: EvalCellResult) => void;
@@ -140,6 +141,7 @@ export const useEvalRunStore = create<EvalRunState>()(
           ...(init.modelLabels ? { modelLabels: init.modelLabels } : {}),
           ...(init.passThreshold !== undefined ? { passThreshold: init.passThreshold } : {}),
           ...(init.effort ? { effort: init.effort } : {}),
+          ...(init.batched ? { batched: true } : {}),
           startedAt: Date.now(),
           status: 'running',
           cells: [],

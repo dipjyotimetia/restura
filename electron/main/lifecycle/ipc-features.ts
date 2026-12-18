@@ -195,6 +195,12 @@ export function createDesktopFeatures(deps: DesktopFeatureDeps): StartupFeature[
       m.registerAiLabHandlers();
       return () => m.unregisterAiLabHandlers();
     }),
+    feature('ai-lab-batch', () => {
+      const m =
+        require('../handlers/ai-lab-batch-handler') as typeof import('../handlers/ai-lab-batch-handler');
+      m.registerAiLabBatchHandlers();
+      return () => m.unregisterAiLabBatchHandlers();
+    }),
     feature('mock-server', () => {
       const m =
         require('../handlers/mock-server-handler') as typeof import('../handlers/mock-server-handler');

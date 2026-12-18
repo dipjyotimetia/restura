@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import {
   AiChatRequestSchema,
+  AiLabBatchResultsSchema,
+  AiLabBatchStatusSchema,
+  AiLabBatchSubmitSchema,
   AiLabCompleteCancelSchema,
   AiLabCompleteSchema,
   AiLabDiscoverSchema,
@@ -229,5 +232,43 @@ describe('AiLabStreamSchema — Playground attachments and temperature', () => {
     expect(stream({ temperature: 2 }).success).toBe(true);
     expect(stream({ temperature: -0.1 }).success).toBe(false);
     expect(stream({ temperature: 2.5 }).success).toBe(false);
+  });
+});
+
+describe('AI Lab batch schemas', () => {
+  const target = { provider: 'anthropic', apiKeyHandleId: crypto.randomUUID() };
+  const submit = (over: Record<string, unknown>) =>
+    AiLabBatchSubmitSchema.safeParse({
+      ...target,
+      model: 'claude-opus-5-5',
+      rawMode: false,
+      requests: [{ customId: 'case-0', messages: [{ role: 'user', content: 'hi' }] }],
+      ...over,
+    });
+
+  it('accepts a batch for a provider with a batch API', () => {
+    expect(submit({}).success).toBe(true);
+    expect(submit({ provider: 'openai', effort: 'low' }).success).toBe(true);
+  });
+
+  it('rejects other providers, a missing key, bad ids and unknown fields', () => {
+    expect(submit({ provider: 'gemini' }).success).toBe(false);
+    expect(submit({ apiKeyHandleId: undefined }).success).toBe(false);
+    expect(
+      submit({ requests: [{ customId: 'a/b', messages: [{ role: 'user', content: 'x' }] }] })
+        .success
+    ).toBe(false);
+    expect(submit({ requests: [] }).success).toBe(false);
+    expect(submit({ apiKey: 'sk-plain' }).success).toBe(false);
+  });
+
+  it('accepts only plain-token batch ids', () => {
+    expect(AiLabBatchStatusSchema.safeParse({ ...target, batchId: 'msgbatch_01' }).success).toBe(
+      true
+    );
+    expect(AiLabBatchStatusSchema.safeParse({ ...target, batchId: '../x' }).success).toBe(false);
+    expect(AiLabBatchResultsSchema.safeParse({ ...target, batchId: 'b', model: 'm' }).success).toBe(
+      true
+    );
   });
 });

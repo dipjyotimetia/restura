@@ -410,6 +410,7 @@ const EvalConfigSchema = z.object({
     .optional(),
   sendUnredactedToCloud: z.boolean().optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  batch: z.boolean().optional(),
   passThreshold: z.number().min(0).max(1).optional(),
   createdAt: z.number(),
   updatedAt: z.number(),
@@ -493,6 +494,7 @@ const EvalRunSchema = z.object({
   interrupted: z.boolean().optional(),
   passThreshold: z.number().min(0).max(1).optional(),
   effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  batched: z.boolean().optional(),
   cells: z.array(EvalCellResultSchema),
   totalCells: z.number(),
 });

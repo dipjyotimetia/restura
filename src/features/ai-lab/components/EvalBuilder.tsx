@@ -1,3 +1,4 @@
+import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
 import { REASONING_EFFORTS, type ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
@@ -16,6 +17,7 @@ import { modelKey } from '../lib/modelOptions';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import type { EvalCellResult, EvalConfig, ModelRef, ScorerConfig } from '../types';
+import { BatchModeToggle } from './BatchModeToggle';
 import { EvalDraftEditor } from './EvalDraftEditor';
 import { EvalRunControls } from './EvalRunControls';
 import { EvalToolsEditor } from './EvalToolsEditor';
@@ -153,6 +155,11 @@ export function EvalBuilder() {
       toast.error(selfJudgingReason(selfJudging));
       return;
     }
+    const blocked = draft.batch ? batchBlocker(scorers) : null;
+    if (blocked) {
+      toast.error(blocked);
+      return;
+    }
     const promptId = upsertPrompt({
       name: `${draft.name} prompt`,
       system: draft.system,
@@ -191,6 +198,7 @@ export function EvalBuilder() {
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.target ? { target: config.target } : {}),
         ...(config.effort ? { effort: config.effort } : {}),
+        ...(config.batch ? { batch: true } : {}),
         providers: Object.fromEntries(
           Object.values(providers).map((cfg) => [
             cfg.id,
@@ -292,6 +300,13 @@ export function EvalBuilder() {
               id="eval-effort"
               effort={draft.effort ?? ''}
               onChange={(effort) => patchDraft({ effort })}
+            />
+            <BatchModeToggle
+              checked={draft.batch === true}
+              blocker={batchBlocker(scorers)}
+              models={selectedModelRefs}
+              providers={providers}
+              onChange={(batch) => patchDraft({ batch })}
             />
           </div>
           {costEstimate && (

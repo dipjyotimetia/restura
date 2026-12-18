@@ -4,6 +4,7 @@ import {
   MAX_AGENT_TOOLS_PER_CALL,
   MAX_PER_CALL_OUTPUT_TOKENS,
 } from '@shared/agent-lab/tools';
+import { BATCH_PROVIDERS, MAX_BATCH_REQUESTS } from '@shared/protocol/ai/batch';
 import { ATTACHMENT_MEDIA_TYPES, isLocalProvider, type Provider } from '@shared/protocol/ai/types';
 import { z } from 'zod';
 
@@ -286,3 +287,40 @@ export const AiLabTelemetryExportSchema = z
       .strict(),
   })
   .strict();
+
+// ---------------------------------------------------------------------------
+// AI Lab batch calls (shared/protocol/ai/batch.ts). Only providers with a batch
+// API; the key is always a stored handle (both are cloud providers).
+// ---------------------------------------------------------------------------
+
+const AiLabBatchTarget = z.object({
+  provider: z.enum(BATCH_PROVIDERS),
+  apiKeyHandleId: z.uuid(),
+  baseUrlOverride: z.url().optional(),
+});
+
+const BatchIdSchema = z.string().regex(/^[A-Za-z0-9_-]{1,128}$/);
+
+export const AiLabBatchSubmitSchema = AiLabBatchTarget.extend({
+  model: z.string().min(1).max(200),
+  rawMode: z.boolean(),
+  maxOutputTokens: z.number().int().positive().max(MAX_PER_CALL_OUTPUT_TOKENS).optional(),
+  tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
+  requests: z
+    .array(
+      z.object({
+        customId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/),
+        messages: z.array(AiLabMessageSchema).min(1).max(200),
+      })
+    )
+    .min(1)
+    .max(MAX_BATCH_REQUESTS),
+}).strict();
+
+export const AiLabBatchStatusSchema = AiLabBatchTarget.extend({ batchId: BatchIdSchema }).strict();
+export const AiLabBatchCancelSchema = AiLabBatchStatusSchema;
+export const AiLabBatchResultsSchema = AiLabBatchTarget.extend({
+  batchId: BatchIdSchema,
+  model: z.string().min(1).max(200),
+}).strict();

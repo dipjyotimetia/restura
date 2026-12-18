@@ -165,6 +165,7 @@ function start(config: EvalConfig): void {
     modelLabels,
     passThreshold: config.passThreshold ?? DEFAULT_PASS_THRESHOLD,
     ...(config.effort ? { effort: config.effort } : {}),
+    ...(config.batch ? { batched: true } : {}),
   });
   useEvalLiveStore.setState({ lastRunId: runId });
 
@@ -233,6 +234,7 @@ function start(config: EvalConfig): void {
         ...(config.tools ? { tools: config.tools } : {}),
         ...(config.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
         ...(config.effort ? { effort: config.effort } : {}),
+        ...(config.batch ? { batch: true } : {}),
         // Model-written requests are sent only once the user approves each new
         // method and origin (review #7); approvals last for this run.
         ...(target.kind === 'http-exec'

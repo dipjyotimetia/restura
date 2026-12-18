@@ -32,6 +32,7 @@ export function draftFromConfig(
     passThresholdPct: Math.round((config.passThreshold ?? DEFAULT_PASS_THRESHOLD) * 100),
     tools: config.tools ?? [],
     effort: config.effort ?? '',
+    batch: config.batch === true,
   };
 }
 
@@ -53,6 +54,7 @@ export function evalConfigFromDraft(
     ...(draft.tools.length > 0 ? { tools: draft.tools } : {}),
     ...(draft.sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
     ...(draft.effort ? { effort: draft.effort } : {}),
+    ...(draft.batch ? { batch: true } : {}),
     createdAt: init.now,
     updatedAt: init.now,
   };
