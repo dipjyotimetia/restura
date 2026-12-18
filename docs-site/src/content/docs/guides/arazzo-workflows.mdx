@@ -1,0 +1,52 @@
+---
+title: Arazzo workflows
+description: Import, validate, run and export Arazzo 1.0 / 1.1 workflows across HTTP, Kafka, MQTT and SSE in the app and the CLI.
+---
+
+import { Aside } from '@astrojs/starlight/components';
+
+[Arazzo](https://spec.openapis.org/arazzo/latest.html) describes a sequence of API calls and the data passed between them. Restura imports Arazzo **1.0.x** and **1.1.x** documents, checks them against one shared profile (`shared/arazzo/`, [ADR 0048](/architecture/adrs/0048-arazzo-workflows/)), runs them, and exports them unchanged. Arazzo 1.1 event steps (`action: send` / `receive` with `correlationId` and `timeout`) run against the Kafka and MQTT brokers, or SSE streams, that an AsyncAPI 3 source describes.
+
+## Where steps run
+
+| Step | Web and self-host | Desktop | CLI |
+|---|---|---|---|
+| HTTP (OpenAPI operation) | ✅ through the Worker / Node proxy | ✅ through Electron | ✅ |
+| Kafka send / receive | ❌ explicit error | ✅ | ✅ |
+| MQTT send / receive | ❌ explicit error | ✅ | ✅ |
+| SSE receive | ❌ explicit error | ✅ | ✅ |
+
+HTTP steps go through the same adapter as a Send, so the SSRF guard and header policy apply. Message steps use short-lived connections that close when the run ends. Kafka receives read from the latest offset without joining a consumer group (desktop) or with a fresh `restura-arazzo-<uuid>` group that never commits (CLI), so no existing group's offsets move. Brokers must be unauthenticated or TLS-only; a server that declares security gets a warning.
+
+## Import and export
+
+In **Workflows → Import**, pick the `.arazzo.yaml` / `.arazzo.json` file together with the OpenAPI and AsyncAPI files it names. Sources are matched by file name; nothing is fetched. A source you did not include is listed as an issue. **Export** writes YAML or JSON with the document unchanged, so import → export → re-import round-trips.
+
+## Run
+
+**Run** asks for the workflow, its inputs (JSON) and optional server overrides, one per line: `shopApi=https://staging.example.com` sets an OpenAPI base URL, `shopEvents.kafka=kafka://localhost:9092` points one AsyncAPI server at another broker.
+
+```bash
+restura workflow run order.arazzo.yaml orderToShipment \
+  --input inputs.json \
+  --server shopEvents.kafka=kafka://localhost:9092 \
+  --allow-localhost --reporter junit --output arazzo.xml
+```
+
+The CLI exits `0` when the workflow succeeds, `1` when a step fails, and `2` when the document has blocking issues or a flag is wrong.
+
+## Supported profile
+
+- Runtime expressions: `$inputs`, `$steps`, `$workflows`, `$sourceDescriptions`, `$statusCode`, `$request`, `$response`, `$message.header` / `$message.payload`, `$outputs`, `$url`, `$method`, embedded `{$expr}` and JSON Pointer fragments.
+- Criteria: `simple`, `regex` (length-capped, nested quantifiers refused) and `jsonpath` (RFC 9535 without function extensions).
+- Actions: `end`, `goto` a step, `retry` with `retryAfter` / `retryLimit` (a `Retry-After` header wins), reusable `components`, `dependsOn`, sub-workflows up to depth 8.
+
+<Aside type="caution">
+Unsupported constructs are reported as validation issues and never silently dropped: XPath criteria, `in: querystring` parameters, multipart bodies, JSONPath function extensions, workflows from another Arazzo document, and `goto` a workflow. A step that passes an undeclared path parameter is an error (the upstream pet-coupons example has this bug).
+</Aside>
+
+## Related
+
+- [OWS workflows](/guides/workflows/) — Restura's own workflow format for saved requests
+- [Capability matrix](/reference/capability-matrix/)
+- [CLI reference](/reference/cli/)

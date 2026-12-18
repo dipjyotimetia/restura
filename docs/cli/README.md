@@ -3,7 +3,7 @@
 The full CLI reference lives in [`cli/README.md`](../../cli/README.md) — the same file published to npm as [`restura-cli`](https://www.npmjs.com/package/restura-cli) — and on the docs site at [docs.restura.dev/reference/cli](https://docs.restura.dev/reference/cli/). It covers:
 
 - `restura run` — collection runs with `tui` / `live` / `json` / `junit` / `html` / `stats` reporters, data-driven iterations, retries, TLS/mTLS, proxies, and external-secret profiles
-- `restura workflow run` — binding-only OWS workflows from an OpenCollection workspace
+- `restura workflow run` — binding-only OWS workflows from an OpenCollection workspace, or an Arazzo 1.0 / 1.1 file with HTTP, Kafka, MQTT and SSE steps ([ADR 0048](../adr/0048-arazzo-workflows.md))
 - `restura agent eval` — headless AI Lab Agent Suites and Agent Bundles
 - the interactive wizard, supported collection formats and protocols, scripts, variables, and exit codes
 - remote sources for `restura run` ([ADR 0047](../adr/0047-collection-sync-and-sharing.md)): an end-to-end-encrypted share link (key in the link or in `RESTURA_SHARE_KEY`; `--allow-localhost` / `--allow-private-ips` for a self-hosted share server) and `s3://<bucket>/[prefix/]<collectionId>`, a read-only pull of a bucket-synced collection (`--s3-endpoint`, `--s3-region`, `--s3-path-style`, `--s3-require-encryption`; credentials from the AWS credential chain; `RESTURA_SYNC_PASSPHRASE` for an encrypted bucket)
