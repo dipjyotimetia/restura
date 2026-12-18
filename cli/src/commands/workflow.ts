@@ -1,6 +1,11 @@
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { parseStructuredText } from '@shared/arazzo/document';
+import type { ArazzoIssue } from '@shared/arazzo/validate';
 import type { Command } from 'commander';
+import { runArazzoWorkflow } from '../runner/arazzoRunner.js';
 import { loadEnv } from '../runner/envLoader.js';
 import { runOwsWorkspaceWorkflow } from '../runner/owsWorkspaceRunner.js';
+import { buildReporters } from './run.js';
 
 export interface OwsWorkflowCommandOpts {
   env?: string;
@@ -63,16 +68,165 @@ export async function executeOwsWorkflowCommand(
   }
 }
 
-/** Register `restura workflow run <workspace> <workflow-id>`. */
+export interface ArazzoWorkflowCommandOpts {
+  timeout: string;
+  allowLocalhost: boolean;
+  allowPrivateIps?: boolean;
+  input?: string;
+  server?: string[];
+  source?: string[];
+  reporter?: string;
+  output?: string;
+  reporterOutput?: string[];
+  outputs?: string;
+}
+
+export interface ArazzoWorkflowCommandDependencies {
+  runArazzoWorkflow: typeof runArazzoWorkflow;
+  buildReporters: typeof buildReporters;
+  readInput(path: string): Promise<unknown>;
+  writeOutputs(path: string, text: string): Promise<void>;
+  log(line: string): void;
+}
+
+const defaultArazzoDependencies: ArazzoWorkflowCommandDependencies = {
+  runArazzoWorkflow,
+  buildReporters,
+  async readInput(path) {
+    return parseStructuredText(await readFile(path, 'utf8'), `Input file ${path}`);
+  },
+  writeOutputs: (path, text) => writeFile(path, text, 'utf8'),
+  log: (line) => console.error(line),
+};
+
+/** `name=value` pairs; the value may contain `=`. */
+export function parsePairs(flag: string, pairs: string[] | undefined): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const pair of pairs ?? []) {
+    const eq = pair.indexOf('=');
+    const key = eq < 0 ? '' : pair.slice(0, eq).trim();
+    if (!key || eq === pair.length - 1) throw new Error(`${flag} expects name=value, got: ${pair}`);
+    out[key] = pair.slice(eq + 1);
+  }
+  return out;
+}
+
+function formatIssue(issue: ArazzoIssue): string {
+  const scope = issue.workflowId ? ` [${issue.workflowId}]` : '';
+  return `  ${issue.severity === 'error' ? '✗' : '!'} ${issue.code}${scope} ${issue.path}: ${issue.message}`;
+}
+
+/**
+ * Run one workflow of an Arazzo Description (1.0 / 1.1). Exit codes: 0 when
+ * the workflow succeeds, 1 when it fails or is interrupted, 2 when it cannot
+ * start (bad flags, unreadable files, blocking validation issues).
+ */
+export async function executeArazzoWorkflowCommand(
+  file: string,
+  workflowId: string | undefined,
+  opts: ArazzoWorkflowCommandOpts,
+  dependencies: ArazzoWorkflowCommandDependencies = defaultArazzoDependencies
+): Promise<0 | 1 | 2> {
+  const timeoutMs = positiveTimeout(opts.timeout);
+  const serverOverrides = parsePairs('--server', opts.server);
+  const sourceOverrides = parsePairs('--source', opts.source);
+  const rawInputs = opts.input ? await dependencies.readInput(opts.input) : {};
+  if (typeof rawInputs !== 'object' || rawInputs === null || Array.isArray(rawInputs)) {
+    throw new Error('--input must contain a JSON or YAML object.');
+  }
+  const reporter = dependencies.buildReporters({
+    ...(opts.reporter ? { reporter: opts.reporter } : {}),
+    ...(opts.output ? { output: opts.output } : {}),
+    ...(opts.reporterOutput ? { reporterOutput: opts.reporterOutput } : {}),
+  });
+  const interrupt = new AbortController();
+  const onSignal = (): void => interrupt.abort(new Error('Workflow interrupted'));
+  process.once('SIGINT', onSignal);
+  process.once('SIGTERM', onSignal);
+  try {
+    const outcome = await dependencies.runArazzoWorkflow(file, {
+      ...(workflowId ? { workflowId } : {}),
+      inputs: rawInputs as Record<string, unknown>,
+      serverOverrides,
+      sourceOverrides,
+      timeoutMs,
+      allowLocalhost: Boolean(opts.allowLocalhost),
+      ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
+      signal: interrupt.signal,
+      reporter,
+    });
+    const relevant = outcome.issues.filter(
+      (issue) =>
+        !issue.workflowId ||
+        !workflowId ||
+        issue.workflowId === workflowId ||
+        issue.severity === 'error'
+    );
+    if (relevant.length > 0) {
+      dependencies.log('Arazzo validation:');
+      for (const issue of relevant) dependencies.log(formatIssue(issue));
+    }
+    if (!outcome.execution) {
+      dependencies.log('✗ The workflow was not run: fix the errors above.');
+      return 2;
+    }
+    if (opts.outputs) {
+      await dependencies.writeOutputs(
+        opts.outputs,
+        `${JSON.stringify(outcome.execution.outputs, null, 2)}\n`
+      );
+    }
+    if (outcome.execution.status !== 'success') {
+      dependencies.log(
+        `✗ Workflow ${outcome.execution.workflowId} ${outcome.execution.status}: ${outcome.execution.error ?? ''}`
+      );
+      return 1;
+    }
+    return 0;
+  } finally {
+    process.removeListener('SIGINT', onSignal);
+    process.removeListener('SIGTERM', onSignal);
+  }
+}
+
+const collect = (value: string, previous: string[] = []) => [...previous, value];
+
+/** Register `restura workflow run <target> [workflow-id]` (Arazzo file or OWS workspace). */
 export function registerWorkflowCommand(program: Command): void {
   program
     .command('workflow')
-    .description('Discover and run a validated OWS workflow from an OpenCollection workspace')
+    .description(
+      'Run an Arazzo workflow file, or a validated OWS workflow from an OpenCollection workspace'
+    )
     .command('run')
-    .description('Run a binding-only OWS workflow')
-    .argument('<workspace>', 'OpenCollection workspace directory containing opencollection.yml')
-    .argument('<workflow-id>', 'Portable workflow artifact identifier')
-    .option('--env <file>', 'Path to env file (json or yaml)')
+    .description(
+      'Run an Arazzo 1.0/1.1 workflow (target is a .yaml/.json file) or a binding-only OWS workflow (target is a workspace directory)'
+    )
+    .argument('<target>', 'Arazzo Description file, or OpenCollection workspace directory')
+    .argument('[workflow-id]', 'Workflow to run (optional for a one-workflow Arazzo file)')
+    .option('--env <file>', 'OWS: path to env file (json or yaml)')
+    .option('--input <file>', 'Arazzo: workflow inputs (json or yaml object)')
+    .option(
+      '--server <name=url>',
+      'Arazzo: base or broker URL for a source (repeatable; name or name.server)',
+      collect
+    )
+    .option(
+      '--source <name=location>',
+      'Arazzo: replace a source description location (repeatable)',
+      collect
+    )
+    .option(
+      '-r, --reporter <names>',
+      'Arazzo: reporters (tui, live, json, junit, html; comma-separated)'
+    )
+    .option('-o, --output <path>', 'Arazzo: output path for a single file reporter')
+    .option(
+      '--reporter-output <name=path>',
+      'Arazzo: per-reporter output path (repeatable)',
+      collect
+    )
+    .option('--outputs <file>', 'Arazzo: write the workflow outputs as JSON to this file')
     .option('--timeout <ms>', 'Workflow timeout cap', '30000')
     .option('--allow-localhost', 'Permit localhost / 127.0.0.1 targets (off by default)', false)
     .option(
@@ -81,12 +235,24 @@ export function registerWorkflowCommand(program: Command): void {
       false
     )
     .option('--allow-mutations', 'Permit saved GraphQL mutation calls (off by default)', false)
-    .action(async (workspace: string, workflowId: string, opts: OwsWorkflowCommandOpts) => {
-      try {
-        process.exitCode = await executeOwsWorkflowCommand(workspace, workflowId, opts);
-      } catch (error) {
-        console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
-        process.exitCode = 2;
+    .action(
+      async (
+        target: string,
+        workflowId: string | undefined,
+        opts: OwsWorkflowCommandOpts & ArazzoWorkflowCommandOpts
+      ) => {
+        try {
+          const info = await stat(target);
+          if (info.isFile()) {
+            process.exitCode = await executeArazzoWorkflowCommand(target, workflowId, opts);
+            return;
+          }
+          if (!workflowId) throw new Error('An OWS workspace run needs a <workflow-id>.');
+          process.exitCode = await executeOwsWorkflowCommand(target, workflowId, opts);
+        } catch (error) {
+          console.error(`✗ ${error instanceof Error ? error.message : String(error)}`);
+          process.exitCode = 2;
+        }
       }
-    });
+    );
 }

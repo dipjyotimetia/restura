@@ -126,6 +126,8 @@ export interface ExecuteOptions {
   sseDurationMs?: number;
   /** SSE: stop early after this many events. Default unbounded within duration. */
   sseMaxEvents?: number;
+  /** SSE: called for every kept event as it arrives (Arazzo receive steps). */
+  sseOnEvent?: (event: StreamEvent) => void;
   /** WebSocket: max time to hold the socket open (ms). Default 5000. */
   wsDurationMs?: number;
   /** WebSocket: stop early after this many incoming messages. Default unbounded within duration. */

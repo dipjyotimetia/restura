@@ -93,7 +93,9 @@ export async function executeSse(
   const recordEvent = (ev: { event?: string; data: string }): boolean => {
     const name = sseEventName(ev.event);
     if (keepEvent && !keepEvent(name)) return false;
-    events.push({ event: name, data: ev.data, timestamp: Date.now() });
+    const event = { event: name, data: ev.data, timestamp: Date.now() };
+    events.push(event);
+    opts.sseOnEvent?.(event);
     return true;
   };
 

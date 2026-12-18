@@ -427,7 +427,9 @@ export function runExitCode(result: RunResult, opts: Pick<RunOpts, 'failOnSkip'>
  *   1. `--reporter-output <name>=<path>` (preferred for multi-reporter)
  *   2. `--output <path>` (legacy single-reporter shorthand)
  */
-export function buildReporters(opts: RunOpts): Reporter {
+export function buildReporters(
+  opts: Pick<RunOpts, 'reporter' | 'output' | 'reporterOutput'>
+): Reporter {
   // Default reporter is TTY-aware: the live dashboard in an interactive
   // terminal, plain lines otherwise (piped output / CI logs).
   const spec = opts.reporter ?? (interactive ? 'tui' : 'live');
