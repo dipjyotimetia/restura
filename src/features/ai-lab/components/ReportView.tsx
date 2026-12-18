@@ -1,13 +1,16 @@
 import { serializeContentBlocks } from '@shared/agent-lab';
 import { BarChart3, Trash2 } from 'lucide-react';
 import { useMemo } from 'react';
+import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
 import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { downloadBlob } from '@/lib/shared/file-utils';
 import { computeElo } from '../lib/elo';
+import { modelKey } from '../lib/modelOptions';
 import { newestFirst } from '../lib/newestFirst';
+import { failureNote, REGRESSION_DATASET_NAME, withRegressionCase } from '../lib/regressionCase';
 import { formatReliability, METRIC_HELP } from '../lib/reliabilityFormat';
 import { runToCsv, runToJson, runToMarkdown } from '../lib/reportExport';
 import { useAgentRunLiveStore } from '../run-engine/agentRunService';
@@ -16,10 +19,17 @@ import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { useArenaStore } from '../store/useArenaStore';
 import { useEvalRunStore } from '../store/useEvalRunStore';
+import type { DatasetCase, EvalCellResult, EvalRun } from '../types';
 import { EmptyState } from './EmptyState';
 import { ReportMatrix } from './ReportMatrix';
 import { ReportRunList } from './ReportRunList';
-import { judgeStats, ReportSummary, statsByModel, statsBySplit } from './ReportSummary';
+import {
+  judgeStats,
+  labelForModel,
+  ReportSummary,
+  statsByModel,
+  statsBySplit,
+} from './ReportSummary';
 import { StatusChip } from './StatusChip';
 
 // Preserved export for the focused aggregation tests and downstream consumers.
@@ -331,6 +341,23 @@ export function ReportView() {
   const runReports = useAiLabStore((s) => s.runReports);
   const liveAgentReport = useAgentRunLiveStore((s) => s.completedReport);
   const removeRunReport = useAiLabStore((s) => s.removeRunReport);
+  const upsertDataset = useAiLabStore((s) => s.upsertDataset);
+  const saveRegression = (run: EvalRun, cell: EvalCellResult, source: DatasetCase) => {
+    const existing = Object.values(useAiLabStore.getState().datasets).find(
+      (dataset) => dataset.name === REGRESSION_DATASET_NAME
+    );
+    const next = withRegressionCase(
+      existing,
+      source,
+      failureNote(cell, labelForModel(run, modelKey(cell.modelRef)))
+    );
+    if (!next) {
+      toast.info('This case is already in Regression cases.');
+      return;
+    }
+    upsertDataset(next);
+    toast.success(`Saved to ${REGRESSION_DATASET_NAME} (${next.cases.length} cases).`);
+  };
   const evalSorted = useMemo(() => newestFirst(runs), [runs]);
   const sorted = useMemo(() => {
     const persisted = Object.values(runReports);
@@ -446,6 +473,7 @@ export function ReportView() {
                 stats={sortedStats}
                 drillCaseId={drillCaseId}
                 onDrillCaseChange={setDrillCaseId}
+                onSaveRegression={(cell, source) => saveRegression(active, cell, source)}
               />
             </ReportSummary>
           ) : (

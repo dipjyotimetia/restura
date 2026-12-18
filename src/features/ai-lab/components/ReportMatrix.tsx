@@ -5,7 +5,7 @@ import { Floater } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { modelKey } from '../lib/modelOptions';
 import { summarizeVars } from '../lib/summarizeVars';
-import type { Dataset, EvalCellResult, EvalRun } from '../types';
+import type { Dataset, DatasetCase, EvalCellResult, EvalRun } from '../types';
 import { CompletionBadges } from './CompletionBadges';
 import { labelForModel, type ModelStats } from './ReportSummary';
 import { VerdictChip } from './VerdictChip';
@@ -16,6 +16,8 @@ interface ReportMatrixProps {
   stats: ModelStats[];
   drillCaseId: string | null;
   onDrillCaseChange: (caseId: string | null) => void;
+  /** Save a failed cell's case to the regression dataset. */
+  onSaveRegression?: (cell: EvalCellResult, source: DatasetCase) => void;
 }
 
 /** Case-by-model verdict matrix and the selected case's result cards. */
@@ -25,6 +27,7 @@ export function ReportMatrix({
   stats,
   drillCaseId,
   onDrillCaseChange,
+  onSaveRegression,
 }: ReportMatrixProps) {
   const caseIds = useMemo(() => {
     const seen: string[] = [];
@@ -179,6 +182,23 @@ export function ReportMatrix({
                     cell.output || <span className="text-sp-muted">(empty)</span>
                   )}
                 </div>
+                {onSaveRegression &&
+                  !cell.passed &&
+                  !cell.notEvaluated &&
+                  caseById.get(cell.caseId) && (
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      className="self-start"
+                      title="Copy this case into the Regression cases dataset so later runs re-check it"
+                      onClick={() => {
+                        const source = caseById.get(cell.caseId);
+                        if (source) onSaveRegression(cell, source);
+                      }}
+                    >
+                      Save as regression case
+                    </Button>
+                  )}
                 {cell.scores.length > 0 && (
                   <div className="space-y-1 border-t border-sp-line pt-1.5">
                     {cell.scores.map((score, index) => (
