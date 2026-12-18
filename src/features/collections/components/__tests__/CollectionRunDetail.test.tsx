@@ -199,7 +199,7 @@ describe('CollectionRunDetail', () => {
         req({ itemId: 'changed', httpStatus: 200, durationMs: 10 }),
         req({ itemId: 'changedNoStatus', httpStatus: undefined, status: 'failed' }),
       ],
-      { scopeName: 'Yesterday' }
+      { scopeName: 'Yesterday', id: 'run-0' }
     );
     render(<CollectionRunDetail run={current} onClose={vi.fn()} comparisonRun={previous} />);
     expect(screen.getByText(/Comparing with Yesterday/)).toBeTruthy();
@@ -207,6 +207,9 @@ describe('CollectionRunDetail', () => {
     expect(screen.getByText('Changed: 200 → 500 · 20ms latency delta')).toBeTruthy();
     expect(screen.getByText('Changed: - → - · -12ms latency delta')).toBeTruthy();
     expect(screen.getByText('No matching request in comparison run.')).toBeTruthy();
+    const summary = screen.getByRole('region', { name: 'What changed between the runs' });
+    expect(summary.textContent).toContain('1 request started failing');
+    expect(summary.textContent).toContain('ran only in the newer run');
   });
 
   it('calls onClose when the dialog is dismissed', () => {
