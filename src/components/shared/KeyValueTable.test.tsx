@@ -128,10 +128,11 @@ describe('KeyValueTable add-row line and the send shortcut', () => {
     const user = userEvent.setup();
     render(<Harness initial={[]} headers />);
     const key = screen.getByLabelText('New entry key');
-    await user.type(key, 'X-Debug');
+    // "Acc" matches Accept and friends, so the suggestion list is open.
+    await user.type(key, 'Acc');
     await user.keyboard('{Control>}{Enter}{/Control}');
     await vi.waitFor(() => expect(sends).toHaveLength(1));
-    expect(sends[0]?.map((r) => r.key)).toEqual(['X-Debug']);
+    expect(sends[0]?.map((r) => r.key)).toEqual(['Acc']);
     expect(key).toHaveValue('');
   });
 

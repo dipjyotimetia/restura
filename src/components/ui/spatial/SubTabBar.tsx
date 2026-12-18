@@ -169,7 +169,7 @@ export function SubTabBar<T extends string>({
                       ? 'bg-[var(--sp-accent-glow-33)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
-                  style={selected ? { color: onTintText('var(--sp-accent)') } : undefined}
+                  style={selected ? { color: onTintText('var(--sp-accent-ink)') } : undefined}
                 >
                   {t.count}
                 </span>
@@ -182,7 +182,7 @@ export function SubTabBar<T extends string>({
                       ? 'bg-[var(--sp-accent-glow-15)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
                   )}
-                  style={selected ? { color: onTintText('var(--sp-accent)') } : undefined}
+                  style={selected ? { color: onTintText('var(--sp-accent-ink)') } : undefined}
                 >
                   {t.badge}
                 </span>

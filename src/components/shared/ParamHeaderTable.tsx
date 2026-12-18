@@ -74,6 +74,8 @@ const GHOST_FIELDS = [
 ] as const;
 
 const COLUMN_LABELS = ['KEY', 'VALUE', 'DESCRIPTION'] as const;
+/** How long a held Cmd/Ctrl+Enter waits for its committed row before it is dropped. */
+const PENDING_SEND_TTL_MS = 1000;
 
 /**
  * Key/value table (params, headers, metadata): toggle, key, value and
@@ -177,7 +179,7 @@ export function ParamHeaderTable({
         target: e.target,
         ctrlKey: e.ctrlKey,
         metaKey: e.metaKey,
-        expires: Date.now() + 1000,
+        expires: Date.now() + PENDING_SEND_TTL_MS,
       };
       commitDraft(false);
       return;
