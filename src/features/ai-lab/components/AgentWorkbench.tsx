@@ -263,7 +263,7 @@ export function AgentWorkbench() {
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h2 className="text-sp-12 font-semibold">Agent suites</h2>
-            <p className="text-sp-9 text-sp-muted">Portable regression specs</p>
+            <p className="text-sp-11 text-sp-muted">Portable regression specs</p>
           </div>
           <Button
             size="sm"
@@ -287,7 +287,7 @@ export function AgentWorkbench() {
               className="w-full rounded-sp-btn px-2 py-2 text-left text-sp-11 hover:bg-sp-hover"
             >
               <span className="block truncate font-medium">{suite.name}</span>
-              <span className="text-sp-9 text-sp-muted">
+              <span className="text-sp-11 text-sp-muted">
                 {suite.tasks.length} tasks · {suite.trials} trials
               </span>
             </button>
@@ -299,7 +299,7 @@ export function AgentWorkbench() {
           <Bot className="h-4 w-4 text-sp-accent" />
           <div className="mr-auto">
             <h2 className="text-sp-14 font-semibold">Agent Workbench</h2>
-            <p className="text-sp-10 text-sp-muted">
+            <p className="text-sp-11 text-sp-muted">
               Models, MCP/tools, budgets, trials, graders and approvals in one versioned suite.
             </p>
           </div>
@@ -398,13 +398,13 @@ export function AgentWorkbench() {
               onExport={exportSuite}
             />
           ) : (
-            <p className="mt-3 text-sp-10 text-destructive">
+            <p className="mt-3 text-sp-11 text-destructive">
               Fix expert JSON to resume guided editing.
             </p>
           )}
         </div>
         <details className="min-h-0 flex-1 rounded-sp-card border border-sp-line bg-sp-surface-lo">
-          <summary className="cursor-pointer px-3 py-2 text-sp-10 font-medium text-sp-muted">
+          <summary className="cursor-pointer px-3 py-2 text-sp-11 font-medium text-sp-muted">
             Advanced JSON · schema-validated portable suite
           </summary>
           <textarea
@@ -419,12 +419,12 @@ export function AgentWorkbench() {
           <div className="mb-2 flex items-baseline justify-between gap-3">
             <div>
               <h3 className="text-sp-11 font-semibold">Selected grounding</h3>
-              <p className="text-sp-9 text-sp-muted">
+              <p className="text-sp-11 text-sp-muted">
                 Only these sanitized collection summaries or MCP catalogs are added as model
                 evidence.
               </p>
             </div>
-            <span className="text-sp-9 text-sp-muted">{selectedGrounding.size} selected</span>
+            <span className="text-sp-11 text-sp-muted">{selectedGrounding.size} selected</span>
           </div>
           <div className="flex flex-wrap gap-2">
             {collections.map((collection) => (
@@ -448,13 +448,13 @@ export function AgentWorkbench() {
               </Button>
             ))}
             {collections.length === 0 && Object.keys(mcpConnections).length === 0 && (
-              <span className="text-sp-9 text-sp-muted">
+              <span className="text-sp-11 text-sp-muted">
                 Create a collection or MCP connection to make it available for grounding.
               </span>
             )}
           </div>
         </div>
-        <div className="mt-2 truncate text-sp-10 text-sp-muted" role="status">
+        <div className="mt-2 truncate text-sp-11 text-sp-muted" role="status">
           {running || completedReport || runStatus !== 'Ready' ? runStatus : message}
           {telemetryStatus ? ` · ${telemetryStatus}` : ''}
           {persistenceError ? ` · ${persistenceError}` : ''}
@@ -521,7 +521,7 @@ function GuidedStep({
   if (step === 'task') {
     return (
       <div className="mt-3 grid gap-3 md:grid-cols-2">
-        <label className="text-sp-10 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           Suite name
           <input
             aria-label="Suite name"
@@ -530,7 +530,7 @@ function GuidedStep({
             className="mt-1 w-full rounded-sp-btn border border-sp-line bg-sp-bg px-2 py-1.5 text-sp-11 text-sp-text"
           />
         </label>
-        <label className="text-sp-10 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           Agent instructions
           <textarea
             aria-label="Agent instructions"
@@ -551,7 +551,7 @@ function GuidedStep({
   }
   if (step === 'model') {
     return (
-      <p className="mt-3 text-sp-10 text-sp-muted">
+      <p className="mt-3 text-sp-11 text-sp-muted">
         Primary model: {agent.model.providerId}/{agent.model.model}. Configure provider credentials
         in Models; suites never contain inline credentials.
       </p>
@@ -559,7 +559,7 @@ function GuidedStep({
   }
   if (step === 'tools') {
     return (
-      <p className="mt-3 text-sp-10 text-sp-muted">
+      <p className="mt-3 text-sp-11 text-sp-muted">
         Configure saved request and MCP tool sources below, then select only sanitized grounding
         evidence needed for this task.
       </p>
@@ -567,7 +567,7 @@ function GuidedStep({
   }
   if (step === 'checks') {
     return (
-      <div className="mt-3 flex items-center justify-between gap-3 text-sp-10 text-sp-muted">
+      <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
         <div className="space-y-2">
           <span>
             Current limits: {agent.limits.maxSteps} steps · {agent.limits.maxWallTimeMs}ms wall time
@@ -629,7 +629,7 @@ function GuidedStep({
     );
   }
   return (
-    <div className="mt-3 flex items-center justify-between gap-3 text-sp-10 text-sp-muted">
+    <div className="mt-3 flex items-center justify-between gap-3 text-sp-11 text-sp-muted">
       <span>
         Review the generated portable schema before committing it. Sensitive tools remain
         approval-gated outside explicit read-only CI manifests.

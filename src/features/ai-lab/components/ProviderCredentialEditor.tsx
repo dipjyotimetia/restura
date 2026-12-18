@@ -92,7 +92,7 @@ export function ConnectProviderEditor({
     <Floater radius="panel" elevation="float" className="mb-3 space-y-3 bg-sp-surface p-3">
       <div>
         <h3 className="text-sp-12 font-semibold text-sp-text">Connect a provider</h3>
-        <p className="mt-0.5 text-sp-10 text-sp-muted">
+        <p className="mt-0.5 text-sp-11 text-sp-muted">
           Restura tests the connection and imports its models before saving.
         </p>
       </div>
@@ -158,7 +158,7 @@ export function ConnectProviderEditor({
                     : 'sk-…'
           }
         />
-        <p className="text-sp-10 text-sp-muted">
+        <p className="text-sp-11 text-sp-muted">
           Stored in your OS keychain after connection succeeds.
         </p>
       </div>

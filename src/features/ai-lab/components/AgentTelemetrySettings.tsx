@@ -97,12 +97,12 @@ export function AgentTelemetrySettings() {
   return (
     <details className="mt-3 rounded-sp-card border border-sp-line bg-sp-surface-lo p-3">
       <summary className="cursor-pointer text-sp-11 font-semibold">Agent telemetry</summary>
-      <p className="mt-1 text-sp-9 text-sp-muted">
+      <p className="mt-1 text-sp-11 text-sp-muted">
         Model/tool metadata and aggregate scores only. Prompts, responses, URLs, bodies, headers and
         errors stay local.
       </p>
       <div className="mt-3 grid gap-2 sm:grid-cols-2">
-        <label className="text-sp-9 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           Target
           <select
             value={target}
@@ -113,7 +113,7 @@ export function AgentTelemetrySettings() {
             <option value="otlp">Generic OTLP/HTTP</option>
           </select>
         </label>
-        <label className="text-sp-9 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           Environment
           <input
             value={environment}
@@ -121,7 +121,7 @@ export function AgentTelemetrySettings() {
             className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
           />
         </label>
-        <label className="text-sp-9 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           {target === 'langfuse' ? 'Langfuse base URL' : 'OTLP traces endpoint'}
           <input
             value={endpoint}
@@ -129,7 +129,7 @@ export function AgentTelemetrySettings() {
             className="mt-1 w-full rounded border border-sp-line bg-sp-bg p-1.5 text-sp-11 text-sp-text"
           />
         </label>
-        <label className="text-sp-9 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           Sample rate (0–1)
           <input
             value={sampleRate}
@@ -139,7 +139,7 @@ export function AgentTelemetrySettings() {
           />
         </label>
         {target === 'langfuse' && (
-          <label className="text-sp-9 text-sp-muted">
+          <label className="text-sp-11 text-sp-muted">
             Public key
             <input
               value={publicKey}
@@ -148,7 +148,7 @@ export function AgentTelemetrySettings() {
             />
           </label>
         )}
-        <label className="text-sp-9 text-sp-muted">
+        <label className="text-sp-11 text-sp-muted">
           {target === 'langfuse' ? 'Secret key' : 'Bearer token (optional)'}
           <input
             value={secret}
@@ -172,7 +172,7 @@ export function AgentTelemetrySettings() {
         >
           Disable
         </Button>
-        <span className="text-sp-9 text-sp-muted">{message}</span>
+        <span className="text-sp-11 text-sp-muted">{message}</span>
       </div>
     </details>
   );

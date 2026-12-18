@@ -233,7 +233,7 @@ function AgentReportDetail({
             ))}
             <details>
               <summary className="cursor-pointer text-sp-11 text-sp-muted">Trace events</summary>
-              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-10 text-sp-text">
+              <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
                 {result.trace.events
                   .map((event) => `${event.timestamp} · ${event.type} · ${JSON.stringify(event)}`)
                   .join('\n')}

@@ -13,6 +13,7 @@ import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
 import { hasCapability } from '@/lib/shared/capabilityHere';
+import { isModalOpen } from '@/lib/shared/modal';
 import { getPlatform, isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { useAiLabStore } from '../store/useAiLabStore';
@@ -83,6 +84,8 @@ export default function AiLabWorkspace() {
         (target instanceof HTMLElement && target.isContentEditable)
       )
         return;
+      // A tab switch behind an open dialog unmounts the view the dialog edits.
+      if (isModalOpen()) return;
       if (event.altKey && !event.metaKey && !event.ctrlKey) {
         // Match on the physical key: macOS Option+digit yields '¡', '™', … in event.key.
         const next = TAB_KEYS[event.code];
@@ -155,7 +158,7 @@ export default function AiLabWorkspace() {
             aria-label="AI Lab sections"
             className="flex w-44 shrink-0 flex-col border-r border-sp-line bg-sp-surface-lo p-2 max-[1000px]:w-14"
           >
-            <div className="mb-2 px-2 pt-1 text-sp-9 font-semibold text-sp-dim max-[1000px]:sr-only">
+            <div className="mb-2 px-2 pt-1 text-sp-11 font-semibold text-sp-dim max-[1000px]:sr-only">
               Workbench
             </div>
             <div className="space-y-1">
@@ -191,12 +194,12 @@ export default function AiLabWorkspace() {
                     <Icon className={cn('h-4 w-4 shrink-0', active && 'text-sp-accent')} />
                     <span className="min-w-0 flex-1 max-[1000px]:hidden">
                       <span className="block truncate text-sp-12 font-medium">{item.label}</span>
-                      <span className="block truncate text-sp-9 text-sp-dim">
+                      <span className="block truncate text-sp-11 text-sp-dim">
                         {item.description}
                       </span>
                     </span>
                     {count > 0 && (
-                      <span className="rounded-full bg-sp-surface-hi px-1.5 py-0.5 text-sp-9 tabular-nums text-sp-muted max-[1000px]:hidden">
+                      <span className="rounded-full bg-sp-surface-hi px-1.5 py-0.5 text-sp-11 tabular-nums text-sp-muted max-[1000px]:hidden">
                         {count}
                       </span>
                     )}
@@ -206,9 +209,9 @@ export default function AiLabWorkspace() {
             </div>
 
             <div className="mt-auto border-t border-sp-line px-2 pt-2 max-[1000px]:hidden">
-              <div className="text-sp-9 font-semibold text-sp-dim">Now viewing</div>
+              <div className="text-sp-11 font-semibold text-sp-dim">Now viewing</div>
               <div className="mt-1 text-sp-11 font-medium text-sp-text">{current.label}</div>
-              <div className="text-sp-9 text-sp-muted">{current.description}</div>
+              <div className="text-sp-11 text-sp-muted">{current.description}</div>
             </div>
           </nav>
 
@@ -245,7 +248,7 @@ function ReadinessButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center gap-1.5 rounded-full border border-sp-line bg-sp-surface-lo px-2 py-1 text-sp-9 text-sp-muted hover:border-sp-line-strong hover:text-sp-text"
+      className="flex items-center gap-1.5 rounded-full border border-sp-line bg-sp-surface-lo px-2 py-1 text-sp-11 text-sp-muted hover:border-sp-line-strong hover:text-sp-text"
     >
       <span
         className={cn('h-1.5 w-1.5 rounded-full', ready ? 'bg-success' : 'bg-sp-dim')}
