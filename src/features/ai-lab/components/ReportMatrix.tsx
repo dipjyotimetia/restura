@@ -6,6 +6,7 @@ import { cn } from '@/lib/shared/utils';
 import { modelKey } from '../lib/modelOptions';
 import { summarizeVars } from '../lib/summarizeVars';
 import type { Dataset, EvalCellResult, EvalRun } from '../types';
+import { CompletionBadges } from './CompletionBadges';
 import { labelForModel, type ModelStats } from './ReportSummary';
 import { VerdictChip } from './VerdictChip';
 
@@ -157,6 +158,10 @@ export function ReportMatrix({
                   </span>
                   <VerdictChip passed={cell.passed} notEvaluated={cell.notEvaluated} />
                 </div>
+                <CompletionBadges
+                  stopReason={cell.stopReason}
+                  cacheReadTokens={cell.usage?.cacheReadTokens}
+                />
                 {cell.executed && (
                   <div className="text-sp-11 text-sp-muted">
                     HTTP {cell.executed.status} · {Math.round(cell.executed.latencyMs)}ms
@@ -164,7 +169,12 @@ export function ReportMatrix({
                 )}
                 <div className="max-h-40 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
                   {cell.error ? (
-                    <span className="text-destructive">{cell.error}</span>
+                    <>
+                      <span className="text-destructive">{cell.error}</span>
+                      {cell.output ? (
+                        <span className="mt-1 block text-sp-muted">{cell.output}</span>
+                      ) : null}
+                    </>
                   ) : (
                     cell.output || <span className="text-sp-muted">(empty)</span>
                   )}

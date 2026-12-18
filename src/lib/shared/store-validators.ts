@@ -216,7 +216,17 @@ const UsageSchema = z.object({
   completionTokens: z.number(),
   estimatedCostUSD: z.number(),
   costUnknown: z.boolean().optional(),
+  cacheReadTokens: z.number().optional(),
 });
+
+const StopReasonSchema = z.enum([
+  'end',
+  'max_tokens',
+  'tool_use',
+  'refusal',
+  'content_filter',
+  'other',
+]);
 
 const ChatMessageSchema = z.object({
   id: z.string(),
@@ -225,6 +235,7 @@ const ChatMessageSchema = z.object({
   status: z.enum(['streaming', 'done', 'error']),
   errorMessage: z.string().optional(),
   usage: UsageSchema.optional(),
+  stopReason: StopReasonSchema.optional(),
   contextRef: ContextRefSchema.optional(),
   rawMode: z.boolean().optional(),
   createdAt: z.number(),
@@ -526,7 +537,14 @@ const EvalCellResultSchema = z.object({
   ok: z.boolean(),
   error: z.string().optional(),
   latencyMs: z.number(),
-  usage: z.object({ promptTokens: z.number(), completionTokens: z.number() }).optional(),
+  usage: z
+    .object({
+      promptTokens: z.number(),
+      completionTokens: z.number(),
+      cacheReadTokens: z.number().optional(),
+    })
+    .optional(),
+  stopReason: StopReasonSchema.optional(),
   cost: z.number().nullable(),
   scores: z.array(ScoreResultSchema),
   passed: z.boolean(),

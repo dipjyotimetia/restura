@@ -1,5 +1,6 @@
+import { isIncompleteStop, stopReasonLabel } from '@shared/protocol/ai/types';
 import { Check, Copy, RotateCcw } from 'lucide-react';
-import { memo, useState } from 'react';
+import { memo, useDeferredValue, useState } from 'react';
 import MarkdownPreview from '@/components/shared/MarkdownPreview';
 import type { ChatMessage } from '@/features/ai/store';
 import { cn } from '@/lib/shared';
@@ -13,10 +14,16 @@ interface Props {
 function MessageImpl({ message, onRetry }: Props) {
   const isUser = message.role === 'user';
   const [copied, setCopied] = useState(false);
-  // Finished assistant replies render as markdown (react-markdown escapes raw
-  // HTML — no rehype-raw); streaming text stays plain so partial markup
-  // doesn't re-parse on every delta.
-  const asMarkdown = !isUser && message.status !== 'streaming' && message.text.length > 0;
+  // Assistant replies render as markdown (react-markdown escapes raw HTML —
+  // no rehype-raw) while they stream too, so the reply does not jump from
+  // plain text to formatted text when it finishes. The deferred value lets
+  // React skip intermediate parses when deltas arrive faster than it renders.
+  const deferredText = useDeferredValue(message.text);
+  const asMarkdown = !isUser && message.text.length > 0;
+  const incomplete =
+    message.stopReason !== undefined && isIncompleteStop(message.stopReason)
+      ? stopReasonLabel(message.stopReason)
+      : null;
 
   const copy = () => {
     void navigator.clipboard?.writeText(message.text).then(
@@ -39,7 +46,10 @@ function MessageImpl({ message, onRetry }: Props) {
         )}
       >
         {asMarkdown ? (
-          <MarkdownPreview source={message.text} untrusted />
+          <MarkdownPreview
+            source={message.status === 'streaming' ? deferredText : message.text}
+            untrusted
+          />
         ) : (
           message.text ||
           (message.status === 'streaming' ? (
@@ -48,6 +58,14 @@ function MessageImpl({ message, onRetry }: Props) {
         )}
         {message.status === 'error' && message.errorMessage && (
           <div className="mt-2 text-xs text-destructive">{message.errorMessage}</div>
+        )}
+        {message.status === 'done' && incomplete && (
+          <div role="note" className="mt-2 text-xs text-warning">
+            {incomplete}.{' '}
+            {message.stopReason === 'max_tokens'
+              ? 'The reply is incomplete: ask it to continue, or retry with a shorter request.'
+              : 'Rephrase the request or try another model.'}
+          </div>
         )}
       </div>
       {!isUser && message.status !== 'streaming' && (message.text || onRetry) && (
@@ -89,6 +107,9 @@ function MessageImpl({ message, onRetry }: Props) {
               {message.usage.costUnknown
                 ? 'cost unknown'
                 : `$${message.usage.estimatedCostUSD.toFixed(4)}`}
+              {message.usage.cacheReadTokens
+                ? ` · ${message.usage.cacheReadTokens.toLocaleString()} cached`
+                : ''}
             </span>
           )}
           <span>AI can be wrong — verify before acting.</span>

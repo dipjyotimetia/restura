@@ -1,4 +1,5 @@
 import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
+import type { StopReason } from '@shared/protocol/ai/types';
 import { Check, Copy, Maximize2, Minimize2, Play, Save, Sparkles, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -30,6 +31,7 @@ import { extractVars, renderTemplate } from '../lib/promptTemplate';
 import { StreamRunGuard } from '../lib/streamRunGuard';
 import { useAiLabStore } from '../store/useAiLabStore';
 import { useAiLabUiStore } from '../store/useAiLabUiStore';
+import { CompletionBadges } from './CompletionBadges';
 import { EmptyState } from './EmptyState';
 import { ModelChecklist } from './ModelChecklist';
 import { StatusChip } from './StatusChip';
@@ -43,6 +45,8 @@ interface CellState {
   error?: string;
   promptTokens?: number;
   completionTokens?: number;
+  cacheReadTokens?: number;
+  stopReason?: StopReason;
   cost?: number | null;
 }
 
@@ -272,10 +276,15 @@ export function Playground() {
                         ...cell,
                         promptTokens: ev.usage.promptTokens,
                         completionTokens: ev.usage.completionTokens,
+                        ...(ev.usage.cacheReadTokens
+                          ? { cacheReadTokens: ev.usage.cacheReadTokens }
+                          : {}),
                         cost,
                       },
                     };
                   }
+                  if (ev.type === 'stop')
+                    return { ...prev, [m.key]: { ...cell, stopReason: ev.reason } };
                   if (ev.type === 'error')
                     return { ...prev, [m.key]: { ...cell, status: 'error', error: ev.message } };
                   return prev;
@@ -480,6 +489,10 @@ export function Playground() {
                           {m.label}
                         </span>
                         <span className="flex shrink-0 items-center gap-1">
+                          <CompletionBadges
+                            stopReason={cell.stopReason}
+                            cacheReadTokens={cell.cacheReadTokens}
+                          />
                           <StatusChip state={cell.status} />
                           <Button
                             variant="ghost"

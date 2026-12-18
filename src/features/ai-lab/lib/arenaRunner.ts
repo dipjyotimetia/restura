@@ -4,6 +4,7 @@
 // cancellation shape. Model calls cross IPC via completeLlm; the comparison
 // algorithm lives in the shared runPairwiseJudge.
 import { type JudgeComplete, runPairwiseJudge } from '@shared/protocol/ai/judge';
+import { isIncompleteStop, stopReasonLabel } from '@shared/protocol/ai/types';
 import { completeWithRetry } from '@/lib/shared/completeRetry';
 import type { AiLabProviderConfig, ArenaRunStatus, Dataset, ModelRef } from '../types';
 import { runPool } from './concurrencyPool';
@@ -147,8 +148,13 @@ async function runArenaPhases(
             ),
           { signal }
         );
-        if (completion.ok) outputs[t.caseId]![key] = completion.text;
-        else failures[t.caseId]![key] = completion.error?.message ?? 'completion failed';
+        if (!completion.ok)
+          failures[t.caseId]![key] = completion.error?.message ?? 'completion failed';
+        // A cut-off, refused or filtered answer is not comparable: the judge
+        // would rank a truncation against a full answer. Same rule as evals.
+        else if (completion.stopReason && isIncompleteStop(completion.stopReason))
+          failures[t.caseId]![key] = stopReasonLabel(completion.stopReason);
+        else outputs[t.caseId]![key] = completion.text;
       } catch (e) {
         // A call aborted by Stop is a cancellation, not a failed contestant.
         if (signal.aborted) return;

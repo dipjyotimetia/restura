@@ -310,6 +310,39 @@ describe('runArena', () => {
     ]);
   });
 
+  it('marks a match errored when a contestant answer was cut off', async () => {
+    mockComplete.mockImplementation(async (spec: { model: string }) =>
+      spec.model === 'claude'
+        ? { ok: true, text: 'half an ans', toolCalls: [], stopReason: 'max_tokens' }
+        : { ok: true, text: 'answer', toolCalls: [], stopReason: 'end' }
+    );
+
+    const result = await runArena(
+      {
+        dataset: DATASET,
+        models: [
+          { providerConfigId: 'p1', model: 'gpt-4o' },
+          { providerConfigId: 'p2', model: 'claude' },
+        ],
+        judgeModel: { providerConfigId: 'p1', model: 'gpt-4o' },
+        providers: { p1: PROVIDER_A, p2: PROVIDER_B },
+        concurrency: 2,
+      },
+      () => {},
+      new AbortController().signal
+    );
+
+    expect(mockComplete).toHaveBeenCalledTimes(2);
+    expect(result.matches).toEqual([
+      {
+        a: 'p1:gpt-4o',
+        b: 'p2:claude',
+        winner: 'error',
+        error: 'p2:claude: Cut off at the output token limit',
+      },
+    ]);
+  });
+
   it('keeps already-collected matches on the error thrown by a failing run', async () => {
     mockComplete.mockResolvedValue({ ok: true, text: 'answer', toolCalls: [] });
     const onProgress = (p: { phase: string }) => {

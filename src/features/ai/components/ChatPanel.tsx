@@ -1,4 +1,4 @@
-import type { Usage } from '@shared/protocol/ai/types';
+import type { StopReason, Usage } from '@shared/protocol/ai/types';
 import { Bot, Plus, Square, Wand2, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -271,6 +271,7 @@ export function ChatPanel({ onClose }: Props) {
     }
 
     let lastUsage: Usage | undefined;
+    let lastStop: StopReason | undefined;
     let errored = false;
     try {
       for (;;) {
@@ -296,6 +297,8 @@ export function ChatPanel({ onClose }: Props) {
           ]);
         } else if (ev.type === 'usage') {
           lastUsage = ev.usage;
+        } else if (ev.type === 'stop') {
+          lastStop = ev.reason;
         } else if (ev.type === 'error') {
           errored = true;
           useAiChatStore.getState().setMessageError(assistantMsgId, ev.message);
@@ -313,7 +316,7 @@ export function ChatPanel({ onClose }: Props) {
       // providers close without a trailing `[DONE]`; gating finalize on a
       // `done` event left those messages stuck "streaming".
       if (!errored) {
-        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId, lastUsage);
+        useAiChatStore.getState().finalizeAssistantMessage(assistantMsgId, lastUsage, lastStop);
       }
       setStreamingId(null);
       cancelRef.current = null;

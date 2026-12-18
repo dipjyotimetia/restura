@@ -3,7 +3,14 @@
 // The desktop (IPC to Electron main) and `restura eval run` (direct fetch)
 // differ only in the injected EvalModelPort, so both score identically.
 import { type JudgeComplete, runJudge, runPairwiseJudge } from '../protocol/ai/judge';
-import type { AiToolDef, ChatMessageWire, CompletionResult, Usage } from '../protocol/ai/types';
+import {
+  type AiToolDef,
+  type ChatMessageWire,
+  type CompletionResult,
+  isIncompleteStop,
+  stopReasonLabel,
+  type Usage,
+} from '../protocol/ai/types';
 import { completeWithRetry } from './completeRetry';
 import { runPool } from './concurrencyPool';
 import { sameModelRef, selfJudgingMessage } from './judgePolicy';
@@ -220,9 +227,35 @@ async function runCell(
         usage: {
           promptTokens: completion.usage.promptTokens,
           completionTokens: completion.usage.completionTokens,
+          ...(completion.usage.cacheReadTokens
+            ? { cacheReadTokens: completion.usage.cacheReadTokens }
+            : {}),
         },
       }
     : {};
+  const stopPatch =
+    completion.stopReason && completion.stopReason !== 'end'
+      ? { stopReason: completion.stopReason }
+      : {};
+
+  // A cut-off, refused or filtered answer is not the model's answer: grading
+  // it would score a truncation as a wrong answer (or a refusal as a pass for
+  // a "must not contain" check). Keep the partial text, fail the cell, and say
+  // why, so the fix (raise the output cap, reword the prompt) is obvious.
+  if (completion.stopReason && isIncompleteStop(completion.stopReason)) {
+    return {
+      ...base,
+      ok: true,
+      output: completion.text,
+      latencyMs,
+      cost,
+      ...usagePatch,
+      ...stopPatch,
+      error: stopReasonLabel(completion.stopReason),
+      scores: [],
+      passed: false,
+    };
+  }
 
   // http-exec target: parse a request out of the completion and execute it. The
   // executed response (status + body) becomes the scoring input; the model prose
@@ -326,6 +359,7 @@ async function runCell(
     latencyMs,
     cost,
     ...usagePatch,
+    ...stopPatch,
     ...(executed ? { executed } : {}),
     scores,
     // A cell with no scorers is "not evaluated", not a pass — otherwise a

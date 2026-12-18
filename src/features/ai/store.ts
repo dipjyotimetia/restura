@@ -1,4 +1,4 @@
-import type { ChatProvider, Provider } from '@shared/protocol/ai/types';
+import type { ChatProvider, Provider, StopReason } from '@shared/protocol/ai/types';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -41,7 +41,11 @@ export interface ChatMessage {
     estimatedCostUSD: number;
     /** No price entry for the model: the cost is unknown, not $0. */
     costUnknown?: boolean;
+    /** Prompt tokens served from the provider's cache. */
+    cacheReadTokens?: number;
   };
+  /** Why the model stopped, when it was not a normal end of turn. */
+  stopReason?: StopReason;
   contextRef?: ContextRef;
   rawMode?: boolean;
   createdAt: number;
@@ -115,7 +119,11 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   appendUserMessage: (text: string, ref: ContextRef, rawMode: boolean) => string;
   appendAssistantPlaceholder: () => string;
   appendAssistantDelta: (id: string, delta: string) => void;
-  finalizeAssistantMessage: (id: string, usage?: ChatMessage['usage']) => void;
+  finalizeAssistantMessage: (
+    id: string,
+    usage?: ChatMessage['usage'],
+    stopReason?: StopReason
+  ) => void;
   setMessageError: (id: string, error: string) => void;
   /** Drop a message and everything after it in its conversation (used by Retry). */
   truncateMessagesFrom: (id: string) => void;
@@ -341,7 +349,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
-      finalizeAssistantMessage: (id, usage) =>
+      finalizeAssistantMessage: (id, usage, stopReason) =>
         set((s) => {
           const conv = findConversationByMessageId(s.conversations, id);
           if (!conv) return s;
@@ -351,7 +359,14 @@ export const useAiChatStore = create<AiChatState>()(
               [conv.id]: {
                 ...conv,
                 messages: conv.messages.map((m) =>
-                  m.id === id ? { ...m, status: 'done' as const, ...(usage ? { usage } : {}) } : m
+                  m.id === id
+                    ? {
+                        ...m,
+                        status: 'done' as const,
+                        ...(usage ? { usage } : {}),
+                        ...(stopReason && stopReason !== 'end' ? { stopReason } : {}),
+                      }
+                    : m
                 ),
                 updatedAt: Date.now(),
               },
