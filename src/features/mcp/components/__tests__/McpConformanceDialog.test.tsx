@@ -79,6 +79,23 @@ describe('McpConformanceDialog (#911)', () => {
     expect(screen.getByRole('button', { name: /export json/i })).toBeInTheDocument();
   });
 
+  it('sends errorProbes only when the probe box is ticked', async () => {
+    const run = vi.fn().mockResolvedValue({ ok: true, report });
+    render(
+      <McpConformanceDialog
+        open
+        onOpenChange={vi.fn()}
+        getEndpoint={endpoint}
+        tools={[]}
+        run={run}
+      />
+    );
+    await userEvent.click(screen.getByRole('checkbox', { name: /probe error handling/i }));
+    await userEvent.click(screen.getByRole('button', { name: /run conformance check/i }));
+    await waitFor(() => expect(run).toHaveBeenCalled());
+    expect((run.mock.calls[0]?.[0] as McpConformanceRunInput).errorProbes).toBe(true);
+  });
+
   it('exports Markdown and JSON downloads', async () => {
     const run = vi.fn().mockResolvedValue({ ok: true, report });
     const blobs: Blob[] = [];

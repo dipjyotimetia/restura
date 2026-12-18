@@ -19,6 +19,8 @@ export interface McpConformanceRunInput {
   auth?: AuthConfig;
   sampleCalls: McpSampleCallMode;
   approvedTools: string[];
+  /** Test bench probes: unknown tool, invalid arguments, unknown task id. */
+  errorProbes?: boolean;
 }
 
 export type McpConformanceRunResult =
@@ -84,6 +86,7 @@ async function runViaWorker(input: McpConformanceRunInput): Promise<McpConforman
       eras: ['legacy'],
       sampleCalls: input.sampleCalls,
       approvedTools: input.approvedTools,
+      errorProbes: input.errorProbes === true,
       target: input.url,
       secrets: Object.values(input.headers),
     }
@@ -108,6 +111,7 @@ export async function runMcpConformanceReport(
       ...(input.auth ? { auth: input.auth } : {}),
       sampleCalls: input.sampleCalls,
       approvedTools: input.approvedTools,
+      ...(input.errorProbes ? { errorProbes: true } : {}),
     });
     return res.success ? { ok: true, report: res.report } : { ok: false, error: res.error };
   } catch (err) {

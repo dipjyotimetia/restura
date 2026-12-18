@@ -65,6 +65,32 @@ describe('restura mcp conformance', () => {
     expect(deps.err.join('')).toContain('0 error(s)');
   });
 
+  it('runs the error probes with --error-probes and records them in the report', async () => {
+    const methods: string[] = [];
+    const session = () =>
+      okSession({
+        serverCapabilities: { tools: {} },
+        request: async (method: string) => {
+          methods.push(method);
+          if (method === 'tools/list') return { tools: [] };
+          throw Object.assign(new Error('bad'), { code: -32602 });
+        },
+      });
+    const plain = fakeDeps(async () => session());
+    await executeMcpConformanceCommand('https://h.example/mcp', baseOpts, plain);
+    expect(methods).not.toContain('tools/call');
+    const deps = fakeDeps(async () => session());
+    await expect(
+      executeMcpConformanceCommand(
+        'https://h.example/mcp',
+        { ...baseOpts, errorProbes: true },
+        deps
+      )
+    ).resolves.toBe(0);
+    expect(methods).toContain('tools/call');
+    expect(deps.out.join('')).toContain('- Error probes: on');
+  });
+
   it('writes JSON to --output and exits 1 when the legacy era fails', async () => {
     const deps = fakeDeps(async () => {
       throw new Error('refused');
