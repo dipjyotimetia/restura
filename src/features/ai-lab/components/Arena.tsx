@@ -17,6 +17,7 @@ import { Textarea } from '@/components/ui/textarea';
 import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
 import { useModelSelection } from '../hooks/useModelSelection';
+import { estimateArenaCost, formatCostEstimate } from '../lib/costEstimate';
 import { computeElo, winRateMatrix } from '../lib/elo';
 import { newestFirst } from '../lib/newestFirst';
 import { plural } from '../lib/plural';
@@ -151,6 +152,28 @@ export function Arena() {
     !!draft.judgeKey &&
     !judgeIsContestant &&
     !running;
+  const costEstimate = useMemo(() => {
+    const dataset = datasets[draft.datasetId];
+    if (!dataset || selectedSet.size < 2) return null;
+    const judge = modelOptions.find((m) => m.key === draft.judgeKey);
+    return estimateArenaCost({
+      system: draft.system,
+      cases: dataset.cases,
+      models: modelOptions
+        .filter((m) => selectedSet.has(m.key))
+        .map((m) => ({ providerConfigId: m.cfg.id, model: m.model })),
+      judge: judge ? { providerConfigId: judge.cfg.id, model: judge.model } : undefined,
+      providers,
+    });
+  }, [
+    datasets,
+    draft.datasetId,
+    draft.judgeKey,
+    draft.system,
+    modelOptions,
+    selectedSet,
+    providers,
+  ]);
   const estimatedMatches = (() => {
     const cases = datasets[draft.datasetId]?.cases.length ?? 0;
     return cases * ((selectedSet.size * (selectedSet.size - 1)) / 2);
@@ -292,6 +315,11 @@ export function Arena() {
                 {plural(estimatedMatches, 'judged match', 'judged matches')}
               </span>
             </div>
+          )}
+          {costEstimate && (
+            <p className="text-sp-11 text-sp-muted" data-testid="arena-cost-estimate">
+              Estimated cost: {formatCostEstimate(costEstimate)}
+            </p>
           )}
           {running ? (
             <Button variant="destructive" size="cta" onClick={stop} className="w-full">
