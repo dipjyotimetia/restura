@@ -1,7 +1,7 @@
 {
   "name": "restura-cli",
-  "version": "1.25.1",
-  "description": "Restura CLI \u2014 run API collections in CI with JUnit/HTML/JSON reporters",
+  "version": "1.26.0",
+  "description": "Restura CLI — run API collections in CI with JUnit/HTML/JSON reporters",
   "license": "MIT",
   "author": "dipjyotimetia",
   "type": "module",
