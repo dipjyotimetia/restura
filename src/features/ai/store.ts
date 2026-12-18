@@ -46,6 +46,12 @@ export interface ChatMessage {
   };
   /** Why the model stopped, when it was not a normal end of turn. */
   stopReason?: StopReason;
+  /**
+   * One redacted line naming what this user turn was about (e.g.
+   * "GET https://api/users?id=[REDACTED] → 401"), replayed with the turn so a
+   * follow-up can compare against it. Never holds headers or bodies.
+   */
+  contextDigest?: string;
   contextRef?: ContextRef;
   rawMode?: boolean;
   createdAt: number;
@@ -116,7 +122,12 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   newConversation: () => string;
   setActive: (id: string) => void;
   deleteConversation: (id: string) => void;
-  appendUserMessage: (text: string, ref: ContextRef, rawMode: boolean) => string;
+  appendUserMessage: (
+    text: string,
+    ref: ContextRef,
+    rawMode: boolean,
+    contextDigest?: string
+  ) => string;
   appendAssistantPlaceholder: () => string;
   appendAssistantDelta: (id: string, delta: string) => void;
   finalizeAssistantMessage: (
@@ -266,7 +277,7 @@ export const useAiChatStore = create<AiChatState>()(
           };
         }),
 
-      appendUserMessage: (text, contextRef, rawMode) => {
+      appendUserMessage: (text, contextRef, rawMode, contextDigest) => {
         const id = uuidv4();
         const now = Date.now();
         set((s) => {
@@ -280,7 +291,16 @@ export const useAiChatStore = create<AiChatState>()(
             title: isFirst ? deriveTitle(text) : conv.title,
             messages: [
               ...conv.messages,
-              { id, role: 'user', text, status: 'done', contextRef, rawMode, createdAt: now },
+              {
+                id,
+                role: 'user',
+                text,
+                status: 'done',
+                contextRef,
+                rawMode,
+                ...(contextDigest ? { contextDigest } : {}),
+                createdAt: now,
+              },
             ],
             updatedAt: now,
           };

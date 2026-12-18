@@ -14,7 +14,11 @@ import {
 import { applyAgentToolWithUndo } from '@/features/ai/agent/proposalPreview';
 import { agentToolDefs } from '@/features/ai/agent/tools';
 import { captureActive } from '@/features/ai/lib/contextSnapshot';
-import { conversationCost, replayablePriorTurns } from '@/features/ai/lib/priorTurns';
+import {
+  contextDigest,
+  conversationCost,
+  replayablePriorTurns,
+} from '@/features/ai/lib/priorTurns';
 import { buildMessages, SYSTEM_AGENT_PROMPT } from '@/features/ai/lib/promptBuilder';
 import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
@@ -184,7 +188,7 @@ export function ChatPanel({ onClose }: Props) {
 
     const userMsgId = useAiChatStore
       .getState()
-      .appendUserMessage(text, snapshot.contextRef, rawMode);
+      .appendUserMessage(text, snapshot.contextRef, rawMode, contextDigest(snapshot));
     const sendOpts: SendOptions = {
       ...(opts?.forceTools ? { forceTools: true } : {}),
       ...(opts?.agentMode ? { agentMode: true } : {}),

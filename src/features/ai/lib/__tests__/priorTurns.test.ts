@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { ChatMessage } from '@/features/ai/store';
-import { conversationCost, replayablePriorTurns } from '../priorTurns';
+import { contextDigest, conversationCost, replayablePriorTurns } from '../priorTurns';
 
 const msg = (over: Partial<ChatMessage>): ChatMessage => ({
   id: 'x',
@@ -66,5 +66,44 @@ describe('conversationCost', () => {
       }),
     ]);
     expect(r).toEqual({ total: 0.01, unknown: true });
+  });
+});
+
+describe('per-turn context digest', () => {
+  it('names the request and status with query values masked', () => {
+    const digest = contextDigest({
+      contextRef: { kind: 'response', tabId: 't', capturedAt: 0 },
+      request: {
+        method: 'GET',
+        url: 'https://api.example.com/users?token=abc123',
+        headers: { Authorization: 'Bearer x' },
+        body: 'secret body',
+      },
+      response: { status: 401, headers: {}, body: 'nope' },
+    });
+    expect(digest).toMatch(/^GET https:\/\/api\.example\.com\/users\?token=.+ → 401$/);
+    expect(digest).not.toContain('abc123');
+    expect(digest).not.toContain('Bearer');
+    expect(digest).not.toContain('secret body');
+  });
+
+  it('has no digest without an active request', () => {
+    expect(contextDigest({ contextRef: { kind: 'none', capturedAt: 0 } })).toBeUndefined();
+  });
+
+  it('replays a user turn with its digest', () => {
+    const turns = replayablePriorTurns([
+      {
+        id: 'u',
+        role: 'user',
+        text: 'why 401?',
+        status: 'done',
+        createdAt: 0,
+        contextDigest: 'GET https://api/users → 401',
+      },
+    ]);
+    expect(turns[0]?.content).toBe(
+      'why 401?\n\n[Context at the time: GET https://api/users → 401]'
+    );
   });
 });
