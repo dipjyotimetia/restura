@@ -121,27 +121,29 @@ export function AttachmentPicker({
       </Button>
       {attachments.length > 0 && (
         <ul className="flex flex-wrap gap-1.5" aria-label="Attachments">
-          {attachments.map((file, index) => (
-            <li
-              key={`${file.name}-${index}`}
-              className="inline-flex items-center gap-1 rounded-sp-btn border border-sp-line px-1.5 py-0.5 text-sp-11 text-sp-text"
-            >
-              {file.kind === 'image' ? (
-                <ImageIcon className="h-3 w-3" aria-hidden />
-              ) : (
-                <FileText className="h-3 w-3" aria-hidden />
-              )}
-              <span className="max-w-[10rem] truncate">{file.name}</span>
-              <button
-                type="button"
-                aria-label={`Remove ${file.name}`}
-                className="text-sp-muted hover:text-sp-text"
-                onClick={() => onChange(attachments.filter((_, i) => i !== index))}
+          {occurrenceKeys(attachments, (file) => `${file.name}:${file.data.length}`).map(
+            ([key, file], index) => (
+              <li
+                key={key}
+                className="inline-flex items-center gap-1 rounded-sp-btn border border-sp-line px-1.5 py-0.5 text-sp-11 text-sp-text"
               >
-                <X className="h-3 w-3" />
-              </button>
-            </li>
-          ))}
+                {file.kind === 'image' ? (
+                  <ImageIcon className="h-3 w-3" aria-hidden />
+                ) : (
+                  <FileText className="h-3 w-3" aria-hidden />
+                )}
+                <span className="max-w-[10rem] truncate">{file.name}</span>
+                <button
+                  type="button"
+                  aria-label={`Remove ${file.name}`}
+                  className="text-sp-muted hover:text-sp-text"
+                  onClick={() => onChange(attachments.filter((_, i) => i !== index))}
+                >
+                  <X className="h-3 w-3" />
+                </button>
+              </li>
+            )
+          )}
         </ul>
       )}
     </div>
@@ -219,13 +221,15 @@ export function CellThread({ messages }: { messages: LlmChatMessage[] }) {
         Conversation so far ({turns.length})
       </summary>
       <ol className="mt-1 space-y-1">
-        {turns.map((m, i) => (
-          <li key={`${m.role}-${i}`} className="whitespace-pre-wrap text-sp-text">
-            <span className="font-medium text-sp-muted">{turnLabel(m)}: </span>
-            {m.content || (m.toolCalls?.length ? toolCallText(m) : '')}
-            {m.attachments?.length ? ` [${m.attachments.map((a) => a.name).join(', ')}]` : ''}
-          </li>
-        ))}
+        {occurrenceKeys(turns, (m) => `${m.role}:${m.toolCallId ?? ''}:${m.content.length}`).map(
+          ([key, m]) => (
+            <li key={key} className="whitespace-pre-wrap text-sp-text">
+              <span className="font-medium text-sp-muted">{turnLabel(m)}: </span>
+              {m.content || (m.toolCalls?.length ? toolCallText(m) : '')}
+              {m.attachments?.length ? ` [${m.attachments.map((a) => a.name).join(', ')}]` : ''}
+            </li>
+          )
+        )}
       </ol>
     </details>
   );
@@ -238,4 +242,18 @@ function turnLabel(m: LlmChatMessage): string {
 
 export function toolCallText(m: Pick<LlmChatMessage, 'toolCalls'>): string {
   return (m.toolCalls ?? []).map((call) => `called ${call.name}(${call.input})`).join('\n');
+}
+
+/**
+ * Stable React keys for a list that can hold equal items: the item's own key,
+ * plus how many equal ones came before it.
+ */
+function occurrenceKeys<T>(items: readonly T[], keyOf: (item: T) => string): Array<[string, T]> {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const base = keyOf(item);
+    const n = seen.get(base) ?? 0;
+    seen.set(base, n + 1);
+    return [`${base}#${n}`, item];
+  });
 }

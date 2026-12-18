@@ -87,8 +87,19 @@ const requireInferenceKey = (v: { provider: string; apiKeyHandleId?: string }) =
 export const AiChatRequestSchema = z
   .object({
     streamId: z.uuid(),
-    // Chat allows the cloud set plus a local openai-compatible endpoint.
-    provider: z.enum(['openai', 'anthropic', 'openrouter', 'openai-compatible']),
+    // Every AI Lab provider kind: the assistant can use a provider set up in
+    // AI Lab (one shared setup), as well as its own four.
+    provider: z.enum([
+      'openai',
+      'anthropic',
+      'openrouter',
+      'ollama',
+      'huggingface',
+      'openai-compatible',
+      'azure-openai',
+      'gemini',
+      'bedrock',
+    ]),
     model: z.string().min(1).max(120),
     messages: z.array(AiChatMessageSchema).min(1).max(200),
     // Optional: a local openai-compatible provider needs no API key handle.
@@ -98,11 +109,15 @@ export const AiChatRequestSchema = z
     maxOutputTokens: z.number().int().positive().max(MAX_CHAT_OUTPUT_TOKENS).optional(),
     tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
   })
-  // openai-compatible has no default endpoint — it must carry a base URL.
-  .refine((v) => v.provider !== 'openai-compatible' || !!v.baseUrlOverride, {
-    message: 'This provider requires a base URL.',
-    path: ['baseUrlOverride'],
-  })
+  // openai-compatible and Azure have no default endpoint: they must carry a base URL.
+  .refine(
+    (v) =>
+      (v.provider !== 'openai-compatible' && v.provider !== 'azure-openai') || !!v.baseUrlOverride,
+    {
+      message: 'This provider requires a base URL.',
+      path: ['baseUrlOverride'],
+    }
+  )
   // Cloud providers (openai / anthropic / openrouter) REQUIRE an API key handle —
   // without it the call would send an empty `Bearer` header and 401 at the wire.
   // Local runtimes (openai-compatible) may legitimately run keyless.

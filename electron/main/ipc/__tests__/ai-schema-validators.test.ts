@@ -272,3 +272,25 @@ describe('AI Lab batch schemas', () => {
     );
   });
 });
+
+describe('AiChatRequestSchema — AI Lab provider kinds for the assistant', () => {
+  const chat = (over: Record<string, unknown>) =>
+    AiChatRequestSchema.safeParse(
+      inferenceSpec({ streamId: crypto.randomUUID(), apiKeyHandleId: crypto.randomUUID(), ...over })
+    );
+
+  it('accepts every AI Lab provider kind', () => {
+    for (const provider of ['gemini', 'bedrock', 'huggingface']) {
+      expect(chat({ provider }).success).toBe(true);
+    }
+    expect(chat({ provider: 'ollama', apiKeyHandleId: undefined }).success).toBe(true);
+  });
+
+  it('requires a base URL for Azure, like openai-compatible', () => {
+    expect(chat({ provider: 'azure-openai' }).success).toBe(false);
+    expect(
+      chat({ provider: 'azure-openai', baseUrlOverride: 'https://x.openai.azure.com' }).success
+    ).toBe(true);
+    expect(chat({ provider: 'mistral' }).success).toBe(false);
+  });
+});

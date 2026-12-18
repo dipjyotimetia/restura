@@ -1,4 +1,5 @@
 import { v4 as uuidv4 } from 'uuid';
+import { resolveAssistantTarget } from '@/features/ai/lib/assistantTarget';
 import { consumeStream } from '@/features/ai/lib/streamConsumer';
 import { useAiChatStore } from '@/features/ai/store';
 import { getElectronAPI } from '@/lib/shared/platform';
@@ -71,10 +72,9 @@ export function describeSamplingRequest(params: unknown): SamplingRequestView {
 
 /** The AI assistant provider that a draft would use, or null when none is configured. */
 export function samplingDraftProvider(): { provider: string; model: string } | null {
-  const { activeProvider, providerConfigs } = useAiChatStore.getState();
-  const config = providerConfigs[activeProvider];
-  if (!config?.defaultModel) return null;
-  return { provider: activeProvider, model: config.defaultModel };
+  const target = resolveAssistantTarget(useAiChatStore.getState());
+  if (!target.model) return null;
+  return { provider: target.provider, model: target.model };
 }
 
 /** Upper bound on a draft's output tokens, whatever the server asked for. */
@@ -92,9 +92,8 @@ export async function draftSamplingWithAi(
 ): Promise<SamplingDraftResult> {
   const ai = getElectronAPI()?.ai;
   if (!ai) return { ok: false, error: 'AI provider drafts are only available in the desktop app.' };
-  const { activeProvider, providerConfigs } = useAiChatStore.getState();
-  const config = providerConfigs[activeProvider];
-  if (!config?.defaultModel) {
+  const target = resolveAssistantTarget(useAiChatStore.getState());
+  if (!target.model) {
     return { ok: false, error: 'Configure an AI provider in the AI assistant settings first.' };
   }
 
@@ -105,14 +104,14 @@ export async function draftSamplingWithAi(
   try {
     started = await ai.chat({
       streamId,
-      provider: activeProvider,
-      model: config.defaultModel,
+      provider: target.provider,
+      model: target.model,
       messages: [
         ...(view.systemPrompt ? [{ role: 'system' as const, content: view.systemPrompt }] : []),
         ...view.messages.map((message) => ({ role: message.role, content: message.text })),
       ],
-      ...(config.apiKeyRef?.id ? { apiKeyHandleId: config.apiKeyRef.id } : {}),
-      ...(config.baseUrlOverride ? { baseUrlOverride: config.baseUrlOverride } : {}),
+      ...(target.apiKeyHandleId ? { apiKeyHandleId: target.apiKeyHandleId } : {}),
+      ...(target.baseUrlOverride ? { baseUrlOverride: target.baseUrlOverride } : {}),
       // Keep the secret-redaction guard on: server-supplied prompts are untrusted.
       rawMode: false,
       maxOutputTokens: Math.min(
@@ -158,5 +157,5 @@ export async function draftSamplingWithAi(
       return { ok: false, error: event.message };
     }
   }
-  return { ok: true, text, model: config.defaultModel };
+  return { ok: true, text, model: target.model };
 }

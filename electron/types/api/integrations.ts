@@ -556,7 +556,7 @@ export interface ElectronVaultAPI {
 export interface ElectronAiAPI {
   chat: (spec: {
     streamId: string;
-    provider: 'openai' | 'anthropic' | 'openrouter' | 'openai-compatible';
+    provider: import('../../../shared/protocol/ai/types').Provider;
     model: string;
     messages: import('../../../shared/protocol/ai/types').ChatMessageWire[];
     apiKeyHandleId?: string;
