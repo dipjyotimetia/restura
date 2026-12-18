@@ -62,6 +62,15 @@ export const ToolSourceSchema = z.discriminatedUnion('kind', [
     kind: z.literal('mcp'),
     connectionId: IdentifierSchema,
     allowedTools: z.array(z.string()).optional(),
+    /**
+     * Tool name to `sha256:<hex>` of its definition (name, description,
+     * input schema, annotations) when it was reviewed. A run refuses a pinned
+     * tool whose live definition no longer matches, so a server cannot
+     * silently rewrite a tool description the agent will read.
+     */
+    pinnedTools: z
+      .record(z.string().min(1), z.string().regex(/^sha256:[0-9a-f]{64}$/))
+      .optional(),
   }),
   z.object({ kind: z.literal('sandbox'), sandboxId: IdentifierSchema }),
   z.object({ kind: z.literal('a2a'), endpoint: z.url() }),
