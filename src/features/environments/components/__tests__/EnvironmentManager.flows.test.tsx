@@ -45,14 +45,23 @@ describe('EnvironmentManager empty state', () => {
       'aria-current',
       'true'
     );
+    // A scaffold already has a real name: no rename prompt, and it is not activated.
     expect(screen.getByTitle('Click to rename')).toHaveTextContent('Staging');
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBeNull();
   });
 
-  it('creates a blank environment', async () => {
+  it('creates a blank environment, opens it for renaming and activates it', async () => {
     const user = userEvent.setup();
     renderManager();
     await user.click(screen.getByRole('button', { name: /create blank environment/i }));
     expect(names()).toEqual(['New environment']);
+    const nameInput = screen.getByRole('textbox', { name: 'Environment name' });
+    expect(nameInput).toHaveFocus();
+    await user.keyboard('Dev{Enter}');
+    expect(names()).toEqual(['Dev']);
+    // Nothing was active, so the first environment made becomes the active one.
+    const created = useEnvironmentStore.getState().environments[0];
+    expect(useEnvironmentStore.getState().activeEnvironmentId).toBe(created?.id);
   });
 
   it('opens globals and the scope inspector from the empty state', async () => {

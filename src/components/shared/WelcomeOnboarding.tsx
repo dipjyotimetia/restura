@@ -99,7 +99,7 @@ const onboardingSteps: OnboardingStep[] = [
     title: 'Help improve Restura',
     description:
       'Crash & error reports help us fix bugs. Only the error message, stack, app version, and browser/OS info are sent — never your requests, URLs, headers, or response bodies. On desktop this also sends session health with a random install ID, so we can count active installs.',
-    tip: 'Change this anytime in Settings → Privacy.',
+    tip: 'Change this anytime in Settings → General → Privacy.',
   },
 ];
 

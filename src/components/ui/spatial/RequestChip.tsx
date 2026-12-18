@@ -38,3 +38,14 @@ export function RequestChip({ type, method, fallback = 'REQ', icon, className }:
   return <MethodChip method={fallback} size="sm" className={cn('shrink-0', className)} />;
 }
 RequestChip.displayName = 'RequestChip';
+
+/**
+ * RequestChip props for a saved request: an HTTP request with a GraphQL body
+ * reads as GraphQL rather than as its POST, as in the command palette.
+ */
+export function requestChipProps(
+  request: { type: string; method?: string; body?: { type: string } } | undefined
+): Pick<RequestChipProps, 'type' | 'method'> {
+  if (request?.type === 'http' && request.body?.type === 'graphql') return { type: 'graphql' };
+  return { type: request?.type, method: request?.type === 'http' ? request.method : undefined };
+}

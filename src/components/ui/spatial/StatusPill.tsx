@@ -1,5 +1,6 @@
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 type StatusTone = 'success' | 'info' | 'danger' | 'neutral';
 
@@ -28,7 +29,7 @@ function pickColor(tone: StatusTone): { color: string; bg: string; glow: string 
   }
   if (tone === 'danger') {
     return {
-      color: 'var(--color-danger)',
+      color: onTintText('var(--color-danger)'),
       bg: 'color-mix(in srgb, var(--color-danger) 18%, transparent)',
       glow: '0 0 8px color-mix(in srgb, var(--color-danger) 45%, transparent)',
     };
@@ -70,7 +71,7 @@ export function StatusPill({
       ref={ref}
       data-tone={tone}
       className={cn(
-        'inline-flex items-center gap-1.5 h-7 px-2.5 font-mono font-bold text-sp-12 tabular-nums rounded-sp-btn',
+        'inline-flex shrink-0 items-center gap-1.5 h-7 px-2.5 font-mono font-bold text-sp-12 tabular-nums whitespace-nowrap rounded-sp-btn',
         className
       )}
       style={{
@@ -87,7 +88,7 @@ export function StatusPill({
       ) : (
         <>
           <span>{status}</span>
-          {text && <span className="font-normal opacity-80">{text}</span>}
+          {text && <span className="font-normal">{text}</span>}
         </>
       )}
     </span>

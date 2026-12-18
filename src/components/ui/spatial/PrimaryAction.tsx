@@ -146,7 +146,7 @@ export function PrimaryAction({
         {shortcut && (
           <Kbd
             size="xs"
-            className="ml-0.5 border-white/30 bg-white/15 text-white"
+            className="ml-0.5 border-white/30 bg-black/25 text-white"
             aria-hidden="true"
           >
             {shortcut}

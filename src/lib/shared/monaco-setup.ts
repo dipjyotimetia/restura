@@ -106,8 +106,8 @@ monaco.editor.defineTheme('restura-dark', {
     'editorGutter.background': '#0c0e13',
     'minimap.background': '#0c0e13',
     'editor.lineHighlightBackground': '#ffffff08',
-    'editorLineNumber.foreground': '#eef1f95c',
-    'editorLineNumber.activeForeground': '#eef1f999',
+    'editorLineNumber.foreground': '#eef1f98c', // 4.5:1 on the editor background
+    'editorLineNumber.activeForeground': '#eef1f9cc',
     'editor.selectionBackground': '#2e91ff33',
     'editorWidget.background': '#14171e',
     'editorSuggestWidget.background': '#14171e',
@@ -124,8 +124,8 @@ monaco.editor.defineTheme('restura-light', {
     'editorGutter.background': '#f6f8fc',
     'minimap.background': '#f6f8fc',
     'editor.lineHighlightBackground': '#0e132008',
-    'editorLineNumber.foreground': '#0e132060',
-    'editorLineNumber.activeForeground': '#0e1320aa',
+    'editorLineNumber.foreground': '#0e132099', // 4.5:1 on the editor background
+    'editorLineNumber.activeForeground': '#0e1320cc',
     'editor.selectionBackground': '#2e91ff33',
   },
 });

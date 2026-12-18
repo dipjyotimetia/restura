@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { fireEvent, render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -88,7 +88,7 @@ describe('TabStrip', () => {
     );
   });
 
-  it('keeps the save action in the keyboard tab order; close is reachable via Delete', async () => {
+  it('keeps chip buttons out of the tablist and the tab order; the tab carries their shortcuts', async () => {
     const user = userEvent.setup();
     const tabId = useRequestStore.getState().createNewRequest('http');
     useRequestStore.setState((state) => ({
@@ -100,28 +100,33 @@ describe('TabStrip', () => {
     render(<TabStrip />);
 
     const tab = screen.getByRole('tab');
-    const save = screen.getByRole('button', { name: 'Save changes to collection' });
-    const close = screen.getByRole('button', { name: /close new request/i });
+    // A tablist may only own tabs: the chip's mouse shortcuts are hidden from
+    // assistive tech and skipped by Tab. Delete closes; Shift+F10 opens the
+    // tab's menu (Open as…, Save).
+    expect(tab).toHaveAttribute('aria-keyshortcuts', 'Delete Shift+F10');
+    for (const name of [
+      'Save changes to collection',
+      /^Open as another protocol/,
+      /close new request/i,
+    ]) {
+      const button = screen.getByLabelText(name);
+      expect(button).toHaveAttribute('aria-hidden', 'true');
+      expect(button).toHaveAttribute('tabindex', '-1');
+    }
+    expect(screen.queryByRole('button', { name: 'Save changes to collection' })).toBeNull();
 
     await user.tab();
     expect(tab).toHaveFocus();
     await user.tab();
-    expect(screen.getByRole('button', { name: /^Open as another protocol/ })).toHaveFocus();
-    await user.tab();
-    expect(save).toHaveFocus();
-    await user.tab();
-    expect(close).not.toHaveFocus();
-    expect(close).toHaveAttribute('tabindex', '-1');
+    expect(within(screen.getByRole('tablist')).queryByRole('button')).toBeNull();
+    expect(screen.getByRole('tablist')).not.toContainElement(document.activeElement as HTMLElement);
   });
 
   it('renders tab actions as native buttons', () => {
     useRequestStore.getState().createNewRequest('http');
     render(<TabStrip />);
 
-    expect(screen.getByRole('button', { name: /close new request/i })).toHaveAttribute(
-      'type',
-      'button'
-    );
+    expect(screen.getByLabelText(/close new request/i)).toHaveAttribute('type', 'button');
   });
 
   it('exposes role="tablist" with a descriptive aria-label', () => {

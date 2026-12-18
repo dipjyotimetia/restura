@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useGlobalsStore } from '@/store/useGlobalsStore';
 import type { KeyValue } from '@/types';
@@ -9,7 +9,15 @@ import { KeyValueTable } from './KeyValueTable';
 
 let latest: KeyValue[] = [];
 
-function Harness({ initial, resolves }: { initial: KeyValue[]; resolves?: boolean }) {
+function Harness({
+  initial,
+  resolves,
+  headers,
+}: {
+  initial: KeyValue[];
+  resolves?: boolean;
+  headers?: boolean;
+}) {
   const [items, setItems] = useState(initial);
   latest = items;
   return (
@@ -19,6 +27,7 @@ function Harness({ initial, resolves }: { initial: KeyValue[]; resolves?: boolea
       itemLabel="Kafka header"
       addLabel="Add header"
       {...(resolves && { resolvesVariables: 'connection' as const })}
+      {...(headers && { httpHeaders: true })}
     />
   );
 }
@@ -89,5 +98,51 @@ describe('KeyValueTable', () => {
     unmount();
     const resolved = render(<Harness initial={[value]} resolves />);
     expect(resolved.container.querySelector('[data-var]')).not.toBeNull();
+  });
+});
+
+describe('KeyValueTable add-row line and the send shortcut', () => {
+  let sends: KeyValue[][] = [];
+  const onKeyDown = (e: KeyboardEvent) => {
+    // Mirrors the protocol send listeners: skip what another handler consumed.
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && !e.defaultPrevented) sends.push(latest);
+  };
+  beforeEach(() => {
+    sends = [];
+    latest = [];
+    window.addEventListener('keydown', onKeyDown);
+  });
+  afterEach(() => window.removeEventListener('keydown', onKeyDown));
+
+  it('Ctrl+Enter commits the typed row, then sends with it', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} />);
+    await user.type(screen.getByLabelText('New entry key'), 'a');
+    await user.type(screen.getByLabelText('New entry value'), '1');
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]?.map((r) => [r.key, r.value])).toEqual([['a', '1']]);
+  });
+
+  it('Ctrl+Enter in a header-name field with suggestions sends, not picks a suggestion', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[]} headers />);
+    const key = screen.getByLabelText('New entry key');
+    // "Acc" matches Accept and friends, so the suggestion list is open.
+    await user.type(key, 'Acc');
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    await vi.waitFor(() => expect(sends).toHaveLength(1));
+    expect(sends[0]?.map((r) => r.key)).toEqual(['Acc']);
+    expect(key).toHaveValue('');
+  });
+
+  it('Ctrl+Enter with nothing typed passes straight through to send', async () => {
+    const user = userEvent.setup();
+    render(<Harness initial={[row()]} />);
+    await user.click(screen.getByLabelText('New entry key'));
+    await user.keyboard('{Control>}{Enter}{/Control}');
+    expect(sends).toHaveLength(1);
+    expect(latest).toHaveLength(1);
   });
 });

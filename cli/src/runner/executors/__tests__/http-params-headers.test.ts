@@ -56,3 +56,15 @@ describe('executeHttp — repeated params and headers (parity with the app)', ()
     expect(headers['X-Multi']).toBe('a, b');
   });
 });
+
+describe('executeHttp — unresolved host variable (parity with the app)', () => {
+  it('refuses a URL whose host is still a {{variable}} instead of sending it', async () => {
+    const req = await send({ url: 'https://{{missingHost}}/x' });
+    expect(req).toBeUndefined();
+  });
+
+  it('sends when the host variable resolves', async () => {
+    const req = await send({ url: 'https://api.{{v}}.example.com/x' });
+    expect(req?.url).toBe('https://api.b.example.com/x');
+  });
+});

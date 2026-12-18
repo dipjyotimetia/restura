@@ -74,3 +74,26 @@ export function replaceVariableTokens(
   }
   return cursor === 0 ? text : out + text.slice(cursor);
 }
+
+/**
+ * The name of the first `{{token}}` left in the host part of a resolved URL
+ * (between the scheme and the first `/`, `?` or `#`), or undefined. No real
+ * host holds `{{`, so such a URL can only fail at DNS or the proxy with an
+ * error that hides the cause; senders refuse it up front instead. `keep`
+ * names tokens that are substituted later on purpose (a desktop secret
+ * variable Electron main fills in), which are not reported.
+ */
+export function unresolvedHostVariable(
+  url: string,
+  keep: (name: string) => boolean = () => false
+): string | undefined {
+  const schemeEnd = url.indexOf('://');
+  const hostStart = schemeEnd === -1 ? 0 : schemeEnd + 3;
+  const rest = url.slice(hostStart);
+  const hostEnd = rest.search(/[/?#]/);
+  const authority = hostEnd === -1 ? rest : rest.slice(0, hostEnd);
+  for (const { name } of iterateTokens(authority)) {
+    if (!keep(name)) return name;
+  }
+  return undefined;
+}

@@ -18,7 +18,7 @@ import type {
   SseRequest,
   StreamEventLike,
 } from '@/types';
-import { useRequestStore } from './useRequestStore';
+import { DEFAULT_REQUEST_URLS, useRequestStore } from './useRequestStore';
 
 interface HistoryState {
   history: HistoryItem[];
@@ -70,6 +70,31 @@ export function useActiveRequest(
     if (!tab || tab.request.type !== type) return null;
     return tab.request as HttpRequest | GrpcRequest | SseRequest | McpRequest;
   });
+}
+
+/**
+ * The active tab's HTTP request as the store holds it now (not as of the last
+ * render), or null when the active tab is not HTTP. For event handlers that
+ * may run before React re-renders after a store write.
+ */
+export function readActiveHttpRequest(): HttpRequest | null {
+  const s = useRequestStore.getState();
+  const tab = s.activeTabId ? s.tabs.find((t) => t.id === s.activeTabId) : null;
+  return tab?.request.type === 'http' ? (tab.request as HttpRequest) : null;
+}
+
+/** The active tab when it is an untouched, unsaved blank HTTP request, else null. */
+export function readPristineHttpTabId(): string | null {
+  const s = useRequestStore.getState();
+  const tab = s.tabs.find((t) => t.id === s.activeTabId);
+  const pristine =
+    tab?.request.type === 'http' &&
+    tab.modeOverride === undefined &&
+    !tab.isDirty &&
+    tab.savedRequestId === undefined &&
+    // Only an untouched default request: a tab opened from history or a share link is kept.
+    (tab.request.url === '' || DEFAULT_REQUEST_URLS.get(tab.request.name) === tab.request.url);
+  return pristine ? tab.id : null;
 }
 
 /** The active tab's last response, or null. */

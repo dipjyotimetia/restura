@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { KeyValue } from '@/types';
-import { pathVariablesPatch } from '../pathVariableRows';
+import { httpUrlPatch, pathVariablesPatch } from '../pathVariableRows';
 import { applyUrlInput } from '../urlQuery';
 
 let n = 0;
@@ -30,5 +30,27 @@ describe('pathVariablesPatch (URL edit → rows)', () => {
   it('clears the rows when the last :name is removed', () => {
     const current: KeyValue[] = [{ id: 'a', key: 'id', value: '1', enabled: true }];
     expect(pathVariablesPatch('https://h/u', current, makeId)).toEqual({ pathVariables: [] });
+  });
+});
+
+describe('httpUrlPatch (a URL set as a whole)', () => {
+  it('moves the query into params and keeps no query in url', () => {
+    const patch = httpUrlPatch(
+      { params: [] },
+      'https://echo.example/anything?hello=restura',
+      makeId
+    );
+    expect(patch.url).toBe('https://echo.example/anything');
+    expect(patch.params).toEqual([
+      { id: expect.any(String), key: 'hello', value: 'restura', enabled: true },
+    ]);
+    expect(patch.pathVariables).toBeUndefined();
+  });
+
+  it('keeps path-variable rows in step with the URL', () => {
+    const patch = httpUrlPatch({ params: [], pathVariables: [] }, 'https://h/users/:id', makeId);
+    expect(patch.pathVariables).toEqual([
+      { id: expect.any(String), key: 'id', value: '', enabled: true },
+    ]);
   });
 });

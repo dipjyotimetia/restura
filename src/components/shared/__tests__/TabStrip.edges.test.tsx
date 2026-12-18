@@ -114,7 +114,7 @@ describe('TabStrip save-changes dot', () => {
     saveBack.saveTabBackToCollection.mockReturnValue(true);
     const id = openTab({ name: 'Bound', isDirty: true, savedRequestId: 'saved-1' });
     render(<TabStrip />);
-    await user.click(screen.getByRole('button', { name: 'Save changes to collection' }));
+    await user.click(screen.getByLabelText('Save changes to collection'));
     expect(saveBack.saveTabBackToCollection).toHaveBeenCalledWith(
       expect.objectContaining({ name: 'Bound' }),
       'saved-1',
@@ -128,7 +128,7 @@ describe('TabStrip save-changes dot', () => {
     saveBack.saveTabBackToCollection.mockReturnValue(false);
     openTab({ name: 'Bound', isDirty: true, savedRequestId: 'saved-1' });
     render(<TabStrip />);
-    await user.click(screen.getByRole('button', { name: 'Save changes to collection' }));
+    await user.click(screen.getByLabelText('Save changes to collection'));
     expect(useRequestStore.getState().tabs[0]?.isDirty).toBe(true);
   });
 });

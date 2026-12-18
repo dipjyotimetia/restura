@@ -37,6 +37,10 @@ cd restura
 # Install dependencies
 npm ci
 
+# Local Worker settings (development mode + local auth bypass). Without this
+# file the Worker runs as production and every request fails with a 503.
+cp .dev.vars.example .dev.vars
+
 # Start development server
 npm run dev
 ```
@@ -57,6 +61,9 @@ npm run dev
 ```bash
 # Install dependencies
 npm ci
+
+# Local Worker settings, once (see Quick start above)
+cp .dev.vars.example .dev.vars
 
 # Start Vite dev server + Cloudflare Worker locally (port 5173)
 npm run dev

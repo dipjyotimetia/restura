@@ -44,7 +44,7 @@ describe('TabStrip — live connections (A2)', () => {
     liveTabs.add(id);
     render(<TabStrip />);
 
-    await user.click(screen.getByRole('button', { name: /close Socket/i }));
+    await user.click(screen.getByLabelText(/close Socket/i));
     expect(useRequestStore.getState().tabs.map((t) => t.id)).toContain(id);
     expect(screen.getByRole('alertdialog')).toHaveTextContent(/live connection/i);
 
@@ -56,7 +56,7 @@ describe('TabStrip — live connections (A2)', () => {
     const user = userEvent.setup();
     const id = newTab('Idle');
     render(<TabStrip />);
-    await user.click(screen.getByRole('button', { name: /close Idle/i }));
+    await user.click(screen.getByLabelText(/close Idle/i));
     expect(useRequestStore.getState().tabs.map((t) => t.id)).not.toContain(id);
   });
 
@@ -102,7 +102,7 @@ describe('TabStrip — accessibility (A5)', () => {
   it('keeps tab close buttons out of the tab order (Delete closes the active tab)', () => {
     newTab('A');
     render(<TabStrip />);
-    expect(screen.getByRole('button', { name: /close A/i })).toHaveAttribute('tabindex', '-1');
+    expect(screen.getByLabelText(/close A/i)).toHaveAttribute('tabindex', '-1');
   });
 });
 

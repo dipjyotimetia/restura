@@ -12,6 +12,7 @@ import {
 } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
+import { onTintText } from './tint';
 
 export type ProtocolName =
   | 'HTTP'
@@ -81,12 +82,12 @@ export function ProtoChip({
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-9 rounded-sp-chip',
+        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-10 rounded-sp-chip',
         className
       )}
       style={{
-        color: `var(${token})`,
-        background: `color-mix(in srgb, var(${token}) 15%, transparent)`,
+        color: onTintText(`var(${token})`),
+        background: `color-mix(in srgb, var(${token}) 12%, transparent)`,
         ...style,
       }}
       {...props}

@@ -233,10 +233,18 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
   );
 }
 
-export function chipForRequest(req: { type: CollectionRequest['type']; method?: unknown }): {
+export function chipForRequest(req: {
+  type: CollectionRequest['type'];
+  method?: unknown;
+  body?: unknown;
+}): {
   method?: string;
   proto?: string;
 } {
+  // An HTTP request with a GraphQL body reads as GraphQL (as in the sidebar).
+  if (req.type === 'http' && (req.body as { type?: unknown } | undefined)?.type === 'graphql') {
+    return { proto: 'graphql' };
+  }
   if (req.type === 'http' && typeof req.method === 'string') {
     return { method: req.method };
   }

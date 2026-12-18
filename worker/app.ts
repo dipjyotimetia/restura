@@ -357,7 +357,16 @@ export async function proxyAuthMiddleware(
     return rejectAuth(c, 'Cloudflare Access authentication required');
   }
 
-  return c.json({ error: 'Worker proxy authentication is not configured' }, 503);
+  // Most often a fresh clone running `npm run dev` without `.dev.vars`: say
+  // how to fix it. Names only public config, so safe on a deployed Worker.
+  return c.json(
+    {
+      error:
+        'Worker proxy authentication is not configured. Set WORKER_PROXY_TOKEN or ' +
+        'REQUIRE_CF_ACCESS; for local development copy .dev.vars.example to .dev.vars.',
+    },
+    503
+  );
 }
 
 /**

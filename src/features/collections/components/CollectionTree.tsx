@@ -44,7 +44,7 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { RequestChip } from '@/components/ui/spatial';
+import { RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
@@ -654,10 +654,7 @@ const RequestRow = memo(function RequestRow({
             style={{ marginLeft: indent }}
             onClick={handleClick}
           >
-            <RequestChip
-              type={request?.type}
-              method={request?.type === 'http' ? request.method : undefined}
-            />
+            <RequestChip {...requestChipProps(request)} />
             {isRenaming ? (
               <RenameInput
                 actions={actions}

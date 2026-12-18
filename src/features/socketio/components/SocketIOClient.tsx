@@ -1,5 +1,5 @@
 import { Filter, Plug, Search, Send, Trash2, X } from 'lucide-react';
-import { useDeferredValue, useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useId, useMemo, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useConnectionStatusAnnouncements } from '@/components/shared/AriaLiveAnnouncer';
 import { withErrorBoundary } from '@/components/shared/ErrorBoundary';
@@ -129,6 +129,7 @@ function SocketIOClient() {
     }))
   );
 
+  const namespaceId = useId();
   const [emitEventName, setEmitEventName] = useState('message');
   const [emitArgsText, setEmitArgsText] = useState('"hello"');
   const [emitError, setEmitError] = useState<string | null>(null);
@@ -297,14 +298,17 @@ function SocketIOClient() {
                 className="h-7 flex-1"
                 textClassName="px-1 text-sp-13 placeholder:italic"
               />
+              <label htmlFor={namespaceId} className="sp-label shrink-0">
+                Namespace
+              </label>
               <Input
+                id={namespaceId}
                 value={connection.namespace}
                 onChange={(e) =>
                   updateConnectionField(activeConnectionId, 'namespace', e.target.value || '/')
                 }
                 placeholder="/"
                 className="h-7 w-24 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
-                aria-label="Namespace"
               />
             </>
           )}

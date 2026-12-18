@@ -13,7 +13,8 @@ import {
   scriptEnvironmentTargetId,
 } from '@/features/environments/lib/scriptEnvironmentMutations';
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
-import { pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
+import { delayedLoadingToast } from '@/features/http/lib/delayedLoadingToast';
+import { httpUrlPatch, pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
 import {
   clearRegressionCapture,
   markRegressionCapture,
@@ -28,7 +29,6 @@ import {
 } from '@/features/http/lib/requestExecutor';
 import { applySettingsPatch, type RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
-import { applyUrlInput } from '@/features/http/lib/urlQuery';
 import { useActiveStreamStore } from '@/features/http/store/useActiveStreamStore';
 import { useKeyValueCollection } from '@/hooks/useKeyValueCollection';
 import {
@@ -40,7 +40,7 @@ import { replayableAsyncIterable } from '@/lib/shared/replayableAsyncIterable';
 import { type RequestScope, resolveRequestScopeText } from '@/lib/shared/resolveRequestScope';
 import { urlEncodedRaw } from '@/lib/shared/urlEncodedBody';
 import { buildValueMap } from '@/lib/shared/variableScopes';
-import { useActiveRequest } from '@/store/selectors';
+import { readActiveHttpRequest, useActiveRequest } from '@/store/selectors';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { createConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useHistoryStore } from '@/store/useHistoryStore';
@@ -306,7 +306,9 @@ export function useHttpRequestPage() {
   // executor; this hook owns only page concerns (toasts, response panel,
   // history, console, persisting refreshed auth / collection var mutations).
   const sendRequest = useCallback(async () => {
-    if (!httpRequest?.url) return;
+    // The store's request now, not this render's: an edit committed by the same key press counts.
+    const request = readActiveHttpRequest() ?? httpRequest;
+    if (!request?.url) return;
     const originTabId = useRequestStore.getState().activeTabId;
     if (!originTabId) return;
     // `inFlightSends` is the synchronous per-tab in-flight latch: `isLoading`
@@ -329,7 +331,9 @@ export function useHttpRequestPage() {
     // soon as its stream starts, so a long-lived stream never blocks a new
     // send; it is then stopped from its panel instead.
     let released = false;
+    const cancelLoadingToast = delayedLoadingToast();
     const release = () => {
+      cancelLoadingToast();
       if (released) return;
       released = true;
       // Only the send that still owns the tab's loading state may clear it.
@@ -342,11 +346,10 @@ export function useHttpRequestPage() {
     // show stale results next to a send that ran no scripts or failed.
     setScriptResultForTab(originTabId, null);
     const startTime = Date.now();
-    toast.loading('Sending request...', { id: 'request' });
     // Hoisted out of the try block, seeded with the raw URL, so the catch
     // handler can log a resolved URL even if resolution itself throws before
     // reassigning it below.
-    let resolvedUrl: string = httpRequest.url;
+    let resolvedUrl: string = request.url;
     // Hoisted for the catch handler: a send that fails before the wire still applies
     // its pre-request script's variable writes.
     let scriptTarget: { collectionId: string | undefined; environmentId: string | undefined } = {
@@ -383,10 +386,10 @@ export function useHttpRequestPage() {
       // Folder/collection auth inheritance: a request with no auth of its own
       // picks up the nearest configured ancestor auth — same rule the
       // collection runner applies. Resolved at send time, never persisted.
-      const inherited = resolveInheritedAuthFor(httpRequest);
-      const effectiveAuth = resolveEffectiveAuth(httpRequest.auth, inherited?.auth);
+      const inherited = resolveInheritedAuthFor(request);
+      const effectiveAuth = resolveEffectiveAuth(request.auth, inherited?.auth);
       const requestForExec =
-        effectiveAuth === httpRequest.auth ? httpRequest : { ...httpRequest, auth: effectiveAuth };
+        effectiveAuth === request.auth ? request : { ...request, auth: effectiveAuth };
 
       scriptTarget = { collectionId: collection?.id, environmentId: scriptEnvironmentId };
       // The store pass is pinned to the SENDING tab's collection, captured now.
@@ -464,11 +467,11 @@ export function useHttpRequestPage() {
           controller.signal.throwIfAborted();
           const done = await streaming.finish(terminal);
           controller.signal.throwIfAborted();
-          persistRefreshedSendAuth(httpRequest, !!inherited, streaming.refreshedAuth, (auth) =>
+          persistRefreshedSendAuth(request, !!inherited, streaming.refreshedAuth, (auth) =>
             updateRequestForTab(originTabId, { auth })
           );
           applyScriptOutcome(originTabId, done, scriptTarget);
-          recordSend(httpRequest, done.response, done.sentHeaders, done.scriptResult, resolvedUrl);
+          recordSend(request, done.response, done.sentHeaders, done.scriptResult, resolvedUrl);
         } finally {
           useActiveStreamStore.getState().end(originTabId, stopStream);
         }
@@ -509,7 +512,7 @@ export function useHttpRequestPage() {
       }
 
       // Persist a refreshed OAuth2 token (own auth → request; inherited → its owner).
-      persistRefreshedSendAuth(httpRequest, !!inherited, result.refreshedAuth, (auth) =>
+      persistRefreshedSendAuth(request, !!inherited, result.refreshedAuth, (auth) =>
         updateRequestForTab(originTabId, { auth })
       );
 
@@ -521,7 +524,7 @@ export function useHttpRequestPage() {
         });
       }
       setCurrentResponseForTab(originTabId, responseData);
-      recordSend(httpRequest, responseData, result.sentHeaders, scriptResult, resolvedUrl);
+      recordSend(request, responseData, result.sentHeaders, scriptResult, resolvedUrl);
       // Contract: validate against the spec attached to the owning collection or
       // folder (nothing when none is attached) and add the result to the shown
       // response once ready, so a slow spec fetch never delays the response. A
@@ -529,7 +532,7 @@ export function useHttpRequestPage() {
       void checkResponseContract({
         collection,
         itemId: savedRequestId,
-        request: httpRequest,
+        request: request,
         sentUrl: result.sentUrl,
         response: responseData,
       }).then((contract) => {
@@ -572,7 +575,7 @@ export function useHttpRequestPage() {
       if (failedOutcome) applyScriptOutcome(originTabId, failedOutcome, scriptTarget);
       const errorResponse = {
         id: uuidv4(),
-        requestId: httpRequest.id,
+        requestId: request.id,
         status: 0,
         statusText: 'Error',
         headers: {} as Record<string, string | string[]>,
@@ -583,11 +586,11 @@ export function useHttpRequestPage() {
       };
       setCurrentResponseForTab(originTabId, errorResponse);
       // Same as the success path: log the resolved URL alongside the
-      // template-preserving `httpRequest`, not in place of it.
-      addHistoryItem(httpRequest, errorResponse, resolvedUrl);
+      // template-preserving `request`, not in place of it.
+      addHistoryItem(request, errorResponse, resolvedUrl);
       addEntry(
         createConsoleEntry(
-          httpRequest,
+          request,
           errorResponse,
           captureSentHeaders({}, resolvedUrl),
           failedOutcome?.scriptResult?.preRequest?.logs ?? [],
@@ -672,11 +675,7 @@ export function useHttpRequestPage() {
     // `:name` path segments keep the path-variable rows in step with the URL.
     changeUrl: (text: string) => {
       if (!httpRequest) return;
-      const next = applyUrlInput(text, httpRequest.params, uuidv4);
-      updateRequest({
-        ...next,
-        ...pathVariablesPatch(next.url, httpRequest.pathVariables, uuidv4),
-      });
+      updateRequest(httpUrlPatch(httpRequest, text, uuidv4));
     },
     // Path-variable rows (key derived from the URL; value / description / enabled edited).
     replacePathVariables: (pathVariables: KeyValue[]) => updateRequest({ pathVariables }),
@@ -725,9 +724,15 @@ export function useHttpRequestPage() {
         toast.error('Could not apply the cURL command to this request');
         return false;
       }
-      toast.success('Imported cURL command', {
-        action: { label: 'Undo', onClick: () => updateRequestForTab(tabId, previous) },
-      });
+      // The response on screen was for the replaced request: clear it (Undo restores it).
+      const previousResponse =
+        useRequestStore.getState().tabs.find((t) => t.id === tabId)?.response ?? null;
+      setCurrentResponseForTab(tabId, null);
+      const undo = () => {
+        updateRequestForTab(tabId, previous);
+        setCurrentResponseForTab(tabId, previousResponse);
+      };
+      toast.success('Imported cURL command', { action: { label: 'Undo', onClick: undo } });
       return true;
     },
     changeAuth: (auth: AuthConfig) => updateRequest({ auth }),
