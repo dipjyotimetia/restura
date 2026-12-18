@@ -153,7 +153,7 @@ async function runArenaPhases(
         // A cut-off, refused or filtered answer is not comparable: the judge
         // would rank a truncation against a full answer. Same rule as evals.
         else if (completion.stopReason && isIncompleteStop(completion.stopReason))
-          failures[t.caseId]![key] = stopReasonLabel(completion.stopReason);
+          failures[t.caseId]![key] = stopReasonLabel(completion.stopReason) ?? 'incomplete answer';
         else outputs[t.caseId]![key] = completion.text;
       } catch (e) {
         // A call aborted by Stop is a cancellation, not a failed contestant.
