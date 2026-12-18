@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from '@shared/protocol/ai/types';
+import type { ChatStreamEvent, StopReason } from '@shared/protocol/ai/types';
 import {
   type ModelInfo,
   type ProviderModule,
@@ -42,6 +42,7 @@ class GeminiDecoder implements StreamDecoder {
   private usage: { prompt: number; completion: number; cached: number } | null = null;
   private finished = false;
   private callIndex = 0;
+  private stopReason: StopReason | undefined;
 
   feed(rawData: string): ChatStreamEvent[] {
     let chunk: GeminiChunk;
@@ -85,7 +86,10 @@ class GeminiDecoder implements StreamDecoder {
         });
       }
     }
-    if (candidate?.finishReason) this.finished = true;
+    if (candidate?.finishReason) {
+      this.finished = true;
+      this.stopReason = geminiStopReason(candidate.finishReason);
+    }
     const meta = chunk.usageMetadata;
     if (meta?.promptTokenCount != null) {
       this.usage = {
@@ -114,6 +118,7 @@ class GeminiDecoder implements StreamDecoder {
     }
     // No finishReason: the connection was cut before the model finished.
     if (!this.finished) this.buffered.push(truncatedStreamError());
+    else if (this.stopReason) this.buffered.push({ type: 'stop', reason: this.stopReason });
     this.buffered.push({ type: 'done' });
     return this.drain();
   }
@@ -122,6 +127,25 @@ class GeminiDecoder implements StreamDecoder {
     const out = this.buffered;
     this.buffered = [];
     return out;
+  }
+}
+
+/** Gemini `finishReason` → the normalised {@link StopReason}. */
+export function geminiStopReason(reason: string): StopReason {
+  switch (reason) {
+    case 'STOP':
+      return 'end';
+    case 'MAX_TOKENS':
+      return 'max_tokens';
+    case 'SAFETY':
+    case 'RECITATION':
+    case 'BLOCKLIST':
+    case 'PROHIBITED_CONTENT':
+    case 'SPII':
+    case 'IMAGE_SAFETY':
+      return 'content_filter';
+    default:
+      return 'other';
   }
 }
 

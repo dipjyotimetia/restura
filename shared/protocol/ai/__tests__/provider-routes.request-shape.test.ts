@@ -47,7 +47,7 @@ describe('provider request shape', () => {
     expect(b.system).toEqual([
       { type: 'text', text: 'You are terse.', cache_control: { type: 'ephemeral' } },
     ]);
-    expect(b.max_tokens).toBe(8192);
+    expect(b.max_tokens).toBe(32_000);
   });
 
   it('Anthropic omits system entirely when there is none', () => {
@@ -57,7 +57,7 @@ describe('provider request shape', () => {
 
   it('OpenAI uses max_completion_tokens (GPT-5+/6 reject max_tokens)', () => {
     const b = body('openai');
-    expect(b.max_completion_tokens).toBe(16384);
+    expect(b.max_completion_tokens).toBe(32_768);
     expect(b.max_tokens).toBeUndefined();
     expect(body('openai', { maxOutputTokens: 500 }).max_completion_tokens).toBe(500);
   });

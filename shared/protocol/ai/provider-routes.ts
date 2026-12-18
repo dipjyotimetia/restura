@@ -74,8 +74,16 @@ const DEFAULT_BASE_URLS: Record<Provider, string> = {
 // without making the model any more economical. Current models also spend the
 // cap on reasoning (Opus 5.5 always thinks; OpenAI GPT-5+/6 reason by default),
 // so 2048 could leave no room for the visible reply.
+//
+// Cloud flagships (Anthropic, OpenAI, Gemini) get room for reasoning plus a long
+// reply; billing is for tokens actually produced, not the cap. Gateways, local
+// runtimes and Bedrock keep the conservative default: their models' caps vary
+// widely and some servers reject a cap above the model's own. A reply cut at
+// any cap now arrives with `stop: max_tokens`, so it is never shown as complete.
 const DEFAULT_MAX_OUTPUT_TOKENS = 8192;
-const OPENAI_DEFAULT_MAX_COMPLETION_TOKENS = 16384;
+const ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS = 32_000;
+const GEMINI_DEFAULT_MAX_OUTPUT_TOKENS = 32_768;
+const OPENAI_DEFAULT_MAX_COMPLETION_TOKENS = 32_768;
 
 function baseUrl(spec: ChatRequestSpec): string {
   return spec.baseUrlOverride?.replace(/\/+$/, '') ?? DEFAULT_BASE_URLS[spec.provider];
@@ -139,10 +147,19 @@ function anthropicMessages(spec: ChatRequestSpec) {
     .filter((message) => message.role !== 'system')
     .filter((message) => !isEmptyAssistant(message))
     .map((message) => {
+      // Signed thinking blocks go back first and unchanged: current Claude
+      // models always think and expect them on the next turn of a tool loop.
+      const reasoning = (message.role === 'assistant' ? (message.reasoning ?? []) : []).map(
+        (block) =>
+          block.type === 'thinking'
+            ? { type: 'thinking', thinking: block.thinking, signature: block.signature }
+            : { type: 'redacted_thinking', data: block.data }
+      );
       if (message.role === 'assistant' && message.toolCalls?.length) {
         return {
           role: 'assistant',
           content: [
+            ...reasoning,
             ...(message.content ? [{ type: 'text', text: message.content }] : []),
             ...message.toolCalls.map((call) => ({
               type: 'tool_use',
@@ -157,8 +174,19 @@ function anthropicMessages(spec: ChatRequestSpec) {
         return {
           role: 'user',
           content: [
-            { type: 'tool_result', tool_use_id: message.toolCallId, content: message.content },
+            {
+              type: 'tool_result',
+              tool_use_id: message.toolCallId,
+              content: message.content,
+              ...(message.isError ? { is_error: true } : {}),
+            },
           ],
+        };
+      }
+      if (reasoning.length > 0) {
+        return {
+          role: 'assistant',
+          content: [...reasoning, ...(message.content ? [{ type: 'text', text: message.content }] : [])],
         };
       }
       return { role: message.role, content: message.content };
@@ -213,7 +241,7 @@ const anthropicRoute: ProviderRoute = {
           : undefined,
         messages: turnMessages,
         stream: true,
-        max_tokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS,
+        max_tokens: spec.maxOutputTokens ?? ANTHROPIC_DEFAULT_MAX_OUTPUT_TOKENS,
         // Anthropic tools: [{ name, description, input_schema }].
         ...(spec.tools && spec.tools.length > 0
           ? {
@@ -379,7 +407,9 @@ const geminiRoute: ProviderRoute = {
       body: JSON.stringify({
         contents: geminiContents(spec),
         ...(system ? { systemInstruction: { parts: [{ text: system }] } } : {}),
-        generationConfig: { maxOutputTokens: spec.maxOutputTokens ?? DEFAULT_MAX_OUTPUT_TOKENS },
+        generationConfig: {
+          maxOutputTokens: spec.maxOutputTokens ?? GEMINI_DEFAULT_MAX_OUTPUT_TOKENS,
+        },
         ...(spec.tools && spec.tools.length > 0
           ? {
               tools: [

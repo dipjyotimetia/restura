@@ -499,7 +499,7 @@ describe('desktop agent provider bridge', () => {
     expect(prompts[0]).toContain('Rubric: Use the reference.');
     expect(prompts[0]).toContain('Allowed labels: pass, fail');
     expect(prompts[0]).toContain('Response schema:');
-    expect(judgeMaxOutputTokens).toEqual([512, 512, 512]);
+    expect(judgeMaxOutputTokens).toEqual([4096, 4096, 4096]);
   });
 
   function singleJudgeSuite(maxOutputTokens?: number): AgentSuite {
@@ -535,6 +535,50 @@ describe('desktop agent provider bridge', () => {
     };
   }
 
+  it('calibrates a judge once per run, not once per trial', async () => {
+    let anchorCalls = 0;
+    let judgedCalls = 0;
+    completeLlm.mockImplementation(
+      async (spec: { model: string; messages: Array<{ content: string }> }) => {
+        if (spec.model === 'candidate') return { ok: true, text: 'answer', toolCalls: [] };
+        const prompt = spec.messages[0]?.content ?? '';
+        if (prompt.includes('anchor-')) anchorCalls += 1;
+        else judgedCalls += 1;
+        const label = prompt.includes('anchor-bad') ? 'fail' : 'pass';
+        return {
+          ok: true,
+          text: JSON.stringify({ label, score: label === 'pass' ? 1 : 0 }),
+          toolCalls: [],
+        };
+      }
+    );
+    const base = singleJudgeSuite();
+    const suite: AgentSuite = {
+      ...base,
+      trials: 3,
+      graders: [
+        {
+          ...(base.graders[0] as Extract<AgentSuite['graders'][number], { kind: 'judge' }>),
+          calibrated: true,
+          anchors: [
+            { input: 'q', output: 'anchor-good', label: 'pass', score: 1 },
+            { input: 'q', output: 'anchor-bad', label: 'fail', score: 0 },
+          ],
+        },
+      ],
+    };
+    await runDesktopAgentSuite(
+      suite,
+      {
+        candidate: provider('candidate', 'candidate'),
+        'judge-1': provider('judge-1', 'judge-1'),
+      },
+      { complete: completeLlm }
+    );
+    expect(anchorCalls).toBe(2);
+    expect(judgedCalls).toBe(3);
+  });
+
   it('clamps an oversized judge maxOutputTokens to the per-call IPC ceiling', async () => {
     const judgeMaxOutputTokens: Array<number | undefined> = [];
     completeLlm.mockImplementation(async (spec: { model: string; maxOutputTokens?: number }) => {
@@ -550,7 +594,7 @@ describe('desktop agent provider bridge', () => {
       },
       { complete: completeLlm }
     );
-    expect(judgeMaxOutputTokens).toEqual([32_768]);
+    expect(judgeMaxOutputTokens).toEqual([128_000]);
     expect(report.results[0]?.scores[0]).toMatchObject({ passed: true });
   });
 

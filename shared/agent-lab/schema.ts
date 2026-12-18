@@ -79,6 +79,12 @@ export const AgentLimitsSchema = z.object({
     .describe('Maximum total input and output tokens across the run.'),
   maxCostUSD: z.number().min(0).optional(),
   maxOutputBytes: z.number().int().min(1_024).max(100_000_000).optional(),
+  toolErrors: z
+    .enum(['return-to-model', 'fail-run'])
+    .optional()
+    .describe(
+      'What a failed tool call does: return-to-model (default) sends the error back as the tool result so the agent can recover; fail-run ends the trial.'
+    ),
 });
 
 export const PermissionClassSchema = z.enum([

@@ -204,6 +204,7 @@ describe('AgentRunner', () => {
             output: [],
             toolCalls: [{ id: 'call-1', name: 'orders.get', arguments: {} }],
           },
+          { id: 'r2', output: [{ type: 'text', text: 'Could not update it.' }], toolCalls: [] },
         ]),
       ]),
       async resolveTools() {
@@ -220,8 +221,9 @@ describe('AgentRunner', () => {
     const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
 
     expect(executed).toBe(false);
-    expect(result.status).toBe('error');
-    expect(result.error).toContain('approval denied');
+    // The denial goes back to the model as an error result; the agent then finishes.
+    expect(result.status).toBe('passed');
+    expect(result.output).toEqual([{ type: 'text', text: 'Could not update it.' }]);
     expect(result.trace.events.map((event) => event.type)).toContain('approval.resolved');
     expect(result.trace.events).toContainEqual(
       expect.objectContaining({
@@ -790,7 +792,9 @@ describe('AgentRunner', () => {
         throw new Error('must not request approval');
       },
     });
-    const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
+    const failFast = suite();
+    failFast.agents[0]!.limits.toolErrors = 'fail-run';
+    const result = await runner.run({ suite: failFast, taskId: 'task', agentId: 'agent', trial: 1 });
     expect(executed).toBe(false);
     expect(result.error).toContain('invalid arguments for tool typed');
     expect(result.trace.events.map((event) => event.type)).toContain('tool.failed');
@@ -826,8 +830,8 @@ describe('AgentRunner per-call maxOutputTokens clamp (#1021)', () => {
     return requests[0]?.maxOutputTokens;
   }
 
-  it('caps a run budget above the IPC limit at 32768', async () => {
-    expect(await firstCallMaxOutput(100_000)).toBe(32_768);
+  it('caps a run budget above the IPC limit at 128000', async () => {
+    expect(await firstCallMaxOutput(500_000)).toBe(128_000);
   });
 
   it('caps at the known model output limit', async () => {
@@ -870,5 +874,126 @@ describe('truncateToolOutputForModel', () => {
   it('passes small outputs through untouched', () => {
     const blocks = [{ type: 'text' as const, text: 'ok' }];
     expect(truncateToolOutputForModel(blocks, 10)).toBe(blocks);
+  });
+});
+
+describe('AgentRunner tool errors and stop reasons', () => {
+  function recordingAdapter(responses: GenerationResponse[], requests: GenerationRequest[]) {
+    let index = 0;
+    return {
+      id: 'fake',
+      async discoverModels() {
+        return [];
+      },
+      async getCapabilities() {
+        return capabilities;
+      },
+      async generate(request: GenerationRequest) {
+        requests.push(structuredClone(request));
+        return responses[index++]!;
+      },
+    } satisfies ProviderAdapter;
+  }
+
+  const failingTool: AgentTool = {
+    ...lookupTool,
+    async execute() {
+      throw new Error('upstream 503');
+    },
+  };
+
+  it('returns a thrown tool error to the model so the agent can recover', async () => {
+    const requests: GenerationRequest[] = [];
+    const runner = new AgentRunner({
+      providers: new ProviderRegistry([
+        recordingAdapter(
+          [
+            {
+              id: 'r1',
+              output: [],
+              toolCalls: [{ id: 'c1', name: 'orders.get', arguments: {} }],
+            },
+            { id: 'r2', output: [{ type: 'text', text: 'Service is down.' }], toolCalls: [] },
+          ],
+          requests
+        ),
+      ]),
+      async resolveTools() {
+        return [failingTool];
+      },
+      async resolveCredential() {
+        return undefined;
+      },
+    });
+    const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
+    expect(result.status).toBe('passed');
+    const toolMessage = requests[1]?.messages.at(-1);
+    expect(toolMessage).toMatchObject({ role: 'tool', toolCallId: 'c1', isError: true });
+    expect(JSON.stringify(toolMessage?.content)).toContain('upstream 503');
+    expect(result.trace.events.map((event) => event.type)).toContain('tool.failed');
+  });
+
+  it('returns an unknown tool name to the model', async () => {
+    const requests: GenerationRequest[] = [];
+    const runner = new AgentRunner({
+      providers: new ProviderRegistry([
+        recordingAdapter(
+          [
+            { id: 'r1', output: [], toolCalls: [{ id: 'c1', name: 'nope', arguments: {} }] },
+            { id: 'r2', output: [{ type: 'text', text: 'done' }], toolCalls: [] },
+          ],
+          requests
+        ),
+      ]),
+      async resolveTools() {
+        return [lookupTool];
+      },
+      async resolveCredential() {
+        return undefined;
+      },
+    });
+    const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
+    expect(result.status).toBe('passed');
+    expect(JSON.stringify(requests[1]?.messages.at(-1)?.content)).toContain('unavailable tool');
+  });
+
+  it('fails a reply cut at the output cap instead of scoring it', async () => {
+    const runner = new AgentRunner({
+      providers: new ProviderRegistry([
+        fakeAdapter([
+          {
+            id: 'r1',
+            output: [{ type: 'text', text: 'Half an ans' }],
+            toolCalls: [],
+            stopReason: 'max-tokens',
+          },
+        ]),
+      ]),
+      async resolveTools() {
+        return [];
+      },
+      async resolveCredential() {
+        return undefined;
+      },
+    });
+    const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
+    expect(result.status).toBe('error');
+    expect(result.error).toContain('cut off');
+  });
+
+  it('fails a refusal', async () => {
+    const runner = new AgentRunner({
+      providers: new ProviderRegistry([
+        fakeAdapter([{ id: 'r1', output: [], toolCalls: [], stopReason: 'refusal' }]),
+      ]),
+      async resolveTools() {
+        return [];
+      },
+      async resolveCredential() {
+        return undefined;
+      },
+    });
+    const result = await runner.run({ suite: suite(), taskId: 'task', agentId: 'agent', trial: 1 });
+    expect(result.error).toContain('declined');
   });
 });

@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from '@shared/protocol/ai/types';
+import type { ChatStreamEvent, StopReason } from '@shared/protocol/ai/types';
 import {
   estimateCostUSD,
   findModelPrice,
@@ -76,6 +76,8 @@ class OpenAIDecoder implements StreamDecoder {
   // Fallback key for gateways that omit `index` on tool-call deltas: advance on
   // each new `id` so parallel calls don't collapse onto one bucket.
   private autoToolIdx = -1;
+  private stopReason: StopReason | undefined;
+  private errored = false;
 
   private readonly model: string;
   private readonly models: ModelInfo[];
@@ -121,6 +123,7 @@ class OpenAIDecoder implements StreamDecoder {
     if (p.error?.message) {
       this.buffered.push({ type: 'error', code: 'provider', message: p.error.message });
       this.finished = true;
+      this.errored = true;
     }
     const delta = p.choices?.[0]?.delta?.content;
     if (typeof delta === 'string' && delta.length > 0) {
@@ -148,8 +151,10 @@ class OpenAIDecoder implements StreamDecoder {
     // A non-null finish_reason terminates the completion. Mark finished so a
     // stream that closes without a trailing `[DONE]` (some proxies / self-hosted
     // gateways omit it) still emits a `done` event in flush().
-    if (p.choices?.[0]?.finish_reason != null) {
+    const finishReason = p.choices?.[0]?.finish_reason;
+    if (finishReason != null) {
       this.finished = true;
+      this.stopReason = openAiStopReason(finishReason);
     }
     if (p.usage?.prompt_tokens != null && p.usage.completion_tokens != null) {
       this.pendingUsage = {
@@ -164,7 +169,8 @@ class OpenAIDecoder implements StreamDecoder {
   flush(): ChatStreamEvent[] {
     // Emit completed tool calls before usage/done, in index order. A stream cut
     // before finish_reason/[DONE] may hold half-streamed arguments: drop them.
-    if (!this.finished) this.toolCalls.clear();
+    // Calls cut at the output cap carry half-written arguments: drop them too.
+    if (!this.finished || this.errored || this.stopReason === 'max_tokens') this.toolCalls.clear();
     if (this.toolCalls.size > 0) {
       for (const [, tc] of [...this.toolCalls.entries()].sort((a, b) => a[0] - b[0])) {
         if (tc.id && tc.name) {
@@ -196,6 +202,7 @@ class OpenAIDecoder implements StreamDecoder {
       this.pendingUsage = null;
     }
     if (!this.finished) this.buffered.push(truncatedStreamError());
+    else if (this.stopReason) this.buffered.push({ type: 'stop', reason: this.stopReason });
     this.buffered.push({ type: 'done' });
     return this.drain();
   }
@@ -220,3 +227,20 @@ export const openaiModule: ProviderModule = {
   models: MODELS,
   createDecoder: (model) => createOpenAiStyleDecoder(model, MODELS),
 };
+
+/** OpenAI-format `finish_reason` → the normalised {@link StopReason}. */
+export function openAiStopReason(reason: string): StopReason {
+  switch (reason) {
+    case 'stop':
+      return 'end';
+    case 'length':
+      return 'max_tokens';
+    case 'tool_calls':
+    case 'function_call':
+      return 'tool_use';
+    case 'content_filter':
+      return 'content_filter';
+    default:
+      return 'other';
+  }
+}

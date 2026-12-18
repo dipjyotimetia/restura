@@ -53,9 +53,9 @@ describe('specFor', () => {
 });
 
 describe('specFor maxOutputTokens clamp (#1021)', () => {
-  it('never exceeds the 32768 IPC ceiling', () => {
-    expect(specFor(CLOUD, 'gpt-4o', MSGS, { maxOutputTokens: 100_000 }).maxOutputTokens).toBe(
-      32_768
+  it('never exceeds the 128000 IPC ceiling', () => {
+    expect(specFor(CLOUD, 'gpt-4o', MSGS, { maxOutputTokens: 500_000 }).maxOutputTokens).toBe(
+      128_000
     );
     expect(specFor(CLOUD, 'gpt-4o', MSGS, { maxOutputTokens: 512 }).maxOutputTokens).toBe(512);
   });

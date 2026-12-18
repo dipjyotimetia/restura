@@ -2,11 +2,15 @@ import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import {
   MAX_AGENT_TOOL_DESCRIPTION_LENGTH,
   MAX_AGENT_TOOLS_PER_CALL,
+  MAX_PER_CALL_OUTPUT_TOKENS,
 } from '@shared/agent-lab/tools';
 import { isLocalProvider, type Provider } from '@shared/protocol/ai/types';
 import { z } from 'zod';
 
 // AI Chat Schemas
+
+/** Assistant chat output ceiling: room for reasoning plus a long reply. */
+export const MAX_CHAT_OUTPUT_TOKENS = 64_000;
 
 const AiChatToolCallSchema = z.object({
   id: z.string().min(1).max(200),
@@ -16,11 +20,24 @@ const AiChatToolCallSchema = z.object({
   thoughtSignature: z.string().max(100_000).optional(),
 });
 
+// Provider-signed reasoning replayed unchanged on the next turn (Anthropic
+// thinking). Bounded like content; never edited or shown.
+const AiReasoningBlockSchema = z.discriminatedUnion('type', [
+  z.object({
+    type: z.literal('thinking'),
+    thinking: z.string().max(400_000),
+    signature: z.string().min(1).max(100_000),
+  }),
+  z.object({ type: z.literal('redacted_thinking'), data: z.string().min(1).max(400_000) }),
+]);
+
 export const AiChatMessageSchema = z.object({
   role: z.enum(['system', 'user', 'assistant', 'tool']),
   content: z.string().max(200_000), // ~50k tokens; over this is almost certainly a bug
   toolCallId: z.string().min(1).max(200).optional(),
+  isError: z.boolean().optional(),
   toolCalls: z.array(AiChatToolCallSchema).max(64).optional(),
+  reasoning: z.array(AiReasoningBlockSchema).max(64).optional(),
 });
 
 export const AiChatToolSchema = z.object({
@@ -51,7 +68,7 @@ export const AiChatRequestSchema = z
     apiKeyHandleId: z.uuid().optional(),
     baseUrlOverride: z.url().optional(),
     rawMode: z.boolean(),
-    maxOutputTokens: z.number().int().positive().max(8192).optional(),
+    maxOutputTokens: z.number().int().positive().max(MAX_CHAT_OUTPUT_TOKENS).optional(),
     tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
   })
   // openai-compatible has no default endpoint — it must carry a base URL.
@@ -96,7 +113,7 @@ const AiLabCompleteBase = z.object({
   apiKeyHandleId: z.uuid().optional(),
   baseUrlOverride: z.url().optional(),
   rawMode: z.boolean(),
-  maxOutputTokens: z.number().int().positive().max(32_768).optional(),
+  maxOutputTokens: z.number().int().positive().max(MAX_PER_CALL_OUTPUT_TOKENS).optional(),
   tools: z.array(AiChatToolSchema).max(MAX_AGENT_TOOLS_PER_CALL).optional(),
 });
 

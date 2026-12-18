@@ -561,7 +561,9 @@ export interface ElectronAiAPI {
       role: 'system' | 'user' | 'assistant' | 'tool';
       content: string;
       toolCallId?: string;
+      isError?: boolean;
       toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
+      reasoning?: import('../../../shared/protocol/ai/types').ReasoningBlock[];
     }>;
     apiKeyHandleId?: string;
     baseUrlOverride?: string;
@@ -594,7 +596,9 @@ export interface AiLabModelSpec {
     role: 'system' | 'user' | 'assistant' | 'tool';
     content: string;
     toolCallId?: string;
+    isError?: boolean;
     toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
+    reasoning?: import('../../../shared/protocol/ai/types').ReasoningBlock[];
   }>;
   apiKeyHandleId?: string;
   baseUrlOverride?: string;

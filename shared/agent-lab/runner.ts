@@ -2,6 +2,7 @@ import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from '../protocol/ai/untrusted'
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
 import { type ContextPacket, type GroundingSelection, renderContextPacket } from './grounding';
 import { evaluateToolPolicy, type PermissionClass } from './policy';
+import { MAX_PER_CALL_OUTPUT_TOKENS } from './tools';
 import {
   type AgentToolDefinition,
   type GenerationMessage,
@@ -23,8 +24,7 @@ import type {
 
 export type { PermissionClass } from './policy';
 
-/** Per-call output ceiling: the desktop IPC schema (`AiLabCompleteBase`) rejects larger values. */
-export const MAX_PER_CALL_OUTPUT_TOKENS = 32_768;
+
 
 /**
  * `maxTokens` is a run-wide budget; a single call may ask for at most the
@@ -484,6 +484,16 @@ export class AgentRunner {
           costUSD: response.costUSD,
         });
         this.assertWithinLimits(agent, startedAt, toolCallCount, totalTokens, totalCostUSD);
+        // A reply cut at the output cap, or a refusal, is not a finished answer:
+        // never score it as one, and never run tool calls it may have half-written.
+        if (response.stopReason === 'max-tokens') {
+          throw new Error(
+            'model output was cut off at the output token limit; raise maxTokens or the model cap'
+          );
+        }
+        if (response.stopReason === 'refusal') {
+          throw new Error('model declined to answer (refusal or provider content filter)');
+        }
         continuationId = capabilities.continuation ? response.continuationId : undefined;
 
         if (response.toolCalls.length === 0) return response.output;
@@ -494,11 +504,34 @@ export class AgentRunner {
           toolCalls: response.toolCalls,
           providerState: response.providerState,
         });
+        const returnErrorsToModel = agent.limits.toolErrors !== 'fail-run';
+        // A recoverable tool failure goes back to the model as an error result
+        // (as production agent loops do), unless the suite asks to fail fast.
+        const recoverToolError = (toolCallId: string, toolName: string, error: string): void => {
+          if (!returnErrorsToModel) throw new Error(error);
+          messages.push({
+            role: 'tool',
+            toolCallId,
+            isError: true,
+            content: fenceToolOutput(toolName, [{ type: 'text', text: `Error: ${error}` }]),
+          });
+        };
         for (const toolCall of response.toolCalls) {
           toolCallCount += 1;
           this.assertWithinLimits(agent, startedAt, toolCallCount, totalTokens, totalCostUSD);
           const tool = toolsByName.get(toolCall.name);
-          if (!tool) throw new Error(`model requested unavailable tool: ${toolCall.name}`);
+          if (!tool) {
+            const unavailable = `model requested unavailable tool: ${toolCall.name}`;
+            emit({
+              type: 'tool.failed',
+              toolCallId: toolCall.id,
+              toolName: toolCall.name,
+              error: unavailable,
+              durationMs: 0,
+            });
+            recoverToolError(toolCall.id, toolCall.name, unavailable);
+            continue;
+          }
           // A `skipped` check (schema/arguments over the complexity budget) is
           // inconclusive and lets the call through rather than block a
           // legitimate run; the tool's own handler still rejects bad input.
@@ -512,7 +545,8 @@ export class AgentRunner {
               error: validationError,
               durationMs: 0,
             });
-            throw new Error(validationError);
+            recoverToolError(toolCall.id, toolCall.name, validationError);
+            continue;
           }
           emit({
             type: 'tool.requested',
@@ -559,33 +593,29 @@ export class AgentRunner {
               decision: decision === 'approved' ? 'allowed' : 'denied',
               reason: policyDecision.reason,
             });
-            if (decision === 'denied')
-              throw new Error(`approval denied for tool: ${toolCall.name}`);
+            if (decision === 'denied') {
+              // With no approver (headless/CI) a denial is final: there is no
+              // one to ask again, so the run must not loop on re-requests.
+              if (!this.dependencies.requestApproval) {
+                throw new Error(`approval denied for tool: ${toolCall.name}`);
+              }
+              recoverToolError(
+                toolCall.id,
+                toolCall.name,
+                `the user denied approval for tool ${toolCall.name}; do not retry it, choose another approach or finish`
+              );
+              continue;
+            }
           }
 
           abortController.signal.throwIfAborted();
 
           const toolStartedAt = this.now();
+          let toolOutput: ContentBlock[];
           try {
-            const toolOutput = await withinWallTime(
+            toolOutput = await withinWallTime(
               tool.execute(toolCall.arguments, { signal: abortController.signal })
             );
-            totalOutputBytes += outputBytes(toolOutput);
-            if (agent.limits.maxOutputBytes && totalOutputBytes > agent.limits.maxOutputBytes) {
-              throw new Error(`agent exceeded maxOutputBytes (${agent.limits.maxOutputBytes})`);
-            }
-            emit({
-              type: 'tool.completed',
-              toolCallId: toolCall.id,
-              toolName: toolCall.name,
-              output: toolOutput,
-              durationMs: this.now() - toolStartedAt,
-            });
-            messages.push({
-              role: 'tool',
-              toolCallId: toolCall.id,
-              content: fenceToolOutput(toolCall.name, truncateToolOutputForModel(toolOutput)),
-            });
           } catch (cause) {
             const toolError = cause instanceof Error ? cause.message : String(cause);
             emit({
@@ -595,8 +625,38 @@ export class AgentRunner {
               error: toolError,
               durationMs: this.now() - toolStartedAt,
             });
-            throw new Error(`tool ${toolCall.name} failed: ${toolError}`);
+            // Cancellation and the wall clock end the run; a tool's own failure need not.
+            if (abortController.signal.aborted) {
+              throw new Error(`tool ${toolCall.name} failed: ${toolError}`);
+            }
+            if (!returnErrorsToModel) throw new Error(`tool ${toolCall.name} failed: ${toolError}`);
+            recoverToolError(toolCall.id, toolCall.name, `tool ${toolCall.name} failed: ${toolError}`);
+            continue;
           }
+          totalOutputBytes += outputBytes(toolOutput);
+          if (agent.limits.maxOutputBytes && totalOutputBytes > agent.limits.maxOutputBytes) {
+            const limitError = `agent exceeded maxOutputBytes (${agent.limits.maxOutputBytes})`;
+            emit({
+              type: 'tool.failed',
+              toolCallId: toolCall.id,
+              toolName: toolCall.name,
+              error: limitError,
+              durationMs: this.now() - toolStartedAt,
+            });
+            throw new Error(`tool ${toolCall.name} failed: ${limitError}`);
+          }
+          emit({
+            type: 'tool.completed',
+            toolCallId: toolCall.id,
+            toolName: toolCall.name,
+            output: toolOutput,
+            durationMs: this.now() - toolStartedAt,
+          });
+          messages.push({
+            role: 'tool',
+            toolCallId: toolCall.id,
+            content: fenceToolOutput(toolCall.name, truncateToolOutputForModel(toolOutput)),
+          });
         }
       }
       throw new Error(`agent exceeded maxSteps (${agent.limits.maxSteps})`);

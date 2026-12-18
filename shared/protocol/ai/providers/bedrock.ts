@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from '@shared/protocol/ai/types';
+import type { ChatStreamEvent, StopReason } from '@shared/protocol/ai/types';
 import type { ModelInfo, ProviderModule, StreamDecoder } from './types';
 
 /**
@@ -50,11 +50,13 @@ class BedrockConverseDecoder implements StreamDecoder {
       });
       return this.drain();
     }
+    const stopReason = response.stopReason ? bedrockStopReason(response.stopReason) : undefined;
     for (const block of response.output.message.content ?? []) {
       if (typeof block.text === 'string' && block.text.length > 0) {
         this.buffered.push({ type: 'delta', text: block.text });
       }
-      if (block.toolUse?.name && block.toolUse.toolUseId) {
+      // A call cut at the output cap carries incomplete input: never run it.
+      if (block.toolUse?.name && block.toolUse.toolUseId && stopReason !== 'max_tokens') {
         this.buffered.push({
           type: 'tool_call',
           id: block.toolUse.toolUseId,
@@ -81,6 +83,7 @@ class BedrockConverseDecoder implements StreamDecoder {
         },
       });
     }
+    if (stopReason) this.buffered.push({ type: 'stop', reason: stopReason });
     return this.drain();
   }
 
@@ -93,6 +96,25 @@ class BedrockConverseDecoder implements StreamDecoder {
     const out = this.buffered;
     this.buffered = [];
     return out;
+  }
+}
+
+/** Bedrock Converse `stopReason` → the normalised {@link StopReason}. */
+export function bedrockStopReason(reason: string): StopReason {
+  switch (reason) {
+    case 'end_turn':
+    case 'stop_sequence':
+      return 'end';
+    case 'max_tokens':
+    case 'model_context_window_exceeded':
+      return 'max_tokens';
+    case 'tool_use':
+      return 'tool_use';
+    case 'guardrail_intervened':
+    case 'content_filtered':
+      return 'content_filter';
+    default:
+      return 'other';
   }
 }
 

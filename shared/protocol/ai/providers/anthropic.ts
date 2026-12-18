@@ -1,4 +1,4 @@
-import type { ChatStreamEvent } from '@shared/protocol/ai/types';
+import type { ChatStreamEvent, ReasoningBlock, StopReason } from '@shared/protocol/ai/types';
 import {
   estimateCostUSD,
   findModelPrice,
@@ -74,6 +74,14 @@ class AnthropicDecoder implements StreamDecoder {
   // arguments JSON in `input_json_delta` fragments; we accumulate and emit a
   // single tool_call on content_block_stop.
   private toolBlocks = new Map<number, { id: string; name: string; json: string }>();
+  // Finished tool calls are held until the stop reason is known: a call whose
+  // block closed because the output cap was hit carries half-written JSON and
+  // must not run.
+  private completedToolCalls: Array<Extract<ChatStreamEvent, { type: 'tool_call' }>> = [];
+  // Thinking blocks (signed) being streamed, keyed by stream `index`.
+  private thinkingBlocks = new Map<number, ReasoningBlock>();
+  private stopReason: StopReason | undefined;
+  private errored = false;
 
   private readonly model: string;
 
@@ -92,9 +100,23 @@ class AnthropicDecoder implements StreamDecoder {
     const p = parsed as {
       type?: string;
       index?: number;
-      content_block?: { type?: string; id?: string; name?: string };
+      content_block?: {
+        type?: string;
+        id?: string;
+        name?: string;
+        thinking?: string;
+        signature?: string;
+        data?: string;
+      };
       message?: { usage?: AnthropicUsage };
-      delta?: { text?: string; type?: string; partial_json?: string };
+      delta?: {
+        text?: string;
+        type?: string;
+        partial_json?: string;
+        thinking?: string;
+        signature?: string;
+        stop_reason?: string | null;
+      };
       usage?: AnthropicUsage;
       error?: { message?: string };
     };
@@ -115,6 +137,18 @@ class AnthropicDecoder implements StreamDecoder {
             name: p.content_block.name,
             json: '',
           });
+        } else if (p.content_block?.type === 'thinking' && p.index != null) {
+          this.thinkingBlocks.set(p.index, {
+            type: 'thinking',
+            thinking: p.content_block.thinking ?? '',
+            signature: p.content_block.signature ?? '',
+          });
+        } else if (
+          p.content_block?.type === 'redacted_thinking' &&
+          typeof p.content_block.data === 'string' &&
+          p.index != null
+        ) {
+          this.thinkingBlocks.set(p.index, { type: 'redacted_thinking', data: p.content_block.data });
         }
         break;
       case 'content_block_delta':
@@ -131,13 +165,23 @@ class AnthropicDecoder implements StreamDecoder {
         ) {
           const block = this.toolBlocks.get(p.index);
           if (block) block.json += p.delta.partial_json;
+        } else if (p.index != null && p.delta?.type === 'thinking_delta') {
+          const block = this.thinkingBlocks.get(p.index);
+          if (block?.type === 'thinking' && typeof p.delta.thinking === 'string') {
+            block.thinking += p.delta.thinking;
+          }
+        } else if (p.index != null && p.delta?.type === 'signature_delta') {
+          const block = this.thinkingBlocks.get(p.index);
+          if (block?.type === 'thinking' && typeof p.delta.signature === 'string') {
+            block.signature += p.delta.signature;
+          }
         }
         break;
       case 'content_block_stop':
         if (p.index != null) {
           const block = this.toolBlocks.get(p.index);
           if (block) {
-            this.buffered.push({
+            this.completedToolCalls.push({
               type: 'tool_call',
               id: block.id,
               name: block.name,
@@ -145,10 +189,21 @@ class AnthropicDecoder implements StreamDecoder {
             });
             this.toolBlocks.delete(p.index);
           }
+          const thinking = this.thinkingBlocks.get(p.index);
+          if (thinking) {
+            // A thinking block without its signature cannot be replayed.
+            if (thinking.type === 'redacted_thinking' || thinking.signature) {
+              this.buffered.push({ type: 'reasoning', block: thinking });
+            }
+            this.thinkingBlocks.delete(p.index);
+          }
         }
         break;
       case 'message_delta':
         this.absorbUsage(p.usage);
+        if (typeof p.delta?.stop_reason === 'string') {
+          this.stopReason = anthropicStopReason(p.delta.stop_reason);
+        }
         break;
       case 'message_stop':
         this.finished = true;
@@ -160,6 +215,7 @@ class AnthropicDecoder implements StreamDecoder {
           message: p.error?.message ?? 'Provider error',
         });
         this.finished = true;
+        this.errored = true;
         break;
       default:
         break;
@@ -178,6 +234,12 @@ class AnthropicDecoder implements StreamDecoder {
   }
 
   flush(): ChatStreamEvent[] {
+    // Tool calls go out only for a finished turn that was not cut at the cap.
+    if (this.finished && !this.errored && this.stopReason !== 'max_tokens') {
+      this.buffered.push(...this.completedToolCalls);
+    }
+    this.completedToolCalls = [];
+    this.thinkingBlocks.clear();
     const promptTokens = this.inputTokens + this.cacheReadTokens + this.cacheWriteTokens;
     if (promptTokens > 0 || this.outputTokens > 0) {
       this.buffered.push({
@@ -204,6 +266,7 @@ class AnthropicDecoder implements StreamDecoder {
     // No message_stop: the connection was cut. Any open tool_use block stays
     // unemitted (its JSON is partial).
     if (!this.finished) this.buffered.push(truncatedStreamError());
+    else if (this.stopReason) this.buffered.push({ type: 'stop', reason: this.stopReason });
     this.toolBlocks.clear();
     this.buffered.push({ type: 'done' });
     return this.drain();
@@ -213,6 +276,24 @@ class AnthropicDecoder implements StreamDecoder {
     const out = this.buffered;
     this.buffered = [];
     return out;
+  }
+}
+
+/** Anthropic `stop_reason` → the normalised {@link StopReason}. */
+export function anthropicStopReason(reason: string): StopReason {
+  switch (reason) {
+    case 'end_turn':
+    case 'stop_sequence':
+      return 'end';
+    case 'max_tokens':
+    case 'model_context_window_exceeded':
+      return 'max_tokens';
+    case 'tool_use':
+      return 'tool_use';
+    case 'refusal':
+      return 'refusal';
+    default:
+      return 'other';
   }
 }
 

@@ -26,6 +26,8 @@ export interface GenerationMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: ContentBlock[];
   toolCallId?: string;
+  /** A tool result that reports a failed call (sent as `is_error` where supported). */
+  isError?: boolean;
   toolCalls?: AgentToolCall[];
   /** Opaque provider output needed for stateless/ZDR continuation. Never persisted as suite config. */
   providerState?: unknown;

@@ -2,7 +2,12 @@
 // the rest of the feature (runner, scorers, Playground) never touches the raw
 // bridge. Electron-only — throws a clear error on web.
 import { MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
-import type { ChatStreamEvent, CompletionResult, Provider } from '@shared/protocol/ai/types';
+import type {
+  ChatStreamEvent,
+  CompletionResult,
+  Provider,
+  ReasoningBlock,
+} from '@shared/protocol/ai/types';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { AiLabProviderConfig } from '../types';
 
@@ -10,7 +15,10 @@ export interface LlmChatMessage {
   role: 'system' | 'user' | 'assistant' | 'tool';
   content: string;
   toolCallId?: string;
+  isError?: boolean;
   toolCalls?: Array<{ id: string; name: string; input: string; thoughtSignature?: string }>;
+  /** Provider-signed reasoning from this assistant turn, replayed unchanged. */
+  reasoning?: ReasoningBlock[];
 }
 
 export interface LlmCallSpec {

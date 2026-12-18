@@ -32,6 +32,13 @@ export interface CreateMcpToolsOptions {
 /** Most tools one desktop AI Lab model call carries (IPC `tools max(32)`). */
 export const MAX_AGENT_TOOLS_PER_CALL = 32;
 
+/**
+ * Per-call output ceiling: the desktop IPC schema (`AiLabCompleteBase`) rejects
+ * larger values. 128K matches current Claude / GPT output caps; reasoning
+ * counts as output, so a lower ceiling starves thinking models.
+ */
+export const MAX_PER_CALL_OUTPUT_TOKENS = 128_000;
+
 /** Longest tool description one desktop AI Lab model call carries (IPC `description max(4000)`). */
 export const MAX_AGENT_TOOL_DESCRIPTION_LENGTH = 4_000;
 

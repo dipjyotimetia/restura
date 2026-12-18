@@ -40,7 +40,9 @@ type Complete = (
   options?: { signal?: AbortSignal }
 ) => Promise<CompletionResult>;
 
-const DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 512;
+// Room for a thinking judge to reason and still write its JSON verdict: current
+// Claude and GPT models reason by default and that counts as output.
+const DEFAULT_JUDGE_MAX_OUTPUT_TOKENS = 4096;
 
 /**
  * Parse a judge's verdict object from free text. Models often wrap the JSON in
@@ -253,6 +255,32 @@ export function createDesktopAgentProviders(
   );
 }
 
+type JudgeGrader = Extract<AgentSuite['graders'][number], { kind: 'judge' }>;
+
+/**
+ * Score a judge on its anchors. Resolves to the calibration note for the vote
+ * reasoning, or rejects when the judge misses the bar (80% label accuracy,
+ * score MAE at most 0.25).
+ */
+async function calibrateJudge(
+  grader: JudgeGrader,
+  invoke: (output: string, input: string) => Promise<{ label: string; score: number }>
+): Promise<string> {
+  const anchors = grader.anchors ?? [];
+  const anchorVotes = await Promise.all(anchors.map((anchor) => invoke(anchor.output, anchor.input)));
+  const correct = anchorVotes.filter((vote, index) => vote.label === anchors[index]!.label).length;
+  const accuracy = correct / anchorVotes.length;
+  const meanAbsoluteError =
+    anchorVotes.reduce((sum, vote, index) => sum + Math.abs(vote.score - anchors[index]!.score), 0) /
+    anchorVotes.length;
+  if (accuracy < 0.8 || meanAbsoluteError > 0.25) {
+    throw new Error(
+      `judge calibration failed (${(accuracy * 100).toFixed(0)}% label accuracy, ${meanAbsoluteError.toFixed(3)} score MAE)`
+    );
+  }
+  return `calibration ${(accuracy * 100).toFixed(0)}%, MAE ${meanAbsoluteError.toFixed(3)}; `;
+}
+
 export async function runDesktopAgentSuite(
   suite: AgentSuite,
   configs: Record<string, AiLabProviderConfig>,
@@ -291,6 +319,7 @@ export async function runDesktopAgentSuite(
     resolveGrounding: resolveDesktopGrounding,
     ...(options.requestApproval ? { requestApproval: options.requestApproval } : {}),
   });
+  const calibrations = new Map<string, Promise<string>>();
   const totalTrials = suite.agents.length * suite.tasks.length * suite.trials;
   let completedTrials = 0;
   options.reportProgress?.(0);
@@ -396,24 +425,17 @@ export async function runDesktopAgentSuite(
             if (!grader.anchors || grader.anchors.length < 2) {
               throw new Error('calibrated judge requires at least two anchors');
             }
-            const anchorVotes = await Promise.all(
-              grader.anchors.map((anchor) => invoke(anchor.output, anchor.input))
-            );
-            const correct = anchorVotes.filter(
-              (vote, index) => vote.label === grader.anchors![index]!.label
-            ).length;
-            const accuracy = correct / anchorVotes.length;
-            const meanAbsoluteError =
-              anchorVotes.reduce(
-                (sum, vote, index) => sum + Math.abs(vote.score - grader.anchors![index]!.score),
-                0
-              ) / anchorVotes.length;
-            if (accuracy < 0.8 || meanAbsoluteError > 0.25) {
-              throw new Error(
-                `judge calibration failed (${(accuracy * 100).toFixed(0)}% label accuracy, ${meanAbsoluteError.toFixed(3)} score MAE)`
-              );
+            // Calibrate each judge model once per run, not once per judged
+            // trial: re-running every anchor per trial multiplied cost by
+            // tasks x agents x trials and let one judge pass on one trial and
+            // fail on the next. The first trial that needs it pays for it.
+            const calibrationKey = `${grader.id}\u0000${model.providerId}\u0000${model.model}`;
+            let pending = calibrations.get(calibrationKey);
+            if (!pending) {
+              pending = calibrateJudge(grader, (output, input) => invoke(output, input));
+              calibrations.set(calibrationKey, pending);
             }
-            calibration = `calibration ${(accuracy * 100).toFixed(0)}%, MAE ${meanAbsoluteError.toFixed(3)}; `;
+            calibration = await pending;
           }
           const vote = await invoke(context.outputText, context.inputText, context.reference);
           return {
