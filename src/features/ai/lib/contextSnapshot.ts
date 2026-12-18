@@ -119,6 +119,16 @@ function text(value: unknown): string | undefined {
   return typeof value === 'string' && value.length > 0 ? value : undefined;
 }
 
+/** Keep only the non-empty string values, in order. */
+function textDetails(values: Record<string, unknown>): Record<string, string> {
+  const details: Record<string, string> = {};
+  for (const [key, value] of Object.entries(values)) {
+    const v = text(value);
+    if (v) details[key] = v;
+  }
+  return details;
+}
+
 /**
  * The fields a model needs to reason about a non-HTTP request: without them a
  * gRPC call read as `GET <url>` with no service, method or message, and an
@@ -135,13 +145,12 @@ function protocolView(request: RequestLike): {
     ? keyValuePairsToRecord(request.headers as KeyValue[])
     : {};
   if (protocol === 'grpc') {
-    const details: Record<string, string> = {};
-    const service = text(request.service);
-    const method = text(request.method);
-    if (service) details.service = service;
-    if (method) details.method = method;
-    if (text(request.methodType)) details.methodType = text(request.methodType)!;
-    if (text(request.wireProtocol)) details.wireProtocol = text(request.wireProtocol)!;
+    const details = textDetails({
+      service: request.service,
+      method: request.method,
+      methodType: request.methodType,
+      wireProtocol: request.wireProtocol,
+    });
     return {
       method: 'GRPC',
       headers: Array.isArray(request.metadata)
@@ -152,9 +161,10 @@ function protocolView(request: RequestLike): {
     };
   }
   if (protocol === 'mcp') {
-    const details: Record<string, string> = {};
-    if (text(request.transport)) details.transport = text(request.transport)!;
-    if (text(request.defaultMethod)) details.jsonRpcMethod = text(request.defaultMethod)!;
+    const details = textDetails({
+      transport: request.transport,
+      jsonRpcMethod: request.defaultMethod,
+    });
     return {
       method: 'MCP',
       headers,
@@ -163,11 +173,12 @@ function protocolView(request: RequestLike): {
     };
   }
   const body = request.body ?? null;
-  const details: Record<string, string> = {};
-  if (body?.type === 'graphql') {
-    const vars = (body as { graphqlVariables?: unknown }).graphqlVariables;
-    if (text(vars)) details.graphqlVariables = text(vars)!;
-  }
+  const details = textDetails({
+    graphqlVariables:
+      body?.type === 'graphql'
+        ? (body as { graphqlVariables?: unknown }).graphqlVariables
+        : undefined,
+  });
   return {
     method: typeof request.method === 'string' ? request.method : protocol === 'sse' ? 'SSE' : '',
     headers,

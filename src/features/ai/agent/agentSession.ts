@@ -81,6 +81,11 @@ export function onAgentRejected(s: AgentSession): AgentSession {
   return { ...s, stepCount, status: 'running' };
 }
 
+/** The turn sent back to the agent after the user rejects a step with feedback. */
+export function agentRejectionPrompt(toolName: string, feedback: string): string {
+  return `The user rejected the proposed step (${toolName}) and did not apply it. Their feedback:\n${feedback}\nPropose a different next step that follows this feedback.`;
+}
+
 export function onAgentStopped(s: AgentSession): AgentSession {
   if (isAgentTerminal(s)) return s;
   return { ...s, status: 'stopped' };

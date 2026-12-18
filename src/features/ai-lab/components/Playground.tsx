@@ -1,5 +1,4 @@
 import { clampOutputTokens, MAX_PER_CALL_OUTPUT_TOKENS } from '@shared/agent-lab';
-import type { StopReason } from '@shared/protocol/ai/types';
 import { Check, Copy, Maximize2, Minimize2, Play, Save, Sparkles, Square } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
@@ -27,6 +26,7 @@ import { finalCellStatus } from '../lib/cellStatus';
 import { parseResponseSchema } from '../lib/generationOptions';
 import { specFor, streamLlm } from '../lib/llmClient';
 import { toggleSetKey } from '../lib/modelOptions';
+import { applyCellEvent, type CellState } from '../lib/playgroundCell';
 import { plural } from '../lib/plural';
 import { extractVars, renderTemplate } from '../lib/promptTemplate';
 import { StreamRunGuard } from '../lib/streamRunGuard';
@@ -40,17 +40,6 @@ import { StatusChip } from './StatusChip';
 
 /** The vars textarea: a JSON object whose values are the placeholder strings. */
 const PromptVarsSchema = z.record(z.string(), z.string());
-
-interface CellState {
-  text: string;
-  status: 'streaming' | 'done' | 'error';
-  error?: string;
-  promptTokens?: number;
-  completionTokens?: number;
-  cacheReadTokens?: number;
-  stopReason?: StopReason;
-  cost?: number | null;
-}
 
 export function Playground() {
   const providers = useAiLabStore((s) => s.providers);
@@ -271,32 +260,8 @@ export function Playground() {
                   return;
                 }
                 setCells((prev) => {
-                  const cell = prev[m.key] ?? { text: '', status: 'streaming' as const };
-                  if (ev.type === 'usage') {
-                    const cost =
-                      m.cfg.provider === 'ollama'
-                        ? 0
-                        : m.cfg.pricingKnown && !ev.usage.costUnknown
-                          ? ev.usage.estimatedCostUSD
-                          : null;
-                    return {
-                      ...prev,
-                      [m.key]: {
-                        ...cell,
-                        promptTokens: ev.usage.promptTokens,
-                        completionTokens: ev.usage.completionTokens,
-                        ...(ev.usage.cacheReadTokens
-                          ? { cacheReadTokens: ev.usage.cacheReadTokens }
-                          : {}),
-                        cost,
-                      },
-                    };
-                  }
-                  if (ev.type === 'stop')
-                    return { ...prev, [m.key]: { ...cell, stopReason: ev.reason } };
-                  if (ev.type === 'error')
-                    return { ...prev, [m.key]: { ...cell, status: 'error', error: ev.message } };
-                  return prev;
+                  const next = applyCellEvent(prev[m.key], ev, m.cfg);
+                  return next ? { ...prev, [m.key]: next } : prev;
                 });
               },
               onEnd: (reason) => {

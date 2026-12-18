@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { UNTRUSTED_DATA_NOTICE } from '../../protocol/ai/untrusted';
 import type { GenerationRequest, GenerationResponse, ProviderAdapter } from '../provider';
 import { ProviderRegistry } from '../provider';
-import { AgentRunner, type AgentTool, fenceToolOutput } from '../runner';
+import { AgentRunner, type AgentTool } from '../runner';
+import { fenceToolOutput } from '../tool-output';
 import type { AgentSuite } from '../types';
 
 const capabilities = {

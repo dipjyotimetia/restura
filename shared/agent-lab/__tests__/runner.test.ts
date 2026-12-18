@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { GenerationRequest, GenerationResponse, ProviderAdapter } from '../provider';
 import { ProviderRegistry } from '../provider';
-import { AgentRunner, type AgentTool, truncateToolOutputForModel } from '../runner';
+import { AgentRunner, type AgentTool } from '../runner';
+import { truncateToolOutputForModel } from '../tool-output';
 import type { AgentSuite } from '../types';
 
 const capabilities = {

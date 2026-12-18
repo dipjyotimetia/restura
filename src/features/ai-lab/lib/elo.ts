@@ -42,6 +42,9 @@ const MM_ITERATIONS = 200;
 
 type Scored = { a: string; b: string; scoreA: number };
 
+/** Index a dense array built to length n (never out of range here). */
+const at = (values: readonly number[], i: number): number => values[i] ?? 0;
+
 /**
  * Bradley-Terry strengths by the minorization-maximization update. Each model
  * also plays one virtual tie against a fixed average opponent: a light prior
@@ -61,40 +64,40 @@ function fitBradleyTerry(
     const i = index.get(match.a);
     const j = index.get(match.b);
     if (i === undefined || j === undefined || i === j) continue;
-    wins[i]! += match.scoreA;
-    wins[j]! += 1 - match.scoreA;
+    wins[i] = at(wins, i) + match.scoreA;
+    wins[j] = at(wins, j) + 1 - match.scoreA;
     pairs.push([i, j]);
   }
   let strength = new Array<number>(n).fill(1);
   for (let iteration = 0; iteration < MM_ITERATIONS; iteration++) {
     const denominator = strength.map((p) => 1 / (p + 1)); // the virtual opponent
     for (const [i, j] of pairs) {
-      const shared = 1 / (strength[i]! + strength[j]!);
-      denominator[i]! += shared;
-      denominator[j]! += shared;
+      const shared = 1 / (at(strength, i) + at(strength, j));
+      denominator[i] = at(denominator, i) + shared;
+      denominator[j] = at(denominator, j) + shared;
     }
-    const next = strength.map((_, i) => wins[i]! / denominator[i]!);
+    const next = strength.map((_, i) => at(wins, i) / at(denominator, i));
     let delta = 0;
-    for (let i = 0; i < n; i++) delta = Math.max(delta, Math.abs(next[i]! - strength[i]!));
+    for (let i = 0; i < n; i++) delta = Math.max(delta, Math.abs(at(next, i) - at(strength, i)));
     strength = next;
     if (delta < 1e-9) break;
   }
   // Information about log-strength: sum of p_i p_j / (p_i + p_j)^2 over games.
   const information = strength.map((p) => p / (p + 1) ** 2);
   for (const [i, j] of pairs) {
-    const pi = strength[i]!;
-    const pj = strength[j]!;
+    const pi = at(strength, i);
+    const pj = at(strength, j);
     const term = (pi * pj) / (pi + pj) ** 2;
-    information[i]! += term;
-    information[j]! += term;
+    information[i] = at(information, i) + term;
+    information[j] = at(information, j) + term;
   }
   const logMean = strength.reduce((sum, p) => sum + Math.log(p), 0) / Math.max(1, n);
   return new Map(
     keys.map((key, i) => [
       key,
       {
-        rating: DEFAULT_RATING + ELO_SCALE * (Math.log(strength[i]!) - logMean),
-        standardError: ELO_SCALE / Math.sqrt(information[i]!),
+        rating: DEFAULT_RATING + ELO_SCALE * (Math.log(at(strength, i)) - logMean),
+        standardError: ELO_SCALE / Math.sqrt(at(information, i)),
       },
     ])
   );

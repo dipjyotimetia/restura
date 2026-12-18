@@ -53,7 +53,11 @@ class Accumulator {
   usd = 0;
   private readonly unpriced = new Set<string>();
 
-  constructor(private readonly providers: Record<string, AiLabProviderConfig>) {}
+  private readonly providers: Record<string, AiLabProviderConfig>;
+
+  constructor(providers: Record<string, AiLabProviderConfig>) {
+    this.providers = providers;
+  }
 
   add(ref: ModelRef, input: number, output: number, count = 1): void {
     this.calls += count;

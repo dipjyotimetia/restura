@@ -1,5 +1,5 @@
 import { Check, TriangleAlert, Undo2, Wand2 } from 'lucide-react';
-import { useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { describeProposal } from '@/features/ai/agent/proposalPreview';
 import type { HttpRequest } from '@/types';
@@ -33,6 +33,11 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
   const preview = describeProposal(name, input, activeRequest);
   const [rejecting, setRejecting] = useState(false);
   const [feedback, setFeedback] = useState('');
+  const feedbackRef = useRef<HTMLTextAreaElement>(null);
+  // Move focus into the feedback box when the user opens it.
+  useEffect(() => {
+    if (rejecting) feedbackRef.current?.focus();
+  }, [rejecting]);
   const feedbackId = useId();
   const submitReject = () => {
     const note = feedback.trim();
@@ -124,8 +129,7 @@ export function ProposalCard({ name, input, activeRequest, onApply, onDismiss, o
             value={feedback}
             maxLength={MAX_FEEDBACK}
             rows={2}
-            // biome-ignore lint/a11y/noAutofocus: opened by an explicit click
-            autoFocus
+            ref={feedbackRef}
             onChange={(event) => setFeedback(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === 'Enter' && (event.metaKey || event.ctrlKey)) {

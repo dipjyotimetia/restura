@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { Button } from '@/components/ui/button';
 import {
+  agentRejectionPrompt,
   isAgentActive,
   onAgentApplied,
   onAgentError,
@@ -193,11 +194,7 @@ export function ChatPanel({ onClose }: Props) {
     const userMsgId = useAiChatStore
       .getState()
       .appendUserMessage(text, snapshot.contextRef, rawMode, contextDigest(snapshot));
-    const sendOpts: SendOptions = {
-      ...(opts?.forceTools ? { forceTools: true } : {}),
-      ...(opts?.agentMode ? { agentMode: true } : {}),
-      ...(opts?.compareWithPrevious ? { compareWithPrevious: true } : {}),
-    };
+    const { retryContext: _retry, ...sendOpts } = opts ?? {}; // a retry re-captures its own
     sendOptsRef.current.set(userMsgId, sendOpts);
     const assistantMsgId = useAiChatStore.getState().appendAssistantPlaceholder();
 
@@ -440,19 +437,13 @@ export function ChatPanel({ onClose }: Props) {
     }
   };
 
-  // Agent Mode: the user turned the step down with a note. Drop every pending
-  // proposal and send the note back so the agent tries another approach.
   const rejectToolCall = (tc: PendingToolCall, feedback: string) => {
     const current = useAiChatStore.getState().agentSession;
-    if (tc.origin !== 'agent' || !current || current.status !== 'awaiting-apply') return;
+    if (tc.origin !== 'agent' || current?.status !== 'awaiting-apply') return;
     setToolCalls([]);
     const next = onAgentRejected(current);
     setAgentSession(next);
-    if (next.status === 'running') {
-      void runAgentTurn(
-        `The user rejected the proposed step (${tc.name}) and did not apply it. Their feedback:\n${feedback}\nPropose a different next step that follows this feedback.`
-      );
-    }
+    if (next.status === 'running') void runAgentTurn(agentRejectionPrompt(tc.name, feedback));
   };
 
   const dismissToolCall = (tc: PendingToolCall) => {
@@ -479,10 +470,8 @@ export function ChatPanel({ onClose }: Props) {
     if (isAgentActive(agentSession)) return;
     const action = queuedAction;
     clearQueuedAction();
-    void handleSendRef.current(action.userText, false, {
-      forceTools: action.forceTools,
-      ...(action.compareWithPrevious ? { compareWithPrevious: true } : {}),
-    });
+    const { userText, forceTools, compareWithPrevious = false } = action;
+    void handleSendRef.current(userText, false, { forceTools, compareWithPrevious });
   }, [queuedAction, apiKeyConfigured, streamingId, agentSession, clearQueuedAction]);
 
   // Panel unmount (user closed the AI panel): cancel any in-flight stream and
