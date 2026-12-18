@@ -227,4 +227,40 @@ describe('buildMessages merged variable scope and protocol context', () => {
     expect(content).toContain('AUTH: bearer (configured in the Auth tab; value not shown)');
     expect(content).toContain('  service: greeter.Greeter');
   });
+
+  it('renders details and the previous response unredacted in raw mode', () => {
+    const snapshot: RawSnapshot = {
+      contextRef: { kind: 'response', tabId: 't', capturedAt: 0 },
+      request: {
+        method: 'POST',
+        url: 'https://api/graphql',
+        headers: {},
+        body: '',
+        details: { graphqlVariables: '{"id":1}' },
+      },
+      previousResponse: {
+        status: 200,
+        headers: { 'x-trace': 'abc' },
+        body: '{"v":1}',
+        capturedAt: 0,
+      },
+    };
+    const content =
+      buildMessages({ snapshot, priorTurns: [], userText: 'diff', rawMode: true }).at(-1)
+        ?.content ?? '';
+    expect(content).toContain('graphqlVariables: {"id":1}');
+    expect(content).toContain('x-trace: abc');
+    expect(content).toContain('previous-response-body');
+    const empty = buildMessages({
+      snapshot: {
+        ...snapshot,
+        previousResponse: { status: 204, headers: {}, body: '', capturedAt: 0 },
+      },
+      priorTurns: [],
+      userText: 'diff',
+      rawMode: false,
+    }).at(-1)?.content;
+    expect(empty).toContain('PREVIOUS RESPONSE to the same request');
+    expect(empty).not.toContain('previous-response-body');
+  });
 });

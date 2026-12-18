@@ -87,6 +87,26 @@ describe('per-turn context digest', () => {
     expect(digest).not.toContain('secret body');
   });
 
+  it('names a non-HTTP protocol, an unsent request, and caps a long line', () => {
+    const digest = contextDigest({
+      contextRef: { kind: 'request', tabId: 't', capturedAt: 0 },
+      request: {
+        method: 'GRPC',
+        url: `grpc://host/${'users/'.repeat(200)}`,
+        headers: {},
+        body: '',
+        protocol: 'grpc',
+      },
+    });
+    expect(digest).toMatch(/^grpc GRPC /);
+    expect(digest?.endsWith('…')).toBe(true);
+    const unsent = contextDigest({
+      contextRef: { kind: 'request', tabId: 't', capturedAt: 0 },
+      request: { method: 'GET', url: 'not a url', headers: {}, body: '' },
+    });
+    expect(unsent).toContain('(not sent)');
+  });
+
   it('has no digest without an active request', () => {
     expect(contextDigest({ contextRef: { kind: 'none', capturedAt: 0 } })).toBeUndefined();
   });

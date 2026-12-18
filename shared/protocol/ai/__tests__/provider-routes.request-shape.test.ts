@@ -104,3 +104,33 @@ describe('reasoning effort and response schema', () => {
     expect(b.generationConfig.responseJsonSchema).toEqual(schema);
   });
 });
+
+describe('Anthropic thinking replay', () => {
+  const thinking = { type: 'thinking' as const, thinking: 't', signature: 's' };
+  const redacted = { type: 'redacted_thinking' as const, data: 'd' };
+
+  it('puts thinking first on tool-call and plain assistant turns', () => {
+    const b = body('anthropic', {
+      messages: [
+        { role: 'user', content: 'go' },
+        {
+          role: 'assistant',
+          content: '',
+          reasoning: [thinking],
+          toolCalls: [{ id: 'c1', name: 'send', input: '{}' }],
+        },
+        { role: 'tool', toolCallId: 'c1', content: 'boom', isError: true },
+        { role: 'assistant', content: 'done', reasoning: [redacted] },
+        { role: 'assistant', content: '', reasoning: [thinking] },
+        { role: 'user', content: 'again' },
+      ],
+    });
+    expect(b.messages[1].content[0]).toEqual({ type: 'thinking', thinking: 't', signature: 's' });
+    expect(b.messages[1].content[1]).toMatchObject({ type: 'tool_use', id: 'c1' });
+    expect(b.messages[2].content[0]).toMatchObject({ type: 'tool_result', is_error: true });
+    expect(b.messages[3].content).toEqual([
+      { type: 'redacted_thinking', data: 'd' },
+      { type: 'text', text: 'done' },
+    ]);
+  });
+});
