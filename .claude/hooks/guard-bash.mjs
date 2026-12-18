@@ -14,7 +14,21 @@
 //   3. `git push` / `gh pr create`    → denied inside .claude/worktrees/: worktree
 //      from a .claude/worktrees/ dir    subagents report branch/SHA to the
 //                                       orchestrator, which owns pushes and PRs.
-//   4. `git commit` (commit gate)     → needs a passing `verify` run for the
+//   4. Discarding uncommitted work   → `git reset --hard`, `git checkout` of paths
+//                                       (`-- <path>`, `.`, `<tree-ish> <path>`, a glob or
+//                                       a file on disk, `--ours/--theirs`, `-p`, `-f`),
+//                                       `git restore` of the worktree, `git switch -f` /
+//                                       `--discard-changes`, `git clean` (not -n),
+//                                       `git stash drop|clear`, `git worktree remove -f`.
+//                                       Long-option prefixes (`--har`) count. Not
+//                                       covered: `rebase/merge --abort`, scripts.
+//                                       None of these can be undone (no reflog for
+//                                       unstaged edits; /rewind does not cover shell
+//                                       changes). `git restore --staged` alone is
+//                                       allowed. Override: an inline
+//                                       `RESTURA_ALLOW_DISCARD=1` prefix on that
+//                                       segment, or the variable in the env.
+//   5. `git commit` (commit gate)     → needs a passing `verify` run for the
 //                                       current content of the changed code
 //                                       (stamp written by scripts/verify-changed.mjs),
 //                                       plus a passing judge verdict on high-risk paths.
@@ -38,7 +52,8 @@
 // decision on stdout with exit 0. Contract: never throws; on unexpected input it
 // allows (exit 0, no output).
 
-import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, statSync } from 'node:fs';
 import { homedir } from 'node:os';
 import * as path from 'node:path';
 import { appendMetric, metricsPath, readPayload, verifyStatus } from './_shared.mjs';
@@ -56,6 +71,12 @@ const REASONS = {
     'Blocked: `git push` / `gh pr create` from a .claude/worktrees/ checkout. Worktree ' +
     'subagents do not push or open PRs — commit locally and report the branch, worktree ' +
     'path and HEAD SHA to the orchestrator, which owns pushes and PRs.',
+  discard:
+    'Blocked: this git command throws away uncommitted work, and nothing can bring it back ' +
+    '(unstaged edits have no reflog, and /rewind does not undo shell commands). To set changes ' +
+    'aside, use `git stash push -- <path>` (recoverable with `git stash list`). To unstage, use ' +
+    '`git restore --staged <path>`. If discarding is really what the user asked for, prefix the ' +
+    'command with `RESTURA_ALLOW_DISCARD=1`.',
   commitGate: (n) =>
     `Blocked by the commit gate: ${n} changed code file(s) have no passing verify run for ` +
     'their current content. Run the `verify` skill (`npm run verify:changed`), fix what ' +
@@ -286,6 +307,126 @@ function isAddAllArg(a) {
 const ADD_SAFE_LONG = new Set(['--update', '--dry-run', '--patch']);
 const isAddSafeArg = (a) => ADD_SAFE_LONG.has(a) || (isShortFlags(a) && /[unp]/.test(a));
 
+// Does this git subcommand discard uncommitted work? (rule 4)
+// Long options match unique prefixes too, as git accepts them (`--har`).
+const hasLong = (args, full, min) =>
+  args.some((a) => a.length >= min && a.length <= full.length && full.startsWith(a));
+// Short flags, also inside clusters (`-fd`). Stops at a value-taking letter so
+// `-e<pattern>` is not read as flags; `valued` letters also consume the next arg.
+function shortFlags(args, valued = '') {
+  const out = new Set();
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    if (!/^-[a-zA-Z]/.test(a)) continue;
+    for (let k = 1; k < a.length; k++) {
+      const c = a[k];
+      if (valued.includes(c)) {
+        if (k === a.length - 1) i++; // value is the next argument
+        break;
+      }
+      out.add(c);
+    }
+  }
+  return out;
+}
+const PATHSPEC_ALL = new Set(['.', './', ':/', ':']);
+const afterDashDash = (args) => {
+  const i = args.indexOf('--');
+  return i === -1 ? [] : args.slice(i + 1);
+};
+// Redirections stay in the word list (`2>/dev/null`, `>`, `&>f`); they are not arguments.
+const REDIRECT = /^(?:\d*|&)(?:>>?|<<?|>&|<&|>\|)/;
+// Positional words before `--`, skipping redirections and the values of the given flags.
+function positionals(args, valueFlags) {
+  const out = [];
+  for (let i = 0; i < args.length; i++) {
+    const a = args[i];
+    if (a === '--') break;
+    const redirect = REDIRECT.exec(a);
+    if (redirect) {
+      if (redirect[0].length === a.length) i++; // bare `>`: the target is the next word
+    } else if (valueFlags.has(a)) i++;
+    else if (!a.startsWith('-')) out.push(a);
+  }
+  return out;
+}
+// A word git reads as a pathspec, not a branch: a glob, a magic pathspec (`:/x`,
+// `:!x`), a trailing slash, a file on disk, or a folder with no branch of that name
+// (git prefers a branch over a same-named folder: `git checkout docs`).
+function isPathspec(word, dir) {
+  if (/[*?[]/.test(word) || word.startsWith(':') || word.endsWith('/')) return true;
+  if (!dir) return false;
+  let stat;
+  try {
+    stat = statSync(path.resolve(dir, word));
+  } catch {
+    return false;
+  }
+  if (stat.isFile()) return true;
+  if (!stat.isDirectory()) return false;
+  try {
+    execFileSync('git', ['-C', dir, 'rev-parse', '--verify', '--quiet', `refs/heads/${word}`], {
+      stdio: 'ignore',
+      timeout: 2000,
+    });
+    return false; // a branch of that name exists
+  } catch {
+    return true;
+  }
+}
+const CHECKOUT_VALUE_FLAGS = new Set(['-b', '-B', '--orphan', '--conflict']);
+const CHECKOUT_BRANCH_FLAGS = new Set(['-b', '-B', '--orphan']);
+const CHECKOUT_DISCARD_LONG = ['--force', '--ours', '--theirs', '--patch', '--pathspec-from-file'];
+
+export function discardsWork(sub, args, dir = '') {
+  switch (sub) {
+    case 'reset':
+      return hasLong(args, '--hard', 4);
+    case 'checkout': {
+      if (afterDashDash(args).length > 0) return true;
+      if (args.some((a) => PATHSPEC_ALL.has(a))) return true;
+      const flags = shortFlags(args, 'bB');
+      if (flags.has('f') || flags.has('p')) return true;
+      if (CHECKOUT_DISCARD_LONG.some((o) => hasLong(args.map((a) => a.split('=')[0]), o, 4))) {
+        return true;
+      }
+      if (args.some((a) => CHECKOUT_BRANCH_FLAGS.has(a))) return false; // creates a branch
+      const pos = positionals(args, CHECKOUT_VALUE_FLAGS);
+      if (pos.length >= 2) return true; // <tree-ish> <path>…
+      return pos.length === 1 && isPathspec(pos[0], dir);
+    }
+    case 'switch':
+      return (
+        hasLong(args, '--discard-changes', 4) ||
+        hasLong(args, '--force', 4) ||
+        shortFlags(args, 'cC').has('f')
+      );
+    case 'restore': {
+      const flags = shortFlags(args, 's');
+      const worktree = hasLong(args, '--worktree', 4) || flags.has('W');
+      const staged = hasLong(args, '--staged', 4) || flags.has('S');
+      return worktree || !staged;
+    }
+    case 'clean': {
+      // `--exclude <pattern>` takes a value too; drop it so a pattern of `-n` is not a dry run.
+      const own = args.filter((a, i) => a !== '--exclude' && args[i - 1] !== '--exclude');
+      return !(hasLong(own, '--dry-run', 4) || shortFlags(own, 'e').has('n'));
+    }
+    case 'stash': {
+      const cmd = args.find((a) => !a.startsWith('-'));
+      return cmd === 'drop' || cmd === 'clear';
+    }
+    case 'worktree':
+      return (
+        args.find((a) => !a.startsWith('-')) === 'remove' &&
+        (hasLong(args, '--force', 4) || shortFlags(args).has('f'))
+      );
+    default:
+      return false;
+  }
+}
+
 // Shell reserved words / grouping tokens that can precede a command in a
 // segment (`do git add -A`, `then git push`, `{ git add -A; }`, `! git add -A`).
 // Closers are listed so a segment that is just `fi`/`done`/`}` is a no-op.
@@ -340,7 +481,9 @@ function peelPrefix(seg, inlineEnv = {}) {
 
 // Returns a deny reason, or null. `state.dir` carries `cd` across segments.
 function checkSegment(seg, state, env, depth) {
-  const recurse = (cmd, dir) => checkCommand(cmd, dir, env, depth + 1, state.commits);
+  // Inline assignments (`X=1 bash -c '…'`) reach the nested shell, as they would at runtime.
+  const recurse = (cmd, dir) =>
+    checkCommand(cmd, dir, { ...env, ...inlineEnv }, depth + 1, state.commits);
   const inlineEnv = {};
   const [cmd, ...rest] = seg.slice(peelPrefix(seg, inlineEnv));
   if (!cmd) return null;
@@ -387,6 +530,11 @@ function checkSegment(seg, state, env, depth) {
       return REASONS.gitAddAll;
     }
     if (sub === 'push' && inWorktree(gitDir)) return REASONS.worktreePush;
+    if (discardsWork(sub, args, gitDir)) {
+      const allowed =
+        inlineEnv.RESTURA_ALLOW_DISCARD === '1' || env.RESTURA_ALLOW_DISCARD === '1';
+      if (!allowed) return REASONS.discard;
+    }
     if (sub === 'commit' && !args.includes('--dry-run')) {
       state.commits.push({ dir: gitDir, skip: inlineEnv.RESTURA_SKIP_VERIFY === '1' });
     }
