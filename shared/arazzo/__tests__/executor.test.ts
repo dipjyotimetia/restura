@@ -129,10 +129,9 @@ describe('Arazzo executor: specification examples', () => {
     const result = await executeArazzoWorkflow({
       document: loadFixture('LoginAndRetrievePets.arazzo.yaml'),
       sources: {
-        petStoreDescription: {
-          ...(loadSources({ p: { file: 'petstore-login.openapi.yaml', type: 'openapi' } })
-            .p as never),
-        },
+        petStoreDescription: loadSources({
+          p: { file: 'petstore-login.openapi.yaml', type: 'openapi' },
+        }).p as ArazzoLoadedSource,
       },
       workflowId: 'loginUserRetrievePet',
       inputs: { username: 'ada', password: 'secret' },
