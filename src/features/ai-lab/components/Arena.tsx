@@ -18,7 +18,7 @@ import { formatRelativeTime } from '@/lib/shared/console-format';
 import { useArenaRun } from '../hooks/useArenaRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { estimateArenaCost, formatCostEstimate } from '../lib/costEstimate';
-import { computeElo, winRateMatrix } from '../lib/elo';
+import { computeElo, unsettledPairs, winRateMatrix } from '../lib/elo';
 import { newestFirst } from '../lib/newestFirst';
 import { plural } from '../lib/plural';
 import { METRIC_HELP } from '../lib/reliabilityFormat';
@@ -463,6 +463,7 @@ export function Arena() {
                     ))}
                   </tbody>
                 </table>
+                <UnsettledHint pairs={unsettledPairs(leaderboard)} labels={activeRun.modelLabels} />
               </div>
 
               {matrix && (
@@ -529,5 +530,35 @@ export function Arena() {
 
       <DeleteRunDialog />
     </>
+  );
+}
+
+/** Says which adjacent ranks a few more matches could swap, and roughly how many. */
+function UnsettledHint({
+  pairs,
+  labels,
+}: {
+  pairs: ReturnType<typeof unsettledPairs>;
+  labels: Record<string, string>;
+}) {
+  if (pairs.length === 0) return null;
+  return (
+    <div
+      role="note"
+      className="mt-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo px-3 py-2 text-sp-12 text-sp-muted"
+    >
+      <p className="font-medium text-sp-text">Needs more matches</p>
+      <ul className="mt-1 list-disc pl-4">
+        {pairs.map((p) => (
+          <li key={`${p.higher}|${p.lower}`}>
+            {labels[p.higher] ?? p.higher} and {labels[p.lower] ?? p.lower} have overlapping 95%
+            ranges, so their order is not settled.{' '}
+            {p.moreGames === undefined
+              ? 'They are tied so far.'
+              : `About ${p.moreGames} more ${p.moreGames === 1 ? 'game' : 'games'} each should separate them if the gap holds.`}
+          </li>
+        ))}
+      </ul>
+    </div>
   );
 }
