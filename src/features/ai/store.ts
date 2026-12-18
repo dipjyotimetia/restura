@@ -102,6 +102,8 @@ function capPersistedConversations(
 export interface QueuedAction {
   userText: string;
   forceTools: boolean;
+  /** Add the previous response to the same request to the context (diff explainer). */
+  compareWithPrevious?: boolean;
 }
 
 // `conversations` is re-typed with the hand-written `Conversation`/`ChatMessage`
@@ -114,7 +116,11 @@ export interface AiChatState extends Omit<PersistedAiChatState, 'conversations'>
   conversations: Record<string, Conversation>;
   /** Set by enqueueAction; consumed (and cleared) by the ChatPanel effect. */
   queuedAction: QueuedAction | null;
-  enqueueAction: (action: { userText: string }) => void;
+  enqueueAction: (action: {
+    userText: string;
+    forceTools?: boolean;
+    compareWithPrevious?: boolean;
+  }) => void;
   clearQueuedAction: () => void;
   /** Active Agent Mode run (ephemeral, never persisted). */
   agentSession: AgentSession | null;
@@ -246,7 +252,14 @@ export const useAiChatStore = create<AiChatState>()(
       enqueueAction: (action) =>
         // Open the panel so the ChatPanel mounts and its effect can consume the
         // queued action; force tools on for this send.
-        set({ queuedAction: { userText: action.userText, forceTools: true }, panelOpen: true }),
+        set({
+          queuedAction: {
+            userText: action.userText,
+            forceTools: action.forceTools ?? true,
+            ...(action.compareWithPrevious ? { compareWithPrevious: true } : {}),
+          },
+          panelOpen: true,
+        }),
       clearQueuedAction: () => set({ queuedAction: null }),
 
       agentSession: null,

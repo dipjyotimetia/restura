@@ -61,6 +61,7 @@ const EMPTY_MESSAGES: ChatMessage[] = [];
 interface SendOptions {
   forceTools?: boolean;
   agentMode?: boolean;
+  compareWithPrevious?: boolean;
 }
 
 function uuid(): string {
@@ -171,7 +172,9 @@ export function ChatPanel({ onClose }: Props) {
     const retryTabId = retryContext?.tabId;
     const retryTabOpen =
       !!retryTabId && useRequestStore.getState().tabs.some((t) => t.id === retryTabId);
-    const snapshot = captureActive(retryTabOpen ? retryTabId : undefined);
+    const snapshot = captureActive(retryTabOpen ? retryTabId : undefined, {
+      withPreviousResponse: opts?.compareWithPrevious === true,
+    });
     const rawMode =
       requestedRawMode &&
       (!retryContext ||
@@ -193,6 +196,7 @@ export function ChatPanel({ onClose }: Props) {
     const sendOpts: SendOptions = {
       ...(opts?.forceTools ? { forceTools: true } : {}),
       ...(opts?.agentMode ? { agentMode: true } : {}),
+      ...(opts?.compareWithPrevious ? { compareWithPrevious: true } : {}),
     };
     sendOptsRef.current.set(userMsgId, sendOpts);
     const assistantMsgId = useAiChatStore.getState().appendAssistantPlaceholder();
@@ -475,7 +479,10 @@ export function ChatPanel({ onClose }: Props) {
     if (isAgentActive(agentSession)) return;
     const action = queuedAction;
     clearQueuedAction();
-    void handleSendRef.current(action.userText, false, { forceTools: action.forceTools });
+    void handleSendRef.current(action.userText, false, {
+      forceTools: action.forceTools,
+      ...(action.compareWithPrevious ? { compareWithPrevious: true } : {}),
+    });
   }, [queuedAction, apiKeyConfigured, streamingId, agentSession, clearQueuedAction]);
 
   // Panel unmount (user closed the AI panel): cancel any in-flight stream and

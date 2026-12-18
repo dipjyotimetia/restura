@@ -1,4 +1,4 @@
-import { FileText, FlaskConical, Wrench } from 'lucide-react';
+import { FileDiff, FileText, FlaskConical, Wrench } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
   CONFIGURE_AI_HINT,
@@ -14,6 +14,7 @@ const ICONS: Record<InlineAiAction, typeof Wrench> = {
   fix: Wrench,
   'generate-tests': FlaskConical,
   'enrich-docs': FileText,
+  'explain-diff': FileDiff,
 };
 
 interface Props {

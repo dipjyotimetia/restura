@@ -11,13 +11,14 @@ import { providerReadiness } from '@/features/ai/lib/providerReadiness';
 import { useAiChatStore } from '@/features/ai/store';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 
-export type InlineAiAction = 'fix' | 'generate-tests' | 'enrich-docs';
+export type InlineAiAction = 'fix' | 'generate-tests' | 'enrich-docs' | 'explain-diff';
 
 /** Display order for menus / button rows. */
 export const INLINE_ACTIONS: ReadonlyArray<InlineAiAction> = [
   'fix',
   'generate-tests',
   'enrich-docs',
+  'explain-diff',
 ];
 
 /**
@@ -28,6 +29,7 @@ export const INLINE_ACTION_LABELS: Record<InlineAiAction, string> = {
   fix: 'Fix request',
   'generate-tests': 'Generate tests',
   'enrich-docs': 'Enrich docs',
+  'explain-diff': 'Explain what changed',
 };
 
 /**
@@ -48,11 +50,23 @@ const ACTION_PROMPTS: Record<InlineAiAction, string> = {
     'Write clear, concise markdown documentation for this request — what it does, ' +
     'its parameters/headers, and an example response based on the context — then ' +
     'apply it by calling enrich_docs.',
+  'explain-diff':
+    'Compare the current response with the PREVIOUS RESPONSE to the same request in the ' +
+    'context. In plain words, list what changed: status, headers that matter, and fields ' +
+    'added, removed or changed in the body (with old and new values when short). Say ' +
+    'which changes are likely to break a client. If there is no previous response in the ' +
+    'context, say so and suggest sending the request again after a change. Do not call a tool.',
 };
+
+/** Actions that only explain: no tool is forced, nothing to apply. */
+const EXPLAIN_ONLY: ReadonlySet<InlineAiAction> = new Set(['explain-diff']);
 
 /** Imperatively queue an inline action. Opens the AI panel (via the store). */
 export function dispatchInlineAiAction(action: InlineAiAction): void {
-  useAiChatStore.getState().enqueueAction({ userText: ACTION_PROMPTS[action] });
+  useAiChatStore.getState().enqueueAction({
+    userText: ACTION_PROMPTS[action],
+    ...(EXPLAIN_ONLY.has(action) ? { forceTools: false, compareWithPrevious: true } : {}),
+  });
 }
 
 /**

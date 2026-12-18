@@ -138,6 +138,28 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
       );
     }
   }
+  if (snapshot.previousResponse) {
+    const previous = snapshot.previousResponse;
+    lines.push(
+      `PREVIOUS RESPONSE to the same request (${new Date(previous.capturedAt).toISOString()}): ${previous.status}`
+    );
+    const headerLines = Object.entries(redactHeaders(previous.headers, mode)).map(([k, v]) => {
+      const vv = mode === 'default' ? redactEnvValues(v, snapshot) : v;
+      return `  ${k}: ${vv}`;
+    });
+    if (headerLines.length > 0) {
+      lines.push(fenceUntrusted('previous-response-headers', headerLines.join('\n')));
+    }
+    if (previous.body) {
+      const rawBody = redactBody(previous.body, mode);
+      lines.push(
+        fenceUntrusted(
+          'previous-response-body',
+          mode === 'default' ? redactEnvValues(rawBody, snapshot) : rawBody
+        )
+      );
+    }
+  }
   if (snapshot.environment) {
     const env = redactEnvironment(snapshot.environment, mode);
     lines.push('ENVIRONMENT:');

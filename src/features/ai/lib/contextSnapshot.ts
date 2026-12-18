@@ -2,6 +2,7 @@ import type { ContextRef } from '@/features/ai/store';
 import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
+import { useHistoryStore } from '@/store/useHistoryStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { KeyValue } from '@/types';
 
@@ -20,6 +21,13 @@ export interface RawSnapshot {
     details?: Record<string, string>;
   };
   response?: { status: number; headers: Record<string, string>; body: string };
+  /** The previous response to the same request, from history (diff explainer only). */
+  previousResponse?: {
+    status: number;
+    headers: Record<string, string>;
+    body: string;
+    capturedAt: number;
+  };
   environment?: Record<string, string>;
   /**
    * Every value in the request's merged variable scope (globals, environment,
@@ -173,7 +181,40 @@ function protocolView(request: RequestLike): {
  * environment at the moment of capture. Returns plain objects (no store
  * references), safe to pass through promptBuilder -> redaction -> IPC.
  */
-export function captureActive(tabId?: string): RawSnapshot {
+/**
+ * The newest history entry for the same method and URL whose response is not
+ * the one on screen now: what "what changed since last time?" compares with.
+ */
+function previousResponseFor(
+  method: string,
+  url: string,
+  currentResponseId: string | undefined
+): RawSnapshot['previousResponse'] {
+  const history = useHistoryStore.getState().history;
+  let best: (typeof history)[number] | undefined;
+  for (const item of history) {
+    const request = item.request as RequestLike;
+    if (!item.response || item.response.id === currentResponseId) continue;
+    if (
+      request.url !== url ||
+      (typeof request.method === 'string' ? request.method : '') !== method
+    )
+      continue;
+    if (!best || item.timestamp > best.timestamp) best = item;
+  }
+  if (!best?.response) return undefined;
+  return {
+    status: best.response.status,
+    headers: normalizeHeaders(best.response.headers),
+    body: capBody(best.response.body ?? ''),
+    capturedAt: best.timestamp,
+  };
+}
+
+export function captureActive(
+  tabId?: string,
+  options: { withPreviousResponse?: boolean } = {}
+): RawSnapshot {
   const reqState = useRequestStore.getState();
   const envState = useEnvironmentStore.getState();
 
@@ -192,6 +233,10 @@ export function captureActive(tabId?: string): RawSnapshot {
   const view = protocolView(request);
   const protocol = text(request.type) ?? 'http';
   const authType = text(request.auth?.type);
+  const previousResponse =
+    options.withPreviousResponse && typeof request.url === 'string'
+      ? previousResponseFor(view.method, request.url, tab.response?.id)
+      : undefined;
   let scopeValues: string[] | undefined;
   try {
     scopeValues = Object.values(buildActiveRequestVariableResolution(tab.id).values);
@@ -232,5 +277,6 @@ export function captureActive(tabId?: string): RawSnapshot {
       : {}),
     ...(environment ? { environment } : {}),
     ...(scopeValues && scopeValues.length > 0 ? { scopeValues } : {}),
+    ...(previousResponse ? { previousResponse } : {}),
   };
 }
