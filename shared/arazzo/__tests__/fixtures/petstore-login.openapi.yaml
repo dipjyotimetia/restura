@@ -1,0 +1,22 @@
+openapi: 3.0.3
+info:
+  title: Petstore login subset (test fixture)
+  version: 1.0.0
+servers:
+  - url: https://petstore.example.test/api/v3
+paths:
+  /user/login:
+    get:
+      operationId: loginUser
+      parameters:
+        - { name: username, in: query, schema: { type: string } }
+        - { name: password, in: query, schema: { type: string } }
+      responses:
+        '200': { description: ok }
+  /pet/findByStatus:
+    get:
+      operationId: findPetsByStatus
+      parameters:
+        - { name: status, in: query, schema: { type: string } }
+      responses:
+        '200': { description: ok }

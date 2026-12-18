@@ -1,0 +1,48 @@
+# Adapted from the async step example in the Arazzo 1.1.0 specification (Step Object Examples).
+arazzo: 1.1.0
+info:
+  title: Async order placement
+  version: 1.0.0
+sourceDescriptions:
+  - name: asyncOrderApi
+    url: ./async-order.asyncapi.yaml
+    type: asyncapi
+workflows:
+  - workflowId: placeAndConfirmOrder
+    inputs:
+      type: object
+      required: [correlationId, productDetails]
+      properties:
+        correlationId: { type: string }
+        productDetails:
+          type: object
+          properties:
+            productId: { type: string }
+            quantity: { type: integer }
+    steps:
+      - stepId: placeOrder
+        description: Send a message to place an order.
+        operationId: $sourceDescriptions.asyncOrderApi.placeOrder
+        action: send
+        parameters:
+          - name: requestId
+            in: header
+            value: $inputs.correlationId
+        requestBody:
+          payload:
+            productId: $inputs.productDetails.productId
+            quantity: $inputs.productDetails.quantity
+      - stepId: confirmOrder
+        description: Receive the order confirmation.
+        operationId: $sourceDescriptions.asyncOrderApi.confirmOrder
+        correlationId: $inputs.correlationId
+        action: receive
+        dependsOn:
+          - placeOrder
+        timeout: 6000
+        successCriteria:
+          - condition: $message.payload.status == 'confirmed'
+        outputs:
+          orderId: $message.payload.orderId
+    outputs:
+      orderId: $steps.confirmOrder.outputs.orderId

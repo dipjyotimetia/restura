@@ -1,0 +1,58 @@
+arazzo: 1.1.0
+info:
+  title: Order to shipment across HTTP, Kafka and MQTT
+  version: 1.0.0
+sourceDescriptions:
+  - name: shopApi
+    url: ./shop.openapi.yaml
+    type: openapi
+  - name: shopEvents
+    url: ./shop-events.asyncapi.yaml
+    type: asyncapi
+workflows:
+  - workflowId: orderToShipment
+    summary: Create an order over HTTP, wait for its Kafka event, then request shipment over MQTT.
+    inputs:
+      type: object
+      required: [sku]
+      properties:
+        sku: { type: string }
+        quantity: { type: integer }
+    steps:
+      - stepId: createOrder
+        operationId: $sourceDescriptions.shopApi.createOrder
+        requestBody:
+          contentType: application/json
+          payload:
+            sku: $inputs.sku
+            quantity: $inputs.quantity
+        successCriteria:
+          - condition: $statusCode == 201
+        outputs:
+          orderId: $response.body#/orderId
+      - stepId: orderCreated
+        operationId: $sourceDescriptions.shopEvents.onOrderCreated
+        action: receive
+        correlationId: $steps.createOrder.outputs.orderId
+        dependsOn: [createOrder]
+        timeout: 10000
+        successCriteria:
+          - condition: $message.payload.status == 'CREATED'
+        outputs:
+          total: $message.payload#/total
+      - stepId: requestShipment
+        operationId: $sourceDescriptions.shopEvents.requestShipment
+        action: send
+        dependsOn: [orderCreated]
+        parameters:
+          - name: x-order-id
+            in: header
+            value: $steps.createOrder.outputs.orderId
+        requestBody:
+          payload:
+            orderId: $steps.createOrder.outputs.orderId
+            sku: $inputs.sku
+            total: $steps.orderCreated.outputs.total
+    outputs:
+      orderId: $steps.createOrder.outputs.orderId
+      total: $steps.orderCreated.outputs.total
