@@ -130,6 +130,7 @@ describe('KeyValueTable add-row line and the send shortcut', () => {
     const key = screen.getByLabelText('New entry key');
     // "Acc" matches Accept and friends, so the suggestion list is open.
     await user.type(key, 'Acc');
+    expect(await screen.findByRole('listbox')).toBeInTheDocument();
     await user.keyboard('{Control>}{Enter}{/Control}');
     await vi.waitFor(() => expect(sends).toHaveLength(1));
     expect(sends[0]?.map((r) => r.key)).toEqual(['Acc']);
