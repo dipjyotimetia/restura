@@ -11,7 +11,12 @@ import { buildEffortSweep } from '../lib/effortSweep';
 import { computeElo } from '../lib/elo';
 import { modelKey } from '../lib/modelOptions';
 import { newestFirst } from '../lib/newestFirst';
-import { failureNote, REGRESSION_DATASET_NAME, withRegressionCase } from '../lib/regressionCase';
+import {
+  agentTrialRegressionCase,
+  failureNote,
+  REGRESSION_DATASET_NAME,
+  withRegressionCase,
+} from '../lib/regressionCase';
 import { formatReliability, METRIC_HELP } from '../lib/reliabilityFormat';
 import { runToCsv, runToJson, runToMarkdown } from '../lib/reportExport';
 import { useAgentRunLiveStore } from '../run-engine/agentRunService';
@@ -40,9 +45,11 @@ export { judgeStats } from './ReportSummary';
 function AgentReportDetail({
   report,
   onDelete,
+  onSaveRegression,
 }: {
   report: Extract<AiLabReportEnvelope, { kind: 'agent-suite' }>;
   onDelete: () => void;
+  onSaveRegression: (source: DatasetCase) => void;
 }) {
   const payload = report.payload;
   const taskById = new Map(report.suite.tasks.map((task) => [task.id, task]));
@@ -216,7 +223,24 @@ function AgentReportDetail({
               <span className="font-medium text-sp-text">
                 {result.taskId} · trial {result.trial}
               </span>
-              <StatusChip state={result.status} />
+              <div className="flex items-center gap-2">
+                {result.status !== 'passed' &&
+                result.status !== 'cancelled' &&
+                taskById.has(result.taskId) ? (
+                  <Button
+                    variant="ghost"
+                    size="sm"
+                    title={`Add this task to the ${REGRESSION_DATASET_NAME} dataset so prompt evals re-check it`}
+                    onClick={() => {
+                      const task = taskById.get(result.taskId);
+                      if (task) onSaveRegression(agentTrialRegressionCase(result, task));
+                    }}
+                  >
+                    Save as regression case
+                  </Button>
+                ) : null}
+                <StatusChip state={result.status} />
+              </div>
             </div>
             <pre className="max-h-32 overflow-auto whitespace-pre-wrap rounded bg-sp-bg p-2 text-sp-11 text-sp-text">
               {serializeContentBlocks(result.output) || '(empty output)'}
@@ -344,15 +368,13 @@ export function ReportView() {
   const liveAgentReport = useAgentRunLiveStore((s) => s.completedReport);
   const removeRunReport = useAiLabStore((s) => s.removeRunReport);
   const upsertDataset = useAiLabStore((s) => s.upsertDataset);
-  const saveRegression = (run: EvalRun, cell: EvalCellResult, source: DatasetCase) => {
+  const saveRegression = (run: EvalRun, cell: EvalCellResult, source: DatasetCase) =>
+    saveRegressionCase(source, failureNote(cell, labelForModel(run, modelKey(cell.modelRef))));
+  const saveRegressionCase = (source: DatasetCase, note: string) => {
     const existing = Object.values(useAiLabStore.getState().datasets).find(
       (dataset) => dataset.name === REGRESSION_DATASET_NAME
     );
-    const next = withRegressionCase(
-      existing,
-      source,
-      failureNote(cell, labelForModel(run, modelKey(cell.modelRef)))
-    );
+    const next = withRegressionCase(existing, source, note);
     if (!next) {
       toast.info('This case is already in Regression cases.');
       return;
@@ -463,7 +485,11 @@ export function ReportView() {
         {/* Report — detail pane, fills the window. */}
         <div className="flex-1 overflow-auto p-4">
           {selected?.kind === 'agent-suite' ? (
-            <AgentReportDetail report={selected} onDelete={() => void handleDeleteClick()} />
+            <AgentReportDetail
+              report={selected}
+              onDelete={() => void handleDeleteClick()}
+              onSaveRegression={(source) => saveRegressionCase(source, source.reference ?? '')}
+            />
           ) : selected?.kind === 'arena' ? (
             <ArenaReportDetail report={selected} onDelete={() => void handleDeleteClick()} />
           ) : active ? (

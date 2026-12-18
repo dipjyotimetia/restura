@@ -198,6 +198,20 @@ describe('ReportView agent reports', () => {
     expect(screen.getByRole('button', { name: 'JSON' })).toBeInTheDocument();
   });
 
+  it('saves a failed trial as a regression case once', () => {
+    useAiLabStore.setState({ datasets: {} });
+    render(<ReportView />);
+    const save = screen.getByRole('button', { name: 'Save as regression case' });
+    fireEvent.click(save);
+    fireEvent.click(save);
+    const datasets = Object.values(useAiLabStore.getState().datasets);
+    expect(datasets).toHaveLength(1);
+    expect(datasets[0]?.name).toBe('Regression cases');
+    expect(datasets[0]?.cases).toEqual([
+      expect.objectContaining({ vars: { input: 'Buy one book' }, reference: 'Order confirmed' }),
+    ]);
+  });
+
   it('labels usage and cost unknown instead of displaying zero', () => {
     const unknown = structuredClone(REPORT);
     if (unknown.kind !== 'agent-suite') throw new Error('expected agent report');

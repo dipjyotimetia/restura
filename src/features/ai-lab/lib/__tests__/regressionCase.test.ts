@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Dataset, EvalCellResult } from '../../types';
-import { failureNote, REGRESSION_DATASET_NAME, withRegressionCase } from '../regressionCase';
+import {
+  agentTrialRegressionCase,
+  failureNote,
+  REGRESSION_DATASET_NAME,
+  withRegressionCase,
+} from '../regressionCase';
 
 const cell: EvalCellResult = {
   caseId: 'c1',
@@ -71,5 +76,48 @@ describe('regression case details', () => {
       turns: [{ role: 'user', content: 'hi' }],
       split: 'test',
     });
+  });
+});
+
+describe('agent trial regression cases', () => {
+  const task = { input: [{ type: 'text' as const, text: 'Refund order 7' }] };
+
+  it('keeps the task reference when there is one', () => {
+    const c = agentTrialRegressionCase(
+      { taskId: 't', agentId: 'a', status: 'failed', scores: [] },
+      { ...task, reference: [{ type: 'text', text: 'Refunded' }] }
+    );
+    expect(c).toEqual({ id: 'agent-t', vars: { input: 'Refund order 7' }, reference: 'Refunded' });
+  });
+
+  it('records why the trial failed, redacted, when there is no reference', () => {
+    const graded = agentTrialRegressionCase(
+      {
+        taskId: 't',
+        agentId: 'a',
+        status: 'failed',
+        scores: [
+          { graderId: 'ok', passed: true },
+          { graderId: 'judge', passed: false, detail: 'wrong amount' },
+        ],
+      },
+      task
+    );
+    expect(graded.reference).toBe('Failed on agent a: judge: wrong amount');
+    const errored = agentTrialRegressionCase(
+      {
+        taskId: 't',
+        agentId: 'a',
+        status: 'error',
+        error: 'Authorization: Bearer sk-abcdefghijklmnopqrstuvwxyz123456',
+        scores: [],
+      },
+      task
+    );
+    expect(errored.reference).not.toContain('sk-abcdefghijklmnopqrstuvwxyz123456');
+    expect(
+      agentTrialRegressionCase({ taskId: 't', agentId: 'a', status: 'error', scores: [] }, task)
+        .reference
+    ).toBe('Failed on agent a: error');
   });
 });
