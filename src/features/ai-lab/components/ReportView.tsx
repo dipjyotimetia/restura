@@ -7,6 +7,7 @@ import ResizableLayout from '@/components/shared/ResizableLayout';
 import { Button } from '@/components/ui/button';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { downloadBlob } from '@/lib/shared/file-utils';
+import { buildEffortSweep } from '../lib/effortSweep';
 import { computeElo } from '../lib/elo';
 import { modelKey } from '../lib/modelOptions';
 import { newestFirst } from '../lib/newestFirst';
@@ -20,6 +21,7 @@ import { useAiLabUiStore } from '../store/useAiLabUiStore';
 import { useArenaStore } from '../store/useArenaStore';
 import { useEvalRunStore } from '../store/useEvalRunStore';
 import type { DatasetCase, EvalCellResult, EvalRun } from '../types';
+import { EffortSweepChart } from './EffortSweepChart';
 import { EmptyState } from './EmptyState';
 import { ReportMatrix } from './ReportMatrix';
 import { ReportRunList } from './ReportRunList';
@@ -389,7 +391,11 @@ export function ReportView() {
   const previous = useMemo(() => {
     if (!active) return undefined;
     return evalSorted.find(
-      (r) => r.evalConfigId === active.evalConfigId && r.startedAt < active.startedAt
+      (r) =>
+        r.evalConfigId === active.evalConfigId &&
+        r.startedAt < active.startedAt &&
+        // A sweep's other efforts are not a regression baseline.
+        r.effort === active.effort
     );
   }, [active, evalSorted]);
 
@@ -407,6 +413,10 @@ export function ReportView() {
     () =>
       active ? statsBySplit(active, active.datasetId ? datasets[active.datasetId] : undefined) : [],
     [active, datasets]
+  );
+  const sweep = useMemo(
+    () => (active ? buildEffortSweep(evalSorted, active.evalConfigId) : undefined),
+    [active, evalSorted]
   );
   const judge = useMemo(
     () => (active ? judgeStats(active) : { judged: 0, avgVariance: null, criteria: [] }),
@@ -475,6 +485,7 @@ export function ReportView() {
                 onDrillCaseChange={setDrillCaseId}
                 onSaveRegression={(cell, source) => saveRegression(active, cell, source)}
               />
+              {sweep && <EffortSweepChart sweep={sweep} />}
             </ReportSummary>
           ) : (
             <EmptyState fill message="Select a run to view its report." />

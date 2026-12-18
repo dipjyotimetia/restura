@@ -1,4 +1,4 @@
-import { Download, Play, Square } from 'lucide-react';
+import { Download, Gauge, Play, Square } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Progress } from '@/components/ui/progress';
 import { Stat } from '@/components/ui/spatial';
@@ -21,6 +21,10 @@ interface EvalRunControlsProps {
   passCount: number;
   runDisabledReason: string | null;
   onRun: () => void;
+  /** Run the eval once per effort level (low to max) for a quality-vs-cost chart. */
+  onSweepEffort?: () => void;
+  /** Effort-sweep runs still queued after the current one. */
+  sweepRemaining?: number;
   /** Download the eval as a `restura.eval` file for `restura eval run`. */
   onExportForCli?: () => void;
   onStop: () => void;
@@ -39,6 +43,8 @@ export function EvalRunControls({
   passCount,
   runDisabledReason,
   onRun,
+  onSweepEffort,
+  sweepRemaining = 0,
   onExportForCli,
   onStop,
   onRetrySave,
@@ -73,6 +79,24 @@ export function EvalRunControls({
         >
           <Play className="h-3.5 w-3.5" /> Run eval
         </Button>
+      )}
+      {!running && onSweepEffort && (
+        <Button
+          variant="outline"
+          size="sm"
+          onClick={onSweepEffort}
+          disabled={runDisabledReason !== null}
+          className="w-full"
+          title="Run this eval at each effort level, low to max, one after another, then compare quality against cost in the report"
+        >
+          <Gauge className="h-3.5 w-3.5" /> Sweep effort
+        </Button>
+      )}
+      {running && sweepRemaining > 0 && (
+        <p className="text-sp-11 text-sp-muted">
+          Effort sweep: {sweepRemaining} more {sweepRemaining === 1 ? 'run' : 'runs'} after this
+          one. Stop ends the sweep.
+        </p>
       )}
       {!running && onExportForCli && (
         <Button

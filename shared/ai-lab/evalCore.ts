@@ -3,11 +3,14 @@
 // The desktop (IPC to Electron main) and `restura eval run` (direct fetch)
 // differ only in the injected EvalModelPort, so both score identically.
 import { type JudgeComplete, runJudge, runPairwiseJudge } from '../protocol/ai/judge';
+import { judgeVerdictFormat } from '../protocol/ai/judge-format';
 import {
   type AiToolDef,
   type ChatMessageWire,
   type CompletionResult,
+  type Provider,
   type ReasoningEffort,
+  type ResponseSchema,
   stopReasonLabel,
   type Usage,
 } from '../protocol/ai/types';
@@ -62,8 +65,15 @@ export interface EvalModelPort {
   complete(
     model: ModelRef,
     messages: ChatMessageWire[],
-    options: { tools?: AiToolDef[]; effort?: ReasoningEffort; signal: AbortSignal }
+    options: {
+      tools?: AiToolDef[];
+      effort?: ReasoningEffort;
+      responseSchema?: ResponseSchema;
+      signal: AbortSignal;
+    }
   ): Promise<CompletionResult>;
+  /** The model's provider, when known: picks how judges return verdicts. */
+  provider?(model: ModelRef): Provider | undefined;
   /** USD cost of a completion; null = unknown (an unpriced model is never free). */
   cost(model: ModelRef, usage: Usage | undefined): number | null;
 }
@@ -130,18 +140,23 @@ async function scoreCell(
     if (!input.port.has(model)) throw new Error('judge provider not configured');
     // The judge algorithm (criteria, sampling, aggregation) lives in shared
     // runJudge; we inject only transport — a retry-wrapped model call.
-    return (messages, tools) =>
+    return (messages, tools, responseSchema) =>
       completeWithRetry(
         () =>
           input.port.complete(model, messages as ChatMessageWire[], {
-            ...(tools ? { tools: tools as AiToolDef[] } : {}),
+            ...(tools.length > 0 ? { tools: tools as AiToolDef[] } : {}),
+            ...(responseSchema ? { responseSchema } : {}),
             signal,
           }),
         { signal }
       );
   };
+  const verdictFormat = (model: ModelRef) => judgeVerdictFormat(input.port.provider?.(model));
   const judge: ScorerContext['judge'] = async ({ judgeModel, input: judgeInput }) =>
-    runJudge(judgeInput, completeFor(judgeModel));
+    runJudge(
+      { ...judgeInput, verdictFormat: judgeInput.verdictFormat ?? verdictFormat(judgeModel) },
+      completeFor(judgeModel)
+    );
   const pairwise: ScorerContext['pairwise'] = async ({
     judgeModel,
     outputA,
@@ -159,6 +174,7 @@ async function scoreCell(
         ...(vars ? { vars } : {}),
         ...(criteria ? { criteria } : {}),
         ...(swapPositions !== undefined ? { swapPositions } : {}),
+        verdictFormat: verdictFormat(judgeModel),
       },
       completeFor(judgeModel)
     );

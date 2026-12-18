@@ -1,0 +1,125 @@
+import { runJudge, runPairwiseJudge } from '@shared/protocol/ai/judge';
+import { judgeCallArgs, judgeVerdictFormat, strictSchema } from '@shared/protocol/ai/judge-format';
+import type { CompletionResult } from '@shared/protocol/ai/types';
+import { describe, expect, it, vi } from 'vitest';
+
+const text = (t: string): CompletionResult => ({
+  ok: true,
+  text: t,
+  toolCalls: [],
+});
+
+describe('judgeVerdictFormat', () => {
+  it('uses a schema only where the provider enforces it', () => {
+    for (const p of ['anthropic', 'openai', 'azure-openai', 'gemini'] as const) {
+      expect(judgeVerdictFormat(p)).toBe('schema');
+    }
+    for (const p of [
+      'openrouter',
+      'ollama',
+      'openai-compatible',
+      'bedrock',
+      'huggingface',
+    ] as const) {
+      expect(judgeVerdictFormat(p)).toBe('tool');
+    }
+    expect(judgeVerdictFormat(undefined)).toBe('tool');
+  });
+});
+
+describe('strictSchema', () => {
+  it('closes and requires every object, nested ones too, and keeps enums', () => {
+    const out = strictSchema({
+      type: 'object',
+      properties: {
+        list: {
+          type: 'array',
+          items: { type: 'object', properties: { a: { type: 'string', enum: ['x'] } } },
+        },
+        note: { type: 'string' },
+      },
+      required: ['list'],
+    });
+    expect(out).toEqual({
+      type: 'object',
+      properties: {
+        list: {
+          type: 'array',
+          items: {
+            type: 'object',
+            properties: { a: { type: 'string', enum: ['x'] } },
+            required: ['a'],
+            additionalProperties: false,
+          },
+        },
+        note: { type: 'string' },
+      },
+      required: ['list', 'note'],
+      additionalProperties: false,
+    });
+  });
+});
+
+describe('judgeCallArgs', () => {
+  const tool = {
+    name: 'submit_x',
+    description: 'd',
+    inputSchema: { type: 'object', properties: {} },
+  };
+  const messages = [
+    { role: 'system' as const, content: 'Read it, then call the submit_x tool now.' },
+    { role: 'user' as const, content: 'call the submit_x tool' },
+  ];
+
+  it('keeps the tool by default', () => {
+    expect(judgeCallArgs(undefined, messages, tool)).toEqual([messages, [tool]]);
+  });
+
+  it('swaps the tool for a strict schema and rewords only the system prompt', () => {
+    const [msgs, tools, schema] = judgeCallArgs('schema', messages, tool);
+    expect(tools).toEqual([]);
+    expect(schema?.name).toBe('submit_x');
+    expect(msgs[0]?.content).toContain('reply with only a JSON object');
+    expect(msgs[0]?.content).not.toContain('submit_x');
+    expect(msgs[1]?.content).toBe('call the submit_x tool');
+  });
+});
+
+describe('judges in schema mode', () => {
+  it('runJudge reads a JSON verdict from the reply text', async () => {
+    const complete = vi.fn(async () =>
+      text(
+        '{"criteria":[{"name":"overall","score":0.9,"pass":true,"reasoning":"ok"}],"overall_reasoning":"good"}'
+      )
+    );
+    const verdict = await runJudge(
+      { output: 'answer', rubric: 'be right', verdictFormat: 'schema' },
+      complete
+    );
+    expect(verdict).toMatchObject({ score: 0.9, pass: true, reasoning: 'good' });
+    const [, tools, schema] = complete.mock.calls[0] as unknown as [
+      unknown,
+      unknown[],
+      { schema: object },
+    ];
+    expect(tools).toEqual([]);
+    expect(schema.schema).toMatchObject({ additionalProperties: false });
+  });
+
+  it('runPairwiseJudge sends the schema on both orderings', async () => {
+    const complete = vi
+      .fn()
+      .mockResolvedValueOnce(text('{"winner":"A","reasoning":"r"}'))
+      .mockResolvedValueOnce(text('{"winner":"B","reasoning":"r"}'));
+    const verdict = await runPairwiseJudge(
+      { outputA: 'a', outputB: 'b', swapPositions: true, verdictFormat: 'schema' },
+      complete
+    );
+    expect(verdict.winner).toBe('A');
+    for (const call of complete.mock.calls) {
+      expect(call[1]).toEqual([]);
+      expect(call[2]).toMatchObject({ name: 'submit_comparison' });
+      expect(call[0][0].content).not.toContain('submit_comparison');
+    }
+  });
+});

@@ -110,10 +110,12 @@ describe('runArena', () => {
       ],
     });
     let judgeCall = 0;
-    mockComplete.mockImplementation(async (spec: { model: string; tools?: unknown[] }) => {
-      if (spec.tools) return comparison(judgeCall++ === 0 ? 'A' : 'B');
-      return { ok: true, text: `answer from ${spec.model}`, toolCalls: [] };
-    });
+    mockComplete.mockImplementation(
+      async (spec: { model: string; tools?: unknown[]; responseSchema?: unknown }) => {
+        if (spec.tools || spec.responseSchema) return comparison(judgeCall++ === 0 ? 'A' : 'B');
+        return { ok: true, text: `answer from ${spec.model}`, toolCalls: [] };
+      }
+    );
 
     const result = await runArena(
       {
@@ -185,10 +187,12 @@ describe('runArena', () => {
   });
 
   it('records an errored match, not a tie, when the pairwise judge fails', async () => {
-    mockComplete.mockImplementation(async (spec: { tools?: unknown[] }) => {
-      if (spec.tools) throw new Error('invalid judge response');
-      return { ok: true, text: 'answer', toolCalls: [] };
-    });
+    mockComplete.mockImplementation(
+      async (spec: { tools?: unknown[]; responseSchema?: unknown }) => {
+        if (spec.tools || spec.responseSchema) throw new Error('invalid judge response');
+        return { ok: true, text: 'answer', toolCalls: [] };
+      }
+    );
 
     const result = await runArena(
       {
@@ -212,23 +216,25 @@ describe('runArena', () => {
 
   it('gives the pairwise judge the task prompt and system prompt', async () => {
     const judgeMessages: unknown[] = [];
-    mockComplete.mockImplementation(async (spec: { tools?: unknown[]; messages: unknown }) => {
-      if (spec.tools) {
-        judgeMessages.push(spec.messages);
-        return {
-          ok: true,
-          text: '',
-          toolCalls: [
-            {
-              id: 'cmp',
-              name: 'submit_comparison',
-              input: JSON.stringify({ winner: 'A', reasoning: 'r' }),
-            },
-          ],
-        };
+    mockComplete.mockImplementation(
+      async (spec: { tools?: unknown[]; responseSchema?: unknown; messages: unknown }) => {
+        if (spec.tools || spec.responseSchema) {
+          judgeMessages.push(spec.messages);
+          return {
+            ok: true,
+            text: '',
+            toolCalls: [
+              {
+                id: 'cmp',
+                name: 'submit_comparison',
+                input: JSON.stringify({ winner: 'A', reasoning: 'r' }),
+              },
+            ],
+          };
+        }
+        return { ok: true, text: 'Paris', toolCalls: [] };
       }
-      return { ok: true, text: 'Paris', toolCalls: [] };
-    });
+    );
 
     await runArena(
       {
@@ -393,14 +399,15 @@ describe('runArena cancellation (#1020)', () => {
 
   it('passes the abort signal to every contestant and judge completeLlm call', async () => {
     const controller = new AbortController();
-    mockComplete.mockImplementation(async (spec: { tools?: unknown[] }) =>
-      spec.tools
-        ? {
-            ok: true,
-            text: '',
-            toolCalls: [{ id: 'j', name: 'submit_comparison', input: '{"winner":"A"}' }],
-          }
-        : { ok: true, text: 'answer', toolCalls: [] }
+    mockComplete.mockImplementation(
+      async (spec: { tools?: unknown[]; responseSchema?: unknown }) =>
+        spec.tools || spec.responseSchema
+          ? {
+              ok: true,
+              text: '',
+              toolCalls: [{ id: 'j', name: 'submit_comparison', input: '{"winner":"A"}' }],
+            }
+          : { ok: true, text: 'answer', toolCalls: [] }
     );
     const { input, signal } = base(controller.signal);
     await runArena(input, () => {}, signal);
@@ -410,14 +417,15 @@ describe('runArena cancellation (#1020)', () => {
   });
 
   it('threads the unredacted-cloud override to contestant and judge calls only when set (#1040)', async () => {
-    mockComplete.mockImplementation(async (spec: { tools?: unknown[] }) =>
-      spec.tools
-        ? {
-            ok: true,
-            text: '',
-            toolCalls: [{ id: 'j', name: 'submit_comparison', input: '{"winner":"A"}' }],
-          }
-        : { ok: true, text: 'answer', toolCalls: [] }
+    mockComplete.mockImplementation(
+      async (spec: { tools?: unknown[]; responseSchema?: unknown }) =>
+        spec.tools || spec.responseSchema
+          ? {
+              ok: true,
+              text: '',
+              toolCalls: [{ id: 'j', name: 'submit_comparison', input: '{"winner":"A"}' }],
+            }
+          : { ok: true, text: 'answer', toolCalls: [] }
     );
     const { input, signal } = base(new AbortController().signal);
     await runArena(input, () => {}, signal);
@@ -428,8 +436,8 @@ describe('runArena cancellation (#1020)', () => {
     mockComplete.mockClear();
     await runArena({ ...input, sendUnredactedToCloud: true }, () => {}, signal);
     const specs = mockComplete.mock.calls.map((call) => call[0]);
-    expect(specs.some((spec) => spec.tools)).toBe(true); // judge calls
-    expect(specs.some((spec) => !spec.tools)).toBe(true); // contestant calls
+    expect(specs.some((spec) => spec.tools || spec.responseSchema)).toBe(true); // judge calls
+    expect(specs.some((spec) => !(spec.tools || spec.responseSchema))).toBe(true); // contestant calls
     for (const spec of specs) expect(spec).toMatchObject({ sendUnredactedToCloud: true });
   });
 
@@ -446,13 +454,15 @@ describe('runArena cancellation (#1020)', () => {
 
   it('does not record a judge call aborted by Stop as an errored match', async () => {
     const controller = new AbortController();
-    mockComplete.mockImplementation(async (spec: { tools?: unknown[] }) => {
-      if (spec.tools) {
-        controller.abort();
-        throw abortError();
+    mockComplete.mockImplementation(
+      async (spec: { tools?: unknown[]; responseSchema?: unknown }) => {
+        if (spec.tools || spec.responseSchema) {
+          controller.abort();
+          throw abortError();
+        }
+        return { ok: true, text: 'answer', toolCalls: [] };
       }
-      return { ok: true, text: 'answer', toolCalls: [] };
-    });
+    );
     const { input, signal } = base(controller.signal);
     const result = await runArena(input, () => {}, signal);
     expect(result.matches).toEqual([]);

@@ -87,7 +87,7 @@ describe('Bedrock discovery', () => {
       inputModalities: ['text', 'image'],
     });
     expect(runtime.mock.calls).toHaveLength(0);
-    const req = control.mock.calls[0]?.[0] as FetcherRequest;
+    const req = control.mock.calls[0]?.[0] as FetcherRequest & { headers: Record<string, string> };
     expect(req.headers.Authorization).toBe('Bearer bedrock-key');
   });
 
@@ -105,7 +105,7 @@ describe('Bedrock discovery', () => {
       expect.objectContaining({ method: 'GET', url: FM, body: '' }),
       expect.objectContaining({ region: 'us-west-2', service: 'bedrock', accessKeyId: 'AKIA' })
     );
-    const req = control.mock.calls[0]?.[0] as FetcherRequest;
+    const req = control.mock.calls[0]?.[0] as FetcherRequest & { headers: Record<string, string> };
     expect(req.headers.authorization).toBe('AWS4-HMAC-SHA256 signed');
     expect(req.headers.Authorization).toBeUndefined();
   });

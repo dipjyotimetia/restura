@@ -285,7 +285,15 @@ export class OpenAiResponsesAdapter implements ProviderAdapter {
       ...(request.reasoning
         ? {
             reasoning: {
-              ...(request.reasoning.effort ? { effort: request.reasoning.effort } : {}),
+              // The Responses API tops out at high: xhigh and max are sent as high.
+              ...(request.reasoning.effort
+                ? {
+                    effort:
+                      request.reasoning.effort === 'xhigh' || request.reasoning.effort === 'max'
+                        ? 'high'
+                        : request.reasoning.effort,
+                  }
+                : {}),
               ...(request.reasoning.summary ? { summary: 'auto' } : {}),
             },
           }

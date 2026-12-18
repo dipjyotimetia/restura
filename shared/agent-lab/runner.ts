@@ -306,6 +306,7 @@ export class AgentRunner {
           messages,
           tools: tools.map((tool) => tool.definition),
           ...(continuationId ? { continuationId } : {}),
+          ...(agent.effort ? { reasoning: { effort: agent.effort } } : {}),
           ...(remainingTokens === undefined
             ? {}
             : {

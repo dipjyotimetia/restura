@@ -1,3 +1,4 @@
+import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { persist } from 'zustand/middleware';
@@ -24,6 +25,7 @@ interface EvalRunState extends PersistedEvalRunState {
     datasetName?: string;
     modelLabels?: Record<string, string>;
     passThreshold?: number;
+    effort?: ReasoningEffort;
   }) => string;
   /** Single-cell convenience over addCells. */
   addCell: (runId: string, cell: EvalCellResult) => void;
@@ -137,6 +139,7 @@ export const useEvalRunStore = create<EvalRunState>()(
           ...(init.datasetName ? { datasetName: init.datasetName } : {}),
           ...(init.modelLabels ? { modelLabels: init.modelLabels } : {}),
           ...(init.passThreshold !== undefined ? { passThreshold: init.passThreshold } : {}),
+          ...(init.effort ? { effort: init.effort } : {}),
           startedAt: Date.now(),
           status: 'running',
           cells: [],

@@ -15,13 +15,26 @@ import { type AgentModelPriceOverrides, knownCostUSD, resolveModelPrice } from '
 const CAPABILITIES: ModelCapabilities = {
   inputModalities: ['text', 'image'],
   outputModalities: ['text'],
-  structuredOutput: false,
+  structuredOutput: true,
   toolCalling: true,
   parallelToolCalls: true,
-  reasoning: false,
+  reasoning: true,
   continuation: false,
   serverTools: [],
 };
+
+/** Effort and the structured-output schema both go in `output_config`. */
+function anthropicOutputConfig(request: GenerationRequest): Record<string, unknown> {
+  const effort = request.reasoning?.effort;
+  const config: Record<string, unknown> = {
+    // 'none' has no Anthropic equivalent: leave the provider default.
+    ...(effort && effort !== 'none' ? { effort } : {}),
+    ...(request.structuredOutput
+      ? { format: { type: 'json_schema', schema: request.structuredOutput } }
+      : {}),
+  };
+  return Object.keys(config).length > 0 ? { output_config: config } : {};
+}
 
 function contentText(blocks: ContentBlock[]): string {
   return blocks
@@ -200,10 +213,6 @@ export class AnthropicMessagesAdapter implements ProviderAdapter {
     context: ProviderExecutionContext
   ): Promise<GenerationResponse> {
     if (request.continuationId) throw new Error('Anthropic Messages has no server continuation');
-    if (request.structuredOutput)
-      throw new Error('Anthropic structured output is not enabled by this adapter');
-    if (request.reasoning)
-      throw new Error('Anthropic reasoning controls are not enabled by this adapter');
     const credential = await this.resolveCredential(request.model.credential, context);
     const system = request.messages
       .filter((message) => message.role === 'system')
@@ -244,6 +253,7 @@ export class AnthropicMessagesAdapter implements ProviderAdapter {
               })),
             }
           : {}),
+        ...anthropicOutputConfig(request),
       }),
       signal: context.signal ?? new AbortController().signal,
     });

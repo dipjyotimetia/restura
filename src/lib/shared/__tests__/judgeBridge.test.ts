@@ -72,13 +72,15 @@ describe('makeRendererJudge', () => {
     expect(complete).toHaveBeenCalledOnce();
   });
 
-  it('builds a well-formed spec (per-criterion judge tool, rawMode true)', async () => {
+  it('builds a well-formed spec (strict verdict schema on OpenAI, rawMode true)', async () => {
     const judge = makeRendererJudge(CLOUD_CFG);
     await judge({ output: 'answer', rubric: 'rubric' });
     const spec = lastSpec();
     expect(spec.rawMode).toBe(true);
-    expect(spec.tools?.[0]?.name).toBe(JUDGE_TOOL.name);
-    expect(spec.tools?.[0]?.inputSchema).toHaveProperty('properties.criteria');
+    expect(spec.tools).toBeUndefined();
+    expect(spec.responseSchema?.name).toBe(JUDGE_TOOL.name);
+    expect(spec.responseSchema?.schema).toHaveProperty('properties.criteria');
+    expect(spec.responseSchema?.schema).toMatchObject({ additionalProperties: false });
     expect(spec.provider).toBe('openai');
     expect(spec.model).toBe('gpt-judge');
     expect(spec.apiKeyHandleId).toBe('h1');
@@ -91,6 +93,9 @@ describe('makeRendererJudge', () => {
     const judge = makeRendererJudge(LOCAL_CFG);
     await judge({ output: 'answer', rubric: 'rubric' });
     expect(lastSpec().baseUrlOverride).toBe('http://localhost:11434');
+    // Local runtimes keep the verdict tool: many ignore a response schema.
+    expect(lastSpec().tools?.[0]?.name).toBe(JUDGE_TOOL.name);
+    expect(lastSpec().responseSchema).toBeUndefined();
   });
 
   it('redacts a secret-looking token in the candidate output when enabled', async () => {

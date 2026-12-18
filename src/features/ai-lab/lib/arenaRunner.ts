@@ -4,6 +4,7 @@
 // cancellation shape. Model calls cross IPC via completeLlm; the comparison
 // algorithm lives in the shared runPairwiseJudge.
 import { type JudgeComplete, runPairwiseJudge } from '@shared/protocol/ai/judge';
+import { judgeVerdictFormat } from '@shared/protocol/ai/judge-format';
 import { stopReasonLabel } from '@shared/protocol/ai/types';
 import { completeWithRetry } from '@/lib/shared/completeRetry';
 import type { AiLabProviderConfig, ArenaRunStatus, Dataset, ModelRef } from '../types';
@@ -172,12 +173,13 @@ async function runArenaPhases(
 
   // Phase B: judge every unordered model pair per case.
   const judgeCfg = input.providers[input.judgeModel.providerConfigId];
-  const complete: JudgeComplete = (messages, tools) =>
+  const complete: JudgeComplete = (messages, tools, responseSchema) =>
     completeWithRetry(
       () =>
         completeLlm(
           specFor(judgeCfg!, input.judgeModel.model, messages as LlmChatMessage[], {
-            tools: tools as LlmCallSpec['tools'],
+            ...(tools.length > 0 ? { tools: tools as LlmCallSpec['tools'] } : {}),
+            ...(responseSchema ? { responseSchema } : {}),
             ...overrideOpts,
           }),
           { signal }
@@ -227,6 +229,7 @@ async function runArenaPhases(
               outputB: outB,
               ...(caseTask[t.caseId] ? { vars: caseTask[t.caseId] } : {}),
               swapPositions: true,
+              verdictFormat: judgeVerdictFormat(judgeCfg?.provider),
             },
             complete
           );

@@ -63,13 +63,15 @@ export function desktopEvalPort(
 ): EvalModelPort {
   return {
     has: (model) => Boolean(providers[model.providerConfigId]),
-    complete(model, messages, { tools, effort, signal }) {
+    provider: (model) => providers[model.providerConfigId]?.provider,
+    complete(model, messages, { tools, effort, responseSchema, signal }) {
       const cfg = providers[model.providerConfigId];
       if (!cfg) throw new Error('provider config not found');
       return completeLlm(
         specFor(cfg, model.model, messages, {
           ...(tools ? { tools } : {}),
           ...(effort ? { effort } : {}),
+          ...(responseSchema ? { responseSchema } : {}),
           ...(sendUnredactedToCloud ? { sendUnredactedToCloud: true } : {}),
         }),
         { signal }

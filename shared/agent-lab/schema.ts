@@ -120,6 +120,8 @@ export const AgentDefinitionSchema = z.object({
   instructions: z.string().min(1),
   tools: z.array(ToolSourceSchema),
   limits: AgentLimitsSchema,
+  /** Reasoning effort for every model call of this agent; absent = provider default. */
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   policyId: IdentifierSchema.optional(),
   handoffs: z.array(IdentifierSchema).optional(),
 });

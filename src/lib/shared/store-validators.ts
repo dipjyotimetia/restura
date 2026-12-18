@@ -492,6 +492,7 @@ const EvalRunSchema = z.object({
   status: z.enum(['running', 'done', 'cancelled', 'error']),
   interrupted: z.boolean().optional(),
   passThreshold: z.number().min(0).max(1).optional(),
+  effort: z.enum(['low', 'medium', 'high', 'xhigh', 'max']).optional(),
   cells: z.array(EvalCellResultSchema),
   totalCells: z.number(),
 });

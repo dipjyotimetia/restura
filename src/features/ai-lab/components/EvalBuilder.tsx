@@ -1,4 +1,5 @@
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
+import { REASONING_EFFORTS, type ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -41,6 +42,8 @@ export function EvalBuilder() {
     lastRunId,
     pendingReport,
     start,
+    startSweep,
+    sweepRemaining,
     stop,
     retrySave,
   } = useEvalRun();
@@ -128,7 +131,7 @@ export function EvalBuilder() {
     });
   }, [datasets, draft.datasetId, draft.system, draft.user, selectedModelRefs, scorers, providers]);
 
-  const run = () => {
+  const run = (efforts?: readonly ReasoningEffort[]) => {
     if (!draft.datasetId) {
       toast.error('Pick a dataset.');
       return;
@@ -157,7 +160,8 @@ export function EvalBuilder() {
     });
     const config = evalConfigFromDraft(draft, { promptId, models, now: Date.now() });
     upsertEvalConfig(config);
-    start(config);
+    if (efforts) startSweep(config, efforts);
+    else start(config);
   };
 
   /**
@@ -264,7 +268,9 @@ export function EvalBuilder() {
             hasPendingReport={!!pendingReport}
             passCount={passCount}
             runDisabledReason={runDisabledReason}
-            onRun={run}
+            onRun={() => run()}
+            onSweepEffort={() => run(REASONING_EFFORTS)}
+            sweepRemaining={sweepRemaining}
             onExportForCli={exportForCli}
             onStop={stop}
             onRetrySave={() => void retrySave()}

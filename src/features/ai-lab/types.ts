@@ -168,6 +168,8 @@ export interface EvalRun {
   interrupted?: boolean;
   /** Pass threshold in force when the run started; absent on runs that predate it. */
   passThreshold?: number;
+  /** Reasoning effort the models ran at; absent = provider default. */
+  effort?: ReasoningEffort;
   cells: EvalCellResult[];
   totalCells: number;
 }
