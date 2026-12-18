@@ -124,6 +124,26 @@ describe('Bedrock discovery', () => {
     expect(models.map((m) => m.id)).toEqual(['a', 'b']);
   });
 
+  it('skips malformed entries instead of crashing on odd JSON', async () => {
+    const control = routeFetcher({
+      [FM]: {
+        json: {
+          modelSummaries: [
+            null,
+            'x',
+            { modelId: 'no-types', inferenceTypesSupported: 'ON_DEMAND' },
+            { modelId: 'ok', inferenceTypesSupported: ['ON_DEMAND'], modelLifecycle: null },
+          ],
+        },
+      },
+      [PROFILES]: { json: { inferenceProfileSummaries: 'nope' } },
+    });
+    const models = await listModels({ provider: 'bedrock', baseUrl: RUNTIME, fetcher: control });
+    expect(models.map((m) => m.id)).toEqual(['ok']);
+    const empty = routeFetcher({ [FM]: { json: null }, [PROFILES]: { json: null } });
+    expect(await listModels({ provider: 'bedrock', baseUrl: RUNTIME, fetcher: empty })).toEqual([]);
+  });
+
   it('keeps the models when only the profile listing is denied', async () => {
     const control = routeFetcher({
       [FM]: { json: foundation },

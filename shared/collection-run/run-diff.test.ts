@@ -91,6 +91,37 @@ describe('diffCollectionRuns', () => {
     ]);
   });
 
+  it('matches a setNextRequest loop visit by visit, and reports an extra visit as added', () => {
+    const poll = (status: 'success' | 'failed') =>
+      req('poll', {
+        status,
+        assertions: [{ name: 'job done', passed: status === 'success' }],
+      });
+    const same = diffCollectionRuns(
+      run([poll('failed'), poll('failed'), poll('success')]),
+      run([poll('failed'), poll('failed'), poll('success')])
+    );
+    expect(same.changes).toEqual([]);
+    expect(same.unchanged).toBe(3);
+
+    const longer = diffCollectionRuns(
+      run([poll('failed'), poll('success')]),
+      run([poll('failed'), poll('failed'), poll('success')])
+    );
+    expect(longer.changes.map((c) => [c.kind, c.visit, c.detail])).toEqual([
+      ['newly-failing', 1, 'Request poll (run 2) now fails: assertion "job done" now fails.'],
+      ['added', 2, 'Request poll (run 3) ran only in the newer run.'],
+    ]);
+  });
+
+  it('compares environments only when both runs recorded their setup', () => {
+    const diff = diffCollectionRuns(
+      run([req('a')], { configuration: undefined }),
+      run([req('a')], { configuration: { environmentName: 'prod', iterations: 1 } })
+    );
+    expect(diff.setup).toEqual([]);
+  });
+
   it('says so when nothing changed', () => {
     const diff = diffCollectionRuns(run([req('a')]), run([req('a', { durationMs: 120 })]));
     expect(diff.changes).toEqual([]);

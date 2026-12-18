@@ -170,11 +170,8 @@ export function ImportFromHistoryDialog({
       chosen.map((c) => c.captured),
       { secretValues: collectSecretValues() }
     ).forEach((c, i) => {
-      const next = withRegressionCase(
-        dataset,
-        { id: `request-${Date.now()}-${i}`, ...c },
-        'Captured request; no response was recorded.'
-      );
+      // No note: a placeholder reference would read as the expected answer to scorers.
+      const next = withRegressionCase(dataset, { id: `request-${Date.now()}-${i}`, ...c });
       if (!next) return;
       added++;
       const id = upsertDataset(next);

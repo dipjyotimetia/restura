@@ -210,6 +210,8 @@ export interface Usage {
   cacheReadTokens?: number;
   /** Prompt tokens written to the provider's cache. Omitted when zero. */
   cacheWriteTokens?: number;
+  /** Answered through a provider batch API: `estimatedCostUSD` already has the batch discount. */
+  batched?: true;
 }
 
 export type ChatErrorCode = 'provider' | 'network' | 'parse' | 'aborted' | 'guard';

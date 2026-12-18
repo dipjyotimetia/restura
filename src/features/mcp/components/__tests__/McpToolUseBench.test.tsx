@@ -145,4 +145,29 @@ describe('McpToolUseBench', () => {
     await waitFor(() => expect(screen.queryByRole('button', { name: 'Cancel' })).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
   });
+
+  it('stops the run when the dialog closes, and drops probes for a different tool list', async () => {
+    let seen: AbortSignal | undefined;
+    const complete = vi.fn(async (req: { tools?: unknown[] }, signal?: AbortSignal) => {
+      if (!req.tools) {
+        return reply({ text: '{"probes":[{"tool":"a","request":"Do a"}]}' });
+      }
+      seen = signal;
+      return new Promise<CompletionResult>(() => undefined);
+    });
+    const { rerender, unmount } = render(
+      <McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />
+    );
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    await screen.findByText('Do a');
+    rerender(<McpToolUseBench tools={[tool('b')]} makeModel={() => ({ complete })} />);
+    expect(screen.queryByText('Do a')).toBeNull();
+    rerender(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /score 1 probes/i }));
+    await waitFor(() => expect(seen).toBeDefined());
+    unmount();
+    expect(seen?.aborted).toBe(true);
+  });
 });

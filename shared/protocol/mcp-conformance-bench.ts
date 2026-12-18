@@ -9,10 +9,11 @@
  *  - Error handling: an unknown tool is a protocol error (-32602), and invalid
  *    arguments are a tool execution error (`isError: true`) a model can read.
  *
- * Probes never run a real tool or touch a real task: unknown-tool and
- * unknown-task probes use random names and ids, and the invalid-arguments
- * probe calls only tools the sample-call policy already allows (read-only or
- * approved, never destructive) with arguments the schema rejects.
+ * Unknown-tool and unknown-task probes use random names and ids, so they
+ * never reach a real tool or task. The invalid-arguments probe calls only
+ * tools the sample-call policy already allows (read-only or approved, never
+ * destructive) with arguments the schema rejects; a server that does not
+ * validate inputs will run that tool with them.
  */
 import type { McpToolDescriptor } from '../types/streaming';
 import type {
@@ -32,6 +33,8 @@ const INVALID_PARAMS = -32602;
 /** Tools probed with invalid arguments per run. */
 const MAX_INVALID_ARG_PROBES = 5;
 const MAX_TASK_ITEM_CHECKS = 20;
+/** The revision that made input validation errors tool results (`isError`), not -32602. */
+const TOOL_ERROR_REVISION = '2025-11-25';
 
 /** Whether the server lets clients run `tools/call` as a task. */
 function serverRunsToolTasks(caps: Record<string, unknown> | undefined): boolean {
@@ -41,13 +44,17 @@ function serverRunsToolTasks(caps: Record<string, unknown> | undefined): boolean
   return isRecord(tools) && isRecord(tools.call);
 }
 
-/** Name format and task-support checks over the raw `tools/list` entries. */
+/**
+ * Name format and task-support checks over the raw `tools/list` entries.
+ * Returns the tools that require task execution (a plain call rightly fails).
+ */
 export function checkToolExtras(
   raw: unknown[],
   caps: Record<string, unknown> | undefined,
   add: Add
-): void {
+): Set<string> {
   const toolTasks = serverRunsToolTasks(caps);
+  const taskOnly = new Set<string>();
   for (const entry of raw) {
     if (!isRecord(entry) || typeof entry.name !== 'string' || !entry.name) continue;
     const name = entry.name;
@@ -65,6 +72,7 @@ export function checkToolExtras(
       continue;
     }
     const support = entry.execution.taskSupport;
+    if (support === 'required') taskOnly.add(name);
     if (support === undefined) continue;
     if (typeof support !== 'string' || !TASK_SUPPORT.has(support)) {
       add(
@@ -84,6 +92,7 @@ export function checkToolExtras(
       );
     }
   }
+  return taskOnly;
 }
 
 /** A request that must fail with -32602 (Invalid params). */
@@ -138,7 +147,7 @@ async function probeTasks(session: McpConformanceSession, tasks: unknown, add: A
     add('error', 'tasks.list-malformed', 'tasks/list result is missing the "tasks" array');
     return;
   }
-  for (const task of res.tasks.slice(0, MAX_TASK_ITEM_CHECKS)) {
+  for (const [index, task] of res.tasks.slice(0, MAX_TASK_ITEM_CHECKS).entries()) {
     const ok =
       isRecord(task) &&
       typeof task.taskId === 'string' &&
@@ -151,7 +160,8 @@ async function probeTasks(session: McpConformanceSession, tasks: unknown, add: A
         'error',
         'tasks.task-malformed',
         'A listed task needs a string taskId, a known status, createdAt and lastUpdatedAt',
-        isRecord(task) && typeof task.taskId === 'string' ? task.taskId : undefined
+        // Task ids can act as handles: name the position, not the id, in a shareable report.
+        `tasks[${index}]`
       );
     }
   }
@@ -193,7 +203,9 @@ async function probeInvalidArguments(
   tools: McpToolDescriptor[],
   mode: McpSampleCallMode,
   approved: Set<string>,
-  add: Add
+  add: Add,
+  taskOnly: ReadonlySet<string>,
+  signal?: AbortSignal
 ): Promise<void> {
   const counts = new Map<string, number>();
   for (const t of tools) counts.set(t.name, (counts.get(t.name) ?? 0) + 1);
@@ -201,6 +213,8 @@ async function probeInvalidArguments(
     .filter((tool) => {
       const required = isRecord(tool.inputSchema) ? tool.inputSchema.required : undefined;
       return (
+        // A tool that needs task execution rightly refuses a plain call.
+        !taskOnly.has(tool.name) &&
         counts.get(tool.name) === 1 &&
         Array.isArray(required) &&
         required.length > 0 &&
@@ -209,6 +223,7 @@ async function probeInvalidArguments(
     })
     .slice(0, MAX_INVALID_ARG_PROBES);
   for (const tool of targets) {
+    if (signal?.aborted) return;
     try {
       const res = await session.request('tools/call', { name: tool.name, arguments: {} });
       if (!isRecord(res) || res.isError !== true) {
@@ -238,13 +253,28 @@ export async function probeServerErrors(
   session: McpConformanceSession,
   caps: Record<string, unknown> | undefined,
   tools: McpToolDescriptor[],
-  mode: McpSampleCallMode,
-  approved: Set<string>,
-  add: Add
+  opts: { sampleCalls: McpSampleCallMode; approved: Set<string>; signal?: AbortSignal },
+  add: Add,
+  taskOnly: ReadonlySet<string> = new Set()
 ): Promise<void> {
   if (!caps) return;
-  if ('tasks' in caps) await probeTasks(session, caps.tasks, add);
-  if (!('tools' in caps)) return;
-  await probeUnknownTool(session, add);
-  if (mode !== 'off') await probeInvalidArguments(session, tools, mode, approved, add);
+  // Once the run is stopped every request fails: those failures say nothing about the server.
+  const live: Add = (...finding) => {
+    if (!opts.signal?.aborted) add(...finding);
+  };
+  if ('tasks' in caps) await probeTasks(session, caps.tasks, live);
+  if (!('tools' in caps) || opts.signal?.aborted) return;
+  await probeUnknownTool(session, live);
+  // Earlier revisions answered invalid arguments with -32602; only grade the current rule.
+  if (opts.sampleCalls !== 'off' && session.protocolVersion >= TOOL_ERROR_REVISION) {
+    await probeInvalidArguments(
+      session,
+      tools,
+      opts.sampleCalls,
+      opts.approved,
+      live,
+      taskOnly,
+      opts.signal
+    );
+  }
 }

@@ -1,6 +1,6 @@
 import { batchBlocker } from '@shared/ai-lab/evalCore';
 import { buildEvalFile } from '@shared/ai-lab/evalFile';
-import { REASONING_EFFORTS, type ReasoningEffort } from '@shared/protocol/ai/types';
+import type { ReasoningEffort } from '@shared/protocol/ai/types';
 import { memo, useCallback, useMemo } from 'react';
 import { toast } from 'sonner';
 import { useConfirmDialog } from '@/components/shared/ConfirmDialog';
@@ -11,6 +11,7 @@ import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useEvalRun } from '../hooks/useEvalRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { estimateEvalCost, formatCostEstimate } from '../lib/costEstimate';
+import { sweepEffortsFor } from '../lib/effortSweep';
 import { draftFromConfig, evalConfigFromDraft } from '../lib/evalDraft';
 import { selfJudgingScorer } from '../lib/judgePolicy';
 import { modelKey } from '../lib/modelOptions';
@@ -130,8 +131,31 @@ export function EvalBuilder() {
       models: selectedModelRefs,
       judgeModels,
       providers,
+      batch: draft.batch === true,
     });
-  }, [datasets, draft.datasetId, draft.system, draft.user, selectedModelRefs, scorers, providers]);
+  }, [
+    datasets,
+    draft.datasetId,
+    draft.system,
+    draft.user,
+    draft.batch,
+    selectedModelRefs,
+    scorers,
+    providers,
+  ]);
+
+  const sweepEffort = () => {
+    const efforts = sweepEffortsFor(
+      selectedModelRefs.map((ref) => providers[ref.providerConfigId]?.provider)
+    );
+    if (efforts.length === 0) {
+      toast.error(
+        'None of the selected models takes an effort setting, so there is nothing to sweep.'
+      );
+      return;
+    }
+    run(efforts);
+  };
 
   const run = (efforts?: readonly ReasoningEffort[]) => {
     if (!draft.datasetId) {
@@ -277,7 +301,7 @@ export function EvalBuilder() {
             passCount={passCount}
             runDisabledReason={runDisabledReason}
             onRun={() => run()}
-            onSweepEffort={() => run(REASONING_EFFORTS)}
+            onSweepEffort={sweepEffort}
             sweepRemaining={sweepRemaining}
             onExportForCli={exportForCli}
             onStop={stop}

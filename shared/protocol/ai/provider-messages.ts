@@ -252,6 +252,10 @@ export function bedrockMessages(spec: ChatRequestSpec) {
         content: [
           ...(message.attachments ?? []).map(bedrockAttachment),
           ...(message.content || !message.attachments?.length ? [{ text: message.content }] : []),
+          // Converse wants a text block beside a document.
+          ...(!message.content && message.attachments?.some((a) => a.kind === 'file')
+            ? [{ text: 'See the attached document.' }]
+            : []),
         ],
       };
     });

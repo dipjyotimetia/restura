@@ -66,6 +66,11 @@ describe('regression case details', () => {
     expect(failureNote({ scores: [] } as never, 'm')).toBe('Failed on m: failed');
   });
 
+  it('sets no reference when there is neither a gold answer nor a note', () => {
+    const next = withRegressionCase(undefined, { id: 'c', vars: { q: 'x' }, reference: '' });
+    expect(next?.cases[0]).toEqual({ id: 'c-regression', vars: { q: 'x' } });
+  });
+
   it('copies turns and split onto the new case', () => {
     const next = withRegressionCase(
       undefined,
@@ -119,5 +124,11 @@ describe('agent trial regression cases', () => {
       agentTrialRegressionCase({ taskId: 't', agentId: 'a', status: 'error', scores: [] }, task)
         .reference
     ).toBe('Failed on agent a: error');
+    expect(
+      agentTrialRegressionCase(
+        { taskId: 't', agentId: 'a', status: 'failed', scores: [] },
+        { ...task, reference: [] }
+      ).reference
+    ).toBe('Failed on agent a: failed');
   });
 });

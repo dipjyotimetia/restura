@@ -22,7 +22,8 @@ export function failureNote(cell: EvalCellResult, modelLabel: string): string {
 export function withRegressionCase(
   existing: Dataset | undefined,
   source: DatasetCase,
-  note: string
+  /** Why it failed, kept as the reference when there is no gold answer. */
+  note?: string
 ): (Pick<Dataset, 'name' | 'cases'> & { id?: string }) | undefined {
   const cases = existing?.cases ?? [];
   const key = (c: DatasetCase) => JSON.stringify([c.vars, c.turns ?? null, c.expected ?? null]);
@@ -35,7 +36,7 @@ export function withRegressionCase(
     vars: { ...source.vars },
     ...(source.expected !== undefined ? { expected: source.expected } : {}),
     // Keep the gold answer when there is one; otherwise record why it failed.
-    reference: source.reference ?? note,
+    ...(source.reference || note ? { reference: source.reference || note } : {}),
     ...(source.turns ? { turns: source.turns.map((turn) => ({ ...turn })) } : {}),
     ...(source.split ? { split: source.split } : {}),
   };
@@ -74,6 +75,7 @@ export function agentTrialRegressionCase(
   return {
     id: `agent-${trial.taskId}`,
     vars: { input: serializeContentBlocks(task.input) },
-    reference: reference ?? note,
+    // An empty task reference is no gold answer.
+    reference: reference || note,
   };
 }

@@ -5,6 +5,7 @@ import {
   type GenerationRequest,
   MAX_AGENT_TOOLS_PER_CALL,
 } from '@shared/agent-lab';
+import { wireSafeSchema } from '@shared/protocol/ai/judge-format';
 import type { ReasoningEffort, ResponseSchema } from '@shared/protocol/ai/types';
 
 type GenerationTools = GenerationRequest['tools'];
@@ -34,7 +35,13 @@ export function wireControls(request: GenerationRequest): {
     // 'none' has no wire equivalent: leave the provider default.
     ...(effort && effort !== 'none' ? { effort } : {}),
     ...(request.structuredOutput
-      ? { responseSchema: { name: 'agent_output', schema: request.structuredOutput } }
+      ? {
+          // The runner validates the reply against the full schema afterwards.
+          responseSchema: {
+            name: 'agent_output',
+            schema: wireSafeSchema(request.structuredOutput) as Record<string, unknown>,
+          },
+        }
       : {}),
   };
 }

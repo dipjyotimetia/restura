@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { EvalCellResult, EvalRun } from '../../types';
-import { buildEffortSweep, cheapestGoodEffort } from '../effortSweep';
+import { buildEffortSweep, cheapestGoodEffort, sweepEffortsFor } from '../effortSweep';
 
 const cell = (model: string, passed: boolean, cost: number | null, out = 10): EvalCellResult => ({
   caseId: `c-${Math.random()}`,
@@ -72,6 +72,17 @@ describe('buildEffortSweep', () => {
     expect(sweep.points[0]).toMatchObject({ costUSD: null, cells: 1, passRate: 1 });
   });
 
+  it('keeps the cost axis when a call failed before reporting usage', () => {
+    const { usage: _usage, ...failed } = cell('a', false, null);
+    const sweep = buildEffortSweep(
+      [run('r1', 'max', [cell('a', true, 0.2), { ...failed, ok: false, error: 'Provider 400' }])],
+      'cfg'
+    );
+    expect(sweep.axis).toBe('cost');
+    expect(sweep.points[0]).toMatchObject({ cells: 2, passRate: 0.5 });
+    expect(sweep.points[0]?.costUSD).toBeCloseTo(0.2);
+  });
+
   it('picks the lowest effort near each model’s best pass rate', () => {
     const sweep = buildEffortSweep(
       [
@@ -82,5 +93,19 @@ describe('buildEffortSweep', () => {
       'cfg'
     );
     expect(cheapestGoodEffort(sweep).get('p:a')).toBe('medium');
+  });
+});
+
+describe('sweepEffortsFor', () => {
+  it('sweeps only the levels some model’s wire sends', () => {
+    expect(sweepEffortsFor(['openai'])).toEqual(['low', 'medium', 'high']);
+    expect(sweepEffortsFor(['openai', 'anthropic'])).toEqual([
+      'low',
+      'medium',
+      'high',
+      'xhigh',
+      'max',
+    ]);
+    expect(sweepEffortsFor(['gemini', 'ollama', undefined])).toEqual([]);
   });
 });

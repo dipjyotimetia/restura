@@ -439,6 +439,7 @@ describe('restura eval run --batch', () => {
     dependencies.batchPollMs = 0;
     const report = await evaluateEvalFile('/e.json', { batch: true }, dependencies);
     expect(report.status).toBe('passed');
+    expect(report.batched).toBe(true);
     expect(fetcher.mock.calls.map(([r]) => new URL(r.url).pathname)).toEqual([
       '/v1/files',
       '/v1/batches',
@@ -446,6 +447,18 @@ describe('restura eval run --batch', () => {
       '/v1/batches/batch_1',
       '/v1/files/file-out/content',
     ]);
+  });
+
+  it('applies the batch discount to a modelPrices override', async () => {
+    const { dependencies } = deps(
+      file({ modelPrices: { 'gpt-6-luna': { inputUSDPerMTok: 2, outputUSDPerMTok: 8 } } }),
+      batchFetcher()
+    );
+    dependencies.batchPollMs = 0;
+    const report = await evaluateEvalFile('/e.json', { batch: true }, dependencies);
+    // 1M prompt tokens per case at $2/MTok, halved by the batch API.
+    for (const cell of report.cells) expect(cell.cost).toBeCloseTo(1);
+    expect(report.costUSD).toBeCloseTo(2);
   });
 
   it('turns batch mode on from the eval file too, and refuses it with --max-cost', async () => {

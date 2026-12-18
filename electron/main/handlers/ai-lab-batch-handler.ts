@@ -35,8 +35,10 @@ const log = createLogger('ai-lab-batch');
 // Status polls run every 30 s per batch; submits and result reads are rare.
 const batchRateLimiter = createKeyedRateLimiter(120, 60_000);
 const CALL_TIMEOUT_MS = 120_000;
-// Results can run to tens of megabytes.
+// Submit uploads every request (OpenAI: a file, then the batch); results can
+// run to tens of megabytes. Both get a slow uplink's worth of time.
 const RESULTS_TIMEOUT_MS = 10 * 60_000;
+const SUBMIT_TIMEOUT_MS = 10 * 60_000;
 
 type Target = { provider: BatchProvider; apiKeyHandleId: string; baseUrlOverride?: string };
 
@@ -91,7 +93,7 @@ export function registerAiLabBatchHandlers(): void {
   handle(
     IPC.aiLab.batchSubmit,
     AiLabBatchSubmitSchema,
-    CALL_TIMEOUT_MS,
+    SUBMIT_TIMEOUT_MS,
     async (data, conn, addr) => {
       const bodies = buildBatchBodies(
         {

@@ -7,7 +7,7 @@ import {
   type ToolUseProbe,
 } from '@shared/ai-lab/mcpToolUseBench';
 import { Bot, X } from 'lucide-react';
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import {
   Select,
@@ -50,8 +50,10 @@ function BenchReport({ report }: { report: ToolUseBenchReport }) {
         {s.noCall > 0 && ` ${s.noCall} answered without calling a tool.`}
       </p>
       <p className="text-sp-dim">
-        {s.promptTokens + s.completionTokens} tokens,{' '}
-        {s.costUnknown ? 'cost unknown for this model' : `about $${s.estimatedCostUSD.toFixed(4)}`}
+        Scoring used {s.promptTokens + s.completionTokens} tokens,{' '}
+        {s.costUnknown
+          ? 'cost not fully known for this model'
+          : `about $${s.estimatedCostUSD.toFixed(4)}`}
       </p>
       {report.confusions.length > 0 && (
         <div>
@@ -113,6 +115,16 @@ export function McpToolUseBench({ tools, makeModel = desktopToolUseModel }: McpT
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<ToolUseBenchReport | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+  // Closing the dialog must stop spending tokens.
+  useEffect(() => () => abortRef.current?.abort(), []);
+  // Probes and scores belong to one tool list: a different list starts over.
+  const toolKey = tools.map((t) => t.name).join('\0');
+  const [probesFor, setProbesFor] = useState(toolKey);
+  if (probesFor !== toolKey) {
+    setProbesFor(toolKey);
+    setProbes([]);
+    setReport(null);
+  }
 
   if (!hasCapability('aiLab.basic')) return null;
 

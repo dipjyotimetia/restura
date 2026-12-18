@@ -222,7 +222,7 @@ export function Playground() {
     runThreads(next);
   };
   const answered = Object.entries(cells).filter(([key, c]) => c.status === 'done' && threads[key]);
-  const answersToolCall = answered.some(([, c]) => (c.toolCalls?.length ?? 0) > 0);
+  const toolCallers = answered.filter(([, c]) => (c.toolCalls?.length ?? 0) > 0).length;
 
   const canRun =
     selectedSet.size > 0 &&
@@ -482,7 +482,7 @@ export function Playground() {
               </div>
               {activeCount === 0 && answered.length > 0 && (
                 <FollowUpComposer
-                  answersToolCall={answersToolCall}
+                  toolCallers={toolCallers}
                   modelCount={answered.length}
                   onSend={followUp}
                 />

@@ -1,6 +1,6 @@
 // Effort sweep: one eval run per reasoning effort, folded into quality-vs-cost
 // points per model so the cheapest effort that still passes is easy to see.
-import { REASONING_EFFORTS, type ReasoningEffort } from '@shared/protocol/ai/types';
+import { type Provider, REASONING_EFFORTS, type ReasoningEffort } from '@shared/protocol/ai/types';
 import type { EvalRun } from '../types';
 import { modelKey } from './modelOptions';
 
@@ -63,8 +63,13 @@ export function buildEffortSweep(runs: EvalRun[], evalConfigId: string): EffortS
         point.cells += 1;
         if (cell.passed) point.passRate += 1;
       }
-      point.costUSD =
-        point.costUSD === null || cell.cost === null ? null : point.costUSD + cell.cost;
+      // A call that failed before the provider reported usage cost nothing we can see:
+      // it counts against the pass rate but must not blank the model's cost.
+      const unbilled = cell.error !== undefined && cell.cost === null && !cell.usage;
+      if (!unbilled) {
+        point.costUSD =
+          point.costUSD === null || cell.cost === null ? null : point.costUSD + cell.cost;
+      }
       point.outputTokens += cell.usage?.completionTokens ?? 0;
     }
     for (const point of byModel.values()) {
@@ -93,4 +98,22 @@ export function cheapestGoodEffort(
     if (pick) out.set(key, pick.effort);
   }
   return out;
+}
+
+/** The effort levels each provider's wire actually sends (provider-routes). */
+const WIRE_EFFORTS: Partial<Record<Provider, readonly ReasoningEffort[]>> = {
+  anthropic: REASONING_EFFORTS,
+  // Chat Completions takes low/medium/high; higher levels are sent as high.
+  openai: ['low', 'medium', 'high'],
+  'azure-openai': ['low', 'medium', 'high'],
+  openrouter: ['low', 'medium', 'high'],
+};
+
+/**
+ * Levels worth sweeping for these models: only ones some model's wire sends
+ * as a distinct setting. Empty when no provider takes an effort at all.
+ */
+export function sweepEffortsFor(providers: ReadonlyArray<Provider | undefined>): ReasoningEffort[] {
+  const wanted = new Set(providers.flatMap((p) => (p ? (WIRE_EFFORTS[p] ?? []) : [])));
+  return REASONING_EFFORTS.filter((e) => wanted.has(e));
 }

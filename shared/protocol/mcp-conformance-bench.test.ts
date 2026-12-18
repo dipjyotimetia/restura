@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import type { McpToolDescriptor } from '../types/streaming';
-import type { McpConformanceSession, McpFindingSeverity } from './mcp-conformance';
+import type {
+  McpConformanceSession,
+  McpFindingSeverity,
+  McpSampleCallMode,
+} from './mcp-conformance';
 import { runMcpConformance } from './mcp-conformance';
 import { checkToolExtras, probeServerErrors } from './mcp-conformance-bench';
 import { conformanceReportToMarkdown } from './mcp-conformance-report';
@@ -39,6 +43,19 @@ function session(handler: Handler, calls: Array<{ method: string; params: unknow
     },
     async close() {},
   } satisfies McpConformanceSession;
+}
+
+/** The probes with positional sample-call options, as most tests need them. */
+function probe(
+  s: McpConformanceSession,
+  caps: Record<string, unknown> | undefined,
+  tools: McpToolDescriptor[],
+  sampleCalls: McpSampleCallMode,
+  approved: Set<string>,
+  add: Parameters<typeof probeServerErrors>[4],
+  taskOnly?: ReadonlySet<string>
+) {
+  return probeServerErrors(s, caps, tools, { sampleCalls, approved }, add, taskOnly);
 }
 
 const invalidParams = () => new RpcError('Invalid params', -32602);
@@ -127,7 +144,7 @@ describe('probeServerErrors', () => {
   it('does nothing without capabilities', async () => {
     const calls: Array<{ method: string; params: unknown }> = [];
     const c = collector();
-    await probeServerErrors(
+    await probe(
       session(() => ({}), calls),
       undefined,
       [],
@@ -164,7 +181,7 @@ describe('probeServerErrors', () => {
       }
       return s.request(method, params);
     }, calls);
-    await probeServerErrors(
+    await probe(
       unknownToolError,
       { tasks: { list: {}, cancel: {} }, tools: {} },
       [tool('lookup')],
@@ -194,18 +211,18 @@ describe('probeServerErrors', () => {
       if (method === 'tasks/list') return { tasks: [{ taskId: 'bad', status: 'paused' }, 4] };
       return invalidParams();
     });
-    await probeServerErrors(s, { tasks: { list: {}, cancel: {} } }, [], 'off', none, c.add);
+    await probe(s, { tasks: { list: {}, cancel: {} } }, [], 'off', none, c.add);
     expect(c.found).toEqual([
       { severity: 'error', code: 'tasks.unknown-id-accepted', subject: 'tasks/get' },
       { severity: 'warning', code: 'tasks.cancel-unknown-id-code', subject: 'tasks/cancel' },
-      { severity: 'error', code: 'tasks.task-malformed', subject: 'bad' },
-      { severity: 'error', code: 'tasks.task-malformed' },
+      { severity: 'error', code: 'tasks.task-malformed', subject: 'tasks[0]' },
+      { severity: 'error', code: 'tasks.task-malformed', subject: 'tasks[1]' },
     ]);
   });
 
   it('reports a non-JSON-RPC task error, a failed list and a malformed list', async () => {
     const a = collector();
-    await probeServerErrors(
+    await probe(
       session((m) => (m === 'tasks/list' ? new Error('boom') : new Error('plain'))),
       { tasks: { list: {} } },
       [],
@@ -216,7 +233,7 @@ describe('probeServerErrors', () => {
     expect(a.codes()).toEqual(['tasks.unknown-id-code', 'tasks.list-failed']);
 
     const b = collector();
-    await probeServerErrors(
+    await probe(
       session((m) => (m === 'tasks/list' ? { items: [] } : invalidParams())),
       { tasks: { list: {} } },
       [],
@@ -230,19 +247,19 @@ describe('probeServerErrors', () => {
   it('skips cancel and list probes the server does not declare, and flags malformed tasks caps', async () => {
     const calls: Array<{ method: string; params: unknown }> = [];
     const c = collector();
-    await probeServerErrors(session(invalidParams, calls), { tasks: {} }, [], 'off', none, c.add);
+    await probe(session(invalidParams, calls), { tasks: {} }, [], 'off', none, c.add);
     expect(calls.map((x) => x.method)).toEqual(['tasks/get']);
     expect(c.found).toEqual([]);
 
     const d = collector();
-    await probeServerErrors(session(invalidParams), { tasks: true }, [], 'off', none, d.add);
+    await probe(session(invalidParams), { tasks: true }, [], 'off', none, d.add);
     expect(d.codes()).toEqual(['capabilities.malformed']);
   });
 
   it('grades the unknown-tool answer', async () => {
     const run = async (answer: unknown) => {
       const c = collector();
-      await probeServerErrors(
+      await probe(
         session(() => answer),
         { tools: {} },
         [],
@@ -282,7 +299,7 @@ describe('probeServerErrors', () => {
       if (name.startsWith('restura-')) return invalidParams();
       return { content: [], isError: true };
     }, calls);
-    await probeServerErrors(s, { tools: {} }, tools, 'selected', new Set(['approvedWrite']), c.add);
+    await probe(s, { tools: {} }, tools, 'selected', new Set(['approvedWrite']), c.add);
     const probed = calls
       .map((x) => (x.params as { name: string }).name)
       .filter((n) => !n.startsWith('restura-'));
@@ -292,7 +309,7 @@ describe('probeServerErrors', () => {
 
   it('does not send invalid arguments when sample calls are off', async () => {
     const calls: Array<{ method: string; params: unknown }> = [];
-    await probeServerErrors(
+    await probe(
       session(invalidParams, calls),
       { tools: {} },
       [tool('ro')],
@@ -306,7 +323,7 @@ describe('probeServerErrors', () => {
   it('caps invalid-argument probes at five tools', async () => {
     const calls: Array<{ method: string; params: unknown }> = [];
     const tools = Array.from({ length: 8 }, (_, i) => tool(`t${i}`));
-    await probeServerErrors(
+    await probe(
       session(() => ({ content: [], isError: true }), calls),
       { tools: {} },
       tools,
@@ -325,7 +342,7 @@ describe('probeServerErrors', () => {
       const s = session((_m, p) =>
         (p as { name: string }).name.startsWith('restura-') ? invalidParams() : answer
       );
-      await probeServerErrors(s, { tools: {} }, [tool('ro')], 'read-only', none, c.add);
+      await probe(s, { tools: {} }, [tool('ro')], 'read-only', none, c.add);
       return c.found;
     };
     expect(await run({ content: [] })).toEqual([
@@ -338,6 +355,81 @@ describe('probeServerErrors', () => {
       { severity: 'info', code: 'tools.invalid-args-protocol-error', subject: 'ro' },
     ]);
     expect(await run(new RpcError('x', -32603))).toHaveLength(1);
+  });
+});
+
+describe('probe edge cases', () => {
+  const none = new Set<string>();
+
+  it('skips task-only tools and servers on revisions before 2025-11-25 for invalid arguments', async () => {
+    const calls: Array<{ method: string; params: unknown }> = [];
+    const named = () =>
+      calls
+        .map((x) => (x.params as { name: string }).name)
+        .filter((n) => !n.startsWith('restura-'));
+    await probe(
+      session(invalidParams, calls),
+      { tools: {} },
+      [tool('a'), tool('b')],
+      'read-only',
+      none,
+      collector().add,
+      new Set(['a'])
+    );
+    expect(named()).toEqual(['b']);
+    calls.length = 0;
+    const old = { ...session(invalidParams, calls), protocolVersion: '2025-06-18' };
+    await probe(old, { tools: {} }, [tool('b')], 'read-only', none, collector().add);
+    expect(named()).toEqual([]);
+  });
+
+  it('records nothing once the run is stopped', async () => {
+    const controller = new AbortController();
+    const c = collector();
+    const calls: Array<{ method: string; params: unknown }> = [];
+    const s = session(() => {
+      controller.abort();
+      return new Error('Conformance run aborted');
+    }, calls);
+    await probeServerErrors(
+      s,
+      { tasks: { list: {}, cancel: {} }, tools: {} },
+      [tool('a'), tool('b')],
+      { sampleCalls: 'read-only', approved: none, signal: controller.signal },
+      c.add
+    );
+    expect(c.found).toEqual([]);
+    expect(calls.map((x) => x.method)).toEqual(['tasks/get', 'tasks/cancel', 'tasks/list']);
+  });
+
+  it('names a malformed task by position, never by its id', async () => {
+    const c = collector();
+    await probe(
+      session((m) =>
+        m === 'tasks/list' ? { tasks: [{ taskId: 'secret-handle' }] } : invalidParams()
+      ),
+      { tasks: { list: {} } },
+      [],
+      'off',
+      none,
+      c.add
+    );
+    expect(c.found).toEqual([
+      { severity: 'error', code: 'tasks.task-malformed', subject: 'tasks[0]' },
+    ]);
+  });
+
+  it('returns the tools that require task execution', () => {
+    expect(
+      checkToolExtras(
+        [
+          { name: 'r', execution: { taskSupport: 'required' } },
+          { name: 'o', execution: { taskSupport: 'optional' } },
+        ],
+        { tasks: { requests: { tools: { call: {} } } } },
+        collector().add
+      )
+    ).toEqual(new Set(['r']));
   });
 });
 

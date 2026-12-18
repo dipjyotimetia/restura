@@ -37,6 +37,12 @@ Local providers (Ollama, OpenAI-compatible) may reach loopback and RFC 1918 LAN 
 
 Pick one or more model references (provider config + model id) and stream a prompt to all of them at once. Outputs render side by side as they arrive, so you can eyeball quality, speed, and tone differences between models or providers in one shot. Streaming uses the same subscribe-before-invoke IPC contract as the AI assistant, so no early tokens are dropped.
 
+- **Follow-ups.** After the models answer, send a follow-up. Each model sees its own earlier answers, so the conversations stay separate. When a model's answer called a tool, the box sends your text as that tool's result instead.
+- **Temperature** is sent only when you set it. Many reasoning models reject it, and the provider's error says so.
+- **Tools.** Paste tool definitions (name, description, JSON Schema) to see which tool each model calls and with what arguments. Nothing runs.
+- **Images and PDFs.** Attach up to 4 files (images: PNG, JPEG, GIF, WebP; documents: PDF) to the opening prompt or a follow-up. They are kept only for the session.
+- The **Providers** tab shows each model's context window, output limit and prices from the provider's own models API (Anthropic, OpenAI, Gemini, OpenRouter, Ollama, and Bedrock's control plane), where the provider reports them.
+
 ## Datasets
 
 A **dataset** is a list of cases. Each case carries:
@@ -77,6 +83,14 @@ An eval is the cross-product of **dataset cases × selected models**, each cell 
 
 </Steps>
 
+### Batch mode
+
+Tick **Batch mode** to send Anthropic and OpenAI models through their batch APIs, which bill at half price and answer within 24 hours. Other models and every judge still run live. The run waits while the provider works and shows how many cases it has answered; a failed status check is retried a few times, as is the download of the answers. If you stop the run, or it gives up while the batch is still running, AI Lab cancels the batch at the provider. Closing the app does not: the batch keeps running and billing, and the run cannot resume. A batch error names the provider's batch id so you can find it in the provider's console. Batch mode cannot grade latency, so it refuses a `latency` scorer.
+
+### Effort sweep
+
+**Sweep effort** runs the eval once per reasoning effort and charts pass rate against cost (or output tokens, when a cost is unknown) for each model, marking the cheapest effort within 2 points of the model's best. It sweeps only the levels a selected model's provider actually sends: Anthropic takes all five; OpenAI, Azure OpenAI and OpenRouter take low, medium and high. Agent suites take an effort per agent the same way.
+
 ### Scorers
 
 A cell passes only when its model call succeeded **and** every scorer passed. Each scorer fails closed.
@@ -97,7 +111,7 @@ A cell passes only when its model call succeeded **and** every scorer passed. Ea
 
 ### LLM-as-judge
 
-The `judge` scorer calls a model of your choosing with the output, the case's reference, and a rubric, and asks it to return a structured judgement (`score` 0–1, `reasoning`, `pass`) via a tool call. Use any provider for the judge, including a cheaper or local model than the one under test, but never the model under test itself: a judge grading its own output inflates agreement, so the eval refuses to start when a judge or pairwise scorer's judge is one of the selected models. The judge engine supports **multi-criteria weighted rubrics** (each criterion scored independently; a `gate` criterion fails the cell regardless of the weighted score), **self-consistency** (run the judge N≤5 times and aggregate by median, reporting score variance), and **calibration anchors** (reference-scored examples that pin the 0–1 scale).
+The `judge` scorer calls a model of your choosing with the output, the case's reference, and a rubric, and asks it to return a structured judgement (`score` 0–1, `reasoning`, `pass`). Anthropic, OpenAI, Azure OpenAI and Gemini judges return it as a JSON object the provider holds to a strict schema; if the provider rejects that request (an older deployment or a gateway), the judge falls back to the tool call for the rest of that verdict. Other providers use the tool call. Use any provider for the judge, including a cheaper or local model than the one under test, but never the model under test itself: a judge grading its own output inflates agreement, so the eval refuses to start when a judge or pairwise scorer's judge is one of the selected models. The judge engine supports **multi-criteria weighted rubrics** (each criterion scored independently; a `gate` criterion fails the cell regardless of the weighted score), **self-consistency** (run the judge N≤5 times and aggregate by median, reporting score variance), and **calibration anchors** (reference-scored examples that pin the 0–1 scale).
 
 ### Tool-call & pairwise scorers
 
@@ -122,11 +136,15 @@ Each eval has a **pass threshold**, 100% of scored cells by default. A run below
 
 AI Lab keeps the newest 50 eval reports, within a 50 MiB total. If a saved record fails validation on load, only that record is dropped: its raw data is backed up locally and you're offered an export. A failed report save can be retried or discarded, so it no longer blocks new runs.
 
+**Save as regression case** on a failed cell, a failed agent trial, or requests picked from history adds it to the shared **Regression cases** dataset, so later evals keep checking it. The gold answer, when there is one, becomes the case's reference; otherwise a short, redacted note of why it failed does. Requests from history get no reference.
+
 Each run can be **exported** as CSV, JSON, or Markdown. A **per-case drill-down** opens any case to see every model's full output, per-scorer detail, and the judge's reasoning for each criterion side by side, which gives you a **cross-model diff** for that case.
 
 ## Arena
 
 The **Arena** ranks models head-to-head. Pick a dataset and **two or more contestant models** plus a **judge model**; the Arena runs every model pair against every case as a **round-robin pairwise** comparison (with position-bias swap) and folds the results into an **Elo leaderboard** and a **win-rate matrix**. It's the model-vs-model counterpart to the per-cell `pairwise` scorer, and the right tool when you want a ranking across many models rather than a pass/fail per cell. Runs are bounded-concurrency and cancellable, and persist to their own history (the `arenaRuns` store).
+
+When two models' rating ranges overlap, the leaderboard says so and estimates how many more matches would separate them, instead of implying an order the data does not support.
 
 A match where a contestant or the judge errors shows as an error and is left out of the Elo and win-rate results, never counted as a tie. A run with some errored matches ends `partial` and keeps its results; one where every match failed ends `error`. **Stop** cancels in-flight calls and is not an error.
 

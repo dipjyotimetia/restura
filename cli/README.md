@@ -462,6 +462,7 @@ OPENAI_API_KEY=... ANTHROPIC_API_KEY=... restura eval run ./support.eval.json --
 | `--split <split>`    |         | Run only the `train` or `test` cases.                                                |
 | `--concurrency <n>`  | file    | Override the file's concurrency (1-32).                                              |
 | `--allow-localhost`  | `false` | Permit local runtime endpoints (Ollama, OpenAI-compatible).                         |
+| `--batch`            | file    | Send Anthropic and OpenAI models through their batch APIs (half price, answers within 24 hours); other models and judges run live. Refused with `--max-cost` and with a `latency` scorer. The report gets `"batched": true`. |
 
 Judge and pairwise scorers call their judge model with its endpoint's env key. A judge that is also a model under test is refused. Judges are stochastic, so with judge scorers set a pass threshold below 100%, and consider judge `samples` and calibration anchors. The outgoing secret check is on for cloud providers and off for local runtimes, as on desktop. The `http-exec` target (it runs model-authored requests through the app's request executor) and the Arena are desktop-only.
 

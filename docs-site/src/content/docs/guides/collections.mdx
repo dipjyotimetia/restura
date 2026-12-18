@@ -93,7 +93,7 @@ The collection runner records status, timing, assertions, and a safe response-ev
 
 Restura redacts credential headers, cookies, recognizable secrets, and sensitive diagnostic values before any evidence is saved or exported. Binary/base64 responses are never retained. Evidence is also capped at 2 MiB per run and 20 MiB total; when needed, the oldest evidence is evicted while the run metadata remains visible.
 
-From a saved run you can inspect evidence after reload, export JSON/JUnit/HTML reports, compare it with the most recent run for the same collection, and rerun failed or individual requests. Reruns use the current collection, environment, secrets, security policy, and platform capabilities. If the original run used a CSV or JSON data file, choose it again: input rows are never retained.
+From a saved run you can inspect evidence after reload, export JSON/JUnit/HTML reports, compare it with the most recent run for the same collection, and rerun failed or individual requests. The comparison opens with a plain-language summary of what changed: requests that started failing (naming the assertion that flipped) or were fixed, status-code and response-body changes, requests that got much slower, requests that ran in only one run, and setup changes such as a different environment or iteration count. A request that runs several times in one iteration (a `setNextRequest` loop) is compared run by run. Body changes need a body hash, so they show only when both runs kept response evidence. Reruns use the current collection, environment, secrets, security policy, and platform capabilities. If the original run used a CSV or JSON data file, choose it again: input rows are never retained.
 
 ## Git collaboration on desktop
 

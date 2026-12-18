@@ -3,6 +3,8 @@
 // (about 4 per token) and an assumed reply length; real cost is reported per
 // cell after the run.
 import { buildEvalMessages } from '@shared/ai-lab/evalCore';
+import { supportsBatch } from '@shared/protocol/ai/batch';
+import { BATCH_PRICE_FACTOR } from '@shared/protocol/ai/batch-results';
 import { getProviderModule } from '@shared/protocol/ai/providers';
 import { findModelPrice } from '@shared/protocol/ai/providers/types';
 import type { AiLabProviderConfig, DatasetCase, ModelRef, PromptTemplate } from '../types';
@@ -59,13 +61,17 @@ class Accumulator {
     this.providers = providers;
   }
 
-  add(ref: ModelRef, input: number, output: number, count = 1): void {
+  add(ref: ModelRef, input: number, output: number, count = 1, factor = 1): void {
     this.calls += count;
     this.inputTokens += input * count;
     this.outputTokens += output * count;
     const price = priceFor(this.providers[ref.providerConfigId], ref.model);
     if (!price) this.unpriced.add(`${ref.providerConfigId}:${ref.model}`);
-    else this.usd += ((input * price.input + output * price.output) * count) / 1_000_000;
+    else this.usd += ((input * price.input + output * price.output) * count * factor) / 1_000_000;
+  }
+
+  provider(ref: ModelRef): AiLabProviderConfig['provider'] | undefined {
+    return this.providers[ref.providerConfigId]?.provider;
   }
 
   result(): CostEstimate {
@@ -93,13 +99,19 @@ export function estimateEvalCost(args: {
   judgeModels: readonly ModelRef[];
   providers: Record<string, AiLabProviderConfig>;
   outputTokens?: number;
+  /** Batch mode: models with a batch API bill at the batch price; judges run live. */
+  batch?: boolean;
 }): CostEstimate {
   const output = args.outputTokens ?? ASSUMED_OUTPUT_TOKENS;
   const acc = new Accumulator(args.providers);
+  const factorFor = (model: ModelRef) => {
+    const provider = acc.provider(model);
+    return args.batch && provider && supportsBatch(provider) ? BATCH_PRICE_FACTOR : 1;
+  };
   for (const c of args.cases) {
     const input = caseInputTokens(args.prompt, c);
     for (const model of args.models) {
-      acc.add(model, input, output);
+      acc.add(model, input, output, 1, factorFor(model));
       for (const judge of args.judgeModels) {
         acc.add(judge, input + output + JUDGE_EXTRA_INPUT_TOKENS, JUDGE_OUTPUT_TOKENS);
       }

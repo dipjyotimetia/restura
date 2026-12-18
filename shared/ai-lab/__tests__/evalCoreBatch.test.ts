@@ -79,7 +79,8 @@ describe('runBatch', () => {
     });
     await expect(
       runBatch(t, [], { signal: new AbortController().signal, sleep: noSleep })
-    ).rejects.toThrow('The provider rejected the batch: bad model');
+    ).rejects.toThrow('The provider rejected the batch: bad model (provider batch batch-1)');
+    expect(t.cancel).not.toHaveBeenCalled();
     const plain = transport({
       status: async () => ({ state: 'failed', total: 1, done: 0, failed: 0 }),
     });
@@ -105,7 +106,33 @@ describe('runBatch', () => {
     });
     await expect(
       runBatch(down, [], { signal: new AbortController().signal, sleep: noSleep })
-    ).rejects.toThrow('down');
+    ).rejects.toThrow('down (provider batch batch-1)');
+    // Still running at the provider: stop it billing.
+    expect(down.cancel).toHaveBeenCalledWith('batch-1');
+  });
+
+  it('retries the results download and does not cancel an ended batch', async () => {
+    let n = 0;
+    const flaky = transport({
+      status: async () => ({ state: 'ended', total: 1, done: 1, failed: 0 }),
+      results: vi.fn(async () => {
+        n += 1;
+        if (n < 3) throw new Error('blip');
+        return { 'case-0': ok('yes') };
+      }),
+    });
+    const got = await runBatch(flaky, [], { signal: new AbortController().signal, sleep: noSleep });
+    expect(got['case-0']?.text).toBe('yes');
+    const down = transport({
+      status: async () => ({ state: 'ended', total: 1, done: 1, failed: 0 }),
+      results: vi.fn(async () => {
+        throw new Error('too large');
+      }),
+    });
+    await expect(
+      runBatch(down, [], { signal: new AbortController().signal, sleep: noSleep })
+    ).rejects.toThrow('too large (provider batch batch-1)');
+    expect(down.results).toHaveBeenCalledTimes(5);
     expect(down.cancel).not.toHaveBeenCalled();
   });
 

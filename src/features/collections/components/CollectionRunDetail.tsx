@@ -270,7 +270,9 @@ function RunDiffSummary({
       {diff.changes.length > 0 && (
         <ul className="mt-1 max-h-32 list-disc overflow-auto pl-4 text-muted-foreground">
           {diff.changes.slice(0, MAX_LISTED_CHANGES).map((change) => (
-            <li key={`${change.kind}:${change.itemId}:${change.iteration}`}>{change.detail}</li>
+            <li key={`${change.kind}:${change.itemId}:${change.iteration}:${change.visit}`}>
+              {change.detail}
+            </li>
           ))}
           {hidden > 0 && <li>…and {hidden} more changes below.</li>}
         </ul>

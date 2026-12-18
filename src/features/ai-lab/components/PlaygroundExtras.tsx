@@ -151,13 +151,23 @@ export function AttachmentPicker({
   );
 }
 
+const models = (n: number) => `${n} ${n === 1 ? 'model' : 'models'}`;
+
+/** What the composer sends: a tool result to models that called a tool, a user turn to the rest. */
+export function followUpLabel(toolCallers: number, modelCount: number): string {
+  if (toolCallers === 0) return `Follow-up to ${models(modelCount)}`;
+  if (toolCallers >= modelCount) return `Tool result to ${models(modelCount)}`;
+  return `Tool result to ${models(toolCallers)}, follow-up to ${models(modelCount - toolCallers)}`;
+}
+
 /** The next message to every model that answered: a user turn, or a tool result. */
 export function FollowUpComposer({
-  answersToolCall,
+  toolCallers,
   modelCount,
   onSend,
 }: {
-  answersToolCall: boolean;
+  /** Models whose last answer called a tool: they get the text as the tool's result. */
+  toolCallers: number;
   modelCount: number;
   onSend: (text: string, attachments: ChatAttachment[]) => void;
 }) {
@@ -172,8 +182,7 @@ export function FollowUpComposer({
   return (
     <div className="mt-3 space-y-2 rounded-sp-btn border border-sp-line p-3">
       <Label htmlFor="playground-follow-up" className="sp-label">
-        {answersToolCall ? 'Tool result' : 'Follow-up'} to {modelCount}{' '}
-        {modelCount === 1 ? 'model' : 'models'}
+        {followUpLabel(toolCallers, modelCount)}
       </Label>
       <Textarea
         id="playground-follow-up"
@@ -181,19 +190,21 @@ export function FollowUpComposer({
         onChange={(e) => setText(e.target.value)}
         rows={2}
         placeholder={
-          answersToolCall
+          toolCallers > 0
             ? 'Sent as the result of each tool call, e.g. {"temperature": 21}'
             : 'Ask a follow-up; each model sees its own earlier answers'
         }
         onKeyDown={(e) => {
           if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
             e.preventDefault();
+            // Keep the page-wide Cmd/Ctrl+Enter (run from the opening prompt) out of it.
+            e.stopPropagation();
             send();
           }
         }}
       />
       <div className="flex items-start justify-between gap-2">
-        {answersToolCall ? (
+        {toolCallers > 0 ? (
           <span />
         ) : (
           <AttachmentPicker attachments={attachments} onChange={setAttachments} label="Attach" />

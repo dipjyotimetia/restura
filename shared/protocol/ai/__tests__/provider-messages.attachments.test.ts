@@ -94,6 +94,15 @@ describe('user attachments', () => {
     expect(body('bedrock', { messages }).messages[0].content).toHaveLength(1);
   });
 
+  it('gives a Bedrock document a text block when the turn has no text', () => {
+    const messages: ChatRequestSpec['messages'] = [
+      { role: 'user', content: '', attachments: [pdf] },
+    ];
+    const content = body('bedrock', { messages }).messages[0].content;
+    expect(content).toHaveLength(2);
+    expect(content[1]).toEqual({ text: 'See the attached document.' });
+  });
+
   it('a jpg media type becomes Bedrock jpeg, and a nameless PDF gets a default name', () => {
     const messages: ChatRequestSpec['messages'] = [
       {

@@ -54,6 +54,13 @@ const accessHint = (status: number): string | undefined =>
     ? 'Listing Bedrock models needs bedrock:ListFoundationModels and bedrock:ListInferenceProfiles; you can still type a model id by hand.'
     : undefined;
 
+/** The object entries of an array field from untrusted JSON (anything else is empty). */
+function listOf<T>(value: unknown): T[] {
+  return Array.isArray(value)
+    ? (value.filter((v) => v !== null && typeof v === 'object' && !Array.isArray(v)) as T[])
+    : [];
+}
+
 async function getControlPlane(url: string, args: DiscoverArgs, region: string): Promise<unknown> {
   const iam = args.apiKey ? parseBedrockIamCredentials(args.apiKey) : undefined;
   let headers: Record<string, string> = {};
@@ -88,8 +95,9 @@ async function listInferenceProfiles(
       `${controlBase}/inference-profiles?${query}`,
       args,
       region
-    )) as { inferenceProfileSummaries?: InferenceProfileWire[]; nextToken?: string };
-    for (const p of json.inferenceProfileSummaries ?? []) {
+    )) as { inferenceProfileSummaries?: unknown; nextToken?: unknown } | null;
+    if (!json || typeof json !== 'object') break;
+    for (const p of listOf<InferenceProfileWire>(json.inferenceProfileSummaries)) {
       if (typeof p.inferenceProfileId !== 'string' || !p.inferenceProfileId) continue;
       if (p.status && p.status !== 'ACTIVE') continue;
       out.push({
@@ -118,13 +126,14 @@ export async function listBedrockModels(args: DiscoverArgs): Promise<DiscoveredM
     `${controlBase}/foundation-models?byOutputModality=TEXT`,
     args,
     region
-  )) as { modelSummaries?: FoundationModelWire[] };
+  )) as { modelSummaries?: unknown } | null;
   const models: DiscoveredModel[] = [];
-  for (const m of json.modelSummaries ?? []) {
+  for (const m of listOf<FoundationModelWire>(json?.modelSummaries)) {
     if (typeof m.modelId !== 'string' || !m.modelId) continue;
     // Models offered only through a profile or provisioned throughput fail
     // when called by their bare id.
-    if (!m.inferenceTypesSupported?.includes('ON_DEMAND')) continue;
+    if (!Array.isArray(m.inferenceTypesSupported)) continue;
+    if (!m.inferenceTypesSupported.includes('ON_DEMAND')) continue;
     if (m.modelLifecycle?.status && m.modelLifecycle.status !== 'ACTIVE') continue;
     models.push({
       id: m.modelId,

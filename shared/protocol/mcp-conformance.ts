@@ -596,11 +596,12 @@ async function runEra(
     // List only what the server advertised.
     const advertised = (k: string) => caps !== undefined && k in caps;
     let fullTools: McpToolDescriptor[] = [];
+    let taskOnly = new Set<string>();
     if (advertised('tools')) {
       const raw = await listAll(session, 'tools/list', 'tools', opts.maxPages, add);
       if (raw) {
         fullTools = checkTools(raw, add);
-        checkToolExtras(raw, caps, add);
+        taskOnly = checkToolExtras(raw, caps, add);
         result.listing.tools = fullTools.map(snapshotTool);
       }
     }
@@ -630,7 +631,7 @@ async function runEra(
     }));
     L.prompts = L.prompts.map((p) => ({ ...p, name: clean(p.name) }));
     if (opts.errorProbes) {
-      await probeServerErrors(session, caps, fullTools, opts.sampleCalls, opts.approved, add);
+      await probeServerErrors(session, caps, fullTools, opts, add, taskOnly);
     }
     const samples = await runSamples(
       session,

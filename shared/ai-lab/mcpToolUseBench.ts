@@ -235,7 +235,7 @@ async function scoreOne(
   bench: { tools: BenchTool[]; toMcp: Map<string, string> },
   schemas: Map<string, unknown>,
   signal: AbortSignal | undefined
-): Promise<{ result: ToolUseProbeResult; usage?: CompletionResult['usage'] }> {
+): Promise<{ result: ToolUseProbeResult; usage?: CompletionResult['usage']; answered?: true }> {
   let res: CompletionResult;
   try {
     res = await model.complete(
@@ -252,21 +252,16 @@ async function scoreOne(
     };
   }
   const usage = res.usage;
+  const scored = (result: ToolUseProbeResult) => ({ result, usage, answered: true as const });
   if (!res.ok) {
-    return {
-      result: { ...probe, outcome: 'error', error: res.error?.message ?? 'Model call failed' },
-      usage,
-    };
+    return scored({ ...probe, outcome: 'error', error: res.error?.message ?? 'Model call failed' });
   }
   // A reply cut off at the output limit drops its tool calls: not the model's choice.
   if (res.stopReason === 'max_tokens') {
-    return {
-      result: { ...probe, outcome: 'error', error: 'Stopped at the output token limit' },
-      usage,
-    };
+    return scored({ ...probe, outcome: 'error', error: 'Stopped at the output token limit' });
   }
   const first = res.toolCalls[0];
-  if (!first) return { result: { ...probe, outcome: 'no-call', callCount: 0 }, usage };
+  if (!first) return scored({ ...probe, outcome: 'no-call', callCount: 0 });
   const chosen = bench.toMcp.get(first.name) ?? first.name;
   const result: ToolUseProbeResult = {
     ...probe,
@@ -278,18 +273,17 @@ async function scoreOne(
   try {
     args = first.input.trim() === '' ? {} : JSON.parse(first.input);
   } catch {
-    return { result: { ...result, args: 'not-json' }, usage };
+    return scored({ ...result, args: 'not-json' });
   }
-  if (!schemas.has(chosen)) return { result: { ...result, args: 'unchecked' }, usage };
+  if (!schemas.has(chosen)) return scored({ ...result, args: 'unchecked' });
   const check = checkAgainstSchema(schemas.get(chosen), args);
-  if (check.tooComplex) return { result: { ...result, args: 'unchecked' }, usage };
+  if (check.tooComplex) return scored({ ...result, args: 'unchecked' });
   const issue = check.issues[0];
-  return {
-    result: issue
+  return scored(
+    issue
       ? { ...result, args: 'invalid', argsIssue: `${issue.path}: ${issue.message}` }
-      : { ...result, args: 'valid' },
-    usage,
-  };
+      : { ...result, args: 'valid' }
+  );
 }
 
 function ratio(n: number, d: number): number | null {
@@ -321,6 +315,9 @@ export async function scoreToolUse(
       usage.completionTokens += scored.usage.completionTokens;
       usage.estimatedCostUSD += scored.usage.estimatedCostUSD;
       if (scored.usage.costUnknown) usage.costUnknown = true;
+    } else if (scored.answered) {
+      // The provider answered without saying what it used: the total is a floor.
+      usage.costUnknown = true;
     }
     done += 1;
     options.onProgress?.(done, probes.length);

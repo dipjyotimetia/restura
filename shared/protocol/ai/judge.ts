@@ -13,7 +13,7 @@
 // src/features/. Consumers (AI Lab eval runner, rs.judge bridge) inject only
 // transport via runJudge.
 import { extractFirstJsonObject } from './json-extract';
-import { type JudgeVerdictFormat, judgeCallArgs } from './judge-format';
+import { type JudgeVerdictFormat, verdictCaller } from './judge-format';
 import type { ChatMessageWire, CompletionResult, ResponseSchema } from './types';
 import { fenceUntrusted, UNTRUSTED_DATA_NOTICE } from './untrusted';
 
@@ -356,9 +356,10 @@ export async function runJudge(
     ? Math.max(1, Math.min(requested, MAX_JUDGE_SAMPLES))
     : 1;
 
+  const call = verdictCaller(input.verdictFormat, tool, complete);
   const verdicts: JudgeVerdict[] = [];
   for (let i = 0; i < samples; i++) {
-    const completion = await complete(...judgeCallArgs(input.verdictFormat, messages, tool));
+    const completion = await call(messages);
     if (!completion.ok) {
       throw new Error(completion.error?.message ?? 'judge model call failed');
     }
@@ -488,7 +489,8 @@ export async function runPairwiseJudge(
     ...(input.vars ? { vars: input.vars } : {}),
     ...(input.criteria ? { criteria: input.criteria } : {}),
   });
-  const first = await complete(...judgeCallArgs(input.verdictFormat, firstMessages, tool));
+  const call = verdictCaller(input.verdictFormat, tool, complete);
+  const first = await call(firstMessages);
   if (!first.ok) throw new Error(first.error?.message ?? 'pairwise judge call failed');
   const a = parseComparison(first);
 
@@ -504,7 +506,7 @@ export async function runPairwiseJudge(
     ...(input.vars ? { vars: input.vars } : {}),
     ...(input.criteria ? { criteria: input.criteria } : {}),
   });
-  const second = await complete(...judgeCallArgs(input.verdictFormat, swapMessages, tool));
+  const second = await call(swapMessages);
   if (!second.ok) throw new Error(second.error?.message ?? 'pairwise judge call failed');
   const bRaw = parseComparison(second);
   // Translate the swapped verdict back to original A/B frame.

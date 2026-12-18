@@ -6,6 +6,7 @@ import { evalPassOutcome } from '@shared/ai-lab/evalPassThreshold';
 import { selfJudgingScorer } from '@shared/ai-lab/judgePolicy';
 import type { EvalCellResult, ModelRef } from '@shared/ai-lab/types';
 import { runToCompletion } from '@shared/protocol/ai/ai-complete';
+import { BATCH_PRICE_FACTOR } from '@shared/protocol/ai/batch-results';
 import { resolveBaseUrl } from '@shared/protocol/ai/provider-routes';
 import { getProviderModule } from '@shared/protocol/ai/providers';
 import { effectiveRawMode } from '@shared/protocol/ai/redaction';
@@ -79,6 +80,8 @@ export interface EvalRunReport {
   costUSD: number;
   /** Calls whose cost could not be priced. */
   unpricedCalls: number;
+  /** Batch mode: batchable models answered through a provider batch API (latency not measured). */
+  batched?: true;
   startedAt: string;
   finishedAt: string;
   cells: EvalCellResult[];
@@ -239,14 +242,15 @@ function cliEvalPort(
     if (override) {
       const cacheRead = usage.cacheReadTokens ?? 0;
       const cacheWrite = usage.cacheWriteTokens ?? 0;
-      return (
-        knownCostUSD(override, {
-          input: usage.promptTokens - cacheRead - cacheWrite,
-          cacheRead,
-          cacheWrite,
-          output: usage.completionTokens,
-        }) ?? null
-      );
+      const cost = knownCostUSD(override, {
+        input: usage.promptTokens - cacheRead - cacheWrite,
+        cacheRead,
+        cacheWrite,
+        output: usage.completionTokens,
+      });
+      if (cost === undefined) return null;
+      // Batch APIs bill at a discount; the override is the live price.
+      return usage.batched ? cost * BATCH_PRICE_FACTOR : cost;
     }
     // An unpriced model is unknown cost, never $0 — a cost scorer must not pass it.
     if (usage.costUnknown) return null;
@@ -435,6 +439,7 @@ export async function evaluateEvalFile(
     totalCells: cases.length * file.models.length,
     costUSD: spend.costUSD,
     unpricedCalls: spend.unpricedCalls,
+    ...(batch ? { batched: true as const } : {}),
     startedAt: startedAt.toISOString(),
     finishedAt: new Date().toISOString(),
     cells,

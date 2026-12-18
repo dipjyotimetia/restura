@@ -52,6 +52,27 @@ describe('desktop model capability negotiation', () => {
     });
   });
 
+  it('lets a user override turn structured output off on a schema provider', () => {
+    const off = capabilitiesForDesktopModel(
+      config({
+        provider: 'openai',
+        models: ['gpt'],
+        capabilityOverrides: { gpt: { ...TOOL_CAPABILITIES, structuredOutput: false } },
+      }),
+      'gpt'
+    );
+    expect(off.capabilities.structuredOutput).toBe(false);
+    const on = capabilitiesForDesktopModel(
+      config({
+        provider: 'openai',
+        models: ['gpt'],
+        capabilityOverrides: { gpt: { ...TOOL_CAPABILITIES, structuredOutput: true } },
+      }),
+      'gpt'
+    );
+    expect(on.capabilities.structuredOutput).toBe(true);
+  });
+
   it('uses only discovered model-specific capability metadata', () => {
     const result = capabilitiesForDesktopModel(
       config({

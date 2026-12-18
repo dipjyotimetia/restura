@@ -100,7 +100,8 @@ export const AiChatRequestSchema = z
       'gemini',
       'bedrock',
     ]),
-    model: z.string().min(1).max(120),
+    // Same ceiling as AI Lab model ids: the assistant can chat with any AI Lab model.
+    model: z.string().min(1).max(200),
     messages: z.array(AiChatMessageSchema).min(1).max(200),
     // Optional: a local openai-compatible provider needs no API key handle.
     apiKeyHandleId: z.uuid().optional(),

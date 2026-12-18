@@ -45,6 +45,8 @@ export interface RequestChange {
   itemId: string;
   itemName: string;
   iteration: number;
+  /** Which run of this item within the iteration (setNextRequest loops), from 0. */
+  visit: number;
   /** One sentence a person can read without the run open. */
   detail: string;
 }
@@ -74,10 +76,32 @@ const ORDER: RequestChangeKind[] = [
   'removed',
 ];
 
-const keyOf = (r: DiffableRequest) => `${r.itemId}#${r.iteration}`;
+const slotOf = (r: DiffableRequest) => `${r.itemId}#${r.iteration}`;
 
-function label(r: DiffableRequest, multiIteration: boolean): string {
-  return multiIteration ? `${r.itemName} (iteration ${r.iteration + 1})` : r.itemName;
+interface Visit {
+  request: DiffableRequest;
+  /** Which run of the item within its iteration: a setNextRequest loop repeats items. */
+  visit: number;
+  key: string;
+}
+
+function visitsOf(requests: DiffableRequest[]): Visit[] {
+  const seen = new Map<string, number>();
+  return requests.map((request) => {
+    const slot = slotOf(request);
+    const visit = seen.get(slot) ?? 0;
+    seen.set(slot, visit + 1);
+    return { request, visit, key: `${slot}#${visit}` };
+  });
+}
+
+function label(v: Visit, multiIteration: boolean, looped: ReadonlySet<string>): string {
+  const r = v.request;
+  const parts = [
+    ...(multiIteration ? [`iteration ${r.iteration + 1}`] : []),
+    ...(looped.has(slotOf(r)) ? [`run ${v.visit + 1}`] : []),
+  ];
+  return parts.length > 0 ? `${r.itemName} (${parts.join(', ')})` : r.itemName;
 }
 
 function flippedAssertions(before: DiffableRequest, after: DiffableRequest): string[] {
@@ -108,32 +132,44 @@ function bodyChanged(before: DiffableRequest, after: DiffableRequest): boolean {
 
 export function diffCollectionRuns(before: DiffableRun, after: DiffableRun): RunDiff {
   const multi = before.iterations > 1 || after.iterations > 1;
-  const prior = new Map(before.requests.map((r) => [keyOf(r), r]));
+  const beforeVisits = visitsOf(before.requests);
+  const afterVisits = visitsOf(after.requests);
+  const looped = new Set(
+    [...beforeVisits, ...afterVisits].filter((v) => v.visit > 0).map((v) => slotOf(v.request))
+  );
+  const prior = new Map(beforeVisits.map((v) => [v.key, v.request]));
   const seen = new Set<string>();
   const changes: RequestChange[] = [];
   let unchanged = 0;
-  const push = (kind: RequestChangeKind, r: DiffableRequest, detail: string) =>
-    changes.push({ kind, itemId: r.itemId, itemName: r.itemName, iteration: r.iteration, detail });
+  const push = (kind: RequestChangeKind, v: Visit, detail: string) =>
+    changes.push({
+      kind,
+      itemId: v.request.itemId,
+      itemName: v.request.itemName,
+      iteration: v.request.iteration,
+      visit: v.visit,
+      detail,
+    });
 
-  for (const now of after.requests) {
-    const key = keyOf(now);
-    seen.add(key);
-    const was = prior.get(key);
-    const name = label(now, multi);
+  for (const v of afterVisits) {
+    const now = v.request;
+    seen.add(v.key);
+    const was = prior.get(v.key);
+    const name = label(v, multi, looped);
     if (!was) {
-      push('added', now, `${name} ran only in the newer run.`);
+      push('added', v, `${name} ran only in the newer run.`);
       continue;
     }
     let notable = false;
     if (was.status !== 'failed' && now.status === 'failed') {
       push(
         'newly-failing',
-        now,
+        v,
         `${name} now fails: ${failureReason(now, flippedAssertions(was, now))}.`
       );
       notable = true;
     } else if (was.status === 'failed' && now.status === 'success') {
-      push('fixed', now, `${name} passes again.`);
+      push('fixed', v, `${name} passes again.`);
       notable = true;
     }
     if (
@@ -141,11 +177,7 @@ export function diffCollectionRuns(before: DiffableRun, after: DiffableRun): Run
       now.httpStatus !== undefined &&
       was.httpStatus !== now.httpStatus
     ) {
-      push(
-        'status-changed',
-        now,
-        `${name} returned ${now.httpStatus} instead of ${was.httpStatus}.`
-      );
+      push('status-changed', v, `${name} returned ${now.httpStatus} instead of ${was.httpStatus}.`);
       notable = true;
     }
     if (bodyChanged(was, now)) {
@@ -153,7 +185,7 @@ export function diffCollectionRuns(before: DiffableRun, after: DiffableRun): Run
         was.evidence?.contentType !== now.evidence?.contentType
           ? ` (content type ${was.evidence?.contentType || 'none'} → ${now.evidence?.contentType || 'none'})`
           : '';
-      push('body-changed', now, `${name} returned a different response body${type}.`);
+      push('body-changed', v, `${name} returned a different response body${type}.`);
       notable = true;
     }
     if (
@@ -162,14 +194,14 @@ export function diffCollectionRuns(before: DiffableRun, after: DiffableRun): Run
       now.durationMs - was.durationMs >= SLOWER_MIN_MS &&
       now.durationMs >= was.durationMs * SLOWER_RATIO
     ) {
-      push('slower', now, `${name} took ${now.durationMs}ms, up from ${was.durationMs}ms.`);
+      push('slower', v, `${name} took ${now.durationMs}ms, up from ${was.durationMs}ms.`);
       notable = true;
     }
     if (!notable) unchanged++;
   }
-  for (const was of before.requests) {
-    if (!seen.has(keyOf(was)))
-      push('removed', was, `${label(was, multi)} ran only in the older run.`);
+  for (const v of beforeVisits) {
+    if (!seen.has(v.key))
+      push('removed', v, `${label(v, multi, looped)} ran only in the older run.`);
   }
   changes.sort((a, b) => ORDER.indexOf(a.kind) - ORDER.indexOf(b.kind));
 
@@ -179,7 +211,8 @@ export function diffCollectionRuns(before: DiffableRun, after: DiffableRun): Run
   const setup: string[] = [];
   const envBefore = before.configuration?.environmentName;
   const envAfter = after.configuration?.environmentName;
-  if (envBefore !== envAfter) {
+  // Older runs did not record their setup: only compare when both did.
+  if (before.configuration && after.configuration && envBefore !== envAfter) {
     setup.push(`Environment changed: ${envBefore ?? 'none'} → ${envAfter ?? 'none'}.`);
   }
   if (before.iterations !== after.iterations) {

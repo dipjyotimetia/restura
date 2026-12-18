@@ -286,6 +286,26 @@ describe('scoreToolUse', () => {
     expect(progress).toHaveBeenLastCalledWith(9, 9);
   });
 
+  it('marks cost unknown when an answer reports no usage, but not for a thrown call', async () => {
+    const priced = { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.01 };
+    const noUsage = await scoreToolUse(
+      model(() => ok({ toolCalls: [call('get_weather', '{"city":"x"}')] })),
+      [weather],
+      [{ tool: 'get_weather', request: 'r' }]
+    );
+    expect(noUsage.summary.costUnknown).toBe(true);
+    const thrown = await scoreToolUse(
+      model((req) => (req.prompt === 'a' ? new Error('down') : ok({ usage: priced }))),
+      [weather],
+      [
+        { tool: 'get_weather', request: 'a' },
+        { tool: 'get_weather', request: 'b' },
+      ]
+    );
+    expect(thrown.summary.costUnknown).toBe(false);
+    expect(thrown.summary.estimatedCostUSD).toBeCloseTo(0.01);
+  });
+
   it('leaves arguments unchecked when the schema is too complex to conclude', async () => {
     let deep: Record<string, unknown> = { type: 'string' };
     for (let i = 0; i < 200; i++) deep = { anyOf: [deep, { type: 'number' }] };

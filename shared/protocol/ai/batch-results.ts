@@ -28,6 +28,7 @@ function batchUsage(
     ...(tokens.cacheWrite ? { cacheWriteTokens: tokens.cacheWrite } : {}),
     estimatedCostUSD: estimateCostUSD(price, tokens) * BATCH_PRICE_FACTOR,
     ...(price ? {} : { costUnknown: true }),
+    batched: true,
   };
 }
 
