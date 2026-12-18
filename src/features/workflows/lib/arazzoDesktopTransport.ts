@@ -1,0 +1,333 @@
+import {
+  type ArazzoMessage,
+  type ArazzoSubscription,
+  createBufferedSubscription,
+  decodeMessagePayload,
+  encodeMessagePayload,
+} from '@shared/arazzo/messages';
+import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
+import { EVENT_PREFIX, eventChannel } from '../../../../electron/shared/channels';
+import type {
+  ElectronKafkaAPI,
+  ElectronMqttAPI,
+  ElectronSseAPI,
+  MqttMessageEvent,
+} from '../../../../electron/types/electron-api';
+
+/**
+ * Desktop transport for Arazzo message steps. It drives the same Electron
+ * Kafka, MQTT and SSE clients as the protocol tabs, over their existing IPC,
+ * so main's broker guards (Kafka bootstrap / advertised-broker checks, MQTT
+ * broker address resolution, the SSE SSRF guard) apply unchanged. Every run
+ * opens its own short-lived connections (`arazzo-<uuid>`) and `dispose()`
+ * closes them; nothing is written to a saved connection or tab.
+ *
+ * Kafka receives use browse membership (ListOffsets at the latest offset, no
+ * consumer group, no commits), so a run never moves another group's offsets.
+ * Unauthenticated and TLS brokers only, as in the CLI.
+ */
+export interface ArazzoDesktopBridge {
+  kafka: Pick<
+    ElectronKafkaAPI,
+    'connect' | 'produce' | 'subscribe' | 'unsubscribe' | 'disconnect' | 'on' | 'removeListener'
+  >;
+  mqtt: Pick<
+    ElectronMqttAPI,
+    'connect' | 'publish' | 'subscribe' | 'disconnect' | 'on' | 'removeListener'
+  >;
+  sse: Pick<ElectronSseAPI, 'connect' | 'disconnect' | 'on' | 'removeListener'>;
+}
+
+export interface ArazzoDesktopTransport {
+  send(target: ArazzoMessageTarget, message: ArazzoMessage): Promise<void>;
+  subscribe(target: ArazzoMessageTarget): Promise<ArazzoSubscription>;
+  /** Closes every connection this run opened. Safe to call twice. */
+  dispose(): Promise<void>;
+}
+
+type Listener = (...args: unknown[]) => void;
+
+interface KafkaConsumedEvent {
+  value?: string;
+  valueEncoding?: 'utf8' | 'base64';
+  tombstone?: boolean;
+  headers?: Record<string, string>;
+}
+
+function base64Text(value: string): string {
+  const bytes = Uint8Array.from(atob(value), (char) => char.charCodeAt(0));
+  return new TextDecoder().decode(bytes);
+}
+
+function messageText(value: string | undefined, encoding: string | undefined): string | undefined {
+  if (value === undefined) return undefined;
+  return encoding === 'base64' ? base64Text(value) : value;
+}
+
+function brokerUrl(target: ArazzoMessageTarget, schemes: readonly string[]): URL {
+  let url: URL;
+  try {
+    url = new URL(target.serverUrl);
+  } catch {
+    throw new Error(
+      `Server ${target.serverName ?? target.source} has an invalid URL: ${target.serverUrl}`
+    );
+  }
+  if (!schemes.includes(url.protocol)) {
+    throw new Error(
+      `Server ${target.serverName ?? target.source} uses ${url.protocol}; expected ${schemes.join(' or ')}.`
+    );
+  }
+  if (url.username || url.password) {
+    throw new Error(
+      `Server ${target.serverName ?? target.source} carries credentials in its URL; remove them.`
+    );
+  }
+  return url;
+}
+
+function sseUrl(target: ArazzoMessageTarget): string {
+  const base = brokerUrl(target, ['http:', 'https:']).href.replace(/\/+$/, '');
+  return `${base}${target.address.startsWith('/') ? '' : '/'}${target.address}`;
+}
+
+function failure(action: string, result: { success: boolean; error?: string }): void {
+  if (!result.success) throw new Error(`${action} failed: ${result.error ?? 'unknown error'}`);
+}
+
+export function createArazzoDesktopTransport(
+  bridge: ArazzoDesktopBridge,
+  newId: () => string = () => crypto.randomUUID()
+): ArazzoDesktopTransport {
+  const cleanups = new Set<() => Promise<void>>();
+  const kafkaProducers = new Map<string, Promise<string>>();
+  const mqttPublishers = new Map<string, Promise<string>>();
+  let disposed = false;
+
+  const track = (cleanup: () => Promise<void>) => {
+    const once = async () => {
+      cleanups.delete(once);
+      await cleanup().catch(() => {});
+    };
+    cleanups.add(once);
+    return once;
+  };
+  const assertOpen = () => {
+    if (disposed) throw new Error('The workflow run has ended.');
+  };
+
+  async function connectKafka(target: ArazzoMessageTarget): Promise<string> {
+    const url = brokerUrl(target, ['kafka:', 'kafkas:']);
+    const connectionId = `arazzo-${newId()}`;
+    const close = track(async () => {
+      await bridge.kafka.disconnect({ connectionId });
+    });
+    const result = await bridge.kafka.connect({
+      connectionId,
+      clientId: 'restura-arazzo',
+      bootstrapBrokers: [url.host],
+      auth:
+        url.protocol === 'kafkas:'
+          ? { securityProtocol: 'SSL', tls: {} }
+          : { securityProtocol: 'PLAINTEXT' },
+    });
+    if (!result.success) await close();
+    failure(`Kafka connect to ${url.host}`, result);
+    return connectionId;
+  }
+
+  async function connectMqtt(target: ArazzoMessageTarget): Promise<string> {
+    const url = brokerUrl(target, ['mqtt:', 'mqtts:']);
+    const connectionId = `arazzo-${newId()}`;
+    const close = track(async () => {
+      await bridge.mqtt.disconnect({ connectionId });
+    });
+    const result = await bridge.mqtt.connect({
+      connectionId,
+      brokerUrl: url.href,
+      protocolVersion: 5,
+      clientId: '',
+      keepalive: 30,
+      cleanStart: true,
+      autoReconnect: false,
+    });
+    if (!result.success) await close();
+    failure(`MQTT connect to ${url.host}`, result);
+    return connectionId;
+  }
+
+  /** One producer connection per server for the whole run. */
+  function shared(
+    cache: Map<string, Promise<string>>,
+    target: ArazzoMessageTarget,
+    connect: (target: ArazzoMessageTarget) => Promise<string>
+  ): Promise<string> {
+    let pending = cache.get(target.serverUrl);
+    if (!pending) {
+      pending = connect(target);
+      cache.set(target.serverUrl, pending);
+      pending.catch(() => cache.delete(target.serverUrl));
+    }
+    return pending;
+  }
+
+  function listen(
+    api: { on(channel: string, cb: Listener): void; removeListener(c: string, cb: Listener): void },
+    channel: string,
+    callback: Listener
+  ): () => void {
+    api.on(channel, callback);
+    return () => api.removeListener(channel, callback);
+  }
+
+  async function subscribeKafka(target: ArazzoMessageTarget): Promise<ArazzoSubscription> {
+    const connectionId = await connectKafka(target);
+    const stops: (() => void)[] = [];
+    const close = track(async () => {
+      for (const stop of stops) stop();
+      await bridge.kafka.unsubscribe({ connectionId }).catch(() => {});
+      await bridge.kafka.disconnect({ connectionId });
+    });
+    const buffered = createBufferedSubscription(close);
+    stops.push(
+      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.message, connectionId), (payload) => {
+        const record = payload as KafkaConsumedEvent;
+        const text = record.tombstone ? null : messageText(record.value, record.valueEncoding);
+        buffered.push({ headers: { ...record.headers }, payload: decodeMessagePayload(text) });
+      }),
+      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.error, connectionId), (payload) => {
+        const message = (payload as { message?: string } | undefined)?.message;
+        buffered.fail(
+          new Error(`Kafka consumer for ${target.address} failed: ${message ?? 'error'}`)
+        );
+      }),
+      listen(bridge.kafka, eventChannel(EVENT_PREFIX.kafka.consumerClosed, connectionId), () => {
+        buffered.fail(new Error(`Kafka consumer for ${target.address} closed.`));
+      })
+    );
+    const result = await bridge.kafka.subscribe({
+      connectionId,
+      membership: 'browse',
+      topics: [target.address],
+      mode: 'latest',
+    });
+    if (!result.success) await close();
+    failure(`Kafka subscribe to ${target.address}`, result);
+    return buffered.subscription;
+  }
+
+  async function subscribeMqtt(target: ArazzoMessageTarget): Promise<ArazzoSubscription> {
+    const connectionId = await connectMqtt(target);
+    const stops: (() => void)[] = [];
+    const close = track(async () => {
+      for (const stop of stops) stop();
+      await bridge.mqtt.disconnect({ connectionId });
+    });
+    const buffered = createBufferedSubscription(close);
+    stops.push(
+      listen(bridge.mqtt, eventChannel(EVENT_PREFIX.mqtt.message, connectionId), (payload) => {
+        const event = payload as MqttMessageEvent;
+        const headers: Record<string, string> = {};
+        for (const [key, value] of Object.entries(event.userProperties ?? {})) {
+          headers[key] = Array.isArray(value) ? value.join(', ') : value;
+        }
+        buffered.push({
+          headers,
+          payload: decodeMessagePayload(messageText(event.payload, event.payloadEncoding)),
+        });
+      }),
+      listen(bridge.mqtt, eventChannel(EVENT_PREFIX.mqtt.close, connectionId), () => {
+        buffered.fail(new Error(`MQTT connection for ${target.address} closed.`));
+      })
+    );
+    const result = await bridge.mqtt.subscribe({
+      connectionId,
+      topicFilter: target.address,
+      qos: 1,
+    });
+    if (!result.success) await close();
+    failure(`MQTT subscribe to ${target.address}`, result);
+    return buffered.subscription;
+  }
+
+  async function subscribeSse(target: ArazzoMessageTarget): Promise<ArazzoSubscription> {
+    const url = sseUrl(target);
+    const connectionId = `arazzo-${newId()}`;
+    const stops: (() => void)[] = [];
+    const close = track(async () => {
+      for (const stop of stops) stop();
+      await bridge.sse.disconnect({ connectionId });
+    });
+    const buffered = createBufferedSubscription(close);
+    stops.push(
+      listen(bridge.sse, eventChannel(EVENT_PREFIX.sse.event, connectionId), (payload) => {
+        const event = payload as { event?: string; data?: string };
+        buffered.push({
+          headers: { event: event.event || 'message' },
+          payload: decodeMessagePayload(event.data),
+        });
+      }),
+      listen(bridge.sse, eventChannel(EVENT_PREFIX.sse.close, connectionId), (payload) => {
+        const reason = (payload as { reason?: string } | undefined)?.reason;
+        buffered.fail(new Error(`SSE stream ${url} closed${reason ? `: ${reason}` : ''}.`));
+      })
+    );
+    const result = await bridge.sse.connect({ connectionId, url });
+    if (!result.success) await close();
+    failure(`SSE connect to ${url}`, {
+      success: result.success,
+      error: result.error ?? (result.status ? `HTTP ${result.status}` : undefined),
+    });
+    return buffered.subscription;
+  }
+
+  return {
+    async send(target, message) {
+      assertOpen();
+      const payload = encodeMessagePayload(message.payload);
+      if (target.protocol === 'kafka') {
+        const connectionId = await shared(kafkaProducers, target, connectKafka);
+        const result = await bridge.kafka.produce({
+          connectionId,
+          acks: -1,
+          record: {
+            topic: target.address,
+            value: { encoding: 'utf8', data: payload },
+            headers: Object.entries(message.headers).map(([key, value]) => ({
+              key: { encoding: 'utf8', data: key },
+              value: { encoding: 'utf8', data: value },
+            })),
+          },
+        });
+        failure(`Kafka produce to ${target.address}`, result);
+        return;
+      }
+      if (target.protocol === 'mqtt') {
+        const connectionId = await shared(mqttPublishers, target, connectMqtt);
+        const result = await bridge.mqtt.publish({
+          connectionId,
+          topic: target.address,
+          payload,
+          qos: 1,
+          retain: false,
+          ...(Object.keys(message.headers).length > 0 ? { userProperties: message.headers } : {}),
+        });
+        failure(`MQTT publish to ${target.address}`, result);
+        return;
+      }
+      throw new Error('SSE is receive-only: an Arazzo step cannot send to an SSE channel.');
+    },
+    async subscribe(target) {
+      assertOpen();
+      if (target.protocol === 'kafka') return subscribeKafka(target);
+      if (target.protocol === 'mqtt') return subscribeMqtt(target);
+      return subscribeSse(target);
+    },
+    async dispose() {
+      disposed = true;
+      await Promise.all([...cleanups].map((cleanup) => cleanup()));
+      kafkaProducers.clear();
+      mqttPublishers.clear();
+    },
+  };
+}

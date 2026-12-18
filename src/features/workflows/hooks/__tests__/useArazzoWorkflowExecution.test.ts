@@ -4,7 +4,7 @@ import { executeArazzoWorkflow } from '@shared/arazzo/executor';
 import { describe, expect, it, vi } from 'vitest';
 import { parseArazzoImport } from '../../lib/arazzoIO';
 import {
-  ARAZZO_MESSAGE_STEPS_CLI_ONLY,
+  ARAZZO_MESSAGE_STEPS_UNAVAILABLE,
   createRendererArazzoDispatcher,
 } from '../useArazzoWorkflowExecution';
 
@@ -37,7 +37,7 @@ describe('renderer Arazzo dispatcher', () => {
       dispatcher: createRendererArazzoDispatcher(runHttp),
     });
     // Subscriptions open before the first step, so the run fails before any HTTP call.
-    expect(result).toMatchObject({ status: 'failed', error: ARAZZO_MESSAGE_STEPS_CLI_ONLY });
+    expect(result).toMatchObject({ status: 'failed', error: ARAZZO_MESSAGE_STEPS_UNAVAILABLE });
     expect(runHttp).not.toHaveBeenCalled();
   });
 

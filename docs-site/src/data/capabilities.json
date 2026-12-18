@@ -730,8 +730,8 @@
       "area": "workflows",
       "label": "Arazzo Kafka / MQTT / SSE message steps",
       "web": false,
-      "desktop": false,
-      "notes": "CLI only in this release: restura workflow run sends and receives Kafka and MQTT messages and receives SSE events, with correlation and timeouts, behind the broker SSRF guard (--allow-localhost / --allow-private-ips; unauthenticated and TLS brokers only). The app fails these steps with an explicit error naming the CLI; desktop support over the existing Kafka / MQTT clients is a follow-up"
+      "desktop": true,
+      "notes": "Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply). The CLI (restura workflow run) does the same with its own clients behind the broker guard (--allow-localhost / --allow-private-ips). Unauthenticated and TLS brokers only. Web and self-host have no broker transport and fail these steps with an explicit error"
     },
     {
       "name": "mock.localServer",

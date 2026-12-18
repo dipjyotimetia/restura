@@ -21,6 +21,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import { useArazzoWorkflowExecution } from '../hooks/useArazzoWorkflowExecution';
 import { arazzoIssues, exportArazzo } from '../lib/arazzoIO';
@@ -124,7 +125,9 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
         <DialogHeader icon={Play}>
           <DialogTitle>Run Arazzo workflow</DialogTitle>
           <DialogDescription>
-            HTTP steps run here. Kafka, MQTT and SSE steps run in the Restura CLI.
+            {hasCapability('workflows.arazzoMessageSteps')
+              ? 'HTTP, Kafka, MQTT and SSE steps run here, using short-lived connections that close when the run ends.'
+              : 'HTTP steps run here. Kafka, MQTT and SSE steps run in the desktop app or the Restura CLI.'}
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-3 text-sm">

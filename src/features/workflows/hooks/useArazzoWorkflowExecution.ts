@@ -3,16 +3,22 @@ import { executeArazzoWorkflow } from '@shared/arazzo/executor';
 import type { HttpMethod, HttpRequest } from '@shared/types';
 import { useCallback, useRef, useState } from 'react';
 import { protocolRegistry } from '@/features/registry/registry';
+import {
+  type ArazzoDesktopTransport,
+  createArazzoDesktopTransport,
+} from '@/features/workflows/lib/arazzoDesktopTransport';
+import { hasCapability } from '@/lib/shared/capabilityHere';
+import { getElectronAPI } from '@/lib/shared/platform';
 import type { ArazzoStoredDocument } from '@/store/useArazzoWorkflowStore';
 import type { Response as ApiResponse } from '@/types';
 
 /**
- * Kafka, MQTT and SSE message steps run only in the Restura CLI in this
- * release (capability `workflows.arazzoMessageSteps`); the app fails them
- * explicitly instead of skipping them.
+ * Kafka, MQTT and SSE message steps run on desktop and in the CLI (capability
+ * `workflows.arazzoMessageSteps`); web and self-host fail them explicitly
+ * instead of skipping them.
  */
-export const ARAZZO_MESSAGE_STEPS_CLI_ONLY =
-  'Arazzo message steps (Kafka, MQTT, SSE) run in the Restura CLI in this release: restura workflow run <file>.';
+export const ARAZZO_MESSAGE_STEPS_UNAVAILABLE =
+  'Arazzo message steps (Kafka, MQTT, SSE) run in the desktop app or the Restura CLI: restura workflow run <file>.';
 
 const METHODS = new Set(['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD', 'OPTIONS']);
 
@@ -31,7 +37,10 @@ function flatHeaders(headers: ApiResponse['headers']): Record<string, string> {
  * adapter as a Send (Electron IPC on desktop, the Worker proxy on web and
  * self-host), so each backend's SSRF guard and header policy apply.
  */
-export function createRendererArazzoDispatcher(runHttp: RunHttp): ArazzoDispatcher {
+export function createRendererArazzoDispatcher(
+  runHttp: RunHttp,
+  messages?: ArazzoDesktopTransport
+): ArazzoDispatcher {
   return {
     async http(call) {
       const method = call.method.toUpperCase();
@@ -60,13 +69,22 @@ export function createRendererArazzoDispatcher(runHttp: RunHttp): ArazzoDispatch
         body: response.body,
       };
     },
-    async send() {
-      throw new Error(ARAZZO_MESSAGE_STEPS_CLI_ONLY);
+    async send(target, message) {
+      if (!messages) throw new Error(ARAZZO_MESSAGE_STEPS_UNAVAILABLE);
+      return messages.send(target, message);
     },
-    async subscribe() {
-      throw new Error(ARAZZO_MESSAGE_STEPS_CLI_ONLY);
+    async subscribe(target) {
+      if (!messages) throw new Error(ARAZZO_MESSAGE_STEPS_UNAVAILABLE);
+      return messages.subscribe(target);
     },
   };
+}
+
+/** The desktop message transport, or undefined where message steps are unsupported. */
+function desktopMessageTransport(): ArazzoDesktopTransport | undefined {
+  if (!hasCapability('workflows.arazzoMessageSteps')) return undefined;
+  const api = getElectronAPI();
+  return api ? createArazzoDesktopTransport(api) : undefined;
 }
 
 const runViaRegistry: RunHttp = async (request, signal) => {
@@ -82,7 +100,10 @@ export interface ArazzoRunRequest {
   serverOverrides?: Record<string, string>;
 }
 
-export function useArazzoWorkflowExecution(runHttp: RunHttp = runViaRegistry) {
+export function useArazzoWorkflowExecution(
+  runHttp: RunHttp = runViaRegistry,
+  messageTransport: () => ArazzoDesktopTransport | undefined = desktopMessageTransport
+) {
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<ArazzoExecutionResult | null>(null);
   const controllerRef = useRef<AbortController | null>(null);
@@ -94,6 +115,7 @@ export function useArazzoWorkflowExecution(runHttp: RunHttp = runViaRegistry) {
       controllerRef.current = controller;
       setIsRunning(true);
       setResult(null);
+      const messages = messageTransport();
       try {
         const execution = await executeArazzoWorkflow({
           document: stored.document,
@@ -101,19 +123,20 @@ export function useArazzoWorkflowExecution(runHttp: RunHttp = runViaRegistry) {
           workflowId,
           inputs,
           ...(serverOverrides ? { serverOverrides } : {}),
-          dispatcher: createRendererArazzoDispatcher(runHttp),
+          dispatcher: createRendererArazzoDispatcher(runHttp, messages),
           signal: controller.signal,
         });
         if (controllerRef.current === controller) setResult(execution);
         return execution;
       } finally {
+        await messages?.dispose();
         if (controllerRef.current === controller) {
           controllerRef.current = null;
           setIsRunning(false);
         }
       }
     },
-    [runHttp]
+    [runHttp, messageTransport]
   );
 
   const stop = useCallback(() => controllerRef.current?.abort(), []);
