@@ -179,3 +179,52 @@ describe('buildMessages prior-turn redaction', () => {
     expect(msgs[1]).toEqual(replyWithToken);
   });
 });
+
+describe('buildMessages merged variable scope and protocol context', () => {
+  it('scrubs a global or collection value interpolated into the request', () => {
+    const msgs = buildMessages({
+      snapshot: {
+        ...snapshot,
+        request: {
+          method: 'POST',
+          url: 'https://api/users',
+          headers: { 'X-Tenant': 'tenant-global-abc123' },
+          body: '{"key":"collection-secret-xyz789"}',
+        },
+        environment: {},
+        scopeValues: ['tenant-global-abc123', 'collection-secret-xyz789'],
+      },
+      priorTurns: [],
+      userText: 'why',
+      rawMode: false,
+    });
+    const content = msgs.at(-1)?.content ?? '';
+    expect(content).not.toContain('tenant-global-abc123');
+    expect(content).not.toContain('collection-secret-xyz789');
+    expect(content).toContain('[REDACTED]');
+  });
+
+  it('names the protocol, auth scheme and protocol details without a credential', () => {
+    const msgs = buildMessages({
+      snapshot: {
+        contextRef: { kind: 'request', tabId: 't1', capturedAt: 0 },
+        request: {
+          method: 'GRPC',
+          url: 'grpc://localhost:50051',
+          headers: {},
+          body: '{"name":"Ada"}',
+          protocol: 'grpc',
+          authType: 'bearer',
+          details: { service: 'greeter.Greeter', method: 'SayHello' },
+        },
+      },
+      priorTurns: [],
+      userText: 'why',
+      rawMode: false,
+    });
+    const content = msgs.at(-1)?.content ?? '';
+    expect(content).toContain('PROTOCOL: grpc');
+    expect(content).toContain('AUTH: bearer (configured in the Auth tab; value not shown)');
+    expect(content).toContain('  service: greeter.Greeter');
+  });
+});

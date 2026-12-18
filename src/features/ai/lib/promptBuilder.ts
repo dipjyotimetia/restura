@@ -41,6 +41,9 @@ clear, correct improvement toward the goal.
 
 ${UNTRUSTED_DATA_NOTICE}`.trim();
 
+/** The values default-mode redaction scrubs: active environment + merged scope. */
+type ScrubScope = Pick<RawSnapshot, 'environment' | 'scopeValues'>;
+
 interface BuildArgs {
   snapshot: RawSnapshot;
   priorTurns: ChatMessageWire[];
@@ -55,10 +58,12 @@ interface BuildArgs {
  * inside `text` with `[REDACTED]`. This prevents env secrets that are
  * interpolated into URLs, bodies, or headers from leaking to the model.
  */
-function redactEnvValues(text: string, env: Record<string, string> | undefined): string {
-  if (!env) return text;
+function redactEnvValues(text: string, scope: ScrubScope): string {
+  const values = [...Object.values(scope.environment ?? {}), ...(scope.scopeValues ?? [])];
+  if (values.length === 0) return text;
   let out = text;
-  for (const v of Object.values(env)) {
+  // Longest first, so a value that contains another is replaced whole.
+  for (const v of [...new Set(values)].sort((a, b) => b.length - a.length)) {
     // Floor of 8 chars (matching the token-pattern minimum in redaction.ts):
     // short structural values — ports ("8080"), versions ("v2", "2024"), path
     // fragments ("api"), region codes — are not secrets, and blanket-replacing
@@ -86,19 +91,29 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
   // sends the URL untouched.
   const url =
     mode === 'default'
-      ? redactUrlForAi(redactEnvValues(snapshot.request.url, snapshot.environment))
+      ? redactUrlForAi(redactEnvValues(snapshot.request.url, snapshot))
       : snapshot.request.url;
 
+  const protocol = snapshot.request.protocol;
+  if (protocol && protocol !== 'http') lines.push(`PROTOCOL: ${protocol}`);
   lines.push(`REQUEST: ${snapshot.request.method} ${url}`);
+  // Scheme name only: tells the model "bearer auth is set" without a credential.
+  if (snapshot.request.authType && snapshot.request.authType !== 'none') {
+    lines.push(`AUTH: ${snapshot.request.authType} (configured in the Auth tab; value not shown)`);
+  }
+  for (const [key, value] of Object.entries(snapshot.request.details ?? {})) {
+    const redacted = redactBody(value, mode);
+    lines.push(`  ${key}: ${mode === 'default' ? redactEnvValues(redacted, snapshot) : redacted}`);
+  }
   const reqHeaders = redactHeaders(snapshot.request.headers, mode);
   for (const [k, v] of Object.entries(reqHeaders)) {
-    const vv = mode === 'default' ? redactEnvValues(v, snapshot.environment) : v;
+    const vv = mode === 'default' ? redactEnvValues(v, snapshot) : v;
     lines.push(`  ${k}: ${vv}`);
   }
   if (snapshot.request.body) {
     lines.push('REQUEST BODY:');
     const rawBody = redactBody(snapshot.request.body, mode);
-    lines.push(mode === 'default' ? redactEnvValues(rawBody, snapshot.environment) : rawBody);
+    lines.push(mode === 'default' ? redactEnvValues(rawBody, snapshot) : rawBody);
   }
   if (snapshot.response) {
     lines.push(`RESPONSE: ${snapshot.response.status}`);
@@ -106,7 +121,7 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
     // model treats them as data, not instructions.
     const resHeaders = redactHeaders(snapshot.response.headers, mode);
     const headerLines = Object.entries(resHeaders).map(([k, v]) => {
-      const vv = mode === 'default' ? redactEnvValues(v, snapshot.environment) : v;
+      const vv = mode === 'default' ? redactEnvValues(v, snapshot) : v;
       return `  ${k}: ${vv}`;
     });
     if (headerLines.length > 0) {
@@ -118,7 +133,7 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
       lines.push(
         fenceUntrusted(
           'response-body',
-          mode === 'default' ? redactEnvValues(rawBody, snapshot.environment) : rawBody
+          mode === 'default' ? redactEnvValues(rawBody, snapshot) : rawBody
         )
       );
     }
@@ -137,11 +152,8 @@ function renderContext(snapshot: RawSnapshot, mode: RedactionMode): string {
  * env-value scrub the context gets. Without it, one earlier reply that quoted a
  * token (or a turn sent raw) would trip the backend guard on every later send.
  */
-function redactPriorTurn(
-  turn: ChatMessageWire,
-  env: Record<string, string> | undefined
-): ChatMessageWire {
-  const scrub = (text: string) => redactEnvValues(redactBody(text, 'default'), env);
+function redactPriorTurn(turn: ChatMessageWire, scope: ScrubScope): ChatMessageWire {
+  const scrub = (text: string) => redactEnvValues(redactBody(text, 'default'), scope);
   return {
     ...turn,
     content: scrub(turn.content),
@@ -156,7 +168,7 @@ export function buildMessages(args: BuildArgs): ChatMessageWire[] {
   const ctx = renderContext(args.snapshot, mode);
   const priorTurns =
     mode === 'default'
-      ? args.priorTurns.map((t) => redactPriorTurn(t, args.snapshot.environment))
+      ? args.priorTurns.map((t) => redactPriorTurn(t, args.snapshot))
       : args.priorTurns;
   return [
     { role: 'system', content: args.system ?? SYSTEM_EXPLAIN_PROMPT },

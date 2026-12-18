@@ -43,7 +43,51 @@ describe('captureActive edge cases', () => {
   it('tolerates a non-HTTP request shape (no method/url/headers/body)', () => {
     withTab({ type: 'websocket' });
     const snap = captureActive();
-    expect(snap.request).toEqual({ method: '', url: '', headers: {}, body: '' });
+    expect(snap.request).toEqual({
+      method: '',
+      url: '',
+      headers: {},
+      body: '',
+      protocol: 'websocket',
+    });
+  });
+
+  it('describes a gRPC call by service, method, metadata and message', () => {
+    withTab({
+      type: 'grpc',
+      url: 'grpc://localhost:50051',
+      service: 'greeter.Greeter',
+      method: 'SayHello',
+      methodType: 'unary',
+      metadata: [{ key: 'x-team', value: 'core', enabled: true }],
+      message: '{"name":"Ada"}',
+      auth: { type: 'bearer' },
+    });
+    expect(captureActive().request).toMatchObject({
+      method: 'GRPC',
+      protocol: 'grpc',
+      authType: 'bearer',
+      headers: { 'x-team': 'core' },
+      body: '{"name":"Ada"}',
+      details: { service: 'greeter.Greeter', method: 'SayHello', methodType: 'unary' },
+    });
+  });
+
+  it('describes an MCP request by transport and JSON-RPC method', () => {
+    withTab({
+      type: 'mcp',
+      url: 'https://mcp.example.com',
+      transport: 'streamable-http',
+      headers: [],
+      defaultMethod: 'tools/list',
+      defaultParams: '{}',
+    });
+    expect(captureActive().request).toMatchObject({
+      method: 'MCP',
+      protocol: 'mcp',
+      body: '{}',
+      details: { transport: 'streamable-http', jsonRpcMethod: 'tools/list' },
+    });
   });
 
   it('renders form fields with missing keys/values as empty strings', () => {

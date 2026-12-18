@@ -1,4 +1,5 @@
 import type { ContextRef } from '@/features/ai/store';
+import { buildActiveRequestVariableResolution } from '@/lib/shared/activeRequestScopes';
 import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -6,17 +7,47 @@ import type { KeyValue } from '@/types';
 
 export interface RawSnapshot {
   contextRef: ContextRef;
-  request?: { method: string; url: string; headers: Record<string, string>; body: string };
+  request?: {
+    method: string;
+    url: string;
+    headers: Record<string, string>;
+    body: string;
+    /** Request kind: http, graphql, grpc, sse, mcp, websocket, kafka, mqtt… */
+    protocol?: string;
+    /** Auth scheme name only (e.g. "bearer", "oauth2"); never a credential. */
+    authType?: string;
+    /** Protocol details the model needs (gRPC service/method, MCP transport…). */
+    details?: Record<string, string>;
+  };
   response?: { status: number; headers: Record<string, string>; body: string };
   environment?: Record<string, string>;
+  /**
+   * Every value in the request's merged variable scope (globals, environment,
+   * collection, folders), so default-mode redaction scrubs a global or
+   * collection secret that was interpolated into the URL, headers or body,
+   * not only active-environment values. Never rendered.
+   */
+  scopeValues?: string[];
 }
 
 /** Request union members vary; read the common HTTP-ish fields defensively. */
 interface RequestLike {
+  type?: unknown;
   method?: unknown;
   url?: unknown;
   headers?: unknown;
+  metadata?: unknown;
   body?: RequestBodyLike | null;
+  auth?: { type?: unknown } | null;
+  // gRPC
+  service?: unknown;
+  methodType?: unknown;
+  message?: unknown;
+  wireProtocol?: unknown;
+  // MCP
+  transport?: unknown;
+  defaultMethod?: unknown;
+  defaultParams?: unknown;
 }
 
 /** A loose view of RequestBody covering the body types we can render to text. */
@@ -76,6 +107,67 @@ function bodyToText(body: RequestBodyLike | null | undefined): string {
   return '';
 }
 
+function text(value: unknown): string | undefined {
+  return typeof value === 'string' && value.length > 0 ? value : undefined;
+}
+
+/**
+ * The fields a model needs to reason about a non-HTTP request: without them a
+ * gRPC call read as `GET <url>` with no service, method or message, and an
+ * MCP request as a bare URL.
+ */
+function protocolView(request: RequestLike): {
+  method: string;
+  headers: Record<string, string>;
+  body: string;
+  details?: Record<string, string>;
+} {
+  const protocol = text(request.type) ?? 'http';
+  const headers = Array.isArray(request.headers)
+    ? keyValuePairsToRecord(request.headers as KeyValue[])
+    : {};
+  if (protocol === 'grpc') {
+    const details: Record<string, string> = {};
+    const service = text(request.service);
+    const method = text(request.method);
+    if (service) details.service = service;
+    if (method) details.method = method;
+    if (text(request.methodType)) details.methodType = text(request.methodType)!;
+    if (text(request.wireProtocol)) details.wireProtocol = text(request.wireProtocol)!;
+    return {
+      method: 'GRPC',
+      headers: Array.isArray(request.metadata)
+        ? keyValuePairsToRecord(request.metadata as KeyValue[])
+        : {},
+      body: text(request.message) ?? '',
+      details,
+    };
+  }
+  if (protocol === 'mcp') {
+    const details: Record<string, string> = {};
+    if (text(request.transport)) details.transport = text(request.transport)!;
+    if (text(request.defaultMethod)) details.jsonRpcMethod = text(request.defaultMethod)!;
+    return {
+      method: 'MCP',
+      headers,
+      body: text(request.defaultParams) ?? '',
+      details,
+    };
+  }
+  const body = request.body ?? null;
+  const details: Record<string, string> = {};
+  if (body?.type === 'graphql') {
+    const vars = (body as { graphqlVariables?: unknown }).graphqlVariables;
+    if (text(vars)) details.graphqlVariables = text(vars)!;
+  }
+  return {
+    method: typeof request.method === 'string' ? request.method : protocol === 'sse' ? 'SSE' : '',
+    headers,
+    body: bodyToText(body),
+    ...(Object.keys(details).length > 0 ? { details } : {}),
+  };
+}
+
 /**
  * Snapshot the active tab's (or the given tab's) request + its last response + the active
  * environment at the moment of capture. Returns plain objects (no store
@@ -97,9 +189,15 @@ export function captureActive(tabId?: string): RawSnapshot {
   }
 
   const request: RequestLike = tab.request;
-  const reqHeaders = Array.isArray(request.headers)
-    ? keyValuePairsToRecord(request.headers as KeyValue[])
-    : {};
+  const view = protocolView(request);
+  const protocol = text(request.type) ?? 'http';
+  const authType = text(request.auth?.type);
+  let scopeValues: string[] | undefined;
+  try {
+    scopeValues = Object.values(buildActiveRequestVariableResolution(tab.id).values);
+  } catch {
+    scopeValues = undefined; // a scope that cannot be built leaves env-only scrubbing
+  }
 
   const response = tab.response ?? undefined;
 
@@ -115,10 +213,13 @@ export function captureActive(tabId?: string): RawSnapshot {
       capturedAt: Date.now(),
     },
     request: {
-      method: typeof request.method === 'string' ? request.method : '',
+      method: view.method,
       url: typeof request.url === 'string' ? request.url : '',
-      headers: reqHeaders,
-      body: capBody(bodyToText(request.body)),
+      headers: view.headers,
+      body: capBody(view.body),
+      protocol,
+      ...(authType ? { authType } : {}),
+      ...(view.details ? { details: view.details } : {}),
     },
     ...(response
       ? {
@@ -130,5 +231,6 @@ export function captureActive(tabId?: string): RawSnapshot {
         }
       : {}),
     ...(environment ? { environment } : {}),
+    ...(scopeValues && scopeValues.length > 0 ? { scopeValues } : {}),
   };
 }
