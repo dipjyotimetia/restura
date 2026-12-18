@@ -392,3 +392,60 @@ describe('Playground composition', () => {
     expect(useAiLabUiStore.getState().tab).toBe('providers');
   });
 });
+
+function started(index: number) {
+  const start = starts[index];
+  if (!start) throw new Error(`stream ${index} never started`);
+  return start;
+}
+
+describe('Playground tools, temperature and tool results', () => {
+  beforeEach(() => {
+    starts.length = 0;
+    useAiLabStore.setState({ providers: { p1: PROVIDER }, datasets: {} });
+    setDraft({});
+  });
+
+  it('blocks a run on invalid tools JSON', () => {
+    setDraft({ toolsText: '{not json' });
+    render(<Playground />);
+    expect(screen.getByRole('button', { name: /^Run on/ })).toBeDisabled();
+  });
+
+  it('sends tools, temperature and effort, then answers a tool call with a tool result', async () => {
+    setDraft({
+      effort: 'low',
+      temperatureText: '0.3',
+      toolsText:
+        '[{"name":"get_weather","description":"Weather","inputSchema":{"type":"object","properties":{}}}]',
+    });
+    render(<Playground />);
+    await runAndStart();
+    expect(started(0).spec.opts).toMatchObject({
+      effort: 'low',
+      temperature: 0.3,
+      tools: [expect.objectContaining({ name: 'get_weather' })],
+    });
+    act(() => {
+      const chunk = started(0).handlers.onChunk as (ev: unknown) => void;
+      chunk({ type: 'reasoning', block: { type: 'thinking', thinking: 'hm', signature: 's' } });
+      chunk({ type: 'tool_call', id: 'call-1', name: 'get_weather', input: '{}' });
+      started(0).handlers.onEnd('done');
+    });
+    const box = await screen.findByLabelText(/Tool result to 1 model/);
+    fireEvent.change(box, { target: { value: '{"t":21}' } });
+    fireEvent.click(screen.getByRole('button', { name: /Send/ }));
+    await waitFor(() => expect(starts).toHaveLength(2));
+    const messages = started(1).spec.messages as Array<Record<string, unknown>>;
+    expect(messages.at(-2)).toMatchObject({
+      role: 'assistant',
+      toolCalls: [{ id: 'call-1', name: 'get_weather', input: '{}' }],
+      reasoning: [{ type: 'thinking' }],
+    });
+    expect(messages.at(-1)).toMatchObject({
+      role: 'tool',
+      toolCallId: 'call-1',
+      content: '{"t":21}',
+    });
+  });
+});

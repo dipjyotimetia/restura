@@ -74,4 +74,20 @@ describe('desktopBatchTransport', () => {
     aiLab.batchStatus.mockResolvedValue({ ok: false, error: 'Provider 401: bad key' });
     await expect(t?.status('b1', signal)).rejects.toThrow('Provider 401: bad key');
   });
+
+  it('sends tools without effort, redaction on, and no base URL by default', async () => {
+    const tools = [{ name: 'f', description: 'd', inputSchema: { type: 'object' } }];
+    const t = desktopBatchTransport(cfg({ provider: 'openai' }), 'gpt', { tools });
+    aiLab.batchSubmit.mockResolvedValue({ ok: true, batchId: 'b2' });
+    await t?.submit([], signal);
+    expect(aiLab.batchSubmit).toHaveBeenCalledWith({
+      provider: 'openai',
+      apiKeyHandleId: 'key-1',
+      model: 'gpt',
+      rawMode: false,
+      tools,
+      requests: [],
+    });
+  });
 });
+

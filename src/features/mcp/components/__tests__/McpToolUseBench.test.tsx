@@ -170,4 +170,67 @@ describe('McpToolUseBench', () => {
     unmount();
     expect(seen?.aborted).toBe(true);
   });
+
+  it('reports calls without a tool, non-JSON arguments, failed calls and a known cost', async () => {
+    const usage = { promptTokens: 10, completionTokens: 5, estimatedCostUSD: 0.001 };
+    let release: () => void = () => undefined;
+    const complete = vi.fn(async (req: { tools?: unknown[]; prompt: string }) => {
+      if (!req.tools) {
+        return reply({
+          text: JSON.stringify({
+            probes: [
+              { tool: 'a', request: 'Say hi' },
+              { tool: 'b', request: 'Run b' },
+              { tool: 'c', request: 'Run c' },
+            ],
+          }),
+        });
+      }
+      if (req.prompt === 'Say hi') return reply({ text: 'hi', usage });
+      if (req.prompt === 'Run b') {
+        await new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        return reply({ toolCalls: [{ id: '1', name: 'b', input: 'not json' }], usage });
+      }
+      throw 'provider offline';
+    });
+    render(
+      <McpToolUseBench tools={[tool('a'), tool('b'), tool('c')]} makeModel={() => ({ complete })} />
+    );
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    await screen.findByText('Say hi');
+    fireEvent.click(screen.getByRole('button', { name: /score 3 probes/i }));
+    await screen.findByText('2 / 3');
+    release();
+    const report = await screen.findByTestId('tool-use-report');
+    expect(report).toHaveTextContent('(1 of 2 scored, 1 not scored)');
+    expect(report).toHaveTextContent('1 answered without calling a tool.');
+    expect(report).toHaveTextContent('about $0.0020');
+    expect(report).toHaveTextContent('arguments are not JSON');
+    expect(report).toHaveTextContent('provider offline');
+  });
+
+  it('shows a non-Error failure while writing probes', async () => {
+    const complete = vi.fn(async () => Promise.reject('quota exceeded'));
+    render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
+    expect(screen.getByRole('button', { name: /write probes/i })).toBeDisabled();
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    await waitFor(() => expect(screen.getByRole('alert')).toHaveTextContent('quota exceeded'));
+  });
+
+  it('shows a dash for rates with nothing scored', async () => {
+    const complete = vi.fn(async (req: { tools?: unknown[] }) => {
+      if (!req.tools) return reply({ text: '{"probes":[{"tool":"a","request":"Do a"}]}' });
+      throw new Error('down');
+    });
+    render(<McpToolUseBench tools={[tool('a')]} makeModel={() => ({ complete })} />);
+    fireEvent.click(screen.getByText('pick model'));
+    fireEvent.click(screen.getByRole('button', { name: /write probes/i }));
+    fireEvent.click(await screen.findByRole('button', { name: /score 1 probes/i }));
+    const report = await screen.findByTestId('tool-use-report');
+    expect(report).toHaveTextContent('– picked the right tool (0 of 0 scored, 1 not scored)');
+  });
 });

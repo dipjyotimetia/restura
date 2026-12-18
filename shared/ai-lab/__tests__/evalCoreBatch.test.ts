@@ -229,3 +229,37 @@ describe('runEvalCore in batch mode', () => {
     ).rejects.toThrow(/latency/);
   });
 });
+
+describe('runEvalCore batch options', () => {
+  it('passes tools and effort to the batch and uses the default poll delay when unset', async () => {
+    const t = transport({ submit: async () => Promise.reject('offline') });
+    const data = input(t, {
+      models: [batched, { providerConfigId: 'gone', model: 'x' }],
+      effort: 'low',
+      tools: [{ name: 'f', description: 'd', inputSchema: { type: 'object' } }],
+    });
+    const batch = vi.fn(data.port.batch);
+    data.port = { ...data.port, has: (m) => m.providerConfigId !== 'gone', batch };
+    delete data.port.batchPollMs;
+    const cells = await runEvalCore(data, () => undefined, new AbortController().signal);
+    expect(batch).toHaveBeenCalledTimes(1);
+    expect(batch).toHaveBeenCalledWith(batched, {
+      tools: [{ name: 'f', description: 'd', inputSchema: { type: 'object' } }],
+      effort: 'low',
+    });
+    expect(cells.filter((c) => c.modelRef === batched).map((c) => c.error)).toEqual([
+      'Batch failed: offline',
+      'Batch failed: offline',
+    ]);
+  });
+
+  it('returns nothing to batch for an empty dataset', async () => {
+    const t = transport();
+    await runEvalCore(
+      input(t, { dataset: { cases: [] } }),
+      () => undefined,
+      new AbortController().signal
+    );
+    expect(t.submit).not.toHaveBeenCalled();
+  });
+});

@@ -109,3 +109,21 @@ describe('sweepEffortsFor', () => {
     expect(sweepEffortsFor(['gemini', 'ollama', undefined])).toEqual([]);
   });
 });
+
+describe('buildEffortSweep edges', () => {
+  it('keeps the newer run whichever order runs come in, and labels unknown models by key', () => {
+    const sweep = buildEffortSweep(
+      [
+        run('r9', 'low', [cell('b', true, 0.01)], { modelLabels: undefined }),
+        run('r2', 'low', [cell('b', false, 0.01)]),
+        run('r5', 'high', [{ ...cell('b', false, null), notEvaluated: true }]),
+      ],
+      'cfg'
+    );
+    expect(sweep.points.map((p) => [p.effort, p.runId, p.label, p.passRate, p.cells])).toEqual([
+      ['low', 'r9', 'p:b', 1, 1],
+      ['high', 'r5', 'p:b', 0, 0],
+    ]);
+    expect(sweep.axis).toBe('tokens');
+  });
+});

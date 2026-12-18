@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { useAiChatStore } from '@/features/ai/store';
 import { useAiLabStore } from '../../store/useAiLabStore';
 import { ProviderManager } from '../ProviderManager';
 
@@ -15,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   toastError: vi.fn(),
   toastSuccess: vi.fn(),
   toastWarning: vi.fn(),
+  toastInfo: vi.fn(),
   electronApi: {
     secrets: { store: vi.fn(), delete: vi.fn() },
   },
@@ -36,6 +38,7 @@ vi.mock('sonner', () => ({
     error: mocks.toastError,
     success: mocks.toastSuccess,
     warning: mocks.toastWarning,
+    info: mocks.toastInfo,
   },
 }));
 
@@ -265,5 +268,24 @@ describe('ProviderManager capability overrides', () => {
     expect(
       screen.queryByRole('checkbox', { name: 'I assert this provider runs locally at zero cost' })
     ).not.toBeInTheDocument();
+  });
+});
+
+describe('ProviderManager assistant provider sync', () => {
+  it('tells the user when the provider the assistant shared is removed', async () => {
+    seedProvider();
+    useAiChatStore.setState({
+      sharedProvider: {
+        labConfigId: 'removed',
+        label: 'Old',
+        provider: 'openai',
+        model: 'm',
+      },
+    } as never);
+    render(<ProviderManager />);
+    await waitFor(() => expect(useAiChatStore.getState().sharedProvider).toBeNull());
+    expect(mocks.toastInfo).toHaveBeenCalledWith(
+      'The assistant went back to its own provider settings.'
+    );
   });
 });

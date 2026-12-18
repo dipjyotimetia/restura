@@ -22,7 +22,7 @@ vi.mock('@/features/ai-lab/lib/llmClient', () => ({
   testConnection: vi.fn(),
 }));
 
-import { runEval } from '../evalRunner';
+import { desktopEvalPort, runEval } from '../evalRunner';
 
 const PROVIDER: AiLabProviderConfig = {
   id: 'p1',
@@ -574,4 +574,57 @@ describe('runEval', () => {
       expect(cells[0]?.scores[0]).toMatchObject({ kind: 'pairwise', passed: true });
     }
   );
+});
+
+describe('desktopEvalPort', () => {
+  const ref = { providerConfigId: 'p1', model: 'gpt-4o' };
+  const gone = { providerConfigId: 'gone', model: 'x' };
+
+  it('passes effort and a response schema through, and refuses a removed provider', async () => {
+    mockComplete.mockResolvedValueOnce({ ok: true, text: 'ok', toolCalls: [] });
+    const port = desktopEvalPort({ p1: PROVIDER });
+    const schema = { name: 'verdict', schema: { type: 'object' } };
+    await port.complete(ref, [], {
+      effort: 'high',
+      responseSchema: schema,
+      signal: new AbortController().signal,
+    } as never);
+    expect(mockComplete).toHaveBeenLastCalledWith(
+      expect.objectContaining({ effort: 'high', responseSchema: schema }),
+      expect.anything()
+    );
+    expect(() => port.complete(gone, [], {} as never)).toThrow('provider config not found');
+    expect(port.provider?.(ref)).toBe('openai');
+  });
+
+  it('prices only known providers and offers no batch for a removed one', () => {
+    const port = desktopEvalPort({ p1: PROVIDER });
+    const usage = { promptTokens: 1, completionTokens: 1, estimatedCostUSD: 0.5 };
+    expect(port.cost(ref, usage)).toBe(0.5);
+    expect(port.cost(gone, usage)).toBeNull();
+    expect(port.batch?.(gone, {})).toBeUndefined();
+  });
+
+  it('runs live with the effort when batch mode has no desktop bridge', async () => {
+    mockComplete.mockResolvedValue(result('capital'));
+    const cells = await runEval(
+      {
+        prompt: PROMPT,
+        dataset: DATASET,
+        models: [ref],
+        scorers: [{ id: 's', kind: 'contains', needle: 'capital' }],
+        providers: { p1: PROVIDER },
+        concurrency: 1,
+        effort: 'medium',
+        batch: true,
+      },
+      () => undefined,
+      new AbortController().signal
+    );
+    expect(cells).toHaveLength(2);
+    expect(mockComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ effort: 'medium' }),
+      expect.anything()
+    );
+  });
 });

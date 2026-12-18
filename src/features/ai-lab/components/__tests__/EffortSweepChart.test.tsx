@@ -52,3 +52,23 @@ describe('EffortSweepChart', () => {
     expect(container).toBeEmptyDOMElement();
   });
 });
+
+describe('EffortSweepChart edges', () => {
+  it('draws a free sweep on a cost axis, and nothing for one effort', () => {
+    const { container, rerender } = render(
+      <EffortSweepChart
+        sweep={{
+          efforts: ['low', 'high'],
+          axis: 'cost',
+          points: [point('low', 1, 0), point('high', 1, null)],
+        }}
+      />
+    );
+    expect(container.querySelector('svg')).not.toBeNull();
+    expect(screen.getAllByText('$0.0000').length).toBeGreaterThan(0);
+    rerender(
+      <EffortSweepChart sweep={{ efforts: ['low'], axis: 'cost', points: [point('low', 1, 0)] }} />
+    );
+    expect(container.innerHTML).toBe('');
+  });
+});

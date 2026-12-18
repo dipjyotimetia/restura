@@ -218,4 +218,17 @@ describe('CollectionRunDetail', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
+
+  it('treats the later-started run as the newer one, lists setup changes and caps the list', () => {
+    const many = Array.from({ length: 14 }, (_, i) => req({ itemId: `r${i}`, itemName: `R${i}` }));
+    const later = run(many, { id: 'later', startedAt: 10, iterations: 2, outcome: 'aborted' });
+    const earlier = run([], { id: 'earlier', startedAt: 5 });
+    // The run on screen started first: the comparison run is the newer one.
+    render(<CollectionRunDetail run={earlier} onClose={vi.fn()} comparisonRun={later} />);
+    const summary = screen.getByRole('region', { name: 'What changed between the runs' });
+    expect(summary.textContent).toContain('Iterations changed: 1 → 2.');
+    expect(summary.textContent).toContain('The newer run was stopped before it finished.');
+    expect(summary.textContent).toContain('…and 2 more changes below.');
+    expect(summary.textContent).toContain('ran only in the newer run');
+  });
 });

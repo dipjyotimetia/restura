@@ -107,4 +107,38 @@ describe('effort sweep', () => {
     expect(mockRunEval).not.toHaveBeenCalled();
     expect(result.current.sweepRemaining).toBe(0);
   });
+
+  it('ignores an empty sweep and a sweep while a run is going', async () => {
+    let release: () => void = () => {};
+    mockRunEval.mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          release = () => resolve([CELL]);
+        })
+    );
+    const { result } = renderHook(() => useEvalRun());
+    act(() => result.current.startSweep(seedConfig(), []));
+    expect(mockRunEval).not.toHaveBeenCalled();
+    act(() => result.current.startSweep({ ...seedConfig(), batch: true }, ['low']));
+    await waitFor(() => expect(mockRunEval).toHaveBeenCalledTimes(1));
+    expect(mockRunEval.mock.calls[0]?.[0]).toMatchObject({ batch: true, effort: 'low' });
+    expect(Object.values(useEvalRunStore.getState().runs)[0]).toMatchObject({ batched: true });
+    act(() => result.current.startSweep(seedConfig(), ['high']));
+    act(() => release());
+    await waitFor(() => expect(result.current.running).toBe(false));
+    expect(mockRunEval).toHaveBeenCalledTimes(1);
+  });
+
+  it('drops the rest of the sweep when the next run cannot start', async () => {
+    mockRunEval.mockImplementation(async () => {
+      // The prompt is deleted while the first run is going.
+      useAiLabStore.setState({ prompts: {} });
+      return [CELL];
+    });
+    const { result } = renderHook(() => useEvalRun());
+    act(() => result.current.startSweep(seedConfig(), ['low', 'medium', 'high']));
+    await waitFor(() => expect(result.current.running).toBe(false));
+    expect(mockRunEval).toHaveBeenCalledTimes(1);
+    expect(result.current.sweepRemaining).toBe(0);
+  });
 });
