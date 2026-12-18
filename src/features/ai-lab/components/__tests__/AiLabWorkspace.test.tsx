@@ -126,3 +126,18 @@ describe('AiLabWorkspace tab shortcuts', () => {
     }
   });
 });
+
+describe('AiLabWorkspace first-run checklist', () => {
+  it('lists the getting-started steps and opens Models from the first one', () => {
+    useAiLabUiStore.setState({ tab: 'playground' });
+    render(
+      <MemoryRouter>
+        <AiLabWorkspace />
+      </MemoryRouter>
+    );
+    const section = screen.getByRole('region', { name: 'Getting started' });
+    expect(section.textContent).toContain('0/4');
+    fireEvent.click(screen.getByRole('button', { name: /Add a model/ }));
+    expect(useAiLabUiStore.getState().tab).toBe('providers');
+  });
+});

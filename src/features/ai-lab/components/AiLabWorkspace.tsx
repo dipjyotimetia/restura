@@ -3,6 +3,7 @@ import {
   BarChart3,
   Bot,
   Database,
+  Download,
   FlaskConical,
   Gauge,
   PlaySquare,
@@ -11,6 +12,7 @@ import {
 } from 'lucide-react';
 import { useEffect, useMemo } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { DESKTOP_RELEASES_URL } from '@/components/shared/WebNativeDownloadBanner';
 import { Button } from '@/components/ui/button';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { isModalOpen } from '@/lib/shared/modal';
@@ -24,6 +26,7 @@ import { AgentWorkbench } from './AgentWorkbench';
 import { Arena } from './Arena';
 import { DatasetEditor } from './DatasetEditor';
 import { EvalBuilder } from './EvalBuilder';
+import { FirstRunChecklist } from './FirstRunChecklist';
 import { Playground } from './Playground';
 import { ProviderManager } from './ProviderManager';
 import { ReportView } from './ReportView';
@@ -62,6 +65,7 @@ export default function AiLabWorkspace() {
   const setTab = useAiLabUiStore((state) => state.setTab);
   const providers = useAiLabStore((state) => state.providers);
   const datasetCount = useAiLabStore((state) => Object.keys(state.datasets).length);
+  const recentModelCount = useAiLabStore((state) => state.recentModelKeys.length);
   const evalRuns = useEvalRunStore((state) => state.runs);
   const runReports = useAiLabStore((state) => state.runReports);
   const arenaRuns = useArenaStore((state) => state.runs);
@@ -208,6 +212,18 @@ export default function AiLabWorkspace() {
               })}
             </div>
 
+            <div className="max-[1000px]:hidden">
+              <FirstRunChecklist
+                steps={[
+                  { label: 'Add a model', done: modelCount > 0, tab: 'providers' },
+                  { label: 'Run a prompt', done: recentModelCount > 0, tab: 'playground' },
+                  { label: 'Save a dataset', done: datasetCount > 0, tab: 'datasets' },
+                  { label: 'Run an eval', done: runCount > 0, tab: 'evals' },
+                ]}
+                onOpen={setTab}
+              />
+            </div>
+
             <div className="mt-auto border-t border-sp-line px-2 pt-2 max-[1000px]:hidden">
               <div className="text-sp-11 font-semibold text-sp-dim">Now viewing</div>
               <div className="mt-1 text-sp-11 font-medium text-sp-text">{current.label}</div>
@@ -265,8 +281,21 @@ function DesktopOnly() {
       <FlaskConical className="h-10 w-10 text-sp-dim" />
       <h2 className="text-lg font-semibold text-sp-text">AI Lab is a desktop-only feature</h2>
       <p className="max-w-md text-sp-13 text-sp-muted">
-        Testing local LLMs and keychain-backed providers requires Restura&apos;s desktop app.
+        Model calls need provider keys kept in your OS keychain and direct access to local runtimes,
+        which a browser tab cannot give. The desktop app adds:
       </p>
+      <ul className="max-w-md list-disc space-y-0.5 pl-5 text-left text-sp-13 text-sp-muted">
+        <li>a Playground that compares models side by side</li>
+        <li>datasets, evals with LLM judges, and an Arena leaderboard</li>
+        <li>agent suites that call your saved requests and MCP servers</li>
+        <li>local models through Ollama and other OpenAI-compatible runtimes</li>
+      </ul>
+      <Button asChild size="sm" className="mt-1">
+        <a href={DESKTOP_RELEASES_URL} target="_blank" rel="noopener noreferrer">
+          <Download className="mr-1.5 h-3.5 w-3.5" aria-hidden />
+          Download the desktop app
+        </a>
+      </Button>
     </div>
   );
 }
