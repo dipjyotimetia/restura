@@ -19,6 +19,7 @@ function run(
 ): Decision {
   const env = { ...process.env, ...opts.env };
   if (!opts.env?.RESTURA_ALLOW_ADMIN) delete env.RESTURA_ALLOW_ADMIN;
+  if (!opts.env?.RESTURA_ALLOW_DISCARD) delete env.RESTURA_ALLOW_DISCARD;
   const input =
     opts.raw ??
     JSON.stringify({
@@ -114,6 +115,126 @@ describe('guard-bash hook: gh pr merge --admin', () => {
       expect(run(cmd).denied).toBe(false);
     }
   );
+});
+
+describe('guard-bash hook: discarding uncommitted work', () => {
+  it.each([
+    'git reset --hard',
+    'git reset --hard origin/main',
+    'git checkout -- src/a.ts',
+    'git checkout HEAD -- src/a.ts',
+    'git checkout .',
+    'git checkout -f main',
+    'git switch --discard-changes main',
+    'git switch -f main',
+    'git restore src/a.ts',
+    'git restore .',
+    'git restore --source=HEAD~1 src/a.ts',
+    'git restore --staged --worktree src/a.ts',
+    'git restore -SW src/a.ts',
+    'git clean -fd',
+    'git clean -xfd',
+    'git stash drop',
+    'git stash drop stash@{1}',
+    'git stash clear',
+    'git stash -q drop',
+    'git reset --har',
+    'git checkout --ours src/a.ts',
+    'git checkout -p',
+    'git checkout -qf main',
+    'git checkout -fb x',
+    'git switch -qf main',
+    'git clean -fd -e -n',
+    'git worktree remove --force .claude/worktrees/a',
+    'git worktree remove -f x',
+    "git checkout '*.ts'",
+    "git checkout ':(glob)**/*.ts'",
+    'git checkout --fo main',
+    'git checkout --ou src/a.ts',
+    'git clean -fd --exclude -n',
+    'git switch -t -f origin/main',
+    'git -C sub reset --hard',
+    'npm test && git checkout -- .',
+    "sh -c 'git checkout -- .'",
+    'bash -c "git clean -fdx"',
+  ])('denies %j', (cmd) => {
+    const d = run(cmd);
+    expect(d.denied).toBe(true);
+    expect(d.reason).toContain('git stash push -- <path>');
+    expect(d.reason).toContain('RESTURA_ALLOW_DISCARD=1');
+  });
+
+  it.each([
+    'git reset',
+    'git reset --soft HEAD~1',
+    'git reset HEAD src/a.ts',
+    'git checkout main',
+    'git checkout -b feat/x',
+    'git checkout -',
+    'git checkout main --',
+    'git checkout -b feat/x origin/main',
+    'git switch -c feat/x origin/main',
+    'git worktree remove .claude/worktrees/a',
+    'git clean -n -e foo',
+    'git checkout main 2>/dev/null',
+    'git checkout main 2>&1 | tail -5',
+    'git checkout -q main >/dev/null 2>&1',
+    'git checkout main > /dev/null',
+    'git checkout main </dev/null',
+    'git checkout main &>/dev/null',
+    'RESTURA_ALLOW_DISCARD=1 bash -c "git reset --hard"',
+    'git switch main',
+    'git switch -c feat/x',
+    'git restore --staged src/a.ts',
+    'git restore -S src/a.ts',
+    'git clean -n',
+    'git clean -fdn',
+    'git clean --dry-run -fd',
+    'git stash',
+    'git stash push -- src/a.ts',
+    'git stash pop',
+    'git stash list',
+    'echo "git reset --hard"',
+  ])('allows %j', (cmd) => {
+    expect(run(cmd).denied).toBe(false);
+  });
+
+  it('allows with inline env override', () => {
+    expect(run('RESTURA_ALLOW_DISCARD=1 git checkout -- src/a.ts').denied).toBe(false);
+  });
+
+  it('inline override only applies to its own segment', () => {
+    expect(run('RESTURA_ALLOW_DISCARD=1 echo ok && git reset --hard').denied).toBe(true);
+  });
+
+  it('allows with process env override', () => {
+    expect(run('git clean -fd', { env: { RESTURA_ALLOW_DISCARD: '1' } }).denied).toBe(false);
+  });
+
+  it('treats a lone checkout word that exists on disk as a path', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guard-discard-'));
+    writeFileSync(join(dir, 'a.ts'), '');
+    mkdirSync(join(dir, 'docs'));
+    expect(run('git checkout a.ts', { cwd: dir }).denied).toBe(true);
+    expect(run('git checkout main', { cwd: dir }).denied).toBe(false);
+    // A folder with no branch of that name is a path; trailing `/` and `:` magic always are.
+    expect(run('git checkout docs', { cwd: dir }).denied).toBe(true);
+    expect(run('git checkout docs/', { cwd: dir }).denied).toBe(true);
+    expect(run('git checkout :/docs', { cwd: dir }).denied).toBe(true);
+    expect(run('git checkout :!docs', { cwd: dir }).denied).toBe(true);
+  });
+
+  it('allows checking out a branch that shares its name with a folder', () => {
+    const dir = mkdtempSync(join(tmpdir(), 'guard-discard-branch-'));
+    const git = (...args: string[]) =>
+      execFileSync('git', ['-C', dir, ...args], { stdio: 'ignore' });
+    git('init', '-q', '-b', 'main');
+    git('-c', 'user.email=t@t', '-c', 'user.name=t', 'commit', '-q', '--allow-empty', '-m', 'x');
+    git('branch', 'docs');
+    mkdirSync(join(dir, 'docs'));
+    expect(run('git checkout docs', { cwd: dir }).denied).toBe(false);
+    expect(run('git checkout docs/', { cwd: dir }).denied).toBe(true);
+  });
 });
 
 describe('guard-bash hook: push / PR from worktrees', () => {

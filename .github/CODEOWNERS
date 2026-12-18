@@ -22,6 +22,10 @@
 /scripts/verify-electron-signature.mjs   @dipjyotimetia
 /scripts/release-version.mjs             @dipjyotimetia
 /scripts/verify-toolchain.mjs            @dipjyotimetia
+/scripts/merge-lane.mjs                  @dipjyotimetia
+/scripts/verify-changed.mjs              @dipjyotimetia
+/scripts/architecture.config.mts         @dipjyotimetia
+/scripts/cloud-setup.sh                  @dipjyotimetia
 /vendor/                                 @dipjyotimetia
 
 # Agent configuration: hooks, skills and settings run on contributors'

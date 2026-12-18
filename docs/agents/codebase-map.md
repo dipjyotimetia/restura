@@ -17,7 +17,7 @@ One line per top-level folder. Folders marked ★ have their own `AGENTS.md`/`CL
 | `echo/`, `echo-local/` | Echo test server (Worker) and the local protocol stack used by e2e |
 | `scripts/` | Build, gate and eval tooling (`scripts/architecture.config.mts` holds the invariant ratchets) |
 | `evals/` | Harness, routing and build evals (ADR 0033) |
-| `.claude/`, `.agents/` | Agent harness: hooks, settings, subagents, skills (`.claude/skills` links into `.agents/skills`) |
+| `.claude/`, `.agents/` | Agent harness: hooks, settings, subagents, skills (`.claude/skills` links into `.agents/skills`). Personal and cloud settings: [claude-code-setup.md](claude-code-setup.md) |
 | `vendor/` | Vendored OpenCollection and Postman schemas, the inputs to type generators |
 | `public/`, `site/` | Static assets and headers for the web app, and the landing page |
 
