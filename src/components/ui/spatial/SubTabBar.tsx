@@ -111,8 +111,16 @@ export function SubTabBar<T extends string>({
     } catch {
       ro = null; // jsdom stubs ResizeObserver with a non-constructible mock
     }
-    return () => ro?.disconnect();
-  }, [right, tabs]);
+    // Tab labels, counts and the right-hand controls change without a resize.
+    const mo = new MutationObserver(measure);
+    const watch = { childList: true, subtree: true, characterData: true };
+    mo.observe(tabsEl, watch);
+    mo.observe(rightEl, watch);
+    return () => {
+      ro?.disconnect();
+      mo.disconnect();
+    };
+  }, []);
 
   // Keep the selected tab visible when the row overflows (e.g. "Timeline"
   // cropped behind the body-format controls). `nearest` avoids jumps when the
