@@ -105,10 +105,7 @@ export async function mcpToolDefinitionHash(tool: McpToolDescriptor): Promise<st
     inputSchema: tool.inputSchema ?? {},
     annotations: tool.annotations ?? {},
   });
-  const digest = await globalThis.crypto.subtle.digest(
-    'SHA-256',
-    new TextEncoder().encode(canonical)
-  );
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(canonical));
   const hex = [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0'));
   return `sha256:${hex.join('')}`;
 }
