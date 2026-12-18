@@ -24,13 +24,11 @@ describe('renderer Arazzo dispatcher', () => {
       'c'
     );
     if (!imported.ok) throw new Error(imported.error);
-    const runHttp = vi
-      .fn()
-      .mockResolvedValue({
-        status: 201,
-        headers: { 'content-type': 'application/json' },
-        body: '{"orderId":"o-1"}',
-      });
+    const runHttp = vi.fn().mockResolvedValue({
+      status: 201,
+      headers: { 'content-type': 'application/json' },
+      body: '{"orderId":"o-1"}',
+    });
     const result = await executeArazzoWorkflow({
       document: imported.stored.document,
       sources: imported.stored.sources,
