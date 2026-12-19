@@ -47,6 +47,20 @@ function download(stored: ArazzoStoredDocument, format: 'yaml' | 'json') {
   URL.revokeObjectURL(url);
 }
 
+/**
+ * Stable React keys for lists that may repeat an entry (a retried or goto'd
+ * step, two issues at one path): the base key plus its occurrence count.
+ */
+export function occurrenceKeys<T>(items: readonly T[], base: (item: T) => string): [string, T][] {
+  const seen = new Map<string, number>();
+  return items.map((item) => {
+    const key = base(item);
+    const count = seen.get(key) ?? 0;
+    seen.set(key, count + 1);
+    return [`${key}#${count}`, item];
+  });
+}
+
 /** `name=url` lines → server overrides. */
 export function parseServerLines(text: string): Record<string, string> {
   const out: Record<string, string> = {};
@@ -75,20 +89,22 @@ function IssuesDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClo
           <p className="text-sm text-muted-foreground">No issues.</p>
         ) : (
           <ul className="max-h-96 space-y-2 overflow-auto text-sm" aria-label="Arazzo issues">
-            {issues.map((issue, index) => (
-              <li key={`${issue.code}-${issue.path}-${index}`} className="rounded border p-2">
-                <div
-                  className={
-                    issue.severity === 'error' ? 'font-medium text-destructive' : 'font-medium'
-                  }
-                >
-                  {issue.severity === 'error' ? 'Error' : 'Warning'} · {issue.code}
-                  {issue.workflowId ? ` · ${issue.workflowId}` : ''}
-                </div>
-                <div className="font-mono text-xs text-muted-foreground">{issue.path}</div>
-                <div>{issue.message}</div>
-              </li>
-            ))}
+            {occurrenceKeys(issues, (issue) => `${issue.code}|${issue.path}`).map(
+              ([key, issue]) => (
+                <li key={key} className="rounded border p-2">
+                  <div
+                    className={
+                      issue.severity === 'error' ? 'font-medium text-destructive' : 'font-medium'
+                    }
+                  >
+                    {issue.severity === 'error' ? 'Error' : 'Warning'} · {issue.code}
+                    {issue.workflowId ? ` · ${issue.workflowId}` : ''}
+                  </div>
+                  <div className="font-mono text-xs text-muted-foreground">{issue.path}</div>
+                  <div>{issue.message}</div>
+                </li>
+              )
+            )}
           </ul>
         )}
       </DialogContent>
@@ -201,14 +217,16 @@ function RunResult({ result }: { result: ArazzoExecutionResult }) {
         {result.error ? ` — ${result.error}` : ''}
       </div>
       <ul className="max-h-48 space-y-1 overflow-auto">
-        {result.steps.map((step, index) => (
-          <li key={`${step.workflowId}-${step.stepId}-${index}`} className="font-mono text-xs">
-            {step.status === 'success' ? '✓' : '✗'} {'  '.repeat(step.depth)}
-            {step.workflowId}/{step.stepId} [{step.kind}]
-            {step.response ? ` ${step.response.statusCode}` : ''}
-            {step.error ? ` — ${step.error}` : ''}
-          </li>
-        ))}
+        {occurrenceKeys(result.steps, (step) => `${step.workflowId}/${step.stepId}`).map(
+          ([key, step]) => (
+            <li key={key} className="font-mono text-xs">
+              {step.status === 'success' ? '✓' : '✗'} {'  '.repeat(step.depth)}
+              {step.workflowId}/{step.stepId} [{step.kind}]
+              {step.response ? ` ${step.response.statusCode}` : ''}
+              {step.error ? ` — ${step.error}` : ''}
+            </li>
+          )
+        )}
       </ul>
       {Object.keys(result.outputs).length > 0 ? (
         <pre className="max-h-32 overflow-auto rounded bg-muted p-2 text-xs">
