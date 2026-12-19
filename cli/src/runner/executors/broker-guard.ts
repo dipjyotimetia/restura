@@ -1,5 +1,7 @@
 import { lookup } from 'node:dns/promises';
 import { connect, isIP, type Socket, type TcpNetConnectOpts } from 'node:net';
+import { type ArazzoBrokerLogin, findBrokerLogin } from '@shared/arazzo/broker-login';
+import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { assertResolvedAddressAllowed, validateURL } from '@shared/protocol/url-validation';
 import { guardedLookup } from '../undiciFetcher';
 
@@ -17,6 +19,36 @@ import { guardedLookup } from '../undiciFetcher';
 export interface BrokerPolicy {
   allowLocalhost: boolean;
   allowPrivateIps?: boolean;
+  /** `--broker-auth` logins keyed by `<source>.<server>` or `<source>`. */
+  logins?: Readonly<Record<string, CliBrokerLogin>>;
+}
+
+/** A `--broker-auth` login: the password is read from `passwordEnv` when the broker is dialled. */
+export interface CliBrokerLogin extends ArazzoBrokerLogin {
+  passwordEnv: string;
+}
+
+/** The login for `target` with its password, or undefined when none was given. */
+export function brokerCredentials(
+  target: ArazzoMessageTarget,
+  policy: BrokerPolicy,
+  env: NodeJS.ProcessEnv = process.env
+): (ArazzoBrokerLogin & { password: string }) | undefined {
+  const found = findBrokerLogin(policy.logins, target);
+  if (!found) return undefined;
+  const variable = found.login.passwordEnv;
+  const password = env[variable];
+  if (password === undefined || password === '') {
+    // Names the variable, never a value.
+    throw new Error(
+      `Broker login '${found.key}' reads its password from the environment variable ${variable}, which is not set.`
+    );
+  }
+  return {
+    username: found.login.username,
+    ...(found.login.mechanism ? { mechanism: found.login.mechanism } : {}),
+    password,
+  };
 }
 
 const SCHEMES = ['kafka:', 'kafkas:', 'mqtt:', 'mqtts:'];

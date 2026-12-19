@@ -10,6 +10,7 @@ import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import {
   assertBrokerUrlAllowed,
   type BrokerPolicy,
+  brokerCredentials,
   guardedBrokerSocketFactory,
 } from './broker-guard';
 
@@ -25,7 +26,17 @@ const CONNECT_TIMEOUT_MS = 10_000;
 async function clientOptions(target: ArazzoMessageTarget, policy: BrokerPolicy) {
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
   const secure = url.protocol === 'kafkas:';
+  const login = brokerCredentials(target, policy);
   return {
+    ...(login
+      ? {
+          sasl: {
+            mechanism: login.mechanism ?? 'PLAIN',
+            username: login.username,
+            password: login.password,
+          },
+        }
+      : {}),
     clientId: 'restura-arazzo',
     bootstrapBrokers: [url.host],
     connectTimeout: CONNECT_TIMEOUT_MS,

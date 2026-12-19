@@ -15,7 +15,7 @@ import type { LoadedRequest, LoadedRequestOf } from './collectionLoader';
 import { sendKafkaMessage, subscribeKafka } from './executors/arazzo-kafka';
 import { sendMqttMessage, subscribeMqtt } from './executors/arazzo-mqtt';
 import { subscribeSse } from './executors/arazzo-sse';
-import type { BrokerPolicy } from './executors/broker-guard';
+import type { BrokerPolicy, CliBrokerLogin } from './executors/broker-guard';
 import { executeHttp } from './executors/http';
 import type { ExecuteOptions, ExecuteOutcome } from './executors/types';
 
@@ -30,6 +30,8 @@ export interface ArazzoRunOptions {
   inputs: Record<string, unknown>;
   serverOverrides?: Record<string, string>;
   sourceOverrides?: Record<string, string>;
+  /** `--broker-auth` logins; passwords are read from the environment at dial time. */
+  brokerLogins?: Record<string, CliBrokerLogin>;
   timeoutMs: number;
   allowLocalhost: boolean;
   allowPrivateIps?: boolean;
@@ -142,6 +144,7 @@ function brokerPolicy(options: ArazzoRunOptions): BrokerPolicy {
   return {
     allowLocalhost: options.allowLocalhost,
     ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
+    ...(options.brokerLogins ? { logins: options.brokerLogins } : {}),
   };
 }
 

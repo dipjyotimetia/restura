@@ -89,12 +89,17 @@ describe.skipIf(!LIVE)('Arazzo cross-protocol workflow on live brokers', () => {
     );
     await observer.subscribeAsync('shop/shipments/requested', { qos: 1 });
     try {
+      process.env.ARAZZO_LIVE_MQTT_PASS ??= 'live-only';
       const outcome = await runArazzoWorkflow(join(FIXTURES, 'cross-protocol.arazzo.yaml'), {
         inputs: { sku: 'SKU-LIVE', quantity: 3 },
         serverOverrides: {
           shopApi: base,
           'shopEvents.kafka': `kafka://${KAFKA}`,
           'shopEvents.mqtt': MQTT,
+        },
+        // The local EMQX accepts any login: this proves the MQTT login reaches CONNECT.
+        brokerLogins: {
+          'shopEvents.mqtt': { username: 'arazzo-live', passwordEnv: 'ARAZZO_LIVE_MQTT_PASS' },
         },
         timeoutMs: 30_000,
         allowLocalhost: true,

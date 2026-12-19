@@ -7,7 +7,7 @@ import {
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { guardedLookup } from '../undiciFetcher';
-import { assertBrokerUrlAllowed, type BrokerPolicy } from './broker-guard';
+import { assertBrokerUrlAllowed, type BrokerPolicy, brokerCredentials } from './broker-guard';
 
 /**
  * MQTT transport for Arazzo message steps (MQTT 5, so `in: header` parameters
@@ -25,8 +25,10 @@ async function connect(
   signal?: AbortSignal
 ): Promise<MqttClient> {
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
+  const login = brokerCredentials(target, policy);
   const mqtt = await import('mqtt');
   const client = mqtt.connect(url.toString(), {
+    ...(login ? { username: login.username, password: login.password } : {}),
     protocolVersion: 5,
     connectTimeout: CONNECT_TIMEOUT_MS,
     reconnectPeriod: 0,

@@ -444,9 +444,9 @@ function validateStep(
     } else if (resolved.target.kind === 'message') {
       if (resolved.target.requiresAuth) {
         warn(
-          'unsupported-broker-auth',
+          'broker-login-required',
           path,
-          'The AsyncAPI server declares security; only unauthenticated and TLS brokers are supported.'
+          'The AsyncAPI server declares security: give it a broker login (desktop: Broker logins; CLI: --broker-auth), or the broker may refuse the connection.'
         );
       }
       if (step.correlationId !== undefined && !resolved.target.correlationLocation) {
