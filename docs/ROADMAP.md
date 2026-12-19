@@ -54,7 +54,7 @@ Pre-request and test scripts in a QuickJS WASM sandbox — memory and time cappe
 
 Expand the safe OWS workflow profile only when each control has a bounded, policy-enforced runtime. The current profile supports sequential, guarded, loop, and recovery controls with typed bindings, timeout/cancellation, and saved HTTP or GraphQL calls. Unsupported transports and inline transport configuration are rejected before execution.
 
-Arazzo 1.0 / 1.1 workflows import, validate, run and export ([#1512](https://github.com/dipjyotimetia/restura/issues/1512), [ADR 0048](adr/0048-arazzo-workflows.md)). HTTP steps run on every target; Kafka and MQTT send / receive and SSE receive steps run on desktop and in the CLI (`restura workflow run <file>`), and web / self-host fail them explicitly. Not yet: broker authentication (SASL, MQTT credentials), XPath criteria, querystring parameters and cross-document workflows.
+Arazzo 1.0 / 1.1 workflows import, validate, run and export ([#1512](https://github.com/dipjyotimetia/restura/issues/1512), [ADR 0048](adr/0048-arazzo-workflows.md)). HTTP steps run on every target; Kafka and MQTT send / receive and SSE receive steps run on desktop and in the CLI (`restura workflow run <file>`), and web / self-host fail them explicitly. Broker logins: Kafka SASL PLAIN / SCRAM and MQTT user name / password (desktop secret store, CLI `--broker-auth`). Not yet: OAUTHBEARER / MSK IAM broker logins, XPath criteria, querystring parameters and cross-document workflows.
 
 ### CLI runner
 

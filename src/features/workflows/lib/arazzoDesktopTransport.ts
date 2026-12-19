@@ -6,13 +6,22 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
+import {
+  kafkaBoundSecretHandleId,
+  kafkaSecretStorageKey,
+  mqttBoundSecretHandleId,
+  mqttSecretStorageKey,
+} from '@shared/protocol/broker-secret-id';
+import { handleSecret, type SecretRef } from '@shared/secrets/secret-ref';
 import { EVENT_PREFIX, eventChannel } from '../../../../electron/shared/channels';
 import type {
   ElectronKafkaAPI,
   ElectronMqttAPI,
   ElectronSseAPI,
+  KafkaAuthIpc,
   MqttMessageEvent,
 } from '../../../../electron/types/electron-api';
+import type { ArazzoDesktopLogin, ArazzoSecretOps } from './arazzoBrokerLogins';
 
 /**
  * Desktop transport for Arazzo message steps. It drives the same Electron
@@ -24,7 +33,8 @@ import type {
  *
  * Kafka receives use browse membership (ListOffsets at the latest offset, no
  * consumer group, no commits), so a run never moves another group's offsets.
- * Unauthenticated and TLS brokers only, as in the CLI.
+ * Broker logins (Kafka SASL, MQTT user name / password) come from
+ * `ArazzoDesktopLogins`: the password is a SecretRef handle resolved in main.
  */
 export interface ArazzoDesktopBridge {
   kafka: Pick<
@@ -93,9 +103,16 @@ function failure(action: string, result: { success: boolean; error?: string }): 
   if (!result.success) throw new Error(`${action} failed: ${result.error ?? 'unknown error'}`);
 }
 
+export interface ArazzoDesktopLogins {
+  /** The login for a broker, if the user saved one (`desktopLoginResolver`). */
+  resolve(target: ArazzoMessageTarget): ArazzoDesktopLogin | undefined;
+  secrets: ArazzoSecretOps;
+}
+
 export function createArazzoDesktopTransport(
   bridge: ArazzoDesktopBridge,
-  newId: () => string = () => crypto.randomUUID()
+  newId: () => string = () => crypto.randomUUID(),
+  logins?: ArazzoDesktopLogins
 ): ArazzoDesktopTransport {
   const cleanups = new Set<() => Promise<void>>();
   const kafkaProducers = new Map<string, Promise<string>>();
@@ -114,20 +131,59 @@ export function createArazzoDesktopTransport(
     if (disposed) throw new Error('The workflow run has ended.');
   };
 
+  /**
+   * Copies a saved password, in main, to the handle bound to this run's
+   * connection (the only one the broker handler accepts for it) and returns
+   * that handle; the copy is deleted when the connection closes.
+   */
+  async function boundPassword(
+    login: ArazzoDesktopLogin,
+    boundKey: string,
+    boundId: string
+  ): Promise<SecretRef | undefined> {
+    if (!login.passwordKey || !logins) return undefined;
+    const { secrets } = logins;
+    track(async () => {
+      await secrets.remove(boundKey);
+    });
+    if (!(await secrets.copy(login.passwordKey, boundKey))) {
+      throw new Error('The saved broker password is missing; enter it again in Broker logins.');
+    }
+    return handleSecret(boundId);
+  }
+
   async function connectKafka(target: ArazzoMessageTarget): Promise<string> {
     const url = brokerUrl(target, ['kafka:', 'kafkas:']);
     const connectionId = `arazzo-${newId()}`;
     const close = track(async () => {
       await bridge.kafka.disconnect({ connectionId });
     });
+    const secure = url.protocol === 'kafkas:';
+    const login = logins?.resolve(target);
+    let auth: KafkaAuthIpc = secure
+      ? { securityProtocol: 'SSL', tls: {} }
+      : { securityProtocol: 'PLAINTEXT' };
+    if (login) {
+      const password = await boundPassword(
+        login,
+        kafkaSecretStorageKey(connectionId, 'sasl-password'),
+        kafkaBoundSecretHandleId(connectionId, 'sasl-password')
+      );
+      if (!password) {
+        throw new Error(
+          `Broker login for ${target.source} has no password; enter one in Broker logins.`
+        );
+      }
+      const sasl = { mechanism: login.mechanism ?? 'PLAIN', username: login.username, password };
+      auth = secure
+        ? { securityProtocol: 'SASL_SSL', sasl, tls: {} }
+        : { securityProtocol: 'SASL_PLAINTEXT', sasl };
+    }
     const result = await bridge.kafka.connect({
       connectionId,
       clientId: 'restura-arazzo',
       bootstrapBrokers: [url.host],
-      auth:
-        url.protocol === 'kafkas:'
-          ? { securityProtocol: 'SSL', tls: {} }
-          : { securityProtocol: 'PLAINTEXT' },
+      auth,
     });
     if (!result.success || disposed) await close();
     failure(`Kafka connect to ${url.host}`, result);
@@ -141,8 +197,18 @@ export function createArazzoDesktopTransport(
     const close = track(async () => {
       await bridge.mqtt.disconnect({ connectionId });
     });
+    const login = logins?.resolve(target);
+    const password = login
+      ? await boundPassword(
+          login,
+          mqttSecretStorageKey(connectionId, 'password'),
+          mqttBoundSecretHandleId(connectionId, 'password')
+        )
+      : undefined;
     const result = await bridge.mqtt.connect({
       connectionId,
+      ...(login ? { username: login.username } : {}),
+      ...(password ? { password } : {}),
       brokerUrl: url.href,
       protocolVersion: 5,
       clientId: '',
@@ -162,11 +228,13 @@ export function createArazzoDesktopTransport(
     target: ArazzoMessageTarget,
     connect: (target: ArazzoMessageTarget) => Promise<string>
   ): Promise<string> {
-    let pending = cache.get(target.serverUrl);
+    // Per server and login, so two logins to one broker never share a connection.
+    const cacheKey = `${target.source}.${target.serverName ?? ''}|${target.serverUrl}`;
+    let pending = cache.get(cacheKey);
     if (!pending) {
       pending = connect(target);
-      cache.set(target.serverUrl, pending);
-      pending.catch(() => cache.delete(target.serverUrl));
+      cache.set(cacheKey, pending);
+      pending.catch(() => cache.delete(cacheKey));
     }
     return pending;
   }

@@ -86,7 +86,7 @@ export const WORKSPACE_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply). The CLI (restura workflow run) does the same with its own clients behind the broker guard (--allow-localhost / --allow-private-ips). Unauthenticated and TLS brokers only. Web and self-host have no broker transport and fail these steps with an explicit error',
+      'Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply); Broker logins (Kafka SASL PLAIN / SCRAM, MQTT user name and password) keep the password in the main-process secret store and send only a handle bound to the run connection. The CLI (restura workflow run) does the same with its own clients behind the broker guard, which also checks every advertised Kafka broker (--allow-localhost / --allow-private-ips; --broker-auth reads passwords from environment variables). Web and self-host have no broker transport and fail these steps with an explicit error',
   },
   'mock.localServer': {
     label: 'Local mock server',

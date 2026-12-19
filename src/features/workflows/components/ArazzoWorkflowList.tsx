@@ -1,7 +1,16 @@
 'use client';
 
 import type { ArazzoExecutionResult } from '@shared/arazzo/executor';
-import { Download, FileCode2, ListChecks, MoreVertical, Play, Square, Trash2 } from 'lucide-react';
+import {
+  Download,
+  FileCode2,
+  KeyRound,
+  ListChecks,
+  MoreVertical,
+  Play,
+  Square,
+  Trash2,
+} from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
@@ -24,7 +33,9 @@ import {
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import { useArazzoWorkflowExecution } from '../hooks/useArazzoWorkflowExecution';
+import { removeArazzoBrokerLogins } from '../lib/arazzoBrokerLogins';
 import { arazzoIssues, exportArazzo } from '../lib/arazzoIO';
+import { ArazzoBrokerLoginsDialog } from './ArazzoBrokerLoginsDialog';
 
 function download(stored: ArazzoStoredDocument, format: 'yaml' | 'json') {
   const file = exportArazzo(stored, format);
@@ -217,6 +228,9 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
   const removeDocument = useArazzoWorkflowStore((state) => state.removeDocument);
   const [running, setRunning] = useState<ArazzoStoredDocument | null>(null);
   const [inspecting, setInspecting] = useState<ArazzoStoredDocument | null>(null);
+  const [loginsFor, setLoginsFor] = useState<string | null>(null);
+  const loginsDocument = documents.find((document) => document.id === loginsFor);
+  const messageSteps = hasCapability('workflows.arazzoMessageSteps');
   const [pendingDelete, setPendingDelete] = useState<ArazzoStoredDocument | null>(null);
 
   if (documents.length === 0) return null;
@@ -270,6 +284,12 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
                     <ListChecks className="mr-2 h-4 w-4" />
                     Validation issues
                   </DropdownMenuItem>
+                  {messageSteps ? (
+                    <DropdownMenuItem onClick={() => setLoginsFor(stored.id)}>
+                      <KeyRound className="mr-2 h-4 w-4" />
+                      Broker logins
+                    </DropdownMenuItem>
+                  ) : null}
                   <DropdownMenuItem onClick={() => download(stored, 'yaml')}>
                     <Download className="mr-2 h-4 w-4" />
                     Export Arazzo YAML
@@ -293,6 +313,9 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
       })}
       {running ? <RunDialog stored={running} onClose={() => setRunning(null)} /> : null}
       {inspecting ? <IssuesDialog stored={inspecting} onClose={() => setInspecting(null)} /> : null}
+      {loginsDocument ? (
+        <ArazzoBrokerLoginsDialog stored={loginsDocument} onClose={() => setLoginsFor(null)} />
+      ) : null}
       <ConfirmDialog
         open={pendingDelete !== null}
         onOpenChange={(open) => {
@@ -304,6 +327,8 @@ export function ArazzoWorkflowList({ collectionId }: { collectionId: string }) {
         variant="destructive"
         onConfirm={() => {
           if (pendingDelete) {
+            // Stored broker passwords go with the document.
+            if (messageSteps) void removeArazzoBrokerLogins(pendingDelete);
             removeDocument(pendingDelete.id);
             toast.success('Arazzo description deleted');
           }

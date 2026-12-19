@@ -2,8 +2,14 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { executeArazzoWorkflow } from '@shared/arazzo/executor';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
+import {
+  kafkaBoundSecretHandleId,
+  mqttBoundSecretHandleId,
+} from '@shared/protocol/broker-secret-id';
+import { handleSecret } from '@shared/secrets/secret-ref';
 import { describe, expect, it, vi } from 'vitest';
 import { createRendererArazzoDispatcher } from '../../hooks/useArazzoWorkflowExecution';
+import { desktopLoginResolver } from '../arazzoBrokerLogins';
 import { type ArazzoDesktopBridge, createArazzoDesktopTransport } from '../arazzoDesktopTransport';
 import { parseArazzoImport } from '../arazzoIO';
 
@@ -221,5 +227,82 @@ describe('desktop Arazzo transport', () => {
     await expect(sending).rejects.toThrow('has ended');
     expect(bridge.mqtt.publish).not.toHaveBeenCalled();
     expect(bridge.mqtt.disconnect).toHaveBeenLastCalledWith({ connectionId: 'arazzo-late' });
+  });
+
+  it('logs in with a saved password copied to the handle bound to the run connection', async () => {
+    const { bridge } = fakeBridge();
+    const copies: [string, string][] = [];
+    const removed: string[] = [];
+    const document = {
+      id: 'doc-1',
+      brokerLogins: {
+        'events.local': { username: 'svc', mechanism: 'SCRAM-SHA-256' as const, hasPassword: true },
+        events: { username: 'device', hasPassword: true },
+      },
+    };
+    const transport = createArazzoDesktopTransport(
+      bridge as unknown as ArazzoDesktopBridge,
+      () => 'run',
+      {
+        resolve: desktopLoginResolver(document),
+        secrets: {
+          copy: async (from, to) => {
+            copies.push([from, to]);
+            return true;
+          },
+          remove: async (key) => {
+            removed.push(key);
+          },
+        },
+      }
+    );
+    await transport.subscribe(target({}));
+    expect(bridge.kafka.connect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: {
+          securityProtocol: 'SASL_PLAINTEXT',
+          sasl: {
+            mechanism: 'SCRAM-SHA-256',
+            username: 'svc',
+            password: handleSecret(kafkaBoundSecretHandleId('arazzo-run', 'sasl-password')),
+          },
+        },
+      })
+    );
+    await transport.send(
+      target({ protocol: 'mqtt', serverName: 'other', serverUrl: 'mqtt://localhost:1883' }),
+      { headers: {}, payload: 1 }
+    );
+    expect(bridge.mqtt.connect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        username: 'device',
+        password: handleSecret(mqttBoundSecretHandleId('arazzo-run', 'password')),
+      })
+    );
+    expect(copies).toEqual([
+      ['arazzo:doc-1:events.local:password', 'kafka:arazzo-run:sasl-password'],
+      ['arazzo:doc-1:events:password', 'mqtt:arazzo-run:password'],
+    ]);
+    // No plaintext anywhere in what crossed the bridge.
+    expect(JSON.stringify(bridge.kafka.connect.mock.calls)).not.toContain('password":"');
+    await transport.dispose();
+    expect(removed.sort()).toEqual(['kafka:arazzo-run:sasl-password', 'mqtt:arazzo-run:password']);
+  });
+
+  it('fails a SASL login whose password was never saved, before connecting', async () => {
+    const { bridge } = fakeBridge();
+    const transport = createArazzoDesktopTransport(
+      bridge as unknown as ArazzoDesktopBridge,
+      () => 'x',
+      {
+        resolve: desktopLoginResolver({
+          id: 'd',
+          brokerLogins: { events: { username: 'svc', hasPassword: false } },
+        }),
+        secrets: { copy: async () => true, remove: async () => undefined },
+      }
+    );
+    await expect(transport.subscribe(target({}))).rejects.toThrow(/no password/);
+    expect(bridge.kafka.connect).not.toHaveBeenCalled();
   });
 });

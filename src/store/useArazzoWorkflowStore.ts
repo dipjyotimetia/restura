@@ -1,3 +1,4 @@
+import type { ArazzoBrokerLogin } from '@shared/arazzo/broker-login';
 import type { ArazzoDocument } from '@shared/arazzo/document';
 import { looksLikeArazzo } from '@shared/arazzo/document';
 import type { ArazzoSources } from '@shared/arazzo/sources';
@@ -20,13 +21,26 @@ export interface ArazzoStoredDocument {
   fileName: string;
   document: ArazzoDocument;
   sources: ArazzoSources;
+  /**
+   * Desktop broker logins keyed by `<source>.<server>`. Only the user name and
+   * SASL mechanism are stored here; the password lives in Electron main's
+   * secret-handle store (`arazzoLoginStorageKey`), never in this row.
+   */
+  brokerLogins?: Record<string, ArazzoStoredBrokerLogin>;
   createdAt: number;
   updatedAt: number;
+}
+
+export interface ArazzoStoredBrokerLogin extends ArazzoBrokerLogin {
+  /** A password is stored in main for this login. */
+  hasPassword: boolean;
 }
 
 interface ArazzoWorkflowState {
   documents: ArazzoStoredDocument[];
   addDocument: (document: ArazzoStoredDocument) => void;
+  /** Sets (or, with `undefined`, removes) one broker login of a document. */
+  setBrokerLogin: (id: string, key: string, login: ArazzoStoredBrokerLogin | undefined) => void;
   removeDocument: (id: string) => void;
   removeDocumentsByCollectionId: (collectionId: string) => void;
 }
@@ -52,6 +66,16 @@ export const useArazzoWorkflowStore = create<ArazzoWorkflowState>()(
     (set) => ({
       documents: [],
       addDocument: (document) => set((state) => ({ documents: [...state.documents, document] })),
+      setBrokerLogin: (id, key, login) =>
+        set((state) => ({
+          documents: state.documents.map((document) => {
+            if (document.id !== id) return document;
+            const brokerLogins = { ...document.brokerLogins };
+            if (login) brokerLogins[key] = login;
+            else delete brokerLogins[key];
+            return { ...document, brokerLogins, updatedAt: Date.now() };
+          }),
+        })),
       removeDocument: (id) =>
         set((state) => ({ documents: state.documents.filter((document) => document.id !== id) })),
       removeDocumentsByCollectionId: (collectionId) =>

@@ -3,6 +3,7 @@ import { executeArazzoWorkflow } from '@shared/arazzo/executor';
 import type { HttpMethod, HttpRequest } from '@shared/types';
 import { useCallback, useRef, useState } from 'react';
 import { protocolRegistry } from '@/features/registry/registry';
+import { brokerSecretOps, desktopLoginResolver } from '@/features/workflows/lib/arazzoBrokerLogins';
 import {
   type ArazzoDesktopTransport,
   createArazzoDesktopTransport,
@@ -81,10 +82,15 @@ export function createRendererArazzoDispatcher(
 }
 
 /** The desktop message transport, or undefined where message steps are unsupported. */
-function desktopMessageTransport(): ArazzoDesktopTransport | undefined {
+function desktopMessageTransport(stored: ArazzoStoredDocument): ArazzoDesktopTransport | undefined {
   if (!hasCapability('workflows.arazzoMessageSteps')) return undefined;
   const api = getElectronAPI();
-  return api ? createArazzoDesktopTransport(api) : undefined;
+  return api
+    ? createArazzoDesktopTransport(api, undefined, {
+        resolve: desktopLoginResolver(stored),
+        secrets: brokerSecretOps,
+      })
+    : undefined;
 }
 
 const runViaRegistry: RunHttp = async (request, signal) => {
@@ -102,7 +108,9 @@ export interface ArazzoRunRequest {
 
 export function useArazzoWorkflowExecution(
   runHttp: RunHttp = runViaRegistry,
-  messageTransport: () => ArazzoDesktopTransport | undefined = desktopMessageTransport
+  messageTransport: (
+    stored: ArazzoStoredDocument
+  ) => ArazzoDesktopTransport | undefined = desktopMessageTransport
 ) {
   const [isRunning, setIsRunning] = useState(false);
   const [result, setResult] = useState<ArazzoExecutionResult | null>(null);
@@ -115,7 +123,7 @@ export function useArazzoWorkflowExecution(
       controllerRef.current = controller;
       setIsRunning(true);
       setResult(null);
-      const messages = messageTransport();
+      const messages = messageTransport(stored);
       try {
         const execution = await executeArazzoWorkflow({
           document: stored.document,
