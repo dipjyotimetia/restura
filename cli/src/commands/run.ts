@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { resolve as resolvePath } from 'node:path';
 import type { Command } from 'commander';
 import { CompositeReporter } from '../reporters/composite.js';
@@ -23,6 +23,7 @@ import {
 import { interactive, showCursor } from '../ui/colors.js';
 import { runWizard } from '../ui/wizard.js';
 import { resolveRunCollection } from './import.js';
+import { recoverSwallowedCollection } from './runFlags.js';
 
 export interface RunOpts {
   s3Endpoint?: string;
@@ -408,38 +409,6 @@ export function splitSchemaDriftLevel(
 }
 
 const SCHEMA_DRIFT_LEVELS = new Set(['breaking', 'any']);
-
-/**
- * `--env-var <kv...>` and `--reporter-output <kv...>` are variadic, so in
- * `restura run --env-var token=abc ./coll` commander hands the path to the
- * flag and no collection is given. Their values are always `key=value`, so a
- * trailing value with no `=` is the collection path: take it back.
- */
-function looksLikeCollection(value: string): boolean {
-  return (
-    existsSync(value) ||
-    /[\\/]/.test(value) ||
-    /^[a-z][a-z0-9+.-]*:\/\//i.test(value) ||
-    /\.(json|ya?ml|zip)$/i.test(value)
-  );
-}
-
-export function recoverSwallowedCollection(
-  opts: Pick<RunOpts, 'envVar' | 'reporterOutput'>
-): string | undefined {
-  for (const key of ['envVar', 'reporterOutput'] as const) {
-    const values = opts[key];
-    const last = values?.at(-1);
-    // Only a value that looks like a collection (an existing path, a path
-    // with a separator or collection extension, or a URL); a forgotten `=`
-    // still gets the flag's own "expects key=value" error.
-    if (values && last !== undefined && !last.includes('=') && looksLikeCollection(last)) {
-      opts[key] = values.slice(0, -1);
-      return last;
-    }
-  }
-  return undefined;
-}
 
 /**
  * `--fail-on-schema-drift [level]` → the drift mode, or undefined when the
