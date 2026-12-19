@@ -50,6 +50,14 @@ describe('--broker-auth', () => {
 });
 
 describe('--broker-tls', () => {
+  it('refuses item names inherited from Object.prototype', () => {
+    for (const name of ['constructor', 'toString', '__proto__']) {
+      expect(() => parseBrokerTls([`x=${name}=ca.pem`])).toThrow(
+        'each item is ca=<file>, cert=<file>, key=<file> or passphrase-env=<ENV>'
+      );
+    }
+  });
+
   it('parses any subset of ca, cert, key and passphrase-env', () => {
     expect(
       parseBrokerTls([

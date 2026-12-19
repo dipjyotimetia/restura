@@ -88,6 +88,21 @@ const mainSecretStore: ArazzoLoginSecretStore = {
 };
 
 /**
+ * True when a secret saved for `previous` can be reused by `login`: it must be
+ * the same kind of secret (a Kafka OAuth token is never sent as a password,
+ * nor a password as a token).
+ */
+export function savedSecretFits(
+  previous: Pick<ArazzoBrokerLogin, 'mechanism'> & { hasPassword?: boolean },
+  login: Pick<ArazzoBrokerLogin, 'mechanism'>
+): boolean {
+  return (
+    previous.hasPassword === true &&
+    (previous.mechanism === 'OAUTHBEARER') === (login.mechanism === 'OAUTHBEARER')
+  );
+}
+
+/**
  * Validates a draft, stores the secrets that were typed, deletes the ones the
  * login no longer uses, and returns the row to keep in the store.
  */
@@ -103,7 +118,8 @@ export async function saveArazzoBrokerLogin(
   if (problem) throw new Error(problem);
   const previous = document.brokerLogins?.[key];
   const needsSecret = brokerLoginNeedsSecret(protocol, login);
-  const hasPassword = needsSecret && (draft.password !== '' || previous?.hasPassword === true);
+  const reuse = previous !== undefined && savedSecretFits(previous, login);
+  const hasPassword = needsSecret && (draft.password !== '' || reuse);
   if (protocol === 'kafka' && needsSecret && !hasPassword) {
     throw new Error(
       login.mechanism === 'OAUTHBEARER' ? 'Enter the OAuth token.' : 'Enter the password.'
@@ -120,7 +136,7 @@ export async function saveArazzoBrokerLogin(
   const passphraseKey = arazzoTlsPassphraseStorageKey(document.id, key);
   if (needsSecret && draft.password !== '') {
     await secrets.put(passwordKey, draft.password, `Arazzo broker login ${key}`);
-  } else if (!needsSecret && previous?.hasPassword) {
+  } else if (!hasPassword && previous?.hasPassword) {
     await secrets.remove(passwordKey);
   }
   if (hasKey && passphrase !== '') {

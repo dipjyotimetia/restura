@@ -7,6 +7,7 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
+import { messageWithRootCause } from '@shared/protocol/error-chain';
 import { kafkaAuthOptions } from './broker-auth';
 import {
   assertBrokerUrlAllowed,
@@ -53,15 +54,19 @@ export async function sendKafkaMessage(
     serializers: kafka.stringSerializers,
   });
   try {
-    await producer.send({
-      messages: [
-        {
-          topic: target.address,
-          value: encodeMessagePayload(message.payload),
-          headers: message.headers,
-        },
-      ],
-    });
+    await producer
+      .send({
+        messages: [
+          {
+            topic: target.address,
+            value: encodeMessagePayload(message.payload),
+            headers: message.headers,
+          },
+        ],
+      })
+      .catch((error: unknown) => {
+        throw new Error(`Kafka send to ${target.address} failed: ${messageWithRootCause(error)}`);
+      });
   } finally {
     await producer.close().catch(() => {});
   }
@@ -100,9 +105,7 @@ export async function subscribeKafka(
     });
   } catch (error) {
     await consumer.close(true).catch(() => {});
-    throw new Error(
-      `Kafka consumer for ${target.address} failed: ${error instanceof Error ? error.message : String(error)}`
-    );
+    throw new Error(`Kafka consumer for ${target.address} failed: ${messageWithRootCause(error)}`);
   }
   stream.on('data', (record: { value?: string; headers?: Map<string, string> }) => {
     buffered.push({

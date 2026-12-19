@@ -9,7 +9,7 @@ import type { ReactNode } from 'react';
 import { Button } from '@/components/ui/button';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { ArazzoStoredBrokerLogin } from '@/store/useArazzoWorkflowStore';
-import { type ArazzoLoginDraft, draftLogin } from '../lib/arazzoBrokerLogins';
+import { type ArazzoLoginDraft, draftLogin, savedSecretFits } from '../lib/arazzoBrokerLogins';
 
 export type BrokerLoginDraft = Required<ArazzoLoginDraft>;
 
@@ -158,7 +158,12 @@ export function BrokerLoginRow({
               type="password"
               className={INPUT}
               autoComplete="new-password"
-              placeholder={saved?.hasPassword ? 'Saved' : ''}
+              placeholder={
+                saved &&
+                savedSecretFits(saved, { mechanism: usesToken ? 'OAUTHBEARER' : undefined })
+                  ? 'Saved'
+                  : ''
+              }
               value={draft.password}
               onChange={(event) => onChange({ password: event.target.value })}
             />

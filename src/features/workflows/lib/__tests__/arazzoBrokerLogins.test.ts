@@ -95,6 +95,60 @@ describe('Arazzo broker logins (desktop): save', () => {
     expect(secrets.put).not.toHaveBeenCalled();
   });
 
+  it('never reuses a saved password as an OAuth token, or a token as a password', async () => {
+    const secrets = secretStore();
+    const scram = doc({
+      'events.kafka': { username: 'svc', mechanism: 'SCRAM-SHA-512', hasPassword: true },
+    });
+    await expect(
+      saveArazzoBrokerLogin(
+        scram,
+        kafka,
+        { username: '', mechanism: 'OAUTHBEARER', password: '' },
+        secrets
+      )
+    ).rejects.toThrow('Enter the OAuth token.');
+    const oauth = doc({ 'events.kafka': { mechanism: 'OAUTHBEARER', hasPassword: true } });
+    await expect(
+      saveArazzoBrokerLogin(
+        oauth,
+        kafka,
+        { username: 'svc', mechanism: 'PLAIN', password: '' },
+        secrets
+      )
+    ).rejects.toThrow('Enter the password.');
+    expect(secrets.put).not.toHaveBeenCalled();
+    // A new secret of the new kind replaces the old one under the same key.
+    await expect(
+      saveArazzoBrokerLogin(
+        scram,
+        kafka,
+        { username: '', mechanism: 'OAUTHBEARER', password: 'tok' },
+        secrets
+      )
+    ).resolves.toEqual({ mechanism: 'OAUTHBEARER', hasPassword: true });
+    expect(secrets.put).toHaveBeenCalledWith(
+      arazzoLoginStorageKey('d', 'events.kafka'),
+      'tok',
+      'Arazzo broker login events.kafka'
+    );
+    expect(secrets.remove).not.toHaveBeenCalled();
+  });
+
+  it('deletes a saved secret the new login does not use', async () => {
+    const secrets = secretStore();
+    const document = doc({ 'events.kafka': { username: 'svc', hasPassword: true } });
+    await expect(
+      saveArazzoBrokerLogin(
+        document,
+        kafka,
+        { username: '', mechanism: 'AWS_MSK_IAM', region: 'eu-west-1', password: '' },
+        secrets
+      )
+    ).resolves.toEqual({ mechanism: 'AWS_MSK_IAM', region: 'eu-west-1', hasPassword: false });
+    expect(secrets.remove).toHaveBeenCalledWith(arazzoLoginStorageKey('d', 'events.kafka'));
+  });
+
   it('refuses incomplete logins before storing anything', async () => {
     const secrets = secretStore();
     const save = (draft: Parameters<typeof saveArazzoBrokerLogin>[2], server = kafka) =>

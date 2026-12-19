@@ -11,6 +11,12 @@ import { isLoopbackAddress, isPrivateAddress } from './url-validation';
  */
 export const MAX_OAUTH_EXTENSIONS = 32;
 
+/** An AWS region name (`eu-west-1`, `us-gov-west-1`), as MSK IAM logins take it. */
+export const AWS_REGION_PATTERN = /^[a-z]{2}(-[a-z]+)+-\d+$/;
+
+/** A named AWS profile, as MSK IAM logins take it. */
+export const AWS_PROFILE_PATTERN = /^[A-Za-z0-9._+=,@-]+$/;
+
 /**
  * OAUTHBEARER extension rules. Extensions are framed with `\x01` separators,
  * so anything outside this grammar could inject extra fields.

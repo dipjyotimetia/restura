@@ -7,7 +7,11 @@
  * a SecretRef handle resolved in Electron main (ADR-0007), the CLI reads them
  * from environment variables at dial time.
  */
-import { findNonMskBrokers } from '../protocol/kafka-sasl-policy';
+import {
+  AWS_PROFILE_PATTERN as AWS_PROFILE,
+  AWS_REGION_PATTERN as AWS_REGION,
+  findNonMskBrokers,
+} from '../protocol/kafka-sasl-policy';
 import type { ArazzoLoadedSource, ArazzoMessageProtocol, ArazzoMessageTarget } from './sources';
 
 /** SASL mechanisms that log in with a user name and password. */
@@ -73,9 +77,6 @@ export function isKafkaSaslMechanism(value: string): value is ArazzoKafkaSaslMec
 export function isKafkaLoginMechanism(value: string): value is ArazzoKafkaLoginMechanism {
   return (KAFKA_LOGIN_MECHANISMS as readonly string[]).includes(value);
 }
-
-const AWS_REGION = /^[a-z]{2}(-[a-z]+)+-\d+$/;
-const AWS_PROFILE = /^[A-Za-z0-9._+=,@-]+$/;
 
 function present(value: string | undefined): value is string {
   return value !== undefined && value.trim() !== '';

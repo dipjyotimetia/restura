@@ -132,6 +132,10 @@ describe('ArazzoBrokerLoginsDialog saved logins and failures', () => {
     expect(kafkaPassword).toHaveAttribute('placeholder', 'Saved');
     expect(mqttPassword).toHaveAttribute('placeholder', '');
     expect(screen.getByLabelText('SASL mechanism')).toHaveValue('SCRAM-SHA-256');
+    // The saved password is not offered as a saved OAuth token.
+    await user.selectOptions(screen.getByLabelText('SASL mechanism'), 'OAUTHBEARER');
+    expect(screen.getByLabelText('OAuth token')).toHaveAttribute('placeholder', '');
+    await user.selectOptions(screen.getByLabelText('SASL mechanism'), 'SCRAM-SHA-256');
     expect(
       screen.getAllByLabelText('User name').map((input) => (input as HTMLInputElement).value)
     ).toEqual(['svc', 'device']);

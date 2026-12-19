@@ -98,18 +98,18 @@ export function parseBrokerLogins(pairs: string[] | undefined): Record<string, C
   return out;
 }
 
-const TLS_KEYS: Record<string, keyof CliBrokerTls> = {
-  ca: 'caPath',
-  cert: 'certPath',
-  key: 'keyPath',
-  'passphrase-env': 'passphraseEnv',
-};
+const TLS_KEYS = new Map<string, keyof CliBrokerTls>([
+  ['ca', 'caPath'],
+  ['cert', 'certPath'],
+  ['key', 'keyPath'],
+  ['passphrase-env', 'passphraseEnv'],
+]);
 
 function parseTlsOne(name: string, value: string): CliBrokerTls {
   const out: CliBrokerTls = {};
   for (const item of value.split(',')) {
     const eq = item.indexOf('=');
-    const field = eq < 0 ? undefined : TLS_KEYS[item.slice(0, eq).trim()];
+    const field = eq < 0 ? undefined : TLS_KEYS.get(item.slice(0, eq).trim());
     const path = eq < 0 ? '' : item.slice(eq + 1);
     if (!field) {
       throw new Error(
