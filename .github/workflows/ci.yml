@@ -718,6 +718,13 @@ jobs:
           timeout 120 sh -c 'until curl -sf http://localhost:8081/subjects >/dev/null; do sleep 2; done'
           KAFKA_E2E=1 npx vitest run electron/main/__tests__/kafka-schema-matrix.live.test.ts electron/main/__tests__/kafka-admin.live.test.ts
 
+      # Arazzo cross-protocol workflow (#1512): HTTP → Kafka receive → MQTT send
+      # through the CLI's real broker transports. Reuses the Redpanda broker above.
+      - name: Run live Arazzo cross-protocol workflow
+        run: |
+          docker compose -f echo-local/docker-compose.yml up -d --wait kafka emqx
+          ARAZZO_BROKERS_E2E=1 npx vitest run --root cli src/runner/__tests__/arazzo-cross-protocol.live.test.ts
+
       - name: Upload Playwright report
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2

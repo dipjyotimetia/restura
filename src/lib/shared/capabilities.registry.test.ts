@@ -128,6 +128,8 @@ describe('capability registry shape', () => {
         "collections.postmanImport",
         "collections.postmanV3Export",
         "workflows.ows",
+        "workflows.arazzo",
+        "workflows.arazzoMessageSteps",
         "mock.localServer",
         "capture.desktopBridge",
         "storage.osKeychain",

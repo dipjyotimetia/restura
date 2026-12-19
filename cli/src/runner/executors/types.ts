@@ -126,6 +126,17 @@ export interface ExecuteOptions {
   sseDurationMs?: number;
   /** SSE: stop early after this many events. Default unbounded within duration. */
   sseMaxEvents?: number;
+  /**
+   * HTTP: send the request text as given, with no `{{variable}}` or `{{$helper}}`
+   * expansion (Arazzo steps, whose values come from documents and responses).
+   */
+  literal?: boolean;
+  /** SSE: called for every kept event as it arrives (Arazzo receive steps). */
+  sseOnEvent?: (event: StreamEvent) => void;
+  /** SSE: called once the stream answered 2xx, before the first event (Arazzo receive steps). */
+  sseOnOpen?: () => void;
+  /** SSE: with `sseOnEvent`, hand events only to the callback instead of also keeping them. */
+  sseStreamOnly?: boolean;
   /** WebSocket: max time to hold the socket open (ms). Default 5000. */
   wsDurationMs?: number;
   /** WebSocket: stop early after this many incoming messages. Default unbounded within duration. */

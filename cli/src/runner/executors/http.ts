@@ -49,7 +49,12 @@ export async function executeHttp(
   // Refused before any I/O, from every entry point (collection runner, OWS
   // workflows, agent tools): blocked at load time (e.g. a Postman auth type the
   // CLI cannot sign), or a private / secret / handle variable with no value.
-  const refused = preflightRefusal(item, opts.vars);
+  // Literal mode (Arazzo steps): `{{…}}` in step data is data, never a variable.
+  const refused = opts.literal
+    ? item.blocked
+      ? refusedOutcome(item.blocked)
+      : undefined
+    : preflightRefusal(item, opts.vars);
   if (refused) return refused;
   let req = item.request;
 
@@ -66,7 +71,9 @@ export async function executeHttp(
     for (const p of shaped.addedParams) preResolvedParams.add(p);
   }
 
-  const resolve = (text: string) => resolveVarsDeep(text, opts.vars);
+  const resolve = opts.literal
+    ? (text: string) => text
+    : (text: string) => resolveVarsDeep(text, opts.vars);
   // Repeated header rows combine (`, `; Cookie `; `), as in the app.
   // `{{vars}}` in header names resolve too (as in the app).
   const headers = applyBodyDefaultHeaders(
@@ -86,7 +93,7 @@ export async function executeHttp(
   const encodeUrl = { encode: req.settings?.encodeUrlAutomatically !== false };
   // Same scheme default as the app's send path (shared/protocol/default-scheme).
   const baseUrl = withDefaultScheme(
-    applyPathVariables(resolveVarsDeep(req.url, opts.vars), req.pathVariables, {
+    applyPathVariables(resolve(req.url), req.pathVariables, {
       resolve: (row) => resolve(row.value),
       ...encodeUrl,
     })

@@ -1,4 +1,12 @@
 import { type OwsBindings, type OwsTaskBinding, validateOwsArtifactBindings } from './bindings';
+import {
+  createExecutionScope,
+  ExecutionStoppedError as OwsStoppedError,
+  ExecutionTimeoutError as OwsTimeoutError,
+  signalError as scopeSignalError,
+  wait,
+  withinScope,
+} from './execution-scope';
 import { evaluateOwsCondition, readOwsPath, resolveOwsValue } from './runtime-expression';
 import { normalizeOwsWorkflow, type OwsWorkflow, validateOwsProfile } from './workflow-profile';
 
@@ -56,9 +64,6 @@ export interface OwsExecutorOptions {
   onStep?: (step: OwsExecutionStep) => void;
 }
 
-class OwsTimeoutError extends Error {}
-class OwsStoppedError extends Error {}
-
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -87,87 +92,8 @@ function timeoutMs(value: unknown): number | undefined {
   return isRecord(value) && 'after' in value ? durationMs(value.after) : undefined;
 }
 
-function signalError(signal: AbortSignal): Error {
-  if (signal.reason instanceof OwsTimeoutError) return signal.reason;
-  if (signal.reason instanceof OwsStoppedError) return signal.reason;
-  return new OwsStoppedError('OWS workflow stopped.');
-}
-
-interface ExecutionScope {
-  signal: AbortSignal;
-  dispose: () => void;
-}
-
-function createExecutionScope(
-  parent: AbortSignal | undefined,
-  timeout: number | undefined,
-  timeoutMessage: string
-): ExecutionScope {
-  const controller = new AbortController();
-  const abortFromParent = () => controller.abort(parent ? signalError(parent) : undefined);
-  if (parent?.aborted) abortFromParent();
-  else parent?.addEventListener('abort', abortFromParent, { once: true });
-
-  const timer =
-    timeout === undefined
-      ? undefined
-      : setTimeout(() => controller.abort(new OwsTimeoutError(timeoutMessage)), timeout);
-  return {
-    signal: controller.signal,
-    dispose: () => {
-      if (timer !== undefined) clearTimeout(timer);
-      parent?.removeEventListener('abort', abortFromParent);
-    },
-  };
-}
-
-async function wait(ms: number, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) throw signalError(signal);
-  await new Promise<void>((resolve, reject) => {
-    const onAbort = () => {
-      clearTimeout(timer);
-      signal.removeEventListener('abort', onAbort);
-      reject(signalError(signal));
-    };
-    const timer = setTimeout(() => {
-      signal.removeEventListener('abort', onAbort);
-      resolve();
-    }, ms);
-    signal.addEventListener('abort', onAbort, { once: true });
-  });
-}
-
-async function withinScope<T>(
-  parent: AbortSignal,
-  timeout: number | undefined,
-  timeoutMessage: string,
-  operation: (signal: AbortSignal) => Promise<T>
-): Promise<T> {
-  const scope = createExecutionScope(parent, timeout, timeoutMessage);
-  try {
-    if (scope.signal.aborted) throw signalError(scope.signal);
-    const result = Promise.resolve().then(() => operation(scope.signal));
-    return await new Promise<T>((resolve, reject) => {
-      const onAbort = () => {
-        scope.signal.removeEventListener('abort', onAbort);
-        reject(signalError(scope.signal));
-      };
-      scope.signal.addEventListener('abort', onAbort, { once: true });
-      result.then(
-        (value) => {
-          scope.signal.removeEventListener('abort', onAbort);
-          resolve(value);
-        },
-        (error: unknown) => {
-          scope.signal.removeEventListener('abort', onAbort);
-          reject(error);
-        }
-      );
-    });
-  } finally {
-    scope.dispose();
-  }
-}
+const OWS_STOPPED = 'OWS workflow stopped.';
+const signalError = (signal: AbortSignal) => scopeSignalError(signal, OWS_STOPPED);
 
 /** Executes only the profile controls the local executor can enforce. */
 export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<OwsExecutionResult> {
@@ -200,7 +126,8 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
   const workflowScope = createExecutionScope(
     options.signal,
     workflowTimeout,
-    'OWS workflow timed out.'
+    'OWS workflow timed out.',
+    OWS_STOPPED
   );
 
   let executedTasks = 0;
@@ -256,7 +183,7 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
                 throw new Error(`OWS set task ${taskPath} must assign an object.`);
               Object.assign(variables, set);
             } else if ('wait' in taskValue) {
-              await wait(durationMs(taskValue.wait), signal);
+              await wait(durationMs(taskValue.wait), signal, OWS_STOPPED);
             } else if ('call' in taskValue) {
               const binding = options.bindings.tasks[taskPath];
               if (!binding) throw new Error(`OWS call ${taskPath} is missing an approved binding.`);
@@ -338,7 +265,8 @@ export async function executeOwsWorkflow(options: OwsExecutorOptions): Promise<O
             } else {
               throw new Error(`OWS task ${taskPath} is not implemented by the safe executor.`);
             }
-          }
+          },
+          OWS_STOPPED
         );
       } catch (error) {
         step.status = error instanceof OwsStoppedError ? 'stopped' : 'failed';

@@ -718,6 +718,22 @@
       "notes": "Safe sequential, guarded, loop, and recovery controls execute with typed data/output, timeout/cancellation, and binding-only HTTP or GraphQL saved-request calls. GraphQL mutations require explicit approval. Other controls, event/process tasks, inline transport configuration, and unsupported transports are rejected before persistence or execution."
     },
     {
+      "name": "workflows.arazzo",
+      "area": "workflows",
+      "label": "Arazzo workflows (import, validate, export, run HTTP steps)",
+      "web": true,
+      "desktop": true,
+      "notes": "Arazzo 1.0 / 1.1 descriptions import with the OpenAPI 3.x / AsyncAPI 3.x files they name (matched by file name; nothing is fetched), are validated against the shared profile (shared/arazzo/, ADR 0048) and export to YAML or JSON unchanged. Unsupported constructs (XPath, querystring parameters, multipart bodies, JSONPath function extensions, cross-document workflows, goto a workflow) are listed as issues, never dropped. HTTP steps run through the same HTTP adapter as a Send, so the Worker / Electron SSRF guard and header policy apply. The CLI runs the same files with restura workflow run <file> [workflow-id]"
+    },
+    {
+      "name": "workflows.arazzoMessageSteps",
+      "area": "workflows",
+      "label": "Arazzo Kafka / MQTT / SSE message steps",
+      "web": false,
+      "desktop": true,
+      "notes": "Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply); Broker logins (Kafka SASL PLAIN / SCRAM, MQTT user name and password) keep the password in the main-process secret store and send only a handle bound to the run connection. The CLI (restura workflow run) does the same with its own clients behind the broker guard, which also checks every advertised Kafka broker (--allow-localhost / --allow-private-ips; --broker-auth reads passwords from environment variables). Web and self-host have no broker transport and fail these steps with an explicit error"
+    },
+    {
       "name": "mock.localServer",
       "area": "mock",
       "label": "Local mock server",

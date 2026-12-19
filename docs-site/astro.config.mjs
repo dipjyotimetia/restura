@@ -53,6 +53,7 @@ export default defineConfig({
                 'reference/cli',
                 'guides/mcp-server-mode',
                 'guides/workflows',
+                'guides/arazzo-workflows',
                 'architecture/learning',
               ],
             },
@@ -200,6 +201,7 @@ export default defineConfig({
           label: 'Run & debug',
           items: [
             { label: 'Workflows', slug: 'guides/workflows' },
+            { label: 'Arazzo workflows', slug: 'guides/arazzo-workflows' },
             { label: 'Load testing', slug: 'guides/load-testing' },
             { label: 'Mock server', slug: 'guides/mock-server' },
             { label: 'Streaming timeline', slug: 'guides/streaming-timeline' },

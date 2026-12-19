@@ -1027,6 +1027,16 @@ export const features: Feature[] = [
   ),
   entry(
     'automation',
+    'arazzo-workflows',
+    'Arazzo workflows',
+    'Import, validate, run and export Arazzo 1.0 / 1.1 workflows, including Kafka, MQTT and SSE event steps on desktop and in the CLI.',
+    'shipped',
+    ['Web', 'Desktop', 'Self-hosted', 'CLI'],
+    '/guides/arazzo-workflows/',
+    ['workflows', 'kafka', 'mqtt']
+  ),
+  entry(
+    'automation',
     'cli-workflows',
     'Workflows from the CLI',
     'Run request workflows headlessly in CI, with explicit opt-in for mutating calls.',
@@ -1637,6 +1647,12 @@ export interface Highlight {
 }
 export const highlights: readonly Highlight[] = [
   {
+    date: '2026-12-18',
+    title: 'Arazzo 1.1 cross-protocol workflows (HTTP, Kafka, MQTT, SSE)',
+    pr: 1518,
+    branch: 'automation',
+  },
+  {
     date: '2026-10-03',
     title: 'Workflow canvas undo/redo, full screen, and theming',
     pr: 792,
@@ -1702,6 +1718,7 @@ export const highlights: readonly Highlight[] = [
  * as "builds on", so only name a parent the feature genuinely extends. Without one,
  * a feature hangs from its first same-branch prerequisite, then from the hub. */
 const parents: Record<string, string> = {
+  'arazzo-workflows': 'workflows',
   graphql: 'http',
   sse: 'http',
   mcp: 'http',

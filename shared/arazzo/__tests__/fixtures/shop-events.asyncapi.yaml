@@ -1,0 +1,39 @@
+asyncapi: 3.0.0
+info:
+  title: Shop events (test fixture)
+  version: 1.0.0
+servers:
+  kafka:
+    host: localhost:9092
+    protocol: kafka
+  mqtt:
+    host: localhost:1883
+    protocol: mqtt
+channels:
+  orderCreated:
+    address: shop.orders.created
+    servers:
+      - $ref: '#/servers/kafka'
+    messages:
+      OrderCreated: { $ref: '#/components/messages/OrderCreated' }
+  shipmentRequested:
+    address: shop/shipments/requested
+    servers:
+      - $ref: '#/servers/mqtt'
+    messages:
+      ShipmentRequested: { $ref: '#/components/messages/ShipmentRequested' }
+operations:
+  onOrderCreated:
+    action: receive
+    channel: { $ref: '#/channels/orderCreated' }
+  requestShipment:
+    action: send
+    channel: { $ref: '#/channels/shipmentRequested' }
+components:
+  messages:
+    OrderCreated:
+      correlationId:
+        location: $message.payload#/orderId
+      payload: { type: object }
+    ShipmentRequested:
+      payload: { type: object }

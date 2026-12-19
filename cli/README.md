@@ -56,6 +56,27 @@ values. Each saved-request call then layers the request's folder variables
 (outer → inner) over that, and values earlier workflow steps produced or
 changed win over both.
 
+## Arazzo workflows
+
+Run an [Arazzo](https://spec.openapis.org/arazzo/latest.html) 1.0 / 1.1 file, including Kafka and MQTT send / receive and SSE receive steps from AsyncAPI 3 sources:
+
+```bash
+restura workflow run order.arazzo.yaml orderToShipment --input inputs.json --allow-localhost
+```
+
+| Flag | Description |
+| --- | --- |
+| `--input <file>` | Workflow inputs (JSON or YAML object). |
+| `--server <name=url>` | Base or broker URL for a source, or one server of it (`shopEvents.kafka=kafka://localhost:9092`). Repeatable. |
+| `--source <name=location>` | Replace a source description's file or URL (may point outside the document's folder). Repeatable. |
+| `--broker-auth <name=mechanism:user:ENV>` | Broker login for a source or `source.server`: `plain`, `scram-sha-256`, `scram-sha-512` (Kafka SASL) or `basic` (MQTT). The password is read from the environment variable `ENV`. Repeatable. |
+| `-r, --reporter <names>` | `tui`, `live`, `json`, `junit`, `html` (comma-separated). |
+| `-o, --output <path>` / `--reporter-output <name=path>` | Report paths. |
+| `--outputs <file>` | Write the workflow outputs as JSON. |
+| `--timeout`, `--allow-localhost`, `--allow-private-ips` | As for OWS workflows; the broker guard uses the same allow flags. |
+
+The workflow id is optional when the file has one workflow. Exit `0` on success, `1` when a step fails, `2` when the document has blocking validation issues (printed) or a flag is wrong. Kafka receives use a fresh consumer group that never commits, and every Kafka connection (advertised brokers included) passes the broker guard. Source files the document names must be inside its folder. `{{…}}` in step values is sent as written.
+
 ## Interactive mode
 
 Run `restura` (or `restura run`) with **no collection** in a terminal to launch a guided wizard — pick the collection, reporters, output paths, an optional env file, and whether to allow localhost, then it runs:
