@@ -103,4 +103,26 @@ describe('ResponseViewer per request tab', () => {
     const pills = screen.queryAllByTestId('status-pill').map((el) => el.textContent);
     expect(pills).toEqual([expect.stringContaining('500')]);
   });
+
+  it('never mounts the response hidden, and fades only a response that lands in place', () => {
+    renderViewer();
+    const pane = () => screen.getByTestId('response-pane');
+    // Visible from the first render: no JS-driven opacity 0 waiting on a frame.
+    expect(pane().style.opacity).not.toBe('0');
+    expect(pane()).not.toHaveClass('animate-sp-fade-in');
+
+    // A tab switch shows that tab's response at once, with no fade replay.
+    switchTo('b');
+    expect(pane().style.opacity).not.toBe('0');
+    expect(pane()).not.toHaveClass('animate-sp-fade-in');
+
+    // A send landing in the open pane gets the short CSS fade (resting opacity 1).
+    act(() =>
+      useRequestStore.setState((s) => ({
+        tabs: s.tabs.map((t) => (t.id === 'b' ? { ...t, response: response('res-b2', 500) } : t)),
+      }))
+    );
+    expect(pane().style.opacity).not.toBe('0');
+    expect(pane()).toHaveClass('animate-sp-fade-in');
+  });
 });

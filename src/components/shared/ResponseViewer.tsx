@@ -26,7 +26,6 @@ import { HttpResponseRegressionActions } from '@/components/shared/SaveHttpRegre
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
-import { motion } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Floater,
@@ -55,7 +54,7 @@ import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import { isElectron } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
-import { formatBytes, formatTime } from '@/lib/shared/utils';
+import { cn, formatBytes, formatTime } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
@@ -131,10 +130,11 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
   return <ResponseViewerPane key={activeTabId ?? 'no-tab'} {...(protocol ? { protocol } : {})} />;
 }
 
-const FADE_IN = { initial: { opacity: 0 }, animate: { opacity: 1 } } as const;
-
 function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const currentResponse = useActiveResponse();
+  // The response shown when this tab's pane mounted: it appears at once on a
+  // tab switch; only a later one (a send landing here) gets the CSS fade.
+  const mountedResponseId = useRef(currentResponse?.id);
   const streamingEvents = useActiveStreamingEvents();
   // Atomic selectors: the tab (and its request) is replaced on every edit, so
   // subscribing to the whole tab re-rendered the viewer on each keystroke.
@@ -443,39 +443,32 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      {/* Data never waits on animation: no AnimatePresence exit hold. Each state
-          is keyed by tab + status + response id and only fades in. */}
+      {/* Data never waits on animation: each state is keyed by tab + status +
+          response id and nothing starts hidden. Only a response that lands while
+          this pane is open fades in (CSS, resting opacity 1). */}
       {responsePane.status === 'loading' ? (
-        <motion.div
-          key={`${activeTabId}:loading`}
-          {...FADE_IN}
-          transition={{ duration: 0.1 }}
-          className="h-full flex flex-col"
-        >
+        <div key={`${activeTabId}:loading`} className="h-full flex flex-col">
           <InFlightBar />
           <div className="flex-1 min-h-0">
             <ResponseSkeleton />
           </div>
-        </motion.div>
+        </div>
       ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
-        <motion.div
-          key={`${activeTabId}:${responsePane.status}`}
-          {...FADE_IN}
-          transition={{ duration: 0.15 }}
-          className="h-full"
-        >
+        <div key={`${activeTabId}:${responsePane.status}`} className="h-full">
           {responsePane.status === 'cancelled' ? (
             <CancelledResponseState elapsedMs={responsePane.elapsedMs} />
           ) : (
             <SendPromptState />
           )}
-        </motion.div>
+        </div>
       ) : !currentResponse ? null : (
-        <motion.div
+        <div
           key={`${activeTabId}:${responsePane.status}:${currentResponse.id}`}
-          {...FADE_IN}
-          transition={{ duration: 0.15, ease: 'easeOut' }}
-          className="h-full"
+          data-testid="response-pane"
+          className={cn(
+            'h-full',
+            currentResponse.id !== mountedResponseId.current && 'animate-sp-fade-in'
+          )}
         >
           <Floater
             radius="panel"
@@ -487,8 +480,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                   out as the PANEL (not the viewport) gets narrow, so the row
                   stays clean at any split width or in stacked layout. */}
             <div className="flex items-center gap-3 px-4 py-3 border-b border-sp-line">
-              {/* One-shot arrival cue — replays because the keyed motion.div
-                    above remounts the pill for each new response id. */}
+              {/* The keyed wrapper above remounts the pill for each new response id. */}
               <ResponseStatus
                 status={currentResponse.status}
                 statusText={currentResponse.statusText}
@@ -764,7 +756,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
               </SubTabPanel>
             </div>
           </Floater>
-        </motion.div>
+        </div>
       )}
     </TooltipProvider>
   );

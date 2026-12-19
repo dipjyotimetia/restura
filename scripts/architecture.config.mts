@@ -89,7 +89,7 @@ export const architecturePolicy: ArchitecturePolicy = {
     'shared/sync/engine.ts': 677,
     'src/components/shared/CommandPalette.tsx': 772,
     'src/components/shared/ImportDialog.tsx': 800,
-    'src/components/shared/ResponseViewer.tsx': 773,
+    'src/components/shared/ResponseViewer.tsx': 765,
     'src/components/shared/TabBar.tsx': 774,
     'src/features/ai-lab/components/AgentWorkbench.tsx': 743,
     'src/features/ai-lab/components/DatasetEditor.tsx': 646,
