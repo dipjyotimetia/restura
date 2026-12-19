@@ -1,5 +1,8 @@
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
-import { kafkaBoundSecretHandleId } from '@shared/protocol/broker-secret-id';
+import {
+  kafkaBoundSecretHandleId,
+  mqttBoundSecretHandleId,
+} from '@shared/protocol/broker-secret-id';
 import { handleSecret } from '@shared/secrets/secret-ref';
 import { describe, expect, it, vi } from 'vitest';
 import type { ArazzoDesktopLogin } from '../arazzoBrokerLogins';
@@ -157,11 +160,30 @@ describe('desktop Arazzo transport: Kafka', () => {
     await transport.dispose();
   });
 
-  it('refuses a saved login whose mechanism it cannot send yet', async () => {
+  it('sends an OAUTHBEARER token handle and checks the login against the server first', async () => {
     const { bridge } = fakeBridge();
-    const transport = make(bridge, 'o', { mechanism: 'OAUTHBEARER', passwordKey: 'saved' });
+    const transport = make(bridge, 'o', {
+      mechanism: 'OAUTHBEARER',
+      passwordKey: 'saved',
+      tls: { caPath: '/ca.pem' },
+    });
+    await transport.subscribe(target({ serverUrl: 'kafkas://broker.test:9093' }));
+    expect(bridge.kafka.connect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        auth: {
+          securityProtocol: 'SASL_SSL',
+          sasl: {
+            mechanism: 'OAUTHBEARER',
+            token: handleSecret(kafkaBoundSecretHandleId('arazzo-o', 'oauth-token')),
+          },
+          tls: { caPath: '/ca.pem' },
+        },
+      })
+    );
+    bridge.kafka.connect.mockClear();
+    // TLS files on a plain kafka: server are refused before any IPC.
     await expect(transport.subscribe(target({}))).rejects.toThrow(
-      'Broker login for events uses a mechanism this run cannot send.'
+      'Broker login for events: TLS files need a kafkas: server URL'
     );
     expect(bridge.kafka.connect).not.toHaveBeenCalled();
     await transport.dispose();
@@ -251,6 +273,29 @@ describe('desktop Arazzo transport: MQTT', () => {
     const [args] = bridge.mqtt.connect.mock.calls[0] as unknown as [Record<string, unknown>];
     expect(args.username).toBe('device');
     expect(args).not.toHaveProperty('password');
+    await transport.dispose();
+  });
+
+  it('sends a client certificate with its passphrase handle on mqtts:', async () => {
+    const { bridge } = fakeBridge();
+    const transport = make(bridge, 't', {
+      tls: { certPath: '/c.pem', keyPath: '/k.pem' },
+      tlsPassphraseKey: 'saved',
+    });
+    await transport.send(mqtt({ serverUrl: 'mqtts://broker.test:8883' }), {
+      headers: {},
+      payload: 1,
+    });
+    expect(bridge.mqtt.connect).toHaveBeenCalledWith(
+      expect.objectContaining({
+        brokerUrl: 'mqtts://broker.test:8883',
+        tls: {
+          certPath: '/c.pem',
+          keyPath: '/k.pem',
+          passphrase: handleSecret(mqttBoundSecretHandleId('arazzo-t', 'tls-passphrase')),
+        },
+      })
+    );
     await transport.dispose();
   });
 

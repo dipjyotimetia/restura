@@ -2,11 +2,8 @@ import { join } from 'node:path';
 import { FIXTURES } from '@shared/arazzo/__tests__/helpers';
 import { describe, expect, it, vi } from 'vitest';
 import type { ArazzoRunOutcome } from '../../runner/arazzoRunner';
-import {
-  type ArazzoWorkflowCommandDependencies,
-  executeArazzoWorkflowCommand,
-  parsePairs,
-} from '../workflow';
+import { parsePairs } from '../brokerAuthFlags';
+import { type ArazzoWorkflowCommandDependencies, executeArazzoWorkflowCommand } from '../workflow';
 
 function outcome(partial: Partial<ArazzoRunOutcome>): ArazzoRunOutcome {
   return { loaded: {} as ArazzoRunOutcome['loaded'], issues: [], ...partial };
@@ -96,6 +93,29 @@ describe('restura workflow run <arazzo-file>', () => {
     expect(await executeArazzoWorkflowCommand('f.yaml', 'w', base, deps)).toBe(2);
     expect(deps.lines.join('\n')).toMatch(
       /unsupported-xpath \[w\] \/workflows\/0\/steps\/0: XPath/
+    );
+  });
+
+  it('passes --broker-auth and --broker-tls to the runner', async () => {
+    const deps = dependencies(
+      outcome({ execution: { status: 'success', workflowId: 'w', steps: [], outputs: {} } })
+    );
+    await executeArazzoWorkflowCommand(
+      'flow.arazzo.yaml',
+      'w',
+      {
+        ...base,
+        brokerAuth: ['events.kafka=oauthbearer:KAFKA_TOKEN'],
+        brokerTls: ['events.kafka=ca=ca.pem'],
+      },
+      deps
+    );
+    expect(deps.runArazzoWorkflow).toHaveBeenCalledWith(
+      'flow.arazzo.yaml',
+      expect.objectContaining({
+        brokerLogins: { 'events.kafka': { mechanism: 'OAUTHBEARER', passwordEnv: 'KAFKA_TOKEN' } },
+        brokerTls: { 'events.kafka': { caPath: 'ca.pem' } },
+      })
     );
   });
 

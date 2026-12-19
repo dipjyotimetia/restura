@@ -74,4 +74,51 @@ describe('useArazzoWorkflowStore', () => {
     // Actions survive the merge.
     expect(merge(persisted, current).addDocument).toBe(current.addDocument);
   });
+
+  it('hydrates broker logins with only the fields a login has', () => {
+    const merge = useArazzoWorkflowStore.persist.getOptions().merge;
+    if (!merge) throw new Error('merge is configured');
+    const current = useArazzoWorkflowStore.getState();
+    const persisted = {
+      documents: [
+        {
+          ...doc('a'),
+          brokerLogins: {
+            msk: {
+              mechanism: 'AWS_MSK_IAM',
+              region: 'eu-west-1',
+              profile: 'dev',
+              tls: { caPath: '/ca.pem', certPath: 7, junk: 'x' },
+              hasPassword: false,
+              hasTlsPassphrase: true,
+              password: 'must not survive',
+            },
+            legacy: { username: 'svc', hasPassword: true },
+            odd: { username: 3, mechanism: 'GSSAPI', tls: {}, hasPassword: 'yes' },
+            noTls: { tls: 'nope', hasTlsPassphrase: 'yes' },
+            junk: 'row',
+            nil: null,
+          },
+        },
+        { ...doc('b'), brokerLogins: ['not', 'a', 'record'] },
+        doc('c'),
+      ],
+    };
+    const [a, b, c] = merge(persisted, current).documents;
+    expect(a?.brokerLogins).toEqual({
+      msk: {
+        mechanism: 'AWS_MSK_IAM',
+        region: 'eu-west-1',
+        profile: 'dev',
+        tls: { caPath: '/ca.pem' },
+        hasPassword: false,
+        hasTlsPassphrase: true,
+      },
+      legacy: { username: 'svc', hasPassword: true },
+      odd: { hasPassword: false },
+      noTls: { hasPassword: false },
+    });
+    expect(b).toEqual(doc('b'));
+    expect(c).toEqual(doc('c'));
+  });
 });

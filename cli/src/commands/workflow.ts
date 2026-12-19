@@ -1,12 +1,16 @@
 import { readFile, stat, writeFile } from 'node:fs/promises';
-import { isKafkaSaslMechanism } from '@shared/arazzo/broker-login';
 import { parseStructuredText } from '@shared/arazzo/document';
 import type { ArazzoIssue } from '@shared/arazzo/validate';
 import type { Command } from 'commander';
 import { runArazzoWorkflow } from '../runner/arazzoRunner.js';
 import { loadEnv } from '../runner/envLoader.js';
-import type { CliBrokerLogin } from '../runner/executors/broker-guard.js';
 import { runOwsWorkspaceWorkflow } from '../runner/owsWorkspaceRunner.js';
+import {
+  BROKER_AUTH_FORMS,
+  parseBrokerLogins,
+  parseBrokerTls,
+  parsePairs,
+} from './brokerAuthFlags.js';
 import { buildReporters } from './run.js';
 
 export interface OwsWorkflowCommandOpts {
@@ -78,6 +82,7 @@ export interface ArazzoWorkflowCommandOpts {
   server?: string[];
   source?: string[];
   brokerAuth?: string[];
+  brokerTls?: string[];
   reporter?: string;
   output?: string;
   reporterOutput?: string[];
@@ -102,52 +107,6 @@ const defaultArazzoDependencies: ArazzoWorkflowCommandDependencies = {
   log: (line) => console.error(line),
 };
 
-/** `name=value` pairs; the value may contain `=`. */
-export function parsePairs(flag: string, pairs: string[] | undefined): Record<string, string> {
-  const out: Record<string, string> = {};
-  for (const pair of pairs ?? []) {
-    const eq = pair.indexOf('=');
-    const key = eq < 0 ? '' : pair.slice(0, eq).trim();
-    if (!key || eq === pair.length - 1) throw new Error(`${flag} expects name=value, got: ${pair}`);
-    out[key] = pair.slice(eq + 1);
-  }
-  return out;
-}
-
-const MQTT_LOGIN = 'basic';
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
-
-/**
- * `--broker-auth <source[.server]>=<mechanism>:<username>:<ENV_VAR>`. The
- * mechanism is `plain`, `scram-sha-256` or `scram-sha-512` for Kafka and
- * `basic` for MQTT; the password is read from ENV_VAR when the broker is
- * dialled, so it never appears in the command line, shell history or reports.
- */
-export function parseBrokerLogins(pairs: string[] | undefined): Record<string, CliBrokerLogin> {
-  const out: Record<string, CliBrokerLogin> = {};
-  for (const [key, value] of Object.entries(parsePairs('--broker-auth', pairs))) {
-    const parts = value.split(':');
-    const mechanism = (parts.shift() ?? '').toUpperCase();
-    const passwordEnv = parts.pop() ?? '';
-    const username = parts.join(':');
-    if (!username || !ENV_NAME.test(passwordEnv)) {
-      throw new Error(
-        `--broker-auth expects name=<mechanism>:<username>:<ENV_VAR>, got a value for ${key} that does not match.`
-      );
-    }
-    if (mechanism === MQTT_LOGIN.toUpperCase()) {
-      out[key] = { username, passwordEnv };
-    } else if (isKafkaSaslMechanism(mechanism)) {
-      out[key] = { username, mechanism, passwordEnv };
-    } else {
-      throw new Error(
-        `--broker-auth mechanism for ${key} must be plain, scram-sha-256, scram-sha-512 (Kafka) or basic (MQTT).`
-      );
-    }
-  }
-  return out;
-}
-
 function formatIssue(issue: ArazzoIssue): string {
   const scope = issue.workflowId ? ` [${issue.workflowId}]` : '';
   return `  ${issue.severity === 'error' ? '✗' : '!'} ${issue.code}${scope} ${issue.path}: ${issue.message}`;
@@ -168,6 +127,7 @@ export async function executeArazzoWorkflowCommand(
   const serverOverrides = parsePairs('--server', opts.server);
   const sourceOverrides = parsePairs('--source', opts.source);
   const brokerLogins = parseBrokerLogins(opts.brokerAuth);
+  const brokerTls = parseBrokerTls(opts.brokerTls);
   const rawInputs = opts.input ? await dependencies.readInput(opts.input) : {};
   if (typeof rawInputs !== 'object' || rawInputs === null || Array.isArray(rawInputs)) {
     throw new Error('--input must contain a JSON or YAML object.');
@@ -188,6 +148,7 @@ export async function executeArazzoWorkflowCommand(
       serverOverrides,
       sourceOverrides,
       ...(Object.keys(brokerLogins).length > 0 ? { brokerLogins } : {}),
+      ...(Object.keys(brokerTls).length > 0 ? { brokerTls } : {}),
       timeoutMs,
       allowLocalhost: Boolean(opts.allowLocalhost),
       ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
@@ -251,8 +212,13 @@ export function registerWorkflowCommand(program: Command): void {
       collect
     )
     .option(
-      '--broker-auth <name=mechanism:user:ENV>',
-      'Arazzo: broker login for a source or source.server (repeatable). Mechanism plain, scram-sha-256 or scram-sha-512 (Kafka) or basic (MQTT); the password is read from ENV',
+      '--broker-auth <name=login>',
+      `Arazzo: broker login for a source or source.server (repeatable). Login is ${BROKER_AUTH_FORMS.join(', ')}; ENV names the environment variable holding the password or token`,
+      collect
+    )
+    .option(
+      '--broker-tls <name=files>',
+      'Arazzo: TLS files for a kafkas:/mqtts: source or source.server (repeatable): ca=<file>,cert=<file>,key=<file>,passphrase-env=<ENV>, any subset, cert with key; ca replaces the default trust store',
       collect
     )
     .option(

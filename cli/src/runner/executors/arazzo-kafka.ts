@@ -1,5 +1,4 @@
 import { randomUUID } from 'node:crypto';
-import { kafkaPasswordLogin } from '@shared/arazzo/broker-login';
 import {
   type ArazzoMessage,
   type ArazzoSubscription,
@@ -8,10 +7,10 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
+import { kafkaAuthOptions } from './broker-auth';
 import {
   assertBrokerUrlAllowed,
   type BrokerPolicy,
-  brokerCredentials,
   guardedBrokerSocketFactory,
 } from './broker-guard';
 
@@ -19,27 +18,21 @@ import {
  * Kafka transport for Arazzo message steps: a one-shot producer per send and a
  * fresh consumer group per receive subscription (`restura-arazzo-<uuid>`,
  * starting at the end offsets read when it is armed, autocommit off) so a run never moves another group's
- * offsets. Unauthenticated and TLS brokers only. `@platformatic/kafka` is
- * imported lazily so other CLI commands do not load it.
+ * offsets. `--broker-auth` / `--broker-tls` logins (PLAIN, SCRAM, OAUTHBEARER,
+ * AWS MSK IAM, client certificates, custom CA) come from `broker-auth.ts`.
+ * `@platformatic/kafka` is imported lazily so other CLI commands do not load it.
  */
 const CONNECT_TIMEOUT_MS = 10_000;
 
 async function clientOptions(target: ArazzoMessageTarget, policy: BrokerPolicy) {
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
-  const secure = url.protocol === 'kafkas:';
-  const login = brokerCredentials(target, policy);
-  const passwordLogin = login && kafkaPasswordLogin(login);
-  if (login && !passwordLogin) {
-    throw new Error(`The broker login for ${target.source} uses a mechanism this run cannot send.`);
-  }
   return {
-    ...(login && passwordLogin ? { sasl: { ...passwordLogin, password: login.password } } : {}),
+    ...(await kafkaAuthOptions(target, url, policy)),
     clientId: 'restura-arazzo',
     bootstrapBrokers: [url.host],
     connectTimeout: CONNECT_TIMEOUT_MS,
     // Advertised brokers from cluster metadata are dialled through the guard too.
     socketFactory: guardedBrokerSocketFactory(policy),
-    ...(secure ? { tls: {} } : {}),
   };
 }
 
