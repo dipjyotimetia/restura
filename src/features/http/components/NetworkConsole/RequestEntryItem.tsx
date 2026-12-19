@@ -203,7 +203,9 @@ export default function RequestEntryItem({
                 <div
                   className={cn(
                     'h-full rounded-full',
-                    isSlow ? 'bg-danger' : response.time < 200 ? 'bg-success' : 'bg-warning'
+                    // Same neutral/accent bar as the response waterfall; amber
+                    // only once the request crosses the slow threshold.
+                    isSlow ? 'bg-warning' : 'bg-sp-accent'
                   )}
                   style={{ width: `${barPct}%` }}
                 />

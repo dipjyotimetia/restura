@@ -17,26 +17,23 @@ import { cn } from '@/lib/shared/utils';
  */
 export type ConnectionTone = 'success' | 'warning' | 'danger' | 'neutral';
 
-const TONE: Record<ConnectionTone, { color: string; bg: string; glow: string }> = {
+// Flat tint, no halo: the dot and label carry the state.
+const TONE: Record<ConnectionTone, { color: string; bg: string }> = {
   success: {
     color: 'var(--color-success)',
-    bg: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-    glow: '0 0 8px color-mix(in srgb, var(--color-success) 35%, transparent)',
+    bg: 'color-mix(in srgb, var(--color-success) 12%, transparent)',
   },
   warning: {
     color: 'var(--color-warning)',
-    bg: 'color-mix(in srgb, var(--color-warning) 16%, transparent)',
-    glow: '0 0 8px color-mix(in srgb, var(--color-warning) 35%, transparent)',
+    bg: 'color-mix(in srgb, var(--color-warning) 12%, transparent)',
   },
   danger: {
     color: 'var(--color-danger)',
-    bg: 'color-mix(in srgb, var(--color-danger) 16%, transparent)',
-    glow: '0 0 8px color-mix(in srgb, var(--color-danger) 35%, transparent)',
+    bg: 'color-mix(in srgb, var(--color-danger) 12%, transparent)',
   },
   neutral: {
     color: 'var(--color-neutral)',
-    bg: 'color-mix(in srgb, var(--color-neutral) 16%, transparent)',
-    glow: 'none',
+    bg: 'color-mix(in srgb, var(--color-neutral) 12%, transparent)',
   },
 };
 
@@ -51,13 +48,13 @@ export function ConnectionBadge({ tone, label, className, style, ...props }: Con
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 h-7 px-2.5 font-mono font-bold text-sp-11 rounded-sp-btn whitespace-nowrap',
+        'inline-flex items-center gap-1.5 h-control-sm px-2 font-sans font-medium text-sp-12 rounded-sp-btn whitespace-nowrap',
         className
       )}
-      style={{ color: t.color, background: t.bg, boxShadow: t.glow, ...style }}
+      style={{ color: t.color, background: t.bg, ...style }}
       {...props}
     >
-      <span aria-hidden="true">●</span>
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
       {label}
     </span>
   );

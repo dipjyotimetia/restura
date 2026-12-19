@@ -1,4 +1,4 @@
-import { Check, Palette } from 'lucide-react';
+import { Palette } from 'lucide-react';
 import { useTheme } from 'next-themes';
 import { Floater, Segmented, ToggleField } from '@/components/ui/spatial';
 import { cn } from '@/lib/shared/utils';
@@ -29,8 +29,8 @@ export function AppearanceSection() {
       />
       <section className="mt-5 first:mt-0">
         <SectionLabel>Accent</SectionLabel>
-        <Floater radius="panel" elevation="inset" className="p-4">
-          <div className="text-sp-13 font-semibold text-sp-text mb-1">Accent color</div>
+        <Floater radius="window" elevation="float" className="p-4">
+          <div className="text-sp-13 font-medium text-sp-text mb-1">Accent color</div>
           <div className="text-sp-11-5 text-sp-muted mb-4">
             Used for active highlights, focus rings, and the Send button.
           </div>
@@ -45,20 +45,17 @@ export function AppearanceSection() {
                   aria-pressed={isActive}
                   onClick={() => updateSettings({ accent: preset as SpatialAccent })}
                   className={cn(
-                    'relative inline-flex items-center justify-center',
-                    'w-8 h-8 rounded-full border border-sp-line transition-all',
-                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                    isActive && 'scale-110'
+                    'relative inline-flex size-5 shrink-0 rounded-full',
+                    'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus-visible:ring-offset-2 focus-visible:ring-offset-sp-surface'
                   )}
                   style={{
                     background: preset,
+                    // Selected: a 2px ring in the swatch colour, offset by the panel.
                     boxShadow: isActive
-                      ? `0 0 0 2px var(--sp-surface-hi), 0 0 0 4px ${preset}, 0 0 16px ${preset}66`
-                      : 'inset 0 1px 0 rgba(255,255,255,0.2)',
+                      ? `0 0 0 2px var(--sp-surface), 0 0 0 4px ${preset}`
+                      : 'inset 0 0 0 1px var(--sp-line)',
                   }}
-                >
-                  {isActive && <Check size={14} className="text-white drop-shadow" />}
-                </button>
+                />
               );
             })}
           </div>
@@ -81,7 +78,7 @@ export function AppearanceSection() {
       <FieldGroup label="Theme">
         <FieldRow
           label="Color scheme"
-          hint="Dark uses translucent glass surfaces."
+          hint="Follows your system when set to System."
           control={
             <Segmented<'light' | 'dark' | 'system'>
               value={currentTheme}

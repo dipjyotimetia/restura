@@ -492,7 +492,7 @@ export default function ImportDialog({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
+            'fixed inset-0 z-50 bg-scrim',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
@@ -502,15 +502,11 @@ export default function ImportDialog({
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             'w-[860px] max-w-[calc(100vw-32px)] max-h-[calc(100vh-32px)]',
-            'flex flex-col rounded-sp-window border border-sp-line-strong outline-none',
+            'flex flex-col rounded-sp-window border border-sp-line-strong shadow-overlay outline-none',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
-            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-            'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95'
+            'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{
-            background: 'var(--sp-surface-hi)',
-            boxShadow: '0 30px 80px rgba(0,0,0,0.6), 0 0 0 1px rgba(255,255,255,0.04)',
-          }}
+          style={{ background: 'var(--sp-surface-hi)' }}
         >
           <DialogPrimitive.Title className="sr-only">Import collection</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">
@@ -522,17 +518,12 @@ export default function ImportDialog({
             <div className="flex items-start gap-3">
               <div
                 aria-hidden="true"
-                className="shrink-0 flex items-center justify-center size-10 rounded-sp-btn border border-sp-line"
-                style={{
-                  background:
-                    'linear-gradient(135deg, var(--sp-accent-glow-33), transparent 70%), var(--sp-surface-lo)',
-                  boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)',
-                }}
+                className="shrink-0 flex items-center justify-center size-8 rounded-sp-btn border border-sp-line bg-sp-surface-lo"
               >
-                <Download size={18} className="text-sp-accent" />
+                <Download size={16} className="text-sp-accent" />
               </div>
               <div className="flex flex-col leading-tight">
-                <h1 className="text-sp-16 font-bold text-sp-text">Import collection</h1>
+                <h1 className="text-sp-16 font-semibold text-sp-text">Import collection</h1>
                 <p className="text-sp-12-5 text-sp-muted mt-0.5">
                   Bring requests, environments, and scripts from another API client.
                 </p>
@@ -541,9 +532,8 @@ export default function ImportDialog({
             <DialogPrimitive.Close
               aria-label="Close import dialog"
               className={cn(
-                'inline-flex items-center justify-center w-9 h-9 rounded-sp-btn shrink-0',
-                'bg-sp-surface-lo border border-sp-line text-sp-muted',
-                'hover:text-sp-text hover:bg-sp-hover hover:border-sp-line-strong',
+                'inline-flex items-center justify-center size-7 rounded-sp-btn shrink-0',
+                'text-sp-muted hover:text-sp-text hover:bg-sp-hover',
                 'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                 'transition-colors'
               )}

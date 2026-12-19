@@ -239,7 +239,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                 This collection folder isn’t a Git repository yet. Initialize one to start tracking
                 changes, committing, and branching.
               </p>
-              <Button variant="glow" size="sm" disabled={busy} onClick={handleInit}>
+              <Button variant="outline" size="sm" disabled={busy} onClick={handleInit}>
                 <GitBranchIcon className="h-3.5 w-3.5" />
                 Initialize Git repository
               </Button>
@@ -284,7 +284,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                         className="w-full resize-none rounded-sp-btn border border-sp-line bg-sp-surface-lo px-2.5 py-2 font-mono text-sp-12 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
                       />
                       <Button
-                        variant="glow"
+                        variant="outline"
                         size="sm"
                         disabled={busy || !mergeMessage.trim()}
                         onClick={() => void handleCompleteMerge()}
@@ -383,7 +383,7 @@ export function GitDialog({ collectionName, directoryPath, open, onClose }: GitD
                       className="w-full px-2.5 py-2 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong resize-none"
                     />
                     <Button
-                      variant="glow"
+                      variant="outline"
                       size="sm"
                       disabled={busy || mergeActive || !message.trim() || stagedFiles.length === 0}
                       onClick={handleCommit}

@@ -8,14 +8,8 @@ export default function NotFound() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-background p-4">
       <div className="text-center space-y-8 max-w-sm">
-        {/* Glow number */}
         <div>
-          <span
-            className="text-9xl font-mono font-bold text-primary block leading-none"
-            style={{
-              textShadow: '0 0 40px var(--sp-accent), 0 0 80px var(--sp-accent)',
-            }}
-          >
+          <span className="text-9xl font-mono font-bold text-primary block leading-none">
             <span aria-hidden="true">404</span>
             <span className="sr-only">Error 404</span>
           </span>
@@ -30,7 +24,7 @@ export default function NotFound() {
         </div>
 
         <div className="flex flex-col sm:flex-row gap-3 justify-center">
-          <Button asChild variant="glow" size="sm" className="font-mono text-xs gap-2">
+          <Button asChild variant="outline" size="sm" className="font-mono text-xs gap-2">
             <Link to="/">
               <Home className="h-3.5 w-3.5" />
               Open workspace

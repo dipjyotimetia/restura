@@ -162,7 +162,7 @@ export function SubTabBar<T extends string>({
               onClick={() => onChange(t.value)}
               className={cn(
                 'group relative inline-flex shrink-0 items-center gap-1.5 h-9 px-3 text-sp-13 transition-colors',
-                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40 rounded-t-sp-btn',
+                'focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 rounded-t-sp-btn',
                 selected
                   ? 'text-sp-text font-semibold'
                   : 'text-sp-muted hover:text-sp-text font-medium'
@@ -172,7 +172,7 @@ export function SubTabBar<T extends string>({
               {typeof t.count === 'number' && t.count > 0 && (
                 <span
                   className={cn(
-                    'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-[5px] text-sp-10 font-mono font-bold tabular-nums transition-colors',
+                    'inline-flex items-center justify-center min-w-[16px] h-4 px-1 rounded-sp-chip text-sp-10 font-mono font-bold tabular-nums transition-colors',
                     selected
                       ? 'bg-[var(--sp-accent-glow-33)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'
@@ -185,7 +185,7 @@ export function SubTabBar<T extends string>({
               {t.badge && (
                 <span
                   className={cn(
-                    'inline-flex items-center h-4 px-1.5 rounded-[5px] text-sp-10 font-mono font-semibold transition-colors',
+                    'inline-flex items-center h-4 px-1.5 rounded-sp-chip text-sp-10 font-mono font-semibold transition-colors',
                     selected
                       ? 'bg-[var(--sp-accent-glow-15)]'
                       : 'bg-sp-surface-lo text-sp-dim group-hover:text-sp-muted'

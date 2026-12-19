@@ -52,7 +52,7 @@ export function SseAssembledOutput({
           aria-live="polite"
           aria-atomic="false"
         >
-          {text || <span className="text-sp-dim italic">Waiting for tokens…</span>}
+          {text || <span className="font-sans text-sp-dim">Waiting for tokens…</span>}
           {/* Blinking accent cursor — only while streaming. */}
           {isStreaming && (
             <span
@@ -96,8 +96,7 @@ export function SseAssembledOutput({
               )}
               style={{
                 width: pct == null ? (isStreaming ? '40%' : '0%') : `${pct}%`,
-                background: 'linear-gradient(90deg, var(--sp-accent), var(--color-proto-ws))',
-                boxShadow: '0 0 8px var(--sp-accent-glow-33)',
+                background: 'var(--sp-accent)',
               }}
             />
           </div>
@@ -120,11 +119,7 @@ export function SseAssembledOutput({
                     <span
                       aria-hidden="true"
                       className="h-1.5 w-1.5 rounded-full inline-block"
-                      style={{
-                        background: stateColor,
-                        boxShadow:
-                          p.state === 'active' ? '0 0 6px var(--sp-accent-glow-55)' : 'none',
-                      }}
+                      style={{ background: stateColor }}
                     />
                     <span
                       className={cn(

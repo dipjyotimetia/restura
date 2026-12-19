@@ -13,6 +13,7 @@ import {
   Sliders,
   Sparkles,
 } from 'lucide-react';
+import type * as React from 'react';
 import { useState } from 'react';
 import { cn } from '@/lib/shared/utils';
 import type { SectionId, SettingsSectionDefinition } from '../types';
@@ -78,9 +79,18 @@ export function filterSettingsSections(
 interface SettingsNavigationProps {
   activeSection: SectionId;
   onSectionChange: (section: SectionId) => void;
+  /** The "Filter settings…" field (wide drawer); the drawer focuses it on open. */
+  filterRef?: React.Ref<HTMLInputElement>;
+  /** The section picker shown instead of the nav on narrow drawers. */
+  pickerRef?: React.Ref<HTMLSelectElement>;
 }
 
-export function SettingsNavigation({ activeSection, onSectionChange }: SettingsNavigationProps) {
+export function SettingsNavigation({
+  activeSection,
+  onSectionChange,
+  filterRef,
+  pickerRef,
+}: SettingsNavigationProps) {
   const [query, setQuery] = useState('');
   const visible = filterSettingsSections(query);
   return (
@@ -88,6 +98,7 @@ export function SettingsNavigation({ activeSection, onSectionChange }: SettingsN
       {/* Narrow drawers (< 640px) swap the side nav for a compact picker. */}
       <div className="sm:hidden shrink-0 border-b border-sp-line px-4 py-2">
         <select
+          ref={pickerRef}
           aria-label="Settings section"
           value={activeSection}
           onChange={(e) => onSectionChange(e.target.value as SectionId)}
@@ -105,6 +116,7 @@ export function SettingsNavigation({ activeSection, onSectionChange }: SettingsN
         className="max-sm:hidden w-[220px] shrink-0 border-r border-sp-line py-4 px-2 overflow-y-auto flex flex-col gap-0.5"
       >
         <input
+          ref={filterRef}
           type="search"
           value={query}
           onChange={(e) => setQuery(e.target.value)}
@@ -143,7 +155,6 @@ export function SettingsNavigation({ activeSection, onSectionChange }: SettingsN
                 <span
                   aria-hidden="true"
                   className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-full bg-sp-accent"
-                  style={{ boxShadow: '0 0 8px var(--sp-accent-glow-55)' }}
                 />
               )}
               <Icon

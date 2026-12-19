@@ -49,18 +49,19 @@ export function WebNativeDownloadBanner(): ReactElement | null {
   return (
     <aside
       aria-label="Native app download"
-      className="shrink-0 border-b border-info/20 bg-info/5 px-4 py-2 text-sp-12 text-sp-muted"
+      // Chrome, not a callout: one quiet 28px line in the chrome material, no tint.
+      className="sp-chrome shrink-0 border-b border-sp-line px-4 py-1 text-sp-11-5 text-sp-muted"
     >
-      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-3 gap-y-1.5">
-        <Download className="size-3.5 shrink-0 text-info" aria-hidden="true" />
+      <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-center gap-x-2.5 gap-y-1">
+        <Download className="size-3.5 shrink-0 text-sp-muted" aria-hidden="true" />
         <span>
           Prefer native? Get desktop-only networking, certificates, and local integrations.
         </span>
         <details className="group relative">
           <summary
             className={cn(
-              'flex cursor-pointer list-none items-center gap-1 rounded-sp-btn border border-info/25',
-              'bg-info/10 px-2 py-1 font-medium text-info transition hover:bg-info/15',
+              'flex cursor-pointer list-none items-center gap-1 rounded-sp-chip px-1 py-0.5',
+              'font-medium text-sp-text underline-offset-2 hover:underline',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
             )}
           >
@@ -70,12 +71,12 @@ export function WebNativeDownloadBanner(): ReactElement | null {
               aria-hidden="true"
             />
           </summary>
-          <div className="absolute right-0 z-50 mt-2 grid min-w-45 gap-1 rounded-sp-panel border border-sp-line bg-sp-surface-hi p-1.5 shadow-lg">
+          <div className="sp-floater-lg absolute right-0 z-50 mt-1.5 grid min-w-45 gap-0.5 rounded-sp-card p-1">
             {platforms.map(({ label, icon: Icon }) => (
               <a
                 key={label}
                 href={releaseUrl}
-                className="flex items-center gap-2 rounded-sp-btn px-2.5 py-2 text-sp-12 font-medium text-sp-text transition hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+                className="flex items-center gap-2 rounded-sp-btn px-2.5 py-1.5 text-sp-12 font-medium text-sp-text transition hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
               >
                 <Icon className="size-4 text-sp-muted" aria-hidden="true" />
                 <span>Download for {label}</span>
@@ -91,7 +92,7 @@ export function WebNativeDownloadBanner(): ReactElement | null {
             })
           }
           aria-label="Dismiss native app download"
-          className="rounded-sp-btn p-1 text-sp-muted transition hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+          className="rounded-sp-btn p-0.5 text-sp-muted transition hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
         >
           <X className="size-3.5" aria-hidden="true" />
         </button>

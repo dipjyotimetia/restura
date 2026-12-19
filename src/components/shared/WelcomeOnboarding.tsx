@@ -272,7 +272,7 @@ export default function WelcomeOnboarding({
                 Back
               </Button>
             )}
-            <Button variant="glow" size="sm" onClick={handleNext} className="font-mono text-xs">
+            <Button variant="default" size="sm" onClick={handleNext}>
               {isLastStep ? (
                 'Get Started'
               ) : (

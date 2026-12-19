@@ -47,10 +47,7 @@ export function AuthTypePicker({ request, groups, onChange, ariaLabel }: AuthTyp
                   <span
                     aria-hidden="true"
                     className="absolute left-0 top-1.5 bottom-1.5 w-0.5 rounded-r-full"
-                    style={{
-                      background: 'var(--sp-accent)',
-                      boxShadow: '0 0 8px var(--sp-accent-glow-88)',
-                    }}
+                    style={{ background: 'var(--sp-accent)' }}
                   />
                 )}
                 {/* 'No Auth' means "inherit" when a parent defines auth. */}

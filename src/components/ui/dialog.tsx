@@ -46,22 +46,17 @@ export const DialogContent = forwardRef<
     <DialogPrimitive.Content
       ref={ref}
       className={cn(
-        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window border border-sp-line-strong bg-sp-surface-hi p-6 duration-200 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0 data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95 data-[state=closed]:slide-out-to-left-1/2 data-[state=closed]:slide-out-to-top-[48%] data-[state=open]:slide-in-from-left-1/2 data-[state=open]:slide-in-from-top-[48%]',
+        // Overlay shadow is theme-aware (shadow-overlay, light-dark()), so the
+        // light theme gets no black halo.
+        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window border border-sp-line-strong bg-sp-surface-hi p-6 shadow-overlay duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         className
       )}
-      style={{
-        // Theme-aware via light-dark() (resolves off the class-driven
-        // color-scheme): a heavy black drop + white inset hairline reads wrong
-        // in light mode, so soften the shadow and darken the hairline there.
-        boxShadow:
-          '0 30px 80px light-dark(rgba(15,23,42,0.18), rgba(0,0,0,0.6)), 0 0 0 1px light-dark(rgba(15,23,42,0.06), rgba(255,255,255,0.04))',
-        ...style,
-      }}
+      {...(style ? { style } : {})}
       {...props}
     >
       {children}
-      <DialogPrimitive.Close className="absolute right-4 top-4 inline-flex h-9 w-9 items-center justify-center rounded-sp-btn border border-sp-line bg-sp-surface-lo text-sp-muted transition-colors hover:border-sp-line-strong hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:pointer-events-none">
-        <X className="h-3.5 w-3.5" />
+      <DialogPrimitive.Close className="absolute right-4 top-4 inline-flex size-7 items-center justify-center rounded-sp-btn text-sp-muted transition-colors hover:bg-sp-hover hover:text-sp-text focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent disabled:pointer-events-none">
+        <X className="h-3.5 w-3.5" aria-hidden="true" />
         <span className="sr-only">Close</span>
       </DialogPrimitive.Close>
     </DialogPrimitive.Content>
@@ -69,31 +64,16 @@ export const DialogContent = forwardRef<
 ));
 DialogContent.displayName = DialogPrimitive.Content.displayName;
 
-/** Icon-badge tints. Default is the accent (blue); warning/danger preserve
- *  severity on caution / destructive dialogs so chrome consistency doesn't
- *  flatten meaning. */
+/** Icon colour per tone. The tile behind the icon is a flat surface step in
+ *  every tone; warning/danger keep their icon colour so severity still reads. */
 const DIALOG_HEADER_TONES = {
-  accent: {
-    badge:
-      'linear-gradient(135deg, var(--sp-accent-glow-33), transparent 70%), var(--sp-surface-lo)',
-    icon: 'text-sp-accent',
-  },
-  warning: {
-    badge:
-      'linear-gradient(135deg, color-mix(in srgb, var(--color-warning) 22%, transparent), transparent 70%), var(--sp-surface-lo)',
-    icon: 'text-warning',
-  },
-  danger: {
-    // Rose (matching the rose-500 icon below), distinct from the status
-    // --color-danger red — tinted from the same token the icon uses.
-    badge:
-      'linear-gradient(135deg, color-mix(in srgb, var(--color-rose-500) 20%, transparent), transparent 70%), var(--sp-surface-lo)',
-    icon: 'text-danger',
-  },
+  accent: { icon: 'text-sp-accent' },
+  warning: { icon: 'text-warning' },
+  danger: { icon: 'text-danger' },
 } as const;
 
 interface DialogHeaderProps extends HTMLAttributes<HTMLDivElement> {
-  /** When set, renders the Spatial Depth icon-badge header (accent gradient tile
+  /** When set, renders the icon-badge header (flat surface tile
    *  + title/description column) used by the Settings / Environments / Import
    *  hubs. Omit for a plain left-aligned title block. */
   icon?: LucideIcon;
@@ -110,15 +90,14 @@ export const DialogHeader = ({
   ...props
 }: DialogHeaderProps) => {
   if (Icon) {
-    const { badge, icon } = DIALOG_HEADER_TONES[tone];
+    const { icon } = DIALOG_HEADER_TONES[tone];
     return (
       <div className={cn('flex items-start gap-3 text-left', className)} {...props}>
         <div
           aria-hidden="true"
-          className="flex size-10 shrink-0 items-center justify-center rounded-sp-btn border border-sp-line"
-          style={{ background: badge, boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.06)' }}
+          className="flex size-8 shrink-0 items-center justify-center rounded-sp-btn border border-sp-line bg-sp-surface-lo"
         >
-          <Icon size={18} className={icon} />
+          <Icon size={16} className={icon} />
         </div>
         <div className="flex min-w-0 flex-col gap-0.5 leading-tight">{children}</div>
       </div>
@@ -146,7 +125,7 @@ export const DialogTitle = forwardRef<
 >(({ className, ...props }, ref) => (
   <DialogPrimitive.Title
     ref={ref}
-    className={cn('text-sp-16 font-bold leading-tight text-sp-text', className)}
+    className={cn('text-sp-16 font-semibold leading-tight text-sp-text', className)}
     {...props}
   />
 ));

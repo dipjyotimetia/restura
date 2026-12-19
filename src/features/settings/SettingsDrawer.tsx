@@ -3,7 +3,7 @@
 import * as DialogPrimitive from '@radix-ui/react-dialog';
 import { RotateCcw, X } from 'lucide-react';
 import type * as React from 'react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { CaptureBridgeCard } from '@/components/shared/CaptureBridgeCard';
 import { ConfirmDialog } from '@/components/shared/ConfirmDialog';
 import { Logo } from '@/components/shared/Logo';
@@ -52,6 +52,8 @@ export default function SettingsDrawer({
   const [activeSection, setActiveSection] = useState<SectionId>(initialSection);
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const resetSettings = useSettingsStore((s) => s.resetSettings);
+  const filterRef = useRef<HTMLInputElement>(null);
+  const pickerRef = useRef<HTMLSelectElement>(null);
 
   // Reset to the requested initial section whenever the drawer reopens.
   useEffect(() => {
@@ -63,7 +65,7 @@ export default function SettingsDrawer({
       <DialogPrimitive.Portal>
         <DialogPrimitive.Overlay
           className={cn(
-            'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
+            'fixed inset-0 z-50 bg-scrim',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
@@ -73,13 +75,20 @@ export default function SettingsDrawer({
           className={cn(
             'fixed top-0 right-0 z-50 flex flex-col',
             'h-screen w-[760px] max-w-[100vw]',
-            'border-l border-sp-line-strong',
+            'border-l border-sp-line-strong shadow-overlay',
             'outline-none'
           )}
           style={{
             background: 'var(--sp-surface-hi)',
-            boxShadow: '-30px 0 80px rgba(0,0,0,0.5)',
-            animation: open ? 'sp-drawer-in .25s cubic-bezier(.2,.7,.3,1)' : undefined,
+            animation: open ? 'sp-drawer-in .2s cubic-bezier(.2,.7,.3,1)' : undefined,
+          }}
+          // Land on the settings filter (or the narrow-screen section picker),
+          // not on "Reset to defaults", the first tabbable control. A focus()
+          // on the hidden one is a no-op in browsers, so the visible one wins.
+          onOpenAutoFocus={(e) => {
+            e.preventDefault();
+            filterRef.current?.focus();
+            if (document.activeElement !== filterRef.current) pickerRef.current?.focus();
           }}
         >
           <DialogPrimitive.Title className="sr-only">Settings</DialogPrimitive.Title>
@@ -88,22 +97,18 @@ export default function SettingsDrawer({
           </DialogPrimitive.Description>
 
           {/* Header */}
-          <div className="flex items-center justify-between px-5 h-16 border-b border-sp-line shrink-0">
-            <div className="flex items-center gap-3">
-              <Logo size={26} />
-              <div className="flex flex-col leading-tight">
-                <span className="text-sp-16 font-bold text-sp-text">Settings</span>
-                <span className="text-sp-11 text-sp-muted">Tune Restura to match how you work</span>
-              </div>
+          <div className="flex items-center justify-between px-5 h-14 border-b border-sp-line shrink-0">
+            <div className="flex items-center gap-2.5">
+              <Logo size={22} />
+              <span className="text-sp-16 font-semibold text-sp-text">Settings</span>
             </div>
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen(true)}
                 className={cn(
-                  'inline-flex items-center gap-1.5 h-9 px-3 rounded-sp-btn',
-                  'bg-sp-surface-lo border border-sp-line text-sp-12 text-sp-muted',
-                  'hover:text-sp-text hover:bg-sp-hover hover:border-sp-line-strong',
+                  'inline-flex items-center gap-1.5 h-control-md px-2.5 rounded-sp-btn',
+                  'text-sp-12 text-sp-muted hover:text-sp-text hover:bg-sp-hover',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                   'transition-colors'
                 )}
@@ -114,21 +119,25 @@ export default function SettingsDrawer({
               <DialogPrimitive.Close
                 aria-label="Close settings"
                 className={cn(
-                  'inline-flex items-center justify-center w-9 h-9 rounded-sp-btn',
-                  'bg-sp-surface-lo border border-sp-line text-sp-muted',
-                  'hover:text-sp-text hover:bg-sp-hover hover:border-sp-line-strong',
+                  'inline-flex items-center justify-center size-7 rounded-sp-btn',
+                  'text-sp-muted hover:text-sp-text hover:bg-sp-hover',
                   'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
                   'transition-colors'
                 )}
               >
-                <X size={14} />
+                <X size={14} aria-hidden="true" />
               </DialogPrimitive.Close>
             </div>
           </div>
 
           {/* Body */}
           <div className="flex flex-1 min-h-0 max-sm:flex-col">
-            <SettingsNavigation activeSection={activeSection} onSectionChange={setActiveSection} />
+            <SettingsNavigation
+              activeSection={activeSection}
+              onSectionChange={setActiveSection}
+              filterRef={filterRef}
+              pickerRef={pickerRef}
+            />
 
             {/* Section content */}
             <div className="flex-1 overflow-y-auto px-7 py-6">

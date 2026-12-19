@@ -1,4 +1,4 @@
-import { Search, Trash2 } from 'lucide-react';
+import { ChevronDown, Search, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { LogLiveSummary } from '@/components/shared/messageLog/LogLiveSummary';
 import {
@@ -77,10 +77,7 @@ function LegendDot({ name }: { name: string }) {
       <span
         aria-hidden="true"
         className="inline-block h-2 w-2 rounded-full"
-        style={{
-          background: s.color,
-          boxShadow: `0 0 6px color-mix(in srgb, ${s.color} 67%, transparent)`,
-        }}
+        style={{ background: s.color }}
       />
       <span className="font-mono">{name}</span>
     </span>
@@ -136,19 +133,27 @@ export function SseEventTimeline({
               className="bg-transparent outline-none text-sp-12 text-sp-text placeholder:text-sp-dim w-20 @xl:w-40"
             />
           </div>
-          <select
-            value={eventNameFilter}
-            onChange={(e) => onEventNameFilterChange(e.target.value)}
-            aria-label="Filter by event name"
-            className="h-7 px-2 rounded-sp-btn border border-sp-line bg-sp-surface-lo text-sp-12 text-sp-text outline-none focus:border-sp-accent"
-          >
-            <option value="all">All events</option>
-            {eventNames.map((n) => (
-              <option key={n} value={n}>
-                {n}
-              </option>
-            ))}
-          </select>
+          {/* Native select (keeps keyboard/AT behaviour and selectOptions in
+              tests), drawn without the OS chrome so it matches the search box. */}
+          <div className="relative inline-flex">
+            <select
+              value={eventNameFilter}
+              onChange={(e) => onEventNameFilterChange(e.target.value)}
+              aria-label="Filter by event name"
+              className="h-7 appearance-none pl-2 pr-6 rounded-sp-btn border border-sp-line bg-sp-surface-lo text-sp-12 text-sp-text outline-none hover:border-sp-line-strong focus:border-sp-accent cursor-pointer"
+            >
+              <option value="all">All events</option>
+              {eventNames.map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+            </select>
+            <ChevronDown
+              aria-hidden="true"
+              className="pointer-events-none absolute right-1.5 top-1/2 size-3.5 -translate-y-1/2 text-sp-dim"
+            />
+          </div>
           <FreezeToggle frozen={frozen} newCount={newCount} onChange={setFrozen} />
           <LogExportMenu
             entries={() => sseToLogEntries(log)}
@@ -220,8 +225,7 @@ export function SseEventTimeline({
                         className="h-[9px] w-[9px] rounded-full"
                         style={{
                           background: 'var(--color-warning)',
-                          boxShadow:
-                            '0 0 0 2px var(--sp-surface), 0 0 8px color-mix(in srgb, var(--color-warning) 55%, transparent)',
+                          boxShadow: '0 0 0 2px var(--sp-surface)',
                         }}
                       />
                     </span>
@@ -249,7 +253,7 @@ export function SseEventTimeline({
                       className="h-[9px] w-[9px] rounded-full"
                       style={{
                         background: s.color,
-                        boxShadow: `0 0 0 2px var(--sp-surface), 0 0 8px color-mix(in srgb, ${s.color} 53%, transparent)`,
+                        boxShadow: '0 0 0 2px var(--sp-surface)',
                       }}
                     />
                   </span>

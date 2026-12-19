@@ -646,7 +646,7 @@ export default function CommandPalette({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              'fixed inset-0 z-50 bg-scrim backdrop-blur-[6px]',
+              'fixed inset-0 z-50 bg-scrim',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
               'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
@@ -657,19 +657,15 @@ export default function CommandPalette({
             className={cn(
               'fixed left-1/2 z-50 -translate-x-1/2',
               'w-[640px] max-w-[calc(100vw-32px)]',
-              'rounded-sp-panel border border-sp-line-strong',
-              'sp-floater-lg',
+              'rounded-sp-window border border-sp-line-strong shadow-overlay',
               'flex flex-col overflow-hidden',
               'data-[state=open]:animate-in data-[state=closed]:animate-out',
-              'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
-              'data-[state=closed]:zoom-out-95 data-[state=open]:zoom-in-95'
+              'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
             )}
             style={{
               top: 100,
               maxHeight: 480,
               background: 'var(--sp-surface-hi)',
-              backdropFilter: 'blur(40px) saturate(180%)',
-              WebkitBackdropFilter: 'blur(40px) saturate(180%)',
             }}
           >
             <DialogPrimitive.Title className="sr-only">Command palette</DialogPrimitive.Title>
@@ -697,7 +693,10 @@ export default function CommandPalette({
                 aria-label="Search requests, actions, settings"
                 placeholder="Search requests, actions, settings..."
                 className="flex-1 bg-transparent outline-none text-sp-text placeholder:text-sp-dim text-sp-14"
-                style={{ fontFamily: 'Geist, var(--font-sans, sans-serif)' }}
+                // The palette is the focus container; the global :focus-visible
+                // outline (unlayered) would box the field inside it, so the
+                // inline style opts out.
+                style={{ fontFamily: 'Geist, var(--font-sans, sans-serif)', outline: 'none' }}
               />
               <Kbd size="xs">ESC</Kbd>
             </div>

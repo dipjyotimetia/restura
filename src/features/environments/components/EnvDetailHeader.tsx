@@ -27,7 +27,7 @@ export function EnvDot({ color, size = 10, active }: EnvDot) {
         width: size,
         height: size,
         background: color,
-        boxShadow: active ? `0 0 0 3px ${color}33, 0 0 10px ${color}77` : `0 0 0 2px ${color}22`,
+        boxShadow: active ? `0 0 0 3px ${color}33` : `0 0 0 2px ${color}22`,
       }}
     />
   );

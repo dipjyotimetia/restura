@@ -15,7 +15,7 @@ describe('StatusPill', () => {
       <StatusPill status={0} text="Error" failureLabel="Connection refused" data-testid="pill" />
     );
     const pill = screen.getByTestId('pill');
-    expect(pill.textContent).toMatchInlineSnapshot(`"●Connection refused"`);
+    expect(pill.textContent).toMatchInlineSnapshot(`"Connection refused"`);
     expect(pill).toHaveAttribute('data-tone', 'danger');
   });
 

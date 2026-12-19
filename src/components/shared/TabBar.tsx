@@ -48,6 +48,7 @@ import {
   CLOSE_ACTIVE_TAB_EVENT,
   canMoveTab,
   moveTab,
+  tabChipProtocol,
   tabDisplayName,
   tabsClosedBy,
 } from './lib/tabStrip';
@@ -281,6 +282,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
               const displayName = tabDisplayName(tab);
               const saveBlockedReason = saveToCollectionBlockedReason(tab);
               const isLive = liveIds.includes(tab.id);
+              const chipProtocol = tabChipProtocol(tab);
               // The visible dots are aria-hidden; their meaning rides the tab's name.
               const accessibleName = [
                 displayName,
@@ -302,15 +304,12 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         requestClose(tab.id);
                       }}
                       className={cn(
-                        'group inline-flex items-center gap-2 shrink-0',
-                        'rounded-sp-btn px-3 py-1.5 transition-colors',
-                        // Mount-only scale-in: plays when a tab is opened (and once
-                        // on strip mount); reorders/renames keep keys so no replay.
-                        'animate-scale-in font-mono text-sp-11-5',
+                        'group inline-flex items-center gap-1.5 shrink-0',
+                        'rounded-sp-btn px-2.5 py-1.5 transition-colors border border-transparent',
                         isActive
-                          ? // Active uses a clean raised fill — no glow ring.
-                            'text-sp-text bg-sp-surface-hi border border-sp-line-strong'
-                          : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover border border-transparent'
+                          ? // Active: surface + 2px accent rule, like the sub-tab bars.
+                            'text-sp-text bg-sp-surface shadow-[inset_0_-2px_0_var(--sp-accent)]'
+                          : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
                       )}
                     >
                       {isRenaming ? (
@@ -376,9 +375,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                               className="size-3 shrink-0 -rotate-45 text-sp-accent"
                             />
                           )}
-                          {!isActive && (
-                            <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
-                          )}
+                          {!isActive && <ProtoChip protocol={chipProtocol} />}
                           <span
                             className="truncate font-sans text-sp-12"
                             style={{ maxWidth: 130 }}
@@ -425,7 +422,7 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                               aria-label={`Open as another protocol (current: ${MODE_DESCRIPTORS[tabMode(tab)].label})`}
                               className="order-first -ml-1 inline-flex items-center gap-0.5 rounded-sp-chip pr-0.5 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
                             >
-                              <ProtoChip protocol={tab.modeOverride ?? tab.request.type} />
+                              <ProtoChip protocol={chipProtocol} />
                               <ChevronDown className="size-3 text-sp-muted" aria-hidden="true" />
                             </button>
                           }
@@ -458,11 +455,13 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           {...CHIP_ACTION}
                           onClick={() => requestClose(tab.id)}
                           className={cn(
-                            'inline-flex items-center justify-center size-4 rounded-[5px]',
-                            'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100',
+                            '-mr-1 inline-flex shrink-0 items-center justify-center h-4 rounded-sp-chip',
                             'hover:bg-sp-hover text-sp-muted hover:text-sp-text',
                             'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                            isActive && 'opacity-70'
+                            // Inactive tabs reserve no close-button width at rest.
+                            isActive
+                              ? 'w-4 opacity-70 hover:opacity-100'
+                              : 'w-0 overflow-hidden opacity-0 group-hover:w-4 group-hover:opacity-100 group-focus-within:w-4 group-focus-within:opacity-100'
                           )}
                         >
                           <X className="size-3" aria-hidden="true" />

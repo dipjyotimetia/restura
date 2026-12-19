@@ -117,14 +117,19 @@ export function Segmented<T extends string>({
             }}
             onKeyDown={(e) => handleKeyDown(e, i)}
             className={cn(
-              'inline-flex items-center justify-center gap-1.5 transition-all',
-              'font-medium rounded-[7px]',
+              // Inner radius sits inside the 4px track, never rounder than it.
+              'inline-flex items-center justify-center gap-1.5 border transition-colors',
+              'font-medium rounded-sp-chip',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
               size === 'sm' ? 'h-6 px-2 text-sp-11' : 'h-7 px-3 text-sp-12',
               fullWidth && 'flex-1',
               selected
-                ? 'bg-sp-surface text-sp-text shadow-sm'
-                : cn('text-sp-muted', !disabled && 'hover:text-sp-text hover:bg-sp-hover'),
+                ? // A hairline, not a shadow: shadows vanish on the dark surface.
+                  'bg-sp-surface border-sp-line-strong text-sp-text'
+                : cn(
+                    'border-transparent text-sp-muted',
+                    !disabled && 'hover:text-sp-text hover:bg-sp-hover'
+                  ),
               (disabled || optionDisabled) && 'cursor-not-allowed',
               optionDisabled && 'opacity-50'
             )}

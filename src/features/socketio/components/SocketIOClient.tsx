@@ -647,7 +647,7 @@ function SocketIOClient() {
             </div>
             <div className="flex items-center gap-2 px-3 h-10 border-t border-sp-line shrink-0">
               <Button
-                variant="glow"
+                variant="outline"
                 size="sm"
                 onClick={handleEmit}
                 disabled={emitDisabled}

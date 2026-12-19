@@ -6,7 +6,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { ProtoChip } from '@/components/ui/spatial';
+import { ProtoGlyph } from '@/components/ui/spatial';
 import {
   Tooltip,
   TooltipContent,
@@ -111,7 +111,7 @@ export function ProtocolMenuItems({
               onSelect(o.mode);
             }}
           >
-            <ProtoChip protocol={o.chip} className="w-[4.75rem] justify-start" aria-hidden="true" />
+            <ProtoGlyph protocol={o.chip} />
             {o.label}
             {reason ? <DesktopOnlyBadge title={reason} className="ml-auto" /> : hint?.(o.mode)}
           </Item>
@@ -187,7 +187,7 @@ export function ProtocolButtonList({ onSelect, compact, className }: ProtocolBut
                 if (!reason) onSelect(o.mode);
               }}
             >
-              <ProtoChip protocol={o.chip} aria-hidden="true" />
+              <ProtoGlyph protocol={o.chip} />
               {o.label}
               {reason && <DesktopOnlyBadge title={reason} className="ml-0" />}
             </Button>

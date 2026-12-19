@@ -7,21 +7,20 @@ import { type ButtonHTMLAttributes, forwardRef } from 'react';
 import { cn } from '@/lib/shared/utils';
 
 export const buttonVariants = cva(
-  'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium tracking-tight transition-all duration-200 ease-out focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 relative overflow-hidden active:scale-[0.98]',
+  'inline-flex items-center justify-center gap-2 whitespace-nowrap font-medium tracking-tight focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:pointer-events-none disabled:opacity-50 [&_svg]:pointer-events-none [&_svg]:shrink-0 relative overflow-hidden',
   {
     variants: {
       variant: {
         default:
-          'bg-sp-accent-fill text-primary-foreground hover:bg-sp-accent-fill/90 hover:brightness-110 border border-transparent',
+          'bg-sp-accent-fill text-primary-foreground hover:bg-sp-accent-fill/90 border border-transparent',
         destructive:
-          'bg-destructive-fill text-destructive-foreground hover:bg-destructive-fill/90 hover:brightness-110 border border-transparent',
+          'bg-destructive-fill text-destructive-foreground hover:bg-destructive-fill/90 border border-transparent',
         outline:
           'border border-sp-line bg-sp-surface text-foreground hover:bg-sp-surface-hi hover:border-sp-line-strong',
         secondary:
           'border border-sp-line bg-sp-surface-hi text-secondary-foreground hover:bg-sp-surface-lo',
         ghost: 'hover:bg-sp-hover hover:text-foreground',
         link: 'text-primary underline-offset-4 hover:underline',
-        glow: 'bg-primary/[0.07] text-primary border border-primary/30 hover:bg-primary/20',
         // Canonical primary action (Send / Invoke / Connect / Stream) — flat
         // solid accent, white label, the one saturated element. Pair size="cta".
         cta: 'sp-cta text-white hover:brightness-110 disabled:opacity-50',
@@ -32,7 +31,8 @@ export const buttonVariants = cva(
         lg: 'h-9 rounded-sp-btn px-4 text-sm [&_svg]:size-5',
         icon: 'h-8 w-8 rounded-sp-btn [&_svg]:size-4',
         'icon-sm': 'h-7 w-7 rounded-sp-btn [&_svg]:size-3.5',
-        // Canonical primary-action size — h-8/32px, pill, used with variant="cta".
+        // Canonical primary-action size — h-8/32px, 4px radius like every other
+        // button, used with variant="cta".
         // text-[13px] (not text-sp-13) so tailwind-merge keeps it as font-size and
         // does NOT drop the variant's text-white (custom text-sp-* classes collide
         // with text-white in tailwind-merge's "text" group).

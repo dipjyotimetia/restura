@@ -1,6 +1,5 @@
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
-import { onTintText } from './tint';
 
 export type MethodBadge =
   | 'GET'
@@ -76,14 +75,17 @@ export function MethodChip({
       className={cn(
         'inline-flex items-center font-mono font-bold tabular-nums',
         key && 'uppercase',
+        // sm (lists): coloured text only, fixed width so names align in a column.
         size === 'sm'
-          ? 'h-5 px-1.5 text-sp-10 rounded-sp-chip'
+          ? 'h-5 min-w-9 shrink-0 px-0 text-sp-10'
           : 'h-7 px-3 text-sp-12 rounded-sp-btn',
         className
       )}
       style={{
-        color: size === 'sm' ? onTintText(`var(${token})`) : `var(${token})`,
-        background: `color-mix(in srgb, var(${token}) 15%, transparent)`,
+        color: `var(${token})`,
+        ...(size === 'sm'
+          ? {}
+          : { background: `color-mix(in srgb, var(${token}) 15%, transparent)` }),
         ...style,
       }}
       {...props}
@@ -91,7 +93,10 @@ export function MethodChip({
       {key ? (
         displayLabel(key)
       ) : (
-        <span className="truncate max-w-[12ch]" title={method}>
+        <span
+          className={cn('truncate', size === 'sm' ? 'max-w-full' : 'max-w-[12ch]')}
+          title={method}
+        >
           {method}
         </span>
       )}

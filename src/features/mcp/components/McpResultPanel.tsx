@@ -50,7 +50,7 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
         <div className="flex items-center gap-2 min-w-0">
           <span className="sp-label">Result</span>
           <span
-            className="inline-flex items-center gap-1 px-1.5 h-5 rounded-[5px] font-mono font-bold text-sp-9"
+            className="inline-flex items-center gap-1 px-1.5 h-5 rounded-sp-chip font-mono font-bold text-sp-9"
             style={{
               color: isCancelled
                 ? 'var(--color-warning)'
@@ -72,7 +72,7 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
             <button
               type="button"
               onClick={() => setView(view === 'result' ? 'structured' : 'result')}
-              className="px-1.5 h-5 rounded-[5px] font-mono text-sp-11 text-sp-muted hover:text-sp-text hover:bg-sp-hover"
+              className="px-1.5 h-5 rounded-sp-chip font-mono text-sp-11 text-sp-muted hover:text-sp-text hover:bg-sp-hover"
             >
               {view === 'result' ? 'Show structuredContent' : 'Show full result'}
             </button>
