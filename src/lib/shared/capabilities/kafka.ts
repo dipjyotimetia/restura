@@ -7,7 +7,8 @@ export const KAFKA_CAPABILITIES = {
     label: 'Kafka produce / consume',
     web: false,
     desktop: true,
-    notes: 'Native broker protocol; no browser TCP',
+    notes:
+      'Native broker protocol; no browser TCP. Desktop checks every broker connection, bootstrap and advertised brokers alike, against Settings > Security (Allow localhost, Allow private / internal IPs) at dial time, resolving DNS in the dial',
   },
   'kafka.schemaRegistry': {
     label: 'Kafka Confluent Schema Registry (subject produce, browse, decode)',

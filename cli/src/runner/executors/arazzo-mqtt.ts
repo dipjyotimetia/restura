@@ -7,13 +7,15 @@ import {
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { guardedLookup } from '../undiciFetcher';
-import { assertBrokerUrlAllowed, type BrokerPolicy, brokerCredentials } from './broker-guard';
+import { mqttAuthOptions } from './broker-auth';
+import { assertBrokerUrlAllowed, type BrokerPolicy } from './broker-guard';
 
 /**
  * MQTT transport for Arazzo message steps (MQTT 5, so `in: header` parameters
  * travel as user properties). The broker URL passes the shared SSRF guard and
- * the socket dials through the CLI's guarded DNS lookup. Unauthenticated and
- * TLS brokers only; `mqtt` is imported lazily.
+ * the socket dials through the CLI's guarded DNS lookup. Logins (user name
+ * and password, client certificate, custom CA) come from `broker-auth.ts`;
+ * `mqtt` is imported lazily.
  */
 const CONNECT_TIMEOUT_MS = 10_000;
 
@@ -25,10 +27,10 @@ async function connect(
   signal?: AbortSignal
 ): Promise<MqttClient> {
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
-  const login = brokerCredentials(target, policy);
+  const auth = await mqttAuthOptions(target, url, policy);
   const mqtt = await import('mqtt');
   const client = mqtt.connect(url.toString(), {
-    ...(login ? { username: login.username, password: login.password } : {}),
+    ...auth,
     protocolVersion: 5,
     connectTimeout: CONNECT_TIMEOUT_MS,
     reconnectPeriod: 0,

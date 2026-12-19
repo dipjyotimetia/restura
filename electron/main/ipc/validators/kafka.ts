@@ -1,5 +1,7 @@
 import { isIPv6 } from 'node:net';
 import {
+  AWS_PROFILE_PATTERN,
+  AWS_REGION_PATTERN,
   findNonMskBrokers,
   isPlaintextTokenEndpointAllowed,
   isValidOAuthExtensionKey,
@@ -143,11 +145,7 @@ const KafkaSaslSchema = z.discriminatedUnion('mechanism', [
   // AWS MSK IAM — signed as a SigV4 presigned token over SASL/OAUTHBEARER.
   z.object({
     mechanism: z.literal('AWS_MSK_IAM'),
-    region: z
-      .string()
-      .min(1)
-      .max(32)
-      .regex(/^[a-z]{2}(-[a-z]+)+-\d+$/, 'Invalid AWS region'),
+    region: z.string().min(1).max(32).regex(AWS_REGION_PATTERN, 'Invalid AWS region'),
     // MSK IAM tokens are not bound to a cluster: by default every bootstrap
     // broker must be an MSK endpoint in `region`. PrivateLink / custom-DNS
     // setups opt out explicitly (the UI gates this behind a warning).
@@ -165,11 +163,7 @@ const KafkaSaslSchema = z.discriminatedUnion('mechanism', [
       }),
       z.object({
         source: z.literal('profile'),
-        profile: z
-          .string()
-          .min(1)
-          .max(128)
-          .regex(/^[A-Za-z0-9._+=,@-]+$/, 'Invalid AWS profile name'),
+        profile: z.string().min(1).max(128).regex(AWS_PROFILE_PATTERN, 'Invalid AWS profile name'),
       }),
     ]),
   }),

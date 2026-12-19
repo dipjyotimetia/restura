@@ -1029,7 +1029,7 @@ export const features: Feature[] = [
     'automation',
     'arazzo-workflows',
     'Arazzo workflows',
-    'Import, validate, run and export Arazzo 1.0 / 1.1 workflows, including Kafka, MQTT and SSE event steps on desktop and in the CLI.',
+    'Import, validate, run and export Arazzo 1.0 / 1.1 workflows, including Kafka, MQTT and SSE event steps on desktop and in the CLI, with SASL, OAuth token, AWS MSK IAM and client-certificate broker logins.',
     'shipped',
     ['Web', 'Desktop', 'Self-hosted', 'CLI'],
     '/guides/arazzo-workflows/',

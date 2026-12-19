@@ -110,6 +110,8 @@ describe('resolveKafkaConnect (SEC-K3)', () => {
 
     const client = buildClientOptions(out);
     expect(client.sasl).toMatchObject({ password: 's3cret' });
+    // Every broker dial, advertised brokers included, goes through the guard.
+    expect(client.socketFactory).toBeTypeOf('function');
     expect(client.tls).toMatchObject({
       ca: 'PEM(/home/u/ca.pem)',
       key: 'PEM(/home/u/k.pem)',

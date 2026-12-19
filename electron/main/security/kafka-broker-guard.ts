@@ -11,9 +11,9 @@ import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
  *   - cloud metadata hostnames (metadata.google.internal, etc.)
  *   - malformed / over-long broker strings and userinfo in the address
  *
- * Caveat: `@platformatic/kafka` discovers additional brokers via cluster
- * metadata after connect and bypasses this guard for those. Documented in
- * docs/adr/0006-electron-connection-and-dns-hardening.md as a residual gap.
+ * `@platformatic/kafka` discovers additional brokers via cluster metadata
+ * after connect; `guardedKafkaSocketFactory` (kafka-socket-factory.ts) runs
+ * this check, and a DNS check, on every one of those dials too.
  *
  * Extracted into its own module so the unit test can import it without
  * pulling the full `@platformatic/kafka` + Electron import chain.
@@ -56,9 +56,9 @@ export function assertKafkaBrokersSafe(
  * Hostnames are additionally resolved by the registry client
  * (handlers/kafka/registry.ts) on every new socket: metadata answers are always
  * refused and loopback answers only when localhost is disabled, but private /
- * VPC answers are allowed — matching brokers, which the Kafka client resolves
- * without a private-IP check. Unlike brokers, a later DNS rebind to a metadata
- * or (disabled) loopback address is therefore still caught.
+ * VPC answers are allowed, since registries live next to brokers on private
+ * networks. A later DNS rebind to a metadata or (disabled) loopback address is
+ * therefore still caught.
  */
 export function assertRegistryUrlSafe(
   url: string,

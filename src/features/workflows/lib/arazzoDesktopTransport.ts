@@ -6,35 +6,31 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
-import {
-  kafkaBoundSecretHandleId,
-  kafkaSecretStorageKey,
-  mqttBoundSecretHandleId,
-  mqttSecretStorageKey,
-} from '@shared/protocol/broker-secret-id';
-import { handleSecret, type SecretRef } from '@shared/secrets/secret-ref';
 import { EVENT_PREFIX, eventChannel } from '../../../../electron/shared/channels';
 import type {
   ElectronKafkaAPI,
   ElectronMqttAPI,
   ElectronSseAPI,
-  KafkaAuthIpc,
   MqttMessageEvent,
 } from '../../../../electron/types/electron-api';
 import type { ArazzoDesktopLogin, ArazzoSecretOps } from './arazzoBrokerLogins';
+import { type ArazzoBindSecret, kafkaDesktopAuth, mqttDesktopAuth } from './arazzoDesktopAuth';
 
 /**
  * Desktop transport for Arazzo message steps. It drives the same Electron
  * Kafka, MQTT and SSE clients as the protocol tabs, over their existing IPC,
- * so main's broker guards (Kafka bootstrap / advertised-broker checks, MQTT
- * broker address resolution, the SSE SSRF guard) apply unchanged. Every run
+ * so main's broker guards apply unchanged: the Kafka bootstrap check and the
+ * guarded socket factory that re-checks every broker connection, advertised
+ * brokers included; MQTT broker address resolution; the SSE SSRF guard. Every run
  * opens its own short-lived connections (`arazzo-<uuid>`) and `dispose()`
  * closes them; nothing is written to a saved connection or tab.
  *
  * Kafka receives use browse membership (ListOffsets at the latest offset, no
  * consumer group, no commits), so a run never moves another group's offsets.
- * Broker logins (Kafka SASL, MQTT user name / password) come from
- * `ArazzoDesktopLogins`: the password is a SecretRef handle resolved in main.
+ * Broker logins (Kafka SASL incl. OAUTHBEARER and AWS MSK IAM, MQTT user name
+ * / password, client certificates) come from `ArazzoDesktopLogins` and are
+ * mapped in `arazzoDesktopAuth.ts`: secrets are SecretRef handles resolved in
+ * main, TLS files are paths read in main.
  */
 export interface ArazzoDesktopBridge {
   kafka: Pick<
@@ -132,25 +128,25 @@ export function createArazzoDesktopTransport(
   };
 
   /**
-   * Copies a saved password, in main, to the handle bound to this run's
-   * connection (the only one the broker handler accepts for it) and returns
-   * that handle; the copy is deleted when the connection closes.
+   * Copies a saved secret, in main, to the storage key of the handle bound to
+   * this run's connection (the only one the broker handler accepts for it);
+   * the copy is deleted when the run ends.
    */
-  async function boundPassword(
-    login: ArazzoDesktopLogin,
-    boundKey: string,
-    boundId: string
-  ): Promise<SecretRef | undefined> {
-    if (!login.passwordKey || !logins) return undefined;
-    const { secrets } = logins;
+  const bind: ArazzoBindSecret = async (fromKey, boundKey) => {
+    const secrets = (logins as ArazzoDesktopLogins).secrets;
     track(async () => {
       await secrets.remove(boundKey);
     });
-    if (!(await secrets.copy(login.passwordKey, boundKey))) {
-      throw new Error('The saved broker password is missing; enter it again in Broker logins.');
-    }
-    return handleSecret(boundId);
-  }
+    return secrets.copy(fromKey, boundKey);
+  };
+
+  const authContext = (target: ArazzoMessageTarget, url: URL, connectionId: string) => ({
+    connectionId,
+    secure: url.protocol === 'kafkas:' || url.protocol === 'mqtts:',
+    host: url.host,
+    label: target.source,
+    bind,
+  });
 
   async function connectKafka(target: ArazzoMessageTarget): Promise<string> {
     const url = brokerUrl(target, ['kafka:', 'kafkas:']);
@@ -158,27 +154,10 @@ export function createArazzoDesktopTransport(
     const close = track(async () => {
       await bridge.kafka.disconnect({ connectionId });
     });
-    const secure = url.protocol === 'kafkas:';
-    const login = logins?.resolve(target);
-    let auth: KafkaAuthIpc = secure
-      ? { securityProtocol: 'SSL', tls: {} }
-      : { securityProtocol: 'PLAINTEXT' };
-    if (login) {
-      const password = await boundPassword(
-        login,
-        kafkaSecretStorageKey(connectionId, 'sasl-password'),
-        kafkaBoundSecretHandleId(connectionId, 'sasl-password')
-      );
-      if (!password) {
-        throw new Error(
-          `Broker login for ${target.source} has no password; enter one in Broker logins.`
-        );
-      }
-      const sasl = { mechanism: login.mechanism ?? 'PLAIN', username: login.username, password };
-      auth = secure
-        ? { securityProtocol: 'SASL_SSL', sasl, tls: {} }
-        : { securityProtocol: 'SASL_PLAINTEXT', sasl };
-    }
+    const auth = await kafkaDesktopAuth(
+      logins?.resolve(target),
+      authContext(target, url, connectionId)
+    );
     const result = await bridge.kafka.connect({
       connectionId,
       clientId: 'restura-arazzo',
@@ -197,18 +176,13 @@ export function createArazzoDesktopTransport(
     const close = track(async () => {
       await bridge.mqtt.disconnect({ connectionId });
     });
-    const login = logins?.resolve(target);
-    const password = login
-      ? await boundPassword(
-          login,
-          mqttSecretStorageKey(connectionId, 'password'),
-          mqttBoundSecretHandleId(connectionId, 'password')
-        )
-      : undefined;
+    const login = await mqttDesktopAuth(
+      logins?.resolve(target),
+      authContext(target, url, connectionId)
+    );
     const result = await bridge.mqtt.connect({
       connectionId,
-      ...(login ? { username: login.username } : {}),
-      ...(password ? { password } : {}),
+      ...login,
       brokerUrl: url.href,
       protocolVersion: 5,
       clientId: '',

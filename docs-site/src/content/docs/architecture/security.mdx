@@ -52,7 +52,7 @@ Every backend calls this one guard. Before the shared-protocol refactor, each ba
 
 The self-hosted Node server's WebSocket relay resolves and validates the upstream, then dials the validated IP (Host and SNI keep the original name), so there is no rebind window between check and connect.
 
-The Electron main process resolves hostnames and calls `assertResolvedAddressAllowed` on every record before connecting. HTTP, gRPC (including reflection), WebSocket, SSE, Socket.IO, MCP, and MQTT then pin the dial to the address that was checked (`createPinnedLookup`, `createPolicyPinnedFetch`, or `resolveGrpcDialAddress`). Kafka bootstrap brokers stop at the pre-flight check (`electron/main/handlers/kafka/connect-preflight.ts`), so a TTL=0 swap between resolve and connect is not mitigated for them. `electron/main/security/dns-guard.ts` by itself is pre-flight only.
+The Electron main process resolves hostnames and calls `assertResolvedAddressAllowed` on every record before connecting. HTTP, gRPC (including reflection), WebSocket, SSE, Socket.IO, MCP, and MQTT then pin the dial to the address that was checked (`createPinnedLookup`, `createPolicyPinnedFetch`, or `resolveGrpcDialAddress`). Kafka checks every broker connection, bootstrap and advertised brokers alike, when it dials: the client's `socketFactory` (`electron/main/security/kafka-socket-factory.ts`) checks every DNS answer in the dial's `lookup`, so a TTL=0 swap after the pre-flight check does not reach an unchecked address. `electron/main/security/dns-guard.ts` by itself is pre-flight only.
 
 ### Wire-level auth signing
 

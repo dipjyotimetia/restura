@@ -62,6 +62,10 @@ Run an [Arazzo](https://spec.openapis.org/arazzo/latest.html) 1.0 / 1.1 file, in
 
 ```bash
 restura workflow run order.arazzo.yaml orderToShipment --input inputs.json --allow-localhost
+restura workflow run order.arazzo.yaml \
+  --server shopEvents.kafka=kafkas://kafka.internal:9095 --allow-private-ips \
+  --broker-auth shopEvents.kafka=scram-sha-512:svc:KAFKA_PASS \
+  --broker-tls shopEvents.kafka=ca=./certs/ca.pem
 ```
 
 | Flag | Description |
@@ -69,7 +73,8 @@ restura workflow run order.arazzo.yaml orderToShipment --input inputs.json --all
 | `--input <file>` | Workflow inputs (JSON or YAML object). |
 | `--server <name=url>` | Base or broker URL for a source, or one server of it (`shopEvents.kafka=kafka://localhost:9092`). Repeatable. |
 | `--source <name=location>` | Replace a source description's file or URL (may point outside the document's folder). Repeatable. |
-| `--broker-auth <name=mechanism:user:ENV>` | Broker login for a source or `source.server`: `plain`, `scram-sha-256`, `scram-sha-512` (Kafka SASL) or `basic` (MQTT). The password is read from the environment variable `ENV`. Repeatable. |
+| `--broker-auth <name=login>` | Broker login for a source or `source.server`. Kafka: `plain:<user>:<ENV>`, `scram-sha-256:<user>:<ENV>`, `scram-sha-512:<user>:<ENV>`, `oauthbearer:<TOKEN_ENV>` (static token) or `aws-msk-iam:<region>[:<profile>]` (AWS SDK default credential chain, or the named profile; `kafkas:` MSK endpoints in that region only). MQTT: `basic:<user>:<ENV>`. Passwords and tokens are read from the named environment variable when the broker is dialled. Repeatable. |
+| `--broker-tls <name=files>` | TLS files for a `kafkas:` / `mqtts:` source or `source.server`: `ca=<file>,cert=<file>,key=<file>,passphrase-env=<ENV>`, any subset, `cert` with `key`. `ca` replaces the default trust store for that broker (use it for a self-signed broker). Paths can't contain commas; files are read at dial time, up to 256 KiB each. Works with or without `--broker-auth`. Repeatable. |
 | `-r, --reporter <names>` | `tui`, `live`, `json`, `junit`, `html` (comma-separated). |
 | `-o, --output <path>` / `--reporter-output <name=path>` | Report paths. |
 | `--outputs <file>` | Write the workflow outputs as JSON. |

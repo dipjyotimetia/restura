@@ -1,5 +1,9 @@
 import { fetchClientCredentialsToken } from '@shared/auth/oauth2';
 import { isPlaintextTokenEndpointAllowed } from '@shared/protocol/kafka-sasl-policy';
+import {
+  createRefreshingTokenProvider,
+  type ExpiringToken,
+} from '@shared/protocol/kafka-sasl-token';
 import type { ProtocolSecretValue } from '@shared/protocol/types';
 import { validateURL } from '@shared/protocol/url-validation';
 import { getExecutionPolicy } from '../../security/execution-policy';
@@ -11,71 +15,22 @@ import { resolveSafeAddress } from '../../security/safe-connect';
 
 /**
  * OAuth 2.0 client-credentials token source for Kafka SASL/OAUTHBEARER (#918).
- *
- * `@platformatic/kafka` calls the SASL `token` provider on every
- * (re)authentication — initial connect, each new broker connection, and the
- * KIP-368 re-auth timer it arms from the broker's `sessionLifetimeMs`. The
- * provider below caches the token until less than max(30s, 25% of its
- * lifetime) remains and fetches a fresh one after that, so the library's
- * re-auth (at 0.8 x session lifetime) presents a new token.
+ * The refreshing cache lives in `@shared/protocol/kafka-sasl-token` (shared
+ * with the CLI); this module adds the main-process token endpoint fetch.
  */
+export {
+  createRefreshingTokenProvider,
+  type ExpiringToken,
+  refreshLeadMs,
+  TOKEN_REFRESH_FRACTION,
+  TOKEN_REFRESH_SKEW_MS,
+} from '@shared/protocol/kafka-sasl-token';
 
-/** Minimum refresh lead: never present a token with less than 30s left. */
-export const TOKEN_REFRESH_SKEW_MS = 30_000;
-/**
- * Proportional refresh lead. `@platformatic/kafka` re-authenticates at 0.8 x the
- * broker's session lifetime (which tracks the token lifetime), so refreshing
- * once less than 25% of the lifetime remains guarantees that re-auth presents a
- * NEW token rather than the one about to expire.
- */
-export const TOKEN_REFRESH_FRACTION = 0.25;
 /** Cache lifetime when the IdP gives neither `expires_in` nor a JWT `exp`. */
 export const DEFAULT_TOKEN_TTL_MS = 60_000;
 /** Upper bound on a token endpoint response body. */
 export const TOKEN_RESPONSE_MAX_BYTES = 1024 * 1024;
 const TOKEN_REQUEST_TIMEOUT_MS = 30_000;
-
-/** How long before expiry a token with lifetime `ttlMs` is refreshed. */
-export function refreshLeadMs(ttlMs: number): number {
-  return Math.max(TOKEN_REFRESH_SKEW_MS, TOKEN_REFRESH_FRACTION * Math.max(0, ttlMs));
-}
-
-export interface ExpiringToken {
-  value: string;
-  /** Epoch ms after which the token is no longer valid. */
-  expiresAt: number;
-}
-
-/**
- * Wrap a token fetcher in a single-flight cache that serves the cached token
- * until less than {@link refreshLeadMs} of its lifetime remains. Failures are
- * never cached.
- */
-export function createRefreshingTokenProvider(
-  fetchToken: () => Promise<ExpiringToken>,
-  now: () => number = Date.now
-): () => Promise<string> {
-  let cached: { token: ExpiringToken; refreshAt: number } | undefined;
-  let inflight: Promise<string> | undefined;
-  return () => {
-    if (cached && now() < cached.refreshAt) {
-      return Promise.resolve(cached.token.value);
-    }
-    inflight ??= fetchToken()
-      .then((token) => {
-        const fetchedAt = now();
-        cached = {
-          token,
-          refreshAt: token.expiresAt - refreshLeadMs(token.expiresAt - fetchedAt),
-        };
-        return token.value;
-      })
-      .finally(() => {
-        inflight = undefined;
-      });
-    return inflight;
-  };
-}
 
 export interface KafkaOAuthClientCredentials {
   tokenEndpoint: string;

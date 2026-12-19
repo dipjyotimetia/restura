@@ -9,7 +9,7 @@
  * header names / values. The substituted config is validated again with the
  * strict IPC schema, so a value cannot smuggle in, say, an invalid broker.
  */
-import { errorMessage } from '../../ipc/ipc-utils';
+
 import {
   type KafkaConnectConfig,
   KafkaConnectSchema,
@@ -30,6 +30,7 @@ import {
   type GrowingSecretRedactor,
   type SecretRedactor,
 } from '../../security/ws-handshake-auth';
+import { kafkaErrorMessage } from './kafka-error-message';
 
 async function substitution(
   secretVariables: NonNullable<KafkaConnectConfig['secretVariables']>
@@ -121,5 +122,5 @@ export function redactKafka<T>(value: T, redactor: GrowingSecretRedactor | undef
 
 /** An error for the renderer from a connection that may have used secret variables. */
 export function kafkaError(entry: { redactor?: GrowingSecretRedactor }, err: unknown): string {
-  return redactKafka(errorMessage(err), entry.redactor);
+  return redactKafka(kafkaErrorMessage(err), entry.redactor);
 }

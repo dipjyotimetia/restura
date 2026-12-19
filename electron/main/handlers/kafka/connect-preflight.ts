@@ -17,8 +17,9 @@ export { MISSING_KAFKA_CREDENTIAL };
 /**
  * Transport guard for a connect: the string-level broker / registry SSRF
  * checks, then the DNS-time half (SEC-K1) — every A/AAAA record of every
- * bootstrap host against the same policy. Advertised brokers from cluster
- * metadata are not re-checked (ADR-0006 residual).
+ * bootstrap host against the same policy. Every later broker connection,
+ * advertised brokers from cluster metadata included, is checked again at dial
+ * time by `guardedKafkaSocketFactory` (security/kafka-socket-factory.ts).
  */
 export async function guardKafkaConnect(
   cfg: KafkaConnectConfig,
