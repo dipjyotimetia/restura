@@ -16,14 +16,59 @@ import { Aside } from '@astrojs/starlight/components';
 | MQTT send / receive | ❌ explicit error | ✅ | ✅ |
 | SSE receive | ❌ explicit error | ✅ | ✅ |
 
-HTTP steps go through the same adapter as a Send, so the SSRF guard and header policy apply. Message steps use short-lived connections that close when the run ends. Kafka receives read from the latest offset without joining a consumer group (desktop) or with a fresh `restura-arazzo-<uuid>` group that never commits (CLI), so no existing group's offsets move. In the CLI, every Kafka connection, including the advertised brokers the cluster hands back, goes through the broker SSRF guard.
+HTTP steps go through the same adapter as a Send, so the SSRF guard and header policy apply. Message steps use short-lived connections that close when the run ends. Kafka receives read from the latest offset without joining a consumer group (desktop) or with a fresh `restura-arazzo-<uuid>` group that never commits (CLI), so no existing group's offsets move. On desktop and in the CLI, every Kafka connection, including the advertised brokers the cluster hands back, goes through the broker SSRF guard (desktop: **Settings → Security**, **Allow localhost** and **Allow private / internal IPs**; CLI: `--allow-localhost` and `--allow-private-ips`).
 
 ## Broker logins
 
-Kafka SASL (`PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512`) and MQTT user name / password logins can be set per AsyncAPI server (`source.server`) or for every server of a source (`source`). A server that declares `security` without a login gets a warning.
+A login can be set per AsyncAPI server (`source.server`) or for every server of a source (`source`). A server that declares `security` without a login gets a warning. The same rules decide what a login may hold on desktop and in the CLI:
 
-- **Desktop**: open a document's menu → **Broker logins**. The password goes to the app's secret store and is never shown again; for a run it is copied, inside the main process, to the handle bound to that run's connection, and deleted when the run ends. Deleting the document deletes its passwords.
-- **CLI**: `--broker-auth shopEvents.kafka=scram-sha-256:svc:KAFKA_PASS` (mechanism `plain`, `scram-sha-256`, `scram-sha-512`, or `basic` for MQTT). The last part names an environment variable that holds the password, so it never appears on the command line, in shell history or in reports.
+| Login | Kafka | MQTT | Secret |
+|---|---|---|---|
+| `PLAIN`, `SCRAM-SHA-256`, `SCRAM-SHA-512` | ✅ user name and password | | password |
+| User name and password | | ✅ | password |
+| `OAUTHBEARER` with a static token | ✅ | | token |
+| AWS MSK IAM | ✅ `kafkas:` MSK endpoints only | | none: signed with AWS credentials |
+| Client certificate only | ✅ `kafkas:` | ✅ `mqtts:` | optional key passphrase |
+
+- **TLS files.** On a `kafka-secure` or `mqtts` server, any login can add a CA bundle (it replaces the default trust store for that broker, which is how you trust a self-signed broker), a client certificate with its key (always both) and a key passphrase. TLS files on a server without TLS are refused. Files are read where the broker is dialled, up to 256 KiB each.
+- **AWS MSK IAM** signs a short-lived SigV4 token with AWS credentials and sends it over SASL/OAUTHBEARER. The token is not tied to one cluster, so it is only sent over TLS to an MSK endpoint in the login's region (`*.kafka.<region>.amazonaws.com`). Restura stores no AWS secret.
+- **Not supported here:** OAuth client-credentials (fetching and refreshing a token; the Kafka tab has it), GSSAPI (Kerberos), and AWS access keys typed into the login.
+
+### Desktop
+
+Open a document's menu → **Broker logins**. Pick a **SASL mechanism** for a Kafka server: **None (certificate only)**, **PLAIN**, **SCRAM-SHA-256**, **SCRAM-SHA-512**, **OAUTHBEARER** (paste the token) or **AWS MSK IAM** (enter the region and, optionally, a named AWS profile; `default` when empty). The profile is read from your AWS config and credentials files by the app's main process. TLS servers show a **TLS (optional)** section with the CA certificate, client certificate and client key paths (or **Browse**) and the key passphrase.
+
+The password, token and key passphrase go to the app's secret store and are never shown again; for a run they are copied, inside the main process, to the handles bound to that run's connection, and deleted when the run ends. Deleting the document deletes them.
+
+### CLI
+
+`--broker-auth <source[.server]>=<login>` takes one of:
+
+- `plain:<user>:<ENV>`, `scram-sha-256:<user>:<ENV>`, `scram-sha-512:<user>:<ENV>` (Kafka)
+- `basic:<user>:<ENV>` (MQTT)
+- `oauthbearer:<TOKEN_ENV>` (Kafka, static token)
+- `aws-msk-iam:<region>[:<profile>]` (Kafka; uses the AWS SDK default credential chain, or the named profile)
+
+`--broker-tls <source[.server]>=ca=<file>,cert=<file>,key=<file>,passphrase-env=<ENV>` takes any subset, with `cert` and `key` together. Paths can't contain commas. Both flags repeat, and a `--broker-tls` entry applies on its own or beside a `--broker-auth` login.
+
+Every `ENV` names an environment variable read when the broker is dialled, so passwords, tokens and passphrases never appear on the command line, in shell history or in reports. Errors name the variable or file path, never a value or file content.
+
+```bash
+# SCRAM over TLS to a broker with a self-signed certificate
+restura workflow run order.arazzo.yaml \
+  --server shopEvents.kafka=kafkas://kafka.internal:9095 \
+  --broker-auth shopEvents.kafka=scram-sha-512:svc:KAFKA_PASS \
+  --broker-tls shopEvents.kafka=ca=./certs/ca.pem \
+  --allow-private-ips
+
+# AWS MSK IAM with a named profile
+restura workflow run order.arazzo.yaml \
+  --broker-auth shopEvents=aws-msk-iam:eu-west-1:prod
+
+# Mutual TLS to an MQTT broker, key passphrase in MQTT_KEY_PASS
+restura workflow run order.arazzo.yaml \
+  --broker-tls shopEvents.mqtt=ca=ca.pem,cert=client.pem,key=client.key,passphrase-env=MQTT_KEY_PASS
+```
 
 ## Import and export
 

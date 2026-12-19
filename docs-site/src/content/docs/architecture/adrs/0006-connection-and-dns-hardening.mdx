@@ -105,6 +105,37 @@ The "pre-flight only" residual rebind window is now **closed for WebSocket, SSE,
 
 **Still pre-flight only:** `mcp-handler.ts`, `socketio-handler.ts` (socket.io-client exposes no `lookup` hook), `grpc-reflection-handler.ts`, and `kafka-handler.ts`. These remain accepted limitations and are the next candidates for the same treatment.
 
+## Addendum (2026-12-19): Kafka dial-time guard on desktop
+
+Kafka's residuals, the TTL=0 rebind window and advertised
+(metadata-discovered) brokers bypassing the pre-flight guard, are **closed for Kafka on
+desktop**. The premise that `@platformatic/kafka` has no hook was stale: its
+`socketFactory({ host, port, signal })` option is called for every broker
+connection, bootstrap and advertised alike, and the library negotiates TLS and
+SNI on the plain socket it returns.
+
+- `electron/main/security/kafka-socket-factory.ts` (`guardedKafkaSocketFactory`)
+  runs the string check (`assertKafkaBrokersSafe`, IPv6 bracketed) and then
+  dials with `net.connect` and a `lookup` that checks every A/AAAA answer with
+  `assertResolvedAddressAllowed` and hands only those checked answers to the
+  socket. DNS is checked in the dial itself, so a TTL=0 swap after the
+  preflight no longer reaches an unchecked address.
+- `buildClientOptions` (`electron/main/handlers/kafka/client-options.ts`) sets
+  it for every client (Producer, Consumer, browse consumer, Admin), so the
+  Kafka tab and Arazzo runs both use it. The bootstrap preflight stays.
+- Advertised brokers follow the same Settings > Security toggles as bootstrap
+  brokers ("Allow localhost", default on; "Allow private / internal IPs", default off).
+  **Behaviour change:** a cluster that advertises private or loopback
+  addresses now needs the matching toggle. The refusal names the setting, and
+  `kafka-error-message.ts` appends it when the library wraps the error.
+- The CLI's Arazzo Kafka client already dialled every broker through the
+  guarded socket factory in `cli/src/runner/executors/broker-guard.ts`
+  (`--allow-localhost` / `--allow-private-ips`), so desktop and the CLI now
+  match.
+
+Still open: the remaining pre-flight-only transports listed above (mcp,
+socketio, grpc-reflection).
+
 ## Related
 
 - Source: [`docs/adr/0006-electron-connection-and-dns-hardening.md`](https://github.com/dipjyotimetia/restura/blob/main/docs/adr/0006-electron-connection-and-dns-hardening.md)

@@ -275,9 +275,15 @@ the address we validated:
   environment ([ADR 0030](adr/0030-mcp-stdio-transport.md)).
 - **gRPC reflection** (`grpc-reflection-handler.ts`) — the same pinned
   ConnectRPC dial path as unary and streaming gRPC calls.
+- **Kafka** (`kafka-handler.ts`) — every broker connection, bootstrap and
+  advertised brokers alike, dials through `guardedKafkaSocketFactory`
+  (`electron/main/security/kafka-socket-factory.ts`), the `@platformatic/kafka`
+  `socketFactory`. It runs the string check (`assertKafkaBrokersSafe`), then
+  checks every A/AAAA answer in the dial's `lookup` against the Settings >
+  Security toggles. The bootstrap pre-flight still runs first.
 
 **Pre-flight only (`electron/main/security/dns-guard.ts`):** Socket.IO
-(`socket.io-client`), Kafka (`assertKafkaBrokersSafe`), and MQTT still resolve +
+(`socket.io-client`) and MQTT still resolve +
 validate immediately before connect but cannot pin the address, so a TTL=0
 rebind between the check and the connect is not mitigated for them.
 
@@ -304,8 +310,7 @@ resolve step is skipped and the literal is checked directly. Any
 violation throws synchronously — handlers catch and surface the message
 to the renderer.
 
-> **Residual gap.** Socket.IO, Kafka, and MQTT remain pre-flight only (plus
-> Kafka's post-connect broker auto-discovery). Bringing them onto connect-time pinning is tracked in
+> **Residual gap.** Socket.IO and MQTT remain pre-flight only. Bringing them onto connect-time pinning is tracked in
 > `docs/adr/0006-electron-connection-and-dns-hardening.md`.
 
 > **AI Lab http-exec.** The AI Lab `http-exec` eval target executes an

@@ -446,7 +446,7 @@ function validateStep(
         warn(
           'broker-login-required',
           path,
-          'The AsyncAPI server declares security: give it a broker login (desktop: Broker logins; CLI: --broker-auth), or the broker may refuse the connection.'
+          'The AsyncAPI server declares security: give it a broker login or a client certificate (desktop: Broker logins; CLI: --broker-auth, --broker-tls), or the broker may refuse the connection.'
         );
       }
       if (step.correlationId !== undefined && !resolved.target.correlationLocation) {

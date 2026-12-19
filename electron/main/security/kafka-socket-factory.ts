@@ -21,7 +21,7 @@ export class KafkaBrokerGuardError extends Error {
 }
 
 const POLICY_HINT =
-  'Kafka brokers, including those the cluster advertises, follow Settings > Security ("Allow localhost" and "Allow private IPs").';
+  'Kafka brokers, including those the cluster advertises, follow Settings > Security ("Allow localhost" and "Allow private / internal IPs").';
 
 function messageOf(err: unknown): string {
   return (err as Error).message.replace(/\.$/, '');

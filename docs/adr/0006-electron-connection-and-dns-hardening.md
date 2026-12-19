@@ -133,10 +133,42 @@ policy's `allowLocalhost` / `allowPrivateIPs`:
 an active proxy for any of them fails closed, and brokers whose host-matched
 TLS material differs are rejected because the client uses one TLS context.
 
+## Addendum (2026-12-19): Kafka dial-time guard on desktop
+
+The Kafka residuals above, the TTL=0 rebind window and advertised
+(metadata-discovered) brokers bypassing the guard, are **closed for Kafka on
+desktop**. The premise that `@platformatic/kafka` has no hook was stale: its
+`socketFactory({ host, port, signal })` option is called for every broker
+connection, bootstrap and advertised alike, and the library negotiates TLS and
+SNI on the plain socket it returns.
+
+- `electron/main/security/kafka-socket-factory.ts` (`guardedKafkaSocketFactory`)
+  runs the string check (`assertKafkaBrokersSafe`, IPv6 bracketed) and then
+  dials with `net.connect` and a `lookup` that checks every A/AAAA answer with
+  `assertResolvedAddressAllowed` and hands only those checked answers to the
+  socket. DNS is checked in the dial itself, so a TTL=0 swap after the
+  preflight no longer reaches an unchecked address.
+- `buildClientOptions` (`electron/main/handlers/kafka/client-options.ts`) sets
+  it for every client (Producer, Consumer, browse consumer, Admin), so the
+  Kafka tab and Arazzo runs both use it. The bootstrap preflight stays.
+- Advertised brokers follow the same Settings > Security toggles as bootstrap
+  brokers ("Allow localhost", default on; "Allow private / internal IPs", default off).
+  **Behaviour change:** a cluster that advertises private or loopback
+  addresses now needs the matching toggle. The refusal names the setting, and
+  `kafka-error-message.ts` appends it when the library wraps the error.
+- The CLI's Arazzo Kafka client already dialled every broker through the
+  guarded socket factory in `cli/src/runner/executors/broker-guard.ts`
+  (`--allow-localhost` / `--allow-private-ips`), so desktop and the CLI now
+  match.
+
+Still open: the remaining pre-flight-only transports listed above (mcp,
+socketio, grpc-reflection).
+
 ## References
 
 - Module: `electron/main/connection-cleanup.ts`
 - Module: `electron/main/dns-guard.ts`
+- Module: `electron/main/security/kafka-socket-factory.ts`
 - Shared validation: `shared/protocol/url-validation.ts` (`assertResolvedAddressAllowed`, `validateURL`, `isPrivateAddress`)
 - ADR-0001 (shared protocol layer): `docs/adr/0001-shared-protocol-layer.md`
 - ADR-0004 (security hardening): `docs/adr/0004-security-hardening.md`

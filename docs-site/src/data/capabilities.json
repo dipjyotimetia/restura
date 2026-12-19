@@ -396,7 +396,7 @@
       "label": "Kafka produce / consume",
       "web": false,
       "desktop": true,
-      "notes": "Native broker protocol; no browser TCP"
+      "notes": "Native broker protocol; no browser TCP. Desktop checks every broker connection, bootstrap and advertised brokers alike, against Settings > Security (Allow localhost, Allow private / internal IPs) at dial time, resolving DNS in the dial"
     },
     {
       "name": "kafka.schemaRegistry",
@@ -731,7 +731,7 @@
       "label": "Arazzo Kafka / MQTT / SSE message steps",
       "web": false,
       "desktop": true,
-      "notes": "Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply); Broker logins (Kafka SASL PLAIN / SCRAM, MQTT user name and password) keep the password in the main-process secret store and send only a handle bound to the run connection. The CLI (restura workflow run) does the same with its own clients behind the broker guard, which also checks every advertised Kafka broker (--allow-localhost / --allow-private-ips; --broker-auth reads passwords from environment variables). Web and self-host have no broker transport and fail these steps with an explicit error"
+      "notes": "Desktop and CLI. Desktop runs send / receive steps over the existing Electron Kafka, MQTT and SSE clients (short-lived per-run connections, Kafka receives in browse mode so no consumer group moves, main-side broker and SSRF guards apply); Broker logins (Kafka SASL PLAIN / SCRAM, OAUTHBEARER with a static token, AWS MSK IAM with a named AWS profile read in main, or a client certificate only; MQTT user name and password; CA, client certificate and key files for kafka-secure / mqtts servers) keep the password, token and key passphrase in the main-process secret store and send only handles bound to the run connection. The CLI (restura workflow run) does the same with its own clients behind the broker guard (--allow-localhost / --allow-private-ips): --broker-auth reads passwords and tokens from environment variables, aws-msk-iam signs with the AWS default credential chain, --broker-tls names CA / certificate / key files read at dial time. On both, every Kafka broker connection, advertised brokers included, is checked at dial time. Web and self-host have no broker transport and fail these steps with an explicit error"
     },
     {
       "name": "mock.localServer",
