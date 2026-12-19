@@ -57,6 +57,7 @@ describe('listBrokerServers', () => {
           servers: {
             kafka: { protocol: 'Kafka-Secure', host: 'k:9093', security: [{}] },
             mqtt: { protocol: 'mqtts' },
+            plain: { protocol: 'kafka', host: 'p:9092' },
             sse: { protocol: 'https', host: 'h' },
             unnamed: { host: 'x' },
             broken: null,
@@ -73,6 +74,7 @@ describe('listBrokerServers', () => {
         protocol: 'kafka',
         host: 'k:9093',
         requiresAuth: true,
+        secure: true,
       },
       {
         key: 'events.mqtt',
@@ -81,6 +83,16 @@ describe('listBrokerServers', () => {
         protocol: 'mqtt',
         host: '',
         requiresAuth: false,
+        secure: true,
+      },
+      {
+        key: 'events.plain',
+        source: 'events',
+        server: 'plain',
+        protocol: 'kafka',
+        host: 'p:9092',
+        requiresAuth: false,
+        secure: false,
       },
     ]);
   });

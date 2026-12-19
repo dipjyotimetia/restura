@@ -3,7 +3,6 @@ import type { ArazzoStoredBrokerLogin } from '@/store/useArazzoWorkflowStore';
 import {
   arazzoLoginStorageKey,
   arazzoTlsPassphraseStorageKey,
-  brokerServerUsesTls,
   desktopLoginResolver,
   draftLogin,
   removeArazzoBrokerLogins,
@@ -281,35 +280,5 @@ describe('Arazzo broker logins (desktop): remove and resolve', () => {
       passwordKey: 'arazzo:d:events:password',
       tlsPassphraseKey: 'arazzo:d:events:tls-passphrase',
     });
-  });
-});
-
-describe('brokerServerUsesTls', () => {
-  const sources = {
-    events: {
-      type: 'asyncapi' as const,
-      url: 'events.yaml',
-      document: {
-        servers: {
-          plain: { protocol: 'kafka' },
-          secure: { protocol: 'Kafka-Secure' },
-          mqtts: { protocol: 'mqtts' },
-          odd: { protocol: 7 },
-        },
-      },
-    },
-    api: { type: 'openapi' as const, url: 'api.yaml', document: {} },
-  } as unknown as Parameters<typeof brokerServerUsesTls>[0];
-
-  it('is true only for servers declared with a TLS protocol', () => {
-    const uses = (source: string, server: string) =>
-      brokerServerUsesTls(sources, { source, server });
-    expect(uses('events', 'secure')).toBe(true);
-    expect(uses('events', 'mqtts')).toBe(true);
-    expect(uses('events', 'plain')).toBe(false);
-    expect(uses('events', 'odd')).toBe(false);
-    expect(uses('events', 'missing')).toBe(false);
-    expect(uses('api', 'x')).toBe(false);
-    expect(uses('nope', 'x')).toBe(false);
   });
 });

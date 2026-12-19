@@ -15,11 +15,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { type ArazzoStoredDocument, useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
-import {
-  brokerServerUsesTls,
-  removeArazzoBrokerLogins,
-  saveArazzoBrokerLogin,
-} from '../lib/arazzoBrokerLogins';
+import { removeArazzoBrokerLogins, saveArazzoBrokerLogin } from '../lib/arazzoBrokerLogins';
 import { type BrokerLoginDraft, BrokerLoginRow, brokerLoginDraft } from './BrokerLoginRow';
 
 /**
@@ -105,7 +101,7 @@ export function ArazzoBrokerLoginsDialog({
               <BrokerLoginRow
                 key={server.key}
                 server={server}
-                secure={brokerServerUsesTls(stored.sources, server)}
+                secure={server.secure}
                 draft={drafts[server.key] as BrokerLoginDraft}
                 saved={stored.brokerLogins?.[server.key]}
                 busy={busy}

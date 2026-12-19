@@ -198,14 +198,16 @@ export interface ArazzoBrokerServer {
   host: string;
   /** The server declares a security requirement. */
   requiresAuth: boolean;
+  /** The server's protocol uses TLS (`kafka-secure`, `mqtts`, `secure-mqtt`). */
+  secure: boolean;
 }
 
-const BROKER_PROTOCOLS: Record<string, ArazzoBrokerServer['protocol']> = {
-  kafka: 'kafka',
-  'kafka-secure': 'kafka',
-  mqtt: 'mqtt',
-  'secure-mqtt': 'mqtt',
-  mqtts: 'mqtt',
+const BROKER_PROTOCOLS: Record<string, readonly [ArazzoBrokerServer['protocol'], boolean]> = {
+  kafka: ['kafka', false],
+  'kafka-secure': ['kafka', true],
+  mqtt: ['mqtt', false],
+  'secure-mqtt': ['mqtt', true],
+  mqtts: ['mqtt', true],
 };
 
 /** Every Kafka / MQTT server the AsyncAPI sources declare, for a login form. */
@@ -220,11 +222,12 @@ export function listBrokerServers(
     for (const [server, value] of Object.entries(servers as Record<string, unknown>)) {
       if (!value || typeof value !== 'object') continue;
       const entry = value as { protocol?: unknown; host?: unknown; security?: unknown };
-      const protocol =
+      const known =
         typeof entry.protocol === 'string'
           ? BROKER_PROTOCOLS[entry.protocol.toLowerCase()]
           : undefined;
-      if (!protocol) continue;
+      if (!known) continue;
+      const [protocol, secure] = known;
       out.push({
         key: `${source}.${server}`,
         source,
@@ -232,6 +235,7 @@ export function listBrokerServers(
         protocol,
         host: typeof entry.host === 'string' ? entry.host : '',
         requiresAuth: Array.isArray(entry.security) && entry.security.length > 0,
+        secure,
       });
     }
   }

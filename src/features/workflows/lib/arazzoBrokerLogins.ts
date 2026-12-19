@@ -8,7 +8,7 @@ import {
   findBrokerLogin,
   isKafkaSaslMechanism,
 } from '@shared/arazzo/broker-login';
-import type { ArazzoMessageTarget, ArazzoSources } from '@shared/arazzo/sources';
+import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { copyBrokerSecret, putBrokerSecret, removeBrokerSecret } from '@/lib/shared/broker-secrets';
 import type { ArazzoStoredBrokerLogin, ArazzoStoredDocument } from '@/store/useArazzoWorkflowStore';
 
@@ -143,23 +143,6 @@ export async function removeArazzoBrokerLogins(
     arazzoTlsPassphraseStorageKey(document.id, key),
   ]);
   await Promise.all(storageKeys.map((key) => remove(key).catch(() => undefined)));
-}
-
-const TLS_PROTOCOLS = new Set(['kafka-secure', 'secure-mqtt', 'mqtts']);
-
-/**
- * True when the AsyncAPI server is declared with a TLS protocol (`kafkas:` /
- * `mqtts:` at run time), the only servers a client certificate is sent to.
- */
-export function brokerServerUsesTls(
-  sources: ArazzoSources,
-  server: Pick<ArazzoBrokerServer, 'source' | 'server'>
-): boolean {
-  const document = sources[server.source]?.document as
-    | { servers?: Record<string, { protocol?: unknown } | undefined> }
-    | undefined;
-  const protocol = document?.servers?.[server.server]?.protocol;
-  return typeof protocol === 'string' && TLS_PROTOCOLS.has(protocol.toLowerCase());
 }
 
 /** What the desktop transport needs to log in to one broker. */
