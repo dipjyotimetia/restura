@@ -304,11 +304,11 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                         requestClose(tab.id);
                       }}
                       className={cn(
-                        'group inline-flex items-center gap-1.5 shrink-0',
+                        'group relative inline-flex items-center gap-1.5 shrink-0',
                         'rounded-sp-btn px-2.5 py-1.5 transition-colors border border-transparent',
                         isActive
-                          ? // Active: surface + 2px accent rule, like the sub-tab bars.
-                            'text-sp-text bg-sp-surface shadow-[inset_0_-2px_0_var(--sp-accent)]'
+                          ? // Active: surface + inset 2px accent bar, as in the sub-tab bars.
+                            "text-sp-text bg-sp-surface after:absolute after:bottom-0 after:left-2 after:right-2 after:h-0.5 after:rounded-full after:bg-sp-accent after:content-['']"
                           : 'text-sp-muted hover:text-sp-text hover:bg-sp-hover'
                       )}
                     >
@@ -455,13 +455,14 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           {...CHIP_ACTION}
                           onClick={() => requestClose(tab.id)}
                           className={cn(
-                            '-mr-1 inline-flex shrink-0 items-center justify-center h-4 rounded-sp-chip',
-                            'hover:bg-sp-hover text-sp-muted hover:text-sp-text',
+                            'inline-flex shrink-0 items-center justify-center w-4 h-4 rounded-sp-chip',
+                            'text-sp-muted hover:text-sp-text',
                             'transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
-                            // Inactive tabs reserve no close-button width at rest.
                             isActive
-                              ? 'w-4 opacity-70 hover:opacity-100'
-                              : 'w-0 overflow-hidden opacity-0 group-hover:w-4 group-hover:opacity-100 group-focus-within:w-4 group-focus-within:opacity-100'
+                              ? '-mr-1 opacity-70 hover:opacity-100 hover:bg-sp-hover'
+                              : // Inactive: overlaid (width never changes on hover); opaque
+                                // chrome + hover tint as inset shadow hides the title beneath.
+                                'absolute right-1 top-1/2 -translate-y-1/2 bg-[var(--sp-chrome)] shadow-[inset_0_0_0_1rem_var(--sp-hover-bg)] hover:shadow-[inset_0_0_0_1rem_var(--sp-hover-bg),inset_0_0_0_1rem_var(--sp-hover-bg)] opacity-0 pointer-events-none group-hover:opacity-100 group-hover:pointer-events-auto group-focus-within:opacity-100 group-focus-within:pointer-events-auto'
                           )}
                         >
                           <X className="size-3" aria-hidden="true" />

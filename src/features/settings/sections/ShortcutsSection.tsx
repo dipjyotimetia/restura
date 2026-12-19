@@ -22,8 +22,8 @@ export function ShortcutsSection({ groups }: { groups: ShortcutGroup[] }) {
         <section key={group.title} className="mt-5 first:mt-0">
           <SectionLabel>{group.title}</SectionLabel>
           <Floater
-            radius="panel"
-            elevation="inset"
+            radius="window"
+            elevation="float"
             className="px-4 grid grid-cols-2 gap-x-6 divide-x divide-sp-line"
           >
             {[0, 1].map((col) => (

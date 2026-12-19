@@ -93,10 +93,7 @@ export function MethodChip({
       {key ? (
         displayLabel(key)
       ) : (
-        <span
-          className={cn('truncate', size === 'sm' ? 'max-w-full' : 'max-w-[12ch]')}
-          title={method}
-        >
+        <span className="truncate max-w-[12ch]" title={method}>
           {method}
         </span>
       )}

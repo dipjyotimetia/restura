@@ -171,7 +171,7 @@ export function RequestsSection() {
             <DesktopOnlyBadge title="TLS handshake parameters can't be controlled from a browser/Worker. Desktop only." />
           </span>
         </SectionLabel>
-        <Floater radius="panel" elevation="inset" className="px-4 divide-y divide-sp-line">
+        <Floater radius="window" elevation="float" className="px-4 divide-y divide-sp-line">
           <FieldRow
             label="Use server cipher suite order"
             hint="Honour the server's cipher preference order during handshake."
@@ -372,7 +372,7 @@ export function ProxySection() {
       </FieldGroup>
       <section className="mt-5">
         <SectionLabel>Bypass list</SectionLabel>
-        <Floater radius="panel" elevation="inset" className="p-4 space-y-3">
+        <Floater radius="window" elevation="float" className="p-4 space-y-3">
           <p className="text-sp-11 text-sp-muted">
             Hosts that skip the proxy and connect directly. Supports wildcards like{' '}
             <span className="font-mono">*.example.com</span> and{' '}
