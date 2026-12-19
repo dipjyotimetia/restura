@@ -26,7 +26,7 @@ import { HttpResponseRegressionActions } from '@/components/shared/SaveHttpRegre
 import { StreamingResponsePanel } from '@/components/shared/StreamingResponsePanel';
 import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { VisualizerFrame } from '@/components/shared/VisualizerFrame';
-import { AnimatePresence, motion } from '@/components/ui/motion';
+import { motion } from '@/components/ui/motion';
 import { Skeleton } from '@/components/ui/skeleton';
 import {
   Floater,
@@ -125,7 +125,15 @@ interface ResponseViewerProps {
   protocol?: 'graphql';
 }
 
+/** Keyed by request tab, so view state and the shown response never leak across tabs. */
 function ResponseViewer({ protocol }: ResponseViewerProps) {
+  const activeTabId = useActiveTabField((tab) => tab?.id);
+  return <ResponseViewerPane key={activeTabId ?? 'no-tab'} {...(protocol ? { protocol } : {})} />;
+}
+
+const FADE_IN = { initial: { opacity: 0 }, animate: { opacity: 1 } } as const;
+
+function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   const currentResponse = useActiveResponse();
   const streamingEvents = useActiveStreamingEvents();
   // Atomic selectors: the tab (and its request) is replaced on every edit, so
@@ -435,337 +443,329 @@ function ResponseViewer({ protocol }: ResponseViewerProps) {
 
   return (
     <TooltipProvider delayDuration={300}>
-      <AnimatePresence mode="wait">
-        {responsePane.status === 'loading' ? (
-          <motion.div
-            key="loading"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.1 }}
-            className="h-full flex flex-col"
+      {/* Data never waits on animation: no AnimatePresence exit hold. Each state
+          is keyed by tab + status + response id and only fades in. */}
+      {responsePane.status === 'loading' ? (
+        <motion.div
+          key={`${activeTabId}:loading`}
+          {...FADE_IN}
+          transition={{ duration: 0.1 }}
+          className="h-full flex flex-col"
+        >
+          <InFlightBar />
+          <div className="flex-1 min-h-0">
+            <ResponseSkeleton />
+          </div>
+        </motion.div>
+      ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
+        <motion.div
+          key={`${activeTabId}:${responsePane.status}`}
+          {...FADE_IN}
+          transition={{ duration: 0.15 }}
+          className="h-full"
+        >
+          {responsePane.status === 'cancelled' ? (
+            <CancelledResponseState elapsedMs={responsePane.elapsedMs} />
+          ) : (
+            <SendPromptState />
+          )}
+        </motion.div>
+      ) : !currentResponse ? null : (
+        <motion.div
+          key={`${activeTabId}:${responsePane.status}:${currentResponse.id}`}
+          {...FADE_IN}
+          transition={{ duration: 0.15, ease: 'easeOut' }}
+          className="h-full"
+        >
+          <Floater
+            radius="panel"
+            elevation="float-lg"
+            className="@container h-full flex flex-col overflow-hidden relative z-20"
           >
-            <InFlightBar />
-            <div className="flex-1 min-h-0">
-              <ResponseSkeleton />
-            </div>
-          </motion.div>
-        ) : responsePane.status === 'empty' || responsePane.status === 'cancelled' ? (
-          <motion.div
-            key={responsePane.status}
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.15 }}
-            className="h-full"
-          >
-            {responsePane.status === 'cancelled' ? (
-              <CancelledResponseState elapsedMs={responsePane.elapsedMs} />
-            ) : (
-              <SendPromptState />
-            )}
-          </motion.div>
-        ) : !currentResponse ? null : (
-          <motion.div
-            key={`response-${currentResponse.id}`}
-            initial={{ opacity: 0, y: 6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.18, ease: [0.2, 0.7, 0.1, 1] }}
-            className="h-full"
-          >
-            <Floater
-              radius="panel"
-              elevation="float-lg"
-              className="@container h-full flex flex-col overflow-hidden relative z-20"
-            >
-              {/* Status row padding 12×16 / hairline bottom per handoff §5.
+            {/* Status row padding 12×16 / hairline bottom per handoff §5.
                   Container-query responsive: the waterfall + the HTTP stat drop
                   out as the PANEL (not the viewport) gets narrow, so the row
                   stays clean at any split width or in stacked layout. */}
-              <div className="flex items-center gap-3 px-4 py-3 border-b border-sp-line">
-                {/* One-shot arrival cue — replays because the keyed motion.div
+            <div className="flex items-center gap-3 px-4 py-3 border-b border-sp-line">
+              {/* One-shot arrival cue — replays because the keyed motion.div
                     above remounts the pill for each new response id. */}
-                <ResponseStatus
-                  status={currentResponse.status}
-                  statusText={currentResponse.statusText}
-                  failureLabel={errorInfo?.title}
-                />
-                <Stat label="Time" value={formatTime(currentResponse.time)} />
-                <Stat label="Size" value={formatBytes(currentResponse.size)} />
-                {currentResponse.negotiatedAlpn && (
-                  <Stat label="HTTP" value={alpnLabel(currentResponse.negotiatedAlpn)} />
-                )}
+              <ResponseStatus
+                status={currentResponse.status}
+                statusText={currentResponse.statusText}
+                failureLabel={errorInfo?.title}
+              />
+              <Stat label="Time" value={formatTime(currentResponse.time)} />
+              <Stat label="Size" value={formatBytes(currentResponse.size)} />
+              {currentResponse.negotiatedAlpn && (
+                <Stat label="HTTP" value={alpnLabel(currentResponse.negotiatedAlpn)} />
+              )}
 
-                <div className="flex-1" />
+              <div className="flex-1" />
 
-                <div className="hidden @md:flex flex-col items-end gap-1">
-                  <span className="sp-label">Waterfall</span>
-                  <WaterfallBar segments={waterfallSegments} width={220} height={8} />
-                </div>
-
-                <AiActionsMenu />
-                <LayoutToggleButton />
+              <div className="hidden @md:flex flex-col items-end gap-1">
+                <span className="sp-label">Waterfall</span>
+                <WaterfallBar segments={waterfallSegments} width={220} height={8} />
               </div>
 
-              {responsePane.status === 'ready' && responsePane.cancelled && (
-                <CancelledNotice elapsed={formatCancelElapsed(responsePane.cancelled.elapsedMs)} />
-              )}
-              <SubTabBar
-                tabs={tabs}
-                value={activeTab}
-                onChange={setActiveTab}
-                right={
-                  activeTab === 'body' ? (
-                    <div className="flex items-center gap-2">
-                      {!isBase64 && (
-                        <Segmented
-                          size="sm"
-                          value={bodyFormat}
-                          onChange={setBodyFormat}
-                          options={[
-                            { value: 'pretty', label: 'Pretty' },
-                            { value: 'raw', label: 'Raw' },
-                            ...(canShowTree ? [{ value: 'tree' as const, label: 'Tree' }] : []),
-                            ...(isCsv ? [{ value: 'table' as const, label: 'Table' }] : []),
-                          ]}
-                          ariaLabel="Response body format"
-                        />
-                      )}
-                      {canShowTree && (
+              <AiActionsMenu />
+              <LayoutToggleButton />
+            </div>
+
+            {responsePane.status === 'ready' && responsePane.cancelled && (
+              <CancelledNotice elapsed={formatCancelElapsed(responsePane.cancelled.elapsedMs)} />
+            )}
+            <SubTabBar
+              tabs={tabs}
+              value={activeTab}
+              onChange={setActiveTab}
+              right={
+                activeTab === 'body' ? (
+                  <div className="flex items-center gap-2">
+                    {!isBase64 && (
+                      <Segmented
+                        size="sm"
+                        value={bodyFormat}
+                        onChange={setBodyFormat}
+                        options={[
+                          { value: 'pretty', label: 'Pretty' },
+                          { value: 'raw', label: 'Raw' },
+                          ...(canShowTree ? [{ value: 'tree' as const, label: 'Tree' }] : []),
+                          ...(isCsv ? [{ value: 'table' as const, label: 'Table' }] : []),
+                        ]}
+                        ariaLabel="Response body format"
+                      />
+                    )}
+                    {canShowTree && (
+                      <IconButton
+                        icon={<Braces className="h-3.5 w-3.5" />}
+                        label="Query with JSONPath"
+                        active={showJsonPath}
+                        onClick={() => setShowJsonPath((v) => !v)}
+                      />
+                    )}
+                    {!isBase64 &&
+                      bodyFormat !== 'table' &&
+                      bodyFormat !== 'tree' &&
+                      !showJsonPath && (
                         <IconButton
-                          icon={<Braces className="h-3.5 w-3.5" />}
-                          label="Query with JSONPath"
-                          active={showJsonPath}
-                          onClick={() => setShowJsonPath((v) => !v)}
-                        />
-                      )}
-                      {!isBase64 &&
-                        bodyFormat !== 'table' &&
-                        bodyFormat !== 'tree' &&
-                        !showJsonPath && (
-                          <IconButton
-                            icon={<Search className="h-3.5 w-3.5" />}
-                            label="Find in response (Ctrl+F)"
-                            onClick={() =>
-                              responseEditorRef.current?.getAction('actions.find')?.run()
-                            }
-                          />
-                        )}
-                      {!isBase64 && (
-                        <IconButton
-                          icon={
-                            copiedBody ? (
-                              <Check className="h-3.5 w-3.5 text-success" />
-                            ) : (
-                              <Copy className="h-3.5 w-3.5" />
-                            )
+                          icon={<Search className="h-3.5 w-3.5" />}
+                          label="Find in response (Ctrl+F)"
+                          onClick={() =>
+                            responseEditorRef.current?.getAction('actions.find')?.run()
                           }
-                          label={copiedBody ? 'Copied!' : 'Copy response body'}
-                          onClick={handleCopyBody}
                         />
                       )}
+                    {!isBase64 && (
                       <IconButton
                         icon={
-                          isBase64 ? (
-                            <FileDown className="h-3.5 w-3.5" />
+                          copiedBody ? (
+                            <Check className="h-3.5 w-3.5 text-success" />
                           ) : (
-                            <Download className="h-3.5 w-3.5" />
+                            <Copy className="h-3.5 w-3.5" />
                           )
                         }
-                        label={isBase64 ? 'Download file' : 'Download response'}
-                        onClick={handleDownloadBody}
+                        label={copiedBody ? 'Copied!' : 'Copy response body'}
+                        onClick={handleCopyBody}
                       />
-                      <HttpResponseRegressionActions response={currentResponse} />
-                    </div>
-                  ) : undefined
-                }
-              />
-
-              {currentResponse.bodyNotice && (
-                <div
-                  role="status"
-                  className="flex items-center gap-2 px-4 py-1.5 border-b border-warning/30 bg-warning/10 text-sp-12 text-warning"
-                >
-                  <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
-                  <span>{currentResponse.bodyNotice}</span>
-                </div>
-              )}
-
-              <div className="flex-1 min-h-0 overflow-hidden">
-                <SubTabPanel tabKey={activeTab} className="h-full">
-                  {activeTab === 'body' && (
-                    <div className="relative h-full" style={{ background: 'var(--sp-code)' }}>
-                      {errorInfo ? (
-                        <RequestErrorCard info={errorInfo} url={requestUrl} />
-                      ) : isImage ? (
-                        <ImagePreview
-                          base64={currentResponse.body}
-                          contentType={contentType}
-                          size={currentResponse.size}
-                        />
-                      ) : isBase64 ? (
-                        <div className="flex flex-col items-center justify-center h-full gap-3 text-sp-dim">
-                          <FileDown className="h-7 w-7 opacity-60" />
-                          <p className="text-sp-12 font-mono text-center">
-                            Binary response · {contentType || 'unknown type'}
-                            <br />
-                            {formatBytes(currentResponse.size)}
-                          </p>
-                          <button
-                            type="button"
-                            onClick={handleDownloadBody}
-                            className="px-3 py-1.5 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono text-sp-text hover:bg-sp-hover transition-colors"
-                          >
-                            Download file
-                          </button>
-                        </div>
-                      ) : showJsonPath && canShowTree ? (
-                        <JsonPathQuery
-                          body={currentResponse.body}
-                          onClose={() => setShowJsonPath(false)}
-                        />
-                      ) : bodyFormat === 'tree' ? (
-                        treeValue ? (
-                          <JsonTree
-                            value={treeValue.value}
-                            {...(treeHighlights && { highlights: treeHighlights })}
-                            {...(treeFocus && { focus: treeFocus })}
-                          />
+                    )}
+                    <IconButton
+                      icon={
+                        isBase64 ? (
+                          <FileDown className="h-3.5 w-3.5" />
                         ) : (
-                          <p className="p-4 text-sp-12 text-sp-dim">
-                            This body isn’t valid JSON, so it can’t be shown as a tree.
-                          </p>
+                          <Download className="h-3.5 w-3.5" />
                         )
-                      ) : bodyFormat === 'table' ? (
-                        <CsvTableViewer body={currentResponse.body} />
-                      ) : formattedBody ? (
-                        <div className="flex h-full flex-col">
-                          {formattingSkipped && (
-                            <LargeBodyNotice
-                              size={currentResponse.size}
-                              onFormat={() => setForceFormat(true)}
-                            />
-                          )}
-                          {largeTextBody && (
-                            <div
-                              role="status"
-                              className="border-b border-sp-line px-3 py-1.5 text-sp-11 text-sp-dim"
-                            >
-                              Large body ({formatBytes(currentResponse.size)}) — syntax highlighting
-                              is off to keep the app responsive.
-                            </div>
-                          )}
-                          <div className="relative min-h-0 flex-1">
-                            <CodeEditor
-                              value={formattedBody}
-                              language={editorLanguage}
-                              readOnly
-                              height="100%"
-                              showCopyButton={false}
-                              onEditorMount={(editor) => {
-                                responseEditorRef.current = editor;
-                              }}
-                              path={activeTabId ? `tab-${activeTabId}-response` : undefined}
-                            />
-                          </div>
-                        </div>
-                      ) : (
-                        <EmptyBodyNotice
-                          status={currentResponse.status}
-                          method={requestMethod}
-                          onViewHeaders={() => setActiveTab('headers')}
+                      }
+                      label={isBase64 ? 'Download file' : 'Download response'}
+                      onClick={handleDownloadBody}
+                    />
+                    <HttpResponseRegressionActions response={currentResponse} />
+                  </div>
+                ) : undefined
+              }
+            />
+
+            {currentResponse.bodyNotice && (
+              <div
+                role="status"
+                className="flex items-center gap-2 px-4 py-1.5 border-b border-warning/30 bg-warning/10 text-sp-12 text-warning"
+              >
+                <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden />
+                <span>{currentResponse.bodyNotice}</span>
+              </div>
+            )}
+
+            <div className="flex-1 min-h-0 overflow-hidden">
+              <SubTabPanel tabKey={activeTab} className="h-full">
+                {activeTab === 'body' && (
+                  <div className="relative h-full" style={{ background: 'var(--sp-code)' }}>
+                    {errorInfo ? (
+                      <RequestErrorCard info={errorInfo} url={requestUrl} />
+                    ) : isImage ? (
+                      <ImagePreview
+                        base64={currentResponse.body}
+                        contentType={contentType}
+                        size={currentResponse.size}
+                      />
+                    ) : isBase64 ? (
+                      <div className="flex flex-col items-center justify-center h-full gap-3 text-sp-dim">
+                        <FileDown className="h-7 w-7 opacity-60" />
+                        <p className="text-sp-12 font-mono text-center">
+                          Binary response · {contentType || 'unknown type'}
+                          <br />
+                          {formatBytes(currentResponse.size)}
+                        </p>
+                        <button
+                          type="button"
+                          onClick={handleDownloadBody}
+                          className="px-3 py-1.5 rounded-sp-btn bg-sp-surface-lo border border-sp-line text-sp-12 font-mono text-sp-text hover:bg-sp-hover transition-colors"
+                        >
+                          Download file
+                        </button>
+                      </div>
+                    ) : showJsonPath && canShowTree ? (
+                      <JsonPathQuery
+                        body={currentResponse.body}
+                        onClose={() => setShowJsonPath(false)}
+                      />
+                    ) : bodyFormat === 'tree' ? (
+                      treeValue ? (
+                        <JsonTree
+                          value={treeValue.value}
+                          {...(treeHighlights && { highlights: treeHighlights })}
+                          {...(treeFocus && { focus: treeFocus })}
                         />
+                      ) : (
+                        <p className="p-4 text-sp-12 text-sp-dim">
+                          This body isn’t valid JSON, so it can’t be shown as a tree.
+                        </p>
+                      )
+                    ) : bodyFormat === 'table' ? (
+                      <CsvTableViewer body={currentResponse.body} />
+                    ) : formattedBody ? (
+                      <div className="flex h-full flex-col">
+                        {formattingSkipped && (
+                          <LargeBodyNotice
+                            size={currentResponse.size}
+                            onFormat={() => setForceFormat(true)}
+                          />
+                        )}
+                        {largeTextBody && (
+                          <div
+                            role="status"
+                            className="border-b border-sp-line px-3 py-1.5 text-sp-11 text-sp-dim"
+                          >
+                            Large body ({formatBytes(currentResponse.size)}) — syntax highlighting
+                            is off to keep the app responsive.
+                          </div>
+                        )}
+                        <div className="relative min-h-0 flex-1">
+                          <CodeEditor
+                            value={formattedBody}
+                            language={editorLanguage}
+                            readOnly
+                            height="100%"
+                            showCopyButton={false}
+                            onEditorMount={(editor) => {
+                              responseEditorRef.current = editor;
+                            }}
+                            path={activeTabId ? `tab-${activeTabId}-response` : undefined}
+                          />
+                        </div>
+                      </div>
+                    ) : (
+                      <EmptyBodyNotice
+                        status={currentResponse.status}
+                        method={requestMethod}
+                        onViewHeaders={() => setActiveTab('headers')}
+                      />
+                    )}
+                  </div>
+                )}
+
+                {activeTab === 'preview' && (
+                  <iframe
+                    srcDoc={previewDoc}
+                    // The preview renders an UNTRUSTED upstream response body.
+                    // An empty sandbox allowlist disables active content and
+                    // navigation; the srcDoc CSP separately denies all network
+                    // access while retaining inline styles and data: images for
+                    // local-only presentation.
+                    sandbox=""
+                    className="w-full h-full bg-white border-0"
+                    title="HTML Preview"
+                  />
+                )}
+
+                {activeTab === 'errors' && (
+                  <div className="h-full overflow-auto">
+                    <GraphQLErrorsPanel
+                      items={graphqlErrors.map((error) => ({
+                        key: String(error.index),
+                        error,
+                      }))}
+                      tabId={activeTabId}
+                      {...(canShowTree && {
+                        onSelectPath: (_item: unknown, path: (string | number)[]) =>
+                          showErrorPathInTree(path),
+                      })}
+                    />
+                  </div>
+                )}
+
+                {activeTab === 'headers' && <ResponseHeadersPanel entries={headerEntries} />}
+
+                {activeTab === 'cookies' && <ResponseCookiesPanel setCookies={setCookies} />}
+
+                {activeTab === 'timeline' && (
+                  <div className="h-full overflow-auto px-4 py-3 space-y-4">
+                    <TimingBreakdown segments={waterfallSegments} total={currentResponse.time} />
+                    <div>
+                      <div className="sp-label mb-2">Server-Timing</div>
+                      {serverTiming.length === 0 ? (
+                        <Floater radius="btn" elevation="inset" className="p-3">
+                          <p className="text-sp-12 text-sp-dim font-mono">
+                            No Server-Timing headers reported by upstream
+                          </p>
+                        </Floater>
+                      ) : (
+                        <Floater radius="btn" elevation="inset" className="p-3 space-y-2">
+                          {serverTiming.map((t, i) => (
+                            <div
+                              key={`${t.name}-${i}`}
+                              className="grid grid-cols-[140px_1fr_auto] gap-3 items-center"
+                            >
+                              <span className="font-mono text-sp-12 text-sp-text">{t.name}</span>
+                              <span className="font-mono text-sp-11-5 text-sp-muted truncate">
+                                {t.desc ?? ''}
+                              </span>
+                              <span className="font-mono text-sp-12 text-sp-muted tabular-nums">
+                                {typeof t.dur === 'number' ? `${t.dur} ms` : '—'}
+                              </span>
+                            </div>
+                          ))}
+                        </Floater>
                       )}
                     </div>
-                  )}
+                  </div>
+                )}
 
-                  {activeTab === 'preview' && (
-                    <iframe
-                      srcDoc={previewDoc}
-                      // The preview renders an UNTRUSTED upstream response body.
-                      // An empty sandbox allowlist disables active content and
-                      // navigation; the srcDoc CSP separately denies all network
-                      // access while retaining inline styles and data: images for
-                      // local-only presentation.
-                      sandbox=""
-                      className="w-full h-full bg-white border-0"
-                      title="HTML Preview"
-                    />
-                  )}
+                {activeTab === 'tests' && <ResponseTestsPanel result={scriptResult?.test} />}
 
-                  {activeTab === 'errors' && (
-                    <div className="h-full overflow-auto">
-                      <GraphQLErrorsPanel
-                        items={graphqlErrors.map((error) => ({
-                          key: String(error.index),
-                          error,
-                        }))}
-                        tabId={activeTabId}
-                        {...(canShowTree && {
-                          onSelectPath: (_item: unknown, path: (string | number)[]) =>
-                            showErrorPathInTree(path),
-                        })}
-                      />
-                    </div>
-                  )}
+                {activeTab === 'contract' && contract && <ResponseContractPanel check={contract} />}
 
-                  {activeTab === 'headers' && <ResponseHeadersPanel entries={headerEntries} />}
-
-                  {activeTab === 'cookies' && <ResponseCookiesPanel setCookies={setCookies} />}
-
-                  {activeTab === 'timeline' && (
-                    <div className="h-full overflow-auto px-4 py-3 space-y-4">
-                      <TimingBreakdown segments={waterfallSegments} total={currentResponse.time} />
-                      <div>
-                        <div className="sp-label mb-2">Server-Timing</div>
-                        {serverTiming.length === 0 ? (
-                          <Floater radius="btn" elevation="inset" className="p-3">
-                            <p className="text-sp-12 text-sp-dim font-mono">
-                              No Server-Timing headers reported by upstream
-                            </p>
-                          </Floater>
-                        ) : (
-                          <Floater radius="btn" elevation="inset" className="p-3 space-y-2">
-                            {serverTiming.map((t, i) => (
-                              <div
-                                key={`${t.name}-${i}`}
-                                className="grid grid-cols-[140px_1fr_auto] gap-3 items-center"
-                              >
-                                <span className="font-mono text-sp-12 text-sp-text">{t.name}</span>
-                                <span className="font-mono text-sp-11-5 text-sp-muted truncate">
-                                  {t.desc ?? ''}
-                                </span>
-                                <span className="font-mono text-sp-12 text-sp-muted tabular-nums">
-                                  {typeof t.dur === 'number' ? `${t.dur} ms` : '—'}
-                                </span>
-                              </div>
-                            ))}
-                          </Floater>
-                        )}
-                      </div>
-                    </div>
-                  )}
-
-                  {activeTab === 'tests' && <ResponseTestsPanel result={scriptResult?.test} />}
-
-                  {activeTab === 'contract' && contract && (
-                    <ResponseContractPanel check={contract} />
-                  )}
-
-                  {activeTab === 'visualize' && visualization && (
-                    <VisualizerFrame
-                      template={visualization.template}
-                      data={visualization.data}
-                      className="h-full"
-                    />
-                  )}
-                </SubTabPanel>
-              </div>
-            </Floater>
-          </motion.div>
-        )}
-      </AnimatePresence>
+                {activeTab === 'visualize' && visualization && (
+                  <VisualizerFrame
+                    template={visualization.template}
+                    data={visualization.data}
+                    className="h-full"
+                  />
+                )}
+              </SubTabPanel>
+            </div>
+          </Floater>
+        </motion.div>
+      )}
     </TooltipProvider>
   );
 }

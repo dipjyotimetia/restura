@@ -21,6 +21,7 @@ import { isElectron, openExternalUrl } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { CollectionRequest, RequestTab, UiDensity } from '@/types';
+import { sourceUrlOf } from './lib/openAs';
 import { tabDisplayName } from './TabBar';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
@@ -260,7 +261,9 @@ export function openTabItems(
   return tabs
     .filter((tab) => tab.id !== activeTabId)
     .map((tab) => {
-      const url = tab.request.url?.trim() ?? '';
+      // Connection-mode tabs keep their URL in their own store (WebSocket,
+      // Socket.IO); tab.request only holds the HTTP placeholder.
+      const url = sourceUrlOf(tab)?.trim() ?? '';
       const path = [tab.isDirty ? 'unsaved' : '', url].filter(Boolean).join(' · ');
       return {
         id: `tab-${tab.id}`,
