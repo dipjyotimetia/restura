@@ -82,7 +82,7 @@ export function McpTemplateForm({ template, onRead, onComplete }: McpTemplateFor
           {template.name}
         </span>
         <Button
-          variant="glow"
+          variant="outline"
           size="sm"
           onClick={handleRead}
           loading={running}

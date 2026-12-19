@@ -403,18 +403,18 @@ export function SecretsSection() {
       <ExternalSecretProfiles />
       <SectionLabel>Stored handles</SectionLabel>
       {loading ? (
-        <Floater radius="panel" elevation="inset" className="p-4">
+        <Floater radius="window" elevation="float" className="p-4">
           <p className="text-sp-12 text-sp-muted font-mono">Loading…</p>
         </Floater>
       ) : handles.length === 0 ? (
-        <Floater radius="panel" elevation="inset" className="p-5">
+        <Floater radius="window" elevation="float" className="p-5">
           <p className="text-sp-13 text-sp-muted">
             No stored secrets yet. Use the &ldquo;Store&rdquo; button next to a password field in
             any auth configuration to create a handle.
           </p>
         </Floater>
       ) : (
-        <Floater radius="panel" elevation="inset" className="overflow-hidden">
+        <Floater radius="window" elevation="float" className="overflow-hidden">
           <ul className="divide-y divide-sp-line">
             {handles.map((handle) => (
               <li key={handle.id} className="flex items-center justify-between gap-3 px-3 py-2.5">

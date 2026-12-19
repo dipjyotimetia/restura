@@ -137,16 +137,17 @@ export function PrimaryAction({
         data-testid={testId}
         className={cn(
           'shrink-0 select-none',
-          explained && 'cursor-not-allowed opacity-50 hover:brightness-100 active:scale-100',
+          explained && 'cursor-not-allowed opacity-50 hover:brightness-100',
           className
         )}
       >
         {icon}
         <span>{label}</span>
         {shortcut && (
+          // Plain dimmed text on the fill: a bordered chip on blue is a box in a box.
           <Kbd
             size="xs"
-            className="ml-0.5 border-white/30 bg-black/25 text-white"
+            className="ml-0.5 min-w-0 border-0 bg-transparent px-0 text-sp-10 font-normal text-white/70"
             aria-hidden="true"
           >
             {shortcut}

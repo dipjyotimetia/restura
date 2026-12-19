@@ -25,25 +25,18 @@ export function ImportFormatCard({ format, active, onClick }: FormatCardProps) {
       aria-pressed={active}
       className={cn(
         'relative flex items-center gap-2.5 p-3 rounded-sp-btn text-left',
-        'border transition-all duration-150',
+        'border transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent',
         active
           ? 'border-sp-accent bg-sp-active'
-          : 'border-sp-line bg-sp-surface-lo hover:bg-sp-hover hover:border-sp-line-strong'
+          : 'border-sp-line bg-sp-surface hover:bg-sp-hover hover:border-sp-line-strong'
       )}
-      style={
-        active
-          ? { boxShadow: '0 0 0 1px var(--sp-accent), 0 8px 20px var(--sp-accent-glow-33)' }
-          : undefined
-      }
     >
+      {/* Neutral initials tile: ten brand colours in one grid shout. The format's
+          colour stays in the data (ImportFormatMeta.color) but is not painted. */}
       <span
         aria-hidden="true"
-        className="flex items-center justify-center size-9 rounded-sp-btn shrink-0 text-sp-11 font-bold text-white"
-        style={{
-          background: format.color,
-          boxShadow: `0 4px 10px ${format.color}55, inset 0 1px 0 rgba(255,255,255,0.2)`,
-        }}
+        className="flex items-center justify-center size-8 rounded-sp-btn shrink-0 border border-sp-line bg-sp-surface-lo font-mono text-sp-11 font-semibold text-sp-muted"
       >
         {format.initials}
       </span>
@@ -83,23 +76,13 @@ export function ImportDropZone({ format, onFileUpload, onDrop }: DropZoneProps) 
         setIsDragging(false);
       }}
       className={cn(
-        'relative rounded-sp-panel border-2 border-dashed p-8',
-        'transition-all duration-150',
+        'relative rounded-sp-card border border-dashed p-8',
+        'transition-colors',
         isDragging
           ? 'border-sp-accent bg-sp-active'
-          : 'border-sp-line bg-sp-surface-lo hover:border-sp-line-strong hover:bg-sp-hover'
+          : 'border-sp-line-strong bg-sp-surface-lo hover:bg-sp-hover'
       )}
-      style={isDragging ? { boxShadow: '0 0 0 4px var(--sp-accent-glow-33)' } : undefined}
     >
-      <div
-        aria-hidden="true"
-        className="absolute inset-0 pointer-events-none rounded-sp-panel"
-        style={{
-          background: isDragging
-            ? 'radial-gradient(circle at 50% 0%, var(--sp-accent-glow-33), transparent 70%)'
-            : undefined,
-        }}
-      />
       <input
         type="file"
         accept={format.accept}
@@ -112,16 +95,9 @@ export function ImportDropZone({ format, onFileUpload, onDrop }: DropZoneProps) 
         htmlFor={`file-upload-${format.id}`}
         className="relative flex flex-col items-center gap-3 cursor-pointer text-center"
       >
-        <div
-          className="flex items-center justify-center size-14 rounded-full"
-          style={{
-            background: 'var(--sp-surface)',
-            border: '1px solid var(--sp-line)',
-            boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.04)',
-          }}
-        >
+        <div className="flex items-center justify-center size-10 rounded-full border border-sp-line bg-sp-surface">
           <Download
-            size={22}
+            size={18}
             className={cn('transition-colors', isDragging ? 'text-sp-accent' : 'text-sp-muted')}
           />
         </div>
@@ -136,9 +112,8 @@ export function ImportDropZone({ format, onFileUpload, onDrop }: DropZoneProps) 
         </div>
         <span
           className={cn(
-            'inline-flex items-center gap-1.5 h-8 px-3 rounded-sp-btn pointer-events-none',
-            'bg-sp-surface border border-sp-line-strong text-sp-text text-sp-12 font-medium',
-            'shadow-sm'
+            'inline-flex items-center gap-1.5 h-control-md px-3 rounded-sp-btn pointer-events-none',
+            'bg-sp-surface border border-sp-line-strong text-sp-text text-sp-12 font-medium'
           )}
         >
           <Upload size={12} aria-hidden="true" />

@@ -77,12 +77,12 @@ export function CertificatesSection() {
       />
 
       <SectionLabel>Client certificate (mTLS)</SectionLabel>
-      <Floater radius="panel" elevation="inset" className="p-4">
+      <Floater radius="window" elevation="float" className="p-4">
         <CertificateOverride clientCert={settings.clientCert} onCertChange={setClientCert} />
       </Floater>
 
       <SectionLabel>Custom CA certificate</SectionLabel>
-      <Floater radius="panel" elevation="inset" className="p-4 space-y-3">
+      <Floater radius="window" elevation="float" className="p-4 space-y-3">
         <div className="flex items-center gap-2">
           <input
             ref={caFileInputRef}
@@ -248,7 +248,7 @@ function PerDomainCertificates() {
   return (
     <>
       <SectionLabel>Per-domain client certificates</SectionLabel>
-      <Floater radius="panel" elevation="inset" className="p-4 space-y-3">
+      <Floater radius="window" elevation="float" className="p-4 space-y-3">
         <p className="text-sp-11 text-sp-muted">
           Present a different mTLS certificate per host. The most specific matching entry wins;
           exact host beats <span className="font-mono">*.wildcard</span>. A match takes precedence
@@ -312,7 +312,7 @@ function PerDomainCertificates() {
       </Floater>
 
       <SectionLabel>Per-domain CA certificates</SectionLabel>
-      <Floater radius="panel" elevation="inset" className="p-4 space-y-3">
+      <Floater radius="window" elevation="float" className="p-4 space-y-3">
         <p className="text-sp-11 text-sp-muted">
           Scope a custom CA to specific hosts. For a matched host this CA <em>replaces</em> the
           default trust store for that request — it is not added to it, so include every root the

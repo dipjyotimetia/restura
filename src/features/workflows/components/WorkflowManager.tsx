@@ -150,7 +150,8 @@ export function WorkflowManager({
   return (
     <div className="space-y-2">
       <div className="flex items-center justify-between px-2">
-        <h3 className="text-sm font-medium text-muted-foreground">Workflows</h3>
+        {/* The collection row above already names the group; keep this quiet. */}
+        <h3 className="text-sp-11 font-medium text-sp-dim">Workflows</h3>
         <div className="flex gap-0.5">
           <input
             ref={importInputRef}
@@ -188,8 +189,8 @@ export function WorkflowManager({
         </div>
       </div>
       {workflows.length === 0 && arazzoCount === 0 ? (
-        <div className="flex flex-col items-center gap-3 px-3 py-8 text-center">
-          <p className="text-sm text-muted-foreground">
+        <div className="flex flex-col items-start gap-2.5 px-2 py-3">
+          <p className="text-sp-12 leading-relaxed text-sp-muted">
             Chain saved requests, passing values from one response into the next.
           </p>
           <Button size="sm" variant="outline" onClick={() => setShowNewDialog(true)}>

@@ -43,6 +43,22 @@ describe('TabBar', () => {
     expect(screen.getByRole('button', { name: 'Choose request protocol' })).toBeInTheDocument();
   });
 
+  it('labels a saved GraphQL request tab GQL, not HTTP', () => {
+    const gql = makeHttp({ name: 'Countries', method: 'POST', body: { type: 'graphql', raw: '' } });
+    const plain = makeHttp({ name: 'Plain' });
+    useRequestStore.setState({
+      tabs: [
+        { id: 'gql', request: gql, isDirty: false },
+        { id: 'plain', request: plain, isDirty: false },
+      ],
+      activeTabId: 'plain',
+    });
+    render(<TabBar />);
+    const gqlTab = screen.getByRole('tab', { name: 'Countries' });
+    expect(gqlTab).toHaveTextContent('GQL');
+    expect(gqlTab).not.toHaveTextContent('HTTP');
+  });
+
   it('lists Kafka by its full name', async () => {
     const user = userEvent.setup();
     render(<TabBar />);
@@ -58,15 +74,15 @@ describe('TabBar', () => {
     await user.click(screen.getByRole('button', { name: 'Choose request protocol' }));
     expect(screen.getAllByRole('menuitem').map((el) => el.textContent)).toMatchInlineSnapshot(`
       [
-        "HTTPHTTP",
-        "GQLGraphQL",
-        "gRPCgRPC",
-        "WSWebSocket",
-        "IOSocket.IO",
-        "SSESSE",
-        "MCPMCP",
-        "KafkaKafka",
-        "MQTTMQTT",
+        "HTTP",
+        "GraphQL",
+        "gRPC",
+        "WebSocket",
+        "Socket.IO",
+        "SSE",
+        "MCP",
+        "Kafka",
+        "MQTT",
       ]
     `);
   });

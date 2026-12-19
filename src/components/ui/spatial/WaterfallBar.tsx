@@ -61,7 +61,6 @@ export function WaterfallBar({ segments, width = 220, height = 8, className }: W
           style={{
             width: `${(s.ms / total) * 100}%`,
             background: s.color,
-            boxShadow: s.emphasised ? 'inset 0 0 6px var(--sp-accent)' : undefined,
           }}
         />
       ))}

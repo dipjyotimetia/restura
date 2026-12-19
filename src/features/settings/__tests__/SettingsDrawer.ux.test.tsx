@@ -59,6 +59,13 @@ describe('SettingsDrawer (A11)', () => {
     expect(screen.getAllByText('Shortcuts').length).toBeGreaterThan(1);
   });
 
+  it('opens with focus on the settings filter, not on "Reset to defaults"', async () => {
+    render(<SettingsDrawer open onOpenChange={vi.fn()} />);
+    const filter = screen.getByRole('searchbox', { name: /filter settings/i });
+    await vi.waitFor(() => expect(filter).toHaveFocus());
+    expect(screen.getByRole('button', { name: /reset to defaults/i })).not.toHaveFocus();
+  });
+
   it('links to the desktop download from the web AI section', () => {
     render(<SettingsDrawer open onOpenChange={vi.fn()} initialSection="ai" />);
     expect(screen.getByRole('link', { name: /download the desktop app/i })).toHaveAttribute(

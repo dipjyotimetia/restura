@@ -547,13 +547,8 @@ function Sidebar({ activePanel, offerSample = true }: SidebarProps) {
                 one. */}
             <TabsList className="w-full grid grid-cols-4">
               <ShortcutTooltip label="Collections">
-                <TabsTrigger value="collections" aria-label="Collections" className="relative">
+                <TabsTrigger value="collections" aria-label="Collections">
                   <Folder className="h-4 w-4" />
-                  {filteredCollections.length > 0 && (
-                    <span className="absolute -top-0.5 right-1 text-sp-11 leading-none bg-primary/15 text-primary px-1 py-0.5 rounded-full tabular-nums font-bold">
-                      {filteredCollections.length}
-                    </span>
-                  )}
                 </TabsTrigger>
               </ShortcutTooltip>
               <ShortcutTooltip label="History">

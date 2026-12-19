@@ -358,12 +358,8 @@ export default function NetworkEntryDetail({
                   <span className="text-muted-foreground">Total Time</span>
                   <span
                     className={cn(
-                      'font-medium',
-                      entry.response.time < 200
-                        ? 'text-success'
-                        : entry.response.time < 500
-                          ? 'text-warning'
-                          : 'text-danger'
+                      'font-medium font-mono tabular-nums',
+                      entry.response.time >= 1000 ? 'text-warning' : 'text-sp-text'
                     )}
                   >
                     {entry.response.time}ms
@@ -373,13 +369,10 @@ export default function NetworkEntryDetail({
                 <div className="space-y-1.5">
                   <div className="h-2 rounded-full overflow-hidden bg-muted">
                     <div
+                      // Accent like the response waterfall; amber only when slow (>=1s).
                       className={cn(
                         'h-full rounded-full transition-all',
-                        entry.response.time < 200
-                          ? 'bg-success'
-                          : entry.response.time < 500
-                            ? 'bg-warning'
-                            : 'bg-danger'
+                        entry.response.time >= 1000 ? 'bg-warning' : 'bg-sp-accent'
                       )}
                       style={{
                         width: `${Math.min(100, (entry.response.time / 1000) * 100)}%`,

@@ -58,10 +58,13 @@ describe('method / protocol colour source of truth', () => {
     const colours = [...container.querySelectorAll('span')]
       .map((el) => (el as HTMLElement).style.color)
       .filter(Boolean);
-    // Both sizes draw from the one POST token (the small chip tints it toward
-    // the text colour for contrast).
+    // Both sizes draw from the one POST token: the URL-bar chip on its tint,
+    // the list chip as plain coloured text (no tint fill).
     expect(colours).toHaveLength(2);
     for (const colour of colours) expect(colour).toContain('var(--color-method-post)');
+    const [md, sm] = [...container.querySelectorAll('span')] as HTMLElement[];
+    expect(md?.style.background).toContain('var(--color-method-post)');
+    expect(sm?.style.background).toBe('');
   });
 });
 
@@ -73,8 +76,9 @@ describe('ProtoChip glyph', () => {
     expect(svg).not.toBeNull();
     expect(svg?.getAttribute('aria-hidden')).toBe('true');
     expect(chip.textContent).toBe('Kafka');
-    // The protocol token, tinted toward the text colour for contrast.
-    expect(chip.style.color).toContain('var(--color-proto-kafka)');
+    // Neutral chip: the protocol colour rides the glyph only, never a fill.
+    expect((svg as SVGElement | null)?.style.color).toBe('var(--color-proto-kafka)');
+    expect(chip.style.background).toBe('');
   });
 
   it('omits the glyph when icon is false', () => {

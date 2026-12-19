@@ -15,31 +15,20 @@ export function AboutSection() {
 
       {/* Hero card — large logo + brand + version pill + tagline. Anchors
           the About page so it doesn't read as a settings list. */}
-      <Floater radius="panel" elevation="inset" className="p-6 mt-2 relative overflow-hidden">
-        <div
-          aria-hidden="true"
-          className="absolute inset-0 pointer-events-none"
-          style={{
-            background:
-              'radial-gradient(circle at 0% 0%, var(--sp-accent-glow-33), transparent 55%)',
-          }}
-        />
-        <div className="relative flex items-center gap-5">
+      <Floater radius="window" elevation="float" className="p-6 mt-2">
+        <div className="flex items-center gap-5">
           <Logo size={64} />
           <div className="flex-1 min-w-0">
             <div className="flex items-center gap-2.5 flex-wrap">
               <span className="text-sp-22 font-bold text-sp-text leading-none">Restura</span>
-              <span
-                className="inline-flex items-center px-2 h-5 rounded-sp-pill text-sp-11 font-mono font-semibold text-sp-accent border border-sp-line"
-                style={{ background: 'var(--sp-accent-glow-33)' }}
-              >
+              <span className="inline-flex items-center px-2 h-5 rounded-sp-pill text-sp-11 font-mono font-medium text-sp-muted bg-sp-hover border border-sp-line">
                 v{version}
               </span>
             </div>
             <p className="text-sp-13 text-sp-muted mt-1.5">
               A modern multi-protocol API client for HTTP, GraphQL, gRPC, WebSocket, and more.
             </p>
-            <p className="text-sp-11 text-sp-dim mt-1 font-mono">Spatial Depth design system</p>
+            <p className="text-sp-11 text-sp-dim mt-1">Spatial Depth design system</p>
           </div>
         </div>
       </Floater>

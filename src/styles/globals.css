@@ -100,8 +100,9 @@
   --color-proto-socketio: light-dark(#8e3a98, #c97ad6);
   --color-proto-mqtt: light-dark(#5a6600, #a0ae2e);
 
-  /* Modal / sheet overlay — bg-scrim. */
-  --color-scrim: rgba(0, 0, 0, 0.55);
+  /* Modal / sheet overlay — bg-scrim. Lighter slate wash in light mode so the
+     page behind stays readable instead of going muddy. No blur. */
+  --color-scrim: light-dark(rgba(15, 23, 42, 0.32), rgba(0, 0, 0, 0.55));
 
   /* Semantic status colors — connection/health states across the protocol
      clients (connected/connecting/error/idle) and the HTTP status pill.
@@ -159,7 +160,7 @@
   --radius-2xl: calc(var(--radius) + 8px);
   --radius-sp-chip: 3px;
   --radius-sp-btn: 4px;
-  --radius-sp-pill: 5px;
+  --radius-sp-pill: 4px;
   --radius-sp-card: 6px;
   --radius-sp-panel: 0px;
   --radius-sp-window: 6px;
@@ -207,11 +208,13 @@
 
   /* Elevation shadows — the canonical overlay depth ladder. elevation-2:
      tooltips; elevation-3: floating menus (dropdown/select/context/popover);
-     elevation-4: sheets. Dialogs set a bespoke deep shadow inline. */
+     elevation-4: sheets. Dialogs, drawers and the command palette share
+     shadow-overlay (theme-aware, so light mode gets no black halo). */
   --shadow-elevation-1: 0 1px 2px rgba(12, 16, 30, 0.06), 0 1px 3px rgba(12, 16, 30, 0.05);
   --shadow-elevation-2: 0 2px 4px rgba(12, 16, 30, 0.05), 0 4px 10px rgba(12, 16, 30, 0.07);
   --shadow-elevation-3: 0 4px 8px rgba(12, 16, 30, 0.06), 0 12px 24px rgba(12, 16, 30, 0.09);
   --shadow-elevation-4: 0 8px 16px rgba(12, 16, 30, 0.08), 0 24px 48px rgba(12, 16, 30, 0.12);
+  --shadow-overlay: 0 16px 48px light-dark(rgba(15, 23, 42, 0.16), rgba(0, 0, 0, 0.5));
   /* Floating cards (AI Lab) — between elevation-2 and elevation-3. */
   --shadow-sp-float: 0 2px 6px rgba(12, 16, 30, 0.06), 0 8px 20px rgba(12, 16, 30, 0.08);
   --shadow-inner-top: inset 0 1px 2px 0 rgba(12, 16, 30, 0.05);
@@ -331,9 +334,12 @@
        value of color-scheme, so tying it to the .dark class (below) makes the
        in-app theme toggle authoritative over the OS prefers-color-scheme. */
     color-scheme: light;
-    --radius: 0.5rem;
+    /* Two radii: 4px controls (rounded-md), 6px overlays (rounded-lg). */
+    --radius: 0.375rem;
 
-    --sp-bg: light-dark(oklch(91.8% 0.012 260), oklch(15.5% 0.011 268));
+    /* Canvas sits clearly below the panels in dark mode and stays light (not
+       blue-grey) under white panels in light mode. */
+    --sp-bg: light-dark(oklch(95.2% 0.006 262), oklch(14% 0.008 268));
     --sp-surface: light-dark(oklch(100% 0 0), oklch(20.5% 0.015 267));
     --sp-surface-hi: light-dark(oklch(97.3% 0.006 264), oklch(24.4% 0.018 266));
     --sp-surface-lo: light-dark(oklch(94.5% 0.008 261), oklch(17.8% 0.013 270));
@@ -345,7 +351,7 @@
     --sp-line-strong: light-dark(oklch(18.9% 0.028 268 / 0.22), oklch(100% 0 0 / 0.14));
     /* richer cobalt; AccentProvider overrides at runtime */
     --sp-accent: light-dark(oklch(66% 0.19 255), oklch(70% 0.19 255));
-    --sp-code: light-dark(oklch(97.9% 0.006 264), oklch(16.4% 0.011 268));
+    --sp-code: light-dark(oklch(97.9% 0.006 264), oklch(15% 0.008 268));
     --sp-hover-bg: light-dark(oklch(18.9% 0.028 268 / 0.04), oklch(100% 0 0 / 0.04));
     --sp-active-bg: light-dark(oklch(66% 0.19 255 / 0.1), oklch(70% 0.19 255 / 0.15));
     /* Text-safe accent ("ink") for accent-coloured text and the fill behind
@@ -607,15 +613,19 @@
   }
 }
 
+/* 8px track with a 2px transparent border on the thumb: a 4px visual bar
+   with an 8px grab target. */
 ::-webkit-scrollbar {
-  width: 4px;
-  height: 4px;
+  width: 8px;
+  height: 8px;
 }
 ::-webkit-scrollbar-track {
   background-color: transparent;
 }
 ::-webkit-scrollbar-thumb {
   background-color: var(--sp-line-strong);
+  border: 2px solid transparent;
+  background-clip: padding-box;
   border-radius: 10px;
 }
 ::-webkit-scrollbar-thumb:hover {
@@ -720,6 +730,19 @@ button:not(:disabled):active,
 :focus-visible {
   outline: 2px solid var(--sp-accent);
   outline-offset: 1px;
+}
+
+/* Tabs live in scrolling strips (overflow-x-auto clips the y axis), so an
+   outset outline loses its top and bottom edges and reads as two bars. Draw
+   it inside the tab instead. */
+[role="tab"]:focus-visible {
+  outline-offset: -2px;
+}
+
+/* A cmdk search field sits inside its palette, which is the focus container:
+   no outline box round the field itself. */
+[cmdk-input]:focus-visible {
+  outline: none;
 }
 
 /* Menu and palette rows mark keyboard focus with background only; add an

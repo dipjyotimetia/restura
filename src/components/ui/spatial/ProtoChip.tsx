@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import type * as React from 'react';
 import { cn } from '@/lib/shared/utils';
-import { onTintText } from './tint';
 
 export type ProtocolName =
   | 'HTTP'
@@ -78,23 +77,46 @@ export function ProtoChip({
 }: ProtoChipProps) {
   const key = normalizeProtocol(protocol);
   const { token, label, icon: Glyph } = protoStyles[key];
+  // Neutral chip: the protocol colour lives on the glyph only, so a row of
+  // mixed protocols reads as one quiet list instead of nine competing fills.
   return (
     <span
       ref={ref}
       className={cn(
-        'inline-flex items-center gap-0.5 h-5 px-1.5 font-mono font-bold uppercase text-sp-10 rounded-sp-chip',
+        'inline-flex items-center gap-1 h-5 px-1.5 font-mono font-medium uppercase text-sp-10 rounded-sp-chip',
+        'bg-sp-hover text-sp-muted',
         className
       )}
-      style={{
-        color: onTintText(`var(${token})`),
-        background: `color-mix(in srgb, var(${token}) 12%, transparent)`,
-        ...style,
-      }}
+      {...(style ? { style } : {})}
       {...props}
     >
-      {icon && <Glyph aria-hidden="true" className="size-2.5 shrink-0" strokeWidth={2.5} />}
+      {icon && (
+        <Glyph
+          aria-hidden="true"
+          className="size-2.5 shrink-0"
+          strokeWidth={2.5}
+          style={{ color: `var(${token})` }}
+        />
+      )}
       {label}
     </span>
   );
 }
 ProtoChip.displayName = 'ProtoChip';
+
+/**
+ * The protocol glyph alone, in its protocol colour — for rows that already
+ * name the protocol in text (the new-request menu), where a chip would repeat it.
+ */
+export function ProtoGlyph({ protocol, className }: { protocol: string; className?: string }) {
+  const { token, icon: Glyph } = protoStyles[normalizeProtocol(protocol)];
+  return (
+    <Glyph
+      aria-hidden="true"
+      className={cn('size-3.5 shrink-0', className)}
+      strokeWidth={2.25}
+      style={{ color: `var(${token})` }}
+    />
+  );
+}
+ProtoGlyph.displayName = 'ProtoGlyph';

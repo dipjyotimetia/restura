@@ -62,7 +62,7 @@ describe('ResponseViewer feedback states', () => {
     });
     render(<ResponseViewer />);
     const pill = screen.getByTestId('status-pill');
-    expect(pill.textContent).toMatchInlineSnapshot(`"●Connection refused"`);
+    expect(pill.textContent).toMatchInlineSnapshot(`"Connection refused"`);
     expect(pill).toHaveAttribute('data-tone', 'danger');
   });
 

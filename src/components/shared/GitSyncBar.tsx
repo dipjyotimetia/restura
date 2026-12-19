@@ -139,7 +139,7 @@ export function GitSyncBar({
           />
         )}
         <Button
-          variant="glow"
+          variant="outline"
           size="sm"
           disabled={busy || working || blocked}
           onClick={() => void runSync()}

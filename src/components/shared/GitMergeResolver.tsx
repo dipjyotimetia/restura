@@ -242,7 +242,7 @@ function StructuredConflictEditor({
         className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
-        variant="glow"
+        variant="outline"
         size="sm"
         disabled={busy || !complete}
         onClick={() => void onSubmit({ conflictId: detail.id, kind: 'content', content })}
@@ -286,7 +286,7 @@ function TextConflictEditor({
         className="w-full resize-y rounded-sp-btn border border-sp-line bg-sp-surface-lo p-2 font-mono text-sp-11-5 focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent focus:border-sp-line-strong"
       />
       <Button
-        variant="glow"
+        variant="outline"
         size="sm"
         disabled={busy}
         onClick={() => void onSubmit({ conflictId: detail.id, kind: 'content', content })}

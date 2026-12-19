@@ -1,5 +1,5 @@
 import { useTheme } from 'next-themes';
-import { useEffect } from 'react';
+import { type CSSProperties, useEffect } from 'react';
 import { createHashRouter, RouterProvider } from 'react-router-dom';
 import { Toaster, toast } from 'sonner';
 import { AccentProvider } from '@/components/providers/AccentProvider';
@@ -77,14 +77,23 @@ const router = createHashRouter([
 // Rendered inside <ThemeProvider> so it can read the resolved theme via
 // useTheme(); App itself is the provider's parent and cannot. Keeps toasts in
 // the active palette instead of being hardcoded to dark.
+const TOASTER_SURFACE = {
+  '--normal-bg': 'var(--sp-surface-hi)',
+  '--normal-border': 'var(--sp-line-strong)',
+  '--normal-text': 'var(--sp-text)',
+} as CSSProperties;
+
 function ThemedToaster() {
   const { resolvedTheme } = useTheme();
   return (
     <Toaster
       position="bottom-right"
-      richColors
       closeButton
       theme={(resolvedTheme ?? 'dark') as 'light' | 'dark'}
+      // No richColors: every toast is the same neutral surface; the icon alone
+      // carries success/error colour. Sonner's own (unlayered) styles read these
+      // variables, so set them here rather than with utility classes.
+      style={TOASTER_SURFACE}
       toastOptions={{
         className: 'bg-sp-surface-hi border border-sp-line-strong',
         style: {

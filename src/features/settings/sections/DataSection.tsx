@@ -234,7 +234,7 @@ export function DataSection() {
 
       <section className="mt-5 first:mt-0">
         <SectionLabel>Storage usage</SectionLabel>
-        <Floater radius="panel" elevation="inset" className="p-4 space-y-2">
+        <Floater radius="window" elevation="float" className="p-4 space-y-2">
           <div className="flex items-center justify-between text-sp-12 font-mono text-sp-muted">
             <span>
               {status.totalRecords} records · {formattedUsed}
@@ -260,7 +260,7 @@ export function DataSection() {
 
       <section className="mt-5">
         <SectionLabel>Backup</SectionLabel>
-        <Floater radius="panel" elevation="inset" className="p-4 flex flex-wrap gap-2">
+        <Floater radius="window" elevation="float" className="p-4 flex flex-wrap gap-2">
           <DataButton onClick={() => setExportOpen(true)} disabled={busy} icon={Download}>
             Export data
           </DataButton>
@@ -281,7 +281,7 @@ export function DataSection() {
 
       <section className="mt-5">
         <SectionLabel>Danger zone</SectionLabel>
-        <Floater radius="panel" elevation="inset" className="p-4 flex flex-wrap gap-2">
+        <Floater radius="window" elevation="float" className="p-4 flex flex-wrap gap-2">
           <DataButton onClick={() => setConfirm('clear')} disabled={busy} icon={Trash2} danger>
             Clear all data
           </DataButton>

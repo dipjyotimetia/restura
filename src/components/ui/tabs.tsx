@@ -32,7 +32,7 @@ const TabsTrigger = forwardRef<
   <TabsPrimitive.Trigger
     ref={ref}
     className={cn(
-      'relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 text-sp-13 font-medium text-sp-muted rounded-t-sp-btn transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent/40 disabled:pointer-events-none disabled:opacity-50',
+      'relative inline-flex shrink-0 items-center justify-center gap-1.5 whitespace-nowrap h-9 px-3 text-sp-13 font-medium text-sp-muted rounded-t-sp-btn transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-sp-accent/40 disabled:pointer-events-none disabled:opacity-50',
       'hover:text-sp-text',
       'data-[state=active]:text-sp-text data-[state=active]:font-semibold',
       "data-[state=active]:after:absolute data-[state=active]:after:bottom-0 data-[state=active]:after:left-2 data-[state=active]:after:right-2 data-[state=active]:after:h-0.5 data-[state=active]:after:bg-sp-accent data-[state=active]:after:rounded-full data-[state=active]:after:content-['']",
@@ -50,7 +50,7 @@ const TabsContent = forwardRef<
   <TabsPrimitive.Content
     ref={ref}
     className={cn(
-      'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=active]:slide-in-from-bottom-2 data-[state=inactive]:animate-out data-[state=inactive]:fade-out-0',
+      'mt-2 ring-offset-background focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 data-[state=active]:animate-in data-[state=active]:fade-in-0 data-[state=inactive]:animate-out data-[state=inactive]:fade-out-0',
       className
     )}
     {...props}

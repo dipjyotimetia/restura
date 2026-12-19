@@ -66,7 +66,7 @@ export function SocketIOAckReply({
           aria-label="Acknowledgement arguments (JSON)"
           className="h-7 flex-1 bg-sp-surface-lo border border-sp-line px-2 font-mono text-sp-12 text-sp-text"
         />
-        <Button variant="glow" size="sm" className="h-7" onClick={send} disabled={!isConnected}>
+        <Button variant="outline" size="sm" className="h-7" onClick={send} disabled={!isConnected}>
           <Reply className="h-3.5 w-3.5 mr-1" /> Send ack
         </Button>
       </div>

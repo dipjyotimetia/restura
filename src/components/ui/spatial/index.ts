@@ -27,7 +27,13 @@ export { PARAM_GRID, ParamRow } from './ParamRow';
 export type { PrimaryActionProps, PrimaryActionState } from './PrimaryAction';
 export { PrimaryAction } from './PrimaryAction';
 export type { ProtoChipProps, ProtocolName } from './ProtoChip';
-export { isKnownProtocol, normalizeProtocol, ProtoChip, protocolLabel } from './ProtoChip';
+export {
+  isKnownProtocol,
+  normalizeProtocol,
+  ProtoChip,
+  ProtoGlyph,
+  protocolLabel,
+} from './ProtoChip';
 export type { RequestChipProps } from './RequestChip';
 export { RequestChip, requestChipProps } from './RequestChip';
 export type { SegmentedOption, SegmentedProps } from './Segmented';

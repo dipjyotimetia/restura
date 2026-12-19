@@ -540,7 +540,7 @@ function InvokePromptForm({
                   <span className="font-mono text-sp-11 text-sp-dim">string</span>
                   {argument.required && (
                     <span
-                      className="inline-flex items-center px-1.5 h-4 rounded-[5px] font-mono font-bold text-sp-9"
+                      className="inline-flex items-center px-1.5 h-4 rounded-sp-chip font-mono font-bold text-sp-9"
                       style={{
                         color: 'var(--color-danger)',
                         background: 'color-mix(in srgb, var(--color-danger) 14%, transparent)',
@@ -602,7 +602,7 @@ function InvokeActions({
         </Button>
       )}
       <Button
-        variant="glow"
+        variant="outline"
         size="sm"
         onClick={onInvoke}
         loading={running}

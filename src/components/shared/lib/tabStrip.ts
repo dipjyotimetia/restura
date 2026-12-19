@@ -1,3 +1,4 @@
+import { requestChipProps } from '@/components/ui/spatial/RequestChip';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
 import { splitCloseAll, splitCloseOthers, splitCloseToRight } from '@/store/lib/tabPinning';
 import {
@@ -79,4 +80,13 @@ export function tabsClosedBy(tabs: RequestTab[], bulk: BulkClose): RequestTab[] 
   if (bulk.kind === 'others') return splitCloseOthers(tabs, bulk.id).removed;
   const idx = tabs.findIndex((t) => t.id === bulk.id);
   return idx === -1 ? [] : splitCloseToRight(tabs, idx).removed;
+}
+
+/**
+ * The protocol a tab's chip shows. A saved GraphQL request is an HTTP request
+ * with a GraphQL body and no mode override, so it reads as GraphQL here as in
+ * the sidebar and the palette. `tabMode` stays the source for "Open as".
+ */
+export function tabChipProtocol(tab: RequestTab): string {
+  return tab.modeOverride ?? requestChipProps(tab.request).type ?? tab.request.type;
 }

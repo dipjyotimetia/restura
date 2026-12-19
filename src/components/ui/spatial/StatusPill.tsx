@@ -12,38 +12,36 @@ function toneFor(status: number, failed: boolean): StatusTone {
   return 'neutral';
 }
 
-function pickColor(tone: StatusTone): { color: string; bg: string; glow: string } {
+// Flat tint, no halo: colour carries the status, the shape stays quiet.
+function pickColor(tone: StatusTone): { color: string; bg: string } {
   if (tone === 'success') {
     return {
       color: 'var(--color-success)',
-      bg: 'color-mix(in srgb, var(--color-success) 16%, transparent)',
-      glow: '0 0 8px color-mix(in srgb, var(--color-success) 45%, transparent)',
+      bg: 'color-mix(in srgb, var(--color-success) 12%, transparent)',
     };
   }
   if (tone === 'info') {
     return {
       color: 'var(--color-info)',
-      bg: 'color-mix(in srgb, var(--color-info) 16%, transparent)',
-      glow: '0 0 8px color-mix(in srgb, var(--color-info) 45%, transparent)',
+      bg: 'color-mix(in srgb, var(--color-info) 12%, transparent)',
     };
   }
   if (tone === 'danger') {
     return {
       color: onTintText('var(--color-danger)'),
-      bg: 'color-mix(in srgb, var(--color-danger) 18%, transparent)',
-      glow: '0 0 8px color-mix(in srgb, var(--color-danger) 45%, transparent)',
+      bg: 'color-mix(in srgb, var(--color-danger) 12%, transparent)',
     };
   }
   return {
     color: 'var(--color-neutral)',
-    bg: 'color-mix(in srgb, var(--color-neutral) 16%, transparent)',
-    glow: 'none',
+    bg: 'color-mix(in srgb, var(--color-neutral) 12%, transparent)',
   };
 }
 
 export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
   status: number;
   text?: string;
+  /** @deprecated Ignored: status pills no longer cast a glow. Kept for API stability. */
   showGlow?: boolean;
   /**
    * For a request that got no HTTP response (status 0): the classified failure
@@ -56,7 +54,7 @@ export interface StatusPillProps extends React.HTMLAttributes<HTMLSpanElement> {
 export function StatusPill({
   status,
   text,
-  showGlow = true,
+  showGlow: _showGlow,
   failureLabel,
   className,
   style,
@@ -65,24 +63,23 @@ export function StatusPill({
 }: StatusPillProps) {
   const failed = status === 0 && Boolean(failureLabel);
   const tone = toneFor(status, failed);
-  const { color, bg, glow } = pickColor(tone);
+  const { color, bg } = pickColor(tone);
   return (
     <span
       ref={ref}
       data-tone={tone}
       className={cn(
-        'inline-flex shrink-0 items-center gap-1.5 h-7 px-2.5 font-mono font-bold text-sp-12 tabular-nums whitespace-nowrap rounded-sp-btn',
+        'inline-flex shrink-0 items-center gap-1.5 h-control-sm px-2 font-mono font-semibold text-sp-12 tabular-nums whitespace-nowrap rounded-sp-btn',
         className
       )}
       style={{
         color,
         background: bg,
-        boxShadow: showGlow ? glow : undefined,
         ...style,
       }}
       {...props}
     >
-      <span aria-hidden="true">●</span>
+      <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current" />
       {failed ? (
         <span className="font-sans">{failureLabel}</span>
       ) : (

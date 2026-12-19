@@ -86,7 +86,7 @@ function KindBadge({ kind }: { kind: Kind }) {
   const color = KIND_COLOR[kind];
   return (
     <span
-      className="inline-flex items-center justify-center px-1.5 h-[16px] rounded-[4px] font-mono font-bold"
+      className="inline-flex items-center justify-center px-1.5 h-[16px] rounded-sp-chip font-mono font-bold"
       style={{
         color,
         background: `color-mix(in srgb, ${color} 13%, transparent)`,
@@ -102,7 +102,7 @@ function KindBadge({ kind }: { kind: Kind }) {
 function StatusPill({ label, color }: { label: string; color: string }) {
   return (
     <span
-      className="sp-label inline-flex items-center px-[5px] py-[1px] rounded-[4px]"
+      className="sp-label inline-flex items-center px-[5px] py-[1px] rounded-sp-chip"
       style={{
         color,
         background: `color-mix(in srgb, ${color} 16%, transparent)`,
