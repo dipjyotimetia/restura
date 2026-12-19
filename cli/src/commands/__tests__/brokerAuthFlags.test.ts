@@ -50,6 +50,10 @@ describe('--broker-auth', () => {
 });
 
 describe('--broker-tls', () => {
+  it('keeps a source literally named __proto__', () => {
+    expect(Object.keys(parsePairs('--x', ['__proto__=v']))).toEqual(['__proto__']);
+  });
+
   it('refuses item names inherited from Object.prototype', () => {
     for (const name of ['constructor', 'toString', '__proto__']) {
       expect(() => parseBrokerTls([`x=${name}=ca.pem`])).toThrow(

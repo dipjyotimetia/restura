@@ -20,7 +20,8 @@ export function parsePairs(
   pairs: string[] | undefined,
   echo = true
 ): Record<string, string> {
-  const out: Record<string, string> = {};
+  // No prototype: a pair named `__proto__` is kept as a key, not dropped.
+  const out = Object.create(null) as Record<string, string>;
   for (const pair of pairs ?? []) {
     const eq = pair.indexOf('=');
     const key = eq < 0 ? '' : pair.slice(0, eq).trim();
