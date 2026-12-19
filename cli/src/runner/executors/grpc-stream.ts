@@ -208,7 +208,7 @@ function coreRefusal(status: number, error: string, start: number, proxy: boolea
     durationMs: Date.now() - start,
     bodyBytes: 0,
     errorMessage: failureLabel(error, proxy),
-    ...sharedCoreFailure(status),
+    ...sharedCoreFailure(status, error),
   } satisfies ExecuteOutcome;
 }
 

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import { knownCostUSD } from '@shared/agent-lab';
 import { batchBlocker, type EvalModelPort, runEvalCore } from '@shared/ai-lab/evalCore';
 import { type EvalEndpoint, type EvalFile, EvalFileSchema } from '@shared/ai-lab/evalFile';
@@ -16,6 +16,7 @@ import { validateURL } from '@shared/protocol/url-validation';
 import { runScriptScorer } from '@shared/scripts/eval-script-scorer';
 import type { Command } from 'commander';
 import { escapeXml } from '../reporters/junit.js';
+import { writeReportFile } from '../reporters/writeReportFile.js';
 import { guardedUndiciFetcher } from '../runner/undiciFetcher.js';
 import { cliBatchTransport } from './evalBatch.js';
 
@@ -50,7 +51,7 @@ export interface EvalRunDependencies {
 
 const defaultDependencies: EvalRunDependencies = {
   readText: (path) => readFile(path, 'utf8'),
-  writeText: (path, content) => writeFile(path, content, 'utf8'),
+  writeText: (path, content) => writeReportFile(path, content),
   environment: process.env,
 };
 
@@ -113,7 +114,7 @@ class CostUnknownError extends Error {
 
 function numberFlag(name: string, raw: string | undefined): number | undefined {
   if (raw === undefined) return undefined;
-  const value = Number(raw);
+  const value = raw.trim() === '' ? Number.NaN : Number(raw);
   if (!Number.isFinite(value) || value < 0) {
     throw new EvalPreflightError(`${name} must be a non-negative number`);
   }

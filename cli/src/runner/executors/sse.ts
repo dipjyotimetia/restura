@@ -42,10 +42,19 @@ export async function executeSse(
   if (item.type !== 'sse') {
     return refusedOutcome(`SSE executor received non-sse request: ${item.type}`);
   }
-  const refused = preflightRefusal(item, opts.vars);
+  // Literal mode (Arazzo receive steps), as on HTTP: `{{…}}` in step data is
+  // data, never a variable or helper.
+  const refused = opts.literal
+    ? item.blocked
+      ? refusedOutcome(item.blocked)
+      : undefined
+    : preflightRefusal(item, opts.vars);
   if (refused) return refused;
   const req = item.request;
-  const url = withDefaultScheme(resolveVarsDeep(req.url, opts.vars));
+  const resolve = opts.literal
+    ? (text: string) => text
+    : (text: string) => resolveVarsDeep(text, opts.vars);
+  const url = withDefaultScheme(resolve(req.url));
   const validation = validateURL(url, {
     allowPrivateIPs: opts.allowPrivateIps === true,
     allowLocalhost: opts.allowLocalhost,
@@ -57,15 +66,15 @@ export async function executeSse(
   const headers: Record<string, string> = { Accept: 'text/event-stream' };
   for (const h of req.headers ?? []) {
     // `{{vars}}` in header names resolve too (as in the app).
-    const key = h.enabled ? resolveVarsDeep(h.key, opts.vars) : '';
-    if (key) headers[key] = resolveVarsDeep(h.value, opts.vars);
+    const key = h.enabled ? resolve(h.key) : '';
+    if (key) headers[key] = resolve(h.value);
   }
 
   // Query rows keep their order, repeats and typed bytes (as the HTTP executor
   // does); `params` carries only what auth adds.
   const queryPairs = collectQueryPairs(
-    (req.params ?? []).map((p) => ({ ...p, key: resolveVarsDeep(p.key, opts.vars) })),
-    (p) => resolveVarsDeep(p.value, opts.vars)
+    (req.params ?? []).map((p) => ({ ...p, key: resolve(p.key) })),
+    (p) => resolve(p.value)
   );
   const params: Record<string, string> = {};
 
@@ -107,9 +116,7 @@ export async function executeSse(
     // unresolvable secret-handle ref surfaces as a refused outcome below.
     // `{{vars}}` in every auth field resolve first (shared field map, same as
     // the HTTP executor and the app).
-    const varResolvedAuth = req.auth
-      ? resolveAuthVariables(req.auth, (text) => resolveVarsDeep(text, opts.vars))
-      : req.auth;
+    const varResolvedAuth = req.auth ? resolveAuthVariables(req.auth, resolve) : req.auth;
     const externalMaterializedAuth = await materializeExternalSecretsInAuth(
       varResolvedAuth,
       opts.externalSecretResolver
@@ -176,7 +183,7 @@ export async function executeSse(
         durationMs: Date.now() - start,
         bodyBytes: 0,
         errorMessage: failureLabel(result.payload.error, Boolean(opts.proxy)),
-        ...sharedCoreFailure(result.status),
+        ...sharedCoreFailure(result.status, result.payload.error),
       };
     }
     const response = result.response;

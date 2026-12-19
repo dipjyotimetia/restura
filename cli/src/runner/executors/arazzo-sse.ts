@@ -57,6 +57,7 @@ export async function subscribeSse(
   });
   const run = execute(sseRequestFor(target), {
     vars: {},
+    literal: true,
     timeoutMs: ARAZZO_SSE_MAX_STREAM_MS,
     allowLocalhost: options.allowLocalhost,
     ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),

@@ -127,7 +127,7 @@ export interface ExecuteOptions {
   /** SSE: stop early after this many events. Default unbounded within duration. */
   sseMaxEvents?: number;
   /**
-   * HTTP: send the request text as given, with no `{{variable}}` or `{{$helper}}`
+   * HTTP and SSE: send the request text as given, with no `{{variable}}` or `{{$helper}}`
    * expansion (Arazzo steps, whose values come from documents and responses).
    */
   literal?: boolean;

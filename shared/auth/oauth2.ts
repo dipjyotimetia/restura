@@ -401,6 +401,8 @@ export interface RefreshTokenConfig {
   scope?: string;
   /** Transport for the token request (see {@link OAuth2TokenRequestOptions.fetch}). */
   fetch?: typeof globalThis.fetch;
+  /** Cap on the token response body (see {@link OAuth2TokenRequestOptions.maxResponseBytes}). */
+  maxResponseBytes?: number;
 }
 
 export async function fetchRefreshToken(
@@ -416,6 +418,7 @@ export async function fetchRefreshToken(
   if (config.scope) params.scope = config.scope;
   return postToken(config.tokenUrl, params, {
     ...(config.fetch ? { fetch: config.fetch } : {}),
+    ...(config.maxResponseBytes !== undefined ? { maxResponseBytes: config.maxResponseBytes } : {}),
     ...(signal ? { signal } : {}),
   });
 }

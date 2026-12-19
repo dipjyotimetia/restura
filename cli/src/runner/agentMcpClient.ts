@@ -7,6 +7,7 @@ import type { AgentMcpClient, ContentBlock, McpToolDescriptor } from '@shared/ag
 import { validateMcpSpec } from '@shared/protocol/mcp-proxy';
 import { version } from '../../package.json';
 import type { AgentRuntimeSource } from '../commands/agentRuntime.js';
+import { connectWithinDeadline } from './mcpSession.js';
 import { createPinnedMcpFetchSession } from './pinnedMcpFetch.js';
 
 type McpRuntimeSource = Extract<AgentRuntimeSource, { kind: 'mcp' }>;
@@ -73,7 +74,9 @@ export async function connectCliMcpClient(
   options.signal?.addEventListener('abort', abort, { once: true });
   try {
     options.signal?.throwIfAborted();
-    await client.connect(transport);
+    // The SDK's own timeout covers only initialize; a legacy SSE server that
+    // never sends `endpoint` would otherwise hang tool resolution forever.
+    await connectWithinDeadline(client, transport, options.timeoutMs, options.signal);
     options.signal?.throwIfAborted();
   } catch (error) {
     await client.close().catch(() => {});

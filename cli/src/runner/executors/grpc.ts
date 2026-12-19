@@ -328,7 +328,10 @@ async function executeGrpcCall(
     const payload = result.payload;
     // `ok: false` is the shared core's own verdict, never a server answer
     // (a Connect error the server sent comes back `ok: true`).
-    const failure = sharedCoreFailure(result.status);
+    const failure = sharedCoreFailure(
+      result.status,
+      'error' in payload ? payload.error : undefined
+    );
     if ('error' in payload) {
       return {
         status: result.status,
@@ -500,11 +503,15 @@ async function executeGrpcWeb(
       durationMs: Date.now() - start,
       bodyBytes: 0,
       errorMessage: failureLabel(result.payload.error, Boolean(opts.proxy)),
-      ...sharedCoreFailure(result.status),
+      ...sharedCoreFailure(result.status, result.payload.error),
     };
   }
   const onAbort = () => result.cancel();
-  opts.signal?.addEventListener('abort', onAbort, { once: true });
+  // A cancel that landed while the call was being set up (e.g. during secret
+  // materialisation) fires no event later; without this check the call would
+  // run to its deadline.
+  if (opts.signal?.aborted) onAbort();
+  else opts.signal?.addEventListener('abort', onAbort, { once: true });
   let collected: Awaited<ReturnType<typeof collectGrpcWebEvents>>;
   // A `headers` event means the server answered over HTTP; without one, an
   // UNAVAILABLE / DEADLINE_EXCEEDED end is the core's own transport verdict.

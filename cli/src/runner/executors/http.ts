@@ -269,7 +269,7 @@ export async function executeHttp(
       durationMs,
       bodyBytes: 0,
       errorMessage: failureLabel(result.payload.error, Boolean(opts.proxy)),
-      ...sharedCoreFailure(result.status),
+      ...sharedCoreFailure(result.status, result.payload.error),
     };
   } catch (err) {
     return thrownOutcome(err, Date.now() - start);

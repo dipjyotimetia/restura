@@ -180,6 +180,9 @@ items:
             - type: before-request
               code: |
                 rs.request.headers['X-CSRF'] = rs.environment.get('csrf');
+            - type: tests
+              code: |
+                rs.test('test script ran', () => {});
 `
     );
     const quiet: Reporter = { onEnd() {} };
@@ -198,5 +201,9 @@ items:
     const act = result.requests.find((r) => r.request.request.name === 'Act');
     expect(act).toMatchObject({ passed: false });
     expect(act?.errorMessage).toContain('secret variable "CI_DEPLOY_TOKEN"');
+    // Reported "not sent", like a load-time block, and its test script never runs.
+    expect(act?.notSent).toBe(true);
+    expect(act?.assertions ?? []).toEqual([]);
+    expect(result.summary.notSent).toBe(1);
   });
 });

@@ -10,7 +10,7 @@ import { guardedLookup } from '../undiciFetcher';
  * loopback only with `--allow-localhost`, private ranges only with
  * `--allow-private-ips`. The string check runs first, then every A/AAAA
  * record of a host name is checked (the CLI side of Electron's
- * `broker-dns-guard.ts`). MQTT dials through the guarded lookup, and Kafka
+ * `broker-dns-guard.ts`). MQTT dials the vetted IP (as Electron does), and Kafka
  * dials every connection, including the advertised brokers it learns from
  * cluster metadata, through {@link guardedBrokerSocketFactory}, so a
  * bootstrap broker cannot redirect the client to an internal address.
@@ -41,6 +41,19 @@ export interface CliBrokerTls extends ArazzoBrokerTls {
 const SCHEMES = ['kafka:', 'kafkas:', 'mqtt:', 'mqtts:'];
 
 export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolicy): Promise<URL> {
+  return (await resolveBrokerUrl(rawUrl, policy)).url;
+}
+
+/**
+ * {@link assertBrokerUrlAllowed} plus the vetted address to dial: the literal
+ * IP, or the first checked A/AAAA record. A client that cannot take a guarded
+ * `lookup` (mqtt.js drops it on plain `mqtt://`) dials this IP instead of
+ * resolving the name a second time.
+ */
+export async function resolveBrokerUrl(
+  rawUrl: string,
+  policy: BrokerPolicy
+): Promise<{ url: URL; hostname: string; ip: string }> {
   let url: URL;
   try {
     url = new URL(rawUrl);
@@ -63,18 +76,18 @@ export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolic
   });
   if (!result.valid) throw new Error(`Broker "${url.host}" rejected: ${result.error}`);
   const hostname = url.hostname.replace(/^\[(.*)\]$/, '$1');
-  if (isIP(hostname) === 0) {
-    const records = await lookup(hostname, { all: true, verbatim: true });
-    if (records.length === 0) throw new Error(`Broker host ${hostname} did not resolve.`);
-    for (const record of records) {
-      assertResolvedAddressAllowed(hostname, record.address, {
-        allowLocalhost: policy.allowLocalhost,
-        allowPrivateLiteralHost: policy.allowPrivateIps === true,
-        loopbackNeedsLocalhost: true,
-      });
-    }
+  if (isIP(hostname) !== 0) return { url, hostname, ip: hostname };
+  const records = await lookup(hostname, { all: true, verbatim: true });
+  const first = records[0];
+  if (first === undefined) throw new Error(`Broker host ${hostname} did not resolve.`);
+  for (const record of records) {
+    assertResolvedAddressAllowed(hostname, record.address, {
+      allowLocalhost: policy.allowLocalhost,
+      allowPrivateLiteralHost: policy.allowPrivateIps === true,
+      loopbackNeedsLocalhost: true,
+    });
   }
-  return url;
+  return { url, hostname, ip: first.address };
 }
 
 /** The checks a dial applies to one host: a literal IP here, a name in the guarded lookup. */

@@ -1,6 +1,6 @@
-import { writeFile } from 'node:fs/promises';
 import { redactRunResult } from './redact.js';
 import { type Reporter, RUN_RESULT_SCHEMA_VERSION, type RunResult } from './types.js';
+import { writeReportFile } from './writeReportFile.js';
 
 /**
  * Writes the RunResult as pretty-printed JSON to a file. Useful for
@@ -18,6 +18,6 @@ export class JsonReporter implements Reporter {
 
   async onEnd(result: RunResult): Promise<void> {
     const output = { schemaVersion: RUN_RESULT_SCHEMA_VERSION, ...redactRunResult(result) };
-    await writeFile(this.outputPath, JSON.stringify(output, null, 2), 'utf-8');
+    await writeReportFile(this.outputPath, JSON.stringify(output, null, 2));
   }
 }

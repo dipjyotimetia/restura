@@ -48,5 +48,13 @@ export function formatSummaryLine(result: RunResult): string {
   const { passed, failed, errored, total } = result.summary;
   const summary = `${passed}/${total} passed`;
   const notSent = result.summary.notSent ? `, ${result.summary.notSent} not sent` : '';
-  return `${passed === total ? color.green(summary) : color.red(summary)} (${failed} failed, ${errored} errored${notSent}) in ${(result.durationMs / 1000).toFixed(2)}s`;
+  // Green only for a run that passed: an empty run (nothing matched the
+  // filters) and an interrupted one both exit 1.
+  const ok = passed === total && total > 0 && !result.interrupted;
+  const tail = result.interrupted
+    ? ` — ${color.red('run interrupted')}`
+    : total === 0
+      ? ` — ${color.red('no requests ran')} (check the collection and --folder / --include / --exclude)`
+      : '';
+  return `${ok ? color.green(summary) : color.red(summary)} (${failed} failed, ${errored} errored${notSent}) in ${(result.durationMs / 1000).toFixed(2)}s${tail}`;
 }

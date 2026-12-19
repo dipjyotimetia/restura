@@ -1,7 +1,8 @@
-import { readFile, stat, writeFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { parseStructuredText } from '@shared/arazzo/document';
 import type { ArazzoIssue } from '@shared/arazzo/validate';
 import type { Command } from 'commander';
+import { writeReportFile } from '../reporters/writeReportFile.js';
 import { runArazzoWorkflow } from '../runner/arazzoRunner.js';
 import { loadEnv } from '../runner/envLoader.js';
 import { runOwsWorkspaceWorkflow } from '../runner/owsWorkspaceRunner.js';
@@ -103,7 +104,7 @@ const defaultArazzoDependencies: ArazzoWorkflowCommandDependencies = {
   async readInput(path) {
     return parseStructuredText(await readFile(path, 'utf8'), `Input file ${path}`);
   },
-  writeOutputs: (path, text) => writeFile(path, text, 'utf8'),
+  writeOutputs: (path, text) => writeReportFile(path, text),
   log: (line) => console.error(line),
 };
 

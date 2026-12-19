@@ -389,6 +389,8 @@ async function refreshStoredToken(
             guardedDefaultDispatcher(opts.allowLocalhost ?? false, opts.allowPrivateIps === true)
           )
       ),
+      // Same cap as the client-credentials path: the token URL is collection data.
+      maxResponseBytes: MAX_TOKEN_RESPONSE_BYTES,
     },
     opts.signal
   );

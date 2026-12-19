@@ -10,6 +10,7 @@ import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
 import { materializeExternalSecretsInAuth } from './external-secret-materializer';
+import { isGuardRefusal, thrownOutcome } from './failure';
 import type { ExecuteOptions, ExecuteOutcome, StreamEvent } from './types';
 import { preflightRefusal, refusedOutcome } from './variable-guard';
 
@@ -32,6 +33,8 @@ export interface WebSocketSpec {
   initialMessage?: string | Buffer;
   /** Subprotocols, if any. */
   protocols?: string[];
+  /** The saved `options.perMessageDeflate`; `false` turns the compression offer off (as desktop). */
+  perMessageDeflate?: boolean;
 }
 
 const DEFAULT_DURATION_MS = 5000;
@@ -40,8 +43,6 @@ const CLOSE_GRACE_MS = 1000;
 
 /** `ws`'s error for an HTTP answer to the upgrade request that is not a 101. */
 const UNEXPECTED_RESPONSE_RE = /^Unexpected server response: (\d{3})\b/;
-/** The DNS guard's refusal (`assertResolvedAddressAllowed`): deterministic, never retried. */
-const GUARD_REFUSAL_RE = /^Refusing to connect|refusing to connect$/;
 
 /** Proxies already warned about, so a run warns once rather than per item. */
 const warnedProxies = new Set<string>();
@@ -124,18 +125,15 @@ export async function executeWebSocketItem(
         headers,
         ...(protocols.length > 0 ? { protocols } : {}),
         ...(initialMessage !== undefined ? { initialMessage } : {}),
+        ...(req.options?.perMessageDeflate === false ? { perMessageDeflate: false } : {}),
       },
       opts
     );
   } catch (err) {
-    // `ws` throws synchronously for an unparseable URL or a non-ws scheme.
-    return {
-      status: 0,
-      passed: false,
-      durationMs: 0,
-      bodyBytes: 0,
-      errorMessage: err instanceof Error ? err.message : String(err),
-    };
+    // `ws` throws synchronously for an unparseable URL or a non-ws scheme. A
+    // secret refusal or an OAuth token transport failure keeps its class, as
+    // on the other executors, so `--retry` treats it the same way.
+    return thrownOutcome(err, 0);
   }
 }
 
@@ -167,13 +165,8 @@ export async function executeWebSocket(
     allowLocalhost: opts.allowLocalhost,
   });
   if (!validation.valid) {
-    return {
-      status: 400,
-      passed: false,
-      durationMs: 0,
-      bodyBytes: 0,
-      errorMessage: `Invalid URL: ${validation.error ?? 'unknown'}`,
-    };
+    // A deterministic refusal (as on SSE): never retried, even under `--retry-on 4xx`.
+    return { ...refusedOutcome(`Invalid URL: ${validation.error ?? 'unknown'}`), status: 400 };
   }
 
   // Dynamic import keeps `ws` out of the bundle for users who never run a
@@ -211,6 +204,7 @@ export async function executeWebSocket(
       ...tlsConnectOptions(opts.tls),
       headers: spec.headers ?? {},
       handshakeTimeout: opts.timeoutMs,
+      perMessageDeflate: spec.perMessageDeflate ?? true,
       // Same per-frame cap as the desktop handler and the relays: a bigger
       // frame is refused before it is buffered and the socket closes 1009.
       maxPayload: WS_MAX_FRAME_BYTES,
@@ -229,14 +223,21 @@ export async function executeWebSocket(
         // ignore
       }
     };
-    const timer = setTimeout(() => {
+    // Every early stop (duration reached, message cap hit) goes through here,
+    // so a peer that never acks the close is cut off after the grace period.
+    let closing = false;
+    const closeWithGrace = () => {
+      if (closing) return;
+      closing = true;
       try {
         ws.close();
       } catch {
         // ignore
       }
       killTimer = setTimeout(terminate, CLOSE_GRACE_MS);
-    }, durationMs);
+    };
+    const timer = setTimeout(closeWithGrace, durationMs);
+    let messageCount = 0;
     // A run-level cancel (Ctrl-C) ends the capture at once.
     const onRunAbort = terminate;
     if (opts.signal?.aborted) onRunAbort();
@@ -250,6 +251,10 @@ export async function executeWebSocket(
       }
     });
     ws.on('message', (raw: Buffer | ArrayBuffer | Buffer[], isBinary: boolean) => {
+      // Frames that arrive after the cap (before the peer's close frame) are
+      // not recorded: `--ws-messages N` captures exactly N.
+      if (maxMessages !== undefined && messageCount >= maxMessages) return;
+      messageCount++;
       const buf = Buffer.isBuffer(raw)
         ? raw
         : Array.isArray(raw)
@@ -260,16 +265,7 @@ export async function executeWebSocket(
       // shared ws-binary-codec's encoding), text is UTF-8.
       const text = isBinary ? buf.toString('base64') : buf.toString('utf-8');
       events.push({ event: 'message', data: text, timestamp: Date.now() });
-      if (
-        maxMessages !== undefined &&
-        events.filter((e) => e.event === 'message').length >= maxMessages
-      ) {
-        try {
-          ws.close();
-        } catch {
-          // ignore
-        }
-      }
+      if (maxMessages !== undefined && messageCount >= maxMessages) closeWithGrace();
     });
     // Listening here stops `ws` from aborting the handshake itself, so the
     // answer's headers can be kept; the socket is then torn down by hand and
@@ -296,7 +292,7 @@ export async function executeWebSocket(
   // handshake timeout) is a transport error, except the DNS guard's refusal.
   const answeredStatus = errorMessage ? UNEXPECTED_RESPONSE_RE.exec(errorMessage)?.[1] : undefined;
   const failedBeforeAnswer = errorMessage !== undefined && !opened && !answeredStatus;
-  const guardRefused = failedBeforeAnswer && GUARD_REFUSAL_RE.test(errorMessage ?? '');
+  const guardRefused = failedBeforeAnswer && isGuardRefusal(errorMessage ?? '');
   return {
     // 101 Switching Protocols on successful upgrade
     status: answeredStatus ? Number(answeredStatus) : errorMessage ? 0 : 101,

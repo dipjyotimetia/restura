@@ -41,6 +41,7 @@ describe('Arazzo SSE subscription', () => {
     await new Promise((r) => setTimeout(r, 5));
     expect(resolved).toBe(false);
     expect(options?.sseStreamOnly).toBe(true);
+    expect(options?.literal).toBe(true);
     options?.sseOnOpen?.();
     const subscription = await pending;
     options?.sseOnEvent?.({ event: 'order', data: '{"id":1}', timestamp: 0 });

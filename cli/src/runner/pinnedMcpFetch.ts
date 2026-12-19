@@ -26,7 +26,9 @@ export async function resolvePinnedMcpAddress(
   const checked = validateURL(rawUrl, { allowLocalhost, allowPrivateIPs: allowPrivateIps });
   if (!checked.valid) throw new Error(`MCP transport URL rejected: ${checked.error}`);
 
-  const host = new URL(rawUrl).hostname;
+  // `URL.hostname` keeps the brackets of an IPv6 literal (`[::1]`); without
+  // stripping them `isIP` says "not an IP" and the literal goes to DNS.
+  const host = new URL(rawUrl).hostname.replace(/^\[|\]$/g, '');
   if (isCloudMetadataHost(host)) {
     throw new Error(`MCP transport URL rejected: cloud metadata endpoint ${host}`);
   }
