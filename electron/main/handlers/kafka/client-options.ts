@@ -4,6 +4,8 @@ import {
   type BrokerTlsOptions,
   resolveKafkaExecutionPolicy,
 } from '../../security/broker-execution-policy';
+import { getExecutionPolicy } from '../../security/execution-policy';
+import { guardedKafkaSocketFactory } from '../../security/kafka-socket-factory';
 import { buildKafkaSaslOptions, plaintextKafkaSecret } from './sasl';
 
 /** Shared client options for the connection's Producer, Consumer and Admin clients. */
@@ -13,6 +15,8 @@ export interface KafkaClientOptions {
   sasl?: KafkaLib.SASLOptions;
   tls?: BrokerTlsOptions;
   connectTimeout?: number;
+  /** Dials every broker, advertised ones included, through the execution policy (ADR-0006). */
+  socketFactory?: KafkaLib.SocketFactory;
 }
 
 type KafkaTlsConfig = NonNullable<Extract<KafkaConnectConfig['auth'], { tls?: unknown }>['tls']>;
@@ -45,6 +49,7 @@ export function buildClientOptions(cfg: KafkaConnectConfig): KafkaClientOptions 
   const opts: KafkaClientOptions = {
     clientId: cfg.clientId,
     bootstrapBrokers: cfg.bootstrapBrokers,
+    socketFactory: guardedKafkaSocketFactory(getExecutionPolicy().security),
   };
 
   const useTls = cfg.auth.securityProtocol === 'SSL' || cfg.auth.securityProtocol === 'SASL_SSL';

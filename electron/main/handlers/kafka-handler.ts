@@ -5,7 +5,6 @@ import { ipcMain, webContents } from 'electron';
 import { IPC } from '../../shared/channels';
 import { KAFKA_CHANNEL, type KafkaChannelPrefix, kafkaChannel } from '../../shared/kafka-channels';
 import { createKeyedRateLimiter } from '../ipc/ipc-rate-limiter';
-import { errorMessage } from '../ipc/ipc-utils';
 import {
   assertTrustedSender,
   createValidatedEventHandler,
@@ -44,6 +43,7 @@ import {
   subscriptionSession,
 } from './kafka/consumer-session';
 import { closeConsumerAndStream } from './kafka/consumer-teardown';
+import { kafkaErrorMessage as errorMessage } from './kafka/kafka-error-message';
 import { type OrderedDelivery, UNSUBSCRIBE_DRAIN_MS } from './kafka/ordered-delivery';
 import { partitionKey } from './kafka/partition-pause';
 import {
@@ -155,7 +155,7 @@ function consumerStreamHooks(entry: ActiveKafka): ConsumerStreamHooks {
   };
   return {
     deliver: (msg, signal) => emitConsumedMessage(entry, msg, isCurrent, signal),
-    onError: (err) => emit(KAFKA_CHANNEL.ERROR, { scope: 'consumer', message: err.message }),
+    onError: (err) => emit(KAFKA_CHANNEL.ERROR, { scope: 'consumer', message: errorMessage(err) }),
     // A stream ending on its own frees the consumer slot before reporting it, or
     // the next subscribe is refused ("Already subscribed") while the UI is idle.
     // Queued records drain first (browse: its queue goes idle; group: the drain

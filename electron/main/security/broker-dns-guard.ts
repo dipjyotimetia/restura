@@ -54,10 +54,10 @@ export async function resolveMqttBrokerAddress(
 
 /**
  * Resolve every Kafka bootstrap broker host and refuse the connection when any
- * record falls outside the policy. `@platformatic/kafka` resolves again inside
- * its own socket code (no lookup hook), so this narrows — but does not close —
- * the rebind window; advertised brokers discovered from cluster metadata are
- * not re-checked (ADR-0006 residual).
+ * record falls outside the policy, so a bad bootstrap host fails before any
+ * client is built. The dial itself resolves again through
+ * `guardedKafkaSocketFactory` (kafka-socket-factory.ts), which checks every
+ * answer and pins the socket to it, for bootstrap and advertised brokers.
  */
 export async function assertKafkaBrokerHostsResolveSafe(
   brokers: readonly string[],

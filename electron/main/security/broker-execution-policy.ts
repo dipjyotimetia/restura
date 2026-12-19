@@ -122,8 +122,9 @@ function tlsFingerprint(tls: BrokerTlsOptions): string {
 }
 
 /**
- * Folds acknowledged global policy into a native Kafka connection. The current
- * Kafka client has no socket/proxy injection hook, so an active proxy for ANY
+ * Folds acknowledged global policy into a native Kafka connection. Restura
+ * does not tunnel Kafka through a proxy (its `socketFactory` only dials the
+ * broker directly through the SSRF guard), so an active proxy for ANY
  * bootstrap broker is a hard error rather than a direct-connection bypass. The
  * client also takes a single TLS context for every broker, so bootstrap
  * brokers whose host-matched certificates differ are rejected rather than
@@ -170,8 +171,9 @@ export function resolveKafkaExecutionPolicy<T extends KafkaPolicyInput>(
  * Folds acknowledged global policy into a Confluent Schema Registry HTTP(S)
  * client. HTTPS registries get the same host-selected TLS material as broker
  * connections (custom CA, mTLS client cert, verify toggle, cipher/min-version).
- * Like the Kafka brokers it serves, the registry client has no proxy hook, so
- * an active proxy for the registry host fails closed instead of bypassing it.
+ * Like the Kafka brokers it serves, the registry is never dialled through a
+ * proxy, so an active proxy for the registry host fails closed instead of
+ * bypassing it.
  */
 export function resolveSchemaRegistryExecutionPolicy(registryUrl: string): {
   timeout: number;

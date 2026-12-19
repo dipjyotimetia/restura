@@ -105,6 +105,8 @@ export type SigV4Signer = (
 // ---------------------------------------------------------------------------
 
 const UNSIGNED_PAYLOAD_HASH = 'UNSIGNED-PAYLOAD';
+/** SHA-256 of zero bytes: the payload hash of a request with no body. */
+const EMPTY_BODY_HASH = 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
 
 function bufToHex(buf: ArrayBuffer): string {
   return Array.from(new Uint8Array(buf))
@@ -303,12 +305,19 @@ export interface PresignSigV4Options {
   expiresIn: number;
   /** Signing time; defaults to now. Injected by tests (AWS example vectors). */
   now?: Date;
+  /**
+   * Payload hash in the canonical request: `UNSIGNED-PAYLOAD` (the S3 rule,
+   * default) or the SHA-256 of an empty body, which AWS MSK IAM tokens use
+   * (`@smithy/signature-v4` presigns a body-less request that way).
+   */
+  payloadHash?: 'unsigned' | 'empty-body';
 }
 
 /**
  * Query-string (presigned URL) SigV4: the signature and credential scope go
- * in the query, only `host` is signed and the payload is `UNSIGNED-PAYLOAD`,
- * as the S3 "Authenticating Requests: Using Query Parameters" spec defines.
+ * in the query, only `host` is signed and the payload is `UNSIGNED-PAYLOAD`
+ * (unless `payloadHash` says otherwise), as the S3 "Authenticating Requests:
+ * Using Query Parameters" spec defines.
  * The returned URL is a bearer credential for its lifetime: never log it.
  */
 export async function presignSigV4Url(
@@ -352,7 +361,7 @@ export async function presignSigV4Url(
     canonicalQuery,
     `host:${parsedUrl.host}\n`,
     'host',
-    UNSIGNED_PAYLOAD_HASH,
+    options.payloadHash === 'empty-body' ? EMPTY_BODY_HASH : UNSIGNED_PAYLOAD_HASH,
   ].join('\n');
   const stringToSign = [
     'AWS4-HMAC-SHA256',

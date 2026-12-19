@@ -1,3 +1,4 @@
+import { kafkaPasswordLogin } from '@shared/arazzo/broker-login';
 import {
   type ArazzoMessage,
   type ArazzoSubscription,
@@ -174,7 +175,11 @@ export function createArazzoDesktopTransport(
           `Broker login for ${target.source} has no password; enter one in Broker logins.`
         );
       }
-      const sasl = { mechanism: login.mechanism ?? 'PLAIN', username: login.username, password };
+      const passwordLogin = kafkaPasswordLogin(login);
+      if (!passwordLogin) {
+        throw new Error(`Broker login for ${target.source} uses a mechanism this run cannot send.`);
+      }
+      const sasl = { ...passwordLogin, password };
       auth = secure
         ? { securityProtocol: 'SASL_SSL', sasl, tls: {} }
         : { securityProtocol: 'SASL_PLAINTEXT', sasl };

@@ -157,6 +157,16 @@ describe('desktop Arazzo transport: Kafka', () => {
     await transport.dispose();
   });
 
+  it('refuses a saved login whose mechanism it cannot send yet', async () => {
+    const { bridge } = fakeBridge();
+    const transport = make(bridge, 'o', { mechanism: 'OAUTHBEARER', passwordKey: 'saved' });
+    await expect(transport.subscribe(target({}))).rejects.toThrow(
+      'Broker login for events uses a mechanism this run cannot send.'
+    );
+    expect(bridge.kafka.connect).not.toHaveBeenCalled();
+    await transport.dispose();
+  });
+
   it('fails when the saved password is gone from main', async () => {
     const { bridge } = fakeBridge();
     const transport = make(

@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { kafkaPasswordLogin } from '@shared/arazzo/broker-login';
 import {
   type ArazzoMessage,
   type ArazzoSubscription,
@@ -27,16 +28,12 @@ async function clientOptions(target: ArazzoMessageTarget, policy: BrokerPolicy) 
   const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
   const secure = url.protocol === 'kafkas:';
   const login = brokerCredentials(target, policy);
+  const passwordLogin = login && kafkaPasswordLogin(login);
+  if (login && !passwordLogin) {
+    throw new Error(`The broker login for ${target.source} uses a mechanism this run cannot send.`);
+  }
   return {
-    ...(login
-      ? {
-          sasl: {
-            mechanism: login.mechanism ?? 'PLAIN',
-            username: login.username,
-            password: login.password,
-          },
-        }
-      : {}),
+    ...(login && passwordLogin ? { sasl: { ...passwordLogin, password: login.password } } : {}),
     clientId: 'restura-arazzo',
     bootstrapBrokers: [url.host],
     connectTimeout: CONNECT_TIMEOUT_MS,

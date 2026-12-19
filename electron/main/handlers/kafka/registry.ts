@@ -104,8 +104,8 @@ type LookupCallback = (
  * Resolve a registry hostname with the broker-aligned DNS posture: every
  * answer is checked, cloud-metadata addresses (incl. IPv4-mapped / embedded
  * IPv6 forms) are always refused, loopback only when localhost is disabled.
- * Private / VPC answers are allowed — registries live next to their brokers,
- * which the Kafka client resolves without a private-IP check either.
+ * Private / VPC answers are allowed — registries live next to their brokers
+ * on private networks.
  */
 export async function resolveRegistryAddresses(
   hostname: string,
