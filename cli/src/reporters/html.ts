@@ -113,7 +113,11 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
     <span class="pass">${result.summary.passed} passed</span> ·
     <span class="fail">${result.summary.failed} failed</span> ·
     <span class="err">${result.summary.errored} errored</span>${
-      result.interrupted ? ' · <span class="fail">run interrupted</span>' : ''
+      result.interrupted
+        ? ' · <span class="fail">run interrupted</span>'
+        : result.summary.total === 0
+          ? ' · <span class="fail">no requests ran</span>'
+          : ''
     }
     ${result.skippedItems?.length ? `· <span>${result.skippedItems.length} skipped</span>` : ''}
     · ${(result.durationMs / 1000).toFixed(2)}s total

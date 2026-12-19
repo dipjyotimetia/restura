@@ -34,13 +34,19 @@ export async function loadEnv(
   // YAML types unquoted scalars (`01234` → 1234, `1.0` → 1, `0x10` → 16), and
   // `String(number)` would then send a different value from the one in the
   // file. The failsafe load keeps every scalar as its source text; it is used
-  // for each number/boolean the typed load produced, so nulls are still skipped.
+  // for each number the typed load produced (booleans keep their `true` /
+  // `false` form, nulls are still skipped). A file the failsafe schema cannot
+  // read (an explicit `!!int` tag) falls back to the typed value.
   let sourceText: Record<string, unknown> | undefined;
   if (ext === '.yaml' || ext === '.yml') {
     parsed = yaml.load(text);
-    const raw = yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA });
-    if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-      sourceText = raw as Record<string, unknown>;
+    try {
+      const raw = yaml.load(text, { schema: yaml.FAILSAFE_SCHEMA });
+      if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
+        sourceText = raw as Record<string, unknown>;
+      }
+    } catch {
+      sourceText = undefined;
     }
   } else {
     parsed = JSON.parse(text);
@@ -64,11 +70,13 @@ export async function loadEnv(
     // objects, arrays and null have no single value and are skipped.
     const source = !isPostman && sourceText ? sourceText[k] : undefined;
     const v =
-      typeof raw === 'number' || typeof raw === 'boolean'
+      typeof raw === 'number'
         ? typeof source === 'string'
           ? source
           : String(raw)
-        : raw;
+        : typeof raw === 'boolean'
+          ? String(raw)
+          : raw;
     if (typeof v !== 'string') continue;
     out[k] = options.expandEnvVars ? expandEnvVars(v, unset) : v;
   }

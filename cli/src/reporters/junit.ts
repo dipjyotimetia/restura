@@ -111,19 +111,25 @@ export function renderJUnitXml(result: RunResult): string {
         `    <testcase classname="${escapeXml(i.type)}" name="${escapeXml(i.path)}" time="0.000"><skipped message="${escapeXml(i.reason)}"/></testcase>`
     )
     .join('\n');
-  // An interrupted run (Ctrl-C, CI timeout) exits 1; a CI job that gates on
-  // this file alone must not read the requests that did run as a pass.
-  const interruptedCase = result.interrupted
-    ? `    <testcase classname="restura" name="run interrupted" time="0.000"><error message="The run was interrupted before every request ran."/></testcase>`
+  // An interrupted run (Ctrl-C, CI timeout) and a run where nothing ran (the
+  // filters matched nothing) both exit 1; a CI job that gates on this file
+  // alone must not read either as a pass.
+  const runError = result.interrupted
+    ? 'The run was interrupted before every request ran.'
+    : result.summary.total === 0
+      ? 'No requests ran (check the collection and --folder / --include / --exclude).'
+      : undefined;
+  const runErrorCase = runError
+    ? `    <testcase classname="restura" name="${result.interrupted ? 'run interrupted' : 'no requests ran'}" time="0.000"><error message="${escapeXml(runError)}"/></testcase>`
     : '';
-  const allCases = [cases, skippedCases, interruptedCase].filter(Boolean).join('\n');
+  const allCases = [cases, skippedCases, runErrorCase].filter(Boolean).join('\n');
 
   const timestamp = new Date(result.meta.startedAt).toISOString();
   // A skip whose pre-request script failed is reported as an error above, not a skip.
   const skipped =
     result.requests.filter((r) => !r.errorMessage && r.passed && (r.skipped || onlySkippedTests(r)))
       .length + (result.skippedItems?.length ?? 0);
-  const extra = result.interrupted ? 1 : 0;
+  const extra = runError ? 1 : 0;
   const counts =
     `tests="${result.summary.total + (result.skippedItems?.length ?? 0) + extra}" failures="${result.summary.failed}" ` +
     `errors="${result.summary.errored + extra}" time="${ms(result.durationMs)}" skipped="${skipped}"`;

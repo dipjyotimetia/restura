@@ -8,7 +8,9 @@ import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { buildReporters, recoverSwallowedCollection } from '../../commands/run';
 import { formatSummaryLine } from '../../reporters/format';
+import { renderHtml } from '../../reporters/html';
 import { escapeXml, renderJUnitXml } from '../../reporters/junit';
+import { formatLoadStatsReport } from '../../reporters/stats';
 import type { RunResult } from '../../reporters/types';
 import { writeReportFile } from '../../reporters/writeReportFile';
 
@@ -34,7 +36,7 @@ describe('YAML env files keep unquoted scalars as written', () => {
     const file = join(dir, 'env.yaml');
     writeFileSync(
       file,
-      'zip: 01234\nver: 1.0\nhex: 0x10\nbig: 12345678901234567890\nflag: true\nnone: ~\nname: x\n'
+      'zip: 01234\nver: 1.0\nhex: 0x10\nbig: 12345678901234567890\nflag: True\nnone: ~\nname: x\n'
     );
     expect(await loadEnv(file)).toEqual({
       zip: '01234',
@@ -44,6 +46,12 @@ describe('YAML env files keep unquoted scalars as written', () => {
       flag: 'true',
       name: 'x',
     });
+  });
+
+  it('still loads a file with an explicit core tag', async () => {
+    const file = join(tmp(), 'env.yml');
+    writeFileSync(file, 'a: !!int "5"\nb: !!bool "true"\n');
+    expect(await loadEnv(file)).toEqual({ a: '5', b: 'true' });
   });
 });
 
@@ -102,10 +110,22 @@ describe('reporters', () => {
     expect(escapeXml('a\uFFFEb\uFFFFc')).toBe('abc');
   });
 
-  it('marks an interrupted run in JUnit', () => {
+  it('marks an interrupted or empty run in JUnit and HTML', () => {
     const xml = renderJUnitXml(emptyResult({ interrupted: true }));
     expect(xml).toContain('name="run interrupted"');
     expect(xml).toMatch(/errors="1"/);
+    expect(renderJUnitXml(emptyResult())).toContain('name="no requests ran"');
+    expect(renderHtml(emptyResult({ interrupted: true }))).toContain('run interrupted');
+    expect(renderHtml(emptyResult())).toContain('no requests ran');
+  });
+
+  it('strips control sequences from the collection name in stats', () => {
+    const out = formatLoadStatsReport(
+      emptyResult({
+        meta: { collectionName: 'C\u001b]0;pwn\u0007', collectionDir: '/x', startedAt: 1 },
+      })
+    );
+    expect(out).not.toContain('\u001b');
   });
 
   it('does not print an empty or interrupted run as a green pass', () => {
@@ -135,5 +155,7 @@ describe('variadic flags', () => {
     const out = { reporterOutput: ['junit=x.xml', './coll'] };
     expect(recoverSwallowedCollection(out)).toBe('./coll');
     expect(recoverSwallowedCollection({ envVar: ['a=1'] })).toBeUndefined();
+    // A forgotten `=` is not mistaken for a collection.
+    expect(recoverSwallowedCollection({ envVar: ['novalue'] })).toBeUndefined();
   });
 });
