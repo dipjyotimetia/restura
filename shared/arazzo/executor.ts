@@ -17,6 +17,7 @@ import { MAX_OWS_EXECUTED_TASKS, type OwsExecutionStatus } from '../ows/executor
 import { checkJsonSchema, schemaErrorsText } from '../protocol/json-schema-check';
 import { evaluateCriteria } from './criterion';
 import type { ArazzoAction, ArazzoDocument, ArazzoStep, ArazzoWorkflow } from './document';
+import { errorText } from './document';
 import {
   actionTarget,
   evaluateOutputs,
@@ -267,7 +268,7 @@ export async function executeArazzoWorkflow(
         const step = workflow.steps[index] as ArazzoStep;
         const retries = new Map<string, number>();
         let attempt = 0;
-        let next: number | 'end-success' | 'end-failed' | undefined;
+        let next: number | 'end-success' | 'end-failed';
         let failureMessage: string | undefined;
         for (;;) {
           attempt += 1;
@@ -313,7 +314,7 @@ export async function executeArazzoWorkflow(
             }
             outcome = {
               context: baseContext(),
-              error: error instanceof Error ? error.message : String(error),
+              error: errorText(error),
             };
           }
           if (outcome.context.statusCode !== undefined) lastStatusCode = outcome.context.statusCode;
@@ -381,7 +382,7 @@ export async function executeArazzoWorkflow(
             ...(lastStatusCode === undefined ? {} : { lastStatusCode }),
           });
         }
-        index = next ?? index + 1;
+        index = next;
       }
       return await finish({
         status: 'success',
@@ -553,7 +554,7 @@ export async function executeArazzoWorkflow(
       workflowId: options.workflowId,
       steps,
       outputs: {},
-      error: error instanceof Error ? error.message : String(error),
+      error: errorText(error),
     };
   } finally {
     scope.dispose();

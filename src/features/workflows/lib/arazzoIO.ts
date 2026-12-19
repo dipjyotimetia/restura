@@ -35,8 +35,7 @@ export function isArazzoText(text: string): boolean {
 }
 
 function baseName(location: string): string {
-  const clean = location.split(/[?#]/)[0] ?? location;
-  return clean.split(/[\\/]/).pop() ?? clean;
+  return location.replace(/[?#].*$/s, '').replace(/^.*[\\/]/s, '');
 }
 
 /** Issues for a stored document: sources the import did not include, then validation. */

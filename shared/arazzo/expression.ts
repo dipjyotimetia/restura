@@ -319,9 +319,7 @@ export function resolveArazzoValue(value: unknown, context: ArazzoRuntimeContext
 /** Step ids referenced through `$steps.<id>.` anywhere in a value tree. */
 export function referencedStepIds(value: unknown, into = new Set<string>()): Set<string> {
   if (typeof value === 'string') {
-    for (const match of value.matchAll(/\$steps\.([A-Za-z0-9_-]+)\./g)) {
-      if (match[1]) into.add(match[1]);
-    }
+    for (const [, id] of value.matchAll(/\$steps\.([A-Za-z0-9_-]+)\./g)) into.add(id as string);
   } else if (Array.isArray(value)) {
     for (const item of value) referencedStepIds(item, into);
   } else if (isRecord(value)) {

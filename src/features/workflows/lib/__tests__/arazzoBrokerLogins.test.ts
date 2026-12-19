@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   arazzoLoginStorageKey,
+  desktopLoginResolver,
   removeArazzoBrokerLogins,
   saveArazzoBrokerLogin,
 } from '../arazzoBrokerLogins';
@@ -63,5 +64,41 @@ describe('Arazzo broker logins (desktop)', () => {
       'arazzo:d:a:password',
       'arazzo:d:b.c:password',
     ]);
+  });
+
+  it('removes only the named login, ignores a failing removal, and handles no logins', async () => {
+    const remove = vi.fn(async (key: string) => {
+      if (key.includes(':a:')) throw new Error('gone');
+    });
+    await expect(
+      removeArazzoBrokerLogins(
+        { id: 'd', brokerLogins: { a: { username: 'u', hasPassword: true } } },
+        'a',
+        remove
+      )
+    ).resolves.toBeUndefined();
+    expect(remove).toHaveBeenCalledWith('arazzo:d:a:password');
+    remove.mockClear();
+    await removeArazzoBrokerLogins({ id: 'd' }, undefined, remove);
+    expect(remove).not.toHaveBeenCalled();
+  });
+
+  it('resolves no login for a broker the user never saved one for', () => {
+    const resolve = desktopLoginResolver({
+      id: 'd',
+      brokerLogins: { 'other.server': { username: 'u', hasPassword: true } },
+    });
+    expect(
+      resolve({
+        kind: 'message',
+        source: 'events',
+        action: 'send',
+        protocol: 'kafka',
+        serverName: 'local',
+        serverUrl: 'kafka://h:9092',
+        address: 'orders',
+        requiresAuth: false,
+      })
+    ).toBeUndefined();
   });
 });

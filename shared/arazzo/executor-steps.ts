@@ -39,7 +39,7 @@ export function actionTarget(
   workflow: ArazzoWorkflow,
   index: number,
   endState: 'end-success' | 'end-failed'
-): number | 'end-success' | 'end-failed' | undefined {
+): number | 'end-success' | 'end-failed' {
   if (!action) return endState === 'end-success' ? index + 1 : 'end-failed';
   if (action.type === 'end') return endState;
   if (action.type === 'goto' && typeof action.stepId === 'string') {

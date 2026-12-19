@@ -1,6 +1,7 @@
 'use client';
 
 import { KAFKA_SASL_MECHANISMS, listBrokerServers } from '@shared/arazzo/broker-login';
+import { errorText } from '@shared/arazzo/document';
 import { KeyRound } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
@@ -66,7 +67,7 @@ export function ArazzoBrokerLoginsDialog({
       update(key, { password: '' });
       toast.success(`Saved the login for ${key}`);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : String(error));
+      toast.error(errorText(error));
     } finally {
       setBusy(false);
     }

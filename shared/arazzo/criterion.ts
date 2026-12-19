@@ -6,6 +6,7 @@
 
 import { evaluateSimpleCondition } from './condition';
 import type { ArazzoCriterion } from './document';
+import { errorText } from './document';
 import {
   type ArazzoRuntimeContext,
   evaluateRuntimeExpression,
@@ -79,7 +80,7 @@ export function regexProblem(pattern: string): string | undefined {
   try {
     new RegExp(pattern);
   } catch (error) {
-    return `Invalid regex: ${error instanceof Error ? error.message : String(error)}`;
+    return `Invalid regex: ${errorText(error)}`;
   }
   return undefined;
 }
@@ -130,7 +131,7 @@ export function evaluateCriterion(
     }
     return { passed: false, error: `Criterion type '${type}' is not supported.` };
   } catch (error) {
-    return { passed: false, error: error instanceof Error ? error.message : String(error) };
+    return { passed: false, error: errorText(error) };
   }
 }
 

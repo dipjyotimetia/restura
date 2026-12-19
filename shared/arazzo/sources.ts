@@ -316,7 +316,7 @@ export function resolveStepTarget(
     const candidates = source
       ? [source]
       : document.sourceDescriptions
-          .filter((description) => description.type !== 'arazzo')
+          .filter((description) => isRecord(description) && description.type !== 'arazzo')
           .map((description) => description.name);
     const found: ArazzoResolvedTarget[] = [];
     for (const name of candidates) {
@@ -354,7 +354,8 @@ export function resolveStepTarget(
       if (loaded.type !== 'openapi' || segments.length !== 3 || segments[0] !== 'paths') {
         return fail('operationPath must point at #/paths/<path>/<method> in an OpenAPI source.');
       }
-      const target = httpTarget(parsed.source, loaded, segments[1] ?? '', segments[2] ?? '');
+      const [, path, method] = segments as [string, string, string];
+      const target = httpTarget(parsed.source, loaded, path, method);
       return target ? { ok: true, target } : fail(`Operation '${pathValue}' was not found.`);
     }
     if (loaded.type !== 'asyncapi') return fail('channelPath must point into an AsyncAPI source.');

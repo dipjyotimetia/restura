@@ -13,7 +13,7 @@ import type {
   ArazzoStep,
   ArazzoWorkflow,
 } from './document';
-import { isRecord } from './document';
+import { errorText, isRecord } from './document';
 import { expressionTypeName, isSelectorObject } from './expression';
 import { effectiveParameters, isReusable, resolveAction, resolveParameter } from './references';
 import type { ArazzoHttpTarget } from './sources';
@@ -161,7 +161,7 @@ export function validateCriteria(
         err(
           'invalid-condition',
           `${at}/condition`,
-          `Condition '${criterion.condition}' does not parse: ${error instanceof Error ? error.message : String(error)}`
+          `Condition '${criterion.condition}' does not parse: ${errorText(error)}`
         );
       }
     } else if (type === 'regex') {

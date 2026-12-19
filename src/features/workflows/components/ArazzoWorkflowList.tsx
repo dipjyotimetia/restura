@@ -1,5 +1,6 @@
 'use client';
 
+import { errorText } from '@shared/arazzo/document';
 import type { ArazzoExecutionResult } from '@shared/arazzo/executor';
 import {
   Download,
@@ -135,7 +136,7 @@ function RunDialog({ stored, onClose }: { stored: ArazzoStoredDocument; onClose:
       }
       serverOverrides = parseServerLines(servers);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : String(cause));
+      setError(errorText(cause));
       return;
     }
     await run({

@@ -129,6 +129,11 @@ export const MAX_ARAZZO_SOURCE_BYTES = 2 * 1024 * 1024;
 const MAX_ARAZZO_DEPTH = 64;
 const FORBIDDEN_KEYS = new Set(['__proto__', 'constructor', 'prototype']);
 
+/** The message of a thrown value, whatever was thrown. */
+export function errorText(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}
+
 export function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
@@ -176,9 +181,7 @@ export function parseStructuredText(source: string, label: string): unknown {
   try {
     parsed = load(source, { schema: JSON_SCHEMA, json: true });
   } catch (error) {
-    throw new Error(
-      `${label} is not valid YAML or JSON: ${error instanceof Error ? error.message : String(error)}`
-    );
+    throw new Error(`${label} is not valid YAML or JSON: ${errorText(error)}`);
   }
   assertSafeTree(parsed, label);
   return parsed;
