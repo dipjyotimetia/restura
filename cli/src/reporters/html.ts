@@ -1,7 +1,7 @@
-import { writeFile } from 'node:fs/promises';
 import { grpcDetailLines, grpcStreamNote } from './grpc-details.js';
 import { redactRunResult } from './redact.js';
 import type { Reporter, RunResult } from './types.js';
+import { writeReportFile } from './writeReportFile.js';
 
 /**
  * Writes a self-contained HTML report — single file, inline CSS, no external
@@ -19,7 +19,7 @@ export class HtmlReporter implements Reporter {
   }
 
   async onEnd(result: RunResult): Promise<void> {
-    await writeFile(this.outputPath, renderHtml(result), 'utf-8');
+    await writeReportFile(this.outputPath, renderHtml(result));
   }
 }
 
@@ -112,7 +112,9 @@ code { font-family: ui-monospace, SFMono-Regular, monospace; font-size: 0.85rem;
   <div class="summary">
     <span class="pass">${result.summary.passed} passed</span> ·
     <span class="fail">${result.summary.failed} failed</span> ·
-    <span class="err">${result.summary.errored} errored</span>
+    <span class="err">${result.summary.errored} errored</span>${
+      result.interrupted ? ' · <span class="fail">run interrupted</span>' : ''
+    }
     ${result.skippedItems?.length ? `· <span>${result.skippedItems.length} skipped</span>` : ''}
     · ${(result.durationMs / 1000).toFixed(2)}s total
   </div>

@@ -1,3 +1,4 @@
+import { isIP } from 'node:net';
 import {
   type ArazzoMessage,
   type ArazzoSubscription,
@@ -6,14 +7,13 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
-import { guardedLookup } from '../undiciFetcher';
 import { mqttAuthOptions } from './broker-auth';
-import { assertBrokerUrlAllowed, type BrokerPolicy } from './broker-guard';
+import { type BrokerPolicy, resolveBrokerUrl } from './broker-guard';
 
 /**
  * MQTT transport for Arazzo message steps (MQTT 5, so `in: header` parameters
  * travel as user properties). The broker URL passes the shared SSRF guard and
- * the socket dials through the CLI's guarded DNS lookup. Logins (user name
+ * the socket dials the address that guard vetted. Logins (user name
  * and password, client certificate, custom CA) come from `broker-auth.ts`;
  * `mqtt` is imported lazily.
  */
@@ -26,16 +26,22 @@ async function connect(
   policy: BrokerPolicy,
   signal?: AbortSignal
 ): Promise<MqttClient> {
-  const url = await assertBrokerUrlAllowed(target.serverUrl, policy);
+  const { url, hostname, ip } = await resolveBrokerUrl(target.serverUrl, policy);
   const auth = await mqttAuthOptions(target, url, policy);
   const mqtt = await import('mqtt');
+  // mqtt.js forwards `lookup` only on `mqtts://` (tls.connect); its plain TCP
+  // builder drops it and would resolve the name again, unguarded. So, like
+  // Electron's MQTT wire, dial the IP the guard just vetted and keep the
+  // name for the TLS certificate check (SNI + identity).
   const client = mqtt.connect(url.toString(), {
     ...auth,
     protocolVersion: 5,
     connectTimeout: CONNECT_TIMEOUT_MS,
     reconnectPeriod: 0,
     clean: true,
-    lookup: guardedLookup(policy.allowLocalhost, 'Broker', policy.allowPrivateIps === true),
+    host: ip,
+    hostname: ip,
+    ...(url.protocol === 'mqtts:' && isIP(hostname) === 0 ? { servername: hostname } : {}),
   } as Parameters<typeof mqtt.connect>[1]);
   // Settles on CONNACK, an error, the socket closing (mqtt.js emits nothing
   // more after `close` with reconnectPeriod 0) or abort, so it can never hang.

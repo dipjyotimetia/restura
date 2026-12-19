@@ -467,7 +467,9 @@ async function runCollectionWithSessions(
       // `--env`, row or earlier script supplied one) fails this item before
       // anything is sent: never an empty or literal `{{name}}` on the wire. The
       // executor preflight enforces the same rule; here it is reported "not sent".
-      const refusal = unavailableVariableRefusal(sendItem, perRequestVars);
+      // A pre-request script that put a secret into gRPC metadata blocks the
+      // item the same way: it is reported "not sent" and runs no test script.
+      const refusal = sendItem.blocked ?? unavailableVariableRefusal(sendItem, perRequestVars);
       if (refusal !== undefined) {
         const result: RequestRunResult = {
           request: item,

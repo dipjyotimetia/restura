@@ -16,7 +16,7 @@ import {
   isNoProxyDestination,
   resolvePinnedMcpAddress,
 } from './pinnedMcpFetch.js';
-import { type TlsOptions, tlsConnectOptions } from './undiciFetcher.js';
+import { guardedDefaultDispatcher, type TlsOptions, tlsConnectOptions } from './undiciFetcher.js';
 
 /**
  * One MCP session for `restura run` (#901), on the official SDK client: it
@@ -68,6 +68,9 @@ const SDK_OWNED_HEADERS = new Set(['content-type', 'accept']);
  * an SSE stream). Same ceiling as the desktop HTTP body limit.
  */
 export const MAX_MCP_RESPONSE_BYTES = 50 * 1024 * 1024;
+
+/** Ceiling on waiting for the session-terminating DELETE when a session closes. */
+const MAX_TERMINATE_SESSION_MS = 5_000;
 
 function byteCap(maxBytes: number): TransformStream<Uint8Array, Uint8Array> {
   let total = 0;
@@ -148,7 +151,15 @@ export function createGuardedMcpFetch(
       (!options.dispatcher &&
         Boolean(configuredProxyEnvironment()) &&
         !isNoProxyDestination(rawUrl));
-    const dispatcher = viaProxy ? options.dispatcher : agentFor(address.host, address.ip);
+    // The env-proxy branch uses the guarded default dispatcher, not undici's
+    // global one: undici still routes some destinations direct (an http://
+    // URL with only HTTPS_PROXY set, NO_PROXY entries it parses differently
+    // from `isNoProxyDestination`), and those direct dials must re-check
+    // every resolved address instead of trusting the pre-flight lookup.
+    const dispatcher = viaProxy
+      ? (options.dispatcher ??
+        guardedDefaultDispatcher(options.allowLocalhost, options.allowPrivateIps === true))
+      : agentFor(address.host, address.ip);
     let response: Awaited<ReturnType<typeof undiciFetch>>;
     try {
       response = await undiciFetch(rawUrl, {
@@ -216,7 +227,7 @@ function toJsonRpcError(err: ProtocolError): JsonRpcError {
  * `--timeout`, so the whole connect is raced against the deadline and the
  * run's cancel signal (the caller closes the client on failure).
  */
-async function connectWithinDeadline(
+export async function connectWithinDeadline(
   client: Client,
   transport: SSEClientTransport | StreamableHTTPClientTransport,
   timeoutMs: number,
@@ -313,7 +324,26 @@ export async function openCliMcpSession(options: CliMcpSessionOptions): Promise<
     },
     async close() {
       if (transport instanceof StreamableHTTPClientTransport) {
-        await transport.terminateSession().catch(() => {});
+        // A server that accepts the DELETE and never answers must not hold
+        // the end of the run: give it a short deadline, then force-close.
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const terminated = await Promise.race([
+          transport.terminateSession().then(
+            () => true,
+            () => true
+          ),
+          new Promise<false>((resolve) => {
+            timer = setTimeout(
+              () => resolve(false),
+              options.timeoutMs > 0
+                ? Math.min(options.timeoutMs, MAX_TERMINATE_SESSION_MS)
+                : MAX_TERMINATE_SESSION_MS
+            );
+            timer.unref?.();
+          }),
+        ]);
+        clearTimeout(timer);
+        if (!terminated) await guardedFetch.dispose(true);
       }
       await client.close().catch(() => {});
       await guardedFetch.dispose();

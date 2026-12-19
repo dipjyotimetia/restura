@@ -62,14 +62,26 @@ export function thrownOutcome(err: unknown, durationMs: number): ExecuteOutcome 
  * status of an `ok: false` result is the core's own verdict:
  * 400 = method / URL (SSRF) / redirect-policy refusal, 500 = auth signing
  * failed, 413 = the response-size cap, 502 = fetch failed, 504 = timed out,
- * 499 = cancelled by the caller.
+ * 499 = cancelled by the caller. A 502 whose message is the DNS guard's
+ * refusal is a refusal, not a transport failure.
  */
 export function sharedCoreFailure(
-  status: number
+  status: number,
+  message?: string
 ): Pick<ExecuteOutcome, 'refused' | 'transportError'> {
   if (status === 400 || status === 413 || status === 500) return { refused: true };
+  // The DNS guard's refusal surfaces as a failed fetch (502), but it is the
+  // CLI's own deterministic decision, not a network failure to retry.
+  if (status === 502 && message !== undefined && isGuardRefusal(message)) return { refused: true };
   if (status === 502 || status === 504) return { transportError: true };
   return {};
+}
+
+/** The DNS guard's refusal wording (`assertResolvedAddressAllowed`), wherever it sits in a message. */
+const GUARD_REFUSAL_RE = /Refusing to connect to |; refusing to connect\b/;
+
+export function isGuardRefusal(message: string): boolean {
+  return GUARD_REFUSAL_RE.test(message);
 }
 
 const SHARED_CORE_FETCH_PREFIX = 'Proxy request failed: ';

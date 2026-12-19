@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { Command } from 'commander';
+import { Command, type CommanderError } from 'commander';
 import { EnvHttpProxyAgent, setGlobalDispatcher } from 'undici';
 import { version } from '../package.json';
 import { registerAgentCommand } from './commands/agent.js';
@@ -31,6 +31,14 @@ if (
 
 const program = new Command();
 program.name('restura').description('Restura CLI — run API collections in CI').version(version);
+// Commander exits 1 on a usage error (unknown option, missing argument,
+// unknown command), but 1 is every command's "the run failed" verdict. Exit 2
+// instead, as the README documents for bad flags. Set before the commands are
+// registered so each inherits it; `regression` sets its own (a JSON report).
+// Help and version (exit 0) keep commander's behaviour.
+program.exitOverride((error: CommanderError) => {
+  if (error.exitCode !== 0) process.exit(2);
+});
 
 registerRunCommand(program);
 registerAgentCommand(program);
@@ -55,6 +63,7 @@ if (process.argv.length === 2 && !interactive) {
 try {
   await program.parseAsync(argv);
 } catch (err) {
+  // An unexpected throw is an internal error (2), never a "requests failed" verdict (1).
   process.stderr.write(`[restura] error: ${err instanceof Error ? err.message : String(err)}\n`);
-  process.exitCode = 1;
+  process.exitCode = 2;
 }

@@ -1,4 +1,4 @@
-import { readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import {
   type AgentBundle,
   AgentBundleSchema,
@@ -30,6 +30,7 @@ import {
 import { createDefaultSandboxRegistry } from '@shared/agent-lab/sandbox-quickjs';
 import type { Fetcher } from '@shared/protocol/types';
 import type { Command } from 'commander';
+import { writeReportFile } from '../reporters/writeReportFile.js';
 import { resolveCliGrounding } from '../runner/agentGrounding.js';
 import { AgentPreflightError } from '../runner/agentPreflightError.js';
 import { exportCliAgentTelemetry, preflightCliTelemetry } from '../runner/agentTelemetry.js';
@@ -69,7 +70,7 @@ export interface AgentEvalDependencies {
 const defaultDependencies: AgentEvalDependencies = {
   readText: (path) => readFile(path, 'utf8'),
   writeText: async (path, content) => {
-    await writeFile(path, content, 'utf8');
+    await writeReportFile(path, content);
   },
   environment: process.env,
   loadEnvironment: (path) => loadEnv(path, { expandEnvVars: true }),

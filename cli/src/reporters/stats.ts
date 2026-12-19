@@ -1,4 +1,5 @@
 import { computeLoadStats } from '@shared/load/stats';
+import { stripControl } from '@shared/protocol/mcp-conformance-text';
 import type { Reporter, RunResult } from './types.js';
 
 /**
@@ -32,7 +33,7 @@ export function formatLoadStatsReport(result: RunResult): string {
   const row = (k: string, v: string) => `  ${k.padEnd(8)} ${v}`;
   const lines = [
     '',
-    `Load stats — ${result.meta.collectionName}`,
+    `Load stats — ${stripControl(result.meta.collectionName)}`,
     row('requests', String(stats.count)),
     row('errors', String(stats.errors)),
     row('rps', stats.rps.toFixed(2)),

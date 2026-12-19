@@ -28,7 +28,6 @@ export interface PinnedTelemetryEndpoint {
 export async function pinCliTelemetryEndpoint(endpoint: string): Promise<PinnedTelemetryEndpoint> {
   const { hostname } = new URL(endpoint);
   const loopback = hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '[::1]';
-  if (hostname === '[::1]') return { host: '::1', ip: '::1' };
   try {
     return await resolvePinnedMcpAddress(endpoint, loopback);
   } catch (error) {

@@ -90,7 +90,7 @@ export async function withRetry(
 /**
  * The wait before retry `attempt` (0-based): `Retry-After` on a 429 / 503
  * (delta-seconds or an HTTP-date, capped; a past date means now), otherwise
- * `baseDelayMs * 2^attempt`.
+ * `baseDelayMs * 2^attempt` (capped at `MAX_RETRY_AFTER_MS`).
  */
 export function retryDelayMs(
   outcome: ExecuteOutcome,
@@ -98,7 +98,8 @@ export function retryDelayMs(
   baseDelayMs: number,
   now: number = Date.now()
 ): number {
-  const backoff = baseDelayMs * 2 ** attempt;
+  // Capped like Retry-After: an uncapped doubling makes `--retry 15` wait an hour.
+  const backoff = Math.min(baseDelayMs * 2 ** attempt, MAX_RETRY_AFTER_MS);
   if (outcome.status !== 429 && outcome.status !== 503) return backoff;
   const header = retryAfterHeader(outcome.responseHeaders);
   if (header === undefined) return backoff;

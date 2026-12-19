@@ -209,18 +209,22 @@ export function registerRunCommand(program: Command): void {
     .action(async (pathArg: string | undefined, opts: RunOpts) => {
       // `--fail-on-schema-drift ./coll`: commander hands the path to the
       // optional [level]; give it back.
-      const { collectionPath, failOnSchemaDrift } = splitSchemaDriftLevel(
+      let { collectionPath, failOnSchemaDrift } = splitSchemaDriftLevel(
         pathArg,
         opts.failOnSchemaDrift
       );
       opts.failOnSchemaDrift = failOnSchemaDrift;
+      collectionPath ??= recoverSwallowedCollection(opts);
       // A missing collection launches the wizard in a TTY; in CI it's an error
       // (never block on stdin) matching commander's required-argument behaviour.
       if (!collectionPath) {
         if (!interactive) {
           console.error(
             "✗ missing required argument 'collection'. Pass a path (e.g. `restura run ./my-collection`) " +
-              'or run in an interactive terminal to pick one.'
+              'or run in an interactive terminal to pick one.' +
+              (opts.include || opts.exclude
+                ? ' --include / --exclude take every value after them: put the collection first, or end their values with `--`.'
+                : '')
           );
           process.exit(2);
         }
@@ -291,7 +295,7 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
       await loadIterationData(opts.data),
       opts.iterationCount === undefined
         ? undefined
-        : numericFlag('--iteration-count', opts.iterationCount, { min: 1 })
+        : numericFlag('--iteration-count', opts.iterationCount, { min: 1, integer: true })
     );
     const failOnSchemaDrift = schemaDriftMode(opts.failOnSchemaDrift);
     const reporter = buildReporters(opts);
@@ -333,23 +337,33 @@ export async function executeRun(collectionPath: string, opts: RunOpts): Promise
           ? { delayRequestMs: numericFlag('--delay-request', opts.delayRequest, { min: 0 }) }
           : {}),
         ...(opts.maxIterations !== undefined
-          ? { maxIterations: numericFlag('--max-iterations', opts.maxIterations, { min: 1 }) }
+          ? {
+              maxIterations: numericFlag('--max-iterations', opts.maxIterations, {
+                min: 1,
+                integer: true,
+              }),
+            }
           : {}),
         retry: {
-          retries: numericFlag('--retry', opts.retry, { min: 0 }),
+          retries: numericFlag('--retry', opts.retry, { min: 0, integer: true }),
           retryOn: parseRetryOn(opts.retryOn),
         },
         ...(opts.sseDuration !== undefined
           ? { sseDurationMs: numericFlag('--sse-duration', opts.sseDuration, { min: 0 }) }
           : {}),
         ...(opts.sseEvents !== undefined
-          ? { sseMaxEvents: numericFlag('--sse-events', opts.sseEvents, { min: 1 }) }
+          ? { sseMaxEvents: numericFlag('--sse-events', opts.sseEvents, { min: 1, integer: true }) }
           : {}),
         ...(opts.wsDuration !== undefined
           ? { wsDurationMs: numericFlag('--ws-duration', opts.wsDuration, { min: 1 }) }
           : {}),
         ...(opts.wsMessages !== undefined
-          ? { wsMaxMessages: numericFlag('--ws-messages', opts.wsMessages, { min: 1 }) }
+          ? {
+              wsMaxMessages: numericFlag('--ws-messages', opts.wsMessages, {
+                min: 1,
+                integer: true,
+              }),
+            }
           : {}),
         ...(tls ? { tls } : {}),
         ...(opts.proxy ? { proxy: opts.proxy } : {}),
@@ -396,6 +410,26 @@ export function splitSchemaDriftLevel(
 const SCHEMA_DRIFT_LEVELS = new Set(['breaking', 'any']);
 
 /**
+ * `--env-var <kv...>` and `--reporter-output <kv...>` are variadic, so in
+ * `restura run --env-var token=abc ./coll` commander hands the path to the
+ * flag and no collection is given. Their values are always `key=value`, so a
+ * trailing value with no `=` is the collection path: take it back.
+ */
+export function recoverSwallowedCollection(
+  opts: Pick<RunOpts, 'envVar' | 'reporterOutput'>
+): string | undefined {
+  for (const key of ['envVar', 'reporterOutput'] as const) {
+    const values = opts[key];
+    const last = values?.at(-1);
+    if (values && last !== undefined && !last.includes('=')) {
+      opts[key] = values.slice(0, -1);
+      return last;
+    }
+  }
+  return undefined;
+}
+
+/**
  * `--fail-on-schema-drift [level]` → the drift mode, or undefined when the
  * flag is absent. Throws (exit 2) on an unknown level.
  */
@@ -440,6 +474,20 @@ export function buildReporters(
   if (names.length === 0) throw new Error('At least one reporter must be specified');
 
   const outputs = parseReporterOutputs(opts.reporterOutput);
+  // An output path no selected reporter writes would be dropped silently:
+  // the run would pass with no report file.
+  for (const key of Object.keys(outputs)) {
+    if (!names.includes(key)) {
+      throw new Error(
+        `--reporter-output ${key}=… names a reporter that is not selected (--reporter ${names.join(',')}).`
+      );
+    }
+  }
+  if (opts.output && !names.some((n) => FILE_REPORTERS.has(n))) {
+    throw new Error(
+      '--output needs a file reporter (json, junit or html): add e.g. --reporter json.'
+    );
+  }
   // Two file reporters must never write the same file: the later one would
   // silently clobber the earlier (`--reporter json,junit --output r.xml`).
   const claimed = new Map<string, string>();
@@ -466,10 +514,18 @@ export function buildReporters(
  * or out-of-range value instead of silently coercing to NaN. NaN would
  * otherwise disable a cap (`NaN >= 0` is false) or a timeout with no warning.
  */
-function numericFlag(name: string, value: string, opts: { min: number }): number {
-  const n = Number(value);
+function numericFlag(
+  name: string,
+  value: string,
+  opts: { min: number; integer?: boolean }
+): number {
+  // `Number('')` is 0: a blank value must not quietly become "no delay" or "no retries".
+  const n = value.trim() === '' ? Number.NaN : Number(value);
   if (!Number.isFinite(n)) {
     throw new Error(`${name} expects a number, got: ${value}`);
+  }
+  if (opts.integer && !Number.isInteger(n)) {
+    throw new Error(`${name} expects a whole number, got: ${value}`);
   }
   if (n < opts.min) {
     throw new Error(`${name} must be >= ${opts.min}, got: ${value}`);

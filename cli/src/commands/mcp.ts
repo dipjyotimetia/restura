@@ -1,4 +1,3 @@
-import { writeFile } from 'node:fs/promises';
 import {
   Client,
   SSEClientTransport,
@@ -19,6 +18,7 @@ import { stripControlKeepLayout } from '@shared/protocol/mcp-conformance-text';
 import { validateMcpSpec } from '@shared/protocol/mcp-proxy';
 import type { Command } from 'commander';
 import { z } from 'zod';
+import { writeReportFile } from '../reporters/writeReportFile.js';
 import { createPinnedMcpFetchSession } from '../runner/pinnedMcpFetch.js';
 
 const MODERN_PIN = '2026-07-28';
@@ -136,7 +136,7 @@ export function createSdkConformanceDeps(config: {
 const defaultDependencies: McpConformanceCommandDependencies = {
   environment: process.env,
   createDeps: createSdkConformanceDeps,
-  writeFile: (path, data) => writeFile(path, data, 'utf8'),
+  writeFile: (path, data) => writeReportFile(path, data),
   stdout: (text) => process.stdout.write(text),
   stderr: (text) => process.stderr.write(text),
 };
