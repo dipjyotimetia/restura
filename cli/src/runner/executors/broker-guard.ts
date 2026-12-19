@@ -1,6 +1,7 @@
 import { lookup } from 'node:dns/promises';
-import { isIP } from 'node:net';
+import { connect, isIP, type Socket, type TcpNetConnectOpts } from 'node:net';
 import { assertResolvedAddressAllowed, validateURL } from '@shared/protocol/url-validation';
+import { guardedLookup } from '../undiciFetcher';
 
 /**
  * SSRF guard for the brokers Arazzo message steps reach (Kafka, MQTT), with
@@ -8,10 +9,10 @@ import { assertResolvedAddressAllowed, validateURL } from '@shared/protocol/url-
  * loopback only with `--allow-localhost`, private ranges only with
  * `--allow-private-ips`. The string check runs first, then every A/AAAA
  * record of a host name is checked (the CLI side of Electron's
- * `broker-dns-guard.ts`). MQTT also dials through the guarded lookup;
- * `@platformatic/kafka` resolves again in its own socket code and discovers
- * advertised brokers from cluster metadata, which this does not re-check
- * (the ADR-0006 residual the desktop client shares).
+ * `broker-dns-guard.ts`). MQTT dials through the guarded lookup, and Kafka
+ * dials every connection, including the advertised brokers it learns from
+ * cluster metadata, through {@link guardedBrokerSocketFactory}, so a
+ * bootstrap broker cannot redirect the client to an internal address.
  */
 export interface BrokerPolicy {
   allowLocalhost: boolean;
@@ -55,4 +56,34 @@ export async function assertBrokerUrlAllowed(rawUrl: string, policy: BrokerPolic
     }
   }
   return url;
+}
+
+/** The checks a dial applies to one host: a literal IP here, a name in the guarded lookup. */
+function assertLiteralHostAllowed(host: string, policy: BrokerPolicy): void {
+  const bare = host.replace(/^\[(.*)\]$/, '$1');
+  if (isIP(bare) === 0) return;
+  assertResolvedAddressAllowed(bare, bare, {
+    allowLocalhost: policy.allowLocalhost,
+    allowPrivateLiteralHost: policy.allowPrivateIps === true,
+    loopbackNeedsLocalhost: true,
+  });
+}
+
+/**
+ * A `@platformatic/kafka` `socketFactory`: every broker connection (bootstrap
+ * and advertised) is dialled here, with literal IPs checked up front and host
+ * names resolved through the guarded lookup. The library adds TLS on top.
+ */
+export function guardedBrokerSocketFactory(policy: BrokerPolicy) {
+  const lookup = guardedLookup(policy.allowLocalhost, 'Broker', policy.allowPrivateIps === true);
+  return ({ host, port, signal }: { host: string; port: number; signal: AbortSignal }): Socket => {
+    assertLiteralHostAllowed(host, policy);
+    const options: TcpNetConnectOpts = {
+      host,
+      port,
+      lookup: lookup as TcpNetConnectOpts['lookup'],
+      signal,
+    };
+    return connect(options);
+  };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { assertBrokerUrlAllowed } from '../broker-guard';
+import { assertBrokerUrlAllowed, guardedBrokerSocketFactory } from '../broker-guard';
 
 describe('Arazzo broker guard', () => {
   it('allows loopback brokers only with --allow-localhost', async () => {
@@ -39,5 +39,23 @@ describe('Arazzo broker guard', () => {
     await expect(
       assertBrokerUrlAllowed('http://broker.test', { allowLocalhost: true })
     ).rejects.toThrow(/must use/);
+  });
+});
+
+describe('guardedBrokerSocketFactory (every Kafka dial, advertised brokers included)', () => {
+  const dial = (host: string, policy = { allowLocalhost: false }) =>
+    guardedBrokerSocketFactory(policy)({ host, port: 9092, signal: new AbortController().signal });
+
+  it('refuses a metadata or private literal an advertised broker could point at', () => {
+    expect(() => dial('169.254.169.254', { allowLocalhost: true })).toThrow();
+    expect(() => dial('10.0.0.5')).toThrow();
+    expect(() => dial('127.0.0.1')).toThrow();
+  });
+
+  it('fails a host name that resolves to loopback without --allow-localhost', async () => {
+    const socket = dial('localhost');
+    const error = await new Promise<Error>((resolve) => socket.once('error', resolve));
+    socket.destroy();
+    expect(error.message).toMatch(/localhost|loopback|not allowed|blocked/i);
   });
 });

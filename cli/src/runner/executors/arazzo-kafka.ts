@@ -7,7 +7,11 @@ import {
   encodeMessagePayload,
 } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
-import { assertBrokerUrlAllowed, type BrokerPolicy } from './broker-guard';
+import {
+  assertBrokerUrlAllowed,
+  type BrokerPolicy,
+  guardedBrokerSocketFactory,
+} from './broker-guard';
 
 /**
  * Kafka transport for Arazzo message steps: a one-shot producer per send and a
@@ -25,6 +29,8 @@ async function clientOptions(target: ArazzoMessageTarget, policy: BrokerPolicy) 
     clientId: 'restura-arazzo',
     bootstrapBrokers: [url.host],
     connectTimeout: CONNECT_TIMEOUT_MS,
+    // Advertised brokers from cluster metadata are dialled through the guard too.
+    socketFactory: guardedBrokerSocketFactory(policy),
     ...(secure ? { tls: {} } : {}),
   };
 }

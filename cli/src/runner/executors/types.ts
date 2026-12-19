@@ -126,6 +126,11 @@ export interface ExecuteOptions {
   sseDurationMs?: number;
   /** SSE: stop early after this many events. Default unbounded within duration. */
   sseMaxEvents?: number;
+  /**
+   * HTTP: send the request text as given, with no `{{variable}}` or `{{$helper}}`
+   * expansion (Arazzo steps, whose values come from documents and responses).
+   */
+  literal?: boolean;
   /** SSE: called for every kept event as it arrives (Arazzo receive steps). */
   sseOnEvent?: (event: StreamEvent) => void;
   /** SSE: called once the stream answered 2xx, before the first event (Arazzo receive steps). */

@@ -1,5 +1,5 @@
-import { readFile } from 'node:fs/promises';
-import { dirname, isAbsolute, resolve } from 'node:path';
+import { readFile, realpath } from 'node:fs/promises';
+import { dirname, isAbsolute, relative, resolve } from 'node:path';
 import {
   type ArazzoDocument,
   MAX_ARAZZO_SOURCE_BYTES,
@@ -41,6 +41,19 @@ async function readLocal(path: string): Promise<string> {
  * that fails to load becomes an issue, so only the workflows that use it are
  * blocked. Arazzo-type sources are not loaded (reported by validation).
  */
+async function assertInsideFolder(candidate: string, folder: string): Promise<void> {
+  const [real, root] = await Promise.all([
+    realpath(candidate).catch(() => resolve(candidate)),
+    realpath(folder).catch(() => resolve(folder)),
+  ]);
+  const inside = relative(root, real);
+  if (inside === '' || inside.startsWith('..') || isAbsolute(inside)) {
+    throw new Error(
+      "the file is outside the Arazzo document's folder; pass it with --source to use it."
+    );
+  }
+}
+
 export async function loadArazzoFile(
   file: string,
   options: ArazzoLoadOptions
@@ -70,6 +83,12 @@ export async function loadArazzoFile(
         throw new Error(`the '${location.split(':')[0]}:' scheme is not supported.`);
       } else {
         const local = isAbsolute(location) ? location : resolve(dirname(path), location);
+        // A path the document names must stay inside the document's folder
+        // (symlinks followed), so an untrusted file cannot read ~/.ssh/... A
+        // --source override is the user's own choice and may point anywhere.
+        if (options.sourceOverrides?.[description.name] === undefined) {
+          await assertInsideFolder(local, dirname(path));
+        }
         text = await readLocal(local);
         url = local;
       }

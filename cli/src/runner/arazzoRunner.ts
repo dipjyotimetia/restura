@@ -198,6 +198,7 @@ export async function runArazzoWorkflow(
         }),
         {
           vars: {},
+          literal: true,
           timeoutMs: options.timeoutMs,
           ...httpOptions,
           ...(options.signal ? { signal: options.signal } : {}),
@@ -238,6 +239,7 @@ export async function runArazzoWorkflow(
         ),
         {
           vars: {},
+          literal: true,
           timeoutMs: call.timeoutMs ?? options.timeoutMs,
           ...httpOptions,
           signal: call.signal,
