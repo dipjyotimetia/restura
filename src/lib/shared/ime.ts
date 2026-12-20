@@ -14,3 +14,15 @@ export function isImeComposing(
   const native = 'nativeEvent' in e ? e.nativeEvent : e;
   return native.isComposing === true || native.keyCode === 229;
 }
+
+/**
+ * True when `key` was pressed outside an IME composition: the check every
+ * Enter-to-act (and Escape-to-cancel) handler should use instead of a bare
+ * `e.key === 'Enter'`, so it never acts on a keystroke the IME owns.
+ */
+export function isKeyPress(
+  e: { key: string } & Parameters<typeof isImeComposing>[0],
+  key: string
+): boolean {
+  return e.key === key && !isImeComposing(e);
+}

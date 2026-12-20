@@ -13,7 +13,7 @@ import {
 import type { VariableScope } from '@/hooks/useVariableStatus';
 import { fromBulkText, toBulkText } from '@/lib/shared/bulkEdit';
 import { getHeaderDef, STANDARD_HTTP_HEADERS } from '@/lib/shared/http-headers';
-import { isImeComposing } from '@/lib/shared/ime';
+import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import type { KeyValue } from '@/types';
 
@@ -169,7 +169,7 @@ export function ParamHeaderTable({
   function handleGhostKeyDown(e: React.KeyboardEvent) {
     // A defaultPrevented Enter means a ComboboxInput consumed it to pick a
     // suggestion — the user is still composing the row, so don't commit yet.
-    if (e.key !== 'Enter' || e.defaultPrevented || isImeComposing(e)) return;
+    if (!isKeyPress(e, 'Enter') || e.defaultPrevented) return;
     if (e.metaKey || e.ctrlKey) {
       // Cmd/Ctrl+Enter sends. With nothing to commit, let it through; else
       // hold it, commit the row, and replay it once the row has rendered —

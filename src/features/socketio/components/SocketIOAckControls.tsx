@@ -10,7 +10,7 @@ import {
   type SocketIOEvent,
   useSocketIOStore,
 } from '@/features/socketio/store/useSocketIOStore';
-import { isImeComposing } from '@/lib/shared/ime';
+import { isKeyPress } from '@/lib/shared/ime';
 
 /**
  * Reply box for a received event whose server emit requested an
@@ -57,9 +57,8 @@ export function SocketIOAckReply({
           value={text}
           onChange={(e) => setText(e.target.value)}
           onKeyDown={(e) => {
-            if (e.key === 'Enter') {
+            if (isKeyPress(e, 'Enter')) {
               e.preventDefault();
-              if (isImeComposing(e)) return;
               send();
             }
           }}

@@ -35,7 +35,7 @@ import {
 } from '@/features/collections/lib/saveBack';
 import { liveTabIds, useLiveTabIds } from '@/features/registry/liveConnections';
 import { MODE_DESCRIPTORS } from '@/features/registry/modes';
-import { isImeComposing } from '@/lib/shared/ime';
+import { isKeyPress } from '@/lib/shared/ime';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { useOverflowFade } from '@/lib/shared/useOverflowFade';
 import { cn } from '@/lib/shared/utils';
@@ -321,8 +321,8 @@ export function TabStrip({ onSaveToCollection, onChangeMode }: TabStripProps) {
                           onBlur={commitRename}
                           onKeyDown={(e) => {
                             e.stopPropagation(); // keep Delete, arrows etc. in the input
-                            if (e.key === 'Enter' && !isImeComposing(e)) commitRename();
-                            if (e.key === 'Escape' && !isImeComposing(e)) cancelRename();
+                            if (isKeyPress(e, 'Enter')) commitRename();
+                            if (isKeyPress(e, 'Escape')) cancelRename();
                           }}
                           className={cn(
                             'bg-transparent outline-none border-b border-sp-accent',

@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { DropdownItem } from '@/features/environments/components/EnvDropdownItem';
 import { envColorFor } from '@/features/environments/lib/envColor';
 import { envHostHint as hostHint } from '@/features/environments/lib/envHint';
-import { isImeComposing } from '@/lib/shared/ime';
+import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import type { Environment } from '@/types';
 
@@ -101,9 +101,8 @@ export function EnvDetailHeader({
             onChange={(e) => setDraft(e.target.value)}
             onBlur={commit}
             onKeyDown={(e) => {
-              if (isImeComposing(e)) return;
-              if (e.key === 'Enter') commit();
-              if (e.key === 'Escape') {
+              if (isKeyPress(e, 'Enter')) commit();
+              if (isKeyPress(e, 'Escape')) {
                 setDraft(env.name);
                 setEditing(false);
               }

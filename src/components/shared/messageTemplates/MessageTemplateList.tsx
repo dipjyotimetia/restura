@@ -1,7 +1,7 @@
 import { ArrowDown, ArrowUp, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { useState } from 'react';
 import { TextField, VariableText } from '@/components/ui/spatial';
-import { isImeComposing } from '@/lib/shared/ime';
+import { isKeyPress } from '@/lib/shared/ime';
 import {
   type MessageTemplateBase,
   moveTemplate,
@@ -98,11 +98,10 @@ export function MessageTemplateList<T extends MessageTemplateBase>({
                   onChange={(e) => setDraftName(e.target.value)}
                   onBlur={commitRename}
                   onKeyDown={(e) => {
-                    if (isImeComposing(e)) return;
-                    if (e.key === 'Enter') {
+                    if (isKeyPress(e, 'Enter')) {
                       e.preventDefault();
                       commitRename();
-                    } else if (e.key === 'Escape') {
+                    } else if (isKeyPress(e, 'Escape')) {
                       e.preventDefault();
                       setEditingId(null);
                     }
