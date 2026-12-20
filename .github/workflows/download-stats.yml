@@ -1,0 +1,95 @@
+name: Download stats
+
+# Keeps one open issue, labelled `download-stats`, up to date with how many
+# times the desktop installers on GitHub Releases were downloaded: the total,
+# the split by platform, the newest releases, the most downloaded files and a
+# weekly history. The report is built by scripts/download-stats.mjs, which
+# explains why raw counts overstate real users.
+#
+# Runs weekly, and by hand: Actions → "Download stats" → Run workflow (or
+# `gh workflow run download-stats.yml`). The first run creates the issue; later
+# runs rewrite its body. The weekly history lives in a hidden snapshot in that
+# body, so closing the issue starts a new one with a fresh history.
+
+on:
+  schedule:
+    # Sundays 22:00 UTC: Monday morning in Australia.
+    - cron: '0 22 * * 0'
+  workflow_dispatch:
+
+concurrency:
+  # Two runs racing could both create an issue.
+  group: download-stats
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  update-issue:
+    name: Update the download stats issue
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      # Create and edit the stats issue (and its label on the first run).
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: ./.github/actions/setup-node-npm
+        with:
+          node-version-file: ".nvmrc"
+          # The script uses only Node built-ins: no install, no cache.
+          cache: ""
+
+      - name: Fetch releases and repository
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          gh api --paginate --slurp "repos/${GH_REPO}/releases?per_page=100" > releases-raw.json
+          gh api "repos/${GH_REPO}" > repo.json
+
+      # Only an issue this workflow opened is reused, so a hand-made issue that
+      # carries the label is never overwritten.
+      - name: Find the open stats issue
+        id: issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          number="$(gh api "repos/${GH_REPO}/issues?labels=download-stats&state=open&creator=github-actions%5Bbot%5D&per_page=1" \
+            --jq '.[0].number // empty')"
+          if [ -n "${number}" ]; then
+            gh api "repos/${GH_REPO}/issues/${number}" --jq '.body // ""' > previous-body.md
+            echo "Updating issue #${number}."
+          else
+            : > previous-body.md
+            echo "No open stats issue; a new one will be created."
+          fi
+          echo "number=${number}" >> "${GITHUB_OUTPUT}"
+
+      - name: Build the report
+        run: node scripts/download-stats.mjs releases-raw.json repo.json previous-body.md body.md
+
+      - name: Create or update the issue
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+          NUMBER: ${{ steps.issue.outputs.number }}
+        run: |
+          set -euo pipefail
+          if [ -n "${NUMBER}" ]; then
+            gh api -X PATCH "repos/${GH_REPO}/issues/${NUMBER}" -F body=@body.md --jq '.html_url'
+          else
+            # 422 means the label already exists.
+            gh api "repos/${GH_REPO}/labels" -f name=download-stats -f color=0e8a16 \
+              -f description="Weekly release download counts (Download stats workflow)" > /dev/null 2>&1 || true
+            gh api "repos/${GH_REPO}/issues" -f title="Download stats" -F body=@body.md \
+              -f 'labels[]=download-stats' --jq '.html_url'
+          fi

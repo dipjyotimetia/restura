@@ -43,7 +43,7 @@ jobs:
           days-before-pr-stale: 60
           days-before-issue-close: 7
           days-before-pr-close: 7
-          exempt-issue-labels: 'pinned,blocked,help-wanted'
+          exempt-issue-labels: 'pinned,blocked,help-wanted,download-stats'
           exempt-pr-labels: 'pinned,blocked,wip'
           delete-branch: false
           operations-per-run: 100
