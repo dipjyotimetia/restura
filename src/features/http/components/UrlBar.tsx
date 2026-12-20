@@ -15,6 +15,7 @@ import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Floater, MethodChip } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
+import { isKeyPress } from '@/lib/shared/ime';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { HttpMethod, KnownHttpMethod } from '@/types';
@@ -110,7 +111,7 @@ export function UrlBar({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // VariableInput swallows Enter while its {{variable}} picker is open.
-    if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (!isKeyPress(e, 'Enter') || e.defaultPrevented) return;
     if (e.metaKey || e.ctrlKey) return; // Cmd/Ctrl+Enter is handled globally
     e.preventDefault();
     if (!isLoading && url && !urlError) onSend();
@@ -266,7 +267,7 @@ function CustomMethodField({
           setError(null);
         }}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') {
+          if (isKeyPress(e, 'Enter')) {
             e.preventDefault();
             commit();
           }

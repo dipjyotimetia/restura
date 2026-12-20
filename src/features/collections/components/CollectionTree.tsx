@@ -45,6 +45,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RequestChip, requestChipProps } from '@/components/ui/spatial';
+import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
@@ -231,8 +232,8 @@ function RenameInput({ actions, collectionId, itemId, value, ariaLabel }: Rename
       onBlur={() => actions.commitRename(collectionId, itemId)}
       onKeyDown={(e) => {
         e.stopPropagation();
-        if (e.key === 'Enter') actions.commitRename(collectionId, itemId);
-        if (e.key === 'Escape') actions.cancelRename();
+        if (isKeyPress(e, 'Enter')) actions.commitRename(collectionId, itemId);
+        if (isKeyPress(e, 'Escape')) actions.cancelRename();
       }}
       onClick={(e) => e.stopPropagation()}
       className="flex-1 bg-transparent border-b border-primary outline-none text-sp-11 text-foreground"

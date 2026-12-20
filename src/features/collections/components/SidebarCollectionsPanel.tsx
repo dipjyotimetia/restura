@@ -36,6 +36,7 @@ import { TabsContent } from '@/components/ui/tabs';
 import { ShareCollectionMenuItem } from '@/features/share/components/ShareLinkEntryPoints';
 import { BucketSyncMenuItem, PullFromBucketButton } from '@/features/sync/BucketSyncMenu';
 import { S3SyncDialogHost } from '@/features/sync/S3SyncDialogHost';
+import { isKeyPress } from '@/lib/shared/ime';
 import { getPlatform } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import type { Collection, MockServerStatus } from '@/types';
@@ -295,8 +296,8 @@ export function SidebarCollectionsPanel({
                             onBlur={onConfirmCollectionRename}
                             onKeyDown={(event) => {
                               event.stopPropagation();
-                              if (event.key === 'Enter') onConfirmCollectionRename();
-                              if (event.key === 'Escape') onCancelCollectionRename();
+                              if (isKeyPress(event, 'Enter')) onConfirmCollectionRename();
+                              if (isKeyPress(event, 'Escape')) onCancelCollectionRename();
                             }}
                             onClick={(event) => event.stopPropagation()}
                             className="flex-1 bg-transparent border-b border-primary outline-none text-xs font-medium text-foreground"

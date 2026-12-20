@@ -11,6 +11,7 @@ import {
 } from 'react';
 import { VariableInput } from '@/components/shared/VariableInput';
 import { Popover, PopoverAnchor, PopoverContent } from '@/components/ui/popover';
+import { isKeyPress } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 
 export interface ComboboxSuggestion {
@@ -99,7 +100,7 @@ export const ComboboxInput = forwardRef<HTMLInputElement, ComboboxInputProps>(
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setActiveIdx((i) => Math.max(i - 1, 0));
-      } else if (e.key === 'Enter') {
+      } else if (isKeyPress(e, 'Enter')) {
         // Cmd/Ctrl+Enter is the app's send shortcut, never "pick a suggestion".
         if (e.metaKey || e.ctrlKey) {
           setOpen(false);

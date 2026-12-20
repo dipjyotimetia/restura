@@ -52,6 +52,7 @@ import { matchesModLetter } from '@/hooks/useKeybindings';
 import { NARROW_LAYOUT_REASON, useNarrowWorkspace } from '@/hooks/useNarrowWorkspace';
 import { useVariableDetails } from '@/hooks/useVariableStatus';
 import { fuzzyScore } from '@/lib/shared/fuzzy';
+import { isKeyPress } from '@/lib/shared/ime';
 import { isElectron } from '@/lib/shared/platform';
 import { cn } from '@/lib/shared/utils';
 import { withViewTransition } from '@/lib/shared/viewTransition';
@@ -612,7 +613,7 @@ export default function CommandPalette({
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setHighlighted((h) => Math.max(0, h - 1));
-      } else if (e.key === 'Enter') {
+      } else if (isKeyPress(e, 'Enter')) {
         e.preventDefault();
         const target = filtered[highlighted];
         if (target) run(target);

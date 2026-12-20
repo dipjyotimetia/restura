@@ -21,6 +21,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { isNameTaken } from '@/features/collections/lib/names';
+import { isKeyPress } from '@/lib/shared/ime';
 import { useArazzoWorkflowStore } from '@/store/useArazzoWorkflowStore';
 import {
   normalizeWorkflowName,
@@ -286,7 +287,7 @@ export function WorkflowManager({
             placeholder="Workflow name"
             value={workflowName}
             onChange={(event) => setWorkflowName(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && create()}
+            onKeyDown={(event) => isKeyPress(event, 'Enter') && create()}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setShowNewDialog(false)}>
@@ -307,7 +308,7 @@ export function WorkflowManager({
             autoFocus
             value={workflowName}
             onChange={(event) => setWorkflowName(event.target.value)}
-            onKeyDown={(event) => event.key === 'Enter' && rename()}
+            onKeyDown={(event) => isKeyPress(event, 'Enter') && rename()}
           />
           <DialogFooter>
             <Button variant="outline" onClick={() => setEditingWorkflow(null)}>

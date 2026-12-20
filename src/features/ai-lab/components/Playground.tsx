@@ -20,6 +20,7 @@ import { Label } from '@/components/ui/label';
 import { Floater, Stat } from '@/components/ui/spatial';
 import { Textarea } from '@/components/ui/textarea';
 import { formatLongTimestamp } from '@/lib/shared/console-format';
+import { isKeyPress } from '@/lib/shared/ime';
 import { useCmdEnterRun } from '../hooks/useCmdEnterRun';
 import { useModelSelection } from '../hooks/useModelSelection';
 import { usePlaygroundStreams } from '../hooks/usePlaygroundStreams';
@@ -516,7 +517,7 @@ export function Playground() {
               value={saveName}
               onChange={(e) => setSaveName(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') saveAsCases();
+                if (isKeyPress(e, 'Enter')) saveAsCases();
               }}
             />
           </div>

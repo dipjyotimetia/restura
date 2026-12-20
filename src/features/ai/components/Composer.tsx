@@ -1,6 +1,7 @@
 import { type KeyboardEvent, useCallback, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { isKeyPress } from '@/lib/shared/ime';
 import { modLabel } from '@/lib/shared/shortcuts';
 
 interface Props {
@@ -23,7 +24,7 @@ export function Composer({ disabled, streaming, onSend, onStop }: Props) {
   }, [text, rawMode, disabled, streaming, onSend]);
 
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
+    if (isKeyPress(e, 'Enter') && (e.metaKey || e.ctrlKey)) {
       e.preventDefault();
       send();
     }
