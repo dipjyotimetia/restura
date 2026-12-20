@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type * as React from 'react';
 import { useState } from 'react';
+import { isImeComposing } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import type { SectionId, SettingsSectionDefinition } from '../types';
 
@@ -122,7 +123,8 @@ export function SettingsNavigation({
           onChange={(e) => setQuery(e.target.value)}
           onKeyDown={(e) => {
             // Enter jumps to the first match.
-            if (e.key === 'Enter' && visible[0]) onSectionChange(visible[0].id);
+            if (e.key === 'Enter' && visible[0] && !isImeComposing(e))
+              onSectionChange(visible[0].id);
           }}
           aria-label="Filter settings"
           placeholder="Filter settings…"

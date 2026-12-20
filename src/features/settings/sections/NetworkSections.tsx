@@ -4,6 +4,7 @@ import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
 import { Badge } from '@/components/ui/badge';
 import { Floater, Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
+import { isImeComposing } from '@/lib/shared/ime';
 import { cn } from '@/lib/shared/utils';
 import { useSettingsStore } from '@/store/useSettingsStore';
 import type { GrpcUnknownFieldsMode, MinTlsVersion, ProxyType } from '@/types';
@@ -412,6 +413,7 @@ export function ProxySection() {
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
+                  if (isImeComposing(event)) return;
                   commitBypass();
                 }
               }}

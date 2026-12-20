@@ -10,6 +10,7 @@ import { consumeAutoSend } from '@/features/http/lib/autoSend';
 import { findUnresolvedVariables } from '@/features/http/lib/unresolvedVariables';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import { useVariableStatus } from '@/hooks/useVariableStatus';
+import { isImeComposing } from '@/lib/shared/ime';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { isEventInsideModal } from '@/lib/shared/modal';
 import { useRequestStore } from '@/store/useRequestStore';
@@ -77,6 +78,7 @@ function RequestBuilder() {
         (e.metaKey || e.ctrlKey) &&
         e.key === 'Enter' &&
         !e.defaultPrevented &&
+        !isImeComposing(e) &&
         !isEventInsideModal(e)
       ) {
         e.preventDefault();

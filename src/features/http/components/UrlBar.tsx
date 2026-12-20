@@ -15,6 +15,7 @@ import { VariableUrlInput } from '@/components/shared/VariableUrlInput';
 import { Floater, MethodChip } from '@/components/ui/spatial';
 import { PrimaryAction } from '@/components/ui/spatial/PrimaryAction';
 import { ECHO_URLS } from '@/lib/shared/echo-defaults';
+import { isImeComposing } from '@/lib/shared/ime';
 import { modLabel } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { HttpMethod, KnownHttpMethod } from '@/types';
@@ -110,7 +111,7 @@ export function UrlBar({
 
   const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     // VariableInput swallows Enter while its {{variable}} picker is open.
-    if (e.key !== 'Enter' || e.defaultPrevented || e.nativeEvent.isComposing) return;
+    if (e.key !== 'Enter' || e.defaultPrevented || isImeComposing(e)) return;
     if (e.metaKey || e.ctrlKey) return; // Cmd/Ctrl+Enter is handled globally
     e.preventDefault();
     if (!isLoading && url && !urlError) onSend();
@@ -268,6 +269,7 @@ function CustomMethodField({
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
             e.preventDefault();
+            if (isImeComposing(e)) return;
             commit();
           }
           if (e.key !== 'Escape') e.stopPropagation();

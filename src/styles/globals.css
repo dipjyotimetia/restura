@@ -623,7 +623,7 @@
   background-color: transparent;
 }
 ::-webkit-scrollbar-thumb {
-  background-color: var(--sp-line-strong);
+  background-color: var(--sp-scrollbar-thumb);
   border: 2px solid transparent;
   background-clip: padding-box;
   border-radius: 10px;
@@ -632,9 +632,17 @@
   background-color: var(--sp-text-dim);
 }
 
+/* Scrollbar colours are tokens so the contrast and forced-colors blocks
+   below can swap them (Chrome modern web guidance, "Adapt scrollbar to
+   high-contrast preferences"). Never transition scrollbar-color: WebKit
+   flickers. */
+:root {
+  --sp-scrollbar-thumb: var(--sp-line-strong);
+  --sp-scrollbar-track: transparent;
+}
 * {
   scrollbar-width: thin;
-  scrollbar-color: var(--sp-line-strong) transparent;
+  scrollbar-color: var(--sp-scrollbar-thumb) var(--sp-scrollbar-track);
 }
 
 /* Opt-out for chrome surfaces that hide their scrollbar entirely (tab strips).
@@ -674,7 +682,16 @@ button:not(:disabled):active,
   * {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+  }
+  /* Reduced motion means less movement, not no feedback (Chrome modern web
+     guidance, "Motion"): keep colour and opacity fades, and drop transitions
+     of anything that moves or resizes (transform, translate, scale, size). */
+  *,
+  ::before,
+  ::after {
+    transition-property:
+      color, background-color, border-color, outline-color, text-decoration-color, fill, stroke,
+      opacity !important;
   }
   /* Short durations still let transforms jump; drop the hover nudge and the
      pressed-state settle entirely. Unlayered, so it beats the layered
@@ -694,6 +711,48 @@ button:not(:disabled):active,
     --sp-line-strong: color-mix(in oklch, var(--sp-text) 50%, transparent);
     --sp-text-dim: color-mix(in oklch, var(--sp-text) 80%, transparent);
     --sp-text-muted: color-mix(in oklch, var(--sp-text) 90%, transparent);
+    /* Solid thumb on a solid track: well past 3:1 in both themes. */
+    --sp-scrollbar-thumb: var(--sp-text);
+    --sp-scrollbar-track: var(--sp-bg);
+  }
+}
+
+/* Forced colors (Windows High Contrast and similar): the OS replaces every
+   colour with its palette and removes box-shadows and backgrounds, so state
+   that is drawn only with a ring, a tint or a pseudo-element bar disappears.
+   Restore it with system colours (Chrome modern web guidance, "Color"). */
+@media (forced-colors: active) {
+  * {
+    scrollbar-color: auto;
+  }
+  /* Many controls draw focus as a box-shadow ring, which forced colors drop. */
+  :focus-visible {
+    outline: 2px solid Highlight;
+  }
+  /* Selected tab: the accent underline is a background-coloured ::after. */
+  [role="tab"][aria-selected="true"],
+  [role="tab"][data-state="active"] {
+    text-decoration: underline 2px;
+    text-underline-offset: 4px;
+  }
+  /* Highlighted menu, select and palette rows are shown only by a tint. */
+  [role="option"][aria-selected="true"],
+  [role="menuitem"][data-highlighted],
+  [role="option"][data-highlighted],
+  [cmdk-item][data-selected="true"] {
+    outline: 2px solid Highlight;
+    outline-offset: -2px;
+  }
+  /* Switch: track and thumb are both background colours. */
+  [role="switch"] {
+    border-color: ButtonText;
+  }
+  [role="switch"] > span {
+    forced-color-adjust: none;
+    background-color: ButtonText;
+  }
+  [role="switch"][data-state="checked"] > span {
+    background-color: Highlight;
   }
 }
 

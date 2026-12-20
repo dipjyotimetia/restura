@@ -1,4 +1,5 @@
 import { type RefObject, useEffect, useRef } from 'react';
+import { isImeComposing } from '@/lib/shared/ime';
 import { isEventInsideModal } from '@/lib/shared/modal';
 
 /**
@@ -15,7 +16,14 @@ export function useSendShortcut(): RefObject<(() => void) | null> {
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
-      if (!(e.metaKey || e.ctrlKey) || e.key !== 'Enter' || e.defaultPrevented) return;
+      if (
+        !(e.metaKey || e.ctrlKey) ||
+        e.key !== 'Enter' ||
+        e.defaultPrevented ||
+        isImeComposing(e)
+      ) {
+        return;
+      }
       // A modal dialog owns its own keystrokes; don't send the request behind it.
       if (isEventInsideModal(e)) return;
       const run = actionRef.current;

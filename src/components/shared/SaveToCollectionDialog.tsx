@@ -27,6 +27,7 @@ import {
 import { saveToCollectionBlockedReason } from '@/features/collections/lib/collectable';
 import { isNameTaken, siblingNamesForParent } from '@/features/collections/lib/names';
 import { snapshotStreamTab } from '@/features/collections/lib/streamPresets';
+import { isImeComposing } from '@/lib/shared/ime';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { CollectionItem } from '@/types';
@@ -274,7 +275,7 @@ export function SaveToCollectionDialog({ tabId, open, onOpenChange }: SaveToColl
                 className="h-8 text-sm"
                 placeholder="New collection name"
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter' && canSave) handleSave();
+                  if (e.key === 'Enter' && canSave && !isImeComposing(e)) handleSave();
                 }}
               />
             )}

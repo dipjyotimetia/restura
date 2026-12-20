@@ -7,6 +7,7 @@ import {
   hasNoDeadline,
   NO_GRPC_DEADLINE,
 } from '@/features/grpc/lib/grpcDeadline';
+import { isImeComposing } from '@/lib/shared/ime';
 import type { GrpcRequest } from '@/types';
 
 /** Smallest deadline the field commits; shorter values are clamped up on commit. */
@@ -46,7 +47,7 @@ export function GrpcDeadlineField({ request, onChange }: GrpcDeadlineFieldProps)
         onChange={(e) => setDraft(e.target.value)}
         onBlur={commit}
         onKeyDown={(e) => {
-          if (e.key === 'Enter') commit();
+          if (e.key === 'Enter' && !isImeComposing(e)) commit();
         }}
         min={MIN_GRPC_DEADLINE_MS}
         step={1000}
