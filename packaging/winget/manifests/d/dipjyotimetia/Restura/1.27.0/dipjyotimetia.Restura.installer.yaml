@@ -1,0 +1,15 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.installer.1.9.0.schema.json
+PackageIdentifier: dipjyotimetia.Restura
+PackageVersion: 1.27.0
+InstallerType: nullsoft
+InstallModes:
+  - interactive
+  - silent
+  - silentWithProgress
+UpgradeBehavior: install
+Installers:
+  - Architecture: x64
+    InstallerUrl: https://github.com/dipjyotimetia/restura/releases/download/v1.27.0/Restura-Setup-1.27.0.exe
+    InstallerSha256: E13D14FE83955C2A6C9FD0E5CF7F6E77D53E0E58C9A4F9FE701F6D20061A6E8A
+ManifestType: installer
+ManifestVersion: 1.9.0

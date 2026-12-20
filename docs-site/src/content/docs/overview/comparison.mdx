@@ -19,17 +19,17 @@ Legend: ✅ supported · ⚠️ partial / paid / behind sign-in · ❌ not suppo
 | **Web app** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ (VS Code) | ❌ | ❌ |
 | **Native desktop app** | ✅ Mac/Win/Linux | ✅ | ⚠️ (Tauri) | ✅ | ✅ | ❌ | ✅ | ✅ |
 | **Self-hostable** | ✅ Docker | ⚠️ Enterprise | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **CLI runner for CI** | ✅ `restura-cli` | ✅ `newman` | ✅ `hopp` | ✅ `bru` | ⚠️ Inso (paid) | ❌ | ❌ | ❌ |
+| **CLI runner for CI** | ✅ `restura-cli` | ✅ `newman` | ✅ `hopp` | ✅ `bru` | ⚠️ Inso (paid) | ❌ | ⚠️ agent CLI | ❌ |
 | **HTTP / REST** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ |
 | **GraphQL** | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ |
-| **gRPC** | ✅ unary + streaming (client/bidi on desktop) | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
-| **WebSocket** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ |
+| **gRPC** | ✅ unary + streaming (client/bidi on desktop) | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ |
+| **WebSocket** | ✅ | ✅ | ✅ | ✅ | ✅ | ❌ | ✅ | ❌ |
 | **Socket.IO** | ✅ | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **Server-Sent Events** | ✅ | ✅ | ⚠️ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **Server-Sent Events** | ✅ | ✅ | ⚠️ | ❌ | ❌ | ❌ | ✅ | ❌ |
 | **Kafka** | ✅ desktop | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **MQTT** | ✅ desktop | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
 | **MCP (client)** | ✅ | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
-| **MCP server mode** | ✅ desktop | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ | ❌ |
+| **MCP server mode** | ✅ desktop, approval for every edit and send | ⚠️ cloud MCP server | ❌ | ❌ | ❌ | ❌ | ⚠️ plugin | ❌ |
 | **AI assistant** | ✅ BYOK (desktop) | ⚠️ Postbot (paid tiers) | ❌ | ❌ | ⚠️ paid | ⚠️ paid | ❌ | ❌ |
 | **Pre-request / test scripts** | ✅ QuickJS sandbox | ✅ Node-like | ✅ | ✅ | ✅ | ✅ | ⚠️ | ❌ |
 | **mTLS / custom CA** | ✅ desktop | ✅ | ❌ | ✅ | ✅ | ❌ | ⚠️ | ✅ |
@@ -79,7 +79,7 @@ If any of these is a deal-breaker, pick another tool. Some may be added later an
 
 Postman is the most widely used API client. It has mature mock servers, monitors, and collaboration, and its AI features (Postbot) are on paid tiers. Its CLI runner, Newman, is the one most CI pipelines already use.
 
-**Trade-off:** Postman is **cloud-first**. More of its features now need an account, and the free tier limits team workspaces, monitor runs, and mock-server calls. Recent releases have moved more state into Postman's cloud.
+**Trade-off:** Postman is **cloud-first**. Saving work needs an account, and since March 2026 the Free plan covers a single user, so any team collaboration needs a paid plan. Recent releases have moved more state into Postman's cloud, and in October 2026 a desktop update installed Postman plugins into Claude Code and Codex without asking; Postman said it would revert that change.
 
 **Pick Postman if:** you need mature team collaboration, mock servers, monitors, or your team already lives in it.
 
@@ -99,11 +99,11 @@ Hoppscotch is an open-source web app with real-time collaboration on shared work
 
 Bruno stores every request as a `.bru` file in a directory you commit, so your API collection lives in the repo next to the code. It's free, open source, and small.
 
-**Trade-off:** Bruno **focuses on HTTP and GraphQL**. It has no Kafka, MCP, or Socket.IO support, limited SSE support, simpler scripting than Postman, and no web app.
+**Trade-off:** Bruno **focuses on HTTP, GraphQL, gRPC and WebSocket**. It has no Kafka, MCP, Socket.IO or SSE support, no web app, and private git providers and some git actions are on its paid Pro and Ultimate plans.
 
-**Pick Bruno if:** you keep API definitions in git next to the code and only need HTTP and GraphQL.
+**Pick Bruno if:** you keep API definitions in git next to the code and its protocols cover what you use.
 
-**Pick Restura if:** you also need gRPC, WebSocket, Kafka, MCP, an AI assistant, or a web app. Restura imports Bruno collections, so you can switch without losing work.
+**Pick Restura if:** you also need SSE, Kafka, MQTT, MCP, an MCP server for your coding agent, or a web app. Restura imports Bruno collections, so you can switch without losing work.
 
 ### Insomnia
 
@@ -127,13 +127,13 @@ Thunder Client runs inside VS Code, which is handy if you spend your whole day i
 
 ### Yaak
 
-Yaak is a newer open-source desktop client with file-based collections and no account.
+Yaak is a fast desktop client with one YAML file per request, a built-in git UI, and no account. It covers REST, GraphQL, gRPC, WebSocket and SSE, and has an agent CLI and an MCP plugin.
 
-**Trade-off:** It's **focused on HTTP**, with limited gRPC and WebSocket support. It has no web app, no built-in CLI, and a smaller community.
+**Trade-off:** The source is MIT, but the prebuilt app **needs a paid licence for work use**. It has no web app, no Kafka or MQTT, and no built-in AI.
 
-**Pick Yaak if:** you want a small desktop client for HTTP and like its UI.
+**Pick Yaak if:** you want a polished desktop client with git-friendly files and are happy to pay for work use.
 
-**Pick Restura if:** you need Kafka, MCP, or gRPC streaming, a web app, or a CLI that runs collections in CI.
+**Pick Restura if:** you need Kafka, MQTT or MCP testing, a web app or self-hosting, a CLI that runs collections in CI, or a free licence for work.
 
 ### HTTPie Desktop
 
@@ -149,7 +149,7 @@ HTTPie Desktop is a small, polished client built for HTTP and nothing else.
 
 None of the tools above offer these today:
 
-1. **Restura as an MCP server.** AI agents can read, build, and send collections and environments over MCP. You grant access per collection, approve changes in the app, and secrets are redacted. See [MCP server mode](/guides/mcp-server-mode/).
+1. **Restura as a consent-first MCP server.** AI agents can read, build, and send collections and environments over MCP, running on your machine. You grant access per collection, approve every edit, delete and send in the app, and secrets never reach the agent. See [MCP server mode](/guides/mcp-server-mode/).
 2. **Wire-level auth signing across protocols.** AWS SigV4, OAuth 1.0a, and WSSE are signed in the Worker or the Electron main process rather than the renderer, so the signature covers the exact bytes the upstream receives. Bruno and Insomnia sign at the client; Postman handles this on its cloud proxy.
 3. **`SecretRef` handle pattern.** On desktop, the renderer never sees a stored secret in plaintext. The main process resolves it just before sending, using `safeStorage` and the OS keychain. See [ADR 0007](/architecture/adrs/0007-secret-ref-pattern/).
 4. **One renderer to three backends.** The same React SPA ships to Cloudflare Pages (web), Electron (desktop), and a Node container in Docker (self-hosted). The [architecture overview](/architecture/overview/) shows how.

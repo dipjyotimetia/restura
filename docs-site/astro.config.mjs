@@ -154,6 +154,7 @@ export default defineConfig({
             { label: 'What is Restura?', slug: 'overview/what-is-restura' },
             { label: 'Install', slug: 'overview/install' },
             { label: 'Quick start', slug: 'overview/quick-start' },
+            { label: 'Switch from Postman', slug: 'overview/switch-from-postman' },
             { label: 'Platforms', slug: 'overview/platforms' },
             { label: 'vs other API clients', slug: 'overview/comparison' },
           ],

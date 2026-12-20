@@ -442,22 +442,11 @@ export const features: Feature[] = [
     'collections',
     'environment-export',
     'Standalone environment export',
-    'Export an environment independently of a collection.',
-    'planned',
+    'Export one environment, or the globals, as a Postman variable file that the CLI reads, with secrets redacted unless you include them.',
+    'shipped',
     all,
     '/guides/environments/',
-    [],
-    {
-      today:
-        'Environments travel inside OpenCollection collection exports, and Postman environment files can be imported. There is no way to export one environment on its own.',
-      milestones: [
-        done('Environments included in collection exports'),
-        done('Postman environment import'),
-        todo('Export a single environment as Restura or Postman JSON'),
-        todo('Choose whether secret values are included'),
-        todo('Round-trip test against the importer'),
-      ],
-    }
+    []
   ),
   entry(
     'automation',

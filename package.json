@@ -24,6 +24,7 @@
     "lockfile:check": "node scripts/check-lockfile-policy.mjs",
     "skills:check": "node scripts/check-skills-lock.mjs",
     "test:tooling": "node --test scripts/__tests__/*.test.mjs",
+    "packaging:manifests": "node scripts/packaging/update-manifests.mjs",
     "mutation:changed": "node scripts/ensure-sandbox-libs.mjs && node scripts/mutation-changed.mjs",
     "worktree:setup": "node scripts/worktree-setup.mjs",
     "integration-check": "node scripts/integration-check.mjs",

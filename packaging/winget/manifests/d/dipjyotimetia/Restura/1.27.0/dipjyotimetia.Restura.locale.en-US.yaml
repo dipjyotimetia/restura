@@ -1,0 +1,31 @@
+# yaml-language-server: $schema=https://aka.ms/winget-manifest.defaultLocale.1.9.0.schema.json
+PackageIdentifier: dipjyotimetia.Restura
+PackageVersion: 1.27.0
+PackageLocale: en-US
+Publisher: dipjyotimetia
+PublisherUrl: https://github.com/dipjyotimetia
+PublisherSupportUrl: https://github.com/dipjyotimetia/restura/issues
+PackageName: Restura
+PackageUrl: https://restura.dev/
+License: MIT
+LicenseUrl: https://github.com/dipjyotimetia/restura/blob/main/LICENSE
+ShortDescription: Local-first API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT and MCP.
+Description: |-
+  Restura is an open-source, local-first API client. One window covers HTTP, GraphQL, gRPC,
+  WebSocket, Socket.IO, SSE, Kafka, MQTT and MCP, with no account and no hosted sync. The
+  desktop app can also act as an MCP server, so coding agents can run your collections with
+  your approval.
+Tags:
+  - api
+  - api-client
+  - graphql
+  - grpc
+  - http
+  - kafka
+  - mcp
+  - mqtt
+  - rest
+  - websocket
+ReleaseNotesUrl: https://github.com/dipjyotimetia/restura/releases/tag/v1.27.0
+ManifestType: defaultLocale
+ManifestVersion: 1.9.0
