@@ -19,6 +19,7 @@ One line per top-level folder. Folders marked ★ have their own `AGENTS.md`/`CL
 | `evals/` | Harness, routing and build evals (ADR 0033) |
 | `.claude/`, `.agents/` | Agent harness: hooks, settings, subagents, skills (`.claude/skills` links into `.agents/skills`). Personal and cloud settings: [claude-code-setup.md](claude-code-setup.md) |
 | `vendor/` | Vendored OpenCollection and Postman schemas, the inputs to type generators |
+| `packaging/` | Homebrew, Scoop and winget manifests for the desktop app, regenerated per release by `scripts/packaging/update-manifests.mjs` |
 | `public/`, `site/` | Static assets and headers for the web app, and the landing page |
 
 ## Start here for cross-runtime changes

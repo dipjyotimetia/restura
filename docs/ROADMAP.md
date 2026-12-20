@@ -1,6 +1,6 @@
 # Restura — Roadmap
 
-Current package version: **v1.21.0**
+Current package version: **v1.27.0**
 
 This is an honest picture of what's done, what's being worked on, and what's next. It's not a commitment or a sprint board — things move around based on what surfaces as the most painful problem.
 
@@ -44,7 +44,7 @@ Environments are not synced in v1.
 
 ### Import / export
 
-Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; export v3 folder / zip (default) or v2.1 single file with an export report; `restura run` runs the same Postman inputs), Insomnia (import + export), OpenAPI / Swagger (import), Bruno (import), Hoppscotch (import), OpenCollection (import + export), and one POSIX-shell cURL command (import). Public, credential-free HTTPS URLs can import the existing text collection/spec formats through a bounded backend fetch and mandatory preview. HAR import with mandatory review is also available, and the collection Export menu writes HAR and OpenAPI 3.0, reporting what those HTTP-only formats leave out ([#916](https://github.com/dipjyotimetia/restura/issues/916)). Planned Postman follow-ups: CLI export to Postman (`--format postman-v2.1|postman-v3`, #1204), a saved responses / examples model (today only the `_postman` sidecar keeps them, #1205), and opening Postman v3 folders as live git-native collections (#1206). Shipped: Postman v3 WebSocket / Socket.IO items import and export as native collection items, which the CLI skips like Kafka / MQTT presets (#1209); requests that inherit keychain-handle auth export as `inherit` (#1226); and secret variables in imported Postman, Hoppscotch and Bruno environments keep their value on desktop but are dropped with a re-enter warning on web and self-host (#1231).
+Postman (import v2.0 / v2.1 / v3 folder, zip or file, with an import report; export v3 folder / zip (default) or v2.1 single file with an export report; `restura run` runs the same Postman inputs), Insomnia (import + export), OpenAPI / Swagger (import), Bruno (import), Hoppscotch (import), OpenCollection (import + export), and one POSIX-shell cURL command (import). Environments and globals export on their own as Postman variable files that `restura run --env` / `--globals` read, with secrets redacted unless you include them. Public, credential-free HTTPS URLs can import the existing text collection/spec formats through a bounded backend fetch and mandatory preview. HAR import with mandatory review is also available, and the collection Export menu writes HAR and OpenAPI 3.0, reporting what those HTTP-only formats leave out ([#916](https://github.com/dipjyotimetia/restura/issues/916)). Planned Postman follow-ups: CLI export to Postman (`--format postman-v2.1|postman-v3`, #1204), a saved responses / examples model (today only the `_postman` sidecar keeps them, #1205), and opening Postman v3 folders as live git-native collections (#1206). Shipped: Postman v3 WebSocket / Socket.IO items import and export as native collection items, which the CLI skips like Kafka / MQTT presets (#1209); requests that inherit keychain-handle auth export as `inherit` (#1226); and secret variables in imported Postman, Hoppscotch and Bruno environments keep their value on desktop but are dropped with a re-enter warning on web and self-host (#1231).
 
 ### Scripting
 
@@ -103,8 +103,6 @@ Web app (Cloudflare Pages + Worker), desktop app (Electron — macOS, Windows, L
 ## What's next (no fixed dates)
 
 These are things that are clearly needed and will happen, roughly in order of how much they're being asked for.
-
-**Environment export** — environments can't currently be exported standalone, only as part of a collection. That's a gap.
 
 **WebSocket bidirectional scripting** — the scripting sandbox currently works for HTTP request/response. Extending it to WebSocket (run a script on each incoming message) is on the list.
 

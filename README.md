@@ -4,7 +4,9 @@
 
 # Restura
 
-**One local-first API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT, MCP, and more.**
+**The local-first API client your AI agents can use safely.**
+
+One open-source client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT and MCP. Let Claude Code or Codex build and run your collections, and approve every edit and send first.
 
 [![CI](https://img.shields.io/github/actions/workflow/status/dipjyotimetia/restura/ci.yml?style=flat-square&label=CI&labelColor=14121F&color=2E91FF)](https://github.com/dipjyotimetia/restura/actions/workflows/ci.yml)
 [![OpenSSF Scorecard](https://api.securityscorecards.dev/projects/github.com/dipjyotimetia/restura/badge?style=flat-square)](https://securityscorecards.dev/viewer/?uri=github.com/dipjyotimetia/restura)
@@ -21,10 +23,9 @@
 
 </div>
 
-<!-- TODO: add a product screenshot or short GIF here.
-     No app screenshot is in the repo yet (.github/assets has the banner only;
-     docs/assets does not exist). Commit one under .github/assets/ — see
-     .github/assets/ASSETS.md — and reference it above this comment. -->
+<p align="center">
+  <img src=".github/assets/restura-demo.gif" alt="Importing a Postman collection, sending an HTTP POST and invoking a gRPC method in the Restura web app" width="100%">
+</p>
 
 Restura lets you debug an HTTP API, inspect a gRPC service, keep a WebSocket transcript, and work with Kafka or MQTT without switching tools—or surrendering your collections to a hosted account. Run it in your browser, as a native desktop app for macOS, Windows, and Linux, or self-host it in Docker behind your firewall.
 
@@ -43,15 +44,17 @@ docker pull ghcr.io/dipjyotimetia/restura:latest
 
 Desktop installers for macOS, Windows, and Linux are on the [latest release](https://github.com/dipjyotimetia/restura/releases/latest). The hosted app is [restura.dev/app](https://restura.dev/app/). How to run each target, including the image, is in [Start in the right place](#start-in-the-right-place).
 
-## Why Restura vs Postman / Insomnia
+## How Restura compares
 
-| | Restura | Postman / Insomnia |
-| --- | --- | --- |
-| **Account** | None. The web app, desktop app, and Docker image run without a sign-up. | A signed-in workspace is the default way to keep your work. |
-| **Where data lives** | Local-first. Collections, history, and environments stay in browser storage or in encrypted desktop storage. No Restura-hosted sync; optional, off-by-default sync through storage you own (folder, git, encrypted share links, your S3 bucket). | Hosted sync is the path those products are built around. |
-| **Protocols** | One client for HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE, and MCP. Desktop adds Kafka, MQTT, native gRPC streaming, and Restura as an MCP server. | HTTP-first clients, with a narrower set of protocols around that. |
+| | Restura | Postman | Insomnia | Bruno | Yaak |
+| --- | --- | --- | --- | --- | --- |
+| **Account** | None, on web, desktop and Docker | Needed to save work; the free plan is one user | Pushed since v8 | None | None |
+| **Where your collections live** | Your machine; optional sync through a folder, git or a bucket you own | Postman's cloud | Cloud, local vault or git | Plain-text files in git | Files on disk, git |
+| **AI agents** | MCP server: agents see only the collections you share, and every edit and send waits for your approval | MCP server and agent plugins | MCP client only | Community add-ons | Agent CLI and an MCP plugin |
+| **Protocols beyond HTTP** | GraphQL, gRPC, WebSocket, Socket.IO, SSE, MCP; Kafka and MQTT on desktop | Most, no Kafka | GraphQL, gRPC, WebSocket | GraphQL, gRPC, WebSocket | GraphQL, gRPC, WebSocket, SSE |
+| **Licence** | MIT, free | Proprietary, paid for teams | Open core | MIT core, paid tiers | MIT source, paid for work use |
 
-Platform limits for the protocol row are in the [table below](#everything-your-api-stack-speaks) and the [capability matrix](docs/CAPABILITY_MATRIX.md).
+Bruno is the better pick if you only need HTTP and GraphQL in git; Postman if your team needs shared real-time workspaces. The [full comparison](https://docs.restura.dev/overview/comparison/) says where each tool wins, and the [capability matrix](docs/CAPABILITY_MATRIX.md) lists Restura's web and desktop limits.
 
 ## Everything your API stack speaks
 
@@ -79,6 +82,26 @@ Platform limits for the protocol row are in the [table below](#everything-your-a
 | **Keep authentication close to the wire** | Send with Basic, Bearer, API Key, OAuth 2.0 (with PKCE and token refresh), OAuth 1.0a, WSSE, Digest, and AWS SigV4. Desktop adds NTLM, mTLS, custom CAs, and SOCKS proxies. |
 | **Work with AI on sensitive requests** | Desktop AI chat and AI Lab send request context to the provider you configure. Secret-shaped header and body values are redacted; the request URL is sent with userinfo and fragment removed, query values replaced by `[REDACTED]` (keys kept) and JWT-, long-hex- or token-shaped path segments masked, while the host and other path segments are sent as written. Response bodies, headers and tool outputs are fenced as untrusted data. Evaluate prompts, models, and bounded agent suites locally. |
 | **Use MCP in both directions** | Inspect MCP server traffic as a client, or let Claude Code, Codex and other agents build and run your collections through Restura’s MCP server — only what you share, with your approval. |
+
+## Let your coding agent use Restura
+
+The desktop app runs an MCP server, so Claude Code, Codex, Claude Desktop and other MCP agents can browse, build, send and run the collections you share with them. Turn it on in **Settings → MCP server**, choose which collections and environments agents may use, then add it to your agent:
+
+```bash
+claude mcp add restura -- /Applications/Restura.app/Contents/MacOS/Restura --mcp-server
+```
+
+Every edit, delete and send waits for an approval card in the app, secrets are typed by you and never returned to the agent, and each change is logged with Undo. Copy the exact command for your install from **Settings → MCP server → Connect an agent**; [MCP server mode](https://docs.restura.dev/guides/mcp-server-mode/) covers Codex and Claude Desktop.
+
+## Moving from Postman
+
+Export your collection from Postman (v2.1 file, or a v3 folder or zip), drop it on Restura's import dialog, and read the import report for anything that couldn't be carried across. Then run the same file in CI:
+
+```bash
+npx restura-cli run ./my-collection.postman_collection.json --reporter junit --reporter-output junit=results.xml
+```
+
+[Switch from Postman](https://docs.restura.dev/overview/switch-from-postman/) walks through it, including environments and `pm.*` scripts.
 
 ## Start in the right place
 

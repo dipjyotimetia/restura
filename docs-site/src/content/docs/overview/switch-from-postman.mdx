@@ -1,0 +1,68 @@
+---
+title: Switch from Postman
+description: Move a Postman collection, its environments and its CI runs to Restura in about a minute, with a report of anything that doesn't carry across.
+---
+
+import { Steps, Aside } from '@astrojs/starlight/components';
+
+You can bring a Postman collection into Restura and run it in CI in about a minute. Restura reads every current Postman format, runs most `pm.*` scripts as they are, and lists anything it can't carry across instead of dropping it silently. You don't need an account for any of it.
+
+## Move a collection
+
+<Steps>
+
+1. **Export from Postman.** In Postman, open the collection's **…** menu and choose **Export**. Collection v2.1 is the safest choice; a v3 folder or `.zip` works too. Export each environment you use the same way.
+
+2. **Import into Restura.** Open [the web app](https://restura.dev/app/) or the desktop app, select **Import collection**, pick **Postman**, and drop the file. Drop environment files in the same dialog.
+
+3. **Read the import report.** Restura lists anything it dropped or approximated: unsupported auth types, saved responses, secret variables to re-enter, and similar. The [Postman import guide](/guides/postman/#postman-import) explains each entry.
+
+4. **Send a request.** Pick an environment in the toolbar and press **Send**. Your `{{variables}}`, auth inheritance and pre-request and test scripts work as they did in Postman.
+
+</Steps>
+
+<Aside type="tip" title="Check a collection before you move it">
+`restura migration inspect` writes a read-only report of which requests will carry across, without sending anything or running any script. See the [CLI reference](/reference/cli/#restura-migration-inspect).
+</Aside>
+
+## Replace Newman in CI
+
+`restura run` reads the Postman file directly, so you don't need to convert it first.
+
+```bash
+npx restura-cli run ./orders.postman_collection.json \
+  -e ./staging.postman_environment.json \
+  --reporter junit --reporter-output junit=results.xml
+```
+
+| Newman | Restura CLI |
+| --- | --- |
+| `newman run collection.json` | `restura run collection.json` |
+| `-e env.json` | `-e env.json` (Postman environment exports work as they are) |
+| `-g globals.json` | `-g globals.json` |
+| `-d data.csv` | `--data data.csv` |
+| `--folder "Orders"` | `--folder "Orders"` |
+| `-r junit --reporter-junit-export results.xml` | `--reporter junit --reporter-output junit=results.xml` |
+| `--bail` | `--bail` |
+| `--timeout-request 30000` | `--timeout 30000` |
+| `--insecure` | `--insecure` |
+
+The [CLI reference](/reference/cli/) lists every flag, including HTML and JSON reports and mutual TLS.
+
+## What carries across
+
+- **Requests and folders**, with params, headers, bodies, cookies and request settings.
+- **Auth**: Basic, Bearer, API key, OAuth 2.0, OAuth 1.0a, Digest, AWS Signature and NTLM. Other types import as no auth and are listed in the report.
+- **Environments and globals**, including secret variables on desktop. In the browser, secret values are dropped and listed so you can re-enter them.
+- **Scripts.** Pre-request and test scripts run in a sandbox with a Postman-compatible `pm.*` API. [Postman compatibility](/reference/postman-compat/) lists the few gaps.
+- **Other request kinds** from Postman v3: GraphQL, gRPC, WebSocket, Socket.IO, MQTT, Kafka and MCP.
+
+## What Restura does differently
+
+- **Your collections stay on your machine.** There's no Restura account or hosted sync. Share through a folder, git, an encrypted link or your own S3 bucket, if you want to; see [Folder sync & Git Sync](/guides/folder-and-git-sync/).
+- **No team workspace.** If your team edits the same workspace together in real time, Postman still does that better. See [Restura vs other API clients](/overview/comparison/).
+- **Your coding agent can help, with your approval.** The desktop app's [MCP server](/guides/mcp-server-mode/) lets Claude Code or Codex fix requests that fail after a migration, and every edit and send waits for you to approve it.
+
+## Going back
+
+You can export any collection to Postman v2.1 for Newman, or to a Postman v3 folder, at any time. See [Postman export](/guides/postman/#postman-v3-export).

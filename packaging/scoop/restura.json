@@ -1,0 +1,23 @@
+{
+  "version": "1.27.0",
+  "description": "Local-first API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT and MCP",
+  "homepage": "https://restura.dev/",
+  "license": "MIT",
+  "architecture": {
+    "64bit": {
+      "url": "https://github.com/dipjyotimetia/restura/releases/download/v1.27.0/Restura-1.27.0.exe#/Restura.exe",
+      "hash": "34fce372d6f1e2958c6d603db5af119d2680536b44f54daf034255fb76540c46"
+    }
+  },
+  "shortcuts": [["Restura.exe", "Restura"]],
+  "checkver": {
+    "github": "https://github.com/dipjyotimetia/restura"
+  },
+  "autoupdate": {
+    "architecture": {
+      "64bit": {
+        "url": "https://github.com/dipjyotimetia/restura/releases/download/v$version/Restura-$version.exe#/Restura.exe"
+      }
+    }
+  }
+}
