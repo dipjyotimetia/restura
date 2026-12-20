@@ -180,8 +180,8 @@ export function renderBody(stats, repo, previous, { now = new Date(), repository
   );
 
   lines.push(
-    '| Platform | Downloads |' + (last ? ' Change |' : ''),
-    '| --- | ---: |' + (last ? ' ---: |' : '')
+    `| Platform | Downloads |${last ? ' Change |' : ''}`,
+    `| --- | ---: |${last ? ' ---: |' : ''}`
   );
   for (const platform of PLATFORMS) {
     lines.push(
