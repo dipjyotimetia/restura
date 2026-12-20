@@ -40,6 +40,7 @@ secret scanning, required reviewers, secrets).
 | **Claude Security Review** | `.github/workflows/claude-security-review.yml`  | `pull_request` opened / ready / reopened / `claude-security-review` label | Security review. Checks out the PR merge ref. This workflow is `pull_request`, not `pull_request_target`. |
 | **Stale issues and PRs**  | `.github/workflows/stale-management.yml`         | weekly Sunday `0 0 * * 0`, plus manual   | Closes stale issues and PRs. |
 | **Release feed**          | `.github/workflows/release-feed.yml`             | called from `release.yml`, plus manual   | Builds `releases.json` for the in-app release notes and deploys the `restura-releases` Pages project. |
+| **Download stats**        | `.github/workflows/download-stats.yml`           | weekly Sunday `0 22 * * 0`, plus manual  | Counts installer downloads on GitHub Releases (total, by platform, newest releases, most downloaded files, weekly history) and keeps them in one open issue labelled `download-stats`, which the stale workflow leaves alone. |
 
 > Releases are **never** cut on an ordinary merge to `main`. A dispatch on `main` opens the `release/prepare` PR, restura-bot merges it, and a second dispatch on `main` (`release_pr=<n>`) publishes it. A dispatch can also publish a prerelease or retry a tag. Extensions publish from a pushed `*-v*` tag. See the [release runbook](#release-runbook) below and the dedicated [extension release runbook](./EXTENSION_RELEASE.md).
 
