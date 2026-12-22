@@ -34,6 +34,7 @@ describe('public product tree', () => {
       'secret-handles',
       'native-tls',
       'digest-ntlm',
+      'pac-proxy',
       'proxy-settings',
       'external-secrets',
     ]);

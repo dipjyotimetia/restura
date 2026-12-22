@@ -329,20 +329,11 @@ export const features: Feature[] = [
     'security',
     'pac-proxy',
     'Automatic proxy and PAC files',
-    'Route desktop traffic the way your computer\u2019s proxy setting or your organisation\u2019s PAC file says.',
+    'Route desktop traffic the way your computer\u2019s proxy setting or your organisation\u2019s PAC file says, with Basic, NTLM or Kerberos sign-in.',
     'shipped',
     desktop,
     '/guides/network-settings/',
-    ['native-tls'],
-    {
-      today:
-        'Settings \u2192 Proxy offers System and PAC next to a named proxy, with Basic, NTLM or Kerberos sign-in.',
-      milestones: [
-        done('System and PAC options in proxy settings'),
-        done('Load the script through a dedicated desktop session'),
-        done('PAC evaluation tests in the running app'),
-      ],
-    }
+    ['native-tls']
   ),
   entry(
     'collections',

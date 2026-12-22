@@ -31,53 +31,55 @@ type Reply = { status?: number; type?: string; headers?: Record<string, string>;
 
 const later = (): string => new Date(Date.now() + 3_600_000).toISOString();
 
-const routes: Record<string, (req: IncomingMessage) => Reply> = {
-  [`sts.${REGION}.amazonaws.com`]: () => ({
-    type: 'text/xml',
-    body:
-      '<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">' +
-      '<AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>ASIAMOCK</AccessKeyId>' +
-      '<SecretAccessKey>mock</SecretAccessKey><SessionToken>aws-session</SessionToken>' +
-      `<Expiration>${later()}</Expiration></Credentials></AssumeRoleWithWebIdentityResult>` +
-      '</AssumeRoleWithWebIdentityResponse>',
-  }),
-  [`secretsmanager.${REGION}.amazonaws.com`]: (req) =>
-    req.headers['x-amz-security-token'] === 'aws-session'
-      ? { type: 'application/x-amz-json-1.1', body: { SecretString: 'aws-value' } }
-      : { status: 400, body: { __type: 'UnrecognizedClientException' } },
-  'oauth2.googleapis.com': () => ({
-    body: { access_token: 'google-token', expires_in: 3600, token_type: 'Bearer' },
-  }),
-  'secretmanager.googleapis.com': (req) =>
-    req.headers.authorization === 'Bearer google-token' &&
-    req.url === '/v1/projects/corp/secrets/db/versions/latest:access'
-      ? { body: { payload: { data: Buffer.from('google-välue').toString('base64') } } }
-      : { status: 403, body: { error: { code: 403, status: 'PERMISSION_DENIED' } } },
-  'login.microsoftonline.com': (req) =>
-    req.url?.includes('.well-known')
-      ? {
-          body: {
-            token_endpoint: `${SIGN_IN}/${TENANT}/oauth2/v2.0/token`,
-            authorization_endpoint: `${SIGN_IN}/${TENANT}/oauth2/v2.0/authorize`,
-            issuer: `${SIGN_IN}/${TENANT}/v2.0`,
-            jwks_uri: `${SIGN_IN}/${TENANT}/discovery/v2.0/keys`,
+const routes = new Map<string, (req: IncomingMessage) => Reply>(
+  Object.entries({
+    [`sts.${REGION}.amazonaws.com`]: () => ({
+      type: 'text/xml',
+      body:
+        '<AssumeRoleWithWebIdentityResponse xmlns="https://sts.amazonaws.com/doc/2011-06-15/">' +
+        '<AssumeRoleWithWebIdentityResult><Credentials><AccessKeyId>ASIAMOCK</AccessKeyId>' +
+        '<SecretAccessKey>mock</SecretAccessKey><SessionToken>aws-session</SessionToken>' +
+        `<Expiration>${later()}</Expiration></Credentials></AssumeRoleWithWebIdentityResult>` +
+        '</AssumeRoleWithWebIdentityResponse>',
+    }),
+    [`secretsmanager.${REGION}.amazonaws.com`]: (req) =>
+      req.headers['x-amz-security-token'] === 'aws-session'
+        ? { type: 'application/x-amz-json-1.1', body: { SecretString: 'aws-value' } }
+        : { status: 400, body: { __type: 'UnrecognizedClientException' } },
+    'oauth2.googleapis.com': () => ({
+      body: { access_token: 'google-token', expires_in: 3600, token_type: 'Bearer' },
+    }),
+    'secretmanager.googleapis.com': (req) =>
+      req.headers.authorization === 'Bearer google-token' &&
+      req.url === '/v1/projects/corp/secrets/db/versions/latest:access'
+        ? { body: { payload: { data: Buffer.from('google-välue').toString('base64') } } }
+        : { status: 403, body: { error: { code: 403, status: 'PERMISSION_DENIED' } } },
+    'login.microsoftonline.com': (req) =>
+      req.url?.includes('.well-known')
+        ? {
+            body: {
+              token_endpoint: `${SIGN_IN}/${TENANT}/oauth2/v2.0/token`,
+              authorization_endpoint: `${SIGN_IN}/${TENANT}/oauth2/v2.0/authorize`,
+              issuer: `${SIGN_IN}/${TENANT}/v2.0`,
+              jwks_uri: `${SIGN_IN}/${TENANT}/discovery/v2.0/keys`,
+            },
+          }
+        : { body: { access_token: 'azure-token', expires_in: 3600, token_type: 'Bearer' } },
+    'corp-vault.vault.azure.net': (req) =>
+      req.headers.authorization === 'Bearer azure-token'
+        ? {
+            body: { value: 'azure-value', id: 'https://corp-vault.vault.azure.net/secrets/db/1' },
+          }
+        : {
+            status: 401,
+            headers: {
+              'www-authenticate': `Bearer authorization="${SIGN_IN}/${TENANT}", resource="https://vault.azure.net"`,
+            },
+            body: {},
           },
-        }
-      : { body: { access_token: 'azure-token', expires_in: 3600, token_type: 'Bearer' } },
-  'corp-vault.vault.azure.net': (req) =>
-    req.headers.authorization === 'Bearer azure-token'
-      ? {
-          body: { value: 'azure-value', id: 'https://corp-vault.vault.azure.net/secrets/db/1' },
-        }
-      : {
-          status: 401,
-          headers: {
-            'www-authenticate': `Bearer authorization="${SIGN_IN}/${TENANT}", resource="https://vault.azure.net"`,
-          },
-          body: {},
-        },
-  [LANGFUSE_HOST]: () => ({ body: {} }),
-};
+    [LANGFUSE_HOST]: () => ({ body: {} }),
+  } satisfies Record<string, (req: IncomingMessage) => Reply>)
+);
 
 export interface MockCloudHandle {
   port: number;
@@ -91,7 +93,7 @@ export async function startMockCloud(tls: { key: Buffer; cert: Buffer }): Promis
     const host = String(req.headers.host).split(':')[0] ?? '';
     requests.push({ host, path: req.url ?? '', headers: req.headers });
     req.resume().on('end', () => {
-      const reply = routes[host]?.(req) ?? { status: 404, body: {} };
+      const reply = routes.get(host)?.(req) ?? { status: 404, body: {} };
       res.writeHead(reply.status ?? 200, {
         'content-type': reply.type ?? 'application/json',
         ...reply.headers,
