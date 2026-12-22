@@ -40,7 +40,7 @@ export function PaneSwitch({ children }: { children: [ReactNode, ReactNode] }) {
   return (
     <ShowResponseContext value={() => show('response')}>
       <div className="flex h-full min-h-0 flex-col overflow-hidden">
-        <div className="shrink-0 px-3 pt-2.5 short:pt-1.5">
+        <div className="shrink-0 px-pane pt-pane">
           <Segmented<Pane>
             fullWidth
             ariaLabel="Visible pane"

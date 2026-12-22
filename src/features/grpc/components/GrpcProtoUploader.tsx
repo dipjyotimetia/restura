@@ -14,6 +14,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { loadProtoUpload, PROTO_UPLOAD_ACCEPT } from '@/features/grpc/lib/protoUpload';
 import { grpcMethodType } from '@/features/grpc/lib/uploadedServices';
+import { cn } from '@/lib/shared/utils';
 import type { GrpcMethodType, GrpcSchemaSnapshot } from '@/types';
 
 interface GrpcProtoUploaderProps {
@@ -105,10 +106,12 @@ export default function GrpcProtoUploader({
             variant="outline"
             size="sm"
             title={protoFileName ?? 'Upload .proto file(s), a folder, or a FileDescriptorSet'}
-            className="h-8 shrink-0 text-sp-12 max-w-[180px]"
+            className="h-8 shrink-0 px-2 text-sp-12 max-w-[180px]"
           >
-            <Upload className="mr-1.5 h-3.5 w-3.5" />
-            <span className="truncate">{protoFileName ?? 'Upload .proto'}</span>
+            <Upload className="h-3.5 w-3.5" />
+            <span className={cn('truncate', !protoFileName && '@max-[560px]:sr-only')}>
+              {protoFileName ?? 'Upload .proto'}
+            </span>
           </Button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">

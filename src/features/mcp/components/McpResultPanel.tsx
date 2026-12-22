@@ -80,8 +80,8 @@ function McpResult({ entry }: { entry: McpInvocationLog }) {
           )}
         </div>
         <div className="flex items-center gap-3 shrink-0">
-          <Stat label="Time" value={`${entry.durationMs.toFixed(0)}ms`} align="right" />
-          <Stat label="Size" value={sizeLabel} align="right" />
+          <Stat inline label="Time" value={`${entry.durationMs.toFixed(0)}ms`} />
+          <Stat inline label="Size" value={sizeLabel} />
         </div>
       </div>
       {entry.warning && (

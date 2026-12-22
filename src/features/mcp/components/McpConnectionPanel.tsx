@@ -1,13 +1,4 @@
-import {
-  AlertCircle,
-  ChevronDown,
-  ChevronRight,
-  Code2,
-  FlaskConical,
-  PanelLeft,
-  Play,
-  RefreshCw,
-} from 'lucide-react';
+import { AlertCircle, Code2, FlaskConical, PanelLeft, Play, RefreshCw } from 'lucide-react';
 import { useState } from 'react';
 import { KeyValueTable } from '@/components/shared/KeyValueTable';
 import { TargetBarIconButton } from '@/components/shared/TargetBarIconButton';
@@ -157,7 +148,7 @@ export function McpConnectionPanel({
           <Floater
             radius="pill"
             elevation="float"
-            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 min-h-12 py-1.5  min-w-0"
+            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-2 min-h-11 py-1 min-w-0"
           >
             <ProtoChip protocol="MCP" />
             <Segmented<McpTransportType>
@@ -263,9 +254,9 @@ export function McpConnectionPanel({
         </div>
       </TargetBarPortal>
 
-      <div className="px-3 pt-3 pb-2.5 shrink-0">
+      <div className="p-pane shrink-0">
         <Floater className="overflow-hidden">
-          <div className="flex min-h-10 flex-wrap items-center gap-1 px-1.5 py-1.5">
+          <div className="flex min-h-9 flex-wrap items-center gap-1 px-1 py-1">
             <Button
               variant={showCatalog ? 'secondary' : 'ghost'}
               size="sm"
@@ -291,79 +282,65 @@ export function McpConnectionPanel({
                 Conformance
               </Button>
             )}
-          </div>
-          <div className="border-t border-sp-line">
-            <button
-              type="button"
-              onClick={() => setHeadersOpen((open) => !open)}
-              className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
-              aria-expanded={headersOpen}
-            >
-              <span className="sp-label">
+            <div className="ml-auto flex items-center gap-1">
+              <Button
+                variant={headersOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setHeadersOpen((open) => !open)}
+                aria-expanded={headersOpen}
+                className="h-7 px-2.5 text-sp-12 shrink-0"
+              >
                 {isStdio ? 'Launch settings' : 'Headers'}
                 {!isStdio && connection.headers.length > 0 && (
-                  <span className="ml-1.5 font-mono normal-case text-sp-dim">
-                    ({connection.headers.length})
-                  </span>
+                  <span className="font-mono text-sp-dim">({connection.headers.length})</span>
                 )}
-              </span>
-              {headersOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
-              )}
-            </button>
-            {headersOpen && isStdio && (
+              </Button>
+              <Button
+                variant={authOpen ? 'secondary' : 'ghost'}
+                size="sm"
+                onClick={() => setAuthOpen((open) => !open)}
+                aria-expanded={authOpen}
+                className="h-7 px-2.5 text-sp-12 shrink-0"
+              >
+                Auth
+                {auth.type !== 'none' && (
+                  <span className="font-mono text-sp-dim">({auth.type})</span>
+                )}
+              </Button>
+            </div>
+          </div>
+          {headersOpen && isStdio && (
+            <div className="border-t border-sp-line">
               <McpStdioFields
                 stdio={stdioConfig}
                 onChange={updateStdio}
                 disabled={isBusy || isConnected}
               />
-            )}
-            {headersOpen && !isStdio && (
-              <div className="px-3 py-2 border-t border-sp-line">
-                <KeyValueTable
-                  items={connection.headers}
-                  onChange={onHeadersChange}
-                  itemLabel="header"
-                  addLabel="Add header"
-                  resolvesVariables="request"
-                  httpHeaders
-                />
-              </div>
-            )}
-          </div>
-          <div className="border-t border-sp-line">
-            <button
-              type="button"
-              onClick={() => setAuthOpen((open) => !open)}
-              className="w-full flex items-center justify-between px-3 h-9 hover:bg-sp-hover"
-              aria-expanded={authOpen}
-            >
-              <span className="sp-label">
-                Auth
-                {auth.type !== 'none' && (
-                  <span className="ml-1.5 font-mono normal-case text-sp-dim">({auth.type})</span>
-                )}
-              </span>
-              {authOpen ? (
-                <ChevronDown className="h-3.5 w-3.5 text-sp-dim" />
-              ) : (
-                <ChevronRight className="h-3.5 w-3.5 text-sp-dim" />
-              )}
-            </button>
-            {authOpen && (
-              <div className="px-3 py-3 border-t border-sp-line">
-                <McpAuthPanel
-                  requestId={requestId}
-                  auth={auth}
-                  onChange={onAuthChange}
-                  disabled={isConnected || isBusy}
-                  serverUrl={connection.url}
-                />
-              </div>
-            )}
-          </div>
+            </div>
+          )}
+          {headersOpen && !isStdio && (
+            <div className="px-3 py-2 border-t border-sp-line">
+              <KeyValueTable
+                items={connection.headers}
+                onChange={onHeadersChange}
+                itemLabel="header"
+                addLabel="Add header"
+                resolvesVariables="request"
+                httpHeaders
+              />
+            </div>
+          )}
+          {authOpen && (
+            <div className="px-3 py-3 border-t border-sp-line">
+              <McpAuthPanel
+                requestId={requestId}
+                auth={auth}
+                onChange={onAuthChange}
+                disabled={isConnected || isBusy}
+                serverUrl={connection.url}
+              />
+            </div>
+          )}
         </Floater>
       </div>
     </>

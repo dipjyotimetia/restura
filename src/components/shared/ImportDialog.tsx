@@ -519,7 +519,7 @@ export default function ImportDialog({
           </DialogPrimitive.Description>
 
           {/* Header */}
-          <div className="flex items-start justify-between gap-4 px-6 pt-5 pb-4 border-b border-sp-line shrink-0">
+          <div className="flex items-start justify-between gap-4 px-4 pt-3.5 pb-3 border-b border-sp-line shrink-0">
             <div className="flex items-start gap-3">
               <div
                 aria-hidden="true"
@@ -548,7 +548,7 @@ export default function ImportDialog({
           </div>
 
           {/* Body */}
-          <div className="flex-1 min-h-0 overflow-y-auto px-6 py-5 space-y-5">
+          <div className="flex-1 min-h-0 overflow-y-auto px-4 py-3.5 space-y-3.5">
             {importStatus === 'success' && (
               <ImportStatusBanner
                 status="success"
@@ -758,7 +758,7 @@ export default function ImportDialog({
           </div>
 
           {/* Footer */}
-          <div className="flex items-center justify-between gap-4 px-6 py-4 border-t border-sp-line shrink-0">
+          <div className="flex items-center justify-between gap-4 px-4 py-2.5 border-t border-sp-line shrink-0">
             {isElectron() ? (
               <label
                 htmlFor="import-store-secrets-as-handles"

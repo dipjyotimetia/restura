@@ -206,19 +206,21 @@ export function KafkaConsumerPanel({
             </Button>
           </div>
         </div>
-        <div className="space-y-2">
-          <Label htmlFor="kafka-consume-start-position" className="text-xs sp-label">
-            Start position
-          </Label>
-          <OptionSelect<ConsumeMode>
-            id="kafka-consume-start-position"
-            ariaLabel="Consume start position"
-            value={consumeMode}
-            onValueChange={onConsumeModeChange}
-            options={startOptions}
-          />
+        <div className="flex flex-wrap items-start gap-x-3 gap-y-2 [&>div]:min-w-0 [&>div]:flex-1 [&>div]:basis-36">
+          <div className="space-y-1">
+            <Label htmlFor="kafka-consume-start-position" className="text-xs sp-label">
+              Start position
+            </Label>
+            <OptionSelect<ConsumeMode>
+              id="kafka-consume-start-position"
+              ariaLabel="Consume start position"
+              value={consumeMode}
+              onValueChange={onConsumeModeChange}
+              options={startOptions}
+            />
+          </div>
           {consumeMode === 'last-n' && (
-            <div className="space-y-1 pt-1">
+            <div className="space-y-1">
               <Label htmlFor="kafka-consumer-last-n" className="text-xs sp-label">
                 Records per partition
               </Label>
@@ -235,13 +237,10 @@ export function KafkaConsumerPanel({
                 }
                 className="h-8 text-xs font-mono"
               />
-              <p className="text-sp-11 text-sp-dim">
-                Starts each partition N records before its end, then keeps streaming new records.
-              </p>
             </div>
           )}
           {browse && (
-            <div className="space-y-1 pt-1">
+            <div className="space-y-1">
               <Label htmlFor="kafka-consumer-max-messages" className="text-xs sp-label">
                 Stop after (records)
               </Label>
@@ -260,8 +259,13 @@ export function KafkaConsumerPanel({
               />
             </div>
           )}
+          {consumeMode === 'last-n' && (
+            <p className="order-last basis-full text-sp-11 text-sp-dim">
+              Starts each partition N records before its end, then keeps streaming new records.
+            </p>
+          )}
           {consumeMode === 'from-offset' && (
-            <div className="grid grid-cols-1 gap-2 pt-1 md:grid-cols-2">
+            <div className="grid grid-cols-2 gap-x-3 gap-y-1">
               <div className="space-y-1">
                 <Label htmlFor="kafka-consumer-seek-partition" className="text-xs sp-label">
                   Partition
@@ -288,13 +292,13 @@ export function KafkaConsumerPanel({
                   className="h-8 text-xs font-mono"
                 />
               </div>
-              <p className="text-sp-11 text-sp-dim md:col-span-2">
+              <p className="text-sp-11 text-sp-dim col-span-2">
                 Seeks every subscribed topic to this (partition, offset) via MANUAL mode.
               </p>
             </div>
           )}
           {consumeMode === 'from-timestamp' && (
-            <div className="space-y-1 pt-1">
+            <div className="space-y-1">
               <Label htmlFor="kafka-consumer-start-time" className="text-xs sp-label">
                 Start time
               </Label>

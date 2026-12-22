@@ -15,7 +15,7 @@ function setNarrow(narrow: boolean) {
   vi.mocked(window.matchMedia).mockImplementation(
     (query: string) =>
       ({
-        matches: narrow && query.includes('max-width: 1279px'),
+        matches: narrow && query.includes('max-width: 999px'),
         media: query,
         onchange: null,
         addListener: vi.fn(),

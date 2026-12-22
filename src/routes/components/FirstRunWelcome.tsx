@@ -46,81 +46,87 @@ export function FirstRunWelcome({
   const updateSettings = useSettingsStore((s) => s.updateSettings);
 
   return (
-    // No pane of its own: a narrow column of panes on the open backdrop. Text
-    // straight on the canvas stays neutral; coloured text sits on a pane.
+    // No pane of its own: panes on the open backdrop, one column, or two
+    // where there is width for them so it all fits a short laptop screen. Text straight on the canvas stays neutral; coloured text sits on a pane.
     <div
       className="@container flex flex-1 flex-col overflow-y-auto"
       data-testid="first-run-welcome"
     >
-      <div className="m-auto flex w-full max-w-2xl flex-col gap-3 px-3 py-6 @xl:px-6 @xl:py-8">
-        <header className="space-y-2.5 px-1 pb-4 @xl:text-center">
-          <p className="text-sp-12 text-sp-muted">No account needed</p>
-          <h1 className="text-2xl font-semibold tracking-tight text-sp-text @xl:text-[34px] @xl:leading-tight">
-            Send your first request in one click.
-          </h1>
-          <p className="mx-auto max-w-xl text-sp-13 leading-relaxed text-sp-muted">
-            HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP, all from this tab — plus Kafka
-            and MQTT in the desktop app. Collections, history and secrets stay on this device.
-          </p>
-        </header>
+      <div className="m-auto grid w-full max-w-2xl gap-3 px-3 py-6 @xl:px-6 @4xl:max-w-6xl @4xl:grid-cols-[1.15fr_1fr] @4xl:gap-x-8 @4xl:py-4">
+        <div className="flex min-w-0 flex-col justify-center gap-3">
+          <header className="space-y-2.5 px-1 pb-3 @xl:text-center @4xl:text-left">
+            <p className="text-sp-12 text-sp-muted">No account needed</p>
+            <h1 className="text-2xl font-semibold tracking-tight text-sp-text @xl:text-[34px] @xl:leading-tight">
+              Send your first request in one click.
+            </h1>
+            <p className="mx-auto max-w-xl text-sp-13 @4xl:mx-0 leading-relaxed text-sp-muted">
+              HTTP, GraphQL, gRPC, WebSocket, Socket.IO, SSE and MCP, all from this tab — plus Kafka
+              and MQTT in the desktop app. Collections, history and secrets stay on this device.
+            </p>
+          </header>
 
-        <section aria-label="Live demo" className="sp-floater space-y-2.5 rounded-sp-window p-3">
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex min-w-0 flex-1 basis-80 items-center gap-2 rounded-sp-pill border border-sp-line bg-sp-surface-lo px-3 h-control-lg font-mono text-sp-12">
-              <MethodChip method="GET" size="sm" />
-              <span className="truncate text-sp-text" title={DEMO_REQUEST_URL}>
-                {DEMO_REQUEST_URL}
-              </span>
+          <section aria-label="Live demo" className="sp-floater space-y-2.5 rounded-sp-window p-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="flex min-w-0 flex-1 basis-80 items-center gap-2 rounded-sp-pill border border-sp-line bg-sp-surface-lo px-3 h-control-lg font-mono text-sp-12">
+                <MethodChip method="GET" size="sm" />
+                <span className="truncate text-sp-text" title={DEMO_REQUEST_URL}>
+                  {DEMO_REQUEST_URL}
+                </span>
+              </div>
+              {/* The page's one primary action: the same CTA as Send. */}
+              <Button variant="cta" size="cta" className="@max-md:w-full" onClick={onRunDemo}>
+                <Play aria-hidden="true" />
+                Run live demo
+              </Button>
             </div>
-            {/* The page's one primary action: the same CTA as Send. */}
-            <Button variant="cta" size="cta" className="@max-md:w-full" onClick={onRunDemo}>
-              <Play aria-hidden="true" />
-              Run live demo
-            </Button>
-          </div>
-          <p className="px-1 text-sp-12 text-sp-muted">
-            A real request to the echo server. Nothing to configure — the response opens in the
-            workspace.
-          </p>
-        </section>
-
-        {/* Container query, not viewport: the sidebar and AI panel eat width. */}
-        <div className="grid items-start gap-3 @xl:grid-cols-2">
-          <button
-            type="button"
-            onClick={() => {
-              addSampleCollection();
-              onDismiss();
-            }}
-            className={START_CARD}
-          >
-            <Sparkles className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
-            <span className="text-sp-13 font-medium text-sp-text">Open the sample collection</span>
-            <span className="text-sp-12 leading-relaxed text-sp-muted">
-              Ready-to-run HTTP, GraphQL, gRPC and SSE requests against the echo server.
-            </span>
-          </button>
-          <button type="button" onClick={onOpenImport} className={START_CARD}>
-            <FolderOpen className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
-            <span className="text-sp-13 font-medium text-sp-text">Bring your collections</span>
-            <span className="text-sp-12 leading-relaxed text-sp-muted">
-              Import from Postman, Insomnia, OpenAPI or Bruno — or drop a file anywhere.
-            </span>
-          </button>
+            <p className="px-1 text-sp-12 text-sp-muted">
+              A real request to the echo server. Nothing to configure — the response opens in the
+              workspace.
+            </p>
+          </section>
         </div>
 
-        <section
-          aria-label="Start blank"
-          className="sp-floater flex flex-col gap-3 rounded-sp-panel p-4"
-        >
-          <span className="text-sp-13 font-medium text-sp-text">Or start blank</span>
-          <ProtocolButtonList
-            onSelect={onNewRequest}
-            className="grid grid-cols-2 @lg:grid-cols-3 [&_button]:h-9 [&_button]:w-full [&_button]:justify-start @max-lg:[&_button]:gap-1.5 @max-lg:[&_button]:px-2 @lg:[&_button]:px-3"
-          />
-        </section>
+        <div className="flex min-w-0 flex-col justify-center gap-3">
+          {/* Container query, not viewport: the sidebar and AI panel eat width. */}
+          <div className="grid items-start gap-3 @xl:grid-cols-2">
+            <button
+              type="button"
+              onClick={() => {
+                addSampleCollection();
+                onDismiss();
+              }}
+              className={START_CARD}
+            >
+              <Sparkles className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
+              <span className="text-sp-13 font-medium text-sp-text">
+                Open the sample collection
+              </span>
+              <span className="text-sp-12 leading-relaxed text-sp-muted">
+                Ready-to-run HTTP, GraphQL, gRPC and SSE requests against the echo server.
+              </span>
+            </button>
+            <button type="button" onClick={onOpenImport} className={START_CARD}>
+              <FolderOpen className="mb-1 size-4 text-sp-muted" aria-hidden="true" />
+              <span className="text-sp-13 font-medium text-sp-text">Bring your collections</span>
+              <span className="text-sp-12 leading-relaxed text-sp-muted">
+                Import from Postman, Insomnia, OpenAPI or Bruno — or drop a file anywhere.
+              </span>
+            </button>
+          </div>
 
-        <footer className="flex flex-col gap-2.5 px-1 pt-3 text-sp-12 text-sp-muted">
+          <section
+            aria-label="Start blank"
+            className="sp-floater flex flex-col gap-3 rounded-sp-panel p-4"
+          >
+            <span className="text-sp-13 font-medium text-sp-text">Or start blank</span>
+            <ProtocolButtonList
+              onSelect={onNewRequest}
+              className="grid grid-cols-2 @lg:grid-cols-3 [&_button]:h-9 [&_button]:w-full [&_button]:justify-start @max-lg:[&_button]:gap-1.5 @max-lg:[&_button]:px-2 @lg:[&_button]:px-3"
+            />
+          </section>
+        </div>
+
+        <footer className="flex flex-col gap-2.5 px-1 pt-3 @4xl:col-span-2 text-sp-12 text-sp-muted">
           <div className="flex flex-wrap items-center justify-between gap-3">
             <span className="flex items-center gap-2">
               <Lock className="h-4 w-4 shrink-0 text-sp-muted" aria-hidden="true" />

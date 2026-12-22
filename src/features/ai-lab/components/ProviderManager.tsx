@@ -206,7 +206,7 @@ export function ProviderManager() {
   };
 
   return (
-    <div className="grid h-full min-h-0 gap-3 grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)]">
+    <div className="grid h-full min-h-0 gap-pane grid-cols-[minmax(300px,360px)_minmax(0,1fr)] max-[1000px]:grid-cols-[300px_minmax(0,1fr)]">
       <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
         <div className="mb-3 flex items-center justify-between gap-2">
           <div>

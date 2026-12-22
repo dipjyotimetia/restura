@@ -92,7 +92,7 @@ function RequestBuilder() {
   if (!httpRequest) return null;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 p-3 gap-2.5 relative z-30">
+    <div className="flex-1 flex flex-col min-h-0 p-pane gap-pane relative z-30">
       {/* Full width above the request/response split (RequestWorkspace hosts it). */}
       <TargetBarPortal>
         <UrlBar
@@ -139,7 +139,7 @@ function RequestBuilder() {
       <Floater
         radius="panel"
         elevation="float"
-        className="flex-1 flex flex-col min-h-0  overflow-hidden"
+        className="flex-1 flex flex-col min-h-0 overflow-hidden"
       >
         <RequestBuilderTabs
           request={httpRequest}

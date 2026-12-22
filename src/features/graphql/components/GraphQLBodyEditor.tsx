@@ -17,6 +17,7 @@ import { validateQuery } from '@/features/graphql/lib/validation';
 import { areVariablesEdited, markVariablesEdited } from '@/features/graphql/lib/variablesEdited';
 import { useGraphQLErrorStore } from '@/features/graphql/store/useGraphQLErrorStore';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { cn } from '@/lib/shared/utils';
 import { useActiveTab } from '@/store/selectors';
 import type { GraphQLImportedSchema } from '@/types';
 import { GraphQLOperationPicker } from './GraphQLOperationPicker';
@@ -272,7 +273,8 @@ export default function GraphQLBodyEditor({
       )}
 
       {/* Query editor — rendered inside a CodeEditorFrame-like dark surface */}
-      <div className="flex-1 min-h-0 px-3 pt-2 pb-2">
+      {/* The query always keeps most of the height; Variables gives way first. */}
+      <div className="min-h-0 shrink-0 grow basis-3/5 p-2">
         <div
           className="rounded-sp-card border border-sp-line overflow-hidden h-full"
           style={{ background: 'var(--sp-code)' }}
@@ -292,11 +294,16 @@ export default function GraphQLBodyEditor({
       </div>
 
       {/* Variables strip — chevron + sp-label + valid/invalid tag */}
-      <div className="border-t border-sp-line shrink-0">
+      <div
+        className={cn(
+          'flex flex-col border-t border-sp-line',
+          showVariables ? 'min-h-8 shrink basis-[180px]' : 'shrink-0'
+        )}
+      >
         <button
           type="button"
           onClick={() => setShowVariables((v) => !v)}
-          className="flex items-center gap-2 w-full text-left px-3 h-8 hover:bg-sp-hover transition-colors"
+          className="flex items-center gap-2 w-full shrink-0 text-left px-3 h-8 hover:bg-sp-hover transition-colors"
           aria-expanded={showVariables}
         >
           {showVariables ? (
@@ -327,9 +334,9 @@ export default function GraphQLBodyEditor({
         </button>
 
         {showVariables && (
-          <div className="px-3 pb-3">
+          <div className="min-h-0 flex-1 px-2 pb-2">
             <div
-              className="rounded-sp-card border border-sp-line overflow-hidden"
+              className="h-full rounded-sp-card border border-sp-line overflow-hidden"
               style={{ background: 'var(--sp-code)' }}
             >
               <CodeEditor
@@ -337,7 +344,7 @@ export default function GraphQLBodyEditor({
                 value={variables || '{}'}
                 onChange={handleUserVariablesChange}
                 language="json"
-                height="140px"
+                height="100%"
                 ariaLabel="GraphQL variables"
                 formatOnMount={false}
                 {...(activeTabId ? { path: `tab-${activeTabId}-graphql-variables` } : {})}

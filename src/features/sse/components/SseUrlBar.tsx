@@ -48,7 +48,7 @@ export function SseUrlBar({
     <Floater
       radius="pill"
       elevation="float"
-      className="sp-target-bar flex items-center gap-2 px-3 h-12 shrink-0 min-w-0"
+      className="sp-target-bar flex items-center gap-2 px-2 h-11 shrink-0 min-w-0"
     >
       <ProtoChip protocol="SSE" />
       <span className="text-sp-dim font-mono text-sp-13 select-none shrink-0" aria-hidden="true">

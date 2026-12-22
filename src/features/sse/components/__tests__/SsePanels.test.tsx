@@ -2,7 +2,6 @@ import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { SseLogEntry } from '@/features/sse/store/useSseStore';
 import SseAssembledOutput, { type SsePhase } from '../SseAssembledOutput';
-import { SseCounters } from '../SseCounters';
 import { SseEventTimeline } from '../SseEventTimeline';
 import SseStatsRow from '../SseStatsRow';
 
@@ -68,7 +67,14 @@ describe('SseAssembledOutput', () => {
 });
 
 describe('SseStatsRow', () => {
-  const base = { events: 1234, lastEventId: undefined, avgGapMs: null, reconnects: 2 } as const;
+  const base = {
+    events: 1234,
+    bytes: 512,
+    tokens: 7,
+    lastEventId: undefined,
+    avgGapMs: null,
+    reconnects: 2,
+  } as const;
 
   it.each([
     ['connected', 'Streaming'],
@@ -92,15 +98,13 @@ describe('SseStatsRow', () => {
     expect(screen.getByText('13ms')).toBeInTheDocument();
     expect(screen.queryByText('—')).not.toBeInTheDocument();
   });
-});
 
-describe('SseCounters', () => {
   it.each([
     [512, '512 B'],
     [2048, '2.0 KB'],
     [3 * 1024 * 1024, '3.00 MB'],
   ])('formats %i bytes as %s', (bytes, text) => {
-    render(<SseCounters events={1} bytes={bytes} tokens={2} reconnects={3} />);
+    render(<SseStatsRow {...base} status="connected" bytes={bytes} />);
     expect(screen.getByText(text)).toBeInTheDocument();
   });
 });

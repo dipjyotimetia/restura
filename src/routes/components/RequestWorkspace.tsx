@@ -92,8 +92,8 @@ function ResponsePane({
   return (
     <div
       className={cn(
-        'h-full min-h-0 pb-3 pr-3 max-sm:pt-2.5 short:pt-2.5',
-        orientation === 'horizontal' ? 'pt-3' : 'pl-3'
+        'h-full min-h-0 pb-pane pr-pane max-sm:pt-pane short:pt-pane',
+        orientation === 'horizontal' ? 'pt-pane' : 'pl-pane'
       )}
     >
       {children}

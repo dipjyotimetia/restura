@@ -61,6 +61,7 @@ interface SidebarProps {
   offerSample?: boolean;
   /** A request was opened from the list, e.g. to close the overlay covering it. */
   onItemOpened?: (() => void) | undefined;
+  onOpenImport?: (() => void) | undefined;
 }
 
 const HISTORY_PAGE_SIZE = 20;
@@ -102,7 +103,7 @@ const SEARCH_SCOPE_LABEL: Record<string, string> = {
   history: 'history',
   workflows: 'workflows',
 };
-function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps) {
+function Sidebar({ activePanel, offerSample = true, onItemOpened, onOpenImport }: SidebarProps) {
   const activeItemId = useActiveTabField((tab) => tab?.savedRequestId);
   const { collections, addItemToCollection, moveCollectionItem } = useCollectionStore(
     useShallow((s) => ({
@@ -543,7 +544,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
 
           {/* The Runs tab has no searchable list. */}
           {SEARCH_SCOPE_LABEL[activeTab] && (
-            <div className="relative mt-2 shrink-0">
+            <div className="relative mt-1.5 shrink-0">
               <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-sp-dim" />
               <Input
                 type="search"
@@ -618,6 +619,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
             onToggleCollectionCollapse={toggleCollectionCollapse}
             onToggleMock={commands.handleToggleMock}
             onNewCollection={commands.handleNewCollection}
+            onOpenImport={onOpenImport}
             onCancelCollectionRename={() => commands.setRenamingCollectionId(null)}
             onSetDropTarget={setDropTargetId}
           />

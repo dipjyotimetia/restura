@@ -30,7 +30,6 @@ import { Skeleton } from '@/components/ui/skeleton';
 import {
   Floater,
   Segmented,
-  Stat,
   type SubTab,
   SubTabBar,
   SubTabPanel,
@@ -54,12 +53,13 @@ import { formatJsonLossless } from '@/lib/shared/losslessJson';
 import { isElectron } from '@/lib/shared/platform';
 import { downloadExtension, downloadFileName, downloadMime } from '@/lib/shared/responseFiles';
 import { timingSegments } from '@/lib/shared/responseTimingSegments';
-import { cn, formatBytes, formatTime } from '@/lib/shared/utils';
+import { cn, formatBytes } from '@/lib/shared/utils';
 import { useActiveResponse, useActiveStreamingEvents, useActiveTabField } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useActiveCancel } from './lib/cancelledSends';
 import { useResponsePreviewDocument } from './lib/responsePreview';
 import { CancelledNotice, LargeBodyNotice, RequestErrorCard } from './ResponseNotices';
+import { ResponseStats } from './ResponseStats';
 
 // Bodies above this size skip pretty-print to avoid freezing the main thread; raw text still renders fine through Monaco.
 const PRETTY_PRINT_MAX_BYTES = 1_000_000;
@@ -99,13 +99,6 @@ const formatJson = (body: string, force = false): string => {
   // Lossless: keeps >2^53 integers, `1.0` and key order verbatim (H-5).
   return formatJsonLossless(body);
 };
-
-function alpnLabel(alpn?: 'h1.1' | 'h2' | 'h3'): string {
-  if (alpn === 'h2') return 'HTTP/2';
-  if (alpn === 'h3') return 'HTTP/3';
-  if (alpn === 'h1.1') return 'HTTP/1.1';
-  return '—';
-}
 
 type ResponseTab =
   | 'body'
@@ -394,7 +387,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     {
       value: 'body' as const,
       label: 'Body',
-      ...(language !== 'text' && { badge: language.toUpperCase() }),
+      ...(language !== 'text' && { badge: language.toUpperCase(), badgeOptional: true }),
     },
     ...(graphqlErrors.length > 0
       ? [{ value: 'errors' as const, label: 'Errors', count: graphqlErrors.length }]
@@ -472,58 +465,28 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
             elevation="float-lg"
             className="@container h-full flex flex-col overflow-hidden relative z-20"
           >
-            {/* Status row padding 10×12 / hairline bottom per handoff §5.
-                  Container-query responsive: the waterfall + the HTTP stat drop
-                  out as the PANEL (not the viewport) gets narrow, so the row
-                  stays clean at any split width or in stacked layout. */}
-            <div className="flex items-center gap-3 px-3 py-2.5 border-b border-sp-line">
+            {/* One row: status and numbers on the left, what you do with the body on
+                  the right. Container-query responsive: labels, then the waterfall,
+                  drop out as the PANEL (not the viewport) gets narrow. */}
+            <div className="flex min-h-9 flex-wrap items-center gap-x-3 border-b border-sp-line py-1 pl-2 pr-1.5">
               {/* The keyed wrapper above remounts the pill for each new response id. */}
               <ResponseStatus
                 status={currentResponse.status}
                 statusText={currentResponse.statusText}
                 failureLabel={errorInfo?.title}
               />
-              <Stat label="Time" value={formatTime(currentResponse.time)} />
-              <Stat label="Size" value={formatBytes(currentResponse.size)} />
-              {currentResponse.negotiatedAlpn && (
-                <Stat label="HTTP" value={alpnLabel(currentResponse.negotiatedAlpn)} />
-              )}
+              <ResponseStats response={currentResponse} />
 
-              <div className="flex-1" />
+              <WaterfallBar
+                segments={waterfallSegments}
+                width={140}
+                height={8}
+                className="hidden shrink-0 @xl:inline-flex"
+              />
 
-              <div className="hidden @md:flex flex-col items-end gap-1">
-                <span className="sp-label">Waterfall</span>
-                <WaterfallBar segments={waterfallSegments} width={220} height={8} />
-              </div>
-
-              <AiActionsMenu />
-              <LayoutToggleButton />
-            </div>
-
-            {responsePane.status === 'ready' && responsePane.cancelled && (
-              <CancelledNotice elapsed={formatCancelElapsed(responsePane.cancelled.elapsedMs)} />
-            )}
-            <SubTabBar
-              tabs={tabs}
-              value={activeTab}
-              onChange={setActiveTab}
-              right={
-                activeTab === 'body' ? (
-                  <div className="flex items-center gap-2">
-                    {!isBase64 && (
-                      <Segmented
-                        size="sm"
-                        value={bodyFormat}
-                        onChange={setBodyFormat}
-                        options={[
-                          { value: 'pretty', label: 'Pretty' },
-                          { value: 'raw', label: 'Raw' },
-                          ...(canShowTree ? [{ value: 'tree' as const, label: 'Tree' }] : []),
-                          ...(isCsv ? [{ value: 'table' as const, label: 'Table' }] : []),
-                        ]}
-                        ariaLabel="Response body format"
-                      />
-                    )}
+              <div className="ml-auto flex shrink-0 items-center gap-0.5">
+                {activeTab === 'body' && (
+                  <>
                     {canShowTree && (
                       <IconButton
                         icon={<Braces className="h-3.5 w-3.5" />}
@@ -569,7 +532,34 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
                       onClick={handleDownloadBody}
                     />
                     <HttpResponseRegressionActions response={currentResponse} />
-                  </div>
+                  </>
+                )}
+                <AiActionsMenu />
+                <LayoutToggleButton />
+              </div>
+            </div>
+
+            {responsePane.status === 'ready' && responsePane.cancelled && (
+              <CancelledNotice elapsed={formatCancelElapsed(responsePane.cancelled.elapsedMs)} />
+            )}
+            <SubTabBar
+              tabs={tabs}
+              value={activeTab}
+              onChange={setActiveTab}
+              right={
+                activeTab === 'body' && !isBase64 ? (
+                  <Segmented
+                    size="sm"
+                    value={bodyFormat}
+                    onChange={setBodyFormat}
+                    options={[
+                      { value: 'pretty', label: 'Pretty' },
+                      { value: 'raw', label: 'Raw' },
+                      ...(canShowTree ? [{ value: 'tree' as const, label: 'Tree' }] : []),
+                      ...(isCsv ? [{ value: 'table' as const, label: 'Table' }] : []),
+                    ]}
+                    ariaLabel="Response body format"
+                  />
                 ) : undefined
               }
             />

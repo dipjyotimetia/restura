@@ -159,11 +159,13 @@ export function GrpcMessageEditor({
   }, [pending, handles, located, modelOwner, consume]);
 
   return (
-    <div className="flex flex-col gap-2">
-      <p className="text-sp-11 text-sp-muted font-mono">
+    <div className="flex min-h-0 flex-1 flex-col gap-1.5">
+      <p className="px-1 text-sp-11 text-sp-muted">
         Request message as JSON. Use{' '}
-        <span style={{ color: 'var(--color-warning)' }}>{'{{variable}}'}</span> for environment
-        variables.
+        <span className="font-mono" style={{ color: 'var(--color-warning)' }}>
+          {'{{variable}}'}
+        </span>{' '}
+        for environment variables.
       </p>
       {!isValid && error && (
         <div
@@ -176,7 +178,7 @@ export function GrpcMessageEditor({
         </div>
       )}
       <div
-        className="rounded-sp-panel overflow-hidden border"
+        className="min-h-0 flex-1 overflow-hidden rounded-sp-card border"
         style={{
           background: 'var(--sp-code)',
           borderColor: 'var(--sp-line)',
@@ -186,7 +188,7 @@ export function GrpcMessageEditor({
           value={value || '{}'}
           onChange={onChange}
           language="json"
-          height="360px"
+          height="100%"
           ariaLabel="gRPC request message"
           formatOnMount={false}
           onModelChange={handleModelChange}

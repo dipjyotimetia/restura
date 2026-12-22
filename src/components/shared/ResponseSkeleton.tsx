@@ -12,8 +12,8 @@ export function ResponseSkeleton({ header }: { header?: ReactNode }) {
       </span>
       <Floater radius="panel" elevation="float-lg" className="h-full flex flex-col overflow-hidden">
         {header}
-        <div className="flex items-center gap-4 px-3 py-2.5 border-b border-sp-line">
-          <Skeleton className="h-7 w-28 rounded-sp-btn bg-sp-hover" />
+        <div className="flex items-center gap-4 px-3 h-9 border-b border-sp-line">
+          <Skeleton className="h-5 w-20 rounded-sp-btn bg-sp-hover" />
           <div className="h-5 w-px bg-sp-line" />
           <Skeleton className="h-5 w-20 rounded-sp-chip bg-sp-hover" />
           <div className="h-5 w-px bg-sp-line" />

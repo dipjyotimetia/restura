@@ -560,7 +560,7 @@ function GrpcRequestBuilder() {
       : null;
 
   return (
-    <div className="flex-1 flex flex-col min-h-0 p-3 gap-2.5">
+    <div className="flex-1 flex flex-col min-h-0 p-pane gap-pane">
       {/* Target bar: full width above the request/response split (RequestWorkspace hosts it). */}
       <TargetBarPortal>
         <GrpcInvocationBar
@@ -584,36 +584,31 @@ function GrpcRequestBuilder() {
       {/* Request builder body — single column. The response panel is a
           resizable sibling supplied by the route (ResizableLayout), so this
           reads as request-left / response-right like HTTP / GraphQL. */}
-      <div className="flex-1 flex flex-col gap-2.5 min-h-0 min-w-0">
+      <div className="flex-1 flex flex-col gap-pane min-h-0 min-w-0">
         <GrpcMethodContext
           methodName={grpcRequest.method}
           methodType={grpcRequest.methodType}
           selectedMethod={picker.selectedMethod}
           showSchema={reflection.showSchema}
           onToggleSchema={() => reflection.setShowSchema(!reflection.showSchema)}
-        />
+        >
+          <GrpcDeadlineField
+            key={activeTabId ?? 'no-active-tab'}
+            request={grpcRequest}
+            onChange={(timeout) => updateRequest({ timeout })}
+          />
+        </GrpcMethodContext>
 
         <Floater
           radius="panel"
           elevation="float"
-          className="flex-1 flex flex-col min-h-0 overflow-hidden"
+          className="@container flex-1 flex flex-col min-h-0 overflow-hidden"
         >
-          <SubTabBar<GrpcSubTab>
-            tabs={subTabs}
-            value={activeTab}
-            onChange={setActiveTab}
-            right={
-              <GrpcDeadlineField
-                key={activeTabId ?? 'no-active-tab'}
-                request={grpcRequest}
-                onChange={(timeout) => updateRequest({ timeout })}
-              />
-            }
-          />
+          <SubTabBar<GrpcSubTab> tabs={subTabs} value={activeTab} onChange={setActiveTab} />
 
           {/* Service/method picker: a dropdown with reflection, free text without.
               Wraps in a narrow pane instead of clipping Discover / Upload. */}
-          <div className="flex flex-wrap items-center gap-2 px-3 py-2 border-b border-sp-line">
+          <div className="flex flex-wrap items-center gap-1.5 px-2 py-1.5 border-b border-sp-line">
             <GrpcMethodSelector
               services={picker.services}
               selectedService={picker.selectedService}
@@ -633,14 +628,16 @@ function GrpcRequestBuilder() {
               onClick={() => reflection.discover(false)}
               disabled={reflection.loading || !grpcRequest.url}
               title="Discover services via gRPC reflection"
-              className="h-8 shrink-0 text-sp-12"
+              className="h-8 shrink-0 px-2 text-sp-12"
             >
               {reflection.loading ? (
-                <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                <Loader2 className="h-3.5 w-3.5 animate-spin" />
               ) : (
-                <Radio className="mr-1.5 h-3.5 w-3.5" />
+                <Radio className="h-3.5 w-3.5" />
               )}
-              {reflection.loading ? 'Discovering…' : 'Discover'}
+              <span className="@max-[560px]:sr-only">
+                {reflection.loading ? 'Discovering…' : 'Discover'}
+              </span>
             </Button>
             <GrpcProtoUploader
               protoFileName={protoSnapshot?.fileName ?? uploaded?.fileName ?? null}
@@ -663,7 +660,7 @@ function GrpcRequestBuilder() {
             className={cn('flex-1 min-h-0 overflow-auto', showWebStream && 'hidden')}
           >
             {activeTab === 'message' && (
-              <div className="p-3">
+              <div className="flex h-full min-h-48 flex-col p-2">
                 <GrpcUnknownFieldsLint onMessageChange={handleMessageChange} />
                 <GrpcMessageEditor
                   value={grpcRequest.message}

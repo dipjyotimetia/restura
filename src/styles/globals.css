@@ -185,6 +185,9 @@
   --size-control-md: var(--spacing-control-md);
   --size-control-lg: var(--spacing-control-lg);
 
+  /* The gap between panes, and between a pane and the window edge: p-pane, gap-pane. */
+  --spacing-pane: 8px;
+
   /* Letter spacing — override v4 defaults for tighter/tight */
   --tracking-tighter: -0.025em;
   --tracking-tight: -0.015em;
@@ -841,6 +844,7 @@ button:not(:disabled):active,
   --spacing-control-sm: 22px;
   --spacing-control-md: 24px;
   --spacing-control-lg: 28px;
+  --spacing-pane: 6px;
 }
 
 /* Theme switch cross-fade (View Transitions API; see lib/shared/viewTransition).

@@ -20,10 +20,16 @@ export function GraphQLQueryToolbar({
   onDownloadSDL: () => void;
 }) {
   return (
-    <div className="flex items-center gap-2">
-      <button type="button" onClick={onPrettify} disabled={!canPrettify} className={CHIP}>
+    <div className="flex items-center gap-1">
+      <button
+        type="button"
+        onClick={onPrettify}
+        disabled={!canPrettify}
+        title="Prettify query"
+        className={CHIP}
+      >
         <Wand2 className="h-3 w-3" />
-        Prettify
+        <span className="@max-[600px]:sr-only">Prettify</span>
       </button>
       <button
         type="button"
@@ -33,11 +39,17 @@ export function GraphQLQueryToolbar({
         className={CHIP}
       >
         <FileUp className="h-3 w-3" />
-        Load
+        <span className="@max-[600px]:sr-only">Load</span>
       </button>
-      <button type="button" onClick={onDownloadSDL} disabled={!canDownloadSDL} className={CHIP}>
+      <button
+        type="button"
+        onClick={onDownloadSDL}
+        disabled={!canDownloadSDL}
+        title="Download schema as SDL"
+        className={CHIP}
+      >
         <Download className="h-3 w-3" />
-        SDL
+        <span className="@max-[600px]:sr-only">SDL</span>
       </button>
       <span className="font-mono text-sp-10 text-sp-dim tabular-nums">{queryBytes} B</span>
     </div>

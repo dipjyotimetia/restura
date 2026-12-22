@@ -597,7 +597,7 @@ function GraphQLRequestBuilder() {
       </TargetBarPortal>
 
       {/* Body: schema (toggleable) + editor */}
-      <div className="flex-1 flex max-sm:flex-col gap-2.5 p-3 min-h-0 overflow-hidden max-sm:overflow-y-auto">
+      <div className="flex-1 flex max-sm:flex-col gap-pane p-pane min-h-0 overflow-hidden max-sm:overflow-y-auto">
         {showSchema && (
           <SchemaExplorer
             schema={schemaResult?.schema ?? null}
@@ -616,7 +616,7 @@ function GraphQLRequestBuilder() {
         <Floater
           radius="panel"
           elevation="float"
-          className="flex-1 flex flex-col min-w-0 min-h-0 max-sm:min-h-100 overflow-hidden"
+          className="@container flex-1 flex flex-col min-w-0 min-h-0 max-sm:min-h-100 overflow-hidden"
         >
           <SubTabBar<TabValue>
             tabs={tabs}

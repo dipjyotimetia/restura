@@ -175,7 +175,7 @@ export function KafkaProducerPanel({
     return parsed as KafkaRecordIpc[];
   };
   return (
-    <TabsContent value="produce" className="m-0 flex min-h-0 flex-1 flex-col gap-2.5">
+    <TabsContent value="produce" className="m-0 flex min-h-0 flex-1 flex-col gap-pane">
       {templatesSlot && (
         <Floater radius="panel" className="relative max-h-[40%] shrink-0 overflow-auto p-3">
           {templatesSlot}

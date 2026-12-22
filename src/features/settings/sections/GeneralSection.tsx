@@ -24,7 +24,8 @@ export function GeneralSection() {
               <>
                 Side-by-side or stacked request/response.{' '}
                 <span role="note" className="text-warning">
-                  {NARROW_LAYOUT_REASON} — stacked is used until the window is at least 1280px wide.
+                  {NARROW_LAYOUT_REASON} — stacked is used until the window is wider or the sidebar
+                  is hidden.
                 </span>
               </>
             ) : (

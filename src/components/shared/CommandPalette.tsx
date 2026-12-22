@@ -171,7 +171,7 @@ export default function CommandPalette({
   // load-test dialogs) isn't mounted, so gate on the effective mode.
   const activeIsHttp = !activeTab?.modeOverride && activeTab?.request?.type === 'http';
   const variables = useVariableDetails();
-  // Below 1280px the workspace forces a stacked layout; toggling the setting
+  // On a narrow window the workspace forces a stacked layout; toggling the setting
   // there would write silently with no visible effect.
   const isNarrowWorkspace = useNarrowWorkspace();
 

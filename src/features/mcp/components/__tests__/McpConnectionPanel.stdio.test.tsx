@@ -97,14 +97,15 @@ describe('MCP stdio transport UI', () => {
     expect(props.onTransportChange).toHaveBeenCalledWith('stdio');
   });
 
-  it('keeps the launch-settings toggle on its own row, apart from the wrapping action row', () => {
+  it('opens the launch settings from the wrapping action row', () => {
     platform.electron = true;
     renderPanel(connection(), { command: '', args: [] });
     const toggle = screen.getByRole('button', { name: /Launch settings/ });
     expect(toggle).toHaveAttribute('aria-expanded', 'false');
     const actionRow = screen.getByRole('button', { name: 'Tools' }).parentElement as HTMLElement;
     expect(actionRow.className).toContain('flex-wrap');
-    expect(actionRow.contains(toggle)).toBe(false);
+    expect(actionRow.contains(toggle)).toBe(true);
+    expect(screen.queryByLabelText('stdio arguments')).toBeNull();
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute('aria-expanded', 'true');
     expect(screen.getByLabelText('stdio arguments')).toBeInTheDocument();

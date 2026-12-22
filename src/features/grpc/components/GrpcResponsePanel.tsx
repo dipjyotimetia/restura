@@ -97,7 +97,7 @@ export function GrpcResponsePanel() {
     activeTab === 'details' && statusDetails.length === 0 ? 'body' : activeTab;
 
   const tabs: ReadonlyArray<SubTab<GrpcResponseTab>> = [
-    { value: 'body', label: 'Body', badge: 'JSON' },
+    { value: 'body', label: 'Body', badge: 'JSON', badgeOptional: true },
     // Leading metadata (response headers), as returned by both backends —
     // named like the HTTP viewer's tab, and unlike the request's Metadata tab.
     { value: 'metadata', label: 'Headers', count: metadataEntries.length },
@@ -113,20 +113,20 @@ export function GrpcResponsePanel() {
     <Floater
       radius="panel"
       elevation="float-lg"
-      className="flex flex-col overflow-hidden h-full relative z-20"
+      className="@container flex flex-col overflow-hidden h-full relative z-20"
     >
       {/* Status row — same anatomy as the HTTP viewer's. */}
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 px-3 py-2.5 border-b border-sp-line">
+      <div className="flex flex-wrap items-center min-h-9 gap-x-3 gap-y-1 px-2 py-1 border-b border-sp-line">
         <StatusPill status={pillStatus} text={pillText} />
-        <Stat label="Time" value={formatTime(response.time)} />
-        <Stat label="Size" value={formatBytes(response.size)} />
-        <Stat label="Frames" value={String(frameCount)} />
+        <Stat inline label="Time" value={formatTime(response.time)} />
+        <Stat inline label="Size" value={formatBytes(response.size)} />
+        <Stat inline label="Frames" value={String(frameCount)} />
         {dropped > 0 && (
           <span role="status" className="text-sp-11 text-sp-dim">
             {dropped.toLocaleString()} {dropped === 1 ? 'message' : 'messages'} dropped
           </span>
         )}
-        <Stat label="Compr" value={compression} />
+        <Stat inline label="Compr" value={compression} />
       </div>
 
       <SubTabBar tabs={tabs} value={shownTab} onChange={setActiveTab} />

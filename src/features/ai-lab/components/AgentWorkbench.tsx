@@ -261,7 +261,7 @@ export function AgentWorkbench() {
   }
 
   return (
-    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-3">
+    <div className="grid h-full min-h-0 grid-cols-[220px_minmax(0,1fr)] gap-pane">
       <aside className="sp-floater relative min-h-0 overflow-auto rounded-sp-panel p-3">
         <div className="mb-3 flex items-center justify-between">
           <div>

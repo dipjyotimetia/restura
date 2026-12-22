@@ -33,7 +33,7 @@ export function SseAssembledOutput({
       elevation="float"
       className="flex flex-col overflow-hidden flex-1 min-h-0"
     >
-      <div className="flex items-center justify-between px-3 h-10 border-b border-sp-line shrink-0">
+      <div className="flex items-center justify-between px-3 h-9 border-b border-sp-line shrink-0">
         <span className="text-sp-13 font-medium text-sp-text">Assembled output</span>
         <span className="font-mono text-sp-11 text-sp-dim tabular-nums">{text.length} chars</span>
       </div>

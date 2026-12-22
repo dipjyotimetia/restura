@@ -21,7 +21,6 @@ import { useActiveRequest, useActiveTabId } from '@/store/selectors';
 import { useRequestStore } from '@/store/useRequestStore';
 import type { SseRequest } from '@/types';
 import SseAssembledOutput from './SseAssembledOutput';
-import SseCounters from './SseCounters';
 import SseEventTimeline from './SseEventTimeline';
 import SseScriptsBar from './SseScriptsBar';
 import SseStatsRow from './SseStatsRow';
@@ -50,7 +49,7 @@ export function countSseOptions(request: SseRequest): number {
  *   StatsRow
  *   ┌────────────────────────────┐ ┌────────────────────┐
  *   │ Event timeline (flex: 1.4) │ │ Assembled output   │
- *   │                            │ │ Counters (2×2)     │
+ *   │                            │ │                    │
  *   └────────────────────────────┘ └────────────────────┘
  *
  * Request config (url, headers, params, auth, event filter, reconnect on
@@ -240,16 +239,18 @@ export default function SseClient() {
   );
 
   const logPanel = (
-    <div className="flex min-h-0 flex-1 flex-col gap-2.5 h-full">
+    <div className="flex min-h-0 flex-1 flex-col gap-pane h-full">
       <SseStatsRow
         status={active.status}
         events={derived.eventCount}
+        bytes={derived.bytes}
+        tokens={derived.tokenCount}
         lastEventId={active.lastEventId}
         avgGapMs={derived.avgGapMs}
         reconnects={active.reconnectAttempts}
       />
 
-      <div className="flex-1 min-h-0 grid gap-2.5 grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
+      <div className="flex-1 min-h-0 grid gap-pane grid-cols-[1.4fr_1fr] max-sm:grid-cols-1 max-sm:auto-rows-[minmax(260px,1fr)] max-sm:overflow-y-auto short:auto-rows-[minmax(260px,1fr)] short:overflow-y-auto">
         <SseEventTimeline
           log={filtered}
           searchQuery={searchQuery}
@@ -263,18 +264,12 @@ export default function SseClient() {
           exportName={sseExportName(request.url)}
           droppedCount={active.droppedCount}
         />
-        <div className="flex flex-col gap-2.5 min-h-0 max-sm:min-h-[420px] short:min-h-[420px]">
+        <div className="flex flex-col gap-pane min-h-0 max-sm:min-h-[420px] short:min-h-[420px]">
           <SseAssembledOutput
             text={derived.assembledText}
             progress={derived.progress}
             phases={derived.phases}
             isStreaming={isStreaming}
-          />
-          <SseCounters
-            events={derived.eventCount}
-            bytes={derived.bytes}
-            tokens={derived.tokenCount}
-            reconnects={active.reconnectAttempts}
           />
         </div>
       </div>
@@ -282,7 +277,7 @@ export default function SseClient() {
   );
 
   return (
-    <div className="flex flex-col h-full gap-2.5 overflow-hidden bg-transparent p-3">
+    <div className="flex flex-col h-full gap-pane overflow-hidden bg-transparent px-pane pb-pane pt-1">
       <cleartextGuard.Dialog />
       <div className="shrink-0">
         <SseUrlBar
@@ -303,8 +298,8 @@ export default function SseClient() {
 
       {headersOpen ? (
         <StreamSplit
-          config={<div className="h-full pb-2.5">{configPanel}</div>}
-          log={<div className="h-full pt-2.5">{logPanel}</div>}
+          config={<div className="h-full pb-1">{configPanel}</div>}
+          log={<div className="h-full pt-1">{logPanel}</div>}
         />
       ) : (
         logPanel

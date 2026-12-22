@@ -30,6 +30,7 @@ import { modLabel, shortcutKeys } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { ARIA_DISABLED_CLASSES } from './DesktopOnlyBadge';
+import { Logo } from './Logo';
 import { DESKTOP_RELEASES_URL } from './WebNativeDownloadBanner';
 
 // Re-exported so existing callers (`import { envColorFor } from '@/components/shared/TopBar'`)
@@ -56,7 +57,7 @@ interface WindowChromeProps {
 }
 
 /**
- * The application window chrome — 44px tall, edge-to-edge along the top.
+ * The application window chrome — 40px tall, edge-to-edge along the top.
  *
  * On macOS Electron we reserve horizontal space for the traffic lights; the
  * OS draws the real controls over our window via `titleBarStyle: 'hiddenInset'`.
@@ -104,14 +105,14 @@ export function WindowChrome({
       type="button"
       aria-label={`Switch environment (current: ${envName})`}
       className={cn(
-        'inline-flex items-center gap-2 h-7 px-2.5 rounded-sp-pill',
+        'inline-flex min-w-0 items-center gap-2 h-7 px-2.5 rounded-sp-pill',
         'bg-sp-pane border border-sp-pane-line',
         'text-sp-11-5 text-sp-muted',
         'hover:bg-sp-solid hover:text-sp-text transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
       )}
     >
-      <Globe className="h-3 w-3" aria-hidden="true" />
+      <Globe className="h-3 w-3 shrink-0" aria-hidden="true" />
       {envHost && (
         <>
           {/* Hidden on narrow windows so the centred pill can't run into the right cluster. */}
@@ -122,14 +123,13 @@ export function WindowChrome({
         </>
       )}
       {/* Only the dot is coloured: env colours are too light for text on a light pane. */}
-      <span className={cn('inline-flex items-center gap-1.5', activeEnv && 'text-sp-text')}>
+      <span className={cn('inline-flex min-w-0 items-center gap-1.5', activeEnv && 'text-sp-text')}>
         <span
-          className="block size-1.5 rounded-full"
+          className="block size-1.5 shrink-0 rounded-full"
           style={{ background: activeEnv ? envColor : 'currentColor' }}
           aria-hidden="true"
         />
-        {/* Truncated at phone width so the centred pill can't overlap Search. */}
-        <span className="truncate max-[640px]:max-w-[8ch]">{envName}</span>
+        <span className="truncate">{envName}</span>
       </span>
     </button>
   );
@@ -138,25 +138,26 @@ export function WindowChrome({
     <header
       role="banner"
       aria-label="Application chrome"
-      style={{ ...region('drag'), height: 44, padding: '0 14px' }}
+      style={{ ...region('drag'), height: 40, padding: '0 var(--spacing-pane)' }}
       className={cn('relative flex items-center shrink-0 select-none', 'text-sp-text')}
     >
       {/* Left: reserved slot for the OS-drawn traffic lights. On macOS
           Electron (`titleBarStyle: 'hiddenInset'`) the system paints the real
           window controls at `trafficLightPosition`; we only reserve space so
-          nothing sits underneath them. The brand label was removed — the
-          sidebar rail and workspace make the app obvious enough. */}
-      <div className="flex items-center gap-3">
-        {showTrafficLights ? (
+          nothing sits underneath them. */}
+      <div className="flex shrink-0 items-center gap-1.5">
+        {showTrafficLights && (
           <span
             data-testid="traffic-light-spacer"
             className="block"
-            style={{ width: 56 }}
+            style={{ width: 62 }}
             aria-hidden="true"
           />
-        ) : (
-          <span className="block w-1" aria-hidden="true" />
         )}
+        <span className="flex items-center gap-2 pl-1.5 pr-1">
+          <Logo size={22} className="shrink-0" />
+          <span className="text-sp-13 font-semibold max-sm:hidden">Restura</span>
+        </span>
         {onToggleSidebar && (
           <span style={region('no-drag')}>
             <ChromeIconButton
@@ -176,9 +177,13 @@ export function WindowChrome({
       </div>
 
       {/* Center: environment pill — absolutely positioned so it stays centered
-          regardless of how wide the left/right slots grow. */}
+          regardless of how wide the left/right slots grow. On a phone it takes
+          the room between them instead. */}
       <div
-        className="absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2"
+        className={cn(
+          'absolute left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2',
+          'max-sm:static max-sm:flex max-sm:min-w-0 max-sm:flex-1 max-sm:translate-none max-sm:justify-center max-sm:px-1'
+        )}
         style={region('no-drag')}
       >
         <EnvironmentQuickSwitch trigger={envPill} onOpenManager={handleOpenEnv} />

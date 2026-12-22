@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const networkConsoleProps = vi.hoisted(() => ({ last: null as Record<string, unknown> | null }));
@@ -11,6 +11,7 @@ vi.mock('@/features/http/components/NetworkConsole', () => ({
 
 import { type ConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import ConsoleDrawer from '../ConsoleDrawer';
+import { ConsoleToggle } from '../ConsoleToggle';
 
 const NOW = Date.UTC(2026, 0, 1, 12, 0, 0);
 
@@ -45,9 +46,9 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-describe('ConsoleDrawer collapsed summary', () => {
+describe('ConsoleToggle summary', () => {
   it('shows a zero total and no status classes when empty', () => {
-    render(<ConsoleDrawer />);
+    render(<ConsoleToggle />);
     expect(screen.getByText('0 total entries')).toBeInTheDocument();
     expect(screen.queryByText(/last:/)).toBeNull();
     expect(screen.queryByText(/ ok$/)).toBeNull();
@@ -57,7 +58,7 @@ describe('ConsoleDrawer collapsed summary', () => {
     useConsoleStore.setState({
       entries: [entry(201, 2_000), entry(200, 10_000), entry(302, 0), entry(404, 0), entry(0, 0)],
     });
-    render(<ConsoleDrawer />);
+    render(<ConsoleToggle />);
     expect(screen.getByText('5 total entries')).toBeInTheDocument();
     expect(screen.getByText('2 ok')).toBeInTheDocument();
     expect(screen.getByText('1 redirect')).toBeInTheDocument();
@@ -68,7 +69,7 @@ describe('ConsoleDrawer collapsed summary', () => {
 
   it('labels a network failure as ERR and omits zero classes', () => {
     useConsoleStore.setState({ entries: [entry(0, 30_000)] });
-    render(<ConsoleDrawer />);
+    render(<ConsoleToggle />);
     expect(screen.getByText(/last:/)).toHaveTextContent('last: ERR · 30s ago');
     expect(screen.queryByText('0 ok')).toBeNull();
     expect(screen.queryByText('0 redirect')).toBeNull();
@@ -80,24 +81,35 @@ describe('ConsoleDrawer collapsed summary', () => {
     [2 * 86_400_000, '2d ago'],
   ])('formats a %ims-old last entry as "%s"', (age, label) => {
     useConsoleStore.setState({ entries: [entry(200, age)] });
-    render(<ConsoleDrawer />);
+    render(<ConsoleToggle />);
     expect(screen.getByText(/last:/)).toHaveTextContent(`last: 200 · ${label}`);
   });
 
   it('maps gRPC status codes to HTTP-like classes', () => {
     useConsoleStore.setState({ entries: [entry(0, 0, 'grpc')] });
-    render(<ConsoleDrawer />);
+    render(<ConsoleToggle />);
     expect(screen.getByText('1 ok')).toBeInTheDocument();
   });
 
   it('expands on click into the NetworkConsole, forwarding only provided props', () => {
     const onClearScripts = vi.fn();
     const tests = [{ name: 't', passed: true }];
-    const { unmount } = render(<ConsoleDrawer tests={tests} onClearScripts={onClearScripts} />);
+    const { unmount } = render(
+      <>
+        <ConsoleDrawer tests={tests} onClearScripts={onClearScripts} />
+        <ConsoleToggle />
+      </>
+    );
+    expect(screen.queryByTestId('network-console')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: /Console/ }));
     expect(useConsoleStore.getState().isExpanded).toBe(true);
     expect(screen.getByTestId('network-console')).toBeInTheDocument();
     expect(networkConsoleProps.last).toEqual({ scriptLogs: [], tests, onClearScripts });
+    const toggle = screen.getByRole('button', { name: /Console/ });
+    expect(toggle).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(toggle);
+    expect(screen.queryByTestId('network-console')).toBeNull();
+    act(() => useConsoleStore.getState().setExpanded(true));
     unmount();
 
     render(<ConsoleDrawer />);

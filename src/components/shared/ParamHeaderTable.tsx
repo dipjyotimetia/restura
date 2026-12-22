@@ -213,7 +213,7 @@ export function ParamHeaderTable({
           <span
             key={col}
             className={cn(
-              'sp-label text-sp-11 text-sp-dim px-2 py-2 lowercase first-letter:uppercase',
+              'sp-label text-sp-11 text-sp-dim px-2 py-1.5 lowercase first-letter:uppercase',
               col === 'DESCRIPTION' && PARAM_DESCRIPTION_CELL
             )}
           >
@@ -309,7 +309,7 @@ export function ParamHeaderTable({
         <div
           className={cn(
             'flex flex-col p-3',
-            fill ? 'absolute inset-0 top-9 bottom-10 z-10' : 'border-t border-sp-line/50'
+            fill ? 'absolute inset-0 top-7 bottom-10 z-10' : 'border-t border-sp-line/50'
           )}
         >
           <textarea
@@ -336,7 +336,7 @@ export function ParamHeaderTable({
       )}
 
       {/* Footer — pinned */}
-      <div className="flex items-center justify-between px-3 py-2 border-t border-sp-line flex-none">
+      <div className="flex items-center justify-between px-3 py-1.5 border-t border-sp-line flex-none">
         {bulkText !== null ? (
           <div className="flex items-center gap-2">
             <Button size="sm" className="h-7" onClick={applyBulk}>

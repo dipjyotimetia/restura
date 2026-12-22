@@ -1,6 +1,7 @@
 import { Zap } from 'lucide-react';
 import { useMemo } from 'react';
 import { useShallow } from 'zustand/react/shallow';
+import { ConsoleToggle } from '@/components/shared/ConsoleToggle';
 import { EnvironmentQuickSwitch, envColorFor, ShortcutTooltip } from '@/components/shared/TopBar';
 import { Kbd } from '@/components/ui/spatial';
 import { modLabel } from '@/lib/shared/shortcuts';
@@ -15,6 +16,8 @@ interface StatusBarProps {
   // Falls back to the legacy `⌘K` keyboard-event dispatch so the bar still
   // works as a standalone surface during the migration window.
   onOpenCommandPalette?: () => void;
+  /** Show the console's summary and toggle (off on the welcome screen). */
+  showConsole?: boolean;
 }
 
 /**
@@ -29,9 +32,9 @@ function withAlpha(hex: string, alpha: number): string {
 }
 
 /**
- * Bottom status bar — 28px, hairline border-top, all mono 11.
+ * Bottom status bar — 28px, on the bare canvas.
  *
- * Left cluster:  env quick switch (same menu as the top-bar pill) · ⚡ + today's request count
+ * Left cluster:  env quick switch (same menu as the top-bar pill) · ⚡ + today's request count · console
  * Right cluster: version (when the build stamps one) · ⌘K Palette
  *
  * Heavy state (active env, history count) reads through Zustand selectors so
@@ -55,6 +58,7 @@ export function countToday(
 export default function StatusBar({
   onOpenCommandPalette,
   onOpenEnvironments,
+  showConsole = false,
 }: StatusBarProps = {}) {
   const { environments, activeEnvironmentId } = useEnvironmentStore(
     useShallow((s) => ({
@@ -101,10 +105,9 @@ export default function StatusBar({
       aria-label="Application status bar"
       className={cn(
         'flex items-center justify-between shrink-0 select-none',
-        'short:hidden h-7 overflow-hidden whitespace-nowrap',
+        'h-7 gap-3 overflow-hidden whitespace-nowrap px-3.5',
         'text-sp-muted text-sp-11'
       )}
-      style={{ padding: '0 16px' }}
     >
       {/* Left cluster */}
       <div className="flex items-center gap-3 min-w-0">
@@ -116,7 +119,7 @@ export default function StatusBar({
             <button
               type="button"
               aria-label={`Quick switch environment (current: ${envName})`}
-              className="flex h-5 items-center gap-2 min-w-0 rounded-sp-chip px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
+              className="flex h-5 items-center gap-2 min-w-0 max-sm:hidden rounded-sp-chip px-1 -mx-1 hover:bg-sp-hover focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent"
             >
               <span
                 aria-hidden="true"
@@ -134,7 +137,7 @@ export default function StatusBar({
           {`Environment: ${envName}`}
         </span>
 
-        <span className="text-sp-dim" aria-hidden="true">
+        <span className="text-sp-dim max-sm:hidden" aria-hidden="true">
           ·
         </span>
 
@@ -144,6 +147,15 @@ export default function StatusBar({
             {todayCount} {todayCount === 1 ? 'request' : 'requests'}
           </span>
         </div>
+
+        {showConsole && (
+          <>
+            <span className="text-sp-dim" aria-hidden="true">
+              ·
+            </span>
+            <ConsoleToggle />
+          </>
+        )}
       </div>
 
       {/* Right cluster */}
