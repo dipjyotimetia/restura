@@ -122,15 +122,10 @@ describe('MCP deadlines', () => {
 });
 
 describe('MCP with an env proxy', () => {
-  it('dispatches through the guarded default dispatcher', async () => {
-    // Only HTTPS_PROXY: undici routes an http:// URL direct, so the dial must
-    // still go through the guarded lookup.
-    vi.stubEnv('HTTPS_PROXY', 'http://127.0.0.1:9');
-    vi.stubEnv('HTTP_PROXY', '');
-    vi.stubEnv('http_proxy', '');
+  it('connects directly to this machine, which the proxy cannot reach', async () => {
+    for (const name of ['HTTP_PROXY', 'http_proxy']) vi.stubEnv(name, 'http://127.0.0.1:9');
     vi.stubEnv('NO_PROXY', '');
     vi.stubEnv('no_proxy', '');
-    const before = spy.guardedCalls;
     const url = await streamableServer();
     const session = await openCliMcpSession({
       url: `${url}/mcp`,
@@ -140,6 +135,23 @@ describe('MCP with an env proxy', () => {
       timeoutMs: 2000,
     });
     await session.close();
+  });
+
+  it('dispatches a proxied session through the guarded default dispatcher', async () => {
+    for (const name of ['HTTP_PROXY', 'http_proxy']) vi.stubEnv(name, 'http://127.0.0.1:9');
+    vi.stubEnv('NO_PROXY', '');
+    vi.stubEnv('no_proxy', '');
+    const before = spy.guardedCalls;
+    await expect(
+      openCliMcpSession({
+        url: 'http://mcp.corp.invalid/mcp',
+        transport: 'streamable-http',
+        headers: {},
+        allowLocalhost: true,
+        allowPrivateIps: false,
+        timeoutMs: 2000,
+      })
+    ).rejects.toThrow();
     expect(spy.guardedCalls).toBeGreaterThan(before);
   });
 });

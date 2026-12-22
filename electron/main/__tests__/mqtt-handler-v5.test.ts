@@ -235,7 +235,7 @@ describe('mqtt-handler — MQTT gap epic (#850)', () => {
       expect(FakeMqttClient.instances).toHaveLength(0);
     });
 
-    it('fails closed for any proxy on a WebSocket transport', async () => {
+    it('leaves name resolution to the proxy on a WebSocket transport', async () => {
       setExecutionPolicy({
         security: { allowLocalhost: true, allowPrivateIPs: false },
         proxy: { enabled: true, type: 'socks5', host: 'proxy', port: 1080, bypassList: [] },
@@ -248,8 +248,12 @@ describe('mqtt-handler — MQTT gap epic (#850)', () => {
         event,
         connect({ brokerUrl: 'ws://broker.example.com/mqtt' })
       );
-      expect(res.success).toBe(false);
-      expect(String(res.error)).toMatch(/WebSocket/);
+      expect(res.success).toBe(true);
+      const { wsOptions } = FakeMqttClient.instances[0]!.options as {
+        wsOptions: Record<string, unknown>;
+      };
+      expect(wsOptions.createConnection).toBeTypeOf('function');
+      expect(wsOptions).not.toHaveProperty('lookup');
     });
   });
 

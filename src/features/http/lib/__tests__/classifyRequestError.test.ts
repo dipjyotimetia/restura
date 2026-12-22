@@ -75,6 +75,27 @@ describe('classifyRequestError', () => {
     }
   });
 
+  it.each([
+    'Request failed: Proxy response (407) !== 200 when HTTP Tunneling',
+    'Request failed: Proxy Authentication Required (407)',
+    'Proxy authentication required (407) (it accepts NTLM). Check the username and password',
+    'Proxy request failed: Proxy CONNECT failed: HTTP/1.1 407 Proxy Authentication Required',
+    'Request failed: SOCKS5 authentication failed',
+  ])('asks for the proxy sign-in on %j', (body) => {
+    const desktop = classifyRequestError(fail(body), true);
+    expect(desktop?.title).toBe('Proxy sign-in required');
+    expect(desktop?.hint).toMatch(/Settings → Proxy.*not NTLM/);
+    expect(classifyRequestError(fail(body), false)?.hint).toMatch(/HTTPS_PROXY/);
+  });
+
+  it.each([
+    'Request failed: Proxy response (403) !== 200 when HTTP Tunneling',
+    'Proxy refused the connection (HTTP 502 to CONNECT)',
+    'SOCKS5 connection failed (code 2)',
+  ])('names the proxy, not the server, on %j', (body) => {
+    expect(classifyRequestError(fail(body), true)?.title).toBe('The proxy refused the connection');
+  });
+
   it('localhost hint is web-only', () => {
     expect(classifyRequestError(fail('Localhost URLs are not allowed'), false)?.hint).toMatch(
       /desktop app/

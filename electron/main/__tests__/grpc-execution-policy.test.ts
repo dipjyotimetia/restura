@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest';
+import { resolveGrpcDialAddress } from '../handlers/grpc-connect';
 import {
+  grpcTlsConfig,
   resolveGrpcExecutionPolicy,
   resolveGrpcReflectionExecutionPolicy,
 } from '../handlers/grpc-credentials';
@@ -76,6 +78,25 @@ describe('gRPC execution policy', () => {
     });
   });
 
+  it('inherits the Settings minimum TLS version and ciphers', () => {
+    setExecutionPolicy({
+      security: { allowLocalhost: true, allowPrivateIPs: false },
+      proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+      timeout: 45_000,
+      tls: {
+        verifySsl: true,
+        serverCipherOrder: true,
+        minTlsVersion: 'TLSv1.3',
+        cipherSuites: 'HIGH',
+      },
+      certificates: { clientCertificates: [], caCertificates: [] },
+    });
+    const expected = { serverCipherOrder: true, minTlsVersion: 'TLSv1.3', cipherSuites: 'HIGH' };
+    const url = 'grpcs://api.example.test';
+    expect(grpcTlsConfig(resolveGrpcExecutionPolicy({ url }))).toMatchObject(expected);
+    expect(grpcTlsConfig(resolveGrpcReflectionExecutionPolicy({ url }))).toMatchObject(expected);
+  });
+
   describe('Settings proxy', () => {
     const withProxy = (bypassList: string[] = []) =>
       setExecutionPolicy({
@@ -86,19 +107,26 @@ describe('gRPC execution policy', () => {
         certificates: { clientCertificates: [], caCertificates: [] },
       });
 
-    it('fails closed for unary/streaming and reflection when a proxy applies', () => {
+    it('dials through the proxy without resolving the name', async () => {
       withProxy();
-      expect(() => resolveGrpcExecutionPolicy({ url: 'grpcs://api.example.test' })).toThrow(
-        /Configured SOCKS5 proxy cannot be honored/
-      );
-      expect(() =>
-        resolveGrpcReflectionExecutionPolicy({ url: 'grpcs://api.example.test' })
-      ).toThrow(/Configured SOCKS5 proxy cannot be honored/);
+      await expect(resolveGrpcDialAddress('grpcs://no-such-host.invalid')).resolves.toMatchObject({
+        port: 443,
+        proxy: { type: 'socks5', host: 'proxy.test', port: 1080 },
+      });
     });
 
-    it('still dials hosts on the proxy bypass list', () => {
-      withProxy(['api.example.test']);
-      expect(() => resolveGrpcExecutionPolicy({ url: 'grpcs://api.example.test' })).not.toThrow();
+    it('still refuses blocked targets', async () => {
+      withProxy();
+      await expect(resolveGrpcDialAddress('grpc://169.254.169.254')).rejects.toThrow(/metadata/);
+    });
+
+    it('dials hosts on the proxy bypass list directly', async () => {
+      withProxy(['127.0.0.1']);
+      await expect(resolveGrpcDialAddress('grpc://127.0.0.1:50051')).resolves.toEqual({
+        port: 50051,
+        ip: '127.0.0.1',
+        family: 4,
+      });
     });
   });
 });

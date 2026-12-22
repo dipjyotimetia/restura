@@ -343,7 +343,7 @@ export function ProxySection() {
       <FieldGroup label="Authentication">
         <FieldRow
           label="Username"
-          hint="Leave blank for an unauthenticated proxy."
+          hint="Basic sign-in. Leave blank for a proxy without one; NTLM and Kerberos are not supported."
           control={
             <TextField
               mono
@@ -376,8 +376,8 @@ export function ProxySection() {
         <Floater radius="window" elevation="float" className="p-4 space-y-3">
           <p className="text-sp-11 text-sp-muted">
             Hosts that skip the proxy and connect directly. Supports wildcards like{' '}
-            <span className="font-mono">*.example.com</span> and{' '}
-            <span className="font-mono">192.168.*</span>.
+            <span className="font-mono">*.example.com</span> and address ranges like{' '}
+            <span className="font-mono">10.0.0.0/8</span>.
           </p>
           {bypassList.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

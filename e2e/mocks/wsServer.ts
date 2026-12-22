@@ -135,7 +135,7 @@ export async function startMockWsServer(
       const PONG_CAP = 32;
       ws.on('pong', (data) => {
         if (pongs.length >= PONG_CAP) return;
-        pongs.push(Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer));
+        pongs.push(data);
       });
       ws.on('message', (data, isBinary) => {
         const buf = Buffer.isBuffer(data) ? data : Buffer.from(data as ArrayBuffer);

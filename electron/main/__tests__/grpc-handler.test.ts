@@ -22,6 +22,7 @@ vi.mock('../security/external-secret-materializer', () => ({
 
 vi.mock('../handlers/grpc-credentials', () => ({
   resolveGrpcExecutionPolicy: (config: unknown) => config,
+  grpcTlsConfig: () => ({}),
 }));
 
 // Resolve handle ids deterministically so the gRPC auth merge is testable

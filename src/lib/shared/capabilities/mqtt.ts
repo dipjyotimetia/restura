@@ -15,7 +15,7 @@ export const MQTT_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'Same broker guard, DNS pinning and Settings TLS policy as mqtt:// / mqtts://; any configured proxy fails closed for WebSocket transports (SOCKS is honoured for mqtt:// / mqtts:// only)',
+      'Same broker guard, DNS pinning and Settings TLS policy as mqtt:// / mqtts://, and the same proxy',
   },
   'mqtt.binaryPayloads': {
     label: 'MQTT binary payloads (Text / JSON / Hex / Base64)',

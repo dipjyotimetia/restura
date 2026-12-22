@@ -1,4 +1,5 @@
 import { encodeBasicCredentials } from '../auth/basic-credentials';
+import { isAbortError } from './abort-error';
 import {
   applyAuth,
   inlineOnlySecretResolver,
@@ -469,8 +470,7 @@ export async function executeHttpProxy(
     if (err instanceof RedirectPolicyError) {
       return { ok: false, status: 400, payload: { error: err.message } };
     }
-    const isAbort =
-      controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    const isAbort = controller.signal.aborted || isAbortError(err);
     if (isAbort) {
       // A caller abort (Ctrl-C / cancel) is not a timeout: mirror the streaming path.
       if (options.signal?.aborted) {
@@ -682,8 +682,7 @@ export async function executeHttpProxyStreaming(
     if (options.signal?.aborted) {
       return { ok: false, status: 499, payload: { error: 'Request aborted' } };
     }
-    const isAbort =
-      controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    const isAbort = controller.signal.aborted || isAbortError(err);
     if (isAbort) {
       return {
         ok: false,

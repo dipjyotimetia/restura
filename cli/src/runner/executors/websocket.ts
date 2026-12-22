@@ -1,11 +1,13 @@
 import type { IncomingMessage } from 'node:http';
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
+import { type EnvProxy, resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { websocketUnsupportedAuthError } from '@shared/protocol/streaming-auth';
 import { validateURL } from '@shared/protocol/url-validation';
 import { parseHexBytes, WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
 import type { WebSocket } from 'ws';
 import type { LoadedRequest } from '../collectionLoader';
+import { explicitProxy, proxiedConnection } from '../envProxy';
 import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import { resolveVarsDeep } from '../varResolver';
 import { applyAuthHeaders, oauth2TokenOptions, resolveOAuth2Token } from './auth';
@@ -44,20 +46,12 @@ const CLOSE_GRACE_MS = 1000;
 /** `ws`'s error for an HTTP answer to the upgrade request that is not a 101. */
 const UNEXPECTED_RESPONSE_RE = /^Unexpected server response: (\d{3})\b/;
 
-/** Proxies already warned about, so a run warns once rather than per item. */
-const warnedProxies = new Set<string>();
-
 /**
- * `ws` cannot tunnel through an HTTP proxy without an agent dependency the CLI
- * does not ship, so `--proxy` is not applied to WebSocket handshakes. Say so
- * once on stderr instead of silently dialling direct.
+ * The proxy for this socket: `--proxy`, else the `HTTP(S)_PROXY` env vars. `ws`
+ * has no proxy support, so the handshake runs in a CONNECT tunnel we open.
  */
-function warnProxyIgnored(proxy: string): void {
-  if (warnedProxies.has(proxy)) return;
-  warnedProxies.add(proxy);
-  process.stderr.write(
-    '[restura] WARNING: --proxy is not applied to WebSocket items; they connect directly.\n'
-  );
+function socketProxy(url: URL, opts: ExecuteOptions): EnvProxy | undefined {
+  return opts.proxy ? explicitProxy(opts.proxy) : resolveNodeEnvProxy(url, process.env);
 }
 
 /** Run a saved WebSocket item: resolve its variables, then drive `executeWebSocket`. */
@@ -185,7 +179,14 @@ export async function executeWebSocket(
     };
   }
 
-  if (opts.proxy) warnProxyIgnored(opts.proxy);
+  const target = new URL(spec.url);
+  let proxy: EnvProxy | undefined;
+  try {
+    proxy = socketProxy(target, opts);
+  } catch (err) {
+    return refusedOutcome(err instanceof Error ? err.message : String(err));
+  }
+  const tlsOptions = tlsConnectOptions(opts.tls);
 
   const durationMs = opts.wsDurationMs ?? DEFAULT_DURATION_MS;
   const maxMessages = opts.wsMaxMessages;
@@ -201,7 +202,7 @@ export async function executeWebSocket(
   await new Promise<void>((resolve) => {
     const ws = new WebSocketCtor(spec.url, spec.protocols ?? [], {
       // --insecure / --ca / --client-cert / --client-key, as the other executors.
-      ...tlsConnectOptions(opts.tls),
+      ...tlsOptions,
       headers: spec.headers ?? {},
       handshakeTimeout: opts.timeoutMs,
       perMessageDeflate: spec.perMessageDeflate ?? true,
@@ -211,6 +212,10 @@ export async function executeWebSocket(
       // Validate every address the handshake actually dials (the string-level
       // validateURL above cannot see what a name resolves to).
       lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true),
+      // Through a proxy, the proxy resolves the target name.
+      ...(proxy
+        ? { createConnection: proxiedConnection(proxy, target, tlsOptions, opts.timeoutMs) }
+        : {}),
     });
     // `ws.close()` waits up to 30 s for the peer's close frame; a server that
     // never answers would stall the run, so force the socket down after a

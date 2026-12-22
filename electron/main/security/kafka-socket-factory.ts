@@ -1,8 +1,11 @@
 import * as dns from 'node:dns';
 import * as net from 'node:net';
+import type { Duplex } from 'node:stream';
 import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
 import { assertKafkaBrokersSafe } from './kafka-broker-guard';
 import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
+import { settingsProxyForUrl } from './policy-transport';
+import { openPlainProxyTunnel } from './proxy-tunnel';
 
 /**
  * Dial-time Kafka broker guard (ADR-0006). `@platformatic/kafka` calls its
@@ -13,6 +16,9 @@ import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
  * A/AAAA record of a host name through the lookup the socket dials with, so a
  * bootstrap broker cannot redirect the client to loopback, a private range or
  * the cloud metadata service, and the dial is pinned to the checked answer.
+ *
+ * A broker the Settings proxy applies to is dialled through it. The proxy
+ * resolves the name, so only the string-level guard runs here.
  */
 
 /** A connection the broker guard refused; carries the actionable reason. */
@@ -84,7 +90,7 @@ export function guardedKafkaLookup(
 export function guardedKafkaSocketFactory(
   policy: BrokerSecurityPolicy,
   lookup: KafkaDnsLookup = dns.lookup
-): (options: { host: string; port: number; signal?: AbortSignal }) => net.Socket {
+): (options: { host: string; port: number; signal?: AbortSignal }) => net.Socket | Promise<Duplex> {
   return ({ host, port, signal }) => {
     const bare = host.replace(/^\[(.*)\]$/, '$1');
     const hostPort = `${net.isIP(bare) === 6 ? `[${bare}]` : bare}:${port}`;
@@ -93,6 +99,8 @@ export function guardedKafkaSocketFactory(
     } catch (err) {
       throw refused(messageOf(err), err);
     }
+    const proxy = settingsProxyForUrl(new URL(`kafka://${hostPort}`));
+    if (proxy) return openPlainProxyTunnel(proxy, bare, port, signal);
     return net.connect({
       host: bare,
       port,

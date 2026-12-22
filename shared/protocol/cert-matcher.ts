@@ -34,9 +34,14 @@ interface Specificity {
   hostLength: number;
 }
 
+/** `URL.hostname` keeps IPv6 brackets; an entry may be written with or without. */
+function unbracket(host: string): string {
+  return host.replace(/^\[(.*)\]$/, '$1');
+}
+
 /** Normalise a host pattern to its bare suffix and whether it was a wildcard. */
 function classifyHost(pattern: string): { suffix: string; wildcard: boolean } {
-  const lower = pattern.trim().toLowerCase();
+  const lower = unbracket(pattern.trim().toLowerCase());
   if (lower.startsWith('*.')) return { suffix: lower.slice(2), wildcard: true };
   if (lower.startsWith('.')) return { suffix: lower.slice(1), wildcard: true };
   return { suffix: lower, wildcard: false };
@@ -44,7 +49,7 @@ function classifyHost(pattern: string): { suffix: string; wildcard: boolean } {
 
 function entryMatches(entry: HostScopedEntry, hostname: string, port: number): boolean {
   if (entry.port !== undefined && entry.port !== port) return false;
-  const host = hostname.toLowerCase();
+  const host = unbracket(hostname.toLowerCase());
   const { suffix, wildcard } = classifyHost(entry.host);
   if (!suffix) return false;
   if (wildcard) return host === suffix || host.endsWith(`.${suffix}`);

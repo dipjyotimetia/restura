@@ -29,7 +29,15 @@ export interface NodeDnsGuardOptions {
    * same as `validateURL`.
    */
   allowPrivateIPs?: boolean;
+  /**
+   * The operator's env proxy resolves this name, not this process. Company
+   * networks often resolve outside names only at the proxy, so a name unknown
+   * here passes (as no addresses); one that does resolve is still checked.
+   */
+  resolvedByProxy?: boolean;
 }
+
+const UNKNOWN_NAME_CODES = new Set(['ENOTFOUND', 'EAI_AGAIN', 'ENODATA']);
 
 /**
  * Resolve `hostname` and assert every returned address is permitted by the
@@ -75,6 +83,8 @@ export async function assertNodeHostnameSafe(
   try {
     records = await dns.lookup(hostname, { all: true });
   } catch (err) {
+    const code = (err as NodeJS.ErrnoException).code ?? '';
+    if (options.resolvedByProxy === true && UNKNOWN_NAME_CODES.has(code)) return [];
     throw new Error(
       `DNS lookup failed for ${hostname}: ${err instanceof Error ? err.message : String(err)}`
     );

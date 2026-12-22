@@ -9,7 +9,7 @@ import {
 } from '../ipc/ipc-validators';
 import { materializeExternalProtocolAuth } from '../security/external-secret-materializer';
 import { executeConnectReflection, resolveGrpcDialAddress } from './grpc-connect';
-import { resolveGrpcReflectionExecutionPolicy } from './grpc-credentials';
+import { grpcTlsConfig, resolveGrpcReflectionExecutionPolicy } from './grpc-credentials';
 import { sanitizeErrorMessage } from './grpc-handler';
 import { mergeMainSideAuth } from './grpc-metadata';
 import { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
@@ -32,7 +32,7 @@ export function parseTargetAddress(url: string): { address: string; useTls: bool
 }
 
 async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawReflectionResponse> {
-  let policyConfig: ReflectionIpcConfig & { timeout: number; verifySsl: boolean };
+  let policyConfig: ReturnType<typeof resolveGrpcReflectionExecutionPolicy<ReflectionIpcConfig>>;
   try {
     policyConfig = resolveGrpcReflectionExecutionPolicy(config);
   } catch (err) {
@@ -82,11 +82,7 @@ async function sendReflectionRequest(config: ReflectionIpcConfig): Promise<RawRe
     return await executeConnectReflection({
       url: urlWithScheme,
       dial,
-      tls: {
-        verifySsl: policyConfig.verifySsl,
-        clientCert: policyConfig.clientCert,
-        caCert: policyConfig.caCert,
-      },
+      tls: grpcTlsConfig(policyConfig),
       version,
       request: request as Record<string, unknown>,
       metadata,

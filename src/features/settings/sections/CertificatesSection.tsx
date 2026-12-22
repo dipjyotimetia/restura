@@ -150,8 +150,9 @@ export function CertificatesSection() {
         <p className="text-sp-11 text-warning flex items-start gap-1.5">
           <Info size={12} className="shrink-0 mt-0.5" aria-hidden="true" />
           <span>
-            A custom CA replaces the system trust store for Restura's outbound requests. Only add a
-            CA you trust.
+            Restura already trusts the certificates installed in this computer&rsquo;s system store.
+            A custom CA replaces that store for Restura&rsquo;s outbound requests, so only add one
+            you trust.
           </span>
         </p>
       </Floater>
@@ -315,7 +316,7 @@ function PerDomainCertificates() {
       <Floater radius="window" elevation="float" className="p-4 space-y-3">
         <p className="text-sp-11 text-sp-muted">
           Scope a custom CA to specific hosts. For a matched host this CA <em>replaces</em> the
-          default trust store for that request — it is not added to it, so include every root the
+          system trust store for that request — it is not added to it, so include every root the
           chain needs.
         </p>
         {caCerts.map((entry) => (

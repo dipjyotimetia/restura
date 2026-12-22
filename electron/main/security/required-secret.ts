@@ -45,6 +45,7 @@ export function proxyBasicToken(
   auth: { username?: string; password?: unknown } | undefined
 ): string | undefined {
   const password = requireSecretValueMain(auth?.password, 'Proxy password');
-  if (!auth?.username || !password) return undefined;
-  return `Basic ${Buffer.from(`${auth.username}:${password}`).toString('base64')}`;
+  // A username alone is a credential too (token-style proxy logins).
+  if (!auth?.username) return undefined;
+  return `Basic ${Buffer.from(`${auth.username}:${password ?? ''}`).toString('base64')}`;
 }

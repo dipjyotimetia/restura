@@ -23,7 +23,7 @@ import {
   resolveGrpcDialAddress,
   runConnectStream,
 } from './grpc-connect';
-import { type GrpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
+import { type GrpcTlsConfig, grpcTlsConfig, resolveGrpcExecutionPolicy } from './grpc-credentials';
 import { mergeMainSideAuth } from './grpc-metadata';
 import {
   estimateSize,
@@ -262,22 +262,15 @@ const removeActiveCall = (id: string, webContentsId: number, generation: symbol)
   }
 };
 
-// Pull the TLS trust / mTLS material out of a request config for the
-// connect-node transport builder (shared by the unary + streaming call paths).
-function tlsFromConfig(config: GrpcRequestConfig): GrpcTlsConfig {
-  return {
-    verifySsl: config.verifySsl,
-    clientCert: config.clientCert,
-    caCert: config.caCert,
-  };
-}
+/** A request with the policy's TLS settings folded in. */
+type ResolvedGrpcConfig = GrpcRequestConfig & GrpcTlsConfig;
 
 // connect-node call args (unary / streaming) from a config + its SSRF-validated dial.
-function toConnectArgs(config: GrpcRequestConfig, dial: PinnedDial, timeoutMs = config.timeoutMs) {
+function toConnectArgs(config: ResolvedGrpcConfig, dial: PinnedDial, timeoutMs = config.timeoutMs) {
   return {
     url: config.url,
     dial,
-    tls: tlsFromConfig(config),
+    tls: grpcTlsConfig(config),
     service: config.service,
     method: config.method,
     descriptors: config.descriptors,
@@ -297,7 +290,7 @@ async function makeGrpcRequest(
   config: GrpcRequestConfig,
   signal?: AbortSignal
 ): Promise<GrpcResponse> {
-  let policyConfig: GrpcRequestConfig;
+  let policyConfig: ResolvedGrpcConfig;
   try {
     policyConfig = resolveGrpcExecutionPolicy(config);
   } catch (err) {
@@ -483,7 +476,7 @@ export function registerGrpcHandlerIPC(onComplete?: (entry: LogEntry) => void): 
           return;
         }
 
-        let policyConfig: GrpcRequestConfig;
+        let policyConfig: ResolvedGrpcConfig;
         try {
           policyConfig = resolveGrpcExecutionPolicy(config);
         } catch (err) {

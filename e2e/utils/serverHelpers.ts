@@ -56,12 +56,13 @@ export async function bindLocalhost(
  * host NSS module (e.g. nss-myhostname) that minimal containers/CI images often
  * lack — there `getaddrinfo('upstream.localhost')` returns ENOTFOUND. The mock
  * proxies forward to such hostnames, so they resolve them here instead of
- * trusting the host resolver, keeping the e2e self-contained. A non-localhost
- * host is returned unchanged.
+ * trusting the host resolver, keeping the e2e self-contained. `*.test` (reserved,
+ * RFC 6761) maps to loopback too: a name only the proxy can resolve, like an
+ * internal host behind a company proxy. Any other host is returned unchanged.
  */
 export function loopbackHost(host: string): string {
   const h = host.toLowerCase();
-  return h === 'localhost' || h.endsWith('.localhost') ? '127.0.0.1' : host;
+  return h === 'localhost' || h.endsWith('.localhost') || h.endsWith('.test') ? '127.0.0.1' : host;
 }
 
 export function closeServer(server: CloseableServer): Promise<void> {

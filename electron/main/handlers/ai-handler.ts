@@ -31,8 +31,8 @@ import {
 } from '../ipc/ipc-validators';
 import { StreamRegistry } from '../ipc/stream-registry';
 import { smithyAwsRequestSigner } from '../security/aws-sigv4-smithy';
-import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import { resolveSecretHandle } from '../security/secret-handle-store';
+import { createServiceFetch } from '../security/service-fetch';
 import { makeFetchFetcher } from './fetch-fetcher';
 
 const log = createLogger('ai');
@@ -71,14 +71,11 @@ function streamRegistryKey(webContentsId: number, streamId: string): string {
  */
 async function buildSafeFetcher(provider: Provider, baseUrlOverride?: string): Promise<Fetcher> {
   const local = isLocalProvider(provider);
-  const pinned = await resolveSafeAddress(resolveBaseUrl(provider, baseUrlOverride), {
+  const service = await createServiceFetch(resolveBaseUrl(provider, baseUrlOverride), {
     allowLocalhost: local,
     ...(local ? { localRuntime: true } : {}),
   });
-  return makeFetchFetcher({
-    redirect: 'manual',
-    fetchImpl: createPinnedFetch(pinned.host, pinned.ip),
-  });
+  return makeFetchFetcher({ redirect: 'manual', fetchImpl: service.fetch });
 }
 
 async function resolveSecretFn(handleId: string): Promise<string | undefined> {

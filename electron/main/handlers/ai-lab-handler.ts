@@ -45,8 +45,8 @@ import {
 import { StreamRegistry } from '../ipc/stream-registry';
 import { createAgentTelemetryService } from '../lifecycle/agent-telemetry';
 import { smithyAwsRequestSigner } from '../security/aws-sigv4-smithy';
-import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import { resolveSecretHandle } from '../security/secret-handle-store';
+import { createServiceFetch } from '../security/service-fetch';
 import { makeFetchFetcher } from './fetch-fetcher';
 
 const log = createLogger('ai-lab');
@@ -199,18 +199,16 @@ export async function buildSafeFetcher(
   // Local kinds use the local-runtime address policy (loopback + RFC1918, no
   // link-local/metadata, same for literals and resolved hostnames), independent
   // of the Settings -> Security toggles; cloud kinds keep the strict guard.
-  const pinned = await resolveSafeAddress(resolveBaseUrl(provider, baseUrlOverride), {
+  const service = await createServiceFetch(resolveBaseUrl(provider, baseUrlOverride), {
     allowLocalhost: local,
     ...(local ? { localRuntime: true } : {}),
   });
   return {
-    fetcher: makeFetchFetcher({
-      redirect: 'manual',
-      fetchImpl: createPinnedFetch(pinned.host, pinned.ip),
-    }),
+    fetcher: makeFetchFetcher({ redirect: 'manual', fetchImpl: service.fetch }),
     // The address actually dialled: the secret check keys off this, so there is
-    // no second lookup between the decision and the connection.
-    resolvedAddress: pinned.ip,
+    // no second lookup between the decision and the connection. Through a proxy
+    // it is unknown, which the check treats as remote.
+    resolvedAddress: service.ip ?? '',
   };
 }
 

@@ -9,10 +9,17 @@ import type {
   TelemetryCredentialRef,
 } from '@shared/agent-lab/telemetry-config';
 import { isLoopbackAddress } from '@shared/protocol/url-validation';
+import { activeProxy, assertProxiedUrlAllowed, tunnelTarget } from '../security/policy-transport';
+import { createProxiedAgent } from '../security/proxy-tunnel';
 import { createPinnedLookup, resolveSafeAddress, type SafeAddress } from '../security/safe-connect';
+import { resolveServiceTransport } from '../security/service-fetch';
 
 const INSTRUMENTATION_SCOPE = 'restura.agent-lab';
 const MAX_PENDING_DELIVERIES = 50;
+
+type OtlpAgentOptions = NonNullable<
+  ConstructorParameters<typeof OTLPTraceExporter>[0]
+>['httpAgentOptions'];
 
 export type TelemetryDeliveryStatus = 'disabled' | 'queued' | 'sent' | 'failed';
 
@@ -145,20 +152,36 @@ export async function pinTelemetryEndpoint(endpoint: string): Promise<SafeAddres
   });
 }
 
+/** The collector's transport: the Settings proxy, or a direct pinned dial. */
+async function otlpAgentOptions(endpoint: string): Promise<OtlpAgentOptions> {
+  // A collector on this machine is never behind the proxy.
+  if (isLoopbackAddress(new URL(endpoint).hostname)) {
+    const pinned = await pinTelemetryEndpoint(endpoint);
+    return { lookup: createPinnedLookup(pinned.host, pinned.ip) };
+  }
+  const { transport, tlsOptions } = resolveServiceTransport(endpoint);
+  const proxy = activeProxy(transport);
+  if (proxy) {
+    assertProxiedUrlAllowed(endpoint, { allowLocalhost: false });
+    return () => createProxiedAgent(proxy, tunnelTarget(endpoint), tlsOptions);
+  }
+  const pinned = await pinTelemetryEndpoint(endpoint);
+  return { ...tlsOptions, lookup: createPinnedLookup(pinned.host, pinned.ip) };
+}
+
 async function createSpanProcessor(
   config: AgentTelemetryConfig,
   credentialResolver: (ref: TelemetryCredentialRef) => Promise<string>
 ) {
   // Guard + pin before anything can connect. The pipeline is cached per config,
   // so the pinned address lives as long as the pipeline.
-  const pinned = await pinTelemetryEndpoint(
-    config.target === 'langfuse' ? config.baseUrl : config.endpoint
-  );
   if (config.target === 'langfuse') {
+    await pinTelemetryEndpoint(config.baseUrl);
     // This target gets the pre-flight DNS validation but not the connect pin. A
     // pinned exporter can be passed via LangfuseSpanProcessor's `exporter`
     // param, but a custom exporter bypasses Langfuse's OTLP batch byte limit
-    // and would have to enforce it itself, so it is not wired.
+    // and would have to enforce it itself, so it is not wired. For the same
+    // reason this target does not use the Settings proxy.
     const [publicKey, secretKey] = await Promise.all([
       credentialResolver(config.publicKey),
       credentialResolver(config.secretKey),
@@ -181,7 +204,7 @@ async function createSpanProcessor(
     new OTLPTraceExporter({
       url: config.endpoint,
       headers,
-      httpAgentOptions: { lookup: createPinnedLookup(pinned.host, pinned.ip) },
+      httpAgentOptions: await otlpAgentOptions(config.endpoint),
     })
   );
 }

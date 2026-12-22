@@ -24,7 +24,8 @@
 
 import { Buffer } from 'node:buffer';
 import type { LookupAddress } from 'node:dns';
-import type { LookupFunction } from 'node:net';
+import type { createConnection, LookupFunction } from 'node:net';
+import { type EnvProxy, resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { sanitizeRequestHeaders } from '@shared/protocol/header-policy';
 import { validateWsUrl } from '@shared/protocol/websocket-proxy';
 import { WS_MAX_FRAME_BYTES } from '@shared/protocol/ws-frame';
@@ -35,12 +36,14 @@ import type { WebSocketHandler, WorkerHonoEnv } from '../adapters';
 import type { Env } from '../env';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from '../shared/dns-guard-node';
 import { isLocalDevBypass, allowPrivateIPs as readAllowPrivateIPs } from '../shared/env';
+import { openEnvProxyTunnel } from '../shared/tcp-proxy-node';
 import { closeReason, errorText, relayCloseCode } from '../shared/ws-relay';
 import { consumeTicket } from './ws-ticket';
 
 const MAX_FRAME_BYTES = WS_MAX_FRAME_BYTES;
 /** Cap on client frames buffered before the upstream is open (DNS check + dial). */
 const MAX_QUEUED_BYTES = 4 * 1024 * 1024;
+const PROXY_TUNNEL_TIMEOUT_MS = 30_000;
 const TEXT_ENCODER = new TextEncoder();
 
 // `@hono/node-ws`'s upgradeWebSocket return signature varies across versions.
@@ -93,6 +96,16 @@ function pinnedLookup(host: string, pinned: LookupAddress): LookupFunction {
     if (options.all) callback(null, [pinned]);
     else callback(null, pinned.address, pinned.family);
   };
+}
+
+function tunnelConnection(proxy: EnvProxy, target: URL): typeof createConnection {
+  return ((_options: unknown, callback: (error: Error | null, socket?: unknown) => void) => {
+    openEnvProxyTunnel(proxy, target, AbortSignal.timeout(PROXY_TUNNEL_TIMEOUT_MS)).then(
+      (socket) => callback(null, socket),
+      (error: Error) => callback(error)
+    );
+    return undefined;
+  }) as unknown as typeof createConnection;
 }
 
 export function createNodeWebsocketHandler(
@@ -165,14 +178,21 @@ export function createNodeWebsocketHandler(
         return;
       }
       let pinned: LookupAddress | undefined;
+      // HTTP(S)_PROXY: `ws` has no proxy support, so the handshake runs inside a
+      // tunnel we open, and the proxy resolves the name.
+      let proxy: EnvProxy | undefined;
       try {
-        [pinned] = await assertNodeHostnameSafe(upstreamHostname, perRequestDnsGuard);
+        proxy = resolveNodeEnvProxy(new URL(spec.target), process.env);
+        [pinned] = await assertNodeHostnameSafe(upstreamHostname, {
+          ...perRequestDnsGuard,
+          resolvedByProxy: proxy !== undefined,
+        });
       } catch (err) {
         closeBoth(1008, `Upstream DNS guard failed: ${errorText(err)}`);
         return;
       }
       if (closed) return;
-      if (!pinned) {
+      if (!pinned && !proxy) {
         closeBoth(1008, `Upstream DNS guard failed: no address for ${upstreamHostname}`);
         return;
       }
@@ -193,7 +213,11 @@ export function createNodeWebsocketHandler(
           maxPayload: MAX_FRAME_BYTES,
           // Dial the address the guard validated: a second resolution here
           // would reopen the DNS-rebinding window. Host/SNI keep the name.
-          lookup: pinnedLookup(upstreamHostname, pinned),
+          ...(proxy
+            ? { createConnection: tunnelConnection(proxy, new URL(spec.target)) }
+            : pinned
+              ? { lookup: pinnedLookup(upstreamHostname, pinned) }
+              : {}),
         });
       } catch (err) {
         closeBoth(1011, `Upstream connect failed: ${errorText(err)}`);
@@ -231,8 +255,12 @@ export function createNodeWebsocketHandler(
         closed = true;
         closeClient(code, reason.toString());
       });
-      upstream.on('error', () => {
-        closeBoth(1011, 'Upstream error');
+      upstream.on('error', (err) => {
+        // Only the proxy's refusal is named: other text could map the network.
+        closeBoth(
+          1011,
+          err.message.startsWith('Proxy CONNECT failed') ? err.message : 'Upstream error'
+        );
       });
     };
 

@@ -4,18 +4,15 @@ import {
   SSEClientTransport,
   StreamableHTTPClientTransport,
 } from '@modelcontextprotocol/client';
+import { findProxyRefusal, isAbortError } from '@shared/protocol/abort-error';
+import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import type { JsonRpcError } from '@shared/protocol/mcp-proxy';
 import type { McpRunReplyInput } from '@shared/protocol/mcp-run';
 import { Agent, type Dispatcher, fetch as undiciFetch } from 'undici';
 import { z } from 'zod';
 import { version } from '../../package.json';
 import { TransportFailureError } from './executors/failure.js';
-import {
-  configuredProxyEnvironment,
-  createPinnedLookup,
-  isNoProxyDestination,
-  resolvePinnedMcpAddress,
-} from './pinnedMcpFetch.js';
+import { createPinnedLookup, resolvePinnedMcpAddress } from './pinnedMcpFetch.js';
 import { guardedDefaultDispatcher, type TlsOptions, tlsConnectOptions } from './undiciFetcher.js';
 
 /**
@@ -129,7 +126,13 @@ export function createGuardedMcpFetch(
   const guarded = (async (input, init) => {
     if (disposed) throw new DOMException('MCP session disposed', 'AbortError');
     const rawUrl = typeof input === 'string' || input instanceof URL ? input.toString() : input.url;
-    let address: Awaited<ReturnType<typeof resolvePinnedMcpAddress>>;
+    // Behind a proxy (explicit --proxy, or HTTP(S)_PROXY) the proxy resolves the
+    // origin, so pinning is impossible and only the pre-flight check applies.
+    // Otherwise dial ONLY the validated IP (no second DNS lookup), keeping the
+    // hostname for SNI/Host.
+    const viaProxy =
+      Boolean(options.proxy) || resolveNodeEnvProxy(new URL(rawUrl), process.env) !== undefined;
+    let address: Awaited<ReturnType<typeof resolvePinnedMcpAddress>> | undefined;
     try {
       address = await resolvePinnedMcpAddress(
         rawUrl,
@@ -139,27 +142,20 @@ export function createGuardedMcpFetch(
     } catch (err) {
       // A DNS failure is "no answer" (as on the HTTP path); a guard rejection is not.
       if (!isDnsLookupFailure(err)) throw err;
-      transportFailed = true;
-      throw new TransportFailureError(err);
+      // Company networks often resolve outside names only at the proxy.
+      if (!viaProxy) {
+        transportFailed = true;
+        throw new TransportFailureError(err);
+      }
     }
-    // Behind a proxy (explicit --proxy, or HTTP(S)_PROXY with no custom
-    // dispatcher) the proxy resolves the origin, so pinning is impossible and
-    // only the pre-flight check above applies. Otherwise dial ONLY the
-    // validated IP (no second DNS lookup), keeping the hostname for SNI/Host.
-    const viaProxy =
-      Boolean(options.proxy) ||
-      (!options.dispatcher &&
-        Boolean(configuredProxyEnvironment()) &&
-        !isNoProxyDestination(rawUrl));
     // The env-proxy branch uses the guarded default dispatcher, not undici's
-    // global one: undici still routes some destinations direct (an http://
-    // URL with only HTTPS_PROXY set, NO_PROXY entries it parses differently
-    // from `isNoProxyDestination`), and those direct dials must re-check
+    // global one: a destination undici routes direct must still re-check
     // every resolved address instead of trusting the pre-flight lookup.
-    const dispatcher = viaProxy
-      ? (options.dispatcher ??
-        guardedDefaultDispatcher(options.allowLocalhost, options.allowPrivateIps === true))
-      : agentFor(address.host, address.ip);
+    const dispatcher =
+      viaProxy || !address
+        ? (options.dispatcher ??
+          guardedDefaultDispatcher(options.allowLocalhost, options.allowPrivateIps === true))
+        : agentFor(address.host, address.ip);
     let response: Awaited<ReturnType<typeof undiciFetch>>;
     try {
       response = await undiciFetch(rawUrl, {
@@ -171,9 +167,9 @@ export function createGuardedMcpFetch(
       // No response at all (refused / reset / TLS): tagged so the executor can
       // report a transport failure. Aborts stay as they are — the SDK's own
       // timeout and close paths recognise them by name.
-      if (err instanceof Error && err.name === 'AbortError') throw err;
+      if (isAbortError(err)) throw err;
       transportFailed = true;
-      throw new TransportFailureError(err);
+      throw new TransportFailureError(findProxyRefusal(err) ?? err);
     }
     if (response.status >= 300 && response.status < 400) {
       await response.body?.cancel();

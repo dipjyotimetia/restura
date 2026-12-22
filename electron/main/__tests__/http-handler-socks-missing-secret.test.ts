@@ -17,7 +17,7 @@ vi.mock('../security/secret-handle-store', () => ({
   },
 }));
 
-import { openSocksSocket } from '../handlers/http-secure-connection';
+import { openSocksSocket } from '../security/socks-tunnel';
 
 let server: Server;
 let port: number;

@@ -9,28 +9,34 @@ Proxy and TLS controls work in the **desktop app**. A browser and the Cloudflare
 
 ## Proxy
 
-**Settings → Proxy** sets an outbound proxy for all requests:
+**Settings → Proxy** sets an outbound proxy for every protocol: HTTP, GraphQL, SSE, WebSocket, Socket.IO, MCP, gRPC, Kafka (with its Schema Registry) and MQTT. AI providers, S3 collection sync and OTLP telemetry use it too.
+
 
 - **Enable proxy**, with the **Type** (HTTP, HTTPS, SOCKS4 or SOCKS5), **Host** and **Port**. HTTP(S) proxies tunnel with CONNECT; SOCKS opens a raw TCP tunnel.
-- **Username** and **Password** for proxy authentication.
-- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work.
+- **Username** and **Password** for proxy sign-in. Only Basic (HTTP and HTTPS proxies) and username/password (SOCKS5) are supported, not NTLM, Kerberos or Negotiate.
+- A **Bypass list** of hosts that connect directly. Wildcards such as `*.example.com` and `192.168.*` work, and so do IPv4 ranges such as `10.0.0.0/8` for hosts given as an address.
 
 A single request can override this: in the request's **Settings**, turn on the settings override and then **Enable proxy** with its own host and port.
 
-When no proxy is configured, desktop falls back to the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables. Only `http://` and `https://` proxies are taken from the environment. A `socks4://` or `socks5://` value there fails the request with an explicit error: configure SOCKS in Settings instead, or exclude the host with `NO_PROXY`.
+When no proxy is configured, desktop falls back to the `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` environment variables for every protocol. A desktop app opened from the Dock or Start menu usually does not see variables set in a shell profile, so prefer Settings. Only `http://` and `https://` proxies are taken from the environment. A `socks4://` or `socks5://` value there fails the request with an explicit error: configure SOCKS in Settings instead, or exclude the host with `NO_PROXY`.
 
 Notes:
 
 - **PAC scripts are not supported.** Proxy auto-config is not wired end to end: the proxy type cannot select a PAC script and the script is never loaded. It is marked unsupported until that lands.
-- gRPC on desktop dials the DNS-pinned address directly, so a proxy that applies to the target fails closed with "Configured … proxy cannot be honored" instead of being bypassed.
-- For WebSocket transports a configured proxy also fails closed.
+- **The proxy resolves names.** A host that only the proxy can look up works, and the private-address check runs on the address or name you typed, not on what the proxy resolves.
+- **Your proxy must allow the port.** Everything except plain HTTP is tunnelled with CONNECT, and many company proxies allow CONNECT to port 443 only. Kafka (9092 to 9095) and MQTT (1883, 8883) then need a rule on the proxy, or the bypass list. MQTT over `wss://` on 443 usually works without one.
+- **HTTPS proxies are always verified**, even with **Verify SSL certificates** off. If a private authority signed the proxy's certificate, add it as the custom CA or install it on the computer.
+- Kafka also tunnels to every broker address the cluster advertises, so the proxy must be able to reach those names.
+- Langfuse telemetry and the AWS, Azure and Google secret stores connect without this proxy.
 
 ## Certificates
+
+Restura trusts the certificates installed in the computer's system store as well as the public authorities it ships with. A root that your company installs on every machine, including one used for TLS inspection, needs no setup. Restart Restura after a new one is installed.
 
 **Settings → Certificates** covers the TLS trust and identity of your requests:
 
 - **Client certificate (mTLS)** as PEM (certificate plus private key, with an optional key passphrase) or PFX/PKCS#12 (`.p12` / `.pfx` file with a passphrase). It is kept in the desktop app's encrypted settings store. Web and self-host disable client-certificate entry and never store the private key, bundle or passphrase.
-- **Custom CA certificate**, a PEM file or pasted text, for servers signed by a private authority.
+- **Custom CA certificate**, a PEM file or pasted text, for servers signed by a private authority. It replaces the system and built-in authorities for your requests. For AI providers, S3 sync and telemetry it is added to them, and their certificates are always verified.
 - **Per-domain client certificates** and **per-domain CA certificates**. For a matched host the most specific entry wins (an exact host beats `*.wildcard`), and a per-domain client certificate takes precedence over the global one. A per-domain CA replaces the default trust store for that host rather than adding to it, so include every root the chain needs.
 
 ## Per-request TLS settings
@@ -48,9 +54,10 @@ Separately, desktop prefers the post-quantum hybrid key exchange `X25519MLKEM768
 
 ## Other platforms and the CLI
 
-- **Web and self-host:** proxy, client certificates, custom CA, minimum TLS version, cipher suites and verify-off are not applied. The request connects as the browser or the Worker would.
-- **CLI:** `restura run` takes the global TLS flags (`--client-cert`, `--client-key`, `--insecure`, `--proxy`) and also applies an HTTP or GraphQL request's own `verifySsl`, `caCert`, `clientCert`, `minTlsVersion`, `cipherSuites`, `serverCipherOrder` and HTTP(S) `proxy` on a dedicated connection. A request-level proxy replaces `--proxy` for that request. The CLI refuses, rather than sends differently, a SOCKS proxy or a client-certificate passphrase or proxy password held in the desktop keychain. See [Per-request TLS and proxy](/reference/cli/) in the CLI reference for the full rules.
+- **Web:** proxy, client certificates, custom CA, minimum TLS version, cipher suites and verify-off are not applied. The request connects as the browser or the Worker would.
+- **Self-host:** the server applies its own `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` to HTTP, SSE, MCP, gRPC and WebSocket, and trusts a private CA through `NODE_EXTRA_CA_CERTS`. The settings on this page are not applied.
+- **CLI:** `restura run` takes the global TLS flags (`--ca`, `--client-cert`, `--client-key`, `--insecure`, `--proxy`) and also applies an HTTP or GraphQL request's own `verifySsl`, `caCert`, `clientCert`, `minTlsVersion`, `cipherSuites`, `serverCipherOrder` and HTTP(S) `proxy` on a dedicated connection. A request-level proxy replaces `--proxy` for that request. Without either, `HTTP_PROXY`, `HTTPS_PROXY` and `NO_PROXY` apply to every protocol it runs. The CLI refuses, rather than sends differently, a SOCKS proxy or a client-certificate passphrase or proxy password held in the desktop keychain. See [Per-request TLS and proxy](/reference/cli/) in the CLI reference for the full rules.
 
 <Aside type="note">
-Other protocols on desktop (Kafka Schema Registry over HTTPS, MQTT, WebSocket) use the same Settings TLS policy: custom CA, client certificate and verify toggle. Check the capability table for each protocol before relying on a proxy.
+Other protocols on desktop (Kafka Schema Registry over HTTPS, MQTT, WebSocket) use the same Settings TLS policy: custom CA, client certificate and verify toggle.
 </Aside>

@@ -18,16 +18,12 @@ import {
 import { StreamRegistry } from '../ipc/stream-registry';
 import { getExecutionPolicy } from '../security/execution-policy';
 import {
-  assertPinnedFetchCanHonorPolicy,
   createClosablePolicyPinnedFetch,
   type PolicyTransportConfig,
+  resolvePolicyAddress,
   resolvePolicyTransport,
 } from '../security/policy-transport';
-import {
-  type ClosablePinnedFetch,
-  resolveSafeAddress,
-  type SafeAddress,
-} from '../security/safe-connect';
+import type { ClosablePinnedFetch, SafeAddress } from '../security/safe-connect';
 import {
   materializeStreamingAuth,
   needsWsHandshakeMaterialization,
@@ -101,14 +97,14 @@ const connections = new StreamRegistry<ActiveSse, SseClaimFields>({
 function createSseHopTransport(
   config: PolicyTransportConfig,
   policyConfig: PolicyTransportConfig,
-  pinned: SafeAddress
+  pinned: SafeAddress | undefined
 ): { fetcher: Fetcher; close: () => void } {
   // One pinned fetch (one undici Agent) per origin: same-origin hops and
   // every request of the stream reuse it instead of allocating a pool per hop.
   // `close` releases every Agent once the stream ends, fails or is aborted.
   const byOrigin = new Map<string, Fetcher>();
   const pools: ClosablePinnedFetch[] = [];
-  const fetcherFor = (policy: PolicyTransportConfig, address: SafeAddress): Fetcher => {
+  const fetcherFor = (policy: PolicyTransportConfig, address: SafeAddress | undefined): Fetcher => {
     const pool = createClosablePolicyPinnedFetch(policy, address);
     pools.push(pool);
     return makeFetchFetcher({ redirect: 'manual', fetchImpl: pool.fetch });
@@ -120,7 +116,9 @@ function createSseHopTransport(
       let fetcher = byOrigin.get(origin);
       if (!fetcher) {
         const hopPolicy = resolveSseExecutionPolicy({ ...config, url: req.url });
-        const hopAddress = await resolveSafeAddress(req.url, { ...getExecutionPolicy().security });
+        const hopAddress = await resolvePolicyAddress(hopPolicy, {
+          ...getExecutionPolicy().security,
+        });
         fetcher = fetcherFor(hopPolicy, hopAddress);
         byOrigin.set(origin, fetcher);
       }
@@ -227,7 +225,6 @@ export function registerSseHandlerIPC(): void {
     let policyConfig: ReturnType<typeof resolveSseExecutionPolicy>;
     try {
       policyConfig = resolveSseExecutionPolicy(config);
-      assertPinnedFetchCanHonorPolicy(policyConfig);
     } catch (err) {
       return {
         success: false,
@@ -287,7 +284,6 @@ export function registerSseHandlerIPC(): void {
         if (!connections.isClaimLive(claim)) return { success: false, error: 'Not connected' };
         try {
           policyConfig = resolveSseExecutionPolicy(config);
-          assertPinnedFetchCanHonorPolicy(policyConfig);
         } catch (err) {
           return {
             success: false,
@@ -299,9 +295,9 @@ export function registerSseHandlerIPC(): void {
       // Resolve + validate once, then PIN the connection to that IP (closes the
       // DNS-rebind window a pre-flight-only check leaves open). createPinnedFetch
       // keeps SNI + Host header on the original hostname for TLS correctness.
-      let pinned: Awaited<ReturnType<typeof resolveSafeAddress>>;
+      let pinned: SafeAddress | undefined;
       try {
-        pinned = await resolveSafeAddress(policyConfig.url, { ...getExecutionPolicy().security });
+        pinned = await resolvePolicyAddress(policyConfig, { ...getExecutionPolicy().security });
       } catch (err) {
         return {
           success: false,

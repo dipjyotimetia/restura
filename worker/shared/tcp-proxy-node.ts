@@ -29,6 +29,7 @@ import net from 'node:net';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
+import type { EnvProxy } from '@shared/protocol/env-proxy';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
 import {
@@ -265,7 +266,9 @@ function upgradeToTls(
     if (signal.aborted) return reject(new Error('Aborted'));
     const tlsSocket = tls.connect({
       socket,
-      servername: expectedServerHostname,
+      host: expectedServerHostname,
+      // An IP address is not a valid SNI name; `host` still checks its certificate.
+      ...(net.isIP(expectedServerHostname) ? {} : { servername: expectedServerHostname }),
       // Trust the system CA bundle by default. Enterprises with internal CAs
       // can supply NODE_EXTRA_CA_CERTS at process startup.
     });
@@ -371,6 +374,39 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
       tlsSocket.destroy();
     }
   };
+}
+
+/**
+ * A CONNECT tunnel to `target` through the operator's env proxy, TLS included
+ * for `wss:`. The proxy host comes from the server's environment, so unlike the
+ * per-request proxies above it is trusted and may be on a private address.
+ */
+export async function openEnvProxyTunnel(
+  proxy: EnvProxy,
+  target: URL,
+  signal: AbortSignal
+): Promise<net.Socket> {
+  const secure = target.protocol === 'wss:';
+  const authority = `${target.hostname}:${target.port || (secure ? 443 : 80)}`;
+  const proxyHost = proxy.host.replace(/^\[(.*)\]$/, '$1');
+  let socket = await connectTcp(proxyHost, proxy.port, signal);
+  try {
+    if (proxy.type === 'https') socket = await upgradeToTls(socket, proxyHost, signal);
+    socket.write(
+      `CONNECT ${authority} HTTP/1.1\r\nHost: ${authority}\r\n` +
+        `${buildProxyAuthHeader(proxy.auth)}\r\n`
+    );
+    const { statusLine } = await readConnectResponse(socket, signal);
+    if (parseStatusCode(statusLine) !== 200) {
+      throw new Error(`Proxy CONNECT failed: ${statusLine}`);
+    }
+    return secure
+      ? await upgradeToTls(socket, target.hostname.replace(/^\[(.*)\]$/, '$1'), signal)
+      : socket;
+  } catch (err) {
+    socket.destroy();
+    throw err;
+  }
 }
 
 export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {

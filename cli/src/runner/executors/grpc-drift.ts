@@ -75,11 +75,6 @@ export async function checkGrpcSchemaDrift(
   // As in the app: only a reflected snapshot is compared; an uploaded schema
   // (a .proto, or a named descriptor set) is the user's own source of truth.
   if (!mode || !req.schema || isUploadedSnapshot(req.schema)) return undefined;
-  if (opts.proxy) {
-    return errorCheck(
-      'Schema drift is checked with server reflection over HTTP/2, which --proxy cannot carry.'
-    );
-  }
   let saved: ReturnType<typeof registryFromSnapshot>;
   try {
     saved = registryFromSnapshot(req.schema);
@@ -104,7 +99,7 @@ export async function checkGrpcSchemaDrift(
         timeout: Math.min(opts.timeoutMs, REFLECTION_TIMEOUT_MS),
         ...(call.wsse ? { wsse: call.wsse } : {}),
       },
-      h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls),
+      h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls, opts.proxy),
       {
         allowLocalhost: opts.allowLocalhost,
         allowPrivateIPs: opts.allowPrivateIps === true,

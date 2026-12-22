@@ -12,7 +12,7 @@
  *      AS when the desktop localhost carve-out is on ({@link assertOAuthEndpointUrl});
  *   2. checked against the shared string-level SSRF policy (`validateURL`);
  *   3. DNS-resolved once, every record validated, and the connection pinned
- *      to the validated IP (`resolveSafeAddress` + `createPolicyPinnedFetch`),
+ *      to the validated IP (`resolvePolicyAddress` + `createPolicyPinnedFetch`),
  *      honouring the acknowledged TLS policy;
  *   4. never auto-redirected: a 3xx on a GET is re-validated hop by hop
  *      (steps 1-3 again, max {@link MAX_REDIRECTS}); a 3xx on a POST (token /
@@ -26,11 +26,10 @@
 import { isLoopbackAddress, isPrivateAddress, validateURL } from '@shared/protocol/url-validation';
 import { getExecutionPolicy } from './execution-policy';
 import {
-  assertPinnedFetchCanHonorPolicy,
   createPolicyPinnedFetch,
+  resolvePolicyAddress,
   resolvePolicyTransport,
 } from './policy-transport';
-import { resolveSafeAddress } from './safe-connect';
 
 /** Metadata / token / registration documents are small; anything bigger is hostile. */
 export const MCP_OAUTH_MAX_RESPONSE_BYTES = 256 * 1024;
@@ -196,8 +195,7 @@ export function createMcpOAuthFetch(options: McpOAuthFetchOptions = {}): OAuthFe
       const security = options.policy?.() ?? getExecutionPolicy().security;
       const target = assertOAuthEndpointUrl(url, security);
       const transport = resolvePolicyTransport({ url: target.href });
-      assertPinnedFetchCanHonorPolicy(transport);
-      const pinned = await resolveSafeAddress(target.href, {
+      const pinned = await resolvePolicyAddress(transport, {
         allowLocalhost: security.allowLocalhost,
         allowPrivateIPs: security.allowPrivateIPs === true,
       });

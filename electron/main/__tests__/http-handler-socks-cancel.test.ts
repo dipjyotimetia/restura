@@ -15,6 +15,15 @@ import { openSocksSocket } from '../handlers/http-handler';
 class FakeSocket extends EventEmitter {
   destroyed = false;
   write = vi.fn();
+  unshift = vi.fn();
+  #received: Buffer[] = [];
+  read(): Buffer | null {
+    return this.#received.shift() ?? null;
+  }
+  receive(...bytes: number[]): void {
+    this.#received.push(Buffer.from(bytes));
+    this.emit('readable');
+  }
   destroy = vi.fn(() => {
     this.destroyed = true;
   });
@@ -44,7 +53,7 @@ describe('openSocksSocket cancellation', () => {
     await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
     expect(socket.destroy).toHaveBeenCalledOnce();
     expect(socket.listenerCount('connect')).toBe(0);
-    expect(socket.listenerCount('data')).toBe(0);
+    expect(socket.listenerCount('readable')).toBe(0);
     expect(socket.listenerCount('error')).toBe(0);
   });
 
@@ -64,9 +73,9 @@ describe('openSocksSocket cancellation', () => {
 
     socket.emit('connect');
     expect(socket.write).toHaveBeenCalledWith(Buffer.from([0x05, 0x01, 0x00]));
-    socket.emit('data', Buffer.from([0x05, 0x00]));
-    expect(socket.write).toHaveBeenCalledTimes(2);
-    socket.emit('data', Buffer.from([0x05, 0x00]));
+    socket.receive(0x05, 0x00);
+    await vi.waitFor(() => expect(socket.write).toHaveBeenCalledTimes(2));
+    socket.receive(0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0);
 
     await expect(pending).resolves.toBe(socket);
     expect(socket.destroy).not.toHaveBeenCalled();

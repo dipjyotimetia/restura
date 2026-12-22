@@ -187,12 +187,10 @@ describe('gRPC schema drift check (#1100)', () => {
     expect(reflections).toBe(0);
   });
 
-  it('errors under --proxy instead of reflecting around it', async () => {
-    const outcome = await executeGrpc(item(), opts({ proxy: 'http://proxy.example:3128' }));
-    expect(outcome.schemaDrift).toMatchObject({
-      status: 'error',
-      reason: expect.stringMatching(/--proxy/),
-    });
+  it('reflects through --proxy, and errors (not passes) when the proxy is down', async () => {
+    const outcome = await executeGrpc(item(), opts({ proxy: 'http://127.0.0.1:1' }));
+    expect(outcome.schemaDrift?.status).toBe('error');
+    expect(outcome.schemaDrift?.reason).toMatch(/Could not reflect/);
     expect(reflections).toBe(0);
   });
 

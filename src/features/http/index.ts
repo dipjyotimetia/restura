@@ -8,7 +8,6 @@ export {
   generateBoundary,
   parseMultipartMixedBody,
 } from './lib/multipartBuilder';
-export { shouldBypassProxy } from './lib/proxyHelper';
 // Lib
 export { executeRequest } from './lib/requestExecutor';
 export { sendStreamingRequest, supportsStreamingRequests } from './lib/streamingRequest';

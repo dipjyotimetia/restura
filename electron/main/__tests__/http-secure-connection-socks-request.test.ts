@@ -7,7 +7,7 @@ import {
   buildSocks5ConnectRequest,
   ipv6ToBytes,
   openSocksSocket,
-} from '../handlers/http-secure-connection';
+} from '../security/socks-tunnel';
 
 const hex = (bytes: Buffer) => bytes.toString('hex');
 

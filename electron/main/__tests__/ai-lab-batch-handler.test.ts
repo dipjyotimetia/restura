@@ -25,7 +25,7 @@ vi.mock('electron', () => ({
 vi.mock('../security/secret-handle-store', () => ({ resolveSecretHandle: mockResolveSecret }));
 vi.mock('../security/safe-connect', () => ({
   resolveSafeAddress: mockResolveSafe,
-  createPinnedFetch: () => vi.fn(),
+  createClosablePinnedFetch: () => ({ fetch: vi.fn(), close: async () => {} }),
 }));
 vi.mock('../ipc/ipc-rate-limiter', () => ({
   createKeyedRateLimiter: () => ({ check: mockRateCheck }),
@@ -40,6 +40,17 @@ import {
   registerAiLabBatchHandlers,
   unregisterAiLabBatchHandlers,
 } from '../handlers/ai-lab-batch-handler';
+import { setExecutionPolicy } from '../security/execution-policy';
+
+beforeEach(() => {
+  setExecutionPolicy({
+    security: { allowLocalhost: true, allowPrivateIPs: false },
+    proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+    timeout: 30_000,
+    tls: { verifySsl: true, serverCipherOrder: false },
+    certificates: { clientCertificates: [], caCertificates: [] },
+  });
+});
 
 const TRUSTED = {
   sender: { id: 1, isDestroyed: () => false },

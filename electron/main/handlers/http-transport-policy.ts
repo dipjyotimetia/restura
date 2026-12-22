@@ -42,7 +42,29 @@ function explicitProxyForUrl(
 }
 
 /** The host-dependent transport inputs: re-selected for every redirect hop. */
-export type HopTransport = Pick<HttpRequestConfig, 'proxy' | 'clientCert' | 'caCert'>;
+export type HopTransport = Pick<
+  HttpRequestConfig,
+  'proxy' | 'proxyDecided' | 'clientCert' | 'caCert'
+>;
+
+/**
+ * The proxy for `url`: the per-request one, else the Settings one. When either
+ * is configured the choice is final (`proxyDecided`), so a host on its bypass
+ * list connects directly rather than through an `HTTP(S)_PROXY` variable.
+ */
+function selectProxy(
+  explicit: ElectronProxyConfig | undefined,
+  url: URL,
+  policy: ExecutionPolicy
+): Pick<HttpRequestConfig, 'proxy' | 'proxyDecided'> {
+  const configured = policy.proxy;
+  return {
+    proxy: explicit ? explicitProxyForUrl(explicit, url) : policyProxyForUrl(url, policy),
+    proxyDecided: explicit
+      ? explicit.enabled && !!explicit.host
+      : configured.enabled && configured.type !== 'none' && !!configured.host,
+  };
+}
 
 /**
  * Per-hop transport for followed redirects. The request config is folded for
@@ -66,9 +88,7 @@ export function createHopTransportResolver(
     const hostClientCert = selectCertForUrl(hop, policy.certificates.clientCertificates);
     const hostCaCert = selectCertForUrl(hop, policy.certificates.caCertificates);
     return {
-      proxy: explicitProxy
-        ? explicitProxyForUrl(explicitProxy, hop)
-        : policyProxyForUrl(hop, policy),
+      ...selectProxy(explicitProxy, hop, policy),
       clientCert: hostClientCert?.cert ?? policy.certificates.clientCert,
       caCert: hostCaCert ? { pem: hostCaCert.pem } : policy.certificates.caCert,
     };
@@ -94,7 +114,7 @@ export function resolveHttpExecutionPolicy(config: HttpRequestConfig): HttpReque
   return {
     ...config,
     timeout: config.timeout ?? policy.timeout,
-    proxy: config.proxy ? explicitProxyForUrl(config.proxy, url) : policyProxyForUrl(url, policy),
+    ...selectProxy(config.proxy, url, policy),
     verifySsl: config.verifySsl ?? policy.tls.verifySsl,
     clientCert: config.clientCert ?? hostClientCert?.cert ?? policy.certificates.clientCert,
     caCert: config.caCert ?? (hostCaCert ? { pem: hostCaCert.pem } : policy.certificates.caCert),

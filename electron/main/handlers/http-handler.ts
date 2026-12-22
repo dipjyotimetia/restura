@@ -45,8 +45,10 @@ import { smithySigV4Signer } from '../security/aws-sigv4-smithy';
 import { resolveEnvProxy } from '../security/env-proxy';
 import { getExecutionPolicy } from '../security/execution-policy';
 import { materializeHttpAuth, requiredSecretResolver } from '../security/http-auth-materializer';
+import { proxyTlsOptions, proxyUri } from '../security/proxy-tunnel';
 import { proxyBasicToken } from '../security/required-secret';
 import { materializeSecretVariables } from '../security/secret-variable-materializer';
+import { createSecureLookup, openSocksSocket } from '../security/socks-tunnel';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { buildTlsClientMaterial } from '../security/tls-material';
 import { rememberRegressionStatus } from '../storage/regression-observations';
@@ -58,7 +60,6 @@ import {
 } from './http-connector-wrappers';
 import { subscribeProxyAlpnCapture } from './http-proxy-alpn';
 import { decodeResponseBody, wireCodings } from './http-response-stream';
-import { createSecureLookup, openSocksSocket } from './http-secure-connection';
 import { createSocksDispatcher } from './http-socks-dispatcher';
 import {
   createHopTransportResolver,
@@ -75,8 +76,8 @@ import {
   pinHttp1ForNtlm,
 } from './ntlm-handshake';
 
+export { openSocksSocket } from '../security/socks-tunnel';
 export { decodeBodyStream } from './http-response-stream';
-export { openSocksSocket } from './http-secure-connection';
 export { createHopTransportResolver, resolveHttpExecutionPolicy } from './http-transport-policy';
 
 const log = createLogger('http');
@@ -148,6 +149,8 @@ export interface HttpRequestConfig {
   timeout?: number;
   maxRedirects?: number;
   proxy?: ElectronProxyConfig;
+  /** Main only: a configured proxy was consulted, so the env proxy never applies. */
+  proxyDecided?: boolean;
   verifySsl?: boolean;
   clientCert?: ClientCert;
   caCert?: CaCert;
@@ -354,18 +357,22 @@ export function buildElectronFetcher(
     // Env-var proxy fallback (HTTP_PROXY / HTTPS_PROXY / NO_PROXY), consulted
     // only when the user has not configured an explicit proxy. resolveEnvProxy
     // honours NO_PROXY and returns undefined when the target should go direct.
-    const envProxy = electronConfig.proxy?.enabled ? undefined : resolveEnvProxy(url);
+    const envProxy =
+      electronConfig.proxy?.enabled || electronConfig.proxyDecided
+        ? undefined
+        : resolveEnvProxy(url);
 
     if (electronConfig.proxy?.enabled && electronConfig.proxy.host) {
       const proxyType = electronConfig.proxy.type;
       if (proxyType === 'http' || proxyType === 'https') {
         // HTTP/HTTPS proxy via undici ProxyAgent.
         assertNoH2cViaHttpProxy();
-        const proxyUri = `${proxyType}://${electronConfig.proxy.host}:${electronConfig.proxy.port}`;
         const proxyOpts: ProxyAgent.Options = {
           ...pin,
-          uri: proxyUri,
+          uri: proxyUri(electronConfig.proxy),
           allowH2,
+          // The proxy's own certificate: a company CA from Settings is trusted too.
+          proxyTls: proxyTlsOptions(electronConfig.proxy),
           // requestTls applies to the upstream TLS handshake — that's where mTLS and ALPN matter.
           requestTls: { ...connectOpts, ...versionTls } as ProxyAgent.Options['requestTls'],
         };
@@ -422,11 +429,11 @@ export function buildElectronFetcher(
       // TLS handshake (requestTls → mTLS / custom CA) and ALPN capture keep
       // working through the env proxy.
       assertNoH2cViaHttpProxy();
-      const proxyUri = `${envProxy.type}://${envProxy.host}:${envProxy.port}`;
       const proxyOpts: ProxyAgent.Options = {
         ...pin,
-        uri: proxyUri,
+        uri: proxyUri(envProxy),
         allowH2,
+        proxyTls: proxyTlsOptions(envProxy),
         requestTls: { ...connectOpts, ...versionTls } as ProxyAgent.Options['requestTls'],
       };
       if (envProxy.auth) {

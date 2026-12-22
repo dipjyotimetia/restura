@@ -174,3 +174,10 @@ socketio, grpc-reflection).
 - ADR-0004 (security hardening): `docs/adr/0004-security-hardening.md`
 - Architecture: `docs/ARCHITECTURE.md` § Security § Network, § Electron main process
 - Security overview: `docs/security.md`
+
+## Addendum (2026-12-22): proxied dials
+
+Streaming, gRPC and broker transports no longer fail closed behind a proxy; they
+tunnel through it, and the proxy resolves the target name. The string policy
+still applies to the target. See
+[ADR 0049](./0049-proxy-and-trust-on-every-desktop-transport.md).

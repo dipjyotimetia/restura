@@ -15,6 +15,8 @@
  * dialed directly through the same guarded lookup.
  */
 
+import { findProxyRefusal } from '@shared/protocol/abort-error';
+import { isEnvProxyBypassed, nodeProxyEnv, resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import { Agent, type Dispatcher, EnvHttpProxyAgent, fetch as undiciFetch } from 'undici';
 import type { NodeGuardedFetch, NodeGuardedFetchOptions } from '../adapters';
@@ -27,6 +29,33 @@ export interface NodeGuardedFetchConfig {
 
 /** Statuses whose Response must have a null body. */
 const NULL_BODY_STATUS = new Set([101, 103, 204, 205, 304]);
+
+/** `UNABLE_TO_VERIFY_LEAF_SIGNATURE`, `SELF_SIGNED_CERT_IN_CHAIN`, `CERT_HAS_EXPIRED`, … */
+function isCertificateError(err: unknown): err is Error {
+  const code = String((err as { code?: unknown } | undefined)?.code ?? '');
+  return err instanceof Error && /CERT|^UNABLE_TO_/.test(code);
+}
+
+/**
+ * undici's env proxy agent, except that loopback and `NO_PROXY` ranges
+ * (`10.0.0.0/8`), which its own matching misses, are dialled directly.
+ */
+function envProxyDispatcher(options: Agent.Options): Dispatcher {
+  const direct = new Agent(options);
+  const { HTTP_PROXY, HTTPS_PROXY } = nodeProxyEnv(process.env);
+  const proxied = new EnvHttpProxyAgent({
+    ...options,
+    ...(HTTP_PROXY ? { httpProxy: HTTP_PROXY } : {}),
+    ...(HTTPS_PROXY ? { httpsProxy: HTTPS_PROXY } : {}),
+    proxyTls: { allowH2: false },
+  });
+  return proxied.compose(
+    (dispatch) => (opts, handler) =>
+      isEnvProxyBypassed(new URL(String(opts.origin)), process.env)
+        ? direct.dispatch(opts, handler)
+        : dispatch(opts, handler)
+  );
+}
 
 export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): NodeGuardedFetch {
   const dispatchers = new Map<string, Dispatcher>();
@@ -46,7 +75,7 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
       };
       // EnvHttpProxyAgent passes `connect` to its direct (NO_PROXY) agent only;
       // its proxy agents dial the configured proxy, which resolves the target.
-      dispatcher = config.envProxy ? new EnvHttpProxyAgent(agentOptions) : new Agent(agentOptions);
+      dispatcher = config.envProxy ? envProxyDispatcher(agentOptions) : new Agent(agentOptions);
       dispatchers.set(key, dispatcher);
     }
     return dispatcher;
@@ -58,6 +87,8 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
     await assertNodeHostnameSafe(new URL(url).hostname, {
       allowLocalhost: options.allowLocalhost === true,
       allowPrivateIPs: options.allowPrivateIPs === true,
+      resolvedByProxy:
+        config.envProxy === true && resolveNodeEnvProxy(new URL(url), process.env) !== undefined,
     });
     let r: Awaited<ReturnType<typeof undiciFetch>>;
     try {
@@ -67,9 +98,13 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
       });
     } catch (err) {
       // undici wraps connect failures as `TypeError: fetch failed`; surface
-      // the SSRF guard's own message when that is the cause.
+      // the cause when it is the SSRF guard's, a refused proxy tunnel or a
+      // certificate that did not verify, which the operator can act on.
       const cause = (err as { cause?: unknown }).cause;
-      if (isNodeDnsGuardError(cause)) throw cause;
+      if (isNodeDnsGuardError(cause) || isCertificateError(cause)) throw cause;
+      const refusal = findProxyRefusal(err);
+      // Not undici's own error: its `AbortError` name would read as a timeout.
+      if (refusal) throw new Error(refusal.message);
       throw err;
     }
     // Hand back a runtime-global Response: the shared core relies on

@@ -17,7 +17,7 @@ vi.mock('node:dns', async (importOriginal) => {
   return { ...actual, default: { ...actual, lookup }, lookup };
 });
 
-import { openSocksSocket } from '../handlers/http-secure-connection';
+import { openSocksSocket } from '../security/socks-tunnel';
 
 const proxy = (host: string) => ({ enabled: true, type: 'socks5' as const, host, port: 1080 });
 

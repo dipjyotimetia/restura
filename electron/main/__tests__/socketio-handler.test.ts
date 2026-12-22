@@ -635,7 +635,7 @@ describe('socketio-handler', () => {
     }
   });
 
-  it('fails clearly when execution policy proxy cannot be honored by DNS-pinned lookup', async () => {
+  it('dials through the Settings proxy, which resolves the name itself', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
       proxy: {
@@ -652,12 +652,9 @@ describe('socketio-handler', () => {
 
     const { event } = makeEvent();
     const res = await handlerFor(IPC.socketio.connect)(event, validConnect('policy'));
-    expect(res).toEqual({
-      success: false,
-      error: 'Configured SOCKS5 proxy cannot be honored by this DNS-pinned connection',
-    });
+    expect(res).toEqual({ success: true });
     expect(mockResolveSafe).not.toHaveBeenCalled();
-    expect(sioMock.io).not.toHaveBeenCalled();
+    expect(sioMock.io).toHaveBeenCalledOnce();
   });
 
   it('passes reconnection tuning and the websocket maxPayload cap to socket.io-client', async () => {

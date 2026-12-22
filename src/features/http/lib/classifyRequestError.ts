@@ -81,6 +81,32 @@ export function classifyRequestError(
       hint: 'This feature isn’t available in the web client.',
     };
   }
+  // Before the TLS and refused cases: a proxy failure carries those codes too.
+  // undici words it two ways, the app's own tunnel a third.
+  if (
+    hit(
+      /Proxy response \(407\)|Proxy Authentication Required|Proxy CONNECT failed: \S+ 407|SOCKS5 (authentication failed|no acceptable auth)/i
+    )
+  ) {
+    return {
+      title: 'Proxy sign-in required',
+      raw,
+      hint: isDesktop
+        ? 'Check the username and password in Settings → Proxy. Only Basic sign-in is supported, not NTLM or Kerberos.'
+        : 'The server’s outbound proxy refused its credentials. Check the username and password in its HTTPS_PROXY setting.',
+    };
+  }
+  if (
+    hit(
+      /Proxy response \(\d+\)|Proxy CONNECT failed|Proxy refused the connection|SOCKS\d (connection failed|proxy rejected)/i
+    )
+  ) {
+    return {
+      title: 'The proxy refused the connection',
+      raw,
+      hint: 'The proxy is reachable but did not open a connection to this host. Many company proxies only allow port 443. Add the host to the proxy bypass list if it is internal.',
+    };
+  }
   if (hit(/timeout after \d+\s*ms/i)) {
     return {
       title: 'Request timed out',
@@ -124,14 +150,14 @@ export function classifyRequestError(
   }
   if (
     hit(
-      /self[- ]signed certificate|unable to verify the first certificate|unable to get local issuer certificate|certificate has expired|does not match certificate|CERT_/i
+      /self[- ]signed certificate|unable to get issuer certificate|unable to verify the first certificate|unable to get local issuer certificate|certificate has expired|does not match certificate|CERT_/i
     )
   ) {
     return {
       title: 'TLS certificate not trusted',
       raw,
       hint: isDesktop
-        ? 'Add the server’s CA in Settings → Certificates, or turn off SSL verification in this request’s Settings tab.'
+        ? 'If your company installs its root certificate on this computer, restart the app after it is installed. Otherwise add the server’s CA in Settings → Certificates, or turn off SSL verification in this request’s Settings tab.'
         : 'The hosted proxy only trusts publicly issued certificates. Use the desktop app for self-signed or internal CAs.',
     };
   }

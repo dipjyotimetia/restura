@@ -686,13 +686,8 @@ describe('websocket-handler', () => {
     });
 
     it('does not burn a rate-limit token on a policy rejection', async () => {
-      setExecutionPolicy({
-        security: { allowLocalhost: true, allowPrivateIPs: false },
-        proxy: { enabled: true, type: 'http', host: 'p.example', port: 3128, bypassList: [] },
-        timeout: 30_000,
-        tls: { verifySsl: true, serverCipherOrder: false },
-        certificates: { clientCertificates: [], caCertificates: [] },
-      });
+      vi.stubEnv('HTTPS_PROXY', 'socks5://unsupported.example:1080');
+
       const { event, senderId } = makeEvent();
       const spy = vi.spyOn(wsRateLimiter, 'check');
       try {
@@ -702,6 +697,7 @@ describe('websocket-handler', () => {
         expect(mockVaultResolve).not.toHaveBeenCalled();
       } finally {
         spy.mockRestore();
+        vi.unstubAllEnvs();
         wsRateLimiter.dispose(senderId);
       }
     });
@@ -922,7 +918,7 @@ describe('websocket-handler', () => {
     });
   });
 
-  it('fails clearly when execution policy proxy cannot be honored by DNS-pinned lookup', async () => {
+  it('dials through the Settings proxy, which resolves the name itself', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
       proxy: {
@@ -939,11 +935,10 @@ describe('websocket-handler', () => {
 
     const { event } = makeEvent();
     const res = await handlerFor(IPC.ws.connect)(event, validConnect('policy'));
-    expect(res).toEqual({
-      success: false,
-      error: 'Configured HTTP proxy cannot be honored by this DNS-pinned connection',
-    });
+    expect(res).toEqual({ success: true });
     expect(mockResolveSafe).not.toHaveBeenCalled();
-    expect(wsMock.FakeWebSocket.instances).toHaveLength(0);
+    const options = wsMock.FakeWebSocket.instances[0]!.options as Record<string, unknown>;
+    expect(options.createConnection).toBeTypeOf('function');
+    expect(options).not.toHaveProperty('lookup');
   });
 });

@@ -6,7 +6,7 @@ import type { AddressInfo } from 'node:net';
 import { createServer as createNetServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { WebSocketServer } from 'ws';
 import { executeWebSocket } from '../executors/websocket';
 import { withRetry } from '../retry';
@@ -168,20 +168,5 @@ describe.skipIf(!hasOpenssl)('WebSocket TLS options', () => {
     expect(insecure.passed).toBe(true);
     const ca = await executeWebSocket({ url: tlsUrl }, { ...BASE, tls: { ca: pem?.cert } });
     expect(ca.passed).toBe(true);
-  });
-
-  it('warns that --proxy is not applied to WebSocket', async () => {
-    const write = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
-    try {
-      await executeWebSocket(
-        { url: tlsUrl },
-        { ...BASE, tls: { rejectUnauthorized: false }, proxy: 'http://proxy.example:3128' }
-      );
-      expect(write.mock.calls.map((c) => String(c[0])).join('')).toMatch(
-        /WARNING: --proxy is not applied to WebSocket/
-      );
-    } finally {
-      write.mockRestore();
-    }
   });
 });

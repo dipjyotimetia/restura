@@ -1,7 +1,6 @@
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
-import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import { assertExecutionPolicyReady, getExecutionPolicy } from './execution-policy';
-import { requireSecretValueMain } from './required-secret';
+import { type PolicyTransportProxy, settingsProxyForUrl } from './policy-transport';
 import { tlsGroupOptions } from './tls-groups';
 import { buildTlsClientMaterial } from './tls-material';
 
@@ -31,13 +30,6 @@ interface KafkaPolicyInput {
   tls?: BrokerTlsOptions;
 }
 
-function getActiveProxy(url: URL) {
-  const proxy = getExecutionPolicy().proxy;
-  if (!proxy.enabled || proxy.type === 'none' || !proxy.host) return undefined;
-  if (isProxyBypassed(url.hostname, proxy.bypassList)) return undefined;
-  return proxy;
-}
-
 function selectedTls(url: URL, explicit?: BrokerTlsOptions): BrokerTlsOptions {
   const policy = getExecutionPolicy();
   const hostClientCert = selectCertForUrl(url, policy.certificates.clientCertificates);
@@ -63,51 +55,23 @@ function selectedTls(url: URL, explicit?: BrokerTlsOptions): BrokerTlsOptions {
   return tls;
 }
 
-function socksProxyUrl(proxy: NonNullable<ReturnType<typeof getActiveProxy>>): string {
-  const username = proxy.auth?.username;
-  const password = proxy.auth
-    ? requireSecretValueMain(proxy.auth.password, 'Proxy password')
-    : undefined;
-  const credentials =
-    username || password
-      ? `${encodeURIComponent(username ?? '')}:${encodeURIComponent(password ?? '')}@`
-      : '';
-  // MQTT.js' `socks5://` and `socks4://` forms resolve a hostname locally.
-  // Delegate target resolution to the configured proxy instead: it avoids a
-  // direct local DNS dependency and keeps `*.localhost` echo targets portable.
-  const protocol =
-    proxy.type === 'socks5' ? 'socks5h' : proxy.type === 'socks4' ? 'socks4a' : proxy.type;
-  return `${protocol}://${credentials}${proxy.host}:${proxy.port}`;
-}
-
 /**
- * Folds acknowledged global policy into a native MQTT connection. MQTT.js has
- * first-class SOCKS support for its raw TCP/TLS transports; HTTP-family proxy
- * configurations — and any proxy for the WebSocket transports (`ws:`/`wss:`),
- * which dial through a DNS-pinned `ws` socket — fail closed until a
- * CONNECT-capable adapter is available.
+ * Folds acknowledged global policy into a native MQTT connection. `proxy` is the
+ * Settings proxy that applies to the broker, for raw and WebSocket transports
+ * alike; the client dials through it (see handlers/mqtt/proxied-client.ts).
  */
 export function resolveMqttExecutionPolicy<T extends MqttPolicyInput>(
   config: T
-): T & { connectTimeout: number; tls?: BrokerTlsOptions; socksProxy?: string } {
+): T & { connectTimeout: number; tls?: BrokerTlsOptions; proxy?: PolicyTransportProxy } {
   assertExecutionPolicyReady();
   const url = new URL(config.brokerUrl);
-  const isWebSocket = url.protocol === 'ws:' || url.protocol === 'wss:';
-  const proxy = getActiveProxy(url);
-  if (proxy && (isWebSocket || (proxy.type !== 'socks4' && proxy.type !== 'socks5'))) {
-    throw new Error(
-      `MQTT client cannot honor the configured ${proxy.type.toUpperCase()} proxy for ${
-        isWebSocket ? 'WebSocket' : 'raw'
-      } broker connections`
-    );
-  }
-
+  const proxy = settingsProxyForUrl(url);
   const usesTls = url.protocol === 'mqtts:' || url.protocol === 'wss:';
   return {
     ...config,
     connectTimeout: config.connectTimeout ?? getExecutionPolicy().timeout,
     ...(usesTls ? { tls: selectedTls(url, config.tls) } : {}),
-    ...(proxy ? { socksProxy: socksProxyUrl(proxy) } : {}),
+    ...(proxy ? { proxy } : {}),
   };
 }
 
@@ -122,11 +86,9 @@ function tlsFingerprint(tls: BrokerTlsOptions): string {
 }
 
 /**
- * Folds acknowledged global policy into a native Kafka connection. Restura
- * does not tunnel Kafka through a proxy (its `socketFactory` only dials the
- * broker directly through the SSRF guard), so an active proxy for ANY
- * bootstrap broker is a hard error rather than a direct-connection bypass. The
- * client also takes a single TLS context for every broker, so bootstrap
+ * Folds acknowledged global policy into a native Kafka connection. The proxy is
+ * chosen per broker at dial time (kafka-socket-factory.ts), because a cluster
+ * advertises brokers the bootstrap list does not name. The client takes a single TLS context for every broker, so bootstrap
  * brokers whose host-matched certificates differ are rejected rather than
  * silently dialled with the first broker's material.
  */
@@ -141,12 +103,6 @@ export function resolveKafkaExecutionPolicy<T extends KafkaPolicyInput>(
   let tlsKey: string | undefined;
   for (const broker of config.bootstrapBrokers) {
     const url = new URL(`kafka://${broker}`);
-    const proxy = getActiveProxy(url);
-    if (proxy) {
-      throw new Error(
-        `Kafka client cannot honor the configured ${proxy.type.toUpperCase()} proxy for broker ${broker}`
-      );
-    }
     if (!config.usesTls) continue;
     const brokerTls = selectedTls(url, config.tls);
     const key = tlsFingerprint(brokerTls);
@@ -171,24 +127,20 @@ export function resolveKafkaExecutionPolicy<T extends KafkaPolicyInput>(
  * Folds acknowledged global policy into a Confluent Schema Registry HTTP(S)
  * client. HTTPS registries get the same host-selected TLS material as broker
  * connections (custom CA, mTLS client cert, verify toggle, cipher/min-version).
- * Like the Kafka brokers it serves, the registry is never dialled through a
- * proxy, so an active proxy for the registry host fails closed instead of
- * bypassing it.
+ * Like the Kafka brokers it serves, the registry is dialled through the Settings
+ * proxy when one applies to its host.
  */
 export function resolveSchemaRegistryExecutionPolicy(registryUrl: string): {
   timeout: number;
   tls?: BrokerTlsOptions;
+  proxy?: PolicyTransportProxy;
 } {
   assertExecutionPolicyReady();
   const url = new URL(registryUrl);
-  const proxy = getActiveProxy(url);
-  if (proxy) {
-    throw new Error(
-      `Schema Registry client cannot honor the configured ${proxy.type.toUpperCase()} proxy`
-    );
-  }
+  const proxy = settingsProxyForUrl(url);
   return {
     timeout: getExecutionPolicy().timeout,
     ...(url.protocol === 'https:' ? { tls: selectedTls(url) } : {}),
+    ...(proxy ? { proxy } : {}),
   };
 }

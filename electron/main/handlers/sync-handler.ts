@@ -53,12 +53,12 @@ import {
   S3SyncCommitSchema,
   S3SyncRunSchema,
 } from '../ipc/validators/sync';
-import { createClosablePinnedFetch, resolveSafeAddress } from '../security/safe-connect';
 import {
   deleteSecretHandle,
   resolveInternalSecretHandle,
   storeInternalSecretHandle,
 } from '../security/secret-handle-store';
+import { createServiceFetch } from '../security/service-fetch';
 import {
   assertCollectionSyncAllowed,
   onCollectionSyncGateClosed,
@@ -94,11 +94,10 @@ let deps: Deps = {
   // Pinned to the address resolved here (a LAN MinIO such as minio.lan works
   // when the user allows private IPs). The undici Agent is closed after use.
   makeFetcher: async (url, network) => {
-    const pinned = await resolveSafeAddress(url, network);
-    const closable = createClosablePinnedFetch(pinned.host, pinned.ip);
+    const service = await createServiceFetch(url, network);
     return {
-      fetcher: makeFetchFetcher({ redirect: 'manual', fetchImpl: closable.fetch }),
-      close: closable.close,
+      fetcher: makeFetchFetcher({ redirect: 'manual', fetchImpl: service.fetch }),
+      close: service.close,
     };
   },
 };

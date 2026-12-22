@@ -69,7 +69,7 @@ describe('guardedKafkaSocketFactory: string check', () => {
     expect(refusal(() => strict({ host: '10.0.0.5', port: 9092 })).message).toContain(
       '10.0.0.5:9092'
     );
-    const socket = guardedKafkaSocketFactory(OPEN)({ host: '10.0.0.5', port: 9092 });
+    const socket = guardedKafkaSocketFactory(OPEN)({ host: '10.0.0.5', port: 9092 }) as Socket;
     expect(socket).toBeInstanceOf(Socket);
     socket.on('error', () => undefined);
     socket.destroy();
@@ -90,7 +90,7 @@ describe('guardedKafkaSocketFactory: DNS check', () => {
       { allowLocalhost: true, allowPrivateIPs: false },
       fakeLookup([{ address: '192.168.1.7', family: 4 }])
     );
-    const err = await failure(dial({ host: 'broker.example', port: 9092 }));
+    const err = await failure(dial({ host: 'broker.example', port: 9092 }) as Socket);
     expect(err).toBeInstanceOf(KafkaBrokerGuardError);
     expect(err.message).toContain('Kafka broker "broker.example:9092" rejected');
     expect(err.message).toContain('192.168.1.7');
@@ -105,7 +105,7 @@ describe('guardedKafkaSocketFactory: DNS check', () => {
         { address: '169.254.169.254', family: 4 },
       ])
     );
-    const err = await failure(dial({ host: 'broker.example', port: 9092 }));
+    const err = await failure(dial({ host: 'broker.example', port: 9092 }) as Socket);
     expect(err).toBeInstanceOf(KafkaBrokerGuardError);
   });
 
@@ -141,7 +141,7 @@ describe('guardedKafkaSocketFactory: DNS check', () => {
       code: 'ENOTFOUND',
     });
     const dial = guardedKafkaSocketFactory(OPEN, fakeLookup([], notFound));
-    const err = await failure(dial({ host: 'nowhere.invalid', port: 9092 }));
+    const err = await failure(dial({ host: 'nowhere.invalid', port: 9092 }) as Socket);
     expect(err).not.toBeInstanceOf(KafkaBrokerGuardError);
     expect((err as NodeJS.ErrnoException).code).toBe('ENOTFOUND');
   });
@@ -170,7 +170,9 @@ describe('guardedKafkaSocketFactory: allowed dials', () => {
 
   it('dials an allowed loopback literal with the abort signal', async () => {
     const dial = guardedKafkaSocketFactory({ allowLocalhost: true, allowPrivateIPs: false });
-    await connects(dial({ host: '127.0.0.1', port, signal: new AbortController().signal }));
+    await connects(
+      dial({ host: '127.0.0.1', port, signal: new AbortController().signal }) as Socket
+    );
   });
 
   it('dials a name pinned to the checked answer', async () => {
@@ -178,7 +180,7 @@ describe('guardedKafkaSocketFactory: allowed dials', () => {
       { allowLocalhost: true, allowPrivateIPs: false },
       fakeLookup([{ address: '127.0.0.1', family: 4 }])
     );
-    await connects(dial({ host: 'broker.test', port }));
+    await connects(dial({ host: 'broker.test', port }) as Socket);
   });
 });
 

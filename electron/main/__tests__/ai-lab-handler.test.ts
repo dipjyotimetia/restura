@@ -33,7 +33,7 @@ const mockRateCheck = vi.hoisted(() => vi.fn(() => true));
 // safe-connect fake mimicking the real loopback-only SSRF policy so we can assert
 // the handler resolves+pins the right host with the correct `allowLocalhost` flag
 // on every outbound path. resolveSafeAddress both validates AND returns a pinned
-// address; createPinnedFetch is irrelevant to these assertions.
+// address; the fetch itself is irrelevant to these assertions.
 const mockResolveSafe = vi.hoisted(() =>
   vi.fn(async (url: string, opts: { allowLocalhost: boolean }) => {
     const host = new URL(url).hostname.toLowerCase();
@@ -51,7 +51,7 @@ vi.mock('electron', () => ({
 vi.mock('../security/secret-handle-store', () => ({ resolveSecretHandle: mockResolveSecret }));
 vi.mock('../security/safe-connect', () => ({
   resolveSafeAddress: mockResolveSafe,
-  createPinnedFetch: () => vi.fn(),
+  createClosablePinnedFetch: () => ({ fetch: vi.fn(), close: async () => {} }),
 }));
 vi.mock('../ipc/ipc-utils', () => ({ emitTo: mockEmitTo }));
 vi.mock('../ipc/connection-cleanup', () => ({
@@ -75,6 +75,17 @@ import {
   resolveDesktopTelemetryCredential,
   unregisterAiLabHandlers,
 } from '../handlers/ai-lab-handler';
+import { setExecutionPolicy } from '../security/execution-policy';
+
+beforeEach(() => {
+  setExecutionPolicy({
+    security: { allowLocalhost: true, allowPrivateIPs: false },
+    proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+    timeout: 30_000,
+    tls: { verifySsl: true, serverCipherOrder: false },
+    certificates: { clientCertificates: [], caCertificates: [] },
+  });
+});
 
 describe('resolveDesktopTelemetryCredential', () => {
   afterEach(() => {

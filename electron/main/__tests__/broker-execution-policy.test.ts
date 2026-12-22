@@ -38,12 +38,12 @@ beforeEach(() => {
 });
 
 describe('broker execution policy', () => {
-  it('applies global MQTT timeout, SOCKS proxy, and host-selected TLS material', () => {
+  it('applies global MQTT timeout, proxy, and host-selected TLS material', () => {
     expect(
       resolveMqttExecutionPolicy({ brokerUrl: 'mqtts://mqtt.example.test:8883' })
     ).toMatchObject({
       connectTimeout: 45_000,
-      socksProxy: 'socks5h://proxy.example.test:1080',
+      proxy: { type: 'socks5', host: 'proxy.example.test', port: 1080 },
       tls: {
         rejectUnauthorized: false,
         pfx: expect.any(Buffer),
@@ -105,48 +105,9 @@ describe('broker execution policy', () => {
     });
   });
 
-  it('fails closed when Kafka is configured to use an unsupported proxy', () => {
-    expect(() =>
-      resolveKafkaExecutionPolicy({
-        bootstrapBrokers: ['kafka.example.test:9093'],
-        usesTls: true,
-      })
-    ).toThrow(/Kafka client cannot honor the configured SOCKS5 proxy/);
-  });
-
   describe('every bootstrap broker is checked (SEC-K2)', () => {
     const noProxy = { enabled: false, type: 'http' as const, host: '', port: 8080, bypassList: [] };
     const tls = { verifySsl: true, serverCipherOrder: false };
-
-    it('fails closed when the proxy applies only to the second broker', () => {
-      setExecutionPolicy({
-        security: { allowLocalhost: true, allowPrivateIPs: false },
-        proxy: {
-          enabled: true,
-          type: 'socks5',
-          host: 'proxy.example.test',
-          port: 1080,
-          bypassList: ['kafka-1.internal.test'],
-        },
-        timeout: 30_000,
-        tls,
-        certificates: { clientCertificates: [], caCertificates: [] },
-      });
-      // The first broker alone is bypassed, so it connects…
-      expect(() =>
-        resolveKafkaExecutionPolicy({
-          bootstrapBrokers: ['kafka-1.internal.test:9092'],
-          usesTls: false,
-        })
-      ).not.toThrow();
-      // …but a proxied second broker must not be dialled directly.
-      expect(() =>
-        resolveKafkaExecutionPolicy({
-          bootstrapBrokers: ['kafka-1.internal.test:9092', 'kafka-2.example.test:9092'],
-          usesTls: false,
-        })
-      ).toThrow(/proxy for broker kafka-2\.example\.test:9092/);
-    });
 
     it('rejects a per-host client certificate that matches only one TLS broker', () => {
       setExecutionPolicy({
@@ -259,10 +220,10 @@ describe('broker execution policy', () => {
       });
     });
 
-    it('fails closed when a proxy applies to the registry host', () => {
-      expect(() => resolveSchemaRegistryExecutionPolicy('https://registry.example.test')).toThrow(
-        /Schema Registry client cannot honor the configured SOCKS5 proxy/
-      );
+    it('returns the proxy that applies to the registry host', () => {
+      expect(
+        resolveSchemaRegistryExecutionPolicy('https://registry.example.test').proxy
+      ).toMatchObject({ type: 'socks5', host: 'proxy.example.test', port: 1080 });
     });
   });
 });
@@ -280,26 +241,6 @@ describe('a keychain secret that cannot be resolved on this device', () => {
     });
   });
   afterEach(() => __setSecretStoreForTests(null));
-
-  it('fails the broker connection instead of authenticating to the SOCKS proxy with no password', () => {
-    setExecutionPolicy({
-      security: { allowLocalhost: true, allowPrivateIPs: false },
-      proxy: {
-        enabled: true,
-        type: 'socks5',
-        host: 'proxy.example.test',
-        port: 1080,
-        bypassList: [],
-        auth: { username: 'u', password: missing },
-      },
-      timeout: 30_000,
-      tls: { verifySsl: true, serverCipherOrder: false },
-      certificates: { clientCertificates: [], caCertificates: [] },
-    });
-    expect(() =>
-      resolveMqttExecutionPolicy({ brokerUrl: 'mqtt://mqtt.example.test:1883' })
-    ).toThrow(/unavailable on this device/);
-  });
 
   it('fails instead of loading a client key without its passphrase', () => {
     setExecutionPolicy({
