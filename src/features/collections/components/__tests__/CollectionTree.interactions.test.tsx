@@ -100,6 +100,12 @@ describe('CollectionTreeItems rows', () => {
     useCollectionStore.setState({ collections: [{ id: 'c', name: 'C', items }] });
   });
 
+  it('marks only the request open in the active tab as current', () => {
+    renderItems(makeActions(), state({ activeItemId: 'b' }));
+    expect(row('Health')).toHaveAttribute('aria-current', 'true');
+    expect(row('Query')).not.toHaveAttribute('aria-current');
+  });
+
   it('labels requests by method, protocol, or a REQ fallback', () => {
     renderItems(makeActions());
     expect(within(row('List users')).getByText('POST')).toBeTruthy();

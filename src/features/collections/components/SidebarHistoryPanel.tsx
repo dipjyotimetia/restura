@@ -67,11 +67,11 @@ export function SidebarHistoryPanel({
   return (
     <TabsContent value="history" className="flex-1 overflow-auto p-3 mt-0">
       {totalHistoryCount > 0 && (
-        <div className="flex flex-wrap items-center gap-1.5 mb-3">
+        <div className="flex flex-wrap items-center gap-0.5 mb-1">
           <Button
             variant={methodFilter === null ? 'secondary' : 'ghost'}
             size="sm"
-            className="h-6 text-sp-11 px-2"
+            className="h-6 text-sp-11 px-1.5"
             onClick={() => onMethodFilterChange(null)}
           >
             All
@@ -79,15 +79,16 @@ export function SidebarHistoryPanel({
           {HTTP_METHODS.map((method) => (
             <Button
               key={method}
+              aria-label={method}
               variant={methodFilter === method ? 'secondary' : 'ghost'}
               size="sm"
               className={cn(
-                'h-6 text-sp-11 font-mono px-2',
+                'h-6 text-sp-11 font-mono px-1.5',
                 methodFilter === method && METHOD_FILTER_ACTIVE[method]
               )}
               onClick={() => onMethodFilterChange(methodFilter === method ? null : method)}
             >
-              {method}
+              {method === 'DELETE' ? 'DEL' : method}
             </Button>
           ))}
           {availableProtocols
@@ -99,24 +100,29 @@ export function SidebarHistoryPanel({
                   key={protocol}
                   variant={methodFilter === value ? 'secondary' : 'ghost'}
                   size="sm"
-                  className="h-6 text-sp-11 font-mono px-2"
+                  className="h-6 text-sp-11 font-mono px-1.5"
                   onClick={() => onMethodFilterChange(methodFilter === value ? null : value)}
                 >
                   {protocolLabel(protocol)}
                 </Button>
               );
             })}
-          {onClearHistory && (
-            <Button
-              variant="ghost"
-              size="sm"
-              className="h-6 text-sp-11 px-2 ml-auto text-sp-dim hover:text-danger"
-              onClick={() => setConfirmClear(true)}
-            >
-              <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
-              Clear history
-            </Button>
-          )}
+        </div>
+      )}
+      {totalHistoryCount > 0 && onClearHistory && (
+        <div className="mb-2 flex items-center justify-between pl-1.5 text-sp-11 text-sp-dim">
+          <span>
+            {totalHistoryCount} {totalHistoryCount === 1 ? 'request' : 'requests'}
+          </span>
+          <Button
+            variant="ghost"
+            size="sm"
+            className="h-6 px-1.5 text-sp-11 text-sp-dim hover:text-danger"
+            onClick={() => setConfirmClear(true)}
+          >
+            <Trash2 className="h-3 w-3 mr-1" aria-hidden="true" />
+            Clear history
+          </Button>
         </div>
       )}
       {onClearHistory && (
@@ -210,7 +216,7 @@ export function SidebarHistoryPanel({
                                   : 'bg-warning/10 text-warning'
                             )}
                           >
-                            {status}
+                            {status === 0 ? 'ERR' : status}
                           </span>
                         );
                       })()}

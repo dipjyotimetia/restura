@@ -679,7 +679,7 @@ function WebSocketClient() {
               placeholder={ECHO_URLS.websocket}
               aria-label="WebSocket URL"
               className="h-7 flex-1"
-              textClassName="px-1 text-sp-13 placeholder:italic"
+              textClassName="px-1.5 text-sp-13 placeholder:italic"
             />
           )}
         </div>

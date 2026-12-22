@@ -16,6 +16,8 @@ interface ResizableLayoutProps {
   onSplitChange?: (split: number) => void;
   minSplit?: number;
   maxSplit?: number;
+  /** The panes are cards with a gap between them: show a grip, not a full-length line. */
+  gutter?: boolean;
   className?: string;
 }
 
@@ -27,6 +29,7 @@ export default function ResizableLayout({
   onSplitChange,
   minSplit: propMinSplit,
   maxSplit: propMaxSplit,
+  gutter = false,
   className,
 }: ResizableLayoutProps) {
   const [internalSplit, setInternalSplit] = useState(defaultSplit);
@@ -125,16 +128,24 @@ export default function ResizableLayout({
       {/* ARIA separator resize handle: keyboard-operable splitter */}
       <div
         className={cn(
-          'bg-sp-line hover:bg-sp-accent/50 transition-colors duration-200 shrink-0 relative z-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          'hover:bg-sp-accent/50 transition-colors duration-200 shrink-0 relative z-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
           // The visible divider stays a 1px hairline; an invisible ::before
           // overlay enlarges the pointer hit area (without adding a visible gap)
           // so the divider is actually grabbable — mirrors the console handle.
           'before:absolute before:content-[""] before:z-50',
           'touch-none',
+          // Between cards the gap itself divides; a short grip marks where to drag.
+          gutter
+            ? 'after:absolute after:rounded-full after:bg-sp-line-strong after:content-[""]'
+            : 'bg-sp-line',
           isDraggingState && 'bg-sp-accent/60',
           isHorizontal
             ? 'w-px cursor-col-resize before:inset-y-0 before:-inset-x-2 before:cursor-col-resize'
-            : 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-2 before:cursor-row-resize'
+            : 'h-px cursor-row-resize before:inset-x-0 before:-inset-y-2 before:cursor-row-resize',
+          gutter &&
+            (isHorizontal
+              ? 'after:top-1/2 after:-left-[7px] after:h-8 after:w-[3px] after:-translate-y-1/2'
+              : 'after:left-1/2 after:-top-[7px] after:h-[3px] after:w-8 after:-translate-x-1/2')
         )}
         onPointerDown={handleResizeStart}
         onDoubleClick={() => commitSplit(defaultSplit)}

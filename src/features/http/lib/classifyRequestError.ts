@@ -32,6 +32,8 @@ export function classifyRequestError(
   const raw = response.body;
   const hit = (re: RegExp) => re.test(raw);
 
+  // Refused before sending (see unresolvedVariables); the message says what to do.
+  if (hit(/^Unresolved variable/)) return { title: 'Variable not set', raw };
   if (hit(/Private\/internal IP addresses are not allowed/)) {
     return {
       title: 'Private or internal address blocked',
@@ -86,7 +88,11 @@ export function classifyRequestError(
       hint: 'The server didn’t answer in time. Raise the timeout in the request’s Settings tab.',
     };
   }
-  if (hit(/DNS lookup failed for/)) {
+  if (
+    hit(
+      /DNS lookup failed for|failed to lookup address|Name or service not known|ENOTFOUND|EAI_AGAIN/i
+    )
+  ) {
     return {
       title: 'Couldn’t resolve the host',
       raw,
@@ -137,7 +143,7 @@ export function classifyRequestError(
       hint: `${limit ? `Responses are capped at ${limit} MB` : 'The response is over the size limit'}, on the web and in the desktop app. Request a smaller page or range, or use Code (curl) to download the full body.`,
     };
   }
-  return { title: 'Request failed', raw, hint: 'Open the Network console for details.' };
+  return { title: 'Request failed', raw };
 }
 
 /** The classified title for a failure message alone (no response), e.g. "Connection refused". */

@@ -64,12 +64,18 @@ export interface ProtoChipProps extends Omit<React.HTMLAttributes<HTMLSpanElemen
   protocol: string;
   /** Show the protocol glyph before the label. Defaults to true. */
   icon?: boolean;
+  /**
+   * `sm` (lists): coloured text only, in the same fixed column as the `sm`
+   * MethodChip, so names line up in a mixed list. The label carries the meaning.
+   */
+  size?: 'sm' | 'md';
   ref?: React.Ref<HTMLSpanElement>;
 }
 
 export function ProtoChip({
   protocol,
   icon = true,
+  size = 'md',
   className,
   style,
   ref,
@@ -77,6 +83,21 @@ export function ProtoChip({
 }: ProtoChipProps) {
   const key = normalizeProtocol(protocol);
   const { token, label, icon: Glyph } = protoStyles[key];
+  if (size === 'sm') {
+    return (
+      <span
+        ref={ref}
+        className={cn(
+          'inline-flex h-5 min-w-9 items-center font-mono font-bold uppercase text-sp-10',
+          className
+        )}
+        style={{ color: `var(${token})`, ...style }}
+        {...props}
+      >
+        {label}
+      </span>
+    );
+  }
   // Neutral chip: the protocol colour lives on the glyph only, so a row of
   // mixed protocols reads as one quiet list instead of nine competing fills.
   return (

@@ -189,7 +189,7 @@ export function PaletteRow({ item, index, active, onMouseEnter, onClick }: Palet
         {/* proto exists only on 'request' (non-HTTP) and 'new' items; method
             only on HTTP 'request' items — so a flat chain covers all kinds. */}
         {item.proto ? (
-          <ProtoChip protocol={item.proto} />
+          <ProtoChip protocol={item.proto} size="sm" />
         ) : item.method ? (
           <MethodChip method={item.method} size="sm" />
         ) : Icon ? (

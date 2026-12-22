@@ -64,6 +64,8 @@ export function SubTabBar<T extends string>({
   // ("Cookies" cut to "Coo"). Measured from natural widths, which don't change
   // with the layout choice, so the two layouts can't flip back and forth.
   const [stacked, setStacked] = useState(false);
+  // The controls come and go with the tab (only Body has them).
+  const hasRight = Boolean(right);
   // Stable, and hands back useOverflowFade's cleanup so its listeners and
   // observers are removed when the node goes (React 19 ref cleanup).
   const tabsCallbackRef = useCallback(
@@ -82,7 +84,7 @@ export function SubTabBar<T extends string>({
     const row = rowRef.current;
     const tabsEl = tabsRef.current;
     const rightEl = rightRef.current;
-    if (!row || !tabsEl || !rightEl) {
+    if (!hasRight || !row || !tabsEl || !rightEl) {
       setStacked(false);
       return;
     }
@@ -120,7 +122,7 @@ export function SubTabBar<T extends string>({
       ro?.disconnect();
       mo.disconnect();
     };
-  }, []);
+  }, [hasRight]);
 
   // Keep the selected tab visible when the row overflows (e.g. "Timeline"
   // cropped behind the body-format controls). `nearest` avoids jumps when the

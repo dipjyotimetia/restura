@@ -185,7 +185,7 @@ export function McpConnectionPanel({
                 disabled={isBusy || isConnected}
                 aria-label="MCP stdio command"
                 className="flex-1 min-w-[140px] h-7"
-                textClassName="px-1 text-sp-13 placeholder:italic"
+                textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
             ) : isConnected ? (
               <div className="flex-1 min-w-[140px] px-1 font-mono text-sp-13 text-sp-text truncate">
@@ -200,7 +200,7 @@ export function McpConnectionPanel({
                 disabled={isBusy}
                 aria-label="MCP server URL"
                 className="flex-1 min-w-[140px] h-7"
-                textClassName="px-1 text-sp-13 placeholder:italic"
+                textClassName="px-1.5 text-sp-13 placeholder:italic"
               />
             )}
             <UnresolvedVariablesChip names={unresolvedVariables} />

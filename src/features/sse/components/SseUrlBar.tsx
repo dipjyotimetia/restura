@@ -63,7 +63,7 @@ export function SseUrlBar({
         disabled={showStop}
         aria-label="SSE endpoint URL"
         className="flex-1 h-7"
-        textClassName="px-1 text-sp-13 placeholder:italic disabled:cursor-not-allowed disabled:opacity-50"
+        textClassName="px-1.5 text-sp-13 placeholder:italic disabled:cursor-not-allowed disabled:opacity-50"
       />
 
       <UnresolvedVariablesChip names={unresolvedVariables} />
