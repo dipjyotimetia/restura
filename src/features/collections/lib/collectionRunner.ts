@@ -353,7 +353,9 @@ async function runCollectionWithPool(
         onScriptResult: (r: ProtocolScriptResult) => {
           scripts = r;
         },
-        onRequestSent: (sent: RequestCompleteInfo['sent'] & {}) => void (outcome.sent = sent),
+        onRequestSent: (sent: RequestCompleteInfo['sent'] & {}) => {
+          outcome.sent = sent;
+        },
         onTransportError: (message: string) => {
           transportError = message;
         },
