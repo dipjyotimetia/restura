@@ -87,6 +87,8 @@ export default defineConfig({
       components: {
         Footer: './src/components/Footer.astro',
         Header: './src/components/Header.astro',
+        Hero: './src/components/Hero.astro',
+        PageTitle: './src/components/PageTitle.astro',
       },
       description:
         'Free, open-source API client for HTTP, GraphQL, gRPC, WebSocket, Kafka, MQTT, and MCP. Privacy-first: web, desktop, and self-hosted Docker.',
@@ -178,6 +180,7 @@ export default defineConfig({
         },
         {
           label: 'Build requests',
+          collapsed: true,
           items: [
             { label: 'Authentication', slug: 'guides/auth' },
             { label: 'Environments', slug: 'guides/environments' },
@@ -188,6 +191,7 @@ export default defineConfig({
         },
         {
           label: 'Organise & share',
+          collapsed: true,
           items: [
             { label: 'Collections', slug: 'guides/collections' },
             { label: 'Import & export', slug: 'guides/import-export' },
@@ -200,6 +204,7 @@ export default defineConfig({
         },
         {
           label: 'Run & debug',
+          collapsed: true,
           items: [
             { label: 'Workflows', slug: 'guides/workflows' },
             { label: 'Arazzo workflows', slug: 'guides/arazzo-workflows' },
@@ -211,6 +216,7 @@ export default defineConfig({
         },
         {
           label: 'AI & agents',
+          collapsed: true,
           items: [
             { label: 'AI assistant', slug: 'guides/ai-assistant' },
             { label: 'AI Lab', slug: 'guides/ai-lab' },
@@ -219,6 +225,7 @@ export default defineConfig({
         },
         {
           label: 'Desktop & integrations',
+          collapsed: true,
           items: [
             { label: 'Browser capture extension', slug: 'guides/browser-capture' },
             { label: 'VS Code extension', slug: 'guides/vscode-extension' },
@@ -229,6 +236,7 @@ export default defineConfig({
         },
         {
           label: 'Self-hosting',
+          collapsed: true,
           items: [
             { label: 'Docker', slug: 'self-hosting/docker' },
             { label: 'Reverse proxy', slug: 'self-hosting/reverse-proxy' },
@@ -236,6 +244,7 @@ export default defineConfig({
         },
         {
           label: 'Reference',
+          collapsed: true,
           items: [
             { label: 'Capability matrix', slug: 'reference/capability-matrix' },
             { label: 'CLI (restura-cli)', slug: 'reference/cli' },
@@ -247,6 +256,7 @@ export default defineConfig({
         },
         {
           label: 'Project',
+          collapsed: true,
           items: [
             { label: 'Roadmap', link: '/roadmap/' },
             { label: 'Delivery plan', slug: 'overview/delivery-plan' },
