@@ -3,7 +3,7 @@ title: Import & export
 description: Move collections in and out of Restura with Postman v2/v3, Insomnia, OpenAPI, Hoppscotch, Bruno, and OpenCollection files.
 ---
 
-import { Aside, Card, CardGrid } from '@astrojs/starlight/components';
+import { Aside, Card } from '@astrojs/starlight/components';
 
 You can bring a collection in from Postman, Insomnia, OpenAPI, Hoppscotch, Bruno, `.http` files, HAR, or curl, and nothing runs until you confirm the import. Restura exports to **OpenCollection**, an open collection spec that no single vendor controls, and also to Postman (v3 folder or zip, or a v2.1 single file), Insomnia, Bruno, HAR, and OpenAPI. Environments and globals export as Postman variable files.
 
@@ -13,7 +13,8 @@ The review shows the collection's request and folder counts (the whole tree, nes
 
 ## Import
 
-<CardGrid>
+<div class="stacked-cards">
+
   <Card title="Postman v2.0 / v2.1 / v3" icon="seti:json">
     Collections and environments. v3 is the multi-file YAML folder format; see [Postman import](/guides/postman/#postman-import) and [Postman v3 export](/guides/postman/#postman-v3-export). Scripts (`pm.*`) carry over thanks to the QuickJS sandbox supporting the Postman API. See [Postman compatibility](/reference/postman-compat/).
   </Card>
@@ -49,7 +50,8 @@ The review shows the collection's request and folder counts (the whole tree, nes
   <Card title="OpenCollection" icon="open-book">
     Restura's native format, as either the bundled YAML file or the directory layout. HTTP, GraphQL, gRPC, SSE, and MCP requests round-trip with their auth, scripts, and folders. See the [round-trip guarantees and known gaps](/reference/opencollection/#round-trip-guarantees).
   </Card>
-</CardGrid>
+
+</div>
 
 ### What doesn't survive an import
 

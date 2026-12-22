@@ -9,13 +9,13 @@
 /* =========================================================================
    Restura Docs design system
 
-   Flat, solid surfaces and one brand field, the cobalt of the app icon, shared
-   with restura.dev (site/index.html). Cobalt fills the docs home header and
-   frames app screenshots; reading surfaces stay plain. No translucent panels,
-   background orbs or glow.
+   Panes of glass over one fixed picture: nine cables, one per protocol. The
+   same picture and panes are on restura.dev (site/index.html), so change both.
 
-   The --glass-* names are kept because components reference them; they now
-   resolve to solid surface colours.
+   --glass-pane is a frosted pane that sits on the picture (header, sidebar,
+   article, home sections). --glass-1/2/3 are tints for things inside a pane;
+   they need no blur of their own, because the pane has already frosted what is
+   behind it. Long text gets the most opaque pane, --glass-sheet.
    ========================================================================= */
 
 :root {
@@ -25,7 +25,7 @@
   --restura-cyan: 43 169 194; /* #2ba9c2 */
 
   --cobalt: #1b4fd1;
-  --docs-link: #1b4fd1;
+  --docs-link: #1746bf;
   --docs-action-bg: #1b4fd1;
   --docs-action-bg-hover: #123a9f;
 
@@ -46,27 +46,45 @@
   --sl-line-height: 1.7;
 
   /* Surfaces (light). */
-  --surface-page: #fcfdff;
-  --surface-raised: #ffffff;
-  --surface-sunken: #f1f4fa;
-  --surface-code: #f5f7fc;
-  --line: rgb(15 23 42 / 0.1);
-  --line-strong: rgb(15 23 42 / 0.16);
+  --surface-page: #e9effb;
+  --surface-solid: #f8faff;
+  --surface-raised: rgb(255 255 255 / 0.62);
+  --surface-sunken: rgb(43 84 180 / 0.07);
+  --surface-code: rgb(255 255 255 / 0.66);
+  --line: rgb(20 40 90 / 0.13);
+  --line-strong: rgb(20 40 90 / 0.22);
 
+  --glass-sheet: rgb(252 253 255 / 0.84);
+  --glass-pane: rgb(255 255 255 / 0.62);
+  --glass-smoke: rgb(11 18 40 / 0.86);
+  --glass-blur: blur(22px) saturate(1.5);
   --glass-1-bg: var(--surface-raised);
   --glass-2-bg: var(--surface-raised);
   --glass-3-bg: var(--surface-sunken);
   --glass-border: var(--line);
   --glass-border-subtle: var(--line);
-  --glass-shadow: 0 1px 2px rgb(15 23 42 / 0.05);
+  /* Light caught along the edge of a pane, brightest at two opposite corners. */
+  --glass-edge: linear-gradient(
+    140deg,
+    #ffffff,
+    rgb(255 255 255 / 0.35) 30%,
+    rgb(255 255 255 / 0.12) 62%,
+    rgb(255 255 255 / 0.85)
+  );
+  --glass-shadow: 0 1px 1px rgb(20 45 110 / 0.06), 0 26px 50px -26px rgb(20 45 110 / 0.38);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / 0.9), 0 1px 2px rgb(20 45 110 / 0.06);
+  --pane-gap: 0.75rem;
+  --pane-radius: 1.35rem;
 
+  --backdrop: url("../assets/glass-light.webp");
   --backdrop-base: var(--surface-page);
 }
 
 :root[data-theme="light"] {
-  --sl-color-bg: var(--surface-page);
-  --sl-color-bg-nav: var(--surface-page);
-  --sl-color-bg-sidebar: var(--surface-page);
+  --sl-color-bg: var(--surface-solid);
+  --sl-color-bg-nav: var(--surface-solid);
+  --sl-color-bg-sidebar: transparent;
+  --sl-color-gray-3: #434e67;
   --sl-color-hairline: var(--line);
   --sl-color-hairline-light: rgb(15 23 42 / 0.06);
   --sl-color-hairline-shade: var(--line);
@@ -81,36 +99,96 @@
   --sl-color-accent: #8db7ff;
   --sl-color-accent-high: #d6e6ff;
 
-  --surface-page: #0d111b;
-  --surface-raised: #141a28;
-  --surface-sunken: #171e2e;
-  --surface-code: #0a0e17;
-  --line: rgb(255 255 255 / 0.09);
-  --line-strong: rgb(255 255 255 / 0.15);
+  --surface-page: #080d1c;
+  --surface-solid: #131a2d;
+  --surface-raised: rgb(150 180 255 / 0.065);
+  --surface-sunken: rgb(150 180 255 / 0.09);
+  --surface-code: rgb(4 8 20 / 0.5);
+  --line: rgb(190 210 255 / 0.13);
+  --line-strong: rgb(190 210 255 / 0.22);
 
-  --glass-shadow: none;
+  --glass-sheet: rgb(14 20 38 / 0.82);
+  --glass-pane: rgb(17 25 48 / 0.68);
+  --glass-smoke: rgb(10 15 32 / 0.74);
+  --glass-edge: linear-gradient(
+    140deg,
+    rgb(255 255 255 / 0.5),
+    rgb(255 255 255 / 0.1) 30%,
+    rgb(255 255 255 / 0.05) 62%,
+    rgb(255 255 255 / 0.32)
+  );
+  --glass-shadow: 0 30px 60px -28px rgb(0 0 0 / 0.8);
+  --glass-inset: inset 0 1px 0 rgb(255 255 255 / 0.1);
 
-  --sl-color-bg: var(--surface-page);
-  --sl-color-bg-nav: var(--surface-page);
-  --sl-color-bg-sidebar: var(--surface-page);
+  --backdrop: url("../assets/glass-dark.webp");
+
+  --sl-color-bg: var(--surface-solid);
+  --sl-color-bg-nav: var(--surface-solid);
+  --sl-color-bg-sidebar: transparent;
+  --sl-color-gray-3: #a9b4cc;
   --sl-color-hairline: var(--line);
   --sl-color-hairline-light: rgb(255 255 255 / 0.06);
   --sl-color-hairline-shade: var(--line);
 }
 
-body {
+html {
   background: var(--surface-page);
+}
+body {
+  background: none;
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--backdrop) 72% 50% / cover;
+}
+
+/* The pane itself. Starlight's own elements are listed here; components use
+   the .glass class. */
+.glass,
+:root:not([data-has-hero]) main,
+.sidebar-pane {
+  border-radius: var(--pane-radius);
+  background: var(--pane-tint, var(--glass-pane));
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+  box-shadow: var(--glass-shadow);
+}
+.glass,
+:root:not([data-has-hero]) main {
+  position: relative;
+}
+.glass::before,
+:root:not([data-has-hero]) main::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  padding: 1.25px;
+  border-radius: inherit;
+  background: var(--glass-edge);
+  -webkit-mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  mask:
+    linear-gradient(#000 0 0) content-box exclude,
+    linear-gradient(#000 0 0);
+  pointer-events: none;
 }
 
 /* =========================================================================
    Chrome: header, mobile table of contents, sidebar
-   The header and the mobile "On this page" bar are opaque, so text that
-   scrolls underneath them never shows through.
+   Text scrolls under the header and the mobile "On this page" bar, so their
+   tint is strong enough that it never reads through.
    ========================================================================= */
 
 header.header {
-  background: var(--surface-page) !important;
+  background: color-mix(in srgb, var(--surface-solid) 86%, transparent) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
   border-bottom: 1px solid var(--line);
+  box-shadow: inset 0 -1px 0 rgb(255 255 255 / 0.12);
 }
 
 /* The wordmark is a label, not a link colour, and the icon sits at cap height. */
@@ -125,61 +203,81 @@ header.header {
   inline-size: auto !important;
 }
 
-/* On the docs home page the header is part of the cobalt field. */
+/* The docs home has no article sheet: its sections are panes of their own. */
 :root[data-has-hero] {
   --sl-content-width: 77.5rem;
 }
 :root[data-has-hero] body {
   overflow-x: clip;
 }
-:root[data-has-hero] header.header {
-  --sl-color-white: #ffffff;
-  --sl-color-text: #ffffff;
-  --sl-color-text-accent: #ffffff;
-  --sl-color-gray-1: #ffffff;
-  --sl-color-gray-2: #e3ebff;
-  --sl-color-gray-3: #e3ebff;
-  --sl-color-gray-5: rgb(255 255 255 / 0.4);
-  --sl-color-accent: #ffffff;
-  --header-action-bg: #ffffff;
-  --header-action-text: #123a9f;
-  --header-action-hover: #dfe9ff;
-  background: var(--cobalt) !important;
-  border-bottom-color: transparent;
+
+:root:not([data-has-hero]) main {
+  --pane-tint: var(--glass-sheet);
+  margin: var(--pane-gap);
+  padding-block: 0.5rem 1rem;
 }
-:root[data-has-hero] header.header site-search button[data-open-modal] {
-  background: rgb(255 255 255 / 0.12) !important;
-  border-color: rgb(255 255 255 / 0.4) !important;
-  color: #ffffff;
+main .content-panel + .content-panel {
+  border-top: 0;
+  padding-top: 0.25rem;
 }
-:root[data-has-hero] header.header site-search kbd {
-  background: #123a9f;
-  color: #ffffff;
+@media (max-width: 49.99rem) {
+  :root {
+    --pane-gap: 0.5rem;
+    --pane-radius: 1.1rem;
+  }
+  body::before {
+    background-position-x: 46%;
+  }
 }
-:root[data-has-hero] header.header .site-title img {
-  content: url("/logo-inverse.svg");
-}
-:root[data-has-hero] header.header .site-nav-menu nav {
-  --sl-color-bg-nav: #123a9f;
-  --sl-color-gray-6: rgb(255 255 255 / 0.16);
-}
-/* The select's menu is drawn by the system on its own surface. */
-:root[data-has-hero] header.header select option {
-  background: #ffffff;
-  color: #0c1428;
+/* Only at this width: below it the same element holds the fixed "On this page"
+   bar, and a backdrop-filter would pin that bar to the element, not the window. */
+@media (min-width: 72rem) {
+  :root[data-has-sidebar][data-has-toc] .main-pane {
+    --sl-content-margin-inline: auto;
+  }
+  .right-sidebar {
+    inset-block-start: calc(var(--sl-nav-height) + var(--pane-gap));
+    inline-size: calc(var(--sl-sidebar-width) - var(--pane-gap));
+    block-size: auto;
+    max-block-size: calc(100vh - var(--sl-nav-height) - 2 * var(--pane-gap));
+    padding-top: 0;
+    border: 1px solid var(--line);
+    border-radius: var(--pane-radius);
+    background: var(--glass-pane);
+    -webkit-backdrop-filter: var(--glass-blur);
+    backdrop-filter: var(--glass-blur);
+    box-shadow: var(--glass-shadow);
+  }
+  .right-sidebar .sl-container {
+    inline-size: auto;
+    max-inline-size: none;
+  }
 }
 
 mobile-starlight-toc nav {
-  background-color: var(--surface-page);
+  background-color: color-mix(in srgb, var(--surface-solid) 90%, transparent);
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
 }
 
 .sidebar-pane {
-  background: var(--surface-page) !important;
-  border-inline-end: 1px solid var(--line);
+  --pane-tint: color-mix(in srgb, var(--surface-solid) 94%, transparent);
+  border-radius: 0;
+}
+@media (min-width: 50rem) {
+  .sidebar-pane {
+    --pane-tint: var(--glass-pane);
+    inset-block: calc(var(--sl-nav-height) + var(--pane-gap)) var(--pane-gap);
+    inset-inline-start: var(--pane-gap);
+    inline-size: calc(var(--sl-sidebar-width) - var(--pane-gap));
+    border: 1px solid var(--line);
+    border-radius: var(--pane-radius);
+    scrollbar-width: thin;
+  }
 }
 
 .sidebar-content a {
-  border-radius: 0.375rem;
+  border-radius: 0.6rem;
   transition:
     background-color 0.12s ease,
     color 0.12s ease;
@@ -188,8 +286,8 @@ mobile-starlight-toc nav {
   background: var(--surface-sunken);
 }
 .sidebar-content a[aria-current="page"] {
-  background: var(--sl-color-accent-low);
-  box-shadow: inset 3px 0 0 var(--sl-color-accent);
+  background: color-mix(in srgb, var(--sl-color-accent) 14%, var(--surface-raised));
+  box-shadow: var(--glass-inset);
   color: var(--sl-color-accent-high);
   font-weight: 600;
 }
@@ -209,8 +307,8 @@ mobile-starlight-toc nav {
 .sl-link-card {
   background: var(--surface-raised) !important;
   border: 1px solid var(--line) !important;
-  border-radius: 0.625rem !important;
-  box-shadow: none;
+  border-radius: 1rem !important;
+  box-shadow: var(--glass-inset);
   transition: border-color 0.15s ease;
 }
 .sl-link-card:hover {
@@ -225,18 +323,57 @@ mobile-starlight-toc nav {
   color: var(--sl-color-accent) !important;
 }
 
+/* Cards that hold paragraphs rather than a line or two: one per row. */
+.stacked-cards {
+  display: grid;
+  gap: 0.75rem;
+}
+.stacked-cards > * {
+  margin: 0 !important;
+}
+
 starlight-tabs {
   display: block;
 }
 
+/* One quiet tint per kind instead of a loud fill with a thick side bar. */
 .starlight-aside {
-  border-radius: 0.5rem !important;
+  --sl-color-asides-text-accent: color-mix(in srgb, var(--tone) 78%, var(--sl-color-white));
+  border: 1px solid color-mix(in srgb, var(--tone) 28%, transparent) !important;
+  border-radius: 1rem !important;
+  background-color: color-mix(in srgb, var(--tone) 9%, var(--surface-raised)) !important;
+  box-shadow: var(--glass-inset);
+}
+.starlight-aside--note {
+  --tone: #2b63e6;
+}
+.starlight-aside--tip {
+  --tone: #12805c;
+}
+.starlight-aside--caution {
+  --tone: #a86407;
+}
+.starlight-aside--danger {
+  --tone: #c8372d;
+}
+:root[data-theme="dark"] .starlight-aside--note {
+  --tone: #7ba8ff;
+}
+:root[data-theme="dark"] .starlight-aside--tip {
+  --tone: #5fd3a6;
+}
+:root[data-theme="dark"] .starlight-aside--caution {
+  --tone: #f0b557;
+}
+:root[data-theme="dark"] .starlight-aside--danger {
+  --tone: #ff8f86;
 }
 
 starlight-file-tree {
-  background: var(--surface-sunken);
+  background: var(--surface-raised);
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: 1rem;
+  box-shadow: var(--glass-inset);
   padding: 1rem;
 }
 
@@ -245,13 +382,17 @@ starlight-file-tree {
    ========================================================================= */
 
 .expressive-code .frame {
-  border-radius: 0.5rem !important;
+  --ec-frm-edActTabIndTopCol: transparent;
+  --ec-frm-edActTabIndBtmCol: transparent;
+  --ec-frm-edActTabBrdCol: transparent;
+  border-radius: 1rem !important;
   border: 1px solid var(--line) !important;
-  box-shadow: none !important;
+  background: var(--surface-code);
+  box-shadow: var(--glass-inset) !important;
   overflow: hidden;
 }
-.expressive-code .frame pre {
-  background: var(--surface-code) !important;
+.expressive-code .frame :is(pre, .header, .header::before, .title) {
+  background: transparent !important;
 }
 
 /* Inline code: easy to spot, but quieter than a link and never a button. */
@@ -280,7 +421,9 @@ table {
   border-collapse: separate !important;
   border-spacing: 0;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
+  border-radius: 1rem;
+  background: var(--surface-raised);
+  box-shadow: var(--glass-inset);
   overflow: hidden;
 }
 table th {
@@ -299,7 +442,19 @@ table th {
 site-search button[data-open-modal] {
   background: var(--surface-raised) !important;
   border: 1px solid var(--line-strong) !important;
-  border-radius: 0.5rem !important;
+  border-radius: 0.75rem !important;
+  color: var(--sl-color-gray-2);
+}
+site-search dialog {
+  border-color: var(--line-strong) !important;
+  background: color-mix(in srgb, var(--surface-solid) 90%, transparent) !important;
+  -webkit-backdrop-filter: var(--glass-blur);
+  backdrop-filter: var(--glass-blur);
+}
+@media (min-width: 50rem) {
+  site-search dialog {
+    border-radius: var(--pane-radius) !important;
+  }
 }
 
 .sl-badge {
@@ -360,8 +515,9 @@ site-search button[data-open-modal] {
 .pagination-links a {
   box-shadow: none !important;
   border: 1px solid var(--line) !important;
-  border-radius: 0.5rem !important;
-  padding: 0.75rem 1rem !important;
+  border-radius: 1rem !important;
+  background: var(--surface-raised);
+  padding: 0.9rem 1.15rem !important;
 }
 .pagination-links a:hover {
   border-color: var(--sl-color-accent) !important;
@@ -404,17 +560,13 @@ site-search button[data-open-modal] {
   gap: 0.5rem;
   margin: 0;
   padding: 1.5rem;
-  border: 1px solid var(--line);
-  border-radius: 0.875rem;
-  background: var(--surface-raised);
   color: var(--sl-color-gray-2);
   font-size: 0.97rem;
   line-height: 1.5;
   text-decoration: none;
-  transition: border-color 0.15s ease;
 }
-.docs-start a:hover {
-  border-color: var(--sl-color-accent);
+.docs-start a:hover strong {
+  color: var(--docs-link);
 }
 .docs-start strong {
   color: var(--sl-color-white);
@@ -482,17 +634,18 @@ site-search button[data-open-modal] {
 }
 .sl-markdown-content figure.screenshot a {
   display: block;
-  padding: clamp(0.75rem, 3vw, 1.75rem);
-  padding-block-end: 0;
-  border-radius: 0.875rem;
-  background: var(--cobalt);
+  padding: 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 1.15rem;
+  background: var(--surface-raised);
+  box-shadow: var(--glass-inset), var(--glass-shadow);
   overflow: hidden;
 }
 .sl-markdown-content figure.screenshot img {
   display: block;
   inline-size: 100%;
   block-size: auto;
-  border-radius: 0.5rem 0.5rem 0 0;
+  border-radius: 0.65rem;
 }
 .sl-markdown-content figure.screenshot figcaption {
   margin-top: 0.5rem;
@@ -530,6 +683,41 @@ site-search button[data-open-modal] {
   color: rgb(240 190 100);
 }
 
+/* The ✅ ⚠️ ❌ marks, drawn by src/rehype/status-marks.mjs. */
+.mark {
+  display: inline-block;
+  inline-size: 1.1em;
+  block-size: 1.1em;
+  vertical-align: -0.2em;
+  background: var(--tone);
+  -webkit-mask: var(--shape) center / contain no-repeat;
+  mask: var(--shape) center / contain no-repeat;
+}
+.mark-yes {
+  --tone: #12784a;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m3 8.5 3.3 3.3L13 4.8'/%3E%3C/svg%3E");
+}
+.mark-partial {
+  --tone: #a86407;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill-rule='evenodd' d='M8 1.5a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13Zm0 1.8a4.7 4.7 0 0 1 0 9.4Z'/%3E%3C/svg%3E");
+}
+.mark-no {
+  --tone: #8a93a8;
+  --shape: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Cpath d='m4 4 8 8M12 4l-8 8'/%3E%3C/svg%3E");
+}
+:root[data-theme="dark"] .mark-yes {
+  --tone: #5fd39a;
+}
+:root[data-theme="dark"] .mark-partial {
+  --tone: #f0b557;
+}
+@media (forced-colors: active) {
+  .mark {
+    background: CanvasText;
+    forced-color-adjust: none;
+  }
+}
+
 /* =========================================================================
    Tables that scroll
    ========================================================================= */
@@ -537,7 +725,7 @@ site-search button[data-open-modal] {
 .doc-table-scroll {
   max-inline-size: 100%;
   overflow-x: auto;
-  border-radius: 0.5rem;
+  border-radius: 1rem;
 }
 
 .sl-markdown-content .doc-table-scroll > table {
@@ -574,10 +762,57 @@ site-search button[data-open-modal] {
 .mermaid {
   max-inline-size: 100%;
   overflow-x: auto;
-  padding: 1rem;
+  padding: 1.25rem;
   border: 1px solid var(--line);
-  border-radius: 0.5rem;
-  background: var(--surface-raised);
+  border-radius: 1rem;
+  background: var(--surface-raised) !important;
+  box-shadow: var(--glass-inset);
+}
+
+/* Mermaid's stock yellow, lilac and grey become one cobalt tint. Colours a
+   diagram sets with classDef are inline and still win. */
+.mermaid svg .node :is(rect, circle, ellipse, polygon, path),
+.mermaid svg .actor:is(rect),
+.mermaid svg .labelBox {
+  fill: var(--diagram-node) !important;
+  filter: none !important;
+  stroke: var(--diagram-line) !important;
+}
+.mermaid svg .cluster rect,
+.mermaid svg rect.rect {
+  fill: var(--surface-sunken) !important;
+  stroke: var(--line-strong) !important;
+}
+.mermaid svg .note {
+  fill: var(--diagram-note) !important;
+  stroke: color-mix(in srgb, var(--diagram-line) 45%, transparent) !important;
+}
+.mermaid svg :is(.flowchart-link, .messageLine0, .messageLine1, .actor-line, .loopLine) {
+  stroke: var(--diagram-line) !important;
+}
+.mermaid svg .actor-line {
+  opacity: 0.4;
+}
+.mermaid svg .marker {
+  fill: var(--diagram-line) !important;
+  stroke: var(--diagram-line) !important;
+}
+.mermaid svg :is(.messageText, .noteText, .loopText, text.actor, .labelText) :is(tspan),
+.mermaid svg :is(.messageText, .noteText, .loopText, text.actor, .labelText) {
+  fill: var(--sl-color-white) !important;
+}
+.mermaid svg :is(.nodeLabel, .cluster-label, .edgeLabel) {
+  color: var(--sl-color-white);
+}
+:root {
+  --diagram-node: #e6eeff;
+  --diagram-note: #f6f8ff;
+  --diagram-line: #4a6fc9;
+}
+:root[data-theme="dark"] {
+  --diagram-node: #1c2a50;
+  --diagram-note: #18213d;
+  --diagram-line: #7f9fe6;
 }
 
 .mermaid svg {
@@ -588,11 +823,11 @@ site-search button[data-open-modal] {
 /* Edge labels: the page surface behind the text, not mermaid's grey box. */
 .mermaid .labelBkg,
 .mermaid span.edgeLabel,
-.mermaid .edgeLabel p {
-  background-color: var(--surface-raised) !important;
+.mermaid .edgeLabel :is(p, .label foreignObject div) {
+  background-color: var(--surface-solid) !important;
 }
 .mermaid .edgeLabel rect {
-  fill: var(--surface-raised) !important;
+  fill: var(--surface-solid) !important;
 }
 .mermaid svg {
   font-family: var(--sl-font) !important;
@@ -607,5 +842,36 @@ site-search button[data-open-modal] {
     min-inline-size: 2.75rem;
     min-block-size: 2.75rem;
     justify-content: center;
+  }
+}
+
+/* =========================================================================
+   Without glass: readers who ask for less transparency or more contrast, and
+   browsers that cannot frost, get solid panes.
+   ========================================================================= */
+
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-sheet: var(--surface-solid);
+    --glass-pane: var(--surface-solid);
+    --glass-smoke: #0b1228;
+  }
+  header.header,
+  mobile-starlight-toc nav {
+    background: var(--surface-solid) !important;
+  }
+}
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root,
+  :root[data-theme="dark"] {
+    --glass-sheet: color-mix(in srgb, var(--surface-solid) 96%, transparent);
+    --glass-pane: color-mix(in srgb, var(--surface-solid) 95%, transparent);
+    --glass-smoke: #0b1228;
+  }
+}
+@media print {
+  body::before {
+    display: none;
   }
 }

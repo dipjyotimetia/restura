@@ -63,11 +63,7 @@ const shots = [
         </>
       ))
     }
-    <div class="showcase-window">
-      <div class="showcase-chrome" aria-hidden="true">
-        <span></span><span></span><span></span>
-        <em>restura.dev/app</em>
-      </div>
+    <div class="showcase-window glass">
       {
         shots.map((shot, index) => (
           <figure class="showcase-panel" data-shot={shot.id}>
@@ -82,7 +78,7 @@ const shots = [
               />
             </a>
             <figcaption>
-              {shot.caption} <a href={shot.href}>{shot.label} guide →</a>
+              {shot.caption} <a href={shot.href}>{shot.label} guide</a>
             </figcaption>
           </figure>
         ))
@@ -112,10 +108,10 @@ const shots = [
 
   .showcase-tabs > label {
     padding: 0.4rem 0.9rem;
-    border: 1px solid var(--glass-border-subtle);
-    border-radius: 0.5rem;
-    background: var(--glass-2-bg);
-    color: var(--sl-color-gray-2);
+    border: 1px solid var(--line-strong);
+    border-radius: 0.75rem;
+    background: color-mix(in srgb, var(--surface-solid) 78%, transparent);
+    color: var(--sl-color-gray-1);
     font-size: 0.9rem;
     font-weight: 600;
     cursor: pointer;
@@ -141,37 +137,7 @@ const shots = [
   .showcase-window {
     flex-basis: 100%;
     margin-top: 0.5rem;
-    border: 1px solid var(--glass-border);
-    border-radius: 0.9rem;
-    overflow: hidden;
-    background: #0a1022;
-    box-shadow:
-      0 36px 70px -40px rgb(5 14 45 / 0.6);
-  }
-
-  .showcase-chrome {
-    display: flex;
-    align-items: center;
-    gap: 0.4rem;
-    padding: 0.55rem 0.8rem;
-    border-bottom: 1px solid rgb(255 255 255 / 0.08);
-    background: #0a1022;
-  }
-
-  .showcase-chrome span {
-    inline-size: 0.65rem;
-    block-size: 0.65rem;
-    border-radius: 50%;
-    background: rgb(255 255 255 / 0.18);
-  }
-
-  .showcase-chrome em {
-    margin-inline: auto;
-    padding-inline-end: 2.5rem;
-    color: rgb(255 255 255 / 0.55);
-    font-family: var(--sl-font-mono);
-    font-size: 0.72rem;
-    font-style: normal;
+    padding: 0.7rem;
   }
 
   .showcase-panel {
@@ -183,19 +149,19 @@ const shots = [
     display: block;
     inline-size: 100%;
     block-size: auto;
+    border-radius: 0.85rem;
   }
 
   .showcase-panel figcaption {
-    padding: 0.7rem 1rem;
-    border-top: 1px solid rgb(255 255 255 / 0.08);
-    background: #0a1022;
-    color: rgb(226 232 240 / 0.85);
-    font-size: 0.85rem;
+    padding: 0.8rem 0.5rem 0.2rem;
+    color: var(--sl-color-gray-1);
+    font-size: 0.9rem;
     line-height: 1.5;
   }
 
   .showcase-panel figcaption a {
-    color: rgb(147 197 253);
+    color: var(--docs-link);
+    font-weight: 600;
     white-space: nowrap;
   }
 
@@ -204,11 +170,5 @@ const shots = [
   #showcase-graphql:checked ~ .showcase-window [data-shot='graphql'],
   #showcase-sse:checked ~ .showcase-window [data-shot='sse'] {
     display: block;
-  }
-
-  @media (max-width: 50rem) {
-    .showcase-chrome em {
-      padding-inline-end: 0;
-    }
   }
 </style>

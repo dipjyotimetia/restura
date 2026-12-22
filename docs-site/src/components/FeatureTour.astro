@@ -51,7 +51,7 @@ const groups = [
 ];
 ---
 
-<section class="feature-tour not-content" aria-labelledby="feature-tour-title">
+<section class="feature-tour glass not-content" aria-labelledby="feature-tour-title">
   <h2 id="feature-tour-title">Browse the guides</h2>
   <p class="ft-lede">
     Guides for everything you do before and after you press Send.
@@ -77,7 +77,8 @@ const groups = [
 
 <style>
   .feature-tour {
-    margin-block: 5rem 1rem;
+    margin-block: 4rem 1rem;
+    padding: clamp(1.5rem, 4vw, 3rem);
   }
 
   .feature-tour h2 {
@@ -102,7 +103,7 @@ const groups = [
 
   .ft-group {
     padding-block-start: 1.1rem;
-    border-block-start: 2px solid var(--sl-color-white);
+    border-block-start: 1px solid var(--line-strong);
   }
 
   .ft-group h3 {
