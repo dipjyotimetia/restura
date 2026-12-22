@@ -162,7 +162,7 @@ export function ReportSummary({
   const rate = (s: { passed: number; total: number }) =>
     s.total === 0 ? '—' : `${((s.passed / s.total) * 100).toFixed(0)}% (${s.passed}/${s.total})`;
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4 bg-sp-surface p-4">
+    <Floater radius="panel" elevation="float" className="space-y-4  p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{run.configName}</h2>

@@ -523,10 +523,7 @@ function Sidebar({ activePanel, offerSample = true, onItemOpened }: SidebarProps
 
   return (
     <TooltipProvider delayDuration={300}>
-      <aside
-        aria-label="Collections, history, and workflows"
-        className="sp-chrome flex flex-col h-full"
-      >
+      <aside aria-label="Collections, history, and workflows" className="flex flex-col h-full">
         <Tabs
           value={activeTab}
           onValueChange={setActiveTab}

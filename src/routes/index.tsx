@@ -459,7 +459,7 @@ export default function Home() {
       />
       {!showWelcome && <WebNativeDownloadBanner />}
 
-      <div className="relative flex flex-1 overflow-hidden min-h-0">
+      <div className="relative flex flex-1 overflow-hidden min-h-0 pl-2">
         {isSidebarOverlay && overlayOpen && (
           <button
             type="button"
@@ -485,8 +485,8 @@ export default function Home() {
             }
             className={
               isSidebarOverlay
-                ? 'absolute inset-y-0 left-0 z-40 overflow-hidden bg-sp-surface shadow-elevation-2'
-                : 'relative shrink-0 overflow-hidden'
+                ? 'sp-overlay absolute inset-y-1 left-2 z-40 overflow-hidden rounded-sp-panel'
+                : 'relative shrink-0 overflow-hidden pb-1'
             }
             data-sidebar-mode={isSidebarOverlay ? 'overlay' : 'column'}
             // Collapsed: out of the tab order and the accessibility tree.

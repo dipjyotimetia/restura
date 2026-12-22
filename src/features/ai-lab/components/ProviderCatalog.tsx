@@ -63,7 +63,7 @@ export function ProviderCatalog({
         const isEditing = editingProviderId === config.id;
         const connected = config.lastTest?.ok;
         return (
-          <Floater key={config.id} radius="panel" elevation="inset" className="bg-sp-surface p-3">
+          <Floater key={config.id} radius="panel" elevation="inset" className=" p-3">
             <div className="flex items-start gap-2">
               <span
                 className={cn(

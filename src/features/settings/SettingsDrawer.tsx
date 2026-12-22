@@ -73,13 +73,11 @@ export default function SettingsDrawer({
         <DialogPrimitive.Content
           aria-label="Settings"
           className={cn(
-            'fixed top-0 right-0 z-50 flex flex-col',
-            'h-dvh w-[760px] max-w-[100vw]',
-            'border-l border-sp-line-strong shadow-overlay',
+            'fixed inset-y-2 right-2 z-50 flex flex-col overflow-hidden',
+            'w-[760px] max-w-[calc(100vw-16px)] rounded-sp-window sp-overlay',
             'outline-none'
           )}
           style={{
-            background: 'var(--sp-surface-hi)',
             animation: open ? 'sp-drawer-in .2s cubic-bezier(.2,.7,.3,1)' : undefined,
           }}
           // Land on the settings filter (or the narrow-screen section picker),

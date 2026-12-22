@@ -35,14 +35,10 @@ export const DialogContent = ({
 }: ComponentProps<typeof DialogPrimitive.Content>) => (
   <DialogPortal>
     <DialogOverlay />
-    {/* Spatial Depth dialog surface — solid sp-surface-hi (NOT frosted glass):
-        matches the Settings / Environments / Import hub surfaces so every dialog
-        reads as one system. */}
+    {/* Every dialog is the same frosted overlay (.sp-overlay). */}
     <DialogPrimitive.Content
       className={cn(
-        // Overlay shadow is theme-aware (shadow-overlay, light-dark()), so the
-        // light theme gets no black halo.
-        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window border border-sp-line-strong bg-sp-surface-hi p-6 shadow-overlay duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
+        'fixed left-[50%] top-[50%] z-50 grid w-full max-w-lg max-h-[calc(100dvh-2rem)] overflow-y-auto translate-x-[-50%] translate-y-[-50%] gap-4 rounded-sp-window sp-overlay p-6 duration-150 data-[state=open]:animate-in data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0',
         className
       )}
       {...(style ? { style } : {})}

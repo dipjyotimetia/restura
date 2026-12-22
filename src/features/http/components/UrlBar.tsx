@@ -122,7 +122,7 @@ export function UrlBar({
       <Floater
         radius="pill"
         elevation="float"
-        className="sp-target-bar flex items-center gap-2 px-3 h-12 bg-sp-surface min-w-0"
+        className="sp-target-bar flex items-center gap-2 px-3 h-12  min-w-0"
       >
         {/* Method chip + picker — Radix DropdownMenu portals the panel
             so it escapes the parent Floater's backdrop-filter stacking

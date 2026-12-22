@@ -105,7 +105,7 @@ export function WindowChrome({
       aria-label={`Switch environment (current: ${envName})`}
       className={cn(
         'inline-flex items-center gap-2 h-7 px-2.5 rounded-sp-pill',
-        'bg-sp-surface-lo border border-sp-line',
+        'bg-sp-pane border border-sp-pane-line',
         'text-sp-11-5 text-sp-muted',
         'hover:bg-sp-hover hover:text-sp-text transition-colors',
         'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'
@@ -143,10 +143,7 @@ export function WindowChrome({
       role="banner"
       aria-label="Application chrome"
       style={{ ...region('drag'), height: 44, padding: '0 14px' }}
-      className={cn(
-        'relative flex items-center shrink-0 select-none',
-        'sp-chrome border-b border-sp-line text-sp-text'
-      )}
+      className={cn('relative flex items-center shrink-0 select-none', 'text-sp-text')}
     >
       {/* Left: reserved slot for the OS-drawn traffic lights. On macOS
           Electron (`titleBarStyle: 'hiddenInset'`) the system paints the real
@@ -201,7 +198,7 @@ export function WindowChrome({
             className={cn(
               'inline-flex items-center gap-2 h-7 pl-2.5 pr-1.5 rounded-sp-pill',
               'max-sm:size-9 max-sm:justify-center max-sm:border-transparent max-sm:bg-transparent max-sm:p-0',
-              'bg-sp-surface-lo border border-sp-line',
+              'bg-sp-pane border border-sp-pane-line',
               'text-sp-11-5 text-sp-muted',
               'hover:bg-sp-hover hover:text-sp-text transition-colors',
               'focus:outline-none focus-visible:ring-2 focus-visible:ring-sp-accent'

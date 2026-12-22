@@ -41,7 +41,7 @@ export function GrpcMethodContext({
   const description = METHOD_TYPE_DESC[methodType];
 
   return (
-    <Floater radius="btn" className="px-3.5 py-2.5" style={{ background: 'var(--sp-surface)' }}>
+    <Floater radius="btn" className="px-3.5 py-2.5">
       <div className="flex items-baseline gap-2 mb-1.5">
         {displayName ? (
           <span className="font-mono font-bold text-sp-13 text-sp-accent-ink">{displayName}</span>

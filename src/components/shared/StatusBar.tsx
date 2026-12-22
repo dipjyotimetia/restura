@@ -101,8 +101,8 @@ export default function StatusBar({
       aria-label="Application status bar"
       className={cn(
         'flex items-center justify-between shrink-0 select-none',
-        'short:hidden h-7 border-t border-sp-line overflow-hidden whitespace-nowrap',
-        'sp-chrome text-sp-muted text-sp-11'
+        'short:hidden h-7 overflow-hidden whitespace-nowrap',
+        'text-sp-muted text-sp-11'
       )}
       style={{ padding: '0 16px' }}
     >

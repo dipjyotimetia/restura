@@ -90,7 +90,7 @@ export function McpDiscoveryPanel({
     <Floater
       radius="panel"
       elevation="float"
-      className="w-75 shrink-0 bg-sp-surface border border-sp-line flex flex-col overflow-hidden min-h-0"
+      className="w-75 shrink-0  border border-sp-line flex flex-col overflow-hidden min-h-0"
     >
       <SubTabBar<McpDiscoveryTab>
         tabs={[

@@ -616,7 +616,7 @@ export default function McpRequestBuilder() {
         <Floater
           radius="panel"
           elevation="float"
-          className="flex-1 min-w-0 bg-sp-surface border border-sp-line flex flex-col overflow-hidden min-h-0"
+          className="flex-1 min-w-0  border border-sp-line flex flex-col overflow-hidden min-h-0"
         >
           {discoveryTab === 'templates' ? (
             <McpTemplateForm

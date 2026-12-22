@@ -52,11 +52,7 @@ export function McpRootsPanel({ roots, onSave }: McpRootsPanelProps) {
 
   return (
     <div className="px-3 pb-2 shrink-0">
-      <Floater
-        radius="panel"
-        elevation="float"
-        className="bg-sp-surface border border-sp-line overflow-hidden"
-      >
+      <Floater radius="panel" elevation="float" className=" border border-sp-line overflow-hidden">
         <button
           type="button"
           onClick={() => setOpen((value) => !value)}

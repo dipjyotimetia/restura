@@ -508,7 +508,7 @@ export function ChatPanel({ onClose }: Props) {
 
   return (
     <aside
-      className="sp-chrome border-sp-line flex h-full flex-col border-l"
+      className="sp-floater mr-2 ml-2 flex h-full flex-col overflow-hidden rounded-sp-panel"
       style={{ width: panelWidth }}
     >
       <header className="flex items-center justify-between border-b border-border/40 px-3 py-2">

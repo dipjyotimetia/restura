@@ -98,7 +98,7 @@ function AgentReportDetail({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4 bg-sp-surface p-4">
+    <Floater radius="panel" elevation="float" className="space-y-4  p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{report.name}</h2>
@@ -298,7 +298,7 @@ function ArenaReportDetail({
   };
 
   return (
-    <Floater radius="panel" elevation="float" className="space-y-4 bg-sp-surface p-4">
+    <Floater radius="panel" elevation="float" className="space-y-4  p-4">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <h2 className="truncate text-sp-13 font-semibold text-sp-text">{report.name}</h2>

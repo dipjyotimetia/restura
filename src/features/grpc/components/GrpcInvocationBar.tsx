@@ -113,7 +113,7 @@ export function GrpcInvocationBar({
       <Floater
         radius="pill"
         elevation="float"
-        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 min-w-0 bg-sp-surface focus-within:ring-1 focus-within:ring-sp-accent/40"
+        className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 h-12 min-w-0  focus-within:ring-1 focus-within:ring-sp-accent/40"
       >
         <ProtoChip protocol="gRPC" />
         <Segmented<GrpcMethodType>

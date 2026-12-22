@@ -78,7 +78,7 @@ const router = createHashRouter([
 // useTheme(); App itself is the provider's parent and cannot. Keeps toasts in
 // the active palette instead of being hardcoded to dark.
 const TOASTER_SURFACE = {
-  '--normal-bg': 'var(--sp-surface-hi)',
+  '--normal-bg': 'var(--sp-overlay)',
   '--normal-border': 'var(--sp-line-strong)',
   '--normal-text': 'var(--sp-text)',
 } as CSSProperties;
@@ -90,12 +90,12 @@ function ThemedToaster() {
       position="bottom-right"
       closeButton
       theme={(resolvedTheme ?? 'dark') as 'light' | 'dark'}
-      // No richColors: every toast is the same neutral surface; the icon alone
+      // No richColors: every toast is the same frosted overlay; the icon alone
       // carries success/error colour. Sonner's own (unlayered) styles read these
       // variables, so set them here rather than with utility classes.
       style={TOASTER_SURFACE}
       toastOptions={{
-        className: 'bg-sp-surface-hi border border-sp-line-strong',
+        className: 'sp-overlay',
         style: {
           color: 'var(--sp-text)',
         },

@@ -405,7 +405,7 @@ export function Playground() {
                         key={m.key}
                         radius="panel"
                         elevation="float"
-                        className="flex flex-col bg-sp-surface p-3"
+                        className="flex flex-col  p-3"
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="truncate text-sp-12 font-medium text-sp-text">

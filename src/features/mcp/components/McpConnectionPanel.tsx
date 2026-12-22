@@ -156,7 +156,7 @@ export function McpConnectionPanel({
           <Floater
             radius="pill"
             elevation="float"
-            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 min-h-12 py-1.5 bg-sp-surface min-w-0"
+            className="sp-target-bar sp-target-bar-dense flex items-center gap-2 px-3 min-h-12 py-1.5  min-w-0"
           >
             <ProtoChip protocol="MCP" />
             <Segmented<McpTransportType>
@@ -297,7 +297,7 @@ export function McpConnectionPanel({
         <Floater
           radius="panel"
           elevation="float"
-          className="bg-sp-surface border border-sp-line overflow-hidden"
+          className=" border border-sp-line overflow-hidden"
         >
           <button
             type="button"
@@ -345,7 +345,7 @@ export function McpConnectionPanel({
         <Floater
           radius="panel"
           elevation="float"
-          className="bg-sp-surface border border-sp-line overflow-hidden"
+          className=" border border-sp-line overflow-hidden"
         >
           <button
             type="button"

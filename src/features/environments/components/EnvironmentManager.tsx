@@ -351,11 +351,10 @@ function EnvironmentManager({ open, onOpenChange }: EnvironmentManagerProps) {
           className={cn(
             'fixed left-1/2 top-1/2 z-50 -translate-x-1/2 -translate-y-1/2',
             'w-[920px] max-w-[calc(100vw-32px)] h-[640px] max-h-[calc(100dvh-32px)]',
-            'flex flex-col rounded-sp-window border border-sp-line-strong shadow-overlay outline-none',
+            'flex flex-col rounded-sp-window sp-overlay overflow-hidden outline-none',
             'data-[state=open]:animate-in data-[state=closed]:animate-out',
             'data-[state=closed]:fade-out-0 data-[state=open]:fade-in-0'
           )}
-          style={{ background: 'var(--sp-surface-hi)' }}
         >
           <DialogPrimitive.Title className="sr-only">Environments</DialogPrimitive.Title>
           <DialogPrimitive.Description className="sr-only">

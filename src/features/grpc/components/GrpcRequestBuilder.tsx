@@ -597,7 +597,6 @@ function GrpcRequestBuilder() {
           radius="panel"
           elevation="float"
           className="flex-1 flex flex-col min-h-0 overflow-hidden"
-          style={{ background: 'var(--sp-surface)' }}
         >
           <SubTabBar<GrpcSubTab>
             tabs={subTabs}

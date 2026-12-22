@@ -333,11 +333,7 @@ export function DatasetEditor() {
         {/* Editor — detail pane, fills the window. */}
         <div className="flex-1 overflow-auto p-4">
           {active && draft && draft.datasetId === active.id ? (
-            <Floater
-              radius="panel"
-              elevation="float"
-              className="flex flex-col gap-3 bg-sp-surface p-4"
-            >
+            <Floater radius="panel" elevation="float" className="flex flex-col gap-3  p-4">
               <div className="flex items-end gap-2">
                 <div className="flex-1 space-y-1.5">
                   <Label htmlFor="dataset-name" className="sp-label">
