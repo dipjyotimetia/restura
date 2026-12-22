@@ -119,7 +119,11 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     await page.getByText(value).last().click();
     await expect(page.getByText(headerName)).toBeVisible();
     await expect(page.getByText(headerValue)).toBeVisible();
-    await page.getByRole('button', { name: 'Commit this message' }).click();
+    // The consumer can deliver the record before the produce call reports it, so
+    // either row may be last. Only the received one can be committed.
+    const commitMessage = page.getByRole('button', { name: 'Commit this message' });
+    if (!(await commitMessage.isVisible())) await page.getByText(value).first().click();
+    await commitMessage.click();
     await expect(page.getByRole('button', { name: 'Offset committed' })).toBeVisible();
 
     // A transaction session uses the same batch record model and stays invisible
