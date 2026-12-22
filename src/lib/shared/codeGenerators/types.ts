@@ -1,4 +1,5 @@
 import { isInlineSecretRef } from '@shared/secrets/secret-ref';
+import { isManualProxyType } from '@shared/types/security';
 import type { HttpRequest, ProxyConfig, RequestSettings } from '@/types';
 
 export interface GenerateOptions {
@@ -32,6 +33,11 @@ export function proxyCredentials(
         ? auth.password.value
         : PROXY_PASSWORD_PLACEHOLDER;
   return password ? { username: auth.username, password } : null;
+}
+
+/** The proxy a snippet can name; an automatic one depends on the machine that runs it. */
+export function snippetProxy(proxy: ProxyConfig | undefined): ProxyConfig | undefined {
+  return proxy?.enabled && proxy.host && isManualProxyType(proxy.type) ? proxy : undefined;
 }
 
 /**

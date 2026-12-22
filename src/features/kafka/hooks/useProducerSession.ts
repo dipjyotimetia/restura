@@ -1,6 +1,7 @@
-import { useState } from 'react';
+import { create } from 'zustand';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type { ElectronKafkaAPI } from '../../../../electron/types/electron-api';
+import { useKafkaStore } from '../store/useKafkaStore';
 
 interface ProducerSession {
   busy: boolean;
@@ -21,17 +22,30 @@ type Operation = (
 ) => Promise<{ success: boolean; error?: string; message?: string }>;
 
 /**
- * Batch / stream / transaction session of one connection. The producer panel
- * stays mounted when the user switches between Kafka tabs, so sessions are kept
- * per connection id: a transaction open on one cluster must neither look active
- * on another nor be forgotten when the user comes back to commit it.
+ * Kept outside the panel, by connection id: the broker holds a transaction open
+ * while the user works in another tab, so the panel must still offer to commit
+ * or abort it when it is mounted again.
  */
+const useSessions = create<Readonly<Record<string, ProducerSession>>>()(() => ({}));
+
+// Losing the connection aborts its transaction and stream in the main process.
+useKafkaStore.subscribe(({ connections }, previous) => {
+  if (connections === previous.connections) return;
+  const sessions = useSessions.getState();
+  const live = Object.entries(sessions).filter(
+    ([id]) => !previous.connections[id] || connections[id]?.status === 'connected'
+  );
+  if (live.length < Object.keys(sessions).length) {
+    useSessions.setState(Object.fromEntries(live), true);
+  }
+});
+
+/** Batch / stream / transaction session of one connection. */
 export function useProducerSession(connectionId: string) {
-  const [sessions, setSessions] = useState<Readonly<Record<string, ProducerSession>>>({});
+  const session = useSessions((sessions) => sessions[connectionId]) ?? IDLE;
   const update = (patch: Partial<ProducerSession>): void =>
-    setSessions((current) => ({
-      ...current,
-      [connectionId]: { ...(current[connectionId] ?? IDLE), ...patch },
+    useSessions.setState((sessions) => ({
+      [connectionId]: { ...(sessions[connectionId] ?? IDLE), ...patch },
     }));
 
   const api = getElectronAPI()?.kafka;
@@ -55,5 +69,5 @@ export function useProducerSession(connectionId: string) {
     }
   };
 
-  return { ...(sessions[connectionId] ?? IDLE), available: api !== undefined, run, update };
+  return { ...session, available: api !== undefined, run, update };
 }

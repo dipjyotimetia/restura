@@ -11,6 +11,8 @@ import type {
   BrokerTlsOptions,
   resolveMqttExecutionPolicy,
 } from '../../security/broker-execution-policy';
+import { tunnelTarget } from '../../security/policy-transport';
+import { proxiedCreateConnection } from '../../security/proxy-tunnel';
 import { createPinnedLookup, type SafeAddress } from '../../security/safe-connect';
 
 // MQTT.js forwards unknown options through to the underlying tls.connect, but
@@ -44,9 +46,14 @@ export interface MqttResolvedConnect {
   pinned?: SafeAddress;
 }
 
+/** `ws:` / `wss:` brokers dial through a WebSocket; the others through a raw socket. */
+export function isWebSocketBroker(brokerUrl: string): boolean {
+  return /^wss?:/i.test(brokerUrl);
+}
+
 export function buildClientOptions(
   cfg: MqttConnectConfig,
-  policyConfig: ReturnType<typeof resolveMqttExecutionPolicy>,
+  policyConfig: Awaited<ReturnType<typeof resolveMqttExecutionPolicy>>,
   resolved: MqttResolvedConnect = {}
 ): MqttClientOptions {
   const v5 = cfg.protocolVersion === 5;
@@ -66,14 +73,20 @@ export function buildClientOptions(
   if (policyConfig.tls) {
     Object.assign(opts, policyConfig.tls);
   }
-  if (policyConfig.socksProxy) opts.socksProxy = policyConfig.socksProxy;
 
-  // Pin the dial to the DNS-checked address (SEC-K1). A SOCKS proxy resolves
-  // the target itself (socks5h/socks4a), so there is nothing local to pin.
+  // The proxy resolves the target, so there is nothing local to pin. Raw
+  // transports are tunnelled by the client itself (proxied-client.ts).
+  if (policyConfig.proxy && isWebSocketBroker(cfg.brokerUrl)) {
+    const target = tunnelTarget(cfg.brokerUrl);
+    opts.wsOptions = {
+      createConnection: proxiedCreateConnection(policyConfig.proxy, target, policyConfig.tls),
+    };
+  }
+
+  // Pin the dial to the DNS-checked address (SEC-K1).
   const pinned = resolved.pinned;
-  if (pinned && !policyConfig.socksProxy) {
-    const protocol = new URL(cfg.brokerUrl).protocol;
-    if (protocol === 'ws:' || protocol === 'wss:') {
+  if (pinned && !policyConfig.proxy) {
+    if (isWebSocketBroker(cfg.brokerUrl)) {
       // The ws URL keeps the hostname (Host header, SNI, certificate check);
       // the socket resolves it through the pinned lookup only.
       // mqtt.js copies only ca/cert/key/pfx/passphrase/rejectUnauthorized into
@@ -85,7 +98,7 @@ export function buildClientOptions(
     } else {
       opts.host = pinned.ip;
       opts.hostname = pinned.ip;
-      if (protocol === 'mqtts:' && net.isIP(pinned.host) === 0) {
+      if (new URL(cfg.brokerUrl).protocol === 'mqtts:' && net.isIP(pinned.host) === 0) {
         (opts as { servername?: string }).servername = pinned.host;
       }
     }

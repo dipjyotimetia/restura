@@ -1,6 +1,8 @@
+import { isManualProxyType } from '@shared/types/security';
 import { Network, Plus, Send, X } from 'lucide-react';
 import { useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import { PROXY_SIGN_IN_HINTS, ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Badge } from '@/components/ui/badge';
 import { Floater, Segmented, Stepper, TextField, ToggleField } from '@/components/ui/spatial';
 import SecretInput from '@/features/auth/components/SecretInput';
@@ -263,6 +265,9 @@ export function ProxySection() {
   const addBypassHost = useSettingsStore((s) => s.addBypassHost);
   const removeBypassHost = useSettingsStore((s) => s.removeBypassHost);
   const proxy = settings.proxy;
+  const manual = proxy.type === 'none' || isManualProxyType(proxy.type);
+  const scheme = proxy.auth?.scheme ?? 'basic';
+  const needsPassword = scheme !== 'negotiate' || proxy.type.startsWith('socks');
   const bypassList = proxy.bypassList ?? [];
   const [newBypass, setNewBypass] = useState('');
   const commitBypass = () => {
@@ -279,7 +284,8 @@ export function ProxySection() {
         title="Proxy"
         description={
           <>
-            Route outgoing requests through an HTTP(S) or SOCKS proxy.
+            Route outgoing requests through a proxy you name, or the one your computer or a PAC file
+            chooses.
             <DesktopOnlyBadge title="Browsers can't tunnel through an arbitrary proxy. Proxy settings only take effect in the Restura desktop app." />
           </>
         }
@@ -298,10 +304,12 @@ export function ProxySection() {
         />
         <FieldRow
           label="Type"
-          hint="HTTP(S) proxies tunnel via CONNECT; SOCKS4/5 open a raw TCP tunnel."
+          hint="System follows your computer's proxy setting; PAC runs a proxy script. Both choose per address."
           control={
             <Segmented<Exclude<ProxyType, 'none'>>
               options={[
+                { value: 'system', label: 'System' },
+                { value: 'pac', label: 'PAC' },
                 { value: 'http', label: 'HTTP' },
                 { value: 'https', label: 'HTTPS' },
                 { value: 'socks4', label: 'SOCKS4' },
@@ -314,70 +322,108 @@ export function ProxySection() {
             />
           }
         />
-        <FieldRow
-          label="Host"
-          control={
-            <TextField
-              mono
-              placeholder="proxy.example.com"
-              value={settings.proxy.host}
-              onChange={(event) => updateProxy({ host: event.target.value })}
-              disabled={!settings.proxy.enabled}
-              className="w-[260px]"
+        {proxy.type === 'pac' && (
+          <FieldRow
+            label="PAC file address"
+            hint="An http:// or https:// address. The file is read again every 10 minutes."
+            control={
+              <TextField
+                mono
+                type="url"
+                aria-label="PAC file address"
+                placeholder="http://proxy.example.com/proxy.pac"
+                value={proxy.pacUrl ?? ''}
+                onChange={(event) => updateProxy({ pacUrl: event.target.value })}
+                disabled={!proxy.enabled}
+                className="w-[260px]"
+              />
+            }
+          />
+        )}
+        {manual && (
+          <>
+            <FieldRow
+              label="Host"
+              control={
+                <TextField
+                  mono
+                  placeholder="proxy.example.com"
+                  value={settings.proxy.host}
+                  onChange={(event) => updateProxy({ host: event.target.value })}
+                  disabled={!settings.proxy.enabled}
+                  className="w-[260px]"
+                />
+              }
             />
-          }
-        />
-        <FieldRow
-          label="Port"
-          control={
-            <Stepper
-              value={settings.proxy.port}
-              onChange={(value) => updateProxy({ port: value })}
-              min={1}
-              max={65535}
-              ariaLabel="Proxy port"
+            <FieldRow
+              label="Port"
+              control={
+                <Stepper
+                  value={settings.proxy.port}
+                  onChange={(value) => updateProxy({ port: value })}
+                  min={1}
+                  max={65535}
+                  ariaLabel="Proxy port"
+                />
+              }
             />
-          }
-        />
+          </>
+        )}
       </FieldGroup>
       <FieldGroup label="Authentication">
-        <FieldRow
-          label="Username"
-          hint="Leave blank for an unauthenticated proxy."
-          control={
-            <TextField
-              mono
-              placeholder="proxy-user"
-              value={proxy.auth?.username ?? ''}
-              onChange={(event) => updateProxyAuth({ username: event.target.value })}
-              disabled={!proxy.enabled}
-              className="w-[260px]"
-            />
-          }
-        />
-        <FieldRow
-          label="Password"
-          hint="Stored as a keychain handle on desktop; the renderer never sees the plaintext."
-          control={
-            <div className="w-[260px]">
-              <SecretInput
-                value={proxy.auth?.password}
-                onChange={(password) => updateProxyAuth({ password })}
-                placeholder="Proxy password"
-                storageLabel="Proxy password"
-                disabled={!proxy.enabled}
+        {!proxy.type.startsWith('socks') && (
+          <FieldRow
+            label="Sign-in method"
+            hint={PROXY_SIGN_IN_HINTS[scheme]}
+            control={
+              <ProxySignInMethod
+                value={scheme}
+                onChange={(next) => updateProxyAuth({ scheme: next })}
               />
-            </div>
-          }
-        />
+            }
+          />
+        )}
+        {needsPassword && (
+          <>
+            <FieldRow
+              label="Username"
+              hint="Leave blank for a proxy without a sign-in."
+              control={
+                <TextField
+                  mono
+                  placeholder="proxy-user"
+                  value={proxy.auth?.username ?? ''}
+                  onChange={(event) => updateProxyAuth({ username: event.target.value })}
+                  disabled={!proxy.enabled}
+                  className="w-[260px]"
+                />
+              }
+            />
+            <FieldRow
+              label="Password"
+              hint="Stored as a keychain handle on desktop; the renderer never sees the plaintext."
+              control={
+                <div className="w-[260px]">
+                  <SecretInput
+                    value={proxy.auth?.password}
+                    onChange={(password) => updateProxyAuth({ password })}
+                    placeholder="Proxy password"
+                    storageLabel="Proxy password"
+                    disabled={!proxy.enabled}
+                  />
+                </div>
+              }
+            />
+          </>
+        )}
       </FieldGroup>
       <section className="mt-5">
         <SectionLabel>Bypass list</SectionLabel>
         <Floater radius="window" elevation="float" className="p-4 space-y-3">
           <p className="text-sp-11 text-sp-muted">
             Hosts that skip the proxy and connect directly. Supports wildcards like{' '}
-            <span className="font-mono">*.example.com</span> and{' '}
-            <span className="font-mono">192.168.*</span>.
+            <span className="font-mono">*.example.com</span> and address ranges like{' '}
+            <span className="font-mono">10.0.0.0/8</span>.
           </p>
           {bypassList.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

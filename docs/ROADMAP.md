@@ -112,8 +112,6 @@ These are things that are clearly needed and will happen, roughly in order of ho
 
 **Passphrase-protected web storage** — not started: it needs a passphrase key provider (with a random salt stored per workspace) and a Settings screen to set and unlock it.
 
-**PAC proxy scripts** — not started: proxy settings can't select PAC, and desktop rejects a PAC proxy type rather than silently using the system proxy.
-
 **WebSocket headers on web** — route browser WebSocket connections through the existing Worker relay so custom handshake headers aren't dropped.
 
 **CLI protocol parity** — WebSocket requests in collection runs, per-domain client certificates, and protobuf bodies.

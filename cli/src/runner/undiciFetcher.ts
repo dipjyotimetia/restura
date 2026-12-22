@@ -2,18 +2,19 @@ import { randomUUID } from 'node:crypto';
 import { lookup as dnsLookup, type LookupAddress } from 'node:dns';
 import { Readable } from 'node:stream';
 import { text as streamText } from 'node:stream/consumers';
+import { resolveNodeEnvProxy } from '@shared/protocol/env-proxy';
 import { flattenHeaders } from '@shared/protocol/header-utils';
 import { checkHttpMethod } from '@shared/protocol/http-method';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
 import type { Fetcher, FetcherRequest, FetcherResponse } from '@shared/protocol/types';
 import { assertResolvedAddressAllowed } from '@shared/protocol/url-validation';
+import { Agent, type Dispatcher, request as undiciRequest } from 'undici';
 import {
-  Agent,
-  type Dispatcher,
-  EnvHttpProxyAgent,
-  ProxyAgent,
-  request as undiciRequest,
-} from 'undici';
+  envProxyConfigured,
+  envProxyDispatcher,
+  proxyDispatcher,
+  proxyTlsOptions,
+} from './envProxy';
 import { decodeResponseBody } from './responseDecode';
 
 type LookupCallback = (
@@ -57,10 +58,6 @@ export function guardedLookup(allowLocalhost: boolean, label = 'Host', allowPriv
       return callback(null, first.address, first.family);
     });
   };
-}
-
-function envProxyConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
-  return Boolean(env.HTTP_PROXY || env.http_proxy || env.HTTPS_PROXY || env.https_proxy);
 }
 
 /**
@@ -137,12 +134,11 @@ export interface TlsOptions {
  * Build the undici dispatcher for a run from its TLS options and/or an explicit
  * HTTP(S) proxy. Returns undefined when neither is set, so undici's global
  * dispatcher is used (which still honours the HTTP_PROXY/HTTPS_PROXY/NO_PROXY
- * env vars via the `EnvHttpProxyAgent` installed in `index.ts`). Created once
+ * env vars via the `envProxyDispatcher` installed in `index.ts`). Created once
  * per run.
  *
  * When a proxy is given, TLS options apply to the tunnelled upstream connection
- * (`requestTls`). The env-var proxy is NOT composed with TLS flags, so pass
- * `--proxy` explicitly to use a proxy together with `--ca`/`--insecure`/mTLS.
+ * (`requestTls`), and likewise through the env-var proxy without `--proxy`.
  */
 export function tlsConnectOptions(tls?: TlsOptions): Record<string, unknown> {
   const connect: Record<string, unknown> = {};
@@ -152,6 +148,16 @@ export function tlsConnectOptions(tls?: TlsOptions): Record<string, unknown> {
   if (tls?.key) connect.key = tls.key;
   if (tls?.passphrase) connect.passphrase = tls.passphrase;
   return connect;
+}
+
+/** Dials through the SSRF-guarded lookup, or the `HTTP(S)_PROXY` env proxy when set. */
+export function directDispatcher(
+  connect: Record<string, unknown>,
+  allowLocalhost: boolean,
+  allowPrivateIps: boolean
+): Dispatcher {
+  const guarded = { ...connect, lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps) };
+  return envProxyConfigured() ? envProxyDispatcher(guarded) : new Agent({ connect: guarded });
 }
 
 export function buildDispatcher(
@@ -164,12 +170,13 @@ export function buildDispatcher(
   const hasTls = Object.keys(connect).length > 0;
   // Through a proxy the proxy resolves the target, so no lookup applies here.
   if (proxy) {
-    return new ProxyAgent({ uri: proxy, ...(hasTls ? { requestTls: connect } : {}) });
+    return proxyDispatcher(proxy, {
+      proxyConnect: proxyTlsOptions(connect.ca),
+      ...(hasTls ? { requestTls: connect } : {}),
+    });
   }
   if (hasTls) {
-    return new Agent({
-      connect: { ...connect, lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps) },
-    });
+    return directDispatcher(connect, allowLocalhost, allowPrivateIps);
   }
   return undefined;
 }
@@ -193,8 +200,7 @@ export function guardedDefaultDispatcher(
   const key = guardKey(allowLocalhost, allowPrivateIps);
   let dispatcher = guardedDispatchers.get(key);
   if (!dispatcher) {
-    const connect = { lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps) };
-    dispatcher = envProxyConfigured() ? new EnvHttpProxyAgent({ connect }) : new Agent({ connect });
+    dispatcher = directDispatcher({}, allowLocalhost, allowPrivateIps);
     guardedDispatchers.set(key, dispatcher);
   }
   return dispatcher;
@@ -219,17 +225,17 @@ const h2FetchersByTls = new WeakMap<TlsOptions, Map<string, Fetcher>>();
  * uses h2c (prior knowledge). The CLI's gRPC client / bidi streams (#1099) and
  * server reflection (#1100) need it: Connect servers answer a bidi stream, and
  * reflection is one, only over HTTP/2. Same SSRF-guarded lookup and TLS flags
- * as every other direct connection. It always dials directly: undici's proxy
- * agents tunnel HTTP/1.1 and an HTTP proxy cannot carry h2c, so an env
- * `HTTP(S)_PROXY` is not used here and the callers refuse `--proxy`.
- * One per guard setting (and TLS options) for the process.
+ * as every other connection. Through a proxy (`--proxy` or the env vars) both
+ * schemes use a CONNECT tunnel, since a forward proxy speaks HTTP/1.1.
+ * One per guard setting, proxy (and TLS options) for the process.
  */
 export function h2UndiciFetcher(
   allowLocalhost: boolean,
   allowPrivateIps = false,
-  tls?: TlsOptions
+  tls?: TlsOptions,
+  proxy?: string
 ): Fetcher {
-  const key = guardKey(allowLocalhost, allowPrivateIps);
+  const key = `${guardKey(allowLocalhost, allowPrivateIps)}:${proxy ?? ''}`;
   let cache = h2Fetchers;
   if (tls) {
     cache = h2FetchersByTls.get(tls) ?? new Map();
@@ -237,16 +243,28 @@ export function h2UndiciFetcher(
   }
   let fetcher = cache.get(key);
   if (!fetcher) {
-    const options = {
-      allowH2: true,
-      useH2c: true,
-      connect: {
-        ...tlsConnectOptions(tls),
-        preferH2: true,
-        lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps),
-      },
+    const h2 = { allowH2: true, useH2c: true };
+    const target = { ...tlsConnectOptions(tls), allowH2: true, preferH2: true };
+    const connect = {
+      ...target,
+      lookup: guardedLookup(allowLocalhost, 'Host', allowPrivateIps),
     };
-    fetcher = createUndiciFetcher(new Agent(options));
+    const dispatcher = proxy
+      ? proxyDispatcher(proxy, {
+          ...h2,
+          proxyTunnel: true,
+          proxyConnect: proxyTlsOptions(tls?.ca),
+          requestTls: target,
+        })
+      : envProxyConfigured()
+        ? envProxyDispatcher(connect, { ...h2, proxyTunnel: true })
+        : new Agent({ ...h2, connect });
+    const send = createUndiciFetcher(dispatcher);
+    // undici speaks only HTTP/1.1 through a SOCKS proxy; refuse one by name.
+    fetcher = async (request) => {
+      if (!proxy) resolveNodeEnvProxy(new URL(request.url), process.env);
+      return send(request);
+    };
     cache.set(key, fetcher);
   }
   return fetcher;

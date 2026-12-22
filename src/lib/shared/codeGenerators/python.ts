@@ -1,5 +1,5 @@
 import { isKnownHttpMethod, normalizeHttpMethod } from '@shared/protocol/http-method';
-import { escapeJson, type GenerateOptions, proxyUrlOf } from './types';
+import { escapeJson, type GenerateOptions, proxyUrlOf, snippetProxy } from './types';
 
 /**
  * Python double-quoted string literal. JSON string escapes (`\\` `\"` `\n`
@@ -65,8 +65,8 @@ export const generatePython = (options: GenerateOptions): string => {
     }
   }
 
-  const proxyConfig = settings?.proxy;
-  if (proxyConfig?.enabled && proxyConfig.host) {
+  const proxyConfig = snippetProxy(settings?.proxy);
+  if (proxyConfig) {
     const proxyUrl = proxyUrlOf(proxyConfig);
     python += `proxies = {\n`;
     python += `    "http": "${escapeJson(proxyUrl)}",\n`;
@@ -91,7 +91,7 @@ export const generatePython = (options: GenerateOptions): string => {
   } else if (request.body.type !== 'none' && request.body.raw) {
     python += request.body.type === 'json' ? `,\n    json=json_data` : `,\n    data=data`;
   }
-  if (proxyConfig?.enabled && proxyConfig.host) python += `,\n    proxies=proxies`;
+  if (proxyConfig) python += `,\n    proxies=proxies`;
   if (settings?.timeout) python += `,\n    timeout=${settings.timeout / 1000}`;
   if (settings?.verifySsl === false) python += `,\n    verify=False`;
   if (settings?.followRedirects === false) python += `,\n    allow_redirects=False`;

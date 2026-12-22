@@ -1,28 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { shouldBypassProxy } from '../proxyHelper';
+import type { ProxyConfig } from '@/types';
+import { describeProxy, proxyOverrideSeed } from '../proxyHelper';
 
-describe('shouldBypassProxy', () => {
-  it('returns false when bypass list is empty', () => {
-    expect(shouldBypassProxy('https://api.example.com', [])).toBe(false);
+const proxy = (over: Partial<ProxyConfig> = {}): ProxyConfig => ({
+  enabled: true,
+  type: 'http',
+  host: 'p.corp',
+  port: 8080,
+  ...over,
+});
+
+describe('proxyOverrideSeed', () => {
+  it('copies a named proxy, and asks for a name in place of an automatic one', () => {
+    expect(proxyOverrideSeed(proxy())).toEqual(proxy());
+    expect(proxyOverrideSeed(proxy({ type: 'none' }))).toEqual(proxy({ type: 'none' }));
+    const seed = proxyOverrideSeed(proxy({ type: 'pac', pacUrl: 'http://wpad/' }));
+    expect(seed).toEqual(proxy({ host: '' }));
   });
+});
 
-  it('matches exact hostname', () => {
-    expect(shouldBypassProxy('https://api.example.com', ['api.example.com'])).toBe(true);
-  });
-
-  it('does not match partial hostname', () => {
-    expect(shouldBypassProxy('https://api.example.com', ['example.com'])).toBe(false);
-  });
-
-  it('matches wildcard prefix', () => {
-    expect(shouldBypassProxy('https://api.example.com', ['*.example.com'])).toBe(true);
-  });
-
-  it('does not match wildcard for unrelated domain', () => {
-    expect(shouldBypassProxy('https://other.test.com', ['*.example.com'])).toBe(false);
-  });
-
-  it('matches glob wildcard pattern', () => {
-    expect(shouldBypassProxy('https://192.168.1.1', ['192.168.*'])).toBe(true);
+describe('describeProxy', () => {
+  it.each([
+    [proxy({ enabled: false }), 'Disabled'],
+    [proxy({ type: 'system' }), 'System setting'],
+    [proxy({ type: 'pac', pacUrl: 'http://wpad/p.pac' }), 'PAC http://wpad/p.pac'],
+    [proxy({ type: 'pac' }), 'PAC'],
+    [proxy(), 'http://p.corp:8080'],
+  ])('%j is %s', (config, text) => {
+    expect(describeProxy(config)).toBe(text);
   });
 });

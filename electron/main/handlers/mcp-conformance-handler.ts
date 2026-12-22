@@ -14,11 +14,8 @@ import {
   needsMcpConnectAuth,
   redactDeep,
 } from '../security/mcp-connect-auth';
-import {
-  assertPinnedFetchCanHonorPolicy,
-  createPolicyPinnedFetch,
-} from '../security/policy-transport';
-import { rejectTransportRedirects, resolveSafeAddress } from '../security/safe-connect';
+import { createPolicyPinnedFetch, resolvePolicyAddress } from '../security/policy-transport';
+import { rejectTransportRedirects } from '../security/safe-connect';
 import { mcpRateLimiter, resolveMcpExecutionPolicy } from './mcp-handler';
 import { connectMcpSdkClient, type McpSdkClient } from './mcp-sdk-client';
 
@@ -108,8 +105,7 @@ export function registerMcpConformanceIPC(): void {
             // Fail closed: never downgrade a configured-auth endpoint to an anonymous probe.
             if (isMcpOAuthFlow(config.auth)) throw new Error(CONFORMANCE_OAUTH_UNSUPPORTED);
             const policyConfig = resolveMcpExecutionPolicy(config);
-            assertPinnedFetchCanHonorPolicy(policyConfig);
-            const pinned = await resolveSafeAddress(policyConfig.url, {
+            const pinned = await resolvePolicyAddress(policyConfig, {
               ...getExecutionPolicy().security,
             });
             const pinnedFetch = rejectTransportRedirects(

@@ -3,6 +3,7 @@
 import { ChevronDown } from 'lucide-react';
 import { useId, useState } from 'react';
 import { DesktopOnlyBadge } from '@/components/shared/DesktopOnlyBadge';
+import { ProxySignInMethod } from '@/components/shared/ProxySignInMethod';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import {
@@ -14,6 +15,7 @@ import {
 } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
 import { resolveEffectiveSettings } from '@/features/http/lib/effectiveSettings';
+import { describeProxy } from '@/features/http/lib/proxyHelper';
 import type { RequestSettingsPatch } from '@/features/http/lib/settingsPatch';
 import { CAPABILITIES } from '@/lib/shared/capabilities';
 import { hasCapability } from '@/lib/shared/capabilityHere';
@@ -22,6 +24,7 @@ import type {
   GlobalSettings,
   HttpVersionPreference,
   MinTlsVersion,
+  ProxyConfig,
   RequestSettings,
   RequestSettingsOverride,
 } from '@/types';
@@ -62,31 +65,26 @@ export default function RequestSettingsEditor({
   const getEffectiveSettings = (): RequestSettings =>
     resolveEffectiveSettings(settings, globalSettings);
 
-  // Per-request proxy credentials. Stored inline (a plain string SecretValue);
-  // the desktop proxy connector resolves them at the wire. Reading a handle-
-  // shaped SecretValue back into the field isn't supported here — per-request
-  // proxy auth is always typed inline.
+  // Per-request proxy credentials are typed inline (a plain string SecretValue).
   const proxyAuth = settings?.proxy?.auth;
   const proxyAuthUsername = typeof proxyAuth?.username === 'string' ? proxyAuth.username : '';
   const proxyAuthPassword = typeof proxyAuth?.password === 'string' ? proxyAuth.password : '';
 
-  const updateProxyAuth = (patch: { username?: string; password?: string }) => {
+  const updateProxyAuth = (patch: Partial<NonNullable<ProxyConfig['auth']>>) => {
     if (!settings?.proxy) return;
     const username = patch.username ?? proxyAuthUsername;
-    // Preserve the existing password value verbatim when the patch doesn't
-    // touch it — it may be a SecretRef handle the field can't display, and
-    // reading it back as '' would clobber the handle on an unrelated username
-    // edit. Only an explicit password patch replaces it.
+    // Keep an untouched password verbatim: a SecretRef handle can't be displayed.
     const password = patch.password !== undefined ? patch.password : (proxyAuth?.password ?? '');
-    // Drop the auth key only when there's truly nothing to keep — an empty
-    // username AND an empty/absent password (a handle is never "empty").
+    // Drop the auth key only when there's nothing to keep (a handle is never "empty").
     const passwordEmpty = typeof password === 'string' ? password === '' : false;
-    if (!username && passwordEmpty) {
+    const basic = (patch.scheme ?? proxyAuth?.scheme ?? 'basic') === 'basic';
+    if (basic && !username && passwordEmpty) {
       const { auth: _omit, ...restProxy } = settings.proxy;
       void _omit;
       onSettingsChange({ proxy: restProxy });
     } else {
-      onSettingsChange({ proxy: { ...settings.proxy, auth: { username, password } } });
+      const auth = { ...proxyAuth, ...patch, username, password };
+      onSettingsChange({ proxy: { ...settings.proxy, auth } });
     }
   };
 
@@ -516,6 +514,10 @@ export default function RequestSettingsEditor({
                         </div>
                       </div>
 
+                      <ProxySignInMethod
+                        value={proxyAuth?.scheme}
+                        onChange={(scheme) => updateProxyAuth({ scheme })}
+                      />
                       <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
                           <Label htmlFor={`${uid}-proxyUser`}>Username</Label>
@@ -664,9 +666,7 @@ export default function RequestSettingsEditor({
             <div className="flex items-center justify-between border-b border-sp-line pb-1.5">
               <dt className="text-muted-foreground">Proxy</dt>
               <dd className="font-mono text-sp-text/90 truncate ml-2">
-                {globalSettings.proxy.enabled
-                  ? `${globalSettings.proxy.type}://${globalSettings.proxy.host}:${globalSettings.proxy.port}`
-                  : 'Disabled'}
+                {describeProxy(globalSettings.proxy)}
               </dd>
             </div>
           </dl>

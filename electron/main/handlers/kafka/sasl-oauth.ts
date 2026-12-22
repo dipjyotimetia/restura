@@ -9,9 +9,10 @@ import { validateURL } from '@shared/protocol/url-validation';
 import { getExecutionPolicy } from '../../security/execution-policy';
 import {
   createClosablePolicyPinnedFetch,
+  resolvePolicyAddress,
   resolvePolicyTransport,
 } from '../../security/policy-transport';
-import { resolveSafeAddress } from '../../security/safe-connect';
+import type { SafeAddress } from '../../security/safe-connect';
 
 /**
  * OAuth 2.0 client-credentials token source for Kafka SASL/OAUTHBEARER (#918).
@@ -78,15 +79,16 @@ export async function createGuardedTokenFetch(url: string): Promise<GuardedToken
   if (!checked.valid) {
     throw new Error(`OAuth token endpoint rejected: ${checked.error}`);
   }
-  let pinned: Awaited<ReturnType<typeof resolveSafeAddress>>;
+  const transport = resolvePolicyTransport({ url });
+  let pinned: SafeAddress | undefined;
   try {
-    pinned = await resolveSafeAddress(url, { ...security });
+    pinned = await resolvePolicyAddress(transport, { ...security });
   } catch (err) {
     throw new Error(
       `OAuth token endpoint rejected: ${err instanceof Error ? err.message : String(err)}`
     );
   }
-  const closable = createClosablePolicyPinnedFetch(resolvePolicyTransport({ url }), pinned);
+  const closable = createClosablePolicyPinnedFetch(transport, pinned);
   const guarded = ((input: RequestInfo | URL, init?: RequestInit) =>
     closable.fetch(input, { ...init, redirect: 'manual' })) as GuardedTokenFetch;
   guarded.close = closable.close;

@@ -33,22 +33,6 @@ function grpcRequest(methodType: GrpcMethodType, extra: Partial<GrpcRequest> = {
 }
 
 describe('gRPC executor — client / bidi streaming (#1099)', () => {
-  it.each<GrpcMethodType>(['client-streaming', 'bidirectional-streaming'])(
-    'refuses %s under --proxy (HTTP/2 cannot go through it) without sending',
-    async (methodType) => {
-      proxySpy.mockClear();
-      const outcome = await executeGrpc(grpcRequest(methodType), {
-        ...opts,
-        proxy: 'http://proxy.example:3128',
-      });
-      expect(outcome.passed).toBe(false);
-      expect(outcome.refused).toBe(true);
-      expect(outcome.errorMessage).toContain(methodType);
-      expect(outcome.errorMessage).toMatch(/--proxy/);
-      expect(proxySpy).not.toHaveBeenCalled();
-    }
-  );
-
   it('never routes a client stream through the unary proxy', async () => {
     proxySpy.mockClear();
     const outcome = await executeGrpc(grpcRequest('client-streaming'), opts);

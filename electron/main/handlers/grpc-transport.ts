@@ -3,7 +3,6 @@
 // count as "this server doesn't speak native gRPC", the per-origin memo, and
 // the ordered transport plan for one call). Split from grpc-connect.ts, which
 // drives the calls over these transports.
-import { isIP } from 'node:net';
 import { ConnectError, type Interceptor, type Transport } from '@connectrpc/connect';
 import {
   compressionGzip,
@@ -11,19 +10,17 @@ import {
   createGrpcTransport,
 } from '@connectrpc/connect-node';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
-import { tlsGroupOptions } from '../security/tls-groups';
-import { buildTlsClientMaterial } from '../security/tls-material';
+import { policyConnectOptions } from '../security/policy-transport';
+import { lazyProxyStream, type ProxyEndpoint, tlsIdentity } from '../security/proxy-tunnel';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { pinnedTransportPlan, type WireProtocolArgs } from './grpc-wire-protocol';
 
 export { grpcSigV4Interceptors } from './grpc-sigv4-interceptor';
 
-/** A DNS-validated, pinned dial target. */
-export interface PinnedDial {
-  ip: string;
-  port: number;
-  family: 4 | 6;
-}
+/** Where a call dials: a DNS-validated, pinned address, or the proxy to tunnel through. */
+export type PinnedDial =
+  | { port: number; ip: string; family: 4 | 6; proxy?: undefined }
+  | { port: number; proxy: ProxyEndpoint };
 
 export interface TransportArgs extends WireProtocolArgs, TransportHooks {
   url: string;
@@ -49,7 +46,7 @@ export interface TransportHooks {
 // the TTL=0 DNS-rebind window. Node 24's net.connect calls lookup with
 // `{ all: true }` and expects an array of { address, family }; the positional
 // (err, address, family) form is only used otherwise — support both.
-function pinnedLookup(dial: PinnedDial) {
+function pinnedLookup(dial: Extract<PinnedDial, { ip: string }>) {
   return (
     _hostname: string,
     opts: { all?: boolean } | undefined,
@@ -91,19 +88,31 @@ export function buildNodeTransportBase(
   const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
   const baseUrl = transportBaseUrl(url, dial);
 
-  const nodeOptions: Record<string, unknown> = { lookup: pinnedLookup(dial) };
-  if (useTls) {
-    // SNI + cert hostname check stay on the hostname. RFC 6066 forbids an IP
-    // literal as SNI; for one, Node checks the cert against the host itself.
-    const bareHost = host.replace(/^\[|\]$/g, '');
-    if (isIP(bareHost) === 0) nodeOptions.servername = host;
-    if (tls?.verifySsl === false) nodeOptions.rejectUnauthorized = false;
-    // Hybrid PQ key exchange first; connect-node hands these to Node http2/tls.
-    Object.assign(nodeOptions, tlsGroupOptions());
-    // mTLS client cert (PKCS#12 or cert+key, with a main-resolved passphrase) +
-    // custom CA. Shared with the HTTP handler so cert/CA handling can't drift.
-    if (tls) Object.assign(nodeOptions, buildTlsClientMaterial(tls));
-  }
+  // mTLS client cert, custom CA, verify toggle, minimum version, ciphers and
+  // key-exchange groups: the same mapping as every other policy transport.
+  const tlsOptions = useTls
+    ? policyConnectOptions({ ...tls, url, verifySsl: tls?.verifySsl !== false })
+    : {};
+  // SNI + cert hostname check stay on the hostname. RFC 6066 forbids an IP
+  // literal as SNI; for one, Node checks the cert against the host itself.
+  const { servername } = tlsIdentity(host);
+  const { proxy } = dial;
+  const nodeOptions: Record<string, unknown> = proxy
+    ? {
+        // `http2.connect` passes the URL first and `http(s).request` its options;
+        // that tells the HTTP/2 transports from the HTTP/1.1 gRPC-Web one.
+        createConnection: (first: unknown) =>
+          lazyProxyStream(
+            proxy,
+            { host, port: dial.port, secure: useTls },
+            { ...tlsOptions, ALPNProtocols: [first instanceof URL ? 'h2' : 'http/1.1'] }
+          ),
+      }
+    : {
+        lookup: pinnedLookup(dial),
+        ...tlsOptions,
+        ...(useTls && servername ? { servername } : {}),
+      };
   return {
     baseUrl,
     nodeOptions,

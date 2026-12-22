@@ -9,6 +9,7 @@ import { runOwsWorkspaceWorkflow } from '../runner/owsWorkspaceRunner.js';
 import {
   BROKER_AUTH_FORMS,
   parseBrokerLogins,
+  parseBrokerProxy,
   parseBrokerTls,
   parsePairs,
 } from './brokerAuthFlags.js';
@@ -84,6 +85,7 @@ export interface ArazzoWorkflowCommandOpts {
   source?: string[];
   brokerAuth?: string[];
   brokerTls?: string[];
+  brokerProxy?: string;
   reporter?: string;
   output?: string;
   reporterOutput?: string[];
@@ -129,6 +131,7 @@ export async function executeArazzoWorkflowCommand(
   const sourceOverrides = parsePairs('--source', opts.source);
   const brokerLogins = parseBrokerLogins(opts.brokerAuth);
   const brokerTls = parseBrokerTls(opts.brokerTls);
+  const brokerProxy = parseBrokerProxy(opts.brokerProxy);
   const rawInputs = opts.input ? await dependencies.readInput(opts.input) : {};
   if (typeof rawInputs !== 'object' || rawInputs === null || Array.isArray(rawInputs)) {
     throw new Error('--input must contain a JSON or YAML object.');
@@ -150,6 +153,7 @@ export async function executeArazzoWorkflowCommand(
       sourceOverrides,
       ...(Object.keys(brokerLogins).length > 0 ? { brokerLogins } : {}),
       ...(Object.keys(brokerTls).length > 0 ? { brokerTls } : {}),
+      ...(brokerProxy ? { brokerProxy } : {}),
       timeoutMs,
       allowLocalhost: Boolean(opts.allowLocalhost),
       ...(opts.allowPrivateIps ? { allowPrivateIps: true } : {}),
@@ -221,6 +225,10 @@ export function registerWorkflowCommand(program: Command): void {
       '--broker-tls <name=files>',
       'Arazzo: TLS files for a kafkas:/mqtts: source or source.server (repeatable): ca=<file>,cert=<file>,key=<file>,passphrase-env=<ENV>, any subset, cert with key; ca replaces the default trust store',
       collect
+    )
+    .option(
+      '--broker-proxy <url>',
+      'Arazzo: http:// proxy for Kafka and MQTT steps. HTTP(S)_PROXY does not apply to them; NO_PROXY does'
     )
     .option(
       '--source <name=location>',

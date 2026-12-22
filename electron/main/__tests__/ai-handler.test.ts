@@ -25,12 +25,23 @@ vi.mock('../ipc/connection-cleanup', () => ({
 vi.mock('../handlers/fetch-fetcher', () => ({ makeFetchFetcher: mockMakeFetchFetcher }));
 vi.mock('../security/safe-connect', () => ({
   resolveSafeAddress: mockResolveSafeAddress,
-  createPinnedFetch: vi.fn(() => vi.fn()),
+  createClosablePinnedFetch: () => ({ fetch: vi.fn(), close: async () => {} }),
 }));
 vi.mock('@shared/protocol/ai/provider-routes', () => ({ resolveBaseUrl: mockResolveBaseUrl }));
 vi.mock('@shared/protocol/ai/ai-proxy', () => ({ executeAiChat: mockExecuteAiChat }));
 
 import { __testing, registerAiHandlers, unregisterAiHandlers } from '../handlers/ai-handler';
+import { setExecutionPolicy } from '../security/execution-policy';
+
+beforeEach(() => {
+  setExecutionPolicy({
+    security: { allowLocalhost: true, allowPrivateIPs: false },
+    proxy: { enabled: false, type: 'http', host: '', port: 8080, bypassList: [] },
+    timeout: 30_000,
+    tls: { verifySsl: true, serverCipherOrder: false },
+    certificates: { clientCertificates: [], caCertificates: [] },
+  });
+});
 
 const STREAM_ID = '00000000-0000-4000-8000-000000000000';
 const CHAT_REQUEST = {

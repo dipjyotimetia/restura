@@ -17,12 +17,15 @@ import {
 import { StreamRegistry } from '../ipc/stream-registry';
 import { getExecutionPolicy } from '../security/execution-policy';
 import {
-  assertPinnedFetchCanHonorPolicy,
+  activeProxy,
   type PolicyTransportConfig,
   policyConnectOptions,
+  resolvePolicyAddress,
   resolvePolicyTransport,
+  tunnelTarget,
 } from '../security/policy-transport';
-import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import { proxiedCreateConnection } from '../security/proxy-tunnel';
+import { createPinnedLookup, type SafeAddress } from '../security/safe-connect';
 import { materializeSecretText } from '../security/secret-frame';
 import {
   createGrowingSecretRedactor,
@@ -140,10 +143,31 @@ export function resolveWebsocketExecutionPolicy<T extends PolicyTransportConfig>
   return resolvePolicyTransport(config);
 }
 
-function applyWebSocketPolicyConfig(url: string) {
-  const policyConfig = resolveWebsocketExecutionPolicy({ url });
-  assertPinnedFetchCanHonorPolicy(policyConfig);
-  return policyConfig;
+/**
+ * How the handshake socket is opened: a tunnel through the proxy when one
+ * applies, else a dial pinned to the validated address.
+ */
+function dialOptions(
+  policyConfig: PolicyTransportConfig,
+  pinned: SafeAddress | undefined
+): WebSocket.ClientOptions {
+  const tlsOptions = policyConnectOptions(policyConfig);
+  const proxy = activeProxy(policyConfig);
+  if (proxy) {
+    return {
+      createConnection: proxiedCreateConnection(
+        proxy,
+        tunnelTarget(policyConfig.url),
+        tlsOptions
+      ) as unknown as WebSocket.ClientOptions['createConnection'],
+    };
+  }
+  if (!pinned) throw new Error('Direct connection has no validated address to dial');
+  // `lookup` reaches the socket through `http.request`; ws doesn't type it.
+  return {
+    ...tlsOptions,
+    lookup: createPinnedLookup(pinned.host, pinned.ip),
+  } as WebSocket.ClientOptions;
 }
 
 export function registerWebSocketHandlerIPC(): void {
@@ -159,9 +183,9 @@ export function registerWebSocketHandlerIPC(): void {
     const materialize = needsWsHandshakeMaterialization(validated);
 
     // Cheap, local and secret-free: a policy rejection never burns a rate token.
-    let policyConfig: ReturnType<typeof applyWebSocketPolicyConfig>;
+    let policyConfig: ReturnType<typeof resolveWebsocketExecutionPolicy>;
     try {
-      policyConfig = applyWebSocketPolicyConfig(validated.url);
+      policyConfig = resolveWebsocketExecutionPolicy({ url: validated.url });
     } catch (err) {
       return {
         success: false,
@@ -231,7 +255,7 @@ export function registerWebSocketHandlerIPC(): void {
         if (!connections.isClaimLive(claim)) return { success: false, error: 'Not connected' };
         // Re-evaluate policy against the final (secret-resolved) URL.
         try {
-          policyConfig = applyWebSocketPolicyConfig(config.url);
+          policyConfig = resolveWebsocketExecutionPolicy({ url: config.url });
         } catch (err) {
           return {
             success: false,
@@ -244,9 +268,9 @@ export function registerWebSocketHandlerIPC(): void {
       // `lookup` hook (closes the DNS-rebind window pre-flight validation alone
       // leaves open). The URL keeps the original hostname so SNI + Host header
       // stay correct for TLS.
-      let pinned: Awaited<ReturnType<typeof resolveSafeAddress>>;
+      let pinned: SafeAddress | undefined;
       try {
-        pinned = await resolveSafeAddress(config.url, {
+        pinned = await resolvePolicyAddress(policyConfig, {
           ...getExecutionPolicy().security,
           allowedSchemes: ['ws:', 'wss:'],
         });
@@ -269,7 +293,6 @@ export function registerWebSocketHandlerIPC(): void {
         const ws = new WebSocket(config.url, config.protocols ?? [], {
           headers: config.headers ?? {},
           maxPayload: MAX_MESSAGE_SIZE,
-          ...policyConnectOptions(policyConfig),
           // Handshake redirects are never followed. The pinned `lookup` only
           // guards hostnames — Node skips `lookup` for IP-literal hosts, so a
           // `Location: ws://<ip>/` would be dialed unvalidated, and a followed
@@ -279,7 +302,7 @@ export function registerWebSocketHandlerIPC(): void {
           handshakeTimeout: policyConfig.timeout,
           // #923: per-connection toggle; `ws` offers permessage-deflate by default.
           perMessageDeflate: config.perMessageDeflate ?? true,
-          lookup: createPinnedLookup(pinned.host, pinned.ip),
+          ...dialOptions(policyConfig, pinned),
         });
 
         // NOTE: success is returned immediately (handshake in progress).

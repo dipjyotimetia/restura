@@ -57,6 +57,17 @@ describe('generateCurl', () => {
     expect(out).toContain('--no-location');
   });
 
+  it('names the proxy sign-in method, and no automatic proxy', () => {
+    const base = settings().proxy!;
+    const curl = (proxy: Partial<typeof base>) =>
+      generateCurl(opts({ settings: settings({ proxy: { ...base, ...proxy } }) }));
+    expect(curl({ auth: { ...base.auth!, scheme: 'ntlm' } })).toContain('--proxy-ntlm');
+    expect(curl({ auth: { username: '', password: '', scheme: 'negotiate' } })).toContain(
+      "--proxy 'http://proxy.local:8080' \\\n  --proxy-negotiate --proxy-user ':'"
+    );
+    expect(curl({ type: 'pac' })).not.toContain('--proxy');
+  });
+
   it('caps redirects when following, tolerates a templated URL, and falls back when empty', () => {
     const following = generateCurl(
       opts({ settings: settings({ followRedirects: true, verifySsl: true, timeout: 0 }) })

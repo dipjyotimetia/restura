@@ -21,7 +21,7 @@ NTLM (MS-NLMP) authenticates a **connection**, not a request. The client sends a
 
 Run the NTLM handshake **inside one Electron fetcher call**, and make it desktop-only.
 
-- `electron/main/handlers/ntlm-message.ts` is the MS-NLMP codec: type 1, type 2 parsing, and an NTLMv2 type 3. MD4 is implemented there because OpenSSL 3 no longer ships it. It is checked against the RFC 1320 and MS-NLMP §4.2.4 test vectors.
+- `shared/protocol/ntlm-message.ts` is the MS-NLMP codec: type 1, type 2 parsing, and an NTLMv2 type 3. MD4 is implemented there because OpenSSL 3 no longer ships it. It is checked against the RFC 1320 and MS-NLMP §4.2.4 test vectors.
 - `electron/main/handlers/ntlm-handshake.ts` drives the exchange through the dispatcher the fetcher already built for that hop (direct, HTTP/env proxy, or SOCKS).
 - `makeHttpRequest` resolves the credentials in main (`ntlmFetchAuthFor`, which reads `SecretRef` handles per [ADR 0007](/architecture/adrs/0007-secret-ref-pattern/)) and passes them to `buildElectronFetcher`. The shared core is unchanged and stays backend-agnostic.
 
@@ -33,7 +33,7 @@ Run the NTLM handshake **inside one Electron fetcher call**, and make it desktop
 - **Origin-bound.** Credentials apply only to the origin the user requested. A redirect hop to another origin gets no NTLM header; the shared redirect follower still owns redirects.
 - **A non-NTLM `401` is returned untouched**, as is any response to type 1 that isn't a `401` carrying a type 2 token.
 
-Pinned by `tests/security/ntlm-auth.test.ts`, `electron/main/__tests__/ntlm-message.test.ts`, and `electron/main/__tests__/http-handler-ntlm.test.ts`. The last of these runs against the echo mock's independent verifier (`e2e/mocks/ntlmRoute.ts`), which shares no code with the client and rejects a type 3 sent on any socket other than the challenged one.
+Pinned by `tests/security/ntlm-auth.test.ts`, `shared/protocol/ntlm-message.test.ts`, and `electron/main/__tests__/http-handler-ntlm.test.ts`. The last of these runs against the echo mock's independent verifier (`e2e/mocks/ntlmRoute.ts`), which shares no code with the client and rejects a type 3 sent on any socket other than the challenged one.
 
 ## Consequences
 

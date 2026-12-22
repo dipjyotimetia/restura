@@ -8,7 +8,10 @@
     "lib": ["ESNext", "DOM"],
     "types": ["node"],
     "noEmit": true,
-    "exactOptionalPropertyTypes": false
+    "exactOptionalPropertyTypes": false,
+    "paths": {
+      "@shared/*": ["../shared/*"]
+    }
   },
   "include": ["**/*.ts", "../e2e/mocks/**/*.ts", "../e2e/utils/**/*.ts"],
   "exclude": ["node_modules"]

@@ -35,14 +35,14 @@ export const HTTP_CAPABILITIES = {
     web: false,
     desktop: true,
     notes:
-      'Desktop routes the request through the configured HTTP / HTTPS / SOCKS proxy. The web client ignores proxy settings — the browser and the Worker relay connect to the target directly',
+      'Desktop routes the request through the configured HTTP / HTTPS / SOCKS proxy; the global one covers every protocol, Kafka and MQTT included. HTTP(S) proxies take Basic, NTLM or Kerberos (Negotiate) sign-in. The web client ignores proxy settings — the browser and the Worker relay connect to the target directly',
   },
   'http.proxy.pac': {
-    label: 'PAC proxy script resolution',
+    label: 'Automatic proxy (system setting or PAC file)',
     web: false,
-    desktop: false,
+    desktop: true,
     notes:
-      'Not supported: Settings cannot choose a PAC proxy, and the desktop IPC validator rejects a PAC proxy type with an explicit error rather than falling back to the system proxy. Needs a PAC option in Settings and a PAC script loaded through a dedicated desktop session.',
+      'Desktop asks Chromium which proxy the computer setting or the PAC file names for each address; a PAC file that cannot be loaded stops the request instead of going direct. Set in Settings only, not per request. The CLI and self-host use HTTP(S)_PROXY',
   },
   'http.mtls': {
     label: 'mTLS client certificates',

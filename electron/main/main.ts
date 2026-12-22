@@ -13,6 +13,7 @@ import { endSentrySessionForQuit, initSentry } from './lifecycle/sentry';
 import { hasRecordedConsentSync, readConsentSync } from './lifecycle/telemetry-consent';
 import { primeStdioConsentMacKey } from './security/mcp-stdio-consent';
 import { primeStoreKeys } from './security/store-keys';
+import { trustSystemCertificates } from './security/system-trust';
 import { createMainWindow, getActiveWindow, getOrCreateWindow } from './window-manager';
 
 // Dev mode requires an unpackaged app: a packaged build launched with
@@ -282,6 +283,9 @@ app.whenReady().then(async () => {
     }
     return;
   }
+
+  // Company root certificates installed on this machine; read off-thread.
+  void trustSystemCertificates();
 
   // Derive every store key (async safeStorage) before anything can open a store.
   try {

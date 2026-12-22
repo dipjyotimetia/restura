@@ -1,4 +1,5 @@
 import { selectCertForUrl } from '@shared/protocol/cert-matcher';
+import { isManualProxyType } from '@shared/types/security';
 import { getEffectiveProxy } from '@/features/http/lib/proxyHelper';
 import type { DesktopTransportConfig } from '@/lib/shared/transport';
 import type { AppSettings, RequestSettings } from '@/types';
@@ -37,7 +38,8 @@ export function buildDesktopTransportConfig(
     .slice(0, MAX_BYPASS_ENTRIES);
   // Sent even when this URL's host is bypassed: a redirect can leave for a
   // host that is not, so main evaluates the bypass list on every hop.
-  if (proxy?.enabled && proxy.type !== 'none' && proxyHost) {
+  // An automatic proxy is main's to look up from the global settings it holds.
+  if (proxy?.enabled && isManualProxyType(proxy.type) && proxyHost) {
     out.proxy = {
       ...proxy,
       host: proxyHost,

@@ -36,7 +36,7 @@ export default defineConfig({
       include: [
         'electron/main/handlers/http-handler.ts',
         'electron/main/handlers/http-response-stream.ts',
-        'electron/main/handlers/http-secure-connection.ts',
+        'electron/main/security/socks-tunnel.ts',
         'electron/main/ipc/validators/boundary.ts',
         'electron/main/security/execution-policy.ts',
         'electron/main/security/secret-handle-store.ts',
@@ -58,7 +58,7 @@ export default defineConfig({
           functions: 85,
           lines: 84,
         },
-        'electron/main/handlers/http-secure-connection.ts': {
+        'electron/main/security/socks-tunnel.ts': {
           statements: 57,
           branches: 35,
           functions: 68,

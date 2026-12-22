@@ -2,11 +2,12 @@ import { createConnection, createServer, type Server, type Socket } from 'node:n
 import { bindLocalhost, closeServer, loopbackHost } from '../utils/serverHelpers';
 
 /**
- * Minimal SOCKS5 proxy (no-auth) for exercising the desktop SOCKS transport
- * (`openSocksSocket` in http-handler). Implements just enough of RFC 1928: the
- * method-negotiation greeting (replies NO-AUTH), a CONNECT with a DOMAIN or IPv4
- * address, then splices client↔upstream. Records each CONNECT so a test can prove
- * the request tunnelled through SOCKS rather than going direct.
+ * Minimal SOCKS5 proxy for exercising the desktop SOCKS transport
+ * (`openSocksSocket`). Implements just enough of RFC 1928: the method-negotiation
+ * greeting (NO-AUTH, or RFC 1929 username/password when `auth` is set), a CONNECT
+ * with a DOMAIN or IPv4 address, then splices client↔upstream. Records each
+ * CONNECT so a test can prove the request tunnelled through SOCKS rather than
+ * going direct. `fragment` sends every handshake reply one byte at a time.
  */
 export interface MockSocksProxyHandle {
   port: number;
@@ -19,7 +20,7 @@ export interface MockSocksProxyHandle {
 }
 
 export async function startMockSocksProxyServer(
-  opts: { port?: number } = {}
+  opts: { port?: number; auth?: { username: string; password: string }; fragment?: boolean } = {}
 ): Promise<MockSocksProxyHandle> {
   let connectCount = 0;
   const connectHosts: string[] = [];
@@ -31,7 +32,21 @@ export async function startMockSocksProxyServer(
     client.on('close', () => live.delete(client));
 
     let buffered = Buffer.alloc(0);
+    let negotiated = false;
     let authenticated = false;
+    const reply = async (bytes: number[]): Promise<void> => {
+      if (!opts.fragment) {
+        client.write(Buffer.from(bytes));
+        return;
+      }
+      client.setNoDelay(true);
+      const last = bytes.length - 1;
+      for (const [index, byte] of bytes.entries()) {
+        client.write(Buffer.from([byte]));
+        // No gap after the last byte: the client may send its first bytes at once.
+        if (index < last) await new Promise((resolve) => setTimeout(resolve, 2));
+      }
+    };
     let connecting = false;
 
     // TCP framing is arbitrary: MQTT.js may send the SOCKS greeting and CONNECT
@@ -42,7 +57,7 @@ export async function startMockSocksProxyServer(
       if (connecting) return;
       buffered = Buffer.concat([buffered, chunk]);
 
-      if (!authenticated) {
+      if (!negotiated) {
         if (buffered.length < 2) return;
         const methodCount = buffered[1]!;
         const greetingLength = 2 + methodCount;
@@ -50,9 +65,32 @@ export async function startMockSocksProxyServer(
           if (buffered.length >= greetingLength) client.destroy();
           return;
         }
+        const wanted = opts.auth ? 0x02 : 0x00;
+        if (!buffered.subarray(2, greetingLength).includes(wanted)) {
+          client.end(Buffer.from([0x05, 0xff]));
+          return;
+        }
         buffered = buffered.subarray(greetingLength);
+        negotiated = true;
+        authenticated = !opts.auth;
+        void reply([0x05, wanted]);
+      }
+
+      if (!authenticated) {
+        const nameLength = buffered[1];
+        if (nameLength === undefined || buffered.length < 3 + nameLength) return;
+        const passwordStart = 3 + nameLength;
+        const end = passwordStart + buffered[2 + nameLength]!;
+        if (buffered.length < end) return;
+        const username = buffered.subarray(2, 2 + nameLength).toString('utf8');
+        const password = buffered.subarray(passwordStart, end).toString('utf8');
+        buffered = buffered.subarray(end);
+        if (username !== opts.auth?.username || password !== opts.auth?.password) {
+          client.end(Buffer.from([0x01, 0x01]));
+          return;
+        }
         authenticated = true;
-        client.write(Buffer.from([0x05, 0x00]));
+        void reply([0x01, 0x00]);
       }
 
       if (buffered.length < 4) return;
@@ -97,9 +135,9 @@ export async function startMockSocksProxyServer(
           /* already gone */
         }
       });
-      upstream.once('connect', () => {
+      upstream.once('connect', async () => {
         // Success reply (BND.ADDR/PORT are ignored by the client).
-        client.write(Buffer.from([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]));
+        await reply([0x05, 0x00, 0x00, 0x01, 0, 0, 0, 0, 0, 0]);
         if (buffered.length > 0) upstream.write(buffered);
         upstream.pipe(client);
         client.pipe(upstream);

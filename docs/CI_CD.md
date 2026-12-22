@@ -187,6 +187,13 @@ rules_) for `main`:
   is gone and a few weeks of nightlies are clean. Until then, read a red
   desktop e2e on an app-path PR; do not click through it.
 
+  This job is also where the live proxy suites run: Kafka through a proxy,
+  Arazzo broker logins with `--broker-proxy`, and Kerberos sign-in from the
+  desktop, CLI and self-host against a Squid + KDC container
+  (`echo-local/kerberos-proxy`). Pack smoke additionally loads the packaged
+  `kerberos` module on all three OSes. NTLM, PAC and secret-store proxy tests
+  need no containers and run in the ordinary Vitest shards.
+
   `Vitest (shard 1/4)` … `(4/4)` need not be required: `validate` fails when
   any shard fails. Leave `VS Code extension integration` optional (it
   downloads VS Code and can flake).

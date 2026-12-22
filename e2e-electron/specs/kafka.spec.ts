@@ -1,4 +1,5 @@
 import { Admin, Producer } from '@platformatic/kafka';
+import { startMockProxyServer } from '../../e2e/mocks/proxyServer';
 import { fillMonacoEditor } from '../../e2e/utils/selectors';
 import { dockerAvailable, expect, test } from '../fixtures/brokers';
 import { pickOption } from '../fixtures/select';
@@ -118,7 +119,11 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     await page.getByText(value).last().click();
     await expect(page.getByText(headerName)).toBeVisible();
     await expect(page.getByText(headerValue)).toBeVisible();
-    await page.getByRole('button', { name: 'Commit this message' }).click();
+    // The consumer can deliver the record before the produce call reports it, so
+    // either row may be last. Only the received one can be committed.
+    const commitMessage = page.getByRole('button', { name: 'Commit this message' });
+    if (!(await commitMessage.isVisible())) await page.getByText(value).first().click();
+    await commitMessage.click();
     await expect(page.getByRole('button', { name: 'Offset committed' })).toBeVisible();
 
     // A transaction session uses the same batch record model and stays invisible
@@ -223,6 +228,45 @@ describeOrSkip('Desktop Kafka (live Redpanda broker)', () => {
     } finally {
       await admin.deleteTopics({ topics: [topic] }).catch(() => {});
       await admin.close().catch(() => {});
+    }
+  });
+
+  test('connects through the HTTP proxy from Settings', async ({ app: page, brokers }) => {
+    expect(brokers.kafka).toBe('localhost:9092');
+    const proxy = await startMockProxyServer();
+    const setProxy = async (enabled: boolean): Promise<void> => {
+      await page.getByRole('button', { name: 'Open settings' }).click();
+      const drawer = page.getByRole('dialog', { name: 'Settings' });
+      await drawer.getByRole('button', { name: 'Proxy', exact: true }).click();
+      await drawer.getByRole('switch', { name: 'Enable proxy' }).setChecked(enabled);
+      if (enabled) {
+        await drawer.getByPlaceholder('proxy.example.com').fill('127.0.0.1');
+        await drawer.getByRole('spinbutton').fill(String(proxy.port));
+      }
+      await page.getByRole('button', { name: 'Close settings' }).click();
+    };
+    await setProxy(true);
+    try {
+      await page.getByRole('button', { name: 'Choose request protocol', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Kafka', exact: true }).click();
+      // The default bypass list covers localhost but not broker.localhost.
+      await page.getByRole('tab', { name: 'Connection', exact: true }).click();
+      await page.getByRole('button', { name: 'Remove broker localhost:9092' }).click();
+      await page.getByLabel('Bootstrap brokers').fill('broker.localhost:9092');
+      await page.getByRole('button', { name: 'Add', exact: true }).click();
+      await page.getByRole('button', { name: 'Connect', exact: true }).click();
+      await expect(page.getByRole('button', { name: /Disconnect/ })).toBeVisible({
+        timeout: 20_000,
+      });
+      expect(proxy.connectHosts()).toContain('broker.localhost:9092');
+    } finally {
+      await page
+        .getByRole('button', { name: /Disconnect/ })
+        .first()
+        .click()
+        .catch(() => {});
+      await setProxy(false);
+      await proxy.close();
     }
   });
 

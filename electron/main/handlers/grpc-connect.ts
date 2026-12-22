@@ -27,6 +27,12 @@ import { flattenHeaders } from '@shared/protocol/header-utils';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
 import { resolveUrlHostnameSafe } from '../security/dns-guard';
 import { getExecutionPolicy } from '../security/execution-policy';
+import {
+  assertProxiedUrlAllowed,
+  proxyForUrl,
+  settleProxy,
+  tunnelTarget,
+} from '../security/policy-transport';
 import type { GrpcTlsConfig } from './grpc-credentials';
 import { InputQueue } from './grpc-input-queue';
 import { attemptMetadata, type ConnectMetadata } from './grpc-metadata';
@@ -48,19 +54,21 @@ const GRPC_ALLOWED_SCHEMES = ['http:', 'https:', 'grpc:', 'grpcs:'];
 /**
  * SSRF pre-flight: resolve + validate the hostname and return a pinned dial (IP
  * literal + port). Dialing this pinned IP (via buildConnectTransport's
- * nodeOptions.lookup) closes the TTL=0 DNS-rebind window. `url` must carry a
- * scheme. See docs/adr/0006-electron-connection-and-dns-hardening.md.
+ * nodeOptions.lookup) closes the TTL=0 DNS-rebind window. When a proxy applies
+ * it resolves the name, so the dial carries the proxy and no address. `url` must
+ * carry a scheme. See docs/adr/0006-electron-connection-and-dns-hardening.md.
  */
 export async function resolveGrpcDialAddress(url: string): Promise<PinnedDial> {
-  const records = await resolveUrlHostnameSafe(url, {
-    ...getExecutionPolicy().security,
-    allowedSchemes: GRPC_ALLOWED_SCHEMES,
-  });
+  const options = { ...getExecutionPolicy().security, allowedSchemes: GRPC_ALLOWED_SCHEMES };
+  const { port } = tunnelTarget(url);
+  const proxy = await settleProxy(proxyForUrl(new URL(url)), new URL(url));
+  if (proxy) {
+    assertProxiedUrlAllowed(url, options);
+    return { port, proxy };
+  }
+  const records = await resolveUrlHostnameSafe(url, options);
   const chosen = records[0];
   if (!chosen) throw new Error(`DNS resolution returned no records for ${new URL(url).hostname}`);
-  const parsed = new URL(url);
-  const useTls = url.startsWith('https://') || url.startsWith('grpcs://');
-  const port = parsed.port ? parseInt(parsed.port, 10) : useTls ? 443 : 80;
   return { ip: chosen.address, port, family: chosen.family === 6 ? 6 : 4 };
 }
 

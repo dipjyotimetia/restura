@@ -13,6 +13,7 @@ export type ExternalSecretErrorCode =
   | 'profile-unavailable'
   | 'not-found'
   | 'access-denied'
+  | 'proxy-refused'
   | 'cancelled'
   | 'provider-error';
 
@@ -56,11 +57,22 @@ function messageFor(code: ExternalSecretErrorCode, label: string | undefined): s
       return `${reference} because it was not found`;
     case 'access-denied':
       return `${reference} because access was denied`;
+    case 'proxy-refused':
+      return `${reference} because the proxy refused the connection or its sign-in`;
     case 'cancelled':
       return 'resolution was cancelled';
     case 'provider-error':
       return reference;
   }
+}
+
+/** An SDK wraps the failed dial, or copies its message into an error of its own. */
+function isProxyRefusal(error: unknown, depth = 0): boolean {
+  if (!(error instanceof Error) || depth > 5) return false;
+  return (
+    /Proxy (authentication required \(407|refused the connection)/.test(error.message) ||
+    isProxyRefusal(error.cause, depth + 1)
+  );
 }
 
 function asExternalSecretError(
@@ -70,6 +82,9 @@ function asExternalSecretError(
   if (error instanceof ExternalSecretError) return error;
   if (error instanceof DOMException && error.name === 'AbortError') {
     return new ExternalSecretError('cancelled', reference.provider, reference.label);
+  }
+  if (isProxyRefusal(error)) {
+    return new ExternalSecretError('proxy-refused', reference.provider, reference.label);
   }
   return new ExternalSecretError('provider-error', reference.provider, reference.label);
 }

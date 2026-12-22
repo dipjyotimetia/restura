@@ -1,6 +1,7 @@
 import * as net from 'node:net';
 import { assertHostnameSafe } from './dns-guard';
 import type { BrokerSecurityPolicy } from './mqtt-broker-guard';
+import { settingsProxyForUrl, settleProxy } from './policy-transport';
 import { resolveSafeAddress, type SafeAddress } from './safe-connect';
 
 /**
@@ -58,13 +59,17 @@ export async function resolveMqttBrokerAddress(
  * client is built. The dial itself resolves again through
  * `guardedKafkaSocketFactory` (kafka-socket-factory.ts), which checks every
  * answer and pins the socket to it, for bootstrap and advertised brokers.
+ * Brokers behind the Settings proxy are left to it.
  */
 export async function assertKafkaBrokerHostsResolveSafe(
   brokers: readonly string[],
   policy: BrokerSecurityPolicy
 ): Promise<void> {
   for (const broker of brokers) {
-    const host = new URL(`kafka://${broker}`).hostname.replace(/^\[(.*)\]$/, '$1');
+    const url = new URL(`kafka://${broker}`);
+    // The proxy resolves the names it dials; local DNS often cannot.
+    if (await settleProxy(settingsProxyForUrl(url), url)) continue;
+    const host = url.hostname.replace(/^\[(.*)\]$/, '$1');
     await assertHostnameSafe(host, {
       allowLocalhost: policy.allowLocalhost,
       allowPrivateIPs: policy.allowPrivateIPs,

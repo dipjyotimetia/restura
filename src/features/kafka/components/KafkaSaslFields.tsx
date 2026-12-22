@@ -29,8 +29,8 @@ const SASL_MECHANISMS: Array<{ value: KafkaSaslMechanism; label: string; disable
   { value: 'SCRAM-SHA-512', label: 'SCRAM-SHA-512' },
   { value: 'OAUTHBEARER', label: 'OAUTHBEARER' },
   { value: 'AWS_MSK_IAM', label: 'AWS MSK IAM' },
-  // The authenticator exists in main, but the native `kerberos` module it needs
-  // is not bundled with the desktop build, so the option is not selectable.
+  // The authenticator exists in main, but nobody has run it against a
+  // Kerberos-enabled broker, so the option is not selectable.
   { value: 'GSSAPI', label: 'GSSAPI (Kerberos) — not available in this build', disabled: true },
 ];
 
@@ -207,8 +207,7 @@ export function KafkaSaslFields({ connection, sasl, controller }: KafkaSaslField
             (principal) => setSasl({ ...sasl, principal })
           )}
           <p className="text-sp-11 text-sp-muted">
-            GSSAPI needs the native kerberos module, which this build of Restura does not bundle, so
-            connections will fail.
+            GSSAPI has not been tested in this build of Restura, so connections may fail.
           </p>
         </>
       )}

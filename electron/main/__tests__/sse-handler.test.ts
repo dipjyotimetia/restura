@@ -242,7 +242,7 @@ describe('sse-handler (StreamRegistry-backed)', () => {
     }
   });
 
-  it('fails clearly rather than connecting directly when its policy proxy cannot be honored', async () => {
+  it('leaves name resolution to the Settings proxy', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
       proxy: {
@@ -256,16 +256,17 @@ describe('sse-handler (StreamRegistry-backed)', () => {
       tls: { verifySsl: true, serverCipherOrder: false },
       certificates: { clientCertificates: [], caCertificates: [] },
     });
+    mockStreaming.mockResolvedValue({
+      ok: true,
+      response: { status: 200, statusText: 'OK', body: singleEventBody() },
+    });
     const { event } = makeEvent(7);
 
     await expect(
       handlerFor('sse:connect')(event, { connectionId: 'proxy', url: 'https://example.com/stream' })
-    ).resolves.toEqual({
-      success: false,
-      error: 'Configured SOCKS5 proxy cannot be honored by this DNS-pinned connection',
-    });
+    ).resolves.toMatchObject({ success: true });
     expect(mockResolveSafe).not.toHaveBeenCalled();
-    expect(mockStreaming).not.toHaveBeenCalled();
+    expect(mockStreaming).toHaveBeenCalledOnce();
   });
 
   it('disconnect suppresses the trailing close event (explicitlyClosed)', async () => {

@@ -266,6 +266,29 @@ describe('initExecutionPolicySync', () => {
     expect(sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy.enabled).toBe(false);
   });
 
+  it.each([
+    [{ type: 'system' }, { enabled: true, type: 'system' }],
+    [
+      { type: 'pac', pacUrl: ' http://wpad.corp/proxy.pac ' },
+      { enabled: true, pacUrl: 'http://wpad.corp/proxy.pac' },
+    ],
+    [
+      { type: 'pac', pacUrl: 'wpad.corp/proxy.pac' },
+      { enabled: true, pacUrl: undefined },
+    ],
+    [{ type: 'pac' }, { enabled: true, pacUrl: undefined }],
+  ])('sends the automatic proxy %j', async (proxy, expected) => {
+    const auth = { username: '', password: '', scheme: 'negotiate' };
+    const sync = await load({
+      isElectron: true,
+      hydrated: true,
+      settings: { proxy: { enabled: true, host: '', port: 8080, auth, ...proxy } },
+    });
+    await sync.initExecutionPolicySync();
+    const sent = sync.setExecutionPolicyMock.mock.calls[0]?.[0].proxy;
+    expect({ pacUrl: undefined, ...sent }).toMatchObject({ ...expected, auth });
+  });
+
   it('retries a rejected delivery and becomes acknowledged after the retry', async () => {
     vi.useFakeTimers();
     const sync = await load({ isElectron: true, settings: {}, hydrated: true });

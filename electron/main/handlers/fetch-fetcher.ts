@@ -1,5 +1,5 @@
 import type { Fetcher, FetcherResponse } from '@shared/protocol/types';
-import { createPinnedFetch, resolveSafeAddress } from '../security/safe-connect';
+import { createServiceFetch } from '../security/service-fetch';
 
 /**
  * Build a Node-`fetch`-backed {@link Fetcher} adapter mapping native `fetch`
@@ -57,12 +57,9 @@ export async function makePinnedFetcher(
   url: string,
   options: { allowLocalhost: boolean; allowPrivateIPs?: boolean }
 ): Promise<Fetcher> {
-  const pinned = await resolveSafeAddress(url, {
+  const service = await createServiceFetch(url, {
     allowLocalhost: options.allowLocalhost,
     ...(options.allowPrivateIPs ? { allowPrivateIPs: true } : {}),
   });
-  return makeFetchFetcher({
-    redirect: 'manual',
-    fetchImpl: createPinnedFetch(pinned.host, pinned.ip),
-  });
+  return makeFetchFetcher({ redirect: 'manual', fetchImpl: service.fetch });
 }

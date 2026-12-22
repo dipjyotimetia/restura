@@ -3,6 +3,7 @@
 import { AgentSuiteSchema } from '@shared/agent-lab/schema';
 import { AgentTelemetryConfigSchema } from '@shared/agent-lab/telemetry-config';
 import { McpServerSettingsCatchSchema } from '@shared/mcp-server/settings';
+import { PROXY_AUTH_SCHEMES } from '@shared/types/security';
 import { z } from 'zod';
 import {
   AiLabReportEnvelopeSchema,
@@ -527,7 +528,15 @@ const SettingsProxySchema = z
     port: z.number().int().min(1).max(65535).catch(8080),
     // SecretValue (inline string or SecretRef handle); shape is enforced where
     // it's resolved, so keep it loose here.
-    auth: z.object({ username: z.string(), password: z.unknown() }).optional().catch(undefined),
+    auth: z
+      .object({
+        username: z.string(),
+        password: z.unknown(),
+        scheme: z.enum(PROXY_AUTH_SCHEMES).optional(),
+      })
+      .optional()
+      .catch(undefined),
+    pacUrl: z.string().optional().catch(undefined),
     bypassList: z.array(z.string()).optional().catch(undefined),
   })
   .catch({ enabled: false, type: 'http', host: '', port: 8080 });

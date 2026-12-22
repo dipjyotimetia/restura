@@ -1,11 +1,13 @@
 import type * as net from 'node:net';
 import * as tls from 'node:tls';
 import { Agent } from 'undici';
+import { tlsIdentity } from '../security/proxy-tunnel';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { type HttpVersionPlan, h2NotNegotiatedError } from './http-version';
 
 /**
- * Creates an Agent that routes connections through a pre-established SOCKS socket.
+ * Creates an Agent that routes connections through a pre-established proxy tunnel:
+ * SOCKS, or an HTTP proxy with NTLM or Kerberos sign-in.
  * Replaces the Node http.Agent / https.Agent subclass that overrode createConnection
  * in the previous implementation — same idea, expressed via undici's connect factory.
  */
@@ -15,8 +17,8 @@ export interface SocksTlsKnobs {
   minTlsVersion?: 'TLSv1' | 'TLSv1.1' | 'TLSv1.2' | 'TLSv1.3';
 }
 
-export function createSocksDispatcher(
-  socksSocket: net.Socket,
+export function createTunnelDispatcher(
+  tunnelSocket: net.Socket,
   targetUrl: URL,
   isHttps: boolean,
   verifySsl: boolean,
@@ -45,8 +47,8 @@ export function createSocksDispatcher(
           // SOCKS-tunneled requests get the same hardening (cipher list, min
           // protocol, server cipher order) plus mTLS client cert + custom CA.
           const tlsSocket = tls.connect({
-            socket: socksSocket,
-            servername: targetUrl.hostname,
+            socket: tunnelSocket,
+            ...tlsIdentity(targetUrl.hostname),
             rejectUnauthorized: verifySsl,
             ...tlsGroupOptions(),
             ALPNProtocols: allowH2 ? ['h2', 'http/1.1'] : ['http/1.1'],
@@ -72,12 +74,12 @@ export function createSocksDispatcher(
           // alpnProtocol on the raw socket. Plaintext is HTTP/1.1 unless the
           // request asked for h2c prior knowledge (no Upgrade path exists).
           const alpn = versionPlan.h2cPriorKnowledge ? 'h2' : 'http/1.1';
-          Object.assign(socksSocket, { alpnProtocol: alpn });
+          Object.assign(tunnelSocket, { alpnProtocol: alpn });
           if (alpnHolder && versionPlan.h2cPriorKnowledge) alpnHolder.alpn = alpn;
           // Hand the socket over asynchronously: undici's dispatch loop is not
           // re-entrant, so a synchronous callback (the tunnel is already open)
           // drops the resume and the HTTP/1.1 request is never written.
-          process.nextTick(() => cb(null, socksSocket));
+          process.nextTick(() => cb(null, tunnelSocket));
         }
       } catch (err) {
         cb(err as Error, null);

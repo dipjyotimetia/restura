@@ -25,11 +25,18 @@
  *     wire bytes are identical across backends; only socket I/O lives here.
  */
 import { Buffer } from 'node:buffer';
+import { createRequire } from 'node:module';
 import net from 'node:net';
 import tls from 'node:tls';
 import zlib from 'node:zlib';
 import { encodeBasicCredentials } from '@shared/auth/basic-credentials';
+import type { EnvProxy } from '@shared/protocol/env-proxy';
 import { MAX_RESPONSE_SIZE } from '@shared/protocol/http-proxy';
+import {
+  type KerberosModule,
+  openHttpProxyTunnel,
+  type TunnelDialers,
+} from '@shared/protocol/proxy-connect';
 import { assertNodeHostnameSafe, type NodeDnsGuardOptions } from './dns-guard-node';
 import {
   absoluteFormTarget,
@@ -265,7 +272,9 @@ function upgradeToTls(
     if (signal.aborted) return reject(new Error('Aborted'));
     const tlsSocket = tls.connect({
       socket,
-      servername: expectedServerHostname,
+      host: expectedServerHostname,
+      // An IP address is not a valid SNI name; `host` still checks its certificate.
+      ...(net.isIP(expectedServerHostname) ? {} : { servername: expectedServerHostname }),
       // Trust the system CA bundle by default. Enterprises with internal CAs
       // can supply NODE_EXTRA_CA_CERTS at process startup.
     });
@@ -371,6 +380,45 @@ export function createHttpsViaConnectProxy(dnsGuard?: NodeDnsGuardOptions) {
       tlsSocket.destroy();
     }
   };
+}
+
+const requireOptional = createRequire(import.meta.url);
+
+/** For the operator's own proxy: unlike a per-request one, it is dialled unguarded. */
+export const NODE_DIALERS: TunnelDialers = {
+  tcp: (options) => net.connect(options as unknown as net.TcpNetConnectOpts),
+  tls: (options) => tls.connect(options as tls.ConnectionOptions),
+  // Optional native module: only a Kerberos proxy needs it.
+  loadKerberos: () => requireOptional('kerberos') as KerberosModule,
+};
+
+/**
+ * A CONNECT tunnel to `target` through the operator's env proxy, TLS included
+ * for `wss:`. The proxy host comes from the server's environment, so unlike the
+ * per-request proxies above it is trusted and may be on a private address.
+ */
+export async function openEnvProxyTunnel(
+  proxy: EnvProxy,
+  target: URL,
+  signal: AbortSignal
+): Promise<net.Socket> {
+  const secure = target.protocol === 'wss:';
+  const port = Number(target.port) || (secure ? 443 : 80);
+  let socket: net.Socket;
+  try {
+    const endpoint = { hostname: target.hostname, port };
+    socket = (await openHttpProxyTunnel(NODE_DIALERS, proxy, endpoint, { signal })) as net.Socket;
+  } catch (err) {
+    const reason = err instanceof Error ? err.message : String(err);
+    throw new Error(`Proxy CONNECT failed: ${reason}`, { cause: err });
+  }
+  if (!secure) return socket;
+  try {
+    return await upgradeToTls(socket, target.hostname.replace(/^\[(.*)\]$/, '$1'), signal);
+  } catch (err) {
+    socket.destroy();
+    throw err;
+  }
 }
 
 export function createHttpViaProxy(dnsGuard?: NodeDnsGuardOptions) {

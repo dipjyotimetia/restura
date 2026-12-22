@@ -24,12 +24,15 @@ import {
 import { StreamRegistry } from '../ipc/stream-registry';
 import { getExecutionPolicy } from '../security/execution-policy';
 import {
-  assertPinnedFetchCanHonorPolicy,
+  activeProxy,
   type PolicyTransportConfig,
   policyConnectOptions,
+  resolvePolicyAddress,
   resolvePolicyTransport,
+  tunnelTarget,
 } from '../security/policy-transport';
-import { createPinnedLookup, resolveSafeAddress } from '../security/safe-connect';
+import { createProxiedAgent } from '../security/proxy-tunnel';
+import { createPinnedLookup, type SafeAddress } from '../security/safe-connect';
 import {
   redactDeep,
   resolveSecretSubstitution,
@@ -85,6 +88,23 @@ function resolveSocketIoExecutionPolicy<T extends PolicyTransportConfig>(config:
   return resolvePolicyTransport(config);
 }
 
+/**
+ * The agent behind every transport of one connection: a tunnel through the
+ * proxy when one applies, else a dial pinned to the validated address.
+ */
+function createConnectionAgent(
+  policyConfig: PolicyTransportConfig,
+  pinned: SafeAddress | undefined
+): HttpAgent {
+  const target = tunnelTarget(policyConfig.url);
+  const tlsOptions = target.secure ? policyConnectOptions(policyConfig) : {};
+  const proxy = activeProxy(policyConfig);
+  if (proxy) return createProxiedAgent(proxy, target, tlsOptions);
+  if (!pinned) throw new Error('Direct connection has no validated address to dial');
+  const lookup = createPinnedLookup(pinned.host, pinned.ip);
+  return target.secure ? new HttpsAgent({ lookup, ...tlsOptions }) : new HttpAgent({ lookup });
+}
+
 interface ActiveSocketIO {
   socket: Socket;
   connectionId: string;
@@ -97,7 +117,7 @@ interface ActiveSocketIO {
   /** Server-requested ack callbacks awaiting the user's reply, keyed by serverAckId. */
   serverAcks: Map<string, (...args: unknown[]) => void>;
   /** Pinned-DNS agent backing every transport for this connection; destroyed on teardown. */
-  agent: HttpAgent | HttpsAgent;
+  agent: HttpAgent;
   /** Scrubs every desktop secret this connection resolved (connect, emits, acks — #890). */
   redactor: GrowingSecretRedactor;
   /** Emits and ack replies go out in call order even while one awaits a secret (#890). */
@@ -190,7 +210,6 @@ export function registerSocketIoHandlerIPC(): void {
         url: config.url,
         timeout: config.timeout,
       });
-      assertPinnedFetchCanHonorPolicy(policyConfig);
     } catch (err) {
       return {
         success: false,
@@ -230,7 +249,6 @@ export function registerSocketIoHandlerIPC(): void {
             url: config.url,
             timeout: config.timeout,
           });
-          assertPinnedFetchCanHonorPolicy(policyConfig);
         } catch (err) {
           if (!activeConnections.isClaimLive(claim))
             return { success: false, error: 'Not connected' };
@@ -248,9 +266,9 @@ export function registerSocketIoHandlerIPC(): void {
       // agent carrying a pinned `lookup` covers both. Neither transport follows
       // redirects (a 3xx can't move the connection to an unvalidated host). The
       // URL keeps the original hostname so SNI + Host header stay correct.
-      let pinned: Awaited<ReturnType<typeof resolveSafeAddress>>;
+      let pinned: SafeAddress | undefined;
       try {
-        pinned = await resolveSafeAddress(config.url, {
+        pinned = await resolvePolicyAddress(policyConfig, {
           ...getExecutionPolicy().security,
           allowedSchemes: ['http:', 'https:', 'ws:', 'wss:'],
         });
@@ -268,17 +286,13 @@ export function registerSocketIoHandlerIPC(): void {
       }
 
       try {
-        // The host resolveSafeAddress checked: never pass io() the raw URL.
+        // The host the SSRF guard checked: never pass io() the raw URL.
         const connectUrl = socketIoConnectUrl(config.url, config.namespace);
-        const secure = /^(https|wss):/i.test(config.url);
-        const lookup = createPinnedLookup(pinned.host, pinned.ip);
         const sio = await getSocketIo();
         if (!activeConnections.isClaimLive(claim)) {
           return { success: false, error: 'Not connected' };
         }
-        const agent = secure
-          ? new HttpsAgent({ lookup, ...policyConnectOptions(policyConfig) })
-          : new HttpAgent({ lookup });
+        const agent = createConnectionAgent(policyConfig, pinned);
 
         const socket = sio.io(connectUrl, {
           path: config.path ?? '/socket.io',

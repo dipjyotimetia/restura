@@ -7,10 +7,11 @@
 // that nonce. The type 1 message carries no credentials; the password never
 // goes on the wire in any form, only the HMAC proof.
 //
-// Desktop-only (#1069): the handshake needs connection affinity that only the
-// Electron fetcher can guarantee (see ntlm-handshake.ts), so this stays in
-// Electron main rather than `shared/`. MD4 is implemented here because
-// OpenSSL 3 (and so `crypto.createHash('md4')`) no longer ships it by default.
+// Node only (`node:crypto`); never imported by the renderer or the hosted
+// Worker. NTLM to a server (#1069) is desktop-only (electron/main/handlers/
+// ntlm-handshake.ts); NTLM to a proxy (proxy-connect.ts) also serves the CLI and
+// self-host. MD4 is implemented here because OpenSSL 3 (and so
+// `crypto.createHash('md4')`) no longer ships it by default.
 
 import { createHmac, randomBytes } from 'node:crypto';
 

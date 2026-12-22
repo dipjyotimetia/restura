@@ -11,38 +11,43 @@ import {
   type ExecutionPolicy,
   getExecutionPolicy,
 } from '../security/execution-policy';
-import type { ElectronProxyConfig, HttpRequestConfig } from './http-handler';
+import { settingsProxyConfigured, settingsProxyForUrl } from '../security/policy-transport';
+import type { HttpRequestConfig } from './http-handler';
 
-function policyProxyForUrl(url: URL, policy: ExecutionPolicy): ElectronProxyConfig | undefined {
-  const proxy = policy.proxy;
-  const type = proxy.type;
-  if (
-    !proxy.enabled ||
-    type === 'none' ||
-    !proxy.host ||
-    isProxyBypassed(url.hostname, proxy.bypassList)
-  ) {
-    return undefined;
-  }
-  return {
-    enabled: proxy.enabled,
-    type,
-    host: proxy.host,
-    port: proxy.port,
-    ...(proxy.auth ? { auth: proxy.auth } : {}),
-  };
-}
+type ConfiguredProxy = NonNullable<HttpRequestConfig['proxy']>;
 
 /** An explicit (IPC) proxy, or undefined when `url`'s host is on its bypass list. */
-function explicitProxyForUrl(
-  proxy: ElectronProxyConfig,
-  url: URL
-): ElectronProxyConfig | undefined {
-  return proxy.bypassList && isProxyBypassed(url.hostname, proxy.bypassList) ? undefined : proxy;
+function explicitProxyForUrl(proxy: ConfiguredProxy, url: URL): ConfiguredProxy | undefined {
+  return 'bypassList' in proxy &&
+    proxy.bypassList &&
+    isProxyBypassed(url.hostname, proxy.bypassList)
+    ? undefined
+    : proxy;
 }
 
 /** The host-dependent transport inputs: re-selected for every redirect hop. */
-export type HopTransport = Pick<HttpRequestConfig, 'proxy' | 'clientCert' | 'caCert'>;
+export type HopTransport = Pick<
+  HttpRequestConfig,
+  'proxy' | 'proxyDecided' | 'clientCert' | 'caCert'
+>;
+
+/**
+ * The proxy for `url`: the per-request one, else the Settings one. When either
+ * is configured the choice is final (`proxyDecided`), so a host on its bypass
+ * list connects directly rather than through an `HTTP(S)_PROXY` variable.
+ */
+function selectProxy(
+  explicit: ConfiguredProxy | undefined,
+  url: URL,
+  policy: ExecutionPolicy
+): Pick<HttpRequestConfig, 'proxy' | 'proxyDecided'> {
+  return {
+    proxy: explicit ? explicitProxyForUrl(explicit, url) : settingsProxyForUrl(url),
+    proxyDecided: explicit
+      ? explicit.enabled && !('host' in explicit && !explicit.host)
+      : settingsProxyConfigured(policy.proxy),
+  };
+}
 
 /**
  * Per-hop transport for followed redirects. The request config is folded for
@@ -56,7 +61,7 @@ export type HopTransport = Pick<HttpRequestConfig, 'proxy' | 'clientCert' | 'caC
  * origin that redirects to an external host still goes through the proxy.
  */
 export function createHopTransportResolver(
-  explicitProxy: ElectronProxyConfig | undefined,
+  explicitProxy: ConfiguredProxy | undefined,
   initialUrl: string
 ): (hop: URL) => HopTransport | undefined {
   const initialOrigin = new URL(initialUrl).origin;
@@ -66,9 +71,7 @@ export function createHopTransportResolver(
     const hostClientCert = selectCertForUrl(hop, policy.certificates.clientCertificates);
     const hostCaCert = selectCertForUrl(hop, policy.certificates.caCertificates);
     return {
-      proxy: explicitProxy
-        ? explicitProxyForUrl(explicitProxy, hop)
-        : policyProxyForUrl(hop, policy),
+      ...selectProxy(explicitProxy, hop, policy),
       clientCert: hostClientCert?.cert ?? policy.certificates.clientCert,
       caCert: hostCaCert ? { pem: hostCaCert.pem } : policy.certificates.caCert,
     };
@@ -94,7 +97,7 @@ export function resolveHttpExecutionPolicy(config: HttpRequestConfig): HttpReque
   return {
     ...config,
     timeout: config.timeout ?? policy.timeout,
-    proxy: config.proxy ? explicitProxyForUrl(config.proxy, url) : policyProxyForUrl(url, policy),
+    ...selectProxy(config.proxy, url, policy),
     verifySsl: config.verifySsl ?? policy.tls.verifySsl,
     clientCert: config.clientCert ?? hostClientCert?.cert ?? policy.certificates.clientCert,
     caCert: config.caCert ?? (hostCaCert ? { pem: hostCaCert.pem } : policy.certificates.caCert),

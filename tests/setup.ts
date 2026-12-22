@@ -56,6 +56,13 @@ vi.mock('@/lib/shared/dexie-storage', () => {
   };
 });
 
+// A proxy in the developer's shell must not decide how tests connect. Tests of
+// the proxy variables set their own (vi.stubEnv).
+for (const name of ['HTTP_PROXY', 'HTTPS_PROXY', 'ALL_PROXY', 'NO_PROXY']) {
+  delete process.env[name];
+  delete process.env[name.toLowerCase()];
+}
+
 const isBrowser = typeof window !== 'undefined';
 
 if (isBrowser) {

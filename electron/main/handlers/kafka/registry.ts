@@ -34,8 +34,10 @@ import { resolveSchemaRegistryExecutionPolicy } from '../../security/broker-exec
 import { desktopExternalSecretResolver } from '../../security/external-secret-providers';
 import { assertRegistryUrlSafe } from '../../security/kafka-broker-guard';
 import type { BrokerSecurityPolicy } from '../../security/mqtt-broker-guard';
+import { settingsProxyForUrl, settleProxy } from '../../security/policy-transport';
 import { describeSecretHandle, unwrapSecretValueMain } from '../../security/secret-handle-store';
 import { avroTypeHook } from './avro-codec';
+import { createRegistryAgent, MAX_RESPONSE_BYTES } from './registry-agent';
 import { KAFKA_SECRET_SCOPE, plaintextKafkaSecret } from './sasl';
 import { createSchemaCodecs } from './schema-codecs';
 
@@ -85,7 +87,6 @@ export interface KafkaRegistryClient {
   close(): void;
 }
 
-const MAX_RESPONSE_BYTES = 8 * 1024 * 1024;
 const MAX_LIST_ENTRIES = 10_000;
 const MAX_CACHE_ENTRIES = 512;
 /** Budget for the id → subject/version label lookup on the consume path. */
@@ -327,33 +328,6 @@ function parseSchemaInfo(raw: unknown): RegistrySchemaInfo {
   };
 }
 
-/**
- * Bound every response read through the agent — including the library's
- * mappersmith path, which buffers bodies without a limit — so a hostile
- * registry cannot exhaust main-process memory. Counters reset when a
- * keep-alive socket returns to the pool.
- */
-export function capResponseBytes<A extends http.Agent>(agent: A, maxBytes = MAX_RESPONSE_BYTES): A {
-  const received = new WeakMap<object, number>();
-  const target = agent as unknown as {
-    createConnection: (...args: unknown[]) => import('node:net').Socket;
-  };
-  const create = target.createConnection.bind(agent);
-  target.createConnection = (...args: unknown[]) => {
-    const socket = create(...args);
-    socket.on('data', (chunk: Buffer) => {
-      const total = (received.get(socket) ?? 0) + chunk.length;
-      received.set(socket, total);
-      if (total > maxBytes) {
-        socket.destroy(new Error('Schema Registry response exceeded the size limit.'));
-      }
-    });
-    return socket;
-  };
-  agent.on('free', (socket: object) => received.set(socket, 0));
-  return agent;
-}
-
 export { coerceAvroPayload } from './avro-codec';
 
 function boundedSet<K, V>(map: Map<K, V>, key: K, value: V): void {
@@ -366,8 +340,8 @@ function boundedSet<K, V>(map: Map<K, V>, key: K, value: V): void {
 
 /**
  * Build the registry client for a connection. Throws when the URL fails the
- * SSRF pre-flight (literal IP or DNS-resolved), when an active proxy applies,
- * or when a bearer handle cannot be resolved.
+ * SSRF pre-flight (literal IP or DNS-resolved) or when a bearer handle cannot
+ * be resolved.
  */
 export async function createKafkaRegistryClient(
   cfg: KafkaRegistryConfig,
@@ -386,15 +360,17 @@ export async function createKafkaRegistryClient(
   // hostnames with the broker-aligned answer checks.
   assertRegistryUrlSafe(cfg.url, policy);
   const host = hostOf(baseUrl);
-  const resolved =
-    net.isIP(host) === 0
+  const proxy = await settleProxy(settingsProxyForUrl(baseUrl), baseUrl);
+  // The proxy resolves the name, so there are no local answers to check; plain
+  // HTTP credentials then need a loopback or private address in the URL itself.
+  const resolved = proxy
+    ? []
+    : net.isIP(host) === 0
       ? (await resolveRegistryAddresses(host, policy, resolveAddresses)).map((r) => r.address)
       : [host];
   assertCredentialsTransportAllowed(baseUrl, hasCredentials, resolved);
   const authorization = await registryAuthorization(cfg.auth);
-  const agent = capResponseBytes(
-    baseUrl.protocol === 'https:' ? new https.Agent(agentOptions) : new http.Agent(agentOptions)
-  );
+  const agent = createRegistryAgent(baseUrl, agentOptions, proxy);
   const timeout = agentOptions.timeout;
 
   const lib: SchemaRegistry = new (getLib().SchemaRegistry)(

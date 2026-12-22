@@ -1,4 +1,5 @@
 import { resolveAuthVariables } from '@shared/auth/resolve-variables';
+import { isAbortError } from '@shared/protocol/abort-error';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { executeHttpProxyStreaming } from '@shared/protocol/http-proxy';
 import {
@@ -228,7 +229,7 @@ export async function executeSse(
     // AbortError from our duration timer is expected — not a failure.
     // Only once the stream opened: an abort before any response headers means
     // the server never answered, which is a failure, not an empty 200 stream.
-    if (!(err instanceof Error && err.name === 'AbortError')) {
+    if (!isAbortError(err)) {
       errorMessage = err instanceof Error ? err.message : String(err);
     } else if (status === 0) {
       errorMessage = `SSE upstream sent no response within ${durationMs}ms`;

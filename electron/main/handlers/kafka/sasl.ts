@@ -13,6 +13,7 @@ import {
   resolveSecretHandle,
   unwrapSecretValueMain,
 } from '../../security/secret-handle-store';
+import { awsSignInOptions } from '../../security/service-fetch';
 import { createGssapiAuthenticator, type KerberosModuleLike } from './sasl-gssapi';
 import { createMskIamTokenProvider } from './sasl-msk-iam';
 import { createClientCredentialsTokenProvider } from './sasl-oauth';
@@ -79,7 +80,7 @@ export async function resolveKafkaSecret(value: ProtocolSecretValue): Promise<st
 }
 
 async function loadAwsProfileCredentials(profile: string): Promise<SmithySigV4Credentials> {
-  const creds = await fromIni({ profile })();
+  const creds = await fromIni({ profile, ...awsSignInOptions() })();
   return {
     accessKeyId: creds.accessKeyId,
     secretAccessKey: creds.secretAccessKey,

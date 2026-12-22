@@ -15,16 +15,16 @@
 //   4. credentials are bound to the origin of the request the user sent — a
 //      redirect hop to another origin gets no NTLM header at all.
 
-import { type Agent, buildConnector, Client, type Dispatcher } from 'undici';
-import { unwrapSecretValueMain } from '../security/secret-handle-store';
-import type { HttpVersionPlan } from './http-version';
 import {
   createType1Message,
   createType3Message,
   type NtlmCredentials,
   parseType2Message,
   selectNtlmChallenge,
-} from './ntlm-message';
+} from '@shared/protocol/ntlm-message';
+import { type Agent, buildConnector, Client, type Dispatcher } from 'undici';
+import { unwrapSecretValueMain } from '../security/secret-handle-store';
+import type { HttpVersionPlan } from './http-version';
 
 /** NTLM credentials plus the only origin they may be answered for. */
 export interface NtlmFetchAuth {

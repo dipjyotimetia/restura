@@ -296,13 +296,8 @@ describe('sse:connect — graphql-sse main-side auth', () => {
   });
 
   it('does not burn a rate-limit token on a policy rejection', async () => {
-    setExecutionPolicy({
-      security: { allowLocalhost: true, allowPrivateIPs: false },
-      proxy: { enabled: true, type: 'http', host: 'p.example', port: 3128, bypassList: [] },
-      timeout: 30_000,
-      tls: { verifySsl: true, serverCipherOrder: false },
-      certificates: { clientCertificates: [], caCertificates: [] },
-    });
+    vi.stubEnv('HTTPS_PROXY', 'socks5://unsupported.example:1080');
+
     const spy = vi.spyOn(sseRateLimiter, 'check');
     try {
       const res = await handlerFor(IPC.sse.connect)(
@@ -313,6 +308,7 @@ describe('sse:connect — graphql-sse main-side auth', () => {
       expect(spy).not.toHaveBeenCalled();
     } finally {
       spy.mockRestore();
+      vi.unstubAllEnvs();
     }
   });
 

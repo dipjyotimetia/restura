@@ -10,7 +10,8 @@ interface ExecutionPolicy {
   security: { allowLocalhost: boolean; allowPrivateIPs: boolean };
   proxy: {
     enabled: boolean;
-    type: 'none' | 'http' | 'https' | 'socks4' | 'socks5';
+    type: ProxyConfig['type'];
+    pacUrl?: string;
     host: string;
     port: number;
     bypassList: string[];
@@ -59,6 +60,7 @@ export function getExecutionPolicySyncState(): ExecutionPolicySyncState {
 const MAX_HOST_LEN = 253;
 const MAX_BYPASS_ENTRIES = 100;
 const MAX_PROXY_USERNAME_LEN = 256;
+const MAX_PAC_URL_LEN = 2048;
 const MAX_CERT_ID_LEN = 128;
 const MAX_CERT_ROWS = 100;
 const MAX_CERT_MATERIAL_LEN = 1024 * 1024;
@@ -98,7 +100,11 @@ function sanitizeProxyAuth(auth: ProxyConfig['auth']): ProxyConfig['auth'] | und
   if (auth.username.length > MAX_PROXY_USERNAME_LEN || !isValidSecret(auth.password)) {
     return undefined;
   }
-  return { username: auth.username, password: auth.password };
+  return {
+    username: auth.username,
+    password: auth.password,
+    ...(auth.scheme ? { scheme: auth.scheme } : {}),
+  };
 }
 
 /**
@@ -140,9 +146,15 @@ function readExecutionPolicy(settings = useSettingsStore.getState().settings): E
   const host = validHost(proxy.host) ?? '';
   const portValid = isValidPort(proxy.port);
   const proxyAuth = sanitizeProxyAuth(proxy.auth);
+  const pacUrl = proxy.pacUrl?.trim() ?? '';
+  const pacValid = /^https?:\/\/[^/]/i.test(pacUrl) && pacUrl.length <= MAX_PAC_URL_LEN;
+  // Main refuses requests for a PAC proxy without an address; off would go direct.
+  const automatic = proxy.type === 'system' || proxy.type === 'pac';
+  const complete = automatic || (host !== '' && portValid);
   const nextProxy: ExecutionPolicy['proxy'] = {
-    enabled: proxy.enabled === true && proxy.type !== 'none' && host !== '' && portValid,
+    enabled: proxy.enabled === true && proxy.type !== 'none' && complete,
     type: proxy.type,
+    ...(proxy.type === 'pac' && pacValid ? { pacUrl } : {}),
     host,
     port: portValid ? proxy.port : defaultProxy.port,
     bypassList: (proxy.bypassList ?? [])

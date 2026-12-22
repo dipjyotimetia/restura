@@ -328,21 +328,12 @@ export const features: Feature[] = [
   entry(
     'security',
     'pac-proxy',
-    'PAC proxy scripts',
-    'Route desktop traffic using your organisation\u2019s proxy auto-config script.',
-    'planned',
+    'Automatic proxy and PAC files',
+    'Route desktop traffic the way your computer\u2019s proxy setting or your organisation\u2019s PAC file says, with Basic, NTLM or Kerberos sign-in.',
+    'shipped',
     desktop,
-    '/reference/capability-matrix/',
-    ['native-tls'],
-    {
-      today:
-        'Proxy settings cannot choose PAC, and desktop rejects a PAC proxy with a clear error instead of silently using the system proxy.',
-      milestones: [
-        todo('PAC option in proxy settings'),
-        todo('Load the script through the desktop session proxy'),
-        todo('PAC evaluation tests'),
-      ],
-    }
+    '/guides/network-settings/',
+    ['native-tls']
   ),
   entry(
     'collections',

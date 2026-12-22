@@ -8,7 +8,9 @@ const mockResolveSafeAddress = vi.hoisted(() =>
   vi.fn(async () => ({ host: 'mcp.example.com', ip: '93.184.216.34', port: 443, family: 4 }))
 );
 const mockPinnedFetch = vi.hoisted(() => vi.fn());
-const mockCreatePinnedFetch = vi.hoisted(() => vi.fn(() => mockPinnedFetch));
+const mockCreatePinnedFetch = vi.hoisted(() =>
+  vi.fn((_host: string, _ip: string, _tls: Record<string, unknown>) => mockPinnedFetch)
+);
 const mockRejectTransportRedirects = vi.hoisted(() =>
   vi.fn((pinned: typeof globalThis.fetch) => pinned)
 );
@@ -22,7 +24,10 @@ vi.mock('../ipc/ipc-utils', async (importOriginal) => {
 });
 vi.mock('../security/safe-connect', () => ({
   resolveSafeAddress: mockResolveSafeAddress,
-  createPinnedFetch: mockCreatePinnedFetch,
+  createClosablePinnedFetch: (host: string, ip: string, tls: Record<string, unknown>) => ({
+    fetch: mockCreatePinnedFetch(host, ip, tls),
+    close: async () => {},
+  }),
   rejectTransportRedirects: mockRejectTransportRedirects,
 }));
 
@@ -282,7 +287,7 @@ describe('mcp-handler (SDK-backed)', () => {
     expect(sdkState.clients).toHaveLength(0);
   });
 
-  it('fails clearly rather than connecting directly when its policy proxy cannot be honored', async () => {
+  it('leaves name resolution to the Settings proxy', async () => {
     setExecutionPolicy({
       security: { allowLocalhost: true, allowPrivateIPs: false },
       proxy: {
@@ -297,12 +302,9 @@ describe('mcp-handler (SDK-backed)', () => {
       certificates: { clientCertificates: [], caCertificates: [] },
     });
 
-    await expect(connect()).resolves.toEqual({
-      success: false,
-      error: 'Configured HTTP proxy cannot be honored by this DNS-pinned connection',
-    });
+    await expect(connect()).resolves.toMatchObject({ success: true });
     expect(mockResolveSafeAddress).not.toHaveBeenCalled();
-    expect(sdkState.clients).toHaveLength(0);
+    expect(mockCreatePinnedFetch).not.toHaveBeenCalled();
   });
 
   it('returns failure and closes the client when the SDK connect rejects', async () => {

@@ -256,11 +256,6 @@ async function executeGrpcCall(
       return await executeConnectStream(target, { message: parsedMessage }, fetcher, opts, start);
     }
     if (clientSide) {
-      if (opts.proxy) {
-        return refusedOutcome(
-          `${req.methodType} gRPC runs over HTTP/2, which --proxy cannot carry. Run it without --proxy.`
-        );
-      }
       // A top-level JSON array is one message per element, as in the app.
       const messages =
         message.trim().length === 0
@@ -269,7 +264,12 @@ async function executeGrpcCall(
             ? parsedMessage
             : [parsedMessage];
       const target = streamTarget(req, url, metadata, opts);
-      const h2 = h2UndiciFetcher(opts.allowLocalhost, opts.allowPrivateIps === true, opts.tls);
+      const h2 = h2UndiciFetcher(
+        opts.allowLocalhost,
+        opts.allowPrivateIps === true,
+        opts.tls,
+        opts.proxy
+      );
       return await executeConnectStream(
         target,
         { messages, clientStreaming: req.methodType === 'client-streaming' },

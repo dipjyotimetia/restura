@@ -1,3 +1,4 @@
+import { isAbortError } from './abort-error';
 import { readBoundedText } from './binary';
 import { isValidGrpcMethodName, isValidGrpcServiceName } from './grpc-names';
 import type { GrpcWsseCredential } from './grpc-schema';
@@ -284,8 +285,7 @@ export async function executeGrpcProxy(
       },
     };
   } catch (err) {
-    const isAbort =
-      controller.signal.aborted || (err instanceof Error && err.name === 'AbortError');
+    const isAbort = controller.signal.aborted || isAbortError(err);
     if (isAbort && !timedOut && options.signal?.aborted === true) {
       return {
         ok: false,

@@ -1,8 +1,8 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { Tabs } from '@/components/ui/tabs';
-import type { KafkaConnection } from '../../store/useKafkaStore';
+import { type KafkaConnection, useKafkaStore } from '../../store/useKafkaStore';
 import { KafkaProducerPanel } from '../KafkaProducerPanel';
 
 const api = vi.hoisted(() => ({
@@ -69,6 +69,13 @@ const connection: KafkaConnection = {
 };
 
 describe('KafkaProducerPanel', () => {
+  // Producer sessions outlive the panel; closing the connection drops them.
+  afterEach(() => {
+    cleanup();
+    useKafkaStore.setState({ connections: { [connection.id]: connection } });
+    useKafkaStore.setState({ connections: {} });
+  });
+
   const renderPanel = (
     overrides: {
       connection?: KafkaConnection;
@@ -201,6 +208,31 @@ describe('KafkaProducerPanel', () => {
       connectionId: connection.id,
       action: 'abort',
     });
+  });
+
+  it('still offers to commit an open transaction after the panel was unmounted', async () => {
+    api.beginTransaction.mockResolvedValue({ success: true, transactionId: 'txn-1' });
+    const user = userEvent.setup();
+    useKafkaStore.setState({
+      connections: { [connection.id]: { ...connection, status: 'connected' } },
+    });
+    // Leaving for an HTTP tab unmounts the panel; the broker keeps the transaction.
+    const { unmount } = renderPanel();
+    await user.click(screen.getByRole('tab', { name: 'Transaction' }));
+    await user.click(screen.getByRole('button', { name: 'Begin transaction' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled());
+    unmount();
+
+    const again = renderPanel();
+    await user.click(screen.getByRole('tab', { name: 'Transaction' }));
+    expect(screen.getByRole('button', { name: 'Commit' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'Begin transaction' })).toBeDisabled();
+
+    // The main process aborts it with the connection.
+    useKafkaStore.getState().updateStatus(connection.id, 'disconnected');
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Commit' })).toBeDisabled());
+    expect(screen.getByRole('button', { name: 'Begin transaction' })).toBeEnabled();
+    again.unmount();
   });
 
   it('reports stream backpressure instead of "Operation completed"', async () => {

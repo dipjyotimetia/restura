@@ -126,8 +126,11 @@ describe('kafka GSSAPI authenticator', () => {
     expect(error?.message).toBe(GSSAPI_UNAVAILABLE_MESSAGE);
   });
 
-  it('the default loader reports the missing native module honestly', () => {
-    expect(() => loadKerberosModule()).toThrow(GSSAPI_UNAVAILABLE_MESSAGE);
+  it('reports a native module that does not load', () => {
+    const load = () => {
+      throw new Error('no prebuilt binary');
+    };
+    expect(() => loadKerberosModule(load)).toThrow(GSSAPI_UNAVAILABLE_MESSAGE);
   });
 
   it('rejects when the broker host is unknown or the broker errors', async () => {

@@ -44,7 +44,22 @@ export interface HostCaCert {
 }
 
 // Proxy Configuration
-export type ProxyType = 'none' | 'http' | 'https' | 'socks4' | 'socks5';
+/**
+ * `system` follows the computer's own proxy setting and `pac` a PAC file; both
+ * pick a proxy per URL, only in the desktop app's global settings.
+ */
+export type ProxyType = 'none' | 'http' | 'https' | 'socks4' | 'socks5' | 'system' | 'pac';
+
+/** A proxy type with its own host and port. */
+export type ManualProxyType = Exclude<ProxyType, 'none' | 'system' | 'pac'>;
+
+export function isManualProxyType(type: ProxyType): type is ManualProxyType {
+  return type !== 'none' && type !== 'system' && type !== 'pac';
+}
+
+export const PROXY_AUTH_SCHEMES = ['basic', 'ntlm', 'negotiate'] as const;
+/** `negotiate` is Kerberos with the signed-in user's own ticket. */
+export type ProxyAuthScheme = (typeof PROXY_AUTH_SCHEMES)[number];
 
 export interface ProxyConfig {
   enabled: boolean;
@@ -56,7 +71,11 @@ export interface ProxyConfig {
     // SecretValue per ADR-0007: plain string (legacy/inline) or a keychain
     // handle resolved in the Electron main process at wire-signing time.
     password: SecretValue;
+    /** Sign-in method of an HTTP(S) proxy; `basic` when absent. */
+    scheme?: ProxyAuthScheme | undefined;
   };
+  /** Address of the PAC file, for `type: 'pac'`. */
+  pacUrl?: string | undefined;
   bypassList?: string[]; // List of hosts to bypass proxy
 }
 

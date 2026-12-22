@@ -406,6 +406,17 @@ jobs:
           node scripts/verify-asar-renderer.mjs "$asar"
           node scripts/verify-packaged-main-requires.mjs "$asar"
 
+      - name: Load the packaged Kerberos module
+        # electron-builder fetches this native module for the target OS. It is an
+        # optional dependency, so a missing or broken one would otherwise only
+        # show as a failed sign-in behind a Kerberos proxy.
+        shell: bash
+        run: |
+          set -euo pipefail
+          module=$(find dist/installers -path '*app.asar.unpacked*' -name kerberos.node -print -quit)
+          if [ -z "$module" ]; then echo "::error::kerberos.node is not in the packaged app"; exit 1; fi
+          node -e "if (typeof require(require('path').resolve(process.argv[1])).initializeClient !== 'function') process.exit(1)" "$module"
+
       - name: Disable broken Microsoft apt repos
         if: runner.os == 'Linux'
         uses: ./.github/actions/fix-apt-microsoft-repos
@@ -711,19 +722,38 @@ jobs:
 
       # Same Redpanda broker + bundled Schema Registry: the Avro / Protobuf /
       # JSON Schema produce → broker → consume matrix through the real Kafka IPC
-      # handlers, and the admin wire shapes. Opt-in (KAFKA_E2E) everywhere else.
+      # handlers, the admin wire shapes, and Kafka through the Settings proxy.
+      # Opt-in (KAFKA_E2E) everywhere else.
       - name: Run live Kafka + Schema Registry suites
+        if: ${{ !cancelled() }}
         run: |
           docker compose -f echo-local/docker-compose.yml up -d --wait kafka
           timeout 120 sh -c 'until curl -sf http://localhost:8081/subjects >/dev/null; do sleep 2; done'
-          KAFKA_E2E=1 npx vitest run electron/main/__tests__/kafka-schema-matrix.live.test.ts electron/main/__tests__/kafka-admin.live.test.ts
+          docker compose -f echo-local/docker-compose.yml run --rm kafka-setup
+          KAFKA_E2E=1 npx vitest run electron/main/__tests__/kafka-schema-matrix.live.test.ts electron/main/__tests__/kafka-admin.live.test.ts electron/main/__tests__/kafka-proxied.live.test.ts
 
       # Arazzo cross-protocol workflow (#1512): HTTP → Kafka receive → MQTT send
-      # through the CLI's real broker transports. Reuses the Redpanda broker above.
-      - name: Run live Arazzo cross-protocol workflow
+      # through the CLI's real broker transports, and Kafka logins with and without
+      # --broker-proxy. Reuses the Redpanda broker above.
+      - name: Run live Arazzo workflow suites
+        if: ${{ !cancelled() }}
         run: |
           docker compose -f echo-local/docker-compose.yml up -d --wait kafka emqx
-          ARAZZO_BROKERS_E2E=1 npx vitest run --root cli src/runner/__tests__/arazzo-cross-protocol.live.test.ts
+          ARAZZO_BROKERS_E2E=1 npx vitest run --root cli src/runner/__tests__/arazzo-cross-protocol.live.test.ts src/runner/__tests__/arazzo-broker-auth.live.test.ts
+
+      # A company proxy that accepts only Kerberos (Squid and a KDC in a
+      # container): the desktop app, the CLI and the self-host server sign in with
+      # a user's ticket. Needs the native module that --ignore-scripts skipped.
+      - name: Run live Kerberos proxy suites
+        if: ${{ !cancelled() }}
+        env:
+          KERBEROS_E2E: "1"
+          KRB5CCNAME: FILE:/tmp/client.ccache
+        run: |
+          npm rebuild kerberos
+          docker compose -f echo-local/docker-compose.yml up -d --build --wait kerberos-proxy
+          docker cp restura-echo-kerberos-proxy:/tmp/client.ccache /tmp/client.ccache
+          KRB5_CONFIG="$PWD/echo-local/kerberos-proxy/krb5.conf" npx vitest run kerberos-proxy.live
 
       - name: Upload Playwright report
         if: failure()

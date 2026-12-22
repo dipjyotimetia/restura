@@ -13,6 +13,7 @@ import {
 import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import type { ResponseTimings } from '@shared/protocol/types';
 import type { SecretValue } from '@shared/secrets/secret-ref';
+import { isManualProxyType } from '@shared/types/security';
 import axios, { type AxiosError } from 'axios';
 import { v4 as uuidv4 } from 'uuid';
 import type {
@@ -248,7 +249,7 @@ async function executeViaElectronIpc(
   // The IPC proxy type excludes 'none' (the renderer's ProxyConfig allows it
   // as a "disabled" sentinel). Only forward an actually-enabled, real proxy.
   const ipcProxy: IpcConfig['proxy'] | undefined =
-    desktop?.proxy?.enabled && desktop.proxy.type !== 'none'
+    desktop?.proxy?.enabled && isManualProxyType(desktop.proxy.type)
       ? {
           enabled: true,
           type: desktop.proxy.type,

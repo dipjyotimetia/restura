@@ -42,7 +42,7 @@ sequenceDiagram
 
 | Runtime | What to expect at the baseline |
 | --- | --- |
-| Desktop | Native gRPC for unary and streaming, including interactive client and bidi calls. The native-to-Connect fallback is selective, not a retry on arbitrary transient failure. The native path refuses a configured proxy it cannot honour rather than silently bypassing it. |
+| Desktop | Native gRPC for unary and streaming, including interactive client and bidi calls. The native-to-Connect fallback is selective, not a retry on arbitrary transient failure. The native path tunnels through the configured proxy, and refuses one it cannot honour rather than silently bypassing it. |
 | Hosted web | Unary Connect via the web relay; server streaming can use a direct browser connection when CORS and the transport allow it. Do not assume Desktop native or client/bidi capability is available. |
 | CLI | Auto mode is Connect-only rather than native-first. Support varies by explicit transport; client/bidi over Connect uses HTTP/2 and a batch/half-duplex collection-run pattern: write input, half-close, then read results. It is not equivalent to a live interactive Desktop bidirectional session. |
 | Self-host | Inspect the Node relay and browser constraints separately; an on-prem web deployment is not Electron. Confirm the exact transport/auth row in the capability table rather than inferring access from network location. |

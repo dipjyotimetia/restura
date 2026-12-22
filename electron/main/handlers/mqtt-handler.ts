@@ -35,6 +35,7 @@ import {
 } from '../security/ws-handshake-auth';
 import { resolveMqttSecret } from './mqtt/credentials';
 import { endMqttClient } from './mqtt/end-client';
+import { createMqttClient } from './mqtt/proxied-client';
 import { type PendingRequest, runMqttRequest } from './mqtt/request';
 import {
   materializeMqttConnect,
@@ -315,7 +316,7 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         activeConnections.remove(connectionId, webContentsId);
       }
 
-      let policyConfig: ReturnType<typeof resolveMqttExecutionPolicy>;
+      let policyConfig: Awaited<ReturnType<typeof resolveMqttExecutionPolicy>>;
       const resolved: MqttResolvedConnect = {};
       try {
         cfg = await materializeMqttConnect(input, redactor);
@@ -338,16 +339,15 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
             tls.passphrase = resolveMqttSecret(connectionId, 'tls-passphrase', passphrase);
           }
         }
-        policyConfig = resolveMqttExecutionPolicy({
+        policyConfig = await resolveMqttExecutionPolicy({
           brokerUrl: cfg.brokerUrl,
           connectTimeout: cfg.connectTimeout,
           ...(tls ? { tls } : {}),
         });
         // DNS-time guard (SEC-K1): every A/AAAA record is checked against the
-        // private-IP / localhost policy and the dial is pinned to it. Behind a
-        // SOCKS proxy the proxy resolves the target, so there's nothing local
-        // to check or pin.
-        if (!policyConfig.socksProxy) {
+        // private-IP / localhost policy and the dial is pinned to it. A proxy
+        // resolves the target itself, so there's nothing local to check.
+        if (!policyConfig.proxy) {
           resolved.pinned = await resolveMqttBrokerAddress(cfg.brokerUrl, security);
         }
       } catch (err) {
@@ -362,7 +362,12 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         }
 
         const mqtt = getMqtt();
-        const client = mqtt.connect(cfg.brokerUrl, buildClientOptions(cfg, policyConfig, resolved));
+        const client = createMqttClient(
+          mqtt,
+          cfg.brokerUrl,
+          buildClientOptions(cfg, policyConfig, resolved),
+          policyConfig
+        );
         const wc = webContents.fromId(webContentsId) ?? undefined;
         const entry: ActiveMqtt = {
           client,

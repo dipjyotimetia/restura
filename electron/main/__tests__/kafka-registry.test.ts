@@ -20,7 +20,6 @@ import {
   type AddressResolver,
   assertCredentialsTransportAllowed,
   buildRegistryAgentOptions,
-  capResponseBytes,
   coerceAvroPayload,
   createGuardedLookup,
   createKafkaRegistryClient,
@@ -32,6 +31,7 @@ import {
   resolveRegistryAddresses,
   SCHEMA_LABEL_RETRY_MS,
 } from '../handlers/kafka/registry';
+import { capResponseBytes } from '../handlers/kafka/registry-agent';
 import { decodeDisplayField } from '../handlers/kafka-serde';
 import { setExecutionPolicy } from '../security/execution-policy';
 import { __setSecretStoreForTests, storeSecretHandle } from '../security/secret-handle-store';
@@ -215,11 +215,27 @@ describe('buildRegistryAgentOptions', () => {
     expect(plain).not.toHaveProperty('ca');
   });
 
-  it('fails closed when a proxy is active for the registry host', () => {
+  it('leaves name resolution to an active proxy', async () => {
     usePolicy({ proxy: { ...noProxy, enabled: true, host: 'proxy.test', port: 3128 } });
-    expect(() => buildRegistryAgentOptions('https://r.example.test', localPolicy)).toThrow(
-      /cannot honor the configured HTTP proxy/
-    );
+    const resolve = vi.fn();
+    const client = await createKafkaRegistryClient({ url: 'https://r.example.test' }, localPolicy, {
+      resolve,
+    });
+    client.close();
+    expect(resolve).not.toHaveBeenCalled();
+  });
+
+  it('refuses plain-HTTP credentials for a name only the proxy can resolve', async () => {
+    usePolicy({ proxy: { ...noProxy, enabled: true, host: 'proxy.test', port: 3128 } });
+    await expect(
+      createKafkaRegistryClient(
+        {
+          url: 'http://r.example.test',
+          auth: { type: 'basic', username: 'u', password: 'p' },
+        },
+        localPolicy
+      )
+    ).rejects.toThrow(/credentials require HTTPS/);
   });
 });
 

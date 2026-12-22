@@ -3,16 +3,24 @@ import { context, trace as otelTrace, type Span, SpanKind, type Tracer } from '@
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http';
 import { BatchSpanProcessor } from '@opentelemetry/sdk-trace-base';
 import { NodeTracerProvider } from '@opentelemetry/sdk-trace-node';
+import { AGENT_SPAN_LIMITS, langfuseOtlp } from '@shared/agent-lab/langfuse-otlp';
 import type { TelemetryTrace, TelemetryTraceEvent } from '@shared/agent-lab/telemetry';
 import type {
   AgentTelemetryConfig,
   TelemetryCredentialRef,
 } from '@shared/agent-lab/telemetry-config';
 import { isLoopbackAddress } from '@shared/protocol/url-validation';
+import { assertProxiedUrlAllowed, settleProxy, tunnelTarget } from '../security/policy-transport';
+import { createProxiedAgent } from '../security/proxy-tunnel';
 import { createPinnedLookup, resolveSafeAddress, type SafeAddress } from '../security/safe-connect';
+import { resolveServiceTransport } from '../security/service-fetch';
 
 const INSTRUMENTATION_SCOPE = 'restura.agent-lab';
 const MAX_PENDING_DELIVERIES = 50;
+
+type OtlpAgentOptions = NonNullable<
+  ConstructorParameters<typeof OTLPTraceExporter>[0]
+>['httpAgentOptions'];
 
 export type TelemetryDeliveryStatus = 'disabled' | 'queued' | 'sent' | 'failed';
 
@@ -104,7 +112,10 @@ async function createNativeTelemetryPipeline(
   credentialResolver = resolveEnvironmentCredential
 ): Promise<TelemetryPipeline> {
   const processor = await createSpanProcessor(config, credentialResolver);
-  const provider = new NodeTracerProvider({ spanProcessors: [processor] });
+  const provider = new NodeTracerProvider({
+    spanProcessors: [processor],
+    spanLimits: AGENT_SPAN_LIMITS,
+  });
   const tracer = provider.getTracer(INSTRUMENTATION_SCOPE, '1');
   return {
     async exportTrace(trace) {
@@ -145,20 +156,31 @@ export async function pinTelemetryEndpoint(endpoint: string): Promise<SafeAddres
   });
 }
 
+/** The collector's transport: the Settings proxy, or a direct pinned dial. */
+async function otlpAgentOptions(endpoint: string): Promise<OtlpAgentOptions> {
+  // A collector on this machine is never behind the proxy.
+  if (isLoopbackAddress(new URL(endpoint).hostname)) {
+    const pinned = await pinTelemetryEndpoint(endpoint);
+    return { lookup: createPinnedLookup(pinned.host, pinned.ip) };
+  }
+  const { transport, tlsOptions } = resolveServiceTransport(endpoint);
+  const proxy = await settleProxy(transport.proxy, new URL(endpoint));
+  if (proxy) {
+    assertProxiedUrlAllowed(endpoint, { allowLocalhost: false });
+    return () => createProxiedAgent(proxy, tunnelTarget(endpoint), tlsOptions);
+  }
+  const pinned = await pinTelemetryEndpoint(endpoint);
+  return { ...tlsOptions, lookup: createPinnedLookup(pinned.host, pinned.ip) };
+}
+
 async function createSpanProcessor(
   config: AgentTelemetryConfig,
   credentialResolver: (ref: TelemetryCredentialRef) => Promise<string>
 ) {
   // Guard + pin before anything can connect. The pipeline is cached per config,
   // so the pinned address lives as long as the pipeline.
-  const pinned = await pinTelemetryEndpoint(
-    config.target === 'langfuse' ? config.baseUrl : config.endpoint
-  );
   if (config.target === 'langfuse') {
-    // This target gets the pre-flight DNS validation but not the connect pin. A
-    // pinned exporter can be passed via LangfuseSpanProcessor's `exporter`
-    // param, but a custom exporter bypasses Langfuse's OTLP batch byte limit
-    // and would have to enforce it itself, so it is not wired.
+    const httpAgentOptions = await otlpAgentOptions(config.baseUrl);
     const [publicKey, secretKey] = await Promise.all([
       credentialResolver(config.publicKey),
       credentialResolver(config.secretKey),
@@ -167,6 +189,10 @@ async function createSpanProcessor(
       publicKey,
       secretKey,
       baseUrl: config.baseUrl,
+      exporter: new OTLPTraceExporter({
+        ...langfuseOtlp(config.baseUrl, publicKey, secretKey),
+        httpAgentOptions,
+      }),
       environment: config.environment,
       mediaUploadEnabled: false,
       shouldExportSpan: ({ otelSpan }) =>
@@ -181,7 +207,7 @@ async function createSpanProcessor(
     new OTLPTraceExporter({
       url: config.endpoint,
       headers,
-      httpAgentOptions: { lookup: createPinnedLookup(pinned.host, pinned.ip) },
+      httpAgentOptions: await otlpAgentOptions(config.endpoint),
     })
   );
 }

@@ -8,6 +8,7 @@ import {
 import type { ArazzoMessage, ArazzoSubscription } from '@shared/arazzo/messages';
 import type { ArazzoMessageTarget } from '@shared/arazzo/sources';
 import { type ArazzoIssue, blockingIssues, validateArazzoDocument } from '@shared/arazzo/validate';
+import type { EnvProxy } from '@shared/protocol/env-proxy';
 import type { HttpMethod } from '@shared/types';
 import type { Reporter, RequestRunResult, RunResult } from '../reporters/types';
 import { type LoadedArazzo, loadArazzoFile } from './arazzoLoader';
@@ -34,6 +35,8 @@ export interface ArazzoRunOptions {
   brokerLogins?: Record<string, CliBrokerLogin>;
   /** `--broker-tls` files (CA, client certificate and key), read at dial time. */
   brokerTls?: Record<string, CliBrokerTls>;
+  /** `--broker-proxy`: the proxy Kafka and MQTT steps go through. */
+  brokerProxy?: EnvProxy;
   timeoutMs: number;
   allowLocalhost: boolean;
   allowPrivateIps?: boolean;
@@ -148,6 +151,7 @@ function brokerPolicy(options: ArazzoRunOptions): BrokerPolicy {
     ...(options.allowPrivateIps ? { allowPrivateIps: true } : {}),
     ...(options.brokerLogins ? { logins: options.brokerLogins } : {}),
     ...(options.brokerTls ? { tls: options.brokerTls } : {}),
+    ...(options.brokerProxy ? { proxy: options.brokerProxy } : {}),
   };
 }
 

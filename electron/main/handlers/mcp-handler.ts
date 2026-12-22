@@ -28,12 +28,12 @@ import { createMcpOAuthSession, registerMcpOAuthIPC } from '../security/mcp-oaut
 import { isMcpOAuthReauthRequired, type McpOAuthSession } from '../security/mcp-oauth-provider';
 import { revokeAllStdioConsents } from '../security/mcp-stdio-consent';
 import {
-  assertPinnedFetchCanHonorPolicy,
   createPolicyPinnedFetch,
   type PolicyTransportConfig,
+  resolvePolicyAddress,
   resolvePolicyTransport,
 } from '../security/policy-transport';
-import { rejectTransportRedirects, resolveSafeAddress } from '../security/safe-connect';
+import { rejectTransportRedirects } from '../security/safe-connect';
 import {
   McpClientRequestBridge,
   registerMcpClientRequestIPC,
@@ -179,7 +179,6 @@ export function registerMcpHandlerIPC(): void {
     let policyConfig: ReturnType<typeof resolveMcpExecutionPolicy>;
     try {
       policyConfig = resolveMcpExecutionPolicy(config);
-      assertPinnedFetchCanHonorPolicy(policyConfig);
     } catch (err) {
       return { success: false, error: errorMessage(err) };
     }
@@ -207,12 +206,12 @@ export function registerMcpHandlerIPC(): void {
       // desktop-only; permit localhost (developers commonly run MCP servers
       // locally). SNI/Host stay on the original hostname.
       let pinnedFetch: typeof globalThis.fetch;
-      let pinnedIp: string;
+      let pinnedIp: string | undefined;
       try {
-        const pinned = await resolveSafeAddress(policyConfig.url, {
+        const pinned = await resolvePolicyAddress(policyConfig, {
           ...getExecutionPolicy().security,
         });
-        pinnedIp = pinned.ip;
+        pinnedIp = pinned?.ip;
         pinnedFetch = rejectTransportRedirects(createPolicyPinnedFetch(policyConfig, pinned));
       } catch (err) {
         return { success: false, error: errorMessage(err) };

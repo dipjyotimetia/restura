@@ -15,6 +15,7 @@
  * hop must negotiate HTTP/2 — the Node entry injects an h2-capable fetch;
  * Electron does not use this path (it speaks native gRPC via connect-node).
  */
+import { isAbortError } from './abort-error';
 import { readStreamToBytes } from './binary';
 import { isReflectionUnavailable } from './grpc-reflection-fallback';
 import type { GrpcReflectionRequestBody } from './grpc-schema';
@@ -237,7 +238,7 @@ async function reflectOnce(
     return first as Record<string, unknown>;
   } catch (err) {
     if (signal?.aborted) throw new ReflectionCancelledError();
-    if (controller.signal.aborted || (err instanceof Error && err.name === 'AbortError')) {
+    if (controller.signal.aborted || isAbortError(err)) {
       throw new ReflectionTimeoutError();
     }
     throw err;

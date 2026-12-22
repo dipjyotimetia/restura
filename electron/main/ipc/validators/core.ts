@@ -3,6 +3,9 @@ import { FormFieldSchema, ProxyRequestBodySchema } from '@shared/protocol/proxy-
 import { protocolSecretValueSchema } from '@shared/protocol/secret-value-schema';
 import { httpVersionPreferenceSchema } from '@shared/schemas/app';
 import { z } from 'zod';
+import { ExecutionProxySchema, ProxyConfigSchema } from './proxy';
+
+export { ExecutionProxySchema };
 
 // Shared Size Constants
 
@@ -10,22 +13,6 @@ export const MAX_HTTP_BODY_BYTES = 50 * 1024 * 1024;
 export const MAX_PROTO_CONTENT_BYTES = 1024 * 1024;
 
 // HTTP Request Schemas
-
-const noPac = (i: { input?: unknown }) => (i.input === 'pac' ? 'PAC is not supported' : undefined);
-const ProxyConfigSchema = z.object({
-  enabled: z.boolean(),
-  type: z.enum(['http', 'https', 'socks4', 'socks5'], { error: noPac }),
-  host: z.string(),
-  port: z.number().int().positive(),
-  auth: z
-    .object({
-      username: z.string(),
-      // SecretValue (ADR-0007): plain / inline string or a handle resolved main-side.
-      password: protocolSecretValueSchema,
-    })
-    .optional(),
-  bypassList: z.array(z.string().max(253)).max(100).optional(), // checked on every redirect hop
-});
 
 const ClientCertSchema = z.object({
   pfx: z.string().optional(), // base64-encoded PFX/PKCS12
@@ -44,35 +31,6 @@ const CaCertSchema = z.object({
 // compromised renderer cannot smuggle an unsupported proxy mode or malformed
 // certificate/secret material into a future protocol adapter. They are the
 // single source for both this module and `security/execution-policy.ts`.
-export const ExecutionProxySchema = z
-  .object({
-    enabled: z.boolean(),
-    type: z.enum(['none', 'http', 'https', 'socks4', 'socks5']),
-    host: z.string().max(253),
-    port: z.number().int().min(1).max(65535),
-    bypassList: z.array(z.string().min(1).max(253)).max(100),
-    auth: z
-      .object({
-        username: z.string().max(256),
-        password: protocolSecretValueSchema,
-      })
-      .strict()
-      .optional(),
-  })
-  .strict()
-  .superRefine((proxy, ctx) => {
-    if (proxy.enabled && proxy.type === 'none') {
-      ctx.addIssue({
-        code: 'custom',
-        path: ['type'],
-        message: 'Enabled proxy requires a supported type',
-      });
-    }
-    if (proxy.enabled && !proxy.host.trim()) {
-      ctx.addIssue({ code: 'custom', path: ['host'], message: 'Enabled proxy requires a host' });
-    }
-  });
-
 const CERT_MATERIAL_MAX = 1024 * 1024;
 
 export const ExecutionClientCertSchema = z
@@ -282,7 +240,7 @@ export const HttpRequestConfigSchema = z.object({
   stripReferer: z.boolean().optional(),
   stripOnOriginChange: z.array(z.string().max(1024)).max(256).optional(),
   encodeUrlAutomatically: z.boolean().optional(),
-  // TLS knobs (desktop-only; honoured by buildConnectOptions / createSocksDispatcher)
+  // TLS knobs (desktop-only; honoured by buildConnectOptions / createTunnelDispatcher)
   serverCipherOrder: z.boolean().optional(),
   minTlsVersion: z.enum(['TLSv1', 'TLSv1.1', 'TLSv1.2', 'TLSv1.3']).optional(),
   cipherSuites: z.string().optional(),

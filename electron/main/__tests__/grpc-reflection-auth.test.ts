@@ -21,6 +21,7 @@ vi.mock('../handlers/grpc-connect', () => ({
 
 vi.mock('../handlers/grpc-credentials', () => ({
   resolveGrpcExecutionPolicy: (config: unknown) => config,
+  grpcTlsConfig: () => ({}),
   resolveGrpcReflectionExecutionPolicy: (config: Record<string, unknown>) => ({
     ...config,
     timeout: config.timeout ?? 1000,

@@ -75,6 +75,29 @@ describe('classifyRequestError', () => {
     }
   });
 
+  it.each([
+    'Request failed: Proxy response (407) !== 200 when HTTP Tunneling',
+    'Request failed: Proxy Authentication Required (407)',
+    'Proxy authentication required (407) (it accepts NTLM). Check the username and password',
+    'Kerberos sign-in to the proxy p.corp failed: No credentials were supplied',
+    'The proxy closed the connection during the NTLM sign-in, which has to finish on one connection',
+    'Proxy request failed: Proxy CONNECT failed: HTTP/1.1 407 Proxy Authentication Required',
+    'Request failed: SOCKS5 authentication failed',
+  ])('asks for the proxy sign-in on %j', (body) => {
+    const desktop = classifyRequestError(fail(body), true);
+    expect(desktop?.title).toBe('Proxy sign-in required');
+    expect(desktop?.hint).toMatch(/NTLM or Kerberos.*Settings → Proxy/);
+    expect(classifyRequestError(fail(body), false)?.hint).toMatch(/HTTPS_PROXY/);
+  });
+
+  it.each([
+    'Request failed: Proxy response (403) !== 200 when HTTP Tunneling',
+    'Proxy refused the connection (HTTP 502 to CONNECT)',
+    'SOCKS5 connection failed (code 2)',
+  ])('names the proxy, not the server, on %j', (body) => {
+    expect(classifyRequestError(fail(body), true)?.title).toBe('The proxy refused the connection');
+  });
+
   it('localhost hint is web-only', () => {
     expect(classifyRequestError(fail('Localhost URLs are not allowed'), false)?.hint).toMatch(
       /desktop app/
@@ -164,5 +187,13 @@ describe('classifyRequestError', () => {
         classifyRequestError(fail('Request failed: certificate has expired'), true)?.title
       ).toBe('TLS certificate not trusted');
     });
+  });
+
+  it.each([
+    'Could not load the proxy PAC file from wpad.corp: HTTP 404',
+    'The proxy rules gave no usable answer for a.test',
+  ])('explains that no proxy could be chosen: %s', (message) => {
+    const info = classifyRequestError(fail(message, 'Error', 0), true);
+    expect(info?.title).toBe('Couldn’t work out which proxy to use');
   });
 });

@@ -15,6 +15,7 @@ import {
 import { failureTitle } from '@/features/http/lib/classifyRequestError';
 import { delayedLoadingToast } from '@/features/http/lib/delayedLoadingToast';
 import { httpUrlPatch, pathVariablesPatch } from '@/features/http/lib/pathVariableRows';
+import { proxyOverrideSeed } from '@/features/http/lib/proxyHelper';
 import {
   clearRegressionCapture,
   markRegressionCapture,
@@ -644,14 +645,13 @@ export function useHttpRequestPage() {
   const changeProxyOverride = useCallback(
     (useOverride: boolean) => {
       if (useOverride) {
-        changeSettings({ proxy: { ...globalSettings.proxy } });
+        changeSettings({ proxy: proxyOverrideSeed(globalSettings.proxy) });
       } else {
         const current = httpRequest?.settings;
         if (current) {
           const { proxy: _omit, ...rest } = current;
           void _omit;
-          // EOPT(maintainability): omit the `proxy` key entirely instead of
-          // setting it to undefined.
+          // EOPT(maintainability): omit the `proxy` key rather than set undefined.
           updateRequest({ settings: rest });
         }
       }

@@ -11,12 +11,15 @@
  * password the CLI cannot read).
  */
 
+import type { EnvProxy } from '@shared/protocol/env-proxy';
 import { isProxyBypassed } from '@shared/protocol/proxy-bypass';
 import { validateURL } from '@shared/protocol/url-validation';
 import { type SecretValue, unwrapSecret } from '@shared/secrets/secret-ref';
 import type { RequestSettingsOverride } from '@shared/types';
-import { Agent, Dispatcher, ProxyAgent } from 'undici';
-import { guardedLookup, tlsConnectOptions } from '../undiciFetcher';
+import { isManualProxyType } from '@shared/types/security';
+import { Agent, Dispatcher } from 'undici';
+import { proxyDispatcher, proxyTlsOptions } from '../envProxy';
+import { directDispatcher, guardedLookup, tlsConnectOptions } from '../undiciFetcher';
 import type { ExecuteOptions } from './types';
 
 type Refusal = { ok: false; error: string };
@@ -125,14 +128,16 @@ export function collectionTlsOverrideWarning(
   );
 }
 
-type ProxyTarget = { ok: true; uri: string; token?: string };
+type ProxyTarget = { ok: true; proxy: EnvProxy };
 
 /** The request's own proxy, when it sets an enabled one with a host. */
 function activeProxy(
   settings: RequestSettingsOverride | undefined
 ): NonNullable<RequestSettingsOverride['proxy']> | undefined {
   const proxy = settings?.proxy;
-  if (!proxy?.enabled || proxy.type === 'none' || !proxy.host) return undefined;
+  if (!proxy?.enabled || !proxy.host) return undefined;
+  // An automatic proxy names none: like the desktop app, use the run's own.
+  if (!isManualProxyType(proxy.type)) return undefined;
   return proxy;
 }
 
@@ -151,12 +156,19 @@ function proxyTarget(
     proxy.host.includes(':') && !proxy.host.startsWith('[') ? `[${proxy.host}]` : proxy.host;
   const refusal = proxyHostRefusal(host, proxy.port, allowLocalhost);
   if (refusal) return refusal;
-  const uri = `${proxy.type}://${host}:${proxy.port}`;
-  if (!proxy.auth?.username) return { ok: true, uri };
-  const password = readSecret(proxy.auth.password, 'proxy password');
+  const endpoint: EnvProxy = {
+    type: proxy.type === 'https' ? 'https' : 'http',
+    host,
+    port: proxy.port,
+  };
+  const { username = '', scheme } = proxy.auth ?? {};
+  if (scheme === 'negotiate') {
+    return { ok: true, proxy: { ...endpoint, auth: { username: '', password: '', scheme } } };
+  }
+  if (!username) return { ok: true, proxy: endpoint };
+  const password = readSecret(proxy.auth?.password, 'proxy password');
   if (isRefusal(password)) return password;
-  const token = `Basic ${Buffer.from(`${proxy.auth.username}:${password ?? ''}`).toString('base64')}`;
-  return { ok: true, uri, token };
+  return { ok: true, proxy: { ...endpoint, auth: { username, password: password ?? '', scheme } } };
 }
 
 function hostnameOf(url: string | URL | undefined): string | undefined {
@@ -332,8 +344,8 @@ function withoutHostScopedTls(
  * A dispatcher for this request when its settings need one (the caller closes
  * it once the response is read), `undefined` to use the run's transport, or a
  * refusal. The request's TLS options layer over the run's TLS flags; its own
- * proxy replaces `--proxy` / the `HTTP(S)_PROXY` env vars (like `--ca` with no
- * `--proxy`, a request-level TLS setting without a proxy connects directly).
+ * proxy replaces `--proxy` / the `HTTP(S)_PROXY` env vars, and a host on its
+ * bypass list connects directly.
  */
 export function requestDispatcher(
   settings: RequestSettingsOverride | undefined,
@@ -378,15 +390,15 @@ export function requestDispatcher(
     });
   const viaProxy = (
     connect: Record<string, unknown>,
-    uri: string,
-    token?: string,
+    proxy: string | EnvProxy,
     own = true
   ): Dispatcher =>
-    new ProxyAgent({
-      uri,
-      ...(token ? { token } : {}),
+    proxyDispatcher(proxy, {
       // The collection's proxy host dials through the SSRF-guarded lookup.
-      ...(own ? { proxyTls: { lookup: guardedProxyLookup(opts.allowLocalhost) } } : {}),
+      proxyConnect: {
+        ...proxyTlsOptions(connect.ca),
+        ...(own ? { lookup: guardedProxyLookup(opts.allowLocalhost) } : {}),
+      },
       ...(Object.keys(connect).length > 0 ? { requestTls: connect } : {}),
     });
 
@@ -399,12 +411,14 @@ export function requestDispatcher(
 
   const make = (route: HopRoute): Dispatcher | Refusal => {
     const connect = connectFor(route.initialOrigin);
-    // No proxy of its own: the run's --proxy (or a direct, guarded connection).
+    // No proxy of its own: the run's --proxy, else the env proxy or a direct dial.
     if (!proxy)
-      return opts.proxy ? viaProxy(connect, opts.proxy, undefined, false) : direct(connect);
+      return opts.proxy
+        ? viaProxy(connect, opts.proxy, false)
+        : directDispatcher(connect, opts.allowLocalhost, opts.allowPrivateIps === true);
     if (!route.proxied) return direct(connect);
     const resolved = target ?? proxyTarget(proxy, opts.allowLocalhost);
-    return resolved.ok ? viaProxy(connect, resolved.uri, resolved.token) : resolved;
+    return resolved.ok ? viaProxy(connect, resolved.proxy) : resolved;
   };
 
   // One route for every hop: a plain dispatcher, as before.
