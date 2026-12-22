@@ -10,10 +10,12 @@ const toastMocks = vi.hoisted(() => ({
 }));
 vi.mock('sonner', () => ({ toast: toastMocks }));
 
+const editorValues = vi.hoisted((): string[] => []);
 vi.mock('@/lib/shared/lazyComponent', () => ({
-  lazyComponent: () => (props: { value?: string; language?: string }) => (
-    <div data-testid="lazy-component" data-language={props.language ?? ''} />
-  ),
+  lazyComponent: () => (props: { value?: string; language?: string }) => {
+    if (props.value !== undefined) editorValues.push(props.value);
+    return <div data-testid="lazy-component" data-language={props.language ?? ''} />;
+  },
 }));
 
 vi.mock('@/features/ai/components/AiActionsMenu', () => ({
@@ -62,6 +64,20 @@ describe('ResponseViewer usability', () => {
     toastMocks.error.mockReset();
     toastMocks.info.mockReset();
     showResponse(okResponse);
+  });
+
+  it('never formats a large body because the previous response asked for it', () => {
+    const large = (key: string) => JSON.stringify({ [key]: 'x'.repeat(1_000_001) });
+    showResponse({ ...okResponse, id: 'large-a', body: large('a') });
+    render(<ResponseViewer />);
+    fireEvent.click(screen.getByRole('button', { name: 'Format anyway' }));
+    expect(editorValues.at(-1)).toMatch(/^\{\n/);
+
+    editorValues.length = 0;
+    const next = large('b');
+    showResponse({ ...okResponse, id: 'large-b', body: next });
+    expect(editorValues.length).toBeGreaterThan(0);
+    expect(editorValues.every((value) => value === next)).toBe(true);
   });
 
   it('switches to the Body tab when a new response is a transport failure (H3)', () => {

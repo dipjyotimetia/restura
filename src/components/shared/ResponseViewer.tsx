@@ -202,15 +202,17 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
     [currentResponse, isBase64, contentType]
   );
 
-  // Reset the body view to a sensible default whenever the response changes:
-  // CSV → table, everything else → pretty. Also drop any open JSONPath overlay.
-  // Keyed on the response id (unique) — timestamps can collide within a ms.
-  useEffect(() => {
+  // Reset the body view whenever the response changes (CSV → table, else pretty;
+  // no JSONPath overlay). Done in render, so a new body never renders with the last
+  // one's view (e.g. its "Format anyway"). By id: timestamps can collide within a ms.
+  const [viewedResponseId, setViewedResponseId] = useState<string>();
+  if (viewedResponseId !== currentResponse?.id) {
+    setViewedResponseId(currentResponse?.id);
     setBodyFormat(isCsv ? 'table' : 'pretty');
     setShowJsonPath(false);
     setForceFormat(false);
     setTreeFocus(undefined);
-  }, [currentResponse?.id]);
+  }
 
   // A failure's error card only renders in Body: bring it into view (once per response).
   useEffect(() => {
@@ -323,9 +325,7 @@ function ResponseViewerPane({ protocol }: ResponseViewerProps) {
   );
 
   const serverTiming = useMemo(() => {
-    if (!currentResponse || activeTab !== 'timeline') {
-      return [] as Array<{ name: string; dur?: number; desc?: string }>;
-    }
+    if (!currentResponse || activeTab !== 'timeline') return [];
     const raw =
       currentResponse.headers['server-timing'] ?? currentResponse.headers['Server-Timing'];
     if (!raw) return [];

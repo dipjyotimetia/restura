@@ -148,6 +148,31 @@ describe('StreamingResponseViewer', () => {
     expect(screen.getByText('e49')).toBeInTheDocument();
   });
 
+  it('offers "Jump to latest" for rows that arrive once the log is full', async () => {
+    let push: (event: HttpStreamEvent) => void = () => {};
+    async function* live(): AsyncIterable<HttpStreamEvent> {
+      while (true) yield await new Promise<HttpStreamEvent>((resolve) => (push = resolve));
+    }
+    const send = async (data: string) => {
+      await act(async () => push({ type: 'sse', payload: { data } }));
+      await screen.findByText(data);
+    };
+    const { container } = render(<StreamingResponseViewer events={live()} maxRetained={2} />);
+    await send('one');
+    await send('two');
+    expect(screen.queryByRole('button', { name: /jump to latest/i })).not.toBeInTheDocument();
+
+    // The user scrolls up; the log is already at its cap, so its length is constant.
+    const viewport = container.querySelector('[data-windowedlist-viewport]');
+    if (!viewport) throw new Error('no list viewport');
+    Object.defineProperties(viewport, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 100 },
+    });
+    await send('three');
+    expect(screen.getByRole('button', { name: /jump to latest/i })).toBeInTheDocument();
+  });
+
   it('resets rows, counters, status and error when the events iterable changes (T-4)', async () => {
     const first: HttpStreamEvent[] = [
       { type: 'sse', payload: { data: 'old-row' } },
