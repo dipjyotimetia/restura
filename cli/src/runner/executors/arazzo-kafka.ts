@@ -114,5 +114,9 @@ export async function subscribeKafka(
     });
   });
   stream.on('error', (error: Error) => buffered.fail(error));
+  // A deleted topic leaves the stream open and silent (library 2.23+): fail now, not at the timeout.
+  stream.on('topicDeleted', (topic) =>
+    buffered.fail(new Error(`Topic "${topic}" no longer exists on the broker.`))
+  );
   return buffered.subscription;
 }

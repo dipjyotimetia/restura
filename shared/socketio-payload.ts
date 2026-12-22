@@ -6,8 +6,7 @@
  * Workers and Node.
  */
 
-import { bytesToBase64 } from './protocol/base64';
-import { base64ToBytes } from './protocol/grpc-web-framing';
+import { base64ToBytes, bytesToBase64 } from './protocol/base64';
 
 /**
  * Largest incoming event payload forwarded to the event log (bytes). Matches

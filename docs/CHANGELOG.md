@@ -120,6 +120,16 @@ Older tags are not copied here. `main` is past v1.21.0; changes since then are l
 ### Fixed
 
 - UI/UX and correctness fixes from a multi-area review (#1422).
+- **State no longer follows you between broker and MCP connections**: a Kafka
+  transaction or producer stream shows only on its own connection, the Kafka
+  admin panel and MCP roots panel reset on a switch (with their typed delete
+  confirmations), and a Kafka or MQTT connect that finishes after a tab switch
+  keeps the password typed in the other tab.
+- **Deleting a consumed Kafka topic** ends the subscription with an error on
+  desktop and in CLI workflows (the updated Kafka library otherwise stays
+  silent).
+- "Jump to latest" appears for new rows once a stream log is full, and a
+  workflow's end node updates as soon as an output is added.
 - **Desktop error reports send less**: the Sentry scrubber now removes Windows
   user folder names written with escaped backslashes (as electron-updater's
   signature error does), drops element labels from click breadcrumbs (they held

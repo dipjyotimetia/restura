@@ -35,7 +35,7 @@ export function useProducerSession(connectionId: string) {
     }));
 
   const api = getElectronAPI()?.kafka;
-  /** Run one operation at a time; resolves to whether it succeeded. */
+  /** Run an operation, tracking `busy` (callers disable on it); resolves to whether it succeeded. */
   const run = async (operation: Operation): Promise<boolean> => {
     if (!api) return false;
     update({ busy: true });

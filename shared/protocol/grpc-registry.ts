@@ -38,7 +38,7 @@ import {
   FileDescriptorProtoSchema,
   FileDescriptorSetSchema,
 } from '@bufbuild/protobuf/wkt';
-import { bytesToBase64 } from './base64';
+import { base64ToBytes, bytesToBase64 } from './base64';
 import {
   compileProtoFiles,
   type DescriptorLike,
@@ -47,7 +47,6 @@ import {
   wellKnownFileProto,
 } from './grpc-proto-compiler';
 import { findUnknownJsonFields, GrpcUnknownFieldsError } from './grpc-unknown-fields';
-import { base64ToBytes } from './grpc-web-framing';
 
 export { ProtoImportError, type ProtoSourceFile } from './grpc-proto-compiler';
 export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fields';

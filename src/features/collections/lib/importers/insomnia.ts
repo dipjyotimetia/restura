@@ -92,6 +92,7 @@ function importInsomniaV4(
 
   const workspaces = insomniaData.resources.filter((r) => r._type === 'workspace');
   const requests = insomniaV4Requests(insomniaData.resources); // + gRPC / WS / Socket.IO (#909)
+  // Spread copies turn the typed resources into index-signature nodes without a cast.
   const streamParts = insomniaV4StreamParts(insomniaData.resources.map((r) => ({ ...r })));
   const folders = insomniaData.resources.filter((r) => r._type === 'request_group');
   const environments = insomniaData.resources.filter((r) => r._type === 'environment');

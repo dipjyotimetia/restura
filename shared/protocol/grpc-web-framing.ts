@@ -13,6 +13,8 @@
  * independently padded base64 chunks.
  */
 
+import { base64ToBytes, bytesToBase64 } from './base64';
+
 export const GRPC_WEB_TRAILER_FLAG = 0x80;
 export const GRPC_WEB_COMPRESSED_FLAG = 0x01;
 const HEADER_BYTES = 5;
@@ -151,14 +153,7 @@ export function decodeGrpcMessage(value: string): string {
 // base64 helpers (btoa/atob exist in Workers, Node >= 16 and browsers)
 // ---------------------------------------------------------------------------
 
-export { bytesToBase64 } from './base64';
-
-export function base64ToBytes(b64: string): Uint8Array {
-  const binary = atob(b64);
-  const out = new Uint8Array(binary.length);
-  for (let i = 0; i < binary.length; i += 1) out[i] = binary.charCodeAt(i);
-  return out;
-}
+export { base64ToBytes, bytesToBase64 };
 
 const BASE64_RE = /^[A-Za-z0-9+/]*={0,2}$/;
 

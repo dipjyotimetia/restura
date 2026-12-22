@@ -617,6 +617,7 @@ export async function exportDexieData(options: { passphrase?: string } = {}): Pr
   let key: string | null = null;
   for (const [table, rows] of Object.entries(raw.data)) {
     const out: BackupRow[] = [];
+    // Copies give the typed records the index signature a backup row has.
     for (const row of rows.map((record): BackupRow => ({ ...record }))) {
       // Quarantined ciphertext is unreadable by definition and not user data.
       if (isQuarantineRow(row.id)) continue;

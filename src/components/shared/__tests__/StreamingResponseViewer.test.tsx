@@ -1,4 +1,4 @@
-import { act, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { HttpStreamEvent } from '@/features/http/lib/streamingResponseReader';
@@ -171,6 +171,29 @@ describe('StreamingResponseViewer', () => {
     });
     await send('three');
     expect(screen.getByRole('button', { name: /jump to latest/i })).toBeInTheDocument();
+  });
+
+  it('does not offer "Jump to latest" for an event the search hides', async () => {
+    let push: (event: HttpStreamEvent) => void = () => {};
+    async function* live(): AsyncIterable<HttpStreamEvent> {
+      while (true) yield await new Promise<HttpStreamEvent>((resolve) => (push = resolve));
+    }
+    const send = (data: string) => act(async () => push({ type: 'sse', payload: { data } }));
+    const { container } = render(<StreamingResponseViewer events={live()} />);
+    await send('match one');
+    await screen.findByText('match one');
+    fireEvent.change(screen.getByLabelText('Search messages'), { target: { value: 'match' } });
+    const viewport = container.querySelector('[data-windowedlist-viewport]');
+    if (!viewport) throw new Error('no list viewport');
+    Object.defineProperties(viewport, {
+      scrollHeight: { value: 1000 },
+      clientHeight: { value: 100 },
+    });
+
+    await send('hidden');
+    expect(screen.queryByRole('button', { name: /jump to latest/i })).not.toBeInTheDocument();
+    await send('match two');
+    expect(await screen.findByRole('button', { name: /jump to latest/i })).toBeInTheDocument();
   });
 
   it('resets rows, counters, status and error when the events iterable changes (T-4)', async () => {

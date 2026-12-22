@@ -67,6 +67,10 @@ export function fallbackModeValue(
   return fallback === 'earliest' ? modes.EARLIEST : fallback === 'fail' ? modes.FAIL : modes.LATEST;
 }
 
+function topicDeletedError(topic: string): Error {
+  return new Error(`Topic "${topic}" no longer exists on the broker.`);
+}
+
 /** `topic:partition` keys assigned to this member, or undefined before the first assignment. */
 export function assignedKeys(consumer: SessionConsumer): Set<string> | undefined {
   const assignments = consumer.assignments;
@@ -160,6 +164,11 @@ export class KafkaConsumerSession {
     });
     stream.on('error', (err: Error) => {
       if (entry.stream === stream) this.hooks.onError(err);
+    });
+    // The library (2.23+) keeps a stream open, silent, when a topic it reads is
+    // deleted. End it with an error instead of showing a live subscription.
+    stream.on('topicDeleted', (topic) => {
+      if (entry.stream === stream) stream.destroy(topicDeletedError(topic));
     });
     stream.on('close', () => {
       if (entry.stream === stream) this.hooks.onClose();
