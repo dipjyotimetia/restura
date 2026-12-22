@@ -1,16 +1,25 @@
 #!/usr/bin/env node
-// Release version helpers for .github/workflows/release.yml.
+// Release version helpers for the release workflows. Node built-ins only: the
+// job that runs this can merge to main, so it installs no dependencies.
 //
+//   node scripts/release-version.mjs current
+//     Prints the version in package.json; fails if cli/package.json differs.
 //   node scripts/release-version.mjs next <patch|minor|major> [prerelease-id]
 //     Prints the next version computed from the root package.json.
-//   git diff -U0 <a> <b> | node scripts/release-version.mjs version-only-diff <version>
-//     Exits 0 only if every changed line sets a "version" field to <version>.
+//   node scripts/release-version.mjs set <version>
+//     Writes <version> to the root, cli and VS Code extension manifests and to
+//     package-lock.json. The Chrome extension is versioned on its own
+//     (docs/EXTENSION_RELEASE.md).
 
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const STABLE = /^(\d+)\.(\d+)\.(\d+)$/;
+const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$/;
 const IDENTIFIER = /^[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*$/;
+
+/** Workspaces released with the app, as keyed in package-lock.json. */
+const WORKSPACES = ['cli', 'extension/vscode'];
 
 export function nextVersion(current, bump, prereleaseIdentifier = '') {
   const match = STABLE.exec(current);
@@ -28,38 +37,38 @@ export function nextVersion(current, bump, prereleaseIdentifier = '') {
   return `${next}-${prereleaseIdentifier}`;
 }
 
-export function isVersionOnlyDiff(diff, version) {
-  const changed = diff
-    .split('\n')
-    .filter((line) => /^[+-]/.test(line) && !/^(\+\+\+|---) /.test(line));
-  if (changed.length === 0) return false;
-  // Compare as plain strings: building a RegExp from `version` would let a
-  // crafted argument change what the pattern matches.
-  const added = `"version": "${version}"`;
-  const removed = /^"version": "[^"]+"$/;
-  return changed.every((line) => {
-    const field = line.slice(1).trim().replace(/,$/, '');
-    return line.startsWith('+') ? field === added : removed.test(field);
-  });
-}
-
-// `io` is injected so the CLI paths are unit-testable without spawning node.
+// `io` is injected so the CLI paths are unit-testable without touching disk.
 export function runCli(argv, io) {
   const [command, ...args] = argv;
-  if (command === 'next') {
-    const { version } = JSON.parse(io.read('package.json'));
-    io.log(nextVersion(version, args[0], args[1]));
-    return 0;
+  const readJson = (file) => JSON.parse(io.read(file));
+  if (command === 'current') {
+    const { version } = readJson('package.json');
+    const cli = readJson('cli/package.json').version;
+    if (!STABLE.test(version)) throw new Error(`Version must be stable X.Y.Z; got '${version}'.`);
+    if (version !== cli) throw new Error(`Root version ${version} does not match CLI ${cli}.`);
+    io.log(version);
+  } else if (command === 'next') {
+    io.log(nextVersion(readJson('package.json').version, args[0], args[1]));
+  } else if (command === 'set') {
+    const version = args[0] ?? '';
+    if (!VERSION.test(version)) throw new Error(`Not a semver version: '${version}'.`);
+    const writeJson = (file, json) => io.write(file, `${JSON.stringify(json, null, 2)}\n`);
+    for (const file of ['package.json', ...WORKSPACES.map((dir) => `${dir}/package.json`)]) {
+      writeJson(file, { ...readJson(file), version });
+    }
+    const lock = readJson('package-lock.json');
+    lock.version = version;
+    for (const key of ['', ...WORKSPACES]) lock.packages[key].version = version;
+    writeJson('package-lock.json', lock);
+  } else {
+    throw new Error('Usage: release-version.mjs current | next <bump> [id] | set <version>');
   }
-  if (command === 'version-only-diff') {
-    return isVersionOnlyDiff(io.read(0), args[0]) ? 0 : 1;
-  }
-  throw new Error('Usage: release-version.mjs next <bump> [id] | version-only-diff <version>');
 }
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
-  process.exitCode = runCli(process.argv.slice(2), {
+  runCli(process.argv.slice(2), {
     read: (file) => readFileSync(file, 'utf8'),
+    write: (file, text) => writeFileSync(file, text),
     log: (line) => console.log(line),
   });
 }

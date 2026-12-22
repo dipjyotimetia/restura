@@ -7,8 +7,7 @@ How to ship the two browser/editor extensions that live in `extension/`:
 
 Each extension **publishes on its own, opt-in tag**. The app
 [`release.yml`](../.github/workflows/release.yml) bumps versions with
-`npm version` on `--workspace cli`, `--workspace extension/vscode`, and
-`--include-workspace-root`. It commits `package.json`, `package-lock.json`,
+`scripts/release-version.mjs set` and commits `package.json`, `package-lock.json`,
 `cli/package.json`, and `extension/vscode/package.json`. `extension/chrome` is
 a workspace and is excluded on purpose. VS Code's `package.json` is
 authoritative, so its version is the app version. Chrome's authoritative

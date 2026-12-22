@@ -14,51 +14,59 @@ describe('release workflow Sentry guardrails', () => {
     'utf8'
   );
 
-  it('merges release candidates directly through the App bypass without waiting for candidate CI', () => {
-    expect(workflow).toContain('Prepare stable release pull request');
-    expect(workflow).toContain('peter-evans/create-pull-request@');
-    expect(workflow).toContain('actions/create-github-app-token@');
-    expect(workflow).toContain('RELEASE_PR_APP_ID');
-    expect(workflow).toContain('RELEASE_PR_APP_PRIVATE_KEY');
-    expect(workflow).toContain('token: ${{ steps.release-pr-token.outputs.token }}');
-    expect(workflow).toContain('sign-commits: true');
-    expect(workflow).toContain(
+  /** One job's block, up to the next job. */
+  const jobBlock = (job: string, source = workflow) => {
+    const start = source.indexOf(`\n  ${job}:`);
+    expect(start, job).toBeGreaterThan(-1);
+    const next = source.slice(start + 1).search(/\n {2}[A-Za-z0-9_-]+:\s*\n/);
+    return next === -1 ? source.slice(start) : source.slice(start, start + 1 + next);
+  };
+
+  it('bumps main through a version-only PR merged by the App bypass', () => {
+    const version = jobBlock('version');
+    expect(version).toContain('peter-evans/create-pull-request@');
+    expect(version).toContain('actions/create-github-app-token@');
+    expect(version).toContain('token: ${{ steps.release-pr-token.outputs.token }}');
+    expect(version).toContain('sign-commits: true');
+    expect(version).toContain(
       'add-paths: |\n            package.json\n            package-lock.json\n            cli/package.json\n            extension/vscode/package.json'
     );
-    expect(workflow).toContain('Merge release candidate through bot bypass');
-    expect(workflow).toContain('gh pr merge --squash --admin "$PR_URL"');
-    expect(workflow).not.toContain('workflow_run:');
+    expect(version).toMatch(
+      /gh pr merge --squash --admin --match-head-commit "\$\{HEAD_SHA:\?.*"\$PR_URL"/
+    );
     expect(workflow).not.toContain('gh pr merge --auto');
-    expect(workflow).toContain('.user.login == "restura-bot[bot]"');
     expect(workflow).not.toContain('git push origin HEAD:main');
   });
 
-  it('publishes only the merged release-bot candidate commit with matching root and CLI versions', () => {
-    // The publish run is a dispatch on main with release_pr set (#1286), not a
-    // pull_request event, so the `release` environment's main-only rule holds.
-    expect(workflow).not.toMatch(/^ {2}pull_request:/m);
-    expect(workflow).toContain('.head.ref == "release/prepare"');
-    expect(workflow).toContain('.merged == true');
-    expect(workflow).toContain("MERGE_SHA=\"$(jq -r '.merge_commit_sha'");
-    expect(workflow).toContain('ref: ${{ needs.release-pr.outputs.merge_sha || github.sha }}');
-    expect(workflow).toContain('CLI_VERSION');
-    expect(workflow).toContain('Root package version');
-    expect(workflow).not.toContain('recover_stable_release_sha');
-    expect(workflow).not.toContain('publish_existing_stable');
+  it('releases in one run, and only the commit CI passed on plus the version bump', () => {
+    expect(workflow).not.toMatch(/^ {2}(pull_request|workflow_run|push):/m);
+    expect(workflow).not.toContain('/dispatches');
+    const preflight = jobBlock('preflight');
+    expect(preflight).toContain('actions/workflows/ci.yml/runs?head_sha=${GITHUB_SHA}');
+    expect(preflight).toContain('"completed success "*)');
+    const version = jobBlock('version');
+    expect(version).toMatch(/^ {4}needs: \[preflight\]$/m);
+    // Checked before writing anything, and again on the merge commit's parent.
+    expect(version.indexOf('"$HEAD" != "$GITHUB_SHA"')).toBeGreaterThan(-1);
+    expect(version.indexOf('"$HEAD" != "$GITHUB_SHA"')).toBeLessThan(
+      version.indexOf('release-version.mjs set')
+    );
+    expect(version).toContain('"$PARENT" != "$GITHUB_SHA"');
+    expect(jobBlock('release')).toContain('ref: ${{ needs.version.outputs.sha }}');
+    // The SBOM job installs npm code, so it stays on this run's own commit.
+    expect(jobBlock('sbom')).not.toMatch(/^\s+ref:/m);
+    expect(jobBlock('sbom')).toContain('release-version.mjs set "${ACTUAL_TAG#v}"');
   });
 
   it('requires desktop Sentry secrets before stable releases', () => {
-    const preflightBlock = workflow.slice(
-      workflow.indexOf('Validate stable release secrets'),
-      workflow.indexOf('- uses: actions/checkout@')
-    );
+    const preflightBlock = jobBlock('preflight');
 
     expect(preflightBlock).toContain('SENTRY_DSN');
     expect(preflightBlock).toContain('SENTRY_AUTH_TOKEN');
     expect(preflightBlock).toContain('SENTRY_ORG');
     expect(preflightBlock).toContain('SENTRY_PROJECT');
     expect(preflightBlock).toContain(
-      'for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID WORKER_PROXY_TOKEN SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT'
+      'for name in CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID WORKER_PROXY_TOKEN SENTRY_DSN SENTRY_AUTH_TOKEN SENTRY_ORG SENTRY_PROJECT CSC_LINK'
     );
     // restura-cli publishes through npm trusted publishing (OIDC); no npm token
     // is read anywhere in the release workflow.
@@ -74,7 +82,7 @@ describe('release workflow Sentry guardrails', () => {
 
     expect(smokeBlock).toContain("if: ${{ inputs.is_prerelease == 'false' }}");
     // The caller passes the release job's own prerelease flag through.
-    expect(workflow).toContain('is_prerelease: ${{ needs.release.outputs.is_prerelease }}');
+    expect(workflow).toContain("is_prerelease: ${{ format('{0}', inputs.prerelease) }}");
     expect(smokeBlock).toContain('SENTRY_DSN: ${{ secrets.SENTRY_DSN }}');
     expect(smokeBlock).toContain('npm run sentry:smoke');
   });
@@ -87,15 +95,8 @@ describe('release workflow Sentry guardrails', () => {
   });
 
   it('builds installers without a release write token and uploads them from a job with no npm', () => {
-    const jobBlock = (job: string) => {
-      const start = desktopWorkflow.indexOf(`\n  ${job}:`);
-      const next = desktopWorkflow.slice(start + 1).search(/\n {2}[A-Za-z0-9_-]+:\s*\n/);
-      return next === -1
-        ? desktopWorkflow.slice(start)
-        : desktopWorkflow.slice(start, start + 1 + next);
-    };
-    const build = jobBlock('desktop');
-    const upload = jobBlock('upload-desktop');
+    const build = jobBlock('desktop', desktopWorkflow);
+    const upload = jobBlock('upload-desktop', desktopWorkflow);
 
     // The build legs run npm and hold signing secrets, so they get no write token
     // and electron-builder never publishes.
@@ -212,17 +213,25 @@ describe('release workflow Sentry guardrails', () => {
     expect(workflow).toMatch(/^ {2}cancel-in-progress: false$/m);
   });
 
+  it('pushes the tag only after the release notes are ready', () => {
+    // A flake before the push leaves nothing behind, so the job can be re-run.
+    const release = jobBlock('release');
+    const push = release.indexOf('git push origin "${ACTUAL_TAG}"');
+    expect(push).toBeGreaterThan(release.indexOf('orhun/git-cliff-action@'));
+    expect(push).toBeLessThan(release.indexOf('softprops/action-gh-release@'));
+  });
+
   it('retries only unpublished stable releases from main HEAD', () => {
-    expect(workflow).toContain('retry_release_tag:');
+    expect(workflow).toMatch(/^ {10}- retry$/m);
+    expect(jobBlock('version')).toContain('release-version.mjs current');
     const retryBlock = workflow.slice(
       workflow.indexOf('- name: Clear unpublished release for retry'),
       workflow.indexOf('- name: Validate tag does not exist')
     );
-    expect(retryBlock).toContain("if: ${{ inputs.retry_release_tag != '' }}");
+    expect(retryBlock).toContain("if: ${{ inputs.release_bump == 'retry' }}");
     expect(retryBlock).toContain('npm view "${CLI_NAME}@${ACTUAL_TAG#v}" version');
     expect(retryBlock).toContain('--json isDraft --jq .isDraft');
     expect(retryBlock).toContain('gh release delete "$ACTUAL_TAG" --cleanup-tag --yes');
-    expect(workflow).toContain("does not match main's package.json version");
   });
 
   it('computes release versions from package.json instead of a tag-scanning action', () => {
@@ -231,25 +240,6 @@ describe('release workflow Sentry guardrails', () => {
     expect(workflow).toContain(
       'node scripts/release-version.mjs next "$RELEASE_BUMP" "$PRERELEASE_IDENTIFIER"'
     );
-  });
-
-  it('reuses dispatch validation only for a version-only merged candidate', () => {
-    expect(workflow).toContain('<!-- restura:validated_sha=${{ github.sha }} -->');
-    const reuseBlock = workflow.slice(
-      workflow.indexOf('- name: Reuse dispatch validation'),
-      workflow.indexOf('- name: Validate application')
-    );
-    expect(reuseBlock).toContain("if: ${{ inputs.release_pr != '' }}");
-    expect(reuseBlock).toContain('VALIDATED_SHA: ${{ needs.release-pr.outputs.validated_sha }}');
-    expect(reuseBlock).toContain('git merge-base --is-ancestor "$VALIDATED_SHA" origin/main');
-    expect(reuseBlock).toContain('node scripts/release-version.mjs version-only-diff "$VERSION"');
-    expect(reuseBlock).toContain("echo 'skip=false'");
-    const validateBlock = workflow.slice(
-      workflow.indexOf('- name: Validate application'),
-      workflow.indexOf('  prepare-stable:')
-    );
-    expect(validateBlock).toContain("if: ${{ steps.reuse.outputs.skip != 'true' }}");
-    expect(validateBlock).toContain('run: npm run validate');
   });
 
   it('generates release SBOMs with the npm 12-compatible CycloneDX CLI', () => {

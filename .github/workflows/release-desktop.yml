@@ -121,15 +121,7 @@ jobs:
         env:
           ACTUAL_TAG: ${{ inputs.actual_tag }}
         shell: bash
-        run: |
-          NEW_VERSION="${ACTUAL_TAG#v}"
-          npm version "$NEW_VERSION" \
-            --no-git-tag-version \
-            --workspace cli \
-            --workspace extension/vscode \
-            --include-workspace-root \
-            --allow-same-version \
-            --ignore-scripts
+        run: node scripts/release-version.mjs set "${ACTUAL_TAG#v}"
 
       # Inject the Sentry DSN into package.json so the packaged main process can
       # read it at runtime (electron/main/lifecycle/sentry.ts reads sentry.dsn). The DSN is
