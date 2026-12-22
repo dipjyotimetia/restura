@@ -52,8 +52,7 @@ export interface ArazzoMessageTarget {
 export type ArazzoResolvedTarget = ArazzoHttpTarget | ArazzoMessageTarget;
 
 export type ResolveResult =
-  | { ok: true; target: ArazzoResolvedTarget }
-  | { ok: false; message: string };
+  { ok: true; target: ArazzoResolvedTarget } | { ok: false; message: string };
 
 const HTTP_METHODS = ['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace'];
 

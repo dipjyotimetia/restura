@@ -19,8 +19,7 @@ export interface OwsProfileIssue {
 }
 
 export type OwsProfileValidation =
-  | { ok: true; issues: [] }
-  | { ok: false; issues: OwsProfileIssue[] };
+  { ok: true; issues: [] } | { ok: false; issues: OwsProfileIssue[] };
 
 const TASK_DISCRIMINATORS = [
   'call',

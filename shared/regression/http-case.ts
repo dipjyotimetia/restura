@@ -39,8 +39,7 @@ export type HttpRegressionCaseError =
   | 'unknown-selection'
   | 'invalid-expected-value';
 export type ParseHttpRegressionCaseResult =
-  | { ok: true; value: HttpRegressionCase }
-  | { ok: false; reason: HttpRegressionCaseError };
+  { ok: true; value: HttpRegressionCase } | { ok: false; reason: HttpRegressionCaseError };
 
 export function parseHttpRegressionCase(input: unknown): ParseHttpRegressionCaseResult {
   if (

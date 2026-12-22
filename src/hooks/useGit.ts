@@ -17,8 +17,7 @@ export type { GitBranch, GitCommit, GitStatus, GitStatusFile, GitSyncResult };
 
 /** A sync outcome, or an IPC failure carrying its stable error code. */
 export type GitSyncOutcome =
-  | { ok: true; result: GitSyncResult }
-  | { ok: false; error: string; code?: string };
+  { ok: true; result: GitSyncResult } | { ok: false; error: string; code?: string };
 
 interface GitState {
   status: GitStatus | null;

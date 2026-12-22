@@ -27,13 +27,7 @@ export function useOptionalAnnouncer(): AnnouncerContextType | null {
 
 /** Connection states every streaming protocol store uses (plus their aliases). */
 export type AnnouncedConnectionStatus =
-  | 'idle'
-  | 'disconnected'
-  | 'connecting'
-  | 'connected'
-  | 'reconnecting'
-  | 'error'
-  | (string & {});
+  'idle' | 'disconnected' | 'connecting' | 'connected' | 'reconnecting' | 'error' | (string & {});
 
 /**
  * Announce a streaming connection's status transitions to screen readers

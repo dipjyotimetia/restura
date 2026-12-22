@@ -1,6 +1,5 @@
 export type OptionalSchemaIdValidation =
-  | { valid: true; value: number | undefined }
-  | { valid: false; error: string };
+  { valid: true; value: number | undefined } | { valid: false; error: string };
 
 export function validateOptionalSchemaId(
   raw: string,

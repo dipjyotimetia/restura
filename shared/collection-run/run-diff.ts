@@ -32,13 +32,7 @@ export interface DiffableRun {
 }
 
 export type RequestChangeKind =
-  | 'newly-failing'
-  | 'fixed'
-  | 'status-changed'
-  | 'body-changed'
-  | 'slower'
-  | 'added'
-  | 'removed';
+  'newly-failing' | 'fixed' | 'status-changed' | 'body-changed' | 'slower' | 'added' | 'removed';
 
 export interface RequestChange {
   kind: RequestChangeKind;

@@ -33,8 +33,7 @@ import { EffortSelect } from './GenerationOptions';
 type NormalizedAgentSuite = ReturnType<typeof migrateAgentSuite>;
 type NormalizedAgentBundle = AgentBundle & { suite: NormalizedAgentSuite };
 type DraftPayload =
-  | { bundle: false; value: NormalizedAgentSuite }
-  | { bundle: true; value: NormalizedAgentBundle };
+  { bundle: false; value: NormalizedAgentSuite } | { bundle: true; value: NormalizedAgentBundle };
 type BuilderStep = 'task' | 'model' | 'tools' | 'checks' | 'review';
 
 const BUILDER_STEPS: Array<{ id: BuilderStep; label: string }> = [

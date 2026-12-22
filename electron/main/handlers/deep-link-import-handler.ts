@@ -23,8 +23,7 @@ interface NetworkPolicy {
   allowPrivateIPs: boolean;
 }
 type DownloadResult =
-  | { ok: true; text: string; contentType?: string }
-  | { ok: false; error: string };
+  { ok: true; text: string; contentType?: string } | { ok: false; error: string };
 
 interface Deps {
   makePinnedFetcher: (

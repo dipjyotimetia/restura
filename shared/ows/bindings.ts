@@ -34,8 +34,7 @@ export interface OwsBindingIssue {
 }
 
 export type OwsBindingsValidation =
-  | { ok: true; issues: [] }
-  | { ok: false; issues: OwsBindingIssue[] };
+  { ok: true; issues: [] } | { ok: false; issues: OwsBindingIssue[] };
 
 export const OWS_RESOURCE_ID_PATTERN =
   '^(?!.*(?:^|/)\\.{1,2}(?:/|$))[A-Za-z0-9][A-Za-z0-9._:%-]*(?:/[A-Za-z0-9][A-Za-z0-9._:%-]*){0,15}$';

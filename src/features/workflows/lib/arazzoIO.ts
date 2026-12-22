@@ -22,8 +22,7 @@ export interface ImportFile {
 }
 
 export type ArazzoImportResult =
-  | { ok: true; stored: ArazzoStoredDocument; issues: ArazzoIssue[] }
-  | { ok: false; error: string };
+  { ok: true; stored: ArazzoStoredDocument; issues: ArazzoIssue[] } | { ok: false; error: string };
 
 /** True when the text is an Arazzo Description (top-level `arazzo` field). */
 export function isArazzoText(text: string): boolean {

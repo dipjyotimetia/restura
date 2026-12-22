@@ -54,8 +54,7 @@ async function repositoryRoot(collection: string): Promise<string | null> {
 const segments = (path: string) => path.split(sep).filter(Boolean);
 
 type PlanResult =
-  | { ok: true; plan: HttpRegressionPlan }
-  | { ok: false; reason: SaveHttpRegressionRefusal };
+  { ok: true; plan: HttpRegressionPlan } | { ok: false; reason: SaveHttpRegressionRefusal };
 
 /**
  * Work out the case and its exact destination without writing anything.

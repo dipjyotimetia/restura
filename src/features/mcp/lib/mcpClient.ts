@@ -31,8 +31,7 @@ export type McpLogLevel = (typeof MCP_LOG_LEVELS)[number];
 
 /** Reference types for `completion/complete`. */
 export type McpCompletionRef =
-  | { type: 'ref/prompt'; name: string }
-  | { type: 'ref/resource'; uri: string };
+  { type: 'ref/prompt'; name: string } | { type: 'ref/resource'; uri: string };
 
 /** Result of one JSON-RPC call */
 export interface McpCallResult<T = unknown> {

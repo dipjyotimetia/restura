@@ -1,13 +1,7 @@
 /** Permissions are intentionally capability-oriented rather than transport-oriented.
  * Runtime adapters still enforce request/MCP allowlists before a tool reaches this layer. */
 export type PermissionClass =
-  | 'read'
-  | 'network'
-  | 'mutation'
-  | 'credential'
-  | 'filesystem'
-  | 'process'
-  | 'destructive';
+  'read' | 'network' | 'mutation' | 'credential' | 'filesystem' | 'process' | 'destructive';
 
 export interface PolicyProfile {
   id: string;
@@ -18,8 +12,7 @@ export interface PolicyProfile {
 }
 
 export type ToolPolicyDecision =
-  | { decision: 'allowed'; reason: string }
-  | { decision: 'approval-required'; reason: string };
+  { decision: 'allowed'; reason: string } | { decision: 'approval-required'; reason: string };
 
 /** Evaluate only the approval decision. Platform adapters remain responsible for
  * source allowlists, SSRF, credentials, and execution policy. */

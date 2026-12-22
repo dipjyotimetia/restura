@@ -20,11 +20,7 @@ export function brokerSecretHandleId(storageKey: string): string {
 }
 
 export type KafkaSecretField =
-  | 'sasl-password'
-  | 'oauth-token'
-  | 'tls-passphrase'
-  | 'registry-password'
-  | 'registry-token';
+  'sasl-password' | 'oauth-token' | 'tls-passphrase' | 'registry-password' | 'registry-token';
 
 /**
  * Storage key for one Kafka connection credential. Every field name matches a

@@ -53,10 +53,7 @@ export { GrpcUnknownFieldsError, type UnknownJsonField } from './grpc-unknown-fi
 
 /** Restura's call-type discriminator (matches `GrpcRequest.methodType`). */
 export type GrpcCallKind =
-  | 'unary'
-  | 'server-streaming'
-  | 'client-streaming'
-  | 'bidirectional-streaming';
+  'unary' | 'server-streaming' | 'client-streaming' | 'bidirectional-streaming';
 
 /** Portable base64 → bytes (atob exists in browser, workerd, and Node 24+). */
 function base64ToBytes(b64: string): Uint8Array {

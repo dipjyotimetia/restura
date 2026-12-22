@@ -117,9 +117,7 @@ export default function ImportDialog({
 
   type EnvironmentOnlyOutcome = { kind: 'environment-only' } & EnvironmentImportResult;
   type ProcessOutcome =
-    | ImportResult
-    | EnvironmentOnlyOutcome
-    | { kind: 'har-preview'; preview: HarImportPreview };
+    ImportResult | EnvironmentOnlyOutcome | { kind: 'har-preview'; preview: HarImportPreview };
   type PendingOutcome = ImportResult | EnvironmentOnlyOutcome;
 
   const processImportData = async (

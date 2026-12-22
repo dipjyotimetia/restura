@@ -3,12 +3,7 @@
 import type { ProtocolSecretValue } from './shared';
 
 export type KafkaSaslMechanism =
-  | 'PLAIN'
-  | 'SCRAM-SHA-256'
-  | 'SCRAM-SHA-512'
-  | 'OAUTHBEARER'
-  | 'GSSAPI'
-  | 'AWS_MSK_IAM';
+  'PLAIN' | 'SCRAM-SHA-256' | 'SCRAM-SHA-512' | 'OAUTHBEARER' | 'GSSAPI' | 'AWS_MSK_IAM';
 
 /**
  * TLS material for a Kafka connection. The renderer sends file PATHS; main
@@ -125,8 +120,7 @@ export interface KafkaAck {
 }
 
 export type KafkaDataFieldIpc =
-  | { encoding: 'utf8'; data: string }
-  | { encoding: 'base64'; data: string };
+  { encoding: 'utf8'; data: string } | { encoding: 'base64'; data: string };
 
 export type KafkaRecordFieldIpc =
   | KafkaDataFieldIpc
@@ -174,8 +168,7 @@ export interface KafkaPartitionControlResult {
 
 /** Where a live seek lands: an exact offset, or the first record at/after a timestamp (epoch ms). */
 export type KafkaSeekTarget =
-  | { kind: 'offset'; offset: string }
-  | { kind: 'timestamp'; timestamp: string };
+  { kind: 'offset'; offset: string } | { kind: 'timestamp'; timestamp: string };
 
 /** A consumer group as returned by Admin.listGroups (Map flattened to an array). */
 export interface KafkaGroupInfo {

@@ -27,12 +27,10 @@ export type McpElicitationResponse =
   | { action: 'cancel' };
 
 export type McpSamplingResponse =
-  | { action: 'approve'; text: string; model: string }
-  | { action: 'reject' };
+  { action: 'approve'; text: string; model: string } | { action: 'reject' };
 
 export type McpClientRespondResult =
-  | { ok: true }
-  | { ok: false; error: string; fieldErrors?: Record<string, string> };
+  { ok: true } | { ok: false; error: string; fieldErrors?: Record<string, string> };
 
 const REQUEST_PREFIX = 'mcp:client-request:';
 const CANCELLED_PREFIX = 'mcp:client-request-cancelled:';

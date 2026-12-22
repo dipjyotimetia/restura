@@ -18,12 +18,7 @@ import { OptionSelect } from './OptionSelect';
 import { KAFKA_PINK } from './shared';
 
 export type ConsumeMode =
-  | 'committed'
-  | 'latest'
-  | 'earliest'
-  | 'from-offset'
-  | 'from-timestamp'
-  | 'last-n';
+  'committed' | 'latest' | 'earliest' | 'from-offset' | 'from-timestamp' | 'last-n';
 
 export const CONSUME_MODE_OPTIONS = [
   { value: 'committed' as const, label: 'Committed offset' },
