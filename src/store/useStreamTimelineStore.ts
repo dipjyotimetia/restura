@@ -6,6 +6,7 @@ import {
   type StreamEvent,
   type StreamEventInput,
 } from '@/lib/shared/stream-timeline';
+import { useConsoleStore } from '@/store/useConsoleStore';
 
 /**
  * Unified streaming timeline store (issue #971).
@@ -25,11 +26,9 @@ interface StreamTimelineState {
   events: StreamEvent[];
   totalBytes: number;
   evicted: number;
-  paused: boolean;
   /** Apply any queued events now (the timer calls this; exposed for tests/export). */
   flush: () => void;
   clear: () => void;
-  setPaused: (paused: boolean) => void;
 }
 
 let pending: StreamEventInput[] = [];
@@ -63,7 +62,6 @@ export const useStreamTimelineStore = create<StreamTimelineState>()((set, get) =
   events: [],
   totalBytes: 0,
   evicted: 0,
-  paused: false,
 
   flush: () => {
     cancelTimer();
@@ -92,13 +90,12 @@ export const useStreamTimelineStore = create<StreamTimelineState>()((set, get) =
     pending = [];
     set({ events: [], totalBytes: 0, evicted: 0 });
   },
-
-  setPaused: (paused) => set({ paused }),
 }));
 
 /** The single call each streaming protocol store makes per logged message. */
 export function emitStreamEvent(input: StreamEventInput): void {
-  if (useStreamTimelineStore.getState().paused) return;
+  // One pause switch for the whole console: Network, Frames and Timeline.
+  if (!useConsoleStore.getState().captureEnabled) return;
   pending.push(input.ts === undefined ? { ...input, ts: Date.now() } : input);
   // Bound the queue between flushes so a stalled timer can't grow it forever.
   if (pending.length > TIMELINE_MAX_EVENTS) pending = pending.slice(-TIMELINE_MAX_EVENTS);

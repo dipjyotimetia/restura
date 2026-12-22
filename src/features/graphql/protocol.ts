@@ -112,7 +112,7 @@ export const graphqlProtocol: ProtocolModule = {
       result.sentBody ??
       (sentGetQuery !== undefined ? JSON.stringify({ query: sentGetQuery }) : undefined);
     if (typeof onSentBody === 'function' && sentBody !== undefined) {
-      (onSentBody as (body: string) => void)(sentBody);
+      (onSentBody as (body: string, url?: string) => void)(sentBody, result.evidence?.url);
     }
     if (ctx.onAuthRefreshed && result.refreshedAuth) {
       ctx.onAuthRefreshed(result.refreshedAuth);

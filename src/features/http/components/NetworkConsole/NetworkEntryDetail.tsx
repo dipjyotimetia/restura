@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
+import { TimingBreakdown } from '@/components/shared/TimingBreakdown';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import {
@@ -35,9 +36,12 @@ import {
 } from '@/lib/shared/console-format';
 import { parseRequestCookies, parseResponseCookies } from '@/lib/shared/cookie-parser';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
+import { isElectron } from '@/lib/shared/platform';
+import { timingSegments } from '@/lib/shared/responseTimingSegments';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
 import { getConsoleEntryActions } from '@/store/useConsoleStore';
+import { StructuredRequestBody } from './EntryDetailParts';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
@@ -106,11 +110,25 @@ export default function NetworkEntryDetail({
     [entry]
   );
 
+  const compareButton = compareCount === 2 && (
+    <Button
+      variant="outline"
+      size="sm"
+      className="h-7 px-2 text-sp-11"
+      onClick={() => onCompare()}
+      title="Compare the two selected entries"
+    >
+      <GitCompare className="h-3 w-3" />
+      Compare ({compareCount})
+    </Button>
+  );
+
   if (!entry) {
     return (
       <div className="flex flex-col items-center justify-center h-full text-muted-foreground">
         <FileText className="h-5 w-5 mb-2 text-sp-dim" />
-        <p className="text-xs">Select a request to view details</p>
+        <p className="mb-2 text-xs">Select a request to view details</p>
+        {compareButton}
       </div>
     );
   }
@@ -130,25 +148,14 @@ export default function NetworkEntryDetail({
           </TabsTrigger>
         </TabsList>
         <div className="flex items-center gap-1">
-          {compareCount === 2 && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="h-7 px-2 text-sp-11"
-              onClick={() => onCompare()}
-              title="Compare the two selected entries"
-            >
-              <GitCompare className="h-3 w-3" />
-              Compare ({compareCount})
-            </Button>
-          )}
+          {compareButton}
           {actions.openNativeDraft && (
             <Button
               variant="ghost"
               size="sm"
               className="h-7 px-2 text-sp-11"
               onClick={onOpenSafeDraft}
-              title="Open a non-executing, credential-free native draft"
+              title="Open a copy in a new tab. Credentials are left out and nothing is sent."
             >
               <ExternalLink className="h-3 w-3" />
               Open safe draft
@@ -203,12 +210,6 @@ export default function NetworkEntryDetail({
           </Button>
         </div>
       </div>
-
-      {entry.nativeDraft?.credentialsOmitted && (
-        <p className="px-3 py-1.5 border-b border-warning/20 bg-warning/5 text-sp-11 text-warning">
-          Credentials omitted — configure them in the editor before sending.
-        </p>
-      )}
 
       {/* At-a-glance summary — visible on both Request and Response tabs. */}
       <div className="flex items-center gap-3 px-3 py-1.5 border-b border-border/60 text-sp-11 font-mono">
@@ -271,6 +272,24 @@ export default function NetworkEntryDetail({
               </div>
             </div>
 
+            <StructuredRequestBody request={entry.request} />
+            {/* Request body */}
+            {entry.request.body && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-muted-foreground">Request Body</h4>
+                <div className="rounded-sp-card overflow-hidden border border-border">
+                  <CodeEditor
+                    value={entry.request.body}
+                    language={detectLanguage(entry.request.body)}
+                    readOnly={true}
+                    height="150px"
+                    showCopyButton={true}
+                    minimap={false}
+                  />
+                </div>
+              </div>
+            )}
+
             {/* Request headers */}
             <div className="space-y-2">
               <div className="flex items-center justify-between group">
@@ -318,23 +337,6 @@ export default function NetworkEntryDetail({
                 </div>
               </div>
             )}
-
-            {/* Request body */}
-            {entry.request.body && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-muted-foreground">Request Body</h4>
-                <div className="rounded-sp-card overflow-hidden border border-border">
-                  <CodeEditor
-                    value={entry.request.body}
-                    language={detectLanguage(entry.request.body)}
-                    readOnly={true}
-                    height="150px"
-                    showCopyButton={true}
-                    minimap={false}
-                  />
-                </div>
-              </div>
-            )}
           </div>
         </ScrollArea>
       </TabsContent>
@@ -342,51 +344,27 @@ export default function NetworkEntryDetail({
       <TabsContent value="response" className="flex-1 m-0 overflow-hidden">
         <ScrollArea className="h-full">
           <div className="p-3 space-y-3">
-            {/* The Status / Response size / Request size summary box that
-                      used to live here was a duplicate of the inline summary
-                      row just above (status + ↑↓ bytes). Removed so the detail
-                      pane gets straight to Timing → Headers → Body. */}
-
-            {/* Timing breakdown */}
-            <div className="space-y-1.5">
-              <h4 className="text-xs font-semibold text-muted-foreground flex items-center gap-1">
-                <Clock className="h-3 w-3" />
-                Timing
-              </h4>
-              <div className="bg-sp-surface-lo rounded-sp-card p-3 space-y-3">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="text-muted-foreground">Total Time</span>
-                  <span
-                    className={cn(
-                      'font-medium font-mono tabular-nums',
-                      entry.response.time >= 1000 ? 'text-warning' : 'text-sp-text'
-                    )}
-                  >
-                    {entry.response.time}ms
-                  </span>
+            {/* Response body preview */}
+            {entry.response.body && (
+              <div className="space-y-2">
+                <h4 className="text-xs font-semibold text-muted-foreground">Response Body</h4>
+                <div className="rounded-sp-card overflow-hidden border border-border">
+                  <CodeEditor
+                    value={entry.response.body.substring(0, 10000)}
+                    language={detectLanguage(entry.response.body, entry.response.headers)}
+                    readOnly={true}
+                    height="200px"
+                    showCopyButton={true}
+                    minimap={false}
+                  />
                 </div>
-                {/* Visual timing bar */}
-                <div className="space-y-1.5">
-                  <div className="h-1.5 rounded-full overflow-hidden bg-sp-line">
-                    <div
-                      // Accent like the response waterfall; amber only when slow (>=1s).
-                      className={cn(
-                        'h-full rounded-full transition-all',
-                        entry.response.time >= 1000 ? 'bg-warning' : 'bg-sp-accent'
-                      )}
-                      style={{
-                        width: `${Math.min(100, (entry.response.time / 1000) * 100)}%`,
-                      }}
-                    />
-                  </div>
-                  <div className="flex justify-between text-sp-11 text-muted-foreground">
-                    <span>0ms</span>
-                    <span>500ms</span>
-                    <span>1000ms</span>
-                  </div>
-                </div>
+                {entry.response.body.length > 10000 && (
+                  <p className="text-xs text-muted-foreground">
+                    Showing first 10KB of {formatBytes(entry.response.body.length)}
+                  </p>
+                )}
               </div>
-            </div>
+            )}
 
             {/* Response headers */}
             <div className="space-y-2">
@@ -474,26 +452,14 @@ export default function NetworkEntryDetail({
               </div>
             )}
 
-            {/* Response body preview */}
-            {entry.response.body && (
-              <div className="space-y-2">
-                <h4 className="text-xs font-semibold text-muted-foreground">Response Body</h4>
-                <div className="rounded-sp-card overflow-hidden border border-border">
-                  <CodeEditor
-                    value={entry.response.body.substring(0, 10000)}
-                    language={detectLanguage(entry.response.body, entry.response.headers)}
-                    readOnly={true}
-                    height="200px"
-                    showCopyButton={true}
-                    minimap={false}
-                  />
-                </div>
-                {entry.response.body.length > 10000 && (
-                  <p className="text-xs text-muted-foreground">
-                    Showing first 10KB of {formatBytes(entry.response.body.length)}
-                  </p>
-                )}
-              </div>
+            {entry.response.time > 0 && (
+              <TimingBreakdown
+                segments={timingSegments(entry.response, {
+                  desktop: isElectron(),
+                  https: (entry.resolvedUrl ?? entry.request.url).startsWith('https:'),
+                })}
+                total={entry.response.time}
+              />
             )}
           </div>
         </ScrollArea>

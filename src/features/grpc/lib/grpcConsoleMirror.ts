@@ -3,14 +3,14 @@ import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleS
 import type { GrpcRequest, GrpcResponse } from '@/types';
 
 /**
- * Mirror an interactive unary call into the unified console (interactive
- * sends previously only appeared when run via a collection). Callers mirror
- * the final attempt only — one entry per user action.
+ * Mirror one interactive gRPC call (unary or a whole stream) into the unified
+ * console, failures included. Callers mirror the final attempt only: one entry
+ * per user action.
  */
 export function mirrorGrpcCallToConsole(
   request: GrpcRequest,
   response: GrpcResponse,
-  scriptResult: ProtocolScriptResult | undefined
+  scriptResult?: ProtocolScriptResult
 ): void {
   const consoleLogs = [
     ...(scriptResult?.preRequest?.logs ?? []),
@@ -43,6 +43,7 @@ export function mirrorGrpcCallToConsole(
         method: request.method,
         message: request.message,
         metadata: sentMetadata,
+        methodType: request.methodType,
       },
     })
   );

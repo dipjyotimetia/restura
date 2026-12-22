@@ -325,7 +325,8 @@ export interface LogEntry {
   url: string;
   status: number;
   durationMs: number;
-  protocol: 'http' | 'grpc';
+  /** Streaming protocols log one line per session or operation, not per message. */
+  protocol: 'http' | 'grpc' | 'ws' | 'sse' | 'mcp' | 'kafka' | 'mqtt' | 'socketio';
   error?: string;
 }
 

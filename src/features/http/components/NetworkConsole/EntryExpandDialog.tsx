@@ -23,6 +23,7 @@ import { parseRequestCookies, parseResponseCookies } from '@/lib/shared/cookie-p
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
+import { StructuredRequestBody } from './EntryDetailParts';
 
 const CodeEditor = lazyComponent(
   () => import('@/components/shared/CodeEditor'),
@@ -103,6 +104,7 @@ export default function EntryExpandDialog({ open, onOpenChange, entry }: EntryEx
                   rows={reqCookies.map((c) => ({ name: c.name, value: c.value }))}
                 />
               )}
+              <StructuredRequestBody request={entry.request} />
               {entry.request.body && (
                 <BodyBlock
                   label="Body"

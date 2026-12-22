@@ -20,6 +20,7 @@ import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { diffLines, type LineDiffEntry } from '@/lib/shared/line-diff';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleEntry } from '@/store/useConsoleStore';
+import { StructuredRequestBody } from './EntryDetailParts';
 
 interface EntryCompareDialogProps {
   open: boolean;
@@ -171,6 +172,7 @@ export default function EntryCompareDialog({
                 </div>
               </div>
 
+              <StructuredRequestBody request={entry.request} />
               {entry.request.body && (
                 <div>
                   <h4 className="text-xs font-semibold text-muted-foreground mb-1">Request body</h4>

@@ -13,17 +13,6 @@ export const STATUS_FILTERS: Array<{ value: ConsoleStatusFilter; label: string }
   { value: 'errored', label: 'Errored' },
 ];
 
-// Only protocols that can appear in the network entry list today. Frame-only
-// protocols belong in the Frames tab.
-export const PROTOCOL_FILTERS: Array<{ value: ConsoleProtocol | 'all'; label: string }> = [
-  { value: 'all', label: 'All' },
-  { value: 'http', label: 'HTTP' },
-  { value: 'grpc', label: 'gRPC' },
-  { value: 'graphql', label: 'GraphQL' },
-  { value: 'mcp', label: 'MCP' },
-  { value: 'sse', label: 'SSE' },
-];
-
 export const SORT_OPTIONS: Array<{ value: NetworkSort; label: string }> = [
   { value: 'recent', label: 'Recent' },
   { value: 'time', label: 'Time' },
@@ -61,10 +50,13 @@ export function useNetworkFilters({
   }, [entries]);
 
   const protocolsPresent = useMemo(() => {
-    const protocols = new Set<string>();
+    const protocols = new Set<ConsoleProtocol>();
     for (const entry of entries) protocols.add(entry.protocol ?? 'http');
-    return protocols;
-  }, [entries]);
+    // Keep the active filter listed even when nothing matches it any more, so
+    // it can be seen and switched off.
+    if (protocolFilter !== 'all') protocols.add(protocolFilter);
+    return [...protocols];
+  }, [entries, protocolFilter]);
 
   const filteredEntries = useMemo(
     () =>

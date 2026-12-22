@@ -42,6 +42,7 @@ import {
   mergeMethodPicker,
   servicesFromUploadedSchema,
 } from '@/features/grpc/lib/uploadedServices';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
@@ -455,6 +456,7 @@ function GrpcRequestBuilder() {
           .catch((err: unknown) => {
             const errorResponse = createErrorResponse(grpcRequest.id, err, startTime);
             addHistoryItem(grpcRequest, errorResponse);
+            if (!isAbortError(err)) mirrorGrpcCallToConsole(grpcRequest, errorResponse);
             if (!currentInTab()) return;
             setCurrentResponseForTab(originTabId, errorResponse);
             toast.error('gRPC stream error', {
@@ -508,6 +510,7 @@ function GrpcRequestBuilder() {
       const errorResponse = createErrorResponse(grpcRequest.id, error, startTime);
       setCurrentResponseForTab(originTabId, errorResponse);
       addHistoryItem(grpcRequest, errorResponse);
+      mirrorGrpcCallToConsole(grpcRequest, errorResponse, scriptOutcomeOf(error)?.scriptResult);
       announcer?.announceError(
         `gRPC call failed: ${error instanceof Error ? error.message : 'request failed'}`
       );

@@ -114,6 +114,30 @@ describe('matchesQuery — field tokens', () => {
   it('url:substring matches', () => expect(matchesQuery(e, 'url:users')).toBe(true));
   it('url:~regex matches', () => expect(matchesQuery(e, 'url:~/users/\\d+')).toBe(true));
 
+  it('url: and host: also match the resolved URL of a template', () => {
+    const sent = {
+      ...e,
+      request: { ...e.request, url: '{{base}}/orders' },
+      resolvedUrl: 'https://shop.test/orders?page=2',
+    };
+    expect(matchesQuery(sent, 'host:shop.test')).toBe(true);
+    expect(matchesQuery(sent, 'url:page=2')).toBe(true);
+    expect(matchesQuery(sent, 'url:{{base}}')).toBe(true);
+    expect(matchesQuery(sent, 'shop.test')).toBe(true);
+  });
+
+  it('body: matches either body and form fields, as text or regex', () => {
+    const sent = {
+      ...e,
+      request: { ...e.request, body: undefined, formData: [{ name: 'note', value: 'order-77' }] },
+      response: { ...e.response, body: '{"total":12}' },
+    } as typeof e;
+    expect(matchesQuery(sent, 'body:order-77')).toBe(true);
+    expect(matchesQuery(sent, 'body:~total\\W+\\d+')).toBe(true);
+    expect(matchesQuery(sent, 'body:absent')).toBe(false);
+    expect(matchesQuery(sent, 'has:body')).toBe(true);
+  });
+
   it('host: matches the URL host', () => {
     expect(matchesQuery(e, 'host:example.com')).toBe(true);
     expect(matchesQuery(e, 'host:other.com')).toBe(false);

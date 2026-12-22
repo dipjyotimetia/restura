@@ -4,20 +4,21 @@ import {
   Anchor,
   ArrowDownLeft,
   ArrowUpRight,
+  Copy,
   Download,
   Info,
-  Pause,
-  Play,
   Search,
   Waypoints,
 } from 'lucide-react';
 import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useShallow } from 'zustand/react/shallow';
+import { JumpToLatestPill } from '@/components/shared/messageLog/MessageLogControls';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { ScrollArea } from '@/components/ui/scroll-area';
-import { ProtoChip, Segmented } from '@/components/ui/spatial';
+import { ProtoChip, protocolLabel, Segmented } from '@/components/ui/spatial';
+import { useStickToBottom } from '@/hooks/useStickToBottom';
 import { downloadExportFile } from '@/lib/shared/console-export';
 import { formatBytes, formatClockTime } from '@/lib/shared/console-format';
 import {
@@ -25,7 +26,6 @@ import {
   compileTimelineSearch,
   filterTimeline,
   formatDelta,
-  STREAM_PROTOCOLS,
   type StreamDirection,
   type StreamEvent,
   type StreamProtocol,
@@ -33,15 +33,8 @@ import {
 } from '@/lib/shared/stream-timeline';
 import { cn } from '@/lib/shared/utils';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
+import { filterChip } from './filterChip';
 import { useTimelineRegexMatches } from './useTimelineRegexMatches';
-
-const PROTOCOL_LABELS: Record<StreamProtocol, string> = {
-  websocket: 'WS',
-  socketio: 'SIO',
-  sse: 'SSE',
-  kafka: 'Kafka',
-  mqtt: 'MQTT',
-};
 
 const SEARCH_MODES: Array<{ value: TimelineSearchMode; label: string; placeholder: string }> = [
   { value: 'text', label: 'Text', placeholder: 'Search payload, label, connection…' },
@@ -52,14 +45,6 @@ const SEARCH_MODES: Array<{ value: TimelineSearchMode; label: string; placeholde
 /** Rendering every row of a 5k-event buffer janks; show the newest slice. */
 const MAX_RENDERED_ROWS = 500;
 
-const chip = (active: boolean) =>
-  cn(
-    'text-sp-11 font-mono h-6 pointer-coarse:h-8 px-1.5 rounded-sp-chip border transition-colors',
-    active
-      ? 'sp-lozenge border-transparent text-sp-text'
-      : 'border-transparent text-muted-foreground hover:bg-sp-hover hover:text-foreground'
-  );
-
 function DirectionIcon({ direction }: { direction: StreamDirection }) {
   if (direction === 'in') return <ArrowDownLeft className="h-3.5 w-3.5 text-success" />;
   if (direction === 'out') return <ArrowUpRight className="h-3.5 w-3.5 text-info" />;
@@ -67,13 +52,11 @@ function DirectionIcon({ direction }: { direction: StreamDirection }) {
 }
 
 export default function TimelineTab() {
-  const { events, totalBytes, evicted, paused, setPaused, flush } = useStreamTimelineStore(
+  const { events, totalBytes, evicted, flush } = useStreamTimelineStore(
     useShallow((s) => ({
       events: s.events,
       totalBytes: s.totalBytes,
       evicted: s.evicted,
-      paused: s.paused,
-      setPaused: s.setPaused,
       flush: s.flush,
     }))
   );
@@ -81,7 +64,7 @@ export default function TimelineTab() {
   const [query, setQuery] = useState('');
   const deferredQuery = useDeferredValue(query);
   const [protocols, setProtocols] = useState<ReadonlySet<StreamProtocol> | null>(null);
-  const [connectionId, setConnectionId] = useState<string>('all');
+  const [connectionFilter, setConnectionId] = useState<string>('all');
   const [selectedId, setSelectedId] = useState<string | null>(null);
   const [anchorId, setAnchorId] = useState<string | null>(null);
 
@@ -108,6 +91,18 @@ export default function TimelineTab() {
     return [...map.entries()];
   }, [events]);
 
+  // A connection whose events were cleared or evicted is no longer in the menu;
+  // its filter must not keep hiding everything else.
+  const connectionId = connections.some(([id]) => id === connectionFilter)
+    ? connectionFilter
+    : 'all';
+
+  // Chips for protocols with events, plus active filters so they can be undone.
+  const chips = useMemo(
+    () => [...new Set([...connections.map(([, protocol]) => protocol), ...(protocols ?? [])])],
+    [connections, protocols]
+  );
+
   const filtered = useMemo(
     () =>
       search.ok ? filterTimeline(events, { protocols, connectionId, match: search.match }) : [],
@@ -115,6 +110,8 @@ export default function TimelineTab() {
   );
   const rendered =
     filtered.length > MAX_RENDERED_ROWS ? filtered.slice(-MAX_RENDERED_ROWS) : filtered;
+
+  const follow = useStickToBottom(rendered.at(-1)?.seq ?? 0);
 
   const anchor = anchorId ? events.find((e) => e.id === anchorId) : undefined;
   const selected = selectedId ? events.find((e) => e.id === selectedId) : undefined;
@@ -124,7 +121,8 @@ export default function TimelineTab() {
       const next = new Set(prev ?? []);
       if (next.has(p)) next.delete(p);
       else next.add(p);
-      return next.size === 0 || next.size === STREAM_PROTOCOLS.length ? null : next;
+      const everyone = chips.length > 1 && next.size === chips.length;
+      return next.size === 0 || everyone ? null : next;
     });
   };
 
@@ -140,6 +138,21 @@ export default function TimelineTab() {
       excludedEntries: 0,
     });
     toast.success(`Exported ${list.length} timeline events`);
+  };
+
+  const clearFilters = () => {
+    setQuery('');
+    setProtocols(null);
+    setConnectionId('all');
+  };
+
+  const handleCopy = async (event: StreamEvent) => {
+    try {
+      await navigator.clipboard.writeText(event.payload);
+      toast.success('Payload copied');
+    } catch {
+      toast.error('Failed to copy');
+    }
   };
 
   const renderRow = (event: StreamEvent, index: number) => {
@@ -211,17 +224,6 @@ export default function TimelineTab() {
             </div>
             <Button
               variant="ghost"
-              size="icon"
-              className={cn('h-6 w-6', paused && 'text-warning')}
-              onClick={() => setPaused(!paused)}
-              aria-label={paused ? 'Resume timeline capture' : 'Pause timeline capture'}
-              aria-pressed={paused}
-              title={paused ? 'Resume timeline capture' : 'Pause timeline capture'}
-            >
-              {paused ? <Play className="h-3 w-3" /> : <Pause className="h-3 w-3" />}
-            </Button>
-            <Button
-              variant="ghost"
               size="sm"
               className="h-6 px-2 text-sp-11"
               onClick={handleExport}
@@ -242,18 +244,23 @@ export default function TimelineTab() {
             </p>
           )}
           <div className="flex flex-wrap items-center gap-1">
-            <button type="button" onClick={() => setProtocols(null)} className={chip(!protocols)}>
+            <button
+              type="button"
+              aria-pressed={!protocols}
+              onClick={() => setProtocols(null)}
+              className={filterChip(!protocols)}
+            >
               All
             </button>
-            {STREAM_PROTOCOLS.map((p) => (
+            {chips.map((p) => (
               <button
                 key={p}
                 type="button"
                 aria-pressed={protocols?.has(p) ?? false}
                 onClick={() => toggleProtocol(p)}
-                className={chip(protocols?.has(p) ?? false)}
+                className={filterChip(protocols?.has(p) ?? false)}
               >
-                {PROTOCOL_LABELS[p]}
+                {protocolLabel(p)}
               </button>
             ))}
             <select
@@ -265,7 +272,7 @@ export default function TimelineTab() {
               <option value="all">All connections</option>
               {connections.map(([id, protocol]) => (
                 <option key={id} value={id}>
-                  {PROTOCOL_LABELS[protocol]} · {id.slice(0, 8)}
+                  {protocolLabel(protocol)} · {id.slice(0, 8)}
                 </option>
               ))}
             </select>
@@ -275,30 +282,42 @@ export default function TimelineTab() {
             </span>
           </div>
         </div>
-        <ScrollArea className="flex-1">
-          {events.length === 0 ? (
-            <div className="flex flex-col items-center justify-center py-8 px-4 text-center text-muted-foreground">
-              <Waypoints className="h-5 w-5 mb-2 text-sp-dim" />
-              <p className="text-sm font-medium">No stream events yet</p>
-              <p className="text-xs mt-1">
-                WebSocket, Socket.IO, SSE, Kafka and MQTT traffic from every open connection is
-                interleaved here in arrival order. Session-only — never persisted.
-              </p>
-            </div>
-          ) : filtered.length === 0 ? (
-            <p className="py-8 text-center text-sp-11 text-muted-foreground">No matching events</p>
-          ) : (
-            <>
-              {filtered.length > rendered.length && (
-                <p className="px-3 py-1 text-sp-11 text-sp-muted">
-                  Showing the latest {rendered.length} of {filtered.length} matches — narrow the
-                  filters or export to see all.
+        <div className="relative min-h-0 flex-1">
+          <div ref={follow.ref} onScroll={follow.onScroll} className="h-full overflow-y-auto">
+            {events.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-8 px-4 text-center text-muted-foreground">
+                <Waypoints className="h-5 w-5 mb-2 text-sp-dim" />
+                <p className="text-sm font-medium">No stream events yet</p>
+                <p className="text-xs mt-1">
+                  Every open connection's traffic in arrival order: WebSocket, Socket.IO, SSE,
+                  Kafka, MQTT, gRPC streams and GraphQL subscriptions. It lasts until you reload.
                 </p>
-              )}
-              {rendered.map(renderRow)}
-            </>
-          )}
-        </ScrollArea>
+              </div>
+            ) : filtered.length === 0 ? (
+              <div className="py-8 text-center text-sp-11 text-muted-foreground">
+                <p>No matching events</p>
+                <button
+                  type="button"
+                  className="mt-2 text-primary underline"
+                  onClick={clearFilters}
+                >
+                  Clear filters
+                </button>
+              </div>
+            ) : (
+              <>
+                {filtered.length > rendered.length && (
+                  <p className="px-3 py-1 text-sp-11 text-sp-muted">
+                    Showing the latest {rendered.length} of {filtered.length} matches — narrow the
+                    filters or export to see all.
+                  </p>
+                )}
+                {rendered.map(renderRow)}
+              </>
+            )}
+          </div>
+          <JumpToLatestPill visible={follow.showJump} onClick={follow.jumpToLatest} />
+        </div>
       </div>
 
       <div className="w-[340px] shrink-0 flex flex-col min-w-0 max-sm:h-2/5 max-sm:w-full">
@@ -306,7 +325,7 @@ export default function TimelineTab() {
           <>
             <div className="px-3 py-2 border-b border-border flex items-center gap-2 text-xs">
               <DirectionIcon direction={selected.direction} />
-              <span className="font-semibold uppercase">{PROTOCOL_LABELS[selected.protocol]}</span>
+              <span className="font-semibold uppercase">{protocolLabel(selected.protocol)}</span>
               <span className="text-muted-foreground">{formatBytes(selected.size)}</span>
               <Button
                 variant="ghost"
@@ -318,6 +337,15 @@ export default function TimelineTab() {
               >
                 <Anchor className="h-3 w-3" />
                 {anchorId === selected.id ? 'Clear anchor' : 'Set anchor'}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                className="h-6 px-2 text-sp-11"
+                onClick={() => handleCopy(selected)}
+              >
+                <Copy className="h-3 w-3" />
+                Copy
               </Button>
             </div>
             <ScrollArea className="flex-1">

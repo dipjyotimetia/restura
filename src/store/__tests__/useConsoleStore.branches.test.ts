@@ -292,10 +292,11 @@ describe('console draft conversion', () => {
         operationName: 'Op',
       })
     )!;
-    expect(JSON.parse(request.body.raw as string)).toEqual({
-      query: '{ a }',
-      variables: { x: 1 },
-      operationName: 'Op',
+    expect(request.body).toEqual({
+      type: 'graphql',
+      raw: '{ a }',
+      graphqlVariables: '{"x":1}',
+      graphqlOperationName: 'Op',
     });
   });
 

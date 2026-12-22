@@ -10,10 +10,11 @@ import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import type { StreamRunHooks } from '@/features/registry/types';
 import type { RegistryRunOptions, RegistryRunResult } from '@/features/registry/useRequestRunner';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import { mirrorStreamMessage } from '@/store/streamMirror';
 import type { GrpcRequest, GrpcResponse, Request } from '@/types';
 import { GrpcStatusCode } from '@/types';
 import { lazyGrpcInputSchema } from '../lib/grpcClient';
+import { mirrorGrpcCallToConsole } from '../lib/grpcConsoleMirror';
 
 const optionalString = (v: unknown): string | undefined => (typeof v === 'string' ? v : undefined);
 const stringArray = (v: unknown): string[] | undefined =>
@@ -56,17 +57,14 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
   // called method.
   const streamLabel = `${request.service}/${request.method}`;
   const streamConnId = `grpc-${uuidv4().slice(0, 8)}`;
-  const streamFrame = (direction: 'in' | 'out' | 'system', payload: string) =>
-    useConsoleStore.getState().addFrame({
-      timestamp: Date.now(),
+  const streamFrame = (direction: 'in' | 'out' | 'system', payload: string, error = false) =>
+    mirrorStreamMessage({
       protocol: 'grpc',
       direction,
       connectionId: streamConnId,
       label: streamLabel,
       payload,
-      // System frames are lifecycle markers, not wire payloads — leave
-      // `bytes` unset so the UI doesn't show a meaningless size for them.
-      ...(direction === 'system' ? {} : { bytes: new TextEncoder().encode(payload).length }),
+      error,
     });
 
   const hooks: StreamRunHooks = {
@@ -123,41 +121,17 @@ export async function runBuilderStream(args: RunBuilderStreamArgs): Promise<Grpc
       streamFrame('system', 'stream cancelled');
     } else {
       const description = grpcResponse.grpcStatusText || 'Stream error';
-      streamFrame('system', `stream closed — ${status} ${description}`);
+      streamFrame('system', `stream closed — ${status} ${description}`, true);
       toast.error(`gRPC Error: ${status}`, { description });
     }
 
     // One console entry per user action carrying the script output (the
     // frames above already carry the wire traffic).
-    const scriptLogs = [
-      ...(scriptResult?.preRequest?.logs ?? []),
-      ...(scriptResult?.test?.logs ?? []),
-    ];
-    const tests = (scriptResult?.test?.tests ?? []).map((t) => ({
-      name: t.name,
-      passed: t.passed,
-      ...(t.error ? { error: t.error } : {}),
-    }));
-    const sentMetadata: Record<string, string> = {};
-    for (const m of request.metadata) {
-      if (m.enabled && m.key) sentMetadata[m.key] = m.value;
-    }
-    useConsoleStore.getState().addEntry(
-      createProtocolConsoleEntry({
-        protocol: 'grpc',
-        method: streamLabel,
-        url: request.url,
-        headers: sentMetadata,
-        ...(request.message ? { body: request.message } : {}),
-        response: grpcResponse,
-        ...(scriptLogs.length > 0 && { scriptLogs }),
-        ...(tests.length > 0 && { tests }),
-      })
-    );
+    mirrorGrpcCallToConsole(request, grpcResponse, scriptResult);
     return grpcResponse;
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
-    streamFrame('system', `stream error — ${message}`);
+    streamFrame('system', `stream error — ${message}`, true);
     throw err;
   }
 }

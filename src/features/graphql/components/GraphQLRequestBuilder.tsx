@@ -14,6 +14,10 @@ import { useUnresolvedVariables } from '@/components/shared/UnresolvedVariablesC
 import { Floater, type SubTab, SubTabBar, SubTabPanel } from '@/components/ui/spatial';
 import { AuthTab } from '@/features/auth/components/AuthTab';
 import {
+  mirrorGraphQLCallToConsole,
+  mirrorSubscriptionMessage,
+} from '@/features/graphql/lib/graphqlConsoleMirror';
+import {
   GRAPHQL_SENT_BODY_OPTION,
   parseGraphQLErrors,
   parseGraphQLErrorsFromBody,
@@ -50,18 +54,24 @@ import {
   useGraphQLErrorStore,
   useOnGraphQLErrorFocus,
 } from '@/features/graphql/store/useGraphQLErrorStore';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
+import type { ProtocolScriptResult } from '@/features/registry/types';
 import { useRequestRunner } from '@/features/registry/useRequestRunner';
 import ScriptsEditor from '@/features/scripts/components/ScriptsEditor';
 import { useCleartextCredentialsGuard } from '@/hooks/useCleartextCredentialsGuard';
 import { useSendShortcut } from '@/hooks/useSendShortcut';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
 import { useActiveRequest, useActiveTab } from '@/store/selectors';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
 import { useEnvironmentStore } from '@/store/useEnvironmentStore';
 import { schemaCacheKey, useGraphQLSchemaStore } from '@/store/useGraphQLSchemaStore';
 import { useRequestStore } from '@/store/useRequestStore';
 import { useUiStore } from '@/store/useUiStore';
-import type { AuthConfig as AuthConfigType, GraphQLImportedSchema, HttpRequest } from '@/types';
+import type {
+  Response as ApiResponse,
+  AuthConfig as AuthConfigType,
+  GraphQLImportedSchema,
+  HttpRequest,
+} from '@/types';
 import {
   downloadSchemaSDL,
   prettifyQuery,
@@ -133,6 +143,7 @@ function GraphQLRequestBuilder() {
     useState<SubscriptionLogState>(emptySubscriptionLog);
   const [isSubscribed, setIsSubscribed] = useState(false);
   const subscriptionClientRef = useRef<GraphQLSubscriptionClient | null>(null);
+  const recordCancelRef = useRef<(() => void) | null>(null);
   // The subscription belongs to the tab that opened it: tear it down (and drop
   // its log) when the active tab changes and when the builder unmounts.
   // biome-ignore lint/correctness/useExhaustiveDependencies: re-run (tear down) on every tab switch.
@@ -241,6 +252,10 @@ function GraphQLRequestBuilder() {
       stripOnOriginChange: handshake.stripOnOriginChange,
     });
     subscriptionClientRef.current = client;
+    const consoleId = `graphql-${uuidv4().slice(0, 8)}`;
+    const recordMessage = (msg: Parameters<typeof mirrorSubscriptionMessage>[3]) =>
+      mirrorSubscriptionMessage(consoleId, operationName, httpRequest.url, msg);
+    recordCancelRef.current = () => recordMessage({ type: 'cancelled', timestamp: Date.now() });
 
     client.connect({
       url: resolvedUrl,
@@ -254,6 +269,7 @@ function GraphQLRequestBuilder() {
       onMessage: (msg) => {
         if (subscriptionClientRef.current !== client) return;
         setSubscriptionLog((prev) => appendSubscriptionLog(prev, msg));
+        recordMessage(msg);
         const nextErrors = msg.type === 'data' ? parseGraphQLErrors(msg.payload) : [];
         if (originTabId && nextErrors.length > 0) {
           useGraphQLErrorStore.getState().publish(originTabId, query, nextErrors);
@@ -277,6 +293,7 @@ function GraphQLRequestBuilder() {
   };
 
   const handleUnsubscribe = () => {
+    if (subscriptionClientRef.current) recordCancelRef.current?.();
     subscriptionClientRef.current?.disconnect();
     subscriptionClientRef.current = null;
     setIsSubscribed(false);
@@ -309,8 +326,18 @@ function GraphQLRequestBuilder() {
       return;
     }
     const wireRequest = wire.request;
-    const wireHeaders = wireRequest.headers;
-    const wireBody = JSON.stringify(envelope);
+    let sentUrl: string | undefined;
+    const recordCall = (response: ApiResponse, scripts?: ProtocolScriptResult) =>
+      mirrorGraphQLCallToConsole({
+        request: wireRequest,
+        body: JSON.stringify(envelope),
+        query,
+        variables: parsedVariables,
+        operationName,
+        response,
+        sentUrl,
+        scripts,
+      });
 
     setLoading(true, originTabId);
     setScriptResultForTab(originTabId, null);
@@ -335,47 +362,16 @@ function GraphQLRequestBuilder() {
       let sentBody: string | undefined;
       const { response, scriptResult: runScripts } = await runViaRegistry(wireRequest, 'graphql', {
         protocolOptions: {
-          [GRAPHQL_SENT_BODY_OPTION]: (body: string) => {
+          [GRAPHQL_SENT_BODY_OPTION]: (body: string, url?: string) => {
             sentBody = body;
+            sentUrl = url;
           },
         },
         ...(stream ? { stream } : {}),
       });
       setCurrentResponseForTab(originTabId, response);
 
-      // Mirror interactive GraphQL sends into the unified console (previously
-      // only collection runs landed there).
-      const sentHeaders: Record<string, string> = {};
-      for (const h of wireHeaders) if (h.enabled && h.key) sentHeaders[h.key] = h.value;
-      const consoleLogs = [
-        ...(runScripts?.preRequest?.logs ?? []),
-        ...(runScripts?.test?.logs ?? []),
-      ];
-      const consoleTests = (runScripts?.test?.tests ?? []).map((t) => ({
-        name: t.name,
-        passed: t.passed,
-        ...(t.error ? { error: t.error } : {}),
-      }));
-      useConsoleStore.getState().addEntry(
-        createProtocolConsoleEntry({
-          protocol: 'graphql',
-          method: wire.method,
-          url: wireRequest.url,
-          headers: sentHeaders,
-          body: wireBody,
-          response,
-          ...(consoleLogs.length > 0 && { scriptLogs: consoleLogs }),
-          ...(consoleTests.length > 0 && { tests: consoleTests }),
-          nativeDraft: {
-            kind: 'graphql',
-            credentialsOmitted: true,
-            url: wireRequest.url,
-            headers: sentHeaders,
-            query,
-            variables: JSON.stringify(parsedVariables),
-          },
-        })
-      );
+      recordCall(response, runScripts);
 
       // Locations index into the sent `query` → editor markers; the response
       // panel's Errors tab lists every entry with click-through.
@@ -401,7 +397,7 @@ function GraphQLRequestBuilder() {
         const errorMessage = error instanceof Error ? error.message : 'Request failed';
         // Replace the previous response so it is not mistaken for this send's
         // (the runner already surfaced any pre-request script output).
-        setCurrentResponseForTab(originTabId, {
+        const errorResponse: ApiResponse = {
           id: uuidv4(),
           requestId: httpRequest.id,
           status: 0,
@@ -411,7 +407,9 @@ function GraphQLRequestBuilder() {
           size: new Blob([errorMessage]).size,
           time: Date.now() - startedAt,
           timestamp: Date.now(),
-        });
+        };
+        setCurrentResponseForTab(originTabId, errorResponse);
+        recordCall(errorResponse, scriptOutcomeOf(error)?.scriptResult);
         toast.error('Request failed', { description: errorMessage });
       }
     } finally {

@@ -1,25 +1,24 @@
-import { checkHttpMethod } from '@shared/protocol/http-method';
 import { v4 as uuidv4 } from 'uuid';
 import { create } from 'zustand';
 import { type PersistOptions, persist } from 'zustand/middleware';
-import { escapeShell, shellMethodWord } from '@/lib/shared/codeGenerators/types';
-import {
-  isConsoleCredentialHeader,
-  sanitizeConsoleEntry,
-  sanitizeConsoleFrame,
-  sanitizeConsoleUrl,
-} from '@/lib/shared/console-sanitization';
+import { sanitizeConsoleEntry, sanitizeConsoleFrame } from '@/lib/shared/console-sanitization';
 import { debouncedStorage } from '@/lib/shared/debouncedStorage';
 import { createPersistedStore } from '@/lib/shared/persistence/createPersistedStore';
 import { ConsoleEntrySchema } from '@/lib/shared/store-validators';
 import { truncateForPersist as truncate } from '@/lib/shared/utils';
-import type {
-  Response as ApiResponse,
-  GrpcRequest,
-  HttpMethod,
-  HttpRequest,
-  RequestBody,
-} from '@/types';
+import type { Response as ApiResponse, BodyType, GrpcMethodType, HttpRequest } from '@/types';
+
+export {
+  CONSOLE_PROTOCOL_ACTIONS,
+  diskEntryToHttpRequest,
+  entryToCodeRequest,
+  entryToCurl,
+  entryToGraphqlRequest,
+  entryToGrpcRequest,
+  entryToHttpRequest,
+  getConsoleEntryActions,
+  isHttpExportCompatible,
+} from './consoleDrafts';
 
 export type ConsoleProtocol =
   'http' | 'grpc' | 'graphql' | 'mcp' | 'sse' | 'websocket' | 'kafka' | 'mqtt' | 'socketio';
@@ -38,6 +37,12 @@ export interface ConsoleTest {
   error?: string;
 }
 
+export interface ConsoleFormField {
+  name: string;
+  value: string;
+  fileName?: string;
+}
+
 export interface ConsoleEntry {
   id: string;
   timestamp: number;
@@ -47,6 +52,10 @@ export interface ConsoleEntry {
     url: string;
     headers: Record<string, string>;
     body?: string;
+    /** Editor body type, so a form or binary body reopens as what it was. */
+    bodyType?: BodyType;
+    /** Multipart fields. A file part keeps its name only, never its bytes. */
+    formData?: ConsoleFormField[];
   };
   /**
    * `request.url` with `{{variables}}` substituted, i.e. what actually went
@@ -101,6 +110,8 @@ export type ConsoleNativeDraft =
       method: string;
       message: string;
       metadata: Record<string, string>;
+      /** Absent on entries captured before streams had a draft: those are unary. */
+      methodType?: GrpcMethodType;
     }
   | {
       kind: 'mcp';
@@ -112,7 +123,8 @@ export type ConsoleNativeDraft =
       params?: string;
     };
 
-export type FrameProtocol = 'websocket' | 'socketio' | 'kafka' | 'mqtt' | 'sse' | 'grpc';
+export type FrameProtocol =
+  'websocket' | 'socketio' | 'kafka' | 'mqtt' | 'sse' | 'grpc' | 'graphql';
 export type FrameDirection = 'in' | 'out' | 'system';
 
 export interface ConsoleFrame {
@@ -162,34 +174,6 @@ const LIVE_BODY_LIMIT = 5 * 1024 * 1024;
 
 export type ConsoleTabId = 'network' | 'scripts' | 'frames' | 'timeline' | 'disk';
 
-/** Explicit console action policy. Frames are evidence only and never replayable. */
-export const CONSOLE_PROTOCOL_ACTIONS: Record<
-  ConsoleProtocol,
-  { openNativeDraft: boolean; copyCode: boolean; exportHttp: boolean }
-> = {
-  http: { openNativeDraft: true, copyCode: true, exportHttp: true },
-  graphql: { openNativeDraft: true, copyCode: true, exportHttp: true },
-  grpc: { openNativeDraft: true, copyCode: false, exportHttp: false },
-  mcp: { openNativeDraft: true, copyCode: false, exportHttp: false },
-  sse: { openNativeDraft: false, copyCode: false, exportHttp: false },
-  websocket: { openNativeDraft: false, copyCode: false, exportHttp: false },
-  socketio: { openNativeDraft: false, copyCode: false, exportHttp: false },
-  kafka: { openNativeDraft: false, copyCode: false, exportHttp: false },
-  mqtt: { openNativeDraft: false, copyCode: false, exportHttp: false },
-};
-
-export function getConsoleEntryActions(entry: ConsoleEntry): {
-  openNativeDraft: boolean;
-  copyCode: boolean;
-  exportHttp: boolean;
-} {
-  const actions = CONSOLE_PROTOCOL_ACTIONS[entry.protocol ?? 'http'];
-  return {
-    ...actions,
-    openNativeDraft: actions.openNativeDraft && entry.nativeDraft !== undefined,
-  };
-}
-
 interface ConsoleState {
   entries: ConsoleEntry[];
   frames: ConsoleFrame[];
@@ -218,6 +202,8 @@ interface ConsoleState {
   /** Batch append — one store update for many frames (high-throughput streams). */
   addFrames: (frames: Array<Omit<ConsoleFrame, 'id'>>) => void;
   clearFrames: () => void;
+  /** Drop one entry's captured script logs and test results; the entry stays. */
+  clearScriptOutput: (id: string) => void;
   selectEntry: (id: string | null) => void;
   setExpanded: (expanded: boolean) => void;
   setPanelHeight: (height: number) => void;
@@ -432,6 +418,15 @@ export const useConsoleStore = create<ConsoleState>()(
 
       clearFrames: () => set({ frames: [] }),
 
+      clearScriptOutput: (id) =>
+        set((state) => ({
+          entries: state.entries.map((entry) => {
+            if (entry.id !== id) return entry;
+            const { scriptLogs: _logs, tests: _tests, ...rest } = entry;
+            return rest;
+          }),
+        })),
+
       selectEntry: (id) => set({ selectedEntryId: id }),
 
       setExpanded: (expanded) => set({ isExpanded: expanded }),
@@ -502,6 +497,16 @@ export interface ConsoleEntryExtra {
   /** See `ConsoleEntry.resolvedUrl`. */
   resolvedUrl?: string;
   source?: ConsoleEntry['source'];
+  /** The body as captured for display (see `captureRequestBody`); replaces `request.body.raw`. */
+  body?: CapturedRequestBody;
+}
+
+export interface CapturedRequestBody {
+  text?: string;
+  type?: BodyType;
+  formData?: ConsoleFormField[];
+  /** Sent by the proxy for this body when the request names none itself. */
+  contentType?: string;
 }
 
 // Helper to create console entry from request/response
@@ -514,16 +519,28 @@ export function createConsoleEntry(
   protocol: ConsoleProtocol = 'http',
   extra?: ConsoleEntryExtra
 ): Omit<ConsoleEntry, 'id'> {
-  const body = request.body.type !== 'none' ? request.body.raw : undefined;
-  const requestSize = extra?.requestSize ?? estimateRequestSize(sentHeaders, body);
+  const captured = extra?.body;
+  const body = captured
+    ? captured.text
+    : request.body.type !== 'none'
+      ? request.body.raw
+      : undefined;
+  // Shown as sent. The draft leaves it out: the editor derives it from the body type.
+  const headers =
+    captured?.contentType && !Object.keys(sentHeaders).some((k) => /^content-type$/i.test(k))
+      ? { ...sentHeaders, 'Content-Type': captured.contentType }
+      : sentHeaders;
+  const requestSize = extra?.requestSize ?? estimateRequestSize(headers, body);
   return {
     timestamp: Date.now(),
     protocol,
     request: {
       method: request.method,
       url: request.url,
-      headers: sentHeaders,
+      headers,
       ...(body !== undefined && { body }),
+      ...(captured?.type !== undefined && { bodyType: captured.type }),
+      ...(captured?.formData !== undefined && { formData: captured.formData }),
     },
     response,
     requestSize,
@@ -584,143 +601,8 @@ export function createProtocolConsoleEntry(args: {
     ...(args.extra?.runId !== undefined && { runId: args.extra.runId }),
     ...(args.extra?.runLabel !== undefined && { runLabel: args.extra.runLabel }),
     ...(args.extra?.iteration !== undefined && { iteration: args.extra.iteration }),
+    ...(args.extra?.resolvedUrl !== undefined && { resolvedUrl: args.extra.resolvedUrl }),
     source: args.extra?.source ?? { protocol: args.protocol },
     ...(args.nativeDraft !== undefined && { nativeDraft: args.nativeDraft }),
   };
-}
-
-/**
- * Reconstruct a credential-free HTTP editor draft. Only native HTTP evidence
- * is convertible; other protocols must stay in their own editor shape.
- */
-export function entryToHttpRequest(entry: ConsoleEntry): HttpRequest | null {
-  if (entry.nativeDraft?.kind !== 'http') return null;
-  return shapeToHttpRequest(
-    entry.nativeDraft.method,
-    entry.nativeDraft.url,
-    entry.nativeDraft.headers,
-    entry.nativeDraft.body
-  );
-}
-
-/** Reconstruct a GraphQL editor request without downgrading it to an HTTP tab. */
-export function entryToGraphqlRequest(entry: ConsoleEntry): HttpRequest | null {
-  const draft = entry.nativeDraft;
-  if (draft?.kind !== 'graphql') return null;
-  let variables: unknown = {};
-  try {
-    variables = JSON.parse(draft.variables);
-  } catch {
-    // Keep malformed captured variables inspectable; the GraphQL editor will
-    // surface validation instead of silently changing the evidence.
-    variables = draft.variables;
-  }
-  return {
-    ...shapeToHttpRequest('POST', draft.url, draft.headers, undefined),
-    name: 'Console GraphQL Draft',
-    body: {
-      type: 'graphql',
-      raw: JSON.stringify({
-        query: draft.query,
-        variables,
-        ...(draft.operationName !== undefined && { operationName: draft.operationName }),
-      }),
-    },
-  };
-}
-
-/** gRPC drafts deliberately include no descriptors: discovery/upload is still required before send. */
-export function entryToGrpcRequest(entry: ConsoleEntry): GrpcRequest | null {
-  const draft = entry.nativeDraft;
-  if (draft?.kind !== 'grpc') return null;
-  return {
-    id: uuidv4(),
-    name: 'Console gRPC Draft',
-    type: 'grpc',
-    methodType: 'unary',
-    url: draft.url,
-    service: draft.service,
-    method: draft.method,
-    metadata: Object.entries(draft.metadata).map(([key, value]) => ({
-      id: uuidv4(),
-      key,
-      value,
-      enabled: true,
-    })),
-    message: draft.message,
-    auth: { type: 'none' },
-  };
-}
-
-export function isHttpExportCompatible(entry: ConsoleEntry): boolean {
-  return getConsoleEntryActions(entry).exportHttp;
-}
-
-/**
- * Same conversion, lighter input — used by the disk log tab, which only knows
- * method + URL (Electron's file-backed log records no headers or bodies).
- */
-export function diskEntryToHttpRequest(method: string, url: string): HttpRequest {
-  return shapeToHttpRequest(method, sanitizeConsoleUrl(url), {}, undefined);
-}
-
-function shapeToHttpRequest(
-  method: string,
-  url: string,
-  headers: Record<string, string>,
-  rawBody: string | undefined
-): HttpRequest {
-  const headerList = Object.entries(headers).map(([key, value]) => ({
-    id: uuidv4(),
-    key,
-    value,
-    enabled: true,
-  }));
-  let body: RequestBody = { type: 'none' };
-  if (rawBody) {
-    const trimmed = rawBody.trim();
-    const looksJson = trimmed.startsWith('{') || trimmed.startsWith('[');
-    body = { type: looksJson ? 'json' : 'text', raw: rawBody };
-  }
-  // A captured/disk-log method is untrusted text: normalise it when it is a
-  // sendable method token. Otherwise keep it as captured so the wire policy
-  // refuses it visibly on send, rather than silently rewriting it to GET
-  // (which would send a different request than the one recorded).
-  const checked = checkHttpMethod(method);
-  const httpMethod: HttpMethod = checked.ok ? checked.method : method.trim() || 'GET';
-  return {
-    id: uuidv4(),
-    name: `${httpMethod} ${url}`,
-    type: 'http',
-    method: httpMethod,
-    url,
-    headers: headerList,
-    params: [],
-    body,
-    auth: { type: 'none' },
-  };
-}
-
-/**
- * Build a `curl` command equivalent to a captured console entry. Used by the
- * entry "Copy as cURL" action; intentionally tighter than the full
- * `codeGenerators/curl.ts` (which needs resolved env vars and settings — a
- * ConsoleEntry already holds the resolved request as it went on the wire).
- */
-export function entryToCurl(entry: ConsoleEntry): string {
-  if (!isHttpExportCompatible(entry)) return '';
-  const safe = sanitizeConsoleEntry(entry);
-  // A curl command needs the real URL — `entry.request.url` may still be an
-  // unresolved `{{var}}` template.
-  const url = safe.resolvedUrl ?? safe.request.url;
-  const parts = [`curl -X ${shellMethodWord(safe.request.method)} ${escapeShell(url)}`];
-  for (const [key, value] of Object.entries(safe.request.headers)) {
-    if (isConsoleCredentialHeader(key)) continue;
-    parts.push(`-H ${escapeShell(`${key}: ${value}`)}`);
-  }
-  if (safe.request.body) {
-    // `-d @file` reads a file; `--data-raw` sends the body verbatim.
-    parts.push(`--data-raw ${escapeShell(safe.request.body)}`);
-  }
-  return parts.join(' \\\n  ');
 }

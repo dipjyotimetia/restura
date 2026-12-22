@@ -135,6 +135,7 @@ describe('capability registry shape', () => {
         "storage.osKeychain",
         "storage.encryptedLocal",
         "storage.externalSecrets",
+        "console.diskLog",
         "native.shell",
         "native.notifications",
         "native.tray",

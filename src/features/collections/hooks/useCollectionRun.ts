@@ -1,11 +1,13 @@
 import type { ResponseRetentionMode } from '@shared/collection-run/evidence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
+import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
+import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import {
   type ConsoleLog,
-  type ConsoleProtocol,
   type ConsoleTest,
+  createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
 import type { Collection } from '@/types';
@@ -39,12 +41,11 @@ export { buildBaseVars, type RunVariables } from '../lib/runVariables';
 /** Mirror a finished runner request into the Console, tagged by run. */
 function pushConsoleEntry(info: RequestCompleteInfo): void {
   if (!info.response) return; // skipped / never-ran requests don't get a network entry
-  const req = info.request;
+  const { request, response } = info;
   const headers: Record<string, string> = {};
-  if ('headers' in req && Array.isArray(req.headers)) {
-    for (const h of req.headers) if (h.enabled && h.key) headers[h.key] = h.value;
-  }
-  const body = req.type === 'http' && req.body.type !== 'none' ? req.body.raw : undefined;
+  const rows =
+    'headers' in request ? request.headers : 'metadata' in request ? request.metadata : [];
+  for (const row of rows ?? []) if (row.enabled && row.key) headers[row.key] = row.value;
 
   const logs: ConsoleLog[] = [
     ...(info.scripts?.preRequest?.logs ?? []),
@@ -55,23 +56,40 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
     passed: a.passed,
     ...(a.error ? { error: a.error } : {}),
   }));
-
-  useConsoleStore.getState().addEntry({
-    timestamp: Date.now(),
-    protocol: req.type as ConsoleProtocol,
-    request: {
-      method: req.type === 'http' ? req.method : req.type.toUpperCase(),
-      url: 'url' in req ? req.url : '',
-      headers,
-      ...(body !== undefined && { body }),
-    },
-    response: info.response,
-    ...(logs.length > 0 && { scriptLogs: logs }),
-    ...(tests.length > 0 && { tests }),
+  const run = {
     runId: info.runId,
     runLabel: info.scopeName,
     iteration: info.result.iteration,
-  });
+  };
+
+  if (request.type === 'http') {
+    const entry = httpConsoleEntry({
+      request,
+      response,
+      evidence: { url: buildDisplayUrl(request.url, request.params), headers },
+      logs,
+      tests,
+      extra: run,
+    });
+    useConsoleStore.getState().addEntry(entry);
+    return;
+  }
+  useConsoleStore.getState().addEntry(
+    createProtocolConsoleEntry({
+      protocol: request.type,
+      method:
+        request.type === 'grpc'
+          ? `${request.service}/${request.method}`
+          : request.type.toUpperCase(),
+      url: 'url' in request ? request.url : '',
+      headers,
+      ...(request.type === 'grpc' && request.message ? { body: request.message } : {}),
+      response,
+      ...(logs.length > 0 && { scriptLogs: logs }),
+      ...(tests.length > 0 && { tests }),
+      extra: run,
+    })
+  );
 }
 
 /**

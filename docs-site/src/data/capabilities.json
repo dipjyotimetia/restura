@@ -774,6 +774,14 @@
       "notes": "Desktop resolves references in the main process from profiles under Settings → Keychain secrets (identity locations only; provider credentials stay with the provider SDK). The CLI resolves them with --external-secrets-config; web has no resolver"
     },
     {
+      "name": "console.diskLog",
+      "area": "console",
+      "label": "Persistent request log on disk (console Disk tab)",
+      "web": false,
+      "desktop": true,
+      "notes": "The main process records method, URL without its query, status and timing"
+    },
+    {
       "name": "native.shell",
       "area": "native",
       "label": "Native shell.openExternal",

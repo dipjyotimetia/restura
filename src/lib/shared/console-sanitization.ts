@@ -65,6 +65,38 @@ export function sanitizeConsoleText(value: string): string {
 
 const ENCODED_REDACTED = encodeURIComponent(CONSOLE_REDACTED);
 
+/** `a=1&password=x` → secret-looking fields masked, every other byte as captured. */
+function sanitizeFormText(value: string): string {
+  const masked = value
+    .split('&')
+    .map((pair) => {
+      const eq = pair.indexOf('=');
+      if (eq < 0) return pair;
+      const [name = ''] = new URLSearchParams(pair).keys();
+      return isCredentialQueryParam(name) ? `${pair.slice(0, eq)}=${ENCODED_REDACTED}` : pair;
+    })
+    .join('&');
+  return sanitizeConsoleText(masked);
+}
+
+function sanitizeRequestBody(request: ConsoleEntry['request']): Partial<ConsoleEntry['request']> {
+  const { body, bodyType, formData } = request;
+  return {
+    ...(body !== undefined && {
+      body:
+        bodyType === 'x-www-form-urlencoded' ? sanitizeFormText(body) : sanitizeConsoleText(body),
+    }),
+    ...(formData && {
+      formData: formData.map((field) => ({
+        ...field,
+        value: isCredentialQueryParam(field.name)
+          ? CONSOLE_REDACTED
+          : sanitizeConsoleText(field.value),
+      })),
+    }),
+  };
+}
+
 /** An absolute URL with a host. `user:pw@host` parses as scheme `user:` with neither. */
 function isHostUrl(value: string): boolean {
   try {
@@ -140,15 +172,19 @@ export function sanitizeConsoleHeaders<T extends Record<string, string | string[
   ) as T;
 }
 
-function sanitizeDraft(draft: ConsoleNativeDraft | undefined): ConsoleNativeDraft | undefined {
+function sanitizeDraft(
+  draft: ConsoleNativeDraft | undefined,
+  request: ConsoleEntry['request']
+): ConsoleNativeDraft | undefined {
   if (!draft) return undefined;
+  const { formData: _fields, ...textRequest } = request;
   switch (draft.kind) {
     case 'http':
       return {
         ...draft,
         url: sanitizeConsoleUrl(draft.url),
         headers: sanitizeConsoleHeaders(draft.headers),
-        ...(draft.body !== undefined && { body: sanitizeConsoleText(draft.body) }),
+        ...(draft.body !== undefined && sanitizeRequestBody({ ...textRequest, body: draft.body })),
       };
     case 'graphql':
       return {
@@ -183,14 +219,14 @@ function sanitizeDraft(draft: ConsoleNativeDraft | undefined): ConsoleNativeDraf
 
 /** The one-way console trust boundary. Call before any entry reaches state or persistence. */
 export function sanitizeConsoleEntry(entry: Omit<ConsoleEntry, 'id'>): Omit<ConsoleEntry, 'id'> {
-  const nativeDraft = sanitizeDraft(entry.nativeDraft);
+  const nativeDraft = sanitizeDraft(entry.nativeDraft, entry.request);
   return {
     ...entry,
     request: {
       ...entry.request,
       url: sanitizeConsoleUrl(entry.request.url),
       headers: sanitizeConsoleHeaders(entry.request.headers),
-      ...(entry.request.body !== undefined && { body: sanitizeConsoleText(entry.request.body) }),
+      ...sanitizeRequestBody(entry.request),
     },
     ...(entry.resolvedUrl !== undefined && { resolvedUrl: sanitizeConsoleUrl(entry.resolvedUrl) }),
     response: {

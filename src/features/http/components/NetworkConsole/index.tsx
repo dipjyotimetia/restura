@@ -28,42 +28,44 @@ import { Switch } from '@/components/ui/switch';
 import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 import { usePhoneWorkspace } from '@/hooks/useNarrowWorkspace';
+import { hasCapability } from '@/lib/shared/capabilityHere';
 import { buildExportFile, downloadExportFile } from '@/lib/shared/console-export';
 import { filterEntries } from '@/lib/shared/console-filter';
 import { lazyComponent } from '@/lib/shared/lazyComponent';
-import { isElectron } from '@/lib/shared/platform';
 import { shortcutHint } from '@/lib/shared/shortcuts';
 import { cn } from '@/lib/shared/utils';
 import type { ConsoleLog, ConsoleTabId, ConsoleTest } from '@/store/useConsoleStore';
 import { useConsoleStore } from '@/store/useConsoleStore';
 import { useStreamTimelineStore } from '@/store/useStreamTimelineStore';
-import FramesTab from './FramesTab';
 import NetworkTab from './NetworkTab';
 import ScriptsTab from './ScriptsTab';
+import { shownScriptOutput } from './scriptOutput';
 
 const CLEAR_LABELS: Record<ConsoleTabId, string> = {
   network: 'network logs',
   frames: 'frames',
   timeline: 'timeline',
   disk: 'disk log',
-  scripts: 'console',
+  scripts: 'script output',
 };
 
-// Disk tab is Electron-only — lazy so the web bundle never imports it.
-const DiskTab = lazyComponent(
-  () => import('./DiskTab'),
+const EXPORT_FORMATS = [
+  { format: 'har', label: 'HAR 1.2 (.har)' },
+  { format: 'ndjson', label: 'NDJSON (.ndjson)' },
+  { format: 'curl', label: 'cURL batch (.sh)' },
+] as const;
+
+const TAB_LOADING = (
   <div className="h-full flex items-center justify-center text-muted-foreground text-xs">
     Loading…
   </div>
 );
 
-// Loaded when the tab is first opened, keeping it out of the entry chunk.
-const TimelineTab = lazyComponent(
-  () => import('./TimelineTab'),
-  <div className="h-full flex items-center justify-center text-muted-foreground text-xs">
-    Loading…
-  </div>
-);
+// Loaded when a tab is first opened, keeping them out of the entry chunk. The
+// Disk tab is desktop-only, so the web app never fetches it.
+const DiskTab = lazyComponent(() => import('./DiskTab'), TAB_LOADING);
+const FramesTab = lazyComponent(() => import('./FramesTab'), TAB_LOADING);
+const TimelineTab = lazyComponent(() => import('./TimelineTab'), TAB_LOADING);
 
 // Vertical space reserved for app chrome (top bar, tab strip, status bar) plus
 // a minimum usable request/response workspace. The console may not grow past
@@ -101,7 +103,8 @@ export default function NetworkConsole({
     entries,
     isExpanded,
     panelHeight,
-    activeTab,
+    activeTab: storedTab,
+    selectedEntryId,
     preserveOnSend,
     captureEnabled,
     searchFilter,
@@ -115,12 +118,14 @@ export default function NetworkConsole({
     setCaptureEnabled,
     clearEntries,
     clearFrames,
+    clearScriptOutput,
   } = useConsoleStore(
     useShallow((s) => ({
       entries: s.entries,
       isExpanded: s.isExpanded,
       panelHeight: s.panelHeight,
       activeTab: s.activeTab,
+      selectedEntryId: s.selectedEntryId,
       preserveOnSend: s.preserveOnSend,
       captureEnabled: s.captureEnabled,
       searchFilter: s.searchFilter,
@@ -134,7 +139,16 @@ export default function NetworkConsole({
       setCaptureEnabled: s.setCaptureEnabled,
       clearEntries: s.clearEntries,
       clearFrames: s.clearFrames,
+      clearScriptOutput: s.clearScriptOutput,
     }))
+  );
+
+  const showDiskTab = hasCapability('console.diskLog');
+  // The tab is persisted; a stored Disk tab means nothing outside the desktop app.
+  const activeTab = storedTab === 'disk' && !showDiskTab ? 'network' : storedTab;
+  const scripts = useMemo(
+    () => shownScriptOutput(entries, selectedEntryId, { logs: scriptLogs, tests: tests ?? [] }),
+    [entries, selectedEntryId, scriptLogs, tests]
   );
 
   const isPhone = usePhoneWorkspace();
@@ -197,7 +211,9 @@ export default function NetworkConsole({
     } else if (activeTab === 'timeline') {
       clearTimeline();
     } else {
+      // The same output lives in two places: the request tab and the captured entry.
       onClearScripts?.();
+      if (scripts.entry) clearScriptOutput(scripts.entry.id);
     }
   };
 
@@ -205,7 +221,7 @@ export default function NetworkConsole({
     (activeTab === 'network' && entries.length === 0) ||
     (activeTab === 'frames' && framesCount === 0) ||
     (activeTab === 'timeline' && timelineCount === 0) ||
-    (activeTab === 'scripts' && scriptLogs.length === 0 && (!tests || tests.length === 0));
+    (activeTab === 'scripts' && scripts.logs.length === 0 && scripts.tests.length === 0);
 
   // Filtered set mirrors what NetworkTab currently shows. Computed here too so
   // the export menu — which lives in the panel header, not inside NetworkTab —
@@ -233,7 +249,15 @@ export default function NetworkConsole({
       return;
     }
     // Read frames at export time: subscribing would re-render the console per frame.
-    const file = buildExportFile(format, list, useConsoleStore.getState().frames);
+    // Frames carry no entry filter, so a filtered export leaves them out.
+    const frames = scope === 'filtered' ? [] : useConsoleStore.getState().frames;
+    const file = buildExportFile(format, list, frames);
+    if (file.excludedEntries === list.length) {
+      toast.error('Nothing to export in this format', {
+        description: 'HAR and cURL hold HTTP and GraphQL requests only. Use NDJSON instead.',
+      });
+      return;
+    }
     downloadExportFile(file);
     toast.success(
       `Exported ${list.length - file.excludedEntries} ${scope === 'filtered' ? 'filtered ' : ''}entries to ${file.filename}` +
@@ -241,16 +265,15 @@ export default function NetworkConsole({
     );
   };
 
-  const passedTests = tests?.filter((t) => t.passed).length ?? 0;
-  const failedTests = (tests?.length ?? 0) - passedTests;
-  const showDiskTab = isElectron();
+  const passedTests = scripts.tests.filter((t) => t.passed).length;
+  const failedTests = scripts.tests.length - passedTests;
 
   const renderActiveTab = () => {
     if (activeTab === 'network') return <NetworkTab />;
     if (activeTab === 'frames') return <FramesTab />;
     if (activeTab === 'timeline') return <TimelineTab />;
-    if (activeTab === 'disk' && showDiskTab) return <DiskTab />;
-    return <ScriptsTab logs={scriptLogs} {...(tests !== undefined && { tests })} />;
+    if (activeTab === 'disk') return <DiskTab />;
+    return <ScriptsTab output={scripts} />;
   };
 
   return (
@@ -293,10 +316,7 @@ export default function NetworkConsole({
           <div className="flex items-center gap-3">
             <span className="sp-label select-none">Console</span>
             {isExpanded && (
-              <Tabs
-                value={activeTab === 'disk' && !showDiskTab ? 'network' : activeTab}
-                onValueChange={(v) => setActiveTab(v as ConsoleTabId)}
-              >
+              <Tabs value={activeTab} onValueChange={(v) => setActiveTab(v as ConsoleTabId)}>
                 <TabsList className="h-8 rounded-sp-btn p-0.5">
                   <TabsTrigger value="network" className="text-sp-11 px-2 rounded-sp-chip">
                     <Network className="h-3 w-3" />
@@ -334,14 +354,14 @@ export default function NetworkConsole({
                   <TabsTrigger value="scripts" className="text-sp-11 px-2 rounded-sp-chip">
                     <Terminal className="h-3 w-3" />
                     Scripts
-                    {(scriptLogs.length > 0 || (tests && tests.length > 0)) && (
+                    {(scripts.logs.length > 0 || scripts.tests.length > 0) && (
                       <span className="flex items-center gap-1">
-                        {scriptLogs.length > 0 && (
+                        {scripts.logs.length > 0 && (
                           <Badge variant="secondary" className="text-sp-11 h-4 px-1">
-                            {scriptLogs.length}
+                            {scripts.logs.length}
                           </Badge>
                         )}
-                        {tests && tests.length > 0 && (
+                        {scripts.tests.length > 0 && (
                           <Badge
                             variant="outline"
                             className={cn(
@@ -351,7 +371,7 @@ export default function NetworkConsole({
                                 : 'bg-success/10 text-success border-success/30'
                             )}
                           >
-                            {passedTests}/{tests.length}
+                            {passedTests}/{scripts.tests.length}
                           </Badge>
                         )}
                       </span>
@@ -388,7 +408,7 @@ export default function NetworkConsole({
                 <TooltipContent>
                   <p>
                     {captureEnabled
-                      ? 'Pause capture — new entries and frames are dropped while paused'
+                      ? 'Pause capture. While paused, new requests, frames and timeline events are dropped.'
                       : 'Resume capture'}
                   </p>
                 </TooltipContent>
@@ -436,46 +456,34 @@ export default function NetworkConsole({
                     Export all ({entries.length})
                   </DropdownMenuLabel>
                   <DropdownMenuSeparator />
-                  <DropdownMenuItem onClick={() => handleExport('har', 'all')}>
-                    HAR 1.2 (.har)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport('ndjson', 'all')}>
-                    NDJSON (.ndjson)
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onClick={() => handleExport('curl', 'all')}>
-                    cURL batch (.sh)
-                  </DropdownMenuItem>
+                  {EXPORT_FORMATS.map(({ format, label }) => (
+                    <DropdownMenuItem key={format} onClick={() => handleExport(format, 'all')}>
+                      {label}
+                    </DropdownMenuItem>
+                  ))}
                   {filtersActive && (
                     <>
                       <DropdownMenuSeparator />
                       <DropdownMenuLabel className="text-sp-11">
                         Export filtered ({filteredEntries.length})
                       </DropdownMenuLabel>
-                      <DropdownMenuItem
-                        disabled={filteredEntries.length === 0}
-                        onClick={() => handleExport('har', 'filtered')}
-                      >
-                        HAR 1.2 (.har)
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={filteredEntries.length === 0}
-                        onClick={() => handleExport('ndjson', 'filtered')}
-                      >
-                        NDJSON (.ndjson)
-                      </DropdownMenuItem>
-                      <DropdownMenuItem
-                        disabled={filteredEntries.length === 0}
-                        onClick={() => handleExport('curl', 'filtered')}
-                      >
-                        cURL batch (.sh)
-                      </DropdownMenuItem>
+                      {EXPORT_FORMATS.map(({ format, label }) => (
+                        <DropdownMenuItem
+                          key={format}
+                          disabled={filteredEntries.length === 0}
+                          onClick={() => handleExport(format, 'filtered')}
+                        >
+                          {label}
+                        </DropdownMenuItem>
+                      ))}
                     </>
                   )}
                 </DropdownMenuContent>
               </DropdownMenu>
             )}
 
-            {isExpanded && (
+            {/* The Disk tab clears its file itself, next to its reload button. */}
+            {isExpanded && activeTab !== 'disk' && (
               <Tooltip>
                 <TooltipTrigger asChild>
                   <Button

@@ -27,6 +27,9 @@ export function mirrorMcpCallToConsole({
   requestId,
   request,
 }: McpConsoleCall): void {
+  // A tool can fail inside a successful JSON-RPC reply; that is not an OK row.
+  const toolError = result.ok && isToolError(result.result);
+  const failed = !result.ok || toolError;
   const body = JSON.stringify(
     result.ok ? result.result : { error: result.error, jsonRpcError: result.jsonRpcError },
     null,
@@ -41,8 +44,14 @@ export function mirrorMcpCallToConsole({
       response: {
         id: uuidv4(),
         requestId,
-        status: result.ok ? 200 : 0,
-        statusText: result.ok ? 'OK' : result.cancelled ? 'Cancelled' : (result.error ?? 'Error'),
+        status: failed ? 0 : 200,
+        statusText: toolError
+          ? 'Tool error'
+          : result.ok
+            ? 'OK'
+            : result.cancelled
+              ? 'Cancelled'
+              : (result.error ?? 'Error'),
         headers: {},
         body: body ?? '',
         size: body ? new TextEncoder().encode(body).length : 0,
@@ -60,6 +69,10 @@ export function mirrorMcpCallToConsole({
       },
     })
   );
+}
+
+function isToolError(result: unknown): boolean {
+  return (result as { isError?: unknown } | null)?.isError === true;
 }
 
 /** The announcer methods a tool-call announcement needs. */
@@ -81,7 +94,6 @@ export function announceMcpToolResult(
     else announcer.announceError(`Tool ${name} failed: ${result.error}`);
     return;
   }
-  const toolError = (result.result as { isError?: unknown } | null)?.isError === true;
-  if (toolError) announcer.announceError(`Tool ${name} returned an error`);
+  if (isToolError(result.result)) announcer.announceError(`Tool ${name} returned an error`);
   else announcer.announceSuccess(`Tool ${name} finished in ${Math.round(result.durationMs)} ms`);
 }

@@ -54,6 +54,14 @@ describe('ConsoleToggle summary', () => {
     expect(screen.queryByText(/ ok$/)).toBeNull();
   });
 
+  it('says so when capture is paused', () => {
+    useConsoleStore.setState({ captureEnabled: false });
+    render(<ConsoleToggle />);
+    expect(screen.getByText('paused')).toBeInTheDocument();
+    act(() => useConsoleStore.setState({ captureEnabled: true }));
+    expect(screen.queryByText('paused')).toBeNull();
+  });
+
   it('counts ok / redirect / errored entries and shows the newest status', () => {
     useConsoleStore.setState({
       entries: [entry(201, 2_000), entry(200, 10_000), entry(302, 0), entry(404, 0), entry(0, 0)],

@@ -108,6 +108,7 @@ rather than discover it experimentally.
 | OS keychain (safeStorage) for secrets | ❌ | ✅ | Web has no OS keychain; its default IndexedDB persistence is plaintext |
 | Encrypted local storage | ❌ | ✅ | Desktop persistence uses safeStorage; web currently uses plaintext IndexedDB because the optional session-passphrase UI has not shipped |
 | External cloud secret references (AWS Secrets Manager, Google Secret Manager, Azure Key Vault) | ❌ | ✅ | Desktop resolves references in the main process from profiles under Settings → Keychain secrets (identity locations only; provider credentials stay with the provider SDK). The CLI resolves them with --external-secrets-config; web has no resolver |
+| Persistent request log on disk (console Disk tab) | ❌ | ✅ | The main process records method, URL without its query, status and timing |
 | Native shell.openExternal | ❌ | ✅ |  |
 | Native OS notifications | ❌ | ✅ |  |
 | System tray icon | ❌ | ✅ |  |

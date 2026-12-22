@@ -5,7 +5,6 @@ import type { ProxyRequestBody } from '@shared/protocol/proxy-schema';
 import {
   appendQueryPairs,
   applyBodyDefaultHeaders,
-  authHeaderNames,
   buildProxyBody,
   buildProxyFormFields,
   collectEnabledHeaders,
@@ -57,6 +56,8 @@ import type {
   RequestSettings,
 } from '@/types';
 import { shapeGraphQLBody } from './graphqlBody';
+import { buildRedirectPolicy } from './redirectPolicy';
+import { buildRequestEvidence, type RequestEvidence } from './requestEvidence';
 import {
   attachScriptOutcome,
   normalizeBody,
@@ -133,6 +134,8 @@ interface BuiltSpec {
   sentHeaders: Record<string, string>;
   /** The resolved URL before the query rows were folded into `spec.url`. */
   sentUrl: string;
+  /** What the console records: the full URL and headers with secret values masked. */
+  evidence: RequestEvidence;
   /** Query params as sent, one value per key (display / GraphQL GET read-back). */
   sentParams: Record<string, string>;
   /**
@@ -367,33 +370,7 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     }
   }
 
-  // Per-request redirect policy is threaded into the proxy body. Only emit
-  // the field when at least one knob is set so the default-behaviour path
-  // stays a no-op on the wire.
-  const redirectPolicy: ProxyRequestBody['redirectPolicy'] = {};
-  if (effectiveSettings.followOriginalMethod !== undefined) {
-    redirectPolicy.followOriginalMethod = effectiveSettings.followOriginalMethod;
-  }
-  if (effectiveSettings.followAuthHeader !== undefined) {
-    redirectPolicy.followAuthHeader = effectiveSettings.followAuthHeader;
-  }
-  if (effectiveSettings.stripReferer !== undefined) {
-    redirectPolicy.stripReferer = effectiveSettings.stripReferer;
-  }
-  // followRedirects:false → maxRedirects:0 so the shared follower (and the
-  // Electron manual handler) return the 3xx unfollowed. Use `=== false`, not
-  // `!followRedirects`: a partial settings object (e.g. an imported collection
-  // whose `settings` omits the field) leaves it `undefined`, which must fall
-  // through to the default-follow path — not be treated as "off". Matches the
-  // CLI executor's `=== false` check.
-  if (effectiveSettings.followRedirects === false) {
-    redirectPolicy.maxRedirects = 0;
-  } else if (effectiveSettings.maxRedirects !== undefined) {
-    redirectPolicy.maxRedirects = effectiveSettings.maxRedirects;
-  }
-
-  const authHeaders = authHeaderNames(effectiveAuth);
-  if (authHeaders.length > 0) redirectPolicy.stripOnOriginChange = authHeaders;
+  const redirectPolicy = buildRedirectPolicy(effectiveSettings, effectiveAuth);
 
   const spec: ProxyRequestBody = {
     method: request.method,
@@ -426,6 +403,17 @@ async function buildProxyRequestSpec(options: RequestExecutorOptions): Promise<B
     effectiveSettings,
     sentHeaders: headers,
     sentUrl: resolvedUrl,
+    evidence: buildRequestEvidence({
+      url: resolvedUrl,
+      queryRows: keyed.views,
+      queryPairs,
+      params,
+      headers,
+      headerRows: headerRows.views,
+      auth: effectiveAuth,
+      secretNames: [...(secretNames ?? []), ...Object.keys(secretVariables ?? {})],
+      encode: effectiveSettings.encodeUrlAutomatically !== false,
+    }),
     sentParams,
     scriptHeaders,
     ...(refreshedAuth ? { refreshedAuth } : {}),
@@ -488,6 +476,7 @@ export async function executeRequest(
     effectiveSettings,
     sentHeaders,
     sentUrl,
+    evidence,
     sentParams,
     scriptHeaders,
     refreshedAuth,
@@ -585,6 +574,7 @@ export async function executeRequest(
     envVars,
     sentUrl,
     sentHeaders,
+    evidence,
     ...(spec.data !== undefined ? { sentBody: spec.data } : {}),
     ...(Object.keys(sentParams).length > 0 ? { sentParams } : {}),
     ...mutationFields(mutations),
@@ -657,6 +647,7 @@ export async function executeStreamingRequest(
   }
   const { spec, effectiveSettings, sentHeaders, sentUrl, scriptHeaders, refreshedAuth, warnings } =
     built;
+  const { evidence } = built;
 
   const streamingSpec: ProxyRequestBody = {
     ...spec,
@@ -693,6 +684,7 @@ export async function executeStreamingRequest(
     scriptResult: preScript,
     sentUrl,
     sentHeaders,
+    evidence,
     ...(refreshedAuth ? { refreshedAuth } : {}),
     ...(warnings ? { warnings } : {}),
     finish: async (terminal) => {
