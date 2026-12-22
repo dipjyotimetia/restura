@@ -23,26 +23,19 @@ import {
   useMemo,
 } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { Button } from '@/components/ui/button';
 import {
-  ContextMenu,
-  ContextMenuContent,
   ContextMenuItem,
   ContextMenuSeparator,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger,
-  ContextMenuTrigger,
 } from '@/components/ui/context-menu';
 import {
-  DropdownMenu,
-  DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuSeparator,
   DropdownMenuSub,
   DropdownMenuSubContent,
   DropdownMenuSubTrigger,
-  DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { RequestChip, requestChipProps } from '@/components/ui/spatial';
 import { isKeyPress } from '@/lib/shared/ime';
@@ -50,6 +43,7 @@ import { cn } from '@/lib/shared/utils';
 import { useCollectionStore } from '@/store/useCollectionStore';
 import type { CollectionItem } from '@/types';
 import { flatFolders } from '../lib/flatFolders';
+import { LazyDropdownButton, useLazyContextMenu } from './lazyRowMenus';
 
 /**
  * Collection tree rows, extracted from the Sidebar monolith so each row is a
@@ -365,21 +359,15 @@ function RowOptionsMenu(
 ) {
   const { menuItems: MenuItems, ...itemProps } = props;
   return (
-    <DropdownMenu>
-      <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          size="icon"
-          className="absolute right-0.5 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
-          aria-label={`${props.item.type === 'folder' ? 'Folder' : 'Request'} options`}
-        >
-          <MoreVertical className="h-3 w-3" />
-        </Button>
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="start">
-        <MenuItems {...itemProps} kit={DROPDOWN_KIT} />
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <LazyDropdownButton
+      variant="ghost"
+      size="icon"
+      className="absolute right-0.5 top-1/2 h-5 w-5 -translate-y-1/2 opacity-0 group-hover/row:opacity-100 group-focus-within/row:opacity-100 focus-visible:opacity-100 data-[state=open]:opacity-100"
+      aria-label={`${props.item.type === 'folder' ? 'Folder' : 'Request'} options`}
+      renderItems={() => <MenuItems {...itemProps} kit={DROPDOWN_KIT} />}
+    >
+      <MoreVertical className="h-3 w-3" />
+    </LazyDropdownButton>
   );
 }
 
@@ -427,88 +415,86 @@ const FolderRow = memo(function FolderRow({
   };
 
   const menuProps = { collectionId, item, isSelected, selectedCount, actions };
+  const contextMenu = useLazyContextMenu(() => (
+    <FolderMenuItems kit={CONTEXT_KIT} {...menuProps} />
+  ));
 
   return (
     <div
       className="relative group/row"
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 28px' }}
     >
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <div
-            data-tree-row
-            data-item-id={item.id}
-            data-item-type="folder"
-            data-item-name={item.name}
-            data-collection-id={collectionId}
-            tabIndex={-1}
-            role="treeitem"
-            aria-level={depth + 2}
-            aria-expanded={!isCollapsed}
-            aria-selected={isSelected}
-            draggable={!isRenaming}
-            onClick={handleClick}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                // Handled here — keep the tree container from toggling it again.
-                e.stopPropagation();
-                if (isRenaming) return;
-                actions.clearSelection();
-                actions.toggleCollapse(item.id);
-              }
-            }}
-            onDragStart={(e) => actions.dragStart(e, collectionId, item.id)}
-            onDragEnd={actions.dragEnd}
-            onDragOver={(e) => {
-              e.preventDefault();
-              // Stop the bubble so the collection root strip's
-              // onDragOver doesn't overwrite this row's drop highlight.
-              e.stopPropagation();
-              e.dataTransfer.dropEffect = 'move';
-              if (!isDropTarget) actions.setDropTarget(item.id);
-            }}
-            onDragLeave={() => {
-              if (isDropTarget) actions.setDropTarget(null);
-            }}
-            onDrop={(e) => actions.dropIntoFolder(e, collectionId, item.id)}
-            className={cn(
-              'group flex items-center gap-1.5 min-w-0 rounded px-1.5 py-1 pr-6 text-sp-11 text-muted-foreground hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
-              isDropTarget && 'ring-1 ring-primary bg-primary/5',
-              isSelected && 'bg-primary/10 text-foreground'
+      <div
+        {...contextMenu.rowProps}
+        data-tree-row
+        data-item-id={item.id}
+        data-item-type="folder"
+        data-item-name={item.name}
+        data-collection-id={collectionId}
+        tabIndex={-1}
+        role="treeitem"
+        aria-level={depth + 2}
+        aria-expanded={!isCollapsed}
+        aria-selected={isSelected}
+        draggable={!isRenaming}
+        onClick={handleClick}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter' || e.key === ' ') {
+            e.preventDefault();
+            // Handled here — keep the tree container from toggling it again.
+            e.stopPropagation();
+            if (isRenaming) return;
+            actions.clearSelection();
+            actions.toggleCollapse(item.id);
+          }
+        }}
+        onDragStart={(e) => actions.dragStart(e, collectionId, item.id)}
+        onDragEnd={actions.dragEnd}
+        onDragOver={(e) => {
+          e.preventDefault();
+          // Stop the bubble so the collection root strip's
+          // onDragOver doesn't overwrite this row's drop highlight.
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+          if (!isDropTarget) actions.setDropTarget(item.id);
+        }}
+        onDragLeave={() => {
+          if (isDropTarget) actions.setDropTarget(null);
+        }}
+        onDrop={(e) => actions.dropIntoFolder(e, collectionId, item.id)}
+        className={cn(
+          'group flex items-center gap-1.5 min-w-0 rounded px-1.5 py-1 pr-6 text-sp-11 text-muted-foreground hover:bg-accent cursor-pointer focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring',
+          isDropTarget && 'ring-1 ring-primary bg-primary/5',
+          isSelected && 'bg-primary/10 text-foreground'
+        )}
+        style={{ ...contextMenu.rowStyle, marginLeft: indent }}
+      >
+        {isCollapsed ? (
+          <ChevronRight className="h-3 w-3 shrink-0 text-sp-muted" />
+        ) : (
+          <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" />
+        )}
+        <Folder className="h-3 w-3 shrink-0 text-primary/60" />
+        {isRenaming ? (
+          <RenameInput
+            actions={actions}
+            collectionId={collectionId}
+            itemId={item.id}
+            value={renameValue}
+            ariaLabel="Rename folder"
+          />
+        ) : (
+          <>
+            <span className="truncate">{item.name}</span>
+            {isCollapsed && childCount > 0 && (
+              <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
+                {childCount}
+              </span>
             )}
-            style={{ marginLeft: indent }}
-          >
-            {isCollapsed ? (
-              <ChevronRight className="h-3 w-3 shrink-0 text-sp-muted" />
-            ) : (
-              <ChevronDown className="h-3 w-3 shrink-0 text-sp-muted" />
-            )}
-            <Folder className="h-3 w-3 shrink-0 text-primary/60" />
-            {isRenaming ? (
-              <RenameInput
-                actions={actions}
-                collectionId={collectionId}
-                itemId={item.id}
-                value={renameValue}
-                ariaLabel="Rename folder"
-              />
-            ) : (
-              <>
-                <span className="truncate">{item.name}</span>
-                {isCollapsed && childCount > 0 && (
-                  <span className="ml-auto shrink-0 text-sp-11 tabular-nums text-sp-dim">
-                    {childCount}
-                  </span>
-                )}
-              </>
-            )}
-          </div>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <FolderMenuItems kit={CONTEXT_KIT} {...menuProps} />
-        </ContextMenuContent>
-      </ContextMenu>
+          </>
+        )}
+      </div>
+      {contextMenu.menu}
       <RowOptionsMenu {...menuProps} menuItems={FolderMenuItems} />
     </div>
   );
@@ -604,68 +590,66 @@ const RequestRow = memo(function RequestRow({
   };
 
   const menuProps = { collectionId, item, isSelected, selectedCount, actions };
+  const contextMenu = useLazyContextMenu(() => (
+    <RequestMenuItems kit={CONTEXT_KIT} {...menuProps} />
+  ));
 
   return (
     <div
       className="relative group/row"
       style={{ contentVisibility: 'auto', containIntrinsicSize: 'auto 28px' }}
     >
-      <ContextMenu>
-        <ContextMenuTrigger asChild>
-          <button
-            type="button"
-            data-tree-row
-            data-item-id={item.id}
-            data-item-type="request"
-            data-item-name={item.name}
-            data-collection-id={collectionId}
-            tabIndex={-1}
-            role="treeitem"
-            aria-level={depth + 2}
-            aria-selected={isSelected}
-            aria-current={isActive || undefined}
-            draggable={!isRenaming}
-            onDragStart={(e) => actions.dragStart(e, collectionId, item.id)}
-            onDragEnd={actions.dragEnd}
-            onDragOver={(e) => {
-              e.preventDefault();
-              // Stop the bubble so the collection root strip's onDragOver
-              // doesn't overwrite this row's drop highlight.
-              e.stopPropagation();
-              e.dataTransfer.dropEffect = 'move';
-              if (!isDropTarget) actions.setDropTarget(item.id);
-            }}
-            onDragLeave={() => {
-              if (isDropTarget) actions.setDropTarget(null);
-            }}
-            onDrop={(e) => actions.dropBeforeItem(e, collectionId, item.id)}
-            className={cn(
-              'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
-              isDropTarget && 'border-t-2 border-primary',
-              isActive && 'bg-sp-active font-medium',
-              isSelected && 'bg-primary/10'
-            )}
-            style={{ marginLeft: indent }}
-            onClick={handleClick}
-          >
-            <RequestChip {...requestChipProps(request)} />
-            {isRenaming ? (
-              <RenameInput
-                actions={actions}
-                collectionId={collectionId}
-                itemId={item.id}
-                value={renameValue}
-                ariaLabel="Rename request"
-              />
-            ) : (
-              <span className="min-w-0 flex-1 truncate text-foreground">{item.name}</span>
-            )}
-          </button>
-        </ContextMenuTrigger>
-        <ContextMenuContent>
-          <RequestMenuItems kit={CONTEXT_KIT} {...menuProps} />
-        </ContextMenuContent>
-      </ContextMenu>
+      <button
+        type="button"
+        {...contextMenu.rowProps}
+        data-tree-row
+        data-item-id={item.id}
+        data-item-type="request"
+        data-item-name={item.name}
+        data-collection-id={collectionId}
+        tabIndex={-1}
+        role="treeitem"
+        aria-level={depth + 2}
+        aria-selected={isSelected}
+        aria-current={isActive || undefined}
+        draggable={!isRenaming}
+        onDragStart={(e) => actions.dragStart(e, collectionId, item.id)}
+        onDragEnd={actions.dragEnd}
+        onDragOver={(e) => {
+          e.preventDefault();
+          // Stop the bubble so the collection root strip's onDragOver
+          // doesn't overwrite this row's drop highlight.
+          e.stopPropagation();
+          e.dataTransfer.dropEffect = 'move';
+          if (!isDropTarget) actions.setDropTarget(item.id);
+        }}
+        onDragLeave={() => {
+          if (isDropTarget) actions.setDropTarget(null);
+        }}
+        onDrop={(e) => actions.dropBeforeItem(e, collectionId, item.id)}
+        className={cn(
+          'flex w-full items-center gap-1.5 rounded px-1.5 py-1 pr-6 text-left text-sp-11 hover:bg-accent focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring cursor-grab active:cursor-grabbing',
+          isDropTarget && 'border-t-2 border-primary',
+          isActive && 'bg-sp-active font-medium',
+          isSelected && 'bg-primary/10'
+        )}
+        style={{ ...contextMenu.rowStyle, marginLeft: indent }}
+        onClick={handleClick}
+      >
+        <RequestChip {...requestChipProps(request)} />
+        {isRenaming ? (
+          <RenameInput
+            actions={actions}
+            collectionId={collectionId}
+            itemId={item.id}
+            value={renameValue}
+            ariaLabel="Rename request"
+          />
+        ) : (
+          <span className="min-w-0 flex-1 truncate text-foreground">{item.name}</span>
+        )}
+      </button>
+      {contextMenu.menu}
       <RowOptionsMenu {...menuProps} menuItems={RequestMenuItems} />
     </div>
   );
