@@ -285,6 +285,26 @@ describe('Playground run results', () => {
     expect(screen.getByRole('button', { name: 'Expand output' })).toBeInTheDocument();
   });
 
+  it('drops the pending copy feedback when it unmounts', async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const { unmount } = render(<Playground />);
+    await runAndStart();
+    act(() => {
+      starts[0]!.handlers.onChunk({ type: 'delta', text: 'answer' });
+      starts[0]!.handlers.onEnd('done');
+    });
+    vi.useFakeTimers();
+    try {
+      await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Copy output' })));
+      expect(vi.getTimerCount()).toBeGreaterThan(0);
+      unmount();
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it('saves finished outputs as a dataset and opens it from the toast', async () => {
     render(<Playground />);
     await runAndStart();
