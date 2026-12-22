@@ -150,10 +150,27 @@ describe('a PAC file', () => {
     expect(await findAutoProxy(source, target)).toMatchObject({ host: 'proxy.corp' });
   });
 
+  it('stops waiting when the request is cancelled', async () => {
+    const cancelled = new Error('cancelled');
+    const failed = findAutoProxy({ type: 'pac' }, target, AbortSignal.abort(cancelled));
+    await expect(failed).rejects.toBe(cancelled);
+
+    let fail = (_error: Error): void => {};
+    chromium.fetch.mockImplementationOnce(
+      () =>
+        new Promise((_resolve, reject) => {
+          fail = reject;
+        })
+    );
+    const controller = new AbortController();
+    const waiting = findAutoProxy(source, target, controller.signal);
+    controller.abort(cancelled);
+    await expect(waiting).rejects.toBe(cancelled);
+    await vi.waitFor(() => expect(chromium.fetch).toHaveBeenCalled());
+    fail(new Error('too late to matter'));
+  });
+
   it('needs an http(s) address', async () => {
-    await expect(
-      findAutoProxy({ type: 'pac' }, target, AbortSignal.abort(new Error('cancelled')))
-    ).rejects.toThrow('cancelled');
     await expect(findAutoProxy({ type: 'pac' }, target)).rejects.toThrow(
       /no usable PAC file address/
     );

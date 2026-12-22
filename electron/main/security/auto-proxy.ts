@@ -53,7 +53,6 @@ async function withTimeout<T>(
   message: string,
   signal?: AbortSignal
 ): Promise<T> {
-  signal?.throwIfAborted();
   let timer: NodeJS.Timeout | undefined;
   let onAbort = (): void => {};
   const timeout = new Promise<never>((_, reject) => {
@@ -180,6 +179,7 @@ export async function findAutoProxy(
   signal?: AbortSignal
 ): Promise<Pick<ProxyEndpoint, 'type' | 'host' | 'port'> | undefined> {
   if (isLoopbackAddress(url.hostname)) return undefined;
+  signal?.throwIfAborted();
   const scheme = url.protocol === 'http:' ? 'http:' : 'https:';
   const chosen = await withTimeout(
     proxySession(source)
