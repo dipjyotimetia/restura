@@ -98,13 +98,13 @@ function resolveBoundHttpRequest(
   const matches = collection.requests.filter(
     (candidate) => toOwsResourceId(candidate.relativePath) === resourceId
   );
-  if (matches.length === 0) {
+  const [item, ...duplicates] = matches;
+  if (!item) {
     throw new Error(`OWS binding ${resourceId} does not resolve to a saved request.`);
   }
-  if (matches.length > 1) {
+  if (duplicates.length > 0) {
     throw new Error(`OWS binding ${resourceId} resolves to multiple saved requests.`);
   }
-  const item = matches[0]!;
   if (item.type !== 'http') {
     throw new Error(`OWS binding ${resourceId} is not an HTTP request.`);
   }

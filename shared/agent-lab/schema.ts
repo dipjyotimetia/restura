@@ -274,7 +274,7 @@ export const AgentSuiteSchema = z
       if (grader.kind !== 'judge') continue;
       const graderPath = ['graders', graderIndex] as const;
       const labels = new Set(grader.labels);
-      const passingLabels = grader.passingLabels ?? [grader.labels[0]!];
+      const passingLabels = grader.passingLabels ?? grader.labels.slice(0, 1);
       for (const [labelIndex, label] of passingLabels.entries()) {
         if (!labels.has(label)) {
           context.addIssue({

@@ -1,4 +1,5 @@
 import type { HttpRequest, RequestSettingsOverride, ScopedVariable } from '../../types';
+import { compact } from './auth';
 import { arr, isObj, parseQueryString, postmanVariableKey, type Raw, str } from './common';
 import { type ExportContext, exportPathVariables, kvRows } from './export-v3-shared';
 import type { PostmanSidecar } from './sidecar';
@@ -24,19 +25,6 @@ type RequestObject = Exclude<PostmanV21Request, string>;
 export type V21Body = NonNullable<RequestObject['body']>;
 type FormRow = NonNullable<V21Body['formdata']>[number];
 type QueryRow = NonNullable<Exclude<PostmanV21Url, string>['query']>[number];
-
-/** `T` with possibly-undefined properties made optional (exactOptionalPropertyTypes-safe). */
-export type Compact<T> = {
-  [K in keyof T as undefined extends T[K] ? never : K]: T[K];
-} & {
-  [K in keyof T as undefined extends T[K] ? K : never]?: Exclude<T[K], undefined>;
-};
-
-/** Drop `undefined` values (key order preserved). */
-export function compact<T extends object>(obj: T): Compact<T> {
-  for (const k of Object.keys(obj) as Array<keyof T>) if (obj[k] === undefined) delete obj[k];
-  return obj as Compact<T>;
-}
 
 /** The generated `variable.value` type is `{}`-ish (schema `{}` = any); a string is valid. */
 const anyValue = (v: unknown) => v as PostmanV21Variable['value'];

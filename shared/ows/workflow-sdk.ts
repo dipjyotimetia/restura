@@ -5,11 +5,8 @@
  * CLI paths; the renderer uses the safe profile module for its own inputs.
  */
 import { buildGraph, Classes, type Graph, WorkflowValidationError } from '@openworkflowspec/sdk';
+import { isRecord } from '../object-keys';
 import type { OwsWorkflow } from './workflow-profile';
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function sdkError(prefix: string, error: unknown): Error {
   const message = error instanceof WorkflowValidationError ? error.message : String(error);

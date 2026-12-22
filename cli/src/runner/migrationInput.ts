@@ -1,6 +1,7 @@
 import { constants, type Stats } from 'node:fs';
 import { lstat, open, realpath } from 'node:fs/promises';
 import { extname, isAbsolute, relative, resolve } from 'node:path';
+import { isRecord } from '@shared/object-keys';
 import type { Collection, CollectionItem } from '@shared/types';
 import {
   analyseMigration,
@@ -102,10 +103,6 @@ async function readStaticInput(path: string, cap: number, identity: Stats): Prom
   } finally {
     await handle.close();
   }
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /**

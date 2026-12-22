@@ -1,5 +1,6 @@
 import type { Specification } from '@openworkflowspec/sdk';
 import { load as loadYaml } from 'js-yaml';
+import { isRecord } from '../object-keys';
 import { isCanonicalHttpMethod } from '../protocol/http-method';
 import { evaluateOwsCondition, isOwsPathExpression } from './runtime-expression';
 
@@ -53,10 +54,6 @@ export const OWS_SEMVER_PATTERN =
   '^(0|[1-9]\\d*)\\.(0|[1-9]\\d*)\\.(0|[1-9]\\d*)(?:-((?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*)(?:\\.(?:0|[1-9]\\d*|\\d*[a-zA-Z-][0-9a-zA-Z-]*))*))?(?:\\+([0-9a-zA-Z-]+(?:\\.[0-9a-zA-Z-]+)*))?$';
 const SEMVER = new RegExp(OWS_SEMVER_PATTERN);
 const TASK_NAME = new RegExp(OWS_TASK_NAME_PATTERN);
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
-}
 
 function profileError(path: string, message: string): OwsProfileIssue {
   return { path, message, severity: 'error' };

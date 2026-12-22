@@ -487,7 +487,8 @@ export function buildReporters(
     claimed.set(key, name);
   }
   const reporters = names.map((name) => buildOne(name, outputs[name] ?? opts.output));
-  return reporters.length === 1 ? reporters[0]! : new CompositeReporter(reporters);
+  const [first, ...others] = reporters;
+  return first && others.length === 0 ? first : new CompositeReporter(reporters);
 }
 
 /**

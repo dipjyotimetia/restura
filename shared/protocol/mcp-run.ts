@@ -132,7 +132,7 @@ export function mcpSessionKey(
   headers: Record<string, string>
 ): string {
   const sorted = Object.entries(headers)
-    .map(([k, v]) => [k.toLowerCase(), v])
-    .sort(([a], [b]) => (a! < b! ? -1 : a! > b! ? 1 : 0));
+    .map(([k, v]): [string, string] => [k.toLowerCase(), v])
+    .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
   return JSON.stringify([url, transport, sorted]);
 }

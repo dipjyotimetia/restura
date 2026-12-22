@@ -6,8 +6,9 @@
  * through its guarded fetcher; the app takes uploaded files), so this module
  * stays transport-free.
  */
+
+import { isRecord } from '../object-keys';
 import type { ArazzoDocument, ArazzoStep } from './document';
-import { isRecord } from './document';
 import { resolveJsonPointer } from './expression';
 
 export interface ArazzoLoadedSource {

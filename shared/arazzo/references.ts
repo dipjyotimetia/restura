@@ -3,6 +3,8 @@
  * `$ref: '#/components/inputs/<name>'` resolution, plus the step-over-workflow
  * override rule for parameters and actions.
  */
+
+import { isRecord } from '../object-keys';
 import type {
   ArazzoAction,
   ArazzoDocument,
@@ -10,7 +12,6 @@ import type {
   ArazzoReusable,
   ArazzoWorkflow,
 } from './document';
-import { isRecord } from './document';
 import { resolveJsonPointer } from './expression';
 
 export function isReusable(value: unknown): value is ArazzoReusable {
@@ -19,15 +20,15 @@ export function isReusable(value: unknown): value is ArazzoReusable {
 
 type ComponentGroup = 'parameters' | 'successActions' | 'failureActions';
 
-function component(
-  document: ArazzoDocument,
+/** The entry `reference` names in `map` (`components[group]`), re-checked as the document may be malformed. */
+function component<T extends ArazzoParameter | ArazzoAction>(
+  map: Record<string, T> | undefined,
   group: ComponentGroup,
   reference: string
-): Record<string, unknown> | undefined {
+): T | undefined {
   const prefix = `$components.${group}.`;
   if (!reference.startsWith(prefix)) return undefined;
   const name = reference.slice(prefix.length);
-  const map = document.components?.[group];
   if (!isRecord(map) || !Object.hasOwn(map, name)) return undefined;
   const value = map[name];
   return isRecord(value) ? value : undefined;
@@ -37,11 +38,11 @@ export function resolveParameter(
   entry: ArazzoParameter | ArazzoReusable,
   document: ArazzoDocument
 ): ArazzoParameter | undefined {
-  if (!isReusable(entry)) return entry as ArazzoParameter;
-  const base = component(document, 'parameters', entry.reference);
+  if (!isReusable(entry)) return entry;
+  const base = component(document.components?.parameters, 'parameters', entry.reference);
   if (!base) return undefined;
   return {
-    ...(base as unknown as ArazzoParameter),
+    ...base,
     ...('value' in entry ? { value: entry.value } : {}),
   };
 }
@@ -51,8 +52,8 @@ export function resolveAction(
   document: ArazzoDocument,
   group: 'successActions' | 'failureActions'
 ): ArazzoAction | undefined {
-  if (!isReusable(entry)) return entry as ArazzoAction;
-  return component(document, group, entry.reference) as ArazzoAction | undefined;
+  if (!isReusable(entry)) return entry;
+  return component(document.components?.[group], group, entry.reference);
 }
 
 /** Step entries override workflow entries with the same key but cannot remove them. */

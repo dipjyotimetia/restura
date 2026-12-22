@@ -210,7 +210,7 @@ export async function executeWebSocket(
       maxPayload: WS_MAX_FRAME_BYTES,
       // Validate every address the handshake actually dials (the string-level
       // validateURL above cannot see what a name resolves to).
-      lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true) as never,
+      lookup: guardedLookup(opts.allowLocalhost, 'Host', opts.allowPrivateIps === true),
     });
     // `ws.close()` waits up to 30 s for the peer's close frame; a server that
     // never answers would stall the run, so force the socket down after a

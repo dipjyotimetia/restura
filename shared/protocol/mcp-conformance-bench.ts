@@ -19,6 +19,8 @@
  * destructive) with arguments the schema rejects; a server that does not
  * validate inputs will run that tool with them.
  */
+
+import { isRecord } from '../object-keys';
 import type { McpToolDescriptor } from '../types/streaming';
 import type {
   McpConformanceSession,
@@ -26,7 +28,7 @@ import type {
   McpSampleCallMode,
 } from './mcp-conformance';
 import { decideSample } from './mcp-conformance-samples';
-import { errCode, errMessage, isRecord } from './mcp-conformance-text';
+import { errCode, errMessage } from './mcp-conformance-text';
 
 type Add = (severity: McpFindingSeverity, code: string, message: string, subject?: string) => void;
 

@@ -1,5 +1,7 @@
 import type { RequestBody } from '../types';
 
+type FormRow = NonNullable<RequestBody['formData']>[number];
+
 /**
  * Converts an OpenCollection `multipartForm` / `formUrlEncoded` block to form rows.
  * Form parts are carried through as written (they round-trip the internal row
@@ -7,11 +9,11 @@ import type { RequestBody } from '../types';
  * without the flag is enabled. The send rule keeps only truthy-`enabled` rows,
  * so leaving it unset would silently drop the row in every harness.
  */
-export function formRowsToInternal(form: unknown): NonNullable<RequestBody['formData']> {
+export function formRowsToInternal(form: unknown): FormRow[] {
   const parts = (form as { parts?: unknown } | null | undefined)?.parts;
   if (!Array.isArray(parts)) return [];
   return parts.map((part) => {
-    const row = (part && typeof part === 'object' ? part : {}) as Record<string, unknown>;
-    return (row.enabled === undefined ? { ...row, enabled: true } : row) as never;
+    const row = (part && typeof part === 'object' ? part : {}) as FormRow;
+    return row.enabled === undefined ? { ...row, enabled: true } : row;
   });
 }

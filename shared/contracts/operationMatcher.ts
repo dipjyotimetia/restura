@@ -141,9 +141,9 @@ export function matchPathTemplate(
   if (templateSegs.length !== requestSegs.length) return null;
 
   const params: Record<string, string> = {};
-  for (let i = 0; i < templateSegs.length; i++) {
-    const ts = templateSegs[i]!;
-    const rs = requestSegs[i]!;
+  for (const [i, ts] of templateSegs.entries()) {
+    const rs = requestSegs[i];
+    if (rs === undefined) return null;
     const paramName = extractParamName(ts);
     if (paramName !== null) {
       // Path parameters never contain `/`. They MAY be URL-encoded.

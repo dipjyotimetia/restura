@@ -3,6 +3,8 @@
  * tools may be called, argument synthesis, and output validation. Split from
  * `mcp-conformance.ts`; types come from there (type-only, no runtime cycle).
  */
+
+import { isRecord } from '../object-keys';
 import type { McpToolDescriptor } from '../types/streaming';
 import type {
   McpConformanceSession,
@@ -11,7 +13,7 @@ import type {
   McpSampleCallMode,
   McpSampleCallRecord,
 } from './mcp-conformance';
-import { clipText, hashJson } from './mcp-conformance-text';
+import { clipText, errMessage, hashJson } from './mcp-conformance-text';
 import {
   MCP_SCHEMA_TOO_COMPLEX,
   validateAgainstSchema,
@@ -19,14 +21,6 @@ import {
 } from './mcp-output-schema';
 
 type Add = (severity: McpFindingSeverity, code: string, message: string, subject?: string) => void;
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null && !Array.isArray(v);
-}
-
-function errMessage(err: unknown): string {
-  return err instanceof Error ? err.message : String(err);
-}
 
 // ---------- sample calls ----------
 

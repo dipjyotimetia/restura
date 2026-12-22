@@ -1,3 +1,4 @@
+import { isRecord } from '../object-keys';
 import { type OwsBindings, type OwsTaskBinding, validateOwsArtifactBindings } from './bindings';
 import {
   createExecutionScope,
@@ -62,10 +63,6 @@ export interface OwsExecutorOptions {
   timeoutMs?: number;
   signal?: AbortSignal;
   onStep?: (step: OwsExecutionStep) => void;
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 function taskKind(task: Record<string, unknown>): OwsExecutionStep['kind'] {

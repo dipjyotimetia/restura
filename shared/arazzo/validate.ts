@@ -5,8 +5,10 @@
  * workflow that calls or depends on it) not runnable; other workflows stay
  * runnable. `warning`s never block a run.
  */
+
+import { isRecord } from '../object-keys';
 import type { ArazzoDocument, ArazzoStep, ArazzoWorkflow } from './document';
-import { ARAZZO_SUPPORTED_VERSION, isRecord } from './document';
+import { ARAZZO_SUPPORTED_VERSION } from './document';
 import { expressionTypeName, referencedStepIds } from './expression';
 import { resolveInputsSchema } from './references';
 import { type ArazzoSources, resolveStepTarget, unsupportedSourceReason } from './sources';

@@ -2,6 +2,8 @@
  * Object-level checks used by `validate.ts`: parameters, selectors, criteria,
  * actions and outputs. Each reports through the caller's `err`/`warn`.
  */
+
+import { isRecord } from '../object-keys';
 import { parseSimpleCondition } from './condition';
 import { criterionType, regexProblem, usesJsonPathFunctions } from './criterion';
 import type {
@@ -13,7 +15,7 @@ import type {
   ArazzoStep,
   ArazzoWorkflow,
 } from './document';
-import { errorText, isRecord } from './document';
+import { errorText } from './document';
 import { expressionTypeName, isSelectorObject } from './expression';
 import { effectiveParameters, isReusable, resolveAction, resolveParameter } from './references';
 import type { ArazzoHttpTarget } from './sources';

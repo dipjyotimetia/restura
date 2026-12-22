@@ -3,8 +3,9 @@
  * OpenAPI target, effective parameters and request body. Transport-free: the
  * backend's dispatcher sends it through its guarded executor.
  */
+
+import { isRecord } from '../object-keys';
 import type { ArazzoParameter, ArazzoRequestBody } from './document';
-import { isRecord } from './document';
 import {
   type ArazzoRuntimeContext,
   expressionTypeName,

@@ -228,11 +228,13 @@ async function grade(
       return score(grader, latency <= grader.maxMs, `${latency}ms / ${grader.maxMs}ms`);
     }
     case 'cost': {
-      const modelEvents = result.trace.events.filter((event) => event.type === 'model.completed');
-      if (modelEvents.length === 0 || modelEvents.some((event) => event.costUSD === undefined)) {
+      const costs = result.trace.events
+        .filter((event) => event.type === 'model.completed')
+        .map((event) => event.costUSD);
+      if (costs.length === 0 || !costs.every((cost) => cost !== undefined)) {
         return score(grader, false, 'cost unknown for one or more model calls');
       }
-      const cost = modelEvents.reduce((sum, event) => sum + event.costUSD!, 0);
+      const cost = costs.reduce((sum, value) => sum + value, 0);
       return score(grader, cost <= grader.maxUSD, `$${cost.toFixed(6)} / $${grader.maxUSD}`);
     }
     case 'judge':

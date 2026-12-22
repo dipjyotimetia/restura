@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { readKey, withKey, writeKey } from './object-keys';
+import { isRecord, readKey, withKey, writeKey } from './object-keys';
 
 describe('object-keys', () => {
   it('reads a runtime key, undefined when absent', () => {
@@ -24,5 +24,12 @@ describe('object-keys', () => {
     expect(next).toEqual({ a: 1, b: 3 });
     expect(next).not.toBe(source);
     expect(source).toEqual({ a: 1, b: 2 });
+  });
+});
+
+describe('isRecord', () => {
+  it('accepts objects and refuses null, arrays and primitives', () => {
+    expect([{}, { a: 1 }, Object.create(null)].every(isRecord)).toBe(true);
+    expect([null, undefined, [], 'text', 0, true].some(isRecord)).toBe(false);
   });
 });
