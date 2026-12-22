@@ -400,13 +400,10 @@ export function buildElectronFetcher(
           },
           // mTLS client cert + custom CA — previously dropped on the SOCKS path.
           certMaterial,
-          pin
+          pin,
+          // SOCKS path: TLS happens inside our custom connector — capture ALPN there.
+          alpnHolder
         );
-        // SOCKS path: TLS happens inside our custom connector — capture ALPN there.
-        if (captureAlpn) {
-          (socksSocket as unknown as { __alpnHolder?: { alpn?: string } }).__alpnHolder =
-            alpnHolder;
-        }
       } else {
         dispatcher = new Agent({
           ...pin,
@@ -557,12 +554,8 @@ export function buildElectronFetcher(
       delete headersOut['content-length'];
     }
 
-    // Determine ALPN. Prefer explicit holder; for SOCKS we re-read the holder we attached.
     let negotiatedAlpn: 'h1.1' | 'h2' | undefined;
-    let raw = alpnHolder.alpn;
-    if (!raw && socksSocket) {
-      raw = (socksSocket as unknown as { __alpnHolder?: { alpn?: string } }).__alpnHolder?.alpn;
-    }
+    const raw = alpnHolder.alpn;
     // Backstop for paths whose connector we don't own (HTTP/env ProxyAgent):
     // a required h2 that wasn't negotiated is an error, not a silent HTTP/1.1.
     if (versionPlan.requireH2 && raw !== 'h2') {

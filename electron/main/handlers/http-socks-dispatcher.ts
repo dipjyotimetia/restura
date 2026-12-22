@@ -1,6 +1,6 @@
 import type * as net from 'node:net';
 import * as tls from 'node:tls';
-import { Agent, type buildConnector } from 'undici';
+import { Agent } from 'undici';
 import { tlsGroupOptions } from '../security/tls-groups';
 import { type HttpVersionPlan, h2NotNegotiatedError } from './http-version';
 
@@ -30,16 +30,15 @@ export function createSocksDispatcher(
    */
   certMaterial?: Record<string, unknown>,
   /** Extra Agent options — the NTLM single-connection pin (`factory`). */
-  agentOptions?: Pick<Agent.Options, 'factory'> & { proxyTunnel?: boolean }
+  agentOptions?: Pick<Agent.Options, 'factory'> & { proxyTunnel?: boolean },
+  /** Receives the negotiated ALPN so the response viewer can surface it. */
+  alpnHolder?: { alpn?: string }
 ): Agent {
-  // undici's connector callback type is strictly [Error, null] | [null, Socket]; assert
-  // through unknown so the TLSSocket / Socket variants are accepted.
-  type SocksCallback = (err: Error | null, socket: net.Socket | null) => void;
   const { allowH2 } = versionPlan;
   return new Agent({
     ...(agentOptions?.factory ? { factory: agentOptions.factory } : {}),
     allowH2,
-    connect: ((_opts: unknown, cb: SocksCallback) => {
+    connect: (_opts, cb) => {
       try {
         if (isHttps) {
           // Match the per-request TLS knobs honoured by buildConnectOptions so
@@ -57,12 +56,8 @@ export function createSocksDispatcher(
             ...(certMaterial ?? {}),
           });
           tlsSocket.once('secureConnect', () => {
-            // Snapshot the negotiated ALPN into the holder attached to the SOCKS socket
-            // so the response builder can surface it in the response viewer.
-            const holder = (socksSocket as unknown as { __alpnHolder?: { alpn?: string } })
-              .__alpnHolder;
-            if (holder && tlsSocket.alpnProtocol) {
-              holder.alpn = tlsSocket.alpnProtocol;
+            if (alpnHolder && tlsSocket.alpnProtocol) {
+              alpnHolder.alpn = tlsSocket.alpnProtocol;
             }
             if (versionPlan.requireH2 && tlsSocket.alpnProtocol !== 'h2') {
               tlsSocket.destroy();
@@ -77,10 +72,8 @@ export function createSocksDispatcher(
           // alpnProtocol on the raw socket. Plaintext is HTTP/1.1 unless the
           // request asked for h2c prior knowledge (no Upgrade path exists).
           const alpn = versionPlan.h2cPriorKnowledge ? 'h2' : 'http/1.1';
-          (socksSocket as unknown as { alpnProtocol?: string }).alpnProtocol = alpn;
-          const holder = (socksSocket as unknown as { __alpnHolder?: { alpn?: string } })
-            .__alpnHolder;
-          if (holder && versionPlan.h2cPriorKnowledge) holder.alpn = alpn;
+          Object.assign(socksSocket, { alpnProtocol: alpn });
+          if (alpnHolder && versionPlan.h2cPriorKnowledge) alpnHolder.alpn = alpn;
           // Hand the socket over asynchronously: undici's dispatch loop is not
           // re-entrant, so a synchronous callback (the tunnel is already open)
           // drops the resume and the HTTP/1.1 request is never written.
@@ -89,6 +82,6 @@ export function createSocksDispatcher(
       } catch (err) {
         cb(err as Error, null);
       }
-    }) as unknown as ReturnType<typeof buildConnector>,
+    },
   });
 }

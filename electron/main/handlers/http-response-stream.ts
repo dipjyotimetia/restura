@@ -36,7 +36,7 @@ export const MAX_STACKED_CODINGS = 3;
 const ZSTD_WINDOW_LOG_MAX = 23;
 
 /** Decoder factory per supported content-coding (the keys are the supported set). */
-const DECOMPRESSORS: Readonly<Record<string, () => Transform>> = {
+const DECOMPRESSORS = {
   gzip: () => createGunzip(),
   'x-gzip': () => createGunzip(),
   br: () => createBrotliDecompress(),
@@ -45,9 +45,9 @@ const DECOMPRESSORS: Readonly<Record<string, () => Transform>> = {
     createZstdDecompress({
       params: { [zlibConstants.ZSTD_d_windowLogMax]: ZSTD_WINDOW_LOG_MAX },
     }),
-};
+} satisfies Record<string, () => Transform>;
 
-function isSupportedCoding(coding: string): boolean {
+function isSupportedCoding(coding: string): coding is keyof typeof DECOMPRESSORS {
   return Object.hasOwn(DECOMPRESSORS, coding);
 }
 
@@ -87,7 +87,7 @@ export function decodeBodyStream(
   // Decode in reverse order of application: the last-listed coding is outermost.
   const stages: Transform[] = [];
   for (const coding of [...codings].reverse()) {
-    stages.push(DECOMPRESSORS[coding]!(), createSizeCapTransform());
+    stages.push(DECOMPRESSORS[coding](), createSizeCapTransform());
   }
 
   // An empty body carries no compressed stream at all (zlib would report

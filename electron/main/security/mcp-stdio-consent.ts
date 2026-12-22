@@ -107,9 +107,7 @@ async function safeStorageUsable(): Promise<boolean> {
     if (!(await safeStorage.isAsyncEncryptionAvailable())) return false;
     // Linux without a keyring falls back to a hard-coded password; that is
     // not a secret, so treat it as unavailable and fail closed.
-    const backend = (
-      safeStorage as unknown as { getSelectedStorageBackend?: () => string }
-    ).getSelectedStorageBackend?.();
+    const backend = safeStorage.getSelectedStorageBackend?.();
     return backend !== 'basic_text';
   } catch {
     return false;
