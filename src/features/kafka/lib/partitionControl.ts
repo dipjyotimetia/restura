@@ -1,3 +1,4 @@
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI } from '@/lib/shared/platform';
 import type {
   KafkaPartitionControlResult,
@@ -13,7 +14,7 @@ type SeekResult = { ok: true; offset: string } | { ok: false; error: string };
 const UNAVAILABLE = { ok: false as const, error: 'Electron API unavailable.' };
 
 function failure(err: unknown, fallback: string): { ok: false; error: string } {
-  return { ok: false, error: err instanceof Error ? err.message : fallback };
+  return { ok: false, error: ipcErrorMessage(err, fallback) };
 }
 
 async function partitionCall(

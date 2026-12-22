@@ -171,6 +171,20 @@ describe('WebSocketManager', () => {
       expect(connection?.status).toBe('disconnected');
     });
 
+    it('notes a disconnect only when the connection was open', () => {
+      const notes = () =>
+        useWebSocketStore
+          .getState()
+          .connections[connectionId]?.messages.filter((m) => m.content === 'Disconnected').length;
+      websocketManager.connect(connectionId, 'ws://localhost:8080');
+      websocketManager.disconnect(connectionId);
+      expect(notes()).toBe(0);
+      websocketManager.connect(connectionId, 'ws://localhost:8080');
+      useWebSocketStore.getState().updateConnectionStatus(connectionId, 'connected');
+      websocketManager.disconnect(connectionId);
+      expect(notes()).toBe(1);
+    });
+
     it('should report connection status correctly', () => {
       expect(websocketManager.isConnected(connectionId)).toBe(false);
 

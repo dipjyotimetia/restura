@@ -9,17 +9,20 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { v4 as uuidv4 } from 'uuid';
 import { mirrorGraphQLCallToConsole } from '@/features/graphql/lib/graphqlConsoleMirror';
+import { mirrorGrpcCallToConsole } from '@/features/grpc/lib/grpcConsoleMirror';
 import { httpConsoleEntry } from '@/features/http/lib/httpConsoleEntry';
 import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import { buildDisplayUrl } from '@/features/http/lib/urlQuery';
+import { mirrorMcpRunToConsole } from '@/features/mcp/lib/mcpConsoleMirror';
 import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
+import { keyValuePairsToRecord } from '@/lib/shared/utils';
 import { useCollectionRunStore } from '@/store/useCollectionRunStore';
 import {
   type ConsoleTest,
   createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
-import type { Response as ApiResponse, Collection, HttpRequest } from '@/types';
+import type { Response as ApiResponse, Collection, GrpcResponse, HttpRequest } from '@/types';
 import {
   type CollectionRunResult,
   type RequestCompleteInfo,
@@ -76,11 +79,12 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
     passed: a.passed,
     ...(a.error ? { error: a.error } : {}),
   }));
-  const run = {
+  const tags = {
     runId: info.runId,
     runLabel: info.scopeName,
     iteration: info.result.iteration,
   };
+  const run = { tags, tests };
 
   if (request.type === 'http' && request.body.type === 'graphql') {
     const typed = typedGraphQL(request);
@@ -90,7 +94,6 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
       response,
       sent,
       scripts,
-      tests,
       run,
     });
     return;
@@ -98,28 +101,29 @@ function pushConsoleEntry(info: RequestCompleteInfo): void {
   if (request.type === 'http') {
     useConsoleStore
       .getState()
-      .addEntry(httpConsoleEntry({ request, response, evidence: sent, logs, tests, extra: run }));
+      .addEntry(httpConsoleEntry({ request, response, evidence: sent, logs, tests, extra: tags }));
     return;
   }
 
-  const headers: Record<string, string> = {};
-  const rows =
-    'headers' in request ? request.headers : 'metadata' in request ? request.metadata : [];
-  for (const row of rows ?? []) if (row.enabled && row.key) headers[row.key] = row.value;
+  if (request.type === 'grpc') {
+    mirrorGrpcCallToConsole(request, response as GrpcResponse, scripts, run);
+    return;
+  }
+  if (request.type === 'mcp') {
+    mirrorMcpRunToConsole(request, response, logs, run);
+    return;
+  }
+  // SSE: no draft, its panel is not a request tab the console can open.
   useConsoleStore.getState().addEntry(
     createProtocolConsoleEntry({
-      protocol: request.type,
-      method:
-        request.type === 'grpc'
-          ? `${request.service}/${request.method}`
-          : request.type.toUpperCase(),
-      url: 'url' in request ? request.url : '',
-      headers,
-      ...(request.type === 'grpc' && request.message ? { body: request.message } : {}),
+      protocol: 'sse',
+      method: 'SSE',
+      url: request.url,
+      headers: keyValuePairsToRecord(request.headers),
       response,
       ...(logs.length > 0 && { scriptLogs: logs }),
       ...(tests.length > 0 && { tests }),
-      extra: run,
+      extra: tags,
     })
   );
 }

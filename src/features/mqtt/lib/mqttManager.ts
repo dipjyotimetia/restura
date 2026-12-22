@@ -15,6 +15,7 @@ import {
 import { brokerSecretRef, ensureBrokerSecret } from '@/lib/shared/broker-secrets';
 import { hasCapability } from '@/lib/shared/capabilityHere';
 import { bindConnectionManager } from '@/lib/shared/connection-lifecycle';
+import { ipcErrorMessage } from '@/lib/shared/ipcErrorMessage';
 import { getElectronAPI } from '@/lib/shared/platform';
 import { connectionChannels } from '@/lib/shared/streaming/desktopStreamAdapter';
 import { SessionLifecycle, type SessionResult } from '@/lib/shared/streaming/sessionLifecycle';
@@ -319,7 +320,7 @@ class MqttManager {
     try {
       result = await api.mqtt.publish(defined(wire) as typeof wire);
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Publish failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Publish failed') };
     }
 
     if (!result.success) {
@@ -381,7 +382,7 @@ class MqttManager {
     try {
       result = await api.mqtt.subscribe(params);
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Subscribe failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Subscribe failed') };
     }
     if (!result.success) {
       store.patchSubscription(params.connectionId, params.topicFilter, { status: 'error' });
@@ -441,7 +442,7 @@ class MqttManager {
     try {
       result = await api.mqtt.request(defined(wire) as typeof wire);
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Request failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Request failed') };
     }
     if (result.success && result.response) {
       // The reply is also delivered through the MESSAGE channel; flush first so
@@ -475,7 +476,7 @@ class MqttManager {
     try {
       result = await api.mqtt.unsubscribe({ connectionId, topicFilter });
     } catch (err) {
-      result = { success: false, error: err instanceof Error ? err.message : 'Unsubscribe failed' };
+      result = { success: false, error: ipcErrorMessage(err, 'Unsubscribe failed') };
     }
     if (!result.success) {
       const msg = result.error ?? 'Unsubscribe failed';
@@ -542,13 +543,19 @@ class MqttManager {
     if (!api) return;
     // disconnectDesktop invalidates any in-flight connect so its late result is ignored.
     this.freshClients.delete(connectionId);
+    const status = useMqttStore.getState().connections[connectionId]?.status;
+    // Before the IPC: the client closing on request would otherwise be logged as
+    // "Connection lost". It also covers an IPC that rejects.
+    this.channels.unbind(connectionId);
     await this.session.disconnectDesktop(connectionId, {
       disconnect: () => api.mqtt.disconnect({ connectionId }),
-      // A rejected IPC must not leave listeners bound and the UI "connected":
-      // the user asked to disconnect, and main drops the entry with the window.
+      // Also after a rejected IPC: the user asked to disconnect, and main drops
+      // the entry with the window.
       settle: () => {
-        this.channels.unbind(connectionId);
         useMqttStore.getState().updateStatus(connectionId, 'disconnected');
+        if (status === 'connected' || status === 'reconnecting') {
+          systemMessage(connectionId, 'Disconnected');
+        }
       },
     });
   }
@@ -680,23 +687,11 @@ class MqttManager {
           // only log the transition once per drop.
           if (conn.status === 'reconnecting') return;
           store.updateStatus(connectionId, 'reconnecting');
-          store.addMessage(connectionId, {
-            direction: 'system',
-            topic: '',
-            payload: 'Connection lost — reconnecting…',
-            qos: 0,
-            retain: false,
-          });
+          systemMessage(connectionId, 'Connection lost — reconnecting…');
           return;
         }
         store.updateStatus(connectionId, 'disconnected');
-        store.addMessage(connectionId, {
-          direction: 'system',
-          topic: '',
-          payload: 'Connection closed',
-          qos: 0,
-          retain: false,
-        });
+        systemMessage(connectionId, 'Connection closed');
       },
     });
   }

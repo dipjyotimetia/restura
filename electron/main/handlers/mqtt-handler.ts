@@ -33,6 +33,7 @@ import {
   createGrowingSecretRedactor,
   type GrowingSecretRedactor,
 } from '../security/ws-handshake-auth';
+import { onFirstConnectOutcome } from './mqtt/connect-outcome';
 import { resolveMqttSecret } from './mqtt/credentials';
 import { endMqttClient } from './mqtt/end-client';
 import { createMqttClient } from './mqtt/proxied-client';
@@ -390,9 +391,8 @@ export function registerMqttHandlerIPC(onComplete?: (entry: LogEntry) => void): 
         }
         bindClientListeners(entry);
 
-        // CONNACK arrives asynchronously via the 'connect' event → CONNECTED
-        // channel; we only confirm the client was constructed here.
-        logEntry(0);
+        // Only the client exists yet: CONNACK arrives later as 'connect' → CONNECTED.
+        onFirstConnectOutcome(client, redactor.redact, logEntry);
         return { success: true };
       } catch (err) {
         const msg = redactor.redact(errorMessage(err));

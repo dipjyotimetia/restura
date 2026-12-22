@@ -4,8 +4,7 @@ import type { ProtocolScriptResult } from '@/features/registry/types';
 import { sanitizeConsoleUrl } from '@/lib/shared/console-sanitization';
 import { mirrorStreamMessage } from '@/store/streamMirror';
 import {
-  type ConsoleEntryExtra,
-  type ConsoleTest,
+  type ConsoleRunContext,
   createProtocolConsoleEntry,
   useConsoleStore,
 } from '@/store/useConsoleStore';
@@ -27,10 +26,8 @@ export interface GraphQLConsoleCall {
   /** The URL and headers as sent, secret values masked. Absent when nothing was sent. */
   sent?: RequestEvidence | undefined;
   scripts?: ProtocolScriptResult | undefined;
-  /** Replaces the scripts' own tests: a run adds its contract checks. */
-  tests?: ConsoleTest[] | undefined;
-  /** Tags of the collection run this call belongs to. */
-  run?: Pick<ConsoleEntryExtra, 'runId' | 'runLabel' | 'iteration'> | undefined;
+  /** The collection run this call belongs to. */
+  run?: ConsoleRunContext;
 }
 
 /** Mirror one GraphQL send into the unified console, failures included. */
@@ -41,7 +38,7 @@ export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
   for (const h of request.headers) if (h.enabled && h.key) headers[h.key] = h.value;
   const output = consoleScriptOutput(scripts);
   const { logs } = output;
-  const tests = call.tests ?? output.tests;
+  const tests = call.run?.tests ?? output.tests;
   useConsoleStore.getState().addEntry(
     createProtocolConsoleEntry({
       protocol: 'graphql',
@@ -53,7 +50,7 @@ export function mirrorGraphQLCallToConsole(call: GraphQLConsoleCall): void {
       response,
       ...(logs.length > 0 && { scriptLogs: logs }),
       ...(tests.length > 0 && { tests }),
-      extra: { ...call.run, ...(sent && { resolvedUrl: sent.url }) },
+      extra: { ...call.run?.tags, ...(sent && { resolvedUrl: sent.url }) },
       nativeDraft: {
         kind: 'graphql',
         credentialsOmitted: true,

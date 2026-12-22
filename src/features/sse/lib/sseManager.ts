@@ -186,6 +186,11 @@ class SseManager {
 
     if (this.electronConnections.has(connectionId)) {
       getElectronAPI()?.sse?.disconnect({ connectionId });
+      // On web the aborted read reports itself ("Stream aborted").
+      const s = useSseStore.getState();
+      if (s.connections[connectionId]?.status === 'connected') {
+        s.appendSystem(connectionId, 'Disconnected');
+      }
       this.electronConnections.delete(connectionId);
       sseChannels.unbind(connectionId);
     }

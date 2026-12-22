@@ -537,6 +537,12 @@ export interface CapturedRequestBody {
   contentType?: string;
 }
 
+/** What a collection run adds to an entry: its tags, and tests that include contract checks. */
+export interface ConsoleRunContext {
+  tags: Pick<ConsoleEntryExtra, 'runId' | 'runLabel' | 'iteration'>;
+  tests: ConsoleTest[];
+}
+
 // Helper to create console entry from request/response
 export function createConsoleEntry(
   request: HttpRequest,

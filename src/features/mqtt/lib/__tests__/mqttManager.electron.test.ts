@@ -126,6 +126,23 @@ describe('mqttManager (Electron path)', () => {
     expect(handlerCount(`mqtt:close:${id}`)).toBe(0);
   });
 
+  it('notes a disconnect of a live connection', async () => {
+    const { emit, mqtt } = installElectronMock();
+    const id = useMqttStore.getState().createConnection();
+    await mqttManager.connect(useMqttStore.getState().connections[id]!);
+    emit(`mqtt:connected:${id}`, { timestamp: 1, sessionPresent: false });
+    // Main's client closes while the disconnect call is still in flight.
+    mqtt.disconnect.mockImplementationOnce(async () => {
+      emit(`mqtt:close:${id}`, {});
+      return { success: true };
+    });
+    await mqttManager.disconnect(id);
+    expect(useMqttStore.getState().connections[id]!.messages.map((m) => m.payload)).toEqual([
+      'Connected',
+      'Disconnected',
+    ]);
+  });
+
   it('resets state and listeners when the connect IPC rejects', async () => {
     const { mqtt, handlerCount } = installElectronMock();
     mqtt.connect.mockRejectedValueOnce(new Error('IPC unavailable'));

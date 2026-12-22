@@ -216,22 +216,22 @@ export default function NetworkEntryDetail({
         <Badge
           variant="outline"
           className={cn(
-            'text-sp-11 px-1.5 py-0 border-current/30',
+            'min-w-0 text-sp-11 px-1.5 py-0 border-current/30',
             getStatusTextColor(selectedStatus)
           )}
         >
           {selectedStatus || 'ERR'} {entry.response.statusText}
         </Badge>
-        <span className="flex items-center gap-1 text-muted-foreground tabular-nums">
+        <span className="flex shrink-0 items-center gap-1 text-muted-foreground tabular-nums">
           <Clock className="h-3 w-3" />
           {entry.response.time}ms
         </span>
         {entry.requestSize != null && (
-          <span className="text-muted-foreground tabular-nums" title="Request size">
+          <span className="shrink-0 text-muted-foreground tabular-nums" title="Request size">
             ↑ {formatBytes(entry.requestSize)}
           </span>
         )}
-        <span className="text-muted-foreground tabular-nums" title="Response size">
+        <span className="shrink-0 text-muted-foreground tabular-nums" title="Response size">
           ↓ {formatBytes(entry.response.size)}
         </span>
         {entry.bodyTruncated && (

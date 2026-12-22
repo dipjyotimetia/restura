@@ -11,24 +11,15 @@ import {
   type StepOutcome,
   sequenceCollectionRun,
 } from '@shared/collection-run/sequencer';
-import {
-  foldScriptPhases,
-  type PhaseOutcome,
-  settleVerdict,
-  skipVerdict,
-} from '@shared/collection-run/verdict';
-import { applyVarMutations } from '@shared/collections/variable-mutations';
+import { settleVerdict, skipVerdict } from '@shared/collection-run/verdict';
 import { type ContractCheck, formatViolations } from '@shared/contracts/check';
 import { withDefaultScheme } from '@shared/protocol/default-scheme';
 import { resolveVariableText } from '@shared/variables/resolver';
 import { v4 as uuidv4 } from 'uuid';
 import { checkResponseContract } from '@/features/contracts/lib/contractCheck';
-import {
-  mergeEnvironmentMutations,
-  saveScriptEnvironmentWrites,
-} from '@/features/environments/lib/scriptEnvironmentMutations';
 import { grpcRunOptionsFromRequest } from '@/features/grpc/lib/grpcSchemaSnapshot';
 import type { RequestEvidence } from '@/features/http/lib/requestEvidence';
+import { scriptOutcomeOf } from '@/features/http/lib/requestScriptPhases';
 import type { McpClient } from '@/features/mcp/lib/mcpClient';
 import { disposeMcpClientPool, MCP_CLIENT_POOL_OPTION } from '@/features/mcp/lib/mcpRunRequest';
 import { protocolRunTraits } from '@/features/registry/modes';
@@ -36,11 +27,11 @@ import { protocolRegistry } from '@/features/registry/registry';
 import type { ProtocolScriptResult } from '@/features/registry/types';
 import { isElectron } from '@/lib/shared/platform';
 import { buildValueMap, secretVariableNames } from '@/lib/shared/variableScopes';
-import { useCollectionStore } from '@/store/useCollectionStore';
 import type { Response as ApiResponse, Collection, HttpRequest, Request } from '@/types';
 import { createRunAuthSession } from './collectionRunnerAuth';
 import type { IterationRow } from './dataLoader';
 import type { RunnableRequest } from './flattenRunnables';
+import { settleScriptPhases } from './runScriptPhases';
 
 /**
  * Postman-style collection / folder runner. Shares its sequencing with the CLI
@@ -169,21 +160,6 @@ export interface RequestCompleteInfo {
   scopeName: string;
 }
 export type OnRequestComplete = (info: RequestCompleteInfo) => void;
-
-/** A script phase in the shape the shared fold reads (`tests` become assertions). */
-function phaseOutcome(phase: ProtocolScriptResult['preRequest']): PhaseOutcome | undefined {
-  if (!phase) return undefined;
-  return {
-    assertions: (phase.tests ?? []).map((t) => ({
-      name: t.name,
-      passed: t.passed,
-      ...(t.error ? { error: t.error } : {}),
-      ...(t.skipped ? { skipped: true } : {}),
-    })),
-    errors: phase.errors,
-    execution: phase.execution,
-  };
-}
 
 /** The registry module that runs this request (GraphQL rides an HTTP-shaped request). */
 function dispatchProtocolId(request: Request): string {
@@ -391,56 +367,24 @@ async function runCollectionWithPool(
       };
 
       let response: ApiResponse | undefined;
+      const requestStartVars = { ...requestVars };
+      const settleScripts = () =>
+        settleScriptPhases({
+          scripts,
+          startVars: requestStartVars,
+          iteration: iterScope,
+          collectionId: collection.id,
+          environmentId: options.environmentId,
+          runEnvironment,
+        });
       try {
-        const requestStartVars = { ...requestVars };
         response = await protocol.runRequest(authed, ctx);
         result.durationMs = Date.now() - startedReq;
         result.httpStatus = response.status;
         result.sizeBytes = response.size;
 
-        // Fold both script phases: assertions, errors, and the variable /
-        // collection / globals writes. Collection writes persist once per
-        // request (both phases merged, test wins on conflict) rather than once
-        // per phase: persisting rewrites the whole encrypted collections tree.
-        const phases = [scripts?.preRequest, scripts?.test];
-        const fold = foldScriptPhases(
-          [
-            { label: 'pre-request', outcome: phaseOutcome(scripts?.preRequest) },
-            { label: 'test', outcome: phaseOutcome(scripts?.test) },
-          ],
-          { labelErrors: false }
-        );
-        const assertions: RunnerAssertion[] = fold.assertions;
-        const collectionMutations = iterScope.absorb(
-          phases.flatMap((phase) =>
-            phase
-              ? [
-                  {
-                    before: requestStartVars,
-                    after: phase.variables ?? {},
-                    collectionMutations: phase.collectionMutations,
-                    globalsMutations: phase.globalsMutations,
-                  },
-                ]
-              : []
-          )
-        );
-        result.assertions = assertions;
-        if (Object.keys(collectionMutations).length > 0) {
-          useCollectionStore
-            .getState()
-            .applyCollectionVarMutations(collection.id, collectionMutations);
-        }
-        // `pm.environment.set/unset` persist to the run's environment as they
-        // happen (Postman semantics); within the run they already carry
-        // forward through the scope above. No environment: nothing persists.
-        const environmentMutations = mergeEnvironmentMutations(scripts?.preRequest, scripts?.test);
-        saveScriptEnvironmentWrites({
-          environmentId: options.environmentId,
-          collectionId: collection.id,
-          mutations: environmentMutations,
-        });
-        if (runEnvironment) applyVarMutations(runEnvironment, environmentMutations);
+        const fold = settleScripts();
+        result.assertions = fold.assertions;
 
         // `pm.execution.skipRequest()`: nothing was sent and no test script ran.
         // A skipped row passes unless its pre-request script failed or asserted
@@ -454,7 +398,7 @@ async function runCollectionWithPool(
             protocol: protocolId,
             iteration: iter,
             status: failed ? 'failed' : 'skipped',
-            assertions,
+            assertions: fold.assertions,
             skippedReason: 'Skipped by pm.execution.skipRequest()',
             ...(fold.errorText !== undefined ? { error: fold.errorText } : {}),
           });
@@ -514,6 +458,12 @@ async function runCollectionWithPool(
         result.durationMs = Date.now() - startedReq;
         result.status = 'failed';
         result.error = err instanceof Error ? err.message : String(err);
+        // The send failed after its pre-request script ran: keep what the script did.
+        // A stopped run writes nothing more.
+        if (!response && !signal.aborted) {
+          scripts ??= scriptOutcomeOf(err)?.scriptResult;
+          result.assertions = settleScripts().assertions;
+        }
       }
 
       results.push(result);

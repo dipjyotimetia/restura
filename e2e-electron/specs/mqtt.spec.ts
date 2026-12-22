@@ -64,8 +64,19 @@ describeOrSkip('Desktop MQTT (live EMQX broker)', () => {
     await page
       .getByRole('button', { name: /Disconnect/ })
       .first()
-      .click()
-      .catch(() => {});
+      .click();
+
+    // The console keeps the session: a good connect is OK on disk, and the
+    // disconnect ends the frames.
+    await page.getByRole('button', { name: /^Console/ }).click();
+    const drawer = page.getByRole('region', { name: 'Console' });
+    await drawer.getByRole('tab', { name: /^Frames/ }).click();
+    await expect(drawer.getByText('Disconnected', { exact: true }).last()).toBeVisible();
+    await drawer.getByRole('tab', { name: 'Disk' }).click();
+    await expect(
+      drawer.getByRole('button', { name: 'CONNECT mqtt://localhost:1883' }).first()
+    ).toContainText('OK');
+    await drawer.getByRole('button', { name: 'Collapse console' }).click();
   });
 
   test('uses the global SOCKS5 proxy for the raw MQTT broker connection', async ({

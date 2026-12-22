@@ -383,6 +383,72 @@ describe('useCollectionRun lifecycle', () => {
       });
     });
 
+    const base = { id: 'x', name: 'X', auth: { type: 'none' as const } };
+    const row = (key: string, value: string) => ({ id: key, key, value, enabled: true });
+
+    it('records a saved gRPC request with a draft', () => {
+      const request = {
+        ...base,
+        type: 'grpc' as const,
+        methodType: 'unary' as const,
+        url: 'http://{{host}}',
+        service: 'greet.v1.Greeter',
+        method: 'SayHello',
+        metadata: [row('x-trace', 'abc')],
+        message: '{"name":"{{who}}"}',
+      };
+      expect(record({ request })).toMatchObject({
+        protocol: 'grpc',
+        runId: 'run',
+        request: { method: 'greet.v1.Greeter/SayHello' },
+        nativeDraft: {
+          kind: 'grpc',
+          url: 'http://{{host}}',
+          service: 'greet.v1.Greeter',
+          method: 'SayHello',
+          message: '{"name":"{{who}}"}',
+        },
+      });
+    });
+
+    it('records a saved MCP request with its method, params and a draft', () => {
+      const request = {
+        ...base,
+        type: 'mcp' as const,
+        transport: 'streamable-http' as const,
+        url: 'https://mcp.test/mcp',
+        headers: [row('x-team', 'a')],
+        defaultMethod: 'tools/call',
+        defaultParams: '{"name":"echo"}',
+      };
+      const response = {
+        ...requestCompleteInfo().response!,
+        statusText: 'Tool error',
+        mcpOutcome: 'tool-error' as const,
+      };
+      expect(record({ request, response })).toMatchObject({
+        protocol: 'mcp',
+        runId: 'run',
+        request: { method: 'tools/call', body: '{"name":"echo"}' },
+        response: { status: 0, statusText: 'Tool error' },
+        nativeDraft: { kind: 'mcp', method: 'tools/call', params: '{"name":"echo"}' },
+      });
+    });
+
+    it('records a saved SSE request', () => {
+      const request = {
+        ...base,
+        type: 'sse' as const,
+        url: 'https://sse.test',
+        headers: [row('x-team', 'a')],
+      };
+      expect(record({ request } as Partial<RequestCompleteInfo>)).toMatchObject({
+        protocol: 'sse',
+        runId: 'run',
+        request: { method: 'SSE', url: 'https://sse.test', headers: { 'x-team': 'a' } },
+      });
+    });
+
     it('keeps GraphQL variables that are JSON only after substitution', () => {
       const entry = record({
         request: graphql({ graphqlVariables: '{"n": {{n}}}', graphqlOperationName: 'Me' }),

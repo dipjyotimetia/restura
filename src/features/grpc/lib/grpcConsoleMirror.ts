@@ -1,19 +1,25 @@
 import { consoleScriptOutput } from '@/features/registry/consoleScriptOutput';
 import type { ProtocolScriptResult } from '@/features/registry/types';
-import { createProtocolConsoleEntry, useConsoleStore } from '@/store/useConsoleStore';
+import {
+  type ConsoleRunContext,
+  createProtocolConsoleEntry,
+  useConsoleStore,
+} from '@/store/useConsoleStore';
 import type { GrpcRequest, GrpcResponse } from '@/types';
 
 /**
- * Mirror one interactive gRPC call (unary or a whole stream) into the unified
+ * Mirror one gRPC call (unary or a whole stream) into the unified
  * console, failures included. Callers mirror the final attempt only: one entry
  * per user action.
  */
 export function mirrorGrpcCallToConsole(
   request: GrpcRequest,
   response: GrpcResponse,
-  scriptResult?: ProtocolScriptResult
+  scriptResult?: ProtocolScriptResult,
+  run?: ConsoleRunContext
 ): void {
-  const { logs, tests } = consoleScriptOutput(scriptResult);
+  const { logs, tests: scriptTests } = consoleScriptOutput(scriptResult);
+  const tests = run?.tests ?? scriptTests;
   const sentMetadata: Record<string, string> = {};
   for (const m of request.metadata) {
     if (m.enabled && m.key) sentMetadata[m.key] = m.value;
@@ -28,6 +34,7 @@ export function mirrorGrpcCallToConsole(
       response,
       ...(logs.length > 0 && { scriptLogs: logs }),
       ...(tests.length > 0 && { tests }),
+      ...(run && { extra: run.tags }),
       nativeDraft: {
         kind: 'grpc',
         credentialsOmitted: true,

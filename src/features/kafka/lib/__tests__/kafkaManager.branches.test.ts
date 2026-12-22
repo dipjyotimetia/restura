@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { kafkaManager } from '@/features/kafka/lib/kafkaManager';
 import { KAFKA_SECRET_SENTINEL, useKafkaStore } from '@/features/kafka/store/useKafkaStore';
+import { useConsoleStore } from '@/store/useConsoleStore';
 import { KAFKA_CHANNEL, kafkaChannel } from '../../../../../electron/shared/kafka-channels';
 
 function installElectron(opts: { isElectron?: boolean } = {}) {
@@ -719,6 +720,20 @@ describe('kafkaManager branches', () => {
       await kafkaManager.connect(useKafkaStore.getState().connections[id]!);
       return { ...env, id };
     }
+
+    it('notes a disconnect, and times a received record by its arrival in the console', async () => {
+      const { id } = await connected();
+      useConsoleStore.setState({ frames: [], captureEnabled: true });
+      const before = Date.now();
+      useKafkaStore
+        .getState()
+        .addMessages(id, [{ direction: 'received', topic: 't', value: 'old', timestamp: 1_000 }]);
+      await kafkaManager.disconnect(id);
+      expect(useKafkaStore.getState().connections[id]!.messages.at(-2)?.timestamp).toBe(1_000);
+      const frames = useConsoleStore.getState().frames;
+      expect(frames.map((f) => f.payload)).toEqual(['old', 'Disconnected']);
+      expect(frames[0]!.timestamp).toBeGreaterThanOrEqual(before);
+    });
 
     it('records close, error and consumer-closed events', async () => {
       const { emit, id } = await connected();

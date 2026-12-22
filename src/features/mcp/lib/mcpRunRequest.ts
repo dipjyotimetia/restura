@@ -384,8 +384,14 @@ export async function runMcpRequest(
 
   // Resolve with the post-pre-request variables so a script can set the
   // tool name / arguments / token for this call.
-  const injected = injectMcpVariables(rawRequest, scriptEnvVars, ctx.secretNames) as McpRequest;
-  const request = resolveMcpRunAuth(injected, scriptEnvVars, ctx.secretNames);
+  let request: McpRequest;
+  try {
+    const injected = injectMcpVariables(rawRequest, scriptEnvVars, ctx.secretNames) as McpRequest;
+    request = resolveMcpRunAuth(injected, scriptEnvVars, ctx.secretNames);
+  } catch (error) {
+    report();
+    throw error;
+  }
   const method = request.defaultMethod?.trim() ?? '';
   if (!method) {
     report();

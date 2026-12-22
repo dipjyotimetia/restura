@@ -31,6 +31,14 @@ const MAX_HISTORY = 1000;
 /** The main process appends after the response; give the write a moment. */
 const REFRESH_DELAY_MS = 400;
 
+/** Kafka and MQTT log a session, not a response: status 0 without an error is a success. */
+function diskStatus(entry: DiskRow): { text: string; code: number } {
+  const broker = entry.protocol === 'kafka' || entry.protocol === 'mqtt';
+  if (broker && entry.status === 0 && entry.error === undefined) return { text: 'OK', code: 200 };
+  const code = httpLikeStatus(entry.protocol, entry.status);
+  return { text: code === 0 ? 'ERR' : String(code), code };
+}
+
 function toRows(data: readonly DiskLogEntry[]): DiskRow[] {
   const seen = new Map<string, number>();
   const rows = data.map((entry) => {
@@ -89,7 +97,7 @@ export default function DiskTab() {
         entry.method,
         entry.url,
         entry.protocol,
-        httpLikeStatus(entry.protocol, entry.status) || 'err',
+        diskStatus(entry).text,
         entry.error ?? '',
       ]
         .join(' ')
@@ -99,7 +107,7 @@ export default function DiskTab() {
   }, [entries, search]);
 
   const selected = entries.find((entry) => entry.key === selectedKey);
-  const selectedStatus = selected ? httpLikeStatus(selected.protocol, selected.status) : 0;
+  const selectedStatus = selected && diskStatus(selected);
 
   const handleClear = async () => {
     const api = getElectronAPI();
@@ -192,7 +200,7 @@ export default function DiskTab() {
           )}
           {filtered.map((entry) => {
             const isSelected = entry.key === selectedKey;
-            const displayStatus = httpLikeStatus(entry.protocol, entry.status);
+            const displayStatus = diskStatus(entry);
             return (
               <button
                 key={entry.key}
@@ -215,10 +223,10 @@ export default function DiskTab() {
                   <span
                     className={cn(
                       'shrink-0 text-xs font-medium tabular-nums',
-                      getStatusTextColor(displayStatus)
+                      getStatusTextColor(displayStatus.code)
                     )}
                   >
-                    {displayStatus || 'ERR'}
+                    {displayStatus.text}
                   </span>
                   {entry.protocol !== 'http' && (
                     <ProtoChip protocol={entry.protocol} className="shrink-0" />
@@ -251,8 +259,13 @@ export default function DiskTab() {
           <div className="space-y-3 text-xs">
             <div className="flex flex-wrap items-center gap-2">
               <MethodChip method={selected.method} size="sm" />
-              <span className={cn('font-medium tabular-nums', getStatusTextColor(selectedStatus))}>
-                {selectedStatus || 'ERR'}
+              <span
+                className={cn(
+                  'font-medium tabular-nums',
+                  getStatusTextColor(selectedStatus?.code ?? 0)
+                )}
+              >
+                {selectedStatus?.text}
               </span>
               {selected.protocol !== 'http' && <ProtoChip protocol={selected.protocol} />}
               <span className="text-muted-foreground">{selected.durationMs}ms</span>

@@ -290,6 +290,20 @@ describe('Disk tab', () => {
     expect(screen.queryByRole('button', { name: /Open safe draft/ })).toBeNull();
   });
 
+  it('shows a broker session as OK unless it carries an error', async () => {
+    const broker = { ...line('CONNECT', 'mqtt://ok:1883', 'mqtt'), status: 0 };
+    desktop.getHistory.mockResolvedValue([
+      broker,
+      { ...broker, url: 'mqtt://down:1883', error: 'refused' },
+      { ...line('GET', 'https://down.test/'), status: 0 },
+    ]);
+    render(<NetworkConsole />);
+    const text = async (name: string) => (await screen.findByRole('button', { name })).textContent;
+    expect(await text('CONNECT mqtt://ok:1883')).toContain('OK');
+    expect(await text('CONNECT mqtt://down:1883')).toContain('ERR');
+    expect(await text('GET https://down.test/')).toContain('ERR');
+  });
+
   it('filters, and reports a failed clear', async () => {
     desktop.clear.mockRejectedValue(new Error('locked'));
     vi.spyOn(console, 'error').mockImplementation(() => {});
