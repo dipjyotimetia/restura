@@ -135,6 +135,9 @@ describe('self-host with a SOCKS proxy variable', () => {
     const res = await nodeFetch(`https://${HOST}:${httpsFront.port}/json`, {}, {});
     expect(res.status).toBe(200);
     expect(socks.connectHosts()).toEqual([`${HOST}:${httpsFront.port}`]);
+    await expect(
+      nodeFetch(`https://${HOST}:${httpsFront.port}/json`, {}, { http2: true })
+    ).rejects.toThrow(/^Unsupported proxy scheme "socks5:"/);
     const { client } = await relay(`wss://${HOST}:${wsFront.port}/echo`, 'x');
     expect(client.close).toHaveBeenCalledWith(
       1008,

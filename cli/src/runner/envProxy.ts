@@ -7,7 +7,7 @@ import {
   nodeProxyEnv,
   parseProxyUrl,
 } from '@shared/protocol/env-proxy';
-import { Agent, Client, type Dispatcher, ProxyAgent } from 'undici';
+import { Agent, Client, Dispatcher, ProxyAgent } from 'undici';
 
 /** An `HTTP(S)_PROXY` variable is set, so connections may go through a proxy. */
 export function envProxyConfigured(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -49,13 +49,36 @@ export function envProxyDispatcher(
         });
   const http = via(HTTP_PROXY);
   const https = via(HTTPS_PROXY);
-  return direct.compose((dispatch) => (opts, handler) => {
+  return new EnvProxyDispatcher(direct, http, https);
+}
+
+/** Routes each request, and closes every route: per-request dispatchers are closed after use. */
+class EnvProxyDispatcher extends Dispatcher {
+  readonly #direct: Dispatcher;
+  readonly #http: Dispatcher | undefined;
+  readonly #https: Dispatcher | undefined;
+
+  constructor(direct: Dispatcher, http?: Dispatcher, https?: Dispatcher) {
+    super();
+    this.#direct = direct;
+    this.#http = http;
+    this.#https = https;
+  }
+
+  override dispatch(...[opts, handler]: Parameters<Dispatcher['dispatch']>): boolean {
     const origin = new URL(String(opts.origin));
-    const proxy = origin.protocol === 'https:' ? https : http;
-    return proxy && !isEnvProxyBypassed(origin, process.env)
-      ? proxy.dispatch(opts, handler)
-      : dispatch(opts, handler);
-  });
+    const proxy = origin.protocol === 'https:' ? this.#https : this.#http;
+    const route = proxy && !isEnvProxyBypassed(origin, process.env) ? proxy : this.#direct;
+    return route.dispatch(opts, handler);
+  }
+
+  override async close(): Promise<void> {
+    await Promise.all([this.#direct.close(), this.#http?.close(), this.#https?.close()]);
+  }
+
+  override async destroy(): Promise<void> {
+    await Promise.all([this.#direct.destroy(), this.#http?.destroy(), this.#https?.destroy()]);
+  }
 }
 
 async function openTunnel(

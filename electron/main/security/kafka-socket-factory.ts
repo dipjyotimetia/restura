@@ -90,7 +90,7 @@ export function guardedKafkaLookup(
 export function guardedKafkaSocketFactory(
   policy: BrokerSecurityPolicy,
   lookup: KafkaDnsLookup = dns.lookup,
-  tlsOnTop = false
+  { tlsOnTop = false }: { tlsOnTop?: boolean } = {}
 ): (options: { host: string; port: number; signal?: AbortSignal }) => net.Socket | Promise<Duplex> {
   return ({ host, port, signal }) => {
     const bare = host.replace(/^\[(.*)\]$/, '$1');

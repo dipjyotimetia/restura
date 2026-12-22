@@ -20,6 +20,7 @@ import {
   isEnvProxyBypassed,
   isSocksProxy,
   nodeProxyEnv,
+  resolveNodeEnvProxy,
   usesEnvProxy,
 } from '@shared/protocol/env-proxy';
 import { UPSTREAM_IDLE_TIMEOUTS } from '@shared/protocol/proxy-limits';
@@ -99,6 +100,8 @@ export function createNodeGuardedFetch(config: NodeGuardedFetchConfig = {}): Nod
       allowPrivateIPs: options.allowPrivateIPs === true,
       resolvedByProxy: config.envProxy === true && usesEnvProxy(new URL(url), process.env),
     });
+    // undici speaks only HTTP/1.1 through a SOCKS proxy; refuse one by name.
+    if (config.envProxy && options.http2) resolveNodeEnvProxy(new URL(url), process.env);
     let r: Awaited<ReturnType<typeof undiciFetch>>;
     try {
       r = await undiciFetch(url, {

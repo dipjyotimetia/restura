@@ -6,6 +6,7 @@ import { type AddressInfo, createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import type { GrpcRequest, HttpRequest, SseRequest } from '@shared/types';
+import type { Dispatcher } from 'undici';
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   EDGE_PROTO,
@@ -315,6 +316,14 @@ describe('proxy edge cases', () => {
     vi.stubEnv('HTTP_PROXY', 'socks5://127.0.0.1:1');
     ok(await executeHttp(httpItem(), runOptions('HTTPS_PROXY https')));
     expect(httpProxy.connectHosts()).toHaveLength(1);
+  });
+
+  it('closing the env proxy dispatcher closes its proxy connections', async () => {
+    const options = runOptions('HTTPS_PROXY http');
+    ok(await executeHttp(httpItem(), options));
+    await (options.dispatcher as Dispatcher).close();
+    const after = await executeHttp(httpItem(), options);
+    expect(after.errorMessage).toMatch(/closed|destroyed/);
   });
 
   it('gives up on a WebSocket server that never answers through the proxy', async () => {

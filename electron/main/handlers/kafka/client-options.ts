@@ -50,7 +50,9 @@ export function buildClientOptions(cfg: KafkaConnectConfig): KafkaClientOptions 
   const opts: KafkaClientOptions = {
     clientId: cfg.clientId,
     bootstrapBrokers: cfg.bootstrapBrokers,
-    socketFactory: guardedKafkaSocketFactory(getExecutionPolicy().security, undefined, useTls),
+    socketFactory: guardedKafkaSocketFactory(getExecutionPolicy().security, undefined, {
+      tlsOnTop: useTls,
+    }),
   };
 
   if (cfg.auth.securityProtocol !== 'PLAINTEXT' && 'sasl' in cfg.auth && cfg.auth.sasl) {
